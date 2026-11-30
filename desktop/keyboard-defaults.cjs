@@ -303,6 +303,8 @@ const newBindings = [
   ['ctrl+alt+f8', 'rocketbrain.java.quickEvaluateExpression', editor + ' && debugState == stopped && rocketbrain.workspaceMode == intellij && isWorkspaceTrusted && debugType == rocketbrain-java && editorLangId == java'],
   ['shift+f7', 'rocketbrain.java.smartStepInto', stopped + ' && rocketbrain.workspaceMode == intellij && isWorkspaceTrusted && debugType == rocketbrain-java'],
   ['alt+shift+f7', 'rocketbrain.java.forceStepInto', stopped + ' && rocketbrain.workspaceMode == intellij && isWorkspaceTrusted && debugType == rocketbrain-java'],
+  ['alt+shift+f8', 'rocketbrain.java.forceStepOver', stopped + ' && rocketbrain.workspaceMode == intellij && isWorkspaceTrusted && debugType == rocketbrain-java'],
+  ['ctrl+alt+f9', 'rocketbrain.java.forceRunToCursor', editor + ' && debugState == stopped && rocketbrain.workspaceMode == intellij && isWorkspaceTrusted && debugType == rocketbrain-java && editorLangId == java'],
   ['alt+f9', 'editor.debug.action.runToCursor', editor + ' && debugState == stopped && debuggersAvailable && !panelFocus'],
   ['f7', 'workbench.action.debug.stepInto', stopped],
   ['f8', 'workbench.action.debug.stepOver', stopped],

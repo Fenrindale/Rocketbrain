@@ -104,6 +104,8 @@
       { "command": "rocketbrain.java.showAsyncTaskStack", "title": "Show Java Async Submission Stack", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && debugState == stopped" },
       { "command": "rocketbrain.java.smartStepInto", "title": "Step Into a Java Call", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && debugState == stopped" },
       { "command": "rocketbrain.java.forceStepInto", "title": "Force Step Into", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && debugState == stopped && debugType == rocketbrain-java" },
+      { "command": "rocketbrain.java.forceStepOver", "title": "Force Step Over", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && debugState == stopped && debugType == rocketbrain-java" },
+      { "command": "rocketbrain.java.forceRunToCursor", "title": "Force Run to Cursor", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && debugState == stopped && debugType == rocketbrain-java && editorLangId == java" },
       { "command": "rocketbrain.java.restartStackFrame", "title": "Restart Java Stack Frame", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && debugState == stopped" },
       { "command": "rocketbrain.java.rebuildWorkspaceIndex", "title": "Rebuild Java Workspace Index", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted" },
       { "command": "rocketbrain.java.inspectLocalValue", "title": "Inspect Java Local Value", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && debugState == stopped" },
@@ -1811,7 +1813,9 @@
       "rocketbrain.idea.debug": [
         { "command": "rocketbrain.java.smartStepInto", "when": "debugState == stopped", "group": "stepping@1" },
         { "command": "rocketbrain.java.forceStepInto", "when": "debugState == stopped && debugType == rocketbrain-java", "group": "stepping@2" },
-        { "command": "rocketbrain.java.restartStackFrame", "when": "debugState == stopped", "group": "stepping@3" },
+        { "command": "rocketbrain.java.forceStepOver", "when": "debugState == stopped && debugType == rocketbrain-java", "group": "stepping@3" },
+        { "command": "rocketbrain.java.forceRunToCursor", "when": "debugState == stopped && debugType == rocketbrain-java && editorLangId == java", "group": "stepping@4" },
+        { "command": "rocketbrain.java.restartStackFrame", "when": "debugState == stopped", "group": "stepping@5" },
         { "command": "rocketbrain.java.showAsyncTaskStack", "when": "debugState == stopped", "group": "stepping@3" },
         { "command": "rocketbrain.java.inspectLocalValue", "when": "debugState == stopped", "group": "values@1" },
         { "command": "rocketbrain.java.inspectKotlinObjectFields", "when": "debugState == stopped", "group": "values@2" }

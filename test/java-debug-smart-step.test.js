@@ -7,7 +7,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { test } = require('node:test');
 const { createSmartStep, mergeStepFilters, stepTargets, FORCE_STEP_REQUEST } = require('../src/java/debug-step');
-const { FORCE_STEP_BUILD, JVM_STRING_PAGE_BUILD, resolveDebugBundle } = require('../src/java/debug-runtime');
+const { FORCE_STEP_BUILD, FORCE_STEP_BUILDS, JVM_STRING_PAGE_BUILD, resolveDebugBundle } = require('../src/java/debug-runtime');
 const { resolveLaunch, serverSettings } = require('../src/java/runtime');
 const { StdioLsp, until } = require('./helpers/stdio-lsp');
 const { DapClient } = require('./java-debug-dap');
@@ -113,7 +113,7 @@ test('real JDT validates Smart Step, ordinary filters, and the managed debuggerâ
   const javaHome = runtime.javaHome || config['rocketbrain.java.javaHome'];
   const serverPath = runtime.serverPath || config['rocketbrain.java.serverPath'];
   const debugBundlePath = runtime.debugBundlePath || config['rocketbrain.java.debugBundlePath'];
-  const forceStep = resolveDebugBundle(debugBundlePath, serverPath)?.build === FORCE_STEP_BUILD;
+  const forceStep = FORCE_STEP_BUILDS.includes(resolveDebugBundle(debugBundlePath,serverPath)?.build);
   const parent = await fs.realpath(os.tmpdir());
   const owned = await fs.mkdtemp(path.join(parent, 'rb-java-smart-step-'));
   context.after(async () => {

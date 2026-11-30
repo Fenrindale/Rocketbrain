@@ -1,9 +1,12 @@
 'use strict';
 
 const { classFilter } = require('./debug-exceptions');
-const { FORCE_STEP_BUILD } = require('./debug-runtime');
+const { FORCE_STEP_BUILDS, FORCE_EXECUTION_BUILD } = require('./debug-runtime');
+const { localUri } = require('./dependency-workspace');
 
 const FORCE_STEP_REQUEST = 'rocketbrain/forceStepInto';
+const FORCE_OVER_REQUEST = 'rocketbrain/forceStepOver';
+const FORCE_CURSOR_REQUEST = 'rocketbrain/forceRunToCursor';
 
 const filters = ['allowClasses', 'skipClasses', 'classNameFilters'];
 const options = ['skipSynthetics', 'skipStaticInitializers', 'skipConstructors'];
@@ -150,26 +153,45 @@ function createSmartStep(vscode, { getState, ensureTrusted }) {
     }
   }
 
-  async function force(session = vscode.debug.activeDebugSession) {
-    const state = paused(session, 'forcing a step into');
-    if (state.debugBuild !== FORCE_STEP_BUILD) {
-      throw Error('Update the managed Java engine in Java Setup, then restart the debug session to use Force Step Into.');
+  async function forceRequest(command, action, label, session, args) {
+    const state = paused(session,action);
+    const supported = command === FORCE_STEP_REQUEST ? FORCE_STEP_BUILDS.includes(state.debugBuild) :
+      state.debugBuild === FORCE_EXECUTION_BUILD;
+    if (!supported) {
+      throw Error('Update the managed Java engine in Java Setup, then restart the debug session to use ' + label + '.');
     }
     const focus = vscode.debug.activeStackItem;
     if (focus?.session && (focus.session.id !== session.id || focus.threadId !== state.threadId)) {
-      throw Error('Select the paused Java thread before forcing a step into.');
+      throw Error('Select the paused Java thread before ' + action + '.');
     }
     if (requesting.has(session)) throw Error('Finish the current Java step request first.');
     available.delete(session);
     requesting.add(session);
     try {
-      await session.customRequest(FORCE_STEP_REQUEST, { threadId: state.threadId });
+      await session.customRequest(command,{threadId:state.threadId,...args});
     } finally {
       requesting.delete(session);
     }
   }
 
-  return { inspect, step, choose, force };
+  const force = (session = vscode.debug.activeDebugSession) =>
+    forceRequest(FORCE_STEP_REQUEST,'forcing a step into','Force Step Into',session);
+  const forceOver = (session = vscode.debug.activeDebugSession) =>
+    forceRequest(FORCE_OVER_REQUEST,'forcing a step over','Force Step Over',session);
+
+  function forceRunToCursor(session = vscode.debug.activeDebugSession) {
+    const editor = vscode.window.activeTextEditor;
+    const document = editor?.document;
+    if (document?.languageId !== 'java' || document.isDirty || document.isClosed || !localUri(document.uri) ||
+        !vscode.workspace.getWorkspaceFolder(document.uri) || editor.selections.length !== 1 ||
+        !editor.selection.isEmpty || document.lineAt(editor.selection.active.line).isEmptyOrWhitespace) {
+      throw Error('Place the caret on an executable line of a saved Java workspace file.');
+    }
+    return forceRequest(FORCE_CURSOR_REQUEST,'forcing a run to the cursor','Force Run to Cursor',session,
+      {uri:document.uri.toString(),line:editor.selection.active.line + 1});
+  }
+
+  return {inspect,step,choose,force,forceOver,forceRunToCursor};
 }
 
-module.exports = { createSmartStep, mergeStepFilters, stepTargets, FORCE_STEP_REQUEST };
+module.exports = {createSmartStep,mergeStepFilters,stepTargets,FORCE_STEP_REQUEST,FORCE_OVER_REQUEST,FORCE_CURSOR_REQUEST};
