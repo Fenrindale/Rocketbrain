@@ -39,6 +39,7 @@ const keyScope012 = process.env.RB_DESKTOP_SMOKE_TARGET_012;
 const commonKeys012 = keyScope012 === 'common' ? require('./desktop-native-common-editor-012.cjs') : undefined;
 const javaEditorKeys012 = keyScope012 === 'java-editor' ? require('./desktop-native-java-editor-proofs.cjs') : undefined;
 const sqlTypeKeys012 = keyScope012 === 'sql-type' ? require('./desktop-native-sql-type-completion.cjs') : undefined;
+const javaTools012 = keyScope012 === 'java-tools' ? require('./desktop-native-java-run-tools-012.cjs') : undefined;
 const blocks011 = keyScope011 === 'blocks' ? require('./desktop-native-block-navigation-011.cjs') : undefined;
 const parameters011 = keyScope011 === 'parameter' ? require('./desktop-native-java-parameter.cjs') : undefined;
 const completion011 = keyScope011 === 'completion' ? require('./desktop-native-java-second-completion.cjs') : undefined;
@@ -994,6 +995,12 @@ async function run(db) {
       else if (javaEditorKeys012 && !databaseOnly) await javaEditorKeys012.exerciseJavaEditorKeyProofs(page, step, path.join(output, 'maven'));
       else if (keyScope012 === 'sql-refactor' && sqlRefactorings) await sqlRefactorings.exerciseSqlRefactorings(page, step);
       else if (sqlTypeKeys012 && databaseOnly) await sqlTypeKeys012.exerciseSqlTypeShortcut(page, step);
+      else if (javaTools012 && !databaseOnly) {
+        await chooseRunAnything(page);
+        assert.equal((await recorded('run-output')).greeting, true);
+        assert.equal((await recorded('run-ended')).terminated, true);
+        await javaTools012.exerciseJavaRunToolKeys(page, step);
+      }
       else throw Error('Choose a supported 0.12 keymap verification scope.');
     } else if (keyScope011) {
       const mode = databaseOnly ? 'Database' : 'Java';
