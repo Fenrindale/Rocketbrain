@@ -39,7 +39,12 @@ const keyScope012 = process.env.RB_DESKTOP_SMOKE_TARGET_012;
 const keyScope013 = process.env.RB_DESKTOP_SMOKE_TARGET_013;
 const keyScope014 = process.env.RB_DESKTOP_SMOKE_TARGET_014;
 const keyScope015 = process.env.RB_DESKTOP_SMOKE_TARGET_015;
-const keyScope = keyScope015 || keyScope014 || keyScope013 || keyScope012 || keyScope011;
+const keyScope016 = process.env.RB_DESKTOP_SMOKE_TARGET_016;
+const keyScope = keyScope016 || keyScope015 || keyScope014 || keyScope013 || keyScope012 || keyScope011;
+const sqlCopyReference016 = keyScope016 === 'sql-reference' ? require('./desktop-native-sql-copy-reference-015.cjs') : undefined;
+const sqlTypedRefactor016 = keyScope016 === 'sql-typed-refactor' ? require('./desktop-native-sql-typed-refactor-016.cjs') : undefined;
+const sqlElementMove016 = keyScope016 === 'sql-element-move' ? require('./desktop-native-sql-element-move-016.cjs') : undefined;
+const sharedInteraction016 = keyScope016 === 'shared-interaction' ? require('./desktop-native-shared-interaction-016.cjs') : undefined;
 const agentSessions015 = keyScope015 === 'agent-sessions' ? require('./desktop-native-agent-sessions-015.cjs') : undefined;
 const oracleBreakpoints015 = keyScope015 === 'oracle-breakpoints' ? require('./desktop-native-oracle-breakpoints-015.cjs') : undefined;
 const viewportFolding015 = keyScope015 === 'viewport-folding' ? require('./desktop-native-viewport-folding-015.cjs') : undefined;
@@ -174,6 +179,10 @@ function createInstalledRun(db) {
   sharedEditor014?.seedSharedEditorKeys(project);
   oracleBreakpoints015?.seedOracleBreakpointFixture(project);
   viewportFolding015?.seedViewportFolding(project);
+  sqlCopyReference016?.seedSqlCopyReferenceFixture(project);
+  sqlTypedRefactor016?.seedTypedRoutineRefactor(project);
+  sqlElementMove016?.seedSqlElementMove(project);
+  sharedInteraction016?.seedSharedInteraction(project);
   const agentSettings = agentSessions015?.seedAgentSessionsFixture(project);
   sqlRefactorings?.seedSqlRefactorings(project);
   const settings = {
@@ -1043,7 +1052,16 @@ async function run(db) {
         workbenchOnly ? (databaseOnly ? 'workbench-database' : 'workbench-java') :
         javaOnly ? 'java' : databaseOnly ? 'database' : 'java-and-database'
     };
-    if (keyScope015) {
+    if (keyScope016) {
+      const mode = databaseOnly ? 'Database' : 'Java';
+      await action(titlebar(page), mode + ' Mode').click({ timeout: 12000 });
+      await header(page, databaseOnly ? 'Database' : 'Project').waitFor({ timeout: 10000 });
+      if (sqlCopyReference016 && databaseOnly) await sqlCopyReference016.exerciseSqlCopyReference(page, step, db.config.database);
+      else if (sqlTypedRefactor016 && databaseOnly) await sqlTypedRefactor016.exerciseTypedRoutineRefactor(page, step);
+      else if (sqlElementMove016 && databaseOnly) await sqlElementMove016.exerciseSqlElementMove(page, step);
+      else if (sharedInteraction016) await sharedInteraction016.exerciseSharedInteraction(page, mode, step);
+      else throw Error('Choose a supported 0.16 keymap verification scope.');
+    } else if (keyScope015) {
       const mode = databaseOnly ? 'Database' : 'Java';
       const project = path.join(output, 'maven');
       await action(titlebar(page), mode + ' Mode').click({ timeout: 12000 });
@@ -1199,6 +1217,11 @@ async function main() {
       try { await sqlSecond014.seedSqlSecondCompletionDatabase(connection); }
       finally { await connection.end(); }
     }
+    if (sqlCopyReference016) {
+      const connection = await mysql.createConnection(db.config);
+      try { await sqlCopyReference016.seedSqlCopyReferenceDatabase(connection); }
+      finally { await connection.end(); }
+    }
     if (reviewKeys) {
       const connection = await mysql.createConnection(db.config);
       try {
@@ -1215,7 +1238,7 @@ async function main() {
     failure = error;
   } finally { await db.stop(); }
   if (failure) {
-    if ((keyScope012 || keyScope013 || keyScope014 || keyScope015 || statementsOnly) && verifiedInstalledBuild && steps.length) {
+    if ((keyScope012 || keyScope013 || keyScope014 || keyScope015 || keyScope016 || statementsOnly) && verifiedInstalledBuild && steps.length) {
       const evidence = path.join(output, 'desktop-native-partial-receipt.json');
       fs.writeFileSync(evidence, JSON.stringify({ ...verifiedInstalledBuild, steps, status: 'partial', ownedFixtureStopped: true }, null, 2), { flag: 'wx' });
       console.log('Completed key observations: ' + evidence);

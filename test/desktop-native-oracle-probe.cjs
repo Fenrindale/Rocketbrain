@@ -55,18 +55,22 @@ async function showValue(page, title, value) {
   }
 }
 
+async function approveTarget(page, fixture, button) {
+  await showValue(page, 'Oracle routine arguments', '[{"type":"NUMBER","value":"5"}]');
+  const password = fs.readFileSync(fixture.file('fixture-password.txt'), 'utf8').trim();
+  assert.match(password, /^Rf_[A-F0-9]{32}_F9$/u);
+  await showValue(page, 'Oracle password', password);
+  await page.locator('.monaco-dialog-box:visible').getByRole('button', { name: button, exact: true })
+    .click({ timeout: 12000 });
+}
+
 async function launch(page, fixture, choose) {
   await page.keyboard.press(choose ? 'Alt+Shift+F9' : 'Shift+F9');
   if (choose) {
     await picker(page).locator('.quick-input-title').getByText('Oracle Debug Configurations', { exact: true }).waitFor({ timeout: 12000 });
     await picker(page).getByText(profileName, { exact: true }).first().click({ timeout: 12000 });
   }
-  await showValue(page, 'Oracle routine arguments', '[{"type":"NUMBER","value":"5"}]');
-  const password = fs.readFileSync(fixture.file('fixture-password.txt'), 'utf8').trim();
-  assert.match(password, /^Rf_[A-F0-9]{32}_F9$/u);
-  await showValue(page, 'Oracle password', password);
-  await page.locator('.monaco-dialog-box:visible').getByRole('button', { name: 'Debug Routine', exact: true })
-    .click({ timeout: 12000 });
+  await approveTarget(page, fixture, 'Debug Routine');
 }
 
 function stoppedReader(output) {
@@ -148,6 +152,11 @@ async function exerciseOracleProbe(page, step, project, fixture) {
   step('Paused Oracle → Shift+F8', 'Returned from the helper to its caller frame in the actual Oracle debugger.');
   await page.keyboard.press('Control+F2');
   await wait(event => event.terminated, 'The second private Probe session did not end.');
+  if (process.env.RB_DESKTOP_SMOKE_ORACLE_EXTENDED === '1') {
+    await require('./desktop-native-oracle-extended-016.cjs').exerciseOracleExtended(page, step, {
+      fixture, wait, frame, select, launch, approveTarget, currentLine, picker
+    });
+  }
 }
 
 module.exports = { driverName, oracleFixture, seedOracleProbe, exerciseOracleProbe, routines };
