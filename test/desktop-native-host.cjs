@@ -59,6 +59,8 @@ const pairedSql020 = keyScope019 === 'paired-sql-movement' && databaseOnly
   ? require('./desktop-native-sql-paired-projection-move-020.cjs') : undefined;
 const extractSql020 = keyScope019 === 'sql-routine-extraction' && databaseOnly
   ? require('./desktop-native-sql-routine-extraction-020.cjs') : undefined;
+const namedSql020 = keyScope019 === 'sql-named-mask' && databaseOnly
+  ? require('./desktop-native-sql-named-mask-021.cjs') : undefined;
 const expandedJavaCompletion019 = keyScope019 === 'java-expanded-completion' && !databaseOnly
   ? require('./desktop-native-java-second-completion.cjs') : undefined;
 const clipboard018 = keyScope018 === 'clipboard-history' ? require('./desktop-native-clipboard-history-018.cjs') : undefined;
@@ -251,6 +253,7 @@ function createInstalledRun(db) {
   sqlInsertSelect019?.seedSqlInsertSelectCompletion(project);
   pairedSql020?.seedPairedSqlProjectionMove(project);
   extractSql020?.seedSqlRoutineExtraction020(project);
+  namedSql020?.seedSqlNamedMaskInspection(project);
   expandedJavaCompletion019?.seedInheritedSecondCompletionShortcut(project);
   if (background017) {
     backgroundProbe017 = databaseOnly ? background017.seedNativeBackgroundImportProject(project, db.nativeBackgroundImport) :
@@ -1145,6 +1148,7 @@ async function run(db) {
       else if (sqlInsertSelect019) await sqlInsertSelect019.exerciseSqlInsertSelectCompletion(page, step);
       else if (pairedSql020) await pairedSql020.exercisePairedSqlProjectionMove(page, step);
       else if (extractSql020) await extractSql020.exerciseSqlRoutineExtraction020(page, step);
+      else if (namedSql020) await namedSql020.exerciseSqlNamedMaskInspection(page, step, project);
       else if (expandedJavaCompletion019) await expandedJavaCompletion019.exerciseInheritedSecondCompletionShortcut(page, step);
       else if (namedJavaInspections019) await namedJavaInspections019.exerciseNamedInspectionMasks(page, step);
       else if (evaluatedInline019) await evaluatedInline019.exerciseEvaluatedInline(page, step, project);
