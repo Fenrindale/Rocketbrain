@@ -1,5 +1,7 @@
 'use strict';
 
+const { supportedScalarLiteral } = require('./sql-routine-scalar-types');
+
 const maximum = 9223372036854775807n;
 const minimum = -9223372036854775808n;
 const symbol = (token, value) => token?.kind === 'symbol' && token.value === value;
@@ -85,11 +87,13 @@ function decimalExpression(tokens, fields) {
     const b = right.units * 10n ** BigInt(scale - right.scale);
     return checked({ units: operator === '+' ? a + b : a - b, scale, decimal });
   }, value => checked({ ...value, units: value.units === undefined ? undefined : -value.units }), decimalSyntax);
-  if (result.units === undefined) return;
-  const sign = result.units < 0n ? '-' : '';
-  const digits = result.units.toString().replace(/^-/, '').padStart(result.scale + 1, '0');
-  if (!result.scale) return sign + digits;
-  return sign + digits.slice(0, -result.scale) + '.' + digits.slice(-result.scale);
+  if (result.units !== undefined) return decimalText(result.units, result.scale);
+}
+
+function decimalText(units, scale) {
+  const sign = units < 0n ? '-' : '';
+  const digits = units.toString().replace(/^-/, '').padStart(scale + 1, '0');
+  return scale ? sign + digits.slice(0, -scale) + '.' + digits.slice(-scale) : sign + digits;
 }
 
 const errorTotal = 'The arithmetic can exceed its exact SQL range or precision.';
@@ -162,4 +166,43 @@ function exactSubexpression(tokens, fields, { start, end }) {
   return { type };
 }
 
-module.exports = { integerExpression, decimalExpression, exactSubexpression };
+function routineInputArithmetic(tokens, parameters) {
+  const inputs = new Map();
+  for (const [index, parameter] of parameters.entries()) {
+    const { name, mode, type } = parameter;
+    if (mode === 'IN' && ['integer', 'decimal'].includes(type.family) && !type.unsigned) {
+      inputs.set(name.toLowerCase(), { type, index, name });
+    }
+  }
+  const references = [...new Set(tokens.filter(identifier).map(token => token.value.toLowerCase()))];
+  if (!references.length || references.some(name => !inputs.has(name))) return;
+  const fields = new Map(references.map(name => [name, inputs.get(name).type]));
+  exactArithmetic(tokens, fields);
+
+  return actuals => {
+    const bound = new Map();
+    let hasNull = false;
+    for (const name of references) {
+      const { type, index, name: formal } = inputs.get(name);
+      const actual = actuals[index];
+      if (!actual || !supportedScalarLiteral(actual, type)) {
+        throw Error('Use an exact ' + type.sql + ' literal for IN parameter ' + formal + ' in each matching CALL.');
+      }
+      if (actual[0]?.kind === 'word' && actual[0].upper === 'NULL') {
+        hasNull = true;
+        continue;
+      }
+      const range = exactAtom({ kind: 'identifier', value: name }, fields);
+      const [whole, fraction = ''] = actual.at(-1).value.split('.');
+      const units = BigInt(whole + fraction.padEnd(range.scale, '0')) * (symbol(actual[0], '-') ? -1n : 1n);
+      bound.set(name, { bounds: { ...range, lower: units, upper: units } });
+    }
+    // Each arithmetic operator propagates NULL, and the same expression has passed the total-range proof.
+    if (hasNull) return 'NULL';
+    const value = exactArithmetic(tokens, bound);
+    const literal = decimalText(value.lower, value.scale);
+    return value.scale ? literal.replace(/0+$/u, '').replace(/\.$/u, '') : literal;
+  };
+}
+
+module.exports = { integerExpression, decimalExpression, exactSubexpression, routineInputArithmetic };

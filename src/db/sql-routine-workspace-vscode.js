@@ -92,10 +92,12 @@ function registerWorkspaceRoutineSignature(vscode, database, sqlAnalysis) {
     if (!declaration.scope.editable) throw Error('Review a routine source file without a dedicated database profile or virtual schema.');
     const others = [...records.values()].filter(record => record !== declaration && record.scope.editable);
     const catalog = database.liveCatalogSnapshot?.();
-    const plan = mode === 'parameter' ? prepareWorkspaceRoutineParameter(declaration, source.range, options, others) :
+    const plan = mode === 'parameter' ? prepareWorkspaceRoutineParameter(declaration, source.range, { ...options, catalog }, others) :
       prepareWorkspaceRoutineSignature(declaration, offset, { ...options, catalog }, others);
     for (const record of records.values()) {
-      if (!record.scope.editable) plan.unresolved.push({ key: record.key, start: 0, reason: 'This file has a separate SQL editing context.' });
+      if (record.scope.editable) continue;
+      if (plan.callerSpecific) throw Error('Review this calculation in a workspace scope where every SQL caller can be checked.');
+      plan.unresolved.push({ key: record.key, start: 0, reason: 'This file has a separate SQL editing context.' });
     }
 
     async function apply(files) {
@@ -110,7 +112,7 @@ function registerWorkspaceRoutineSignature(vscode, database, sqlAnalysis) {
         }
       }
       source.assertSource();
-      if (plan.type === 'FUNCTION' && options.dialect === 'mariadb' &&
+      if ((plan.type === 'FUNCTION' || plan.callerSpecific) && options.dialect === 'mariadb' &&
           database.liveCatalogSnapshot?.()?.loadedAt !== catalog?.loadedAt) {
         throw Error('The MariaDB routine catalog changed. Review the signature again.');
       }

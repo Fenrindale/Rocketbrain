@@ -54,7 +54,9 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis }) {
     const workspaceAvailable = candidate => Boolean(folder && candidate.schema && /^[A-Za-z0-9_$]+$/u.test(candidate.name));
     try {
       const plan = prepare();
-      return { ...plan, workspaceAvailable: workspaceAvailable(plan) };
+      const available = workspaceAvailable(plan);
+      if (plan.callerSpecific && available) return { name: plan.name, requiresWorkspace: true };
+      return { ...plan, workspaceAvailable: available };
     } catch (error) {
       if (!folder) throw error;
       const declaration = describe();

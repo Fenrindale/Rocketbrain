@@ -59,6 +59,13 @@ const decimalComputation = '(subtotal * 1.25) + adjustment';
 const selectedBranchOperand = '(subtotal * 1.25)';
 const foldedDate = "DATE_ADD(DATE '2024-02-28', INTERVAL 1 DAY)";
 const foldedText = "CONCAT('Ada''s', ' data')";
+const dependentValue = '(units * rate) + adjustment + rate';
+
+function dependentProcedure(name) {
+  return ['DELIMITER //', `CREATE PROCEDURE ${name}(IN units INT, IN rate DECIMAL(10,4),`,
+    'IN adjustment DECIMAL(10,4), OUT answer DECIMAL(25,4))', 'BEGIN', '  DECLARE marker INT DEFAULT 3;',
+    '  SET answer = ' + dependentValue + ';', 'END//', 'DELIMITER ;', ''].join('\n');
+}
 
 function constantProcedure(name, type, constant) {
   return ['DELIMITER //', `CREATE PROCEDURE ${name}(IN flag INT, OUT answer ${type})`,
@@ -187,6 +194,49 @@ test('Introduce Parameter computes exact DATE and ASCII CONCAT literals for each
     const source = constantProcedure(name, type, expression);
     assert.throws(() => prepareWorkspaceRoutineParameter({ key: 'routine.sql', source }, selection(source, expression), options, callers));
   }
+});
+
+test('Introduce Parameter computes one independent exact value for each matching typed CALL', () => {
+  const name = 'rocketbrain_fixture.dependent_input';
+  const declaration = { key: 'routine.sql', source: dependentProcedure(name) };
+  const first = { key: 'one.sql', source: `CALL ${name}(2, 1.25, .75, @first);\r\n` };
+  const second = { key: 'two.sql', source: `CALL ${name}(-3, 1.20, -0.05, @second);\n` +
+    `CALL ${name}(2, NULL, .75, @third);\n` };
+  const prepare = (declaration, ...callers) => prepareWorkspaceRoutineParameter(
+    declaration, selection(declaration.source, dependentValue), options, callers);
+  const plan = prepare(declaration, first, second);
+  assert.equal(plan.callerSpecific, true);
+  assert.equal(plan.type, 'DECIMAL(25,4)');
+  assert.equal(plan.callCount, 3);
+  const changes = plan.plan('held_value');
+  const apply = doc => edits(doc.source, changes.filter(change => change.key === doc.key));
+  assert.match(apply(declaration), /OUT answer DECIMAL\(25,4\), IN `held_value` DECIMAL\(25,4\)/);
+  assert.match(apply(declaration), /SET answer = `held_value`;/);
+  assert.equal(apply(first), first.source.replace('@first)', '@first, 4.5)'));
+  assert.equal(apply(second), second.source.replace('@second)', '@second, -2.45)').replace('@third)', '@third, NULL)'));
+
+  const singleFile = declaration.source + first.source + second.source;
+  const local = prepareRoutineRefactor(singleFile, selection(singleFile, dependentValue), options, 'parameter');
+  assert.equal(local.callerSpecific, true);
+  assert.ok(edits(singleFile, local.plan('held_value')).includes('(-3, 1.20, -0.05, @second, -2.45)'));
+  const unqualified = { ...second, source: second.source.replace(name, 'dependent_input') };
+  assert.throws(() => prepare(declaration, first, unqualified), /Resolve all possible matching calls/);
+  const indirect = { ...second, source: second.source + "EXECUTE IMMEDIATE 'CALL unknown()';\n" };
+  assert.throws(() => prepare(declaration, first, indirect), /Resolve all possible matching calls/);
+  const nonLiteral = { ...first, source: first.source.replace('(2,', '(1 + 1,') };
+  assert.throws(() => prepare(declaration, nonLiteral), /exact INT literal/);
+  const beforeWrite = { ...declaration, source: declaration.source.replace('  SET answer', '  SET units = 10;\n  SET answer') };
+  assert.throws(() => prepare(beforeWrite, first), /known numeric/);
+  const dynamicDefault = { ...declaration, source: declaration.source.replace('DEFAULT 3', 'DEFAULT ABS(-3)') };
+  assert.throws(() => prepare(dynamicDefault, first), /known numeric/);
+  const inputOutput = { ...declaration, source: declaration.source.replace('IN units', 'INOUT units') };
+  assert.throws(() => prepare(inputOutput, first), /known numeric/);
+  const lossy = { ...declaration, source: declaration.source.replace('OUT answer DECIMAL(25,4)', 'OUT answer DECIMAL(25,1)') };
+  assert.throws(() => prepare(lossy, first, second), /cannot be represented exactly/);
+  const maria = { ...options, dialect: 'mariadb', catalog: { database: 'rocketbrain_fixture',
+    coverage: { routines: 'loaded' }, routines: [{ type: 'PACKAGE', name: 'rocketbrain_fixture' }] } };
+  assert.throws(() => prepareWorkspaceRoutineParameter(
+    declaration, selection(declaration.source, dependentValue), maria, [first]), /package.*ambiguous/);
 });
 
 test('SQL routine extraction rejects invalid selections, side effects, unresolved callers and unsupported compound scopes', () => {
@@ -729,6 +779,32 @@ test('owned engine runs the original and rewritten procedure/function drafts wit
       }
     }
     t.diagnostic(server.version + ' preserved leap-day and quoted ASCII CONCAT values across two rewritten callers.');
+
+    const dependencyName = config.database + '.rb_dependent_arg_' + id;
+    const boundDraft = { key: 'routine.sql', source: dependentProcedure(dependencyName) };
+    const typedCallers = [
+      { key: 'first.sql', source: `CALL ${dependencyName}(2, 1.25, .75, @bound_a);\r\n` },
+      { key: 'second.sql', source: `CALL ${dependencyName}(-3, 1.20, -0.05, @bound_b);\n` +
+        `CALL ${dependencyName}(2, NULL, .75, @bound_c);\n` +
+        `CALL ${dependencyName}(3, .0001, 0, @bound_d);\n` }
+    ];
+    const boundQuery = async (sql, parameters) => ({ rows: (await db.execute({ sql, rowsAsArray: true }, parameters))[0] });
+    const boundCatalog = await require('../src/db/metadata').readMetadata(boundQuery, config.database, 1);
+    const boundPlan = prepareWorkspaceRoutineParameter(boundDraft, selection(boundDraft.source, dependentValue),
+      { ...observedOptions, catalog: boundCatalog }, typedCallers);
+    assert.equal(boundPlan.callCount, 4);
+    const bindingChanges = boundPlan.plan('held_value');
+    const rewrite = file => edits(file.source, bindingChanges.filter(change => change.key === file.key))
+      .replaceAll(dependencyName, dependencyName + '_local');
+    await runScript(boundDraft.source);
+    await runScript(rewrite(boundDraft));
+    for (const transform of [file => file.source, rewrite]) {
+      for (const file of typedCallers) await runScript(transform(file));
+      const read = variable => evaluate(`CAST(${variable} AS DECIMAL(25,4))`);
+      assert.deepEqual(await Promise.all(['@bound_a', '@bound_b', '@bound_c', '@bound_d'].map(read)),
+        ['4.5000', '-2.4500', null, '0.0004']);
+    }
+    t.diagnostic(server.version + ' reproduced four caller-specific exact values and left each original input intact.');
 
     const parameter = 'rb_ref_arg_' + id;
     const base = procedureSource(parameter, constant, [`CALL ${parameter}(2, @first);`, `CALL ${parameter}(3, @second);`]);

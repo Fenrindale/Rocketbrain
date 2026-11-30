@@ -4,7 +4,7 @@ const { analyzeSql, sourceTokens, sourceLayout } = require('./sql-analysis');
 const { compoundCreation, splitFormatScript, programStatementGroups } = require('./sql-format-script');
 const { standaloneProcedureCall } = require('./sql-routine-references');
 const { integerFits, routineScalarType, supportedScalarLiteral } = require('./sql-routine-scalar-types');
-const { integerExpression, decimalExpression, exactSubexpression } = require('./sql-routine-arithmetic');
+const { integerExpression, decimalExpression, exactSubexpression, routineInputArithmetic } = require('./sql-routine-arithmetic');
 const { portableScalarConstant } = require('./sql-routine-constant');
 
 const word = token => token?.kind === 'word' ? token.upper : '';
@@ -86,6 +86,7 @@ function selectedExpression(program, selection) {
   const fields = new Map(argumentsByName);
   let found;
   let declarationsOpen = true;
+  let literalDeclarations = true;
   for (const statement of body) {
     const [command, target, type] = statement;
     if (!command) throw Error('Complete each routine statement before refactoring.');
@@ -94,10 +95,10 @@ function selectedExpression(program, selection) {
       const declaration = routineScalarType(statement.slice(2, defaultAt < 0 ? undefined : defaultAt));
       if (declaration) {
         fields.set(normalized(target), declaration);
+        if (defaultAt >= 0 && !supportedScalarLiteral(statement.slice(defaultAt + 1), declaration)) literalDeclarations = false;
         continue;
       }
     }
-    declarationsOpen = false;
     const assignment = word(command) === 'SET' && identifier(target) && fields.has(normalized(target)) && symbol(type, '=');
     const returned = word(command) === 'RETURN' && program.type === 'FUNCTION';
     if (!assignment && !returned) throw Error('Use a straight-line routine with local declarations, SET assignments, and a function RETURN.');
@@ -106,8 +107,10 @@ function selectedExpression(program, selection) {
     const start = part.start + expression[0].start, end = part.start + expression.at(-1).end;
     if (selection.start === start && selection.end === end) {
       found = { start, end, statementAt: part.start + command.start, declarationAt: part.start + body[0][0].start, expression,
-        type: assignment ? fields.get(normalized(target)) : program.returnType, fields: new Map(fields) };
+        type: assignment ? fields.get(normalized(target)) : program.returnType, fields: new Map(fields),
+        atEntry: assignment && declarationsOpen && literalDeclarations };
     }
+    declarationsOpen = false;
   }
   if (!found) throw Error('Select the entire right-hand expression of a routine SET or RETURN.');
   if (tokens.some(token => token.kind === 'parameter')) throw Error('Use formal parameters and local variables in the routine body.');
@@ -167,14 +170,14 @@ function readInvocation(tokens, part, program, opening) {
   return { start: part.start, arguments: groups, open: part.start + tokens[opening].end, close: part.start + tokens[close].start };
 }
 
-function matchingCalls(source, parts, program, options) {
+function matchingCalls(source, parts, program, options, explicit = false) {
   const calls = [];
   const defaultSchema = options.database;
   const schema = program.schema ?? defaultSchema;
   for (const part of parts) {
     if (part === program.part) continue;
     const tokens = sourceTokens(source.slice(part.start, part.end), options);
-    const call = standaloneProcedureCall(tokens, defaultSchema);
+    const call = standaloneProcedureCall(tokens, explicit ? undefined : defaultSchema);
     if (call?.schema !== schema || call?.name.toLowerCase() !== program.name.toLowerCase() || part.start < program.part.start) {
       throw Error('Use a script with the routine definition followed only by direct CALLs to that routine.');
     }
@@ -236,6 +239,21 @@ function extractionType(selected, expression, mode, options) {
   throw numericError ?? Error('Select a literal that fits the target type or a same-type local value.');
 }
 
+function callerValue(program, selected, options) {
+  const { type } = selected;
+  if (!selected.atEntry || program.type !== 'PROCEDURE' || !['integer', 'decimal'].includes(type.family) || type.unsigned) return;
+  const evaluate = routineInputArithmetic(selected.expression, program.parameters);
+  if (!evaluate) return;
+  if (!program.schema) throw Error('Qualify the procedure and its matching CALLs with their schema.');
+  return { type: type.sql, callerSpecific: true, argumentAt(actuals) {
+    const literal = evaluate(actuals);
+    if (!supportedScalarLiteral(sourceTokens(literal, options), type)) {
+      throw Error('The computed CALL value cannot be represented exactly as ' + type.sql + '.');
+    }
+    return literal;
+  } };
+}
+
 function extractionSelection(source, { start, end }, options, mode) {
   routineOptions(options);
   if (!['variable', 'parameter'].includes(mode)) throw Error('Choose a routine refactoring.');
@@ -257,7 +275,14 @@ function extractionSelection(source, { start, end }, options, mode) {
     if (mode === 'variable') selected = scopedArithmeticSelection(program, selection, source, options);
     if (!selected) throw error;
   }
-  const extracted = selected.extracted || extractionType(selected, expression, mode, options);
+  let extracted = selected.extracted;
+  if (!extracted) {
+    try { extracted = extractionType(selected, expression, mode, options); }
+    catch (error) {
+      if (mode === 'parameter') extracted = callerValue(program, selected, options);
+      if (!extracted) throw error;
+    }
+  }
   if (mode === 'parameter' && program.type !== 'PROCEDURE') {
     throw Error('Parameter introduction supports standalone procedure drafts with direct CALLs.');
   }
@@ -273,11 +298,15 @@ function prepareRoutineRefactor(source, range, options, mode) {
   const { program, statements, selected, expression, extracted, first, last } = extractionSelection(source, range, options, mode);
   let calls;
   if (mode === 'parameter') {
-    calls = matchingCalls(source, statements, program, options);
+    if (extracted.callerSpecific) verifyRoutineNamespace(program, options);
+    calls = matchingCalls(source, statements, program, options, extracted.callerSpecific).map(call => ({
+      ...call, input: extracted.argumentAt ? extracted.argumentAt(call.arguments) : extracted.argument
+    }));
   }
   return {
     mode, name: program.name, schema: program.schema, type: extracted.type, callCount: calls?.length ?? 0,
     suggested: mode === 'variable' ? 'extracted_value' : 'input_value',
+    callerSpecific: extracted.callerSpecific === true,
     plan(name) {
       const quoted = requireNewName(program, name);
       const changes = [{ start: first, end: last, text: quoted }];
@@ -294,7 +323,7 @@ function prepareRoutineRefactor(source, range, options, mode) {
       if (mode === 'parameter') {
         const separator = program.parameters.length ? ', ' : '';
         insert(program.parameterClose, separator + 'IN ' + quoted + ' ' + extracted.type);
-        for (const call of calls) insert(call.close, separator + extracted.argument);
+        for (const call of calls) insert(call.close, separator + call.input);
       } else {
         insert(selected.declarationAt, 'DECLARE ' + quoted + ' ' + extracted.type + ';' + padding(selected.declarationAt));
         insert(selected.statementAt, 'SET ' + quoted + ' = ' + expression + ';' + padding(selected.statementAt));
@@ -372,7 +401,7 @@ function describeRoutineSignature(source, offset, options) {
   return { name: program.name, schema: program.schema, type: program.type };
 }
 
-function signatureChanges(program, declaration, calls, options) {
+function signatureChanges(program, declaration, calls, options, inputFor) {
   const fn = program.type === 'FUNCTION';
   const invocation = fn ? 'function invocation' : 'CALL';
   const checked = calls.map(({ call, source, key }) => {
@@ -389,7 +418,7 @@ function signatureChanges(program, declaration, calls, options) {
         writable.add(variable);
       }
     }
-    return { ...callSlots(call), writable, source, key };
+    return { ...callSlots(call), writable, source, key, input: inputFor?.(call.arguments) };
   });
   const slots = [{ ...declaration, open: program.parameterOpen, spans: program.parameters }, ...checked];
   const count = program.parameters.length;
@@ -422,9 +451,11 @@ function signatureChanges(program, declaration, calls, options) {
       if (!modes.has(mode)) throw Error('Choose IN, OUT or INOUT.');
       const quoted = requireNewName(program, name);
       const declared = validateType(type, options);
-      const tokens = parseInputText(value, options, 'a ' + invocation + ' argument');
-      if (mode === 'IN') validateInputArgument(tokens, { name, type: declared });
-      else {
+      if (mode === 'IN') {
+        const inputs = inputFor ? checked.map(location => location.input) : [value];
+        for (const input of inputs) validateInputArgument(parseInputText(input, options, 'a ' + invocation + ' argument'), { name, type: declared });
+      } else {
+        const tokens = parseInputText(value, options, 'a ' + invocation + ' argument');
         const variable = outputVariable(tokens);
         if (checked.some(location => location.writable.has(variable))) {
           throw Error('Use a new writable @variable for the added OUT or INOUT argument.');
@@ -432,7 +463,7 @@ function signatureChanges(program, declaration, calls, options) {
       }
       const parameter = (fn ? '' : mode + ' ') + quoted + ' ' + declared.sql;
       return [{ key: declaration.key, ...appendSlot(slots[0], parameter) },
-        ...checked.map(location => ({ key: location.key, ...appendSlot(location, value.trim()) }))];
+        ...checked.map(location => ({ key: location.key, ...appendSlot(location, (location.input ?? value).trim()) }))];
     }
   };
 }
@@ -447,7 +478,7 @@ function prepareRoutineSignature(source, offset, options) {
     add: args => local(changes.add(args)), remove: index => local(changes.remove(index)) };
 }
 
-function workspaceCallSources(document, declaration, program, options) {
+function workspaceCallSources(document, declaration, program, options, callerSpecific) {
   const { source, key } = document;
   const { statements } = splitFormatScript(source, options);
   const calls = [], unresolved = [];
@@ -458,6 +489,9 @@ function workspaceCallSources(document, declaration, program, options) {
     const tokens = sourceTokens(source.slice(part.start, part.end), options);
     const first = word(tokens[0]);
     const mention = tokens.some(token => identifier(token) && normalized(token) === routineName);
+    if (callerSpecific && options.dialect === 'mariadb' && first === 'CREATE' && workspacePackageName(tokens, program.schema)) {
+      throw Error('A workspace package makes the qualified MariaDB CALL ambiguous.');
+    }
     if (first === 'CREATE' && mention && tokens.some(token => word(token) === 'PROCEDURE')) {
       const index = tokens.findIndex(token => word(token) === 'PROCEDURE');
       const qualified = symbol(tokens[index + 2], '.');
@@ -473,9 +507,9 @@ function workspaceCallSources(document, declaration, program, options) {
       unresolved.push({ key, start: part.start, reason: 'Dynamic or nested invocation requires separate review.' });
     }
     const transaction = first === 'BEGIN' && (tokens.length === 1 || tokens.length === 2 && word(tokens[1]) === 'WORK');
-    if (first === 'EXECUTE' || first === 'SOURCE' ||
+    if (first === 'EXECUTE' || first === 'SOURCE' || callerSpecific && options.dialect === 'mariadb' && first === 'USE' ||
       first === 'SET' && tokens.some(token => ['SQL_MODE', '@@SQL_MODE', '@@SESSION.SQL_MODE', '@@LOCAL.SQL_MODE']
-      .includes(token.value?.toUpperCase())) ||
+      .includes(token.value?.toUpperCase()) || callerSpecific && word(token) === 'PATH') ||
       part.delimiter === ';' && (compoundHeads.has(first) && !transaction ||
         first === 'CREATE' && tokens.some(token => storedKinds.has(word(token))))) contextKnown = false;
     if (first !== 'CALL' || !mention) continue;
@@ -493,6 +527,27 @@ function workspaceCallSources(document, declaration, program, options) {
     calls.push({ key, source, call: readCall(tokens, part, program) });
   }
   return { calls, unresolved };
+}
+
+function workspacePackageName(tokens, expected) {
+  const kind = tokens.findIndex(token => storedKinds.has(word(token)) || word(token) === 'PACKAGE');
+  if (word(tokens[kind]) !== 'PACKAGE') return false;
+  let at = kind + 1;
+  if (word(tokens[at]) === 'BODY') at++;
+  if (['IF', 'NOT', 'EXISTS'].every((value, index) => word(tokens[at + index]) === value)) at += 3;
+  if (symbol(tokens[at + 1], '.')) at += 2;
+  return identifier(tokens[at]) && normalized(tokens[at]) === expected.toLowerCase();
+}
+
+function verifyRoutineNamespace(program, options) {
+  if (options.dialect !== 'mariadb') return;
+  const catalog = options.catalog;
+  if (catalog?.database !== program.schema || catalog.coverage?.routines !== 'loaded' ||
+      !Array.isArray(catalog.routines)) throw Error('Inspect the current MariaDB routine catalog to review this routine.');
+  if (catalog.routines.some(item => ['PACKAGE', 'PACKAGE BODY'].includes(item.type) &&
+      item.name.toLowerCase() === program.schema.toLowerCase())) {
+    throw Error('A MariaDB package makes the qualified routine reference ambiguous.');
+  }
 }
 
 function workspaceFunctionSources(document, declaration, program, options) {
@@ -560,31 +615,24 @@ function workspaceFunctionSources(document, declaration, program, options) {
   return { calls, unresolved };
 }
 
-function workspaceSignatureChanges(declaration, program, options, documents) {
+function workspaceSignatureChanges(declaration, program, options, documents, inputFor) {
   if (!program.schema || !/^[A-Za-z0-9_$]+$/u.test(program.name)) {
     throw Error('Use an explicitly schema-qualified routine declaration with a simple routine name.');
   }
   const fn = program.type === 'FUNCTION';
-  if (fn && options.dialect === 'mariadb') {
-    const catalog = options.catalog;
-    if (catalog?.database !== program.schema || catalog.coverage?.routines !== 'loaded' ||
-        !Array.isArray(catalog.routines)) throw Error('Inspect the current MariaDB routine catalog to review this function.');
-    if (catalog.routines.some(item => ['PACKAGE', 'PACKAGE BODY'].includes(item.type) &&
-        item.name.toLowerCase() === program.schema.toLowerCase())) {
-      throw Error('A MariaDB package makes the qualified function reference ambiguous.');
-    }
-  }
+  if (fn || inputFor) verifyRoutineNamespace(program, options);
   const calls = [], unresolved = [];
   const review = fn ? workspaceFunctionSources : workspaceCallSources;
   for (const document of [declaration, ...documents]) {
-    const observed = review(document, declaration, program, options);
+    const observed = review(document, declaration, program, options, Boolean(inputFor));
     calls.push(...observed.calls);
     unresolved.push(...observed.unresolved);
   }
   if (!calls.length) throw Error(fn
     ? 'No exact schema-qualified function invocations were found in workspace SELECT statements.'
     : 'No exact schema-qualified direct CALLs were found in the workspace folder.');
-  return { ...signatureChanges(program, declaration, calls, options), unresolved };
+  if (inputFor && unresolved.length) throw Error('Resolve all possible matching calls before calculating caller-specific values.');
+  return { ...signatureChanges(program, declaration, calls, options, inputFor), unresolved };
 }
 
 function prepareWorkspaceRoutineSignature(declaration, offset, options, documents) {
@@ -594,9 +642,10 @@ function prepareWorkspaceRoutineSignature(declaration, offset, options, document
 
 function prepareWorkspaceRoutineParameter(declaration, range, options, documents) {
   const { program, extracted, first, last } = extractionSelection(declaration.source, range, options, 'parameter');
-  const signature = workspaceSignatureChanges(declaration, program, options, documents);
+  const signature = workspaceSignatureChanges(declaration, program, options, documents, extracted.argumentAt);
   const { name, schema, callCount, unresolved } = signature;
   return { mode: 'parameter', name, schema, callCount, unresolved, type: extracted.type, suggested: 'input_value',
+    callerSpecific: extracted.callerSpecific === true,
     plan(parameterName) {
       const quoted = requireNewName(program, parameterName);
       return [{ key: declaration.key, start: first, end: last, text: quoted },
