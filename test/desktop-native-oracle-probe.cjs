@@ -82,7 +82,7 @@ function seedOracleProbe(project, fixture) {
   if (process.env.RB_DESKTOP_SMOKE_ORACLE_FOCUS === 'package-context') {
     fs.writeFileSync(path.join(project, packageFile), 'BEGIN\n  ' + packageCall + ';\nEND;\n/\n', { flag: 'wx' });
   }
-  if (process.env.RB_DESKTOP_SMOKE_ORACLE_FOCUS === 'package-sibling') {
+  if (['package-sibling','package-evaluation'].includes(process.env.RB_DESKTOP_SMOKE_ORACLE_FOCUS)) {
     fs.writeFileSync(path.join(project, siblingFile), 'BEGIN\n  ' + siblingCall + ';\nEND;\n/\n', { flag: 'wx' });
   }
   if (['record-field', 'record-expand'].includes(process.env.RB_DESKTOP_SMOKE_ORACLE_FOCUS)) {
@@ -149,7 +149,7 @@ async function exerciseOracleProbe(page, step, project, fixture) {
   const wait = stoppedReader(path.dirname(project));
   const frame = (name, line) => wait(event => event.frame === name && event.line === line, 'Oracle did not pause at ' + name + ':' + line);
   const focus = process.env.RB_DESKTOP_SMOKE_ORACLE_FOCUS;
-  if (focus === 'package-sibling') {
+  if (['package-sibling','package-evaluation'].includes(focus)) {
     await openSqlFixture(page, siblingFile);
     await placeCursor(page, siblingCall, 12);
     await page.keyboard.press('Shift+F9');
@@ -175,8 +175,12 @@ async function exerciseOracleProbe(page, step, project, fixture) {
     await picker(page).getByText('RB_PROBE_SIBLINGS.SECOND_STEP', { exact: true }).first().click({ timeout: 12000 });
     await wait(event => packageFrame(event) && event.line >= 8 && event.line <= 13, 'Oracle did not enter the selected second package member.');
     await page.keyboard.press('Alt+F8');
-    await showValue(page, 'Evaluate Expression', 'P_SEED');
-    await page.getByText(/P_SEED\s*=\s*15\s*$/u).first().waitFor({ timeout: 12000 });
+    const scopedExpression = focus === 'package-evaluation';
+    const name = scopedExpression ? 'P_SEED * 2 + V_VALUE' : 'P_SEED';
+    await showValue(page, 'Evaluate Expression', name);
+    await page.getByText(name + ' = ' + (scopedExpression ? '45' : '15'), {exact:true}).first().waitFor({ timeout: 12000 });
+    if (scopedExpression) step('Oracle selected package member expression → Alt+F8',
+      'Used only the exact selected package member scope to read its two local operands in Oracle.');
     await page.keyboard.press('Control+F2');
     await wait(event => event.terminated, 'The package sibling fixture session did not stop.');
     step(siblingProofLabel, 'Presented two compiler-resolved sibling calls and entered the selected second member with P_SEED=15.');
