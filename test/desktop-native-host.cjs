@@ -205,6 +205,7 @@ async function exerciseJava(page) {
   await selectRunConfiguration(page);
   assert.equal((await recorded('debug-stopped')).reason, 'breakpoint');
   await panel(page).getByText('Run and Debug', { exact: true }).first().waitFor({ state: 'visible', timeout: 10000 });
+  await page.locator('.debug-toolbar').getByRole('button', { name: /^Continue\b/ }).waitFor({ timeout: 10000 });
   await page.keyboard.press('F5');
   assert.equal((await recorded('debug-ended')).terminated, true);
   step('Window toolbar → Debug Java', 'Owned Java debug session stopped at breakpoint, resumed and exited');

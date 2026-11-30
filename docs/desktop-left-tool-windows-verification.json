@@ -1,0 +1,203 @@
+{
+  "desktopVersion": "0.2.0-preview.2",
+  "platform": "win32-x64",
+  "baseArchiveSha256": "a1090868af8ac0ac04c22d79fdd02246fa115a78daf38a741d8db06df1753c1d",
+  "codeOssCommit": "e646868227c3e3a9e3f24277c8c7220be42c0be7",
+  "workbenchSha256": "d81d2464e95d12a0b3103d43494eeb2cb3547a9e7a5cdd53049a770b7a8eb8b7",
+  "extensionVersion": "0.180.1",
+  "extensionVsixSha256": "9f9d48d339ef006814ac2b9b56d05a6ceffdbffe4b7e37d9767f2af33e69328b",
+  "installerFile": "RocketbrainDesktop-0.2.0-preview.2-win32-x64-setup.exe",
+  "installerSha256": "ca2b88f8cf63b602656160f5e5d678f71c731aa0d85536dc3207f1dbd5a8ef23",
+  "installerBytes": 218586134,
+  "release": {
+    "tag": "desktop-v0.2.0-preview.2",
+    "url": "https://github.com/Fenrindale/Rocketbrain/releases/tag/desktop-v0.2.0-preview.2",
+    "commit": "bda594e6578a78d7d31bb40814dfb7b9f8cc24cc",
+    "installerDigest": "sha256:ca2b88f8cf63b602656160f5e5d678f71c731aa0d85536dc3207f1dbd5a8ef23",
+    "installerBytes": 218586134,
+    "descriptorDigest": "sha256:bedcf32f556baa93ec0b9a63626b3a489c41aa32be42df657bd6dcafa3ddd748",
+    "prerelease": true
+  },
+  "observation": {
+    "reference": "IntelliJ IDEA 2026.3 in an isolated Maven project",
+    "channel": "Craft Anything CLI --clean-room",
+    "method": "App capture and Windows accessibility query",
+    "evidence": "docs/desktop-left-tool-windows.md",
+    "targetToolButtonInvocations": "element_not_found returned for four named controls"
+  },
+  "nativeToolWindows": {
+    "scope": "Workstation payload packaged by this release, with isolated Windows profile and Git fixture",
+    "driver": "test/desktop-native-tools.cjs",
+    "evidenceSha256": "e8a2cb5dc634e50cadbff5444997be6a75e7c1ba95c59ce28ac4e07b0fd8691d",
+    "steps": [
+      {
+        "action": "Java mode",
+        "result": "Java tools are visible in the left rail without duplicate bottom controls"
+      },
+      {
+        "action": "Project",
+        "result": "Click closes the left tool window and Enter reopens it from the rail"
+      },
+      {
+        "action": "Version Control",
+        "result": "Native Source Control found the untracked fixture and closed from the same button"
+      },
+      {
+        "action": "Structure",
+        "result": "Opens native Outline on the right on demand and closes it from the rail"
+      },
+      {
+        "action": "Output",
+        "result": "Rail button opened and closed its native bottom tool window"
+      },
+      {
+        "action": "Run",
+        "result": "Rail button opened and closed its native bottom tool window"
+      },
+      {
+        "action": "Debug",
+        "result": "Rail button opened and closed its native bottom tool window"
+      },
+      {
+        "action": "Problems",
+        "result": "Rail button opened and closed its native bottom tool window"
+      },
+      {
+        "action": "Terminal",
+        "result": "Rail button opened and closed its native bottom tool window"
+      },
+      {
+        "action": "More Tools",
+        "result": "Selecting Terminal in the native view picker opened it and left the fixture editor open"
+      },
+      {
+        "action": "Database mode",
+        "result": "The three Database buttons toggle their native tool windows from the left rail"
+      },
+      {
+        "action": "Return to Java mode",
+        "result": "Restores the open Outline and closes Query Results"
+      }
+    ]
+  },
+  "javaAndDatabase": {
+    "driver": "test/desktop-native-host.cjs",
+    "javaProject": "Owned Maven project with Eclipse JDT LS and Java Debug Adapter",
+    "initialF5Timing": "F5 immediately after the stopped event did not end the session within the test deadline.",
+    "resumedThrough": "Native Continue button and a separate F5 check after Continue was visible",
+    "trials": [
+      {
+        "engine": "MariaDB",
+        "version": "11.4.8-MariaDB",
+        "testScope": "java-and-database",
+        "steps": [
+          {
+            "action": "Window toolbar → Java Mode",
+            "result": "Java Projects docked left and Structure stays closed"
+          },
+          {
+            "action": "Left tool rail → Structure",
+            "result": "Structure opened right when selected"
+          },
+          {
+            "action": "Java editor → Ctrl+Click",
+            "result": "Greeter.java declaration opened from App.java"
+          },
+          {
+            "action": "Window toolbar → Run Java",
+            "result": "Fixture JVM printed its greeting and exited with console docked below the editor"
+          },
+          {
+            "action": "Window toolbar → Debug Java",
+            "result": "Owned Java debug session stopped at breakpoint, resumed and exited"
+          },
+          {
+            "action": "Window toolbar → Database Mode",
+            "result": "Database Explorer left, Files right, and Query Results below the editor"
+          },
+          {
+            "action": "SQL console → Ctrl+Enter",
+            "result": "Observed marker 31807 in the bottom panel after the statement terminator"
+          },
+          {
+            "action": "Database Explorer → bottom result grid edit",
+            "result": "Staged cell, reviewed UPDATE, applied, committed and read back by separate SQL client"
+          },
+          {
+            "action": "Window toolbar → return to Java Mode",
+            "result": "Selected Structure restored and database results dock closed"
+          }
+        ],
+        "evidenceSha256": "2aec2676eaf2595b73470a8996bd92347068b7e49a50c1eab83910a902fb1c54"
+      },
+      {
+        "engine": "MySQL",
+        "version": "8.4.13",
+        "testScope": "database",
+        "steps": [
+          {
+            "action": "Window toolbar → Database Mode",
+            "result": "Database Explorer left, Files right, and Query Results below the editor"
+          },
+          {
+            "action": "SQL console → Ctrl+Enter",
+            "result": "Observed marker 31807 in the bottom panel after the statement terminator"
+          },
+          {
+            "action": "Database Explorer → bottom result grid edit",
+            "result": "Staged cell, reviewed UPDATE, applied, committed and read back by separate SQL client"
+          },
+          {
+            "action": "Window toolbar → return to Java Mode",
+            "result": "Files and Query Results closed with Structure staying closed"
+          }
+        ],
+        "evidenceSha256": "002c8023d4a84ef36f73325856aee762c7a9980b9cf3ec8f6594d5744b6a6355"
+      }
+    ]
+  },
+  "windowsSetup": {
+    "authenticode": "unsigned-preview",
+    "isolatedInstallerAttempt": {
+      "installerSha256": "ca2b88f8cf63b602656160f5e5d678f71c731aa0d85536dc3207f1dbd5a8ef23",
+      "exitCode": 1,
+      "installed": false,
+      "mutexBlocked": true,
+      "condition": "Setup reported an active Rocketbrain instance before file writes."
+    }
+  },
+  "update": {
+    "entryPoint": "Rocketbrain header → Check for Updates",
+    "previousVersion": "0.2.0-preview.1",
+    "availableVersion": "0.2.0-preview.2",
+    "verifiedInstallerSha256": "ca2b88f8cf63b602656160f5e5d678f71c731aa0d85536dc3207f1dbd5a8ef23",
+    "result": "Staged and verified the real GitHub download, then cancelled installation",
+    "gracefulExit": true,
+    "evidenceSha256": "bd0815bcea1df1b4ca28bc33d55805fdb2580240366efd01268a7905a109ef8a"
+  },
+  "craftPackageInspection": {
+    "entries": 39,
+    "contradictions": 0,
+    "evidenceSha256": "a0247f5e6a168084cd9002c4f126cfb3e32b4fe5e855cebd70d5605e28c2ac28"
+  },
+  "windowsSourceChecks": {
+    "head": "bda594e6578a78d7d31bb40814dfb7b9f8cc24cc",
+    "run": 46330821333,
+    "url": "https://github.com/Fenrindale/Rocketbrain/actions/runs/46330821333",
+    "summary": {
+      "tests": 2336,
+      "suites": 0,
+      "pass": 2083,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 253,
+      "todo": 0
+    },
+    "exactVsixPayloads": 39
+  },
+  "progress": {
+    "weightedPoints": 213,
+    "referencePercent": 98.6,
+    "targetWeightedPoints": 216
+  }
+}

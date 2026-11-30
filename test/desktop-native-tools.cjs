@@ -45,7 +45,7 @@ fs.writeFileSync(path.join(profile, 'User', 'settings.json'), JSON.stringify({
   'telemetry.telemetryLevel': 'off', 'update.mode': 'none', 'extensions.autoCheckUpdates': false,
   'extensions.ignoreRecommendations': true, 'git.autofetch': false, 'security.workspace.trust.enabled': false,
   'terminal.integrated.defaultProfile.windows': 'QA Terminal', 'terminal.integrated.shellIntegration.enabled': false,
-  'terminal.integrated.enablePersistentSessions': false,
+  'terminal.integrated.enablePersistentSessions': false, 'terminal.integrated.confirmOnExit': 'never',
   'terminal.integrated.profiles.windows': {
     'QA Terminal': { path: path.join(process.env.SystemRoot, 'System32', 'cmd.exe'), args: ['/d', '/q'] },
   },
@@ -143,11 +143,15 @@ async function exercise(page) {
   for (const [name, selector] of Object.entries(placements)) {
     await click(page, name);
     await shown(panel.locator(selector));
+    await waitFor(async () => (await button(page, name).getAttribute('aria-pressed')) === 'true', 4000,
+      `${name} did not report the open state.`);
     const [panelBounds, editorBounds] = await Promise.all([panel.boundingBox(), editor.boundingBox()]);
     assert.ok(panelBounds && editorBounds && panelBounds.y >= editorBounds.y + editorBounds.height - 3,
       `${name} is not displayed below the editor.`);
     await click(page, name);
     await hidden(panel);
+    await waitFor(async () => (await button(page, name).getAttribute('aria-pressed')) === 'false', 4000,
+      `${name} did not report the closed state.`);
     record(name, 'Rail button opened and closed its native bottom tool window');
   }
 

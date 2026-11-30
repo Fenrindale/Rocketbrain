@@ -20,6 +20,8 @@ Windows 접근성 조회에는 창·시스템 메뉴 등 9개 요소가 나왔�
 
 [작업창 위치와 조작](https://www.jetbrains.com/help/idea/guided-tour-around-the-user-interface.html) · [빌드·동기화 출력](https://www.jetbrains.com/help/idea/build-sync-tool-window.html) · [추가 도구창](https://www.jetbrains.com/help/idea/new-ui.html)
 
-확인 시에는 Java 소스 파일을 연 상태에서 왼쪽 버튼을 직접 누른다. 도구창의 방향과 열림·닫힘 상태를 확인하고, 마우스와 키보드로 같은 버튼에 접근할 수 있는지 확인한다. Java와 Database 모드를 전환한 뒤 현재 모드에 맞는 도구가 나오는지 확인한다.
+확인 시에는 편집 파일을 연 상태에서 왼쪽 버튼을 직접 누른다. 도구창의 방향과 열림·닫힘 상태를 확인하고, 마우스와 키보드로 같은 버튼에 접근할 수 있는지 확인한다. Java와 Database 모드를 전환한 뒤 현재 모드에 맞는 도구가 나오는지 확인한다.
+
+0.2.0-preview.2 설치 파일에 포함된 Windows 앱에서 임시 Git 프로젝트로 12개 조작을 확인했다. 실제 버튼과 도구창을 열고 닫았으며, More Tools에서 Terminal을 골라 열었다. Windows 설치 실행은 기존 앱이 실행 중인 상태를 감지하고 파일을 쓰기 전에 중단했다. [배포 파일과 실행 검증](desktop-left-tool-windows-verification.json)
 
 1.0.0까지는 익숙한 IDE 조작을 기존 기능에 연결하고 검증한다. Rocketbrain 전용 기능의 추가는 1.0.0 이후 사용자 피드백을 받아 진행한다.
