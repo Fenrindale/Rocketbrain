@@ -193,20 +193,50 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     }
     return { target, remote };
   }
+  function reportCallDefinitionFailure(document, scope, phase, error, currentLine) {
+    if (!output) return;
+    const statement = scope?.model.text ?? currentLine;
+    if (typeof statement !== 'string') return;
+    const { standaloneProcedureCall } = require('./sql-routine-references');
+    let tokens;
+    try { tokens = engine().sourceTokens(statement, options()); } catch { return; }
+    if (tokens[0]?.kind !== 'word' || tokens[0].upper !== 'CALL') return;
+    const call = standaloneProcedureCall(tokens, metadata?.database);
+    const matches = call && Array.isArray(metadata?.routines) ?
+      metadata.routines.filter(routine => String(routine?.type).toLowerCase() === 'procedure' &&
+        typeof routine.name === 'string' && routine.name.toLowerCase() === call.name.toLowerCase()).length : undefined;
+    const code = typeof error?.code === 'string' && /^(?:ER_|ROCKETBRAIN_)[A-Z0-9_]{1,72}$/.test(error.code) ? error.code : undefined;
+    output.appendLine('Stored procedure declaration unavailable: ' + JSON.stringify({
+      phase, dialect: metadata?.dialect, revision: epoch, catalog: !metadata ? 'missing' : metadata.cachedMetadata ? 'cached' : 'live',
+      routinesLoaded: metadata?.coverage?.routines === 'loaded', localProcedureMatches: matches,
+      directCall: Boolean(call), qualified: Boolean(call && tokens[2]?.value === '.'),
+      nameAtCursor: call && scope ? call.start <= scope.offset && scope.offset <= call.end : undefined,
+      earlierContextChanged: Boolean(scope?.priorContextChange), statementContextUncertain: Boolean(scope?.contextUncertain),
+      profileConsole: Boolean(isProfileConsole(document)), code
+    }));
+  }
   async function liveDefinition(document, scope, token) {
     const navigation=require('./sql-live-navigation');
     const snapshot=metadata, generation=epoch, version=document.version, observed=options();
     const current=()=>!token?.isCancellationRequested&&document.version===version&&generation===epoch&&snapshot===metadata&&navigationReady(document,scope);
     const assertCurrent=()=>{if(!current())throw Error('The SQL editor or database changed. Resolve the definition again.');};
+    let phase = 'resolve-routine-target';
     try {
       const { target, remote } = await resolveLiveTarget(scope, snapshot, observed, assertCurrent);
       assertCurrent();
       if(target?.local)return [new vscode.Location(document.uri,new vscode.Range(
         document.positionAt(scope.start+target.local.start),document.positionAt(scope.start+target.local.end)))];
-      if(!target?.object)return [];
-      const destination=await objectDefinition({...target,sqlMode:observed.sqlMode},assertCurrent);
+      if(!target?.object){
+        reportCallDefinitionFailure(document,scope,phase);
+        return [];
+      }
+      phase = 'resolve-live-definition';
+      const destination=await objectDefinition({...target,sqlMode:observed.sqlMode},assertCurrent,stage=>{phase=stage;});
       assertCurrent();
-      if(!destination)return [];
+      if(!destination){
+        reportCallDefinitionFailure(document,scope,phase);
+        return [];
+      }
       const key=document.uri.toString();
       let currentFrame=retainedNavigation(document,scope);
       if(!currentFrame){
@@ -216,13 +246,24 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
       }else if(remote.length)currentFrame.remote=remote;
       if(currentFrame.verified.size<32)currentFrame.verified.add(navigation.identityOf(target.object));
       return [destination];
-    } catch { return []; }
+    } catch (error) {
+      if (!token?.isCancellationRequested) reportCallDefinitionFailure(document, scope, current() ? phase : 'stale-source-or-catalog', error);
+      return [];
+    }
   }
   function provideDefinition(document,position,token){
     const scope=locate(document,position);
-    if(!scope)return [];
+    if(!scope){
+      reportCallDefinitionFailure(document,undefined,'statement-not-available',undefined,document.lineAt?.(position.line)?.text);
+      return [];
+    }
     const local=localDefinitions(document,scope);
-    return local.length||!navigationReady(document,scope)?local:liveDefinition(document,scope,token);
+    if (local.length) return local;
+    if (!navigationReady(document,scope)) {
+      reportCallDefinitionFailure(document,scope,'navigation-unavailable');
+      return local;
+    }
+    return liveDefinition(document,scope,token);
   }
   async function resolveObjectAtCursor(resource) {
     const editor = sqlEditorForAction(vscode, resource);
@@ -265,6 +306,10 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
       assertCurrent();
       if (vscode.window.activeTextEditor !== editor) throw Error('Return to the SQL editor and choose the object again.');
     });
+  }
+  async function captureExplorerTarget(resource) {
+    const { target, document, assertCurrent } = await resolveObjectAtCursor(resource);
+    return target?.object && { object: target.object, column: target.member?.name, document, assertCurrent };
   }
   async function resolveColumnOrigin(document,position,token){
     const scope=locate(document,position);
@@ -917,6 +962,6 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     analyzeDocument(document);
   }));
   subscriptions.push(vscode.workspace.onDidChangeConfiguration(event=>{if(event.affectsConfiguration('rocketbrain.sql.project')){projectGeneration++;projectPlans.clear();lastProjectReport=null;}}));
-  return {analyzeDocument,refreshMetadata,useDdlPreview,clearDdlPreview,virtualActive,analysisOnly,scriptContextAt,virtualSchemas,resolveColumnOrigin,prepareRename,renameDocument,findCatalogReferences,captureCatalogFileUsages,catalogTargetAt,planCatalogRename,validateCatalogRename,catalogRenameEdit,projectSnapshot:()=>lastProjectReport?structuredClone(lastProjectReport):null,invalidate,onDidChange:events.event,snapshot:()=>metadata?{database:metadata.database,dialect:metadata.dialect,loadedAt:metadata.loadedAt,...(Array.isArray(metadata.sqlMode)&&{sqlMode:[...metadata.sqlMode]})}:null,dispose(){disposed=true;scopeCache.clear();ddlPreviews.clear();preparedRenames.clear();projectPlans.clear();invalidate();for(const sub of subscriptions)sub.dispose();}};
+  return {analyzeDocument,refreshMetadata,useDdlPreview,clearDdlPreview,virtualActive,analysisOnly,scriptContextAt,virtualSchemas,resolveColumnOrigin,prepareRename,renameDocument,findCatalogReferences,captureCatalogFileUsages,catalogTargetAt,planCatalogRename,validateCatalogRename,catalogRenameEdit,captureExplorerTarget,projectSnapshot:()=>lastProjectReport?structuredClone(lastProjectReport):null,invalidate,onDidChange:events.event,snapshot:()=>metadata?{database:metadata.database,dialect:metadata.dialect,loadedAt:metadata.loadedAt,...(Array.isArray(metadata.sqlMode)&&{sqlMode:[...metadata.sqlMode]})}:null,dispose(){disposed=true;scopeCache.clear();ddlPreviews.clear();preparedRenames.clear();projectPlans.clear();invalidate();for(const sub of subscriptions)sub.dispose();}};
 }
 module.exports={registerSQLAnalysis};

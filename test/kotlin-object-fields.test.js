@@ -5,7 +5,7 @@ const { test } = require('node:test');
 const { createKotlinFieldInspector } = require('../src/java/debug-kotlin-fields');
 const { KOTLIN_FIELD_BUILD, KOTLIN_LOCAL_WRITE_BUILD, KOTLIN_FIELD_VALUES_BUILD, GROOVY_LINE_BUILD, KOTLIN_BOX_BUILD } =
   require('../src/java/debug-runtime');
-const { JavaDebugAdapter } = require('../src/java/debug-adapter');
+const { javaDebugTransport } = require('./helpers/java-debug-transport-fixture');
 
 function fixture() {
   const commands = [];
@@ -106,11 +106,9 @@ test('Kotlin field client preserves literal String text and only edits an exact 
   await assert.rejects(inspector.prepareElement(page,65,'8'),/paused Kotlin frame changed/u);
 });
 
-test('native Java transport grants Kotlin field values only on the original verified local attach packet', () => {
-  const received=[];
-  const transport=Object.assign(Object.create(JavaDebugAdapter.prototype),{verifiedFieldPort:50321,
-    socket:{write(){}},observeRequest:value=>received.push(value)});
-  const attach=(hostName,port)=>transport.handleMessage({type:'request',command:'attach',
+test('native Java transport grants Kotlin field values only on the original verified local attach packet', t => {
+  const { adapter: transport, packets: received } = javaDebugTransport(t, { verifiedFieldPort: 50321 });
+  const attach=(hostName,port)=>transport.handleMessage({seq:received.length+1,type:'request',command:'attach',
     arguments:{hostName,port,rocketbrainLocalKotlinFieldValues:true}});
   attach('127.0.0.1',50321);
   attach('127.0.0.1',50321);

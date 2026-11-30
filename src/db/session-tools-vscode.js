@@ -133,6 +133,46 @@ function registerDbSessionTools(context, vscode, { database, desktop = false }) 
     }
   }
 
+  async function runAnything() {
+    trusted();
+    const destination = database.savedQueryTarget();
+    const editor = vscode.window.activeTextEditor;
+    let source;
+    if (destination.key && editor?.document.languageId === 'sql') {
+      try { source = editorSource(editor); }
+      catch { /* The saved-query picker can still open when the active SQL cannot run. */ }
+    }
+    const actions = [
+      { label: 'Open SQL Console', action: () => vscode.commands.executeCommand('rocketbrain.openConsole') }
+    ];
+    if (source) actions.push({ label: 'Run Current Statement in Read-Only Console',
+      description: destination.label, action() {
+        checkSource(source);
+        if (vscode.window.activeTextEditor !== editor || database.selectedSql(editor) !== source.sql) {
+          throw Error('The current SQL selection changed. Open Run Anything again.');
+        }
+        const beforeRun = () => {
+          checkSource(source);
+          assertQueryTarget(destination, database.savedQueryTarget());
+        };
+        beforeRun();
+        return database.openSavedQuery(source.sql, destination, { beforeRun });
+      } });
+    if (destination.key && (vscode.workspace.workspaceFile || vscode.workspace.workspaceFolders?.length)) {
+      const items = store.list().filter(({ binding }) => !binding || binding.id === destination.profile?.id &&
+        binding.database === destination.profile?.database && binding.key === destination.key);
+      if (items.length) actions.push({ label: 'Saved Read-Only Queries', kind: vscode.QuickPickItemKind.Separator });
+      for (const item of items) actions.push({
+        label: item.name, description: [destination.label, ...(item.tags || [])].join(' · '),
+        action: () => openSavedQuery(item.id, item.revision, destination)
+      });
+    }
+    const picked = await vscode.window.showQuickPick(actions, { title: 'Run Anything',
+      placeHolder: 'Search database actions and saved SQL queries', matchOnDescription: true });
+    trusted();
+    if (picked?.action) return picked.action();
+  }
+
   async function isolationCommand(resource) {
     trusted();
     const document = sqlEditorForAction(vscode, resource)?.document;
@@ -160,7 +200,8 @@ function registerDbSessionTools(context, vscode, { database, desktop = false }) 
     command('rocketbrain.sql.savedQueries', savedQueryCommand),
     command('rocketbrain.sql.queryHistory', history.command)
   );
-  if (desktop) subscriptions.push(command('rocketbrain.sql.showRecentQueries', history.showRecent));
+  if (desktop) subscriptions.push(command('rocketbrain.sql.showRecentQueries', history.showRecent),
+    command('rocketbrain.sql.runAnything', runAnything));
 
   return {
     listSavedQueries: store.list,

@@ -6,6 +6,7 @@ const { independentJavaExecutable, argumentString, launchCommandMode, KOTLIN_LIN
 const { applyManagedSpringLaunch } = require('./spring-launch');
 const { JavaDebugAdapter } = require('./debug-adapter');
 const { createJavaBreakpointTools } = require('./debug-breakpoints');
+const { createTemporaryBreakpointTools } = require('./debug-temporary-breakpoints');
 const { createExceptionControls } = require('./debug-exceptions');
 const { createSmartStep, mergeStepFilters, FORCE_STEP_REQUEST } = require('./debug-step');
 const { createFrameRestart } = require('./debug-frames');
@@ -55,7 +56,15 @@ function registerJavaDebugger(vscode, api, output, request) {
       evaluation.refresh();
     }
     if (message.type === 'event') {
-      if (message.event === 'stopped') { info.state = 'stopped'; info.threadId = message.body?.threadId; info.stopVersion++; info.resuming = undefined; }
+      if (message.event === 'stopped') {
+        info.state = 'stopped'; info.threadId = message.body?.threadId; info.stopVersion++; info.resuming = undefined;
+        const generation = info.stopVersion;
+        void info.adapter?.temporaryBreakpoints.stopped(message.body, {
+          request: (command, args) => session.customRequest(command, args),
+          current: () => sessions.get(session.id) === info && info.state === 'stopped' &&
+            info.stopVersion === generation && info.resuming === undefined
+        }).catch(error => output.appendLine(`Inspect one-shot Java breakpoint: ${error.message}`));
+      }
       if (message.event === 'continued') info.state = 'running';
       if (message.event === 'terminated') info.state = 'terminated';
       if (['stopped', 'continued', 'terminated'].includes(message.event)) evaluation.refresh();
@@ -91,6 +100,7 @@ function registerJavaDebugger(vscode, api, output, request) {
     const editor = vscode.window.activeTextEditor;
     return {document:editor?.document,position:editor?.selection.active};
   };
+  const temporary = createTemporaryBreakpointTools(vscode, { sessions, ensureTrusted, output });
   const breakpointCommand = (id,action) => vscode.commands.registerCommand(id,async () => {
     try { return await action(); }
     catch (error) { void vscode.window.showErrorMessage(`Rocketbrain Java: ${error.message}`); return undefined; }
@@ -210,7 +220,8 @@ function registerJavaDebugger(vscode, api, output, request) {
       if (resumeCommands.has(message.command) || message.command === 'redefineClasses') evaluation.refresh();
     },evidence,KOTLIN_FIELD_VALUES_BUILDS.includes(info.debugBuild) && Number.isInteger(info.verifiedPid) &&
       session.configuration.hostName==='127.0.0.1' ? session.configuration.port : undefined,
-      evidence ? owned.target.port : undefined);
+      evidence ? owned.target.port : undefined, temporary.refresh);
+    info.adapter = adapter;
     return new vscode.DebugAdapterInlineImplementation(adapter);
   } };
   async function attachProcess(selection, { folder, projectName, sourcePaths, name } = {}) {
@@ -250,7 +261,7 @@ function registerJavaDebugger(vscode, api, output, request) {
     } catch (error) { info.lastHcrResult = { success: false, error: error.message }; throw error; }
     finally { info.reloading = false; }
   }
-  const disposables = [exceptions, localValues, evaluation, vscode.debug.registerDebugConfigurationProvider(DEBUG_TYPE, provider), vscode.debug.registerDebugAdapterDescriptorFactory(DEBUG_TYPE, factory), vscode.debug.onDidStartDebugSession(session => { if (session.type === DEBUG_TYPE) record(session); }), vscode.debug.onDidTerminateDebugSession(session => { sessions.delete(session.id); evaluation.refresh(); }), vscode.commands.registerCommand('rocketbrain.java.hotCodeReplace', async sessionId => {
+  const disposables = [exceptions, localValues, evaluation, temporary, vscode.debug.registerDebugConfigurationProvider(DEBUG_TYPE, provider), vscode.debug.registerDebugAdapterDescriptorFactory(DEBUG_TYPE, factory), vscode.debug.onDidStartDebugSession(session => { if (session.type === DEBUG_TYPE) record(session); }), vscode.debug.onDidTerminateDebugSession(session => { sessions.delete(session.id); evaluation.refresh(); temporary.refresh(); }), vscode.commands.registerCommand('rocketbrain.java.hotCodeReplace', async sessionId => {
     try { return await hotCodeReplace(typeof sessionId === 'string' ? sessionId : undefined); }
     catch (error) { output.appendLine(error.message); void vscode.window.showErrorMessage(`Rocketbrain Java: ${error.message}`); return { success: false, error: error.message }; }
   }), vscode.commands.registerCommand('rocketbrain.java.debug', async () => {
@@ -281,6 +292,7 @@ function registerJavaDebugger(vscode, api, output, request) {
     if (chosen) return attachProcess(chosen.candidate);
   }),
   breakpointCommand('rocketbrain.java.addMethodBreakpoint',() => breakpoints.addMethod(activeSelection())),
+  breakpointCommand('rocketbrain.java.toggleTemporaryBreakpoint', () => temporary.toggle(activeSelection())),
   breakpointCommand('rocketbrain.java.addInlineBreakpoints',async () => {
     const report = await breakpoints.inspectInline(activeSelection());
     const chosen = await vscode.window.showQuickPick(report.choices.map(choice => ({
@@ -289,7 +301,10 @@ function registerJavaDebugger(vscode, api, output, request) {
     if (chosen?.length) return breakpoints.addInline(report,chosen.map(item => item.column));
   })];
   if (vscode.debug.onDidChangeActiveStackItem) disposables.push(vscode.debug.onDidChangeActiveStackItem(() => evaluation.refresh()));
-  if (vscode.debug.onDidChangeActiveDebugSession) disposables.push(vscode.debug.onDidChangeActiveDebugSession(() => evaluation.refresh()));
+  if (vscode.debug.onDidChangeActiveDebugSession) disposables.push(vscode.debug.onDidChangeActiveDebugSession(() => {
+    evaluation.refresh();
+    temporary.refresh();
+  }));
   return { breakpoints, exceptions, smartStep, frames, localValues, kotlinLocals, kotlinFields, processes: { ...discovery, attach: attachProcess }, hotCodeReplace,
     registerKotlinSourceLines: (token,target,evidence) => registerSourceLines(token,target,evidence,false),
     registerGroovySourceLines: (token,target,evidence) => registerSourceLines(token,target,evidence,true),

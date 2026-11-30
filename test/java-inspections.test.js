@@ -2,7 +2,7 @@
 
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { inspectionProfile,inspectionProfiles } = require('../src/java/inspection-profiles');
+const { inspectionProfile,inspectionProfiles,namedInspectionProfile } = require('../src/java/inspection-profiles');
 const { inspectSources } = require('../src/java/inspection-analysis');
 
 const source = (name,text) => ({ uri:'file:///test-project/' + name + '.java',text });
@@ -61,6 +61,16 @@ test('precise Java rules produce ranges and trust inline/next-line suppression o
     'catch (IllegalArgumentException error) { }');
   const disabled = inspectSources([java],profile({rules:{ emptyCatch:'off',emptyIf:'off',duplicateImport:'off' }}),{duplicates:false});
   assert.deepEqual(disabled.findings,[]);
+});
+
+test('a named Java inspection applies exactly the selected rule and leaves built-in profiles intact', () => {
+  const rule = namedInspectionProfile('emptyCatch');
+  const file = source('Library', 'class Library { void run(boolean ok) { if (ok); try { run(false); } catch (RuntimeException error) {} } }');
+  const result = inspectSources([file],rule,{ duplicates:false });
+  assert.equal(rule.name,'Empty catch block');
+  assert.deepEqual(result.findings.map(item => item.id),['emptyCatch']);
+  assert.equal(inspectionProfiles()[0].rules.emptyIf,'warning');
+  assert.throws(() => namedInspectionProfile('toString'),/available Java inspection/);
 });
 
 function body(name,constant,rename = 'total') {

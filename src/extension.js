@@ -3,27 +3,8 @@ const vscodeApi = require('vscode');
 const { registerNavigation } = require('./navigation');
 const { registerJavaFeatures } = require('./java');
 const { createDesktopExtensionProfile } = require('./desktop-extension-profile');
+const { ProjectTree } = require('./project-tree');
 
-class ProjectTree {
-  constructor() { this.events = new vscodeApi.EventEmitter(); this.onDidChangeTreeData = this.events.event; }
-  getTreeItem(item) { return item; }
-  async getChildren(parent) {
-    if (!parent) return (vscodeApi.workspace.workspaceFolders || []).map(f => { const item = this.item(f.uri, true, f.name); item.collapsibleState = vscodeApi.TreeItemCollapsibleState.Expanded; return item; });
-    try {
-      const hidden = new Set(['.git', '.idea', 'node_modules', 'dist', 'target', '.vscode-test']);
-      return (await vscodeApi.workspace.fs.readDirectory(parent.resourceUri)).filter(([name]) => !hidden.has(name)).sort((a, b) => Number(b[1] === vscodeApi.FileType.Directory) - Number(a[1] === vscodeApi.FileType.Directory) || a[0].localeCompare(b[0])).map(([name, kind]) => this.item(vscodeApi.Uri.joinPath(parent.resourceUri, name), kind === vscodeApi.FileType.Directory, name));
-    } catch { return []; }
-  }
-  item(uri, directory, label) {
-    const item = new vscodeApi.TreeItem(label, directory ? vscodeApi.TreeItemCollapsibleState.Collapsed : vscodeApi.TreeItemCollapsibleState.None);
-    item.id = uri.toString(); item.resourceUri = uri;
-    if (directory) item.contextValue = 'rocketbrain.project.directory';
-    if (!directory) item.command = { command: 'vscode.open', title: 'Open File', arguments: [uri] };
-    return item;
-  }
-  refresh() { this.events.fire(); }
-  dispose() { this.events.dispose(); }
-}
 class SchemaTree {
   constructor(state) { this.state = state; this.events = new vscodeApi.EventEmitter(); this.onDidChangeTreeData = this.events.event; }
   getTreeItem(item) { return item; }
@@ -187,6 +168,8 @@ async function activate(context) {
     objectDefinition:objectSources.definition,objectColumnOrigin:objectSources.columnOrigin,liveCatalogIdentity:database.liveCatalogIdentity,
     openTableData:database.openTableData,revealDatabaseObject:database.revealDatabaseObject,
     isProfileConsole:database.isProfileSql,onDidChangeSqlFileProfile:database.onDidChangeSqlFileProfile});
+  if (desktop) context.subscriptions.push(require('./db/desktop-db-keymap-vscode').registerDesktopDbKeymap(vscode,
+    { database, objectSources, dbConnections, schemaCatalog, sqlAnalysis, dbAuthoring }));
   context.subscriptions.push(sqlAnalysis, sqlAnalysisOutput);
   if (desktop) context.subscriptions.push(require('./db/sql-structure-vscode').registerSqlStructure(vscode, sqlAnalysis.snapshot));
   const sqlCollations = require('./db/sql-collation-vscode').registerSqlCollations(vscode, {

@@ -3,13 +3,14 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
-const { inspectionProfiles,inspectionProfile } = require('./inspection-profiles');
+const { inspectionProfiles,inspectionProfile,namedInspectionProfile,RULES } = require('./inspection-profiles');
 const { inspectSources } = require('./inspection-analysis');
 const { registerQualityReport } = require('./quality-gate-vscode');
 const { inside } = require('./workbench-model');
 
 const COMMANDS = Object.freeze({
   inspect:'rocketbrain.java.inspectProject',
+  byName:'rocketbrain.java.runInspectionByName',
   duplicates:'rocketbrain.java.findJavaDuplicates',
   clear:'rocketbrain.java.clearProjectInspections'
 });
@@ -68,9 +69,17 @@ function registerJavaInspections(_context,vscode) {
       key(document.uri) === key(uri) && document.isDirty);
   }
 
-  async function collect(folders,profile,cancellation) {
+  async function collect(folders,profile,cancellation,fileUri) {
     const uris = new Map();
-    for (const folder of folders) {
+    if (fileUri) {
+      if (!local(fileUri) || !fileUri.fsPath.toLowerCase().endsWith('.java') ||
+          !folders.some(folder => inside(folder.uri.fsPath,fileUri.fsPath) &&
+            profile.matches(path.relative(folder.uri.fsPath,fileUri.fsPath)))) {
+        throw Error('Choose a Java file in the selected inspection scope.');
+      }
+      uris.set(key(fileUri),fileUri);
+    }
+    for (const folder of fileUri ? [] : folders) {
       for (const pattern of profile.include) {
         assertReady(cancellation);
         const matches = await vscode.workspace.findFiles(new vscode.RelativePattern(folder,pattern),EXCLUDE,LIMIT_FILES + 1,cancellation);
@@ -120,7 +129,7 @@ function registerJavaInspections(_context,vscode) {
     return new vscode.Range(value.start.line,value.start.character,value.end.line,value.end.character);
   }
 
-  function publish(result) {
+  function publish(result,ruleId,files) {
     const byUri = new Map();
     for (const finding of result.findings) {
       const item = new vscode.Diagnostic(toRange(finding.range),finding.message,severity(finding.severity));
@@ -129,29 +138,38 @@ function registerJavaInspections(_context,vscode) {
       if (!byUri.has(finding.uri)) byUri.set(finding.uri,[]);
       byUri.get(finding.uri).push(item);
     }
-    diagnostics.clear();
-    diagnostics.set([...byUri].map(([uri,items]) => [vscode.Uri.parse(uri),items]));
+    if (ruleId === undefined) {
+      diagnostics.clear();
+      diagnostics.set([...byUri].map(([uri,items]) => [vscode.Uri.parse(uri),items]));
+      return;
+    }
+    diagnostics.set(files.map(file => {
+      const uri = vscode.Uri.parse(file.uri);
+      const retained = (diagnostics.get(uri) || []).filter(item => item.code !== ruleId);
+      return [uri,[...retained,...(byUri.get(file.uri) || [])]];
+    }));
   }
 
   async function scan({ profileName = 'Java workspace',folderUri,duplicates = true,publishDiagnostics = true,
-    mode,cancellation } = {}) {
+    mode,cancellation,ruleId,fileUri } = {}) {
     assertReady(cancellation);
     if (folderUri && !local(folderUri)) throw Error('Choose an open local Java workspace folder.');
     const folders = foldersFor(folderUri);
-    const chosen = profiles(folderUri).find(profile => profile.name === profileName);
+    const chosen = ruleId === undefined ? profiles(folderUri).find(profile => profile.name === profileName) :
+      namedInspectionProfile(ruleId);
     if (!chosen) throw Error('The selected Java inspection profile no longer exists.');
     const profile = mode ? inspectionProfile({ ...chosen,duplicateMode:mode }) : chosen;
     const ticket = ++serial;
-    const { files,skipped } = await collect(folders,profile,cancellation);
+    const { files,skipped } = await collect(folders,profile,cancellation,fileUri);
     assertReady(cancellation);
-    const inspected = inspectSources(files,profile,{ duplicates });
+    const inspected = inspectSources(files,profile,{ duplicates:duplicates && ruleId === undefined });
     await validateReadback(files,cancellation);
     assertReady(cancellation);
     if (ticket !== serial) throw Error('Java inspection results were superseded. Run the profile again.');
-    const result = { ...inspected,profile:profile.name,scope:folders.map(folder => folder.name),
+    const result = { ...inspected,profile:profile.name,scope:fileUri ? [path.basename(fileUri.fsPath)] : folders.map(folder => folder.name),
       skipped:[...skipped,...inspected.skipped] };
     compiledReports.set(result,new Map(files.map(file => [file.uri,file.sha])));
-    if (publishDiagnostics) publish(result);
+    if (publishDiagnostics) publish(result,ruleId,files);
     return result;
   }
 
@@ -238,6 +256,26 @@ function registerJavaInspections(_context,vscode) {
     return report;
   }
 
+  async function inspectByName() {
+    const selected = await vscode.window.showQuickPick(Object.entries(RULES).map(([ruleId,rule]) => ({
+      label:rule.label,description:ruleId,ruleId
+    })), { title:'Run Inspection by Name', placeHolder:'Type the name of a Java inspection', matchOnDescription:true });
+    if (!selected) return;
+    const current = vscode.window.activeTextEditor?.document;
+    const fileUri = current?.languageId === 'java' && !current.isClosed && local(current.uri) ? current.uri : undefined;
+    const currentFolder = fileUri && vscode.workspace.getWorkspaceFolder(fileUri);
+    const folders = foldersFor();
+    const scope = await vscode.window.showQuickPick([
+      ...(currentFolder ? [{ label:'Current File',detail:path.basename(fileUri.fsPath),fileUri,folderUri:currentFolder.uri }] : []),
+      ...folders.map(folder => ({ label:folder.name,description:'Workspace Folder',folderUri:folder.uri })),
+      ...(folders.length > 1 ? [{ label:'All Workspace Folders' }] : [])
+    ], { title:'Java Inspection Scope' });
+    if (!scope) return;
+    const report = await runProgress({ ruleId:selected.ruleId,folderUri:scope.folderUri,fileUri:scope.fileUri },selected.label);
+    await showFindings(report);
+    return report;
+  }
+
   async function findDuplicates() {
     const selected = await chooseProfile();
     if (!selected) return;
@@ -264,7 +302,7 @@ function registerJavaInspections(_context,vscode) {
     return report;
   }
 
-  const commands = Object.entries({ inspect,duplicates:findDuplicates,clear }).map(([name,handler]) =>
+  const commands = Object.entries({ inspect,byName:inspectByName,duplicates:findDuplicates,clear }).map(([name,handler]) =>
     vscode.commands.registerCommand(COMMANDS[name],async () => {
       try { assertReady(); return await handler(); }
       catch (error) { if (!disposed) await vscode.window.showErrorMessage('Rocketbrain Java: ' + error.message); return null; }

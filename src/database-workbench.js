@@ -17,6 +17,7 @@ const { createMetadataCache, observeCatalogIdentity } = require('./db/metadata-c
 const { runCatalogOperation } = require('./db/catalog-refresh');
 const { sqlEditorForAction } = require('./db/sql-editor-target');
 const { qualifiedSqlName } = require('./db/object-reference');
+const { SELECT_IN, selectInProject } = require('./project-tree');
 const demoHistoryKey = require('node:crypto').createHash('sha256').update('rocketbrain:sqlite-demo').digest('hex');
 
 async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTree, isVirtualSqlPreview = () => false,
@@ -60,7 +61,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   let sequence = 0;
   let tableEditor, transferLease, databaseTreeView, revealCatalogObject, resolveResultObjectDefinition;
   const relatedSources = new Map();
-  const project = new ProjectTree(), schemaTree = new SchemaTree(state), results = new ResultsView(vscode, context, {
+  const project = new ProjectTree(vscode), schemaTree = new SchemaTree(state), results = new ResultsView(vscode, context, {
     editAction: (id, message) => tableEditor.handle(id, message),
     relatedAction: chooseRelatedRows,
     relatedReturn: returnToRelatedSource,
@@ -1215,6 +1216,50 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     if (!revealCatalogObject) throw Error('Choose an object in the current database schema.');
     return revealCatalogObject(object, assertCurrent);
   }
+  function captureDatabaseTreeTarget() {
+    const catalog = liveCatalogIdentity();
+    const item = databaseTreeView?.visible && databaseTreeView.activeItem;
+    if (!catalog || !item || (!item.table && item.kind !== 'database')) return;
+    const assertCurrent = () => {
+      const current = liveCatalogIdentity();
+      if (!vscode.workspace.isTrusted || !databaseTreeView.visible || databaseTreeView.activeItem?.id !== item.id ||
+          current?.connection !== catalog.connection || current?.epoch !== catalog.epoch || current?.database !== catalog.database ||
+          item.table && !state.schema.includes(item.table)) {
+        throw Error('The focused database object changed. Open Generate again.');
+      }
+    };
+    return { schema: catalog.database, ...(item.table?.kind === 'table' && { table: item.table.name }), assertCurrent };
+  }
+  function captureSqlConsoleOrigin(document) {
+    const sql = sqlActionContext(document);
+    if (!sql || vscode.workspace.isTrusted !== true || !sql.edit || state.disposed || state.switching) return;
+    const session = profileSessions.get(existingBinding(document)?.id);
+    const catalog = sql.live && liveCatalogIdentity();
+    const profileId = session?.profile.id ?? sql.profile ?? (catalog && state.profile?.id);
+    if (!profileId && !catalog) return;
+    function assertCurrent() {
+      const current = sqlActionContext(document);
+      if (!current?.edit || !vscode.workspace.isTrusted || state.disposed || state.switching ||
+          current.epoch !== sql.epoch || current.profile !== sql.profile || current.profileRevision !== sql.profileRevision ||
+          current.binding !== sql.binding || current.session?.connection !== sql.session?.connection) {
+        throw Error('The SQL console connection changed. Open Select In again.');
+      }
+      if (catalog) {
+        const now = liveCatalogIdentity();
+        if (now?.connection !== catalog.connection || now?.epoch !== catalog.epoch || now?.database !== catalog.database) {
+          throw Error('The active database catalog changed. Open Select In again.');
+        }
+      }
+    }
+    return { profileId, sessionId: session ? existingBinding(document).id : undefined,
+      schema: sql.session?.schema ?? catalog?.database ?? session?.profile.database, assertCurrent,
+      ...(catalog && { async revealCatalog() {
+        assertCurrent();
+        const root = databaseTreeView && schemaTree.getChildren()[0];
+        if (!root) throw Error('This database is unavailable in Database Explorer.');
+        await databaseTreeView.reveal(root, { select: true, focus: true });
+      } }) };
+  }
   command('rocketbrain.db.copyObjectReference', async target => {
     const item = target ?? (databaseTreeView?.visible ? databaseTreeView.activeItem : undefined);
     if (!item) return;
@@ -1462,6 +1507,16 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     });
     publishTableSelection();
     const projectView = vscode.window.createTreeView('rocketbrain.project', { treeDataProvider: project });
+    command(SELECT_IN, selectInProject(vscode, project, projectView));
+    command('rocketbrain.project.newInSelectedDirectory', () => {
+      const item = projectView.activeItem;
+      const source = item?.resourceUri;
+      if (!projectView.visible || source?.scheme !== 'file') return;
+      const folder = item.contextValue === 'rocketbrain.project.directory' ? source : vscode.Uri.joinPath(source, '..');
+      return require('./desktop-new-resource').newInDirectory(vscode, folder,
+        () => projectView.visible && projectView.activeItem?.resourceUri?.toString() === source.toString(),
+        () => project.refresh());
+    });
     function projectMoveTarget() {
       const item = projectView.activeItem;
       const uri = item?.resourceUri;
@@ -1550,6 +1605,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     dispose:disposeDatabase,disconnectMysql:disconnect,activityLog,activeConnectionProfile:()=>state.profile?structuredClone(state.profile):null,
     openProfileConsole,sqlDrafts,
     profileSessionList, revealProfileSession, inspectProfileSessionCatalog, closeProfileSession, disconnectProfileSource,
+    captureDatabaseTreeTarget, captureSqlConsoleOrigin,
     isProfileSql: document => isProfileConsole(document) || fileProfiles.busy(document?.uri),
     changeSqlFileProfile, onDidChangeSqlFileProfile: sqlFileProfileEvents.event,
     onDidChangeProfileSessions: profileSessionEvents.event,

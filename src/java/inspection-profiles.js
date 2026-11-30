@@ -75,4 +75,10 @@ function inspectionProfiles(values = []) {
   return [...indexes.values()];
 }
 
-module.exports = { inspectionProfile, inspectionProfiles, RULES };
+function namedInspectionProfile(ruleId) {
+  if (!Object.hasOwn(RULES, ruleId)) throw Error('Choose an available Java inspection by name.');
+  const rules = Object.fromEntries(Object.entries(RULES).map(([id, rule]) => [id, id === ruleId ? rule.severity : 'off']));
+  return inspectionProfile({ name: RULES[ruleId].label, rules });
+}
+
+module.exports = { inspectionProfile, inspectionProfiles, namedInspectionProfile, RULES };

@@ -32,6 +32,7 @@ function createProfileTree(vscode, { changes, listProfiles, activeProfile, listS
     if (parent.kind === 'group') return profiles.filter(row => row.profile.group === parent.group).map(({ profile }) => {
       const ownSessions = sessions.filter(session => session.profileId === profile.id);
       const node = item(profile.name, 'profile:' + profile.id, 'profile', ownSessions.length ? Collapsed : None);
+      node.parent = parent;
       node.profileId = profile.id;
       node.contextValue = 'rocketbrain.connectionProfile';
       node.description = [selected?.id === profile.id ? 'Active catalog' : '', ownSessions.length ?
@@ -50,6 +51,7 @@ function createProfileTree(vscode, { changes, listProfiles, activeProfile, listS
     if (!profile) return [];
     return sessions.filter(session => session.profileId === profile.id).map(session => {
       const node = item('SQL console ' + session.id.split('-').at(-1), 'session:' + session.id, 'session', None);
+      node.parent = parent;
       const target = { profileId: profile.id, sessionId: session.id };
       Object.assign(node, target);
       node.contextValue = 'rocketbrain.connectionSession';
@@ -61,7 +63,7 @@ function createProfileTree(vscode, { changes, listProfiles, activeProfile, listS
       return node;
     });
   }
-  return { onDidChangeTreeData: changes, getTreeItem: node => node, getChildren };
+  return { onDidChangeTreeData: changes, getTreeItem: node => node, getParent: node => node.parent, getChildren };
 }
 
 const catalogScheme = 'rocketbrain-profile-catalog';

@@ -18,6 +18,12 @@ const databaseOnly = process.env.RB_DESKTOP_SMOKE_DB_ONLY === '1';
 const javaOnly = process.env.RB_DESKTOP_SMOKE_JAVA_ONLY === '1';
 assert.ok(!(databaseOnly && javaOnly), 'Choose one installed smoke scope.');
 const currentKeys = process.env.RB_DESKTOP_SMOKE_KEYMAP_090 === '1';
+const nextKeys = process.env.RB_DESKTOP_SMOKE_KEYMAP_0100 === '1';
+const nextDbOnly = nextKeys && databaseOnly && process.env.RB_DESKTOP_SMOKE_DB_NEXT_ONLY === '1';
+const nextJavaNavigationOnly = nextKeys && javaOnly && process.env.RB_DESKTOP_SMOKE_JAVA_NAVIGATION_NEXT_ONLY === '1';
+const nextJavaNavigationKeys = nextKeys && !databaseOnly ? require('./desktop-native-java-navigation-next.cjs') : undefined;
+const nextJavaBreakpointKeys = nextKeys && !databaseOnly ? require('./desktop-native-java-breakpoint-shortcuts.cjs') : undefined;
+const nextDatabaseKeys = nextKeys && !javaOnly ? require('./desktop-native-db-workbench-keys-next.cjs') : undefined;
 const workbenchOnly = currentKeys && process.env.RB_DESKTOP_SMOKE_WORKBENCH_ONLY === '1';
 const separateWorkbench = currentKeys && process.env.RB_DESKTOP_SMOKE_SEPARATE_WORKBENCH === '1';
 const statementsOnly = currentKeys && !databaseOnly && process.env.RB_DESKTOP_SMOKE_STATEMENTS_ONLY === '1';
@@ -28,7 +34,7 @@ const pointerKeys = currentKeys ? require('./desktop-native-editor-input.cjs') :
 const javaStatements = currentKeys && !databaseOnly ? require('./desktop-native-java-statements.cjs') : undefined;
 const sqlStatements = currentKeys && !javaOnly ? require('./desktop-native-sql-keymap-090.cjs') : undefined;
 const workbenchKeys = currentKeys ? require('./desktop-native-workbench-keymap-090.cjs') : undefined;
-const essentialKeys = currentKeys || process.env.RB_DESKTOP_SMOKE_KEYMAP_080 === '1' ? require('./desktop-native-essential-keymap.cjs') : undefined;
+const essentialKeys = currentKeys || nextKeys || process.env.RB_DESKTOP_SMOKE_KEYMAP_080 === '1' ? require('./desktop-native-essential-keymap.cjs') : undefined;
 const newKeymap = Boolean(essentialKeys) || process.env.RB_DESKTOP_SMOKE_KEYMAP_070 === '1';
 const contextKeys = newKeymap || process.env.RB_DESKTOP_SMOKE_KEYMAP_060 === '1';
 const reviewKeys = contextKeys || process.env.RB_DESKTOP_SMOKE_KEYMAP_050 === '1';
@@ -106,10 +112,12 @@ function createInstalledRun(db) {
   javaStatements?.seedJavaStatementsFixture(project);
   sqlStatements?.seedSqlKeymap090(project);
   workbenchKeys?.seedNativeWorkbench090(project);
+  nextJavaNavigationKeys?.seedJavaNavigationFixture(project);
+  nextDatabaseKeys?.seedDbWorkbenchKeys(project);
   const settings = {
     'rocketbrain.java.enabled': !databaseOnly,
     'editor.multiCursorModifier': 'alt',
-    ...(currentKeys && { 'window.customMenuBarAltFocus': false }),
+    ...((currentKeys || nextKeys) && { 'window.customMenuBarAltFocus': false }),
     'workbench.startupEditor': 'none',
     'window.dialogStyle': 'custom',
     'workbench.secondarySideBar.defaultVisibility': 'hidden',
@@ -364,10 +372,12 @@ async function exerciseJava(page) {
   if (reviewKeys) step('Run Anything → Shift+Enter', 'Started the selected Java configuration under the debugger and reached its source breakpoint');
   await panel(page).getByText('Run and Debug', { exact: true }).first().waitFor({ state: 'visible', timeout: 10000 });
   await page.locator('.debug-toolbar').getByRole('button', { name: /^Continue\b/ }).waitFor({ timeout: 10000 });
+  await nextJavaBreakpointKeys?.exerciseEditBreakpoint(page, step);
   if (essentialKeys) await javaKeys.exerciseJavaQuickDebug(page, step);
   if (javaKeys) await javaKeys.exerciseJavaEvaluate(page, step);
   if (minorKeys) await javaKeys.exerciseJavaSmartStep(page, step);
   if (toolKeys) await javaKeys.exerciseJavaForceStep(page, step);
+  await nextJavaBreakpointKeys?.exerciseTemporaryBreakpoint(page, step);
   await page.keyboard.press('F9');
   assert.equal((await recorded('debug-ended')).terminated, true);
   step('Window toolbar → Debug Java', 'Owned Java debug session stopped at breakpoint, resumed and exited');
@@ -375,6 +385,7 @@ async function exerciseJava(page) {
   await essentialKeys?.exerciseJavaEssentialKeys(page, step);
   await pointerKeys?.exerciseEditorInput(page, 'Java', step);
   if (!separateStatements) await javaStatements?.exerciseJavaStatements(page, step);
+  await nextJavaNavigationKeys?.exerciseJavaNavigationNext(page, step, path.join(output, 'maven'));
 }
 
 async function gridFor(page, contents) {
@@ -765,6 +776,7 @@ async function exerciseDatabase(page, config) {
   }
   await pointerKeys?.exerciseEditorInput(page, 'Database', step);
   await sqlStatements?.exerciseSqlKeymap090(page, step);
+  await nextDatabaseKeys?.exerciseDbWorkbenchKeys(page, step);
 
   const selectedDatabase = action(toolRail(page), 'Database Explorer');
   if (!await header(page, 'Database').isVisible()) await selectedDatabase.click({ timeout: 10000 });
@@ -939,7 +951,16 @@ async function run(db) {
     assert.equal(ready.bundled, true);
     assert.equal(ready.extension, manifest.version);
     assert.deepEqual(fs.readdirSync(extensions).filter(name => name.startsWith('rocketbrain-local.rocketbrain')), []);
-    if (statementsOnly || pointerOnly) {
+    if (nextDbOnly) {
+      await action(titlebar(page), 'Database Mode').click({ timeout: 12000 });
+      await header(page, 'Database').waitFor({ timeout: 10000 });
+      await assertSideLayout(page, 'Explorer');
+      await nextDatabaseKeys.exerciseDbWorkbenchKeys(page, step);
+    } else if (nextJavaNavigationOnly) {
+      await action(titlebar(page), 'Java Mode').click({ timeout: 12000 });
+      await header(page, 'Project').waitFor({ timeout: 10000 });
+      await nextJavaNavigationKeys.exerciseJavaNavigationNext(page, step, path.join(output, 'maven'));
+    } else if (statementsOnly || pointerOnly) {
       await action(titlebar(page), 'Java Mode').click({ timeout: 12000 });
       await header(page, 'Java Projects').waitFor({ timeout: 10000 });
       if (statementsOnly) {
@@ -957,7 +978,7 @@ async function run(db) {
       await exerciseJava(page);
       if (!separateWorkbench) await exerciseWorkbenchKeys(page, 'Java');
     }
-    if (!workbenchOnly && !statementsOnly && !pointerOnly && !javaOnly) {
+    if (!workbenchOnly && !statementsOnly && !pointerOnly && !javaOnly && !nextDbOnly) {
       await exerciseDatabase(page, db.config);
       if (!separateWorkbench) await exerciseWorkbenchKeys(page, 'Database');
       await page.screenshot({ path: path.join(output, 'desktop-db-after-commit.png') });
@@ -977,7 +998,8 @@ async function run(db) {
       build: product.rocketbrainDesktop.version, codeOssCommit: product.rocketbrainDesktop.codeOssCommit,
       extension: ready.extension, bundledVsixSha256: product.rocketbrainDesktop.extensionVsixSha256,
       builtInExtension: ready.bundled, database: db.server.version,
-      scope: statementsOnly ? 'statements-java' : pointerOnly ? 'pointer-java' :
+      scope: nextDbOnly ? 'database-next' : nextJavaNavigationOnly ? 'java-navigation-next' :
+        statementsOnly ? 'statements-java' : pointerOnly ? 'pointer-java' :
         workbenchOnly ? (databaseOnly ? 'workbench-database' : 'workbench-java') :
         javaOnly ? 'java' : databaseOnly ? 'database' : 'java-and-database', steps };
   } catch (error) {

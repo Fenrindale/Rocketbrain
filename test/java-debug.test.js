@@ -12,6 +12,9 @@ function setup(trusted = true, port = 40001) {
   const handlers = {}, calls = [], errors = []; const disposable = { dispose() {} };
   class Emitter { constructor() { this.listeners = new Set(); this.event = callback => { this.listeners.add(callback); return { dispose: () => this.listeners.delete(callback) }; }; } fire(value) { for (const callback of this.listeners) callback(value); } dispose() { this.listeners.clear(); } }
   const vscode = { workspace: { isTrusted: trusted, textDocuments: [] }, window: { showErrorMessage: message => errors.push(message) }, commands: { registerCommand: () => disposable }, debug: { registerDebugConfigurationProvider(type, provider) { handlers.provider = provider; return disposable; }, registerDebugAdapterDescriptorFactory(type, factory) { handlers.factory = factory; return disposable; }, onDidStartDebugSession: () => disposable, onDidTerminateDebugSession: () => disposable, stopDebugging: async () => {}, startDebugging: async (scope, configuration, options) => { calls.push({ scope, configuration, options }); return true; } }, EventEmitter: Emitter, DebugAdapterInlineImplementation: class { constructor(implementation) { this.implementation = implementation; } } };
+  vscode.ThemeColor = class ThemeColor {};
+  Object.assign(vscode.window, { visibleTextEditors: [], createTextEditorDecorationType: () => disposable, onDidChangeVisibleTextEditors: () => disposable });
+  vscode.workspace.onDidChangeTextDocument = () => disposable;
   const api = { start: async () => calls.push('start'), getState: () => ({ debugBundlePath: '/independent/pinned.jar' }), executeWorkspaceCommand: async (command, ...args) => { calls.push({ command, args }); return command === 'vscode.java.startDebugSession' ? port : {}; } };
   const controller = registerJavaDebugger(vscode, api, { appendLine() {} });
   return { ...handlers, controller, calls, errors };

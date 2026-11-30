@@ -263,6 +263,21 @@ function registerSchemaCatalog(context, vscode, { database, objectSources, deskt
   }));
 
   return { select, list, open, setExcluded, reveal,
+    captureFocusedSchema() {
+      const item = view?.visible && view.activeItem;
+      if (!item?.offer || !item.object && !item.objectKind && item.contextValue !== 'rocketbrain.schemaCatalogSchema') return;
+      const schema = item.object?.schema ?? item.schema;
+      const assertCurrent = () => {
+        guard(item.offer);
+        const { schemas, excluded } = settings(item.offer);
+        if (!view.visible || view.activeItem?.id !== item.id || !schemas.includes(schema) ||
+            item.object && excluded.some(object => identityOf(object) === identityOf(item.object))) {
+          throw Error('The focused schema changed. Open Generate again.');
+        }
+      };
+      assertCurrent();
+      return { schema, ...(item.object?.kind === 'table' && { table: item.object.name }), assertCurrent };
+    },
     visibleSchemas() { const offer = frame(); return queued(offer, () => availableSchemas(offer)); },
     selection() { const offer = frame(); return offer ? structuredClone(settings(offer)) : null; },
     dispose() {
