@@ -13,7 +13,7 @@ fi
 # https://container-registry.oracle.com/ords/ocr/ba/database/free
 image='container-registry.oracle.com/database/free@sha256:0f2792015eec52d167244eddfba8ab2e333bbf76a824a5615d2095f84a2b1740'
 driver_sha='2ba32dbf0a3a51f5690416c1225f26a5f9c190589bf9a23c8c1b54b9aaef167e'
-driver_url='https://repo.maven.apache.org/maven2/com/oracle/database/jdbc/ojdbc17/23.26.4.0.0/ojdbc17-23.26.4.0.0.jar'
+driver_path='com/oracle/database/jdbc/ojdbc17/23.26.4.0.0/ojdbc17-23.26.4.0.0.jar'
 fixture_id="probe-$(openssl rand -hex 12)"
 container="rocketbrain-oracle-$fixture_id"
 label='org.rocketbrain.oracle-probe-fixture'
@@ -47,7 +47,11 @@ cleanup() {
 }
 trap cleanup EXIT
 
-curl --fail --silent --show-error --retry 2 --max-time 120 --proto '=https' "$driver_url" --output "$driver"
+download_driver() {
+  curl --fail --silent --show-error --retry 1 --max-time 120 --proto '=https' "$1/$driver_path" --output "$driver"
+}
+# Both Maven Central and the published mirror must match the pinned Oracle JAR digest.
+download_driver 'https://repo.maven.apache.org/maven2' || download_driver 'https://maven-central.storage-download.googleapis.com/maven2'
 printf '%s  %s\n' "$driver_sha" "$driver" | sha256sum --check --status
 docker pull --platform linux/amd64 "$image"
 ORACLE_PWD="$admin_password" docker run --detach --name "$container" --label "$label=$fixture_id" \
