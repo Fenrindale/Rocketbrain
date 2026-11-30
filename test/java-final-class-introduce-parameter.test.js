@@ -246,13 +246,41 @@ test('Spring Maven/JDT independently verifies public callers of a final implemen
     await fs.writeFile(fileURLToPath(uri),text);
   }
   assert.deepEqual(await run('introduced'),expected);
+
+  const openRule=rule.text.replace('public final class PriceRules','public class PriceRules')
+    .replace(/        System\.out\.print[^\n]+\n        final int doubled = rate \* 2;\n/u,'')
+    .replace('doubled + 5','rate * 2 + 5');
+  const openApp=app.text.replace('return new PriceRules();','return new PriceRules() { @Override public int score(int r, int s) { return super.score(r, s) + 3; } };');
+  const openInputs=sources.map(source=>source.uri===rule.uri ? {...source,text:openRule} : source.uri===app.uri ? {...source,text:openApp}:source);
+  const span=rangeAt(openRule,openRule.indexOf('rate * 2 + 5'),openRule.indexOf('rate * 2 + 5')+'rate * 2 + 5'.length);
+  const openSource={...document,getText:()=>openRule,offsetAt:point=>offsetAt(openRule,point)};
+  const compatibleService=registerIntroduceParameter(vscode,{
+    java:api,assertReady(){},projects:async()=>state,findProject:()=>imported,classSources:async()=>openInputs,
+    classpaths:async()=>classpath,
+    compile:async (_state,_project,inputs,inspection)=>({...await compile(inputs,inspection),classpathEntries:classpath}),
+    assertUnchangedSourceSnapshots:original=>assert.equal(original,openInputs)
+  });
+  t.after(()=>compatibleService.dispose());
+  const openReport=await compatibleService.prepare(openSource,span,'prepared','    ',{},
+    ()=>assert.fail('The open class must preserve every virtual call.'));
+  assert.equal(openReport.introduceParameter.updatedCalls,0);
+  assert.deepEqual(openReport.workspace.documentChanges.map(row=>row.textDocument.uri),[rule.uri]);
+  const compatible=applyEdits({text:openRule},openReport.workspace.documentChanges[0]);
+  assert.match(compatible,/@Override\n {4}public int score\(int rate, int salt\)/u);
+  assert.match(compatible,/private int score\(int rate, int salt, int prepared\)/u);
+  await fs.writeFile(fileURLToPath(app.uri),openApp);
+  await fs.writeFile(fileURLToPath(rule.uri),openRule);
+  const openBefore=await run('open-before');
+  await fs.writeFile(fileURLToPath(rule.uri),compatible);
+  assert.deepEqual(await run('open-after'),openBefore);
+  assert.match(openBefore.output,/\|18:12:16:22:NullPointerException:-9$/u);
   if (process.env.ROCKETBRAIN_FINAL_PARAMETER_RECEIPT) await fs.writeFile(process.env.ROCKETBRAIN_FINAL_PARAMETER_RECEIPT,
     JSON.stringify({project:'Spring Context 7.0.10 Maven',matchingJdtAndJavacCallers:2,exactRangesRequired:true,
       retainedOverrideAnnotation:true,originalJvmDispatch:true,receiverAndArgumentsOnce:true,
-      methodReferenceAndSiblingPreserved:true,actual:expected.output},null,2)+'\n');
+      methodReferenceAndSiblingPreserved:true,openClassPrivateDelegate:true,actual:expected.output,openClass:openBefore.output},null,2)+'\n');
 });
 
-test('compiler refuses open owners and detects added overloads overriding inherited source or binary members', {
+test('compiler detects inherited overloads and declines an open method that contains earlier statements', {
   skip:!config,timeout:90000
 },async t=>{
   const {root,javaHome,sources} = await ownedFixture(t);
@@ -286,7 +314,7 @@ test('compiler refuses open owners and detects added overloads overriding inheri
     .replace('public int score(int','public final int score(int');
   const unsafe = await inspect([{...rule,text:open},gateway],query(open));
   assert.deepEqual(unsafe.errors,[]);
-  assert.match(unsafe.introduceParameter.error,/final Java class/u);
+  assert.match(unsafe.introduceParameter.error,/single return/u);
 
   const runtimeAnnotation = rulesSource.replace('@Override','@Deprecated');
   const annotated = await inspect([{...rule,text:runtimeAnnotation},gateway],query(runtimeAnnotation));

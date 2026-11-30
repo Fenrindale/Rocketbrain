@@ -255,6 +255,39 @@ async function exerciseFinalClassParameterShortcut(page,step) {
   step(finalClassProof,'Applied the reviewed overload of an existing public final-class method, migrated its exact direct caller, and preserved the interface, sibling overload, and effectful call.');
 }
 
+const openClassFile='OpenParameterShortcut.java';
+const openClassProof='Java open class private delegate → Ctrl+Alt+P';
+function seedOpenClassParameterShortcut(project) {
+  const file=path.join(project,'src','main','java','dev','rocketbrain',openClassFile);
+  fs.writeFileSync(file,[
+    'package dev.rocketbrain;',
+    'public class OpenParameterShortcut {',
+    '    public int score(int value) { return '+finalExpression+'; }',
+    '}',
+    'final class OpenParameterChild extends OpenParameterShortcut {',
+    '    @Override public int score(int value) { return super.score(value) + 1; }',
+    '}', ''
+  ].join('\n'),{flag:'wx'});
+}
+async function exerciseOpenClassParameterShortcut(page,step) {
+  await openSource(page,openClassFile);
+  await page.locator('[id="workbench.parts.statusbar"]').getByText(/Rocketbrain Java[^\n]*Ready/i).first().waitFor({timeout:70000});
+  await placeCursor(page,finalExpression,6);
+  await page.keyboard.press('Control+Alt+p');
+  await picker(page).getByText('Introduce Java Parameter',{exact:true}).first().waitFor({timeout:10000});
+  await picker(page).locator('input').first().fill('prepared',{timeout:10000});
+  await page.keyboard.press('Enter');
+  await modal(page).getByRole('button',{name:'Apply Refactoring',exact:true}).click({timeout:65000});
+  await modal(page).waitFor({state:'hidden',timeout:10000});
+  await openSource(page,openClassFile);
+  for (const expected of ['private int score(int value, int prepared)','return prepared;',
+    '@Override public int score(int value) { return super.score(value) + 1; }']) {
+    await lines(page).filter({hasText:expected}).first().waitFor({timeout:15000});
+  }
+  step(openClassProof,'Introduced a private delegate without rewriting the original virtual declaration or the overriding subclass.');
+}
+
 module.exports = {seedIntroduceParameterShortcut,exerciseIntroduceParameterShortcut,seedDependentParameterShortcut,exerciseDependentParameterShortcut,
+  seedOpenClassParameterShortcut,exerciseOpenClassParameterShortcut,openClassProof,
   seedInstanceParameterShortcut,exerciseInstanceParameterShortcut,instanceProof,
   seedFinalClassParameterShortcut,exerciseFinalClassParameterShortcut,finalClassProof};

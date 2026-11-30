@@ -105,9 +105,14 @@ function targetForExpression(text, proof) {
       proof.parts.map(part=>typeof part==='string'?part:proof.parameters[part]).join('')!==proof.argument)) {
     throw Error('Javac did not identify the argument reads needed by the introduced parameter.');
   }
+  const localDelegate = proof.localDelegateReturnStart;
+  if (localDelegate !== undefined && (proof.finalClassInstance || !Number.isSafeInteger(localDelegate) ||
+      localDelegate < proof.from || localDelegate >= proof.returnTypeEnd)) {
+    throw Error('Javac did not identify the exact return type of the private delegate.');
+  }
   if (proof.overrideAnnotation !== undefined) {
     const annotation = proof.overrideAnnotation;
-    if (!proof.finalClassInstance || !Number.isSafeInteger(annotation?.start) || !Number.isSafeInteger(annotation?.end) ||
+    if ((!proof.finalClassInstance && localDelegate === undefined) || !Number.isSafeInteger(annotation?.start) || !Number.isSafeInteger(annotation?.end) ||
         annotation.start<proof.from || annotation.end<=annotation.start || annotation.end>=proof.returnTypeEnd ||
         text[annotation.start]!=='@') throw Error('Javac did not identify the exact source Override annotation.');
   }
@@ -142,7 +147,8 @@ function buildIntroduceParameter(text, uri, selection, name, indent, expression)
   const forwarding = header + '{' + eol + base + indent + 'return ' + target.name + '(' + args.join(', ') + ');' +
     eol + base + '}';
   const annotation = target.overrideAnnotation;
-  const overloadHeader = annotation ?
+  const overloadHeader = target.localDelegateReturnStart !== undefined ?
+    'private ' + text.slice(target.localDelegateReturnStart,target.paramsEnd) : annotation ?
     text.slice(target.from,annotation.start) + text.slice(annotation.end,target.paramsEnd).trimStart() :
     text.slice(target.from,target.paramsEnd);
   const expanded = overloadHeader + (target.parameters.length ? ', ' : '') + target.type + ' ' + name +
@@ -169,6 +175,7 @@ function selectedCallers(before,draft) {
   const key=draft.target.key;
   const calls=before.calls.filter(item=>item.methodKey===key&&!item.constructor);
   if (calls.some(item=>item.enclosingKey===key)) throw Error('Recursive Java calls require a separate Introduce Parameter review.');
+  if (draft.target.localDelegateReturnStart !== undefined) return [];
   return draft.target.parameterReads ? calls.filter(call=>draft.target.parameterReads.every(index=>call.introduceArgumentSources?.[index])) : calls;
 }
 
@@ -275,17 +282,18 @@ function verifyIntroducedParameter(before,draft,after,updated=new Set()) {
   const parameter = expanded?.parameters.at(-1);
   const formal = method => method.parameters.map(item => [item.name,item.type,item.erasure]);
   const same = (left,right) => JSON.stringify(left) === JSON.stringify(right);
+  const localDelegate = draft.target.localDelegateReturnStart !== undefined;
   const contract = method => method && [method.returnType, method.modifiers, method.throwsTypes, method.annotations,
     method.varargs, method.typeParameters, formal(method)];
   if (!old || proposed.length!==existing.length+1 || added.length!==1 || !wrapper || !parameter ||
       wrapper.returnType !== old.returnType || expanded.returnType !== old.returnType ||
-      !same(wrapper.modifiers,old.modifiers) || !same(expanded.modifiers,old.modifiers) || !same(expanded.throwsTypes,old.throwsTypes) ||
+      !same(wrapper.modifiers,old.modifiers) || !same(expanded.modifiers,localDelegate ? ['private'] : old.modifiers) || !same(expanded.throwsTypes,old.throwsTypes) ||
       !same(formal(wrapper),formal(old)) || !same(formal(expanded).slice(0,-1),formal(old)) ||
       parameter.name !== draft.name || parameter.erasure !== draft.target.type || !parameter.used ||
       existing.some(original=>!same(contract(original),contract(proposed.find(method=>method.key===original.key))))) {
     throw Error('Javac could not verify the original signature and the new trailing parameter.');
   }
-  if (draft.target.finalClassInstance && (expanded.annotations?.length !== 0 ||
+  if ((draft.target.finalClassInstance || localDelegate) && (expanded.annotations?.length !== 0 ||
       !Array.isArray(after.overrideEdges) || !Array.isArray(after.externalOverrides) ||
       after.overrideEdges.some(edge => edge.from===expanded.key || edge.to===expanded.key) ||
       after.externalOverrides.includes(expanded.key))) {
