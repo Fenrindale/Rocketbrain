@@ -7,6 +7,7 @@ const { setTimeout: delay } = require('node:timers/promises');
 const { createOracleProbeJdbcTransport } = require('../src/db/oracle-debug/probe-jdbc');
 const { OracleProbeSession } = require('../src/db/oracle-debug/probe-session');
 const { stepTargets } = require('../src/db/oracle-debug/probe-step-targets');
+const { makeOracleProbeAdapter } = require('../src/db/oracle-debug/probe-debug-adapter');
 
 const descriptor = process.env.ROCKETBRAIN_ORACLE_PROBE_FIXTURE;
 const deadline = () => ({ signal: AbortSignal.timeout(20_000), timeoutMs: 20_000 });
@@ -37,7 +38,7 @@ async function withProbe(program, exercise, duringSuppression, options = {}) {
   }
   assert.match(source?.sourceHash, /^[a-f\d]{64}$/);
   assert.equal(source.debuggable, true);
-  const { beforeAttach, ...sessionOptions } = options;
+  const { beforeAttach, throughAdapter, ...sessionOptions } = options;
   let invoked = false;
   const transport = { async openTarget(...args) {
     const target = await jdbc.openTarget(...args);
@@ -59,6 +60,10 @@ async function withProbe(program, exercise, duringSuppression, options = {}) {
     cleanupTimeoutMs: 5_000, serverTimeoutSeconds: 30, ...sessionOptions });
   try {
     const routine = { ...program, sourceHash: source.sourceHash }, bindings = [{ type: 'NUMBER', value: '5' }];
+    if (throughAdapter) {
+      await exercise(session, source.source, { routine, arguments: bindings });
+      return;
+    }
     let starting;
     if (beforeAttach) {
       const pending = await session.startForAttach(routine, bindings);
@@ -307,3 +312,72 @@ test('Oracle evaluates bounded typed scalar expressions in the owned breakpoint 
     assert.equal(await readNumber(session, 'V_AMOUNT'), 1.25);
     await finish(session, 2.25);
   }));
+
+test('Oracle adapter applies conditions, periodic hits and logpoints to real owned PL/SQL frames', live,
+  () => withProbe(program('RB_PROBE_BREAKPOINTS'), async (session, source, launch) => {
+    const adapter = makeOracleProbeAdapter({ EventEmitter: class {
+      event = listener => { this.listener = listener; };
+      fire(packet) { this.listener(packet); }
+      dispose() {}
+    } }, session, { ...launch, source });
+    const packets = [];
+    adapter.onDidSendMessage(packet => packets.push(packet));
+    let seq = 0;
+    const send = (command, args) => {
+      adapter.handleMessage({ type: 'request', seq: ++seq, command, arguments: args });
+      return seq;
+    };
+    async function waitFor(predicate) {
+      for (let attempt = 0; attempt < 400; attempt++) {
+        const packet = packets.find(predicate);
+        if (packet) return packet;
+        await delay(25);
+      }
+      throw Error('Missing Oracle debugger packet: ' + JSON.stringify(packets.slice(-8)));
+    }
+    const answer = async id => {
+      const packet = await waitFor(packet => packet.request_seq === id);
+      assert.equal(packet.success, true, packet.message);
+      return packet.body;
+    };
+    const event = (name, after = 0) => waitFor(packet => packet.event === name && packet.seq > after);
+    const request = (name, args) => answer(send(name, args));
+    const logs = () => packets.filter(packet => packet.event === 'output').map(packet => packet.body.output);
+    try {
+      const caps = await request('initialize');
+      assert.equal(caps.supportsConditionalBreakpoints, true);
+      assert.equal(caps.supportsHitConditionalBreakpoints, true);
+      assert.equal(caps.supportsLogPoints, true);
+      const pending = send('launch');
+      await event('initialized');
+      const { breakpoints } = await request('setBreakpoints', { source: { sourceReference: 1 }, breakpoints: [
+        { line: 9, condition: 'v_index > 2', hitCondition: '2' },
+        { line: 10, condition: 'v_index <= 4', hitCondition: '2', logMessage: 'index={v_index}, total={v_result}' },
+        { line: 12 }
+      ] });
+      assert.deepEqual(breakpoints.map(item => item.verified), [true, true, true]);
+      await request('configurationDone');
+      await answer(pending);
+      const start = await event('stopped');
+      await request('continue', { threadId: 1 });
+      const conditional = await event('stopped', start.seq);
+      assert.deepEqual(conditional.body.hitBreakpointIds, [breakpoints[0].id]);
+      let stack = await request('stackTrace', { threadId: 1 });
+      assert.equal(stack.stackFrames[0].line, 9);
+      assert.deepEqual(await request('evaluate', { frameId: stack.stackFrames[0].id, expression: 'v_index' }),
+        { result: '4', variablesReference: 0 });
+      assert.deepEqual(logs(), ['index=2, total=4\n']);
+
+      await request('continue', { threadId: 1 });
+      const ordinary = await event('stopped', conditional.seq);
+      assert.deepEqual(ordinary.body.hitBreakpointIds, [breakpoints[2].id]);
+      stack = await request('stackTrace', { threadId: 1 });
+      assert.equal(stack.stackFrames[0].line, 12);
+      assert.deepEqual(await request('evaluate', { frameId: stack.stackFrames[0].id, expression: 'v_result' }),
+        { result: '20', variablesReference: 0 });
+      assert.deepEqual(logs(), ['index=2, total=4\n', 'index=4, total=13\n']);
+      await request('continue', { threadId: 1 });
+      await event('terminated', ordinary.seq);
+      assert.equal(session.phase, 'closed');
+    } finally { adapter.dispose(); }
+  }, undefined, { throughAdapter: true }));

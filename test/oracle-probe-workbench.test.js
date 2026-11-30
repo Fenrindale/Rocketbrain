@@ -30,12 +30,17 @@ test('Oracle debugger accepts exact saved standalone source and validated loopba
 
 test('Oracle workbench starts only from a one-use approved configuration and keeps credentials out of DAP configuration', async () => {
   const document = fixture(), commands = new Map(), prompts = [], debugRequests = [], information = [];
-  let factory, firstLaunch, editPrompt, terminate;
+  let factory, firstLaunch, editPrompt, terminate, propertyChoice, propertyInput, moveWhileEditing;
   const decorations = new Map();
   const noop = () => ({ dispose() {} });
   const vscode = {
     EventEmitter: class { event() {} dispose() {} },
     ThemeColor: class { constructor(id) { this.id = id; } },
+    SourceBreakpoint: class {
+      constructor(location, enabled, condition, hitCondition, logMessage, mode) {
+        Object.assign(this, { location, enabled, condition, hitCondition, logMessage, mode });
+      }
+    },
     DebugAdapterInlineImplementation: class { constructor(adapter) { this.adapter = adapter; } },
     commands: { async executeCommand() {}, registerCommand(id, handler) { commands.set(id, handler); return noop(); } },
     workspace: {
@@ -49,12 +54,18 @@ test('Oracle workbench starts only from a one-use approved configuration and kee
       createTextEditorDecorationType(style) { return { content: style.after.contentText.trim(), dispose() {} }; },
       onDidChangeActiveTextEditor: noop, onDidChangeVisibleTextEditors: noop,
       async showInputBox(info) {
+        if (info.title.startsWith('Oracle Breakpoint ·')) {
+          assert.equal(info.validateInput(propertyInput), undefined);
+          if (moveWhileEditing) this.activeTextEditor.selection.active.line++;
+          return propertyInput;
+        }
         prompts.push(info.title);
         return info.title === 'Evaluate Expression' ? '(v_total + 1) * 2' : info.value ?? 'owned-fixture-secret';
       },
       async showQuickPick(choices, options) {
         if (options.title === 'Smart Step Into') return choices[1];
         editPrompt = options;
+        if (propertyChoice) return choices.find(item => item.label === propertyChoice);
         return choices[0];
       },
       async showWarningMessage(_message, _options, action) { return action; },
@@ -63,6 +74,8 @@ test('Oracle workbench starts only from a one-use approved configuration and kee
     },
     debug: {
       breakpoints: [],
+      removeBreakpoints(items) { this.breakpoints = this.breakpoints.filter(item => !items.includes(item)); },
+      addBreakpoints(items) { this.breakpoints.push(...items); },
       registerDebugAdapterDescriptorFactory(type, runtime) { factory = runtime; assert.equal(type, 'rocketbrain-oracle-probe'); return noop(); },
       onDidTerminateDebugSession(callback) { terminate = callback; return noop(); },
       async startDebugging(_folder, config) {
@@ -146,6 +159,30 @@ test('Oracle workbench starts only from a one-use approved configuration and kee
     vscode.debug.activeDebugSession = undefined;
     vscode.window.activeTextEditor.document = document;
     vscode.window.showErrorMessage = async message => assert.fail(message);
+
+    const location = { uri: document.uri, range: { start: { line: 2 } } };
+    vscode.debug.breakpoints.push(new vscode.SourceBreakpoint(location, true));
+    async function edit(label, value) {
+      propertyChoice = label;
+      propertyInput = value;
+      await commands.get('rocketbrain.oracle.editBreakpoint')();
+      return vscode.debug.breakpoints[0];
+    }
+    assert.equal((await edit('Condition', 'v_total > 3')).condition, 'v_total > 3');
+    assert.equal((await edit('Pass Count', '2')).hitCondition, '2');
+    assert.equal((await edit('Log Message', 'observed={v_total}')).logMessage, 'observed={v_total}');
+    let ordinary = await edit('Disable Breakpoint');
+    assert.deepEqual([ordinary.enabled, ordinary.condition, ordinary.hitCondition, ordinary.logMessage],
+      [false, 'v_total > 3', '2', 'observed={v_total}']);
+    moveWhileEditing = true;
+    assert.equal(await edit('Condition', ''), ordinary);
+    moveWhileEditing = false;
+    vscode.window.activeTextEditor.selection.active.line = 2;
+    ordinary = await edit('Condition', '');
+    assert.equal(ordinary.condition, undefined);
+    assert.equal(ordinary.hitCondition, '2');
+    propertyChoice = undefined;
+
     assert.equal(await commands.get('rocketbrain.oracle.startTargetForAttach')(), true);
     assert.equal(firstLaunch.request, 'launch', 'No adapter starts until Attach to Process is selected.');
     assert.equal(startedTarget.routine.name, 'TEST_#');
