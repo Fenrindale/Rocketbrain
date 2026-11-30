@@ -5,6 +5,7 @@ const { lexJava, parseJavaTokens } = require('../spring/java');
 const { destination, samePoint, requestLocations } = require('./navigation-symbols');
 
 const COMMAND = 'rocketbrain.java.secondBasicCompletion';
+const BASIC_COMMAND = 'rocketbrain.java.invokeBasicCompletion';
 const TYPE_SYMBOLS = new Set([5,10,11,23]);
 const TYPE_KEYWORDS = new Set(['class','enum','interface','record']);
 const TYPE_CONTEXTS = new Set(['extends','implements','instanceof','new']);
@@ -47,8 +48,10 @@ function memberCompletionContext(text, offset) {
   const [prior, receiver, dot, item] = [tokens[index-3],tokens[index-2],tokens[index-1],tokens[index]];
   if (!item || !IDENTIFIER.test(item.text) || dot?.kind !== 'symbol' || dot.text !== '.' ||
       receiver?.kind !== 'id' || !IDENTIFIER.test(receiver.text) || NON_RECEIVERS.has(receiver.text) ||
-      prior?.text === '.' || prior?.text === ':' || prior?.text === 'new') return;
-  return { start:item.start,end:item.end,prefix:text.slice(item.start,offset),kind:'member',
+      prior?.text === ':' || prior?.text === 'new') return;
+  const packageName = packageOf(tokens);
+  if (packageName === undefined) return;
+  return { start:item.start,end:item.end,prefix:text.slice(item.start,offset),kind:'member',packageName,
     receiver:receiver.text,receiverStart:receiver.start,hasArguments:tokens[index+1]?.text === '(' };
 }
 
@@ -175,20 +178,27 @@ function observedPrivateNestedType(text, indexed, context) {
   return { name:type.name,fqn:type.fqn,kind:type.kind,visibility:'Private nested type' };
 }
 
-function observedInstanceReceiver(text, declaration, context) {
+function observedReceiver(text, declaration, context, sameDocument) {
   const span = locatedSpan(text,declaration);
   const source = knownSourceTypes(text);
-  if (!span || !source) return false;
+  if (!span || !source) return;
   const at = source.tokens.findIndex(token => token.kind === 'id' && token.text === context.receiver &&
-    token.start >= span.start && token.end <= span.end && token.start !== context.receiverStart);
-  if (at < 1 || source.types.some(({type}) => type.start === source.tokens[at].start)) return false;
+    token.start >= span.start && token.end <= span.end && (!sameDocument || token.start !== context.receiverStart));
+  if (at < 1) return;
   const token = source.tokens[at];
+  const receiverType = source.types.find(({type}) => type.start === token.start);
+  if (receiverType) return {kind:'static',fqn:receiverType.type.fqn};
   const declared = source.types.some(({type}) => type.fields.some(field => field.start === token.start) ||
     type.methods.some(method => method.parameters.some(parameter => parameter.start === token.start)));
-  if (declared) return true;
+  if (declared) return {kind:'instance'};
   const previous = source.tokens[at-1], next = source.tokens[at+1];
-  return previous.kind === 'id' && !NON_RECEIVERS.has(previous.text) && previous.text !== 'return' &&
-    previous.text !== 'throw' && DECLARATION_ENDS.has(next?.text);
+  const typeEnd = previous.text === '>' || previous.text === ']' || previous.kind === 'id' &&
+    !NON_RECEIVERS.has(previous.text) && previous.text !== 'return' && previous.text !== 'throw';
+  if (sameDocument && typeEnd && DECLARATION_ENDS.has(next?.text)) return {kind:'instance'};
+}
+
+function observedInstanceReceiver(text, declaration, context) {
+  return observedReceiver(text,declaration,context,true)?.kind === 'instance';
 }
 
 function observedPrivateMembers(text, target, context) {
@@ -198,21 +208,33 @@ function observedPrivateMembers(text, target, context) {
   const matching = source.types.filter(({type}) => span.start <= type.start && span.end >= type.end);
   if (matching.length !== 1) return [];
   const {type} = matching[0];
-  const eligible = member => member.modifiers.includes('private') && !member.modifiers.includes('static') &&
-    IDENTIFIER.test(member.name) && member.name.toLowerCase().startsWith(context.prefix.toLowerCase());
+  if (context.receiverKind === 'static' && context.receiverType !== type.fqn) return [];
+  const receiverKind = context.receiverKind || 'instance';
+  function visibility(member) {
+    const flags = member.modifiers;
+    if (flags.includes('static') !== (receiverKind === 'static') || !IDENTIFIER.test(member.name) ||
+        !member.name.toLowerCase().startsWith(context.prefix.toLowerCase())) return;
+    if (flags.includes('private')) return 'Private';
+    if (!flags.includes('public') && !flags.includes('protected') && type.kind !== 'interface' &&
+        context.packageName !== undefined && source.packageName !== context.packageName) return 'Package-private';
+  }
   const results = new Map();
-  for (const method of type.methods.filter(item => !item.constructor && eligible(item))) {
+  for (const method of type.methods) {
+    const access = visibility(method);
+    if (method.constructor || !access) continue;
     const label = type.fqn + '#' + method.name;
     const call = context.hasArguments ? '' : '()';
     const key = 'method:' + method.name;
     const old = results.get(key);
     const cursorOffset = method.name.length + (context.hasArguments ? 0 : !old && !method.parameters.length ? 2 : 1);
     results.set(key,{ name:method.name,fqn:label,insert:method.name + call,cursorOffset,
-      kind:'method',visibility:'Private instance method' });
+      kind:'method',visibility:`${access} ${receiverKind} method` });
   }
-  if (!context.hasArguments) for (const field of type.fields.filter(eligible)) {
+  if (!context.hasArguments) for (const field of type.fields) {
+    const access = visibility(field);
+    if (!access) continue;
     results.set('field:' + field.name,{ name:field.name,fqn:type.fqn + '#' + field.name,insert:field.name,
-      cursorOffset:field.name.length,kind:'field',visibility:'Private instance field' });
+      cursorOffset:field.name.length,kind:'field',visibility:`${access} ${receiverKind} field` });
   }
   return [...results.values()];
 }
@@ -243,13 +265,17 @@ async function privateMemberCandidates(vscode, java, project, document, text, co
     requestLocations(vscode,token => java.navigationLocations(relation,params,token),cancellation)));
   const declaration = singleLocation(vscode,declarationReply);
   const targetType = singleLocation(vscode,typeReply);
-  if (!declaration || path.relative(document.uri.fsPath,declaration.uri.fsPath) ||
-      !observedInstanceReceiver(text,declaration.range,context) || !targetType ||
+  if (!declaration || !targetType ||
       !path.relative(document.uri.fsPath,targetType.uri.fsPath) || cancellation.isCancellationRequested) return [];
-  const target = await projectSource(vscode,project,targetType.uri);
-  if (!target) return [];
-  return observedPrivateMembers(target.getText(),targetType.range,context)
-    .map(member => ({...member,target,version:target.version}));
+  const sameDocument = !path.relative(document.uri.fsPath,declaration.uri.fsPath);
+  const [target,receiverSource] = await Promise.all([
+    projectSource(vscode,project,targetType.uri),sameDocument ? document : projectSource(vscode,project,declaration.uri)
+  ]);
+  if (!target || !receiverSource || cancellation.isCancellationRequested) return [];
+  const receiver = observedReceiver(sameDocument ? text : receiverSource.getText(),declaration.range,context,sameDocument);
+  if (!receiver) return [];
+  return observedPrivateMembers(target.getText(),targetType.range,{...context,receiverKind:receiver.kind,receiverType:receiver.fqn})
+    .map(member => ({...member,target,version:target.version,receiverSource,receiverVersion:receiverSource.version}));
 }
 
 async function privateTypeCandidates(vscode, searchSymbols, project, document, context, cancellation) {
@@ -289,7 +315,7 @@ function registerSecondBasicCompletion(vscode, { java, searchSymbols }) {
     const offset = document.offsetAt(position);
     const context = typeCompletionContext(text,offset) || memberCompletionContext(text,offset);
     if (!context) {
-      void vscode.window.showInformationMessage('Type a Java type-name prefix or a member prefix on a local receiver.');
+      void vscode.window.showInformationMessage('Type a Java type-name prefix or a member prefix on a Java receiver.');
       return;
     }
     const member = context.kind === 'member';
@@ -317,7 +343,7 @@ function registerSecondBasicCompletion(vscode, { java, searchSymbols }) {
       });
       if (!unchanged() || cancellation.isCancellationRequested) return;
       if (!matching.length) {
-        void vscode.window.showInformationMessage(member ? 'No additional private instance member matches that prefix.' :
+        void vscode.window.showInformationMessage(member ? 'No additional inaccessible Java member matches that prefix.' :
           'No additional inaccessible Java type matches that prefix in the imported project.');
         return;
       }
@@ -327,7 +353,8 @@ function registerSecondBasicCompletion(vscode, { java, searchSymbols }) {
       })), {title:member ? 'Expanded Java Members' : 'Expanded Java Types',matchOnDescription:true},cancellation);
       const selected = choice?.item;
       if (!selected || !unchanged() || cancellation.isCancellationRequested || selected.target.isClosed ||
-          selected.target.version !== selected.version) return;
+          selected.target.version !== selected.version || selected.receiverSource &&
+          (selected.receiverSource.isClosed || selected.receiverSource.version !== selected.receiverVersion)) return;
       const range = new vscode.Range(document.positionAt(context.start),document.positionAt(context.end));
       const expected = text.slice(0,context.start) + selected.insert + text.slice(context.end);
       if (await editor.edit(edit => edit.replace(range,selected.insert),{undoStopBefore:true,undoStopAfter:true}) &&
@@ -344,5 +371,24 @@ function registerSecondBasicCompletion(vscode, { java, searchSymbols }) {
   });
 }
 
-module.exports = { COMMAND, memberCompletionContext, observedInstanceReceiver, observedPackagePrivateType,
-  observedPrivateMembers, observedPrivateNestedType, registerSecondBasicCompletion, typeCompletionContext };
+function registerBasicCompletionCycle(vscode) {
+  let previous;
+  const command = vscode.commands.registerCommand(BASIC_COMMAND, ({suggestionsVisible = false} = {}) => {
+    const editor = vscode.window.activeTextEditor;
+    const ready = editor?.document.languageId === 'java' && editor.selections.length === 1 && editor.selection.isEmpty;
+    const context = ready && {editor,version:editor.document.version,position:editor.selection.active};
+    const repeat = suggestionsVisible && context && previous?.editor === editor && previous.version === context.version &&
+      samePoint(previous.position,context.position);
+    previous = !repeat && context;
+    return vscode.commands.executeCommand(repeat ? COMMAND : 'editor.action.triggerSuggest');
+  });
+  const editorChanged = vscode.window.onDidChangeActiveTextEditor(() => { previous = undefined; });
+  const selectionChanged = vscode.window.onDidChangeTextEditorSelection(({textEditor,selections}) => {
+    if (previous?.editor === textEditor && (selections.length !== 1 || !selections[0].isEmpty ||
+        !samePoint(selections[0].active,previous.position))) previous = undefined;
+  });
+  return {dispose() { command.dispose(); editorChanged.dispose(); selectionChanged.dispose(); }};
+}
+
+module.exports = { BASIC_COMMAND, COMMAND, memberCompletionContext, observedInstanceReceiver, observedPackagePrivateType,
+  observedPrivateMembers, observedPrivateNestedType, registerBasicCompletionCycle, registerSecondBasicCompletion, typeCompletionContext };

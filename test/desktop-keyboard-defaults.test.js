@@ -94,6 +94,12 @@ test('Desktop source and bundled resolvers select the same familiar defaults', (
   assert.deepEqual(keys('quickInput.accept'), ['enter']);
   assert.deepEqual(keys('closeFindWidget'), ['escape']);
   assert.deepEqual(keys('editor.action.triggerSuggest'), ['ctrl+space']);
+  const javaCompletionCycle = source.filter(row => row[1] === 'rocketbrain.java.invokeBasicCompletion');
+  assert.deepEqual(javaCompletionCycle.map(row => [row[0],row[2].split(' && ').at(-1),row[3]]),[
+    ['ctrl+space','!suggestWidgetVisible',undefined],['ctrl+space','suggestWidgetVisible','{"suggestionsVisible":true}']
+  ]);
+  assert.ok(javaCompletionCycle.every(row => /rocketbrain.workspaceMode == intellij.*editorLangId == java/u.test(row[2])));
+  assert.deepEqual(keys('rocketbrain.java.secondBasicCompletion'), ['ctrl+alt+space']);
   assert.deepEqual(keys('rocketbrain.sql.secondBasicCompletion'), ['ctrl+alt+space']);
   const secondSqlCompletion = source.find(row => row[1] === 'rocketbrain.sql.secondBasicCompletion')[2];
   assert.match(secondSqlCompletion, /editorTextFocus.*editorLangId == sql.*rocketbrain.workspaceMode == datagrip.*!editorHasSelection/);

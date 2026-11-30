@@ -198,6 +198,8 @@ const newBindings = [
   ['alt+up', 'rocketbrain.java.previousMethod', editorJava + ' && editorLangId == java && isWorkspaceTrusted && workspaceFolderCount > 0'],
   ['alt+down', 'rocketbrain.sql.nextRoutine', databaseSqlEditor],
   ['alt+up', 'rocketbrain.sql.previousRoutine', databaseSqlEditor],
+  ['ctrl+space', 'rocketbrain.java.invokeBasicCompletion', javaTypeCompletion + ' && !suggestWidgetVisible'],
+  ['ctrl+space', 'rocketbrain.java.invokeBasicCompletion', javaTypeCompletion + ' && suggestWidgetVisible', {suggestionsVisible:true}],
   ['ctrl+shift+space', 'rocketbrain.java.completeExpectedValue', javaTypeCompletion],
   ['ctrl+shift+space', 'rocketbrain.sql.completeMatchingType', sqlCompletion],
   ['ctrl+alt+space', 'rocketbrain.java.secondBasicCompletion', javaTypeCompletion],

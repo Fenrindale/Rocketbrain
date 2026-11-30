@@ -14,6 +14,7 @@ const { configureNullChecks } = require('./null-checks-vscode');
 const { hash, indexScope, indexStorage, readGeneration } = require('./workspace-index');
 const { registerWorkspaceIndex } = require('./workspace-index-vscode');
 const { registerJavaAutostart, registerJavaDefinitionStartup, createDefinitionReadiness } = require('./startup');
+const { registerBasicCompletionCycle, registerSecondBasicCompletion } = require('./second-basic-completion');
 
 function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
   const output = vscode.window.createOutputChannel('Rocketbrain Java', { log: true });
@@ -376,7 +377,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
   subscriptions.push(api.move,api.memberMove,api.changeSignature,api.safeDelete);
   api.workbench=require('./workbench').registerJavaWorkbench(context,vscode,api,output,{backgroundTasks,desktopRunTools:desktop});
   subscriptions.push(api.workbench);
-  if (desktop) subscriptions.push(require('./second-basic-completion').registerSecondBasicCompletion(vscode, {
+  if (desktop) subscriptions.push(registerBasicCompletionCycle(vscode), registerSecondBasicCompletion(vscode, {
     java: api,
     async searchSymbols(parameters, token) {
       const server = client;

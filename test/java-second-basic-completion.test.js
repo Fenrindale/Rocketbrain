@@ -6,10 +6,12 @@ const os = require('node:os');
 const path = require('node:path');
 const { fileURLToPath,pathToFileURL } = require('node:url');
 const { test } = require('node:test');
-const { COMMAND, memberCompletionContext, observedInstanceReceiver, observedPackagePrivateType, observedPrivateMembers,
-  observedPrivateNestedType, registerSecondBasicCompletion, typeCompletionContext } = require('../src/java/second-basic-completion');
+const { BASIC_COMMAND, COMMAND, memberCompletionContext, observedInstanceReceiver, observedPackagePrivateType,
+  observedPrivateMembers, observedPrivateNestedType, registerBasicCompletionCycle, registerSecondBasicCompletion,
+  typeCompletionContext } = require('../src/java/second-basic-completion');
 const { resolveLaunch,serverSettings } = require('../src/java/runtime');
 const { StdioLsp,positionOf,until } = require('./helpers/stdio-lsp');
+const { runJavaFixture } = require('./helpers/instance-inline-fixture');
 
 const source = 'package editor.consumer;\nclass Current { Object create() { return new LayerSec(); } }';
 const hidden = 'package editor.hidden;\nclass LayerSecondHidden {}\n';
@@ -23,6 +25,13 @@ const memberTarget = visible.replace('{}','{\n  private static class LayerSecond
 const memberOffset = memberSource.indexOf('receiver.layerSe') + 'receiver.layerSe'.length;
 const config = process.env.ROCKETBRAIN_JAVA_TEST_CONFIG;
 const contextOffset = source.indexOf('LayerSec') + 'LayerSec'.length;
+
+async function javaRuntime() {
+  const options = JSON.parse(await fs.readFile(config,'utf8'));
+  const settings = options.settings || options;
+  return {javaHome:settings.javaHome || settings['rocketbrain.java.javaHome'],
+    serverPath:settings.serverPath || settings['rocketbrain.java.serverPath']};
+}
 
 function index(text,name,containerName = 'editor.hidden',kind = 5) {
   return { name,containerName,kind,location:{range:{start:positionOf(text,name),end:positionOf(text,name,name.length)}} };
@@ -85,9 +94,11 @@ test('private member candidates require a Java variable and return only declared
   const definition = index(memberSource,'receiver').location.range;
   assert.equal(observedInstanceReceiver(memberSource,definition,context),true);
   assert.equal(observedInstanceReceiver(memberSource,index(memberSource,'Current').location.range,{...context,receiver:'Current'}),false);
-  for (const text of ['widget.receiver.layerSe','this.layerSe','super.layerSe','class NotJava { String value = "receiver.layerSe"; }']) {
+  for (const text of ['this.layerSe','super.layerSe','class NotJava { String value = "receiver.layerSe"; }']) {
     assert.equal(memberCompletionContext(text,text.indexOf('layerSe')+7),undefined);
   }
+  const qualified = 'widget.receiver.layerSe';
+  assert.equal(memberCompletionContext(qualified,qualified.length)?.receiver,'receiver');
   const typeDefinition = index(memberTarget,'LayerSecondVisible').location.range;
   assert.deepEqual(observedPrivateMembers(memberTarget,typeDefinition,context),[{
     name:'layerSecondSecret',fqn:'editor.hidden.LayerSecondVisible#layerSecondSecret',insert:'layerSecondSecret',
@@ -100,6 +111,56 @@ test('private member candidates require a Java variable and return only declared
   const loneMethod = memberTarget.replace('  private void layerSecondSecret(int argument) {}\n','');
   assert.equal(observedPrivateMembers(loneMethod,typeDefinition,withoutCall)[0].cursorOffset,'layerSecondSecret()'.length);
   assert.deepEqual(observedPrivateMembers(memberTarget,index(memberTarget,'layerSecondSecret').location.range,context),[]);
+});
+
+test('expanded Java members distinguish a type receiver from an instance and honor package access', () => {
+  const text=memberTarget.replace('  private int layerSecondField;',[
+    '  private int layerSecondField;',
+    '  int layerSecondLocal;',
+    '  static int layerSecondStaticField;',
+    '  protected static int layerSecondProtected;'
+  ].join('\n'));
+  const context={prefix:'layerSecond',receiver:'LayerSecondVisible',receiverStart:5,hasArguments:false,
+    receiverKind:'static',receiverType:'editor.hidden.LayerSecondVisible',packageName:'editor.consumer'};
+  const target=index(text,'LayerSecondVisible').location.range;
+  const rows=overrides=>observedPrivateMembers(text,target,{...context,...overrides}).map(({name,visibility})=>[name,visibility]);
+  assert.deepEqual(rows(),[['layerSecondStatic','Private static method'],['layerSecondStaticField','Package-private static field']]);
+  assert.deepEqual(rows({packageName:'editor.hidden'}),[['layerSecondStatic','Private static method']]);
+  assert.deepEqual(rows({receiverType:'editor.hidden.AnotherType'}),[]);
+  assert.deepEqual(rows({receiverKind:'instance'}),[['layerSecondSecret','Private instance method'],
+    ['layerSecondField','Private instance field'],['layerSecondLocal','Package-private instance field']]);
+});
+
+test('repeat Ctrl+Space expands only a previous explicit completion at the same visible Java caret', async () => {
+  const calls=[];
+  let press, selectionChanged, editorChanged;
+  const position={line:2,character:8};
+  const editor={document:{languageId:'java',version:1},selections:[{}],selection:{isEmpty:true,active:position}};
+  const disposable=()=>({dispose(){}});
+  const vscode={commands:{
+    registerCommand(id,callback){assert.equal(id,BASIC_COMMAND);press=callback;return disposable();},
+    executeCommand:async id=>calls.push(id)
+  },window:{
+    activeTextEditor:editor,
+    onDidChangeActiveTextEditor(callback){editorChanged=callback;return disposable();},
+    onDidChangeTextEditorSelection(callback){selectionChanged=callback;return disposable();}
+  }};
+  const registered=registerBasicCompletionCycle(vscode);
+  const visible={suggestionsVisible:true};
+  const trigger='editor.action.triggerSuggest';
+  await press(visible);
+  await press(visible);
+  assert.deepEqual(calls.splice(0),[trigger,COMMAND]);
+  await press();
+  await press();
+  editor.document.version++;
+  await press(visible);
+  selectionChanged({textEditor:editor,selections:[{isEmpty:true,active:{line:3,character:0}}]});
+  await press(visible);
+  editorChanged();
+  await press(visible);
+  assert.deepEqual(calls.splice(0),[trigger,trigger,trigger,trigger,trigger]);
+  registered.dispose();
 });
 
 for (const member of [false,true]) test('expanded completion edits only the indexed ' + (member ? 'member prefix' : 'type name'), async () => {
@@ -179,10 +240,7 @@ for (const member of [false,true]) test('expanded completion edits only the inde
 test('real Eclipse JDT LS supplies additional package-private types, nested types and instance members omitted by ordinary completion', {
   skip:!config,timeout:150000
 }, async t => {
-  const options = JSON.parse(await fs.readFile(config,'utf8'));
-  const settingsConfig = options.settings || options;
-  const javaHome = settingsConfig.javaHome || settingsConfig['rocketbrain.java.javaHome'];
-  const serverPath = settingsConfig.serverPath || settingsConfig['rocketbrain.java.serverPath'];
+  const {javaHome,serverPath}=await javaRuntime();
   const parent = await fs.realpath(os.tmpdir());
   const owned = await fs.mkdtemp(path.join(parent,'rb-second-completion-'));
   let lsp;
@@ -263,4 +321,145 @@ test('real Eclipse JDT LS supplies additional package-private types, nested type
     ['layerSecondSecret','layerSecondField']);
   const declarations = await lsp.request('textDocument/documentSymbol',{textDocument:{uri:location}},22000);
   assert.ok(declarations.some(type => type.children?.some(child => child.name.startsWith('layerSecondSecret'))));
+});
+
+test('actual Spring Maven JDT expands a qualified instance field and a static member without changing access', {
+  skip:!config,timeout:120000
+},async t=>{
+  const {javaHome,serverPath}=await javaRuntime();
+  const parent=await fs.realpath(os.tmpdir());
+  const root=await fs.mkdtemp(path.join(parent,'rb-spring-second-completion-'));
+  const project=path.join(root,'project'),sourceRoot=path.join(project,'src','main','java');
+  const consumer=path.join(sourceRoot,'fixture','app','CompletionConsumer.java');
+  const facade=path.join(sourceRoot,'fixture','repo','CompletionFacade.java');
+  const store=path.join(sourceRoot,'fixture','repo','CompletionStore.java');
+  const initial=[
+    'package fixture.app;',
+    'import fixture.repo.*;',
+    'import org.springframework.stereotype.Component;',
+    'import org.springframework.context.annotation.AnnotationConfigApplicationContext;',
+    '@Component public class CompletionConsumer {',
+    '    private final CompletionFacade facade = new CompletionFacade();',
+    '    int read() { return this.facade.delegate.layerEx(7); }',
+    '    int staticRead() { return CompletionStore.staticEx(5); }',
+    '    public static void main(String[] args) {',
+    '        try (var context = new AnnotationConfigApplicationContext(CompletionConsumer.class)) {',
+    '            var bean = context.getBean(CompletionConsumer.class);',
+    '            System.out.print(bean.read() + ":" + bean.staticRead());',
+    '        }',
+    '    }',
+    '}', ''
+  ].join('\n');
+  const accessSource=[
+    'package fixture.repo;',
+    'public class CompletionStore {',
+    '    public int layerExpandedVisible(int value) { return value; }',
+    '    int layerExpandedPackage(int value) { return value * 2; }',
+    '    public static int staticExpandedVisible(int value) { return value; }',
+    '    private static int staticExpandedHidden(int value) { return value * 3; }',
+    '}', ''
+  ].join('\n');
+  const files=new Map([[consumer,initial],[store,accessSource],[facade,
+    'package fixture.repo;\npublic class CompletionFacade {\n public final CompletionStore delegate = new CompletionStore();\n}\n']]);
+  for (const [file,text] of files) {
+    await fs.mkdir(path.dirname(file),{recursive:true});
+    await fs.writeFile(file,text,{flag:'wx'});
+  }
+  await fs.writeFile(path.join(project,'pom.xml'),`<project xmlns="http://maven.apache.org/POM/4.0.0">
+    <modelVersion>4.0.0</modelVersion><groupId>fixture</groupId><artifactId>spring-second-completion</artifactId><version>1.0</version>
+    <properties><maven.compiler.release>25</maven.compiler.release></properties>
+    <dependencies><dependency><groupId>org.springframework</groupId><artifactId>spring-context</artifactId><version>7.0.10</version></dependency></dependencies>
+  </project>`,{flag:'wx'});
+  const launch=resolveLaunch({javaHome,serverPath,storagePath:path.join(root,'engine')});
+  const lsp=new StdioLsp(launch);
+  t.after(async()=>{
+    await lsp.close();
+    const owned=await fs.realpath(root);
+    assert.equal(path.dirname(owned),parent);
+    assert.match(path.basename(owned),/^rb-spring-second-completion-/);
+    await fs.rm(owned,{recursive:true,force:true,maxRetries:8,retryDelay:180});
+  });
+  const projectUri=pathToFileURL(project).href,uri=pathToFileURL(consumer).href;
+  const settings=serverSettings([{name:'JavaSE-25',path:javaHome,default:true}]);
+  await lsp.request('initialize',{
+    processId:process.pid,rootUri:projectUri,workspaceFolders:[{uri:projectUri,name:'spring-second-completion'}],
+    capabilities:{workspace:{configuration:true,workspaceFolders:true}},
+    initializationOptions:{workspaceFolders:[projectUri],settings}
+  },65000);
+  lsp.notify('initialized',{});
+  lsp.notify('workspace/didChangeConfiguration',{settings});
+  lsp.notify('textDocument/didOpen',{textDocument:{uri,languageId:'java',version:1,text:initial}});
+  const command=(name,...args)=>lsp.request('workspace/executeCommand',{command:name,arguments:args},25000);
+  const classpath=await until(async()=>{
+    const projects=await command('java.project.getAll');
+    if (!projects?.some(value=>!path.relative(fileURLToPath(value),project))) return;
+    const result=await command('java.project.getClasspaths',projectUri,{scope:'runtime'});
+    return result?.classpaths?.some(value=>/spring-context-7\.0\.10\.jar$/u.test(value)) ?
+      result.classpaths.filter(value=>/\.jar$/iu.test(value)) : undefined;
+  },68000);
+  const normal=async (prefix,visible,hidden)=>{
+    const reply=await lsp.request('textDocument/completion',{
+      textDocument:{uri},position:positionOf(initial,prefix,prefix.length),context:{triggerKind:1}
+    },25000);
+    const names=(Array.isArray(reply)?reply:reply?.items || []).map(item=>item.label);
+    assert.ok(names.some(name=>name.includes(visible)),JSON.stringify(names));
+    assert.equal(names.some(name=>name.includes(hidden)),false);
+  };
+  await normal('layerEx','layerExpandedVisible','layerExpandedPackage');
+  await normal('staticEx','staticExpandedVisible','staticExpandedHidden');
+
+  const sourceUri=file=>({scheme:'file',fsPath:file,path:pathToFileURL(file).pathname,toString:()=>pathToFileURL(file).href});
+  const snapshots=new Map([...files].map(([file,text])=>[file,{uri:sourceUri(file),version:1,languageId:'java',getText:()=>text}]));
+  const document=snapshots.get(consumer);
+  let buffer=initial, handler, nextChoice;
+  document.getText=()=>buffer;
+  document.offsetAt=point=>point.offset;
+  document.positionAt=offset=>{
+    const lines=buffer.slice(0,offset).split('\n');
+    return {line:lines.length-1,character:lines.at(-1).length,offset};
+  };
+  class Range {constructor(start,end){this.start=start;this.end=end;}}
+  class Selection {constructor(anchor,active){this.anchor=anchor;this.active=active;this.isEmpty=anchor.offset===active.offset;}}
+  const editor={document,selections:[{}],async edit(change){
+    change({replace(range,value){buffer=buffer.slice(0,range.start.offset)+value+buffer.slice(range.end.offset);}});
+    document.version++;
+    lsp.notify('textDocument/didChange',{textDocument:{uri,version:document.version},contentChanges:[{text:buffer}]});
+    return true;
+  }};
+  const state={state:'running',runtimeIdentity:'spring-maven'};
+  const vscode={Range,Selection,ProgressLocation:{Notification:1},
+    CancellationTokenSource:class {token={};cancel(){} dispose(){}},
+    Uri:{parse:value=>sourceUri(fileURLToPath(value))},
+    window:{activeTextEditor:editor,
+      withProgress:async (_opts,run)=>run(null,{isCancellationRequested:false}),
+      showQuickPick:async items=>{
+        assert.deepEqual(items.map(item=>item.label),[nextChoice]);
+        assert.match(items[0].detail,/access must be changed separately/u);
+        return items[0];
+      },showInformationMessage:message=>assert.fail(message),showErrorMessage:message=>assert.fail(message)
+    },workspace:{isTrusted:true,getWorkspaceFolder:()=>({uri:sourceUri(project)}),
+      openTextDocument:async uri=>snapshots.get(uri.fsPath)},
+    commands:{executeCommand:async id=>assert.equal(id,'hideSuggestWidget'),
+      registerCommand(id,callback){assert.equal(id,COMMAND);handler=callback;}}
+  };
+  const java={start:async()=>state,getState:()=>state,
+    workbench:{getSnapshot:()=>({projects:[{name:'spring-second-completion',sourceRoots:[{path:sourceRoot}]}]})},
+    navigationLocations:(relation,params)=>lsp.request(relation==='declaration'?'textDocument/definition':'textDocument/typeDefinition',params,25000)
+  };
+  registerSecondBasicCompletion(vscode,{java,searchSymbols:async()=>assert.fail('Member lookups use the JDT receiver binding.')});
+  for (const [prefix,choice] of [['layerEx','layerExpandedPackage'],['staticEx','staticExpandedHidden']]) {
+    nextChoice=choice;
+    const point=document.positionAt(buffer.indexOf(prefix)+prefix.length);
+    editor.selection=new Selection(point,point);
+    await handler();
+    assert.ok(buffer.includes(choice+'('));
+    assert.equal(editor.selection.active.offset,buffer.indexOf(choice)+choice.length);
+  }
+  assert.equal(await fs.readFile(store,'utf8'),accessSource);
+  lsp.notify('textDocument/didClose',{textDocument:{uri}});
+  await fs.writeFile(consumer,buffer);
+  await fs.writeFile(store,accessSource.replace('    int layerExpandedPackage','    public int layerExpandedPackage')
+    .replace('    private static int staticExpandedHidden','    public static int staticExpandedHidden'));
+  assert.deepEqual(await runJavaFixture({javaHome,file:consumer,files:[...files.keys()],binaryDirectory:path.join(root,'classes'),
+    className:'fixture.app.CompletionConsumer',classpath}),{output:'14:15'});
 });

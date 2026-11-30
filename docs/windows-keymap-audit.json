@@ -1754,7 +1754,7 @@
           "코드 작성 지원"
         ],
         "connection": "partial",
-        "note": "프로젝트 소스에서 일반 완성이 숨긴 패키지 전용 타입, 일부 비공개 중첩 타입과 인스턴스 멤버를 찾는다. 상속 멤버와 복합 수신식은 남아 있다.",
+        "note": "Ctrl+Alt+Space 또는 Ctrl+Space를 같은 위치에서 다시 눌러 프로젝트 소스의 패키지 전용 타입, 일부 비공개 중첩 타입과 정적·인스턴스 멤버를 찾는다. 일부 필드 연쇄 접근은 지원하며 상속 멤버와 메서드 반환값 수신식은 남아 있다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
           "src/java/second-basic-completion.js"
