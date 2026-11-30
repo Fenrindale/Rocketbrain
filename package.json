@@ -365,6 +365,8 @@
       { "command": "rocketbrain.jdbc.newQuery", "title": "New JDBC Query", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && rocketbrain.jdbcConnected" },
       { "command": "rocketbrain.oracle.debugRoutine", "title": "Debug Oracle Routine", "category": "Oracle", "enablement": "rocketbrain.oracleSourceReady && isWorkspaceTrusted" },
       { "command": "rocketbrain.oracle.chooseDebugConfiguration", "title": "Choose Oracle Debug Configuration", "category": "Oracle", "enablement": "rocketbrain.oracleSourceReady && isWorkspaceTrusted" },
+      { "command": "rocketbrain.oracle.startTargetForAttach", "title": "Start Target for Attachment", "category": "Oracle", "enablement": "rocketbrain.oracleSourceReady && isWorkspaceTrusted && !inDebugMode" },
+      { "command": "rocketbrain.oracle.attachProcess", "title": "Attach to Process", "category": "Oracle", "enablement": "isWorkspaceTrusted && rocketbrain.workspaceMode == datagrip && !inDebugMode" },
       { "command": "rocketbrain.oracle.forceStepOver", "title": "Force Step Over", "category": "Oracle", "enablement": "isWorkspaceTrusted && rocketbrain.workspaceMode == datagrip && debugState == stopped && debugType == rocketbrain-oracle-probe" },
       { "command": "rocketbrain.oracle.smartStepInto", "title": "Smart Step Into", "category": "Oracle", "enablement": "isWorkspaceTrusted && rocketbrain.workspaceMode == datagrip && debugState == stopped && debugType == rocketbrain-oracle-probe" },
       { "command": "rocketbrain.oracle.forceStepInto", "title": "Force Step Into", "category": "Oracle", "enablement": "isWorkspaceTrusted && rocketbrain.workspaceMode == datagrip && debugState == stopped && debugType == rocketbrain-oracle-probe" },
@@ -2428,7 +2430,19 @@
       {
         "type": "rocketbrain-oracle-probe",
         "label": "Oracle Routine (Probe)",
-        "languages": ["sql", "rocketbrain-jdbc"]
+        "languages": ["sql", "rocketbrain-jdbc"],
+        "configurationAttributes": {
+          "launch": {
+            "properties": {
+              "rocketbrainLaunchToken": { "type": "string", "description": "One-use selection issued by Debug Oracle Routine." }
+            }
+          },
+          "attach": {
+            "properties": {
+              "rocketbrainLaunchToken": { "type": "string", "description": "One-use selection issued by Attach to Process." }
+            }
+          }
+        }
       },
       {
         "type": "rocketbrain-kotlin-js",

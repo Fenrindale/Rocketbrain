@@ -157,20 +157,20 @@ test('Oracle attachment claims only the same already invoked target and checks O
   const stopped = await session.attachStartedTarget();
   assert.equal(stopped.reason, 'reason_interpreter_starting');
   assert.deepEqual(calls.slice(-4).map(([action]) => action), [
-    'controller.configureTimeout', 'controller.attach', 'controller.targetRunning', 'controller.synchronize'
+    'controller.configureTimeout', 'controller.attach', 'controller.synchronize', 'controller.targetRunning'
   ]);
   await assert.rejects(session.attachStartedTarget(), { code: 'invalid-phase' });
   await session.stop();
   await pending.targetFinished;
 });
 
-test('a dead Oracle attachment never synchronizes and cleans up both owned leases', async () => {
+test('an Oracle attachment without confirmed liveness cannot report a pause and cleans up both owned leases', async () => {
   const { session, controller, calls, effects } = fixture();
   controller.targetRunning = effects('controller.targetRunning', () => false);
   await session.startForAttach(routine);
   await assert.rejects(session.attachStartedTarget(), { code: 'target-ended' });
   assert.equal(session.phase, 'closed');
-  assert.ok(!calls.some(([action]) => action === 'controller.synchronize'));
+  assert.ok(calls.some(([action]) => action === 'controller.synchronize'));
   assert.ok(calls.some(([action]) => action === 'target.close'));
   assert.ok(calls.some(([action]) => action === 'controller.close'));
 });

@@ -239,6 +239,7 @@ test('IDE keys route by active editor, focused database object, and Java debug s
   expectRule('f4', 'rocketbrain.sql.openTableData', /editorTextFocus.*editorLangId == sql.*datagrip.*sqlToolbarActiveCatalog.*resourceScheme == untitled/);
   expectRule('ctrl+shift+f10', 'rocketbrain.connections.selectSourceConsole', /datagrip.*focusedView == rocketbrain.connections/);
   expectRule('ctrl+f2', 'workbench.action.debug.stop', /intellij.*inDebugMode/);
+  expectRule('ctrl+alt+f5', 'rocketbrain.oracle.attachProcess', /datagrip.*isWorkspaceTrusted.*!inDebugMode.*webviewId != rocketbrain.results/);
   expectRule('ctrl+f2', 'rocketbrain.cancelQuery', /datagrip.*sqlToolbarCanCancel.*editorTextFocus/);
   expectRule('ctrl+f2', 'rocketbrain.connections.disconnectSelectedSource', /datagrip.*isWorkspaceTrusted.*listFocus.*focusedView == rocketbrain.connections.*sourceSelected/);
   expectRule('ctrl+shift+f12', 'rocketbrain.desktop.toggleToolWindows', /^!inQuickOpen$/);

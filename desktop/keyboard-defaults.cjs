@@ -314,6 +314,7 @@ const newBindings = [
   ['alt+shift+f10', 'rocketbrain.sql.pickRunConfiguration', databaseWorkspace + ' && !inDebugMode && ' + outsideResults],
   ['alt+shift+f9', 'rocketbrain.java.workbench.debug', javaWorkspace + ' && !inDebugMode'],
   ['ctrl+alt+f5', 'rocketbrain.java.attachProcess', javaWorkspace + ' && !inDebugMode'],
+  ['ctrl+alt+f5', 'rocketbrain.oracle.attachProcess', databaseWorkspace + ' && !inDebugMode && ' + outsideResults],
   ['ctrl+f2', 'workbench.action.debug.stop', workspace + ' && rocketbrain.workspaceMode == intellij && inDebugMode'],
   ['ctrl+f2', 'workbench.action.debug.stop', oracleDebug + ' && inDebugMode && !rocketbrain.sqlToolbarCanCancel && !listFocus'],
   ['shift+f9', 'rocketbrain.oracle.debugRoutine', databaseWorkspace + ' && !inDebugMode && rocketbrain.oracleSourceReady && ' + editorFocus],

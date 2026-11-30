@@ -220,3 +220,32 @@ test('DAP presents exact candidates for the paused line and publishes the select
     assert.deepEqual(calls, [['resolve', 'FIRST', 'SECOND'], ['select', 'SECOND'], ['force']]);
   } finally { run.adapter.dispose(); }
 });
+
+test('DAP attach uses the already started target without accepting external IDs or launching another routine', async () => {
+  let attached = 0;
+  const run = setup({
+    async start() { assert.fail('Attach must not invoke another target.'); },
+    async attachStartedTarget(...args) {
+      assert.deepEqual(args, []);
+      attached++;
+      return stopped();
+    }
+  }, { request: 'attach' });
+  try {
+    run.send('initialize');
+    const wrong = run.send('launch');
+    const attach = run.send('attach', { debugId: 'foreign-id', processId: 42 });
+    await run.settled();
+    assert.equal(run.answer(wrong).success, false);
+    assert.equal(run.answer(attach), undefined);
+    assert.equal(attached, 1);
+    const done = run.send('configurationDone');
+    await run.settled();
+    assert.equal(run.answer(done).success, true);
+    assert.equal(run.answer(attach).success, true);
+    const repeated = run.send('attach');
+    await run.settled();
+    assert.equal(run.answer(repeated).success, false);
+    assert.equal(attached, 1);
+  } finally { run.adapter.dispose(); }
+});
