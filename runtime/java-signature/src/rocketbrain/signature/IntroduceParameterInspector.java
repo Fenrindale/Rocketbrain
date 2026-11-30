@@ -8,8 +8,13 @@ import com.sun.source.util.TreePathScanner;
 import com.sun.source.util.Trees;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
+import javax.lang.model.element.Element;
 import javax.lang.model.element.ElementKind;
 import javax.lang.model.element.ExecutableElement;
 import javax.lang.model.element.Modifier;
@@ -18,9 +23,9 @@ import javax.lang.model.element.VariableElement;
 
 import static rocketbrain.signature.SignatureInspector.object;
 
-/** Finds a pure scalar expression and carries its attributed constants across caller scopes. */
+/** Moves a scalar expression using only attributed constants and relocatable primitive values. */
 final class IntroduceParameterInspector {
-    private record Substitution(int start, int end, String literal) {}
+    private record Substitution(int start, int end, List<Object> parts) {}
     private final CompilationUnitTree unit;
     private final Trees trees;
     private final SourcePositions positions;
@@ -52,20 +57,29 @@ final class IntroduceParameterInspector {
                 var path = new TreePath(getCurrentPath(),expression);
                 String type = ConstantInspector.scalar(trees.getTypeMirror(path));
                 if (type == null) return super.visitReturn(returned,ignored);
-                String argument = portable(path,begin,finish);
-                if (argument == null) return super.visitReturn(returned,ignored);
+                var parts = portable(path,symbol,writes(block),new HashSet<>(),0);
+                if (parts == null) return super.visitReturn(returned,ignored);
+                Set<Integer> reads = parameterReads(parts);
                 String returnType = symbol.getReturnType().toString();
                 if (type.equals("int") && Set.of("byte","char","short").contains(returnType)) {
                     type = returnType;
-                    argument = "(" + type + ")(" + argument + ")";
+                    parts = wrapped("(" + type + ")(",parts,")");
                 }
+                final String argument = render(parts,symbol);
+                if (argument.length() > 16000) return super.visitReturn(returned,ignored);
                 var owner = (TypeElement)symbol.getEnclosingElement();
-                matches.add(object("start",begin,"end",finish,"type",type,"argument",argument,
+                var model = object("start",begin,"end",finish,"type",type,"argument",argument,
                     "literal",expression instanceof LiteralTree,"key",SignatureInspector.key(symbol),
                     "owner",owner.getQualifiedName().toString(),"name",symbol.getSimpleName().toString(),
                     "from",start(method),"to",end(method),"bodyStart",start(method.getBody()),
                     "returnTypeEnd",end(method.getReturnType()),
-                    "parameters",symbol.getParameters().stream().map(parameter -> parameter.getSimpleName().toString()).toList()));
+                    "parameters",symbol.getParameters().stream().map(parameter -> parameter.getSimpleName().toString()).toList());
+                if (!reads.isEmpty()) {
+                    model.put("parts",parts);
+                    model.put("parameterReads",reads.stream().toList());
+                    model.put("parameterTypes",symbol.getParameters().stream().map(parameter -> parameter.asType().toString()).toList());
+                }
+                matches.add(model);
                 return super.visitReturn(returned,ignored);
             }
         }.scan(unit,null);
@@ -81,21 +95,142 @@ final class IntroduceParameterInspector {
             method.getEnclosingElement() instanceof TypeElement owner && !owner.getQualifiedName().isEmpty();
     }
 
-    private String portable(TreePath path, int from, int to) {
+    private Set<Element> writes(TreePath scope) {
+        var written = new HashSet<Element>();
+        new TreePathScanner<Void,Void>() {
+            private void record(ExpressionTree left) {
+                TreePath path = new TreePath(getCurrentPath(),left);
+                while (path.getLeaf() instanceof ParenthesizedTree pair) path = new TreePath(path,pair.getExpression());
+                Element variable = trees.getElement(path);
+                if (variable != null) written.add(variable);
+            }
+            @Override public Void visitAssignment(AssignmentTree tree, Void unused) {
+                record(tree.getVariable());
+                return super.visitAssignment(tree,unused);
+            }
+            @Override public Void visitCompoundAssignment(CompoundAssignmentTree tree, Void unused) {
+                record(tree.getVariable());
+                return super.visitCompoundAssignment(tree,unused);
+            }
+            @Override public Void visitUnary(UnaryTree tree, Void unused) {
+                switch (tree.getKind()) {
+                    case PREFIX_INCREMENT, PREFIX_DECREMENT, POSTFIX_INCREMENT, POSTFIX_DECREMENT -> record(tree.getExpression());
+                    default -> { }
+                }
+                return super.visitUnary(tree,unused);
+            }
+        }.scan(scope,null);
+        return written;
+    }
+
+    private static Set<Integer> parameterReads(List<Object> parts) {
+        var reads = new TreeSet<Integer>();
+        for (Object part : parts) if (part instanceof Integer index) reads.add(index);
+        return reads;
+    }
+
+    private static List<Object> wrapped(String prefix, List<Object> parts, String suffix) {
+        var answer = new ArrayList<Object>();
+        answer.add(prefix);
+        answer.addAll(parts);
+        answer.add(suffix);
+        return answer;
+    }
+
+    private static String render(List<Object> parts, ExecutableElement method) {
+        var result = new StringBuilder();
+        for (Object part : parts) {
+            result.append(part instanceof Integer index ? method.getParameters().get(index).getSimpleName() : part);
+        }
+        return result.toString();
+    }
+
+    private static boolean primitiveExpression(TreePath path, Trees trees) {
+        if (!trees.getTypeMirror(path).getKind().isPrimitive()) return false;
+        boolean[] text = {false};
+        new TreePathScanner<Void,Void>() {
+            @Override public Void scan(Tree tree, Void unused) {
+                if (tree instanceof ExpressionTree && getCurrentPath() != null) {
+                    var type = trees.getTypeMirror(new TreePath(getCurrentPath(),tree));
+                    if (type != null && type.toString().equals("java.lang.String")) text[0] = true;
+                }
+                return text[0] ? null : super.scan(tree,unused);
+            }
+        }.scan(path,null);
+        return !text[0];
+    }
+
+    private List<Object> portable(TreePath path, ExecutableElement method, Set<Element> written,
+                                 Set<Element> visited, int depth) {
+        if (depth > 12) return null;
+        int from = start(path.getLeaf()), to = end(path.getLeaf());
+        if (from < 0 || to <= from || to-from > 4096) return null;
         var replacements = new ArrayList<Substitution>();
         boolean pure = ConstantInspector.constantOperands(trees,path,reference -> {
-            if (!(trees.getElement(reference) instanceof VariableElement variable) || variable.getConstantValue() == null) return false;
-            String literal = literal(variable.getConstantValue());
-            if (literal == null) return false;
+            if (!(trees.getElement(reference) instanceof VariableElement variable)) return false;
             var node = reference.getLeaf();
-            replacements.add(new Substitution(start(node),end(node),"(" + literal + ")"));
+            List<Object> replacement;
+            if (variable.getConstantValue() != null) {
+                String literal = literal(variable.getConstantValue());
+                if (literal == null) return false;
+                replacement = List.of("(" + literal + ")");
+            } else if (node instanceof IdentifierTree && variable.asType().getKind().isPrimitive() && !written.contains(variable)) {
+                int index = method.getParameters().indexOf(variable);
+                if (index >= 0) replacement = List.of(index);
+                else {
+                    TreePath declaration = trees.getPath(variable);
+                    if (variable.getKind() != ElementKind.LOCAL_VARIABLE || !variable.getModifiers().contains(Modifier.FINAL) ||
+                        declaration == null || declaration.getCompilationUnit() != unit ||
+                        !(declaration.getLeaf() instanceof VariableTree local) || local.getInitializer() == null ||
+                        declaration.getParentPath().getParentPath().getLeaf() != trees.getTree(method) ||
+                        !visited.add(variable)) return false;
+                    var value = new TreePath(declaration,local.getInitializer());
+                    if (!primitiveExpression(value,trees)) return false;
+                    var expression = portable(value,method,written,visited,depth+1);
+                    visited.remove(variable);
+                    if (expression == null) return false;
+                    replacement = wrapped("((" + variable.asType() + ")(",expression,"))");
+                }
+            } else return false;
+            replacements.add(new Substitution(start(node),end(node),replacement));
             return true;
         },false,0);
         if (!pure) return null;
-        var argument = new StringBuilder(source.substring(from,to));
-        replacements.sort(Comparator.comparingInt(Substitution::start).reversed());
-        for (var edit : replacements) argument.replace(edit.start-from,edit.end-from,edit.literal);
-        return argument.toString();
+        var parts = new ArrayList<Object>();
+        int offset = from;
+        replacements.sort(Comparator.comparingInt(Substitution::start));
+        for (var edit : replacements) {
+            if (edit.start < offset || edit.end > to || edit.end <= edit.start || parts.size() + edit.parts.size() > 200) return null;
+            if (edit.start > offset) parts.add(source.substring(offset,edit.start));
+            parts.addAll(edit.parts);
+            offset = edit.end;
+        }
+        if (offset < to) parts.add(source.substring(offset,to));
+        if (!parameterReads(parts).isEmpty() && !primitiveExpression(path,trees)) return null;
+        return parts;
+    }
+
+    static Map<String,Object> callArguments(TreePath invocation, List<? extends ExpressionTree> arguments,
+                                            List<?> reads, Trees trees, SourcePositions positions) {
+        boolean inert = arguments.stream().allMatch(value -> SignatureInspector.safeArgument(invocation,value,trees));
+        Map<String,Object> spans = new LinkedHashMap<>();
+        for (Object item : reads) {
+            if (!(item instanceof Integer index) || index < 0 || index >= arguments.size()) return Map.of();
+            var actual = arguments.get(index);
+            var path = new TreePath(invocation,actual);
+            if (!primitiveExpression(path,trees) ||
+                !ConstantInspector.constantOperands(trees,path,reference -> {
+                    if (!(trees.getElement(reference) instanceof VariableElement variable) || !variable.asType().getKind().isPrimitive()) return false;
+                    return variable.getConstantValue() != null ||
+                        Set.of(ElementKind.LOCAL_VARIABLE,ElementKind.PARAMETER).contains(variable.getKind()) &&
+                        (inert || variable.getModifiers().contains(Modifier.FINAL));
+                },false,0)) return Map.of();
+            long from = positions.getStartPosition(invocation.getCompilationUnit(),actual);
+            long to = positions.getEndPosition(invocation.getCompilationUnit(),actual);
+            if (from < 0 || to <= from || to-from > 2048) return Map.of();
+            spans.put(index.toString(),object("start",from,"end",to));
+        }
+        return spans;
     }
 
     private static String literal(Object value) {

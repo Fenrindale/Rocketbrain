@@ -85,6 +85,7 @@ const javaTools012 = keyScope012 === 'java-tools' ? require('./desktop-native-ja
 const forceKeys012 = keyScope012 === 'java-force' ? require('./desktop-native-java-force-execution.cjs') : undefined;
 const blocks011 = keyScope011 === 'blocks' ? require('./desktop-native-block-navigation-011.cjs') : undefined;
 const parameters011 = keyScope011 === 'parameter' ? require('./desktop-native-java-parameter.cjs') : undefined;
+const dependentParameters011 = keyScope011 === 'parameter-dependencies' ? require('./desktop-native-java-parameter.cjs') : undefined;
 const completion011 = keyScope011 === 'completion' ? require('./desktop-native-java-second-completion.cjs') : undefined;
 const surround011 = keyScope011 === 'surround' ? require('./desktop-native-surround-011.cjs') : undefined;
 const pointerKeys = currentKeys ? require('./desktop-native-editor-input.cjs') : undefined;
@@ -175,6 +176,7 @@ function createInstalledRun(db) {
   databaseRunConfigurations?.seedDatabaseRunConfigurations(project);
   blocks011?.seedBlockNavigation(project);
   parameters011?.seedIntroduceParameterShortcut(project);
+  dependentParameters011?.seedDependentParameterShortcut(project);
   completion011?.seedSecondCompletionShortcut(project);
   surround011?.seedSurroundFixture(project);
   commonKeys012?.seedCommonEditorKeys(project);
@@ -1190,6 +1192,7 @@ async function run(db) {
       if (databaseOnly) await assertSideLayout(page, 'Explorer');
       if (blocks011) await blocks011.exerciseBlockNavigation(page, mode, step);
       else if (parameters011) await parameters011.exerciseIntroduceParameterShortcut(page, step);
+      else if (dependentParameters011 && !databaseOnly) await dependentParameters011.exerciseDependentParameterShortcut(page, step);
       else if (completion011) {
         await completion011.exerciseSecondCompletionShortcut(page, step);
         await completion011.exercisePrivateSecondCompletionShortcut(page, step);

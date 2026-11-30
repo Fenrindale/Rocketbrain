@@ -34,6 +34,29 @@ const callerSource=[
   '    int run() { return ParameterExpressionShortcut.score(9); }',
   '}', ''
 ].join('\n');
+const dependentFile='ParameterDependentShortcut.java';
+const dependentCaller='ParameterDependentCaller.java';
+const dependentExpression='doubled + 5';
+const dependentSource=[
+  'package dev.rocketbrain;',
+  'final class ParameterDependentShortcut {',
+  '    static int score(int scale, int unrelated) {',
+  '        final int doubled = scale * 2;',
+  '        return '+dependentExpression+';',
+  '    }',
+  '    static int score(long scale, int unrelated) { return -1; }',
+  '}', ''
+].join('\n');
+const dependentCallerSource=[
+  'package dev.rocketbrain;',
+  'final class ParameterDependentCaller {',
+  '    private int counter;',
+  '    private int next() { return ++counter; }',
+  '    int safe() { return ParameterDependentShortcut.score(7, next()); }',
+  '    int effectful() { return ParameterDependentShortcut.score(next(), next()); }',
+  '    int overload() { return ParameterDependentShortcut.score(7L, 1); }',
+  '}', ''
+].join('\n');
 const editor = page => page.locator('[id="workbench.parts.editor"]');
 const lines = page => editor(page).locator('.monaco-editor .view-lines .view-line:visible');
 const picker = page => page.locator('.quick-input-widget:visible').first();
@@ -44,6 +67,12 @@ function seedIntroduceParameterShortcut(project) {
   fs.writeFileSync(path.join(source,file),text,{flag:'wx'});
   fs.writeFileSync(path.join(source,expressionFile),expressionSource,{flag:'wx'});
   fs.writeFileSync(path.join(source,callerFile),callerSource,{flag:'wx'});
+}
+
+function seedDependentParameterShortcut(project) {
+  const source=path.join(project,'src','main','java','dev','rocketbrain');
+  fs.writeFileSync(path.join(source,dependentFile),dependentSource,{flag:'wx'});
+  fs.writeFileSync(path.join(source,dependentCaller),dependentCallerSource,{flag:'wx'});
 }
 
 async function openSource(page,name) {
@@ -102,4 +131,29 @@ async function exerciseIntroduceParameterShortcut(page,step) {
   step('Java expression and callers → Ctrl+Alt+P','Moved a selected compile-time expression into a new parameter, applied the review, and verified the direct call in another Java file.');
 }
 
-module.exports = { seedIntroduceParameterShortcut,exerciseIntroduceParameterShortcut };
+async function exerciseDependentParameterShortcut(page,step) {
+  await openSource(page,dependentFile);
+  await page.locator('[id="workbench.parts.statusbar"]').getByText(/Rocketbrain Java[^\n]*Ready/i).first().waitFor({timeout:70000});
+  await placeCursor(page,dependentExpression,5);
+  await page.keyboard.press('Control+Alt+p');
+  await picker(page).getByText('Introduce Java Parameter',{exact:true}).first().waitFor({timeout:10000});
+  await picker(page).locator('input').first().fill('prepared',{timeout:10000});
+  await page.keyboard.press('Enter');
+  await picker(page).getByText(/1 verified direct call.*1 keep the original signature/u).first().waitFor({timeout:55000});
+  await picker(page).getByText('Update Workspace Calls',{exact:true}).first().click({timeout:10000});
+  const apply=modal(page).getByRole('button',{name:'Apply Refactoring',exact:true});
+  await apply.waitFor({timeout:60000});
+  await apply.click({timeout:10000});
+  await modal(page).waitFor({state:'hidden',timeout:10000});
+  await openSource(page,dependentFile);
+  await lines(page).filter({hasText:'score(int scale, int unrelated, int prepared)'}).first().waitFor({timeout:12000});
+  await lines(page).filter({hasText:'return prepared;'}).first().waitFor({timeout:10000});
+  await openSource(page,dependentCaller);
+  await lines(page).filter({hasText:/ParameterDependentShortcut\.score\(7, next\(\), .*\(\(int\)\(7\)\)/u}).first().waitFor({timeout:12000});
+  await lines(page).filter({hasText:'ParameterDependentShortcut.score(next(), next());'}).first().waitFor({timeout:10000});
+  await lines(page).filter({hasText:'ParameterDependentShortcut.score(7L, 1);'}).first().waitFor({timeout:10000});
+  step('Java parameter dependencies and safe callers → Ctrl+Alt+P',
+    'Introduced a primitive parameter from a final alias of a formal input, updated the compatible call, and retained the effectful call and sibling overload.');
+}
+
+module.exports = {seedIntroduceParameterShortcut,exerciseIntroduceParameterShortcut,seedDependentParameterShortcut,exerciseDependentParameterShortcut};

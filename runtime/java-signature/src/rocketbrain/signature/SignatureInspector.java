@@ -661,6 +661,12 @@ public final class SignatureInspector {
                 System.out.print(json(report));
                 return;
             }
+            Map<String,Object> introducePlan;
+            if (introducedParameter && errors(diagnostics).isEmpty()) {
+                var unit = units.stream().filter(item -> item.getSourceFile().toUri().toString().equals(args[5])).findFirst().orElseThrow();
+                introducePlan = new IntroduceParameterInspector(task,unit,byUri.get(args[5]).text)
+                    .inspect(Integer.parseInt(args[6]),Integer.parseInt(args[7]));
+            } else introducePlan = Map.of();
             List<Method> methods = new ArrayList<>(); List<Map<String, Object>> calls = new ArrayList<>(); List<Map<String, Object>> references = new ArrayList<>();
             List<Map<String,Object>> lambdas = new ArrayList<>();
             for (CompilationUnitTree unit : units) {
@@ -709,6 +715,11 @@ public final class SignatureInspector {
                             "enclosingKey",current==null?"<initializer>":key(current.element),"ordinal",ordinal++,"constructor",constructor,
                             "resultType",trees.getTypeMirror(getCurrentPath()).toString(),
                             "safeArguments",arguments.stream().allMatch(v->safeArgument(getCurrentPath(),v,trees)));
+                        if (!constructor && report.get("methodKey").equals(introducePlan.get("key")) &&
+                            introducePlan.get("parameterReads") instanceof List<?> reads) {
+                            var values = IntroduceParameterInspector.callArguments(getCurrentPath(),arguments,reads,trees,positions);
+                            if (!values.isEmpty()) report.put("introduceArgumentSources",values);
+                        }
                         if (executable.isVarArgs() && trees.getPath(executable) != null) {
                             var varargs = VarargsCalls.inspect(getCurrentPath(), executable, arguments, trees, types, text);
                             if (!varargs.isEmpty()) report.put("varargs",varargs);
@@ -781,11 +792,7 @@ public final class SignatureInspector {
             if (constructorParameter && errors.isEmpty()) {
                 report.put("constructorParameter", ConstructorParameterDelete.inspect(task, units, args[5], Integer.parseInt(args[6])));
             }
-            if (introducedParameter && errors.isEmpty()) {
-                var unit = units.stream().filter(item -> item.getSourceFile().toUri().toString().equals(args[5])).findFirst().orElseThrow();
-                report.put("introduceParameter",new IntroduceParameterInspector(task,unit,byUri.get(args[5]).text)
-                    .inspect(Integer.parseInt(args[6]),Integer.parseInt(args[7])));
-            }
+            if (introducedParameter && errors.isEmpty()) report.put("introduceParameter",introducePlan);
             System.out.print(json(report));
         }
     }

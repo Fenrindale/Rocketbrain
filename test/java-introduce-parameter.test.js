@@ -134,8 +134,8 @@ test('moving a complete String constant expression retains its interned identity
   }
 });
 
-test('Spring Maven direct callers and a method reference preserve evaluation order after extracting a constant expression', {
-  skip:!config,timeout:150000
+test('Spring Maven calls preserve order and overloads when introducing constant and argument-dependent parameters', {
+  skip:!config,timeout:210000
 },async t=>{
   const options=JSON.parse(await fs.readFile(config,'utf8'));
   const {javaHome,serverPath}=options.settings||options;
@@ -253,11 +253,76 @@ test('Spring Maven direct callers and a method reference preserve evaluation ord
   await fs.writeFile(appFile,changedApp);
   assert.deepEqual(await run('after'),expected);
 
-  for (const negative of ['rate * 2','10 / (rate - rate)','10 / 0']) {
+  for (const negative of ['10 / (rate - rate)','10 / 0']) {
     const rejectedRules=rules.replace(expression,negative);
     const start=rejectedRules.indexOf(negative);
     const rejected=await compile([{uri:ruleUri,text:rejectedRules},sources[1]],{...inspection,start,end:start+negative.length});
     assert.deepEqual(rejected.errors,[]);
     assert.match(rejected.introduceParameter.error,/complete scalar expression/u);
   }
+
+  const dependent='doubled + PriceRules.FEE';
+  const dynamicRules=[
+    'package fixture.rules;',
+    'public final class PriceRules {',
+    '    private static final int FEE = 5;',
+    '    public static int score(int rate, int salt) {',
+    '        System.out.print("S" + rate + "/" + salt + ",");',
+    '        final int doubled = rate * 2;',
+    '        return '+dependent+';',
+    '    }',
+    '    public static int score(long rate, int salt) { return -9; }',
+    '}', ''
+  ].join('\n');
+  const dynamicApplication=application.replaceAll('IntUnaryOperator','IntBinaryOperator')
+    .replace('        int direct = PriceRules.score(next());\n        int callback = methodReference.applyAsInt(next());\n'+
+      '        return direct + ":" + callback + ":" + PriceRules.fromOwner();',[
+      '        int direct = PriceRules.score(5, next());',
+      '        int retained = PriceRules.score(next(), next());',
+      '        final int fixed = 8;',
+      '        int captured = PriceRules.score(fixed + 1, next());',
+      '        int mutable = 2;',
+      '        int snapshot = PriceRules.score(mutable, mutable++);',
+      '        int narrow = PriceRules.score((byte)3, 0);',
+      '        int callback = methodReference.applyAsInt(6, next());',
+      '        return direct + ":" + retained + ":" + captured + ":" + snapshot + ":" + narrow + ":" + callback + ":" + PriceRules.score(42L, 5);'
+    ].join('\n'));
+  const dynamicSources=[{uri:ruleUri,text:dynamicRules},{uri:appUri,text:dynamicApplication}];
+  const dynamicStart=dynamicRules.indexOf(dependent), dynamicSpan={start:dynamicStart,end:dynamicStart+dependent.length};
+  const dynamicBefore=await compile(dynamicSources,{...inspection,...dynamicSpan});
+  assert.deepEqual(dynamicBefore.errors,[]);
+  assert.deepEqual(dynamicBefore.introduceParameter.parameterReads,[0]);
+  const dynamicDraft=buildIntroduceParameter(dynamicRules,ruleUri,dynamicSpan,'discount','    ',dynamicBefore.introduceParameter);
+  const dynamicCalls=selectedCallers(dynamicBefore,dynamicDraft);
+  assert.equal(dynamicCalls.length,3);
+  const dynamicEdits=introduceParameterEdits(dynamicSources,dynamicDraft,dynamicCalls);
+  const newApp=dynamicEdits.documents.get(appUri).source;
+  assert.match(newApp,/PriceRules\.score\(5, next\(\), .*?\(\(int\)\(5\)\)/u);
+  assert.match(newApp,/PriceRules\.score\(fixed \+ 1, next\(\), .*?\(\(int\)\(fixed \+ 1\)\)/u);
+  assert.match(newApp,/PriceRules\.score\(\(byte\)3, 0, .*?\(\(int\)\(\(byte\)3\)\)/u);
+  assert.match(newApp,/PriceRules\.score\(next\(\), next\(\)\);/u);
+  assert.match(newApp,/PriceRules\.score\(mutable, mutable\+\+\);/u);
+  assert.match(newApp,/PriceRules\.score\(42L, 5\)/u);
+  assert.match(newApp,/PriceRules::score;/u);
+  const dynamicAfter=await compile(dynamicSources.map(item=>({...item,text:dynamicEdits.documents.get(item.uri)?.source??item.text})));
+  assert.deepEqual(dynamicAfter.errors,[]);
+  assert.deepEqual(verifyIntroducedParameter(dynamicBefore,dynamicDraft,dynamicAfter,dynamicEdits.updated),{
+    original:'fixture.rules.PriceRules#score(int,int)',expanded:'fixture.rules.PriceRules#score(int,int,int)',
+    parameter:'discount',updatedCalls:3
+  });
+  const dynamicExpected={output:'N1S5/1,N2N3S2/3,N4S9/4,S2/2,S3/0,N5S6/5,|15:9:23:9:11:17:-9'};
+  await fs.writeFile(ruleFile,dynamicRules);
+  await fs.writeFile(appFile,dynamicApplication);
+  assert.deepEqual(await run('dynamic-before'),dynamicExpected);
+  await fs.writeFile(ruleFile,dynamicEdits.documents.get(ruleUri).source);
+  await fs.writeFile(appFile,newApp);
+  assert.deepEqual(await run('dynamic-after'),dynamicExpected);
+
+  const writtenRules=dynamicRules.replace('        final int doubled', '        rate++;\n        final int doubled');
+  const changedStart=writtenRules.indexOf(dependent);
+  const changed=await compile([{uri:ruleUri,text:writtenRules},dynamicSources[1]],{
+    ...inspection,start:changedStart,end:changedStart+dependent.length
+  });
+  assert.deepEqual(changed.errors,[]);
+  assert.match(changed.introduceParameter.error,/complete scalar expression/u);
 });
