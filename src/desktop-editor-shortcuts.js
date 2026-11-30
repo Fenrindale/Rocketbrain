@@ -85,7 +85,12 @@ function registerDesktopEditorShortcuts(vscode, context, { getSqlOptions = () =>
     });
   }
 
-  async function copyPathWithHistory() {
+  async function copyPathWithHistory(source) {
+    if (source === 'editor') {
+      const uri = vscode.window.activeTextEditor?.document.uri;
+      if (uri?.scheme === 'file' && uri.fsPath) await vscode.env.clipboard.writeText(uri.fsPath);
+      return;
+    }
     await execute('copyFilePath');
     await history.captureCurrent();
   }
