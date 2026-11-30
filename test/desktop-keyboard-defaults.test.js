@@ -224,7 +224,8 @@ test('DB tree and text editor shortcuts have disjoint scope and preserve results
   expect('rocketbrain.connections.openSelectedConsole', 'f4', ...tree, 'focusedView == rocketbrain.connections', 'rocketbrain.connections.sourceSelected');
   expect('rocketbrain.openSelectedTable', 'f4', ...tree, 'focusedView == rocketbrain.databases', 'rocketbrain.databaseTableSelected');
   expect('rocketbrain.sql.openTableData', 'f4', ...text, 'editorLangId == sql', 'rocketbrain.sqlToolbarActiveCatalog');
-  expect('rocketbrain.schemaCatalog.refresh', 'ctrl+f5', ...tree, 'rocketbrain.mysqlConnected');
+  expect('rocketbrain.db.refreshIncrementalMetadata', 'ctrl+f5', ...tree, 'rocketbrain.mysqlConnected', 'focusedView == rocketbrain.databases');
+  expect('rocketbrain.schemaCatalog.refresh', 'ctrl+f5', ...tree, 'rocketbrain.mysqlConnected', 'focusedView == rocketbrain.schemaCatalog');
   expect('rocketbrain.connections.disconnectSelectedSource', 'ctrl+f2', ...tree, 'focusedView == rocketbrain.connections');
   expect('rocketbrain.cancelQuery', 'ctrl+f2', ...text, 'rocketbrain.sqlToolbarCanCancel');
   expect('rocketbrain.openSelectedTableSource', 'ctrl+b', ...tree, 'focusedView == rocketbrain.databases');

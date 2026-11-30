@@ -33,7 +33,7 @@ test('typed Java filters use the reviewed command and guard source and binary na
     constructor(a,b,c,d){this.start={line:a,character:b};this.end={line:c,character:d};}
   },ProgressLocation:{Notification:1},workspace:{isTrusted:true,getWorkspaceFolder:()=>({}),
     openTextDocument:async uri=>docs.find(doc=>doc.uri===uri)},
-  commands:{registerCommand(_id,action){callback=action;return {dispose(){}};}},
+  commands:{registerCommand(id,action){if(id==='rocketbrain.java.fileStructure')callback=action;return {dispose(){}};}},
   window:{activeTextEditor:{document:current,selection:{}},withProgress:(_options,work)=>work(),
     showQuickPick:async items=>choices++%2===0?items.find(item=>item.group==='inherited'):items.find(item=>item.member.sourced!==Boolean(missing)),
     showErrorMessage:assert.fail,showInformationMessage:message=>{missing=message;},

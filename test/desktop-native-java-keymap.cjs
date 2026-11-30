@@ -50,7 +50,7 @@ async function exerciseExtractionShortcut(page, step, project) {
   await editor(page).getByRole('tab', { name }).first().click({ timeout: 10000 });
   const call = lines(page).filter({ hasText: 'shortcutHelper(value);' }).first();
   await call.waitFor({ timeout: 12000 });
-  await lines(page).filter({ hasText: /private static void shortcutHelper\(int value\)/ }).first().waitFor({ timeout: 10000 });
+  await lines(page).filter({ hasText: /private\s+static\s+void\s+shortcutHelper\(int\s+value\)/ }).first().waitFor({ timeout: 10000 });
   assert.equal(fs.readFileSync(source, 'utf8'), before);
   await call.click({ timeout: 10000 });
   await page.keyboard.press('Control+z');
