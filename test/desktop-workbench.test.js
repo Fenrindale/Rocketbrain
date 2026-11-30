@@ -15,13 +15,19 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   const kinds = new Map([
     ['workbench.view.extension.rocketbrain', 0], ['workbench.view.explorer', 0],
     ['workbench.view.debug', 0], ['workbench.view.extension.rocketbrain-query-panel', 1], ['outline', restoredOutline ? 2 : 0],
+    ['workbench.view.scm', 0], ['workbench.panel.output', 1], ['workbench.panel.repl.view', 1],
+    ['workbench.panel.markers.view', 1], ['terminal', 1],
   ]);
   const visible = new Map(restoredOutline ? [[2, 'outline']] : []);
-  const locations = new Map([['workbench.parts.panel', 1], ['workbench.parts.auxiliarybar', 2]]);
+  const locations = new Map([['workbench.parts.sidebar', 0], ['workbench.parts.panel', 1], ['workbench.parts.auxiliarybar', 2]]);
+  let activityBarVisible = false;
   let panelPosition = 0;
   const events = [];
   const menus = [];
   let contextListener;
+  let partListener;
+  let viewListener;
+  let containerListener;
   let Workbench;
   const document = {
     defaultView: {},
@@ -42,7 +48,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     },
   };
   const root = document.createElement('main');
-  const parts = new Map(['titlebar', 'editor', 'statusbar'].map(name => ['workbench.parts.' + name, document.createElement('div')]));
+  const parts = new Map(['titlebar', 'editor', 'statusbar', 'activitybar'].map(name => ['workbench.parts.' + name, document.createElement('div')]));
   const title = document.createElement('div');
   title.className = 'titlebar-container';
   parts.get('workbench.parts.titlebar').append(title);
@@ -75,10 +81,13 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     {
       mainContainer: root,
       getContainer: (_window, part) => parts.get(part),
-      isVisible: part => visible.has(locations.get(part)),
+      isVisible: part => part === 'workbench.parts.activitybar' ? activityBarVisible : visible.has(locations.get(part)),
+      onDidChangePartVisibility(fn) { partListener = fn; },
       setPartHidden(hidden, part) {
         events.push(['hidden', hidden, part]);
+        if (part === 'workbench.parts.activitybar') activityBarVisible = !hidden;
         if (hidden) visible.delete(locations.get(part));
+        partListener({ partId: part, visible: !hidden });
       },
       getPanelPosition: () => panelPosition,
       setPanelPosition(position) {
@@ -103,13 +112,17 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       moveViewToLocation({ id }, location) { kinds.set(id, location); },
     },
     {
+      onDidChangeViewVisibility(fn) { viewListener = fn; },
+      onDidChangeViewContainerVisibility(fn) { containerListener = fn; },
       async openViewContainer(id) {
         events.push(['open-container', id]);
         visible.set(kinds.get(id), id);
+        containerListener({ id, visible: true });
       },
       async openView(id) {
         events.push(['open-view', id]);
         visible.set(kinds.get(id), id);
+        viewListener({ id, visible: true });
       },
       isViewVisible: id => visible.get(kinds.get(id)) === id,
       isViewContainerVisible: id => visible.get(kinds.get(id)) === id,
@@ -119,9 +132,11 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   );
 
   const header = title.querySelector('.rb-workbench-header');
-  const button = label => [...header.children, ...statusItems.children].flatMap(group => group.children)
+  const rail = parts.get('workbench.parts.activitybar').querySelector('.rb-workbench-tool-rail');
+  const [javaTools, databaseTools, more] = rail.children;
+  const button = label => [...header.children.flatMap(group => group.children), ...javaTools.children, ...databaseTools.children, more]
     .find(element => element.attributes.get('aria-label') === label);
-  return { button, events, menus, kinds, root, updateContext };
+  return { button, events, menus, kinds, root, updateContext, rail, javaTools, databaseTools, statusItems };
 }
 
 test('the native shell docks Java and database tools around the editor and restores each mode', async () => {
@@ -129,6 +144,7 @@ test('the native shell docks Java and database tools around the editor and resto
   await flush();
   assert.equal(root.dataset.rocketbrainMode, 'java');
   assert.equal(button('Java Mode').attributes.get('aria-pressed'), 'true');
+  assert.ok(events.some(event => event[0] === 'hidden' && event[1] === false && event[2] === 'workbench.parts.activitybar'));
   assert.equal(kinds.get('workbench.view.debug'), 1);
   assert.equal(kinds.get('outline'), 2);
   assert.equal(events.some(event => event[0] === 'panel-position'), false);
@@ -182,6 +198,61 @@ test('the native shell preserves Structure restored in an opened project', async
   const { events } = createWorkbench('intellij', true);
   await flush();
   assert.equal(events.some(event => event[0] === 'open-view' || event[2] === 'workbench.parts.auxiliarybar'), false);
+});
+
+test('the side rail connects each tool button directly to its native view or command', async () => {
+  const { button, events, rail, javaTools, databaseTools, statusItems } = createWorkbench();
+  const click = async label => {
+    button(label).listeners.get('click')();
+    await flush();
+  };
+  const pressed = label => button(label).attributes.get('aria-pressed');
+  await flush();
+  assert.equal(rail.tag, 'nav');
+  assert.equal(rail.attributes.get('aria-label'), 'Tool windows');
+  assert.equal(javaTools.hidden, false);
+  assert.equal(databaseTools.hidden, true);
+  assert.deepEqual(statusItems.children, []);
+  assert.equal(pressed('Project'), 'true');
+  await click('Project');
+  assert.deepEqual(events.at(-1), ['hidden', true, 'workbench.parts.sidebar']);
+  assert.equal(pressed('Project'), 'false');
+  await click('Project');
+  assert.deepEqual(events.at(-1), ['open-container', 'workbench.view.extension.rocketbrain']);
+
+  const panel = 'workbench.parts.panel';
+  const targets = [
+    ['Version Control', 'open-container', 'workbench.view.scm', 'workbench.parts.sidebar'],
+    ['Structure', 'open-view', 'outline', 'workbench.parts.auxiliarybar'],
+    ['Output', 'open-view', 'workbench.panel.output', panel],
+    ['Run', 'open-view', 'workbench.panel.repl.view', panel],
+    ['Debug', 'open-container', 'workbench.view.debug', panel],
+    ['Problems', 'open-view', 'workbench.panel.markers.view', panel],
+    ['Terminal', 'open-view', 'terminal', panel],
+  ];
+  for (const [label, action, id, part] of targets) {
+    await click(label);
+    assert.deepEqual(events.at(-1), [action, id]);
+    assert.equal(pressed(label), 'true');
+    await click(label);
+    assert.deepEqual(events.at(-1), ['hidden', true, part]);
+    assert.equal(pressed(label), 'false');
+  }
+
+  await click('More Tools');
+  assert.deepEqual(events.at(-1), ['command', 'workbench.action.openView']);
+  await click('Database Mode');
+  assert.equal(javaTools.hidden, true);
+  assert.equal(databaseTools.hidden, false);
+  assert.equal(pressed('Database Explorer'), 'true');
+  await click('Database Explorer');
+  assert.deepEqual(events.at(-1), ['hidden', true, 'workbench.parts.sidebar']);
+  await click('Database Explorer');
+  assert.equal(pressed('Database Explorer'), 'true');
+  await click('Query Results');
+  assert.deepEqual(events.at(-1), ['hidden', true, panel]);
+  await click('Files');
+  assert.deepEqual(events.at(-1), ['hidden', true, 'workbench.parts.auxiliarybar']);
 });
 
 test('the native shell uses real actions and observes workspace and SQL context enablement', async () => {

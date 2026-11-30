@@ -121,7 +121,7 @@ function createInstalledRun(db) {
 const titlebar = page => page.locator('[id="workbench.parts.titlebar"] .rb-workbench-header');
 const sidebar = page => page.locator('[id="workbench.parts.sidebar"]');
 const secondarySidebar = page => page.locator('[id="workbench.parts.auxiliarybar"]');
-const dock = page => page.locator('[id="workbench.parts.statusbar"] .rb-workbench-dock:visible');
+const toolRail = page => page.locator('.rb-workbench-tool-rail:visible');
 const panel = page => page.locator('[id="workbench.parts.panel"]');
 const editor = page => page.locator('[id="workbench.parts.editor"]');
 const lines = page => editor(page).locator('.monaco-editor .view-lines .view-line');
@@ -177,9 +177,9 @@ async function exerciseJava(page) {
   await header(page, 'Java Projects').waitFor({ state: 'visible', timeout: 10000 });
   await secondarySidebar(page).waitFor({ state: 'hidden', timeout: 10000 });
   step('Window toolbar → Java Mode', 'Java Projects docked left and Structure stays closed');
-  await action(dock(page), 'Structure').click({ timeout: 10000 });
+  await action(toolRail(page), 'Structure').click({ timeout: 10000 });
   await assertSideLayout(page, 'Outline');
-  step('Window dock → Structure', 'Structure opened right when selected');
+  step('Left tool rail → Structure', 'Structure opened right when selected');
   const point = await invocationPoint(page);
   await page.keyboard.down('Control');
   try {
@@ -251,7 +251,8 @@ async function exerciseDatabase(page, config) {
   await assertResultsBelowEditor(page);
   step('SQL console → Ctrl+Enter', 'Observed marker 31807 in the bottom panel after the statement terminator');
 
-  await action(dock(page), 'Database Explorer').click({ timeout: 10000 });
+  const selectedDatabase = action(toolRail(page), 'Database Explorer');
+  if (!await header(page, 'Database').isVisible()) await selectedDatabase.click({ timeout: 10000 });
   const tree = header(page, 'Database').locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " pane ")][1]');
   const preview = tree.getByText('transaction_probe', { exact: true }).first();
   if (!await preview.count()) {

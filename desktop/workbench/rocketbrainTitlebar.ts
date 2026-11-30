@@ -11,6 +11,7 @@ import { IViewsService } from '../services/views/common/viewsService.js';
 
 // BEGIN ROCKETBRAIN WORKBENCH
 type WorkspaceMode = 'java' | 'database';
+type ToolWindowPart = Parts.SIDEBAR_PART | Parts.AUXILIARYBAR_PART | Parts.PANEL_PART;
 
 interface WorkbenchAction {
 	label: string;
@@ -21,6 +22,7 @@ interface WorkbenchAction {
 	button?: HTMLButtonElement;
 	primary?: boolean;
 	compact?: boolean;
+	pressed?: () => boolean;
 }
 
 const shellStyles = ''; // ROCKETBRAIN WORKBENCH CSS
@@ -29,6 +31,7 @@ const projectContainer = 'workbench.view.extension.rocketbrain';
 const filesContainer = 'workbench.view.explorer';
 const debugContainer = 'workbench.view.debug';
 const resultsContainer = 'workbench.view.extension.rocketbrain-query-panel';
+const sourceControlContainer = 'workbench.view.scm';
 const stateKeys = new Set([
 	modeKey, 'isWorkspaceTrusted', 'workspaceFolderCount', 'inDebugMode',
 	'rocketbrain.sqlToolbarRunnable', 'rocketbrain.sqlToolbarPendingTransaction',
@@ -49,8 +52,9 @@ class RocketbrainWorkbench {
 	private readonly databaseActions: WorkbenchAction[];
 	private readonly javaMode: HTMLButtonElement;
 	private readonly databaseMode: HTMLButtonElement;
-	private readonly javaDock: HTMLElement;
-	private readonly databaseDock: HTMLElement;
+	private readonly javaTools: HTMLElement;
+	private readonly databaseTools: HTMLElement;
+	private readonly toolActions: WorkbenchAction[];
 	private readonly javaNavigation: HTMLElement;
 	private readonly databaseNavigation: HTMLElement;
 	private readonly javaHome: HTMLElement;
@@ -73,7 +77,7 @@ class RocketbrainWorkbench {
 		const window = this.root.ownerDocument.defaultView!;
 		this.titleBar = layout.getContainer(window, Parts.TITLEBAR_PART)?.querySelector<HTMLElement>('.titlebar-container') ?? undefined;
 		this.editorPart = layout.getContainer(window, Parts.EDITOR_PART);
-		const statusBar = layout.getContainer(window, Parts.STATUSBAR_PART);
+		const activityBar = layout.getContainer(window, Parts.ACTIVITYBAR_PART);
 
 		const trusted = () => this.context.getContextKeyValue('isWorkspaceTrusted') === true;
 		const project = () => trusted() && Number(this.context.getContextKeyValue('workspaceFolderCount')) > 0;
@@ -120,22 +124,30 @@ class RocketbrainWorkbench {
 		utilities.append(...this.commonActions.map(action => this.button(action)));
 		header.append(modes, this.javaNavigation, this.databaseNavigation, utilities);
 
-		this.javaDock = this.group('Java tool windows', 'rb-workbench-dock');
-		this.javaDock.append(...[
-			{ label: 'Project', icon: 'files', run: () => this.toggleContainer(projectContainer, Parts.SIDEBAR_PART) },
-			{ label: 'Run', icon: 'play', run: () => this.toggleView('workbench.panel.repl.view', Parts.PANEL_PART) },
-			{ label: 'Debug', icon: 'debug-alt', run: () => this.toggleContainer(debugContainer, Parts.PANEL_PART) },
-			{ label: 'Problems', icon: 'warning', run: () => this.toggleView('workbench.panel.markers.view', Parts.PANEL_PART) },
-			{ label: 'Terminal', icon: 'terminal', command: 'workbench.action.terminal.toggleTerminal' },
-			{ label: 'Structure', icon: 'symbol-method', run: () => this.toggleView('outline', Parts.AUXILIARYBAR_PART) },
-		].map(action => this.button(action)));
-
-		this.databaseDock = this.group('Database tool windows', 'rb-workbench-dock');
-		this.databaseDock.append(...[
-			{ label: 'Database Explorer', icon: 'database', command: 'rocketbrain.databases.focus' },
-			{ label: 'Query Results', icon: 'table', run: () => this.toggleContainer(resultsContainer, Parts.PANEL_PART) },
-			{ label: 'Files', icon: 'folder', run: () => this.toggleContainer(filesContainer, Parts.AUXILIARYBAR_PART) },
-		].map(action => this.button(action)));
+		const rail = this.element('nav', 'rb-workbench-tool-rail');
+		rail.setAttribute('aria-label', 'Tool windows');
+		const javaTools = [
+			this.toolWindow('Project', 'files', projectContainer, Parts.SIDEBAR_PART, 'container'),
+			this.toolWindow('Structure', 'symbol-method', 'outline', Parts.AUXILIARYBAR_PART),
+			this.toolWindow('Version Control', 'source-control', sourceControlContainer, Parts.SIDEBAR_PART, 'container'),
+			this.toolWindow('Output', 'output', 'workbench.panel.output', Parts.PANEL_PART),
+			this.toolWindow('Run', 'play', 'workbench.panel.repl.view', Parts.PANEL_PART),
+			this.toolWindow('Debug', 'debug-alt', debugContainer, Parts.PANEL_PART, 'container'),
+			this.toolWindow('Problems', 'warning', 'workbench.panel.markers.view', Parts.PANEL_PART),
+			this.toolWindow('Terminal', 'terminal', 'terminal', Parts.PANEL_PART),
+		];
+		const databaseTools = [
+			this.toolWindow('Database Explorer', 'database', projectContainer, Parts.SIDEBAR_PART, 'container'),
+			this.toolWindow('Query Results', 'table', resultsContainer, Parts.PANEL_PART, 'container'),
+			this.toolWindow('Files', 'folder', filesContainer, Parts.AUXILIARYBAR_PART, 'container'),
+		];
+		this.toolActions = [...javaTools, ...databaseTools];
+		this.javaTools = this.group('Java tool windows', 'rb-workbench-tool-group');
+		this.javaTools.append(...javaTools.map(action => this.button(action)));
+		this.databaseTools = this.group('Database tool windows', 'rb-workbench-tool-group');
+		this.databaseTools.append(...databaseTools.map(action => this.button(action)));
+		rail.append(this.javaTools, this.databaseTools,
+			this.button({ label: 'More Tools', icon: 'ellipsis', command: 'workbench.action.openView', compact: true }));
 
 		const home = this.element('section', 'rb-workbench-home');
 		home.setAttribute('aria-label', 'Workspace actions');
@@ -159,18 +171,22 @@ class RocketbrainWorkbench {
 		wordmark.textContent = 'Rocketbrain';
 		titleLeft?.prepend(wordmark);
 		this.titleBar?.append(header);
-		statusBar?.querySelector('.left-items')?.prepend(this.javaDock, this.databaseDock);
+		activityBar?.append(rail);
 		this.editorPart?.append(home);
 		this.root.classList.toggle('rb-workbench', this.titleBar !== undefined);
 		this.disposables.add({ dispose: () => {
 			this.disposed = true;
 			this.root.classList.remove('rb-workbench');
-			for (const element of [style, header, wordmark, home, this.javaDock, this.databaseDock]) {
+			for (const element of [style, header, wordmark, home, rail]) {
 				element.remove();
 			}
 		} });
 
 		this.updateActions();
+		this.updateToolButtons();
+		this.disposables.add(this.views.onDidChangeViewVisibility(() => this.updateToolButtons()));
+		this.disposables.add(this.views.onDidChangeViewContainerVisibility(() => this.updateToolButtons()));
+		this.disposables.add(this.layout.onDidChangePartVisibility(() => this.updateToolButtons()));
 		this.disposables.add(this.context.onDidChangeContext(event => {
 			if (event.affectsSome(stateKeys)) {
 				this.updateActions();
@@ -235,10 +251,10 @@ class RocketbrainWorkbench {
 		this.root.dataset.rocketbrainMode = database ? 'database' : 'java';
 		this.javaMode.setAttribute('aria-pressed', String(!database));
 		this.databaseMode.setAttribute('aria-pressed', String(database));
-		for (const element of [this.javaNavigation, this.javaDock, this.javaHome]) {
+		for (const element of [this.javaNavigation, this.javaTools, this.javaHome]) {
 			element.hidden = database;
 		}
-		for (const element of [this.databaseNavigation, this.databaseDock, this.databaseHome]) {
+		for (const element of [this.databaseNavigation, this.databaseTools, this.databaseHome]) {
 			element.hidden = !database;
 		}
 		for (const action of [...this.commonActions, ...this.javaActions, ...this.databaseActions]) {
@@ -282,7 +298,9 @@ class RocketbrainWorkbench {
 			this.restoreStructure = structureVisible;
 		}
 
-		this.layout.setPartHidden(true, Parts.ACTIVITYBAR_PART);
+		if (!this.layout.isVisible(Parts.ACTIVITYBAR_PART)) {
+			this.layout.setPartHidden(false, Parts.ACTIVITYBAR_PART);
+		}
 		if (database || this.layout.isVisible(Parts.PANEL_PART)) {
 			this.dockPanelAtBottom();
 		}
@@ -318,25 +336,41 @@ class RocketbrainWorkbench {
 		}
 	}
 
-	private async toggleContainer(id: string, part: Parts.SIDEBAR_PART | Parts.AUXILIARYBAR_PART | Parts.PANEL_PART): Promise<void> {
-		if (this.views.isViewContainerVisible(id)) {
-			this.layout.setPartHidden(true, part);
-		} else {
-			if (part === Parts.PANEL_PART) {
-				this.dockPanelAtBottom();
+	private toolWindow(label: string, icon: string, id: string, defaultPart: ToolWindowPart, kind: 'view' | 'container' = 'view'): WorkbenchAction {
+		const container = kind === 'container';
+		const part = () => {
+			const descriptor = container ? this.descriptors.getViewContainerById(id) : null;
+			const location = container
+				? (descriptor && this.descriptors.getViewContainerLocation(descriptor))
+				: this.descriptors.getViewLocationById(id);
+			switch (location) {
+				case ViewContainerLocation.Sidebar: return Parts.SIDEBAR_PART;
+				case ViewContainerLocation.AuxiliaryBar: return Parts.AUXILIARYBAR_PART;
+				case ViewContainerLocation.Panel: return Parts.PANEL_PART;
+				default: return defaultPart;
 			}
-			await this.views.openViewContainer(id, true);
-		}
+		};
+		const pressed = () => this.layout.isVisible(part()) && (container ? this.views.isViewContainerVisible(id) : this.views.isViewVisible(id));
+		return {
+			label, icon, pressed, compact: true,
+			run: async () => {
+				const target = part();
+				if (pressed()) {
+					this.layout.setPartHidden(true, target);
+				} else {
+					if (target === Parts.PANEL_PART) {
+						this.dockPanelAtBottom();
+					}
+					await (container ? this.views.openViewContainer(id, true) : this.views.openView(id, true));
+				}
+				this.updateToolButtons();
+			},
+		};
 	}
 
-	private async toggleView(id: string, part: Parts.AUXILIARYBAR_PART | Parts.PANEL_PART): Promise<void> {
-		if (this.views.isViewVisible(id)) {
-			this.layout.setPartHidden(true, part);
-		} else {
-			if (part === Parts.PANEL_PART) {
-				this.dockPanelAtBottom();
-			}
-			await this.views.openView(id, true);
+	private updateToolButtons(): void {
+		for (const action of this.toolActions) {
+			action.button?.setAttribute('aria-pressed', String(action.pressed?.() === true));
 		}
 	}
 

@@ -13,7 +13,7 @@
 	--rb-on-accent: #132842;
 }
 
-.monaco-workbench.rb-workbench :is(.rb-workbench-actions, .rb-workbench-dock, .rb-workbench-launcher, .rb-workbench-button)[hidden] {
+.monaco-workbench.rb-workbench :is(.rb-workbench-actions, .rb-workbench-tool-group, .rb-workbench-launcher, .rb-workbench-button)[hidden] {
 	display: none !important;
 }
 
@@ -104,7 +104,7 @@
 	-webkit-app-region: no-drag;
 }
 
-.monaco-workbench.rb-workbench :is(.rb-workbench-modes, .rb-workbench-actions, .rb-workbench-utilities, .rb-workbench-dock, .rb-workbench-launcher-actions) {
+.monaco-workbench.rb-workbench :is(.rb-workbench-modes, .rb-workbench-actions, .rb-workbench-utilities, .rb-workbench-launcher-actions) {
 	display: flex;
 	gap: 3px;
 	align-items: center;
@@ -191,21 +191,40 @@
 	height: 23px;
 }
 
-.monaco-workbench.rb-workbench .part.statusbar .rb-workbench-dock {
-	flex: 0 0 auto;
-	margin-inline-end: 5px;
-	padding-inline: 3px;
-	border-inline-end: 1px solid var(--rb-border);
+.monaco-workbench.rb-workbench .part.activitybar:has(> .rb-workbench-tool-rail) > .content {
+	display: none;
 }
 
-.monaco-workbench.rb-workbench .part.statusbar .rb-workbench-dock .rb-workbench-button {
-	height: 21px;
-	font-size: 11px;
-	padding-inline: 4px;
+.monaco-workbench.rb-workbench .rb-workbench-tool-rail {
+	box-sizing: border-box;
+	height: 100%;
+	padding-block: 4px;
+	overflow: auto;
+	scrollbar-width: none;
 }
 
-.monaco-workbench.rb-workbench .part.statusbar .rb-workbench-dock .codicon {
-	font-size: 13px;
+.monaco-workbench.rb-workbench .rb-workbench-tool-rail .rb-workbench-button {
+	display: flex;
+	justify-content: center;
+	margin: 2px auto;
+	inline-size: min(34px, 100%);
+	height: 34px;
+	padding: 0;
+	color: var(--vscode-activityBar-inactiveForeground, var(--vscode-foreground));
+}
+
+.monaco-workbench.rb-workbench .rb-workbench-tool-rail .rb-workbench-button[aria-pressed='true'],
+.monaco-workbench.rb-workbench .rb-workbench-tool-rail .rb-workbench-button:hover {
+	color: var(--vscode-activityBar-foreground, var(--vscode-foreground));
+}
+
+.monaco-workbench.rb-workbench .rb-workbench-tool-rail .rb-workbench-button[aria-pressed='true'] {
+	background: var(--vscode-activityBar-activeBackground, var(--rb-hover));
+	border-color: var(--vscode-activityBar-activeBorder, var(--vscode-focusBorder));
+}
+
+.monaco-workbench.rb-workbench .rb-workbench-tool-rail .codicon {
+	font-size: 17px;
 }
 
 .monaco-workbench.rb-workbench :is(.part.sidebar, .part.auxiliarybar, .part.panel) > .title {
@@ -267,8 +286,7 @@
 }
 
 @media (max-width: 760px) {
-	.monaco-workbench.rb-workbench .rb-workbench-actions .rb-workbench-button:not(.rb-workbench-primary) > .rb-workbench-label,
-	.monaco-workbench.rb-workbench .part.statusbar .rb-workbench-dock .rb-workbench-label {
+	.monaco-workbench.rb-workbench .rb-workbench-actions .rb-workbench-button:not(.rb-workbench-primary) > .rb-workbench-label {
 		display: none;
 	}
 }

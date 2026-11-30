@@ -1,6 +1,6 @@
 {
-  "version": "0.180.0",
-  "asOf": "2026-11-27",
+  "version": "0.180.1",
+  "asOf": "2026-11-30",
   "total": 216,
   "fullProductParityVerified": false,
   "statuses": {
@@ -45,36 +45,26 @@
   "changedFeatures": [
     "IDEA-001",
     "IDEA-002",
-    "IDEA-015",
     "IDEA-019",
-    "IDEA-042",
     "IDEA-073",
-    "IDEA-075",
-    "DG-001",
-    "DG-044",
-    "DG-048",
-    "DG-062",
+    "IDEA-090",
+    "IDEA-101",
     "DG-095",
     "DG-096"
   ],
   "expandedFeatures": [
     "IDEA-001",
     "IDEA-002",
-    "IDEA-015",
     "IDEA-019",
-    "IDEA-042",
     "IDEA-073",
-    "IDEA-075",
-    "DG-001",
-    "DG-044",
-    "DG-048",
-    "DG-062",
+    "IDEA-090",
+    "IDEA-101",
     "DG-095",
     "DG-096"
   ],
   "boundsReaffirmedFeatures": [],
   "evidenceDisclosure": "공개 소스와 합성 테스트의 경로만 포함한다. 비공개 로컬 조사·실행 보고서·자격 증명·DB 인스턴스·런타임 아카이브는 포함하지 않는다.",
-  "verificationDisclosure": "갱신하지 않은 행의 검증 수치·동일 최종 VSIX 표현은 보존한 이전 검증 이력을 뜻한다. 내장 확장과 독립 앱의 이번 실행 기록은 docs/desktop-workspace-verification.json에서 확인한다.",
+  "verificationDisclosure": "이전 릴리스의 검증 기록은 각 행에 보존한다. 왼쪽 도구창의 이번 동작과 설치본 확인 범위는 docs/desktop-left-tool-windows.md에서 확인한다.",
   "rows": [
     {
       "id": "IDEA-001",
@@ -105,9 +95,9 @@
         "state": "declared-placement"
       },
       "desktopPreview": {
-        "version": "0.2.0-preview.1",
-        "scope": "앱 상단에서 Java 모드를 선택한다. Mode 전용 상단, 왼쪽 프로젝트·Spring 작업, 오른쪽 Structure, 하단 실행·디버그 도구를 사용한다.",
-        "evidence": "docs/desktop-workspace-verification.json"
+        "version": "0.2.0-preview.2",
+        "scope": "왼쪽 버튼으로 프로젝트, Git, 실행, 디버그, 문제, 터미널, 파일 구조와 기존 도구창 선택기를 연다. 상단에는 실행·빌드 동작을 배치한다.",
+        "evidence": "docs/desktop-left-tool-windows.md"
       }
     },
     {
@@ -137,9 +127,9 @@
         "originalProductParityVerified": false
       },
       "desktopPreview": {
-        "version": "0.2.0-preview.1",
-        "scope": "이동식 왼쪽 도구창의 Project와 Java Projects를 상단 및 하단 도킹 버튼을 통해 사용할 수 있다.",
-        "evidence": "docs/desktop-workspace-verification.json"
+        "version": "0.2.0-preview.2",
+        "scope": "왼쪽 Project 버튼에서 프로젝트 트리와 Java Projects를 열고 닫는다.",
+        "evidence": "docs/desktop-left-tool-windows.md"
       }
     },
     {
@@ -653,9 +643,9 @@
         "evidence": "docs/ui-reachability-audit.md"
       },
       "desktopPreview": {
-        "version": "0.2.0-preview.1",
-        "scope": "Java 모드에서 현재 파일의 Outline을 오른쪽 도구창에 표시한다.",
-        "evidence": "docs/desktop-workspace-verification.json"
+        "version": "0.2.0-preview.2",
+        "scope": "왼쪽 Structure 버튼으로 오른쪽 파일 구조를 열고 닫는다. 모드를 전환할 때 선택 상태를 반영한다.",
+        "evidence": "docs/desktop-left-tool-windows.md"
       }
     },
     {
@@ -2276,9 +2266,9 @@
         "state": "declared-placement"
       },
       "desktopPreview": {
-        "version": "0.2.0-preview.1",
-        "scope": "상단 Run·Debug에서 실행 구성을 선택하고 실제 Java 프로세스를 시작한다.",
-        "evidence": "docs/desktop-workspace-verification.json"
+        "version": "0.2.0-preview.2",
+        "scope": "상단 실행 구성을 사용해 Java를 시작한다. 왼쪽 Run·Debug에서 실행 출력과 디버그 도구를 각각 연다.",
+        "evidence": "docs/desktop-left-tool-windows.md"
       }
     },
     {
@@ -2798,6 +2788,11 @@
           "package.json"
         ],
         "originalProductParityVerified": false
+      },
+      "desktopPreview": {
+        "version": "0.2.0-preview.2",
+        "scope": "왼쪽 Version Control에서 기존 Git 소스 제어 창을 연다.",
+        "evidence": "docs/desktop-left-tool-windows.md"
       }
     },
     {
@@ -3115,6 +3110,11 @@
           "package.json"
         ],
         "originalProductParityVerified": false
+      },
+      "desktopPreview": {
+        "version": "0.2.0-preview.2",
+        "scope": "왼쪽 Terminal에서 내장 터미널을 연다. Maven·Gradle 빌드 작업의 출력은 해당 작업 터미널에서 본다.",
+        "evidence": "docs/desktop-left-tool-windows.md"
       }
     },
     {
@@ -6577,9 +6577,9 @@
         "state": "declared-placement"
       },
       "desktopPreview": {
-        "version": "0.2.0-preview.1",
-        "scope": "Database 모드 전용 상단, 왼쪽 데이터베이스 탐색기, 중앙 SQL 콘솔, 오른쪽 작업 파일 및 하단 Query Results를 배치한다.",
-        "evidence": "docs/desktop-workspace-verification.json"
+        "version": "0.2.0-preview.2",
+        "scope": "Database 모드 왼쪽에서 Database Explorer, Query Results, Files와 기존 도구창 선택기에 접근한다.",
+        "evidence": "docs/desktop-left-tool-windows.md"
       }
     },
     {
@@ -6624,9 +6624,9 @@
         "observedAction": "Show Result SQL"
       },
       "desktopPreview": {
-        "version": "0.2.0-preview.1",
-        "scope": "SQL 편집기에 Ctrl+Enter를 연결하고 결과 패널을 도킹 버튼으로 연다.",
-        "evidence": "docs/desktop-workspace-verification.json"
+        "version": "0.2.0-preview.2",
+        "scope": "왼쪽 Query Results에서 하단 결과 도구창을 열고 닫는다. SQL 편집기의 Ctrl+Enter는 현재 문장 실행에 연결한다.",
+        "evidence": "docs/desktop-left-tool-windows.md"
       }
     }
   ],
