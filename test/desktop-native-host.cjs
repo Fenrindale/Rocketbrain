@@ -67,6 +67,12 @@ const extractSql020 = keyScope019 === 'sql-routine-extraction' && databaseOnly
   ? require('./desktop-native-sql-routine-extraction-020.cjs') : undefined;
 const namedSql020 = keyScope019 === 'sql-named-mask' && databaseOnly
   ? require('./desktop-native-sql-named-mask-021.cjs') : undefined;
+const sqlUnion021 = keyScope019 === 'sql-insert-union' && databaseOnly
+  ? require('./desktop-native-sql-insert-union-type-021.cjs') : undefined;
+const sqlRoutineTypes021 = keyScope019 === 'sql-routine-types' && databaseOnly
+  ? require('./desktop-native-sql-routine-type-021.cjs') : undefined;
+const sqlFunctionSignature021 = keyScope019 === 'sql-function-signature' && databaseOnly
+  ? require('./desktop-native-sql-function-signature-021.cjs') : undefined;
 const expandedJavaCompletion019 = keyScope019 === 'java-expanded-completion' && !databaseOnly
   ? require('./desktop-native-java-second-completion.cjs') : undefined;
 const binaryJavaCompletion019 = keyScope019 === 'java-binary-completion' && !databaseOnly
@@ -265,6 +271,9 @@ function createInstalledRun(db) {
   pairedSql020?.seedPairedSqlProjectionMove(project);
   extractSql020?.seedSqlRoutineExtraction020(project);
   namedSql020?.seedSqlNamedMaskInspection(project);
+  sqlUnion021?.seedSqlInsertUnionCompletion(project);
+  sqlRoutineTypes021?.seedSqlRoutineArgumentCompletion(project);
+  sqlFunctionSignature021?.seedWorkspaceFunctionSignature(project);
   expandedJavaCompletion019?.seedInheritedSecondCompletionShortcut(project);
   if (background017) {
     backgroundProbe017 = databaseOnly ? background017.seedNativeBackgroundImportProject(project, db.nativeBackgroundImport) :
@@ -1161,6 +1170,9 @@ async function run(db) {
       else if (pairedSql020) await pairedSql020.exercisePairedSqlProjectionMove(page, step);
       else if (extractSql020) await extractSql020.exerciseSqlRoutineExtraction020(page, step);
       else if (namedSql020) await namedSql020.exerciseSqlNamedMaskInspection(page, step, project);
+      else if (sqlUnion021) await sqlUnion021.exerciseSqlInsertUnionCompletion(page, step);
+      else if (sqlRoutineTypes021) await sqlRoutineTypes021.exerciseSqlRoutineArgumentCompletion(page, step);
+      else if (sqlFunctionSignature021) await sqlFunctionSignature021.exerciseWorkspaceFunctionSignature(page, step);
       else if (expandedJavaCompletion019) await expandedJavaCompletion019.exerciseInheritedSecondCompletionShortcut(page, step);
       else if (binaryJavaCompletion019) await binaryJavaCompletion019.exerciseBinarySecondCompletionShortcut(page, step);
       else if (namedJavaInspections019) await namedJavaInspections019.exerciseNamedInspectionMasks(page, step);
@@ -1387,6 +1399,7 @@ async function main() {
   let result, failure;
   try {
     if (background017 && databaseOnly) db.nativeBackgroundImport = await background017.seedNativeBackgroundImportDatabase(db.configPath);
+    if (sqlRoutineTypes021) await sqlRoutineTypes021.seedSqlRoutineArgumentDatabase(db.configPath);
     if (sqlSecond014) {
       const connection = await mysql.createConnection(db.config);
       try { await sqlSecond014.seedSqlSecondCompletionDatabase(connection); }
