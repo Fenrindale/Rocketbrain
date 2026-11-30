@@ -532,16 +532,61 @@ test('actual result Webview renders database values as text and routes history/c
     const edited = (row, column) => grid.getByRole('button', { name: 'Edit row ' + row + ' column ' + column });
     const { keyboard } = page;
     const sent = type => page.evaluate(({ id, type }) => window.__sent.filter(item => item.id === id && item.type === type), { id, type });
+    await page.evaluate(() => {
+      window.__resultForwardedKeys = [];
+      window.addEventListener('keydown', event => {
+        if (event.ctrlKey || event.altKey || event.shiftKey || event.metaKey) {
+          window.__resultForwardedKeys.push([event.code, event.ctrlKey, event.altKey, event.shiftKey, event.metaKey].join('/'));
+        }
+      });
+    });
+    const forwarded = () => page.evaluate(() => window.__resultForwardedKeys);
+
+    const menu = page.getByRole('menu', { name: 'Result cell actions' });
+    await edited('one', 'label').press('Control+Shift+F10');
+    assert.equal(await menu.isVisible(), false);
+    await edited('one', 'label').press('Shift+F10');
+    assert.equal(await menu.isVisible(), true);
+    const focusedMenuItem = menu.locator(':focus');
+    const initialMenuFocus = await focusedMenuItem.textContent();
+    await keyboard.press('Control+Alt+ArrowDown');
+    assert.equal(await focusedMenuItem.textContent(), initialMenuFocus);
+    await keyboard.press('ArrowDown');
+    assert.notEqual(await focusedMenuItem.textContent(), initialMenuFocus);
+    await keyboard.press('Escape');
 
     await edited('one', 'label').press('Control+F12');
     assert.equal(await page.locator('#result-column-picker').isVisible(), true);
     await page.locator('#result-column-choice').selectOption('2');
+    await keyboard.press('Control+Enter');
+    assert.equal(await page.locator('#result-column-picker').isVisible(), true);
     await keyboard.press('Enter');
     assert.equal(await page.locator('#result-column-picker').isVisible(), false);
     assert.equal(await grid.locator(':focus').textContent(), 'First');
 
     await keyboard.press('Control+f');
-    await page.locator('#result-find-input').fill('SECOND');
+    const query = page.locator('#result-find-input');
+    await query.fill('e');
+    const initialMatch = await page.locator('#result-find-status').textContent();
+    assert.match(initialMatch, /of 3 matches/);
+    await keyboard.press('Control+Enter');
+    await keyboard.press('Control+Alt+Shift+Enter');
+    assert.equal(await page.locator('#result-find-status').textContent(), initialMatch);
+    await keyboard.press('Enter');
+    assert.notEqual(await page.locator('#result-find-status').textContent(), initialMatch);
+    await keyboard.press('Shift+Enter');
+    assert.equal(await page.locator('#result-find-status').textContent(), initialMatch);
+    await keyboard.press('Alt+8');
+    await keyboard.press('Control+Alt+Shift+f');
+    const shellKeys = await forwarded();
+    assert.ok(shellKeys.includes('F10/true/false/true/false'));
+    assert.ok(shellKeys.includes('Digit8/false/true/false/false'));
+    assert.ok(shellKeys.includes('KeyF/true/true/true/false'));
+    assert.ok(!shellKeys.includes('F10/false/false/true/false'));
+    assert.ok(!shellKeys.some(key => key.startsWith('Enter/true/')));
+    assert.equal((await sent('reviewChanges')).length, 0);
+    assert.equal((await sent('submitCommitChanges')).length, 0);
+    await query.fill('SECOND');
     assert.equal(await page.locator('#result-find-status').textContent(), '1 of 1 matches');
     await keyboard.press('Escape');
     assert.equal(await grid.locator(':focus').textContent(), 'Second');
@@ -615,6 +660,11 @@ test('actual result Webview renders database values as text and routes history/c
     await page.getByRole('button', { name: 'Edit Cell', exact: true }).click();
     assert.equal(await page.locator('#copy-cell').isDisabled(), true);
     await page.locator('#cell-value').fill('discard this');
+    await page.keyboard.press('Shift+Escape');
+    assert.equal(await editor.isVisible(), true);
+    await page.evaluate(() => window.dispatchEvent(new MessageEvent('message', { data: { type: 'focusDatabaseOutput' } })));
+    assert.equal(await page.locator('#database-output').isVisible(), false);
+    assert.equal(await page.locator('#cell-value').inputValue(), 'discard this');
     await page.locator('#cell-value').dispatchEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true });
     assert.equal(await editor.isVisible(), true);
     await page.getByRole('button', { name: 'Cancel', exact: true }).click();

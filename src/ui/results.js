@@ -22,7 +22,14 @@
   const savedLayouts = new Map(vscode.getState?.()?.layouts || []);
   for (const [id, item] of vscode.getState?.()?.drafts || []) drafts.set(id, { ...item, updates: new Map(item.updates), deletes: new Set(item.deletes) });
   const $ = id => document.getElementById(id);
+  const plainKey = event => !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey;
+  const submitShortcut = event => event.key === 'Enter' && event.ctrlKey && !event.metaKey && event.altKey === event.shiftKey;
   function showDatabaseOutput(show, focus = false) {
+    if (show && editingCell) {
+      if (focus) focusCellEditor();
+      return;
+    }
+    if (show && columnPicker) closeColumnPicker();
     const opening = show && $('database-output').hidden;
     for (const id of ['result-toolbar', 'tabs', 'result-content', 'status']) $(id).hidden = show;
     $('database-output').hidden = !show;
@@ -2177,9 +2184,10 @@
     changed(record, closeCellEditor());
   };
   $('cell-editor').onkeydown = event => {
-    if (event.isComposing) return;
+    if (event.isComposing || event.defaultPrevented) return;
     if (event.key === 'Escape') {
-      event.preventDefault(); event.stopPropagation(); $('cancel-cell').click();
+      event.preventDefault();
+      if (plainKey(event)) { event.stopPropagation(); $('cancel-cell').click(); }
     } else if ($('cell-value-dialog').open && event.key === 'Enter' && event.ctrlKey && !event.altKey && !event.shiftKey && !event.metaKey) {
       event.preventDefault(); event.stopPropagation();
       if (!event.repeat) $('cell-editor').requestSubmit();
@@ -2217,7 +2225,7 @@
   $('apply').onclick = () => send('applyChanges', { reviewId: current()?.review?.reviewId });
   $('submit-commit').onclick = () => send('submitCommitChanges', { reviewId: current()?.review?.reviewId });
   $('review-panel').onkeydown = event => {
-    if (event.key !== 'Enter' || !event.ctrlKey || event.altKey !== event.shiftKey || event.metaKey || event.isComposing) return;
+    if (event.isComposing || event.defaultPrevented || !submitShortcut(event)) return;
     const button = $(event.altKey ? 'submit-commit' : 'apply');
     if (button.hidden || button.disabled || $('review-panel').hidden) return;
     event.preventDefault(); event.stopPropagation();
@@ -2340,7 +2348,9 @@
   $('result-columns').onclick = () => updateResultLayout(layout => { layout.open = !layout.open; });
   $('result-column-choice').ondblclick = () => closeColumnPicker(true);
   $('result-column-picker').onkeydown = event => {
-    if (event.isComposing || event.key !== 'Enter' || event.target !== $('result-column-choice')) return;
+    if (event.isComposing || event.defaultPrevented) return;
+    if (event.key === 'Escape' && !plainKey(event)) event.preventDefault();
+    if (!plainKey(event) || event.key !== 'Enter' || event.target !== $('result-column-choice')) return;
     event.preventDefault(); event.stopPropagation(); closeColumnPicker(true);
   };
   $('result-column-picker').oncancel = event => { event.preventDefault(); closeColumnPicker(); };
@@ -2352,7 +2362,9 @@
     renderGridFind(0, true);
   };
   $('result-find').onkeydown = event => {
-    if (event.isComposing || (event.key !== 'Escape' && (event.key !== 'Enter' || event.target !== $('result-find-input')))) return;
+    if (event.isComposing || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey ||
+        (event.key !== 'Escape' && (event.key !== 'Enter' || event.target !== $('result-find-input'))) ||
+        (event.key === 'Escape' && event.shiftKey)) return;
     event.preventDefault(); event.stopPropagation();
     if (event.key === 'Escape') closeGridFind(true);
     else renderGridFind(event.shiftKey ? -1 : 1, true);
@@ -2388,14 +2400,14 @@
     renderResultSql(active);
   };
   $('tabs').addEventListener('keydown', event => {
-    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (!plainKey(event) || event.isComposing || event.defaultPrevented) return;
     const tabs = resultTabs(), index = tabs.indexOf(event.target);
     if (index < 0) return;
     const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 :
       event.key === 'ArrowRight' ? (index + 1) % tabs.length :
       event.key === 'ArrowLeft' ? (index + tabs.length - 1) % tabs.length : undefined;
     if (next === undefined) return;
-    event.preventDefault();
+    event.preventDefault(); event.stopPropagation();
     focusResultTab(tabs[next]);
   });
   $('tabs').addEventListener('focusout', event => {
@@ -2451,17 +2463,20 @@
     if (menuCell && !$('result-cell-menu').contains(event.target)) closeCellMenu();
   });
   $('result-cell-menu').addEventListener('keydown', event => {
-    if (event.key === 'Escape' || event.key === 'Tab') {
-      if (event.key === 'Escape') event.preventDefault();
+    if (event.isComposing || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+    const escape = event.key === 'Escape' && !event.shiftKey;
+    if (escape || event.key === 'Tab') {
+      if (escape) { event.preventDefault(); event.stopPropagation(); }
       closeCellMenu(true);
       return;
     }
+    if (event.shiftKey) return;
     const items = [...$('result-cell-menu').children];
     const index = items.indexOf(document.activeElement);
     const destination = { Home: 0, End: items.length - 1,
       ArrowDown: (index + 1) % items.length, ArrowUp: (index + items.length - 1) % items.length }[event.key];
     if (destination === undefined) return;
-    event.preventDefault();
+    event.preventDefault(); event.stopPropagation();
     items[destination]?.focus({ preventScroll: true });
   });
   function routeGridShortcut(event, cell, position) {
@@ -2520,19 +2535,22 @@
     const cell = event.target;
     const position = cellPositions.get(cell);
     if ((position?.mode === 'grid' || cell === $('grid')) && routeGridShortcut(event, cell, position)) return;
+    if (editingCell || event.defaultPrevented || event.isComposing) return;
     if (cell === $('grid')) {
+      if (!plainKey(event)) return;
       if (['PageDown', 'ArrowDown', 'End'].includes(event.key)) moveScroll('next', true);
       else if (['PageUp', 'ArrowUp', 'Home'].includes(event.key)) moveScroll('previous', true);
       return;
     }
-    if (!editingCell && position?.mode === 'grid' && !event.isComposing &&
-        (event.key === 'ContextMenu' || event.shiftKey && event.key === 'F10')) {
+    if (position?.mode !== 'grid') return;
+    const menuKey = event.key === 'ContextMenu' && plainKey(event) || event.key === 'F10' && event.shiftKey &&
+      !event.altKey && !event.ctrlKey && !event.metaKey;
+    if (menuKey) {
       const rect = cell.getBoundingClientRect();
-      if (openCellMenu(cell, rect.left, rect.bottom)) event.preventDefault();
+      if (openCellMenu(cell, rect.left, rect.bottom)) { event.preventDefault(); event.stopPropagation(); }
       return;
     }
-    if (position?.mode !== 'grid' || editingCell || event.defaultPrevented ||
-        event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (!plainKey(event)) return;
     const row = cell.parentElement, rows = row.parentElement.rows;
     let rowIndex = row.sectionRowIndex, column = cell.cellIndex;
     switch (event.key) {
@@ -2544,11 +2562,19 @@
       case 'End': column = row.cells.length - 1; break;
       default: return;
     }
-    event.preventDefault();
+    event.preventDefault(); event.stopPropagation();
     const destination = column > 0 && rows[rowIndex]?.cells[column];
     if (destination && destination !== cell) focusGridCell(destination);
     else if (rowIndex < 0 || rowIndex >= rows.length) {
       moveScroll(rowIndex < 0 ? 'previous' : 'next', true);
+    }
+  });
+  document.addEventListener('keydown', event => {
+    // The focused result owns submit chords even when the current control cannot submit.
+    // Keep them out of Code OSS's window-level forwarding listener.
+    if (!event.isComposing && submitShortcut(event)) {
+      event.preventDefault();
+      event.stopPropagation();
     }
   });
   $('page-size').onchange = () => browse(0, Number($('page-size').value));

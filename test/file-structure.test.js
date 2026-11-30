@@ -37,7 +37,8 @@ test('file structure recovers a source-confirmed malformed parent and refuses st
 });
 
 test('the owned action filters symbols and reveals their exact active source, native conversion stays ranged',async()=>{
-  let callback,shown,selections=0,changedDuringRequest=false;
+  const commands = new Map();
+  let shown,selections=0,changedDuringRequest=false;
   const uri={scheme:'file',fsPath:path.resolve('Example.java'),toString:()=>pathToFileURL(path.resolve('Example.java')).href};
   const text='class Example {\n  int read() { return 2; }\n}\n';
   const document={uri,languageId:'java',version:1,isClosed:false,getText:()=>text};
@@ -51,7 +52,7 @@ test('the owned action filters symbols and reveals their exact active source, na
       Object.assign(this,{name,range,selectionRange:selection});
     }},CancellationTokenSource:class {token={isCancellationRequested:false};cancel(){} dispose(){}},
     ProgressLocation:{Notification:1},workspace:{isTrusted:true,getWorkspaceFolder:()=>({})},
-    commands:{registerCommand(_id,run){callback=run;return {dispose(){}};}},window:{activeTextEditor:{document,selection:{active:range.start}},
+    commands:{registerCommand(id,run){commands.set(id,run);return {dispose(){}};}},window:{activeTextEditor:{document,selection:{active:range.start}},
       showQuickPick:async items=>items[selections++===0?items.findIndex(item=>item.group==='callables'):0],
       withProgress:(_options,work)=>work(),showErrorMessage:assert.fail,showInformationMessage:assert.fail,
       async showTextDocument(doc,options){shown={doc,options};return shown;}}};
@@ -63,7 +64,7 @@ test('the owned action filters symbols and reveals their exact active source, na
     const outline=await service.outline(document,undefined,()=>assert.fail('owned source must cross the checked symbol bridge'));
     assert.deepEqual(outline.map(node=>node.name),['Example','read()']);
     assert.deepEqual(outline[0].range.start,outline[0].selectionRange.start);
-    const result=await callback();
+    const result=await commands.get('rocketbrain.java.fileStructure')();
     assert.equal(result.group,'callables');
     assert.equal(result.members[0].label,'read()');
     assert.equal(result.currentId,result.members[0].id);
@@ -75,6 +76,78 @@ test('the owned action filters symbols and reveals their exact active source, na
     changedDuringRequest=true;
     await assert.rejects(service.inspect({document}),/source changed/);
   } finally {service.dispose();}
+});
+
+test('Java method navigation jumps in source order and ignores replies after the caret, document, or editor changes', async () => {
+  const text = [
+    'class Example {',
+    '  int field;',
+    '  Example() {}',
+    '  int value(int x) { return x; }',
+    '  class Inner {',
+    '    int value() { return field; }',
+    '  }',
+    '  int value(String x) { return x.length(); }',
+    '}', ''
+  ].join('\n');
+  const declaration = (name, kind, marker, token, children) => ({
+    name, kind, range: span(text, marker), selectionRange: span(text, marker, marker.indexOf(token), token.length), children
+  });
+  const field = declaration('field', 8, 'int field;', 'field');
+  const constructor = declaration('Example()', 9, 'Example() {}', 'Example');
+  const first = declaration('value(int)', 6, 'int value(int x) { return x; }', 'value');
+  const nested = declaration('value()', 6, 'int value() { return field; }', 'value');
+  const inner = declaration('Inner', 5, 'class Inner {\n    int value() { return field; }\n  }', 'Inner', [nested]);
+  const last = declaration('value(String)', 6, 'int value(String x) { return x.length(); }', 'value');
+  const type = declaration('Example', 5, text, 'Example', [last, first, inner, field, constructor]);
+  class Position {
+    constructor(line, character) { Object.assign(this, { line, character }); }
+    isEqual(other) { return this.line === other.line && this.character === other.character; }
+  }
+  class Selection {
+    constructor(anchor, active) { Object.assign(this, { anchor, active }); }
+  }
+  const uri = { scheme: 'file', fsPath: path.resolve('Example.java') };
+  const document = { uri, version: 1, languageId: 'java', getText: () => text };
+  const caret = (line, character) => new Selection(new Position(line, character), new Position(line, character));
+  const commands = new Map();
+  const editor = { document, selection: caret(0, 0), revealRange(selection, style) {
+    assert.equal(selection, this.selection);
+    assert.equal(style, 1);
+  } };
+  const vscode = {
+    Range: class { constructor(a, b, c, d) { this.start = new Position(a, b); this.end = new Position(c, d); } },
+    Selection,
+    TextEditorRevealType: { InCenterIfOutsideViewport: 1 },
+    CancellationTokenSource: class { token = {}; cancel() {} dispose() {} },
+    workspace: { isTrusted: true, getWorkspaceFolder: () => ({}) },
+    commands: { registerCommand(id, run) { commands.set(id, run); return { dispose() { commands.delete(id); } }; } },
+    window: { activeTextEditor: editor, showErrorMessage: assert.fail }
+  };
+  let duringRead;
+  const service = registerFileStructure(vscode, { java: { start: async () => ({ state: 'running' }) }, readJava: async () => {
+    duringRead?.();
+    return [type];
+  } });
+  const next = commands.get('rocketbrain.java.nextMethod'), previous = commands.get('rocketbrain.java.previousMethod');
+  const at = row => assert.deepEqual({ ...editor.selection.active }, row.selectionRange.start);
+  try {
+    await next(); at(constructor);
+    await next(); at(first);
+    await next(); at(nested);
+    await next(); at(last);
+    await next(); at(last);
+    await previous(); at(nested);
+    editor.selection = caret(5, text.split('\n')[5].indexOf('return'));
+    await previous(); at(nested);
+    duringRead = () => { editor.selection = caret(0, 0); };
+    await next(); assert.deepEqual(editor.selection, caret(0, 0));
+    duringRead = () => { document.version++; };
+    await next(); assert.deepEqual(editor.selection, caret(0, 0));
+    duringRead = () => { vscode.window.activeTextEditor = { document, selection: caret(0, 0) }; };
+    await next(); assert.deepEqual(editor.selection, caret(0, 0));
+  } finally { service.dispose(); }
+  assert.equal(commands.size, 0);
 });
 
 const javaConfig=process.env.ROCKETBRAIN_JAVA_TEST_CONFIG, kotlinServer=process.env.ROCKETBRAIN_KOTLIN_EDITOR_HOME;

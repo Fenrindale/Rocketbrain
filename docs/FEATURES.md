@@ -1,10 +1,10 @@
 # 기능별 현재 상태
 
-Rocketbrain 0.180.6와 Desktop 0.5.0-preview.1 기준. IntelliJ IDEA 120개와 DataGrip 96개, 총 216개 항목을 유지한다.
+Rocketbrain 0.180.7과 Desktop 0.6.0-preview.1 기준. IntelliJ IDEA 120개와 DataGrip 96개, 총 216개 항목을 유지한다.
 
 각 판정은 기재한 지원 범위의 판정이다. 전체 원본 제품과의 동등성을 검증했다는 뜻은 아니다. 지원 범위·남은 범위·검증 범위와 공개 소스 경로는 [전체 판정 데이터](feature-status.json)에 있다.
 
-미변경 행의 수치와 인용된 최종 VSIX 표현은 이전 검증 이력을 보존한다. [확장 검증](verification.json)과 [Desktop 0.5.0-preview.1 설치본 검증](desktop-keymap-050-verification.json)에 릴리스별 집계와 실행 근거가 있다.
+미변경 행의 수치와 인용된 최종 VSIX 표현은 이전 검증 이력을 보존한다. [확장 검증](verification.json)과 [Desktop 0.6.0-preview.1 설치본 검증](desktop-keymap-060-verification.json)에 릴리스별 집계와 실행 근거가 있다.
 
 | 판정 | 항목 수 |
 | --- | ---: |
@@ -46,6 +46,8 @@ Desktop 0.3.0-preview.1에서는 SQL 편집기에서 F4로 참조한 객체의 �
 Desktop 0.4.0-preview.1에서는 Ctrl+Shift+F12로 양쪽 도구창과 하단 패널을 숨기고 복원한다. DB 탐색기의 Ctrl+F2는 선택한 소스 연결을 해제하고, Java 디버거의 Alt+Shift+F7은 한 번의 스텝에 한해 필터를 무시한다. 우선 키맵 69개 중 65개를 연결했다. [화면별 키맵 검수표](desktop-keymap.md)
 
 Desktop 0.5.0-preview.1에서는 Ctrl을 두 번 눌러 Java 실행 구성과 빌드 작업을 찾는다. DB 작업창에서 행 값을 검색하고 SQL 실행 출력을 보며, 수동 모드 그리드에서 검토한 변경을 제출하고 커밋한다. 우선 키맵 69개를 모두 연결했다. [화면별 키맵 검수표](desktop-keymap.md)
+
+Desktop 0.6.0-preview.1에서는 Ctrl+Alt+M으로 Java 메서드를 추출하고, Alt+↓와 Alt+↑로 메서드나 생성자 사이를 이동한다. DB에서는 탐색기, SQL 편집기, 결과 그리드가 초점에 맞게 실행·새로고침·입력 키를 처리한다. 검수 목록은 기존 69개에서 72개로 늘었다. [화면별 키맵 검수표](desktop-keymap.md)
 
 | ID | 제품 | 기능 | 현재 판정 |
 | --- | --- | --- | --- |

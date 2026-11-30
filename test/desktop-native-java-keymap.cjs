@@ -9,6 +9,57 @@ const editor = page => page.locator('[id="workbench.parts.editor"]');
 const lines = page => editor(page).locator('.monaco-editor .view-lines .view-line:visible');
 const activeTab = (page, name) => editor(page).getByRole('tab', { name, selected: true });
 
+const extractionFile = project => path.join(project, 'src', 'main', 'java', 'dev', 'rocketbrain', 'ShortcutExtract.java');
+
+function seedExtractionShortcutFixture(project) {
+  fs.writeFileSync(extractionFile(project), [
+    'package dev.rocketbrain;', '', 'final class ShortcutExtract {',
+    '    static void render(int value) {',
+    '        System.out.println(value + 1);',
+    '        System.out.println("after extraction");', '    }', '}', ''
+  ].join('\n'), { flag: 'wx' });
+}
+
+async function exerciseExtractionShortcut(page, step, project) {
+  const source = extractionFile(project);
+  const before = fs.readFileSync(source, 'utf8');
+  const picker = page.locator('.quick-input-widget:visible').first();
+  await page.keyboard.press('Control+Shift+n');
+  await picker.locator('input').waitFor({ timeout: 10000 });
+  await page.keyboard.insertText('ShortcutExtract.java');
+  await picker.getByText('ShortcutExtract.java', { exact: true }).first().click({ timeout: 12000 });
+  await picker.waitFor({ state: 'hidden', timeout: 10000 });
+  const name = /^ShortcutExtract\.java\b/;
+  await activeTab(page, name).waitFor({ timeout: 12000 });
+  const statement = lines(page).filter({ hasText: 'System.out.println(value + 1);' }).first();
+  await statement.click({ timeout: 10000 });
+  await page.keyboard.press('End');
+  await page.keyboard.press('Shift+Home');
+  await page.keyboard.press('Control+Alt+m');
+  await picker.getByText('Extract Java Method', { exact: true }).waitFor({ timeout: 10000 });
+  await picker.locator('input').fill('shortcutHelper');
+  await page.keyboard.press('Enter');
+  const dialog = page.locator('.monaco-dialog-box:visible');
+  const apply = dialog.getByRole('button', { name: 'Apply Refactoring', exact: true });
+  await apply.waitFor({ timeout: 60000 });
+  await activeTab(page, /Extract Java Method.*shortcutHelper.*ShortcutExtract\.java/).waitFor({ timeout: 12000 });
+  await lines(page).filter({ hasText: 'shortcutHelper(value);' }).first().waitFor({ timeout: 10000 });
+  assert.equal(fs.readFileSync(source, 'utf8'), before);
+  await apply.click({ timeout: 12000 });
+  await dialog.waitFor({ state: 'hidden', timeout: 10000 });
+  await editor(page).getByRole('tab', { name }).first().click({ timeout: 10000 });
+  const call = lines(page).filter({ hasText: 'shortcutHelper(value);' }).first();
+  await call.waitFor({ timeout: 12000 });
+  await lines(page).filter({ hasText: /private static void shortcutHelper\(int value\)/ }).first().waitFor({ timeout: 10000 });
+  assert.equal(fs.readFileSync(source, 'utf8'), before);
+  await call.click({ timeout: 10000 });
+  await page.keyboard.press('Control+z');
+  await statement.waitFor({ timeout: 10000 });
+  assert.equal(await lines(page).filter({ hasText: 'shortcutHelper' }).count(), 0);
+  step('Java editor → Ctrl+Alt+M', 'Reviewed and applied a compiler-checked private method and replacement call, then reverted with one Undo');
+  await editor(page).getByRole('tab', { name: /\bApp\.java/ }).first().click({ timeout: 10000 });
+}
+
 function seedJavaKeymapFixture(project) {
   const folder = path.join(project, 'src', 'test', 'java', 'dev', 'rocketbrain');
   fs.mkdirSync(folder, { recursive: true });
@@ -122,6 +173,28 @@ async function exerciseJavaExistingKeys(page, step) {
   step('Java workspace → Ctrl+Shift+F8', 'Opened the Breakpoints tool window with the App.java breakpoint');
 }
 
+async function exerciseJavaMethodNavigation(page, step) {
+  const picker = page.locator('.quick-input-widget:visible').first();
+  await page.keyboard.press('Control+Shift+n');
+  await picker.locator('input').waitFor({ timeout: 10000 });
+  await page.keyboard.insertText('ShortcutCallSites.java');
+  await picker.getByText('ShortcutCallSites.java', { exact: true }).first().click({ timeout: 12000 });
+  await picker.waitFor({ state: 'hidden', timeout: 10000 });
+  await activeTab(page, /ShortcutCallSites\.java/).waitFor({ timeout: 10000 });
+  await lines(page).filter({ hasText: 'class ShortcutCallSites' }).first().click({ timeout: 10000 });
+  const position = (line, column) => page.locator('[id="workbench.parts.statusbar"]')
+    .getByText(`Ln ${line}, Col ${column}`, { exact: true }).waitFor({ timeout: 12000 });
+  await page.keyboard.press('Alt+ArrowDown');
+  await position(4, 19);
+  await page.keyboard.press('Alt+ArrowDown');
+  await position(7, 19);
+  step('Java editor → Alt+Down', 'Moved the caret to both choose method declarations in source order.');
+  await page.keyboard.press('Alt+ArrowUp');
+  await position(4, 19);
+  step('Java editor → Alt+Up', 'Returned the caret to the preceding overload’s identifier.');
+  await editor(page).getByRole('tab', { name: /\bApp\.java/ }).click({ timeout: 10000 });
+}
+
 async function evaluationFrame(page) {
   const deadline = Date.now() + 15000;
   while (Date.now() < deadline) {
@@ -211,4 +284,5 @@ async function exerciseJavaForceStep(page, step) {
 }
 
 module.exports = { seedJavaKeymapFixture, seedJavaSmartStepFixture, exerciseTestNavigation,
-  exerciseJavaExistingKeys, exerciseJavaEvaluate, exerciseJavaSmartStep, exerciseJavaForceStep };
+  exerciseJavaExistingKeys, exerciseJavaMethodNavigation, exerciseJavaEvaluate, exerciseJavaSmartStep, exerciseJavaForceStep,
+  seedExtractionShortcutFixture, exerciseExtractionShortcut };

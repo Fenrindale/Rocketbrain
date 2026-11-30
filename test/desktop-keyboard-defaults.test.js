@@ -15,6 +15,7 @@ const incoming = [
   rule('ctrl+c', 'editor.action.clipboardCopyAction'),
   rule('ctrl+right', 'cursorWordRight'),
   rule('down', 'list.focusDown'),
+  rule('ctrl+f', 'list.find', null, 'listFocus'),
   rule('enter', 'quickInput.accept'),
   rule('escape', 'closeFindWidget'),
   rule('f1', 'workbench.action.showCommands'),
@@ -31,6 +32,10 @@ const incoming = [
   rule('ctrl+shift+w', 'workbench.action.closeWindow'),
   rule('alt+f4', 'workbench.action.closeWindow'),
   rule('ctrl+enter', 'rocketbrain.runQuery', extension, 'editorLangId == sql'),
+  rule('ctrl+enter', 'rocketbrain.jpa.console.run', extension, 'editorTextFocus && editorLangId == rocketbrain-jpql'),
+  rule('ctrl+enter', 'rocketbrain.duckdb.run', extension, 'editorTextFocus && editorLangId == duckdb-sql'),
+  rule('ctrl+enter', 'rocketbrain.sqlite.run', extension, 'editorTextFocus && editorLangId == rocketbrain-sqlite'),
+  rule('ctrl+enter', 'rocketbrain.jdbc.run', extension, 'editorTextFocus && editorLangId == rocketbrain-jdbc'),
   rule('shift+f6', 'editor.action.rename', extension),
   rule('alt+enter', 'editor.action.quickFix', extension),
   rule('f4', 'rocketbrain.connections.openSelectedConsole', extension, 'focusedView == rocketbrain.connections'),
@@ -184,11 +189,15 @@ test('IDE keys route by active editor, focused database object, and Java debug s
     assert.match(rule[2], context);
   };
   expectRule('ctrl+u', 'rocketbrain.java.goToSuperMethod', /intellij.*editorLangId == java.*Trusted/);
+  for (const [key, command] of [['alt+down', 'nextMethod'], ['alt+up', 'previousMethod']]) {
+    expectRule(key, 'rocketbrain.java.' + command, /editorTextFocus.*intellij.*resourceScheme == file.*editorLangId == java.*isWorkspaceTrusted.*workspaceFolderCount > 0/);
+  }
   expectRule('ctrl+shift+t', 'rocketbrain.java.goToTest', /intellij.*resourceScheme == file.*editorLangId == java/);
   expectRule('ctrl+f6', 'rocketbrain.java.changeSignature', /intellij.*!editorReadonly/);
+  expectRule('ctrl+alt+m', 'rocketbrain.java.extractMethod', /editorTextFocus.*intellij.*editorLangId == java.*!editorReadonly.*isWorkspaceTrusted.*editorHasSelection.*!editorHasMultipleSelections/);
   expectRule('ctrl+f6', 'rocketbrain.modifySelectedTable', /datagrip.*listFocus.*databaseTableSelected/);
   expectRule('ctrl+b', 'rocketbrain.openSelectedTableSource', /datagrip.*focusedView == rocketbrain.databases/);
-  expectRule('f4', 'rocketbrain.sql.openTableData', /editorTextFocus.*datagrip.*editorLangId == sql.*sqlToolbarActiveCatalog.*resourceScheme == untitled/);
+  expectRule('f4', 'rocketbrain.sql.openTableData', /editorTextFocus.*editorLangId == sql.*datagrip.*sqlToolbarActiveCatalog.*resourceScheme == untitled/);
   expectRule('ctrl+shift+f10', 'rocketbrain.connections.selectSourceConsole', /datagrip.*focusedView == rocketbrain.connections/);
   expectRule('ctrl+f2', 'workbench.action.debug.stop', /intellij.*inDebugMode/);
   expectRule('ctrl+f2', 'rocketbrain.cancelQuery', /datagrip.*sqlToolbarCanCancel.*editorTextFocus/);
@@ -201,4 +210,33 @@ test('IDE keys route by active editor, focused database object, and Java debug s
   expectRule('alt+shift+f7', 'rocketbrain.java.forceStepInto', /debugState == stopped.*intellij.*isWorkspaceTrusted.*debugType == rocketbrain-java/);
   expectRule('ctrl ctrl', 'rocketbrain.java.workbench.runAnything', /intellij.*isWorkspaceTrusted.*workspaceFolderCount > 0.*!inQuickInput.*!inDebugMode/);
   expectRule('shift+enter', 'rocketbrain.java.workbench.runAnythingDebug', /inQuickInput.*runAnythingVisible.*intellij.*isWorkspaceTrusted/);
+});
+
+test('DB tree and text editor shortcuts have disjoint scope and preserve results window access', () => {
+  const rules = new Map(evaluateProfile(false).map(([chord, command, context]) => [command, { chord, context }]));
+  const expect = (command, chord, ...conditions) => {
+    const binding = rules.get(command);
+    assert.equal(binding?.chord, chord, command);
+    for (const condition of conditions) assert.ok(binding.context.split(' && ').includes(condition), `${command}: ${condition}`);
+  };
+  const tree = ['listFocus', '!editorTextFocus', 'webviewId != rocketbrain.results', '!inQuickInput'];
+  const text = ['editorTextFocus', '!listFocus', 'webviewId != rocketbrain.results', '!inQuickInput'];
+  expect('rocketbrain.connections.openSelectedConsole', 'f4', ...tree, 'focusedView == rocketbrain.connections', 'rocketbrain.connections.sourceSelected');
+  expect('rocketbrain.openSelectedTable', 'f4', ...tree, 'focusedView == rocketbrain.databases', 'rocketbrain.databaseTableSelected');
+  expect('rocketbrain.sql.openTableData', 'f4', ...text, 'editorLangId == sql', 'rocketbrain.sqlToolbarActiveCatalog');
+  expect('rocketbrain.schemaCatalog.refresh', 'ctrl+f5', ...tree, 'rocketbrain.mysqlConnected');
+  expect('rocketbrain.connections.disconnectSelectedSource', 'ctrl+f2', ...tree, 'focusedView == rocketbrain.connections');
+  expect('rocketbrain.cancelQuery', 'ctrl+f2', ...text, 'rocketbrain.sqlToolbarCanCancel');
+  expect('rocketbrain.openSelectedTableSource', 'ctrl+b', ...tree, 'focusedView == rocketbrain.databases');
+  expect('editor.action.revealDefinition', 'ctrl+b', ...text, 'editorHasDefinitionProvider');
+  expect('rocketbrain.runQuery', 'ctrl+enter', ...text, '!suggestWidgetVisible', '!renameInputVisible',
+    '!codeActionMenuVisible', 'isWorkspaceTrusted', 'editorLangId == sql', 'rocketbrain.sqlToolbarRunnable');
+  assert.ok(!rules.get('rocketbrain.runQuery').context.includes('datagrip'));
+  expect('list.find', 'ctrl+f', 'listFocus');
+  expect('actions.find', 'ctrl+f', ...text);
+  expect('rocketbrain.showDatabaseOutput', 'alt+8', '!inQuickInput', 'rocketbrain.workspaceMode == datagrip');
+  expect('rocketbrain.db.searchRows', 'ctrl+alt+shift+f', '!inQuickInput', 'rocketbrain.mysqlConnected');
+  for (const command of ['jpa.console.run', 'duckdb.run', 'sqlite.run', 'jdbc.run']) {
+    expect('rocketbrain.' + command, 'ctrl+enter', 'editorTextFocus');
+  }
 });

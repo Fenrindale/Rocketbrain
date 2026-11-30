@@ -71,20 +71,19 @@ test('Desktop projection preserves Java, database, navigation, settings and upda
   assert.deepEqual(contributes.grammars, manifest.contributes.grammars);
   assert.deepEqual(contributes.breakpoints, manifest.contributes.breakpoints);
   const shortcuts = contributes.keybindings.map(({ key, command }) => [key, command]);
-  assert.ok(shortcuts.some(([key, command]) => key === 'ctrl+enter' && command === 'rocketbrain.runQuery'));
-  assert.ok(shortcuts.some(([key, command]) => key === 'shift+f6' && command === 'editor.action.rename'));
-  assert.ok(shortcuts.some(([key, command]) => key === 'alt+enter' && command === 'editor.action.quickFix'));
-  for (const [command, view, selection] of [
-    ['rocketbrain.connections.openSelectedConsole', 'rocketbrain.connections', 'rocketbrain.connections.sourceSelected'],
-    ['rocketbrain.openSelectedTable', 'rocketbrain.databases', 'rocketbrain.databaseTableSelected'],
+  assert.ok(manifest.contributes.keybindings.some(({ key, command }) => key === 'ctrl+enter' && command === 'rocketbrain.runQuery'));
+  assert.ok(!shortcuts.some(([, command]) => command === 'rocketbrain.runQuery'));
+  for (const [command, language] of [
+    ['rocketbrain.jpa.console.run', 'rocketbrain-jpql'], ['rocketbrain.duckdb.run', 'duckdb-sql'],
+    ['rocketbrain.sqlite.run', 'rocketbrain-sqlite'], ['rocketbrain.jdbc.run', 'rocketbrain-jdbc'],
   ]) {
     const shortcut = contributes.keybindings.find(binding => binding.command === command);
-    assert.equal(shortcut.key, 'f4');
-    for (const condition of ['focusedView == ' + view, 'listFocus', selection, 'rocketbrain.workspaceMode == datagrip', 'isWorkspaceTrusted']) {
-      assert.ok(shortcut.when.split(' && ').includes(condition), condition);
-    }
-    assert.ok(!manifest.contributes.keybindings.some(binding => binding.command === command));
+    assert.equal(shortcut.key, 'ctrl+enter');
+    assert.ok(shortcut.when.split(' && ').includes('editorLangId == ' + language));
   }
+  assert.ok(shortcuts.some(([key, command]) => key === 'shift+f6' && command === 'editor.action.rename'));
+  assert.ok(shortcuts.some(([key, command]) => key === 'alt+enter' && command === 'editor.action.quickFix'));
+  assert.ok(!shortcuts.some(([key]) => key === 'f4'));
   assert.ok(shortcuts.every(([, command]) => command !== 'rocketbrain.searchEverywhere'));
   assert.ok(contributes.keybindings.every(rule =>
     !rule.when?.includes('rocketbrain.keyboardProfile.enabled') && !rule.key.startsWith('ctrl+k ')));

@@ -15,7 +15,8 @@ const mysql = require('mysql2/promise');
 
 const [executable, outputParent, engine = 'mariadb'] = process.argv.slice(2);
 const databaseOnly = process.env.RB_DESKTOP_SMOKE_DB_ONLY === '1';
-const reviewKeys = process.env.RB_DESKTOP_SMOKE_KEYMAP_050 === '1';
+const contextKeys = process.env.RB_DESKTOP_SMOKE_KEYMAP_060 === '1';
+const reviewKeys = contextKeys || process.env.RB_DESKTOP_SMOKE_KEYMAP_050 === '1';
 const toolKeys = reviewKeys || process.env.RB_DESKTOP_SMOKE_KEYMAP_040 === '1';
 const minorKeys = toolKeys || process.env.RB_DESKTOP_SMOKE_KEYMAP_030 === '1';
 const expandedKeys = minorKeys || process.env.RB_DESKTOP_SMOKE_KEYMAP_V4 === '1';
@@ -77,10 +78,12 @@ function createInstalledRun(db) {
     { recursive: true, filter: file => !file.endsWith(path.sep + 'target') });
   javaKeys?.seedJavaKeymapFixture(project);
   if (minorKeys && javaKeys) javaKeys.seedJavaSmartStepFixture(project);
+  if (contextKeys && javaKeys) javaKeys.seedExtractionShortcutFixture(project);
   const settings = {
     'rocketbrain.java.enabled': !databaseOnly,
     'editor.multiCursorModifier': 'alt',
     'workbench.startupEditor': 'none',
+    'window.dialogStyle': 'custom',
     'workbench.secondarySideBar.defaultVisibility': 'hidden',
     'telemetry.telemetryLevel': 'off',
     'update.mode': 'none',
@@ -305,6 +308,10 @@ async function exerciseJava(page) {
     await javaKeys.exerciseTestNavigation(page, step);
     await javaKeys.exerciseJavaExistingKeys(page, step);
   }
+  if (contextKeys) {
+    await javaKeys.exerciseJavaMethodNavigation(page, step);
+    await javaKeys.exerciseExtractionShortcut(page, step, path.join(output, 'maven'));
+  }
   if (reviewKeys) await chooseRunAnything(page);
   else {
     await action(top, 'Run Java').click({ timeout: 10000 });
@@ -393,6 +400,53 @@ async function searchRowsByKey(page) {
   assert.match(found, /search_keymap_probe/);
   assert.doesNotMatch(found, /needleXYZrocketbrain_050/);
   step('Database workspace → Ctrl+Alt+Shift+F', 'Found a literal percent and underscore in rows across two tables on the live server');
+}
+
+async function exerciseSqlCompletionRouting(page) {
+  const frame = await gridFor(page, 'needle%_rocketbrain_050');
+  const resultTabs = frame.locator('#tabs [role="tab"]');
+  const before = await resultTabs.count();
+  await lines(page).filter({ hasText: 'desktop_native_probe' }).first().click({ timeout: 10000 });
+  await page.keyboard.press('Control+End');
+  await page.keyboard.insertText('\nSELECT 601318 AS completion_routing_probe FROM transaction_probe WHERE id = 1;');
+  const suffix = 'probe WHERE id = 1;';
+  for (const _ of suffix) await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('Control+Space');
+  const completion = editor(page).locator('.suggest-widget.visible').first();
+  await completion.waitFor({ timeout: 10000 });
+  await page.keyboard.press('Control+Enter');
+  await delay(450);
+  assert.equal(await resultTabs.count(), before, 'Ctrl+Enter ran SQL while the completion list had focus.');
+  await page.keyboard.press('Escape');
+  await completion.waitFor({ state: 'hidden', timeout: 10000 });
+  await page.keyboard.press('End');
+  await page.keyboard.press('Control+Enter');
+  await gridFor(page, '601318');
+  step('SQL completion → Ctrl+Enter', 'Left the result tabs untouched during completion and executed the same SQL after closing the completion list');
+}
+
+async function exerciseDatabaseRefreshRouting(page, frame, tree, config) {
+  const newTable = 'aaa_keymap_catalog_refresh';
+  const newRowValue = 'grid-refresh-witness';
+  const witness = tree.getByText(newTable, { exact: true });
+  const connection = await mysql.createConnection(config);
+  try {
+    await connection.query('CREATE TABLE aaa_keymap_catalog_refresh (id INT PRIMARY KEY) ENGINE=InnoDB');
+    await connection.execute('UPDATE transaction_probe SET keymap_search_probe = ? WHERE id = 1', [newRowValue]);
+    await focusExpandedTreeRoot(page, tree, tree.getByText(/^rocketbrain_fixture @/).first());
+    assert.equal(await witness.count(), 0);
+    await frame.locator('#grid [data-result-cell]').filter({ hasText: /^original$/ }).focus();
+    await page.keyboard.press('Control+F5');
+    await gridFor(page, newRowValue);
+    assert.equal(await witness.count(), 0, 'Refreshing the grid unexpectedly refreshed the separate DB catalog.');
+    step('Result grid → Ctrl+F5', 'Reloaded a live row without refreshing the explorer catalog');
+    await focusExpandedTreeRoot(page, tree, tree.getByText(/^rocketbrain_fixture @/).first());
+    await page.keyboard.press('Control+F5');
+    await witness.waitFor({ timeout: 15000 });
+    step('Database Explorer → Ctrl+F5', 'Refreshed the live catalog and found an externally created table');
+  } finally {
+    await connection.end();
+  }
 }
 
 const readValue = async config => {
@@ -641,6 +695,7 @@ async function exerciseDatabase(page, config) {
     await databaseOutputByKey(page);
     await searchRowsByKey(page);
   }
+  if (contextKeys) await exerciseSqlCompletionRouting(page);
 
   const selectedDatabase = action(toolRail(page), 'Database Explorer');
   if (!await header(page, 'Database').isVisible()) await selectedDatabase.click({ timeout: 10000 });
@@ -656,6 +711,7 @@ async function exerciseDatabase(page, config) {
     await action(treeRow(preview), 'Preview Table').click({ timeout: 10000 });
   }
   const frame = await gridFor(page, 'original');
+  if (contextKeys) await exerciseDatabaseRefreshRouting(page, frame, tree, config);
   await frame.getByRole('button', { name: 'Enable Editing', exact: true }).click();
   await frame.locator('#edit-status').filter({ hasText: /Editing enabled/ }).waitFor({ timeout: 12000 });
   const cell = frame.locator('#grid').getByRole('button', { name: /Edit row .* column value_text/i }).filter({ hasText: /^original$/ });
@@ -665,20 +721,57 @@ async function exerciseDatabase(page, config) {
     await frame.locator('#grid tr.result-row-selected').filter({ hasText: 'original' }).waitFor();
     step('Result grid → Shift+Space', 'Selected the row containing the focused value');
     await page.keyboard.press('Control+F12');
-    await frame.locator('#result-column-picker[open]').getByText('value_text', { exact: true }).waitFor();
-    await page.keyboard.press('Escape');
+    const chooser = frame.locator('#result-column-picker[open]');
+    await chooser.getByText('value_text', { exact: true }).waitFor();
+    if (contextKeys) {
+      await page.keyboard.press('Control+Enter');
+      await page.keyboard.press('Control+Alt+Shift+Enter');
+      assert.equal(await chooser.isVisible(), true);
+      await page.keyboard.press('Enter');
+      await chooser.waitFor({ state: 'hidden', timeout: 10000 });
+      step('Grid column picker → Enter only', 'Modified Enter left the picker open, while plain Enter accepted the selected column');
+    } else await page.keyboard.press('Escape');
     step('Result grid → Ctrl+F12', 'Opened the column list for the current result');
     await cell.focus();
     await page.keyboard.press('Control+f');
     await frame.locator('#result-find-input').fill('second');
     await frame.locator('#result-find-status').filter({ hasText: /1\b/ }).waitFor();
+    if (contextKeys) {
+      const status = frame.locator('#result-find-status');
+      await frame.locator('#result-find-input').fill('o');
+      await status.filter({ hasText: /1 of 2|1\s*\/\s*2/ }).waitFor({ timeout: 10000 });
+      await page.keyboard.press('Control+Enter');
+      await page.keyboard.press('Control+Alt+Shift+Enter');
+      assert.match(await status.textContent(), /1 of 2|1\s*\/\s*2/);
+      await page.keyboard.press('Enter');
+      await status.filter({ hasText: /2 of 2|2\s*\/\s*2/ }).waitFor({ timeout: 10000 });
+      step('Grid search → Enter only', 'Modified Enter left the current search match in place, while plain Enter moved to the next match');
+    }
     await page.keyboard.press('Escape');
     step('Result grid → Ctrl+F', 'Found the second row on the loaded page');
     await cell.focus();
+    if (contextKeys) {
+      const menu = frame.locator('#result-cell-menu');
+      await page.keyboard.press('Control+Shift+F10');
+      assert.equal(await menu.isVisible(), false);
+      assert.equal(await quickPicker(page).isVisible(), false);
+      await page.keyboard.press('Shift+F10');
+      await menu.waitFor({ timeout: 10000 });
+      await page.keyboard.press('Escape');
+      await menu.waitFor({ state: 'hidden', timeout: 10000 });
+      step('Grid cell → Shift+F10', 'Opened the cell menu. Ctrl+Shift+F10 opened neither the menu nor the saved data-source console picker');
+    }
     await page.keyboard.press('Shift+Enter');
     const dialog = frame.locator('#cell-value-dialog[open]');
     await dialog.waitFor();
     await dialog.locator('#cell-value').fill('draft-to-revert');
+    if (contextKeys) {
+      await page.keyboard.press('Alt+8');
+      await page.keyboard.press('Shift+Escape');
+      assert.equal(await dialog.isVisible(), true);
+      assert.equal(await dialog.locator('#cell-value').inputValue(), 'draft-to-revert');
+      step('Grid value editor → Alt+8 and Shift+Esc', 'Kept the active value editor and its unsubmitted value open');
+    }
     await page.keyboard.press('Control+Enter');
     const staged = frame.locator('#grid [data-result-cell]').filter({ hasText: /^draft-to-revert$/ });
     await staged.focus();

@@ -83,6 +83,12 @@ test('continuous result Webview loads lazily on wheel movement and restores its 
     await page.waitForFunction(() => document.getElementById('continuous-scroll').checked && !document.getElementById('continuous-scroll').disabled);
     assert.equal(reads.length, 0);
     const grid = page.locator('#grid');
+    await page.setViewportSize({ width: 1000, height: 1600 });
+    await grid.focus();
+    assert.ok(await grid.evaluate(element => element.scrollHeight - element.clientHeight - element.scrollTop <= 112));
+    await page.keyboard.press('Alt+ArrowDown');
+    assert.equal(reads.length, 0);
+    await page.setViewportSize({ width: 1000, height: 460 });
     await grid.hover();
     await page.mouse.wheel(0, 2000);
     await page.waitForFunction(() => document.getElementById('continuous-scroll').disabled);

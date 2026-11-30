@@ -117,6 +117,40 @@ function registerFileStructure(vscode,{java,readJava,output}) {
     return editor;
   }
 
+  async function jumpToMethod(direction) {
+    const editor = vscode.window.activeTextEditor;
+    const document = editor?.document;
+    if (document?.languageId !== 'java' || !available(document) || document.isClosed) return;
+    const { selection } = editor;
+    const { version } = document;
+    const isCurrent = () => available(document) && !document.isClosed && document.version === version &&
+      vscode.window.activeTextEditor === editor && editor.selection.active.isEqual(selection.active) &&
+      editor.selection.anchor.isEqual(selection.anchor);
+    try {
+      const started = await java.start();
+      if (!isCurrent()) return;
+      if (started.state !== 'running') throw Error(started.message || 'Start the Java language server to navigate methods.');
+      const { symbols } = await read(document);
+      if (!isCurrent()) return;
+      const offset = symbols.positionOffset(selection.active);
+      let closest, distance = Infinity;
+      for (const row of symbols.rows) {
+        if (row.kind !== 6 && row.kind !== 9) continue;
+        const gap = direction * (row.start - offset);
+        if (gap > 0 && gap < distance) {
+          closest = row;
+          distance = gap;
+        }
+      }
+      if (!closest) return;
+      const range = nativeRange(closest.selectionRange);
+      editor.selection = new vscode.Selection(range.start, range.start);
+      editor.revealRange(editor.selection, vscode.TextEditorRevealType.InCenterIfOutsideViewport);
+    } catch (error) {
+      if (isCurrent()) void vscode.window.showErrorMessage('Rocketbrain: ' + error.message);
+    }
+  }
+
   const action=vscode.commands.registerCommand(COMMAND,async ()=>{
     try {
       const editor=vscode.window.activeTextEditor;
@@ -147,7 +181,13 @@ function registerFileStructure(vscode,{java,readJava,output}) {
     } catch (error) { if (!disposed) void vscode.window.showErrorMessage('Rocketbrain: '+error.message); return null; }
   });
 
-  return {outline,inspect,reveal,registerJavaInspection,dispose(){disposed=true;typedService=undefined;action.dispose();}};
+  const nextMethod = vscode.commands.registerCommand('rocketbrain.java.nextMethod', () => jumpToMethod(1));
+  const previousMethod = vscode.commands.registerCommand('rocketbrain.java.previousMethod', () => jumpToMethod(-1));
+
+  return {outline,inspect,reveal,registerJavaInspection,dispose(){
+    disposed=true;typedService=undefined;
+    action.dispose();nextMethod.dispose();previousMethod.dispose();
+  }};
 }
 
 module.exports = {registerFileStructure};

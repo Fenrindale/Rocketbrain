@@ -2,16 +2,6 @@
 
 const fs = require('node:fs');
 const { desktopProfileVersion, isDesktopExcludedContribution } = require('../src/desktop-extension-profile');
-const selectedConsoleBinding = {
-  command: 'rocketbrain.connections.openSelectedConsole',
-  key: 'f4',
-  when: 'focusedView == rocketbrain.connections && listFocus && rocketbrain.connections.sourceSelected && rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted',
-};
-const selectedTableBinding = {
-  command: 'rocketbrain.openSelectedTable',
-  key: 'f4',
-  when: 'focusedView == rocketbrain.databases && listFocus && rocketbrain.databaseTableSelected && rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted',
-};
 
 function desktopMenuEntry(entry) {
   if (isDesktopExcludedContribution(entry.command)) return [];
@@ -22,7 +12,7 @@ function desktopMenuEntry(entry) {
 
 function desktopKeybinding(binding) {
   if (isDesktopExcludedContribution(binding.command)) return false;
-  if (binding.command === 'rocketbrain.searchEverywhere') return false;
+  if (['rocketbrain.searchEverywhere', 'rocketbrain.runQuery'].includes(binding.command)) return false;
   if (/\brocketbrain\.keyboardProfile\.enabled\b/.test(binding.when || '')) return false;
   // Desktop has separate native workspace actions and no Rocketbrain chord layer.
   return !['key', 'win', 'linux', 'mac'].some(platform =>
@@ -60,9 +50,7 @@ function applyDesktopExtensionProfile(manifest) {
   for (const view of contributions.views?.['rocketbrain-query-panel'] || []) {
     if (view.id === 'rocketbrain.results') view.name = 'Database Output';
   }
-  contributions.keybindings = (contributions.keybindings || []).filter(binding =>
-    desktopKeybinding(binding) && binding.command !== selectedConsoleBinding.command && binding.command !== selectedTableBinding.command);
-  contributions.keybindings.push(selectedConsoleBinding, selectedTableBinding);
+  contributions.keybindings = (contributions.keybindings || []).filter(desktopKeybinding);
   contributions.menus = Object.fromEntries(Object.entries(contributions.menus || {})
     .map(([id, entries]) => [id, entries.flatMap(desktopMenuEntry)])
     .filter(([, entries]) => entries.length > 0));
