@@ -4,7 +4,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const moveSqlFileCommand = 'rocketbrain.sql.moveFile';
-const isSqlFile = uri => uri?.scheme === 'file' && !uri.authority && /\.sql$/i.test(uri.path);
+const localFile = uri => uri?.scheme === 'file' && !uri.authority && typeof uri.fsPath === 'string' && path.isAbsolute(uri.fsPath);
+const isSqlFile = uri => localFile(uri) && /\.sql$/i.test(uri.path);
 
 function stat(file) {
   try { return fs.lstatSync(file, { bigint: true }); }
@@ -19,7 +20,7 @@ function inside(parent, file) {
 function physical(file, root, directory) {
   const info = stat(file);
   if (!info || (directory ? !info.isDirectory() : !info.isFile()) || info.isSymbolicLink()) {
-    throw Error(directory ? 'Choose a regular local directory.' : 'Choose a saved, regular local SQL file.');
+    throw Error(directory ? 'Choose a regular local directory.' : 'Choose a saved, regular local file.');
   }
   const real = fs.realpathSync.native(file);
   // A workspace can have a local alias. Paths below it cannot traverse a separate junction or symlink.
@@ -37,14 +38,14 @@ function registerSqlFileMove(vscode, { database, configurations, getMode }) {
 
   function guard() {
     if (disposed || !vscode.workspace.isTrusted || getMode() !== 'datagrip') {
-      throw Error('Use SQL file move inside a trusted Database workspace.');
+      throw Error('Use file move inside a trusted Database workspace.');
     }
   }
 
   function rootFor(uri) {
     const folder = vscode.workspace.getWorkspaceFolder(uri)?.uri;
     if (folder?.scheme !== 'file' || folder.authority || !inside(folder.fsPath, uri.fsPath)) {
-      throw Error('Choose a local SQL file in this workspace.');
+      throw Error('Choose a local file in this workspace.');
     }
     return { key: folder.toString(), path: folder.fsPath, real: fs.realpathSync.native(folder.fsPath) };
   }
@@ -59,25 +60,27 @@ function registerSqlFileMove(vscode, { database, configurations, getMode }) {
     guard();
     const activeEditor = vscode.window.activeTextEditor;
     const source = resource ?? activeEditor?.document.uri;
-    if (!isSqlFile(source)) throw Error('Select one saved .sql file in the editor or Files tool window.');
+    if (!localFile(source)) throw Error('Select one saved file in the editor or Files tool window.');
+    const movingSql = isSqlFile(source);
+    const title = movingSql ? 'Move SQL File' : 'Move File';
     const root = rootFor(source), before = physical(source.fsPath, root, false);
     const original = vscode.workspace.textDocuments.find(doc => doc.uri.toString() === source.toString());
     const originalVersion = original?.version;
-    if (original?.isDirty) throw Error('Save this SQL file before moving it.');
+    if (original?.isDirty) throw Error('Save this file before moving it.');
     const chosen = await vscode.window.showOpenDialog({
-      title: 'Move SQL File', openLabel: 'Choose Destination', defaultUri: vscode.Uri.file(path.dirname(source.fsPath)),
+      title, openLabel: 'Choose Destination', defaultUri: vscode.Uri.file(path.dirname(source.fsPath)),
       canSelectFiles: false, canSelectFolders: true, canSelectMany: false
     });
     if (!chosen?.length) return;
     const folder = chosen[0];
     const destination = vscode.Uri.joinPath(folder, path.basename(source.fsPath));
-    if (!isSqlFile(destination) || rootFor(destination).key !== root.key) {
+    if (!localFile(destination) || rootFor(destination).key !== root.key) {
       throw Error('Choose a destination directory inside the same workspace folder.');
     }
     const location = physical(folder.fsPath, root, true);
-    if (location.device !== before.device) throw Error('Choose a directory on the same drive as the SQL file.');
+    if (location.device !== before.device) throw Error('Choose a directory on the same drive as the file.');
     if (path.relative(location.real, path.dirname(before.real)) === '') return;
-    const proposal = configurations.planFileMove(source, destination);
+    const proposal = movingSql ? configurations.planFileMove(source, destination) : undefined;
 
     function validate() {
       guard();
@@ -91,24 +94,26 @@ function registerSqlFileMove(vscode, { database, configurations, getMode }) {
     }
 
     validate();
-    const confirm = 'Move SQL File';
+    const detail = [`From ${vscode.workspace.asRelativePath(source)}`, `To ${vscode.workspace.asRelativePath(destination)}`];
+    if (proposal) detail.push(`Database script configurations to update: ${proposal.names.join(', ') || 'none'}.`);
     if (await vscode.window.showInformationMessage(`Move ${path.basename(source.fsPath)}?`, { modal: true,
-      detail: `From ${vscode.workspace.asRelativePath(source)}\nTo ${vscode.workspace.asRelativePath(destination)}\n` +
-        `Database script configurations to update: ${proposal.names.join(', ') || 'none'}.` }, confirm) !== confirm) return;
+      detail: detail.join('\n') }, title) !== title) return;
 
     validate();
-    const sessionLease = database.reserveSqlFileMove(source, destination);
+    const sessionLease = proposal ? database.reserveSqlFileMove(source, destination) : undefined;
     let configurationLease;
     let attemptedRename = false;
     let moved = false;
     try {
-      configurationLease = configurations.reserveFileMove(proposal);
-      await configurationLease.commit();
+      if (proposal) {
+        configurationLease = configurations.reserveFileMove(proposal);
+        await configurationLease.commit();
+      }
       validate();
       attemptedRename = true;
       await rename(source, destination);
       moved = !stat(source.fsPath) && physical(destination.fsPath, root, false).identity === before.identity;
-      if (!moved) throw Error('The editor could not move the reviewed SQL file.');
+      if (!moved) throw Error('The editor could not move the reviewed file.');
     } catch (error) {
       // Some file-system providers can report failure after committing the on-disk rename.
       if (attemptedRename && !moved && !stat(source.fsPath)) {
@@ -121,18 +126,20 @@ function registerSqlFileMove(vscode, { database, configurations, getMode }) {
       }
     } finally {
       configurationLease?.dispose();
-      sessionLease.dispose();
+      sessionLease?.dispose();
     }
 
-    await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(destination), { preview: false });
-    return { state: 'moved', destination: destination.toString(), configurations: proposal.names.length };
+    if (movingSql || original) {
+      await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(destination), { preview: false });
+    }
+    return { state: 'moved', destination: destination.toString(), configurations: proposal?.names.length ?? 0 };
   }
 
   const command = vscode.commands.registerCommand(moveSqlFileCommand, async resource => {
     if (busy) return;
     busy = true;
     try { return await move(resource); }
-    catch (error) { if (!disposed) await vscode.window.showErrorMessage('Move SQL File: ' + error.message); }
+    catch (error) { if (!disposed) await vscode.window.showErrorMessage('Move File: ' + error.message); }
     finally { busy = false; }
   });
   return { dispose() { disposed = true; command.dispose(); } };

@@ -85,16 +85,6 @@ function registerDesktopEditorShortcuts(vscode, context, { getSqlOptions = () =>
     });
   }
 
-  async function copyPathWithHistory(source) {
-    if (source === 'editor') {
-      const uri = vscode.window.activeTextEditor?.document.uri;
-      if (uri?.scheme === 'file' && uri.fsPath) await vscode.env.clipboard.writeText(uri.fsPath);
-      return;
-    }
-    await execute('copyFilePath');
-    await history.captureCurrent();
-  }
-
   async function toggleCase() {
     const editor = vscode.window.activeTextEditor;
     if (!editor) return;
@@ -173,7 +163,7 @@ function registerDesktopEditorShortcuts(vscode, context, { getSqlOptions = () =>
     }),
     command('copyWithHistory', () => copyWithHistory(false)),
     command('cutWithHistory', () => copyWithHistory(true)),
-    command('copyPathWithHistory', copyPathWithHistory),
+    command('rememberClipboardText', text => history.remember(text)),
     command('pasteFromHistory', pasteFromHistory),
     command('toggleCase', toggleCase),
     command('scratchFile', scratchFile),

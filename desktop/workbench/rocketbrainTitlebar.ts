@@ -16,6 +16,7 @@ import { registerWorkbenchContribution2, WorkbenchPhase } from '../common/contri
 import { EditorsOrder } from '../common/editor.js';
 import { IViewDescriptorService, ViewContainerLocation } from '../common/views.js';
 import { IExplorerService } from '../contrib/files/browser/files.js';
+import { IClipboardService } from '../../platform/clipboard/common/clipboardService.js';
 import { ISCMResource } from '../contrib/scm/common/scm.js';
 import { IEditorGroupsService } from '../services/editor/common/editorGroupsService.js';
 import { IEditorService } from '../services/editor/common/editorService.js';
@@ -130,15 +131,37 @@ quickAccess.getQuickAccessProvider = (value, context) => {
 quickAccess.getQuickAccessProviders = context => nativeQuickAccessList(context)
 	.filter(provider => !desktopExcludedQuickAccess.has(provider.prefix));
 
-CommandsRegistry.registerCommand('rocketbrain.desktop.moveSelectedSqlFile', accessor => {
+CommandsRegistry.registerCommand('rocketbrain.desktop.moveSelectedFile', accessor => {
 	const selection = accessor.get(IExplorerService).getContext(true, true);
 	if (selection.length !== 1) {
 		return;
 	}
 	const file = selection[0];
-	if (!file.isDirectory && file.resource.scheme === 'file' && /[.]sql$/i.test(file.resource.path)) {
+	if (!file.isDirectory && file.resource.scheme === 'file') {
 		return accessor.get(ICommandService).executeCommand('rocketbrain.sql.moveFile', file.resource);
 	}
+});
+
+CommandsRegistry.registerCommand('rocketbrain.desktop.copyActiveFilePath', async accessor => {
+	const resource = accessor.get(IEditorService).activeEditor?.resource;
+	if (resource?.scheme !== 'file') {
+		return;
+	}
+	const commands = accessor.get(ICommandService);
+	await accessor.get(IClipboardService).writeText(resource.fsPath);
+	await commands.executeCommand('rocketbrain.editor.rememberClipboardText', resource.fsPath);
+});
+
+CommandsRegistry.registerCommand('rocketbrain.desktop.copySelectedFilePath', async accessor => {
+	const resources = accessor.get(IExplorerService).getContext(true, true)
+		.map(item => item.resource).filter(resource => resource.scheme === 'file');
+	if (!resources.length) {
+		return;
+	}
+	const commands = accessor.get(ICommandService);
+	const text = resources.map(resource => resource.fsPath).join('\n');
+	await accessor.get(IClipboardService).writeText(text);
+	await commands.executeCommand('rocketbrain.editor.rememberClipboardText', text);
 });
 
 MenuRegistry.appendMenuItems([

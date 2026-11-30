@@ -87,6 +87,21 @@ test('F6 workspace edit physically moves the saved file and retains its exact co
   assert.deepEqual(host.getRows()[0].files, [host.from.toString()]);
 });
 
+test('moving a regular binary file from Files preserves bytes and leaves SQL configuration state alone', async t => {
+  const host = fixture(t);
+  const source = uri(path.join(path.dirname(host.from.fsPath), 'fixture.dat'));
+  const destination = uri(path.join(host.directory.fsPath, 'fixture.dat'));
+  const bytes = Buffer.from([0, 255, 65, 32, 10]);
+  fs.writeFileSync(source.fsPath, bytes);
+  const result = await host.invoke(source);
+  assert.deepEqual(result, { state: 'moved', destination: destination.toString(), configurations: 0 });
+  assert.equal(fs.existsSync(source.fsPath), false);
+  assert.deepEqual(fs.readFileSync(destination.fsPath), bytes);
+  assert.deepEqual(host.getRows()[0].files, [host.from.toString()]);
+  assert.deepEqual(host.counters(), { writes: 0, released: 0 });
+  assert.deepEqual(host.errors, []);
+});
+
 test('a failed resource edit rolls back the saved URI before allowing script runs again', async t => {
   const host = fixture(t);
   host.vnode.workspace.applyEdit = async () => false;
@@ -94,7 +109,7 @@ test('a failed resource edit rolls back the saved URI before allowing script run
   assert.deepEqual(host.getRows()[0].files, [host.from.toString()]);
   assert.equal(fs.existsSync(host.from.fsPath), true);
   assert.equal(fs.existsSync(host.to.fsPath), false);
-  assert.match(host.errors[0], /could not move the reviewed SQL file/);
+  assert.match(host.errors[0], /could not move the reviewed file/);
   assert.deepEqual(host.counters(), { writes: 2, released: 1 });
 });
 
@@ -102,7 +117,7 @@ test('stale source, destination collision, or a dedicated session stop before th
   const host = fixture(t);
   host.oldDocument.isDirty = true;
   await host.invoke();
-  assert.match(host.errors.at(-1), /Save this SQL file/);
+  assert.match(host.errors.at(-1), /Save this file/);
   host.oldDocument.isDirty = false;
   fs.writeFileSync(host.to.fsPath, 'other file');
   await host.invoke();
