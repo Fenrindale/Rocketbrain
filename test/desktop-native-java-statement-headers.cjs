@@ -68,7 +68,8 @@ function seedStatementHeaderShortcuts(project) {
 async function completeHeader(page,file,marker) {
   await openSqlFixture(page,file);
   await ready(page);
-  await placeCursor(page,marker,marker.length-1);
+  await placeCursor(page,marker,marker.length-2);
+  await page.keyboard.press('ArrowRight');
   await page.keyboard.press('Control+Shift+Enter');
 }
 
