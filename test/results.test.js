@@ -32,6 +32,57 @@ function browserRuntime() {
 
 const runtime = browserRuntime();
 
+test('query cancellation is one-shot and belongs to the selected running result in the current trusted view', async () => {
+  const calls = [], messages = [];
+  const vscode = {
+    Uri: { joinPath: (...parts) => path.posix.join(...parts) },
+    workspace: { isTrusted: true },
+    window: { showErrorMessage: message => assert.fail(message) }
+  };
+  const host = new ResultsView(vscode, { extensionUri: '/virtual', subscriptions: [] });
+  function resolve() {
+    const view = { visible: true, onDidDispose() {}, webview: {
+      cspSource: 'https://rocketbrain.test', asWebviewUri: uri => uri,
+      postMessage: message => messages.push(structuredClone(message)),
+      onDidReceiveMessage: handler => { view.receive = handler; return { dispose() {} }; }
+    } };
+    host.resolveWebviewView(view);
+    return view;
+  }
+  const priorView = resolve();
+  const query = (sql, sessionId) => host.begin(sql, 'MySQL', { sessionId, cancelQuery: () => calls.push(sessionId) });
+  const first = query('SELECT 1', 'first-console');
+  const second = query('SELECT 2', 'second-console');
+  const stop = (view, id) => view.receive({ type: 'cancelResultQuery', id, sessionId: 'untrusted-webview-value' });
+  await stop(priorView, second);
+  await priorView.receive({ type: 'ready' });
+  await stop(priorView, first);
+  assert.deepEqual(calls, []);
+
+  const currentView = resolve();
+  await currentView.receive({ type: 'ready' });
+  const state = messages.findLast(item => item.type === 'results');
+  assert.equal(state.history.find(item => item.id === second).canCancelQuery, true);
+  await stop(priorView, second);
+  currentView.visible = false;
+  await stop(currentView, second);
+  currentView.visible = true;
+  vscode.workspace.isTrusted = false;
+  await stop(currentView, second);
+  vscode.workspace.isTrusted = true;
+  assert.deepEqual(calls, []);
+
+  await Promise.all([stop(currentView, second), stop(currentView, second)]);
+  assert.deepEqual(calls, ['second-console']);
+  assert.deepEqual(messages.at(-1), { type: 'resultQueryNoLongerCancellable', id: second });
+  host.endQueryCancellation(first);
+  await currentView.receive({ type: 'selectResult', id: first });
+  await stop(currentView, first);
+  host.finish(first, { columns: ['n'], rows: [[1]] });
+  await stop(currentView, first);
+  assert.deepEqual(calls, ['second-console']);
+});
+
 test('result file export rechecks the original snapshot after the save dialog', async () => {
   let receive, chooseFile;
   const errors = [], writes = [];
@@ -902,13 +953,14 @@ test('query result tabs support manual keyboard activation and route focus to th
       body: fs.readFileSync(path.join(__dirname, '../src/ui', asset), 'utf8') });
   });
   let receive, writes = Promise.resolve();
-  const sources = [];
+  const sources = [], cancelled = [];
   const v = { Uri: { joinPath: (...parts) => path.posix.join(...parts) },
     commands: { async executeCommand(command) { assert.equal(command, 'rocketbrain.results.focus'); } },
+    workspace: { isTrusted: true },
     window: { showErrorMessage: message => errors.push(message) } };
   const host = new ResultsView(v, { extensionUri: '/virtual', subscriptions: [], workspaceState: { get() {} } },
     { focusQueryEditor: target => { sources.push(target); } });
-  const fakeView = { onDidDispose() {}, show(preserveFocus) { assert.equal(preserveFocus, false); },
+  const fakeView = { visible: true, onDidDispose() {}, show(preserveFocus) { assert.equal(preserveFocus, false); },
     webview: { cspSource: 'https://rocketbrain.test',
       asWebviewUri: uri => 'https://rocketbrain.test/assets/' + path.posix.basename(uri),
       postMessage(data) {
@@ -961,6 +1013,19 @@ test('query result tabs support manual keyboard activation and route focus to th
   assert.equal(await tabs.nth(1).getAttribute('aria-selected'), 'true');
   await page.keyboard.press('Tab');
   assert.equal(await page.locator(':focus').getAttribute('role'), 'tabpanel');
+  const running = host.begin('SELECT SLEEP(4)', 'Second session', { cancelQuery: () => cancelled.push('Second session') });
+  const cancel = page.getByRole('button', { name: 'Cancel Query' });
+  await cancel.waitFor();
+  await page.locator('#grid').press('F2');
+  await page.keyboard.press('Control+Shift+F2');
+  assert.deepEqual(cancelled, []);
+  await page.keyboard.press('Control+F2');
+  await cancel.waitFor({ state: 'hidden' });
+  assert.deepEqual(cancelled, ['Second session']);
+  await page.keyboard.press('Control+F2');
+  assert.deepEqual(cancelled, ['Second session']);
+  host.finish(running, undefined, 'Cancellation requested.', { needsReconnect: true });
+  await page.getByRole('status').filter({ hasText: /Cancellation requested/ }).waitFor();
   assert.deepEqual(errors, []);
 });
 

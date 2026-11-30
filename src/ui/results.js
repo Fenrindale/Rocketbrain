@@ -70,6 +70,12 @@
     persist(); render();
     vscode.postMessage(message);
   }
+  function cancelRunningResult() {
+    const record = current();
+    if (record?.state === 'running' && record.canCancelQuery) {
+      vscode.postMessage({ type: 'cancelResultQuery', id: record.id });
+    }
+  }
   function changed(record, returnFocus) {
     const item = draft(record); item.revision++; record.review = undefined;
     vscode.postMessage({ type: 'draftChanged', id: record.id,modelId:record.result.edit.modelId,count: count(item), draftRevision: item.revision });
@@ -1865,6 +1871,7 @@
     $('result-view').disabled = true;
     $('result-layout').hidden = $('result-column-panel').hidden = true;
     $('result-cell-tools').hidden = true;
+    $('running-result-tools').hidden = !(active?.state === 'running' && active.canCancelQuery);
     renderExportAction(active);
     $('close-result').disabled = !active || active.state === 'running' || active.editBusy || Boolean(editingCell || active && draft(active).pendingRequestId);
     const pin = $('pin-result'), statement = $('script-result-selection'), captured = active?.result?.scriptStatements;
@@ -1887,6 +1894,7 @@
     $('message').textContent = active.state === 'running' ? 'Running query…' : active.error || '';
     $('message').className = active.state === 'error' ? 'error' : '';
     if (!active.result) {
+      if (active.state === 'running' && active.canCancelQuery) grid.tabIndex = 0;
       $('status').textContent = active.state === 'running' ? `${active.readOnly ? 'Read-only' : 'Read/write'} query · 5 second limit` : active.sessionState?.outcomeUnknown ? 'Write outcome unknown · inspect the database before retrying' : 'Query failed';
       if (active.sessionState?.needsReconnect) $('message').textContent += active.sessionState.outcomeUnknown ? ' The write may have completed. Inspect the database before retrying, then reconnect explicitly.' : ' Session lost. Reconnect explicitly before running another statement.';
       restoreCellFocus(returnFocus);
@@ -1962,6 +1970,17 @@
     send('scrollTable', { direction, modelId: record.result.edit.modelId });
   }
   window.addEventListener('message', event => {
+    if (event.data?.type === 'resultQueryNoLongerCancellable') {
+      const record = history.find(item => item.id === event.data.id);
+      if (record) record.canCancelQuery = false;
+      if (record && current() === record) {
+        const tools = $('running-result-tools');
+        if (tools.contains(document.activeElement)) $('result-content').focus();
+        tools.hidden = true;
+        if (!record.result) $('grid').removeAttribute('tabindex');
+      }
+      return;
+    }
     if (event.data?.type === 'focusResults') {
       if (editingCell && !$('cell-editor').hidden) focusCellEditor();
       else focusResultTab(resultTabs().find(button => button.getAttribute('aria-selected') === 'true'));
@@ -2300,6 +2319,17 @@
     saveColumnLayout(record, layout, true);
   });
   $('close-result').onclick = () => send('closeResult');
+  $('cancel-result-query').onclick = cancelRunningResult;
+  function cancelShortcut(event) {
+    const record = current();
+    if (event.defaultPrevented || event.isComposing || event.key !== 'F2' || !event.ctrlKey || event.shiftKey ||
+        event.altKey || event.metaKey || record?.state !== 'running' || !record.canCancelQuery) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!event.repeat) cancelRunningResult();
+  }
+  $('result-content').addEventListener('keydown', cancelShortcut);
+  $('tabs').addEventListener('keydown', cancelShortcut);
   $('focus-query-editor').onclick = returnToQuery;
   $('show-result-sql').onclick = () => {
     const active = current();

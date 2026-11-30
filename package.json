@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.180.3",
+  "version": "0.180.4",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -381,6 +381,7 @@
       { "command": "rocketbrain.spring.reactiveSecurityTrace", "title": "Inspect Reactive Spring Security Trace", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted" },
       { "command": "rocketbrain.spring.feignContracts", "title": "Inspect OpenFeign Runtime Contracts", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted" },
       { "command": "rocketbrain.db.openObjectSource", "title": "Open Database Object Source", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && rocketbrain.mysqlConnected" },
+      { "command": "rocketbrain.sql.openTableData", "title": "Open Referenced Table Data", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && editorLangId == sql && rocketbrain.sqlToolbarActiveCatalog" },
       { "command": "rocketbrain.db.inspectViewImpact", "title": "Inspect Database View Impact", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && rocketbrain.mysqlConnected" },
       { "command": "rocketbrain.db.findCatalogUsages", "title": "Find Database Catalog Usages", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && rocketbrain.mysqlConnected" },
       { "command": "rocketbrain.db.reviewProcedureCall", "title": "Review Stored Procedure Call", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && rocketbrain.mysqlConnected" },
@@ -1692,6 +1693,7 @@
       "rocketbrain.sql.navigationMenu": [
         { "command": "rocketbrain.sql.goToColumnOrigin", "when": "rocketbrain.sqlToolbarActiveCatalog", "group": "navigation@1" },
         { "command": "rocketbrain.sql.explainColumnOrigin", "when": "rocketbrain.sqlToolbarActiveCatalog", "group": "navigation@2" },
+        { "command": "rocketbrain.sql.openTableData", "when": "rocketbrain.sqlToolbarActiveCatalog", "group": "navigation@3" },
         { "command": "rocketbrain.sql.findReferences", "when": "isWorkspaceTrusted && workspaceFolderCount > 0 && !rocketbrain.profileConsole", "group": "usages@1" },
         { "command": "rocketbrain.sql.showUsageCoverage", "when": "isWorkspaceTrusted && workspaceFolderCount > 0", "group": "usages@2" }
       ],

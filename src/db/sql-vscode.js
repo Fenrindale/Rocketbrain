@@ -9,7 +9,7 @@ const { sqlEditorForAction } = require('./sql-editor-target');
 const overlaySourceScheme='rocketbrain-virtual-schema-source';
 
 function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChangeDatabase,output,joinCatalog,joinLogicalRelationships,objectDefinition,objectColumnOrigin,liveCatalogIdentity,
-  isProfileConsole=isVirtualProfileConsole,onDidChangeSqlFileProfile}={}) {
+  openTableData,isProfileConsole=isVirtualProfileConsole,onDidChangeSqlFileProfile}={}) {
   const collection=vscode.languages.createDiagnosticCollection('rocketbrain-sql');
   const events=new vscode.EventEmitter(),subscriptions=[collection,events];
   let metadata=catalogSnapshot?.()||null,epoch=0,request=0,disposed=false;
@@ -180,21 +180,27 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     return engine().definitionsAt(scope.model,scope.offset,{skipImplicit:true}).map(value=>new vscode.Location(document.uri,
       new vscode.Range(document.positionAt(scope.start+value.start),document.positionAt(scope.start+value.end))));
   }
+  async function resolveLiveTarget(scope, snapshot, observed, assertCurrent) {
+    const { liveNavigation } = require('./sql-live-navigation');
+    assertCurrent();
+    let remote = [];
+    let target = liveNavigation(scope.model.text, scope.offset, snapshot, observed);
+    if (target?.endpoints && joinCatalog) {
+      const found = await joinCatalog({ endpoints: target.endpoints, includeEdges: false });
+      assertCurrent();
+      remote = found.tables;
+      target = liveNavigation(scope.model.text, scope.offset, snapshot, observed, remote);
+    }
+    return { target, remote };
+  }
   async function liveDefinition(document, scope, token) {
     const navigation=require('./sql-live-navigation');
     const snapshot=metadata, generation=epoch, version=document.version, observed=options();
-    let remote=[];
     const current=()=>!token?.isCancellationRequested&&document.version===version&&generation===epoch&&snapshot===metadata&&navigationReady(document,scope);
     const assertCurrent=()=>{if(!current())throw Error('The SQL editor or database changed. Resolve the definition again.');};
     try {
+      const { target, remote } = await resolveLiveTarget(scope, snapshot, observed, assertCurrent);
       assertCurrent();
-      let target=navigation.liveNavigation(scope.model.text,scope.offset,snapshot,observed,remote);
-      if(target?.endpoints&&joinCatalog){
-        const found=await joinCatalog({endpoints:target.endpoints,includeEdges:false});
-        assertCurrent();
-        remote=found.tables;
-        target=navigation.liveNavigation(scope.model.text,scope.offset,snapshot,observed,remote);
-      }
       if(target?.local)return [new vscode.Location(document.uri,new vscode.Range(
         document.positionAt(scope.start+target.local.start),document.positionAt(scope.start+target.local.end)))];
       if(!target?.object)return [];
@@ -217,6 +223,36 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     if(!scope)return [];
     const local=localDefinitions(document,scope);
     return local.length||!navigationReady(document,scope)?local:liveDefinition(document,scope,token);
+  }
+  async function openTableAtCursor(resource) {
+    const editor = sqlEditorForAction(vscode, resource);
+    const document = editor?.document;
+    if (document?.languageId !== 'sql' || !['file', 'untitled'].includes(document.uri.scheme) || isProfileConsole(document)) {
+      throw Error('Open a SQL editor on the active MySQL or MariaDB connection.');
+    }
+    const frame = liveCatalogIdentity?.();
+    const scope = locate(document, editor.selection.active);
+    const snapshot = metadata, generation = epoch, version = document.version;
+    const offset = document.offsetAt(editor.selection.active);
+    if (!frame || frame.database !== snapshot?.database || !navigationReady(document, scope) || scope.contextUncertain) {
+      throw Error('Open a trusted SQL editor with current server metadata.');
+    }
+    const assertCurrent = () => {
+      const live = liveCatalogIdentity();
+      if (!live || live.connection !== frame.connection || live.epoch !== frame.epoch || live.database !== frame.database ||
+          generation !== epoch || snapshot !== metadata || document.version !== version ||
+          !navigationReady(document, scope) || isProfileConsole(document) || document.offsetAt(editor.selection.active) !== offset) {
+        throw Error('The SQL editor or connection changed. Choose the table again.');
+      }
+    };
+    if (localDefinitions(document, scope).length) throw Error('Place the cursor on a physical table or view name.');
+    const { target } = await resolveLiveTarget(scope, snapshot, options(), assertCurrent);
+    assertCurrent();
+    if (vscode.window.activeTextEditor !== editor) throw Error('Return to the SQL editor and choose the table again.');
+    if (!target?.observed || target.member || !['table', 'view'].includes(target.object?.kind)) {
+      throw Error('Place the cursor on a live table or view name.');
+    }
+    return openTableData(target.object, document, assertCurrent);
   }
   async function resolveColumnOrigin(document,position,token){
     const scope=locate(document,position);
@@ -820,6 +856,7 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
   }
   command('rocketbrain.sql.goToColumnOrigin',resource=>showOrigin(false,resource));
   command('rocketbrain.sql.explainColumnOrigin',resource=>showOrigin(true,resource));
+  if (openTableData) command('rocketbrain.sql.openTableData', openTableAtCursor);
   command('rocketbrain.sql.findReferences',async resource=>{
     const editor=sqlEditorForAction(vscode,resource);
     if(!editor||!['sql','java'].includes(editor.document.languageId))throw new Error('Open SQL or a configured Java source file.');

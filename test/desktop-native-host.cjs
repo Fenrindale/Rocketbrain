@@ -15,7 +15,8 @@ const mysql = require('mysql2/promise');
 
 const [executable, outputParent, engine = 'mariadb'] = process.argv.slice(2);
 const databaseOnly = process.env.RB_DESKTOP_SMOKE_DB_ONLY === '1';
-const expandedKeys = process.env.RB_DESKTOP_SMOKE_KEYMAP_V4 === '1';
+const minorKeys = process.env.RB_DESKTOP_SMOKE_KEYMAP_030 === '1';
+const expandedKeys = minorKeys || process.env.RB_DESKTOP_SMOKE_KEYMAP_V4 === '1';
 const ideKeys = expandedKeys || process.env.RB_DESKTOP_SMOKE_IDE_KEYS === '1';
 const javaKeys = expandedKeys && !databaseOnly ? require('./desktop-native-java-keymap.cjs') : undefined;
 const ideSource = 'Desktop keyboard fixture';
@@ -71,6 +72,7 @@ function createInstalledRun(db) {
   fs.cpSync(path.join(root, 'test/fixtures/java/maven'), project,
     { recursive: true, filter: file => !file.endsWith(path.sep + 'target') });
   javaKeys?.seedJavaKeymapFixture(project);
+  if (minorKeys && javaKeys) javaKeys.seedJavaSmartStepFixture(project);
   const settings = {
     'rocketbrain.java.enabled': !databaseOnly,
     'editor.multiCursorModifier': 'alt',
@@ -280,6 +282,7 @@ async function exerciseJava(page) {
   await panel(page).getByText('Run and Debug', { exact: true }).first().waitFor({ state: 'visible', timeout: 10000 });
   await page.locator('.debug-toolbar').getByRole('button', { name: /^Continue\b/ }).waitFor({ timeout: 10000 });
   if (javaKeys) await javaKeys.exerciseJavaEvaluate(page, step);
+  if (minorKeys) await javaKeys.exerciseJavaSmartStep(page, step);
   await page.keyboard.press('F9');
   assert.equal((await recorded('debug-ended')).terminated, true);
   step('Window toolbar → Debug Java', 'Owned Java debug session stopped at breakpoint, resumed and exited');
@@ -415,8 +418,28 @@ async function readQueryHistoryByKey(page) {
   step('SQL console → Ctrl+Alt+E', 'Query History showed the actual successful fixture query after the opt-in');
 }
 
-async function cancelQueryByKey(page, config) {
-  const marker = 'desktop_keymap_cancel';
+async function openReferencedTable(page, config, expected) {
+  const result = await gridFor(page, expected);
+  const tabs = result.locator('#tabs [role="tab"]');
+  const previous = new Set(await tabs.evaluateAll(elements => elements.map(element => element.id)));
+  await action(titlebar(page), 'Open SQL Console').click({ timeout: 10000 });
+  await lines(page).filter({ hasText: 'This editor owns an independent read-only session.' }).first().waitFor({ timeout: 15000 });
+  await lines(page).filter({ hasText: /SELECT/i }).last().click({ timeout: 10000 });
+  await page.keyboard.press('Control+a');
+  await page.keyboard.insertText('SELECT value_text FROM `' + config.database + '`.`transaction_probe`;');
+  await page.keyboard.press('End');
+  for (let offset = 0; offset < 8; offset++) await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('F4');
+  await lines(page).filter({ hasText: /SELECT\s+\*\s+FROM.*transaction_probe/ }).first().waitFor({ timeout: 15000 });
+  const id = await waitFor(async () => (await tabs.evaluateAll(elements => elements.map(element => element.id)))
+    .find(value => !previous.has(value)), 10000, 'F4 did not create a new table result.');
+  await result.locator('#' + id).click({ timeout: 10000 });
+  await result.locator('#grid').getByText(expected, { exact: true }).waitFor({ timeout: 10000 });
+  step('SQL table reference → F4', 'Opened data for the exact qualified table reference in the active live catalog');
+}
+
+async function cancelQueryByKey(page, config, fromGrid = false) {
+  const marker = fromGrid ? 'desktop_grid_keymap_cancel' : 'desktop_keymap_cancel';
   const external = await mysql.createConnection(config);
   const running = async () => {
     const [rows] = await external.query('SELECT INFO FROM information_schema.PROCESSLIST WHERE ID <> CONNECTION_ID() AND INFO LIKE ?', ['%'+marker+'%']);
@@ -430,9 +453,22 @@ async function cancelQueryByKey(page, config) {
     await page.keyboard.insertText('SELECT SLEEP(25) AS ' + marker + ';');
     await page.keyboard.press('Control+Enter');
     await waitFor(running, 8000, 'The fixture query did not begin on the server.');
+    if (fromGrid) {
+      const frame = await waitFor(async () => {
+        for (const candidate of page.frames()) {
+          if (!candidate.url().startsWith('vscode-webview://')) continue;
+          const cancel = candidate.locator('#cancel-result-query');
+          if (await cancel.isVisible().catch(() => false)) return candidate;
+          const tab = candidate.locator('#tabs [role="tab"][title*="' + marker + '"]');
+          if (await tab.isVisible().catch(() => false)) await tab.click({ timeout: 1000 });
+        }
+      }, 9000, 'The running result did not show the grid cancellation control.');
+      await frame.locator('#result-content').focus();
+    }
     await page.keyboard.press('Control+F2');
     await waitFor(async () => !await running(), 8000, 'Ctrl+F2 did not stop the server query.');
-    step('SQL console → Ctrl+F2', 'Stopped a running statement, verified from a separate database connection');
+    step(fromGrid ? 'Running result grid → Ctrl+F2' : 'SQL console → Ctrl+F2',
+      'Stopped a running statement, verified from a separate database connection');
   } finally {
     await external.end();
   }
@@ -531,7 +567,9 @@ async function exerciseDatabase(page, config) {
   await gridFor(page, newValue);
   assert.equal(await readValue(config), newValue);
   step('Database Explorer → bottom result grid edit', 'Staged cell, reviewed UPDATE, applied, committed and read back by separate SQL client');
+  if (minorKeys) await openReferencedTable(page, config, newValue);
   if (expandedKeys) await cancelQueryByKey(page, config);
+  if (minorKeys) await cancelQueryByKey(page, config, true);
 }
 
 async function run(db) {

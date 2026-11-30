@@ -1,6 +1,6 @@
 # 기능별 현재 상태
 
-Rocketbrain 0.180.3과 Desktop 0.2.0-preview.4 기준. IntelliJ IDEA 120개와 DataGrip 96개, 총 216개 항목을 유지한다.
+Rocketbrain 0.180.4와 Desktop 0.3.0-preview.1 기준. IntelliJ IDEA 120개와 DataGrip 96개, 총 216개 항목을 유지한다.
 
 각 판정은 기재한 지원 범위의 판정이다. 전체 원본 제품과의 동등성을 검증했다는 뜻은 아니다. 지원 범위·남은 범위·검증 범위와 공개 소스 경로는 [전체 판정 데이터](feature-status.json)에 있다.
 
@@ -40,6 +40,8 @@ Desktop 0.2.0-preview.2에서는 Java와 Database 도구를 왼쪽 버튼으로 
 Desktop 0.2.0-preview.3에서는 기본 작업창을 Java·SQL에 맞추고 대응 기능을 IntelliJ·DataGrip Windows 기본 키 조합으로 연결한다. 호스트 전용 진입점과 별도 실험 기능을 제외한다. AI·ACP·MCP 관련 다섯 행은 Desktop에서 범위 보류로 기록한다. 표의 213점은 VSIX 기준 집계다. [Desktop 작업 범위와 키맵](desktop-profile.md)
 
 Desktop 0.2.0-preview.4는 화면별 Windows 키맵을 보완한다. Java 소스와 테스트 사이 이동, 중단된 디버그 프레임의 식 평가, DB 탐색기와 결과 그리드의 입력을 추가했다. 키맵 우선 검수 69개 가운데 59개를 연결했다. [화면별 키맵 검수표](desktop-keymap.md)
+
+Desktop 0.3.0-preview.1에서는 SQL 편집기에서 F4로 참조한 객체의 데이터를 열고, 결과창에서 Ctrl+F2로 그 결과를 실행 중인 쿼리를 취소한다. Java에서는 Shift+F7로 여러 호출 가운데 들어갈 대상을 고른다. 우선 검수 항목 69개 가운데 62개가 연결됐다. [화면별 키맵 검수표](desktop-keymap.md)
 
 | ID | 제품 | 기능 | 현재 판정 |
 | --- | --- | --- | --- |

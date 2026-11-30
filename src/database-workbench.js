@@ -479,6 +479,15 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     const current = isProfileConsole(document) ? profileSessions.has(binding.id) : binding.epoch === state.epoch;
     if (state.disposed || state.switching || !current || existingBinding(document) !== binding) throw new Error('The connection changed. Try this console action again.');
   }
+  function cancelBoundQuery(binding, expectedDatabase) {
+    if (!binding || !state.running.has(binding.id) || !vscode.workspace.isTrusted || state.disposed || state.switching) return;
+    const profile = profileSessions.get(binding.id);
+    if (profile ? profile.epoch !== binding.epoch
+      : !state.mysql || binding.epoch !== state.epoch || binding.id.startsWith('profile-console-')) return;
+    const db = profile?.db ?? state.db;
+    if (expectedDatabase && expectedDatabase !== db) return;
+    return db.cancel(binding.id);
+  }
   async function withSession(id, action) {
     if(exclusiveDatabaseWork())throw new Error('Finish the schema operation or pending import transaction before using a console.');
     if (state.disposed || state.switching || (!state.mysql && !profileSessions.has(id))) throw new Error('Connect to MySQL or MariaDB first.');
@@ -904,10 +913,13 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         }
       }
       id = results.begin(sql, source, { readOnly: session?.readOnly ?? true, sessionId: binding.id,
+        ...(session && { cancelQuery: () => cancelBoundQuery(binding, db) }),
         ...(document?.languageId === 'sql' && { queryEditor: { uri: document.uri.toString(),
           viewColumn: editor?.document === document ? editor.viewColumn : undefined,
           ...(dedicated && { profileSessionId: binding.id }) } }) });
-      const result = await db.query(sql, { sessionId: binding.id, maxRows: 500, timeoutMs: 5000, allowUnboundedDml });
+      let result;
+      try { result = await db.query(sql, { sessionId: binding.id, maxRows: 500, timeoutMs: 5000, allowUnboundedDml }); }
+      finally { results.endQueryCancellation(id); }
       if (historyTarget && session?.readOnly && document && !document.isClosed && document.version === documentVersion) {
         let sqlSource;
         try { sqlSource = await db.captureSqlRowSource(sql, result, binding.id); }
@@ -1007,7 +1019,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     }
     return runSql(selectedSql(editor, {allowProfile:true}), editor.document,{userQuery:true});
   });
-  command('rocketbrain.openTable', async target => {
+  async function openTable(target, assertSource = () => {}) {
     if (state.offlineMetadata) throw Error('Connect to preview table rows while using cached metadata.');
     const name = typeof target === 'string' ? target : target?.table?.name;
     const table = typeof name === 'string' && state.schema.find(item => item.name === name);
@@ -1015,6 +1027,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     if (typeof target !== 'string' && target.table !== table) throw Error('The catalog changed. Choose the table again.');
     const { db, epoch } = state;
     function assertTable() {
+      assertSource();
       if (state.disposed || state.switching || state.db !== db || state.epoch !== epoch || !state.schema.includes(table)) {
         throw Error('The catalog changed. Choose the table again.');
       }
@@ -1029,7 +1042,45 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       assertBinding(editor.document, binding);
       await tableEditor.open({ table: name, sessionId: binding.id, sql });
     } else await runSql(sql, editor.document);
-  });
+  }
+  command('rocketbrain.openTable', target => openTable(target));
+  async function openTableData(object, document, assertSource) {
+    const { db, epoch } = state;
+    const schema = state.metadata?.database;
+    const source = sqlActionContext(document);
+    const current = databaseGuard(db, epoch);
+    const { validName } = require('./db/join-catalog');
+    if (!['table', 'view'].includes(object?.kind) || !validName(object.schema) || !validName(object.name)) {
+      throw Error('Choose an observed table or view.');
+    }
+    function assertTableData() {
+      assertSource();
+      const active = sqlActionContext(document);
+      if (!current() || !schema || state.metadata?.database !== schema || !active?.live || !source?.live ||
+          active.binding !== source.binding || active.session?.connection !== source.session?.connection ||
+          (active.session && (active.session.schema !== schema || active.session.needsReconnect || active.session.outcomeUnknown))) {
+        throw Error('The live SQL session changed. Use an editor connected to the active catalog.');
+      }
+    }
+    assertTableData();
+    if (object.schema === schema) {
+      const table = state.schema.find(item => item.name === object.name && item.kind === object.kind);
+      if (!table) throw Error('The table changed. Refresh the catalog and choose it again.');
+      return openTable({ table }, assertTableData);
+    }
+    // The normal table editor uses the session's default schema. Use an exact,
+    // qualified SELECT in a new read-only session for objects in another schema.
+    const sql = `SELECT * FROM ${qualifiedSqlName('mysql', object.schema, object.name)} LIMIT 200;`;
+    const editor = await openSql(sql, assertTableData);
+    function beforeRun() {
+      assertTableData();
+      const binding = existingBinding(editor.document);
+      if (!binding || binding.epoch !== epoch || !db.getSessionState(binding.id).readOnly || editor.document.getText() !== sql) {
+        throw Error('The read-only preview changed. Open it again.');
+      }
+    }
+    return runSql(sql, editor.document, { connectionEpoch: epoch, beforeRun });
+  }
   command('rocketbrain.db.copyObjectReference', async target => {
     const table = state.schema.find(item => item === target?.table);
     const column = target?.column;
@@ -1097,8 +1148,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   command('rocketbrain.rollback', resource => sessionAction((id, db) => db.rollback({ sessionId: id }), resource));
   command('rocketbrain.cancelQuery', async resource => {
     const binding = existingBinding(sqlEditorForAction(vscode, resource)?.document);
-    if (!binding || (!state.mysql && !profileSessions.has(binding.id)) || !state.running.has(binding.id)) return;
-    await consoleDatabase(binding.id).cancel(binding.id);
+    await cancelBoundQuery(binding);
   });
   command('rocketbrain.reconnectSession', () => sessionAction(async (id, db) => {
     const choice = await vscode.window.showWarningMessage('Reconnect starts a new session. Temporary tables, session variables and uncommitted work from the previous connection are lost. An interrupted write may have an unknown outcome; inspect the server before retrying.', { modal: true }, 'Start New Session');
@@ -1638,6 +1688,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     saveResultSort: (id, modelId, name) => results.saveSortPreset(id, modelId, name),
     removeResultSort: (id, modelId, name) => results.removeSortPreset(id, modelId, name),
     showResults:()=>results.show(),
+    openTableData,
     openTableSnapshot,
     async configureConsoleSession(sessionId,{readOnly,autocommit}={}) {
       if(!linkedEditors(sessionId).length)throw new Error('Unknown SQL console.');

@@ -188,9 +188,11 @@ test('IDE keys route by active editor, focused database object, and Java debug s
   expectRule('ctrl+f6', 'rocketbrain.java.changeSignature', /intellij.*!editorReadonly/);
   expectRule('ctrl+f6', 'rocketbrain.modifySelectedTable', /datagrip.*listFocus.*databaseTableSelected/);
   expectRule('ctrl+b', 'rocketbrain.openSelectedTableSource', /datagrip.*focusedView == rocketbrain.databases/);
+  expectRule('f4', 'rocketbrain.sql.openTableData', /editorTextFocus.*datagrip.*editorLangId == sql.*sqlToolbarActiveCatalog.*resourceScheme == untitled/);
   expectRule('ctrl+shift+f10', 'rocketbrain.connections.selectSourceConsole', /datagrip.*focusedView == rocketbrain.connections/);
   expectRule('ctrl+f2', 'workbench.action.debug.stop', /intellij.*inDebugMode/);
   expectRule('ctrl+f2', 'rocketbrain.cancelQuery', /datagrip.*sqlToolbarCanCancel.*editorTextFocus/);
   expectRule('ctrl+shift+f8', 'workbench.debug.action.focusBreakpointsView', /intellij/);
   expectRule('alt+f8', 'rocketbrain.java.evaluateExpression', /debugState == stopped.*intellij.*isWorkspaceTrusted/);
+  expectRule('shift+f7', 'rocketbrain.java.smartStepInto', /debugState == stopped.*intellij.*isWorkspaceTrusted.*debugType == rocketbrain-java/);
 });

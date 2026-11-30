@@ -49,6 +49,43 @@ test('Java step target reviews reject fabricated ids, changed stops, and wrong f
   assert.deepEqual(calls.filter(([name]) => name === 'stepIn'), [['stepIn', { threadId: 9, targetId: 21 }]]);
 });
 
+test('Java Smart Step accepts the current target list and serializes adapter requests and pickers', async () => {
+  const calls = [];
+  const state = { state: 'stopped', stopVersion: 1, threadId: 9, capabilities: { supportsStepInTargetsRequest: true } };
+  const session = { type: 'rocketbrain-java', id: 'mine', async customRequest(method, args) {
+    calls.push([method, args]);
+    if (method === 'stackTrace') return { stackFrames: [{ id: 15, name: 'main', line: 20 }] };
+    if (method === 'stepInTargets') return { targets: [{ id: 21, label: 'call()' }] };
+    if (method === 'stepIn') await stepping.promise;
+  } };
+  const stepping = Promise.withResolvers();
+  const picked = Promise.withResolvers();
+  const pickerOpen = Promise.withResolvers();
+  let pickerCount = 0;
+  const vscode = { debug: { activeDebugSession: session }, window: { async showQuickPick() {
+    pickerCount++;
+    pickerOpen.resolve();
+    return picked.promise;
+  } } };
+  const service = createSmartStep(vscode, { getState: () => state, ensureTrusted() {} });
+  const previous = await service.inspect();
+  const current = await service.inspect();
+  await assert.rejects(service.step(previous, 21), /step list changed/);
+  const step = service.step(current, 21);
+  await assert.rejects(service.inspect(), /current Java step request/);
+  stepping.resolve();
+  await step;
+
+  const picker = service.choose();
+  await pickerOpen.promise;
+  assert.equal(await service.choose(), undefined);
+  assert.equal(pickerCount, 1);
+  vscode.debug.activeStackItem = { session: { id: 'another-session' }, threadId: 9, frameId: 15 };
+  picked.resolve({ targetId: 21 });
+  await assert.rejects(picker, /Select the top frame/);
+  assert.deepEqual(calls.filter(([method]) => method === 'stepIn'), [['stepIn', { threadId: 9, targetId: 21 }]]);
+});
+
 test('real JDT step targets select the second overloaded call and JDI skips both package and exact class', {
   skip: !configPath && 'Provision the independent Java debugger.', timeout: 230000
 }, async context => {

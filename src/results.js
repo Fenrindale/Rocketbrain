@@ -23,6 +23,7 @@ class ResultsView {
     this.datasetAction = datasetAction;
     this.comparisons = new WeakMap();
     this.queryEditors = new WeakMap();
+    this.queryCancellations = new WeakMap();
     this.focusQueryEditor = focusQueryEditor;
     this.canFocusQueryEditor = canFocusQueryEditor;
     this.selectedResultId = undefined;
@@ -52,6 +53,7 @@ class ResultsView {
 <button id="return-source-row" type="button" hidden>Back to Source Row</button>
 <section id="script-result-sets" aria-label="Captured results" hidden><label><span id="script-result-label">Statement result</span> <select id="script-result-selection"></select></label><button id="open-script-statement" type="button">Open Captured Statement</button></section>
 <div id="message" role="status" aria-live="polite">Run SQL from the editor with Ctrl+Enter.</div>
+<div id="running-result-tools" hidden><button id="cancel-result-query" type="button" title="Ctrl+F2" aria-keyshortcuts="Control+F2">Cancel Query</button></div>
 <section id="result-layout" aria-label="Result view options" hidden><div id="result-row-navigation" hidden><button id="result-row-previous">Previous Row</button><span id="result-row-status" role="status"></span><button id="result-row-next">Next Row</button></div><button id="result-columns" aria-expanded="false">Columns</button><div id="result-cell-tools" role="group" aria-label="Selected cell actions" hidden><button id="copy-cell" type="button" disabled>Copy Cell</button><button id="copy-row" type="button" title="Copy the captured row in query order, including hidden columns" disabled>Copy Row</button><button id="view-cell-record" type="button" disabled>View Record</button><button id="edit-selected-cell" type="button" hidden>Edit Cell</button></div></section>
 <div id="result-cell-menu" role="menu" aria-label="Result cell actions" hidden></div>
 <section id="result-column-panel" aria-label="Result columns" hidden><div id="result-column-list"></div><button id="result-column-reset">Reset Columns</button></section>
@@ -85,6 +87,17 @@ class ResultsView {
       if (msg.type === 'selectResult') {
         if (this.view === view && this.history.some(item => item.id === msg.id && !item.closing)) {
           this.selectedResultId = msg.id;
+        }
+        return;
+      }
+      if (msg.type === 'cancelResultQuery') {
+        const record = this.activeResult();
+        if (this.view !== view || !this.viewReady || !view.visible || !v.workspace?.isTrusted ||
+          !Number.isSafeInteger(msg.id) || record?.id !== msg.id || record.state !== 'running') return;
+        const cancel = this.queryCancellations.get(record);
+        if (cancel) {
+          this.endQueryCancellation(record.id);
+          await cancel();
         }
         return;
       }
@@ -262,7 +275,7 @@ class ResultsView {
     const editor = record && this.queryEditors.get(record);
     if (editor) return this.focusQueryEditor?.(editor);
   }
-  begin(sql, source, { readOnly = true, sessionId, tableLayoutConnection, table, scriptCapture, relatedOrigin, queryEditor } = {}) {
+  begin(sql, source, { readOnly = true, sessionId, tableLayoutConnection, table, scriptCapture, relatedOrigin, queryEditor, cancelQuery } = {}) {
     while (this.history.length >= 8) {
       const removable = this.history.findIndex(record => record.id !== relatedOrigin?.id && !record.closing && !record.tabPinned && !this.protectedResult(record));
       if (removable < 0) throw new Error('All eight result tabs are pinned or contain active work. Unpin or close a result before opening another.');
@@ -272,6 +285,7 @@ class ResultsView {
     if (scriptCapture) record.scriptCapture = scriptCapture;
     if (relatedOrigin) record.relatedOrigin = relatedOrigin;
     if (queryEditor) this.queryEditors.set(record, queryEditor);
+    if (cancelQuery) this.queryCancellations.set(record, cancelQuery);
     const key = resultTableKey(tableLayoutConnection, table);
     if (key) this.layoutKeys.set(record, { key, table });
     const active = this.activeResult();
@@ -279,6 +293,12 @@ class ResultsView {
     this.selectedResultId = active?.result?.edit && !active.readOnly ? active.id : record.id;
     this.send();
     return record.id;
+  }
+  endQueryCancellation(id) {
+    const record = this.history.find(item => item.id === id);
+    if (record && this.queryCancellations.delete(record)) {
+      this.view?.webview.postMessage({ type: 'resultQueryNoLongerCancellable', id });
+    }
   }
   protectedResult(record) { return Boolean(record.state === 'running' || record.editBusy || record.hasDraft || record.review || record.result?.edit && !record.readOnly || record.sessionState?.outcomeUnknown); }
   setResultTab(id, { name, pinned } = {}) {
@@ -419,6 +439,7 @@ class ResultsView {
   finish(id, result, error, sessionState) {
     const record = this.history.find(h => h.id === id);
     if (record) {
+      this.queryCancellations.delete(record);
       record.state = error ? 'error' : 'done';
       record.result = result;
       record.error = error;
@@ -437,7 +458,9 @@ class ResultsView {
     const history = this.history.map(record => {
       const { spatial, ...result } = record.result || {};
       const hasQueryEditor = this.queryEditors.has(record);
-      if (spatial || hasQueryEditor) record = { ...record, ...(spatial && { result }), ...(hasQueryEditor && { hasQueryEditor }) };
+      const canCancelQuery = record.state === 'running' && this.queryCancellations.has(record) && this.vscode.workspace?.isTrusted === true;
+      if (spatial || hasQueryEditor || canCancelQuery) record = { ...record, ...(spatial && { result }),
+        ...(hasQueryEditor && { hasQueryEditor }), ...(canCancelQuery && { canCancelQuery }) };
       const key = this.layoutKey(record);
       return key ? { ...record, tableLayout: { columns: this.layouts.read(key) || [] },
         ...(record.result.browse && { filterPresets: this.filters.list(key, record.result.edit.columns) }),

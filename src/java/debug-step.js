@@ -52,6 +52,9 @@ function stepTargets(response) {
 
 function createSmartStep(vscode, { getState, ensureTrusted }) {
   const reviews = new WeakMap();
+  const available = new WeakMap();
+  const requesting = new WeakSet();
+  let choosing = false;
 
   function paused(session) {
     ensureTrusted();
@@ -72,7 +75,7 @@ function createSmartStep(vscode, { getState, ensureTrusted }) {
       throw Error('The Java debugger stopped at a different position. Choose a new step target.');
     }
     const focus = vscode.debug.activeStackItem;
-    if (focus?.session?.id === session.id && (focus.threadId !== expected.threadId ||
+    if (focus?.session && (focus.session.id !== session.id || focus.threadId !== expected.threadId ||
         positiveId(focus.frameId) && focus.frameId !== frameId)) {
       throw Error('Select the top frame of the paused Java thread before choosing a step target.');
     }
@@ -80,36 +83,63 @@ function createSmartStep(vscode, { getState, ensureTrusted }) {
 
   async function inspect(session = vscode.debug.activeDebugSession) {
     const stop = paused(session);
-    const response = await session.customRequest('stackTrace', { threadId: stop.threadId, startFrame: 0, levels: 1 });
-    const frame = response?.stackFrames?.[0];
-    if (!positiveId(frame?.id)) throw Error('The paused Java thread has no usable stack frame.');
-    verify(session, stop, frame.id);
-    const targets = stepTargets(await session.customRequest('stepInTargets', { frameId: frame.id }));
-    verify(session, stop, frame.id);
-    const report = Object.freeze({ frame: frame.name, line: frame.line, targets: Object.freeze(targets) });
-    reviews.set(report, { session, stop, frameId: frame.id });
-    return report;
+    if (requesting.has(session)) throw Error('Finish the current Java step request first.');
+    requesting.add(session);
+    available.delete(session);
+    try {
+      const response = await session.customRequest('stackTrace', { threadId: stop.threadId, startFrame: 0, levels: 1 });
+      const frame = response?.stackFrames?.[0];
+      if (!positiveId(frame?.id)) throw Error('The paused Java thread has no usable stack frame.');
+      verify(session, stop, frame.id);
+      const targets = stepTargets(await session.customRequest('stepInTargets', { frameId: frame.id }));
+      verify(session, stop, frame.id);
+      const report = Object.freeze({ frame: frame.name, line: frame.line, targets: Object.freeze(targets) });
+      reviews.set(report, { session, stop, frameId: frame.id });
+      available.set(session, report);
+      return report;
+    } finally {
+      requesting.delete(session);
+    }
   }
 
   async function step(report, id) {
     const review = reviews.get(report);
     const choice = review && report.targets.find(item => item.id === id);
     if (!choice) throw Error('Choose a target from the current Java step list.');
-    verify(review.session, review.stop, review.frameId);
+    const { session, stop, frameId } = review;
+    verify(session, stop, frameId);
+    if (requesting.has(session) || available.get(session) !== report) {
+      throw Error('The Java step list changed. Choose a new step target.');
+    }
     reviews.delete(report);
-    await review.session.customRequest('stepIn', { threadId: review.stop.threadId, targetId: choice.id });
-    return choice;
+    available.delete(session);
+    requesting.add(session);
+    try {
+      await session.customRequest('stepIn', { threadId: stop.threadId, targetId: choice.id });
+      return choice;
+    } finally {
+      requesting.delete(session);
+    }
   }
 
   async function choose() {
-    const report = await inspect();
-    if (!report.targets.length) throw Error('There are no selectable Java calls at the current stop.');
-    const choice = await vscode.window.showQuickPick(report.targets.map(target => ({
-      label: target.label,
-      description: target.line ? 'Line ' + target.line + (target.column ? ', column ' + target.column : '') : undefined,
-      targetId: target.id
-    })), { title: 'Step Into a Java Call' });
-    if (choice) return step(report, choice.targetId);
+    if (choosing) return;
+    choosing = true;
+    let report;
+    try {
+      report = await inspect();
+      if (!report.targets.length) throw Error('There are no selectable Java calls at the current stop.');
+      const choice = await vscode.window.showQuickPick(report.targets.map(target => ({
+        label: target.label,
+        description: target.line ? 'Line ' + target.line + (target.column ? ', column ' + target.column : '') : undefined,
+        targetId: target.id
+      })), { title: 'Step Into a Java Call', matchOnDescription: true });
+      if (choice) return await step(report, choice.targetId);
+    } finally {
+      const session = report && reviews.get(report)?.session;
+      if (session && available.get(session) === report) available.delete(session);
+      choosing = false;
+    }
   }
 
   return { inspect, step, choose };

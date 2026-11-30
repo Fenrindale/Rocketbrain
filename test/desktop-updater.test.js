@@ -114,6 +114,13 @@ test('stable updates exclude preview and require a signed Windows installer rece
   await assert.rejects(transport([unsigned]).updater.check('1.0.0'), /does not match this desktop release/);
 });
 
+test('the first preview of a higher minor version replaces the previous preview series', async () => {
+  const higher = release('0.3.0-preview.1');
+  const { updater } = transport([release('0.2.0-preview.27'), higher]);
+  assert.equal((await updater.check('0.2.0-preview.4')).version, '0.3.0-preview.1');
+  assert.equal(await updater.check('0.3.0-preview.1'), undefined);
+});
+
 test('the receipt and GitHub asset fingerprint must match the pinned installer path and size', async () => {
   const wrongHash = release('1.0.1-preview.1', 'unsigned-preview', receipt => {
     receipt.installer.sha256 = '0'.repeat(64);

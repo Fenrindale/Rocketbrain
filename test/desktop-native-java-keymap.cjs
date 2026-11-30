@@ -30,6 +30,27 @@ function seedJavaKeymapFixture(project) {
   ].join('\n'), { flag: 'wx' });
 }
 
+function seedJavaSmartStepFixture(project) {
+  const source = path.join(project, 'src', 'main', 'java', 'dev', 'rocketbrain');
+  fs.writeFileSync(path.join(source, 'ShortcutCallSites.java'), [
+    'package dev.rocketbrain;', '', 'final class ShortcutCallSites {',
+    '    static String choose(int ignored) {',
+    '        return ""; // INTEGER_CALL',
+    '    }',
+    '    static String choose(String value) {',
+    '        return value; // TARGETED_STRING_CALL',
+    '    }',
+    '    static String join(String first, String second) { return first + second; }',
+    '}', ''
+  ].join('\n'), { flag: 'wx' });
+  const app = path.join(source, 'App.java');
+  const ordinaryCall = 'greeter.greet("Rocketbrain")';
+  const nestedCall = 'greeter.greet(ShortcutCallSites.join(ShortcutCallSites.choose(4), ShortcutCallSites.choose("Rocketbrain")))';
+  const text = fs.readFileSync(app, 'utf8');
+  assert.equal(text.split(ordinaryCall).length, 2, 'The fixture needs one stable source breakpoint call.');
+  fs.writeFileSync(app, text.replace(ordinaryCall, nestedCall));
+}
+
 async function exerciseTestNavigation(page, step) {
   await lines(page).filter({ hasText: /class\s+App\b/ }).first().click({ timeout: 10000 });
   await page.keyboard.press('Control+Shift+t');
@@ -131,4 +152,34 @@ async function exerciseJavaEvaluate(page, step) {
   await lines(page).filter({ hasText: 'greeter.greet' }).first().click({ timeout: 10000 });
 }
 
-module.exports = { seedJavaKeymapFixture, exerciseTestNavigation, exerciseJavaExistingKeys, exerciseJavaEvaluate };
+async function exerciseJavaSmartStep(page, step) {
+  await activeTab(page, /\bApp\.java/).waitFor({ timeout: 12000 });
+  await lines(page).filter({ hasText: 'greeter.greet' }).first().click({ timeout: 10000 });
+  await page.keyboard.press('Shift+F7');
+  const picker = page.locator('.quick-input-widget:visible').first();
+  await picker.getByText('Step Into a Java Call', { exact: true }).waitFor({ timeout: 12000 });
+  await picker.getByText(/choose\(4\)$/).first().waitFor({ timeout: 8000 });
+  await picker.locator('input').fill('choose("Rocketbrain")');
+  await picker.locator('.monaco-list-row.focused').getByText(/choose\("Rocketbrain"\)$/).waitFor({ timeout: 8000 });
+  await page.keyboard.press('Enter');
+  await activeTab(page, /ShortcutCallSites\.java/).waitFor({ timeout: 15000 });
+
+  const target = lines(page).filter({ hasText: 'TARGETED_STRING_CALL' }).first();
+  await target.waitFor({ timeout: 10000 });
+  const deadline = Date.now() + 10000;
+  while (!await target.evaluate(line => {
+    const bounds = line.getBoundingClientRect();
+    const center = (bounds.top + bounds.bottom) / 2;
+    return [...line.closest('.monaco-editor').querySelectorAll('.debug-top-stack-frame-line')].some(mark => {
+      const background = mark.getBoundingClientRect();
+      return center >= background.top && center < background.bottom;
+    });
+  })) {
+    if (Date.now() >= deadline) throw Error('The Java debugger did not stop inside the chosen String overload.');
+    await delay(100);
+  }
+  step('Paused Java editor → Shift+F7', 'Selected the nested choose(String) call and stopped on its return line.');
+}
+
+module.exports = { seedJavaKeymapFixture, seedJavaSmartStepFixture, exerciseTestNavigation,
+  exerciseJavaExistingKeys, exerciseJavaEvaluate, exerciseJavaSmartStep };

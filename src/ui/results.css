@@ -3,6 +3,7 @@
 #source{min-width:0;overflow-wrap:anywhere}#grid{min-width:0}#cell-editor label{font-size:12px}
 #result-content { display:flex; flex-direction:column; flex:1; min-height:0; }
 #result-query-tools { padding: 5px 14px; }
+#running-result-tools { padding: 0 14px 6px; }
 #result-sql {
   flex: 0 0 auto;
   max-height: 150px;

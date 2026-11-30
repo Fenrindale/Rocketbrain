@@ -144,6 +144,74 @@ test('SQL Definition opens scoped paths on demand and keeps hover and cached sco
   } finally { h.api.dispose(); }
 });
 
+test('opening table data resolves the exact SQL table or view and excludes column and profile routes', async () => {
+  const metadata = { ...catalog, tables: [{ ...catalog.tables[0], kind: 'table' }],
+    views: [{ ...catalog.tables[0], name: 'visible_people', kind: 'view' }] };
+  const source = 'SELECT p.id FROM people p;\nSELECT * FROM visible_people;';
+  const identity = { connection: 'fixture', database: 'app', epoch: 1 };
+  const opened = [], errors = [];
+  let profile = false;
+  const h = host(source, async () => metadata, {
+    catalogSnapshot: () => metadata, liveCatalogIdentity: () => identity, objectDefinition: async () => undefined,
+    isProfileConsole: () => profile,
+    openTableData(object, document, assertCurrent) {
+      assertCurrent();
+      assert.equal(document, h.doc);
+      opened.push(object);
+    }
+  });
+  try {
+    h.doc.uri.scheme = 'file';
+    h.vscode.window.showErrorMessage = async error => errors.push(error);
+    const at = text => {
+      h.vscode.window.activeTextEditor.selection = { active: h.doc.positionAt(source.indexOf(text) + 1) };
+      return h.commands.get('rocketbrain.sql.openTableData')();
+    };
+    await at('people');
+    await at('visible_people');
+    assert.deepEqual(opened, [{ schema: 'app', name: 'people', kind: 'table' },
+      { schema: 'app', name: 'visible_people', kind: 'view' }]);
+    await at('id');
+    profile = true;
+    await at('people');
+    assert.equal(opened.length, 2);
+    assert.match(errors[0], /table or view name/);
+    assert.match(errors[1], /active MySQL or MariaDB connection/);
+  } finally { h.api.dispose(); }
+});
+
+test('qualified SQL table data keeps the exact foreign schema and refuses a stale connection during lookup', async () => {
+  const source = 'SELECT * FROM ledger.people;';
+  const metadata = { ...catalog, tables: [{ ...catalog.tables[0], kind: 'table' }] };
+  let identity = { connection: 'fixture', database: 'app', epoch: 1 };
+  const remote = { ...metadata.tables[0], schema: 'ledger' };
+  let resolveRemote;
+  const opened = [], errors = [];
+  const h = host(source, async () => metadata, {
+    catalogSnapshot: () => metadata, liveCatalogIdentity: () => identity, objectDefinition: async () => undefined,
+    joinCatalog: request => {
+      assert.deepEqual(request, { endpoints: [{ schema: 'ledger', table: 'people' }], includeEdges: false });
+      return new Promise(resolve => { resolveRemote = resolve; });
+    },
+    openTableData(object, document, assertCurrent) { assertCurrent(); opened.push(object); }
+  });
+  try {
+    h.doc.uri.scheme = 'file';
+    h.vscode.window.showErrorMessage = async error => errors.push(error);
+    h.vscode.window.activeTextEditor.selection = { active: h.doc.positionAt(source.indexOf('people') + 1) };
+    const open = h.commands.get('rocketbrain.sql.openTableData');
+    const first = open();
+    resolveRemote({ tables: [remote] });
+    await first;
+    const second = open();
+    identity = { ...identity, connection: 'other server', epoch: 2 };
+    resolveRemote({ tables: [remote] });
+    await second;
+    assert.deepEqual(opened, [{ schema: 'ledger', name: 'people', kind: 'table' }]);
+    assert.match(errors[0], /connection changed/);
+  } finally { h.api.dispose(); }
+});
+
 test('DML providers keep local aliases local and use live scoped DDL for remote write/read columns', async () => {
   const source='UPDATE archive.people AS p SET p.id = p.id + ? WHERE p.id > ?';
   const snapshot = {...catalog,tables:[{...catalog.tables[0],kind:'table'}]};
