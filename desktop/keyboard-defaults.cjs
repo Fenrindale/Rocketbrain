@@ -84,6 +84,7 @@ const stopped = workspace + ' && debugState == stopped';
 const databaseMode = 'rocketbrain.workspaceMode == datagrip';
 const databaseWorkspace = workspace + ' && !inQuickInput && ' + databaseMode + ' && isWorkspaceTrusted';
 const oracleDebug = databaseWorkspace + ' && debugType == rocketbrain-oracle-probe';
+const oracleBreakpointEditor = databaseWorkspace + ' && rocketbrain.oracleSourceReady && (!inDebugMode || (debugType == rocketbrain-oracle-probe && debugState == stopped)) && ' + editorInput;
 const databaseTree = databaseWorkspace + ' && listFocus && !editorTextFocus && ' + outsideResults;
 const liveTable = databaseTree + ' && focusedView == rocketbrain.databases && rocketbrain.databaseTableSelected';
 const savedSource = databaseTree + ' && focusedView == rocketbrain.connections && rocketbrain.connections.sourceSelected';
@@ -314,7 +315,9 @@ const newBindings = [
   ['ctrl+shift+f8', 'workbench.debug.action.focusBreakpointsView', workspace + ' && rocketbrain.workspaceMode == intellij'],
   ['ctrl+shift+f8', 'workbench.debug.action.focusBreakpointsView', databaseWorkspace + ' && (rocketbrain.oracleSourceReady || debugType == rocketbrain-oracle-probe)'],
   ['ctrl+shift+f8', 'editor.debug.action.editBreakpoint', editorJava + ' && editorLangId == java && debuggersAvailable'],
+  ['ctrl+shift+f8', 'rocketbrain.oracle.editBreakpoint', oracleBreakpointEditor],
   ['ctrl+alt+shift+f8', 'rocketbrain.java.toggleTemporaryBreakpoint', editorJava + ' && editorLangId == java && !editorReadonly && isWorkspaceTrusted'],
+  ['ctrl+alt+shift+f8', 'rocketbrain.oracle.toggleTemporaryBreakpoint', oracleBreakpointEditor],
   ['alt+f8', 'rocketbrain.java.evaluateExpression', stopped + ' && rocketbrain.workspaceMode == intellij && isWorkspaceTrusted'],
   ['alt+f10', 'workbench.action.debug.callStackTop', stopped + ' && rocketbrain.workspaceMode == intellij && isWorkspaceTrusted && debugType == rocketbrain-java'],
   ['alt+f10', 'workbench.action.debug.callStackTop', stopped + ' && ' + oracleDebug],
@@ -327,7 +330,8 @@ const newBindings = [
   ['alt+shift+f8', 'rocketbrain.oracle.forceStepOver', stopped + ' && ' + oracleDebug],
   ['ctrl+alt+f9', 'rocketbrain.java.forceRunToCursor', editor + ' && debugState == stopped && rocketbrain.workspaceMode == intellij && isWorkspaceTrusted && debugType == rocketbrain-java && editorLangId == java'],
   ['ctrl+alt+f9', 'rocketbrain.oracle.forceRunToCursor', oracleDebug + ' && debugState == stopped && editorLangId =~ /^(sql|rocketbrain-jdbc)$/ && ' + editorFocus],
-  ['alt+f9', 'editor.debug.action.runToCursor', editor + ' && debugState == stopped && debuggersAvailable && !panelFocus'],
+  ['alt+f9', 'editor.debug.action.runToCursor', editor + ' && debugState == stopped && debuggersAvailable && !panelFocus && debugType != rocketbrain-oracle-probe'],
+  ['alt+f9', 'rocketbrain.oracle.runToCursor', oracleDebug + ' && debugState == stopped && rocketbrain.oracleSourceReady && !panelFocus && ' + editorInput],
   ['f7', 'workbench.action.debug.stepInto', stopped],
   ['f8', 'workbench.action.debug.stepOver', stopped],
   ['shift+f8', 'workbench.action.debug.stepOut', stopped],

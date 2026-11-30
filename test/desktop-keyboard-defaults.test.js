@@ -220,6 +220,10 @@ test('IDE keys route by active editor, focused database object, and Java debug s
   expectRule('ctrl+shift+f12', 'rocketbrain.desktop.toggleToolWindows', /^!inQuickOpen$/);
   expectRule('alt+8', 'rocketbrain.showDatabaseOutput', /workspaceMode == datagrip$/);
   expectRule('ctrl+shift+f8', 'workbench.debug.action.focusBreakpointsView', /intellij/);
+  expectRule('ctrl+shift+f8', 'rocketbrain.oracle.editBreakpoint', /datagrip.*isWorkspaceTrusted.*oracleSourceReady.*debugType == rocketbrain-oracle-probe.*editorTextFocus/);
+  expectRule('ctrl+alt+shift+f8', 'rocketbrain.oracle.toggleTemporaryBreakpoint', /datagrip.*oracleSourceReady.*!inDebugMode.*debugType == rocketbrain-oracle-probe.*editorTextFocus/);
+  expectRule('alt+f9', 'rocketbrain.oracle.runToCursor', /datagrip.*debugType == rocketbrain-oracle-probe.*debugState == stopped.*oracleSourceReady.*editorTextFocus/);
+  expectRule('alt+f9', 'editor.debug.action.runToCursor', /debugType != rocketbrain-oracle-probe/);
   expectRule('alt+f8', 'rocketbrain.java.evaluateExpression', /debugState == stopped.*intellij.*isWorkspaceTrusted/);
   expectRule('shift+f7', 'rocketbrain.java.smartStepInto', /debugState == stopped.*intellij.*isWorkspaceTrusted.*debugType == rocketbrain-java/);
   expectRule('alt+shift+f7', 'rocketbrain.java.forceStepInto', /debugState == stopped.*intellij.*isWorkspaceTrusted.*debugType == rocketbrain-java/);

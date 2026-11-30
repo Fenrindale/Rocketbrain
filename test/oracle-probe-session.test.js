@@ -145,6 +145,44 @@ test('forced step over switches only its ordinary breakpoint ids and restores th
   } finally { await session.stop(); }
 });
 
+test('one-shot ignores stale IDs and forced skips, then deletes only the exact first hit', async () => {
+  const { session, controller, calls, effects } = fixture();
+  controller.advance = effects('controller.advance', flag => event(
+    flag === 'break_next_line' ? 'reason_line' : 'reason_breakpoint', { program: routine, line: 8, breakpointId: 1 }));
+  await session.start(routine);
+  try {
+    const ordinary = await session.setBreakpoint(3);
+    const oneShot = await session.setTemporaryBreakpoint(8);
+    await assert.rejects(session.setTemporaryBreakpoint(3), { code: 'breakpoint-conflict' });
+    assert.equal((await session.forceStepOver()).temporaryBreakpoint, undefined);
+    assert.deepEqual(calls.slice(-5), [
+      ['controller.setBreakpointEnabled', ordinary.id, false], ['controller.setBreakpointEnabled', oneShot.id, false],
+      ['controller.advance', 'break_next_line'], ['controller.setBreakpointEnabled', ordinary.id, true],
+      ['controller.setBreakpointEnabled', oneShot.id, true]
+    ]);
+    assert.equal((await session.step('resume')).temporaryBreakpoint, oneShot);
+    assert.deepEqual(calls.at(-1), ['controller.deleteBreakpoint', oneShot.id]);
+    assert.equal(await session.removeTemporaryBreakpoint(8), false);
+    assert.equal(await session.setBreakpoint(3), ordinary);
+  } finally { await session.stop(); }
+});
+
+test('an ordinary breakpoint replaces a one-shot in-place and deletion failures close the owned debug session', async () => {
+  const { session, controller, calls, effects } = fixture();
+  await session.start(routine);
+  const promoted = await session.setTemporaryBreakpoint(3);
+  assert.equal(await session.setBreakpoint(3), promoted);
+  assert.equal(await session.removeTemporaryBreakpoint(3), false);
+  assert.equal(calls.filter(([name]) => name === 'controller.setBreakpoint').length, 1);
+  await session.setTemporaryBreakpoint(8);
+  controller.deleteBreakpoint = effects('controller.deleteBreakpoint', () => ({ status: 'error_idle_breakpt' }));
+  await assert.rejects(session.step('stepInto'), { code: 'protocol' });
+  assert.equal(session.phase, 'closed');
+  assert.deepEqual(calls.filter(([name]) => name === 'controller.deleteBreakpoint'), [['controller.deleteBreakpoint', 1]]);
+  assert.ok(calls.some(([name]) => name === 'controller.close'));
+  assert.ok(calls.some(([name]) => name === 'target.close'));
+});
+
 test('forced cursor validates executable lines, removes only a private target, and preserves an existing cursor breakpoint', async () => {
   const { session, controller, calls, effects } = fixture();
   const normalAdvance = controller.advance;

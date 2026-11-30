@@ -148,13 +148,22 @@ class OracleProbeSession {
   }
 
   forceRunToCursor(line) {
+    return this.#runToCursor(line, true);
+  }
+
+  runToCursor(line) {
+    return this.#runToCursor(line, false);
+  }
+
+  #runToCursor(line, force) {
     return this.#whilePaused(async () => {
       await this.#requireExecutableLine(line);
       const current = this.#event.location;
       if (current?.owner === this.#routine.owner && current.name === this.#routine.name && current.type === this.#routine.type && current.line === line) return this.#event;
       const assigned = this.#breakpoints.get(line) || this.#temporaryBreakpoints.get(line);
       const cursor = assigned || await this.#createBreakpoint(line);
-      const result = await this.#withoutSourceBreakpoints(cursor.id, () => this.#advance('resume', assigned ? undefined : cursor.id));
+      const resume = () => this.#advance('resume', assigned ? undefined : cursor);
+      const result = await (force ? this.#withoutSourceBreakpoints(cursor.id, resume) : resume());
       if (assigned || !this.#canChangeBreakpoints()) return result;
 
       expectSuccess(await this.#rpc('controller', 'deleteBreakpoint', cursor.id));
@@ -266,10 +275,10 @@ class OracleProbeSession {
     }
   }
 
-  #advance(action, privateBreakpointId) {
+  #advance(action, privateBreakpoint) {
     this.#phase = 'running';
     this.#event = undefined;
-    return this.#nextEvent(this.#rpc('controller', 'advance', stepFlags.get(action)), privateBreakpointId);
+    return this.#nextEvent(this.#rpc('controller', 'advance', stepFlags.get(action)), privateBreakpoint);
   }
 
   async removeBreakpoint(line) {
@@ -385,7 +394,7 @@ class OracleProbeSession {
     return this.#targetOutcome;
   }
 
-  async #nextEvent(controllerTask, privateBreakpointId) {
+  async #nextEvent(controllerTask, privateBreakpoint) {
     const next = await Promise.race([controllerTask, this.#targetTask]);
     if (next === this.#targetOutcome) return this.#finish(next);
     expectSuccess(next);
@@ -396,16 +405,17 @@ class OracleProbeSession {
     if (this.#targetOutcome) return this.#finish(this.#targetOutcome);
     if (this.#sessionAbort.signal.aborted) throw this.#sessionAbort.signal.reason;
     const location = eventLocation(next);
-    const candidate = next.reason === 'reason_breakpoint' && location?.owner === this.#routine.owner &&
-      location.name === this.#routine.name && location.type === this.#routine.type ? this.#temporaryBreakpoints.get(location.line) : undefined;
+    const hitLine = next.reason === 'reason_breakpoint' && location?.owner === this.#routine.owner &&
+      location.name === this.#routine.name && location.type === this.#routine.type ? location.line : undefined;
+    const candidate = this.#temporaryBreakpoints.get(hitLine);
     const temporaryBreakpoint = candidate?.id === next.breakpointId ? candidate : undefined;
     if (temporaryBreakpoint) {
       expectSuccess(await this.#rpc('controller', 'deleteBreakpoint', temporaryBreakpoint.id));
       this.#temporaryBreakpoints.delete(temporaryBreakpoint.line);
     }
     const stackDepth = Number.isInteger(next.stackDepth) && next.stackDepth >= 0 ? next.stackDepth : null;
-    const breakpointId = next.breakpointId === privateBreakpointId && privateBreakpointId != null ? privateBreakpointId :
-      [...this.#breakpoints.values()].find(item => item.id === next.breakpointId)?.id ?? null;
+    const confirmed = privateBreakpoint && privateBreakpoint.line === hitLine ? privateBreakpoint : this.#breakpoints.get(hitLine);
+    const breakpointId = confirmed && confirmed.id === next.breakpointId ? confirmed.id : null;
     this.#event = Object.freeze({ kind: 'paused', reason: next.reason, location, stackDepth, breakpointId,
       ...(temporaryBreakpoint && { temporaryBreakpoint }) });
     this.#phase = 'paused';
