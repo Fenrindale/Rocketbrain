@@ -15,12 +15,15 @@ function seedDeclarationUsageFixture(project) {
 }
 
 const routineName = 'rb_keymap_routine';
-const procedureCall = 'CALL ' + routineName + '(7)';
+const procedureFixture = 'routine-shortcut-call.sql';
+const procedurePrefix = 'CALL rocketbrain_fixture.';
+const procedureCall = procedurePrefix + routineName + '(7)';
 const functionPrefix = 'SELECT rocketbrain_fixture.';
 const functionCall = functionPrefix + routineName + '(7)';
 
 function seedRoutineUsageFixture(project) {
-  fs.appendFileSync(path.join(project, sqlFixture), procedureCall + ';\n' + functionCall + ';\n');
+  fs.appendFileSync(path.join(project, sqlFixture), functionCall + ';\n');
+  fs.writeFileSync(path.join(project, procedureFixture), procedureCall + ';\n', { flag: 'wx' });
 }
 
 async function seedRoutineDatabase(connection) {
@@ -30,7 +33,9 @@ async function seedRoutineDatabase(connection) {
 }
 
 async function placeCursor(page, text, beforeName) {
-  const point = await lines(page).filter({ hasText: text }).first().evaluate((line, { text, beforeName }) => {
+  const menu = page.locator('.menubar-menu-items-holder:visible').first();
+  const line = lines(page).filter({ hasText: text }).first();
+  const position = () => line.evaluate((line, { text, beforeName }) => {
     const start = line.textContent.replaceAll('\u00a0', ' ').indexOf(text);
     if (start === -1) throw Error('Keyboard fixture was not rendered.');
     let offset = start + beforeName + 1;
@@ -47,11 +52,32 @@ async function placeCursor(page, text, beforeName) {
     }
     throw Error('Keyboard fixture symbol was not rendered.');
   }, { text, beforeName });
-  await page.mouse.click(point.x, point.y);
+  const focused = editor(page).locator('.monaco-editor.focused:visible').first();
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (await menu.isVisible()) {
+      await page.keyboard.press('Escape');
+      await menu.waitFor({ state: 'hidden', timeout: 5000 });
+    }
+    const point = await position();
+    await page.mouse.click(point.x, point.y);
+    try {
+      await focused.waitFor({ timeout: 1500 });
+      return;
+    } catch (error) {
+      if (error.name !== 'TimeoutError' || attempt === 2) throw error;
+      await page.keyboard.press('Escape');
+    }
+  }
 }
 
 async function takeUsage(page, usage, tab, line, column) {
-  const result = peek(page).locator('.ref-tree .monaco-list-row').filter({ hasText: usage }).first();
+  const rows = peek(page).locator('.ref-tree .monaco-list-row');
+  const result = rows.filter({ hasText: usage }).first();
+  const origin = rows.filter({ has: page.locator('.reference-file .label-name').filter({ hasText: tab }) }).first();
+  await result.or(origin).first().waitFor({ timeout: 30000 });
+  if (await origin.isVisible() && await origin.getAttribute('aria-expanded') === 'false') {
+    await origin.locator('.monaco-tl-twistie').click({ timeout: 10000 });
+  }
   await result.waitFor({ timeout: 30000 });
   await result.dblclick({ timeout: 10000 });
   await activeTab(page, tab).waitFor({ timeout: 10000 });
@@ -92,15 +118,19 @@ async function exerciseJavaDeclarationUsages(page, step) {
   step('Java editor → Ctrl+B', 'Opened the Greeter.greet declaration with Ctrl+B, then used the same key to find and reopen its App.java call.');
 }
 
-async function exerciseSqlDeclarationUsages(page, step) {
-  const databaseStatus = page.locator('[id="workbench.parts.statusbar"] .statusbar-item').filter({ hasText: /Rocketbrain ·/ });
-  await databaseStatus.locator('.codicon-database:visible').first().waitFor({ timeout: 15000 });
+async function openSqlFixture(page, filename) {
   await page.keyboard.press('Control+Shift+n');
   const picker = page.locator('.quick-input-widget:visible').first();
   await picker.locator('input').waitFor({ timeout: 10000 });
-  await page.keyboard.insertText(sqlFixture);
-  await picker.getByText(sqlFixture, { exact: true }).first().click({ timeout: 12000 });
+  await page.keyboard.insertText(filename);
+  await picker.getByText(filename, { exact: true }).first().click({ timeout: 12000 });
   await picker.waitFor({ state: 'hidden', timeout: 10000 });
+}
+
+async function exerciseSqlDeclarationUsages(page, step) {
+  const databaseStatus = page.locator('[id="workbench.parts.statusbar"] .statusbar-item').filter({ hasText: /Rocketbrain ·/ });
+  await databaseStatus.locator('.codicon-database:visible').first().waitFor({ timeout: 15000 });
+  await openSqlFixture(page, sqlFixture);
   const origin = /\bdeclaration-shortcut\.sql\b/;
   const definition = /transaction_probe\.table\.sql/;
   await activeTab(page, origin).waitFor({ timeout: 10000 });
@@ -117,20 +147,21 @@ async function exerciseSqlDeclarationUsages(page, step) {
 }
 
 async function exerciseSqlRoutineUsages(page, step) {
-  const origin = /\bdeclaration-shortcut\.sql\b/;
   const cases = [
-    { call: procedureCall, prefix: 'CALL ', kind: 'procedure', row: 3 },
-    { call: functionCall, prefix: functionPrefix, kind: 'function', row: 4 }
+    { call: functionCall, prefix: functionPrefix, kind: 'function', row: 3, origin: /\bdeclaration-shortcut\.sql\b/ },
+    { call: procedureCall, prefix: procedurePrefix, kind: 'procedure', row: 1, origin: /\broutine-shortcut-call\.sql\b/,
+      filename: procedureFixture }
   ];
-  for (const { call, prefix, kind, row } of cases) {
+  for (const { call, prefix, kind, row, origin, filename } of cases) {
+    if (filename) await openSqlFixture(page, filename);
     const definition = new RegExp(routineName + '\\.' + kind + '\\.sql');
     await openLiveDefinition(page, origin, call, prefix.length, definition);
     await lines(page).filter({ hasText: new RegExp('\\b' + kind + '\\s+.*' + routineName, 'i') }).first()
       .waitFor({ timeout: 10000 });
     await page.keyboard.press('Control+b');
-    await takeUsage(page, call, origin, row, prefix.length + 1);
+    await takeUsage(page, routineName + '(7)', origin, row, prefix.length + 1);
   }
-  step('SQL routine calls → Ctrl+B', 'Opened separate live definitions for a procedure and function with the same name, then returned to the exact CALL or qualified SELECT usage by Ctrl+B.');
+  step('SQL routine calls → Ctrl+B', 'Opened separate live definitions for a procedure and function with the same name, then returned to the exact qualified CALL or SELECT usage by Ctrl+B.');
 }
 
 module.exports = { seedDeclarationUsageFixture, seedRoutineUsageFixture, seedRoutineDatabase, exerciseJavaDeclarationUsages,

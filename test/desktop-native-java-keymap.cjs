@@ -427,7 +427,16 @@ async function exerciseJavaQuickDebug(page, step) {
   await stoppedLine(page, 'greeter.greet');
   step('Paused Java editor → Alt+F10', 'Returned from Greeter.java to the currently executing App.main source line.');
 
-  await selectOnLine(page, 'greeter.greet', '4)', 1);
+  // The visible argument has an injected JDT parameter label. Use the source column.
+  await page.keyboard.press('Control+g');
+  await picker.locator('input').waitFor({ timeout: 10000 });
+  await page.keyboard.insertText('6:90');
+  await page.keyboard.press('Enter');
+  await picker.waitFor({ state: 'hidden', timeout: 10000 });
+  const statusbar = page.locator('[id="workbench.parts.statusbar"]');
+  await statusbar.getByText('Ln 6, Col 90', { exact: true }).waitFor({ timeout: 10000 });
+  await page.keyboard.press('Shift+ArrowRight');
+  await statusbar.getByText('Ln 6, Col 91 (1 selected)', { exact: true }).waitFor({ timeout: 10000 });
   await page.keyboard.press('Control+Alt+F8');
   await picker.getByText('Quick Evaluate Expression', { exact: true }).first().waitFor({ timeout: 12000 });
   const result = picker.locator('.monaco-list-row').filter({ has: page.getByText('4', { exact: true }) });

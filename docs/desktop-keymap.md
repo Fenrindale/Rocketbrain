@@ -6,23 +6,23 @@
 
 | 공식 Windows 기본 키맵 | 전체 | 연결 | 설치본 검증 | 연결 후 설치 검증 대기 | 부분 | 미연결 | 미확인 | 보류 | 연결·판정 남음 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| IntelliJ IDEA | 206 | 105 (51.0%) | 26 (12.6%) | 79 | 11 | 89 | 1 | 0 | 101 |
-| DataGrip | 194 | 72 (37.1%) | 4 (2.1%) | 68 | 10 | 110 | 1 | 1 | 122 |
-| 합계 | 400 | 177 (44.3%) | 30 (7.5%) | 147 | 21 | 199 | 2 | 1 | 223 |
+| IntelliJ IDEA | 206 | 159 (77.2%) | 38 (18.4%) | 121 | 14 | 32 | 1 | 0 | 47 |
+| DataGrip | 194 | 125 (64.4%) | 18 (9.3%) | 107 | 11 | 56 | 1 | 1 | 69 |
+| 합계 | 400 | 284 (71.0%) | 56 (14.0%) | 228 | 25 | 88 | 2 | 1 | 116 |
 
-연결은 Desktop 0.7.0의 기본 입력이 해당 동작에 도달하는지 코드와 배포 구성에서 확인한 수다. 설치본 검증은 Windows 설치본에서 같은 입력과 화면의 동작을 확인한 기록이 있는 연결 항목이다. 부분 연결, 미연결, 미확인과 보류를 합쳐 연결·판정이 남은 수를 표시한다. 공개 표에 포함된 Oracle 루틴 디버깅과 에이전트 도구창도 400개 기준에 남겨 둔다. [항목별 키·판정·코드 근거](windows-keymap-audit.json) · [설치본 검증 기록](desktop-keymap-070-verification.json) · [DataGrip 디버거 사용 범위](https://www.jetbrains.com/help/datagrip/debugging-code.html)
+연결은 Desktop 0.8.0의 기본 입력이 해당 동작에 도달하는지 코드와 배포 구성에서 확인한 수다. 설치본 검증은 Windows 설치본에서 같은 입력과 화면의 동작을 확인한 기록이 있는 연결 항목이다. 부분 연결, 미연결, 미확인과 보류를 합쳐 연결·판정이 남은 수를 표시한다. 공개 표에 포함된 Oracle 루틴 디버깅과 에이전트 도구창도 400개 기준에 남겨 둔다. [항목별 키·판정·코드 근거](windows-keymap-audit.json) · [설치본 검증 기록](desktop-keymap-080-verification.json) · [DataGrip 디버거 사용 범위](https://www.jetbrains.com/help/datagrip/debugging-code.html)
 
 ## 설치본 검증 범위
 
-기존 Windows 설치본을 0.7.0으로 올린 뒤 Java 편집기와 Project 트리, MySQL 8.4.13과 MariaDB 11.4.8의 SQL 편집기·탐색기·그리드에서 직접 키를 눌렀다. Java 네 가지 리팩터링 키와 Ctrl+B 양방향 이동, SQL Ctrl+B의 테이블·컬럼 사용처, 탐색기 표시와 그리드 행 이동을 확인했다. NULL과 DEFAULT는 SQL 검토 후 커밋된 값을 별도 DB 세션에서 대조했다. [Windows 설치 검증](desktop-keymap-070-verification.json)
+Windows 설치본을 0.8.0으로 올린 뒤 Java의 지역 변수 인라인, 빠른 디버그 평가, 실행 위치, 이름 바꾸기, 선택 복제와 접기를 키로 확인했다. MySQL 8.4.13과 MariaDB 11.4.8에서는 저장 루틴 양방향 이동, 북마크, SQL 구조 보기, 선택 영역 서식, 현재 파일 진단 이동과 그리드 DDL을 확인했다. MariaDB의 프로시저 검증은 스키마 이름을 붙인 단독 CALL을 사용했다. 두 모드에서 문서·작업공간 검색을, Java 모드에서 Git 도구창 열기와 비교 화면의 이전·다음 차이 이동을 확인했다. [Windows 설치 검증](desktop-keymap-080-verification.json)
 
-다른 공식 안내에 있는 화면별 검증 32개는 부록에 있다. 이번에 SQL 편집기와 그리드의 탐색기 표시(Alt+Shift+B), 그리드의 행 이동(Ctrl+G), NULL·DEFAULT(Ctrl+Alt+N/D)를 기록했다. Java 지역 변수 인라인과 SQL 저장 루틴의 역방향 사용처가 남아 있어 I176과 D135는 부분 연결로 집계한다. [항목별 대조표](windows-keymap-audit.json) · [SQL 탐색](https://www.jetbrains.com/help/datagrip/code-editor-navigation.html) · [데이터 편집기](https://www.jetbrains.com/help/datagrip/data-editor-and-viewer.html)
+다른 공식 안내에 있는 화면별 검증 33개는 부록에 있다. 그리드 Ctrl+Alt+B로 선택 결과의 테이블·뷰 정의를 여는 입력을 추가했다. 변경되는 지역 변수, 패턴 변수와 생성자 등 추가 인라인 변형은 I176의 부분 판정에 남겼다. [항목별 대조표](windows-keymap-audit.json)
 
 ## 다음 작업
 
-1. 지역 변수 인라인(Ctrl+Alt+N)과 SQL 저장 루틴의 Ctrl+B 사용처 이동을 보완한다.
-2. 이미 연결된 Java 이름 바꾸기(Shift+F6), 두 모드의 편집기 찾기(Ctrl+F)와 파일 내 찾기(Ctrl+Shift+F)를 Windows 설치본에서 직접 눌러 확인한다.
-3. Ctrl+Alt+L의 선택 영역 서식 지정과 F2·Shift+F2의 현재 파일 진단 이동을 두 모드에서 보완한다.
+1. 선택한 코드 문장 이동·현재 문장 완성과 타입 기준 자동완성을 Java·SQL 편집기에 보완한다.
+2. 전용 북마크 도구창, 편집기와 도구창을 함께 전환하는 Ctrl+Tab, 결과 그리드 범위 집계·직접 붙여넣기를 연결한다.
+3. Git 변경 적용과 커밋 흐름, 공통 숫자패드의 전체 접기와 다중 커서 키를 Windows 설치본에서 확대 검증한다.
 
 ## 이전 릴리스의 우선 작업 목록
 

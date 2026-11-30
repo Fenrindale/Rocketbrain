@@ -3,10 +3,12 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { execFileSync } = require('node:child_process');
 const { placeCursor } = require('./desktop-native-declaration-usage.cjs');
 
 const sqlFile = 'essential-keys.sql';
 const javaFile = 'EssentialKeys.java';
+const diffFile = 'KeymapDiff.txt';
 const code = page => page.locator('[id="workbench.parts.editor"]');
 const lines = page => code(page).locator('.monaco-editor .view-lines .view-line:visible');
 const picker = page => page.locator('.quick-input-widget:visible').first();
@@ -24,6 +26,20 @@ function seedEssentialKeys(project) {
     'select     id from transaction_probe;', 'select     19 as untouched;',
     'select missing_left from transaction_probe;', 'select missing_right from transaction_probe;', ''
   ].join('\n'), { flag: 'wx' });
+  const git = args => execFileSync('git', args, { cwd: project, windowsHide: true, stdio: 'ignore' });
+  git(['init', '-q', '--initial-branch=main']);
+  const settingsFile = path.join(project, '.vscode', 'settings.json');
+  const settings = fs.existsSync(settingsFile) ? JSON.parse(fs.readFileSync(settingsFile, 'utf8')) : {};
+  fs.mkdirSync(path.dirname(settingsFile), { recursive: true });
+  fs.writeFileSync(settingsFile, JSON.stringify({ ...settings, 'git.untrackedChanges': 'hidden' }));
+  const before = Array.from({ length: 17 }, (_, index) => 'fixture line ' + (index + 1));
+  fs.writeFileSync(path.join(project, diffFile), before.join('\n') + '\n');
+  git(['add', '--', diffFile]);
+  git(['-c', 'user.name=Rocketbrain Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false',
+    'commit', '-q', '-m', 'Prepare the owned keyboard comparison fixture']);
+  before[2] = 'first change';
+  before[12] = 'second change';
+  fs.writeFileSync(path.join(project, diffFile), before.join('\n') + '\n');
 }
 
 async function searchLocal(page, text, prefix, step) {
@@ -57,16 +73,39 @@ async function openFile(page, name) {
   await selectedTab(page, new RegExp(name.replace('.', '\\.'))).first().waitFor({ timeout: 10000 });
 }
 
-async function selectWord(page, line, prefix, word) {
-  await placeCursor(page, line, prefix.length);
-  await page.keyboard.press('Control+Left');
+async function selectCommentWord(page, word) {
+  await lines(page).filter({ hasText: word }).first().click({ timeout: 10000 });
+  await page.keyboard.press('Control+g');
+  await picker(page).locator('input').first().waitFor({ timeout: 10000 });
+  await page.keyboard.insertText('6:8');
+  await page.keyboard.press('Enter');
+  await picker(page).waitFor({ state: 'hidden', timeout: 10000 });
+  await status(page).getByText('Ln 6, Col 8', { exact: true }).first().waitFor({ timeout: 10000 });
   for (let index = 0; index < word.length; index++) await page.keyboard.press('Shift+ArrowRight');
+}
+
+async function exerciseGitKeys(page, step) {
+  await lines(page).filter({ hasText: 'class EssentialKeys' }).first().click({ timeout: 10000 });
+  await page.keyboard.press('Alt+Digit0');
+  const scm = page.locator('.scm-view:visible, .scm-viewlet:visible').first();
+  await scm.getByText(diffFile, { exact: true }).first().click({ timeout: 15000 });
+  const diff = code(page).locator('.monaco-diff-editor:visible').first();
+  const modified = diff.locator('.editor.modified');
+  const clickLine = text => modified.locator('.view-line:visible').getByText(text, { exact: true }).first().click({ timeout: 10000 });
+  await clickLine('fixture line 1');
+  step('Java workspace → Alt+0', 'Opened the source-control tool window and selected the changed file in an isolated Git repository.');
+  await page.keyboard.press('F7');
+  await status(page).getByText(/^Ln 3, Col /).first().waitFor({ timeout: 10000 });
+  await clickLine('fixture line 17');
+  await page.keyboard.press('Shift+F7');
+  await status(page).getByText(/^Ln 13, Col /).first().waitFor({ timeout: 10000 });
+  step('Java diff editor → F7 and Shift+F7', 'Moved from an unchanged line to the next and previous changes in the Git comparison editor.');
 }
 
 async function exerciseJavaEssentialKeys(page, step) {
   await openFile(page, javaFile);
   await searchLocal(page, 'keymapcase', 'Java', step);
-  await placeCursor(page, 'return renameCandidate(3);', 'return '.length);
+  await placeCursor(page, 'example() { return renameCandidate', 'example() { return '.length);
   await page.keyboard.press('Shift+F6');
   const rename = code(page).locator('input.rename-input:visible, .rename-box input:visible').first();
   await rename.fill('renamedByShortcut', { timeout: 15000 });
@@ -77,17 +116,18 @@ async function exerciseJavaEssentialKeys(page, step) {
   await lines(page).filter({ hasText: 'renameCandidate' }).nth(1).waitFor({ timeout: 10000 });
   step('Java editor → Shift+F6', 'Renamed the private Java method and its call via JDT, then undid the edit.');
 
-  await selectWord(page, '// keymapcase', '// ', 'keymapcase');
+  await selectCommentWord(page, 'keymapcase');
   await page.keyboard.press('Control+Shift+u');
-  await lines(page).filter({ hasText: 'KEYMAPCASE' }).first().waitFor({ timeout: 10000 });
-  await lines(page).filter({ hasText: 'KEYMAPCASE' }).first().click();
-  await page.keyboard.press('Control+z');
-  await selectWord(page, '// keymapcase', '// ', 'keymapcase');
+  await lines(page).filter({ hasText: /KEYMAPCASE/ }).first().waitFor({ timeout: 10000 });
+  await selectCommentWord(page, 'KEYMAPCASE');
+  await page.keyboard.press('Control+Shift+u');
+  await lines(page).filter({ hasText: /keymapcase/ }).first().waitFor({ timeout: 10000 });
+  await selectCommentWord(page, 'keymapcase');
   await page.keyboard.press('Control+d');
-  await lines(page).filter({ hasText: 'keymapcasekeymapcase' }).first().waitFor({ timeout: 10000 });
-  await lines(page).filter({ hasText: 'keymapcasekeymapcase' }).first().click();
+  await lines(page).filter({ hasText: /keymapcasekeymapcase/ }).first().click({ timeout: 10000 });
   await page.keyboard.press('Control+z');
-  step('Java editor → Ctrl+Shift+U', 'Uppercased the selected comment word and restored it with Undo.');
+  await lines(page).filter({ hasText: /^\s*\/\/\s+keymapcase$/ }).first().waitFor({ timeout: 10000 });
+  step('Java editor → Ctrl+Shift+U', 'Toggled the selected comment word to uppercase and back to lowercase.');
   step('Java editor → Ctrl+D', 'Duplicated only the selected word without adding a new line.');
 
   await lines(page).filter({ hasText: 'class EssentialKeys' }).first().click();
@@ -97,6 +137,9 @@ async function exerciseJavaEssentialKeys(page, step) {
   await lines(page).filter({ hasText: 'private static int renameCandidate' }).first().waitFor({ timeout: 10000 });
   step('Java editor → Ctrl+NumPad -/+', 'Collapsed and expanded the same Java class using physical numpad keys.');
   await searchWorkspace(page, 'keymapcase', javaFile, 'Java', step);
+  await exerciseGitKeys(page, step);
+  await page.keyboard.press('Control+F4');
+  await page.keyboard.press('Alt+1');
   await code(page).getByRole('tab', { name: /\bApp\.java\b/ }).first().click({ timeout: 10000 });
 }
 

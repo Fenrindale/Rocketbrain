@@ -15,6 +15,8 @@ const mysql = require('mysql2/promise');
 
 const [executable, outputParent, engine = 'mariadb'] = process.argv.slice(2);
 const databaseOnly = process.env.RB_DESKTOP_SMOKE_DB_ONLY === '1';
+const javaOnly = process.env.RB_DESKTOP_SMOKE_JAVA_ONLY === '1';
+assert.ok(!(databaseOnly && javaOnly), 'Choose one installed smoke scope.');
 const essentialKeys = process.env.RB_DESKTOP_SMOKE_KEYMAP_080 === '1' ? require('./desktop-native-essential-keymap.cjs') : undefined;
 const newKeymap = Boolean(essentialKeys) || process.env.RB_DESKTOP_SMOKE_KEYMAP_070 === '1';
 const contextKeys = newKeymap || process.env.RB_DESKTOP_SMOKE_KEYMAP_060 === '1';
@@ -129,7 +131,8 @@ function createInstalledRun(db) {
   fs.writeFileSync(configPath, JSON.stringify(db.config), { flag: 'wx', mode: 0o600 });
 
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
-    !key.startsWith('ROCKETBRAIN_') && key !== 'ELECTRON_RUN_AS_NODE'));
+    !key.startsWith('ROCKETBRAIN_') && key !== 'ELECTRON_RUN_AS_NODE' &&
+    !/^GIT_CONFIG_(COUNT|(?:KEY|VALUE)_\d+)$/i.test(key)));
   for (const key of ['HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY']) env[key] = 'http://127.0.0.1:9';
   env.NO_PROXY = 'localhost,127.0.0.1';
   env.RB_DESKTOP_SMOKE_ROOT = output;
@@ -491,8 +494,14 @@ async function focusSavedDataSource(page, name = ideSource) {
   await connections.waitFor({ timeout: 10000 });
   const pane = connections.locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " pane ")][1]');
   const group = pane.getByText('Connections', { exact: true }).first();
-  if (!await group.isVisible()) await connections.click();
-  await group.waitFor({ state: 'visible', timeout: 10000 });
+  const paneHeader = pane.locator('.pane-header').first();
+  await waitFor(async () => {
+    if (await group.isVisible()) return true;
+    if (await paneHeader.getAttribute('aria-expanded') === 'false') {
+      await paneHeader.click({ position: { x: 10, y: 10 }, timeout: 4000 });
+    }
+    return false;
+  }, 10000, 'The Database Connections pane did not open and render its root.');
   await focusExpandedTreeRoot(page, pane, group);
   const source = pane.getByText(name, { exact: true }).first();
   await source.waitFor({ timeout: 10000 });
@@ -901,24 +910,26 @@ async function run(db) {
     assert.equal(ready.extension, manifest.version);
     assert.deepEqual(fs.readdirSync(extensions).filter(name => name.startsWith('rocketbrain-local.rocketbrain')), []);
     if (!databaseOnly) await exerciseJava(page);
-    await exerciseDatabase(page, db.config);
-    await page.screenshot({ path: path.join(output, 'desktop-db-after-commit.png') });
-    await action(titlebar(page), 'Java Mode').click({ timeout: 12000 });
-    await header(page, 'Java Projects').waitFor({ state: 'visible', timeout: 10000 });
-    if (databaseOnly) {
-      await secondarySidebar(page).waitFor({ state: 'hidden', timeout: 10000 });
-    } else {
-      await assertSideLayout(page, 'Outline');
+    if (!javaOnly) {
+      await exerciseDatabase(page, db.config);
+      await page.screenshot({ path: path.join(output, 'desktop-db-after-commit.png') });
+      await action(titlebar(page), 'Java Mode').click({ timeout: 12000 });
+      await header(page, 'Java Projects').waitFor({ state: 'visible', timeout: 10000 });
+      if (databaseOnly) {
+        await secondarySidebar(page).waitFor({ state: 'hidden', timeout: 10000 });
+      } else {
+        await assertSideLayout(page, 'Outline');
+      }
+      await panel(page).waitFor({ state: 'hidden', timeout: 10000 });
+      step('Window toolbar → return to Java Mode', databaseOnly
+        ? `Files and ${databaseToolName} closed with Structure staying closed`
+        : 'Selected Structure restored and database results dock closed');
     }
-    await panel(page).waitFor({ state: 'hidden', timeout: 10000 });
-    step('Window toolbar → return to Java Mode', databaseOnly
-      ? `Files and ${databaseToolName} closed with Structure staying closed`
-      : 'Selected Structure restored and database results dock closed');
     return { executableSha256, ...hashes, product: product.nameShort, core: ready.vscode,
       build: product.rocketbrainDesktop.version, codeOssCommit: product.rocketbrainDesktop.codeOssCommit,
       extension: ready.extension, bundledVsixSha256: product.rocketbrainDesktop.extensionVsixSha256,
       builtInExtension: ready.bundled, database: db.server.version,
-      scope: databaseOnly ? 'database' : 'java-and-database', steps };
+      scope: javaOnly ? 'java' : databaseOnly ? 'database' : 'java-and-database', steps };
   } catch (error) {
     failure = error;
     if (page) {

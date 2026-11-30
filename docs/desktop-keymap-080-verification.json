@@ -1,0 +1,866 @@
+{
+  "package": {
+    "desktopVersion": "0.8.0",
+    "platform": "win32-x64",
+    "baseArchiveSha256": "a1090868af8ac0ac04c22d79fdd02246fa115a78daf38a741d8db06df1753c1d",
+    "codeOssCommit": "e646868227c3e3a9e3f24277c8c7220be42c0be7",
+    "workbenchSha256": "d996084cf7b38f2143bc453c2d98e04681f253493a2520f158216102cc9a94df",
+    "extensionVersion": "0.180.9",
+    "extensionVsixSha256": "ef619737dd4eac29700ff508a1e76ec42d63969996365e1b710c4247cd101f96",
+    "desktopManifestSha256": "785223452514c191177de4cbb4c2d9afb06f25bf5428550929333ba661197bab",
+    "installerFile": "RocketbrainDesktop-0.8.0-win32-x64-setup.exe",
+    "installerSha256": "93500fe266914866e8de7a5bd77ee84c34ace348189f3dbbeb415f43fd84cee4",
+    "installerBytes": 218017308
+  },
+  "buildSource": "d0d5c1dcfc999ff55f02aeb80dd4cbfe3ff2de73",
+  "ci": {
+    "head": "d0d5c1dcfc999ff55f02aeb80dd4cbfe3ff2de73",
+    "run": 46379849058,
+    "url": "https://github.com/Fenrindale/Rocketbrain/actions/runs/46379849058",
+    "conclusion": "success",
+    "vsixSha256": "ef619737dd4eac29700ff508a1e76ec42d63969996365e1b710c4247cd101f96",
+    "matchingVsixPayloads": 39
+  },
+  "craftAnything": {
+    "version": "0.6.1",
+    "inspected": 39,
+    "evidenceId": "ev_8ed39efaea2a9207413fb9ac797966738acf05e46e5bb14145f3a07414e994ad",
+    "bundleSha256": "6050172b2e414a00e1279acea47ba29b5fdf77cf533bafa509e3d75f25825c9d"
+  },
+  "runtime": {
+    "method": "setup",
+    "installedAppEntriesCompared": 7132,
+    "installedAppComparisonEvidence": "ev_78fd9b3cfe1b2e5eb063b3b6e3cb23a539718163066ad38bfc7f5b465015f9cb",
+    "inactiveLegacyAndCacheEntries": 201
+  },
+  "setupUpgrade": {
+    "from": "0.7.0",
+    "to": "0.8.0",
+    "installerExit": 0,
+    "updateChannel": "development",
+    "windowsProductVersion": "0.8.0",
+    "windowsFileVersion": "0.8.0",
+    "installedExtensionSha256": "6050172b2e414a00e1279acea47ba29b5fdf77cf533bafa509e3d75f25825c9d",
+    "workbenchSha256": "d996084cf7b38f2143bc453c2d98e04681f253493a2520f158216102cc9a94df",
+    "manifestSha256": "785223452514c191177de4cbb4c2d9afb06f25bf5428550929333ba661197bab"
+  },
+  "keymap": {
+    "baseline": "jetbrains-windows-2026.3-2026-11-30",
+    "auditItems": 400,
+    "linked": 284,
+    "partial": 25,
+    "missing": 88,
+    "unconfirmed": 2,
+    "deferred": 1,
+    "connectionPercent": 71,
+    "windowsVerified": 56,
+    "windowsVerificationPercent": 14,
+    "linkedPendingWindowsVerification": 228,
+    "remainingConnection": 116,
+    "sourceRowsUpdated": [
+      "I006",
+      "D005",
+      "I017",
+      "D016",
+      "I018",
+      "I023",
+      "D020",
+      "I024",
+      "D021",
+      "I025",
+      "D022",
+      "I037",
+      "D034",
+      "I038",
+      "D035",
+      "I039",
+      "D036",
+      "I040",
+      "D037",
+      "I041",
+      "D038",
+      "I042",
+      "D039",
+      "I048",
+      "I049",
+      "I067",
+      "I068",
+      "D045",
+      "D046",
+      "D064",
+      "D065",
+      "I052",
+      "I053",
+      "I069",
+      "I070",
+      "D049",
+      "D050",
+      "D066",
+      "D067",
+      "I077",
+      "D074",
+      "I078",
+      "D075",
+      "I079",
+      "D076",
+      "I080",
+      "D077",
+      "I081",
+      "D078",
+      "I082",
+      "D079",
+      "I083",
+      "D080",
+      "I085",
+      "D082",
+      "I088",
+      "D085",
+      "I091",
+      "D088",
+      "I109",
+      "D106",
+      "I118",
+      "D115",
+      "I119",
+      "D116",
+      "I120",
+      "D117",
+      "I121",
+      "D118",
+      "I122",
+      "D119",
+      "I123",
+      "D120",
+      "D121",
+      "I126",
+      "D122",
+      "I127",
+      "D123",
+      "I128",
+      "D124",
+      "D133",
+      "D135",
+      "I141",
+      "D136",
+      "I145",
+      "D137",
+      "I146",
+      "D138",
+      "I147",
+      "D139",
+      "I148",
+      "D140",
+      "I012",
+      "I152",
+      "I165",
+      "I167",
+      "I176",
+      "I015",
+      "D014",
+      "I183",
+      "D170",
+      "I184",
+      "D171",
+      "I185",
+      "D172",
+      "I186",
+      "D173",
+      "I187",
+      "D174",
+      "I188",
+      "D175",
+      "I190",
+      "D177",
+      "I191",
+      "D178",
+      "I192",
+      "D179",
+      "I193",
+      "D180",
+      "I194",
+      "D181",
+      "I197",
+      "D184"
+    ],
+    "newlyWindowsVerified": [
+      "I037",
+      "I038",
+      "I077",
+      "I078",
+      "I129",
+      "I133",
+      "I174",
+      "I165",
+      "I167",
+      "I190",
+      "I193",
+      "I194",
+      "D016",
+      "D115",
+      "D116",
+      "D117",
+      "D118",
+      "D119",
+      "D120",
+      "D121",
+      "D125",
+      "D129",
+      "D133",
+      "D135",
+      "D139",
+      "D140"
+    ],
+    "partialInputsVerified": [
+      "I176"
+    ],
+    "supplementalWindowsVerified": 33
+  },
+  "windowsRuntime": [
+    {
+      "installedExtensionSha256": "6050172b2e414a00e1279acea47ba29b5fdf77cf533bafa509e3d75f25825c9d",
+      "database": "11.4.8-MariaDB",
+      "scope": "java",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Window toolbar → Java Mode",
+          "result": "Java Projects docked left and Structure stays closed"
+        },
+        {
+          "action": "Left tool rail → Structure",
+          "result": "Structure opened right when selected"
+        },
+        {
+          "action": "Java editor → Ctrl+Click",
+          "result": "Greeter.java declaration opened from App.java"
+        },
+        {
+          "action": "Java editor → Ctrl+F12",
+          "result": "File Structure displayed the JDT declaration for App.main"
+        },
+        {
+          "action": "Java editor → Ctrl+Shift+N",
+          "result": "File search found and opened Greeter.java"
+        },
+        {
+          "action": "Java workspace → Ctrl+N",
+          "result": "Go to Class found and opened the JDT App class"
+        },
+        {
+          "action": "Java workspace → Ctrl+Shift+A",
+          "result": "Find Action displayed the Java Setup action"
+        },
+        {
+          "action": "Java workspace → Double Shift",
+          "result": "Search Everywhere found the workspace file in a separate picker"
+        },
+        {
+          "action": "Java editor → Ctrl+B",
+          "result": "Opened the Greeter.greet declaration with Ctrl+B, then used the same key to find and reopen its App.java call."
+        },
+        {
+          "action": "Java source and test editor → Ctrl+Shift+T",
+          "result": "App.java opened its Maven test source AppTest.java, and the same key returned to App.java"
+        },
+        {
+          "action": "Java editor → Alt+Insert",
+          "result": "Opened Generate Java Members for App and offered a constructor"
+        },
+        {
+          "action": "Java editor → Ctrl+Alt+Shift+T",
+          "result": "Opened the Java refactoring picker for the current source"
+        },
+        {
+          "action": "Java override → Ctrl+U",
+          "result": "Navigated from ShortcutChild.shortcutLabel to ShortcutParent.shortcutLabel"
+        },
+        {
+          "action": "Java workspace → Ctrl+Shift+F8",
+          "result": "Opened the Breakpoints tool window with the App.java breakpoint"
+        },
+        {
+          "action": "Java editor → Alt+Down",
+          "result": "Moved the caret to both choose method declarations in source order."
+        },
+        {
+          "action": "Java editor → Alt+Up",
+          "result": "Returned the caret to the preceding overload’s identifier."
+        },
+        {
+          "action": "Java editor → Ctrl+Alt+M",
+          "result": "Reviewed and applied a compiler-checked private method and replacement call, then reverted with one Undo"
+        },
+        {
+          "action": "Java editor → Ctrl+Alt+V",
+          "result": "Reviewed, applied and undid extract java local variable with its named declaration and replacement return value"
+        },
+        {
+          "action": "Java editor → Ctrl+Alt+F",
+          "result": "Reviewed, applied and undid extract java field with its named declaration and replacement return value"
+        },
+        {
+          "action": "Java editor → Ctrl+Alt+N",
+          "result": "Reviewed and inlined the selected method call with one evaluation of its argument; Undo restored the call"
+        },
+        {
+          "action": "Java Project package row → F6",
+          "result": "Opened the selected package destination chooser from the Project tree"
+        },
+        {
+          "action": "Java Project file row → F6",
+          "result": "Opened the destination chooser for the focused project file instead of the active editor"
+        },
+        {
+          "action": "Java static member → F6",
+          "result": "Opened the static-member destination selector for the caret declaration"
+        },
+        {
+          "action": "Java class declaration → F6",
+          "result": "Selected a destination package, reviewed the package update, moved the file and saved the updated declaration"
+        },
+        {
+          "action": "Java workspace → Ctrl twice",
+          "result": "Run Anything found the saved Java configuration and ran the real Maven fixture JVM to completion"
+        },
+        {
+          "action": "Java workspace → Ctrl+Shift+F12 twice",
+          "result": "Hid and restored Java Projects, Outline, and Debug Console without changing the active editor"
+        },
+        {
+          "action": "Run Anything → Shift+Enter",
+          "result": "Started the selected Java configuration under the debugger and reached its source breakpoint"
+        },
+        {
+          "action": "Paused Java editor → Alt+F10",
+          "result": "Returned from Greeter.java to the currently executing App.main source line."
+        },
+        {
+          "action": "Paused Java editor → Ctrl+Alt+F8",
+          "result": "Evaluated the selected Java expression in the paused frame and displayed the int result by keyboard."
+        },
+        {
+          "action": "Paused Java editor → Alt+F8, Enter",
+          "result": "Evaluated args.length + 7 to 7 in the actual App.main frame and showed a Java error for an unknown local"
+        },
+        {
+          "action": "Paused Java editor → Shift+F7",
+          "result": "Selected the nested choose(String) call and stopped inside its body."
+        },
+        {
+          "action": "Paused Java editor → Alt+Shift+F7",
+          "result": "Entered the filtered Java class for one step and verified F7 skipped it before and after."
+        },
+        {
+          "action": "Window toolbar → Debug Java",
+          "result": "Owned Java debug session stopped at breakpoint, resumed and exited"
+        },
+        {
+          "action": "Java local read → Ctrl+Alt+N",
+          "result": "Reviewed and applied the typed replacement of both bound local reads, then restored the declaration and reads with one Undo"
+        },
+        {
+          "action": "Java editor → Ctrl+F",
+          "result": "Opened Find in the active text editor and found the exact fixture text."
+        },
+        {
+          "action": "Java editor → Shift+F6",
+          "result": "Renamed the private Java method and its call via JDT, then undid the edit."
+        },
+        {
+          "action": "Java editor → Ctrl+Shift+U",
+          "result": "Toggled the selected comment word to uppercase and back to lowercase."
+        },
+        {
+          "action": "Java editor → Ctrl+D",
+          "result": "Duplicated only the selected word without adding a new line."
+        },
+        {
+          "action": "Java editor → Ctrl+NumPad -/+",
+          "result": "Collapsed and expanded the same Java class using physical numpad keys."
+        },
+        {
+          "action": "Java workspace → Ctrl+Shift+F",
+          "result": "Opened workspace Find and found the exact fixture file by its contents."
+        },
+        {
+          "action": "Java workspace → Alt+0",
+          "result": "Opened the source-control tool window and selected the changed file in an isolated Git repository."
+        },
+        {
+          "action": "Java diff editor → F7 and Shift+F7",
+          "result": "Moved from an unchanged line to the next and previous changes in the Git comparison editor."
+        }
+      ]
+    },
+    {
+      "installedExtensionSha256": "6050172b2e414a00e1279acea47ba29b5fdf77cf533bafa509e3d75f25825c9d",
+      "database": "11.4.8-MariaDB",
+      "scope": "database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Window toolbar → Database Mode",
+          "result": "Database Explorer left, Files right, and Database Output below the editor"
+        },
+        {
+          "action": "Database Connections → F4",
+          "result": "Opened a dedicated SQL console for the selected fixture data source"
+        },
+        {
+          "action": "DB data source → Ctrl+Shift+F10",
+          "result": "Opened the focused source’s own console list"
+        },
+        {
+          "action": "DB data source → Ctrl+Alt+Shift+S",
+          "result": "Opened properties for the focused saved source"
+        },
+        {
+          "action": "DB data source → Ctrl+Shift+Q",
+          "result": "Created an additional console for the focused source"
+        },
+        {
+          "action": "DB data source → Ctrl+F2",
+          "result": "Deactivated the focused profile and kept another profile on the same server connected, verified by connection ID"
+        },
+        {
+          "action": "SQL console → Ctrl+Enter",
+          "result": "Observed marker 31807 in the bottom panel after the statement terminator"
+        },
+        {
+          "action": "Database workspace → Ctrl+Shift+F12 twice",
+          "result": "Hid and restored Database, Explorer, and Database Output without changing the active editor"
+        },
+        {
+          "action": "SQL console → Ctrl+Alt+E",
+          "result": "Query History showed the actual successful fixture query after the opt-in"
+        },
+        {
+          "action": "Database workspace → Alt+8",
+          "result": "Opened SQL output with the successful statement, its row count, and a separate real server error. Restored the result grid by its Results tab"
+        },
+        {
+          "action": "Database workspace → Ctrl+Alt+Shift+F",
+          "result": "Found a literal percent and underscore in rows across two tables on the live server"
+        },
+        {
+          "action": "SQL completion → Ctrl+Enter",
+          "result": "Left the result tabs untouched during completion and executed the same SQL after closing the completion list"
+        },
+        {
+          "action": "SQL editor → Ctrl+B",
+          "result": "Opened the live table and column definitions, then used Ctrl+B at each DDL declaration to reopen its workspace SQL uses."
+        },
+        {
+          "action": "SQL column reference → Alt+Shift+B",
+          "result": "Focused the referenced value_text column in Database Explorer."
+        },
+        {
+          "action": "SQL editor → Ctrl+G",
+          "result": "Opened the text editor’s Go to Line input while SQL had keyboard focus."
+        },
+        {
+          "action": "SQL editor → Ctrl+F12",
+          "result": "Opened the structure popup and moved to the second real SQL statement."
+        },
+        {
+          "action": "SQL editor → F11 and Shift+F11",
+          "result": "Added an anonymous line bookmark and selected it from the bookmark popup."
+        },
+        {
+          "action": "SQL editor → Ctrl+Shift+7",
+          "result": "Added digit 7 to the first line, separate from the anonymous bookmark."
+        },
+        {
+          "action": "SQL editor → Ctrl+7",
+          "result": "Jumped from the second line directly to mnemonic bookmark 7."
+        },
+        {
+          "action": "SQL editor → Ctrl+F11 and Ctrl+Shift+F11",
+          "result": "Assigned mnemonic A and showed only the mnemonic bookmarks."
+        },
+        {
+          "action": "Database workspace → Alt+7",
+          "result": "Focused the Outline tool window with the active SQL statements."
+        },
+        {
+          "action": "SQL routine calls → Ctrl+B",
+          "result": "Opened separate live definitions for a procedure and function with the same name, then returned to the exact qualified CALL or SELECT usage by Ctrl+B."
+        },
+        {
+          "action": "SQL editor → Ctrl+F",
+          "result": "Opened Find in the active text editor and found the exact fixture text."
+        },
+        {
+          "action": "SQL editor → Ctrl+Alt+L",
+          "result": "Formatted the selected SQL statement and left the neighboring statement byte-for-byte unchanged."
+        },
+        {
+          "action": "SQL editor → F2 and Shift+F2",
+          "result": "Moved across the two SQL diagnostics in the current file and back to the first."
+        },
+        {
+          "action": "Database workspace → Ctrl+Shift+F",
+          "result": "Opened workspace Find and found the exact fixture file by its contents."
+        },
+        {
+          "action": "DB table → Ctrl+B",
+          "result": "Opened the focused table’s live CREATE TABLE definition"
+        },
+        {
+          "action": "DB table → Ctrl+F6",
+          "result": "Opened the editor for the focused table"
+        },
+        {
+          "action": "DB table → Ctrl+Alt+G",
+          "result": "Opened the reviewed DDL script for the focused table"
+        },
+        {
+          "action": "Database Explorer table → F4",
+          "result": "Opened the selected transaction_probe table SQL and its live rows"
+        },
+        {
+          "action": "Result grid → Ctrl+F5",
+          "result": "Reloaded a live row without refreshing the explorer catalog"
+        },
+        {
+          "action": "Database Explorer → Ctrl+F5",
+          "result": "Refreshed the live catalog and found an externally created table"
+        },
+        {
+          "action": "Result grid → Ctrl+G",
+          "result": "Accepted column:row input 3:2 and focused the third visible column in row two. Modified Enter left the dialog open."
+        },
+        {
+          "action": "Result grid → Alt+Shift+B",
+          "result": "Focused the selected result column in the live Database Explorer."
+        },
+        {
+          "action": "Result grid → Ctrl+Alt+N",
+          "result": "Staged SQL NULL and confirmed it after reviewed commit from a separate database connection."
+        },
+        {
+          "action": "Result grid → Ctrl+Alt+D",
+          "result": "Staged SQL DEFAULT and confirmed the column changed from 7 to its server default of 0 after reviewed commit."
+        },
+        {
+          "action": "Result grid → Ctrl+Alt+B",
+          "result": "Opened the exact live table DDL from a focused result cell."
+        },
+        {
+          "action": "Result grid → Shift+Space",
+          "result": "Selected the row containing the focused value"
+        },
+        {
+          "action": "Grid column picker → Enter only",
+          "result": "Modified Enter left the picker open, while plain Enter accepted the selected column"
+        },
+        {
+          "action": "Result grid → Ctrl+F12",
+          "result": "Opened the column list for the current result"
+        },
+        {
+          "action": "Grid search → Enter only",
+          "result": "Modified Enter left the current search match in place, while plain Enter moved to the next match"
+        },
+        {
+          "action": "Result grid → Ctrl+F",
+          "result": "Found the second row on the loaded page"
+        },
+        {
+          "action": "Grid cell → Shift+F10",
+          "result": "Opened the cell menu. Ctrl+Shift+F10 opened neither the menu nor the saved data-source console picker"
+        },
+        {
+          "action": "Grid value editor → Alt+8 and Shift+Esc",
+          "result": "Kept the active value editor and its unsubmitted value open"
+        },
+        {
+          "action": "Result grid → Shift+Enter",
+          "result": "Opened the separate value editor and staged a value"
+        },
+        {
+          "action": "Result grid → Ctrl+Alt+Z",
+          "result": "Reverted a staged value without a database write"
+        },
+        {
+          "action": "Result grid → Ctrl+Enter",
+          "result": "Reviewed the SQL and applied it by key without auto-commit"
+        },
+        {
+          "action": "Database Explorer → bottom result grid edit",
+          "result": "Staged cell, reviewed UPDATE, applied, committed and read back by separate SQL client"
+        },
+        {
+          "action": "Result grid → Ctrl+Alt+Shift+Enter",
+          "result": "Reviewed the exact UPDATE without writing, then submitted and committed by key. A separate SQL session saw the new value"
+        },
+        {
+          "action": "SQL table reference → F4",
+          "result": "Opened data for the exact qualified table reference in the active live catalog"
+        },
+        {
+          "action": "SQL console → Ctrl+F2",
+          "result": "Stopped a running statement, verified from a separate database connection"
+        },
+        {
+          "action": "Running result grid → Ctrl+F2",
+          "result": "Stopped a running statement, verified from a separate database connection"
+        },
+        {
+          "action": "Window toolbar → return to Java Mode",
+          "result": "Files and Database Output closed with Structure staying closed"
+        }
+      ]
+    },
+    {
+      "installedExtensionSha256": "6050172b2e414a00e1279acea47ba29b5fdf77cf533bafa509e3d75f25825c9d",
+      "database": "8.4.13",
+      "scope": "database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Window toolbar → Database Mode",
+          "result": "Database Explorer left, Files right, and Database Output below the editor"
+        },
+        {
+          "action": "Database Connections → F4",
+          "result": "Opened a dedicated SQL console for the selected fixture data source"
+        },
+        {
+          "action": "DB data source → Ctrl+Shift+F10",
+          "result": "Opened the focused source’s own console list"
+        },
+        {
+          "action": "DB data source → Ctrl+Alt+Shift+S",
+          "result": "Opened properties for the focused saved source"
+        },
+        {
+          "action": "DB data source → Ctrl+Shift+Q",
+          "result": "Created an additional console for the focused source"
+        },
+        {
+          "action": "DB data source → Ctrl+F2",
+          "result": "Deactivated the focused profile and kept another profile on the same server connected, verified by connection ID"
+        },
+        {
+          "action": "SQL console → Ctrl+Enter",
+          "result": "Observed marker 31807 in the bottom panel after the statement terminator"
+        },
+        {
+          "action": "Database workspace → Ctrl+Shift+F12 twice",
+          "result": "Hid and restored Database, Explorer, and Database Output without changing the active editor"
+        },
+        {
+          "action": "SQL console → Ctrl+Alt+E",
+          "result": "Query History showed the actual successful fixture query after the opt-in"
+        },
+        {
+          "action": "Database workspace → Alt+8",
+          "result": "Opened SQL output with the successful statement, its row count, and a separate real server error. Restored the result grid by its Results tab"
+        },
+        {
+          "action": "Database workspace → Ctrl+Alt+Shift+F",
+          "result": "Found a literal percent and underscore in rows across two tables on the live server"
+        },
+        {
+          "action": "SQL completion → Ctrl+Enter",
+          "result": "Left the result tabs untouched during completion and executed the same SQL after closing the completion list"
+        },
+        {
+          "action": "SQL editor → Ctrl+B",
+          "result": "Opened the live table and column definitions, then used Ctrl+B at each DDL declaration to reopen its workspace SQL uses."
+        },
+        {
+          "action": "SQL column reference → Alt+Shift+B",
+          "result": "Focused the referenced value_text column in Database Explorer."
+        },
+        {
+          "action": "SQL editor → Ctrl+G",
+          "result": "Opened the text editor’s Go to Line input while SQL had keyboard focus."
+        },
+        {
+          "action": "SQL editor → Ctrl+F12",
+          "result": "Opened the structure popup and moved to the second real SQL statement."
+        },
+        {
+          "action": "SQL editor → F11 and Shift+F11",
+          "result": "Added an anonymous line bookmark and selected it from the bookmark popup."
+        },
+        {
+          "action": "SQL editor → Ctrl+Shift+7",
+          "result": "Added digit 7 to the first line, separate from the anonymous bookmark."
+        },
+        {
+          "action": "SQL editor → Ctrl+7",
+          "result": "Jumped from the second line directly to mnemonic bookmark 7."
+        },
+        {
+          "action": "SQL editor → Ctrl+F11 and Ctrl+Shift+F11",
+          "result": "Assigned mnemonic A and showed only the mnemonic bookmarks."
+        },
+        {
+          "action": "Database workspace → Alt+7",
+          "result": "Focused the Outline tool window with the active SQL statements."
+        },
+        {
+          "action": "SQL routine calls → Ctrl+B",
+          "result": "Opened separate live definitions for a procedure and function with the same name, then returned to the exact CALL or qualified SELECT usage by Ctrl+B."
+        },
+        {
+          "action": "SQL editor → Ctrl+F",
+          "result": "Opened Find in the active text editor and found the exact fixture text."
+        },
+        {
+          "action": "SQL editor → Ctrl+Alt+L",
+          "result": "Formatted the selected SQL statement and left the neighboring statement byte-for-byte unchanged."
+        },
+        {
+          "action": "SQL editor → F2 and Shift+F2",
+          "result": "Moved across the two SQL diagnostics in the current file and back to the first."
+        },
+        {
+          "action": "Database workspace → Ctrl+Shift+F",
+          "result": "Opened workspace Find and found the exact fixture file by its contents."
+        },
+        {
+          "action": "DB table → Ctrl+B",
+          "result": "Opened the focused table’s live CREATE TABLE definition"
+        },
+        {
+          "action": "DB table → Ctrl+F6",
+          "result": "Opened the editor for the focused table"
+        },
+        {
+          "action": "DB table → Ctrl+Alt+G",
+          "result": "Opened the reviewed DDL script for the focused table"
+        },
+        {
+          "action": "Database Explorer table → F4",
+          "result": "Opened the selected transaction_probe table SQL and its live rows"
+        },
+        {
+          "action": "Result grid → Ctrl+F5",
+          "result": "Reloaded a live row without refreshing the explorer catalog"
+        },
+        {
+          "action": "Database Explorer → Ctrl+F5",
+          "result": "Refreshed the live catalog and found an externally created table"
+        },
+        {
+          "action": "Result grid → Ctrl+G",
+          "result": "Accepted column:row input 3:2 and focused the third visible column in row two. Modified Enter left the dialog open."
+        },
+        {
+          "action": "Result grid → Alt+Shift+B",
+          "result": "Focused the selected result column in the live Database Explorer."
+        },
+        {
+          "action": "Result grid → Ctrl+Alt+N",
+          "result": "Staged SQL NULL and confirmed it after reviewed commit from a separate database connection."
+        },
+        {
+          "action": "Result grid → Ctrl+Alt+D",
+          "result": "Staged SQL DEFAULT and confirmed the column changed from 7 to its server default of 0 after reviewed commit."
+        },
+        {
+          "action": "Result grid → Ctrl+Alt+B",
+          "result": "Opened the exact live table DDL from a focused result cell."
+        },
+        {
+          "action": "Result grid → Shift+Space",
+          "result": "Selected the row containing the focused value"
+        },
+        {
+          "action": "Grid column picker → Enter only",
+          "result": "Modified Enter left the picker open, while plain Enter accepted the selected column"
+        },
+        {
+          "action": "Result grid → Ctrl+F12",
+          "result": "Opened the column list for the current result"
+        },
+        {
+          "action": "Grid search → Enter only",
+          "result": "Modified Enter left the current search match in place, while plain Enter moved to the next match"
+        },
+        {
+          "action": "Result grid → Ctrl+F",
+          "result": "Found the second row on the loaded page"
+        },
+        {
+          "action": "Grid cell → Shift+F10",
+          "result": "Opened the cell menu. Ctrl+Shift+F10 opened neither the menu nor the saved data-source console picker"
+        },
+        {
+          "action": "Grid value editor → Alt+8 and Shift+Esc",
+          "result": "Kept the active value editor and its unsubmitted value open"
+        },
+        {
+          "action": "Result grid → Shift+Enter",
+          "result": "Opened the separate value editor and staged a value"
+        },
+        {
+          "action": "Result grid → Ctrl+Alt+Z",
+          "result": "Reverted a staged value without a database write"
+        },
+        {
+          "action": "Result grid → Ctrl+Enter",
+          "result": "Reviewed the SQL and applied it by key without auto-commit"
+        },
+        {
+          "action": "Database Explorer → bottom result grid edit",
+          "result": "Staged cell, reviewed UPDATE, applied, committed and read back by separate SQL client"
+        },
+        {
+          "action": "Result grid → Ctrl+Alt+Shift+Enter",
+          "result": "Reviewed the exact UPDATE without writing, then submitted and committed by key. A separate SQL session saw the new value"
+        },
+        {
+          "action": "SQL table reference → F4",
+          "result": "Opened data for the exact qualified table reference in the active live catalog"
+        },
+        {
+          "action": "SQL console → Ctrl+F2",
+          "result": "Stopped a running statement, verified from a separate database connection"
+        },
+        {
+          "action": "Running result grid → Ctrl+F2",
+          "result": "Stopped a running statement, verified from a separate database connection"
+        },
+        {
+          "action": "Window toolbar → return to Java Mode",
+          "result": "Files and Database Output closed with Structure staying closed"
+        }
+      ]
+    }
+  ],
+  "assets": [
+    {
+      "apiUrl": "https://api.github.com/repos/Fenrindale/Rocketbrain/releases/assets/811775569",
+      "contentType": "application/x-msdownload",
+      "createdAt": "2026-11-30T08:19:35Z",
+      "digest": "sha256:93500fe266914866e8de7a5bd77ee84c34ace348189f3dbbeb415f43fd84cee4",
+      "downloadCount": 0,
+      "id": "RA_kwDOVxR11s4wYrZR",
+      "label": "",
+      "name": "RocketbrainDesktop-0.8.0-win32-x64-setup.exe",
+      "size": 218017308,
+      "state": "uploaded",
+      "updatedAt": "2026-11-30T08:19:53Z",
+      "url": "https://github.com/Fenrindale/Rocketbrain/releases/download/untagged-4baf8514fe5bfc3ce3f6/RocketbrainDesktop-0.8.0-win32-x64-setup.exe"
+    },
+    {
+      "apiUrl": "https://api.github.com/repos/Fenrindale/Rocketbrain/releases/assets/811775555",
+      "contentType": "application/json",
+      "createdAt": "2026-11-30T08:19:34Z",
+      "digest": "sha256:a83f2c3d5869df9c6feaed5e8c6f168156caa6ce35bffb93d85a28470268485a",
+      "downloadCount": 0,
+      "id": "RA_kwDOVxR11s4wYrZD",
+      "label": "",
+      "name": "RocketbrainDesktop-0.8.0-win32-x64-update.json",
+      "size": 350,
+      "state": "uploaded",
+      "updatedAt": "2026-11-30T08:19:35Z",
+      "url": "https://github.com/Fenrindale/Rocketbrain/releases/download/untagged-4baf8514fe5bfc3ce3f6/RocketbrainDesktop-0.8.0-win32-x64-update.json"
+    }
+  ]
+}

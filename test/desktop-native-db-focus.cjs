@@ -84,7 +84,9 @@ async function exerciseSqlStructureAndBookmarks(page, step) {
   await picker.getByText('Assign Bookmark Mnemonic', { exact: true }).waitFor({ timeout: 10000 });
   await picker.getByText('A', { exact: true }).first().click({ timeout: 10000 });
   await picker.waitFor({ state: 'hidden', timeout: 10000 });
+  await placeCursor(page, word, 0);
   await page.keyboard.press('Control+Shift+F11');
+  await picker.getByText('Mnemonic Bookmarks', { exact: true }).waitFor({ timeout: 10000 });
   await picker.getByText(/^A · .*declaration-shortcut\.sql:1$/).first().waitFor({ timeout: 10000 });
   assert.equal(await picker.getByText(/declaration-shortcut\.sql:2$/).count(), 0);
   await escape();
@@ -96,6 +98,7 @@ async function exerciseSqlStructureAndBookmarks(page, step) {
   await structure.getByText('Outline', { exact: true }).first().waitFor({ timeout: 10000 });
   await structure.getByText('SELECT', { exact: true }).first().waitFor({ timeout: 10000 });
   step('Database workspace → Alt+7', 'Focused the Outline tool window with the active SQL statements.');
+  await structure.getByRole('tab', { name: /^Explorer\b/ }).first().click({ timeout: 10000 });
   await placeCursor(page, word, 0);
 }
 
