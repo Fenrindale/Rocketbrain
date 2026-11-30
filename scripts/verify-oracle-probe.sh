@@ -125,7 +125,8 @@ const { writeFileSync } = require('node:fs');
 const env = process.env;
 writeFileSync(env.ROCKETBRAIN_ORACLE_PROBE_REPORT, JSON.stringify({
   image: env.RB_PROBE_IMAGE, driverSha256: env.RB_PROBE_DRIVER, commit: env.GITHUB_SHA ?? null,
-  breakpoint: 7, stepOver: 8, scalarBefore: 7, scalarAfter: 21, returnValue: 21, remainingRows: 0
+  breakpoint: 7, stepOver: 8, stepInto: { plainLine: 7, nestedRoutine: 'RB_PROBE_HELPER' },
+  scalarBefore: 7, scalarAfter: 21, returnValue: 21, remainingRows: 0
 }, null, 2) + '\n');
 JS
 fi
