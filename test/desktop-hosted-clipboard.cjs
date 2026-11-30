@@ -73,7 +73,7 @@ async function setClipboard(value, rich) {
 }
 
 async function editorText(page, text) {
-  await page.waitForFunction(text => [...document.querySelectorAll('#workbench\\\\.parts\\\\.editor .monaco-editor.focused .view-line')]
+  await page.waitForFunction(text => [...document.querySelectorAll('[id="workbench.parts.editor"] .monaco-editor.focused .view-line')]
     .some(line => line.textContent.replaceAll('\u00a0',' ') === text), text, { timeout: 10000 });
 }
 
