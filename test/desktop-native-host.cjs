@@ -47,6 +47,7 @@ const clipboard018 = keyScope018 === 'clipboard-history' ? require('./desktop-na
 const sqlSurround018 = keyScope018 === 'sql-surround' ? require('./desktop-native-sql-surround-018.cjs') : undefined;
 const inspections018 = keyScope018 === 'inspections' ? require('./desktop-native-inspections-018.cjs') : undefined;
 const javaLaunch018 = keyScope018 === 'java-launch-debug' ? require('./desktop-native-java-launch-debug-018.cjs') : undefined;
+const symbols018 = keyScope018 === 'symbols-and-diagnostics' ? require('./desktop-native-symbol-proofs-018.cjs') : undefined;
 const generate017 = keyScope017 === 'database-generate' ? require('./desktop-native-database-generate-017.cjs') : undefined;
 const recent017 = keyScope017 === 'recent-changes' ? require('./desktop-native-recent-changes-017.cjs') : undefined;
 const navigation017 = keyScope017 === 'workspace-navigation' ? require('./desktop-native-workspace-nav-017.cjs') : undefined;
@@ -207,6 +208,10 @@ function createInstalledRun(db) {
   if (inspections018) {
     if (databaseOnly) inspections018.seedSqlWorkspaceInspection(project);
     else inspections018.seedJavaWorkspaceInspection(project);
+  }
+  if (symbols018) {
+    if (databaseOnly) symbols018.seedNativeSqlSymbolProofs(project);
+    else symbols018.seedNativeJavaSymbolProofs(project);
   }
   if (background017) {
     backgroundProbe017 = databaseOnly ? background017.seedNativeBackgroundImportProject(project, db.nativeBackgroundImport) :
@@ -1095,6 +1100,7 @@ async function run(db) {
       else if (inspections018 && databaseOnly) await inspections018.exerciseSqlWorkspaceInspection(page, step, project);
       else if (inspections018) await inspections018.exerciseJavaWorkspaceInspection(page, step, project);
       else if (javaLaunch018 && !databaseOnly) await javaLaunch018.exerciseLaunchDebug(page, step, recorded);
+      else if (symbols018) await symbols018.exerciseNativeSymbolProofs(page, mode, step);
       else throw Error('Choose a supported 0.18 keymap verification scope.');
     } else if (keyScope017) {
       const mode = databaseOnly ? 'Database' : 'Java';

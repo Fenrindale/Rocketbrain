@@ -19,6 +19,8 @@ const proofLabels = {
   I146: 'Java error description → Ctrl+F1',
   I147: 'Java next diagnostic → F2',
   I148: 'Java previous diagnostic → Shift+F2',
+  D001: 'Database workspace → Double Shift',
+  D002: 'Database workspace → Ctrl+Shift+A',
   D006: 'SQL usage search → Alt+F7',
   D096: 'SQL parameter information → Ctrl+P',
   D097: 'SQL quick documentation → Ctrl+Q',
@@ -338,6 +340,23 @@ const javaProofs = {
 };
 
 const sqlProofs = {
+  async D001(page) {
+    await position(page, sqlFile, sqlFirst);
+    await page.keyboard.press('Shift');
+    await page.keyboard.press('Shift');
+    await picker(page).getByText(/Search Everywhere$/u).first().waitFor({ timeout });
+    await page.keyboard.insertText(sqlFile);
+    await picker(page).getByText(sqlFile, { exact: true }).first().waitFor({ timeout });
+    return 'Opened the workspace search from the Database editor and found the exact owned SQL file.';
+  },
+  async D002(page) {
+    await position(page, sqlFile, sqlFirst);
+    await page.keyboard.press('Control+Shift+a');
+    await picker(page).getByText('Find Action', { exact: true }).first().waitFor({ timeout });
+    await page.keyboard.insertText('Review and Stream a Large Data Import');
+    await picker(page).getByText(/Review and Stream a Large Data Import/u).first().waitFor({ timeout });
+    return 'Opened the action search and found the installed Database streaming import command.';
+  },
   async D006(page) {
     await position(page, sqlFile, sqlFirst, 'keymap_scope.'.length);
     await page.keyboard.press('Alt+F7');
