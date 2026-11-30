@@ -42,6 +42,7 @@ const keyScope015 = process.env.RB_DESKTOP_SMOKE_TARGET_015;
 const keyScope = keyScope015 || keyScope014 || keyScope013 || keyScope012 || keyScope011;
 const agentSessions015 = keyScope015 === 'agent-sessions' ? require('./desktop-native-agent-sessions-015.cjs') : undefined;
 const oracleBreakpoints015 = keyScope015 === 'oracle-breakpoints' ? require('./desktop-native-oracle-breakpoints-015.cjs') : undefined;
+const viewportFolding015 = keyScope015 === 'viewport-folding' ? require('./desktop-native-viewport-folding-015.cjs') : undefined;
 const sqlSecond014 = keyScope014 === 'sql-second-completion' ? require('./desktop-native-sql-second-completion.cjs') : undefined;
 const sqlRoutine014 = keyScope014 === 'sql-routine-shortcuts' ? require('./desktop-native-sql-routine-shortcuts.cjs') : undefined;
 const javaExpected014 = keyScope014 === 'java-expected-contexts' ? require('./desktop-native-java-expected-contexts.cjs') : undefined;
@@ -172,6 +173,7 @@ function createInstalledRun(db) {
   clipboard014?.seedClipboardPaths(project);
   sharedEditor014?.seedSharedEditorKeys(project);
   oracleBreakpoints015?.seedOracleBreakpointFixture(project);
+  viewportFolding015?.seedViewportFolding(project);
   const agentSettings = agentSessions015?.seedAgentSessionsFixture(project);
   sqlRefactorings?.seedSqlRefactorings(project);
   const settings = {
@@ -1048,6 +1050,7 @@ async function run(db) {
       await header(page, databaseOnly ? 'Database' : 'Project').waitFor({ timeout: 10000 });
       if (agentSessions015 && databaseOnly) await agentSessions015.exerciseAgentSessions(page, step, project);
       else if (oracleBreakpoints015 && databaseOnly) await oracleBreakpoints015.exerciseOraclePrelaunchBreakpoints(page, step);
+      else if (viewportFolding015) await viewportFolding015.exerciseViewportFolding(page, mode, step);
       else throw Error('Choose a supported 0.15 keymap verification scope.');
     } else if (keyScope014) {
       const mode = databaseOnly ? 'Database' : 'Java';

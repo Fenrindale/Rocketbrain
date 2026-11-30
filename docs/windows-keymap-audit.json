@@ -26,9 +26,9 @@
     }
   },
   "desktop": {
-    "version": "0.14.0",
+    "version": "0.15.0",
     "codeOssCommit": "e646868227c3e3a9e3f24277c8c7220be42c0be7",
-    "installationRecord": "docs/desktop-keymap-0140-verification.json",
+    "installationRecord": "docs/desktop-keymap-0150-verification.json",
     "sqlFixtures": [
       "MySQL 8.4.13",
       "MariaDB 11.4.8"
@@ -44,16 +44,16 @@
   "summary": {
     "total": {
       "auditItems": 400,
-      "linked": 360,
-      "partial": 33,
-      "missing": 6,
+      "linked": 364,
+      "partial": 35,
+      "missing": 1,
       "unconfirmed": 0,
-      "deferred": 1,
-      "connectionPercent": 90,
-      "windowsVerified": 208,
-      "windowsVerificationPercent": 52,
-      "linkedPendingWindowsVerification": 152,
-      "remainingConnection": 40
+      "deferred": 0,
+      "connectionPercent": 91,
+      "windowsVerified": 252,
+      "windowsVerificationPercent": 63,
+      "linkedPendingWindowsVerification": 112,
+      "remainingConnection": 36
     },
     "products": {
       "idea": {
@@ -64,23 +64,23 @@
         "unconfirmed": 0,
         "deferred": 0,
         "connectionPercent": 92.2,
-        "windowsVerified": 111,
-        "windowsVerificationPercent": 53.9,
-        "linkedPendingWindowsVerification": 79,
+        "windowsVerified": 126,
+        "windowsVerificationPercent": 61.2,
+        "linkedPendingWindowsVerification": 64,
         "remainingConnection": 16
       },
       "datagrip": {
         "auditItems": 194,
-        "linked": 170,
-        "partial": 17,
-        "missing": 6,
+        "linked": 174,
+        "partial": 19,
+        "missing": 1,
         "unconfirmed": 0,
-        "deferred": 1,
-        "connectionPercent": 87.6,
-        "windowsVerified": 97,
-        "windowsVerificationPercent": 50,
-        "linkedPendingWindowsVerification": 73,
-        "remainingConnection": 24
+        "deferred": 0,
+        "connectionPercent": 89.7,
+        "windowsVerified": 126,
+        "windowsVerificationPercent": 64.9,
+        "linkedPendingWindowsVerification": 48,
+        "remainingConnection": 20
       }
     }
   },
@@ -546,14 +546,23 @@
           "편집 기본"
         ],
         "connection": "partial",
-        "note": "가져온 Java 프로젝트에서 해석한 타입·필드와 오버로드 메서드의 전체 이름과 인수 타입을 복사한다. 심벌 해석이 완료되지 않으면 확인된 정의나 현재 위치의 파일·줄을 복사한다. 프로젝트 도구창에서는 선택 항목의 상대 경로를 복사한다.",
+        "note": "JDT 프로젝트 심벌과 오버로드 시그니처를 참조로 복사하고 일반 위치는 파일과 줄을 사용한다. 프로젝트 선택 파일을 구분한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "src/java/copy-reference.js",
-          "src/project-tree.js"
+          "src/java/copy-reference.js"
         ],
         "windowsVerified": false,
-        "command": "rocketbrain.java.copyReference / rocketbrain.project.copyReference"
+        "command": "rocketbrain.java.copyReference / rocketbrain.project.copyReference",
+        "partialWindowsEvidence": [
+          {
+            "record": "docs/desktop-keymap-0150-verification.json",
+            "step": "Java reference → Ctrl+Alt+Shift+C",
+            "additionalSteps": [
+              "Java file location → Ctrl+Alt+Shift+C",
+              "Project file reference → Ctrl+Alt+Shift+C"
+            ]
+          }
+        ]
       },
       {
         "id": "I027",
@@ -1035,8 +1044,12 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/common/cursor/cursorMoveCommands.ts"
         ],
-        "windowsVerified": false,
-        "command": "cursorMove"
+        "windowsVerified": true,
+        "command": "cursorMove",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0150-verification.json",
+          "step": "Java viewport and folding → Ctrl+Page Up"
+        }
       },
       {
         "id": "I053",
@@ -1051,8 +1064,12 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/common/cursor/cursorMoveCommands.ts"
         ],
-        "windowsVerified": false,
-        "command": "cursorMove"
+        "windowsVerified": true,
+        "command": "cursorMove",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0150-verification.json",
+          "step": "Java viewport and folding → Ctrl+Page Down"
+        }
       },
       {
         "id": "I054",
@@ -1067,7 +1084,11 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/browser/coreCommands.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0150-verification.json",
+          "step": "Java viewport and folding → Page Up"
+        }
       },
       {
         "id": "I055",
@@ -1082,7 +1103,11 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/browser/coreCommands.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0150-verification.json",
+          "step": "Java viewport and folding → Page Down"
+        }
       },
       {
         "id": "I056",
@@ -1346,8 +1371,12 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/common/cursor/cursorMoveCommands.ts"
         ],
-        "windowsVerified": false,
-        "command": "cursorMove"
+        "windowsVerified": true,
+        "command": "cursorMove",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0150-verification.json",
+          "step": "Java viewport and folding → Ctrl+Shift+Page Up"
+        }
       },
       {
         "id": "I070",
@@ -1362,8 +1391,12 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/common/cursor/cursorMoveCommands.ts"
         ],
-        "windowsVerified": false,
-        "command": "cursorMove"
+        "windowsVerified": true,
+        "command": "cursorMove",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0150-verification.json",
+          "step": "Java viewport and folding → Ctrl+Shift+Page Down"
+        }
       },
       {
         "id": "I071",
@@ -1378,7 +1411,11 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/browser/coreCommands.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0150-verification.json",
+          "step": "Java viewport and folding → Shift+Page Up"
+        }
       },
       {
         "id": "I072",
@@ -1393,7 +1430,11 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/browser/coreCommands.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0150-verification.json",
+          "step": "Java viewport and folding → Shift+Page Down"
+        }
       },
       {
         "id": "I073",
@@ -1445,7 +1486,11 @@
         "source": [
           "desktop/keyboard-defaults.cjs:111"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0150-verification.json",
+          "step": "Java viewport and folding → Ctrl+W"
+        }
       },
       {
         "id": "I076",
@@ -1459,7 +1504,11 @@
         "source": [
           "desktop/keyboard-defaults.cjs:112"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0150-verification.json",
+          "step": "Java viewport and folding → Ctrl+Shift+W"
+        }
       },
       {
         "id": "I077",
@@ -1514,8 +1563,12 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/contrib/folding/browser/folding.ts"
         ],
-        "windowsVerified": false,
-        "command": "editor.unfoldRecursively"
+        "windowsVerified": true,
+        "command": "editor.unfoldRecursively",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0150-verification.json",
+          "step": "Java viewport and folding → Ctrl+Alt+NumPad +"
+        }
       },
       {
         "id": "I080",
@@ -1530,8 +1583,12 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/contrib/folding/browser/folding.ts"
         ],
-        "windowsVerified": false,
-        "command": "editor.foldRecursively"
+        "windowsVerified": true,
+        "command": "editor.foldRecursively",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0150-verification.json",
+          "step": "Java viewport and folding → Ctrl+Alt+NumPad -"
+        }
       },
       {
         "id": "I081",
@@ -1546,8 +1603,12 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/contrib/folding/browser/folding.ts"
         ],
-        "windowsVerified": false,
-        "command": "editor.unfoldAll"
+        "windowsVerified": true,
+        "command": "editor.unfoldAll",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0150-verification.json",
+          "step": "Java viewport and folding → Ctrl+Shift+NumPad +"
+        }
       },
       {
         "id": "I082",
@@ -1562,8 +1623,12 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/contrib/folding/browser/folding.ts"
         ],
-        "windowsVerified": false,
-        "command": "editor.foldAll"
+        "windowsVerified": true,
+        "command": "editor.foldAll",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0150-verification.json",
+          "step": "Java viewport and folding → Ctrl+Shift+NumPad -"
+        }
       },
       {
         "id": "I083",
@@ -1578,8 +1643,12 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/contrib/folding/browser/folding.ts"
         ],
-        "windowsVerified": false,
-        "command": "editor.createFoldingRangeFromSelection"
+        "windowsVerified": true,
+        "command": "editor.createFoldingRangeFromSelection",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0150-verification.json",
+          "step": "Java viewport and folding → Ctrl+."
+        }
       },
       {
         "id": "I084",
@@ -1816,6 +1885,10 @@
           {
             "record": "docs/desktop-keymap-0140-verification.json",
             "step": "Java editor arguments and arrays → Ctrl+Shift+Space"
+          },
+          {
+            "record": "docs/desktop-keymap-0150-verification.json",
+            "step": "Java editor → Ctrl+Shift+Space"
           }
         ]
       },
@@ -1827,7 +1900,7 @@
           "코드 작성 지원"
         ],
         "connection": "partial",
-        "note": "Ctrl+Alt+Space 또는 Ctrl+Space를 같은 위치에서 다시 눌러 프로젝트 소스의 패키지 전용 타입, 일부 비공개 중첩 타입과 정적·인스턴스 멤버를 찾는다. 일부 필드 연쇄 접근은 지원하며 상속 멤버와 메서드 반환값 수신식은 남아 있다.",
+        "note": "입력 두 경로에서 정적·한정 JDT 후보를 넓혔다. 상속 및 해석에 실패한 후보에 대한 확대가 남아 있다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
           "src/java/second-basic-completion.js"
@@ -1838,6 +1911,14 @@
           {
             "record": "docs/desktop-keymap-0110-verification.json",
             "step": "Java editor → Ctrl+Alt+Space"
+          },
+          {
+            "record": "docs/desktop-keymap-0150-verification.json",
+            "step": "Java editor → Ctrl+Alt+Space",
+            "additionalSteps": [
+              "Java editor → Ctrl+Space twice",
+              "Java qualified member → Ctrl+Alt+Space"
+            ]
           }
         ]
       },
@@ -1849,7 +1930,7 @@
           "코드 작성 지원"
         ],
         "connection": "partial",
-        "note": "선언의 종결자와 여러 줄 식의 닫는 기호를 추가하고 타입·메서드·초기화 블록·제어·예외문 본문을 완성한다. 불명확한 미완성 구문은 남아 있다.",
+        "note": "선택한 Java 선언에서 빠진 종결 구문을 보완한다. 모든 선언과 식의 변형은 추가 범위다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
           "src/java/editor-statements-vscode.js"
@@ -1895,13 +1976,13 @@
           "코드 작성 지원"
         ],
         "connection": "partial",
-        "note": "같은 블록이나 switch case의 인접 문장과 같은 타입의 메서드·중첩 타입 선언을 주석과 함께 옮긴다. 블록 경계, 필드 초기화 순서와 참조가 깨지는 이동을 제한한다.",
+        "note": "같은 부모의 완전한 문장, 주석이 붙은 선언 및 일부 스위치 요소를 함께 옮긴다. 보이지 않는 참조와 복잡한 선언은 추가 범위다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
           "src/java/editor-statements-vscode.js"
         ],
         "windowsVerified": false,
-        "command": "rocketbrain.java.moveStatementUp / moveStatementDown"
+        "command": "rocketbrain.java.moveStatementUp / rocketbrain.java.moveStatementDown"
       },
       {
         "id": "I102",
@@ -1911,13 +1992,13 @@
           "코드 작성 지원"
         ],
         "connection": "partial",
-        "note": "같은 블록이나 switch case의 인접 문장과 같은 타입의 메서드·중첩 타입 선언을 주석과 함께 옮긴다. 블록 경계, 필드 초기화 순서와 참조가 깨지는 이동을 제한한다.",
+        "note": "같은 부모의 완전한 문장, 주석이 붙은 선언 및 일부 스위치 요소를 함께 옮긴다. 보이지 않는 참조와 복잡한 선언은 추가 범위다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
           "src/java/editor-statements-vscode.js"
         ],
         "windowsVerified": false,
-        "command": "rocketbrain.java.moveStatementUp / moveStatementDown"
+        "command": "rocketbrain.java.moveStatementUp / rocketbrain.java.moveStatementDown"
       },
       {
         "id": "I103",
@@ -4042,8 +4123,12 @@
           "desktop/keyboard-defaults.cjs",
           "src/db/oracle-debug/probe-workbench.js"
         ],
-        "windowsVerified": false,
-        "command": "rocketbrain.oracle.chooseDebugConfiguration"
+        "windowsVerified": true,
+        "command": "rocketbrain.oracle.chooseDebugConfiguration",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0150-verification.json",
+          "step": "Oracle editor → Alt+Shift+F9"
+        }
       },
       {
         "id": "D012",
@@ -4060,7 +4145,11 @@
           "desktop/keyboard-defaults.cjs",
           "src/db/oracle-debug/probe-workbench.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0150-verification.json",
+          "step": "Oracle editor → Ctrl+Shift+F8"
+        }
       },
       {
         "id": "D013",
@@ -4752,8 +4841,12 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/common/cursor/cursorMoveCommands.ts"
         ],
-        "windowsVerified": false,
-        "command": "cursorMove"
+        "windowsVerified": true,
+        "command": "cursorMove",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0150-verification.json",
+          "step": "Database viewport and folding → Ctrl+Page Up"
+        }
       },
       {
         "id": "D050",
@@ -4768,8 +4861,12 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/common/cursor/cursorMoveCommands.ts"
         ],
-        "windowsVerified": false,
-        "command": "cursorMove"
+        "windowsVerified": true,
+        "command": "cursorMove",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0150-verification.json",
+          "step": "Database viewport and folding → Ctrl+Page Down"
+        }
       },
       {
         "id": "D051",
@@ -4785,7 +4882,11 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/browser/coreCommands.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0150-verification.json",
+          "step": "Database viewport and folding → Page Up"
+        }
       },
       {
         "id": "D052",
@@ -4801,7 +4902,11 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/browser/coreCommands.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0150-verification.json",
+          "step": "Database viewport and folding → Page Down"
+        }
       },
       {
         "id": "D053",
@@ -5076,8 +5181,12 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/common/cursor/cursorMoveCommands.ts"
         ],
-        "windowsVerified": false,
-        "command": "cursorMove"
+        "windowsVerified": true,
+        "command": "cursorMove",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0150-verification.json",
+          "step": "Database viewport and folding → Ctrl+Shift+Page Up"
+        }
       },
       {
         "id": "D067",
@@ -5092,8 +5201,12 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/common/cursor/cursorMoveCommands.ts"
         ],
-        "windowsVerified": false,
-        "command": "cursorMove"
+        "windowsVerified": true,
+        "command": "cursorMove",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0150-verification.json",
+          "step": "Database viewport and folding → Ctrl+Shift+Page Down"
+        }
       },
       {
         "id": "D068",
@@ -5109,7 +5222,11 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/browser/coreCommands.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0150-verification.json",
+          "step": "Database viewport and folding → Shift+Page Up"
+        }
       },
       {
         "id": "D069",
@@ -5125,7 +5242,11 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/browser/coreCommands.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0150-verification.json",
+          "step": "Database viewport and folding → Shift+Page Down"
+        }
       },
       {
         "id": "D070",
@@ -5180,7 +5301,11 @@
         "source": [
           "desktop/keyboard-defaults.cjs"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0150-verification.json",
+          "step": "Database viewport and folding → Ctrl+W"
+        }
       },
       {
         "id": "D073",
@@ -5195,7 +5320,11 @@
         "source": [
           "desktop/keyboard-defaults.cjs"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0150-verification.json",
+          "step": "Database viewport and folding → Ctrl+Shift+W"
+        }
       },
       {
         "id": "D074",
@@ -5210,8 +5339,12 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/contrib/folding/browser/folding.ts"
         ],
-        "windowsVerified": false,
-        "command": "editor.unfold"
+        "windowsVerified": true,
+        "command": "editor.unfold",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0150-verification.json",
+          "step": "Database viewport and folding → Ctrl+NumPad +"
+        }
       },
       {
         "id": "D075",
@@ -5226,8 +5359,12 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/contrib/folding/browser/folding.ts"
         ],
-        "windowsVerified": false,
-        "command": "editor.fold"
+        "windowsVerified": true,
+        "command": "editor.fold",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0150-verification.json",
+          "step": "Database viewport and folding → Ctrl+NumPad -"
+        }
       },
       {
         "id": "D076",
@@ -5242,8 +5379,12 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/contrib/folding/browser/folding.ts"
         ],
-        "windowsVerified": false,
-        "command": "editor.unfoldRecursively"
+        "windowsVerified": true,
+        "command": "editor.unfoldRecursively",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0150-verification.json",
+          "step": "Database viewport and folding → Ctrl+Alt+NumPad +"
+        }
       },
       {
         "id": "D077",
@@ -5258,8 +5399,12 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/contrib/folding/browser/folding.ts"
         ],
-        "windowsVerified": false,
-        "command": "editor.foldRecursively"
+        "windowsVerified": true,
+        "command": "editor.foldRecursively",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0150-verification.json",
+          "step": "Database viewport and folding → Ctrl+Alt+NumPad -"
+        }
       },
       {
         "id": "D078",
@@ -5274,8 +5419,12 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/contrib/folding/browser/folding.ts"
         ],
-        "windowsVerified": false,
-        "command": "editor.unfoldAll"
+        "windowsVerified": true,
+        "command": "editor.unfoldAll",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0150-verification.json",
+          "step": "Database viewport and folding → Ctrl+Shift+NumPad +"
+        }
       },
       {
         "id": "D079",
@@ -5290,8 +5439,12 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/contrib/folding/browser/folding.ts"
         ],
-        "windowsVerified": false,
-        "command": "editor.foldAll"
+        "windowsVerified": true,
+        "command": "editor.foldAll",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0150-verification.json",
+          "step": "Database viewport and folding → Ctrl+Shift+NumPad -"
+        }
       },
       {
         "id": "D080",
@@ -5306,8 +5459,12 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/contrib/folding/browser/folding.ts"
         ],
-        "windowsVerified": false,
-        "command": "editor.createFoldingRangeFromSelection"
+        "windowsVerified": true,
+        "command": "editor.createFoldingRangeFromSelection",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0150-verification.json",
+          "step": "Database viewport and folding → Ctrl+."
+        }
       },
       {
         "id": "D081",
@@ -6575,7 +6732,13 @@
           "desktop/keyboard-defaults.cjs",
           "src/db/oracle-debug/probe-workbench.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": false,
+        "partialWindowsEvidence": [
+          {
+            "record": "docs/desktop-keymap-0150-verification.json",
+            "step": "Oracle editor → Shift+F9"
+          }
+        ]
       },
       {
         "id": "D146",
@@ -6591,7 +6754,13 @@
           "desktop/keyboard-defaults.cjs",
           "src/db/oracle-debug/probe-workbench.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": false,
+        "partialWindowsEvidence": [
+          {
+            "record": "docs/desktop-keymap-0150-verification.json",
+            "step": "Paused Oracle → Ctrl+F2"
+          }
+        ]
       },
       {
         "id": "D147",
@@ -6607,7 +6776,11 @@
           "desktop/keyboard-defaults.cjs",
           "src/db/oracle-debug/probe-debug-adapter.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0150-verification.json",
+          "step": "Paused Oracle → F9"
+        }
       },
       {
         "id": "D148",
@@ -6645,7 +6818,11 @@
           "desktop/keyboard-defaults.cjs",
           "src/db/oracle-debug/probe-debug-adapter.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0150-verification.json",
+          "step": "Paused Oracle → F8"
+        }
       },
       {
         "id": "D150",
@@ -6677,7 +6854,11 @@
           "desktop/keyboard-defaults.cjs",
           "src/db/oracle-debug/probe-debug-adapter.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0150-verification.json",
+          "step": "Paused Oracle → F7"
+        }
       },
       {
         "id": "D152",
@@ -6686,11 +6867,12 @@
         "sections": [
           "실행과 디버깅"
         ],
-        "connection": "missing",
-        "command": "rocketbrain.java.smartStepInto",
-        "note": "Bound in an owned Java debug session in Java mode only.",
+        "connection": "partial",
+        "command": "rocketbrain.oracle.smartStepInto",
+        "note": "실제 Oracle 디버거에서 현재 정적 줄의 직접 호출을 선택해 진입한다. 동적·패키지 내부에서 이름이 겹치는 호출과 복잡한 중첩은 부분 범위다.",
         "source": [
-          "desktop/keyboard-defaults.cjs"
+          "desktop/keyboard-defaults.cjs",
+          "src/db/oracle-debug/probe-workbench.js"
         ],
         "windowsVerified": false
       },
@@ -6701,11 +6883,12 @@
         "sections": [
           "실행과 디버깅"
         ],
-        "connection": "missing",
-        "command": "rocketbrain.java.forceStepInto",
-        "note": "Bound in an owned Java debug session in Java mode only.",
+        "connection": "linked",
+        "command": "rocketbrain.oracle.forceStepInto",
+        "note": "Oracle의 현재 실행 줄에서 승인된 적용 범위의 스텝 필터를 한 번 무시하고 바로 안쪽 호출에 진입한다. 실제 Oracle 프로시저에서 일반 진입과 결과를 비교했다.",
         "source": [
-          "desktop/keyboard-defaults.cjs"
+          "desktop/keyboard-defaults.cjs",
+          "src/db/oracle-debug/probe-session.js"
         ],
         "windowsVerified": false
       },
@@ -6723,7 +6906,11 @@
           "desktop/keyboard-defaults.cjs",
           "src/db/oracle-debug/probe-debug-adapter.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0150-verification.json",
+          "step": "Paused Oracle → Shift+F8"
+        }
       },
       {
         "id": "D155",
@@ -6732,13 +6919,18 @@
         "sections": [
           "실행과 디버깅"
         ],
-        "connection": "missing",
-        "command": "editor.debug.action.runToCursor",
-        "note": "Requires a stopped debug session and debugger provider. No owned SQL routine debug session route evidenced.",
+        "connection": "linked",
+        "command": "rocketbrain.oracle.runToCursor",
+        "note": "Oracle을 커서의 실행 가능 줄까지 진행한다. 중간의 기존 중단점을 유지하고 해당 명령만의 중단점은 정리한다.",
         "source": [
-          "desktop/keyboard-defaults.cjs"
+          "desktop/keyboard-defaults.cjs",
+          "src/db/oracle-debug/probe-workbench.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0150-verification.json",
+          "step": "Paused Oracle editor → Alt+F9"
+        }
       },
       {
         "id": "D156",
@@ -6769,8 +6961,12 @@
           "desktop/keyboard-defaults.cjs",
           "src/db/oracle-debug/probe-debug-adapter.js"
         ],
-        "windowsVerified": false,
-        "command": "workbench.action.debug.callStackTop"
+        "windowsVerified": true,
+        "command": "workbench.action.debug.callStackTop",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0150-verification.json",
+          "step": "Paused Oracle → Alt+F10"
+        }
       },
       {
         "id": "D158",
@@ -6786,7 +6982,13 @@
           "desktop/keyboard-defaults.cjs",
           "src/db/oracle-debug/probe-workbench.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": false,
+        "partialWindowsEvidence": [
+          {
+            "record": "docs/desktop-keymap-0150-verification.json",
+            "step": "Paused Oracle → Alt+F8"
+          }
+        ]
       },
       {
         "id": "D159",
@@ -6802,7 +7004,13 @@
           "src/db/oracle-debug/probe-workbench.js"
         ],
         "windowsVerified": false,
-        "command": "rocketbrain.oracle.quickEvaluateScalar"
+        "command": "rocketbrain.oracle.quickEvaluateScalar",
+        "partialWindowsEvidence": [
+          {
+            "record": "docs/desktop-keymap-0150-verification.json",
+            "step": "Paused Oracle editor → Ctrl+Alt+F8"
+          }
+        ]
       },
       {
         "id": "D160",
@@ -6818,7 +7026,11 @@
           "desktop/keyboard-defaults.cjs",
           "src/db/oracle-debug/probe-debug-adapter.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0150-verification.json",
+          "step": "Oracle editor → Ctrl+F8"
+        }
       },
       {
         "id": "D161",
@@ -6827,13 +7039,18 @@
         "sections": [
           "실행과 디버깅"
         ],
-        "connection": "missing",
-        "note": "No matching default action and focused context in the published desktop profile.",
+        "connection": "linked",
+        "note": "Oracle 편집기에서 한 번 멈출 줄을 예약하거나 해제한다. 선택한 세션의 첫 적중에서 그 임시 중단점을 제거한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "desktop/extension-profile.cjs"
+          "src/db/oracle-debug/probe-workbench.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "command": "rocketbrain.oracle.toggleTemporaryBreakpoint",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0150-verification.json",
+          "step": "Saved Oracle procedure before launch → Ctrl+Alt+Shift+F8"
+        }
       },
       {
         "id": "D162",
@@ -6842,13 +7059,20 @@
         "sections": [
           "실행과 디버깅"
         ],
-        "connection": "missing",
-        "command": "workbench.debug.action.focusBreakpointsView",
-        "note": "The same key focuses the breakpoint list in Java mode only. No Database-mode breakpoint editing route.",
+        "connection": "partial",
+        "command": "rocketbrain.oracle.editBreakpoint",
+        "note": "Oracle 편집기에서 줄 브레이크포인트의 활성과 비활성을 편집하고 일회용 예약을 제거한다. 조건과 로그 같은 추가 속성이 남아 있다.",
         "source": [
-          "desktop/keyboard-defaults.cjs"
+          "desktop/keyboard-defaults.cjs",
+          "src/db/oracle-debug/probe-workbench.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": false,
+        "partialWindowsEvidence": [
+          {
+            "record": "docs/desktop-keymap-0150-verification.json",
+            "step": "Reserved Oracle breakpoint → Ctrl+Shift+F8"
+          }
+        ]
       },
       {
         "id": "D163",
@@ -6865,7 +7089,11 @@
           "desktop/keyboard-defaults.cjs",
           "src/db/oracle-debug/probe-workbench.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0150-verification.json",
+          "step": "Oracle editor → Alt+5"
+        }
       },
       {
         "id": "D164",
@@ -7422,14 +7650,18 @@
         "sections": [
           "도구창"
         ],
-        "connection": "deferred",
-        "note": "Agent UI is excluded from the Desktop product scope.",
+        "connection": "linked",
+        "note": "Database 모드에서 연결을 승인한 로컬 에이전트 세션 도구창을 연다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "desktop/extension-profile.cjs",
-          "src/desktop-extension-profile.js"
+          "src/ai/agent-sessions-vscode.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "command": "rocketbrain.agentSessions.view.focus",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0150-verification.json",
+          "step": "Database tool windows → Alt+2"
+        }
       },
       {
         "id": "D194",
