@@ -1,0 +1,196 @@
+{
+  "package": {
+    "desktopVersion": "0.10.0",
+    "platform": "win32-x64",
+    "baseArchiveSha256": "a1090868af8ac0ac04c22d79fdd02246fa115a78daf38a741d8db06df1753c1d",
+    "codeOssCommit": "e646868227c3e3a9e3f24277c8c7220be42c0be7",
+    "workbenchSha256": "470f2333bb7734acb70f5471ef68f27ae5c33029cc4844be8d5c6dfd45092b9e",
+    "extensionVersion": "0.180.11",
+    "extensionVsixSha256": "ece51c4476ed9a6901640cc6dfc42edfdf60f709beb7f5bff91205d8feee0554",
+    "desktopManifestSha256": "674b909c67204034dbd54c3e87ae0eedb518a6e2321dc547d69637d964a55122",
+    "installerFile": "RocketbrainDesktop-0.10.0-win32-x64-setup.exe",
+    "installerSha256": "f37fe8bdf2664fca2ce6ec44f1066e066457a566ffc01c6acf2a5510733ef796",
+    "installerBytes": 218043927
+  },
+  "buildSource": "b6790c7f2055dad15da2bb67d95bd2d588e8470d",
+  "ci": {
+    "head": "b6790c7f2055dad15da2bb67d95bd2d588e8470d",
+    "run": 46395775707,
+    "url": "https://github.com/Fenrindale/Rocketbrain/actions/runs/46395775707",
+    "conclusion": "success",
+    "vsixSha256": "ece51c4476ed9a6901640cc6dfc42edfdf60f709beb7f5bff91205d8feee0554",
+    "matchingVsixPayloads": 39
+  },
+  "setupUpgrade": {
+    "from": "0.9.0",
+    "to": "0.10.0",
+    "installerExit": 0,
+    "updateChannel": "development",
+    "windowsProductVersion": "0.10.0",
+    "windowsFileVersion": "0.10.0",
+    "installedExtensionSha256": "06ca564c87e376bdcd173bdb5dbc3c0968cb4d7eb1f062ffe374b1f9db97469c",
+    "workbenchSha256": "470f2333bb7734acb70f5471ef68f27ae5c33029cc4844be8d5c6dfd45092b9e",
+    "manifestSha256": "674b909c67204034dbd54c3e87ae0eedb518a6e2321dc547d69637d964a55122"
+  },
+  "craftAnything": {
+    "version": "0.6.1",
+    "inspected": 39,
+    "evidenceId": "ev_cfb69963d6ae6e29a3b856977ea1a098b9c2afbfef9b576bf9df28160c43def6",
+    "bundleSha256": "06ca564c87e376bdcd173bdb5dbc3c0968cb4d7eb1f062ffe374b1f9db97469c",
+    "installedComparison": "ev_643c37a4dca0e6e1cc2a2e88c052965f708691147b56cfeb0dc6b36800363e8e",
+    "unchangedAppEntries": 7132,
+    "inactiveLegacyAndCacheEntries": 201
+  },
+  "keymap": {
+    "baseline": "jetbrains-windows-2026.3-2026-11-30",
+    "auditItems": 400,
+    "linked": 323,
+    "partial": 39,
+    "missing": 37,
+    "unconfirmed": 0,
+    "deferred": 1,
+    "connectionPercent": 80.8,
+    "windowsVerified": 94,
+    "windowsVerificationPercent": 23.5,
+    "linkedPendingWindowsVerification": 229,
+    "remainingConnection": 77,
+    "updatedRows": [
+      "I008",
+      "I018",
+      "I024",
+      "D021",
+      "I026",
+      "I149",
+      "I169",
+      "I170",
+      "D007",
+      "D009",
+      "D010"
+    ],
+    "newlyWindowsVerified": [
+      "I008",
+      "I018",
+      "I170",
+      "D007",
+      "D010"
+    ],
+    "partialInputsVerified": [
+      "I149",
+      "I169",
+      "D009"
+    ],
+    "supplementalWindowsVerified": 33
+  },
+  "windowsRuntime": [
+    {
+      "installedExtensionSha256": "06ca564c87e376bdcd173bdb5dbc3c0968cb4d7eb1f062ffe374b1f9db97469c",
+      "database": "8.4.13",
+      "scope": "database-next",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Database SQL editor → Alt+F1",
+          "result": "Revealed the exact current file and, separately, its resolved live column in the Database Explorer."
+        },
+        {
+          "action": "Database Explorer → Alt+Insert",
+          "result": "Opened the guarded table designer for the focused column’s exact live InnoDB table."
+        },
+        {
+          "action": "Database SQL editor → Ctrl twice",
+          "result": "Ran the exact named saved SQL query from Database Run Anything and observed its result on the live server."
+        }
+      ]
+    },
+    {
+      "installedExtensionSha256": "06ca564c87e376bdcd173bdb5dbc3c0968cb4d7eb1f062ffe374b1f9db97469c",
+      "database": "11.4.8-MariaDB",
+      "scope": "database-next",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Database SQL editor → Alt+F1",
+          "result": "Revealed the exact current file and, separately, its resolved live column in the Database Explorer."
+        },
+        {
+          "action": "Database Explorer → Alt+Insert",
+          "result": "Opened the guarded table designer for the focused column’s exact live InnoDB table."
+        },
+        {
+          "action": "Database SQL editor → Ctrl twice",
+          "result": "Ran the exact named saved SQL query from Database Run Anything and observed its result on the live server."
+        }
+      ]
+    },
+    {
+      "installedExtensionSha256": "06ca564c87e376bdcd173bdb5dbc3c0968cb4d7eb1f062ffe374b1f9db97469c",
+      "database": "11.4.8-MariaDB",
+      "scope": "java-navigation-next",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Java editor → Alt+F1",
+          "result": "Selected the active nested source file in the Project tree, expanded its package, and focused its real row."
+        },
+        {
+          "action": "Java Project → Ctrl+Alt+Insert",
+          "result": "Created a directory next to the focused source file in its exact package and found it in the Project tree."
+        },
+        {
+          "action": "Java editor → Ctrl+Alt+Shift+I",
+          "result": "Selected Empty catch block by name, inspected only the active saved Java file, and navigated to the sole finding."
+        }
+      ]
+    },
+    {
+      "installedExtensionSha256": "06ca564c87e376bdcd173bdb5dbc3c0968cb4d7eb1f062ffe374b1f9db97469c",
+      "database": "11.4.8-MariaDB",
+      "scope": "java-debug-next",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Java breakpoint source → Ctrl+Shift+F8",
+          "result": "Opened the existing App.java breakpoint, saved its condition, reopened it to read the saved value, and restored the original empty condition."
+        },
+        {
+          "action": "Java source without a line breakpoint → Ctrl+Shift+F8",
+          "result": "Focused the global Breakpoints view when the current source line had no breakpoint."
+        },
+        {
+          "action": "Paused Java editor → Ctrl+Alt+Shift+F8",
+          "result": "Toggled a one-shot on/off/on at the real Greeter.java return line, continued the JVM to that exact line, and confirmed the marker cleared while the JVM stayed paused."
+        }
+      ]
+    }
+  ],
+  "assets": [
+    {
+      "apiUrl": "https://api.github.com/repos/Fenrindale/Rocketbrain/releases/assets/812141249",
+      "contentType": "application/x-msdownload",
+      "createdAt": "2026-11-30T10:08:21Z",
+      "digest": "sha256:f37fe8bdf2664fca2ce6ec44f1066e066457a566ffc01c6acf2a5510733ef796",
+      "downloadCount": 0,
+      "id": "RA_kwDOVxR11s4waErB",
+      "label": "",
+      "name": "RocketbrainDesktop-0.10.0-win32-x64-setup.exe",
+      "size": 218043927,
+      "state": "uploaded",
+      "updatedAt": "2026-11-30T10:08:38Z",
+      "url": "https://github.com/Fenrindale/Rocketbrain/releases/download/desktop-v0.10.0/RocketbrainDesktop-0.10.0-win32-x64-setup.exe"
+    },
+    {
+      "apiUrl": "https://api.github.com/repos/Fenrindale/Rocketbrain/releases/assets/812141246",
+      "contentType": "application/json",
+      "createdAt": "2026-11-30T10:08:21Z",
+      "digest": "sha256:76c193002e8653cfdf5e6b54a0c19dd2be31b2c9564ae4919f6ac62e70d11a87",
+      "downloadCount": 0,
+      "id": "RA_kwDOVxR11s4waEq-",
+      "label": "",
+      "name": "RocketbrainDesktop-0.10.0-win32-x64-update.json",
+      "size": 352,
+      "state": "uploaded",
+      "updatedAt": "2026-11-30T10:08:21Z",
+      "url": "https://github.com/Fenrindale/Rocketbrain/releases/download/desktop-v0.10.0/RocketbrainDesktop-0.10.0-win32-x64-update.json"
+    }
+  ]
+}

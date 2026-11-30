@@ -74,9 +74,11 @@ async function exerciseTemporaryBreakpoint(page, step) {
   await page.keyboard.press('F9');
   for (let attempt = 0; attempt < 120; attempt++) {
     if (await target.evaluateAll(nodes => nodes.some(line => {
+      const activeEditor = line.closest('.monaco-editor');
+      if (!activeEditor) return false;
       const rect = line.getBoundingClientRect();
       const center = (rect.bottom + rect.top) / 2;
-      return [...line.closest('.monaco-editor').querySelectorAll('.debug-top-stack-frame-line')].some(highlight => {
+      return [...activeEditor.querySelectorAll('.debug-top-stack-frame-line')].some(highlight => {
         const bounds = highlight.getBoundingClientRect();
         return center >= bounds.top && center < bounds.bottom;
       });

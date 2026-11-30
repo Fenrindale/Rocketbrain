@@ -1,5 +1,5 @@
 {
-  "version": "0.180.9",
+  "version": "0.180.11",
   "asOf": "2026-11-30",
   "total": 216,
   "fullProductParityVerified": false,
@@ -43,20 +43,20 @@
     "meaning": "기능 개수에 따른 참고지표이며 실제 개발 공수나 원본 제품 동등성의 완료율이 아니다."
   },
   "changedFeatures": [
-    "DG-039",
-    "DG-062",
-    "DG-096",
+    "IDEA-002",
     "IDEA-005",
-    "IDEA-027",
-    "IDEA-080"
+    "IDEA-038",
+    "IDEA-076",
+    "DG-051",
+    "DG-096"
   ],
   "expandedFeatures": [
-    "DG-039",
-    "DG-062",
-    "DG-096",
+    "IDEA-002",
     "IDEA-005",
-    "IDEA-027",
-    "IDEA-080"
+    "IDEA-038",
+    "IDEA-076",
+    "DG-051",
+    "DG-096"
   ],
   "boundsReaffirmedFeatures": [],
   "evidenceDisclosure": "공개 소스와 합성 테스트의 경로만 포함한다. 비공개 로컬 조사·실행 보고서·자격 증명·DB 인스턴스·런타임 아카이브는 포함하지 않는다.",
@@ -126,6 +126,11 @@
         "version": "0.2.0-preview.2",
         "scope": "왼쪽 Project 버튼에서 프로젝트 트리와 Java Projects를 열고 닫는다.",
         "evidence": "docs/desktop-left-tool-windows.md"
+      },
+      "desktopProfile": {
+        "version": "0.10.0",
+        "scope": "Alt+F1로 현재 Java 파일을 프로젝트 트리에서 찾아 선택하고 Ctrl+Alt+Insert로 해당 디렉터리에 항목을 만든다.",
+        "evidence": "docs/desktop-keymap-0100-verification.json"
       }
     },
     {
@@ -187,6 +192,11 @@
           "src/extension.js"
         ],
         "originalProductParityVerified": false
+      },
+      "desktopProfile": {
+        "version": "0.9.0",
+        "scope": "Ctrl+Tab으로 열린 편집기와 도구창을 전환하고 Alt+Shift+C로 저장된 로컬 변경을 비교한다.",
+        "evidence": "docs/desktop-keymap-090-verification.json"
       }
     },
     {
@@ -218,9 +228,9 @@
         "originalProductParityVerified": false
       },
       "desktopProfile": {
-        "version": "0.8.0",
-        "scope": "열 선택 모드, 선택한 각 줄의 다중 커서, 마지막으로 추가한 선택 해제를 기본 키로 연결했다.",
-        "evidence": "docs/desktop-keymap-080-verification.json"
+        "version": "0.10.0",
+        "scope": "클립보드 이력에 IDE의 복사·잘라내기와 현재 시스템 클립보드를 연결한다.",
+        "evidence": "docs/desktop-keymap-0100-verification.json"
       }
     },
     {
@@ -1257,6 +1267,11 @@
           "test/java-inspections-host.js"
         ],
         "originalProductParityVerified": false
+      },
+      "desktopProfile": {
+        "version": "0.10.0",
+        "scope": "네 Java 검사를 이름으로 선택하여 저장된 파일 범위에서 실행한다.",
+        "evidence": "docs/desktop-keymap-0100-verification.json"
       }
     },
     {
@@ -2405,6 +2420,11 @@
           "test/java-debug-spring-host.js"
         ],
         "originalProductParityVerified": false
+      },
+      "desktopProfile": {
+        "version": "0.10.0",
+        "scope": "현재 줄의 브레이크포인트 속성 편집과 실행 중 세션에 한정된 일회용 브레이크포인트를 연결한다.",
+        "evidence": "docs/desktop-keymap-0100-verification.json"
       }
     },
     {
@@ -5317,6 +5337,11 @@
         "version": "0.2.0-preview.3",
         "scope": "이력 저장을 선택한 작업공간에서는 SQL 편집기의 Ctrl+Alt+E로 최근 실행 쿼리를 직접 연다.",
         "evidence": "docs/desktop-profile.md"
+      },
+      "desktopProfile": {
+        "version": "0.10.0",
+        "scope": "Database Run Anything에서 현재 문장과 저장된 읽기 전용 쿼리를 찾아 실행한다.",
+        "evidence": "docs/desktop-keymap-0100-verification.json"
       }
     },
     {
@@ -6767,9 +6792,9 @@
         "evidence": "docs/desktop-keymap-060-verification.json"
       },
       "desktopProfile": {
-        "version": "0.8.0",
-        "scope": "북마크, Ctrl+F12 파일 구조, Alt+7 Outline과 현재 파일의 진단 이동을 기본 키로 연결했다.",
-        "evidence": "docs/desktop-keymap-080-verification.json"
+        "version": "0.10.0",
+        "scope": "Alt+F1로 파일이나 DB 개체를 찾아 선택하고 Alt+Insert로 선택한 DB 개체의 생성 메뉴를 연다.",
+        "evidence": "docs/desktop-keymap-0100-verification.json"
       }
     }
   ],
@@ -6809,7 +6834,7 @@
     "comparisonWeightsChanged": false
   },
   "desktopProfile": {
-    "version": "0.8.0",
+    "version": "0.10.0",
     "deferredFeatures": [
       "IDEA-115",
       "IDEA-116",
@@ -6823,44 +6848,44 @@
       "dataset": "docs/windows-keymap-audit.json",
       "baseline": "jetbrains-windows-2026.3-2026-11-30",
       "capturedOn": "2026-11-30",
-      "verification": "docs/desktop-keymap-080-verification.json",
+      "verification": "docs/desktop-keymap-0100-verification.json",
       "auditItems": 400,
-      "linked": 284,
-      "partial": 25,
-      "missing": 88,
-      "unconfirmed": 2,
+      "linked": 323,
+      "partial": 39,
+      "missing": 37,
+      "unconfirmed": 0,
       "deferred": 1,
-      "connectionPercent": 71,
-      "windowsVerified": 56,
-      "windowsVerificationPercent": 14,
-      "linkedPendingWindowsVerification": 228,
-      "remainingConnection": 116,
+      "connectionPercent": 80.8,
+      "windowsVerified": 94,
+      "windowsVerificationPercent": 23.5,
+      "linkedPendingWindowsVerification": 229,
+      "remainingConnection": 77,
       "products": {
         "idea": {
           "auditItems": 206,
-          "linked": 159,
-          "partial": 14,
-          "missing": 32,
-          "unconfirmed": 1,
+          "linked": 179,
+          "partial": 21,
+          "missing": 6,
+          "unconfirmed": 0,
           "deferred": 0,
-          "connectionPercent": 77.2,
-          "windowsVerified": 38,
-          "windowsVerificationPercent": 18.4,
-          "linkedPendingWindowsVerification": 121,
-          "remainingConnection": 47
+          "connectionPercent": 86.9,
+          "windowsVerified": 57,
+          "windowsVerificationPercent": 27.7,
+          "linkedPendingWindowsVerification": 122,
+          "remainingConnection": 27
         },
         "datagrip": {
           "auditItems": 194,
-          "linked": 125,
-          "partial": 11,
-          "missing": 56,
-          "unconfirmed": 1,
+          "linked": 144,
+          "partial": 18,
+          "missing": 31,
+          "unconfirmed": 0,
           "deferred": 1,
-          "connectionPercent": 64.4,
-          "windowsVerified": 18,
-          "windowsVerificationPercent": 9.3,
+          "connectionPercent": 74.2,
+          "windowsVerified": 37,
+          "windowsVerificationPercent": 19.1,
           "linkedPendingWindowsVerification": 107,
-          "remainingConnection": 69
+          "remainingConnection": 50
         }
       },
       "supplementalWindowsVerified": 33,

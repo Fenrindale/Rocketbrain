@@ -26,6 +26,13 @@ async function openFile(page) {
     await open.click({ timeout: 10000 });
     return;
   }
+  const inFiles = page.locator('[id="workbench.parts.auxiliarybar"]').getByText(fileName, { exact: true }).first();
+  if (await inFiles.isVisible()) {
+    await inFiles.dblclick({ timeout: 10000 });
+    await editor(page).getByRole('tab', { selected: true, name: /\bdb-workbench-keymap\.sql\b/ }).first()
+      .waitFor({ timeout: 10000 });
+    return;
+  }
   const activeLine = lines(page).first();
   if (await activeLine.isVisible()) await activeLine.click({ timeout: 10000 });
   await page.keyboard.press('Control+Shift+n');
@@ -50,8 +57,9 @@ async function saveWitness(page) {
   await page.keyboard.insertText('Save SQL Query');
   await picker(page).getByText(/\bSave SQL Query$/).first().click({ timeout: 10000 });
   const save = picker(page).locator('input').first();
-  await picker(page).getByText('Save SQL Query', { exact: true }).first().waitFor({ timeout: 10000 });
-  await save.fill(savedQueryName);
+  await picker(page).locator('.quick-input-title').filter({ hasText: /^Save SQL Query$/ }).waitFor({ timeout: 10000 });
+  await save.focus();
+  await page.keyboard.insertText(savedQueryName);
   await page.keyboard.press('Enter');
   await picker(page).waitFor({ state: 'hidden', timeout: 10000 });
 }

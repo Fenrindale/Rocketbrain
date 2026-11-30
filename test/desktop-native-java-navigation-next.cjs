@@ -25,14 +25,15 @@ function seedJavaNavigationFixture(project) {
   ].join('\n'), { flag:'wx' });
 }
 
-async function exerciseJavaNavigationNext(page, step) {
-  const current = lines(page).first();
+async function exerciseJavaNavigationNext(page, step, project) {
+  const appLine = lines(page).filter({ hasText: /\bclass\s+App\b/ }).first();
+  const current = await appLine.isVisible() ? appLine : lines(page).first();
   if (await current.isVisible()) await current.click({ timeout:10000 });
   await page.keyboard.press('Control+Shift+n');
   await picker(page).locator('input').first().fill(file, { timeout:10000 });
   await picker(page).getByText(file, { exact:true }).first().click({ timeout:12000 });
   await picker(page).waitFor({ state:'hidden',timeout:10000 });
-  await lines(page).filter({ hasText:/final class KeymapNavigationFixture/ }).first().click({ timeout:10000 });
+  await lines(page).filter({ hasText:/final\s+class\s+KeymapNavigationFixture/ }).first().click({ timeout:10000 });
   await page.keyboard.press('Alt+F1');
   await picker(page).getByText('Select In', { exact:true }).first().waitFor({ timeout:10000 });
   await picker(page).getByText('Project', { exact:true }).first().click({ timeout:10000 });
@@ -43,6 +44,18 @@ async function exerciseJavaNavigationNext(page, step) {
   await revealed.waitFor({ timeout:12000 });
   await sidebar.getByText('navigationkeys', { exact:true }).first().waitFor({ timeout:10000 });
   step('Java editor → Alt+F1', 'Selected the active nested source file in the Project tree, expanded its package, and focused its real row.');
+
+  if (project) {
+    await page.keyboard.press('Control+Alt+Insert');
+    await picker(page).getByText('New in This Directory', { exact: true }).first().waitFor({ timeout: 10000 });
+    await picker(page).getByText('Directory', { exact: true }).first().click({ timeout: 10000 });
+    await picker(page).locator('input').first().fill('KeymapDirectoryWitness', { timeout: 10000 });
+    await page.keyboard.press('Enter');
+    const created = path.join(project,'src','main','java','dev','rocketbrain','navigationkeys','KeymapDirectoryWitness');
+    await sidebar.getByText('KeymapDirectoryWitness', { exact: true }).first().waitFor({ timeout: 10000 });
+    assert(fs.statSync(created).isDirectory());
+    step('Java Project → Ctrl+Alt+Insert', 'Created a directory next to the focused source file in its exact package and found it in the Project tree.');
+  }
 
   await lines(page).filter({ hasText:/catch.*RuntimeException/ }).first().click({ timeout:10000 });
   await page.keyboard.press('Control+Alt+Shift+i');
