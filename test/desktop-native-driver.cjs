@@ -30,12 +30,14 @@ async function connectFixture(api) {
   const sql = JSON.parse(active);
   assert.equal(sql.host, '127.0.0.1');
   assert.equal(sql.database, 'rocketbrain_fixture');
+  const siblingDatabase=process.env.RB_DESKTOP_SMOKE_SQL_PROFILE_SCHEMA;
+  if (siblingDatabase) assert.equal(siblingDatabase,'rocketbrain_related');
   await api.connectMysql(sql);
   if (ideSource) {
     for (const name of [ideSource, siblingSource].filter(Boolean)) {
       await api.dbConnections.save({
         profile: { id: randomUUID(), name, group: '', color: 'none', host: sql.host,
-          port: sql.port, user: sql.user, database: sql.database, tls: { mode: 'disabled' } },
+          port: sql.port, user: sql.user, database: name===siblingSource && siblingDatabase ? siblingDatabase : sql.database, tls: { mode: 'disabled' } },
         password: sql.password, rememberPassword: true,
       });
     }

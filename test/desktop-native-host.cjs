@@ -93,6 +93,8 @@ const sqlSignatureAtCall022 = keyScope019 === 'sql-signature-at-call' && databas
   ? require('./desktop-native-sql-signature-at-call-022.cjs') : undefined;
 const sqlFormalRename022 = keyScope019 === 'sql-formal-rename' && databaseOnly
   ? require('./desktop-native-sql-formal-rename-022.cjs') : undefined;
+const sqlProfileType024 = keyScope019 === 'sql-profile-type' && databaseOnly
+  ? require('./desktop-native-sql-profile-type-023.cjs') : undefined;
 const sqlFunctionSignature021 = keyScope019 === 'sql-function-signature' && databaseOnly
   ? require('./desktop-native-sql-function-signature-021.cjs') : undefined;
 const expandedJavaCompletion019 = keyScope019 === 'java-expanded-completion' && !databaseOnly
@@ -388,6 +390,7 @@ function createInstalledRun(db) {
   for (const key of ['HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY']) env[key] = 'http://127.0.0.1:9';
   env.NO_PROXY = 'localhost,127.0.0.1';
   env.RB_DESKTOP_SMOKE_ROOT = output;
+  env.RB_DESKTOP_SMOKE_SQL_PROFILE_SCHEMA = sqlProfileType024?.profileSchema || '';
   env.RB_DESKTOP_SMOKE_IDE_SOURCE = ideKeys ? ideSource : '';
   env.RB_DESKTOP_SMOKE_SIBLING_SOURCE = toolKeys ? siblingSource : '';
   const owned = ['shared-data-dir', 'agents-user-data-dir', 'agents-extensions-dir', 'agent-plugins-dir',
@@ -1218,6 +1221,9 @@ async function run(db) {
       else if (sqlUnion021) await sqlUnion021.exerciseSqlInsertUnionCompletion(page, step);
       else if (sqlRoutineTypes021) await sqlRoutineTypes021.exerciseSqlRoutineArgumentCompletion(page, step);
       else if (sqlFunctionSignature021) await sqlFunctionSignature021.exerciseWorkspaceFunctionSignature(page, step);
+      else if (sqlProfileType024) await sqlProfileType024.exerciseSqlProfileTypeCompletion(page, step, {
+        openSavedConsole: openSourceConsole, profileName: siblingSource
+      });
       else if (sqlSignatureAtCall022) await sqlSignatureAtCall022.exerciseSqlSignatureAtCall(page, step);
       else if (sqlFormalRename022) await sqlFormalRename022.exerciseSqlFormalRename(page, step);
       else if (sqlNestedProof022) await sqlNestedProof022.exerciseSqlNestedVariable(page, step);
@@ -1467,6 +1473,12 @@ async function main() {
   try {
     if (background017 && databaseOnly) db.nativeBackgroundImport = await background017.seedNativeBackgroundImportDatabase(db.configPath);
     if (sqlRoutineTypes021) await sqlRoutineTypes021.seedSqlRoutineArgumentDatabase(db.configPath);
+    if (sqlProfileType024) {
+      assert.ok(db.crossConfigPath, 'The owned SQL profile fixture needs its separate schema.');
+      const connection=await mysql.createConnection(db.config);
+      try { await sqlProfileType024.seedSqlProfileTypeDatabase(connection); }
+      finally { await connection.end(); }
+    }
     if (sqlSecond014) {
       const connection = await mysql.createConnection(db.config);
       try { await sqlSecond014.seedSqlSecondCompletionDatabase(connection); }
