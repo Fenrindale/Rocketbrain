@@ -1,0 +1,87 @@
+name: Installed Windows reference shortcuts
+on:
+  push:
+    branches: ['verify-desktop-references-*']
+permissions:
+  contents: read
+jobs:
+  reference:
+    runs-on: windows-2025
+    timeout-minutes: 23
+    strategy:
+      fail-fast: false
+      matrix:
+        scope: [java, mariadb, mysql]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+          cache: pnpm
+      - name: Install locked dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Verify an isolated Windows clipboard and install Rocketbrain
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ($env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or $env:GITHUB_ACTIONS -cne 'true') { throw 'Use an isolated GitHub-hosted Windows runner.' }
+          $value = 'rb-owned-reference-' + [guid]::NewGuid().ToString('N')
+          Set-Clipboard -Value $value
+          if ((Get-Clipboard -Raw) -cne $value) { throw 'The isolated Windows clipboard failed its round trip.' }
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value 'RB_DESKTOP_HOSTED_CLIPBOARD_PROVED=1'
+          $base = Join-Path $env:RUNNER_TEMP 'rb-ref'
+          [IO.Directory]::CreateDirectory($base) | Out-Null
+          gh release download desktop-v0.20.0 --repo Fenrindale/Rocketbrain --pattern 'RocketbrainDesktop-0.20.0-win32-x64-setup.exe' --dir $base
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $setup = Join-Path $base 'RocketbrainDesktop-0.20.0-win32-x64-setup.exe'
+          if ((Get-FileHash -LiteralPath $setup).Hash -ine '31ecdc05ab6f3047caa851261698888bd2b654f912aa2b8ee72561771c8350e1') { throw 'Unexpected package.' }
+          $install = Join-Path $base 'installed'
+          $process = Start-Process -FilePath $setup -ArgumentList @('/RB_ISOLATED=1','/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/NOICONS',('/DIR=' + $install)) -PassThru -Wait -WindowStyle Hidden
+          if ($process.ExitCode -ne 0 -or !(Test-Path -LiteralPath (Join-Path $install '.rocketbrain-isolated'))) { throw 'The isolated installation failed.' }
+          npm install --prefix "$base/browser" --ignore-scripts --no-audit --no-fund --save-exact playwright-core@1.58.2
+          exit $LASTEXITCODE
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00
+        if: matrix.scope == 'java'
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Provision the pinned language and debugger engines
+        if: matrix.scope == 'java'
+        run: node scripts/java-provision.js --target "$env:RUNNER_TEMP/rb-ref/engine" --java-home "$env:JAVA_HOME"
+      - name: Press the reference shortcut
+        shell: pwsh
+        env:
+          RB_REFERENCE_SCOPE: ${{ matrix.scope }}
+        run: |
+          $base = Join-Path $env:RUNNER_TEMP 'rb-ref'
+          $exe = Join-Path $base 'installed/Rocketbrain.exe'
+          $env:ROCKETBRAIN_PLAYWRIGHT_PATH = Join-Path $base 'browser/node_modules/playwright-core'
+          $env:ROCKETBRAIN_BROWSER_PATH = $exe
+          $env:RB_DESKTOP_SMOKE_TARGET_019 = 'hosted-copy-reference'
+          $env:RB_DESKTOP_SMOKE_KEYMAP_0100 = '1'
+          $env:RB_DESKTOP_SMOKE_JAVA_ONLY = if ($env:RB_REFERENCE_SCOPE -eq 'java') {'1'} else {'0'}
+          $env:RB_DESKTOP_SMOKE_DB_ONLY = if ($env:RB_REFERENCE_SCOPE -eq 'java') {'0'} else {'1'}
+          $db = if ($env:RB_REFERENCE_SCOPE -eq 'mysql') {'mysql'} else {'mariadb'}
+          if ($env:RB_REFERENCE_SCOPE -eq 'java') {
+            $engine = Get-Content -LiteralPath "$base/engine/rocketbrain-java-runtime.json" -Raw | ConvertFrom-Json
+            $env:RB_DESKTOP_JAVA_HOME = $engine.javaHome
+            $env:RB_DESKTOP_JDTLS = $engine.serverPath
+            $env:RB_DESKTOP_JAVA_DEBUG_BUNDLE = $engine.debugBundlePath
+          }
+          node test/desktop-native-host.cjs $exe "$base/witness" $db
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: installed-reference-${{ matrix.scope }}
+          path: |
+            ${{ runner.temp }}/rb-ref/witness/*/desktop-native-receipt.json
+            ${{ runner.temp }}/rb-ref/witness/*/desktop-native-partial-receipt.json
+          if-no-files-found: ignore
+          retention-days: 7

@@ -143,12 +143,13 @@ async function pasteOwnedText(page,key) {
   await exactLine(page,targetLine);
 }
 
-async function javaReference(page,project) {
+async function javaReference(page,project,verifySystemValue) {
   await openSqlFixture(page,javaFile);
   await page.locator('[id="workbench.parts.statusbar"]').getByText(/Rocketbrain Java[^\n]*Ready/i).first()
     .waitFor({timeout:70000});
   await placeCursor(page,javaMarker,javaMarker.indexOf('choose') + 2);
   await page.keyboard.press('Control+Alt+Shift+c');
+  await verifySystemValue?.('dev.rocketbrain.OwnedCopyReference020#choose(java.lang.String)');
   await assertHistoryPaste(page,'dev.rocketbrain.OwnedCopyReference020#choose(java.lang.String)');
   await openSqlFixture(page,javaFile);
   await placeCursor(page,'rb020 line fallback',2);
@@ -179,7 +180,7 @@ async function pathFromTree(page,project,mode) {
   await assertHistoryPaste(page,path.join(project,treePathFile),true);
 }
 
-async function boundSqlReference(page,schema,openBoundConsole) {
+async function boundSqlReference(page,schema,openBoundConsole,verifySystemValue) {
   assert.equal(typeof openBoundConsole,'function','Provide the installed harness action for the owned dedicated DB console.');
   assert.match(schema,/^[a-z0-9_]+$/i);
   await openBoundConsole(page);
@@ -190,7 +191,9 @@ async function boundSqlReference(page,schema,openBoundConsole) {
   await placeCursor(page,sqlColumn,2);
   await page.keyboard.press('Control+Alt+Shift+c');
   const quote=String.fromCharCode(96);
-  await assertHistoryPaste(page,[schema,sqlTable,sqlColumn].map(part=>quote+part+quote).join('.'));
+  const expected=[schema,sqlTable,sqlColumn].map(part=>quote+part+quote).join('.');
+  await verifySystemValue?.(expected);
+  await assertHistoryPaste(page,expected);
 }
 
 async function exerciseOwnedClipboardProofs(page, mode, step, project, options = {}) {
@@ -215,8 +218,8 @@ async function exerciseOwnedClipboardProofs(page, mode, step, project, options =
       }
       if (type===4) await pathFromTree(page,project,mode);
       if (type===5) {
-        if (mode==='Java') await javaReference(page,project);
-        else await boundSqlReference(page,options.schema,options.openBoundConsole);
+        if (mode==='Java') await javaReference(page,project,options.verifySystemValue);
+        else await boundSqlReference(page,options.schema,options.openBoundConsole,options.verifySystemValue);
       }
       assert.equal(fs.readFileSync(path.join(project,copyFile),'utf8'),copyLine+'\n'+cutLine+'\n');
       assert.equal(fs.readFileSync(path.join(project,pasteFile),'utf8'),targetLine+'\n');

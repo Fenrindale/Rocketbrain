@@ -53,6 +53,8 @@ const evaluatedInline019 = keyScope019 === 'java-evaluated-inline' && !databaseO
   ? require('./desktop-native-java-evaluated-inline.cjs') : undefined;
 const instanceParameter021 = keyScope019 === 'java-instance-parameter' && !databaseOnly
   ? require('./desktop-native-java-parameter.cjs') : undefined;
+const copyReferences021 = keyScope019 === 'hosted-copy-reference'
+  ? require('./desktop-native-copy-reference-020.cjs') : undefined;
 const sqlWorkspaceSignature019 = keyScope019 === 'workspace-signature' && databaseOnly
   ? require('./desktop-native-sql-workspace-signature-020.cjs') : undefined;
 const sqlInsertSelect019 = keyScope019 === 'insert-select-completion' && databaseOnly
@@ -244,6 +246,7 @@ function createInstalledRun(db) {
   namedJavaInspections019?.seedNamedInspectionMasks(project);
   evaluatedInline019?.seedEvaluatedInline(project);
   instanceParameter021?.seedInstanceParameterShortcut(project);
+  copyReferences021?.seedOwnedClipboardProofs(project);
   if (symbols018) {
     if (databaseOnly) symbols018.seedNativeSqlSymbolProofs(project);
     else symbols018.seedNativeJavaSymbolProofs(project);
@@ -1156,6 +1159,31 @@ async function run(db) {
       else if (namedJavaInspections019) await namedJavaInspections019.exerciseNamedInspectionMasks(page, step);
       else if (evaluatedInline019) await evaluatedInline019.exerciseEvaluatedInline(page, step, project);
       else if (instanceParameter021) await instanceParameter021.exerciseInstanceParameterShortcut(page, step);
+      else if (copyReferences021) await copyReferences021.exerciseOwnedClipboardProofs(page, mode, step, project, {
+        async verifyClipboardIsolation() {
+          assert.equal(process.env.RUNNER_ENVIRONMENT,'github-hosted');
+          assert.equal(process.env.GITHUB_ACTIONS,'true');
+          assert.equal(process.env.RB_DESKTOP_HOSTED_CLIPBOARD_PROVED,'1');
+          return { isolated:true, systemPaste:true };
+        },
+        selection:databaseOnly?['D023']:['I026'],
+        schema: db.config.database,
+        async verifySystemValue(value) {
+          const execFile = require('node:util').promisify(require('node:child_process').execFile);
+          await waitFor(async () => {
+            const {stdout} = await execFile('powershell.exe',['-NoProfile','-STA','-NonInteractive','-Command',
+              '[Console]::Write((Get-Clipboard -Raw) -ceq $env:RB_EXPECTED_REFERENCE)'],
+            {windowsHide:true,timeout:4000,env:{...process.env,RB_EXPECTED_REFERENCE:value}});
+            return stdout.trim()==='True';
+          },8000,'The isolated system clipboard did not contain the expected reference.');
+        },
+        async openBoundConsole(page) {
+          const source = sidebar(page).getByText('Desktop keyboard fixture',{exact:true}).first();
+          await source.click({timeout:15000});
+          await page.keyboard.press('Control+Shift+q');
+          await editor(page).locator('.monaco-editor.focused:visible').first().waitFor({timeout:20000});
+        }
+      });
       else throw Error('Choose a supported 0.19 keymap verification scope.');
     } else if (keyScope018) {
       const mode = databaseOnly ? 'Database' : 'Java';
@@ -1359,6 +1387,11 @@ async function main() {
     if (sqlCopyReference016) {
       const connection = await mysql.createConnection(db.config);
       try { await sqlCopyReference016.seedSqlCopyReferenceDatabase(connection); }
+      finally { await connection.end(); }
+    }
+    if (copyReferences021 && databaseOnly) {
+      const connection = await mysql.createConnection(db.config);
+      try { await copyReferences021.seedOwnedClipboardReferenceDatabase(connection); }
       finally { await connection.end(); }
     }
     if (reviewKeys) {
