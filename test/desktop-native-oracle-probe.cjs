@@ -124,7 +124,7 @@ async function exerciseOracleProbe(page, step, project, fixture) {
   await page.keyboard.press('Alt+F8');
   const extended = process.env.RB_DESKTOP_SMOKE_ORACLE_EXTENDED === '1';
   let expressionFailure;
-  await showValue(page, extended ? 'Evaluate Expression' : 'Evaluate Oracle Scalar', 'V_TOTAL');
+  await showValue(page, 'Evaluate Expression', 'V_TOTAL');
   await page.getByText(/V_TOTAL\s*=\s*7\s*$/u).first().waitFor({ timeout: 10000 });
   step('Paused Oracle → Alt+F8', 'Read V_TOTAL = 7 from the suspended Oracle frame.');
   await placeCursor(page, 'v_total := v_total * 3;', 3);
