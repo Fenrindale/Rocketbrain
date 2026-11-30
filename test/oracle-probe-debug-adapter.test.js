@@ -85,7 +85,7 @@ test('Oracle adapter configures a live frame before acknowledging launch and exp
 
 test('Oracle breakpoint properties evaluate only confirmed hits and filter without exposing intermediate frames', async () => {
   const hit = (line, location) => ({ ...stopped({ line, ...location }), reason: 'reason_breakpoint', breakpointId: line + 20 });
-  const stops = [hit(3), hit(3), hit(4), hit(3), hit(3), hit(4, { owner: 'OTHER' }), hit(5)];
+  const stops = [hit(3), hit(3), hit(4), hit(3), hit(4, { owner: 'OTHER' }), hit(5)];
   const evaluated = [];
   const run = setup({
     phase: 'paused',
@@ -119,11 +119,11 @@ test('Oracle breakpoint properties evaluate only confirmed hits and filter witho
     assert.equal(run.observed.filter(packet => packet.event === 'stopped').length, 2);
     assert.deepEqual(run.latestEvent('stopped').hitBreakpointIds, [23]);
     assert.deepEqual(run.latestEvent('output'), { category: 'console', output: '{line} 4\n' });
-    assert.deepEqual(evaluated, ['VALUE > 2', 'VALUE', 'VALUE > 2']);
+    assert.deepEqual(evaluated, ['VALUE > 2', 'VALUE > 2', 'VALUE', 'VALUE > 2']);
 
     run.send('continue', { threadId: 1 });
     await run.settled();
-    assert.equal(evaluated.length, 3);
+    assert.equal(evaluated.length, 4);
     run.send('continue', { threadId: 1 });
     await run.settled();
     assert.deepEqual(run.latestEvent('stopped').hitBreakpointIds, [25]);

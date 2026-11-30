@@ -13,7 +13,7 @@ const local = uri => uri?.scheme === 'file' && !uri.authority;
 const sha = text => createHash('sha256').update(text).digest('hex');
 const breakpointFields = [
   { field: 'condition', label: 'Condition', prompt: 'Enter a Boolean scalar expression. Clear to remove the condition.' },
-  { field: 'hitCondition', label: 'Pass Count', prompt: 'Break on every Nth hit. Clear to consider every hit.' },
+  { field: 'hitCondition', label: 'Pass Count', prompt: 'Act on every Nth matching hit. Clear to consider all matches.' },
   { field: 'logMessage', label: 'Log Message', prompt: 'Log without suspending. Use {scalar expression} to include a value. Clear to stop normally.' }
 ];
 

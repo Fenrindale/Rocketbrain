@@ -351,7 +351,7 @@ test('Oracle adapter applies conditions, periodic hits and logpoints to real own
       const pending = send('launch');
       await event('initialized');
       const { breakpoints } = await request('setBreakpoints', { source: { sourceReference: 1 }, breakpoints: [
-        { line: 9, condition: 'v_index > 2', hitCondition: '2' },
+        { line: 9, condition: 'v_index >= 2', hitCondition: '2' },
         { line: 10, condition: 'v_index <= 4', hitCondition: '2', logMessage: 'index={v_index}, total={v_result}' },
         { line: 12 }
       ] });
@@ -365,7 +365,7 @@ test('Oracle adapter applies conditions, periodic hits and logpoints to real own
       let stack = await request('stackTrace', { threadId: 1 });
       assert.equal(stack.stackFrames[0].line, 9);
       assert.deepEqual(await request('evaluate', { frameId: stack.stackFrames[0].id, expression: 'v_index' }),
-        { result: '4', variablesReference: 0 });
+        { result: '3', variablesReference: 0 });
       assert.deepEqual(logs(), ['index=2, total=4\n']);
 
       await request('continue', { threadId: 1 });
