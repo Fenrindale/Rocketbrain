@@ -593,11 +593,24 @@ test('actual result Webview renders database values as text and routes history/c
 
     const stage = async (row, column, value) => {
       await edited(row, column).press('Shift+Enter');
-      assert.equal(await page.locator('#cell-value-dialog').isVisible(), true);
-      await page.locator('#cell-value').fill(value);
+      const valueEditor = page.locator('#cell-value-dialog');
+      assert.equal(await valueEditor.isVisible(), true);
+      const input = valueEditor.locator('#cell-value');
+      await input.fill(value);
+      const keysBefore = (await forwarded()).length;
+      const draftsBefore = (await sent('draftChanged')).length;
+      await keyboard.press('Alt+8');
+      await keyboard.press('Shift+Escape');
+      const keysWhileEditing = (await forwarded()).slice(keysBefore);
+      assert.ok(!keysWhileEditing.includes('Digit8/false/true/false/false'));
+      assert.ok(!keysWhileEditing.includes('Escape/false/false/true/false'));
+      assert.equal(await input.evaluate(element => document.activeElement === element), true);
+      assert.equal(await input.inputValue(), value);
+      assert.equal((await sent('draftChanged')).length, draftsBefore);
       await keyboard.press('Control+Enter');
-      assert.equal(await page.locator('#cell-value-dialog').isVisible(), false);
+      assert.equal(await valueEditor.isVisible(), false);
       assert.equal(await edited(row, column).textContent(), value);
+      assert.equal((await sent('draftChanged')).length, draftsBefore + 1);
     };
     await stage('one', 'label', 'Apples');
     await stage('one', 'note', 'Stays staged');

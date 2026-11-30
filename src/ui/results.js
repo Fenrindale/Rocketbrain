@@ -2187,7 +2187,8 @@
     if (event.isComposing || event.defaultPrevented) return;
     if (event.key === 'Escape') {
       event.preventDefault();
-      if (plainKey(event)) { event.stopPropagation(); $('cancel-cell').click(); }
+      event.stopPropagation();
+      if (plainKey(event)) $('cancel-cell').click();
     } else if ($('cell-value-dialog').open && event.key === 'Enter' && event.ctrlKey && !event.altKey && !event.shiftKey && !event.metaKey) {
       event.preventDefault(); event.stopPropagation();
       if (!event.repeat) $('cell-editor').requestSubmit();
@@ -2572,7 +2573,10 @@
   document.addEventListener('keydown', event => {
     // The focused result owns submit chords even when the current control cannot submit.
     // Keep them out of Code OSS's window-level forwarding listener.
-    if (!event.isComposing && submitShortcut(event)) {
+    if (event.isComposing) return;
+    const changingToolsWhileEditing = editingCell && event.altKey && !event.shiftKey &&
+      !event.ctrlKey && !event.metaKey && event.key === '8';
+    if (changingToolsWhileEditing || submitShortcut(event)) {
       event.preventDefault();
       event.stopPropagation();
     }
