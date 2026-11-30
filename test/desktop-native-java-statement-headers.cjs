@@ -75,7 +75,7 @@ async function completeHeader(page,file,marker) {
 
 async function exerciseStatementHeaderShortcuts(page,step) {
   await completeHeader(page,draftMethod,method);
-  await show(page,/\) \{\s*\/\/ keep method note/u);
+  await show(page,/\)\s+\{\s*\/\/\s*keep\s+method\s+note/u);
   await position(page,4,9);
   await page.keyboard.insertText('return count + 1;');
   await show(page,'return count + 1;');
