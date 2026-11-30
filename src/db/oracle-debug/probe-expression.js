@@ -124,9 +124,36 @@ function parseExpression(text) {
   return operations;
 }
 
-function declaredScalars(source) {
+function packageMemberTokens(tokens, activeLine) {
+  if (!Number.isSafeInteger(activeLine) || activeLine < 1 || tokens[1]?.text !== 'BODY') return [];
+  const members = [];
+  for (let i=3;i<tokens.length-2;i++) {
+    if (['PROCEDURE','FUNCTION'].includes(tokens[i].text) && identifier.test(tokens[i+1].text)) members.push(i);
+  }
+  if (members.length>512) return [];
+  const choices=[];
+  for (let i=0;i<members.length;i++) {
+    const start=members[i], limit=members[i+1] ?? tokens.length;
+    const name=tokens[start+1].text;
+    if (tokens[start].line>activeLine || tokens[limit-1].line<activeLine) continue;
+    const member=tokens.slice(start,limit);
+    const begin=member.findIndex(token=>token.text==='BEGIN');
+    if (begin<0 || member[begin].line>activeLine) continue;
+    const end=[];
+    for (let at=begin+1;at+2<member.length;at++) {
+      if (member[at].text==='END' && member[at+1].text===name && member[at+2].text===';' &&
+          [undefined,'END','BEGIN','FUNCTION','PROCEDURE'].includes(member[at+3]?.text)) end.push(at+2);
+    }
+    if (end.length!==1 || member[end[0]].line<activeLine) continue;
+    choices.push(member.slice(0,end[0]+1));
+  }
+  return choices.length===1 ? choices[0] : [];
+}
+
+function declaredScalars(source, activeLine) {
   const declarations = new Map();
-  const tokens = oracleSourceTokens(source).map(token => token.text);
+  const all = oracleSourceTokens(source);
+  const tokens = (all[0]?.text === 'PACKAGE' ? packageMemberTokens(all,activeLine) : all).map(token => token.text);
   if (!['FUNCTION', 'PROCEDURE'].includes(tokens[0]) || tokens.includes('DECLARE')) return declarations;
   const firstBegin = tokens.indexOf('BEGIN');
   if (firstBegin === -1 || tokens.slice(2, firstBegin).some(token => ['FUNCTION', 'PROCEDURE'].includes(token))) return declarations;

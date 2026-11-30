@@ -157,6 +157,9 @@ test('Oracle Free resolves a packaged procedure, stops in its body and smart ste
     assert.equal(chosen.stepTarget, true);
     assert.equal(chosen.location?.name, 'RB_PROBE_SECOND');
     assert.equal(chosen.stackDepth, caller.stackDepth + 1);
+    assert.deepEqual(await session.evaluateScalarExpression('P_SEED * 2 + V_VALUE'),
+      { kind: 'value', type: 'NUMBER', value: '45' });
+    await assert.rejects(session.evaluateScalarExpression('V_TOTAL + P_SEED'), { code: 'invalid-expression' });
     assert.equal(await readNumber(session, 'P_SEED'), 30);
     assert.deepEqual(await session.step('resume'), { kind: 'finished', value: null, cleanup: { complete: true, issues: [] } });
   }, undefined, { contextBlock: "BEGIN RB_PROBE_TEST.RB_PROBE_PACKAGE.RUN_JOB(7, 'O''Brien; END;'); END;\n/\n" }));

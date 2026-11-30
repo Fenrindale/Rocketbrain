@@ -373,6 +373,28 @@ test('Oracle evaluate and quick-evaluate use the typed DATE path for an unselect
   } finally { run.adapter.dispose(); }
 });
 
+test('Oracle expression declarations follow the selected named package member line', () => {
+  const source=[
+    'PACKAGE BODY SAMPLE AS',
+    '  FUNCTION FIRST(v_shared IN NUMBER) RETURN NUMBER IS',
+    '    x NUMBER := 0;',
+    '  BEGIN',
+    '    RETURN v_shared + x;',
+    '  END FIRST;',
+    '  FUNCTION SECOND(v_shared IN VARCHAR2) RETURN VARCHAR2 IS',
+    '    y VARCHAR2(12);',
+    '  BEGIN',
+    '    RETURN v_shared || y;',
+    '  END SECOND;',
+    'END SAMPLE;'
+  ].join('\n');
+  assert.deepEqual([...declaredScalars(source,5)],[['V_SHARED','NUMBER'],['X','NUMBER']]);
+  assert.deepEqual([...declaredScalars(source,10)],[['V_SHARED','VARCHAR2'],['Y','VARCHAR2']]);
+  assert.deepEqual([...declaredScalars(source,12)],[]);
+  assert.deepEqual([...declaredScalars(source.replace('END SECOND;','END;'),10)],[]);
+  assert.deepEqual([...declaredScalars(source.replace('RETURN v_shared || y;', 'DECLARE y NUMBER; BEGIN NULL; END;'),10)],[]);
+});
+
 test('Oracle package step candidates require unique PL/Scope call coordinates and a real PL/SQL body', () => {
   const source = [
     'PACKAGE BODY P AS',

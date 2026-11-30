@@ -235,7 +235,7 @@ function makeOracleProbeAdapter(vscode, probe, launch) {
     }
     const text = expression.trim(), name = text.toUpperCase();
     const simple = scalarName.test(text) && !scalarConstants.has(name);
-    const declarations = ownLocation(current.location) ? types : matchingCallee(current.location)?.types;
+    const declarations = ownLocation(current.location) ? (routine.type === 'PACKAGE BODY' ? declaredScalars(launch.source,current.location.line) : types) : matchingCallee(current.location)?.types;
     if (simple && declarations && recordFields(declarations, name).length > 0) {
       const fields = await probe.readRecord(name);
       if (!fields.length) throw Error('The Oracle record has no confirmed scalar fields in this frame.');

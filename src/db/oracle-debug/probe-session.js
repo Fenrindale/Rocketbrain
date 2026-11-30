@@ -572,13 +572,16 @@ class OracleProbeSession {
   }
 
   async #frameScalars(current) {
-    const pinned = sameProgram(current, this.#routine) ? this.#routine.sourceHash : this.#calleeHashes.get(routineKey(current));
+    const isLaunchRoutine = sameProgram(current,this.#routine);
+    const pinned = isLaunchRoutine ? this.#routine.sourceHash : this.#calleeHashes.get(routineKey(current));
     const observed = pinned && await this.#rpc('controller', 'inspectCallee', current);
     if (!observed?.debuggable || typeof observed.source !== 'string' || Buffer.byteLength(observed.source) > 1024 * 1024 ||
-        observed.sourceHash !== pinned || createHash('sha256').update(observed.source).digest('hex') !== observed.sourceHash) {
+        observed.sourceHash !== pinned ||
+        current.type === 'PACKAGE BODY' && (!isLaunchRoutine || observed.specHash !== this.#routine.specHash) ||
+        createHash('sha256').update(observed.source).digest('hex') !== observed.sourceHash) {
       throw new OracleProbeError('invalid-expression', 'Oracle did not confirm the current source for typed scalar evaluation.');
     }
-    return declaredScalars(observed.source);
+    return declaredScalars(observed.source,current.line);
   }
 
   #rememberCallee(target) {
