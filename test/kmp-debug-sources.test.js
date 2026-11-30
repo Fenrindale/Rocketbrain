@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const { test } = require('node:test');
 const { sourceMap, buildSourceEvidence } = require('../src/java/kmp-debug-sources');
-const { JavaDebugAdapter } = require('../src/java/debug-adapter');
+const { javaDebugTransport } = require('./helpers/java-debug-transport-fixture');
 
 const kotlinSmap=[
   'SMAP','Main.kt','Kotlin','*S Kotlin','*F','+ 1 Main.kt','fixture/MainKt',
@@ -54,22 +54,20 @@ test('Groovy line evidence binds the conventional named class and exact executab
   assert.deepEqual(buildSourceEvidence({files},[binary,binary],'groovy').files,[]);
 });
 
-test('Source-line evidence reaches only the verified IPv4-loopback attach, with dirty source marked',()=>{
+test('Source-line evidence reaches only the verified IPv4-loopback attach, with dirty source marked',t=>{
   const file=path.resolve('src/main/groovy/Probe.groovy');
-  const observed=[];
-  const adapter=Object.assign(Object.create(JavaDebugAdapter.prototype),{
+  const { adapter, packets: observed } = javaDebugTransport(t, {
     sourceLines:{format:'RocketbrainGroovySourceLines1',files:[]}, sourceLinePort:41052,
-    vscode:{workspace:{textDocuments:[{isDirty:true,uri:{scheme:'file',fsPath:file}}]}},
-    observeRequest:message=>observed.push(message),socket:{write(){}}
+    textDocuments:[{isDirty:true,uri:{scheme:'file',fsPath:file}}]
   });
-  adapter.handleMessage({type:'request',command:'attach',arguments:{
+  adapter.handleMessage({seq:1,type:'request',command:'attach',arguments:{
     hostName:'127.0.0.1',port:41052,rocketbrainKotlinSourceLines:{forged:true},rocketbrainGroovySourceLines:{forged:true}
   }});
   assert.equal(observed[0].arguments.rocketbrainKotlinSourceLines,undefined);
   assert.equal(observed[0].arguments.rocketbrainGroovySourceLines.format,'RocketbrainGroovySourceLines1');
-  adapter.handleMessage({type:'request',command:'setBreakpoints',arguments:{source:{path:file}}});
+  adapter.handleMessage({seq:2,type:'request',command:'setBreakpoints',arguments:{source:{path:file}}});
   assert.equal(observed[1].arguments.sourceModified,true);
-  adapter.handleMessage({type:'request',command:'attach',arguments:{
+  adapter.handleMessage({seq:3,type:'request',command:'attach',arguments:{
     hostName:'127.0.0.1',port:41053,rocketbrainGroovySourceLines:{forged:true}
   }});
   assert.equal(observed[2].arguments.rocketbrainGroovySourceLines,undefined);
