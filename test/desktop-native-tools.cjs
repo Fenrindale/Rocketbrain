@@ -7,6 +7,7 @@ const path = require('node:path');
 const { execFileSync, spawn } = require('node:child_process');
 const { setTimeout: delay } = require('node:timers/promises');
 const { browserRuntime } = require('./helpers/browser-runtime');
+const { runToolFrame } = require('./desktop-native-java-run-tools-012.cjs');
 
 const [executable, evidenceParent] = process.argv.slice(2);
 assert.ok(executable && evidenceParent,
@@ -17,6 +18,14 @@ assert.equal(path.basename(exe).toLowerCase(), 'rocketbrain.exe');
 const app = path.join(path.dirname(exe), 'resources', 'app');
 const product = JSON.parse(fs.readFileSync(path.join(app, 'product.json'), 'utf8'));
 assert.equal(product.nameShort, 'Rocketbrain');
+const builtInDirectory = path.join(app, 'extensions');
+const runTools = fs.readdirSync(builtInDirectory).some(name => {
+  const file = path.join(builtInDirectory, name, 'package.json');
+  if (!fs.existsSync(file)) return false;
+  const manifest = JSON.parse(fs.readFileSync(file, 'utf8'));
+  return manifest.publisher === 'rocketbrain-local' && manifest.name === 'rocketbrain' &&
+    Boolean(manifest.contributes.views?.['rocketbrain-java-run']);
+});
 const { chromium } = browserRuntime();
 assert.ok(chromium, 'A local Playwright runtime is required.');
 
@@ -70,7 +79,8 @@ exports.activate = context => {
 `);
 
 const placements = {
-  Output: '.output-view', Run: '.repl', Debug: '.debug-viewlet', Problems: '.markers-panel', Terminal: '.integrated-terminal .xterm',
+  Output: '.output-view', Run: runTools ? null : '.repl', Debug: '.debug-viewlet', Problems: '.markers-panel',
+  ...(runTools && { Services: null }), Terminal: '.integrated-terminal .xterm',
 };
 const javaButtons = ['Project', 'Version Control', 'Structure', ...Object.keys(placements), 'More Tools'];
 const databaseButtons = ['Database Explorer', 'Query Results', 'Files', 'More Tools'];
@@ -142,7 +152,8 @@ async function exercise(page) {
 
   for (const [name, selector] of Object.entries(placements)) {
     await click(page, name);
-    await shown(panel.locator(selector));
+    if (selector) await shown(panel.locator(selector));
+    else await runToolFrame(page, name.toLowerCase());
     await waitFor(async () => (await button(page, name).getAttribute('aria-pressed')) === 'true', 4000,
       `${name} did not report the open state.`);
     const [panelBounds, editorBounds] = await Promise.all([panel.boundingBox(), editor.boundingBox()]);

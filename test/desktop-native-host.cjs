@@ -340,7 +340,7 @@ async function exerciseJavaIdeKeys(page) {
   step('Java workspace → Double Shift', 'Search Everywhere found the workspace file in a separate picker');
 }
 
-async function exerciseJava(page) {
+async function exerciseJava(page, manifest) {
   const top = titlebar(page);
   await action(top, 'Java Mode').click({ timeout: 12000 });
   await header(page, 'Java Projects').waitFor({ state: 'visible', timeout: 10000 });
@@ -381,10 +381,13 @@ async function exerciseJava(page) {
   }
   assert.equal((await recorded('run-output')).greeting, true);
   assert.equal((await recorded('run-ended')).terminated, true);
-  await panel(page).getByText('Debug Console', { exact: true }).first().waitFor({ state: 'visible', timeout: 10000 });
+  const hasRunTools = Boolean(manifest.contributes.views?.['rocketbrain-java-run']);
+  if (hasRunTools) await require('./desktop-native-java-run-tools-012.cjs').exerciseJavaRunToolKeys(page, step);
+  const runPanel = hasRunTools ? 'Run' : 'Debug Console';
+  await panel(page).getByText(runPanel, { exact: true }).first().waitFor({ state: 'visible', timeout: 10000 });
   if (reviewKeys) step('Java workspace → Ctrl twice', 'Run Anything found the saved Java configuration and ran the real Maven fixture JVM to completion');
   else step('Window toolbar → Run Java', 'Fixture JVM printed its greeting and exited with console docked below the editor');
-  if (toolKeys) await exerciseToolWindows(page, 'Java workspace', { left: 'Java Projects', right: 'Outline', bottom: 'Debug Console' });
+  if (toolKeys) await exerciseToolWindows(page, 'Java workspace', { left: 'Java Projects', right: 'Outline', bottom: runPanel });
 
   if (reviewKeys) await chooseRunAnything(page, true);
   else {
@@ -1044,7 +1047,7 @@ async function run(db) {
       if (databaseOnly) await assertSideLayout(page, 'Explorer');
       await exerciseWorkbenchKeys(page, databaseOnly ? 'Database' : 'Java');
     } else if (!databaseOnly) {
-      await exerciseJava(page);
+      await exerciseJava(page, manifest);
       if (!separateWorkbench) await exerciseWorkbenchKeys(page, 'Java');
     }
     if (!keyScope012 && !keyScope011 && !workbenchOnly && !statementsOnly && !pointerOnly && !javaOnly && !nextDbOnly) {

@@ -374,7 +374,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
   api.changeSignature=require('./change-signature').registerJavaChangeSignature(context,vscode,{request:refactoringRequest,refactoring:api.refactoring,getJavaHome:()=>api.getState().javaHome});
   api.safeDelete=require('./safe-delete').registerJavaSafeDelete(context,vscode,{request:refactoringRequest,refactoring:api.refactoring,runtime:refactoringRuntime});
   subscriptions.push(api.move,api.memberMove,api.changeSignature,api.safeDelete);
-  api.workbench=require('./workbench').registerJavaWorkbench(context,vscode,api,output,{backgroundTasks});
+  api.workbench=require('./workbench').registerJavaWorkbench(context,vscode,api,output,{backgroundTasks,desktopRunTools:desktop});
   subscriptions.push(api.workbench);
   if (desktop) subscriptions.push(require('./second-basic-completion').registerSecondBasicCompletion(vscode, {
     java: api,

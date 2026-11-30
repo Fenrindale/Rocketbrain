@@ -5,6 +5,7 @@ const operationKinds = new Map([['intellij', 'java'], ['datagrip', 'database']])
 
 function registerDesktopBackgroundTasks(vscode, { getMode }) {
   const operations = new Set();
+  const changed = new vscode.EventEmitter();
   let revision = 0;
   let disposed = false;
   let pending;
@@ -37,7 +38,15 @@ function registerDesktopBackgroundTasks(vscode, { getMode }) {
     }
     const operation = { kind, label, description, isCurrent, cancel, workspace: workspaceScope() };
     operations.add(operation);
-    return { dispose: () => { operations.delete(operation); } };
+    changed.fire();
+    return { dispose: () => { if (operations.delete(operation)) changed.fire(); } };
+  }
+
+  function listActive(kind) {
+    const scope = activeScope();
+    if (!scope || scope.kind !== kind) return [];
+    return [...operations].filter(operation => isAvailable(operation, scope))
+      .map(({ label, description }) => ({ label, description, state: 'Running' }));
   }
 
   async function chooseOperation() {
@@ -70,28 +79,32 @@ function registerDesktopBackgroundTasks(vscode, { getMode }) {
     }
 
     operation.cancellationRequested = true;
+    changed.fire();
     try {
       if (await operation.cancel() === false) {
         operation.cancellationRequested = false;
+        changed.fire();
         await vscode.window.showInformationMessage('The selected background process is no longer available.');
       }
     } catch {
       operation.cancellationRequested = false;
+      changed.fire();
       await vscode.window.showErrorMessage('Could not stop the selected background process.');
     }
   }
 
-  const workspaceChanges = vscode.workspace.onDidChangeWorkspaceFolders(() => { revision++; });
+  const workspaceChanges = vscode.workspace.onDidChangeWorkspaceFolders(() => { revision++; changed.fire(); });
   const command = vscode.commands.registerCommand(stopBackgroundProcessesCommand, () => {
     pending ??= chooseOperation().finally(() => { pending = undefined; });
     return pending;
   });
   return {
-    track,
+    track, listActive, onDidChange: changed.event,
     dispose() {
       if (disposed) return;
       disposed = true;
       operations.clear();
+      changed.dispose();
       workspaceChanges.dispose();
       command.dispose();
     }

@@ -38,6 +38,12 @@ test('Desktop projection removes exclusive extension contributions and leaves or
   assert.ok(!desktop.categories.includes('Themes'));
   assert.ok(contributions.viewsWelcome.some(entry =>
     entry.view === 'rocketbrain.databases' && entry.contents.includes('command:rocketbrain.connections.add')));
+  for (const id of ['rocketbrain-java-run', 'rocketbrain-java-services']) {
+    assert.ok(contributions.viewsContainers.panel.some(item => item.id === id));
+    assert.equal(contributions.views[id][0].when, 'rocketbrain.workspaceMode == intellij');
+    assert.equal(contributions.views[id][0].type, 'webview');
+    assert.equal(original.contributes.views[id], undefined);
+  }
   assert.equal(contributions.configurationDefaults['workbench.startupEditor'], 'none');
   assert.equal(contributions.configurationDefaults['window.commandCenter'], false);
   assert.equal(contributions.configurationDefaults['workbench.layoutControl.enabled'], false);
@@ -64,7 +70,9 @@ test('Desktop projection preserves Java, database, navigation, settings and upda
   }
   const expectedViews = structuredClone(manifest.contributes.views);
   expectedViews['rocketbrain-query-panel'].find(view => view.id === 'rocketbrain.results').name = 'Database Output';
-  assert.deepEqual(contributes.views, expectedViews);
+  const { 'rocketbrain-java-run': run, 'rocketbrain-java-services': services, ...sharedViews } = contributes.views;
+  assert.ok(run && services);
+  assert.deepEqual(sharedViews, expectedViews);
   assert.equal(contributes.viewsContainers.panel.find(container => container.id === 'rocketbrain-query-panel').title, 'Database Output');
   assert.deepEqual(contributes.debuggers, manifest.contributes.debuggers);
   assert.deepEqual(contributes.languages, manifest.contributes.languages);

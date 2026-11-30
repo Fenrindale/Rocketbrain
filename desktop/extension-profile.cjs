@@ -50,6 +50,18 @@ function applyDesktopExtensionProfile(manifest) {
   for (const view of contributions.views?.['rocketbrain-query-panel'] || []) {
     if (view.id === 'rocketbrain.results') view.name = 'Database Output';
   }
+  contributions.viewsContainers ??= {};
+  contributions.viewsContainers.panel ??= [];
+  contributions.views ??= {};
+  for (const [id, name, viewId] of [
+    ['rocketbrain-java-run', 'Run', 'rocketbrain.java.runTool'],
+    ['rocketbrain-java-services', 'Services', 'rocketbrain.java.servicesTool']
+  ]) {
+    if (!contributions.viewsContainers.panel.some(container => container.id === id)) {
+      contributions.viewsContainers.panel.push({ id, title: name, icon: 'media/rocketbrain.svg' });
+    }
+    contributions.views[id] = [{ id: viewId, name, type: 'webview', when: 'rocketbrain.workspaceMode == intellij' }];
+  }
   contributions.keybindings = (contributions.keybindings || []).filter(desktopKeybinding);
   contributions.menus = Object.fromEntries(Object.entries(contributions.menus || {})
     .map(([id, entries]) => [id, entries.flatMap(desktopMenuEntry)])

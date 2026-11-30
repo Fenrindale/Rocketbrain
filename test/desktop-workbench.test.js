@@ -175,7 +175,8 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   const kinds = new Map([
     ['workbench.view.extension.rocketbrain', 0], ['workbench.view.explorer', 0],
     ['workbench.view.debug', 0], ['workbench.view.extension.rocketbrain-query-panel', 1], ['outline', restoredOutline ? 2 : 0],
-    ['workbench.view.scm', 0], ['workbench.panel.output', 1], ['workbench.panel.repl.view', 1], ['rocketbrain.bookmarks.view', 0],
+    ['workbench.view.scm', 0], ['workbench.panel.output', 1], ['rocketbrain.java.runTool', 1], ['rocketbrain.bookmarks.view', 0],
+    ['rocketbrain.java.servicesTool', 1],
     ['workbench.panel.markers.view', 1], ['terminal', 1],
   ]);
   const visible = new Map(restoredOutline ? [[2, 'outline']] : restoredNative);
@@ -553,7 +554,8 @@ test('the side rail connects each tool button directly to its native view or com
     ['Version Control', 'open-container', 'workbench.view.scm', 'workbench.parts.sidebar'],
     ['Structure', 'open-view', 'outline', 'workbench.parts.auxiliarybar'],
     ['Output', 'open-view', 'workbench.panel.output', panel],
-    ['Run', 'open-view', 'workbench.panel.repl.view', panel],
+    ['Run', 'open-view', 'rocketbrain.java.runTool', panel],
+    ['Services', 'open-view', 'rocketbrain.java.servicesTool', panel],
     ['Debug', 'open-container', 'workbench.view.debug', panel],
     ['Problems', 'open-view', 'workbench.panel.markers.view', panel],
     ['Terminal', 'open-view', 'terminal', panel],
@@ -569,7 +571,7 @@ test('the side rail connects each tool button directly to its native view or com
 
   await click('More Tools');
   assert.deepEqual(events.at(-2), ['pick', 'Select a tool window',
-    ['Project', 'Bookmarks', 'Structure', 'Version Control', 'Output', 'Run', 'Debug', 'Problems', 'Terminal']]);
+    ['Project', 'Bookmarks', 'Structure', 'Version Control', 'Output', 'Run', 'Debug', 'Problems', 'Services', 'Terminal']]);
   assert.deepEqual(events.at(-1), ['open-view', 'terminal']);
   await click('Database Mode');
   assert.equal(javaTools.hidden, true);

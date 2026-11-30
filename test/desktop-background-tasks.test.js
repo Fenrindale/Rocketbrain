@@ -11,6 +11,12 @@ function fixture(initialMode = 'intellij') {
   const picks = [];
   const messages = [];
   const vscode = {
+    EventEmitter: class {
+      listeners = new Set();
+      event = handler => { this.listeners.add(handler); return { dispose: () => this.listeners.delete(handler) }; };
+      fire() { for (const handler of this.listeners) handler(); }
+      dispose() { this.listeners.clear(); }
+    },
     workspace: {
       isTrusted: true,
       workspaceFolders: [{ uri: new URL('file:///projects/demo') }],
@@ -168,4 +174,20 @@ test('handles an empty picker, skips invalid current state and disposes owned re
   host.controller.dispose();
   assert.equal(host.commands.size, 0);
   assert.equal(host.folderListeners.size, 0);
+});
+
+test('services can observe scoped task labels and changes without receiving cancellation handles', () => {
+  const host = fixture();
+  let changes = 0;
+  const subscription = host.controller.onDidChange(() => { changes++; });
+  const running = host.controller.track('java', { label: 'Build', description: 'Maven', isCurrent: () => true, cancel() {} });
+  host.controller.track('database', { label: 'Query', isCurrent: () => true, cancel() {} });
+  assert.deepEqual(host.controller.listActive('java'), [{ label: 'Build', description: 'Maven', state: 'Running' }]);
+  assert.deepEqual(host.controller.listActive('database'), []);
+  assert.equal(changes, 2);
+  running.dispose();
+  assert.deepEqual(host.controller.listActive('java'), []);
+  assert.equal(changes, 3);
+  subscription.dispose();
+  host.controller.dispose();
 });

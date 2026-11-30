@@ -229,9 +229,10 @@ class RocketbrainWorkbench {
 			this.toolWindow('Structure', 'symbol-method', 'outline', Parts.AUXILIARYBAR_PART),
 			this.toolWindow('Version Control', 'source-control', sourceControlContainer, Parts.SIDEBAR_PART, 'container'),
 			this.toolWindow('Output', 'output', 'workbench.panel.output', Parts.PANEL_PART),
-			this.toolWindow('Run', 'play', 'workbench.panel.repl.view', Parts.PANEL_PART),
+			this.toolWindow('Run', 'play', 'rocketbrain.java.runTool', Parts.PANEL_PART),
 			this.toolWindow('Debug', 'debug-alt', debugContainer, Parts.PANEL_PART, 'container'),
 			this.toolWindow('Problems', 'warning', 'workbench.panel.markers.view', Parts.PANEL_PART),
+			this.toolWindow('Services', 'server', 'rocketbrain.java.servicesTool', Parts.PANEL_PART),
 			this.toolWindow('Terminal', 'terminal', 'terminal', Parts.PANEL_PART),
 		];
 		this.databaseToolActions = [
@@ -772,7 +773,7 @@ class RocketbrainWorkbench {
 		if (debug) {
 			await this.views.openViewContainer(debugContainer);
 		} else {
-			await this.views.openView('workbench.panel.repl.view');
+			await this.views.openView('rocketbrain.java.runTool');
 		}
 		await this.commands.executeCommand(debug ? 'rocketbrain.java.workbench.debug' : 'rocketbrain.java.workbench.run');
 	}

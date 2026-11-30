@@ -119,6 +119,9 @@ async function activate(context) {
   context.subscriptions.push(docker);
   const kubernetes = require('./infra/kubernetes-vscode').registerKubernetesExplorer(context, vscode);
   const java = registerJavaFeatures(context, vscode, { backgroundTasks });
+  const javaRunTools = desktop && require('./java/run-tools').registerJavaRunTools(vscode,
+    { workbench: java.workbench, getMode: () => workspaceMode, backgroundTasks });
+  if (javaRunTools) context.subscriptions.push(javaRunTools);
   const gitWorktrees=require('./vcs/worktree-context-vscode').registerWorktreeContexts(context,vscode,{java,dbConnections});
   context.subscriptions.push(gitWorktrees);
   const javaFx = require('./java/javafx-vscode').registerJavaFx(vscode, { java, context });
@@ -236,6 +239,7 @@ async function activate(context) {
   await require('./workspace-mode').registerWorkspaceMode(context, vscode, mode => {
     workspaceMode = mode;
     java.setWorkspaceMode(mode);
+    javaRunTools?.refresh();
   }, { showAllTools: allows('allTools') });
   if (contextActions) context.subscriptions.push(contextActions);
   if (keyboardProfile) context.subscriptions.push(keyboardProfile);
