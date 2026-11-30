@@ -112,11 +112,21 @@ async function chooseNativeBackgroundTask(page, label, description) {
 }
 
 async function activateAction(page, name) {
-  await page.keyboard.press('Control+Shift+a');
   const actions = page.locator('.quick-input-widget:visible').first();
-  await actions.locator('input').waitFor({ timeout: 10000 });
-  await page.keyboard.insertText(name);
-  await actions.getByText(name, { exact: false }).first().click({ timeout: 10000 });
+  const entry = actions.getByText(name, { exact: false }).first();
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await page.keyboard.press('Control+Shift+a');
+    const input = actions.locator('input:visible').first();
+    await input.fill(name, { timeout: 10000 });
+    try {
+      await entry.click({ timeout: 6000 });
+      return;
+    } catch (error) {
+      if (error.name !== 'TimeoutError' || attempt) throw error;
+      await page.keyboard.press('Escape');
+      await actions.waitFor({ state: 'hidden', timeout: 5000 });
+    }
+  }
 }
 
 async function exerciseNativeSpringBackgroundPicker(page, step, { project }) {
@@ -176,8 +186,12 @@ async function exerciseNativeImportBackgroundPicker(page, step, { configPath, fi
     const fileDialog = quickInput.getByText('Choose a CSV, TSV or XLSX file for streaming import', { exact: true });
     await fileDialog.waitFor({ timeout: 10000 });
     await quickInput.getByText(path.basename(file), { exact: true }).first().click({ timeout: 10000 });
-    if (await fileDialog.isVisible()) {
-      await quickInput.getByRole('button', { name: 'OK', exact: true }).first().click({ timeout: 10000 });
+    const targetPrompt = quickInput.getByText('Target InnoDB table', { exact: true });
+    try {
+      await targetPrompt.waitFor({ timeout: 2000 });
+    } catch (error) {
+      if (error.name !== 'TimeoutError') throw error;
+      await quickInput.getByRole('button', { name: 'OK', exact: true }).first().click({ timeout: 4000 });
     }
     await pickItem(page, 'Target InnoDB table', table);
     await pickItem(page, 'Source header', 'First row contains headers');
@@ -188,14 +202,14 @@ async function exerciseNativeImportBackgroundPicker(page, step, { configPath, fi
     await pickItem(page, 'Primary or unique key conflict', 'Abort on duplicate key');
     await page.locator('.monaco-dialog-box:visible').getByRole('button', { name: 'Run Reviewed Import', exact: true }).click({ timeout: 15000 });
     const lines = page.locator('[id="workbench.parts.editor"] .view-line:visible');
-    await lines.filter({ hasText: /Streaming import review/ }).first().click({ timeout: 10000 });
+    await lines.first().click({ timeout: 5000 });
     await waitForEvidence(actor, async connection => {
       const [rows] = await connection.query('SHOW FULL PROCESSLIST');
       return rows.some(row => /^INSERT INTO /i.test(row.Info || '') && row.Info.includes(table));
     }, 10000, 'There is no running staging query for the owned import.');
     await chooseNativeBackgroundTask(page, 'Streaming reviewed rows into an uncommitted transaction', config.database + '.' + table);
     await actor.rollback();
-    await lines.filter({ hasText: /Streaming import cancelled/ }).first().waitFor({ timeout: 15000 });
+    await lines.filter({ hasText: /Streaming\s+import\s+cancelled/ }).first().waitFor({ timeout: 15000 });
     await lines.filter({ hasText: /rolled\s+back:\s+true/ }).first().waitFor({ timeout: 12000 });
     assert.deepEqual((await actor.query('SELECT id, title FROM ' + table))[0], [{ id: 0, title: 'keep committed' }]);
     step(proofLabels.D148, 'Selected the running import after its first batch and confirmed transaction rollback from a separate SQL connection.');

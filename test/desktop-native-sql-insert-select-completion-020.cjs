@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { openSqlFixture } = require('./desktop-native-declaration-usage.cjs');
+const { openSqlFixture, placeCursor } = require('./desktop-native-declaration-usage.cjs');
 
 const fixtures = [
   { name: 'insert-select-type-020.sql', qualifier: 'p', choice: 'version', excluded: 'value_text',
@@ -23,11 +23,9 @@ async function exerciseSqlInsertSelectCompletion(page, step) {
   for (const { name, lines, qualifier, choice, excluded } of fixtures) {
     await openSqlFixture(page, name);
     const column = lines.at(-1).indexOf(qualifier + '.v') + 4;
-    await page.keyboard.press('Control+g');
-    await picker.locator('input').first().waitFor({ timeout: 10000 });
-    await page.keyboard.insertText(String(lines.length) + ':' + column);
-    await page.keyboard.press('Enter');
-    await picker.waitFor({ state: 'hidden', timeout: 10000 });
+    await placeCursor(page, qualifier + '.v FROM', 2);
+    await page.locator('[id="workbench.parts.statusbar"]').getByText('Ln ' + lines.length + ', Col ' + column, { exact: true })
+      .first().waitFor({ timeout: 10000 });
     await page.keyboard.press('Control+Shift+Space');
     await picker.getByText('SQL Type-Matching Completion', { exact: true }).waitFor({ timeout: 10000 });
     await picker.getByText(choice, { exact: true }).waitFor({ timeout: 10000 });

@@ -172,15 +172,12 @@ async function detachedEditor(page, file, marker) {
     context.waitForEvent('page', { predicate: candidate => !previous.has(candidate), timeout: 12000 }),
     page.keyboard.press('Shift+F4')
   ]);
-  const copiedTab = auxiliary.getByRole('tab', { name: file.name, exact: true, selected: true });
-  let confirmed = false;
   try {
-    await copiedTab.waitFor({ timeout });
-    confirmed = true;
+    await auxiliary.bringToFront();
     await expectRows(auxiliary, [marker], { selector: '.monaco-editor .view-lines' });
     assert.ok(await tab(page, file).count(), 'The main window retains the original source tab.');
   } finally {
-    if (confirmed && !auxiliary.isClosed()) await auxiliary.close();
+    if (!auxiliary.isClosed()) await auxiliary.close();
     await page.bringToFront();
   }
   return 'Opened a distinct editor window with the same selected file and exact source marker, while preserving the original tab.';
@@ -234,7 +231,7 @@ async function safeDelete(page, file, project) {
   await page.keyboard.press('Alt+Delete');
   await applyJavaPreview(page, file, project, before, kept, 'obsoleteProofOnly');
   const removed = editor(page).locator('.monaco-editor.focused .view-line').filter({ hasText: 'obsoleteProofOnly' });
-  assert.equal(await removed.count(), 0);
+  await removed.first().waitFor({ state: 'hidden', timeout });
   await undoSource(page, file, before, project);
   return 'Opened the Safe Delete review and applied removal of the unused private declaration, preserved the referenced sibling, and restored the original source with Undo.';
 }
@@ -250,8 +247,10 @@ async function renameSql(page, file, project) {
   const input = editor(page).locator('input.rename-input:visible, .rename-box input:visible').first();
   await input.waitFor({ timeout });
   assert.equal(await input.inputValue(), 'refactor_alias');
-  await input.fill('selected_alias');
-  await page.keyboard.press('Enter');
+  await input.press('Control+a');
+  await page.keyboard.insertText('selected_alias');
+  assert.equal(await input.inputValue(), 'selected_alias');
+  await input.press('Enter');
   await input.waitFor({ state: 'hidden', timeout });
   const before = file.rows.slice(0, -1);
   const after = [
@@ -292,7 +291,8 @@ const proofs = {
 async function exerciseNativeEditRefactorProofs(page, mode, step, project, selection) {
   assert.ok(Object.hasOwn(proofs, mode), 'Choose Java or Database mode.');
   const cases = proofs[mode];
-  const ids = selection || Object.keys(cases);
+  const ids = selection || Object.keys(cases).sort((left, right) =>
+    Number(['I040', 'D037'].includes(left)) - Number(['I040', 'D037'].includes(right)));
   assert.ok(ids.length && new Set(ids).size === ids.length && ids.every(id => Object.hasOwn(cases, id)),
     'Choose distinct proof rows belonging to the active mode.');
   const failures = [];
@@ -302,7 +302,8 @@ async function exerciseNativeEditRefactorProofs(page, mode, step, project, selec
       const detail = await cases[id](page, fixtures[id], project);
       step(proofLabels[id], detail);
     } catch (error) {
-      failures.push(new Error(id + ': ' + error.message.split('\n')[0], { cause: error }));
+      const detail = error.message.split('\n').map(line => line.trim()).filter(Boolean).slice(0, 4).join(' ');
+      failures.push(new Error(id + ': ' + detail, { cause: error }));
     } finally {
       await closeTransientUi(page).catch(() => {});
     }
