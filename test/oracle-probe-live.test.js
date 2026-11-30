@@ -143,7 +143,7 @@ test('Oracle Free debug context binds one anonymous procedure call and pauses in
 
 test('Oracle Free resolves a packaged procedure, stops in its body and smart steps to the selected standalone call', live,
   () => withProbe(packaged, async (session, here, source) => {
-    assert.match(source, /^PACKAGE BODY RB_PROBE_PACKAGE AS/iu);
+    assert.match(source, /^PACKAGE BODY[ \t]+RB_PROBE_PACKAGE[ \t]+AS(?:\n|$)/iu);
     const line = source.split('\n').findIndex(row => row.includes('RB_PROBE_FIRST(v_total)')) + 1;
     assert.ok(line > 1);
     const caller = await breakAt(session, here(line));

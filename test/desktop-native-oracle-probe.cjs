@@ -137,7 +137,7 @@ async function exerciseOracleProbe(page, step, project, fixture) {
       place = await wait(target, 'Oracle did not pause in the captured package body.');
     }
     assert.equal(place.line, 6);
-    await currentLine(page).filter({ hasText: 'PACKAGE BODY RB_PROBE_PACKAGE AS' }).first().waitFor({ timeout: 12000 });
+    await currentLine(page).filter({ hasText: /PACKAGE BODY\s+RB_PROBE_PACKAGE\s+AS/u }).first().waitFor({ timeout: 12000 });
     await page.keyboard.press('Alt+F8');
     await showValue(page, 'Evaluate Expression', 'V_TOTAL');
     await page.getByText(/V_TOTAL\s*=\s*20\s*$/u).first().waitFor({ timeout: 12000 });
