@@ -156,4 +156,44 @@ async function exerciseDependentParameterShortcut(page,step) {
     'Introduced a primitive parameter from a final alias of a formal input, updated the compatible call, and retained the effectful call and sibling overload.');
 }
 
-module.exports = {seedIntroduceParameterShortcut,exerciseIntroduceParameterShortcut,seedDependentParameterShortcut,exerciseDependentParameterShortcut};
+const instanceFile = 'ParameterInstanceShortcut.java';
+const instanceExpression = 'left * 2 + 5';
+const instanceProof = 'Java private instance parameter → Ctrl+Alt+P';
+
+function seedInstanceParameterShortcut(project) {
+  fs.writeFileSync(path.join(project,'src','main','java','dev','rocketbrain',instanceFile), [
+    'package dev.rocketbrain;', '', 'final class ParameterInstanceShortcut {',
+    '    private static ParameterInstanceShortcut acquire() { return new ParameterInstanceShortcut(); }',
+    '    private static int next() { return 2; }',
+    '    private int score(int left, int salt) {',
+    '        if (salt < 0) throw new IllegalArgumentException();',
+    '        return ' + instanceExpression + ';',
+    '    }',
+    '    static int stable() { return acquire().score(7, next()); }',
+    '    static int effectful() { return acquire().score(next(), next()); }',
+    '}', ''
+  ].join('\n'), {flag:'wx'});
+}
+
+async function exerciseInstanceParameterShortcut(page,step) {
+  await openSource(page,instanceFile);
+  await placeCursor(page,instanceExpression,2);
+  await page.keyboard.press('Control+Alt+p');
+  await picker(page).getByText('Introduce Java Parameter',{exact:true}).first().waitFor({timeout:10000});
+  await picker(page).locator('input').first().fill('computed',{timeout:10000});
+  await page.keyboard.press('Enter');
+  await picker(page).getByText('Update Workspace Calls',{exact:true}).first().click({timeout:60000});
+  await modal(page).getByRole('button',{name:'Apply Refactoring',exact:true}).click({timeout:60000});
+  await modal(page).waitFor({state:'hidden',timeout:10000});
+  await openSource(page,instanceFile);
+  for(const expected of [
+    /private\s+int\s+score\(int\s+left,\s+int\s+salt,\s+int\s+computed\)/u,
+    /return\s+computed;/u,
+    /acquire\(\)\.score\(7,\s+next\(\),\s+.*\(\(int\)\(7\)\)/u,
+    /acquire\(\)\.score\(next\(\),\s+next\(\)\);/u
+  ]) await lines(page).filter({hasText:expected}).first().waitFor({timeout:15000});
+  step(instanceProof,'Introduced a parameter in a private instance method, preserving its receiver and the original overload for the effectful caller.');
+}
+
+module.exports = {seedIntroduceParameterShortcut,exerciseIntroduceParameterShortcut,seedDependentParameterShortcut,exerciseDependentParameterShortcut,
+  seedInstanceParameterShortcut,exerciseInstanceParameterShortcut,instanceProof};

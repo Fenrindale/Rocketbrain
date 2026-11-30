@@ -325,4 +325,66 @@ test('Spring Maven calls preserve order and overloads when introducing constant 
   });
   assert.deepEqual(changed.errors,[]);
   assert.match(changed.introduceParameter.error,/complete scalar expression/u);
+
+  const instanceExpression = 'rate * 2 + 5';
+  const instanceRules = [
+    'package fixture.rules;',
+    'import java.util.function.IntBinaryOperator;',
+    'public final class PriceRules {',
+    '    private static int sequence;',
+    '    private static int next() { System.out.print("N" + ++sequence + ","); return sequence; }',
+    '    private static PriceRules receiver(boolean present) {',
+    '        System.out.print("R" + present + ","); return present ? new PriceRules() : null;',
+    '    }',
+    '    private int score(int rate, int salt) {',
+    '        System.out.print("S" + rate + "/" + salt + ",");',
+    '        return ' + instanceExpression + ';',
+    '    }',
+    '    private int score(long rate, int salt) { return -9; }',
+    '    public static String proof() {',
+    '        var owner = new PriceRules();',
+    '        IntBinaryOperator callback = owner::score;',
+    '        int accepted = receiver(true).score(5, next());',
+    '        int retained = owner.score(next(), next());',
+    '        String nullFailure;',
+    '        try { receiver(false).score(9, next()); nullFailure = "unexpected"; }',
+    '        catch (NullPointerException error) { nullFailure = error.getClass().getSimpleName(); }',
+    '        return accepted + ":" + retained + ":" + callback.applyAsInt(7, next()) + ":" + nullFailure + ":" + owner.score(42L, 5);',
+    '    }',
+    '}', ''
+  ].join('\n');
+  const instanceApplication = application.replace(/    @Bean String receipt\(\) \{[\s\S]*?\n    \}/u,
+    '    @Bean String receipt() { return PriceRules.proof(); }');
+  const instanceSources = [{uri:ruleUri,text:instanceRules},{uri:appUri,text:instanceApplication}];
+  const instanceStart = instanceRules.indexOf(instanceExpression);
+  const instanceSpan = {start:instanceStart,end:instanceStart+instanceExpression.length};
+  const instanceBefore = await compile(instanceSources,{...inspection,...instanceSpan});
+  assert.deepEqual(instanceBefore.errors,[]);
+  assert.deepEqual(instanceBefore.introduceParameter.parameterReads,[0]);
+  const instanceDraft = buildIntroduceParameter(instanceRules,ruleUri,instanceSpan,'discount','    ',instanceBefore.introduceParameter);
+  const instanceCalls = selectedCallers(instanceBefore,instanceDraft);
+  assert.equal(instanceCalls.length,2);
+  const instanceEdits = introduceParameterEdits(instanceSources,instanceDraft,instanceCalls);
+  const changedInstance = instanceEdits.documents.get(ruleUri).source;
+  assert.match(changedInstance,/receiver\(true\)\.score\(5, next\(\),/u);
+  assert.match(changedInstance,/receiver\(false\)\.score\(9, next\(\),/u);
+  assert.match(changedInstance,/owner\.score\(next\(\), next\(\)\)/u);
+  assert.match(changedInstance,/owner::score;/u);
+  assert.match(changedInstance,/owner\.score\(42L, 5\)/u);
+  const instanceAfter = await compile([{uri:ruleUri,text:changedInstance},instanceSources[1]]);
+  assert.deepEqual(instanceAfter.errors,[]);
+  assert.equal(verifyIntroducedParameter(instanceBefore,instanceDraft,instanceAfter,instanceEdits.updated).updatedCalls,2);
+  const instanceExpected = {output:'Rtrue,N1,S5/1,N2,N3,S2/3,Rfalse,N4,N5,S7/5,|15:9:19:NullPointerException:-9'};
+  await fs.writeFile(ruleFile,instanceRules);
+  await fs.writeFile(appFile,instanceApplication);
+  assert.deepEqual(await run('instance-before'),instanceExpected);
+  await fs.writeFile(ruleFile,changedInstance);
+  assert.deepEqual(await run('instance-after'),instanceExpected);
+  const virtual = instanceRules.replace('private int score(int','public int score(int');
+  const virtualAt = virtual.indexOf(instanceExpression);
+  const rejected = await compile([{uri:ruleUri,text:virtual},instanceSources[1]],{
+    ...inspection,start:virtualAt,end:virtualAt+instanceExpression.length
+  });
+  assert.deepEqual(rejected.errors,[]);
+  assert.match(rejected.introduceParameter.error,/complete scalar expression/u);
 });

@@ -85,12 +85,13 @@ final class IntroduceParameterInspector {
         }.scan(unit,null);
         return matches.stream()
             .min(Comparator.comparingInt(row -> (int)row.get("end") - (int)row.get("start")))
-            .orElseGet(() -> object("error","Choose one complete scalar expression in a direct return of an unannotated static Java method."));
+            .orElseGet(() -> object("error","Choose one complete scalar expression in a direct return of an unannotated static or private Java method."));
     }
 
     private static boolean eligible(ExecutableElement method) {
-        return method.getModifiers().contains(Modifier.STATIC) &&
-            !method.getModifiers().contains(Modifier.SYNCHRONIZED) &&
+        var modifiers = method.getModifiers();
+        return (modifiers.contains(Modifier.STATIC) || modifiers.contains(Modifier.PRIVATE)) &&
+            !modifiers.contains(Modifier.SYNCHRONIZED) &&
             !method.isVarArgs() && method.getTypeParameters().isEmpty() && method.getAnnotationMirrors().isEmpty() &&
             method.getEnclosingElement() instanceof TypeElement owner && !owner.getQualifiedName().isEmpty();
     }
