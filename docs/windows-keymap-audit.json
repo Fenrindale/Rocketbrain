@@ -26,9 +26,9 @@
     }
   },
   "desktop": {
-    "version": "0.10.0",
+    "version": "0.11.0",
     "codeOssCommit": "e646868227c3e3a9e3f24277c8c7220be42c0be7",
-    "installationRecord": "docs/desktop-keymap-0100-verification.json",
+    "installationRecord": "docs/desktop-keymap-0110-verification.json",
     "sqlFixtures": [
       "MySQL 8.4.13",
       "MariaDB 11.4.8"
@@ -44,43 +44,43 @@
   "summary": {
     "total": {
       "auditItems": 400,
-      "linked": 323,
-      "partial": 39,
-      "missing": 37,
+      "linked": 336,
+      "partial": 32,
+      "missing": 31,
       "unconfirmed": 0,
       "deferred": 1,
-      "connectionPercent": 80.8,
-      "windowsVerified": 94,
-      "windowsVerificationPercent": 23.5,
-      "linkedPendingWindowsVerification": 229,
-      "remainingConnection": 77
+      "connectionPercent": 84,
+      "windowsVerified": 106,
+      "windowsVerificationPercent": 26.5,
+      "linkedPendingWindowsVerification": 230,
+      "remainingConnection": 64
     },
     "products": {
       "idea": {
         "auditItems": 206,
-        "linked": 179,
-        "partial": 21,
-        "missing": 6,
+        "linked": 184,
+        "partial": 19,
+        "missing": 3,
         "unconfirmed": 0,
         "deferred": 0,
-        "connectionPercent": 86.9,
-        "windowsVerified": 57,
-        "windowsVerificationPercent": 27.7,
-        "linkedPendingWindowsVerification": 122,
-        "remainingConnection": 27
+        "connectionPercent": 89.3,
+        "windowsVerified": 61,
+        "windowsVerificationPercent": 29.6,
+        "linkedPendingWindowsVerification": 123,
+        "remainingConnection": 22
       },
       "datagrip": {
         "auditItems": 194,
-        "linked": 144,
-        "partial": 18,
-        "missing": 31,
+        "linked": 152,
+        "partial": 13,
+        "missing": 28,
         "unconfirmed": 0,
         "deferred": 1,
-        "connectionPercent": 74.2,
-        "windowsVerified": 37,
-        "windowsVerificationPercent": 19.1,
+        "connectionPercent": 78.4,
+        "windowsVerified": 45,
+        "windowsVerificationPercent": 23.2,
         "linkedPendingWindowsVerification": 107,
-        "remainingConnection": 50
+        "remainingConnection": 42
       }
     }
   },
@@ -168,13 +168,12 @@
           "코드 작성 지원",
           "코드 분석"
         ],
-        "connection": "partial",
+        "connection": "linked",
         "command": "editor.action.quickFix",
-        "note": "편집 가능한 위치에서 공급자가 제공하는 Code Actions를 엶. Source 범주의 동작과 JetBrains 전체 인텐션 범위는 포함하지 않음.",
+        "note": "Java의 현재 위치에서 적용 가능한 수정과 제안 동작을 함께 연다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "desktop/extension-profile.cjs",
-          "package.json#contributes.keybindings"
+          "src/desktop-surround-selection.js"
         ],
         "windowsVerified": false
       },
@@ -881,15 +880,18 @@
         "sections": [
           "커서 이동"
         ],
-        "connection": "partial",
-        "command": "rocketbrain.editor.blockStart / blockEnd / selectToBlockStart / selectToBlockEnd",
-        "note": "언어 설정에서 확인되는 괄호 범위의 시작·끝을 이동하거나 선택한다. 임의 언어의 키워드 블록은 남아 있다.",
+        "connection": "linked",
+        "command": "rocketbrain.editor.blockStart",
+        "note": "Java의 현재 중첩 괄호 블록 경계로 이동하거나 선택한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "src/desktop-editor-shortcuts.js",
-          "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/contrib/bracketMatching/browser/bracketMatching.ts"
+          "src/desktop-editor-shortcuts.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0110-verification.json",
+          "step": "Java editor → Ctrl+["
+        }
       },
       {
         "id": "I049",
@@ -898,15 +900,18 @@
         "sections": [
           "커서 이동"
         ],
-        "connection": "partial",
-        "command": "rocketbrain.editor.blockStart / blockEnd / selectToBlockStart / selectToBlockEnd",
-        "note": "언어 설정에서 확인되는 괄호 범위의 시작·끝을 이동하거나 선택한다. 임의 언어의 키워드 블록은 남아 있다.",
+        "connection": "linked",
+        "command": "rocketbrain.editor.blockEnd",
+        "note": "Java의 현재 중첩 괄호 블록 경계로 이동하거나 선택한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "src/desktop-editor-shortcuts.js",
-          "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/contrib/bracketMatching/browser/bracketMatching.ts"
+          "src/desktop-editor-shortcuts.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0110-verification.json",
+          "step": "Java editor → Ctrl+]"
+        }
       },
       {
         "id": "I050",
@@ -1182,15 +1187,18 @@
         "sections": [
           "텍스트 선택"
         ],
-        "connection": "partial",
-        "note": "언어 설정에서 확인되는 괄호 범위의 시작·끝을 이동하거나 선택한다. 임의 언어의 키워드 블록은 남아 있다.",
+        "connection": "linked",
+        "note": "Java의 현재 중첩 괄호 블록 경계로 이동하거나 선택한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "src/desktop-editor-shortcuts.js",
-          "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/contrib/bracketMatching/browser/bracketMatching.ts"
+          "src/desktop-editor-shortcuts.js"
         ],
-        "windowsVerified": false,
-        "command": "rocketbrain.editor.blockStart / blockEnd / selectToBlockStart / selectToBlockEnd"
+        "windowsVerified": true,
+        "command": "rocketbrain.editor.selectToBlockStart",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0110-verification.json",
+          "step": "Java editor → Ctrl+Shift+["
+        }
       },
       {
         "id": "I068",
@@ -1199,15 +1207,18 @@
         "sections": [
           "텍스트 선택"
         ],
-        "connection": "partial",
-        "note": "언어 설정에서 확인되는 괄호 범위의 시작·끝을 이동하거나 선택한다. 임의 언어의 키워드 블록은 남아 있다.",
+        "connection": "linked",
+        "note": "Java의 현재 중첩 괄호 블록 경계로 이동하거나 선택한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "src/desktop-editor-shortcuts.js",
-          "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/contrib/bracketMatching/browser/bracketMatching.ts"
+          "src/desktop-editor-shortcuts.js"
         ],
-        "windowsVerified": false,
-        "command": "rocketbrain.editor.blockStart / blockEnd / selectToBlockStart / selectToBlockEnd"
+        "windowsVerified": true,
+        "command": "rocketbrain.editor.selectToBlockEnd",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0110-verification.json",
+          "step": "Java editor → Ctrl+Shift+]"
+        }
       },
       {
         "id": "I069",
@@ -1690,13 +1701,20 @@
         "sections": [
           "코드 작성 지원"
         ],
-        "connection": "missing",
-        "note": "Desktop의 Windows 기본 키로 동일 동작 확인되지 않음.",
+        "connection": "partial",
+        "note": "프로젝트 소스에서 일반 완성이 숨긴 패키지 전용 타입, 일부 비공개 중첩 타입과 인스턴스 멤버를 찾는다. 상속 멤버와 복합 수신식은 남아 있다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "desktop/extension-profile.cjs"
+          "src/java/second-basic-completion.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": false,
+        "command": "rocketbrain.java.secondBasicCompletion",
+        "partialWindowsEvidence": [
+          {
+            "record": "docs/desktop-keymap-0110-verification.json",
+            "step": "Java editor → Ctrl+Alt+Space"
+          }
+        ]
       },
       {
         "id": "I098",
@@ -1876,10 +1894,10 @@
           "코드 작성 지원"
         ],
         "connection": "partial",
-        "note": "Java if·while·synchronized, SQL 괄호와 BEGIN/END 양식을 제공한다. 언어별 전체 양식은 남아 있다.",
+        "note": "Java 전체 문장이나 현재 줄을 조건문·루프·try 문 등으로 감싼다. 나머지 양식과 다중 선택은 남아 있다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "src/desktop-editor-shortcuts.js"
+          "src/desktop-surround-selection.js"
         ],
         "windowsVerified": false,
         "command": "rocketbrain.editor.surroundSelection"
@@ -2654,13 +2672,14 @@
         "sections": [
           "실행과 디버깅"
         ],
-        "connection": "missing",
-        "note": "Desktop의 Windows 기본 키로 동일 동작 확인되지 않음.",
+        "connection": "partial",
+        "note": "이 작업공간에서 진행 중인 관리 대상 Maven·Gradle 빌드를 선택해 중지한다. 다른 작업 종류도 목록에 연결해야 한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "desktop/extension-profile.cjs"
+          "src/desktop-background-tasks.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": false,
+        "command": "rocketbrain.desktop.stopBackgroundProcesses"
       },
       {
         "id": "I157",
@@ -3107,13 +3126,20 @@
         "sections": [
           "리팩터링"
         ],
-        "connection": "missing",
-        "note": "Desktop의 Windows 기본 키로 동일 동작 확인되지 않음.",
+        "connection": "partial",
+        "note": "저장된 private static 메서드가 직접 반환하는 리터럴을 매개변수로 옮기고 기존 시그니처를 유지한다. 일반 표현식과 호출부 전달은 남아 있다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "desktop/extension-profile.cjs"
+          "src/java/introduce-parameter.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": false,
+        "command": "rocketbrain.java.introduceParameter",
+        "partialWindowsEvidence": [
+          {
+            "record": "docs/desktop-keymap-0110-verification.json",
+            "step": "Java editor → Ctrl+Alt+P"
+          }
+        ]
       },
       {
         "id": "I181",
@@ -3641,17 +3667,18 @@
           "코드 작성 지원",
           "코드 분석"
         ],
-        "connection": "partial",
+        "connection": "linked",
         "command": "editor.action.quickFix",
-        "note": "SQL quick fixes are available. The SQL provider contributes only Quick Fix actions, so ordinary optimization intentions are still pending.",
+        "note": "SQL의 현재 위치에서 수정과 CTE·서브쿼리 등 적용 가능한 제안 동작을 함께 연다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "package.json",
-          "desktop/extension-profile.cjs",
-          "src/db/sql-editing-vscode.js",
-          "https://www.jetbrains.com/help/datagrip/intention-actions.html"
+          "src/desktop-surround-selection.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0110-verification.json",
+          "step": "Database editor → Alt+Enter"
+        }
       },
       {
         "id": "D005",
@@ -4317,15 +4344,18 @@
         "sections": [
           "커서 이동"
         ],
-        "connection": "partial",
-        "note": "언어 설정에서 확인되는 괄호 범위의 시작·끝을 이동하거나 선택한다. 임의 언어의 키워드 블록은 남아 있다.",
+        "connection": "linked",
+        "note": "MySQL·MariaDB의 중첩 SQL 블록 경계로 이동하거나 선택한다. 키워드 블록을 해석할 수 없으면 괄호 탐색을 사용한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "src/desktop-editor-shortcuts.js",
-          "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/contrib/bracketMatching/browser/bracketMatching.ts"
+          "src/db/sql-format-script.js"
         ],
-        "windowsVerified": false,
-        "command": "rocketbrain.editor.blockStart / blockEnd / selectToBlockStart / selectToBlockEnd"
+        "windowsVerified": true,
+        "command": "rocketbrain.editor.blockStart",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0110-verification.json",
+          "step": "Database editor → Ctrl+["
+        }
       },
       {
         "id": "D046",
@@ -4334,15 +4364,18 @@
         "sections": [
           "커서 이동"
         ],
-        "connection": "partial",
-        "note": "언어 설정에서 확인되는 괄호 범위의 시작·끝을 이동하거나 선택한다. 임의 언어의 키워드 블록은 남아 있다.",
+        "connection": "linked",
+        "note": "MySQL·MariaDB의 중첩 SQL 블록 경계로 이동하거나 선택한다. 키워드 블록을 해석할 수 없으면 괄호 탐색을 사용한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "src/desktop-editor-shortcuts.js",
-          "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/contrib/bracketMatching/browser/bracketMatching.ts"
+          "src/db/sql-format-script.js"
         ],
-        "windowsVerified": false,
-        "command": "rocketbrain.editor.blockStart / blockEnd / selectToBlockStart / selectToBlockEnd"
+        "windowsVerified": true,
+        "command": "rocketbrain.editor.blockEnd",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0110-verification.json",
+          "step": "Database editor → Ctrl+]"
+        }
       },
       {
         "id": "D047",
@@ -4633,15 +4666,18 @@
         "sections": [
           "텍스트 선택"
         ],
-        "connection": "partial",
-        "note": "언어 설정에서 확인되는 괄호 범위의 시작·끝을 이동하거나 선택한다. 임의 언어의 키워드 블록은 남아 있다.",
+        "connection": "linked",
+        "note": "MySQL·MariaDB의 중첩 SQL 블록 경계로 이동하거나 선택한다. 키워드 블록을 해석할 수 없으면 괄호 탐색을 사용한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "src/desktop-editor-shortcuts.js",
-          "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/contrib/bracketMatching/browser/bracketMatching.ts"
+          "src/db/sql-format-script.js"
         ],
-        "windowsVerified": false,
-        "command": "rocketbrain.editor.blockStart / blockEnd / selectToBlockStart / selectToBlockEnd"
+        "windowsVerified": true,
+        "command": "rocketbrain.editor.selectToBlockStart",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0110-verification.json",
+          "step": "Database editor → Ctrl+Shift+["
+        }
       },
       {
         "id": "D065",
@@ -4650,15 +4686,18 @@
         "sections": [
           "텍스트 선택"
         ],
-        "connection": "partial",
-        "note": "언어 설정에서 확인되는 괄호 범위의 시작·끝을 이동하거나 선택한다. 임의 언어의 키워드 블록은 남아 있다.",
+        "connection": "linked",
+        "note": "MySQL·MariaDB의 중첩 SQL 블록 경계로 이동하거나 선택한다. 키워드 블록을 해석할 수 없으면 괄호 탐색을 사용한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "src/desktop-editor-shortcuts.js",
-          "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/contrib/bracketMatching/browser/bracketMatching.ts"
+          "src/db/sql-format-script.js"
         ],
-        "windowsVerified": false,
-        "command": "rocketbrain.editor.blockStart / blockEnd / selectToBlockStart / selectToBlockEnd"
+        "windowsVerified": true,
+        "command": "rocketbrain.editor.selectToBlockEnd",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0110-verification.json",
+          "step": "Database editor → Ctrl+Shift+]"
+        }
       },
       {
         "id": "D066",
@@ -5358,13 +5397,19 @@
           "코드 작성 지원"
         ],
         "connection": "partial",
-        "note": "Java if·while·synchronized, SQL 괄호와 BEGIN/END 양식을 제공한다. 언어별 전체 양식은 남아 있다.",
+        "note": "SQL 문장을 서브쿼리·CTE나 엔진에 맞는 복합 블록으로 감싼다. 모든 구문 조각과 양식은 아직 지원하지 않는다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "src/desktop-editor-shortcuts.js"
+          "src/desktop-surround-selection.js"
         ],
         "windowsVerified": false,
-        "command": "rocketbrain.editor.surroundSelection"
+        "command": "rocketbrain.editor.surroundSelection",
+        "partialWindowsEvidence": [
+          {
+            "record": "docs/desktop-keymap-0110-verification.json",
+            "step": "Database editor → Ctrl+Alt+T"
+          }
+        ]
       },
       {
         "id": "D107",
@@ -5869,16 +5914,14 @@
         "sections": [
           "심볼 탐색"
         ],
-        "connection": "partial",
+        "connection": "linked",
         "command": "rocketbrain.goToDeclarationOrUsages",
-        "note": "MySQL의 함수·프로시저와 MariaDB의 함수 정의 및 사용처를 확인했다. MariaDB 11.4.8 설치본에서 함수와 같은 이름의 프로시저는 스키마를 명시한 단독 CALL에서도 정의를 열지 못했다.",
+        "note": "MySQL과 MariaDB의 함수·프로시저가 이름을 공유해도 SQL 호출의 선언을 열고 사용처로 복귀한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "src/declaration-or-usages.js",
-          "src/db/sql-routine-references.js",
-          "src/db/sql-ddl-location.js"
+          "src/db/object-source-vscode.js"
         ],
-        "windowsVerified": false,
+        "windowsVerified": true,
         "partialWindowsEvidence": [
           {
             "record": "docs/desktop-keymap-080-verification.json",
@@ -5895,7 +5938,11 @@
             "record": "docs/desktop-keymap-090-verification.json",
             "step": "SQL routine calls → Ctrl+B"
           }
-        ]
+        ],
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0110-verification.json",
+          "step": "SQL routine calls → Ctrl+B"
+        }
       },
       {
         "id": "D136",
@@ -6023,14 +6070,18 @@
         "sections": [
           "실행과 디버깅"
         ],
-        "connection": "missing",
-        "command": "rocketbrain.java.workbench.run",
-        "note": "Bound in Java mode only. This chord in the result grid opens the cell context menu.",
+        "connection": "linked",
+        "command": "rocketbrain.sql.runContextConfiguration",
+        "note": "현재 SQL 파일 전체 또는 해당 파일의 저장된 실행 구성을 실행한다. 그리드의 Shift+F10은 셀 메뉴를 연다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "docs/desktop-keymap.md"
+          "src/db/sql-run-configurations-vscode.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0110-verification.json",
+          "step": "Database SQL editor → Shift+F10"
+        }
       },
       {
         "id": "D144",
@@ -6039,13 +6090,18 @@
         "sections": [
           "실행과 디버깅"
         ],
-        "connection": "missing",
-        "note": "No matching default action and focused context in the published desktop profile.",
+        "connection": "linked",
+        "note": "저장한 데이터 소스, 스키마와 순서 있는 SQL 파일을 실행하고 구성을 저장·편집한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "desktop/extension-profile.cjs"
+          "src/db/sql-run-configurations-vscode.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "command": "rocketbrain.sql.pickRunConfiguration",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0110-verification.json",
+          "step": "Database SQL editor → Alt+Shift+F10"
+        }
       },
       {
         "id": "D145",
@@ -6100,13 +6156,20 @@
         "sections": [
           "실행과 디버깅"
         ],
-        "connection": "missing",
-        "note": "No matching default action and focused context in the published desktop profile.",
+        "connection": "partial",
+        "note": "실행 중인 SQL 콘솔 문장을 목록에서 중지한다. 가져오기 등 다른 종류의 백그라운드 작업은 연결이 남아 있다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "desktop/extension-profile.cjs"
+          "src/desktop-background-tasks.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": false,
+        "command": "rocketbrain.desktop.stopBackgroundProcesses",
+        "partialWindowsEvidence": [
+          {
+            "record": "docs/desktop-keymap-0110-verification.json",
+            "step": "SQL console → Ctrl+Shift+F2"
+          }
+        ]
       },
       {
         "id": "D149",

@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
-const { placeCursor } = require('./desktop-native-declaration-usage.cjs');
+const { placeCursor, openSqlFixture } = require('./desktop-native-declaration-usage.cjs');
 
 const fileName = 'db-run-configurations.sql';
 const first = 'SELECT 433143 AS context_run_probe;';
@@ -18,22 +18,24 @@ function seedDatabaseRunConfigurations(project) {
 
 async function pick(page, title, label) {
   const dialog = picker(page);
-  await dialog.locator('.quick-input-title').getByText(title, { exact: true }).waitFor({ timeout: 10000 });
+  await dialog.locator('.quick-input-title').filter({ hasText: new RegExp('^' + title + '$') }).waitFor({ timeout: 10000 });
   const row = label ? dialog.getByText(label, { exact: true }).first() : dialog.locator('.quick-input-list .monaco-list-row:visible').first();
   await row.click({ timeout: 10000 });
 }
 
+async function openRunPicker(page) {
+  const dialog = picker(page).locator('.quick-input-title').filter({ hasText: /^Run$/ });
+  await page.keyboard.press('Alt+Shift+F10');
+  if (await dialog.waitFor({ timeout: 4000 }).then(() => true, () => false)) return;
+  // The retained statement result can be visible just before its execution command finishes.
+  await focusSource(page, second);
+  await page.keyboard.press('Alt+Shift+F10');
+  await dialog.waitFor({ timeout: 10000 });
+}
+
 async function focusSource(page, line) {
   const tab = editor(page).getByRole('tab', { name: /\bdb-run-configurations\.sql\b/ }).first();
-  if (!await tab.isVisible()) {
-    const activeLine = editor(page).locator('.monaco-editor .view-lines .view-line:visible').first();
-    if (await activeLine.isVisible()) await activeLine.click({ timeout: 10000 });
-    await page.keyboard.press('Control+Shift+n');
-    await picker(page).locator('input').first().waitFor({ timeout: 10000 });
-    await page.keyboard.insertText(fileName);
-    await picker(page).getByText(fileName, { exact: true }).first().click({ timeout: 10000 });
-    await tab.waitFor({ timeout: 10000 });
-  }
+  if (!await tab.isVisible()) await openSqlFixture(page, fileName);
   await tab.click({ timeout: 10000 });
   await placeCursor(page, line, 'SELECT '.length);
 }
@@ -64,7 +66,7 @@ async function exerciseDatabaseRunConfigurations(page, step) {
   step('Database SQL editor → Shift+F10', 'Ran the whole contextual SQL file and opened the live second statement result.');
 
   await focusSource(page, second);
-  await page.keyboard.press('Alt+Shift+F10');
+  await openRunPicker(page);
   await pick(page, 'Run', '0. Edit Configurations…');
   await pick(page, 'Edit Database Script Configurations', 'New Database Script Configuration');
   const dialog = picker(page);
@@ -78,7 +80,7 @@ async function exerciseDatabaseRunConfigurations(page, step) {
   await picker(page).waitFor({ state: 'hidden', timeout: 10000 });
 
   await focusSource(page, second);
-  await page.keyboard.press('Alt+Shift+F10');
+  await openRunPicker(page);
   await pick(page, 'Run', configurationName);
   await capturedRun(page, 'context_run_probe', '433143');
   step('Database SQL editor → Alt+Shift+F10', 'Created and selected the persisted Database Script configuration and opened its live result.');

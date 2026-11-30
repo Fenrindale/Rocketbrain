@@ -2,7 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { placeCursor } = require('./desktop-native-declaration-usage.cjs');
+const { placeCursor, openSqlFixture } = require('./desktop-native-declaration-usage.cjs');
 
 const fixtures = {
   Java: {
@@ -31,7 +31,6 @@ const fixtures = {
     ]
   }
 };
-const editor = page => page.locator('[id="workbench.parts.editor"]');
 const status = page => page.locator('[id="workbench.parts.statusbar"]');
 
 function seedBlockNavigation(project) {
@@ -40,28 +39,9 @@ function seedBlockNavigation(project) {
   }
 }
 
-async function openFile(page, name) {
-  const picker = page.locator('.quick-input-widget:visible').first();
-  await page.keyboard.press('Control+Shift+n');
-  await picker.locator('input').first().waitFor({ timeout: 10000 });
-  await page.keyboard.insertText(name);
-  await picker.getByText(name, { exact: true }).first().click({ timeout: 10000 });
-  await editor(page).getByRole('tab', { selected: true, name: new RegExp(name.replace('.', '\\.')) })
-    .first().waitFor({ timeout: 10000 });
-}
-
-async function expectVisibleSource(page, text) {
-  await page.waitForFunction(expected => {
-    const lines = [...document.querySelectorAll('[id="workbench.parts.editor"] .monaco-editor .view-lines .view-line')]
-      .filter(line => line.getBoundingClientRect().height > 0)
-      .map(line => line.textContent.replaceAll('\u00a0', ' '));
-    return lines.join('\n').includes(expected);
-  }, text, { timeout: 10000 });
-}
-
 async function exerciseBlockNavigation(page, mode, step) {
   const { name, inside, body, lines, opening, closing } = fixtures[mode];
-  await openFile(page, name);
+  await openSqlFixture(page, name);
   const placeInside = async () => {
     await placeCursor(page, inside, 0);
     await page.keyboard.press('End');
@@ -76,18 +56,16 @@ async function exerciseBlockNavigation(page, mode, step) {
     step(`${mode} editor → Ctrl+${key}`, `Moved the caret directly to the inner code block ${label}.`);
   }
 
-  const marker = 'rb_selection_check_011';
-  for (const [key, label, expected] of [
-    ['[', 'start', lines[opening[0]].slice(0, opening[1]) + marker + '\n' + lines[body + 1]],
-    [']', 'end', lines[body] + marker + lines[closing[0]].slice(closing[1])]
-  ]) {
+  const absolute = ([line, character]) => lines.slice(0, line).reduce((length, row) => length + row.length + 1, character);
+  const anchor = absolute([body, lines[body].length]);
+  for (const [key, label, target] of [['[', 'start', opening], [']', 'end', closing]]) {
     await placeInside();
     await page.keyboard.press('Control+Shift+' + key);
-    await page.keyboard.insertText(marker);
-    await expectVisibleSource(page, expected);
-    await page.keyboard.press('Control+z');
-    await expectVisibleSource(page, lines.join('\n'));
-    step(`${mode} editor → Ctrl+Shift+${key}`, `Verified the selection reaches the code block ${label} from the same caret and restored the fixture.`);
+    const [line, character] = target;
+    const length = Math.abs(absolute(target) - anchor);
+    await status(page).getByText(`Ln ${line + 1}, Col ${character + 1} (${length} selected)`, { exact: true })
+      .first().waitFor({ timeout: 10000 });
+    step(`${mode} editor → Ctrl+Shift+${key}`, `Selected exactly ${length} characters from the original caret to the block ${label}.`);
   }
 }
 

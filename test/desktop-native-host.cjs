@@ -140,6 +140,7 @@ function createInstalledRun(db) {
     'rocketbrain.java.enabled': !databaseOnly,
     'editor.multiCursorModifier': 'alt',
     ...((currentKeys || nextKeys || keyScope011 || keyScope012) && { 'window.customMenuBarAltFocus': false }),
+    ...((keyScope011 || keyScope012) && { 'editor.inlayHints.enabled': 'off' }),
     'workbench.startupEditor': 'none',
     'window.dialogStyle': 'custom',
     'workbench.secondarySideBar.defaultVisibility': 'hidden',
