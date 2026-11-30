@@ -66,6 +66,11 @@ async function prepareOracleDriver(context, api) {
           const frame = message.body?.stackFrames?.[0];
           if (frame) record({ frame: frame.name.split('.').at(-1), line: frame.line });
         } else if (message.type === 'event' && message.event === 'stopped') record({ stop: message.body.reason });
+        else if (process.env.RB_DESKTOP_SMOKE_ORACLE_PROPERTIES === '1' && message.type === 'event' &&
+            message.event === 'output' && message.body?.category === 'console' &&
+            /^rb_property_probe_total=[0-9]+\n$/u.test(message.body.output)) {
+          record({ oracleBreakpointLog: message.body.output.trimEnd() });
+        }
       } };
     }
   }), vscode.debug.onDidTerminateDebugSession(session => {
