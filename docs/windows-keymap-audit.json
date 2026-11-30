@@ -26,9 +26,9 @@
     }
   },
   "desktop": {
-    "version": "0.13.0",
+    "version": "0.14.0",
     "codeOssCommit": "e646868227c3e3a9e3f24277c8c7220be42c0be7",
-    "installationRecord": "docs/desktop-keymap-0130-verification.json",
+    "installationRecord": "docs/desktop-keymap-0140-verification.json",
     "sqlFixtures": [
       "MySQL 8.4.13",
       "MariaDB 11.4.8"
@@ -44,43 +44,43 @@
   "summary": {
     "total": {
       "auditItems": 400,
-      "linked": 352,
-      "partial": 38,
-      "missing": 9,
+      "linked": 360,
+      "partial": 33,
+      "missing": 6,
       "unconfirmed": 0,
       "deferred": 1,
-      "connectionPercent": 88,
-      "windowsVerified": 160,
-      "windowsVerificationPercent": 40,
-      "linkedPendingWindowsVerification": 192,
-      "remainingConnection": 48
+      "connectionPercent": 90,
+      "windowsVerified": 208,
+      "windowsVerificationPercent": 52,
+      "linkedPendingWindowsVerification": 152,
+      "remainingConnection": 40
     },
     "products": {
       "idea": {
         "auditItems": 206,
-        "linked": 189,
-        "partial": 17,
+        "linked": 190,
+        "partial": 16,
         "missing": 0,
         "unconfirmed": 0,
         "deferred": 0,
-        "connectionPercent": 91.7,
-        "windowsVerified": 94,
-        "windowsVerificationPercent": 45.6,
-        "linkedPendingWindowsVerification": 95,
-        "remainingConnection": 17
+        "connectionPercent": 92.2,
+        "windowsVerified": 111,
+        "windowsVerificationPercent": 53.9,
+        "linkedPendingWindowsVerification": 79,
+        "remainingConnection": 16
       },
       "datagrip": {
         "auditItems": 194,
-        "linked": 163,
-        "partial": 21,
-        "missing": 9,
+        "linked": 170,
+        "partial": 17,
+        "missing": 6,
         "unconfirmed": 0,
         "deferred": 1,
-        "connectionPercent": 84,
-        "windowsVerified": 66,
-        "windowsVerificationPercent": 34,
-        "linkedPendingWindowsVerification": 97,
-        "remainingConnection": 31
+        "connectionPercent": 87.6,
+        "windowsVerified": 97,
+        "windowsVerificationPercent": 50,
+        "linkedPendingWindowsVerification": 73,
+        "remainingConnection": 24
       }
     }
   },
@@ -508,7 +508,13 @@
           "src/desktop-clipboard-history.js"
         ],
         "windowsVerified": false,
-        "command": "rocketbrain.editor.pasteFromHistory"
+        "command": "rocketbrain.editor.pasteFromHistory",
+        "partialWindowsEvidence": [
+          {
+            "record": "docs/desktop-keymap-0140-verification.json",
+            "step": "Java editor → Ctrl+Shift+V (path)"
+          }
+        ]
       },
       {
         "id": "I025",
@@ -518,13 +524,19 @@
           "편집 기본"
         ],
         "connection": "partial",
-        "note": "편집기의 명령은 열린 파일 경로를 직접 복사한다. 0.13.0의 Windows 키 입력 검사에서 시스템 클립보드 경로가 확인되지 않았다.",
+        "note": "현재 편집기 파일 또는 Files 선택 항목의 절대 경로를 Windows 클립보드 서비스에 전달한다. 검증 환경의 시스템 클립보드가 접근을 거부해 별도로 판정한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "src/desktop-editor-shortcuts.js"
+          "desktop/workbench/rocketbrainTitlebar.ts"
         ],
         "windowsVerified": false,
-        "command": "rocketbrain.editor.copyPathWithHistory"
+        "command": "rocketbrain.desktop.copyActiveFilePath / rocketbrain.desktop.copySelectedFilePath",
+        "partialWindowsEvidence": [
+          {
+            "record": "docs/desktop-keymap-0140-verification.json",
+            "step": "Java editor → Ctrl+Shift+C (in-app history)"
+          }
+        ]
       },
       {
         "id": "I026",
@@ -555,7 +567,11 @@
         "source": [
           "desktop/keyboard-defaults.cjs:86"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0140-verification.json",
+          "step": "Java stock editor → Ctrl+S"
+        }
       },
       {
         "id": "I028",
@@ -590,7 +606,11 @@
         "source": [
           "desktop/keyboard-defaults.cjs:87"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0140-verification.json",
+          "step": "Java stock editor → Ctrl+Shift+Z"
+        }
       },
       {
         "id": "I030",
@@ -606,7 +626,11 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/browser/coreCommands.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0140-verification.json",
+          "step": "Java stock editor → Tab"
+        }
       },
       {
         "id": "I031",
@@ -622,7 +646,11 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/browser/coreCommands.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0140-verification.json",
+          "step": "Java stock editor → Shift+Tab"
+        }
       },
       {
         "id": "I032",
@@ -832,7 +860,11 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/contrib/wordOperations/browser/wordOperations.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0140-verification.json",
+          "step": "Java stock editor → Ctrl+Left"
+        }
       },
       {
         "id": "I044",
@@ -847,7 +879,11 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/contrib/wordOperations/browser/wordOperations.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0140-verification.json",
+          "step": "Java stock editor → Ctrl+Right"
+        }
       },
       {
         "id": "I045",
@@ -1099,7 +1135,11 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/browser/coreCommands.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0140-verification.json",
+          "step": "Java stock editor → Ctrl+A"
+        }
       },
       {
         "id": "I059",
@@ -1152,7 +1192,11 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/contrib/wordOperations/browser/wordOperations.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0140-verification.json",
+          "step": "Java stock editor → Ctrl+Shift+Left"
+        }
       },
       {
         "id": "I062",
@@ -1167,7 +1211,11 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/contrib/wordOperations/browser/wordOperations.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0140-verification.json",
+          "step": "Java stock editor → Ctrl+Shift+Right"
+        }
       },
       {
         "id": "I063",
@@ -1182,7 +1230,11 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/browser/coreCommands.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0140-verification.json",
+          "step": "Java stock editor → Shift+Home"
+        }
       },
       {
         "id": "I064",
@@ -1216,7 +1268,11 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/browser/coreCommands.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0140-verification.json",
+          "step": "Java stock editor → Shift+Up"
+        }
       },
       {
         "id": "I066",
@@ -1231,7 +1287,11 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/browser/coreCommands.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0140-verification.json",
+          "step": "Java stock editor → Shift+Down"
+        }
       },
       {
         "id": "I067",
@@ -1348,7 +1408,11 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/browser/coreCommands.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0140-verification.json",
+          "step": "Java stock editor → Ctrl+Shift+Home"
+        }
       },
       {
         "id": "I074",
@@ -1363,7 +1427,11 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/browser/coreCommands.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0140-verification.json",
+          "step": "Java stock editor → Ctrl+Shift+End"
+        }
       },
       {
         "id": "I075",
@@ -1744,6 +1812,10 @@
           {
             "record": "docs/desktop-keymap-090-verification.json",
             "step": "Java editor → Ctrl+Shift+Space"
+          },
+          {
+            "record": "docs/desktop-keymap-0140-verification.json",
+            "step": "Java editor arguments and arrays → Ctrl+Shift+Space"
           }
         ]
       },
@@ -1930,7 +2002,11 @@
         "source": [
           "desktop/keyboard-defaults.cjs:116"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0140-verification.json",
+          "step": "Java stock editor → Ctrl+/"
+        }
       },
       {
         "id": "I108",
@@ -1945,7 +2021,11 @@
         "source": [
           "desktop/keyboard-defaults.cjs:117"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0140-verification.json",
+          "step": "Java stock editor → Ctrl+Shift+/"
+        }
       },
       {
         "id": "I109",
@@ -3033,20 +3113,24 @@
         "sections": [
           "실행과 디버깅"
         ],
-        "connection": "partial",
-        "note": "활성 Java 디버그 세션에서만 일회용 중단점을 전환한다. 디버거 실행 전에 예약하는 흐름은 남아 있다.",
+        "connection": "linked",
+        "note": "디버깅 전에 저장 소스 줄에 일회용 중단점을 예약한다. 해당 세션이 실제로 도달한 후에만 소비하고 기존 일반 중단점과 다른 JVM은 유지한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "src/java/debug-temporary-breakpoints.js"
+          "src/java/debug-breakpoint-reservations.js"
         ],
-        "windowsVerified": false,
+        "windowsVerified": true,
         "command": "rocketbrain.java.toggleTemporaryBreakpoint",
         "partialWindowsEvidence": [
           {
             "record": "docs/desktop-keymap-0100-verification.json",
             "step": "Paused Java editor → Ctrl+Alt+Shift+F8"
           }
-        ]
+        ],
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0140-verification.json",
+          "step": "Saved Java source → Ctrl+Alt+Shift+F8 before debugging"
+        }
       },
       {
         "id": "I170",
@@ -4132,7 +4216,13 @@
           "src/desktop-clipboard-history.js"
         ],
         "windowsVerified": false,
-        "command": "rocketbrain.editor.pasteFromHistory"
+        "command": "rocketbrain.editor.pasteFromHistory",
+        "partialWindowsEvidence": [
+          {
+            "record": "docs/desktop-keymap-0140-verification.json",
+            "step": "Database editor → Ctrl+Shift+V (path)"
+          }
+        ]
       },
       {
         "id": "D022",
@@ -4142,13 +4232,22 @@
           "편집 기본"
         ],
         "connection": "linked",
-        "note": "현재 파일이나 파일 탐색기에서 선택한 파일의 경로를 복사한다.",
+        "note": "현재 SQL 파일과 Files의 선택 항목을 구분해 절대 경로를 복사한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/workbench/contrib/files/browser/fileCommands.ts"
+          "desktop/workbench/rocketbrainTitlebar.ts"
         ],
         "windowsVerified": false,
-        "command": "copyFilePath"
+        "command": "rocketbrain.desktop.copyActiveFilePath / rocketbrain.desktop.copySelectedFilePath",
+        "partialWindowsEvidence": [
+          {
+            "record": "docs/desktop-keymap-0140-verification.json",
+            "step": "Database editor → Ctrl+Shift+C (in-app history)",
+            "additionalSteps": [
+              "Database Files selection → Ctrl+Shift+C (in-app history)"
+            ]
+          }
+        ]
       },
       {
         "id": "D023",
@@ -4179,7 +4278,11 @@
         "source": [
           "desktop/keyboard-defaults.cjs"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0140-verification.json",
+          "step": "Database stock editor → Ctrl+S"
+        }
       },
       {
         "id": "D025",
@@ -4195,7 +4298,11 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/browser/editorExtensions.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0140-verification.json",
+          "step": "Database stock editor → Ctrl+Z"
+        }
       },
       {
         "id": "D026",
@@ -4210,7 +4317,11 @@
         "source": [
           "desktop/keyboard-defaults.cjs"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0140-verification.json",
+          "step": "Database stock editor → Ctrl+Shift+Z"
+        }
       },
       {
         "id": "D027",
@@ -4226,7 +4337,11 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/browser/coreCommands.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0140-verification.json",
+          "step": "Database stock editor → Tab"
+        }
       },
       {
         "id": "D028",
@@ -4242,7 +4357,11 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/browser/coreCommands.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0140-verification.json",
+          "step": "Database stock editor → Shift+Tab"
+        }
       },
       {
         "id": "D029",
@@ -4272,7 +4391,11 @@
         "source": [
           "desktop/keyboard-defaults.cjs"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0140-verification.json",
+          "step": "Database stock editor → Shift+Enter"
+        }
       },
       {
         "id": "D031",
@@ -4287,7 +4410,11 @@
         "source": [
           "desktop/keyboard-defaults.cjs"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0140-verification.json",
+          "step": "Database stock editor → Ctrl+Alt+Enter"
+        }
       },
       {
         "id": "D032",
@@ -4302,7 +4429,11 @@
         "source": [
           "desktop/keyboard-defaults.cjs"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0140-verification.json",
+          "step": "Database stock editor → Ctrl+Y"
+        }
       },
       {
         "id": "D033",
@@ -4317,7 +4448,11 @@
         "source": [
           "desktop/keyboard-defaults.cjs"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0140-verification.json",
+          "step": "Database stock editor → Ctrl+Shift+J"
+        }
       },
       {
         "id": "D034",
@@ -4333,7 +4468,11 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/contrib/linesOperations/browser/linesOperations.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0140-verification.json",
+          "step": "Database stock editor → Ctrl+D"
+        }
       },
       {
         "id": "D035",
@@ -4348,8 +4487,12 @@
           "desktop/keyboard-defaults.cjs",
           "src/desktop-editor-shortcuts.js"
         ],
-        "windowsVerified": false,
-        "command": "rocketbrain.editor.toggleCase"
+        "windowsVerified": true,
+        "command": "rocketbrain.editor.toggleCase",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0140-verification.json",
+          "step": "Database stock editor → Ctrl+Shift+U"
+        }
       },
       {
         "id": "D036",
@@ -4429,7 +4572,11 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/contrib/wordOperations/browser/wordOperations.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0140-verification.json",
+          "step": "Database stock editor → Ctrl+Left"
+        }
       },
       {
         "id": "D041",
@@ -4445,7 +4592,11 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/contrib/wordOperations/browser/wordOperations.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0140-verification.json",
+          "step": "Database stock editor → Ctrl+Right"
+        }
       },
       {
         "id": "D042",
@@ -4706,7 +4857,11 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/browser/editorExtensions.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0140-verification.json",
+          "step": "Database stock editor → Ctrl+A"
+        }
       },
       {
         "id": "D056",
@@ -4762,7 +4917,11 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/contrib/wordOperations/browser/wordOperations.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0140-verification.json",
+          "step": "Database stock editor → Ctrl+Shift+Left"
+        }
       },
       {
         "id": "D059",
@@ -4778,7 +4937,11 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/contrib/wordOperations/browser/wordOperations.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0140-verification.json",
+          "step": "Database stock editor → Ctrl+Shift+Right"
+        }
       },
       {
         "id": "D060",
@@ -4794,7 +4957,11 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/browser/coreCommands.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0140-verification.json",
+          "step": "Database stock editor → Shift+Home"
+        }
       },
       {
         "id": "D061",
@@ -4810,7 +4977,11 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/browser/coreCommands.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0140-verification.json",
+          "step": "Database stock editor → Shift+End"
+        }
       },
       {
         "id": "D062",
@@ -4826,7 +4997,11 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/browser/coreCommands.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0140-verification.json",
+          "step": "Database stock editor → Shift+Up"
+        }
       },
       {
         "id": "D063",
@@ -4842,7 +5017,11 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/browser/coreCommands.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0140-verification.json",
+          "step": "Database stock editor → Shift+Down"
+        }
       },
       {
         "id": "D064",
@@ -4962,7 +5141,11 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/browser/coreCommands.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0140-verification.json",
+          "step": "Database stock editor → Ctrl+Shift+Home"
+        }
       },
       {
         "id": "D071",
@@ -4978,7 +5161,11 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/browser/coreCommands.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0140-verification.json",
+          "step": "Database stock editor → Ctrl+Shift+End"
+        }
       },
       {
         "id": "D072",
@@ -5350,7 +5537,7 @@
           "코드 작성 지원"
         ],
         "connection": "partial",
-        "note": "명확히 해석한 SQL 비교식에서 동일 타입 계열의 컬럼을 찾아 삽입한다. 다른 표현식 문맥은 남아 있다.",
+        "note": "간단한 비교식의 빈 피연산자, BETWEEN 경계와 IN의 첫 번째 항목에서 정확한 타입 계열의 후보를 제시한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
           "src/db/sql-type-completion.js"
@@ -5371,13 +5558,18 @@
         "sections": [
           "코드 작성 지원"
         ],
-        "connection": "missing",
-        "note": "No matching default action and focused context in the published desktop profile.",
+        "connection": "linked",
+        "note": "일반 SQL 완성의 범위를 넓혀 연결 계정에 보이는 다른 스키마의 테이블·뷰를 제안하고 스키마 한정 이름을 삽입한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "desktop/extension-profile.cjs"
+          "src/db/sql-second-completion.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "command": "rocketbrain.sql.secondBasicCompletion",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0140-verification.json",
+          "step": "Database SQL editor → Ctrl+Alt+Space"
+        }
       },
       {
         "id": "D095",
@@ -5386,20 +5578,24 @@
         "sections": [
           "코드 작성 지원"
         ],
-        "connection": "partial",
-        "note": "괄호와 끝 구분자를 보완한 뒤 문장 서식을 정리하고 다음 줄로 이동한다. 복잡한 미완성 구문 전체는 남아 있다.",
+        "connection": "linked",
+        "note": "SQL 문장과 저장 루틴 내부에서 빠진 괄호와 문장 끝 기호를 보완하고 다음 편집 위치로 이동한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
           "src/db/sql-shortcut-edit.js"
         ],
-        "windowsVerified": false,
+        "windowsVerified": true,
         "command": "rocketbrain.sql.completeStatement",
         "partialWindowsEvidence": [
           {
             "record": "docs/desktop-keymap-090-verification.json",
             "step": "SQL editor → Ctrl+Shift+Enter"
           }
-        ]
+        ],
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0140-verification.json",
+          "step": "SQL routine editor → Ctrl+Shift+Enter"
+        }
       },
       {
         "id": "D096",
@@ -5440,20 +5636,24 @@
         "sections": [
           "코드 작성 지원"
         ],
-        "connection": "partial",
-        "note": "최상위 SQL 문장 또는 같은 구분자 구간의 여러 줄 루틴을 한 단위로 이동한다. 루틴 내부 문장 이동은 남아 있다.",
+        "connection": "linked",
+        "note": "일반 SQL과 루틴의 같은 분기 내 문장을 인라인 주석과 함께 위로 옮긴다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
           "src/db/sql-shortcut-edit.js"
         ],
-        "windowsVerified": false,
-        "command": "rocketbrain.sql.moveStatementUp / moveStatementDown",
+        "windowsVerified": true,
+        "command": "rocketbrain.sql.moveStatementUp",
         "partialWindowsEvidence": [
           {
             "record": "docs/desktop-keymap-090-verification.json",
             "step": "SQL editor → Ctrl+Shift+Up"
           }
-        ]
+        ],
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0140-verification.json",
+          "step": "SQL routine editor → Ctrl+Shift+Up"
+        }
       },
       {
         "id": "D099",
@@ -5462,20 +5662,24 @@
         "sections": [
           "코드 작성 지원"
         ],
-        "connection": "partial",
-        "note": "최상위 SQL 문장 또는 같은 구분자 구간의 여러 줄 루틴을 한 단위로 이동한다. 루틴 내부 문장 이동은 남아 있다.",
+        "connection": "linked",
+        "note": "일반 SQL과 루틴의 같은 분기 내 문장을 인라인 주석과 함께 아래로 옮긴다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
           "src/db/sql-shortcut-edit.js"
         ],
-        "windowsVerified": false,
-        "command": "rocketbrain.sql.moveStatementUp / moveStatementDown",
+        "windowsVerified": true,
+        "command": "rocketbrain.sql.moveStatementDown",
         "partialWindowsEvidence": [
           {
             "record": "docs/desktop-keymap-090-verification.json",
             "step": "SQL editor → Ctrl+Shift+Down"
           }
-        ]
+        ],
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0140-verification.json",
+          "step": "SQL routine editor → Ctrl+Shift+Down"
+        }
       },
       {
         "id": "D100",
@@ -5534,7 +5738,11 @@
         "source": [
           "desktop/keyboard-defaults.cjs"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0140-verification.json",
+          "step": "Database stock editor → Alt+Shift+Up"
+        }
       },
       {
         "id": "D103",
@@ -5549,7 +5757,11 @@
         "source": [
           "desktop/keyboard-defaults.cjs"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0140-verification.json",
+          "step": "Database stock editor → Alt+Shift+Down"
+        }
       },
       {
         "id": "D104",
@@ -5564,7 +5776,11 @@
         "source": [
           "desktop/keyboard-defaults.cjs"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0140-verification.json",
+          "step": "Database stock editor → Ctrl+/"
+        }
       },
       {
         "id": "D105",
@@ -5579,7 +5795,11 @@
         "source": [
           "desktop/keyboard-defaults.cjs"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0140-verification.json",
+          "step": "Database stock editor → Ctrl+Shift+/"
+        }
       },
       {
         "id": "D106",
@@ -6434,13 +6654,14 @@
         "sections": [
           "실행과 디버깅"
         ],
-        "connection": "missing",
-        "note": "No matching default action and focused context in the published desktop profile.",
+        "connection": "linked",
+        "note": "현재 Oracle 세션의 일반 중단점을 잠시 비활성화하고 호출을 건너뛴 뒤 기존 중단점을 회복한다. 다른 Probe 세션은 유지한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "desktop/extension-profile.cjs"
+          "src/db/oracle-debug/probe-session.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": false,
+        "command": "rocketbrain.oracle.forceStepOver"
       },
       {
         "id": "D151",
@@ -6526,13 +6747,14 @@
         "sections": [
           "실행과 디버깅"
         ],
-        "connection": "missing",
-        "note": "No matching default action and focused context in the published desktop profile.",
+        "connection": "linked",
+        "note": "실제 실행 가능한 커서 줄까지 현재 Oracle 세션을 진행한다. 기존 중단점과 비공개 임시 지점을 구분하고 실행 후 설정을 회복한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "desktop/extension-profile.cjs"
+          "src/db/oracle-debug/probe-session.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": false,
+        "command": "rocketbrain.oracle.forceRunToCursor"
       },
       {
         "id": "D157",
@@ -6713,20 +6935,28 @@
         "sections": [
           "리팩터링"
         ],
-        "connection": "partial",
-        "note": "편집기에서 저장된 SQL 파일을 이동하고 그 파일을 가리키는 DB 실행 구성을 함께 갱신한다. Windows 설치본의 Files 행에서는 입력이 이어지지 않았다. 다른 파일 유형과 임의 스크립트 참조도 남아 있다.",
+        "connection": "linked",
+        "note": "SQL 편집기와 Files의 선택한 파일을 옮기고 저장 DB 실행 구성의 참조를 갱신한다. 일반 파일도 안전하게 옮긴다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
           "src/db/sql-file-move.js"
         ],
-        "windowsVerified": false,
-        "command": "rocketbrain.sql.moveFile / rocketbrain.desktop.moveSelectedSqlFile",
+        "windowsVerified": true,
+        "command": "rocketbrain.sql.moveFile / rocketbrain.desktop.moveSelectedFile",
         "partialWindowsEvidence": [
           {
             "record": "docs/desktop-keymap-0130-verification.json",
             "step": "Database SQL editor → F6"
           }
-        ]
+        ],
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0140-verification.json",
+          "step": "Database SQL editor → F6",
+          "additionalSteps": [
+            "Database Files → F6",
+            "Database Files binary selection → F6"
+          ]
+        }
       },
       {
         "id": "D168",

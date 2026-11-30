@@ -8,6 +8,8 @@ const { placeCursor, openSqlFixture } = require('./desktop-native-declaration-us
 const { pick, capturedRun } = require('./desktop-native-db-run-configurations.cjs');
 
 const file = 'move-file-probe-013.sql';
+const binary = 'move-binary-probe-014.dat';
+const bytes = Buffer.from([0, 255, 42, 13, 10]);
 const fromEditor = 'move-from-editor-013';
 const fromFiles = 'move-from-files-013';
 const source = 'SELECT 871230 AS f6_source_probe_013;';
@@ -18,6 +20,7 @@ function seedSqlFileMove(project) {
   fs.mkdirSync(path.join(project, fromEditor));
   fs.mkdirSync(path.join(project, fromFiles));
   fs.writeFileSync(path.join(project, file), source + '\r\n', { flag: 'wx' });
+  fs.writeFileSync(path.join(project, binary), bytes, { flag: 'wx' });
 }
 
 async function chooseMove(page, project, folder, previous) {
@@ -72,6 +75,25 @@ async function exerciseSqlFileMove(page, step, project) {
   await pick(page, 'Run', namedRun);
   await capturedRun(page, 'f6_relinked_probe_013', '871231');
   step('Database Files → F6', 'Moved the selected Files row again and ran the same saved configuration against the current database. The result contained the marker written only at the new path.');
+
+  await placeCursor(page, replacement, 0);
+  await page.keyboard.press('Alt+F1');
+  await pick(page, 'Select In', 'Files View');
+  await page.locator('.explorer-folders-view:visible').getByText(binary, { exact: true }).first().click({ timeout: 10000 });
+  await page.keyboard.press('F6');
+  const dialog = picker(page);
+  await dialog.getByText('Move File', { exact: true }).waitFor({ timeout: 12000 });
+  await dialog.locator('input[placeholder="Folder path"]').fill(path.join(project, fromFiles) + path.sep);
+  await dialog.getByRole('button', { name: /^(OK|Choose Destination)$/ }).first().click({ timeout: 10000 });
+  const review = page.locator('.monaco-dialog-box:visible');
+  await review.getByRole('button', { name: 'Move File', exact: true }).click({ timeout: 10000 });
+  const binaryDestination = path.join(project, fromFiles, binary);
+  const movedUntil = Date.now() + 10000;
+  while (!fs.existsSync(binaryDestination) && Date.now() < movedUntil) await delay(50);
+  assert.equal(fs.existsSync(path.join(project, binary)), false);
+  assert.deepEqual(fs.readFileSync(binaryDestination), bytes);
+  assert.ok(fs.existsSync(final));
+  step('Database Files binary selection → F6', 'Moved the separately selected binary file and preserved its original bytes and the other active SQL file.');
 }
 
 module.exports = { seedSqlFileMove, exerciseSqlFileMove };

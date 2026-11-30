@@ -52,6 +52,27 @@ function awaitQuitSignal() {
   return waitFor(() => fs.existsSync(path.join(root, 'quit')), 180000, 'The owned desktop test did not finish.');
 }
 
+async function prepareOracleDriver(context, api) {
+  const source = process.env.RB_DESKTOP_ORACLE_FIXTURE_DIR;
+  const draft = await api.jdbc.prepare({ name: 'Owned Oracle Probe JDBC',
+    jar: path.join(source, 'ojdbc17-23.26.4.0.0.jar'), driverClass: 'oracle.jdbc.OracleDriver', libraries: [] });
+  assert.equal(draft.sha256, '2ba32dbf0a3a51f5690416c1225f26a5f9c190589bf9a23c8c1b54b9aaef167e');
+  await api.jdbc.save(draft.id, true);
+  const record = value => fs.appendFileSync(path.join(root, 'oracle-debug-events.jsonl'), JSON.stringify(value) + '\n');
+  context.subscriptions.push(vscode.debug.registerDebugAdapterTrackerFactory('rocketbrain-oracle-probe', {
+    createDebugAdapterTracker() {
+      return { onDidSendMessage(message) {
+        if (message.type === 'response' && message.command === 'stackTrace' && message.success) {
+          const frame = message.body?.stackFrames?.[0];
+          if (frame) record({ frame: frame.name.split('.').at(-1), line: frame.line });
+        } else if (message.type === 'event' && message.event === 'stopped') record({ stop: message.body.reason });
+      } };
+    }
+  }), vscode.debug.onDidTerminateDebugSession(session => {
+    if (session.type === 'rocketbrain-oracle-probe') record({ terminated: true });
+  }));
+}
+
 exports.activate = async context => {
   try {
     await exercise(context);
@@ -72,6 +93,7 @@ async function exercise(context) {
 
   if (databaseOnly) {
     await connectFixture(api);
+    if (process.env.RB_DESKTOP_SMOKE_TARGET_014 === 'oracle-debug') await prepareOracleDriver(context, api);
     writeReady(extension, relative, api);
     await awaitQuitSignal();
     await vscode.commands.executeCommand('workbench.action.quit');

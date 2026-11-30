@@ -1,0 +1,660 @@
+{
+  "package": {
+    "desktopVersion": "0.14.0",
+    "platform": "win32-x64",
+    "baseArchiveSha256": "a1090868af8ac0ac04c22d79fdd02246fa115a78daf38a741d8db06df1753c1d",
+    "codeOssCommit": "e646868227c3e3a9e3f24277c8c7220be42c0be7",
+    "workbenchSha256": "c10dd2c63172811d41cac8ccdeb6d26688a92a49970f8b86a9a611b548c5d2b2",
+    "extensionVersion": "0.180.15",
+    "extensionVsixSha256": "235bfb1b0085f86243f4a750581007649495fab762a9356438c5f35a2183b9bd",
+    "desktopManifestSha256": "54daf871dc9bc5eb2911b6b0fd01566386df31189d25db237c54e3adfee9d317",
+    "installerFile": "RocketbrainDesktop-0.14.0-win32-x64-setup.exe",
+    "installerSha256": "8cd783537a8af2c03dc8e8fe0f0437eac7f0b57171fee3137d701466d693cea6",
+    "installerBytes": 218120387
+  },
+  "buildSource": "a26fa506d1c74f73e025d0007347c70615a7577e",
+  "ci": {
+    "head": "a26fa506d1c74f73e025d0007347c70615a7577e",
+    "run": 46410347261,
+    "url": "https://github.com/Fenrindale/Rocketbrain/actions/runs/46410347261",
+    "conclusion": "success",
+    "vsixSha256": "235bfb1b0085f86243f4a750581007649495fab762a9356438c5f35a2183b9bd",
+    "matchingVsixPayloads": 40
+  },
+  "setupUpgrade": {
+    "from": "0.13.0",
+    "to": "0.14.0",
+    "installerExit": 0,
+    "updateChannel": "development",
+    "windowsProductVersion": "0.14.0",
+    "windowsFileVersion": "0.14.0",
+    "installedExtensionSha256": "c914f0fc5076d63a55a428f97bb72afd5ba65df869b97c487bae3b7099f4d5a8",
+    "workbenchSha256": "c10dd2c63172811d41cac8ccdeb6d26688a92a49970f8b86a9a611b548c5d2b2",
+    "manifestSha256": "54daf871dc9bc5eb2911b6b0fd01566386df31189d25db237c54e3adfee9d317"
+  },
+  "oracleEngineVerification": {
+    "conclusion": "success",
+    "head": "e09756d0b34b314ed13b7037c52469de6480210c",
+    "url": "https://github.com/Fenrindale/Rocketbrain/actions/runs/46407998859",
+    "proof": {
+      "image": "container-registry.oracle.com/database/free@sha256:0f2792015eec52d167244eddfba8ab2e333bbf76a824a5615d2095f84a2b1740",
+      "driverSha256": "2ba32dbf0a3a51f5690416c1225f26a5f9c190589bf9a23c8c1b54b9aaef167e",
+      "commit": "e09756d0b34b314ed13b7037c52469de6480210c",
+      "breakpoint": 7,
+      "stepOver": 8,
+      "scalarBefore": 7,
+      "scalarAfter": 21,
+      "returnValue": 21,
+      "remainingRows": 0,
+      "forcedStepOver": {
+        "independentNestedBreakpoint": 7,
+        "stoppedAtCallerLine": 8,
+        "restoredBreakpoint": 10
+      },
+      "forcedRunToCursor": {
+        "privateTarget": 8,
+        "retainedTarget": 9,
+        "restoredBreakpoint": 10
+      }
+    }
+  },
+  "oracleDesktop": {
+    "driverSha256": "2ba32dbf0a3a51f5690416c1225f26a5f9c190589bf9a23c8c1b54b9aaef167e",
+    "status": "blocked-at-driver-approval",
+    "reason": "The installed driver validator rejects distinct case-sensitive class names in the official Oracle JDBC archive."
+  },
+  "clipboardHost": {
+    "nativeOpen": false,
+    "lastError": 5,
+    "lockerPresent": false,
+    "containsUnicodeText": false
+  },
+  "craftAnything": {
+    "version": "0.6.1",
+    "inspected": 40,
+    "evidenceId": "ev_d98d3824b78bef0d5af5b8978d8e56c0082f55657dcb3474fcbec3015ec78177",
+    "bundleSha256": "c914f0fc5076d63a55a428f97bb72afd5ba65df869b97c487bae3b7099f4d5a8",
+    "installedComparison": "ev_9ae9081e250a22b9aaebb20f14540a30cf1f97117474ef3f23ad6d327ef577f1",
+    "unchangedAppEntries": 7133,
+    "inactiveLegacyAndCacheEntries": 201
+  },
+  "keymap": {
+    "baseline": "jetbrains-windows-2026.3-2026-11-30",
+    "auditItems": 400,
+    "linked": 360,
+    "partial": 33,
+    "missing": 6,
+    "unconfirmed": 0,
+    "deferred": 1,
+    "connectionPercent": 90,
+    "windowsVerified": 208,
+    "windowsVerificationPercent": 52,
+    "linkedPendingWindowsVerification": 152,
+    "remainingConnection": 40,
+    "updatedRows": [
+      "I169",
+      "D094",
+      "D093",
+      "D095",
+      "D098",
+      "D099",
+      "D167",
+      "I025",
+      "D022",
+      "D150",
+      "D156"
+    ],
+    "newlyWindowsVerified": [
+      "I169",
+      "D094",
+      "D095",
+      "D098",
+      "D099",
+      "D167",
+      "I027",
+      "I029",
+      "I030",
+      "I031",
+      "I043",
+      "I044",
+      "I058",
+      "I061",
+      "I062",
+      "I063",
+      "I065",
+      "I066",
+      "I073",
+      "I074",
+      "I107",
+      "I108",
+      "D024",
+      "D025",
+      "D026",
+      "D027",
+      "D028",
+      "D030",
+      "D031",
+      "D032",
+      "D033",
+      "D034",
+      "D035",
+      "D040",
+      "D041",
+      "D055",
+      "D058",
+      "D059",
+      "D060",
+      "D061",
+      "D062",
+      "D063",
+      "D070",
+      "D071",
+      "D102",
+      "D103",
+      "D104",
+      "D105"
+    ],
+    "partialInputsVerified": [
+      "I096",
+      "I025",
+      "D022",
+      "I024",
+      "D021"
+    ],
+    "supplementalWindowsVerified": 33
+  },
+  "windowsRuntime": [
+    {
+      "installedExtensionSha256": "c914f0fc5076d63a55a428f97bb72afd5ba65df869b97c487bae3b7099f4d5a8",
+      "database": "8.4.13",
+      "scope": "sql-second-completion-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Database SQL editor → Ctrl+Alt+Space",
+          "result": "Ordinary completion offered the local CTE. Second Basic Completion opened while it was visible, added the live cross-schema table and inserted its exact qualified name."
+        }
+      ]
+    },
+    {
+      "installedExtensionSha256": "c914f0fc5076d63a55a428f97bb72afd5ba65df869b97c487bae3b7099f4d5a8",
+      "database": "11.4.8-MariaDB",
+      "scope": "sql-second-completion-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Database SQL editor → Ctrl+Alt+Space",
+          "result": "Ordinary completion offered the local CTE. Second Basic Completion opened while it was visible, added the live cross-schema table and inserted its exact qualified name."
+        }
+      ]
+    },
+    {
+      "installedExtensionSha256": "c914f0fc5076d63a55a428f97bb72afd5ba65df869b97c487bae3b7099f4d5a8",
+      "database": "8.4.13",
+      "scope": "sql-routine-shortcuts-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "SQL routine editor → Ctrl+Shift+Enter",
+          "result": "Closed the unfinished routine expression, inserted its inner semicolon and left the caret on a blank indented line before END."
+        },
+        {
+          "action": "SQL routine editor → Ctrl+Shift+Up",
+          "result": "Moved the second statement above its sibling inside the IF branch, retaining both comments and the ELSE boundary."
+        },
+        {
+          "action": "SQL routine editor → Ctrl+Shift+Down",
+          "result": "Moved the statement back from its retained caret and prevented another move across ELSE."
+        }
+      ]
+    },
+    {
+      "installedExtensionSha256": "c914f0fc5076d63a55a428f97bb72afd5ba65df869b97c487bae3b7099f4d5a8",
+      "database": "11.4.8-MariaDB",
+      "scope": "sql-routine-shortcuts-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "SQL routine editor → Ctrl+Shift+Enter",
+          "result": "Closed the unfinished routine expression, inserted its inner semicolon and left the caret on a blank indented line before END."
+        },
+        {
+          "action": "SQL routine editor → Ctrl+Shift+Up",
+          "result": "Moved the second statement above its sibling inside the IF branch, retaining both comments and the ELSE boundary."
+        },
+        {
+          "action": "SQL routine editor → Ctrl+Shift+Down",
+          "result": "Moved the statement back from its retained caret and prevented another move across ELSE."
+        }
+      ]
+    },
+    {
+      "installedExtensionSha256": "c914f0fc5076d63a55a428f97bb72afd5ba65df869b97c487bae3b7099f4d5a8",
+      "database": "8.4.13",
+      "scope": "shared-editor-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Database stock editor → Ctrl+Left",
+          "result": "Moved from inside beta to its exact start column."
+        },
+        {
+          "action": "Database stock editor → Ctrl+Shift+Left",
+          "result": "Extended the selection to column 17, with exactly two characters selected."
+        },
+        {
+          "action": "Database stock editor → Ctrl+Right",
+          "result": "Moved from inside beta to its exact end column."
+        },
+        {
+          "action": "Database stock editor → Ctrl+Shift+Right",
+          "result": "Extended the selection to column 21, with exactly two characters selected."
+        },
+        {
+          "action": "Database stock editor → Shift+Home",
+          "result": "Extended from the original caret to the first code column and then to column one."
+        },
+        {
+          "action": "Database stock editor → Shift+End",
+          "result": "Selected the exact suffix of the SQL line through its final column."
+        },
+        {
+          "action": "Database stock editor → Shift+Up",
+          "result": "Preserved the column and selected the exact text through the neighboring line."
+        },
+        {
+          "action": "Database stock editor → Shift+Down",
+          "result": "Preserved the column and selected the exact text through the neighboring line."
+        },
+        {
+          "action": "Database stock editor → Ctrl+Shift+Home",
+          "result": "Selected from the original caret through document start."
+        },
+        {
+          "action": "Database stock editor → Ctrl+Shift+End",
+          "result": "Selected from the original caret through document end."
+        },
+        {
+          "action": "Database stock editor → Ctrl+A",
+          "result": "Selected all fixture characters through the trailing newline, confirmed by the exact status count."
+        },
+        {
+          "action": "Database stock editor → Tab",
+          "result": "Increased indentation on exactly the two selected lines by the same amount."
+        },
+        {
+          "action": "Database stock editor → Shift+Tab",
+          "result": "Outdented both selected lines and exactly recovered their original text and indentation."
+        },
+        {
+          "action": "Database stock editor → Ctrl+/",
+          "result": "Toggled the -- line comment on the current source line twice and restored it exactly."
+        },
+        {
+          "action": "Database stock editor → Ctrl+Shift+/",
+          "result": "Wrapped the exact selected code in a block comment and removed both markers with the same key."
+        },
+        {
+          "action": "Database stock editor → Ctrl+Z",
+          "result": "Reversed the exact inserted SQL text and recovered the original line."
+        },
+        {
+          "action": "Database stock editor → Ctrl+Shift+Z",
+          "result": "Reapplied the exact previously undone text."
+        },
+        {
+          "action": "Database stock editor → Shift+Enter",
+          "result": "Inserted a blank line below the current SQL statement."
+        },
+        {
+          "action": "Database stock editor → Ctrl+Alt+Enter",
+          "result": "Inserted a blank line above the current SQL statement."
+        },
+        {
+          "action": "Database stock editor → Ctrl+Y",
+          "result": "Deleted the current SQL line and kept its neighbors."
+        },
+        {
+          "action": "Database stock editor → Ctrl+Shift+J",
+          "result": "Joined the current and following SQL lines while preserving both statements."
+        },
+        {
+          "action": "Database stock editor → Ctrl+D",
+          "result": "Duplicated exactly the current SQL line with no selection."
+        },
+        {
+          "action": "Database stock editor → Ctrl+Shift+U",
+          "result": "Uppercased exactly the selected word and verified restoration with Undo."
+        },
+        {
+          "action": "Database stock editor → Alt+Shift+Up",
+          "result": "Moved the complete SQL line one row up and kept the caret inside it."
+        },
+        {
+          "action": "Database stock editor → Alt+Shift+Down",
+          "result": "Moved that SQL line down to its original row while keeping the caret column."
+        },
+        {
+          "action": "Database stock editor → Ctrl+S",
+          "result": "Persisted the exact pending edits from both the active and inactive open fixture documents."
+        }
+      ]
+    },
+    {
+      "installedExtensionSha256": "c914f0fc5076d63a55a428f97bb72afd5ba65df869b97c487bae3b7099f4d5a8",
+      "database": "11.4.8-MariaDB",
+      "scope": "shared-editor-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Database stock editor → Ctrl+Left",
+          "result": "Moved from inside beta to its exact start column."
+        },
+        {
+          "action": "Database stock editor → Ctrl+Shift+Left",
+          "result": "Extended the selection to column 17, with exactly two characters selected."
+        },
+        {
+          "action": "Database stock editor → Ctrl+Right",
+          "result": "Moved from inside beta to its exact end column."
+        },
+        {
+          "action": "Database stock editor → Ctrl+Shift+Right",
+          "result": "Extended the selection to column 21, with exactly two characters selected."
+        },
+        {
+          "action": "Database stock editor → Shift+Home",
+          "result": "Extended from the original caret to the first code column and then to column one."
+        },
+        {
+          "action": "Database stock editor → Shift+End",
+          "result": "Selected the exact suffix of the SQL line through its final column."
+        },
+        {
+          "action": "Database stock editor → Shift+Up",
+          "result": "Preserved the column and selected the exact text through the neighboring line."
+        },
+        {
+          "action": "Database stock editor → Shift+Down",
+          "result": "Preserved the column and selected the exact text through the neighboring line."
+        },
+        {
+          "action": "Database stock editor → Ctrl+Shift+Home",
+          "result": "Selected from the original caret through document start."
+        },
+        {
+          "action": "Database stock editor → Ctrl+Shift+End",
+          "result": "Selected from the original caret through document end."
+        },
+        {
+          "action": "Database stock editor → Ctrl+A",
+          "result": "Selected all fixture characters through the trailing newline, confirmed by the exact status count."
+        },
+        {
+          "action": "Database stock editor → Tab",
+          "result": "Increased indentation on exactly the two selected lines by the same amount."
+        },
+        {
+          "action": "Database stock editor → Shift+Tab",
+          "result": "Outdented both selected lines and exactly recovered their original text and indentation."
+        },
+        {
+          "action": "Database stock editor → Ctrl+/",
+          "result": "Toggled the -- line comment on the current source line twice and restored it exactly."
+        },
+        {
+          "action": "Database stock editor → Ctrl+Shift+/",
+          "result": "Wrapped the exact selected code in a block comment and removed both markers with the same key."
+        },
+        {
+          "action": "Database stock editor → Ctrl+Z",
+          "result": "Reversed the exact inserted SQL text and recovered the original line."
+        },
+        {
+          "action": "Database stock editor → Ctrl+Shift+Z",
+          "result": "Reapplied the exact previously undone text."
+        },
+        {
+          "action": "Database stock editor → Shift+Enter",
+          "result": "Inserted a blank line below the current SQL statement."
+        },
+        {
+          "action": "Database stock editor → Ctrl+Alt+Enter",
+          "result": "Inserted a blank line above the current SQL statement."
+        },
+        {
+          "action": "Database stock editor → Ctrl+Y",
+          "result": "Deleted the current SQL line and kept its neighbors."
+        },
+        {
+          "action": "Database stock editor → Ctrl+Shift+J",
+          "result": "Joined the current and following SQL lines while preserving both statements."
+        },
+        {
+          "action": "Database stock editor → Ctrl+D",
+          "result": "Duplicated exactly the current SQL line with no selection."
+        },
+        {
+          "action": "Database stock editor → Ctrl+Shift+U",
+          "result": "Uppercased exactly the selected word and verified restoration with Undo."
+        },
+        {
+          "action": "Database stock editor → Alt+Shift+Up",
+          "result": "Moved the complete SQL line one row up and kept the caret inside it."
+        },
+        {
+          "action": "Database stock editor → Alt+Shift+Down",
+          "result": "Moved that SQL line down to its original row while keeping the caret column."
+        },
+        {
+          "action": "Database stock editor → Ctrl+S",
+          "result": "Persisted the exact pending edits from both the active and inactive open fixture documents."
+        }
+      ]
+    },
+    {
+      "installedExtensionSha256": "c914f0fc5076d63a55a428f97bb72afd5ba65df869b97c487bae3b7099f4d5a8",
+      "database": "8.4.13",
+      "scope": "sql-file-move-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Database SQL editor → F6",
+          "result": "Moved the saved SQL file to a different folder and preserved its bytes and reviewed run-configuration reference."
+        },
+        {
+          "action": "Database Files → F6",
+          "result": "Moved the selected Files row again and ran the same saved configuration against the current database. The result contained the marker written only at the new path."
+        },
+        {
+          "action": "Database Files binary selection → F6",
+          "result": "Moved the separately selected binary file and preserved its original bytes and the other active SQL file."
+        }
+      ]
+    },
+    {
+      "installedExtensionSha256": "c914f0fc5076d63a55a428f97bb72afd5ba65df869b97c487bae3b7099f4d5a8",
+      "database": "11.4.8-MariaDB",
+      "scope": "sql-file-move-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Database SQL editor → F6",
+          "result": "Moved the saved SQL file to a different folder and preserved its bytes and reviewed run-configuration reference."
+        },
+        {
+          "action": "Database Files → F6",
+          "result": "Moved the selected Files row again and ran the same saved configuration against the current database. The result contained the marker written only at the new path."
+        },
+        {
+          "action": "Database Files binary selection → F6",
+          "result": "Moved the separately selected binary file and preserved its original bytes and the other active SQL file."
+        }
+      ]
+    },
+    {
+      "installedExtensionSha256": "c914f0fc5076d63a55a428f97bb72afd5ba65df869b97c487bae3b7099f4d5a8",
+      "database": "8.4.13",
+      "scope": "clipboard-paths-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Database editor → Ctrl+Shift+V (path)",
+          "result": "Selected the exact previously recorded file path from in-app history, pasted it in the fixture and undid the edit."
+        },
+        {
+          "action": "Database editor → Ctrl+Shift+C (in-app history)",
+          "result": "The path copied by the editor shortcut matched the path pasted from fresh in-app history."
+        },
+        {
+          "action": "Database Files selection → Ctrl+Shift+C (in-app history)",
+          "result": "Selected the exact previously recorded file path from in-app history, pasted it in the fixture and undid the edit."
+        }
+      ]
+    },
+    {
+      "installedExtensionSha256": "c914f0fc5076d63a55a428f97bb72afd5ba65df869b97c487bae3b7099f4d5a8",
+      "database": "11.4.8-MariaDB",
+      "scope": "clipboard-paths-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Database editor → Ctrl+Shift+V (path)",
+          "result": "Selected the exact previously recorded file path from in-app history, pasted it in the fixture and undid the edit."
+        },
+        {
+          "action": "Database editor → Ctrl+Shift+C (in-app history)",
+          "result": "The path copied by the editor shortcut matched the path pasted from fresh in-app history."
+        },
+        {
+          "action": "Database Files selection → Ctrl+Shift+C (in-app history)",
+          "result": "Selected the exact previously recorded file path from in-app history, pasted it in the fixture and undid the edit."
+        }
+      ]
+    },
+    {
+      "installedExtensionSha256": "c914f0fc5076d63a55a428f97bb72afd5ba65df869b97c487bae3b7099f4d5a8",
+      "database": "11.4.8-MariaDB",
+      "scope": "java-one-shot-java",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Saved Java source → Ctrl+Alt+Shift+F8 before debugging",
+          "result": "Reserved the Greeter return line before starting Java. The saved App hit its ordinary caller breakpoint, then Resume hit and consumed the Greeter reservation."
+        }
+      ]
+    },
+    {
+      "installedExtensionSha256": "c914f0fc5076d63a55a428f97bb72afd5ba65df869b97c487bae3b7099f4d5a8",
+      "database": "11.4.8-MariaDB",
+      "scope": "java-expected-contexts-java",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Java editor arguments and arrays → Ctrl+Shift+Space",
+          "result": "Completed a generic method argument expecting a String array, a primitive overload argument, and an assignment. Each picker excluded the similarly named value of the wrong type."
+        }
+      ]
+    },
+    {
+      "installedExtensionSha256": "c914f0fc5076d63a55a428f97bb72afd5ba65df869b97c487bae3b7099f4d5a8",
+      "database": "11.4.8-MariaDB",
+      "scope": "shared-editor-java",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Java stock editor → Ctrl+Left",
+          "result": "Moved from inside beta to its exact start column."
+        },
+        {
+          "action": "Java stock editor → Ctrl+Shift+Left",
+          "result": "Extended the selection to column 29, with exactly two characters selected."
+        },
+        {
+          "action": "Java stock editor → Ctrl+Right",
+          "result": "Moved from inside beta to its exact end column."
+        },
+        {
+          "action": "Java stock editor → Ctrl+Shift+Right",
+          "result": "Extended the selection to column 33, with exactly two characters selected."
+        },
+        {
+          "action": "Java stock editor → Shift+Home",
+          "result": "Extended from the original caret to the first code column and then to column one."
+        },
+        {
+          "action": "Java stock editor → Shift+Up",
+          "result": "Preserved the column and selected the exact text through the neighboring line."
+        },
+        {
+          "action": "Java stock editor → Shift+Down",
+          "result": "Preserved the column and selected the exact text through the neighboring line."
+        },
+        {
+          "action": "Java stock editor → Ctrl+Shift+Home",
+          "result": "Selected from the original caret through document start."
+        },
+        {
+          "action": "Java stock editor → Ctrl+Shift+End",
+          "result": "Selected from the original caret through document end."
+        },
+        {
+          "action": "Java stock editor → Ctrl+A",
+          "result": "Selected all fixture characters through the trailing newline, confirmed by the exact status count."
+        },
+        {
+          "action": "Java stock editor → Tab",
+          "result": "Increased indentation on exactly the two selected lines by the same amount."
+        },
+        {
+          "action": "Java stock editor → Shift+Tab",
+          "result": "Outdented both selected lines and exactly recovered their original text and indentation."
+        },
+        {
+          "action": "Java stock editor → Ctrl+/",
+          "result": "Toggled the // line comment on the current source line twice and restored it exactly."
+        },
+        {
+          "action": "Java stock editor → Ctrl+Shift+/",
+          "result": "Wrapped the exact selected code in a block comment and removed both markers with the same key."
+        },
+        {
+          "action": "Java stock editor → Ctrl+Shift+Z",
+          "result": "Reapplied the exact previously undone text."
+        },
+        {
+          "action": "Java stock editor → Ctrl+S",
+          "result": "Persisted the exact pending edits from both the active and inactive open fixture documents."
+        }
+      ]
+    },
+    {
+      "installedExtensionSha256": "c914f0fc5076d63a55a428f97bb72afd5ba65df869b97c487bae3b7099f4d5a8",
+      "database": "11.4.8-MariaDB",
+      "scope": "clipboard-paths-java",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Java editor → Ctrl+Shift+V (path)",
+          "result": "Selected the exact previously recorded file path from in-app history, pasted it in the fixture and undid the edit."
+        },
+        {
+          "action": "Java editor → Ctrl+Shift+C (in-app history)",
+          "result": "The path copied by the editor shortcut matched the path pasted from fresh in-app history."
+        }
+      ]
+    }
+  ],
+  "assets": [
+    {
+      "digest": "sha256:8cd783537a8af2c03dc8e8fe0f0437eac7f0b57171fee3137d701466d693cea6",
+      "name": "RocketbrainDesktop-0.14.0-win32-x64-setup.exe",
+      "size": 218120387
+    },
+    {
+      "digest": "sha256:65aadad66c7f89b7dcfbe131fd65388031e38f08900f2176bac0e9017e0b27d4",
+      "name": "RocketbrainDesktop-0.14.0-win32-x64-update.json",
+      "size": 352
+    }
+  ]
+}

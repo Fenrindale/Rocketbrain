@@ -1,5 +1,5 @@
 {
-  "version": "0.180.14",
+  "version": "0.180.15",
   "asOf": "2026-11-30",
   "total": 216,
   "fullProductParityVerified": false,
@@ -43,14 +43,12 @@
     "meaning": "기능 개수에 따른 참고지표이며 실제 개발 공수나 원본 제품 동등성의 완료율이 아니다."
   },
   "changedFeatures": [
-    "IDEA-004",
-    "IDEA-073",
+    "IDEA-007",
     "IDEA-076",
     "DG-096"
   ],
   "expandedFeatures": [
-    "IDEA-004",
-    "IDEA-073",
+    "IDEA-007",
     "IDEA-076",
     "DG-096"
   ],
@@ -282,6 +280,11 @@
           "test/spring-qualifier-completion-host.js"
         ],
         "originalProductParityVerified": false
+      },
+      "desktopProfile": {
+        "version": "0.14.0",
+        "scope": "대입식·인수·가변 인수·배열에서 Java 기대 타입 자동완성을 넓혔다.",
+        "evidence": "docs/desktop-keymap-0140-verification.json"
       }
     },
     {
@@ -2423,9 +2426,9 @@
         "originalProductParityVerified": false
       },
       "desktopProfile": {
-        "version": "0.13.0",
-        "scope": "아직 로드되지 않은 Java 타입도 준비될 때 커서 목적지를 설정하고 선택한 JVM만 강제로 진행한다.",
-        "evidence": "docs/desktop-keymap-0130-verification.json"
+        "version": "0.14.0",
+        "scope": "디버깅 전에 저장한 Java 줄의 일회용 중단점을 예약한다.",
+        "evidence": "docs/desktop-keymap-0140-verification.json"
       }
     },
     {
@@ -6798,9 +6801,9 @@
         "evidence": "docs/desktop-keymap-060-verification.json"
       },
       "desktopProfile": {
-        "version": "0.13.0",
-        "scope": "연결된 SQL 카탈로그 심벌 검색, SQL 파일 이동, Oracle 루틴 디버거 기본 키를 추가한다.",
-        "evidence": "docs/desktop-keymap-0130-verification.json"
+        "version": "0.14.0",
+        "scope": "SQL 확장 자동완성, 루틴 편집, Files 이동 및 Oracle 강제 디버깅 입력을 연결한다.",
+        "evidence": "docs/desktop-keymap-0140-verification.json"
       }
     }
   ],
@@ -6840,7 +6843,7 @@
     "comparisonWeightsChanged": false
   },
   "desktopProfile": {
-    "version": "0.13.0",
+    "version": "0.14.0",
     "deferredFeatures": [
       "IDEA-115",
       "IDEA-116",
@@ -6854,44 +6857,44 @@
       "dataset": "docs/windows-keymap-audit.json",
       "baseline": "jetbrains-windows-2026.3-2026-11-30",
       "capturedOn": "2026-11-30",
-      "verification": "docs/desktop-keymap-0130-verification.json",
+      "verification": "docs/desktop-keymap-0140-verification.json",
       "auditItems": 400,
-      "linked": 352,
-      "partial": 38,
-      "missing": 9,
+      "linked": 360,
+      "partial": 33,
+      "missing": 6,
       "unconfirmed": 0,
       "deferred": 1,
-      "connectionPercent": 88,
-      "windowsVerified": 160,
-      "windowsVerificationPercent": 40,
-      "linkedPendingWindowsVerification": 192,
-      "remainingConnection": 48,
+      "connectionPercent": 90,
+      "windowsVerified": 208,
+      "windowsVerificationPercent": 52,
+      "linkedPendingWindowsVerification": 152,
+      "remainingConnection": 40,
       "products": {
         "idea": {
           "auditItems": 206,
-          "linked": 189,
-          "partial": 17,
+          "linked": 190,
+          "partial": 16,
           "missing": 0,
           "unconfirmed": 0,
           "deferred": 0,
-          "connectionPercent": 91.7,
-          "windowsVerified": 94,
-          "windowsVerificationPercent": 45.6,
-          "linkedPendingWindowsVerification": 95,
-          "remainingConnection": 17
+          "connectionPercent": 92.2,
+          "windowsVerified": 111,
+          "windowsVerificationPercent": 53.9,
+          "linkedPendingWindowsVerification": 79,
+          "remainingConnection": 16
         },
         "datagrip": {
           "auditItems": 194,
-          "linked": 163,
-          "partial": 21,
-          "missing": 9,
+          "linked": 170,
+          "partial": 17,
+          "missing": 6,
           "unconfirmed": 0,
           "deferred": 1,
-          "connectionPercent": 84,
-          "windowsVerified": 66,
-          "windowsVerificationPercent": 34,
-          "linkedPendingWindowsVerification": 97,
-          "remainingConnection": 31
+          "connectionPercent": 87.6,
+          "windowsVerified": 97,
+          "windowsVerificationPercent": 50,
+          "linkedPendingWindowsVerification": 73,
+          "remainingConnection": 24
         }
       },
       "supplementalWindowsVerified": 33,
