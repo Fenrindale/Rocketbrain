@@ -26,9 +26,9 @@
     }
   },
   "desktop": {
-    "version": "0.9.0",
+    "version": "0.10.0",
     "codeOssCommit": "e646868227c3e3a9e3f24277c8c7220be42c0be7",
-    "installationRecord": "docs/desktop-keymap-090-verification.json",
+    "installationRecord": "docs/desktop-keymap-0100-verification.json",
     "sqlFixtures": [
       "MySQL 8.4.13",
       "MariaDB 11.4.8"
@@ -44,43 +44,43 @@
   "summary": {
     "total": {
       "auditItems": 400,
-      "linked": 318,
-      "partial": 36,
-      "missing": 45,
+      "linked": 323,
+      "partial": 39,
+      "missing": 37,
       "unconfirmed": 0,
       "deferred": 1,
-      "connectionPercent": 79.5,
-      "windowsVerified": 89,
-      "windowsVerificationPercent": 22.3,
+      "connectionPercent": 80.8,
+      "windowsVerified": 94,
+      "windowsVerificationPercent": 23.5,
       "linkedPendingWindowsVerification": 229,
-      "remainingConnection": 82
+      "remainingConnection": 77
     },
     "products": {
       "idea": {
         "auditItems": 206,
-        "linked": 176,
-        "partial": 19,
-        "missing": 11,
+        "linked": 179,
+        "partial": 21,
+        "missing": 6,
         "unconfirmed": 0,
         "deferred": 0,
-        "connectionPercent": 85.4,
-        "windowsVerified": 54,
-        "windowsVerificationPercent": 26.2,
+        "connectionPercent": 86.9,
+        "windowsVerified": 57,
+        "windowsVerificationPercent": 27.7,
         "linkedPendingWindowsVerification": 122,
-        "remainingConnection": 30
+        "remainingConnection": 27
       },
       "datagrip": {
         "auditItems": 194,
-        "linked": 142,
-        "partial": 17,
-        "missing": 34,
+        "linked": 144,
+        "partial": 18,
+        "missing": 31,
         "unconfirmed": 0,
         "deferred": 1,
-        "connectionPercent": 73.2,
-        "windowsVerified": 35,
-        "windowsVerificationPercent": 18,
+        "connectionPercent": 74.2,
+        "windowsVerified": 37,
+        "windowsVerificationPercent": 19.1,
         "linkedPendingWindowsVerification": 107,
-        "remainingConnection": 52
+        "remainingConnection": 50
       }
     }
   },
@@ -219,13 +219,18 @@
           "주요 작업",
           "작업 화면 이동"
         ],
-        "connection": "missing",
-        "note": "Desktop의 Windows 기본 키로 동일 동작 확인되지 않음.",
+        "connection": "linked",
+        "note": "Alt+F1로 현재 소스의 중첩 패키지를 펼치고 프로젝트 트리에서 파일을 선택한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "desktop/extension-profile.cjs"
+          "src/project-tree.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "command": "rocketbrain.project.selectIn",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0100-verification.json",
+          "step": "Java editor → Alt+F1"
+        }
       },
       {
         "id": "I009",
@@ -397,14 +402,18 @@
         "sections": [
           "프로젝트 빌드"
         ],
-        "connection": "partial",
-        "note": "편집 중인 작업공간 파일의 디렉터리에 덮어쓰기 없이 파일을 만든다. Project 트리 선택 경로는 남아 있다.",
+        "connection": "linked",
+        "note": "현재 편집 파일 또는 선택된 Project 항목의 디렉터리에서 파일·하위 폴더·지원 템플릿을 만든다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
           "src/desktop-editor-shortcuts.js"
         ],
-        "windowsVerified": false,
-        "command": "rocketbrain.editor.newNearbyFile"
+        "windowsVerified": true,
+        "command": "rocketbrain.editor.newNearbyFile / rocketbrain.project.newInSelectedDirectory",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0100-verification.json",
+          "step": "Java Project → Ctrl+Alt+Insert"
+        }
       },
       {
         "id": "I019",
@@ -490,10 +499,10 @@
           "편집 기본"
         ],
         "connection": "partial",
-        "note": "현재 앱 세션에서 편집기 키로 복사한 텍스트를 다시 붙여넣는다. 앱 밖의 클립보드 기록은 가져오지 않는다.",
+        "note": "IDE에서 복사하거나 잘라낸 텍스트와 마지막 시스템 클립보드 텍스트를 선택한다. 다른 앱의 전체 이전 기록은 가져오지 않는다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "src/desktop-editor-shortcuts.js"
+          "src/desktop-clipboard-history.js"
         ],
         "windowsVerified": false,
         "command": "rocketbrain.editor.pasteFromHistory"
@@ -521,13 +530,14 @@
         "sections": [
           "편집 기본"
         ],
-        "connection": "missing",
-        "note": "Desktop의 Windows 기본 키로 동일 동작 확인되지 않음.",
+        "connection": "partial",
+        "note": "정의 위치가 확인되는 Java 심벌의 파일과 줄을 복사하며, 선언이 모호하면 현재 위치를 사용한다. 메서드 서명 형식은 추가 지원이 필요하다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "desktop/extension-profile.cjs"
+          "src/java/copy-reference.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": false,
+        "command": "rocketbrain.java.copyReference"
       },
       {
         "id": "I027",
@@ -2523,13 +2533,20 @@
         "sections": [
           "코드 분석"
         ],
-        "connection": "missing",
-        "note": "Desktop의 Windows 기본 키로 동일 동작 확인되지 않음.",
+        "connection": "partial",
+        "note": "선택한 Java 검사 이름과 파일 범위로 해당 검사를 실행한다. 현재 네 종류를 지원한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "desktop/extension-profile.cjs"
+          "src/java/inspections-vscode.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": false,
+        "command": "rocketbrain.java.runInspectionByName",
+        "partialWindowsEvidence": [
+          {
+            "record": "docs/desktop-keymap-0100-verification.json",
+            "step": "Java editor → Ctrl+Alt+Shift+I"
+          }
+        ]
       },
       {
         "id": "I150",
@@ -2869,13 +2886,20 @@
         "sections": [
           "실행과 디버깅"
         ],
-        "connection": "missing",
-        "note": "Desktop의 Windows 기본 키로 동일 동작 확인되지 않음.",
+        "connection": "partial",
+        "note": "활성 Java 디버그 세션에서만 일회용 중단점을 전환한다. 디버거 실행 전에 예약하는 흐름은 남아 있다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "desktop/extension-profile.cjs"
+          "src/java/debug-temporary-breakpoints.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": false,
+        "command": "rocketbrain.java.toggleTemporaryBreakpoint",
+        "partialWindowsEvidence": [
+          {
+            "record": "docs/desktop-keymap-0100-verification.json",
+            "step": "Paused Java editor → Ctrl+Alt+Shift+F8"
+          }
+        ]
       },
       {
         "id": "I170",
@@ -2884,13 +2908,21 @@
         "sections": [
           "실행과 디버깅"
         ],
-        "connection": "missing",
-        "command": "workbench.debug.action.focusBreakpointsView",
-        "note": "동일 단축키는 브레이크포인트 목록을 엶. 커서 위치의 브레이크포인트를 곧바로 편집하는 동작 미연결.",
+        "connection": "linked",
+        "command": "editor.debug.action.editBreakpoint",
+        "note": "커서 줄에 브레이크포인트가 있으면 조건 속성을 편집하고, 대상이 없으면 전체 브레이크포인트 창에 초점을 둔다.",
         "source": [
-          "desktop/keyboard-defaults.cjs:181"
+          "desktop/keyboard-defaults.cjs",
+          "desktop/java-debug-shortcuts.cjs"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0100-verification.json",
+          "step": "Java breakpoint source → Ctrl+Shift+F8",
+          "additionalSteps": [
+            "Java source without a line breakpoint → Ctrl+Shift+F8"
+          ]
+        }
       },
       {
         "id": "I171",
@@ -3663,13 +3695,18 @@
           "주요 작업",
           "작업 화면 이동"
         ],
-        "connection": "missing",
-        "note": "No matching default action and focused context in the published desktop profile.",
+        "connection": "linked",
+        "note": "현재 SQL 파일, 해석된 DB 개체와 선택 가능한 콘솔을 해당 도구창에서 표시한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "desktop/extension-profile.cjs"
+          "src/db/desktop-db-keymap-vscode.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "command": "rocketbrain.database.selectIn",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0100-verification.json",
+          "step": "Database SQL editor → Alt+F1"
+        }
       },
       {
         "id": "D008",
@@ -3694,13 +3731,20 @@
           "주요 작업",
           "코드 작성 지원"
         ],
-        "connection": "missing",
-        "command": "rocketbrain.java.generateMembers",
-        "note": "Java member generation or database result-row insertion. SQL/DDL generation in Database mode uses another key.",
+        "connection": "partial",
+        "command": "rocketbrain.database.generate",
+        "note": "선택한 개체의 디자이너와 SQL 초안 생성 메뉴를 연다. 추가 파일·개체 및 데이터 소스 생성 유형은 남아 있다.",
         "source": [
-          "desktop/keyboard-defaults.cjs"
+          "desktop/keyboard-defaults.cjs",
+          "src/db/desktop-db-keymap-vscode.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": false,
+        "partialWindowsEvidence": [
+          {
+            "record": "docs/desktop-keymap-0100-verification.json",
+            "step": "Database Explorer → Alt+Insert"
+          }
+        ]
       },
       {
         "id": "D010",
@@ -3710,13 +3754,18 @@
           "주요 작업",
           "실행과 디버깅"
         ],
-        "connection": "missing",
-        "command": "rocketbrain.java.workbench.runAnything",
-        "note": "Bound in Java mode only.",
+        "connection": "linked",
+        "command": "rocketbrain.sql.runAnything",
+        "note": "Ctrl을 두 번 눌러 SQL 콘솔, 현재 문장과 저장된 읽기 전용 쿼리를 찾고 실행한다. 별도 스크립트 구성을 관리하는 키는 D143과 D144에서 추적한다.",
         "source": [
-          "desktop/keyboard-defaults.cjs"
+          "desktop/keyboard-defaults.cjs",
+          "src/db/session-tools-vscode.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0100-verification.json",
+          "step": "Database SQL editor → Ctrl twice"
+        }
       },
       {
         "id": "D011",
@@ -3893,10 +3942,10 @@
           "편집 기본"
         ],
         "connection": "partial",
-        "note": "현재 앱 세션에서 편집기 키로 복사한 텍스트를 다시 붙여넣는다. 앱 밖의 클립보드 기록은 가져오지 않는다.",
+        "note": "IDE에서 복사하거나 잘라낸 텍스트와 마지막 시스템 클립보드 텍스트를 선택한다. 다른 앱의 전체 이전 기록은 가져오지 않는다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "src/desktop-editor-shortcuts.js"
+          "src/desktop-clipboard-history.js"
         ],
         "windowsVerified": false,
         "command": "rocketbrain.editor.pasteFromHistory"

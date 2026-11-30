@@ -21,6 +21,7 @@ const currentKeys = process.env.RB_DESKTOP_SMOKE_KEYMAP_090 === '1';
 const nextKeys = process.env.RB_DESKTOP_SMOKE_KEYMAP_0100 === '1';
 const nextDbOnly = nextKeys && databaseOnly && process.env.RB_DESKTOP_SMOKE_DB_NEXT_ONLY === '1';
 const nextJavaNavigationOnly = nextKeys && javaOnly && process.env.RB_DESKTOP_SMOKE_JAVA_NAVIGATION_NEXT_ONLY === '1';
+const nextJavaDebugOnly = nextKeys && javaOnly && process.env.RB_DESKTOP_SMOKE_JAVA_DEBUG_NEXT_ONLY === '1';
 const nextJavaNavigationKeys = nextKeys && !databaseOnly ? require('./desktop-native-java-navigation-next.cjs') : undefined;
 const nextJavaBreakpointKeys = nextKeys && !databaseOnly ? require('./desktop-native-java-breakpoint-shortcuts.cjs') : undefined;
 const nextDatabaseKeys = nextKeys && !javaOnly ? require('./desktop-native-db-workbench-keys-next.cjs') : undefined;
@@ -381,6 +382,7 @@ async function exerciseJava(page) {
   await page.keyboard.press('F9');
   assert.equal((await recorded('debug-ended')).terminated, true);
   step('Window toolbar → Debug Java', 'Owned Java debug session stopped at breakpoint, resumed and exited');
+  if (nextJavaDebugOnly) return;
   await localInlineKeys?.exerciseLocalInlineShortcut(page, step, path.join(output, 'maven'));
   await essentialKeys?.exerciseJavaEssentialKeys(page, step);
   await pointerKeys?.exerciseEditorInput(page, 'Java', step);
@@ -951,7 +953,17 @@ async function run(db) {
     assert.equal(ready.bundled, true);
     assert.equal(ready.extension, manifest.version);
     assert.deepEqual(fs.readdirSync(extensions).filter(name => name.startsWith('rocketbrain-local.rocketbrain')), []);
-    if (nextDbOnly) {
+    if (nextJavaDebugOnly) {
+      await action(titlebar(page), 'Java Mode').click({ timeout: 12000 });
+      await header(page, 'Java Projects').waitFor({ timeout: 10000 });
+      await chooseRunAnything(page, true);
+      assert.equal((await recorded('debug-stopped')).reason, 'breakpoint');
+      await page.locator('.debug-toolbar').getByRole('button', { name: /^Continue\b/ }).waitFor({ timeout: 10000 });
+      await nextJavaBreakpointKeys.exerciseEditBreakpoint(page, step);
+      await nextJavaBreakpointKeys.exerciseTemporaryBreakpoint(page, step);
+      await page.keyboard.press('F9');
+      assert.equal((await recorded('debug-ended')).terminated, true);
+    } else if (nextDbOnly) {
       await action(titlebar(page), 'Database Mode').click({ timeout: 12000 });
       await header(page, 'Database').waitFor({ timeout: 10000 });
       await assertSideLayout(page, 'Explorer');
@@ -998,7 +1010,7 @@ async function run(db) {
       build: product.rocketbrainDesktop.version, codeOssCommit: product.rocketbrainDesktop.codeOssCommit,
       extension: ready.extension, bundledVsixSha256: product.rocketbrainDesktop.extensionVsixSha256,
       builtInExtension: ready.bundled, database: db.server.version,
-      scope: nextDbOnly ? 'database-next' : nextJavaNavigationOnly ? 'java-navigation-next' :
+      scope: nextDbOnly ? 'database-next' : nextJavaNavigationOnly ? 'java-navigation-next' : nextJavaDebugOnly ? 'java-debug-next' :
         statementsOnly ? 'statements-java' : pointerOnly ? 'pointer-java' :
         workbenchOnly ? (databaseOnly ? 'workbench-database' : 'workbench-java') :
         javaOnly ? 'java' : databaseOnly ? 'database' : 'java-and-database', steps };
