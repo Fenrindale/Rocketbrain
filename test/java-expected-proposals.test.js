@@ -8,7 +8,7 @@ const {fileURLToPath,pathToFileURL}=require('node:url');
 const {test}=require('node:test');
 const {proposalHole,readProposalSite,jdtProposalCandidates,verifyProposal}=require('../src/java/expected-completion-proposals');
 const {collectionProposalCandidates}=require('../src/java/expected-collection-completion');
-const {createExpectedCompletion,PICKER_CONTEXT}=require('../src/java/expected-completion-vscode');
+const {createExpectedCompletion,probeExpectedType,PICKER_CONTEXT}=require('../src/java/expected-completion-vscode');
 const {analyzeJavaSources}=require('../src/java/signature-compiler');
 const {resolveLaunch,serverSettings}=require('../src/java/runtime');
 const {StdioLsp,until}=require('./helpers/stdio-lsp');
@@ -52,6 +52,24 @@ test('the collection conversion picker requires the same scoped source binding a
   assert.deepEqual(verifyProposal(before,choice,{...before,selected}),selected);
   assert.equal(verifyProposal(before,choice,{...before,selected:{...selected,reads:[{...source,declarationStart:15}]}}),undefined);
   assert.equal(verifyProposal(before,choice,{...before,call:'fixture.Bean#run(java.lang.Object)',selected}),undefined);
+});
+
+test('only Java boolean operator diagnostics allow probing another primitive value',async()=>{
+  const uri='file:///Probe.java',source='class Probe { boolean f(){ return !guard; }}';
+  const start=source.indexOf('guard'),hole={start,end:start+5};
+  const samples=[];
+  async function analyze(value) {
+    samples.push(value);
+    if (value==='false') return 'boolean';
+    throw Object.assign(Error('Bad operand'),{javaDiagnostics:[{uri,start:start-1,end:start+value.length,
+      code:'compiler.err.operator.cant.be.applied',message:"bad operand type for unary operator '!'"}]});
+  }
+  assert.equal(await probeExpectedType(analyze,uri,hole,()=>{},undefined,source),'boolean');
+  assert.deepEqual(samples,['null','0','false']);
+  await assert.rejects(probeExpectedType(async()=>{
+    throw Object.assign(Error('Bad arithmetic operand'),{javaDiagnostics:[{uri,start:start-1,end:start+4,
+      code:'compiler.err.operator.cant.be.applied',message:"bad operand type for unary operator '-'"}]});
+  },uri,hole,()=>{},undefined,source),/Bad arithmetic operand/u);
 });
 
 test('real JDT and Javac complete a Spring constructor, generic subtype and typed chain without running project code',{

@@ -12,6 +12,7 @@ const PICKER_CONTEXT = 'rocketbrain.java.expectedCompletionPicker';
 const TITLE = 'Complete Java Value by Expected Type';
 const PROBES = ['null','0','false','(byte)0','(short)0',"'\\0'"];
 const CALL_DIAGNOSTICS = new Set(['compiler.err.cant.apply.symbol','compiler.err.cant.apply.symbols']);
+const OPERATOR_DIAGNOSTICS = new Set(['compiler.err.operator.cant.be.applied','compiler.err.operator.cant.be.applied.1']);
 
 function diagnosticTargetsCall(source,diagnosticEnd,hole) {
   if (typeof source !== 'string' || diagnosticEnd < 0 || diagnosticEnd >= hole.start) return false;
@@ -36,6 +37,7 @@ async function probeExpectedType(analyze,sourceUri,hole,checkAnchor,cancellation
       if (!diagnostics?.length || !diagnostics.every(item=>{
         const atHole = item.start<=hole.start+probe.length && item.end>=hole.start;
         return item.uri===sourceUri && (item.code==='compiler.err.prob.found.req' && atHole ||
+          atHole && OPERATOR_DIAGNOSTICS.has(item.code) && /\boperator '(?:!|&&|\|\|)'/u.test(item.message) ||
           CALL_DIAGNOSTICS.has(item.code) && (atHole || diagnosticTargetsCall(source,item.end,hole)));
       })) throw error;
       firstFailure ??= error;
