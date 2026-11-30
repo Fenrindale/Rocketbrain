@@ -45,6 +45,7 @@ const sqlCopyReference016 = keyScope016 === 'sql-reference' ? require('./desktop
 const sqlTypedRefactor016 = keyScope016 === 'sql-typed-refactor' ? require('./desktop-native-sql-typed-refactor-016.cjs') : undefined;
 const sqlElementMove016 = keyScope016 === 'sql-element-move' ? require('./desktop-native-sql-element-move-016.cjs') : undefined;
 const sharedInteraction016 = keyScope016 === 'shared-interaction' ? require('./desktop-native-shared-interaction-016.cjs') : undefined;
+const scm016 = keyScope016 === 'scm' ? require('./desktop-native-scm-016.cjs') : undefined;
 const agentSessions015 = keyScope015 === 'agent-sessions' ? require('./desktop-native-agent-sessions-015.cjs') : undefined;
 const oracleBreakpoints015 = keyScope015 === 'oracle-breakpoints' ? require('./desktop-native-oracle-breakpoints-015.cjs') : undefined;
 const viewportFolding015 = keyScope015 === 'viewport-folding' ? require('./desktop-native-viewport-folding-015.cjs') : undefined;
@@ -141,13 +142,13 @@ function createInstalledRun(db) {
   const project = path.join(output, 'maven');
   for (const folder of [user, extensions, driver]) fs.mkdirSync(folder, { recursive: true });
   fs.cpSync(path.join(root, 'test/fixtures/java/maven'), project,
-    { recursive: true, filter: file => !file.endsWith(path.sep + 'target') });
+    { recursive: true, filter: file => path.basename(file) !== 'target' && (!scm016 || path.basename(file) !== '.git') });
   javaKeys?.seedJavaKeymapFixture(project);
   if (minorKeys && javaKeys) javaKeys.seedJavaSmartStepFixture(project);
   if (contextKeys && javaKeys) javaKeys.seedExtractionShortcutFixture(project);
   if (newKeymap && javaKeys) javaKeys.seedRefactoringShortcutFixture(project);
   declarationKeys?.seedDeclarationUsageFixture(project);
-  essentialKeys?.seedEssentialKeys(project);
+  if (!scm016) essentialKeys?.seedEssentialKeys(project);
   if (essentialKeys) declarationKeys.seedRoutineUsageFixture(project);
   localInlineKeys?.seedLocalInlineFixture(project);
   pointerKeys?.seedEditorInput(project);
@@ -184,6 +185,7 @@ function createInstalledRun(db) {
   sqlElementMove016?.seedSqlElementMove(project);
   sharedInteraction016?.seedSharedInteraction(project);
   const agentSettings = agentSessions015?.seedAgentSessionsFixture(project);
+  const scmSettings = scm016?.seedNativeScmFixture(project);
   sqlRefactorings?.seedSqlRefactorings(project);
   const settings = {
     'rocketbrain.java.enabled': !databaseOnly,
@@ -195,6 +197,7 @@ function createInstalledRun(db) {
     ...(moveKeys013 && { 'files.simpleDialog.enable': true }),
     ...(sharedEditor014 && { 'files.autoSave': 'off', 'editor.formatOnSave': false }),
     ...agentSettings,
+    ...scmSettings,
     'workbench.secondarySideBar.defaultVisibility': 'hidden',
     'telemetry.telemetryLevel': 'off',
     'update.mode': 'none',
@@ -247,7 +250,7 @@ function createInstalledRun(db) {
     ...owned, '--extensionDevelopmentPath=' + driver, '--disable-workspace-trust', '--skip-welcome',
     '--skip-release-notes', '--disable-updates', '--disable-telemetry', '--disable-gpu',
     '--proxy-server=http://127.0.0.1:9', '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0'],
-  { windowsHide: true, env });
+  { windowsHide: true, env: scm016 ? scm016.nativeScmEnv(env) : env });
   return { child, chromium, configPath, extensions, manifest: bundled.manifest, product, hashes };
 }
 
@@ -1060,6 +1063,9 @@ async function run(db) {
       else if (sqlTypedRefactor016 && databaseOnly) await sqlTypedRefactor016.exerciseTypedRoutineRefactor(page, step);
       else if (sqlElementMove016 && databaseOnly) await sqlElementMove016.exerciseSqlElementMove(page, step);
       else if (sharedInteraction016) await sharedInteraction016.exerciseSharedInteraction(page, mode, step);
+      else if (scm016) {
+        await scm016.exerciseNativeScm(page, mode, step, path.join(output, 'maven'));
+      }
       else throw Error('Choose a supported 0.16 keymap verification scope.');
     } else if (keyScope015) {
       const mode = databaseOnly ? 'Database' : 'Java';
@@ -1238,7 +1244,7 @@ async function main() {
     failure = error;
   } finally { await db.stop(); }
   if (failure) {
-    if ((keyScope012 || keyScope013 || keyScope014 || keyScope015 || keyScope016 || statementsOnly) && verifiedInstalledBuild && steps.length) {
+    if ((keyScope || statementsOnly) && verifiedInstalledBuild && steps.length) {
       const evidence = path.join(output, 'desktop-native-partial-receipt.json');
       fs.writeFileSync(evidence, JSON.stringify({ ...verifiedInstalledBuild, steps, status: 'partial', ownedFixtureStopped: true }, null, 2), { flag: 'wx' });
       console.log('Completed key observations: ' + evidence);

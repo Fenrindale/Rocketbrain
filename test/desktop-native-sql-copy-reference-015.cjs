@@ -2,6 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { setTimeout: delay } = require('node:timers/promises');
 const { openSqlFixture, placeCursor } = require('./desktop-native-declaration-usage.cjs');
 
 const table = 'rb_copy_witness_015';
@@ -29,13 +30,28 @@ async function seedSqlCopyReferenceDatabase(connection) {
   await connection.query('CREATE TABLE rb_copy_witness_015 (rb_reference_value VARCHAR(30), rb_reference_revision INT)');
 }
 
+async function visibleHistoryEntry(page, expected) {
+  const entry = picker(page).getByText(expected, { exact: true }).first();
+  for (let attempt = 0; attempt < 4; attempt++) {
+    await page.keyboard.press('Control+Shift+v');
+    try { await entry.waitFor({ timeout: 1600 }); return entry; }
+    catch (error) {
+      if (error.name !== 'TimeoutError' || attempt === 3) throw error;
+      await page.keyboard.press('Escape');
+      await picker(page).waitFor({ state: 'hidden', timeout });
+      await delay(120);
+    }
+  }
+}
+
 async function pasteHistoryProof(page, expected) {
+  await visibleHistoryEntry(page, expected);
+  await page.keyboard.press('Escape');
+  await picker(page).waitFor({ state: 'hidden', timeout });
   await openSqlFixture(page, targetFile);
   await placeCursor(page, pasteMarker, 0);
   await page.keyboard.press('End');
-  await page.keyboard.press('Control+Shift+v');
-  await picker(page).getByText('Paste from History', { exact: true }).waitFor({ timeout });
-  await picker(page).getByText(expected, { exact: true }).first().click({ timeout });
+  await (await visibleHistoryEntry(page, expected)).click({ timeout });
   await picker(page).waitFor({ state: 'hidden', timeout });
   await lines(page).filter({ hasText: '-- ' + pasteMarker + expected }).first().waitFor({ timeout });
   await page.keyboard.press('Control+z');
@@ -66,12 +82,16 @@ async function exerciseSqlCopyReference(page, step, schema) {
   await placeCursor(page, tableQuery, 0);
   await chooseDestination(page, 'Files View', 'auxiliarybar', sourceFile);
   await page.keyboard.press('Control+Alt+Shift+c');
+  await delay(180);
+  await placeCursor(page, tableQuery, 0);
   await pasteHistoryProof(page, sourceFile + ':3');
 
   await openSqlFixture(page, sourceFile);
   await placeCursor(page, tableQuery, 'SELECT * FROM '.length);
   await chooseDestination(page, 'Database Explorer', 'sidebar', table);
   await page.keyboard.press('Control+Alt+Shift+c');
+  await delay(180);
+  await placeCursor(page, tableQuery, 'SELECT * FROM '.length);
   await pasteHistoryProof(page, quote(schema, table));
 
   await openSqlFixture(page, sourceFile);

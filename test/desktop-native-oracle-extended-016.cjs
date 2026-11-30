@@ -8,7 +8,7 @@ const proofLabels = {
   D156: 'Paused Oracle routine → Ctrl+Alt+F9'
 };
 
-async function exerciseOracleExtended(page, step, { fixture, wait, frame, select, launch, approveTarget, currentLine, picker }) {
+async function exerciseOracleExtended(page, step, { fixture, wait, frame, select, launch, approveTarget, currentLine, picker, resumeOracle }) {
   const nestedCall = 'v_total := RB_PROBE_TEST.RB_PROBE_HELPER(v_total);';
   const calcLine = 'v_total := v_total * 3;';
   const stop = async () => {
@@ -19,7 +19,7 @@ async function exerciseOracleExtended(page, step, { fixture, wait, frame, select
   await select(page, 'RB_PROBE_NESTED', nestedCall);
   await launch(page, fixture, false);
   await wait(event => event.stop === 'entry', 'The forced-step Oracle run did not start.');
-  await page.keyboard.press('F9');
+  await resumeOracle(page);
   await frame('RB_PROBE_NESTED', 7);
   await page.keyboard.press('Alt+Shift+F8');
   await frame('RB_PROBE_NESTED', 8);
@@ -40,7 +40,7 @@ async function exerciseOracleExtended(page, step, { fixture, wait, frame, select
     await page.keyboard.press('Control+F8');
     await launch(page, fixture, false);
     await wait(event => event.stop === 'entry', 'The Oracle call run did not start.');
-    await page.keyboard.press('F9');
+    await resumeOracle(page);
     await frame(routine, 6);
   }
   await pausedAtCall('RB_PROBE_FILTER', 'v_number := RB_PROBE_TEST.RB_PROBE_FIRST(v_number);');
@@ -67,7 +67,7 @@ async function exerciseOracleExtended(page, step, { fixture, wait, frame, select
   await picker(page).getByText('Attach to Process', { exact: true }).first().waitFor({ timeout: 12000 });
   await picker(page).getByText('RB_PROBE_TEST.RB_PROBE_CALCULATE', { exact: true }).first().click({ timeout: 12000 });
   await wait(event => event.stop === 'entry', 'The waiting owned Oracle target did not attach.');
-  await page.keyboard.press('F9');
+  await resumeOracle(page);
   await frame('RB_PROBE_CALCULATE', 7);
   step(proofLabels.D013, 'Started the approved Oracle target, attached to the waiting process, and stopped at the ordinary source breakpoint.');
   await stop();
