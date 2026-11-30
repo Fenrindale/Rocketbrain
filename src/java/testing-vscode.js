@@ -4,8 +4,9 @@ const {resolveTestingProjects,inside}=require('./testing-projects');
 const {createTestDebugger}=require('./testing-debug');
 const {createTestHistory,describeFailure,historicalSelection,MAX_FAILURES}=require('./testing-history');
 const {registerTestHistoryView}=require('./testing-history-vscode');
+const {trackCancellationSource}=require('../desktop-background-tasks');
 
-function registerJavaTesting(context,vscode,{java,backend}={}) {
+function registerJavaTesting(context,vscode,{java,backend,backgroundTasks}={}) {
   const controller=vscode.tests.createTestController('rocketbrain-java-tests','Rocketbrain Java Tests');
   const channel=vscode.window.createOutputChannel('Rocketbrain Java Tests');
   const subscriptions=[controller,channel],items=new Map(),projects=new Map(),failed=new Set(),coverageDetails=new WeakMap();
@@ -36,12 +37,18 @@ function registerJavaTesting(context,vscode,{java,backend}={}) {
   function assertSaved(resolved){
     if(vscode.workspace.textDocuments.some(d=>d.languageId==='java'&&d.isDirty&&resolved.some(p=>inside(p.workspace,d.uri.fsPath))))throw new Error('Save the Java source files before discovering or running compiled tests.');
   }
+  function trackTestOperation(label,cancellation){
+    return trackCancellationSource(backgroundTasks,'java',{label},cancellation,()=>!disposed&&activeCancellation===cancellation);
+  }
   async function discoverImpl(options={}){
     trusted();if(busy)throw new Error('Wait for the current Java test operation or cancel it.');busy=true;dirty=true;
     const cancellation=new vscode.CancellationTokenSource();activeCancellation=cancellation;
     const external=options.cancellation?.onCancellationRequested(()=>cancellation.cancel());
+    if(options.cancellation?.isCancellationRequested)cancellation.cancel();
+    const lease=trackTestOperation('Discovering Java tests',cancellation);
     const before=generation;
     try{
+      if(cancellation.token.isCancellationRequested)throw new Error('Java test discovery cancelled.');
       const unsaved=vscode.workspace.textDocuments.filter(d=>d.languageId==='java'&&d.isDirty);
       if(unsaved.length)throw new Error('Save Java sources before discovering compiled tests: '+unsaved.slice(0,3).map(d=>path.basename(d.uri.fsPath||d.uri.toString())).join(', '));
       const configured=options.projects||vscode.workspace.getConfiguration('rocketbrain.java.testing').get('projects',[]);
@@ -71,7 +78,7 @@ function registerJavaTesting(context,vscode,{java,backend}={}) {
         for(const test of result.tests||[])upsert(project,test);
       }
       dirty=false;return snapshot();
-    }finally{external?.dispose();cancellation.dispose();activeCancellation=undefined;busy=false;}
+    }finally{lease?.dispose();external?.dispose();cancellation.dispose();activeCancellation=undefined;busy=false;}
   }
   function track(work){operations.add(work);void work.finally(()=>operations.delete(work)).catch(()=>{});return work;}
   function discover(options={}){return track(discoverImpl(options));}
@@ -141,7 +148,10 @@ function registerJavaTesting(context,vscode,{java,backend}={}) {
     if(!selection.size)throw new Error('No runnable Java tests match this selection. Refresh discovery for test templates or dynamic cases.');
     if(historySelection)request=new vscode.TestRunRequest([...selection.values()].flatMap(value=>value.items),undefined,runProfile);
     busy=true;const before=generation,cancellation=new vscode.CancellationTokenSource();activeCancellation=cancellation;
-    const external=token?.onCancellationRequested(()=>cancellation.cancel()),run=controller.createTestRun(request,options.debug?'Debug Java tests':options.perTestCoverage?'Java tests with serial per-test coverage':options.coverage?'Java tests with JaCoCo coverage':'Java tests');
+    const title=options.debug?'Debug Java tests':options.perTestCoverage?'Java tests with serial per-test coverage':options.coverage?'Java tests with JaCoCo coverage':'Java tests';
+    const external=token?.onCancellationRequested(()=>cancellation.cancel()),run=controller.createTestRun(request,title);
+    if(token?.isCancellationRequested)cancellation.cancel();
+    const lease=trackTestOperation(title,cancellation);
     const reports=[],pendingItems=new Map();
     const keepHistory=historyView.enabled(),historyProjects=[],historyFailures=[];
     let failureCount=0;
@@ -202,7 +212,7 @@ function registerJavaTesting(context,vscode,{java,backend}={}) {
       }
       return structuredClone(lastReport);
     }catch(error){if(error.code==='STALE_MODULE_TEST')markDirty();if(!disposed&&vscode.workspace.isTrusted){run.appendOutput(error.message+'\r\n');for(const project of selection.keys())run.errored(project.root,new vscode.TestMessage(error.message));for(const item of pendingItems.values())run.errored(item,new vscode.TestMessage(error.message));}throw error;}
-    finally{run.end();external?.dispose();cancellation.dispose();activeCancellation=undefined;busy=false;}
+    finally{lease?.dispose();run.end();external?.dispose();cancellation.dispose();activeCancellation=undefined;busy=false;}
   }
   function run(options={}){const request=options.request||new vscode.TestRunRequest(options.includeIds?.map(id=>items.get(id)?.item).filter(Boolean),options.excludeIds?.map(id=>items.get(id)?.item).filter(Boolean),options.debug?debugProfile:options.perTestCoverage?perTestProfile:options.coverage?coverageProfile:runProfile);return track(execute(request,options.cancellation,options));}
   function replayHistory(id,index,options={}) {

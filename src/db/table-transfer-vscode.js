@@ -1,6 +1,7 @@
 'use strict';
 
 const path = require('node:path');
+const { withBackgroundProgress } = require('../desktop-background-tasks');
 const { createTableTransfer } = require('./table-transfer');
 const { createTransferRecovery } = require('./table-transfer-recovery');
 const { createTransferHistory, historyLimits, verificationReviewDecisions, publishNewJson } = require('./table-transfer-history');
@@ -65,7 +66,7 @@ function observationDetail(entry) {
   return entry.reason ? reasons[entry.reason] : checkSummary(entry);
 }
 
-function registerTableTransfer(context, vscode, { database }) {
+function registerTableTransfer(context, vscode, { database, backgroundTasks }) {
   const storagePath = context.storageUri?.fsPath;
   const isTrusted = () => !closed && vscode.workspace.isTrusted;
   const recovery = createTransferRecovery({ storagePath, secrets: context.secrets, isTrusted });
@@ -74,6 +75,8 @@ function registerTableTransfer(context, vscode, { database }) {
   const core = createTableTransfer(database, { recovery, history, runs });
   const subscriptions = [], documents = new Map();
   let closed = false, historyText = '';
+  const progress = (label, execute, { description, detail } = {}) =>
+    withBackgroundProgress(vscode, backgroundTasks, 'database', { label, description, detail }, execute);
 
   function trusted() {
     if (closed || !vscode.workspace.isTrusted) throw new Error('Open a trusted workspace to copy database rows.');
@@ -362,10 +365,9 @@ function registerTableTransfer(context, vscode, { database }) {
     ], { title: 'Capture Source Rows' });
     if (!choice) return;
     trusted();
-    const result = await vscode.window.withProgress({
-      location: vscode.ProgressLocation.Notification, title: 'Capturing committed source rows', cancellable: true
-    }, (progress, cancellation) => core.capture({ table: selected, mode: choice.mode, recoverable: choice.recoverable, cancellation,
-      onProgress: ({ rows }) => progress.report({ message: rows + ' rows captured' }) }));
+    const result = await progress('Capturing committed source rows',
+      (progress, cancellation) => core.capture({ table: selected, mode: choice.mode, recoverable: choice.recoverable, cancellation,
+        onProgress: ({ rows }) => progress.report({ message: rows + ' rows captured' }) }), { description: selected });
     await vscode.window.showInformationMessage(result.rowCount + ' rows captured from ' + result.database + '.' + result.table +
       '. Connect to the destination and run Copy Captured Rows.' +
       (result.omittedColumns ? ' Unsupported or generated columns: ' + result.omittedColumns + '.' : ''));
@@ -373,12 +375,11 @@ function registerTableTransfer(context, vscode, { database }) {
   });
 
   async function verifyDestination(captureId, full = false) {
-    const result = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification,
-      title: full ? 'Checking all reviewed destination keys' : 'Checking the reviewed destination rows', cancellable: true },
-    (progress, cancellation) => full ? core.verifyAllTransferKeys({ captureId, cancellation, onProgress: state => {
-      progress.report({ message: state.stage === 'inspect-destination' ? 'Checking the reviewed destination' :
-        state.checkedKeys + ' / ' + state.rows + ' keys examined' });
-    } }) : core.verifyUncertainCommit({ captureId, cancellation }));
+    const result = await progress(full ? 'Checking all reviewed destination keys' : 'Checking the reviewed destination rows',
+      (progress, cancellation) => full ? core.verifyAllTransferKeys({ captureId, cancellation, onProgress: state => {
+        progress.report({ message: state.stage === 'inspect-destination' ? 'Checking the reviewed destination' :
+          state.checkedKeys + ' / ' + state.rows + ' keys examined' });
+      } }) : core.verifyUncertainCommit({ captureId, cancellation }));
     const destination = result.destination ? result.destination.database + '.' + result.destination.table + ': ' : '';
     const limit = 'This observes current rows. Commit history remains unconfirmed and replay stays blocked.';
     const details = result.status === 'inconclusive' ? (reasons[result.reason] || reasons['destination-unavailable']) : checkSummary(result);
@@ -455,9 +456,8 @@ function registerTableTransfer(context, vscode, { database }) {
     const table = item?.table?.name || (await vscode.window.showQuickPick(tableChoices(), { title: 'Select Destination Table' }))?.label;
     if (!table) return;
     trusted();
-    const capture = selected.capture.recoveryState ? await vscode.window.withProgress({
-      location: vscode.ProgressLocation.Notification, title: 'Authenticating the saved source snapshot', cancellable: true
-    }, (_, cancellation) => core.resumeSource({ captureId: selected.capture.id, cancellation })) : selected.capture;
+    const capture = selected.capture.recoveryState ? await progress('Authenticating the saved source snapshot',
+      (_, cancellation) => core.resumeSource({ captureId: selected.capture.id, cancellation })) : selected.capture;
     const destination = await core.inspectDestination({ captureId: capture.id, table });
     const mapping = [], used = new Set();
     for (const source of capture.columns) {
@@ -471,9 +471,8 @@ function registerTableTransfer(context, vscode, { database }) {
       mapping.push({ source: source.name, target: choice.target });
     }
     trusted();
-    const plan = await vscode.window.withProgress({
-      location: vscode.ProgressLocation.Notification, title: 'Validating the reviewed column mapping', cancellable: true
-    }, (_, cancellation) => core.preview({ captureId: capture.id, destinationId: destination.id, mapping, cancellation }));
+    const plan = await progress('Validating the reviewed column mapping',
+      (_, cancellation) => core.preview({ captureId: capture.id, destinationId: destination.id, mapping, cancellation }));
     remember(plan);
     const document = await vscode.workspace.openTextDocument(vscode.Uri.parse('rocketbrain-table-copy:/' + plan.reviewId + '/review.sql'));
     await vscode.window.showTextDocument(document, { preview: false });
@@ -481,10 +480,11 @@ function registerTableTransfer(context, vscode, { database }) {
       { modal: true }, 'Stage Reviewed Copy');
     if (approved !== 'Stage Reviewed Copy') { await core.discardReview(plan.reviewId); return; }
     trusted();
-    const result = await vscode.window.withProgress({
-      location: vscode.ProgressLocation.Notification, title: 'Staging reviewed copy in the destination transaction', cancellable: true
-    }, (progress, cancellation) => core.run({ reviewId: plan.reviewId, cancellation,
-      onProgress: update => progress.report({ message: update.rows + ' / ' + update.totalRows + ' rows' }) }));
+    const result = await progress('Staging reviewed copy in the destination transaction',
+      (progress, cancellation) => core.run({ reviewId: plan.reviewId, cancellation,
+        onProgress: update => progress.report({ message: update.rows + ' / ' + update.totalRows + ' rows' }) }),
+      { description: destination.database + '.' + destination.table,
+        detail: 'Requests cancellation and rolls back the uncommitted destination copy.' });
     if (result.state === 'awaiting-commit') return finish();
     await vscode.window.showWarningMessage('Table copy ' + result.state + ': ' + result.error?.message);
     return result;

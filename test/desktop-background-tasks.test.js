@@ -2,7 +2,7 @@
 
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { registerDesktopBackgroundTasks, stopBackgroundProcessesCommand } = require('../src/desktop-background-tasks');
+const { registerDesktopBackgroundTasks, stopBackgroundProcessesCommand, withBackgroundProgress } = require('../src/desktop-background-tasks');
 
 function fixture(initialMode = 'intellij') {
   let mode = initialMode;
@@ -81,6 +81,7 @@ test('database cancellation uses the captured attempt and explains the console c
   let currentBinding = binding;
   const first = host.controller.track('database', {
     label: 'Running SQL statement', description: 'Orders console',
+    detail: 'Closes the console connection. Check the server outcome if the statement could have changed data.',
     isCurrent: () => currentBinding === binding,
     cancel: () => db.cancel(binding.id)
   });
@@ -190,4 +191,38 @@ test('services can observe scoped task labels and changes without receiving canc
   assert.equal(changes, 3);
   subscription.dispose();
   host.controller.dispose();
+});
+
+test('progress cancellation keeps each operation token isolated and removes settled leases', async () => {
+  const host = fixture('datagrip');
+  const cancellations = [];
+  host.vscode.ProgressLocation = { Notification: 15 };
+  host.vscode.CancellationTokenSource = class {
+    events = new host.vscode.EventEmitter();
+    token = { isCancellationRequested: false, onCancellationRequested: this.events.event };
+    cancel() { this.token.isCancellationRequested = true; this.events.fire(); }
+    dispose() { this.events.dispose(); }
+  };
+  host.vscode.window.withProgress = (options, task) => {
+    assert.equal(options.cancellable, true);
+    const source = new host.vscode.CancellationTokenSource();
+    cancellations.push(source);
+    return task({}, source.token);
+  };
+  const jobs = ['Capture', 'Transfer'].map(label => withBackgroundProgress(host.vscode, host.controller, 'database',
+    { label, detail: label === 'Transfer' ? 'Requests rollback of the destination copy.' : undefined },
+    (_, token) => new Promise(resolve => token.onCancellationRequested(() => resolve(label)))));
+  const invoked = host.invoke();
+  const pick = host.picks[0];
+  assert.deepEqual(pick.items.map(item => [item.label, item.detail]), [
+    ['Capture', undefined], ['Transfer', 'Requests rollback of the destination copy.']
+  ]);
+  pick.choose(pick.items[1]);
+  await invoked;
+  assert.equal(await jobs[1], 'Transfer');
+  assert.deepEqual(host.controller.listActive('database').map(task => task.label), ['Capture']);
+  assert.deepEqual(cancellations.map(source => source.token.isCancellationRequested), [false, false]);
+  cancellations[0].cancel();
+  assert.equal(await jobs[0], 'Capture');
+  assert.deepEqual(host.controller.listActive('database'), []);
 });

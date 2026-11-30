@@ -1,8 +1,9 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),path=require('node:path'),{pathToFileURL,fileURLToPath}=require('node:url');
 const {registerJavaTesting}=require('../src/java/testing-vscode');
-function host(backend,{workspaceState}={}){
-  const workspace=path.resolve('test/fixtures/spring-boot-app'),runs=[],handlers=new Map(),profiles=new Map(),events={};
+const {registerDesktopBackgroundTasks,stopBackgroundProcessesCommand}=require('../src/desktop-background-tasks');
+function host(backend,{workspaceState,withBackgroundPicker=false,workspace=path.resolve('test/fixtures/spring-boot-app')}={}){
+  const runs=[],handlers=new Map(),profiles=new Map(),events={};
   class Event{listeners=new Set();event=callback=>{this.listeners.add(callback);return{dispose:()=>this.listeners.delete(callback)};};fire(value){for(const fn of this.listeners)fn(value);}}
   class Collection extends Map{add(item){this.set(item.id,item);}replace(items){this.clear();for(const item of items)this.add(item);}forEach(callback){for(const item of this.values())callback(item);}}
   const uri=value=>({scheme:'file',fsPath:value,toString:()=>pathToFileURL(value).href});
@@ -16,8 +17,18 @@ function host(backend,{workspaceState}={}){
     vscode.workspace.getConfiguration=section=>section==='rocketbrain.java.testing'?
       {get:(key,fallback)=>key==='saveHistory'?true:configuration().get(key,fallback)}:configuration(section);
   }
-  const api=registerJavaTesting({globalStorageUri:uri(workspace),workspaceState},vscode,{backend,java:{}});
-  return {api,project,vscode,runs,events,controller,handlers,profiles,uri};
+  let backgroundTasks,stopBackground,pickItems;
+  if (withBackgroundPicker) {
+    vscode.EventEmitter=class extends Event {dispose(){this.listeners.clear();}};
+    vscode.commands.registerCommand=(id,handler)=>{
+      if(id===stopBackgroundProcessesCommand)stopBackground=handler;
+      return{dispose(){}};
+    };
+    vscode.window.showQuickPick=async(items,options)=>{assert.equal(options.title,'Stop Background Processes');pickItems=items;return items[0];};
+    backgroundTasks=registerDesktopBackgroundTasks(vscode,{getMode:()=> 'intellij'});
+  }
+  const api=registerJavaTesting({globalStorageUri:uri(workspace),workspaceState},vscode,{backend,java:{},backgroundTasks});
+  return {api,project,vscode,runs,events,controller,handlers,profiles,uri,backgroundTasks,stopBackground,getPickItems:()=>pickItems};
 }
 const testData=[{id:'engine',label:'JUnit',kind:'container'},{id:'template',parentId:'engine',label:'parameterized',kind:'container'},{id:'simple',parentId:'engine',label:'simple',kind:'test'}];
 test('native run keeps a named selection bound to its last reviewed discovery',async()=>{
@@ -199,3 +210,60 @@ test('native coverage details emit exact then and else ranges and discard stale 
     assert.equal(stale[0].location.character,0);
   }finally{await h.api.dispose();}
 });
+
+test('the background picker stops an owned Java test execution and the next test can finish',async()=>{
+  let entered, delayTest=true;
+  const start=new Promise(resolve=>{entered=resolve;});
+  const h=host({
+    async discoverTests(){return{state:'completed',tests:testData};},
+    async runTests(_config,{cancellation}){
+      if(!delayTest)return{state:'completed',summary:{testsSucceeded:1}};
+      return new Promise(resolve=>{
+        cancellation.onCancellationRequested(()=>resolve({state:'cancelled'}));
+        entered();
+      });
+    }
+  },{withBackgroundPicker:true});
+  try{
+    await h.api.discover({projects:[h.project],build:false});
+    const pending=h.api.run({build:false});
+    await start;
+    await h.stopBackground();
+    assert.deepEqual(h.getPickItems().map(item=>item.label),['Java tests']);
+    assert.equal((await pending).state,'cancelled');
+    assert.equal(h.runs[0].ended,true);
+    assert.deepEqual(h.backgroundTasks.listActive('java'),[]);
+    delayTest=false;
+    assert.equal((await h.api.run({build:false})).state,'completed');
+  }finally{await h.api.dispose();h.backgroundTasks.dispose();}
+});
+
+const springProject=process.env.ROCKETBRAIN_BACKGROUND_SPRING_PROJECT;
+const backgroundRuntime=process.env.ROCKETBRAIN_BACKGROUND_JAVA_TESTING_RUNTIME;
+test('the chooser cancels the actual independent JUnit runner after its Spring context is ready',
+  {skip:!(springProject&&backgroundRuntime)&&'Use a compiled Spring fixture and provisioned Java testing runtime.',timeout:60000},async()=>{
+    const fs=require('node:fs'),os=require('node:os');
+    const {seedSpringBackgroundProbe,waitForSpringReady,waitForCancelledRun}=require('./desktop-native-background-017.cjs');
+    const workspace=fs.mkdtempSync(path.join(os.tmpdir(),'rocketbrain-spring-background-'));
+    let h;
+    try{
+      const {project}=seedSpringBackgroundProbe(workspace,{springProject,runtimePath:backgroundRuntime});
+      h=host(require('../src/java/testing'),{workspace,withBackgroundPicker:true});
+      const discovered=await h.api.discover({projects:[project],build:false});
+      assert.ok(discovered.tests.some(item=>item.methodName==='startsOwnedSpringContext'));
+      const running=h.api.run({build:false});
+      await Promise.race([waitForSpringReady(project),running.then(report=>assert.fail('Java test finished before Spring started: '+JSON.stringify(report.projects.map(value=>value.summary))))]);
+      await h.stopBackground();
+      assert.deepEqual(h.getPickItems().map(item=>item.label),['Java tests']);
+      assert.equal((await running).state,'cancelled');
+      assert.deepEqual(h.backgroundTasks.listActive('java'),[]);
+      const result=await waitForCancelledRun(project);
+      assert.equal(result.events.some(event=>event.type==='complete'),false);
+    }finally{
+      await h?.api.dispose();h?.backgroundTasks.dispose();
+      const resolved=fs.realpathSync(workspace);
+      assert.equal(path.dirname(resolved),fs.realpathSync(os.tmpdir()));
+      assert.match(path.basename(resolved),/^rocketbrain-spring-background-[A-Za-z0-9]+$/);
+      fs.rmSync(resolved,{recursive:true,force:true});
+    }
+  });

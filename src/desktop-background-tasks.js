@@ -30,13 +30,13 @@ function registerDesktopBackgroundTasks(vscode, { getMode }) {
 
   // Producers must track once per execution and dispose the lease when that execution settles.
   // The cancellation callback must retain the exact task or session that the producer owns.
-  function track(kind, { label, description, isCurrent, cancel }) {
+  function track(kind, { label, description, detail, isCurrent, cancel }) {
     if (disposed) return { dispose() {} };
     if ((kind !== 'java' && kind !== 'database') || typeof label !== 'string' || !label.trim() ||
         typeof isCurrent !== 'function' || typeof cancel !== 'function') {
       throw new TypeError('Track a named Rocketbrain operation with its own current-state and cancellation callbacks.');
     }
-    const operation = { kind, label, description, isCurrent, cancel, workspace: workspaceScope() };
+    const operation = { kind, label, description, detail, isCurrent, cancel, workspace: workspaceScope() };
     operations.add(operation);
     changed.fire();
     return { dispose: () => { if (operations.delete(operation)) changed.fire(); } };
@@ -55,10 +55,7 @@ function registerDesktopBackgroundTasks(vscode, { getMode }) {
     const items = new Map();
     for (const operation of operations) {
       if (!isAvailable(operation, scope)) continue;
-      const item = { label: operation.label, description: operation.description };
-      if (operation.kind === 'database') {
-        item.detail = 'Closes the console connection. Check the server outcome if the statement could have changed data.';
-      }
+      const item = { label: operation.label, description: operation.description, detail: operation.detail };
       items.set(item, operation);
     }
     if (items.size === 0) {
@@ -111,4 +108,31 @@ function registerDesktopBackgroundTasks(vscode, { getMode }) {
   };
 }
 
-module.exports = { registerDesktopBackgroundTasks, stopBackgroundProcessesCommand };
+function trackCancellationSource(backgroundTasks, kind, item, source, isCurrent = () => true) {
+  return backgroundTasks?.track(kind, {
+    ...item,
+    isCurrent: () => !source.token.isCancellationRequested && isCurrent(),
+    cancel: () => source.cancel()
+  });
+}
+
+function withBackgroundProgress(vscode, backgroundTasks, kind, item, execute) {
+  const { label, description, detail } = item;
+  const options = { title: label, location: vscode.ProgressLocation.Notification, cancellable: true };
+  if (!backgroundTasks) return vscode.window.withProgress(options, execute);
+  return vscode.window.withProgress(options, async (progress, token) => {
+    const source = new vscode.CancellationTokenSource();
+    const external = token.onCancellationRequested(() => source.cancel());
+    if (token.isCancellationRequested) source.cancel();
+    const lease = trackCancellationSource(backgroundTasks, kind, { label, description, detail }, source);
+    try {
+      return await execute(progress, source.token);
+    } finally {
+      lease.dispose();
+      external.dispose();
+      source.dispose();
+    }
+  });
+}
+
+module.exports = { registerDesktopBackgroundTasks, stopBackgroundProcessesCommand, trackCancellationSource, withBackgroundProgress };

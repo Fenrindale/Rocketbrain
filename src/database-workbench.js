@@ -953,6 +953,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       let result;
       const backgroundQuery = session && backgroundTasks?.track('database', {
         label: 'Running SQL query', description: source,
+        detail: 'Closes the console connection. Check the server outcome if the statement could have changed data.',
         isCurrent: () => state.running.has(binding.id) && !state.disposed && !state.switching &&
           consoleDatabase(binding.id) === db,
         cancel: () => cancelBoundQuery(binding, db) ?? false

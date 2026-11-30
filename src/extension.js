@@ -93,7 +93,7 @@ async function activate(context) {
     sqlProposalReview = require('./db/sql-proposal-review-vscode').registerSqlProposalReview(context, vscode, database);
   }
   context.subscriptions.push(lazyCatalog,objectSources,schemaCatalog,explainPlans);
-  const tableTransfer=require('./db/table-transfer-vscode').registerTableTransfer(context,vscode,{database});
+  const tableTransfer=require('./db/table-transfer-vscode').registerTableTransfer(context,vscode,{database,backgroundTasks});
   activeTableTransfer=tableTransfer;
   context.subscriptions.push(tableTransfer);
   const schemaDiagrams = require('./db/schema-erd-vscode').registerSchemaDiagrams(context, vscode, { database });
@@ -160,7 +160,7 @@ async function activate(context) {
   const springRegistration = require('./spring/registration-trace-vscode').registerSpringRegistrationTrace(context, vscode);
   const springProjects=require('./spring/project-vscode').registerSpringProjectTools(context,vscode,{java});activeSpringProjects=springProjects;
   context.subscriptions.push(java);
-  const javaTesting=require('./java/testing-vscode').registerJavaTesting(context,vscode,{java});
+  const javaTesting=require('./java/testing-vscode').registerJavaTesting(context,vscode,{java,backgroundTasks});
   activeJavaTesting=javaTesting;context.subscriptions.push(javaTesting);
   if (desktop) context.subscriptions.push(require('./java/context-launch-vscode').registerJavaContextLaunch(vscode,
     {java,testing:javaTesting,getMode:()=>workspaceMode}));
@@ -240,7 +240,7 @@ async function activate(context) {
   activeSchemaCoordinator = schemaCoordinator;
   if (schemaCoordinator) context.subscriptions.push(schemaCoordinator);
   const streamImports=require('./db/import-stream-vscode').registerStreamImports(context,vscode,{
-    inspect:request=>database.inspectStreamImport(request),prepare:request=>database.prepareStreamImport(request),
+    backgroundTasks, inspect:request=>database.inspectStreamImport(request),prepare:request=>database.prepareStreamImport(request),
     run:request=>database.runStreamImport(request),commit:request=>database.commitStreamImport(request),
     rollback:request=>database.rollbackStreamImport(request),discard:reviewId=>database.discardStreamImport(reviewId),
     pending:()=>database.pendingStreamImports(),tables:()=>database.schema().filter(table=>table.kind==='table'&&String(table.engine).toUpperCase()==='INNODB'&&!table.name.startsWith('__rb_')),dispose:()=>database.disposeStreamImports()
