@@ -1,0 +1,352 @@
+{
+  "package": {
+    "desktopVersion": "0.11.0",
+    "platform": "win32-x64",
+    "baseArchiveSha256": "a1090868af8ac0ac04c22d79fdd02246fa115a78daf38a741d8db06df1753c1d",
+    "codeOssCommit": "e646868227c3e3a9e3f24277c8c7220be42c0be7",
+    "workbenchSha256": "ab178146e849b38cb230b33143fd6bcd9e8f078629bb33cdc113078d71067361",
+    "extensionVersion": "0.180.12",
+    "extensionVsixSha256": "8a2e788cf01cb8d8102c5d2f677870f94099e3250b4ecc64accece677ee4cd90",
+    "desktopManifestSha256": "d1353eb88d000eb7e7adffd58fb29434ada1a4023307b6401349826b7d5e1795",
+    "installerFile": "RocketbrainDesktop-0.11.0-win32-x64-setup.exe",
+    "installerSha256": "de77840dc263196176dacf1fe334ff46538cee3e414c6589333984b05bd29724",
+    "installerBytes": 218061383
+  },
+  "buildSource": "bec73bcb9cf3d3f38a5e56b57e91a898fc491c03",
+  "ci": {
+    "head": "bec73bcb9cf3d3f38a5e56b57e91a898fc491c03",
+    "run": 46398619901,
+    "url": "https://github.com/Fenrindale/Rocketbrain/actions/runs/46398619901",
+    "conclusion": "success",
+    "vsixSha256": "8a2e788cf01cb8d8102c5d2f677870f94099e3250b4ecc64accece677ee4cd90",
+    "matchingVsixPayloads": 39
+  },
+  "setupUpgrade": {
+    "from": "0.10.0",
+    "to": "0.11.0",
+    "installerExit": 0,
+    "updateChannel": "development",
+    "windowsProductVersion": "0.11.0",
+    "windowsFileVersion": "0.11.0",
+    "installedExtensionSha256": "02d0332e8f60b94466cb4ca4ac4150ef338b0ae6addf00c664372b9b9d78fe9c",
+    "workbenchSha256": "ab178146e849b38cb230b33143fd6bcd9e8f078629bb33cdc113078d71067361",
+    "manifestSha256": "d1353eb88d000eb7e7adffd58fb29434ada1a4023307b6401349826b7d5e1795"
+  },
+  "craftAnything": {
+    "version": "0.6.1",
+    "inspected": 39,
+    "evidenceId": "ev_d7465ba9ef2d409a4f5f96dae0f1f0ee8e83d8d79a3158e34766ed205f37cabe",
+    "bundleSha256": "02d0332e8f60b94466cb4ca4ac4150ef338b0ae6addf00c664372b9b9d78fe9c",
+    "installedComparison": "ev_716c474ebe6dbd482159d30b8d0383a85994ae9ee2221098b67afb6a558f8890",
+    "unchangedAppEntries": 7132,
+    "inactiveLegacyAndCacheEntries": 201
+  },
+  "keymap": {
+    "baseline": "jetbrains-windows-2026.3-2026-11-30",
+    "auditItems": 400,
+    "linked": 336,
+    "partial": 32,
+    "missing": 31,
+    "unconfirmed": 0,
+    "deferred": 1,
+    "connectionPercent": 84,
+    "windowsVerified": 106,
+    "windowsVerificationPercent": 26.5,
+    "linkedPendingWindowsVerification": 230,
+    "remainingConnection": 64,
+    "updatedRows": [
+      "I048",
+      "D045",
+      "I049",
+      "D046",
+      "I067",
+      "D064",
+      "I068",
+      "D065",
+      "I005",
+      "D004",
+      "I109",
+      "D106",
+      "I097",
+      "I156",
+      "I180",
+      "D143",
+      "D144",
+      "D148",
+      "D135"
+    ],
+    "newlyWindowsVerified": [
+      "I048",
+      "D045",
+      "I049",
+      "D046",
+      "I067",
+      "D064",
+      "I068",
+      "D065",
+      "D004",
+      "D143",
+      "D144",
+      "D135"
+    ],
+    "partialInputsVerified": [
+      "D106",
+      "I097",
+      "I180",
+      "D148"
+    ],
+    "supplementalWindowsVerified": 33
+  },
+  "windowsRuntime": [
+    {
+      "installedExtensionSha256": "02d0332e8f60b94466cb4ca4ac4150ef338b0ae6addf00c664372b9b9d78fe9c",
+      "database": "8.4.13",
+      "scope": "db-configurations-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Database SQL editor → Shift+F10",
+          "result": "Ran the whole contextual SQL file and opened the live second statement result."
+        },
+        {
+          "action": "Database SQL editor → Alt+Shift+F10",
+          "result": "Created and selected the persisted Database Script configuration and opened its live result."
+        }
+      ]
+    },
+    {
+      "installedExtensionSha256": "02d0332e8f60b94466cb4ca4ac4150ef338b0ae6addf00c664372b9b9d78fe9c",
+      "database": "11.4.8-MariaDB",
+      "scope": "db-configurations-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Database SQL editor → Shift+F10",
+          "result": "Ran the whole contextual SQL file and opened the live second statement result."
+        },
+        {
+          "action": "Database SQL editor → Alt+Shift+F10",
+          "result": "Created and selected the persisted Database Script configuration and opened its live result."
+        }
+      ]
+    },
+    {
+      "installedExtensionSha256": "02d0332e8f60b94466cb4ca4ac4150ef338b0ae6addf00c664372b9b9d78fe9c",
+      "database": "8.4.13",
+      "scope": "blocks-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Database editor → Ctrl+[",
+          "result": "Moved the caret directly to the inner code block start."
+        },
+        {
+          "action": "Database editor → Ctrl+]",
+          "result": "Moved the caret directly to the inner code block end."
+        },
+        {
+          "action": "Database editor → Ctrl+Shift+[",
+          "result": "Selected exactly 51 characters from the original caret to the block start."
+        },
+        {
+          "action": "Database editor → Ctrl+Shift+]",
+          "result": "Selected exactly 3 characters from the original caret to the block end."
+        }
+      ]
+    },
+    {
+      "installedExtensionSha256": "02d0332e8f60b94466cb4ca4ac4150ef338b0ae6addf00c664372b9b9d78fe9c",
+      "database": "11.4.8-MariaDB",
+      "scope": "blocks-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Database editor → Ctrl+[",
+          "result": "Moved the caret directly to the inner code block start."
+        },
+        {
+          "action": "Database editor → Ctrl+]",
+          "result": "Moved the caret directly to the inner code block end."
+        },
+        {
+          "action": "Database editor → Ctrl+Shift+[",
+          "result": "Selected exactly 51 characters from the original caret to the block start."
+        },
+        {
+          "action": "Database editor → Ctrl+Shift+]",
+          "result": "Selected exactly 3 characters from the original caret to the block end."
+        }
+      ]
+    },
+    {
+      "installedExtensionSha256": "02d0332e8f60b94466cb4ca4ac4150ef338b0ae6addf00c664372b9b9d78fe9c",
+      "database": "8.4.13",
+      "scope": "background-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "SQL console → Ctrl+Shift+F2",
+          "result": "Stopped a running statement, verified from a separate database connection"
+        }
+      ]
+    },
+    {
+      "installedExtensionSha256": "02d0332e8f60b94466cb4ca4ac4150ef338b0ae6addf00c664372b9b9d78fe9c",
+      "database": "11.4.8-MariaDB",
+      "scope": "background-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "SQL console → Ctrl+Shift+F2",
+          "result": "Stopped a running statement, verified from a separate database connection"
+        }
+      ]
+    },
+    {
+      "installedExtensionSha256": "02d0332e8f60b94466cb4ca4ac4150ef338b0ae6addf00c664372b9b9d78fe9c",
+      "database": "8.4.13",
+      "scope": "surround-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Database editor → Ctrl+Alt+T",
+          "result": "Selected SELECT from subquery from the popup and verified the applied surround and undo."
+        },
+        {
+          "action": "Database editor → Alt+Enter",
+          "result": "Applied the Surround with Common table expression (CTE) code action from the caret and verified undo."
+        }
+      ]
+    },
+    {
+      "installedExtensionSha256": "02d0332e8f60b94466cb4ca4ac4150ef338b0ae6addf00c664372b9b9d78fe9c",
+      "database": "11.4.8-MariaDB",
+      "scope": "surround-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Database editor → Ctrl+Alt+T",
+          "result": "Selected SELECT from subquery from the popup and verified the applied surround and undo."
+        },
+        {
+          "action": "Database editor → Alt+Enter",
+          "result": "Applied the Surround with Common table expression (CTE) code action from the caret and verified undo."
+        }
+      ]
+    },
+    {
+      "installedExtensionSha256": "02d0332e8f60b94466cb4ca4ac4150ef338b0ae6addf00c664372b9b9d78fe9c",
+      "database": "8.4.13",
+      "scope": "routines-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "SQL editor → Ctrl+B",
+          "result": "Opened the live table and column definitions, then used Ctrl+B at each DDL declaration to reopen its workspace SQL uses."
+        },
+        {
+          "action": "SQL routine calls → Ctrl+B",
+          "result": "Opened separate live definitions for a procedure and function with the same name, then returned to the exact qualified CALL or SELECT usage by Ctrl+B."
+        }
+      ]
+    },
+    {
+      "installedExtensionSha256": "02d0332e8f60b94466cb4ca4ac4150ef338b0ae6addf00c664372b9b9d78fe9c",
+      "database": "11.4.8-MariaDB",
+      "scope": "routines-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "SQL editor → Ctrl+B",
+          "result": "Opened the live table and column definitions, then used Ctrl+B at each DDL declaration to reopen its workspace SQL uses."
+        },
+        {
+          "action": "SQL routine calls → Ctrl+B",
+          "result": "Opened separate live definitions for a procedure and function with the same name, then returned to the exact qualified CALL or SELECT usage by Ctrl+B."
+        }
+      ]
+    },
+    {
+      "installedExtensionSha256": "02d0332e8f60b94466cb4ca4ac4150ef338b0ae6addf00c664372b9b9d78fe9c",
+      "database": "11.4.8-MariaDB",
+      "scope": "blocks-java",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Java editor → Ctrl+[",
+          "result": "Moved the caret directly to the inner code block start."
+        },
+        {
+          "action": "Java editor → Ctrl+]",
+          "result": "Moved the caret directly to the inner code block end."
+        },
+        {
+          "action": "Java editor → Ctrl+Shift+[",
+          "result": "Selected exactly 38 characters from the original caret to the block start."
+        },
+        {
+          "action": "Java editor → Ctrl+Shift+]",
+          "result": "Selected exactly 5 characters from the original caret to the block end."
+        }
+      ]
+    },
+    {
+      "installedExtensionSha256": "02d0332e8f60b94466cb4ca4ac4150ef338b0ae6addf00c664372b9b9d78fe9c",
+      "database": "11.4.8-MariaDB",
+      "scope": "completion-java",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Java editor → Ctrl+Alt+Space",
+          "result": "Found and inserted a package-private type missing from ordinary Java suggestions, with its exact package and an explicit access requirement."
+        },
+        {
+          "action": "Java editor → Ctrl+Alt+Space",
+          "result": "Found a private static nested type and a private instance method that ordinary Java suggestions excluded. The existing call argument was preserved."
+        }
+      ]
+    },
+    {
+      "installedExtensionSha256": "02d0332e8f60b94466cb4ca4ac4150ef338b0ae6addf00c664372b9b9d78fe9c",
+      "database": "11.4.8-MariaDB",
+      "scope": "parameter-java",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Java editor → Ctrl+Alt+P",
+          "result": "Introduced a trailing parameter from a scalar return, verified the retained forwarding signature in the review, and restored the original method with one Undo."
+        }
+      ]
+    }
+  ],
+  "assets": [
+    {
+      "apiUrl": "https://api.github.com/repos/Fenrindale/Rocketbrain/releases/assets/812192600",
+      "contentType": "application/x-msdownload",
+      "createdAt": "2026-11-30T10:24:47Z",
+      "digest": "sha256:de77840dc263196176dacf1fe334ff46538cee3e414c6589333984b05bd29724",
+      "downloadCount": 0,
+      "id": "RA_kwDOVxR11s4waRNY",
+      "label": "",
+      "name": "RocketbrainDesktop-0.11.0-win32-x64-setup.exe",
+      "size": 218061383,
+      "state": "uploaded",
+      "updatedAt": "2026-11-30T10:25:03Z",
+      "url": "https://github.com/Fenrindale/Rocketbrain/releases/download/desktop-v0.11.0/RocketbrainDesktop-0.11.0-win32-x64-setup.exe"
+    },
+    {
+      "apiUrl": "https://api.github.com/repos/Fenrindale/Rocketbrain/releases/assets/812192597",
+      "contentType": "application/json",
+      "createdAt": "2026-11-30T10:24:47Z",
+      "digest": "sha256:84b7fc5986b83fcc26e826b85c85d510e6360c4cd4cbb059f1f99bf427ddb91f",
+      "downloadCount": 0,
+      "id": "RA_kwDOVxR11s4waRNV",
+      "label": "",
+      "name": "RocketbrainDesktop-0.11.0-win32-x64-update.json",
+      "size": 352,
+      "state": "uploaded",
+      "updatedAt": "2026-11-30T10:24:47Z",
+      "url": "https://github.com/Fenrindale/Rocketbrain/releases/download/desktop-v0.11.0/RocketbrainDesktop-0.11.0-win32-x64-update.json"
+    }
+  ]
+}

@@ -1,5 +1,5 @@
 {
-  "version": "0.180.11",
+  "version": "0.180.12",
   "asOf": "2026-11-30",
   "total": 216,
   "fullProductParityVerified": false,
@@ -43,18 +43,16 @@
     "meaning": "기능 개수에 따른 참고지표이며 실제 개발 공수나 원본 제품 동등성의 완료율이 아니다."
   },
   "changedFeatures": [
-    "IDEA-002",
     "IDEA-005",
     "IDEA-038",
-    "IDEA-076",
+    "IDEA-073",
     "DG-051",
     "DG-096"
   ],
   "expandedFeatures": [
-    "IDEA-002",
     "IDEA-005",
     "IDEA-038",
-    "IDEA-076",
+    "IDEA-073",
     "DG-051",
     "DG-096"
   ],
@@ -228,9 +226,9 @@
         "originalProductParityVerified": false
       },
       "desktopProfile": {
-        "version": "0.10.0",
-        "scope": "클립보드 이력에 IDE의 복사·잘라내기와 현재 시스템 클립보드를 연결한다.",
-        "evidence": "docs/desktop-keymap-0100-verification.json"
+        "version": "0.11.0",
+        "scope": "문장 감싸기, Alt+Enter 제안 동작 및 블록 경계 이동을 보강한다.",
+        "evidence": "docs/desktop-keymap-0110-verification.json"
       }
     },
     {
@@ -1269,9 +1267,9 @@
         "originalProductParityVerified": false
       },
       "desktopProfile": {
-        "version": "0.10.0",
-        "scope": "네 Java 검사를 이름으로 선택하여 저장된 파일 범위에서 실행한다.",
-        "evidence": "docs/desktop-keymap-0100-verification.json"
+        "version": "0.11.0",
+        "scope": "현재 Java 위치에서 적용 가능한 편집 동작을 코드 수정 제안과 함께 연다.",
+        "evidence": "docs/desktop-keymap-0110-verification.json"
       }
     },
     {
@@ -2327,6 +2325,11 @@
         "version": "0.5.0-preview.1",
         "scope": "Ctrl을 두 번 눌러 Run Anything을 연다. 저장된 Java 실행 구성을 실행·디버깅하고 Maven 목표와 확인한 Gradle 작업을 찾는다.",
         "evidence": "docs/desktop-keymap-050-verification.json"
+      },
+      "desktopProfile": {
+        "version": "0.11.0",
+        "scope": "활성 Maven·Gradle 빌드를 백그라운드 작업 목록에서 골라 중지한다.",
+        "evidence": "docs/desktop-keymap-0110-verification.json"
       }
     },
     {
@@ -5339,9 +5342,9 @@
         "evidence": "docs/desktop-profile.md"
       },
       "desktopProfile": {
-        "version": "0.10.0",
-        "scope": "Database Run Anything에서 현재 문장과 저장된 읽기 전용 쿼리를 찾아 실행한다.",
-        "evidence": "docs/desktop-keymap-0100-verification.json"
+        "version": "0.11.0",
+        "scope": "현재 SQL 파일 전체를 실행하거나 순서 있는 스크립트 실행 구성을 저장하고 실행한다.",
+        "evidence": "docs/desktop-keymap-0110-verification.json"
       }
     },
     {
@@ -6792,9 +6795,9 @@
         "evidence": "docs/desktop-keymap-060-verification.json"
       },
       "desktopProfile": {
-        "version": "0.10.0",
-        "scope": "Alt+F1로 파일이나 DB 개체를 찾아 선택하고 Alt+Insert로 선택한 DB 개체의 생성 메뉴를 연다.",
-        "evidence": "docs/desktop-keymap-0100-verification.json"
+        "version": "0.11.0",
+        "scope": "SQL 블록 경계 이동, 제안 메뉴, 스크립트 실행 구성과 실행 중 SQL 취소 키를 연결한다.",
+        "evidence": "docs/desktop-keymap-0110-verification.json"
       }
     }
   ],
@@ -6834,7 +6837,7 @@
     "comparisonWeightsChanged": false
   },
   "desktopProfile": {
-    "version": "0.10.0",
+    "version": "0.11.0",
     "deferredFeatures": [
       "IDEA-115",
       "IDEA-116",
@@ -6848,44 +6851,44 @@
       "dataset": "docs/windows-keymap-audit.json",
       "baseline": "jetbrains-windows-2026.3-2026-11-30",
       "capturedOn": "2026-11-30",
-      "verification": "docs/desktop-keymap-0100-verification.json",
+      "verification": "docs/desktop-keymap-0110-verification.json",
       "auditItems": 400,
-      "linked": 323,
-      "partial": 39,
-      "missing": 37,
+      "linked": 336,
+      "partial": 32,
+      "missing": 31,
       "unconfirmed": 0,
       "deferred": 1,
-      "connectionPercent": 80.8,
-      "windowsVerified": 94,
-      "windowsVerificationPercent": 23.5,
-      "linkedPendingWindowsVerification": 229,
-      "remainingConnection": 77,
+      "connectionPercent": 84,
+      "windowsVerified": 106,
+      "windowsVerificationPercent": 26.5,
+      "linkedPendingWindowsVerification": 230,
+      "remainingConnection": 64,
       "products": {
         "idea": {
           "auditItems": 206,
-          "linked": 179,
-          "partial": 21,
-          "missing": 6,
+          "linked": 184,
+          "partial": 19,
+          "missing": 3,
           "unconfirmed": 0,
           "deferred": 0,
-          "connectionPercent": 86.9,
-          "windowsVerified": 57,
-          "windowsVerificationPercent": 27.7,
-          "linkedPendingWindowsVerification": 122,
-          "remainingConnection": 27
+          "connectionPercent": 89.3,
+          "windowsVerified": 61,
+          "windowsVerificationPercent": 29.6,
+          "linkedPendingWindowsVerification": 123,
+          "remainingConnection": 22
         },
         "datagrip": {
           "auditItems": 194,
-          "linked": 144,
-          "partial": 18,
-          "missing": 31,
+          "linked": 152,
+          "partial": 13,
+          "missing": 28,
           "unconfirmed": 0,
           "deferred": 1,
-          "connectionPercent": 74.2,
-          "windowsVerified": 37,
-          "windowsVerificationPercent": 19.1,
+          "connectionPercent": 78.4,
+          "windowsVerified": 45,
+          "windowsVerificationPercent": 23.2,
           "linkedPendingWindowsVerification": 107,
-          "remainingConnection": 50
+          "remainingConnection": 42
         }
       },
       "supplementalWindowsVerified": 33,
