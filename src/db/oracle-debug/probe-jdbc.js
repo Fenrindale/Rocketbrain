@@ -7,7 +7,7 @@ const { spawn } = require('node:child_process');
 const { javaExecutable, copyJdbcDriverArtifact } = require('../jdbc');
 const jdbcWorkerSource = require('../jdbc-worker-source.json');
 const probeWorkerSource = require('./probe-worker-source.json');
-const { OracleProbeError, approvedOrigin, ownedRoutine, scalarBind, valueReference, plainString, validateIdentity } = require('./probe-transport');
+const { OracleProbeError, approvedOrigin, identifier, ownedRoutine, scalarBind, valueReference, plainString, validateIdentity } = require('./probe-transport');
 const { dateTime } = require('./probe-expression');
 
 const protocol = 'RBPROBE1';
@@ -206,6 +206,27 @@ function controllerLease(identity, wire, authorize) {
     },
     async inspectCallee(program, deadline) {
       return inspect(program, true, deadline);
+    },
+    async packageStepTargets(program, line, deadline) {
+      const body = ownedRoutine(program, identity.user);
+      if (body.type !== 'PACKAGE BODY' || !Number.isInteger(line) || line < 1 || line > 10000) {
+        throw error('invalid-step-target', 'Choose a call from the current package body line.');
+      }
+      const fields = await request('package-step-targets', [...names(body), body.sourceHash, body.specHash, line], deadline);
+      if (fields.length % 7 !== 0 || fields.length > 64 * 7) throw error('protocol', 'Invalid Oracle package call metadata.');
+      const candidates = [];
+      for (let at = 0; at < fields.length; at += 7) {
+        const [name, type, column, first, definitionColumn, last, signature] = fields.slice(at, at + 7);
+        const coordinates = [column, first, definitionColumn, last].map(number);
+        if (typeof name !== 'string' || !identifier.test(name) || !['FUNCTION','PROCEDURE'].includes(type) ||
+            !coordinates.every(value => Number.isInteger(value) && value >= 1 && value <= 10000) ||
+            coordinates[1] > coordinates[3] || !/^[a-f\d]{32}$/iu.test(signature ?? '')) {
+          throw error('protocol', 'Invalid Oracle package call coordinates.');
+        }
+        candidates.push({ name, type, column: coordinates[0], first: coordinates[1], definitionColumn: coordinates[2],
+          last: coordinates[3], signature });
+      }
+      return candidates;
     },
     async configureTimeout(seconds, deadline) { await request('timeout', [seconds], deadline); },
     async attach(debugId, deadline) { authorize(debugId); await request('attach', [debugId], deadline); },

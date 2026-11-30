@@ -173,6 +173,37 @@ test('Oracle Free package signature rejects overloading, defaults, output, retur
   }, undefined, { contextBlock: 'BEGIN RB_PROBE_TEST.RB_PROBE_PACKAGE.NO_INPUT(); END;' });
 });
 
+test('Oracle Free uses package-body PL/Scope call signatures to step to the selected local sibling', live, async () => {
+  const program = { owner, name: 'RB_PROBE_SIBLINGS', type: 'PACKAGE BODY' };
+  await withProbe(program, async (session, here, source) => {
+    const line = source.split('\n').findIndex(row => row.includes('FIRST_STEP(v_total); v_total := SECOND_STEP(v_total)')) + 1;
+    const caller = await breakAt(session, here(line));
+    const following = await session.setBreakpoint(line + 1);
+    const choices = await session.resolveStepTargets([]);
+    assert.deepEqual(choices.map(item => item.name), ['RB_PROBE_SIBLINGS.FIRST_STEP', 'RB_PROBE_SIBLINGS.SECOND_STEP']);
+    assert.notEqual(choices[0].signature, choices[1].signature);
+    const target = choices[1];
+    const chosen = await session.stepIntoTarget(target.name);
+    assert.equal(chosen.stepTarget, true);
+    assert.equal(chosen.packageMember, target.name);
+    assert.equal(chosen.stackDepth, caller.stackDepth + 1);
+    assert.ok(chosen.location.line >= target.first && chosen.location.line <= target.last);
+    assert.deepEqual(chosen.location, here(chosen.location.line));
+    assert.equal(await readNumber(session, 'P_SEED'), 15);
+    assert.equal((await session.setBreakpoint(line)).id, caller.breakpointId);
+    await breakAt(session, here(line + 1), following);
+    assert.deepEqual(await session.step('resume'), { kind: 'finished', value: null, cleanup: { complete: true, issues: [] } });
+  }, undefined, { contextBlock: 'BEGIN RB_PROBE_TEST.RB_PROBE_SIBLINGS.RUN_STAGE(5); END;' });
+  await withProbe(program, async (session, here, source) => {
+    const line = source.split('\n').findIndex(row => row.includes('FIRST_STEP(v_total); v_total := FIRST_STEP(v_total)')) + 1;
+    await breakAt(session, here(line));
+    assert.deepEqual(await session.resolveStepTargets([]), []);
+    await assert.rejects(session.stepIntoTarget('RB_PROBE_SIBLINGS.FIRST_STEP'), { code: 'invalid-step-target' });
+    assert.equal(session.phase, 'paused');
+    assert.deepEqual(await session.step('resume'), { kind: 'finished', value: null, cleanup: { complete: true, issues: [] } });
+  }, undefined, { contextBlock: 'BEGIN RB_PROBE_TEST.RB_PROBE_SIBLINGS.RUN_REPEAT(5); END;' });
+});
+
 test('Oracle Free evaluates scalar fields from the exact owned local PL/SQL record declaration', live, async () => {
   await withProbe({ owner, name: 'RB_PROBE_RECORD', type: 'PROCEDURE' }, async (session, here, source) => {
     const line = source.split('\n').findIndex(row => row.includes('INSERT INTO RB_PROBE_TEST.RB_PROBE_EVENTS')) + 1;

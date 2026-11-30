@@ -3,6 +3,7 @@
 const { createHash } = require('node:crypto');
 const { OracleProbeError, approvedOrigin, ownedRoutine, validateIdentity, scalarBind, breakpointLine, identifier, plainString } = require('./probe-transport');
 const { declaredScalars, parseExpression, scalarOperand } = require('./probe-expression');
+const { packageStepTargets } = require('./probe-step-targets');
 
 const stepFlags = new Map([
   ['resume', 'none'],
@@ -272,8 +273,32 @@ class OracleProbeSession {
           break;
         }
       }
+      if (this.#routine.type === 'PACKAGE BODY') {
+        const body = await this.#packageBodySource();
+        for (const candidate of await this.#packageCandidates(body.source, this.#event.location.line)) {
+          this.#stepTargets.set(candidate.name, candidate);
+        }
+      }
       return [...this.#stepTargets.values()];
     });
+  }
+
+  async #packageBodySource() {
+    const observed = await this.#rpc('controller', 'inspectCallee', this.#routine);
+    if (!observed?.debuggable || observed.sourceHash !== this.#routine.sourceHash || observed.specHash !== this.#routine.specHash ||
+        typeof observed.source !== 'string' || Buffer.byteLength(observed.source) > 1024 * 1024 ||
+        createHash('sha256').update(observed.source).digest('hex') !== observed.sourceHash) {
+      throw new OracleProbeError('invalid-step-target', 'The selected Oracle package body or specification changed.');
+    }
+    return observed;
+  }
+
+  async #packageCandidates(source, line) {
+    const metadata = await this.#rpc('controller', 'packageStepTargets', this.#routine, line);
+    const packageName = this.#routine.name;
+    return packageStepTargets(source, metadata, line).map(candidate => ({
+      ...candidate, name: packageName + '.' + candidate.name, packageName
+    }));
   }
 
   stepIntoTarget(name) {
@@ -283,20 +308,32 @@ class OracleProbeSession {
       if (!target || !sameProgram(anchor.location, this.#routine) || anchor.stackDepth == null) {
         throw new OracleProbeError('invalid-step-target', 'Choose a routine from the current Oracle suspension.');
       }
-      const observed = await this.#rpc('controller', 'inspectCallee', target);
-      if (!observed?.debuggable || observed.sourceHash !== target.sourceHash) {
+      const sibling = Boolean(target.packageName);
+      const program = sibling ? this.#routine : target;
+      const observed = sibling ? await this.#packageBodySource() : await this.#rpc('controller', 'inspectCallee', target);
+      if (!observed?.debuggable || observed.sourceHash !== program.sourceHash) {
         throw new OracleProbeError('invalid-step-target', 'The selected Oracle routine source changed.');
       }
-      const bits = await this.#executableLines(target);
-      let first = 1;
-      while (first < bits.length * 8 && !breakpointLine(first, bits)) first++;
-      if (first === bits.length * 8) throw new OracleProbeError('invalid-step-target', 'The selected Oracle routine has no executable line.');
-      const point = { ...await this.#createBreakpoint(first, target), program: target };
+      if (sibling) {
+        const candidates = await this.#packageCandidates(observed.source, anchor.location.line);
+        if (!candidates.some(item => item.name === target.name && item.signature === target.signature &&
+            item.column === target.column && item.first === target.first && item.last === target.last)) {
+          throw new OracleProbeError('invalid-step-target', 'Oracle no longer confirms this exact package call.');
+        }
+      }
+      const bits = await this.#executableLines(program);
+      const last = Math.min(target.last ?? Infinity, bits.length * 8 - 1);
+      let first = target.first ?? 1;
+      while (first <= last && !breakpointLine(first, bits)) first++;
+      if (first > last) throw new OracleProbeError('invalid-step-target', 'The selected Oracle routine has no executable line.');
+      const assigned = sibling && (this.#breakpoints.get(first) || this.#temporaryBreakpoints.get(first));
+      const point = assigned || { ...await this.#createBreakpoint(first, program), program };
+      const privatePoint = assigned ? undefined : point;
       const caller = this.#breakpoints.get(anchor.location.line);
       const step = async () => {
-        let observed = await this.#advance('stepOver', point);
+        let observed = await this.#advance('stepOver', privatePoint);
         for (let check = 0; check < 16 && observed.reason === 'reason_line' && sameLine(observed, anchor); check++) {
-          observed = await this.#advance('stepOver', point);
+          observed = await this.#advance('stepOver', privatePoint);
         }
         return observed;
       };
@@ -304,12 +341,12 @@ class OracleProbeSession {
       const result = caller && caller.id === anchor.breakpointId
         ? await this.#withMutedBreakpoints([caller], step) : await step();
       if (!this.#canChangeBreakpoints()) return result;
-      expectSuccess(await this.#rpc('controller', 'deleteBreakpoint', point.id));
-      if (result.breakpointId !== point.id) return result;
+      if (privatePoint) expectSuccess(await this.#rpc('controller', 'deleteBreakpoint', point.id));
+      if (result.breakpointId !== point.id && result.temporaryBreakpoint?.id !== point.id) return result;
       const direct = result.stackDepth === anchor.stackDepth + 1;
-      if (direct) this.#rememberCallee(target);
-      this.#event = Object.freeze({ ...result, breakpointId: null, reason: 'reason_line',
-        ...(direct && { stepTarget: true, callee: { target, source: observed.source } }) });
+      if (direct && !sibling) this.#rememberCallee(target);
+      this.#event = Object.freeze({ ...result, ...(privatePoint && { breakpointId: null, reason: 'reason_line' }),
+        ...(direct && { stepTarget: true, ...(sibling ? { packageMember: target.name } : { callee: { target, source: observed.source } }) }) });
       return this.#event;
     });
   }
