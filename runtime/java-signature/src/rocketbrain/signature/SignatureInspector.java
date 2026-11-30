@@ -461,7 +461,7 @@ public final class SignatureInspector {
                 !(args.length >= 6 && args.length <= 37 && args[4].equals("advisoryCalls")) &&
                 !(args.length == 7 && args[4].equals("dataflow")) &&
                 !(args.length == 9 && args[4].equals("callFlow")) &&
-                !(args.length == 6 && args[4].equals("conversion")) &&
+                !(args.length == 6 && Set.of("conversion","namedLint").contains(args[4])) &&
                 !((args.length == 7 || args.length == 8) && args[4].equals("groovyMembers")) &&
                 !(args.length >= 7 && args.length <= 36 && args[4].equals("parameterNameBindings")) &&
                 !(args.length == 6 && args[4].equals("binaryBeanLifecycle")) &&
@@ -504,7 +504,12 @@ public final class SignatureInspector {
                     return super.contains(location, input);
                 }
             };
-            List<String> options = List.of("-proc:none", "-implicit:none", "-Xlint:none", "-encoding", "UTF-8", "-sourcepath", args[2], "-processorpath", args[2], "-classpath", classpath, "--release", args[3]);
+            boolean namedLint = args.length == 6 && args[4].equals("namedLint");
+            if (namedLint && !Set.of("cast","rawtypes","fallthrough","finally","static","deprecation","removal").contains(args[5])) {
+                throw new IllegalArgumentException("Unknown named compiler inspection.");
+            }
+            String lint = namedLint ? "-Xlint:none," + args[5] : "-Xlint:none";
+            List<String> options = List.of("-proc:none", "-implicit:none", lint, "-encoding", "UTF-8", "-sourcepath", args[2], "-processorpath", args[2], "-classpath", classpath, "--release", args[3]);
             if (args.length == 10 && args[4].equals("editorStatements")) {
                 var source = byUri.get(args[5]);
                 if (sources.size() != 1 || source == null || !Set.of("complete","up","down","left","right").contains(args[6])) {
@@ -540,7 +545,15 @@ public final class SignatureInspector {
                 var problems = errors(diagnostics);
                 Map<String,Object> report = object("format","RocketbrainSignatureCompiler-v20","processorsEnabled",false,
                     "classGenerationEnabled",false,"errors",problems);
-                if (problems.isEmpty()) {
+                if (namedLint) {
+                    report.put("namedLintInvalidSources", diagnostics.getDiagnostics().stream()
+                        .filter(d -> d.getKind() == Diagnostic.Kind.ERROR)
+                        .map(d -> d.getSource() == null ? null : d.getSource().toUri().toString()).distinct().limit(501).toList());
+                    report.put("namedLint", diagnostics.getDiagnostics().stream()
+                        .filter(d -> d.getSource() != null && Set.of(Diagnostic.Kind.WARNING,Diagnostic.Kind.MANDATORY_WARNING).contains(d.getKind()))
+                        .limit(501).map(d -> object("uri",d.getSource().toUri().toString(),
+                            "start",d.getStartPosition(),"end",d.getEndPosition(),"code",d.getCode(),"message",d.getMessage(Locale.ROOT))).toList());
+                } else if (problems.isEmpty()) {
                     if (args[4].equals("diagram")) report.put("declarations",diagrams(units,trees,types));
                     else if (args[4].equals("attributedDependencies")) {
                         report.put("attributedDependencies",new AttributedDependencies(trees,byUri.keySet()).inspect(units));

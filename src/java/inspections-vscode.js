@@ -5,6 +5,7 @@ const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { inspectionProfiles,inspectionProfile,namedInspectionProfile,RULES } = require('./inspection-profiles');
 const { inspectSources } = require('./inspection-analysis');
+const { compilerRules, inspectCompilerRule } = require('./named-compiler-inspection');
 const { registerQualityReport } = require('./quality-gate-vscode');
 const { inside } = require('./workbench-model');
 
@@ -39,11 +40,12 @@ async function readSource(uri) {
   return { uri:uri.toString(),text,bytes:bytes.length,sha:hash(bytes) };
 }
 
-function registerJavaInspections(_context,vscode) {
+function registerJavaInspections(context,vscode,{ java } = {}) {
   const quality=registerQualityReport(vscode);
   const diagnostics = vscode.languages.createDiagnosticCollection('rocketbrain-java-inspections');
   const active = new Set();
   const compiledReports = new WeakMap();
+  const validation = new WeakMap();
   let serial = 0, disposed = false, disposal;
   const severity = name => vscode.DiagnosticSeverity[
     { error:'Error',warning:'Warning',information:'Information',hint:'Hint' }[name]];
@@ -155,26 +157,32 @@ function registerJavaInspections(_context,vscode) {
     assertReady(cancellation);
     if (folderUri && !local(folderUri)) throw Error('Choose an open local Java workspace folder.');
     const folders = foldersFor(folderUri);
-    const chosen = ruleId === undefined ? profiles(folderUri).find(profile => profile.name === profileName) :
-      namedInspectionProfile(ruleId);
+    const compilerRule = java && Object.hasOwn(compilerRules,ruleId) ? compilerRules[ruleId] : undefined;
+    const chosen = compilerRule ? inspectionProfile({ name:compilerRule.label }) :
+      ruleId === undefined ? profiles(folderUri).find(profile => profile.name === profileName) : namedInspectionProfile(ruleId);
     if (!chosen) throw Error('The selected Java inspection profile no longer exists.');
     const profile = mode ? inspectionProfile({ ...chosen,duplicateMode:mode }) : chosen;
     const ticket = ++serial;
     const { files,skipped } = await collect(folders,profile,cancellation,fileUri);
     assertReady(cancellation);
-    const inspected = inspectSources(files,profile,{ duplicates:duplicates && ruleId === undefined });
+    const compiler = compilerRule && await inspectCompilerRule({ files,ruleId,java,uriFromString:value => vscode.Uri.parse(value),
+      storagePath:context.globalStorageUri?.fsPath,cancellation,assertReady });
+    const inspected = compiler ? { findings:compiler.findings,skipped:compiler.skipped,scannedFiles:compiler.analyzed.length } :
+      inspectSources(files,profile,{ duplicates:duplicates && ruleId === undefined });
     await validateReadback(files,cancellation);
     assertReady(cancellation);
     if (ticket !== serial) throw Error('Java inspection results were superseded. Run the profile again.');
     const result = { ...inspected,profile:profile.name,scope:fileUri ? [path.basename(fileUri.fsPath)] : folders.map(folder => folder.name),
       skipped:[...skipped,...inspected.skipped] };
     compiledReports.set(result,new Map(files.map(file => [file.uri,file.sha])));
+    if (compiler) validation.set(result,async () => { await validateReadback(files); compiler.validate(); });
     if (publishDiagnostics) publish(result,ruleId,files);
     return result;
   }
 
   async function reveal(report,item) {
     assertReady();
+    await validation.get(report)?.();
     const snapshots = compiledReports.get(report);
     const uri = vscode.Uri.parse(item.uri);
     if (!snapshots?.has(item.uri) || !local(uri) || !vscode.workspace.getWorkspaceFolder(uri)) {
@@ -257,10 +265,13 @@ function registerJavaInspections(_context,vscode) {
   }
 
   async function inspectByName() {
-    const selected = await vscode.window.showQuickPick(Object.entries(RULES).map(([ruleId,rule]) => ({
-      label:rule.label,description:ruleId,ruleId
-    })), { title:'Run Inspection by Name', placeHolder:'Type the name of a Java inspection', matchOnDescription:true });
-    if (!selected) return;
+    const rules = [
+      ...Object.entries(RULES).map(([ruleId,rule]) => ({ label:rule.label,description:ruleId,ruleId })),
+      ...(java ? Object.entries(compilerRules).map(([ruleId,rule]) => ({ label:rule.label,description:'Java compiler',ruleId })) : [])
+    ];
+    const selected = await vscode.window.showQuickPick(rules,
+      { title:'Run Inspection by Name', placeHolder:'Type the name of a Java inspection', matchOnDescription:true });
+    if (!rules.includes(selected)) return;
     const current = vscode.window.activeTextEditor?.document;
     const fileUri = current?.languageId === 'java' && !current.isClosed && local(current.uri) ? current.uri : undefined;
     const currentFolder = fileUri && vscode.workspace.getWorkspaceFolder(fileUri);

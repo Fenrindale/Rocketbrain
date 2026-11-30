@@ -103,6 +103,8 @@ async function analyzeJavaSources({javaHome,classpath=[],sources,release=25,stor
  const query=[];
  if(inspection){
   if(['diagram','check','hierarchy','attributedDependencies'].includes(inspection.kind))query.push(inspection.kind);
+  else if(inspection.kind==='namedLint'&&['cast','rawtypes','fallthrough','finally','static','deprecation','removal'].includes(inspection.category))
+   query.push(inspection.kind,inspection.category);
   else if(['typeRename','typeRenameBinary','packageRename','packageRenameServices','packageRenameModules','packageRenameServiceModules','innerMove'].includes(inspection.kind)&&[inspection.fqn,inspection.other].every(value=>
     typeof value==='string'&&value.length<1024&&(inspection.kind.startsWith('packageRename')||value.includes('.'))&&value.split('.').every(validIdentifier)))
    query.push(inspection.kind,inspection.fqn,inspection.other);

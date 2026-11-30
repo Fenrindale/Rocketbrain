@@ -138,7 +138,7 @@ async function activate(context) {
   java.dependencyAdvisories = require('./java/dependency-advisories-vscode').registerDependencyAdvisories(vscode, context);
   context.subscriptions.push(java.dependencyAdvisories);
   activeJava = java;
-  const javaInspections=require('./java/inspections-vscode').registerJavaInspections(context,vscode);
+  const javaInspections=require('./java/inspections-vscode').registerJavaInspections(context,vscode,{java});
   activeJavaInspections=javaInspections;
   context.subscriptions.push(javaInspections);
   const javaSourceAnalysis=require('./java/source-analysis-vscode').registerJavaSourceAnalysis(context,vscode,{java});
