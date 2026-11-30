@@ -86,4 +86,4 @@ function supportedScalarLiteral(tokens, type) {
   return whole.replace(/^0+/, '').length <= type.precision - type.scale && fraction.length <= type.scale;
 }
 
-module.exports = { integerFits, routineScalarType, supportedScalarLiteral };
+module.exports = { integerFits, routineScalarType, supportedScalarLiteral, validDate };

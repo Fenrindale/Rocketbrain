@@ -57,6 +57,13 @@ test('Introduce Parameter updates the exact procedure declaration and all proven
 const decimalConstant = '(12.50 + 2.50) * 1.25';
 const decimalComputation = '(subtotal * 1.25) + adjustment';
 const selectedBranchOperand = '(subtotal * 1.25)';
+const foldedDate = "DATE_ADD(DATE '2024-02-28', INTERVAL 1 DAY)";
+const foldedText = "CONCAT('Ada''s', ' data')";
+
+function constantProcedure(name, type, constant) {
+  return ['DELIMITER //', `CREATE PROCEDURE ${name}(IN flag INT, OUT answer ${type})`,
+    'BEGIN', '  SET answer = ' + constant + ';', 'END//', 'DELIMITER ;', ''].join('\n');
+}
 
 function branchingDecimalFunction(name) {
   return ['DELIMITER //', `CREATE FUNCTION ${name}(selector INT, base DECIMAL(9,2), adjustment DECIMAL(9,2))`,
@@ -144,6 +151,42 @@ test('workspace parameter extraction updates exact CALLs while preserving the un
   const invalid = { key: 'bad.sql', source: `CALL ${name}(1.234, @reported);` };
   assert.throws(() => prepareWorkspaceRoutineParameter(declaration, selection(declaration.source, decimalConstant), options, [invalid]),
     /fits DECIMAL/u);
+});
+
+test('Introduce Parameter computes exact DATE and ASCII CONCAT literals for each reviewed caller', () => {
+  const name = 'rocketbrain_fixture.constant_input';
+  const callers = [
+    { key: 'first.sql', source: `CALL ${name}(1, @first);\r\n` },
+    { key: 'second.sql', source: `CALL ${name}(2, @second);\n` }
+  ];
+  for (const [type, expression, expected] of [
+    ['DATE', foldedDate, "'2024-02-29'"],
+    ['DATE', "DATE_SUB(DATE '2024-02-28', INTERVAL -1 DAY)", "'2024-02-29'"],
+    ['DATE', "DATE '2024-02-29'", "'2024-02-29'"],
+    ['VARCHAR(24)', foldedText, "'Ada''s data'"]
+  ]) {
+    const source = constantProcedure(name, type, expression), declaration = { key: 'routine.sql', source };
+    const plan = prepareWorkspaceRoutineParameter(declaration, selection(source, expression), options, callers);
+    assert.equal(plan.type, type);
+    assert.equal(plan.callCount, 2);
+    const changes = plan.plan('held_value');
+    assert.equal(changes.filter(item => item.text.includes(expected)).length, 2);
+    assert.ok(edits(source, changes.filter(item => item.key === declaration.key)).includes('SET answer = `held_value`;'));
+  }
+  for (const [type, expression] of [
+    ['DATE', "DATE_ADD(DATE '2023-02-29', INTERVAL 1 DAY)"],
+    ['DATE', "DATE_ADD(DATE '9999-12-31', INTERVAL 1 DAY)"],
+    ['DATE', "DATE_ADD(DATE '2024-01-01', INTERVAL 1 MONTH)"],
+    ['DATE', "DATE_ADD(CURRENT_DATE, INTERVAL 1 DAY)"],
+    ['VARCHAR(4)', foldedText],
+    ['VARCHAR(24)', "CONCAT('日本', 'data')"],
+    ['VARCHAR(24)', "CONCAT('', 'data')"],
+    ['VARCHAR(24)', "CONCAT('a', NULL)"],
+    ['VARCHAR(24)', "CONCAT('a\\n', 'data')"]
+  ]) {
+    const source = constantProcedure(name, type, expression);
+    assert.throws(() => prepareWorkspaceRoutineParameter({ key: 'routine.sql', source }, selection(source, expression), options, callers));
+  }
 });
 
 test('SQL routine extraction rejects invalid selections, side effects, unresolved callers and unsupported compound scopes', () => {
@@ -662,6 +705,30 @@ test('owned engine runs the original and rewritten procedure/function drafts wit
       assert.equal(await evaluate(`${branching}_local(${inputs})`), value);
     }
     t.diagnostic(server.version + ' kept exact four-place results, NULLs and skipped IF branches after nested extraction.');
+
+    for (const [suffix, type, expression, expected, read] of [
+      ['date', 'DATE', foldedDate, '2024-02-29', value => `DATE_FORMAT(${value}, '%Y-%m-%d')`],
+      ['text', 'VARCHAR(24)', foldedText, "Ada's data", value => value]
+    ]) {
+      const name = config.database + '.rb_portable_arg_' + id + '_' + suffix;
+      const declaration = { key: 'routine.sql', source: constantProcedure(name, type, expression) };
+      const callers = [
+        { key: 'one.sql', source: `CALL ${name}(1, @baseline_value);\r\n` },
+        { key: 'two.sql', source: `CALL ${name}(2, @second_value);\n` }
+      ];
+      const plan = prepareWorkspaceRoutineParameter(declaration, selection(declaration.source, expression), observedOptions, callers);
+      const changes = plan.plan('held_value');
+      const apply = doc => edits(doc.source, changes.filter(change => change.key === doc.key)).replaceAll(name, name + '_local');
+      await runScript(declaration.source);
+      await runScript(apply(declaration));
+      for (const [doc, value] of callers.map((item, index) => [item, index === 0 ? '@baseline_value' : '@second_value'])) {
+        await runScript(doc.source);
+        assert.equal(await evaluate(read(value)), expected);
+        await runScript(apply(doc));
+        assert.equal(await evaluate(read(value)), expected);
+      }
+    }
+    t.diagnostic(server.version + ' preserved leap-day and quoted ASCII CONCAT values across two rewritten callers.');
 
     const parameter = 'rb_ref_arg_' + id;
     const base = procedureSource(parameter, constant, [`CALL ${parameter}(2, @first);`, `CALL ${parameter}(3, @second);`]);

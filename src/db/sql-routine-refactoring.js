@@ -5,6 +5,7 @@ const { compoundCreation, splitFormatScript, programStatementGroups } = require(
 const { standaloneProcedureCall } = require('./sql-routine-references');
 const { integerFits, routineScalarType, supportedScalarLiteral } = require('./sql-routine-scalar-types');
 const { integerExpression, decimalExpression, exactSubexpression } = require('./sql-routine-arithmetic');
+const { portableScalarConstant } = require('./sql-routine-constant');
 
 const word = token => token?.kind === 'word' ? token.upper : '';
 const symbol = (token, value) => token?.kind === 'symbol' && token.value === value;
@@ -213,6 +214,10 @@ function extractionType(selected, expression, mode, options) {
     } catch (error) { numericError = error; }
   }
   if (supportedScalarLiteral(selected.expression, type)) return { type: type.sql, argument: expression };
+  if (mode === 'parameter') {
+    const constant = portableScalarConstant(expression, type, options);
+    if (constant !== undefined) return { type: type.sql, argument: constant };
+  }
   if (type.family === 'decimal') {
     const constant = decimalExpression(selected.expression, mode === 'variable' ? fields : new Map());
     if (constant !== undefined) {
