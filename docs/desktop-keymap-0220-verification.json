@@ -197,12 +197,12 @@
       {
         "engine": "mariadb",
         "version": "11.4.8",
-        "passed": 31
+        "passed": 52
       },
       {
         "engine": "mysql",
         "version": "8.4.13",
-        "passed": 31
+        "passed": 52
       }
     ],
     "spring": {

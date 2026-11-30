@@ -1,5 +1,5 @@
 {
-  "version": "0.180.24",
+  "version": "0.180.25",
   "asOf": "2026-11-30",
   "total": 216,
   "fullProductParityVerified": false,
@@ -43,13 +43,9 @@
     "meaning": "기능 개수에 따른 참고지표이며 실제 개발 공수나 원본 제품 동등성의 완료율이 아니다."
   },
   "changedFeatures": [
-    "IDEA-007",
-    "IDEA-027",
     "DG-096"
   ],
   "expandedFeatures": [
-    "IDEA-007",
-    "IDEA-027",
     "DG-096"
   ],
   "boundsReaffirmedFeatures": [],
@@ -6801,9 +6797,9 @@
         "evidence": "docs/desktop-keymap-060-verification.json"
       },
       "desktopProfile": {
-        "version": "0.23.0",
-        "scope": "MySQL·MariaDB 쿼리와 저장 루틴의 기대 타입, 저장 함수 시그니처와 Oracle 패키지 호출을 지원한다.",
-        "evidence": "docs/desktop-keymap-0230-verification.json"
+        "version": "0.24.0",
+        "scope": "연결된 데이터 소스의 전용 SQL 콘솔에서 열과 저장 루틴의 기대 타입을 완성한다.",
+        "evidence": "docs/desktop-keymap-0240-verification.json"
       }
     }
   ],
@@ -6843,7 +6839,7 @@
     "comparisonWeightsChanged": false
   },
   "desktopProfile": {
-    "version": "0.23.0",
+    "version": "0.24.0",
     "deferredFeatures": [
       "IDEA-115",
       "IDEA-116",
@@ -6857,18 +6853,18 @@
       "dataset": "docs/windows-keymap-audit.json",
       "baseline": "jetbrains-windows-2026.3-2026-11-30",
       "capturedOn": "2026-11-30",
-      "verification": "docs/desktop-keymap-0230-verification.json",
+      "verification": "docs/desktop-keymap-0240-verification.json",
       "auditItems": 400,
-      "linked": 399,
-      "partial": 1,
+      "linked": 400,
+      "partial": 0,
       "missing": 0,
       "unconfirmed": 0,
       "deferred": 0,
-      "connectionPercent": 99.8,
-      "windowsVerified": 399,
-      "windowsVerificationPercent": 99.8,
+      "connectionPercent": 100,
+      "windowsVerified": 400,
+      "windowsVerificationPercent": 100,
       "linkedPendingWindowsVerification": 0,
-      "remainingConnection": 1,
+      "remainingConnection": 0,
       "products": {
         "idea": {
           "auditItems": 206,
@@ -6885,16 +6881,16 @@
         },
         "datagrip": {
           "auditItems": 194,
-          "linked": 193,
-          "partial": 1,
+          "linked": 194,
+          "partial": 0,
           "missing": 0,
           "unconfirmed": 0,
           "deferred": 0,
-          "connectionPercent": 99.5,
-          "windowsVerified": 193,
-          "windowsVerificationPercent": 99.5,
+          "connectionPercent": 100,
+          "windowsVerified": 194,
+          "windowsVerificationPercent": 100,
           "linkedPendingWindowsVerification": 0,
-          "remainingConnection": 1
+          "remainingConnection": 0
         }
       },
       "supplementalWindowsVerified": 33,
