@@ -3,6 +3,7 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { clipboardHistory, createClipboardHistory, instrumentClipboard } = require('../src/desktop-clipboard-history');
+const { createDesktopExtensionProfile } = require('../src/desktop-extension-profile');
 
 test('history combines IDE writes with the latest external clipboard value without retaining older external entries', async () => {
   const state = { text: 'Clipboard from another app', readText() { return this.text; },
@@ -28,4 +29,23 @@ test('memory limits keep recent reasonable entries without exposing clipboard re
   assert.equal(history.snapshot().length, 100);
   assert.equal(history.snapshot()[0], 'Entry 101');
   assert.equal(history.snapshot().at(-1), 'Entry 2');
+});
+
+test('desktop activation preserves permission-gated API getters without reading them', async () => {
+  const systemClipboard = { readText: async () => '', writeText: async () => {} };
+  const env = { clipboard: systemClipboard };
+  let reads = 0;
+  Object.defineProperty(env, 'guardedHostValue', {
+    enumerable: true, get() { reads++; throw Error('Requires a host capability'); }
+  });
+  const host = { env, commands: {} };
+  const context = { extension: { packageJSON: { rocketbrainDesktopProfile: { version: 1 } } } };
+  const desktop = createDesktopExtensionProfile(host, context).vscode;
+  assert.equal(reads, 0);
+  await desktop.env.clipboard.writeText('Owned action');
+  assert.deepEqual(clipboardHistory(desktop.env.clipboard).snapshot(), ['Owned action']);
+  assert.equal(reads, 0);
+  assert.throws(() => desktop.env.guardedHostValue, /host capability/);
+  assert.equal(host.env, env);
+  assert.equal(host.env.clipboard, systemClipboard);
 });

@@ -42,7 +42,12 @@ function createDesktopExtensionProfile(vscode, context) {
       return vscode.commands[method](id, ...args);
     };
   }
-  const env = vscode.env?.clipboard ? { ...vscode.env, clipboard: instrumentClipboard(vscode.env.clipboard) } : vscode.env;
+  let env = vscode.env;
+  if (env?.clipboard) {
+    const properties = Object.getOwnPropertyDescriptors(env);
+    properties.clipboard = { value: instrumentClipboard(env.clipboard), enumerable: true };
+    env = Object.create(Object.getPrototypeOf(env), properties);
+  }
   return { vscode: { ...vscode, commands, env }, desktop: true, allows: feature => !Object.hasOwn(featureGroups, feature) };
 }
 
