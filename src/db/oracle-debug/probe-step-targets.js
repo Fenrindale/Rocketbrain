@@ -50,4 +50,41 @@ function stepTargets(source, owner, activeLine) {
   return candidates.slice(0, 8);
 }
 
-module.exports = { oracleSourceTokens, stepTargets };
+function packageStepTargets(source, metadata, activeLine) {
+  if (!metadata.length) return [];
+  const tokens = oracleSourceTokens(source);
+  const count = new Map();
+  for (const { name } of metadata) count.set(name, (count.get(name) || 0) + 1);
+  const accepted = [];
+  const lastLine = tokens.at(-1)?.line ?? 0;
+  for (const member of metadata) {
+    const { name, type, column, first, definitionColumn } = member;
+    const last = Math.min(member.last, lastLine);
+    if (count.get(name) !== 1 || first >= last || activeLine >= first && activeLine <= last) continue;
+    const call = tokens.some(token => token.line === activeLine && token.column === column && token.text === name);
+    if (!call) continue;
+    const definition = tokens.findIndex(token => token.line === first && token.column === definitionColumn && token.text === name);
+    if (definition <= 0 || tokens[definition - 1].text !== type) continue;
+    let body = false;
+    for (let at = definition + 1; at < tokens.length && tokens[at].line <= last; at++) {
+      const { text } = tokens[at];
+      if (text === 'BEGIN') break;
+      if ([';', 'FUNCTION', 'PROCEDURE', 'LANGUAGE', 'EXTERNAL', 'AGGREGATE'].includes(text)) {
+        body = false;
+        break;
+      }
+      if (text === 'IS' || text === 'AS') {
+        // Inspect only the header. Local declarations can contain semicolons
+        // and are already disambiguated by the scope metadata.
+        body = !['LANGUAGE','EXTERNAL','AGGREGATE'].includes(tokens[at + 1]?.text);
+        break;
+      }
+    }
+    if (!body || !tokens.slice(definition + 1).some(token => token.line <= last && token.text === 'BEGIN')) continue;
+    accepted.push({ ...member, last });
+    if (accepted.length === 8) break;
+  }
+  return accepted;
+}
+
+module.exports = { oracleSourceTokens, stepTargets, packageStepTargets };

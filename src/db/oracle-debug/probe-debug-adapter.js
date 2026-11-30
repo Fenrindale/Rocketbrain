@@ -235,6 +235,10 @@ function makeOracleProbeAdapter(vscode, probe, launch) {
       const program = resolved.find(item => item.name === call.name);
       return program ? [{ ...call, type: program.type, line: current.location.line }] : [];
     });
+    for (const program of resolved) {
+      if (program.packageName) targets.push({ name: program.name, type: program.type, column: program.column, line: current.location.line });
+    }
+    targets.sort((left, right) => left.column - right.column);
     offered = { suspension, names: new Set(targets.map(target => target.name)) };
     return { suspension, targets };
   }

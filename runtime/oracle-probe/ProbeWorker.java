@@ -49,6 +49,28 @@ final class ProbeWorker {
         + "WHERE P.OWNER=? AND P.OBJECT_NAME=? AND P.PROCEDURE_NAME=? AND P.OBJECT_TYPE='PACKAGE' ORDER BY A.POSITION";
     private static final String OBJECT_TYPE = "SELECT OBJECT_TYPE FROM SYS.ALL_OBJECTS WHERE OWNER=? AND OBJECT_NAME=? "
         + "AND OBJECT_TYPE IN ('PROCEDURE','FUNCTION','PACKAGE BODY')";
+    private static final String PACKAGE_STEP_TARGETS = """
+        WITH scope_rows AS (
+          SELECT NAME, TYPE, SIGNATURE, USAGE, USAGE_ID, USAGE_CONTEXT_ID, LINE, COL
+          FROM SYS.ALL_IDENTIFIERS
+          WHERE OWNER=? AND OBJECT_NAME=? AND OBJECT_TYPE='PACKAGE BODY'
+        ), members AS (
+          SELECT d.*, LEAD(d.LINE, 1, 10001) OVER (ORDER BY d.LINE, d.COL) AS NEXT_LINE
+          FROM scope_rows d JOIN scope_rows p ON p.USAGE_ID=d.USAGE_CONTEXT_ID
+          WHERE d.USAGE='DEFINITION' AND d.TYPE IN ('FUNCTION','PROCEDURE')
+            AND p.TYPE='PACKAGE' AND p.USAGE_CONTEXT_ID=0
+        )
+        SELECT c.NAME, c.TYPE, c.COL, d.LINE, d.COL, d.NEXT_LINE-1, c.SIGNATURE
+        FROM scope_rows c JOIN members d ON c.SIGNATURE=d.SIGNATURE AND c.NAME=d.NAME AND c.TYPE=d.TYPE
+        WHERE c.USAGE='CALL' AND c.LINE=?
+          AND d.NEXT_LINE>d.LINE AND (c.LINE<d.LINE OR c.LINE>=d.NEXT_LINE)
+          AND NOT EXISTS (
+            SELECT 1 FROM scope_rows n
+            WHERE n.USAGE='DEFINITION' AND n.TYPE IN ('FUNCTION','PROCEDURE')
+              AND n.LINE>d.LINE AND n.LINE<d.NEXT_LINE
+          )
+        ORDER BY c.COL
+        """;
     private static final String[] WATCH = {"error_bogus_frame", "error_no_debug_info", "error_no_such_object", "error_unknown_type", "error_indexed_table", "error_nullvalue"};
     private static final String[] PAUSE = {"reason_interpreter_starting", "reason_breakpoint", "reason_enter", "reason_return", "reason_finish",
         "reason_line", "reason_interrupt", "reason_exception", "reason_exit", "reason_knl_exit", "reason_handler", "reason_timeout"};
@@ -215,6 +237,39 @@ final class ProbeWorker {
         if (!routine.packaged()) return new String[] {source.hash, Boolean.toString(source.debug), source.text};
         Source spec = source(routine.specification(), request.seconds, false);
         return spec == null ? none() : new String[] {source.hash, Boolean.toString(source.debug), source.text, spec.hash};
+    }
+
+    private String[] packageStepTargets(Request request) throws Exception {
+        fields(request, 6);
+        Routine routine = program(request);
+        if (!routine.packaged()) throw new Rejected("routine");
+        int line = integer(request.values[5], 1, 10000);
+        requireSource(routine, request.values[3], request.seconds, true);
+        requireSource(routine.specification(), request.values[4], request.seconds, false);
+        var candidates = new ArrayList<String>();
+        try (var statement = query(PACKAGE_STEP_TARGETS, request.seconds)) {
+            bindProgram(statement, routine);
+            statement.setInt(3, line);
+            statement.setMaxRows(65);
+            try (var rows = statement.executeQuery()) {
+                while (rows.next()) {
+                    if (candidates.size() >= 64 * 7) return none();
+                    String name = rows.getString(1), type = rows.getString(2), signature = rows.getString(7);
+                    if (!identifier(name) || !List.of("FUNCTION", "PROCEDURE").contains(type) ||
+                        signature == null || !signature.matches("[A-Fa-f0-9]{32}")) continue;
+                    candidates.add(name);
+                    candidates.add(type);
+                    for (int column = 3; column <= 6; column++) candidates.add(rows.getString(column));
+                    candidates.add(signature);
+                }
+            }
+        } catch (SQLException missingMetadata) {
+            if (List.of(942, 1031).contains(missingMetadata.getErrorCode())) return none();
+            throw missingMetadata;
+        }
+        requireSource(routine, request.values[3], request.seconds, true);
+        requireSource(routine.specification(), request.values[4], request.seconds, false);
+        return candidates.toArray(String[]::new);
     }
 
     private void requireSource(Routine routine, String hash, int seconds, boolean debug) throws Exception {
@@ -704,10 +759,10 @@ final class ProbeWorker {
         if (operation.equals("open")) return open(request);
         if (connection == null || closed || aborted && !operation.equals("close")) throw new Rejected("closed");
         if (List.of("prepare", "initialize", "arm", "invoke", "cancel").contains(operation) && !target
-            || List.of("inspect", "attach", "target-running", "synchronize", "advance", "line-map", "set-breakpoint", "delete-breakpoint", "toggle-breakpoint", "get-value", "evaluate", "detach").contains(operation) && target) {
+            || List.of("inspect", "package-step-targets", "attach", "target-running", "synchronize", "advance", "line-map", "set-breakpoint", "delete-breakpoint", "toggle-breakpoint", "get-value", "evaluate", "detach").contains(operation) && target) {
             throw new Rejected("role");
         }
-        if (List.of("target-running", "synchronize", "advance", "line-map", "set-breakpoint", "delete-breakpoint", "toggle-breakpoint", "get-value", "evaluate", "detach").contains(operation) && !attached) {
+        if (List.of("package-step-targets", "target-running", "synchronize", "advance", "line-map", "set-breakpoint", "delete-breakpoint", "toggle-breakpoint", "get-value", "evaluate", "detach").contains(operation) && !attached) {
             throw new Rejected("phase");
         }
         return switch (operation) {
@@ -722,6 +777,7 @@ final class ProbeWorker {
             case "invoke" -> invoke(request);
             case "timeout" -> configureTimeout(request);
             case "inspect" -> inspect(request);
+            case "package-step-targets" -> packageStepTargets(request);
             case "attach" -> {
                 if (!configured || attached) throw new Rejected("phase");
                 var reply = simple(request, "ATTACH_SESSION(?)", true);

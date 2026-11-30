@@ -7474,10 +7474,11 @@
         ],
         "connection": "partial",
         "command": "rocketbrain.oracle.smartStepInto",
-        "note": "현재 줄의 확인된 독립 루틴 호출을 선택한다. 그 줄의 중단점만 진입 동안 잠시 해제하고 다른 중단점은 유지한다. 패키지·동적 호출은 남아 있다.",
+        "note": "현재 줄의 확인된 독립 루틴 호출과 기존 PL/Scope 메타데이터가 가리키는 같은 패키지의 직접 멤버 호출을 선택한다. 그 줄의 중단점만 진입 동안 잠시 해제하고 다른 중단점은 유지한다. 동적 호출, 중복 후보, 메타데이터 없는 패키지 및 복잡한 중첩은 남아 있다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "src/db/oracle-debug/probe-debug-adapter.js"
+          "src/db/oracle-debug/probe-debug-adapter.js",
+          "src/db/oracle-debug/probe-step-targets.js"
         ],
         "windowsVerified": false,
         "partialWindowsEvidence": [

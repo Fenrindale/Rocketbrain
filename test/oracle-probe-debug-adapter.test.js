@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createHash } = require('node:crypto');
 const { makeOracleProbeAdapter } = require('../src/db/oracle-debug/probe-debug-adapter');
-const { stepTargets } = require('../src/db/oracle-debug/probe-step-targets');
+const { stepTargets, packageStepTargets } = require('../src/db/oracle-debug/probe-step-targets');
 const { declaredScalars, parseExpression } = require('../src/db/oracle-debug/probe-expression');
 
 const source = 'PROCEDURE OBSERVE IS\nBEGIN\n  NULL;\nEND;\n';
@@ -335,6 +335,27 @@ test('Oracle scalar declarations expose one field of a simple local PL/SQL RECOR
     ['P', 'NUMBER'], ['V_STATE.AMOUNT', 'NUMBER'], ['V_STATE.LABEL', 'VARCHAR2']
   ]);
   assert.deepEqual([...declaredScalars(source.replace('BEGIN FOR', 'BEGIN DECLARE v_state NUMBER; BEGIN NULL; END; FOR'))], []);
+});
+
+test('Oracle package step candidates require unique PL/Scope call coordinates and a real PL/SQL body', () => {
+  const source = [
+    'PACKAGE BODY P AS',
+    '  FUNCTION BUMP(n IN NUMBER) RETURN NUMBER IS',
+    '  BEGIN',
+    '    RETURN n+1;',
+    '  END BUMP;',
+    '  PROCEDURE RUN IS',
+    '    n NUMBER := 3;',
+    '  BEGIN',
+    '    n := BUMP(n);',
+    '  END RUN;',
+    'END;'
+  ].join('\n');
+  const exact = { name: 'BUMP', type: 'FUNCTION', column: 10, first: 2, definitionColumn: 12, last: 5, signature: 'a'.repeat(32) };
+  assert.deepEqual(packageStepTargets(source, [exact], 9), [exact]);
+  assert.deepEqual(packageStepTargets(source, [exact, { ...exact, column: 22 }], 9), []);
+  assert.deepEqual(packageStepTargets(source, [{ ...exact, definitionColumn: 11 }], 9), []);
+  assert.deepEqual(packageStepTargets(source.replace('NUMBER IS', 'NUMBER AS LANGUAGE JAVA;'), [exact], 9), []);
 });
 
 test('DAP finishes one paused expression before starting a queued continuation', async () => {

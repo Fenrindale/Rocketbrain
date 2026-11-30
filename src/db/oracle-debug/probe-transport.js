@@ -56,6 +56,8 @@
  * @property {OracleIdentity} identity
  * @property {(routine: Routine, deadline: Deadline) => Promise<{sourceHash: string, specHash?: string, debuggable: boolean}|null>} inspectSource
  * @property {(routine: Routine, deadline: Deadline) => Promise<{sourceHash: string, specHash?: string, debuggable: boolean, source: string}|null>} inspectCallee
+ * @property {(routine: VersionedRoutine, line: number, deadline: Deadline) => Promise<Array<{name: string, type: string, column: number,
+ *             first: number, definitionColumn: number, last: number, signature: string}>>} packageStepTargets Reads compiled Oracle PL/Scope metadata.
  * @property {(seconds: number, deadline: Deadline) => Promise<void>} configureTimeout Calls SET_TIMEOUT.
  * @property {(serverId: string, deadline: Deadline) => Promise<void>} attach Calls ATTACH_SESSION with the new target's opaque ID.
  * @property {(deadline: Deadline) => Promise<boolean>} targetRunning Confirms a previously invoked target is still running.
