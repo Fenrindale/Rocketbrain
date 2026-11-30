@@ -156,13 +156,13 @@ ALTER FUNCTION RB_PROBE_TEST.RB_PROBE_EXPRESSIONS COMPILE DEBUG;
 CREATE PROCEDURE RB_PROBE_TEST.RB_PROBE_RECORD(p_seed IN NUMBER) IS
   TYPE state_t IS RECORD (amount NUMBER, label VARCHAR2(30), absent NUMBER);
   v_state state_t;
-  v_yes BOOLEAN := TRUE;
-  v_date DATE := DATE '2026-11-30';
 BEGIN
   v_state.amount := p_seed + 2;
   v_state.label := 'active  ';
   INSERT INTO RB_PROBE_TEST.RB_PROBE_EVENTS(payload) VALUES(v_state.amount + LENGTH(v_state.label));
-  IF NOT v_yes OR v_date <> DATE '2026-11-30' THEN RAISE_APPLICATION_ERROR(-20104, 'Invalid owned record fixture state'); END IF;
+  IF v_state.amount <> p_seed + 2 OR LENGTH(v_state.label) <> 8 OR v_state.absent IS NOT NULL THEN
+    RAISE_APPLICATION_ERROR(-20104, 'Record evaluation changed the owned fixture state');
+  END IF;
 END;
 /
 ALTER PROCEDURE RB_PROBE_TEST.RB_PROBE_RECORD COMPILE DEBUG;

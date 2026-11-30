@@ -158,7 +158,10 @@ test('Oracle workbench starts only from a one-use approved configuration and kee
     await commands.get('rocketbrain.oracle.evaluateScalar')();
     vscode.window.activeTextEditor.selection.sample = 'v_total * 3';
     await commands.get('rocketbrain.oracle.quickEvaluateScalar')();
-    assert.deepEqual(information, ['(v_total + 1) * 2 = 16', 'v_total * 3 = 21']);
+    document.getWordRangeAtPosition = (_cursor, pattern) => ({ sample: '  v_state . amount := 9;'.match(pattern)?.[0] });
+    vscode.window.activeTextEditor.selection.isEmpty = true;
+    await commands.get('rocketbrain.oracle.quickEvaluateScalar')();
+    assert.deepEqual(information, ['(v_total + 1) * 2 = 16', 'v_total * 3 = 21', 'v_state . amount = 21']);
     await commands.get('rocketbrain.oracle.smartStepInto')();
     await commands.get('rocketbrain.oracle.forceStepInto')();
     await commands.get('rocketbrain.oracle.forceRunToCursor')();
@@ -173,6 +176,7 @@ test('Oracle workbench starts only from a one-use approved configuration and kee
     assert.deepEqual(debugRequests, [['rocketbrain/forceStepOver'],
       ['stackTrace', { threadId: 1, startFrame: 0, levels: 1 }], ['evaluate', { expression: '(v_total + 1) * 2', frameId: 4, context: 'watch' }],
       ['stackTrace', { threadId: 1, startFrame: 0, levels: 1 }], ['evaluate', { expression: 'v_total * 3', frameId: 4, context: 'hover' }],
+      ['stackTrace', { threadId: 1, startFrame: 0, levels: 1 }], ['evaluate', { expression: 'v_state . amount', frameId: 4, context: 'hover' }],
       ['rocketbrain/stepTargets'],
       ['rocketbrain/smartStepInto', { name: 'SECOND', suspension: 5 }], ['rocketbrain/forceStepInto'], ['rocketbrain/forceRunToCursor',
       { source: { path: document.uri.fsPath }, line: 3 }],
