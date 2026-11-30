@@ -359,10 +359,43 @@ final class ProbeWorker {
         if (firstType + argumentTypes.size() * 2 != request.values.length) {
             throw new Rejected(routine.packaged() ? "package-signature" : "stale-source");
         }
+        return stageInvocations(request, routine, List.of(invocation(routine, entry, argumentTypes.size())), argumentTypes, firstType, revision);
+    }
+
+    private String[] preparePackageBatch(Request request) throws Exception {
+        Routine routine = program(request);
+        if (!routine.packaged() || request.values.length < 10 || request.values.length > 142 ||
+            request.values.length % 2 != 0 || prepared != null || returnType != null) throw new Rejected("input");
+        int count = integer(request.values[5], 2, 4);
+        int firstType = 6 + count * 2;
+        if (firstType > request.values.length || firstType + 128 < request.values.length) throw new Rejected("input");
+        var version = new PackageRevision(routine, request.values[3], request.values[4]);
+        requireSource(routine, version.bodyHash, request.seconds, true);
+        requireSource(routine.specification(), version.specHash, request.seconds, false);
+        var calls = new ArrayList<String>(count);
+        var argumentTypes = new ArrayList<String>();
+        for (int index = 0; index < count; index++) {
+            String entry = request.values[6 + index * 2];
+            if (!identifier(entry)) throw new Rejected("routine");
+            int supplied = integer(request.values[7 + index * 2], 0, 64);
+            List<String> types = packageArguments(routine, entry, request.seconds);
+            if (types.size() != supplied || argumentTypes.size() + supplied > 64) throw new Rejected("package-signature");
+            calls.add(invocation(routine, entry, supplied));
+            argumentTypes.addAll(types);
+        }
+        if (firstType + argumentTypes.size() * 2 != request.values.length) throw new Rejected("package-signature");
+        return stageInvocations(request, routine, calls, argumentTypes, firstType, version);
+    }
+
+    private static String invocation(Routine routine, String entry, int count) {
         // Only the verified Oracle dictionary identifiers and bind placeholders enter the statement.
         String qualified = '"' + routine.owner + "\".\"" + routine.name + '"' + (entry == null ? "" : ".\"" + entry + '"');
-        String expression = qualified + "(" + String.join(",", java.util.Collections.nCopies(argumentTypes.size(), "?")) + ")";
-        var statement = call("BEGIN " + (returnType == null ? "" : "? := ") + expression + "; END;", request.seconds);
+        return qualified + "(" + String.join(",", java.util.Collections.nCopies(count, "?")) + ")";
+    }
+
+    private String[] stageInvocations(Request request, Routine routine, List<String> calls, List<String> argumentTypes,
+        int firstType, PackageRevision revision) throws Exception {
+        var statement = call("BEGIN " + (returnType == null ? "" : "? := ") + String.join("; ", calls) + "; END;", request.seconds);
         try {
             int at = 1;
             if (returnType != null) statement.registerOutParameter(at++, jdbcType(returnType));
@@ -808,7 +841,7 @@ final class ProbeWorker {
         String operation = request.operation;
         if (operation.equals("open")) return open(request);
         if (connection == null || closed || aborted && !operation.equals("close")) throw new Rejected("closed");
-        if (List.of("prepare", "initialize", "arm", "invoke", "cancel").contains(operation) && !target
+        if (List.of("prepare", "prepare-package-batch", "initialize", "arm", "invoke", "cancel").contains(operation) && !target
             || List.of("inspect", "package-step-targets", "attach", "target-running", "synchronize", "advance", "line-map", "set-breakpoint", "delete-breakpoint", "toggle-breakpoint", "get-value", "get-date", "evaluate", "detach").contains(operation) && target) {
             throw new Rejected("role");
         }
@@ -817,6 +850,7 @@ final class ProbeWorker {
         }
         return switch (operation) {
             case "prepare" -> prepare(request);
+            case "prepare-package-batch" -> preparePackageBatch(request);
             case "initialize" -> initialize(request);
             case "arm" -> {
                 if (!initialized || !configured || armed) throw new Rejected("phase");
@@ -899,7 +933,7 @@ final class ProbeWorker {
         try {
             for (String line; (line = readLine(input)) != null;) {
                 String[] fields = line.split("\t", -1);
-                if (fields.length < 4 || fields.length > 138 || !WIRE.equals(fields[0])) throw new Rejected("protocol");
+                if (fields.length < 4 || fields.length > 146 || !WIRE.equals(fields[0])) throw new Rejected("protocol");
                 int id = integer(fields[1], previous + 1, Integer.MAX_VALUE - 1);
                 previous = id;
                 int timeoutMs = integer(fields[3], 1, 1800000);

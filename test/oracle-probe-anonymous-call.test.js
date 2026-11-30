@@ -71,6 +71,27 @@ test('fully qualified Oracle package callers pin the package-body source and pac
   await assert.rejects(captureAnonymousProcedure(transport,{owner:'APP'},call),{code:'invalid-routine'});
 });
 
+test('saved Oracle blocks can sequence two to four literal-input calls to the same explicit package', () => {
+  const text = "BEGIN app.example.one(1); app.example.two('two; END;'); app.example.one(3); END;\n/\n";
+  const sequence = [{ entry: 'ONE', count: 1 }, { entry: 'TWO', count: 1 }, { entry: 'ONE', count: 1 }];
+  const call = anonymousProcedureCall(text);
+  assert.deepEqual(call, { owner: 'APP', name: 'ONE', packageName: 'EXAMPLE', sequence, args: [
+    { type: 'NUMBER', value: '1' }, { type: 'VARCHAR2', value: 'two; END;' }, { type: 'NUMBER', value: '3' }] });
+  assert.deepEqual(targetForAnonymousCall(call, 'APP'), { owner: 'APP', name: 'EXAMPLE', type: 'PACKAGE BODY', entry: 'ONE', sequence });
+  assert.throws(() => targetForAnonymousCall(call, 'OTHER'), { code: 'invalid-routine' });
+  for (const rejected of [
+    'BEGIN app.example.one(1); app.other.two(2); END;',
+    'BEGIN app.example.one(1); other.example.two(2); END;',
+    'BEGIN app.example.one(1); app.two(2); END;',
+    'BEGIN app.one(1); app.one(2); END;',
+    'BEGIN app.example.one(1); app.example.two(1 + 2); END;',
+    'BEGIN app.example.one(1); COMMIT; END;',
+    'BEGIN app.example.one(1); app.example.two(2); ROLLBACK; END;',
+    'BEGIN ' + 'app.example.one(1); '.repeat(5) + 'END;',
+    'BEGIN app.example.one(' + Array(64).fill('1').join(',') + '); app.example.two(2); END;'
+  ]) assert.equal(anonymousProcedureCall(rejected), undefined, rejected);
+});
+
 test('anonymous launch pins the deployed source through a separate observation lease', async () => {
   const call = anonymousProcedureCall('BEGIN fixture.owned_procedure(8); END;');
   const text = 'PROCEDURE OWNED_PROCEDURE(p_seed IN NUMBER) AS\nBEGIN\n NULL;\nEND;\n';

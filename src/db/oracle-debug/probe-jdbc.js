@@ -159,8 +159,13 @@ function targetLease(identity, wire, issue) {
     async prepareRoutine(routine, args, deadline) {
       const program = ownedRoutine(routine, identity.user);
       if (!Array.isArray(args) || args.length > 64) throw error('invalid-bind', 'Choose up to 64 Oracle scalar inputs.');
-      const version = program.entry ? [program.sourceHash, program.entry, program.specHash] : [program.sourceHash];
-      await request('prepare', [...names(program), ...version, ...Array.from(args, bind => {
+      const sequence = program.sequence;
+      if (sequence && sequence.reduce((total, call) => total + call.count, 0) !== args.length) {
+        throw error('invalid-bind', 'The Oracle package call inputs changed.');
+      }
+      const version = sequence ? [program.sourceHash, program.specHash, sequence.length, ...sequence.flatMap(call => [call.entry, call.count])] :
+        program.entry ? [program.sourceHash, program.entry, program.specHash] : [program.sourceHash];
+      await request(sequence ? 'prepare-package-batch' : 'prepare', [...names(program), ...version, ...Array.from(args, bind => {
         const scalar = scalarBind(bind);
         return [scalar.type, scalar.value];
       }).flat()], deadline);

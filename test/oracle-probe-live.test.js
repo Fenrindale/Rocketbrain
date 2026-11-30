@@ -37,11 +37,12 @@ async function withProbe(program, exercise, duringSuppression, options = {}) {
     assert.ok(call);
     const captured = await captureAnonymousProcedure(jdbc, fixture.origin, call);
     routine = captured.routine;
-    const { sourceHash, specHash, entry, ...unit } = routine;
+    const { sourceHash, specHash, entry, sequence, ...unit } = routine;
     assert.deepEqual(unit, program);
     if (call.packageName) {
       assert.equal(entry, call.name);
       assert.match(specHash, /^[a-f\d]{64}$/);
+      assert.deepEqual(sequence, call.sequence);
     }
     source = { source: captured.text, sourceHash, debuggable: true };
   } else {
@@ -203,6 +204,28 @@ test('Oracle Free uses package-body PL/Scope call signatures to step to the sele
     assert.equal(await session.removeBreakpoint(line), true);
     assert.deepEqual(await session.step('resume'), { kind: 'finished', value: null, cleanup: { complete: true, issues: [] } });
   }, undefined, { contextBlock: 'BEGIN RB_PROBE_TEST.RB_PROBE_SIBLINGS.RUN_REPEAT(5); END;' });
+});
+
+test('Oracle Free debugs bounded same-package calls in order within one Oracle session and transaction', live, async () => {
+  const program = { owner, name: 'RB_PROBE_BATCH', type: 'PACKAGE BODY' };
+  const first = 'RB_PROBE_TEST.RB_PROBE_BATCH.SEED_RUN(7);';
+  const second = "RB_PROBE_TEST.RB_PROBE_BATCH.READ_RUN('O''Brien; END;');";
+  await withProbe(program, async (session, here, source) => {
+    const rows = source.split('\n');
+    const firstLine = rows.findIndex(row => row.includes('VALUES(p_seed)')) + 1;
+    const secondLine = rows.findIndex(row => row.includes('VALUES(v_total)')) + 1;
+    assert.ok(firstLine > 1 && secondLine > firstLine);
+    const after = await session.setBreakpoint(secondLine);
+    await breakAt(session, here(firstLine));
+    assert.equal(await readNumber(session, 'P_SEED'), 7);
+    await breakAt(session, here(secondLine), after);
+    assert.equal(await readNumber(session, 'V_UNCOMMITTED'), 1);
+    assert.equal(await readNumber(session, 'V_TOTAL'), 20);
+    assert.equal((await session.readScalar('P_LABEL')).value, "O'Brien; END;");
+    assert.deepEqual(await session.step('resume'), { kind: 'finished', value: null, cleanup: { complete: true, issues: [] } });
+  }, undefined, { contextBlock: 'BEGIN ' + first + ' ' + second + ' END;' });
+  await withProbe(program, undefined, undefined, { contextBlock: 'BEGIN ' + first + ' RB_PROBE_TEST.RB_PROBE_BATCH.READ_RUN(2); END;',
+    expectStartError: 'package-signature' });
 });
 
 test('Oracle Free evaluates scalar fields from the exact owned local PL/SQL record declaration', live, async () => {
