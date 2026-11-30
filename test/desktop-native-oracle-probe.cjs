@@ -171,6 +171,11 @@ async function exerciseOracleProbe(page, step, project, fixture) {
       fixture, wait, frame, select, launch, approveTarget, currentLine, picker, resumeOracle
     });
   }
+  if (process.env.RB_DESKTOP_SMOKE_ORACLE_PROPERTIES === '1') {
+    await require('./desktop-native-oracle-properties-018.cjs').exerciseOracleBreakpointProperties(page, step, {
+      fixture, wait, frame, select, launch, picker, resumeOracle
+    });
+  }
   if (expressionFailure) throw expressionFailure;
 }
 
