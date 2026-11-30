@@ -13,7 +13,6 @@ const identifier = token => token && ['identifier', 'word'].includes(token.kind)
 const normalized = token => token.value.toLowerCase();
 const modes = new Set(['IN', 'OUT', 'INOUT']);
 const compoundHeads = new Set(['BEGIN', 'IF', 'LOOP', 'WHILE', 'REPEAT', 'CASE']);
-const variableScopes = new Set(['BEGIN', 'IF', 'LOOP', 'WHILE']);
 const storedKinds = new Set(['PROCEDURE', 'FUNCTION', 'TRIGGER', 'EVENT']);
 const characteristics = new Set(['DETERMINISTIC', 'NOT', 'LANGUAGE', 'CONTAINS', 'NO', 'READS', 'MODIFIES', 'SQL', 'COMMENT']);
 
@@ -127,8 +126,8 @@ function scopedArithmeticSelection(program, selection, source, options) {
   const containing = groups.flat().filter(statement => statement.codeStart <= local.start && local.end <= statement.codeEnd);
   const target = containing.find(statement => ['SET', 'RETURN'].includes(statement.kind));
   if (!target) return;
-  if (containing.some(statement => statement !== target && !variableScopes.has(statement.kind))) {
-    throw Error('Select arithmetic in a SET or RETURN inside a BEGIN block, IF branch, WHILE, or LOOP.');
+  if (containing.some(statement => statement !== target && !compoundHeads.has(statement.kind))) {
+    throw Error('Select arithmetic in a SET or RETURN inside a routine block, branch, or loop.');
   }
   const branchPath = [];
   for (let index = groups.findIndex(group => group.includes(target)); index !== undefined; index = branches[index].parent) {

@@ -99,6 +99,19 @@ function loopingDecimalFunction(name, loop) {
   return [...before, ...(loop === 'WHILE' ? whileBody : loopBody), 'END//', 'DELIMITER ;', ''].join('\n');
 }
 
+function repeatingCaseFunction(name, searched) {
+  return ['DELIMITER //', 'CREATE FUNCTION ' + name + '(steps INT, selector INT, base DECIMAL(9,2))',
+    'RETURNS DECIMAL(22,4) DETERMINISTIC NO SQL', 'BEGIN', '  DECLARE total DECIMAL(17,4) DEFAULT 0;',
+    '  DECLARE idx INT DEFAULT 0;', '  bounded: REPEAT', '    SET idx = idx + 1;',
+    searched ? '    CASE' : '    CASE selector',
+    searched ? '      WHEN selector = 1 THEN' : '      WHEN 1 THEN', '        BEGIN',
+    '          DECLARE amount DECIMAL(9,2) DEFAULT base;', '          SET amount = amount + idx * 0.25;',
+    '          SET total = total + ' + loopOperand + ';', '        END;',
+    searched ? '      WHEN selector = 2 THEN' : '      WHEN 2 THEN', '        SET total = total + 10;',
+    '      ELSE', '        SET total = total - 1;', '    END CASE;',
+    '  UNTIL steps IS NULL OR idx >= steps END REPEAT bounded;', '  RETURN total;', 'END//', 'DELIMITER ;', ''].join('\n');
+}
+
 function decimalProcedure(name, value, calls = []) {
   return ['DELIMITER //', `CREATE PROCEDURE ${name}(IN premium DECIMAL(12,2), OUT answer DECIMAL(12,2))`,
     'BEGIN', '  SET answer = ' + value + ';', '  SET answer = answer + premium;', 'END//', 'DELIMITER ;', ...calls, ''].join('\n');
@@ -173,7 +186,33 @@ test('Introduce Variable keeps each loop evaluation and resolves the innermost B
   assert.throws(() => prepareRoutineRefactor(source, selection(source, 'idx < steps'), options, 'variable'));
   const handler = source.replace('WHILE idx < steps DO', 'DECLARE CONTINUE HANDLER FOR SQLEXCEPTION BEGIN')
     .replace('END WHILE;', 'END;');
-  assert.throws(() => prepareRoutineRefactor(handler, selection(handler, loopOperand), options, 'variable'), /inside a BEGIN block/);
+  assert.throws(() => prepareRoutineRefactor(handler, selection(handler, loopOperand), options, 'variable'), /inside a routine block/);
+});
+
+test('Introduce Variable keeps extracted arithmetic inside the selected procedural CASE arm on every REPEAT pass', () => {
+  for (const searched of [false, true]) {
+    const source = repeatingCaseFunction('repeat_branch_values', searched).replaceAll('\n', '\r\n');
+    const plan = prepareRoutineRefactor(source, selection(source, loopOperand), options, 'variable');
+    const changed = edits(source, plan.plan('held_branch'));
+    assert.equal(plan.type, 'DECIMAL(12,4)');
+    assert.ok(changed.includes('        BEGIN\r\n          DECLARE `held_branch` DECIMAL(12,4);\r\n' +
+      '          DECLARE amount DECIMAL(9,2) DEFAULT base;'));
+    assert.ok(changed.includes('SET amount = amount + idx * 0.25;\r\n          SET `held_branch` = ' + loopOperand +
+      ';\r\n          SET total = total + `held_branch`;\r\n        END;'));
+    assert.equal(changed.slice(changed.indexOf('        END;')), source.slice(source.indexOf('        END;')));
+    const elseExpression = 'total - 1';
+    const elsePlan = prepareRoutineRefactor(source, selection(source, elseExpression), options, 'variable');
+    assert.ok(edits(source, elsePlan.plan('held_else')).includes('      ELSE\r\n        SET `held_else` = total - 1;\r\n' +
+      '        SET total = `held_else`;\r\n    END CASE;'));
+    const header = searched ? 'selector = 1' : 'selector';
+    const headerStart = source.indexOf(header, source.indexOf('    CASE'));
+    assert.throws(() => prepareRoutineRefactor(source, { start: headerStart, end: headerStart + header.length }, options, 'variable'));
+    assert.throws(() => prepareRoutineRefactor(source, selection(source, 'idx >= steps'), options, 'variable'));
+  }
+  const conditional = repeatingCaseFunction('nested_case_expression').replace('total + ' + loopOperand,
+    'CASE WHEN idx = 1 THEN ' + loopOperand + ' ELSE total END');
+  assert.throws(() => prepareRoutineRefactor(conditional, selection(conditional, loopOperand), options, 'variable'),
+    /exact decimal literals/);
 });
 
 test('workspace parameter extraction updates exact CALLs while preserving the unresolved source text', () => {
@@ -914,6 +953,22 @@ test('owned engine runs the original and rewritten procedure/function drafts wit
       }
     }
     t.diagnostic(server.version + ' preserved zero and repeated WHILE/LOOP iterations, shadowed BEGIN locals, and nullable DECIMAL results.');
+
+    for (const searched of [false, true]) {
+      const name = 'rb_repeat_case_' + (searched ? 'searched_' : 'simple_') + id;
+      const baseline = repeatingCaseFunction(name, searched);
+      const target = searched ? 'total - 1' : loopOperand;
+      const plan = prepareRoutineRefactor(baseline, selection(baseline, target), observedOptions, 'variable');
+      const rewritten = edits(baseline, plan.plan('held_case')).replaceAll(name, name + '_local');
+      await runScript(baseline);
+      await runScript(rewritten);
+      for (const [input, expected] of [['3,1,2.00', '9.3750'], ['0,1,2.00', '2.8125'], ['NULL,1,2.00', '2.8125'],
+        ['3,1,NULL', null], ['2,2,NULL', '20.0000'], ['2,NULL,NULL', '-2.0000']]) {
+        assert.equal(await evaluate(name + '(' + input + ')'), expected);
+        assert.equal(await evaluate(name + '_local(' + input + ')'), expected);
+      }
+    }
+    t.diagnostic(server.version + ' preserved REPEAT minimum iterations, changing values, and selected CASE/ELSE arms including NULL.');
 
     for (const [suffix, type, expression, expected, read] of [
       ['date', 'DATE', foldedDate, '2024-02-29', value => `DATE_FORMAT(${value}, '%Y-%m-%d')`],
