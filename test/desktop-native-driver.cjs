@@ -131,13 +131,17 @@ async function exercise(context) {
     write(mode + '-ended.json', { mode, requested: true, terminated: true });
   }));
 
-  const breakpointLine = new vscode.Position(document.positionAt(call).line, 0);
-  const breakpoint = new vscode.SourceBreakpoint(new vscode.Location(app, breakpointLine), true);
-  vscode.debug.addBreakpoints([breakpoint]);
+  const forceExecution = process.env.RB_DESKTOP_SMOKE_TARGET_012 === 'java-force';
+  const offsets = forceExecution ? ['FORCE_STEP_ORIGIN','FORCE_METHOD_BREAKPOINT','FORCE_CURSOR_DESTINATION']
+    .map(marker => document.getText().indexOf(marker)) : [call];
+  assert(offsets.every(offset => offset >= 0), 'The owned Java breakpoint fixture is missing a marker.');
+  const breakpoints = offsets.map(offset => new vscode.SourceBreakpoint(new vscode.Location(app,
+    new vscode.Position(document.positionAt(offset).line, 0)), true));
+  vscode.debug.addBreakpoints(breakpoints);
   await connectFixture(api);
   await vscode.window.showTextDocument(document, { preview: false });
   writeReady(extension, relative, api);
   await awaitQuitSignal();
-  vscode.debug.removeBreakpoints([breakpoint]);
+  vscode.debug.removeBreakpoints(breakpoints);
   await vscode.commands.executeCommand('workbench.action.quit');
 }

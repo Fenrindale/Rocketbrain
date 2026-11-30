@@ -65,10 +65,6 @@ async function pausedAt(page, marker) {
 
 async function exerciseNativeForceExecution(page, step) {
   await area(page).getByRole('tab',{name:/\bApp\.java\b/,selected:true}).first().waitFor({timeout:10000});
-  for (const line of ['FORCE_METHOD_BREAKPOINT','FORCE_CURSOR_DESTINATION','FORCE_STEP_ORIGIN']) {
-    await focusLine(page,line);
-    await page.keyboard.press('Control+F8');
-  }
   await page.keyboard.press('Shift+F9');
   const picker = page.locator('.quick-input-widget:visible').first();
   if (await picker.waitFor({timeout:1800}).then(()=>true,()=>false)) {
