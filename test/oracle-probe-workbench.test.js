@@ -22,6 +22,8 @@ test('Oracle debugger accepts exact saved standalone source and validated loopba
   assert.equal(routineSource({ ...document, isDirty: true }), undefined);
   assert.equal(routineSource({ ...document, getText: () => 'CREATE OR REPLACE PROCEDURE TEST_# IS' }), undefined);
   assert.deepEqual(endpoint(recipe).variables, ['V_TOTAL']);
+  assert.deepEqual(endpoint({ ...recipe, skipStepInto: ['LOCAL_Callee'] }).skipStepInto, ['LOCAL_CALLEE']);
+  assert.equal(endpoint({ ...recipe, skipStepInto: ['OTHER.*'] }), undefined);
   assert.equal(endpoint({ ...recipe, login: 'OTHER; CALL' }), undefined);
   assert.equal(endpoint({ ...recipe, port: 65536 }), undefined);
 });
@@ -47,7 +49,11 @@ test('Oracle workbench starts only from a one-use approved configuration and kee
       createTextEditorDecorationType(style) { return { content: style.after.contentText.trim(), dispose() {} }; },
       onDidChangeActiveTextEditor: noop, onDidChangeVisibleTextEditors: noop,
       async showInputBox(info) { prompts.push(info.title); return info.value ?? 'owned-fixture-secret'; },
-      async showQuickPick(choices, options) { editPrompt = options; return choices[0]; },
+      async showQuickPick(choices, options) {
+        if (options.title === 'Smart Step Into') return choices[1];
+        editPrompt = options;
+        return choices[0];
+      },
       async showWarningMessage(_message, _options, action) { return action; },
       async showErrorMessage(message) { assert.fail(message); }
     },
@@ -57,7 +63,13 @@ test('Oracle workbench starts only from a one-use approved configuration and kee
       onDidTerminateDebugSession: noop,
       async startDebugging(_folder, config) {
         firstLaunch = config;
-        const session = { configuration: config, id: 'fixture-session', async customRequest(...args) { debugRequests.push(args); } };
+        const session = { configuration: config, id: 'fixture-session', async customRequest(...args) {
+          debugRequests.push(args);
+          if (args[0] === 'rocketbrain/stepTargets') return { suspension: 5, targets: [
+            { name: 'FIRST', type: 'FUNCTION', line: 4, column: 15 },
+            { name: 'SECOND', type: 'FUNCTION', line: 4, column: 32 }
+          ] };
+        } };
         const descriptor = factory.createDebugAdapterDescriptor(session);
         assert.equal(typeof descriptor.adapter.handleMessage, 'function');
         assert.throws(() => factory.createDebugAdapterDescriptor(session), /approved Oracle/);
@@ -81,6 +93,8 @@ test('Oracle workbench starts only from a one-use approved configuration and kee
     assert(!JSON.stringify(firstLaunch).includes('owned-fixture-secret'));
     assert.equal(firstLaunch.type, 'rocketbrain-oracle-probe');
     await commands.get('rocketbrain.oracle.forceStepOver')();
+    await commands.get('rocketbrain.oracle.smartStepInto')();
+    await commands.get('rocketbrain.oracle.forceStepInto')();
     await commands.get('rocketbrain.oracle.forceRunToCursor')();
     await commands.get('rocketbrain.oracle.runToCursor')();
     await commands.get('rocketbrain.oracle.editBreakpoint')();
@@ -90,7 +104,8 @@ test('Oracle workbench starts only from a one-use approved configuration and kee
     vscode.window.activeTextEditor.document = { ...document };
     vscode.window.showErrorMessage = async message => assert.match(message, /exact deployed Oracle routine source/);
     await commands.get('rocketbrain.oracle.forceRunToCursor')();
-    assert.deepEqual(debugRequests, [['rocketbrain/forceStepOver'], ['rocketbrain/forceRunToCursor',
+    assert.deepEqual(debugRequests, [['rocketbrain/forceStepOver'], ['rocketbrain/stepTargets'],
+      ['rocketbrain/smartStepInto', { name: 'SECOND', suspension: 5 }], ['rocketbrain/forceStepInto'], ['rocketbrain/forceRunToCursor',
       { source: { path: document.uri.fsPath }, line: 3 }],
       ['rocketbrain/runToCursor', { source: { path: document.uri.fsPath }, line: 3 }],
       ['rocketbrain/setTemporaryBreakpoint', { source: { path: document.uri.fsPath }, line: 3, enabled: true }],

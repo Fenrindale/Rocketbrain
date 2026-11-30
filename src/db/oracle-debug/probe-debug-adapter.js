@@ -1,6 +1,7 @@
 'use strict';
 
 const { createHash } = require('node:crypto');
+const { stepTargets } = require('./probe-step-targets');
 const threadId = 1;
 const sourceReference = 1;
 const scalarName = /^[A-Za-z][A-Za-z0-9_$#]{0,127}$/;
@@ -24,14 +25,17 @@ function makeOracleProbeAdapter(vscode, probe, launch) {
   const source = { name: routine.name + '.sql', ...(launch.sourcePath ? { path: launch.sourcePath } : { sourceReference }) };
   const breakpoints = new Map();
   const temporaryBreakpoints = new Map();
+  const callees = new Map();
   let sequence = 0, suspension = 0, current, phase = 'initial', pendingLaunch, disposed = false, terminal = false;
   let stopTask;
   let breakpointEdits = Promise.resolve();
+  let offered;
   const packet = body => { if (!disposed) events.fire({ seq: ++sequence, ...body }); };
   const response = (request, body, message) => packet({ type: 'response', request_seq: request.seq,
     command: request.command, success: !message, ...(body !== undefined && { body }), ...(message && { message }) });
   const event = (name, body) => packet({ type: 'event', event: name, ...(body && { body }) });
-  const ownLocation = location => location?.owner === routine.owner && location?.type === routine.type && location?.name === routine.name;
+  const matches = (location, program) => location?.owner === program.owner && location?.type === program.type && location?.name === program.name;
+  const ownLocation = location => matches(location, routine);
   const frameId = () => suspension * 2;
   const variablesId = () => frameId() + 1;
   const requirePause = () => {
@@ -57,6 +61,17 @@ function makeOracleProbeAdapter(vscode, probe, launch) {
     current = observed;
     suspension++;
     phase = 'paused';
+    offered = undefined;
+    const callee = observed.callee;
+    if (callee && callee.target.owner === routine.owner && matches(observed.location, callee.target) &&
+        typeof callee.source === 'string' && Buffer.byteLength(callee.source) <= 1024 * 1024 &&
+        createHash('sha256').update(callee.source).digest('hex') === callee.target.sourceHash &&
+        ![...callees.values()].some(item => item.target.sourceHash === callee.target.sourceHash) && callees.size < 32) {
+      const id = sourceReference + callees.size + 1;
+      const definition = { name: callee.target.owner + '.' + callee.target.name + '.sql', sourceReference: id };
+      callees.set(id, { ...callee, definition });
+      event('loadedSource', { reason: 'new', source: definition });
+    }
     const temporary = observed.temporaryBreakpoint;
     if (temporary && temporaryBreakpoints.get(temporary.line)?.id === temporary.id) retireTemporary(temporary.line);
     const hitBreakpointIds = observed.breakpointId == null ? undefined : [observed.breakpointId];
@@ -70,6 +85,8 @@ function makeOracleProbeAdapter(vscode, probe, launch) {
     current = undefined;
     breakpoints.clear();
     temporaryBreakpoints.clear();
+    callees.clear();
+    offered = undefined;
     event('terminated');
   }
   function stop() {
@@ -78,10 +95,22 @@ function makeOracleProbeAdapter(vscode, probe, launch) {
   }
   function next(action, advance = () => probe.step(action)) {
     requirePause();
+    const previous = current;
     current = undefined;
     phase = 'running';
     event('continued', { threadId, allThreadsContinued: true });
-    void Promise.resolve().then(advance).then(reportStop, async () => {
+    void Promise.resolve().then(advance).then(result => {
+      if (action === 'smartStepInto' && result.kind === 'paused' && !result.stepTarget) {
+        event('output', { category: 'console', output: 'The selected Oracle routine was not reached before this suspension.\n' });
+      }
+      reportStop(result);
+    }, async error => {
+      if (!terminal && action === 'smartStepInto' && probe.phase === 'paused' &&
+          (error?.code === 'invalid-step-target' || availableOnly.has(error?.code))) {
+        event('output', { category: 'stderr', output: error.message + '\n' });
+        reportStop(previous);
+        return;
+      }
       if (!terminal) event('output', { category: 'stderr', output: 'Oracle debugging stopped before the requested step completed.\n' });
       await stop().catch(() => {});
     });
@@ -152,6 +181,20 @@ function makeOracleProbeAdapter(vscode, probe, launch) {
     return value.kind === 'missing' ? '<not in scope>' : '<value unavailable>';
   }
 
+  async function availableStepTargets() {
+    requirePause();
+    if (!ownLocation(current.location)) return { targets: [] };
+    const calls = stepTargets(launch.source, routine.owner, current.location.line);
+    const resolved = await probe.resolveStepTargets(calls.map(call => call.name));
+    requirePause();
+    const targets = calls.flatMap(call => {
+      const program = resolved.find(item => item.name === call.name);
+      return program ? [{ ...call, type: program.type, line: current.location.line }] : [];
+    });
+    offered = { suspension, names: new Set(targets.map(target => target.name)) };
+    return { suspension, targets };
+  }
+
   async function handle(request) {
     const args = request.arguments || {};
     switch (request.command) {
@@ -211,10 +254,13 @@ function makeOracleProbeAdapter(vscode, probe, launch) {
       case 'setExceptionBreakpoints':
         return response(request, { breakpoints: [] });
       case 'source':
+        if (callees.has(args.sourceReference)) {
+          return response(request, { content: callees.get(args.sourceReference).source, mimeType: 'text/x-sql' });
+        }
         if (!targetSource(args.source) && args.sourceReference !== sourceReference) throw Error('This Oracle source is unavailable.');
         return response(request, { content: launch.source, mimeType: 'text/x-sql' });
       case 'loadedSources':
-        return response(request, { sources: [source] });
+        return response(request, { sources: [source, ...[...callees.values()].map(callee => callee.definition)] });
       case 'threads':
         return response(request, { threads: terminal ? [] : [{ id: threadId, name: 'Oracle routine' }] });
       case 'stackTrace': {
@@ -223,6 +269,7 @@ function makeOracleProbeAdapter(vscode, probe, launch) {
         if (!place || args.threadId !== threadId || args.startFrame > 0) return response(request, { stackFrames: [], totalFrames: 0 });
         const frame = { id: frameId(), name: place.owner + '.' + place.name, line: place.line, column: 1 };
         if (ownLocation(place)) frame.source = source;
+        else frame.source = [...callees.values()].reverse().find(callee => matches(place, callee.target))?.definition;
         return response(request, { stackFrames: [frame], totalFrames: 1 });
       }
       case 'scopes':
@@ -238,6 +285,24 @@ function makeOracleProbeAdapter(vscode, probe, launch) {
       }
       case 'evaluate':
         return response(request, { result: await evaluate(args.expression, args.frameId), variablesReference: 0 });
+      case 'rocketbrain/stepTargets':
+        return editBreakpoints(async () => response(request, await availableStepTargets()));
+      case 'rocketbrain/smartStepInto': {
+        await breakpointEdits;
+        requirePause();
+        if (args.suspension !== suspension || offered?.suspension !== suspension || !offered.names.has(args.name)) {
+          throw Error('Choose a routine from the current Oracle suspension.');
+        }
+        response(request);
+        next('smartStepInto', () => probe.stepIntoTarget(args.name));
+        return;
+      }
+      case 'rocketbrain/forceStepInto':
+        await breakpointEdits;
+        requirePause();
+        response(request);
+        next('stepInto', () => probe.forceStepInto());
+        return;
       case 'rocketbrain/forceStepOver':
         await breakpointEdits;
         requirePause();

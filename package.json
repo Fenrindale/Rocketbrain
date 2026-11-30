@@ -365,6 +365,8 @@
       { "command": "rocketbrain.oracle.debugRoutine", "title": "Debug Oracle Routine", "category": "Oracle", "enablement": "rocketbrain.oracleSourceReady && isWorkspaceTrusted" },
       { "command": "rocketbrain.oracle.chooseDebugConfiguration", "title": "Choose Oracle Debug Configuration", "category": "Oracle", "enablement": "rocketbrain.oracleSourceReady && isWorkspaceTrusted" },
       { "command": "rocketbrain.oracle.forceStepOver", "title": "Force Step Over", "category": "Oracle", "enablement": "isWorkspaceTrusted && rocketbrain.workspaceMode == datagrip && debugState == stopped && debugType == rocketbrain-oracle-probe" },
+      { "command": "rocketbrain.oracle.smartStepInto", "title": "Smart Step Into", "category": "Oracle", "enablement": "isWorkspaceTrusted && rocketbrain.workspaceMode == datagrip && debugState == stopped && debugType == rocketbrain-oracle-probe" },
+      { "command": "rocketbrain.oracle.forceStepInto", "title": "Force Step Into", "category": "Oracle", "enablement": "isWorkspaceTrusted && rocketbrain.workspaceMode == datagrip && debugState == stopped && debugType == rocketbrain-oracle-probe" },
       { "command": "rocketbrain.oracle.forceRunToCursor", "title": "Force Run to Cursor", "category": "Oracle", "enablement": "isWorkspaceTrusted && rocketbrain.workspaceMode == datagrip && debugState == stopped && debugType == rocketbrain-oracle-probe && rocketbrain.oracleSourceReady" },
       { "command": "rocketbrain.oracle.runToCursor", "title": "Run to Cursor", "category": "Oracle", "enablement": "isWorkspaceTrusted && rocketbrain.workspaceMode == datagrip && debugState == stopped && debugType == rocketbrain-oracle-probe && rocketbrain.oracleSourceReady" },
       { "command": "rocketbrain.oracle.toggleTemporaryBreakpoint", "title": "Toggle Temporary Line Breakpoint", "category": "Oracle", "enablement": "rocketbrain.oracleSourceReady && isWorkspaceTrusted && (!inDebugMode || (debugType == rocketbrain-oracle-probe && debugState == stopped))" },
@@ -2937,6 +2939,11 @@
               "container": { "type": "string", "description": "Pluggable database name reported by the Oracle session." },
               "database": { "type": "string", "description": "Database name reported by the Oracle session." },
               "login": { "type": "string", "description": "Owner of the standalone routine." },
+              "skipStepInto": {
+                "type": "array", "maxItems": 64,
+                "items": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_$#]{0,29}$" },
+                "description": "Exact names of owned standalone routines skipped by Step Into. Force Step Into enters the next call without these filters."
+              },
               "variables": {
                 "type": "array", "maxItems": 64, "items": { "type": "string" },
                 "description": "Optional scalar names to show in Variables when the routine is paused."
