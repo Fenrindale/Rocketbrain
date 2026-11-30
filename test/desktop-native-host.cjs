@@ -46,6 +46,7 @@ const keyScope019 = process.env.RB_DESKTOP_SMOKE_TARGET_019;
 const keyScope = keyScope019 || keyScope018 || keyScope017 || keyScope016 || keyScope015 || keyScope014 || keyScope013 || keyScope012 || keyScope011;
 const externalRecent019 = keyScope019 === 'recent-external' ? require('./desktop-native-recent-external-019.cjs') : undefined;
 const javaAttach019 = keyScope019 === 'java-attach' ? require('./desktop-native-java-attach-019.cjs') : undefined;
+const editRefactor019 = keyScope019 === 'edit-refactor' ? require('./desktop-native-edit-refactor-019.cjs') : undefined;
 const clipboard018 = keyScope018 === 'clipboard-history' ? require('./desktop-native-clipboard-history-018.cjs') : undefined;
 const sqlSurround018 = keyScope018 === 'sql-surround' ? require('./desktop-native-sql-surround-018.cjs') : undefined;
 const inspections018 = keyScope018 === 'inspections' ? require('./desktop-native-inspections-018.cjs') : undefined;
@@ -225,6 +226,7 @@ function createInstalledRun(db) {
   const buildSettings018 = build018?.seedMavenBuild(project, process.env.RB_DESKTOP_MAVEN_HOME, process.env.RB_DESKTOP_MAVEN_CACHE);
   const externalRecentSettings019 = externalRecent019?.seedNativeExternalRecentChanges(project);
   javaAttach019?.seedJavaAttach(project);
+  editRefactor019?.seedNativeEditRefactorProofs(project);
   if (background017) {
     backgroundProbe017 = databaseOnly ? background017.seedNativeBackgroundImportProject(project, db.nativeBackgroundImport) :
       background017.seedSpringBackgroundProbe(project, { springProject: process.env.RB_DESKTOP_SPRING_PROJECT,
@@ -247,6 +249,7 @@ function createInstalledRun(db) {
     ...backgroundProbe017?.settings,
     ...buildSettings018,
     ...externalRecentSettings019,
+    ...editRefactor019?.nativeEditRefactorProofSettings,
     'workbench.secondarySideBar.defaultVisibility': 'hidden',
     'telemetry.telemetryLevel': 'off',
     'update.mode': 'none',
@@ -1111,6 +1114,8 @@ async function run(db) {
       await header(page, databaseOnly ? 'Database' : 'Project').waitFor({ timeout: 10000 });
       if (externalRecent019) await externalRecent019.exerciseNativeExternalRecentChanges(page, mode, step, project);
       else if (javaAttach019 && !databaseOnly) await javaAttach019.exerciseJavaAttach(page, step, project);
+      else if (editRefactor019) await editRefactor019.exerciseNativeEditRefactorProofs(page, mode, step, project,
+        process.env.RB_DESKTOP_EDIT_REFACTOR_IDS?.split(','));
       else throw Error('Choose a supported 0.19 keymap verification scope.');
     } else if (keyScope018) {
       const mode = databaseOnly ? 'Database' : 'Java';
