@@ -72,6 +72,9 @@ const editorInput = editorFocus + ' && !inQuickOpen && !inQuickInput && !renameI
 const editor = editorInput + ' && !suggestWidgetVisible';
 const editable = editor + ' && !editorReadonly';
 const javaWorkspace = workspace + ' && rocketbrain.workspaceMode == intellij && isWorkspaceTrusted && workspaceFolderCount > 0';
+const javaContextInput = 'editorTextFocus && !listFocus && editorLangId == java && resourceScheme == file && !renameInputVisible';
+const javaContextLaunch = javaWorkspace + ' && !inDebugMode && ' + javaContextInput;
+const javaLaunchWithoutContext = javaWorkspace + ' && !inDebugMode && (!editorTextFocus || listFocus || editorLangId != java || resourceScheme != file || renameInputVisible)';
 const javaModeFile = ' && rocketbrain.workspaceMode == intellij && resourceScheme == file';
 const editorJava = editor + javaModeFile + ' && (editorLangId == java || editorLangId == kotlin)';
 const editableJava = editorJava + ' && editorLangId == java && !editorReadonly && isWorkspaceTrusted';
@@ -290,9 +293,11 @@ const newBindings = [
   ['ctrl+f2', 'rocketbrain.cancelQuery', databaseWorkspace + ' && rocketbrain.sqlToolbarCanCancel && editorLangId == sql && ' + editorFocus],
   ['ctrl+f9', 'rocketbrain.java.workbench.build', javaWorkspace],
   ['ctrl+shift+f9', 'rocketbrain.java.workbench.rebuildProject', javaWorkspace + ' && !inDebugMode'],
-  ['shift+f10', 'rocketbrain.java.workbench.run', javaWorkspace + ' && !inDebugMode'],
+  ['shift+f10', 'rocketbrain.java.workbench.run', javaLaunchWithoutContext],
+  ['shift+f10', 'rocketbrain.java.runContextConfiguration', javaContextLaunch],
   ['shift+f10', 'rocketbrain.sql.runContextConfiguration', databaseWorkspace + ' && !inDebugMode && !rocketbrain.profileConsole && editorLangId == sql && ' + editorInput],
-  ['shift+f9', 'rocketbrain.java.workbench.debug', javaWorkspace + ' && !inDebugMode'],
+  ['shift+f9', 'rocketbrain.java.workbench.debug', javaLaunchWithoutContext],
+  ['shift+f9', 'rocketbrain.java.debugContextConfiguration', javaContextLaunch],
   ['alt+shift+f10', 'rocketbrain.java.workbench.run', javaWorkspace + ' && !inDebugMode'],
   ['alt+shift+f10', 'rocketbrain.sql.pickRunConfiguration', databaseWorkspace + ' && !inDebugMode && ' + outsideResults],
   ['alt+shift+f9', 'rocketbrain.java.workbench.debug', javaWorkspace + ' && !inDebugMode'],

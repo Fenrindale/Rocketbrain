@@ -1,0 +1,288 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const {pathToFileURL} = require('node:url');
+const {test} = require('node:test');
+const {RUN_CONTEXT,DEBUG_CONTEXT,registerJavaContextLaunch} = require('../src/java/context-launch-vscode');
+const {resolveLaunch,serverSettings} = require('../src/java/runtime');
+const {DapClient} = require('./java-debug-dap');
+const {StdioLsp,until} = require('./helpers/stdio-lsp');
+const {provisionTestingRuntime,discoverTests,runTests} = require('../src/java/testing');
+const {execute} = require('../src/java/testing/provision');
+
+const runtimeConfig = process.env.ROCKETBRAIN_JAVA_TEST_CONFIG;
+const kinds = {Class:4,Method:5,Enum:9,Interface:10,Struct:22};
+const point = (line,character=0)=>({line,character});
+const range = (start,end)=>({start:point(start),end:point(end,100)});
+const method = (name,start,end)=>({name,kind:kinds.Method,range:range(start,end)});
+const type = (name,start,end,children)=>({name,kind:kinds.Class,range:range(start,end),children});
+const fixtureUri = file=>({scheme:'file',fsPath:file,toString:()=>pathToFileURL(file).href});
+
+function fixture(root = path.resolve('context-launch-fixture'),file = path.resolve(root,'src/main/java/fixture/Main.java')) {
+  const commands = new Map(), launches = [], savedRuns = [], testRuns = [], errors = [], prompts = [], fallbacks = [];
+  const document = {languageId:'java',uri:fixtureUri(file),version:1,getText:()=>''};
+  const editor = {document,selections:[{}],selection:{active:point(3)}};
+  const folder = {uri:fixtureUri(root)};
+  const state = {saved:[],main:[],symbols:[],tests:{state:'ready',tests:[]}};
+  const vscode = {
+    SymbolKind:kinds,ProgressLocation:{Notification:1},
+    CancellationTokenSource:class {token={};cancel(){}dispose(){}},
+    workspace:{isTrusted:true,getWorkspaceFolder:()=>folder},
+    window:{activeTextEditor:editor,withProgress:async (_options,work)=>work(null,{isCancellationRequested:false}),
+      showQuickPick:async (items,options)=>{prompts.push({items,options});return items[0];},showErrorMessage:message=>errors.push(message)},
+    commands:{registerCommand(id,fn){commands.set(id,fn);return {dispose(){commands.delete(id);}};},
+      async executeCommand(id){if (id==='vscode.executeDocumentSymbolProvider') return state.symbols;fallbacks.push(id);}},
+    debug:{async startDebugging(...args){launches.push(args);return true;}}
+  };
+  const java = {
+    async start() {},
+    async requestWorkspaceCommand(id,args) {
+      assert.equal(id,'vscode.java.resolveMainMethod');
+      assert.deepEqual(args,[document.uri.toString()]);
+      return state.main;
+    },
+    workbench:{hasActiveRunsOrTasks:()=>false,listRunConfigurations:()=>state.saved,start:async options=>savedRuns.push(options)}
+  };
+  const testing = {snapshot:()=>state.tests,discover:async()=>state.discovered,run:async options=>testRuns.push(options)};
+  const handler = registerJavaContextLaunch(vscode,{java,testing});
+  return {vscode,java,testing,document,editor,folder,state,commands,launches,savedRuns,testRuns,errors,prompts,fallbacks,handler};
+}
+
+test('active Java launch chooses the enclosing JDT-confirmed main and its matching saved configuration', async t=>{
+  const f = fixture();
+  t.after(()=>f.handler.dispose());
+  f.state.main = [
+    {mainClass:'fixture.Main',projectName:'compiled-project',range:range(2,2)},
+    {mainClass:'fixture.Alternate',projectName:'compiled-project',range:range(12,12)}
+  ];
+  f.state.symbols = [type('Main',1,7,[method('main(String[])',2,6)]),type('Alternate',10,16,[method('main(String[])',12,15)])];
+  f.state.saved = [
+    {id:'unrelated',mainClass:'fixture.Alternate',projectName:'compiled-project',projectUri:f.folder.uri.toString()},
+    {id:'wrong-project',mainClass:'fixture.Main',projectName:'same-name-different-project',projectUri:f.folder.uri.toString()},
+    {id:'current',mainClass:'fixture.Main',projectName:'compiled-project',projectUri:f.folder.uri.toString()}
+  ];
+  await f.commands.get(RUN_CONTEXT)();
+  assert.deepEqual(f.savedRuns,[{configurationId:'current',debug:false}]);
+  f.editor.selection.active = point(13);
+  f.state.saved = [f.state.saved[2]];
+  await f.commands.get(DEBUG_CONTEXT)();
+  assert.equal(f.launches[0][1].mainClass,'fixture.Alternate');
+  assert.equal(f.launches[0][1].noDebug,false);
+  assert.deepEqual(f.launches[0][2],{noDebug:false});
+  assert.deepEqual(f.prompts,[]);
+  assert.deepEqual(f.fallbacks,[]);
+  assert.deepEqual(f.errors,[]);
+});
+
+test('a Java test method uses its exact compiled selector and the class is used outside a runnable method', async t=>{
+  const root = path.resolve('context-launch-fixture');
+  const f = fixture(root,path.join(root,'src','test','java','fixture','Cases.java'));
+  t.after(()=>f.handler.dispose());
+  const base = {uri:f.document.uri.toString(),className:'fixture.Cases',projectId:'compiled',framework:'junit'};
+  f.state.symbols = [type('Cases',1,26,[method('choice(String)',3,8),method('choice(int)',10,15),method('helper()',20,24)])];
+  f.state.tests = {state:'stale',tests:[]};
+  f.state.discovered = {state:'ready',tests:[
+    {...base,id:'class',nativeId:'class-selector',kind:'container'},
+    {...base,id:'string',nativeId:'string-selector',kind:'container',methodName:'choice',line:4},
+    {...base,id:'invocation',nativeId:'previous-invocation',parentId:'string',kind:'test',methodName:'choice',line:4},
+    {...base,id:'int',nativeId:'int-selector',kind:'test',methodName:'choice',line:11}
+  ]};
+  f.editor.selection.active = point(5);
+  await f.commands.get(RUN_CONTEXT)();
+  f.state.tests = f.state.discovered;
+  f.editor.selection.active = point(11);
+  await f.commands.get(DEBUG_CONTEXT)();
+  f.editor.selection.active = point(23);
+  await f.commands.get(RUN_CONTEXT)();
+  assert.deepEqual(f.testRuns,[{includeIds:['string-selector'],debug:false},{includeIds:['int-selector'],debug:true},
+    {includeIds:['class-selector'],debug:false}]);
+  assert.equal(f.prompts.length,0);
+  assert.deepEqual(f.fallbacks,[]);
+  assert.deepEqual(f.errors,[]);
+});
+
+test('no runnable current class falls back to the saved chooser and moving the caret cancels an in-flight launch', async t=>{
+  const f = fixture();
+  t.after(()=>f.handler.dispose());
+  f.state.main = [{mainClass:'fixture.UnrelatedClassInFile',projectName:'proj',range:range(12,12)}];
+  f.state.symbols = [type('Active',1,7,[]),type('UnrelatedClassInFile',10,16,[method('main(String[])',12,15)])];
+  await f.commands.get(RUN_CONTEXT)();
+  assert.deepEqual(f.fallbacks,['rocketbrain.java.workbench.run']);
+  const pending = Promise.withResolvers();
+  f.java.requestWorkspaceCommand = ()=>pending.promise;
+  const waiting = f.commands.get(DEBUG_CONTEXT)();
+  f.editor.selection.active = point(13);
+  pending.resolve(f.state.main);
+  await waiting;
+  assert.equal(f.launches.length,0);
+  assert.equal(f.fallbacks.length,1);
+  assert.deepEqual(f.errors,[]);
+});
+
+test('real Eclipse JDT finds the selected main among two declarations and launches its Java process in run and debug', {
+  skip:!runtimeConfig,timeout:180000
+}, async t=>{
+  const {javaHome,serverPath,debugBundlePath} = JSON.parse(await fs.readFile(runtimeConfig,'utf8'));
+  const parent = await fs.realpath(os.tmpdir());
+  const root = await fs.mkdtemp(path.join(parent,'rb-java-context-launch-'));
+  t.after(async()=>{
+    const owned = await fs.realpath(root);
+    assert.equal(path.dirname(owned),parent);
+    assert.match(path.basename(owned),/^rb-java-context-launch-/);
+    await fs.rm(owned,{recursive:true,force:true,maxRetries:8,retryDelay:150});
+  });
+  const project = path.join(root,'project'),file = path.join(project,'src','main','java','fixture','First.java');
+  await fs.mkdir(path.dirname(file),{recursive:true});
+  const text = [
+    'package fixture;',
+    'public class First {',
+    '  public static void main(String[] args) {',
+    '    System.out.println("UNRELATED_CONTEXT_FIRST");',
+    '  }',
+    '}',
+    'class Second {',
+    '  public static void main(String[] args) {',
+    '    System.out.println("EXACT_CONTEXT_SECOND");',
+    '  }',
+    '}',
+    ''
+  ].join('\n');
+  await fs.writeFile(file,text,{flag:'wx'});
+  await fs.copyFile(path.join(__dirname,'fixtures','java','debugger','pom.xml'),path.join(project,'pom.xml'));
+  const projectUri = pathToFileURL(project).href, uri = pathToFileURL(file).href;
+  const launch = resolveLaunch({javaHome,serverPath,debugBundlePath,storagePath:path.join(root,'jdt')});
+  const settings = serverSettings([{name:'JavaSE-25',path:javaHome,default:true}]);
+  const lsp = new StdioLsp(launch), clients = [];
+  const cmd = (command,args=[])=>lsp.request('workspace/executeCommand',{command,arguments:args});
+  const f = fixture(project,file);
+  try {
+    await lsp.request('initialize',{processId:process.pid,rootUri:projectUri,workspaceFolders:[{uri:projectUri,name:'context-launch'}],
+      capabilities:{workspace:{configuration:true},textDocument:{documentSymbol:{hierarchicalDocumentSymbolSupport:true}}},
+      initializationOptions:{bundles:launch.bundles,workspaceFolders:[projectUri],settings}},75000);
+    lsp.notify('initialized',{});
+    lsp.notify('workspace/didChangeConfiguration',{settings});
+    lsp.notify('textDocument/didOpen',{textDocument:{uri,text,languageId:'java',version:1}});
+    const mains = await until(async()=>{
+      const result = await cmd('vscode.java.resolveMainMethod',[uri]);
+      return result?.length===2 ? result : undefined;
+    },65000);
+    assert.deepEqual(mains.map(item=>item.mainClass).sort(),['fixture.First','fixture.Second']);
+    f.java.requestWorkspaceCommand = (id,args)=>cmd(id,args);
+    const actual = await lsp.request('textDocument/documentSymbol',{textDocument:{uri}});
+    const forEditor = items=>items.map(item=>({...item,kind:item.kind-1,children:forEditor(item.children||[])}));
+    f.state.symbols = forEditor(actual);
+    f.document.getText = ()=>text;
+    f.editor.selection.active = point(8,12);
+    f.state.saved = [{id:'other',mainClass:'fixture.First',projectName:mains[0].projectName,projectUri}];
+    f.vscode.debug.startDebugging = async (_folder,config,options)=>{
+      assert.equal(config.mainClass,'fixture.Second');
+      assert.equal(config.noDebug,options.noDebug);
+      const built = await cmd('vscode.java.buildWorkspace',[JSON.stringify({mainClass:config.mainClass,projectName:config.projectName,isFullBuild:false})]);
+      assert.ok(built==='SUCCEED' || built===1);
+      const [modulePaths,classPaths] = await cmd('vscode.java.resolveClasspath',[config.mainClass,config.projectName]);
+      const javaExec = await cmd('vscode.java.resolveJavaExecutable',[config.mainClass,config.projectName]);
+      const client = new DapClient(await cmd('vscode.java.startDebugSession'));
+      clients.push(client);
+      await client.request('initialize',{adapterID:'rocketbrain-java',clientID:'context-launch',linesStartAt1:true,columnsStartAt1:true,pathFormat:'path'});
+      const started = client.request('launch',{...config,modulePaths,classPaths,javaExec,cwd:project,console:'internalConsole',sourcePaths:[]});
+      started.catch(()=>{});
+      if (!config.noDebug) {
+        await client.event('initialized');
+        const {breakpoints} = await client.request('setBreakpoints',{source:{path:file,name:path.basename(file)},breakpoints:[{line:9}]});
+        assert.ok(breakpoints[0]?.verified);
+        await client.request('configurationDone');
+      }
+      await started;
+      if (!config.noDebug) {
+        const stopped = await client.event('stopped',0,18000);
+        const frame = (await client.request('stackTrace',{threadId:stopped.threadId,startFrame:0,levels:1})).stackFrames[0];
+        assert.match(frame.name,/Second\.main/u);
+        assert.equal(frame.line,9);
+        await client.request('continue',{threadId:stopped.threadId});
+      }
+      await client.event('terminated',0,18000);
+      const output = client.events.filter(event=>event.event==='output').map(event=>event.body.output).join('');
+      assert.match(output,/EXACT_CONTEXT_SECOND/u);
+      assert.doesNotMatch(output,/UNRELATED_CONTEXT_FIRST/u);
+      return true;
+    };
+    await f.commands.get(RUN_CONTEXT)();
+    await f.commands.get(DEBUG_CONTEXT)();
+    assert.deepEqual(f.errors,[]);
+    assert.deepEqual(f.fallbacks,[]);
+    assert.deepEqual(f.prompts,[]);
+    assert.equal(clients.length,2);
+  } finally {
+    f.handler.dispose();
+    await Promise.all(clients.map(client=>client.close()));
+    await lsp.close();
+  }
+});
+
+test('context run uses the exact selector from real JUnit bytecode discovery', {skip:!runtimeConfig,timeout:150000}, async t=>{
+  const {javaHome} = JSON.parse(await fs.readFile(runtimeConfig,'utf8'));
+  const parent = await fs.realpath(os.tmpdir());
+  const root = await fs.mkdtemp(path.join(parent,'rb-java-context-junit-'));
+  t.after(async()=>{
+    const owned = await fs.realpath(root);
+    assert.equal(path.dirname(owned),parent);
+    assert.match(path.basename(owned),/^rb-java-context-junit-/);
+    await fs.rm(owned,{recursive:true,force:true,maxRetries:8,retryDelay:150});
+  });
+  const workspace = path.join(root,'workspace'), sources = path.join(workspace,'src','test','java');
+  const file = path.join(sources,'fixture','ContextTests.java'), classes = path.join(workspace,'classes');
+  await fs.mkdir(path.dirname(file),{recursive:true});
+  await fs.mkdir(classes);
+  const text = [
+    'package fixture;',
+    'import org.junit.jupiter.api.Test;',
+    'class ContextTests {',
+    '  @Test void selected() {',
+    '    System.out.println("EXACT_CONTEXT_TEST");',
+    '  }',
+    '  @Test void other() {',
+    '    throw new AssertionError("UNRELATED_CONTEXT_TEST_RAN");',
+    '  }',
+    '}',
+    ''
+  ].join('\n');
+  await fs.writeFile(file,text,{flag:'wx'});
+  const runtime = await provisionTestingRuntime({target:path.join(root,'runtime'),javaHome,
+    cacheDirectory:process.env.RB_JAVA_CONTEXT_TEST_DOWNLOADS || path.join(root,'downloads')});
+  const javac = path.join(javaHome,'bin','javac'+(process.platform==='win32' ? '.exe' : ''));
+  const compiled = await execute(javac,['-g','-encoding','UTF-8','-classpath',runtime.junitJar,'-d',classes,file],{cwd:workspace});
+  assert.equal(compiled.code,0,compiled.output);
+  const config = {workspace,javaHome,runtime,classPath:[classes],testClassPaths:[classes],sourceRoots:[sources],
+    classDirectories:[classes],outputRoot:path.join(workspace,'results'),timeoutMs:15000};
+  const f = fixture(workspace,file);
+  t.after(()=>f.handler.dispose());
+  f.document.getText = ()=>text;
+  f.editor.selection.active = point(4,16);
+  f.state.symbols = [type('ContextTests',2,9,[method('selected()',3,5),method('other()',6,8)])];
+  f.state.tests = {state:'stale',tests:[]};
+  f.testing.discover = async()=>{
+    const found = await discoverTests(config);
+    assert.equal(found.state,'completed');
+    assert.ok(found.tests.some(item=>item.methodName==='other'));
+    return {state:'ready',tests:found.tests.map(item=>({...item,nativeId:item.id,framework:'junit',projectId:'live'}))};
+  };
+  f.java.requestWorkspaceCommand = ()=>assert.fail('Test context must precede main-class lookup.');
+  f.testing.run = async ({includeIds,debug})=>{
+    assert.equal(debug,false);
+    assert.equal(includeIds.length,1);
+    const result = await runTests(config,{selectors:[{kind:'uniqueId',value:includeIds[0]}]});
+    assert.equal(result.summary.testsStarted,1);
+    assert.equal(result.summary.testsSucceeded,1);
+    assert.equal(result.summary.testsFailed,0);
+    assert.match(result.output,/EXACT_CONTEXT_TEST/u);
+    assert.doesNotMatch(result.output,/UNRELATED_CONTEXT_TEST_RAN/u);
+    return result;
+  };
+  const result = await f.commands.get(RUN_CONTEXT)();
+  assert.equal(result?.state,'completed',f.errors.join('\n'));
+  assert.deepEqual(f.prompts,[]);
+  assert.deepEqual(f.fallbacks,[]);
+});

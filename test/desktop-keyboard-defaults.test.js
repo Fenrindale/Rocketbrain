@@ -106,6 +106,10 @@ test('Desktop source and bundled resolvers select the same familiar defaults', (
   assert.deepEqual(keys('workbench.action.debug.continue'), ['f9']);
   assert.deepEqual(keys('rocketbrain.java.workbench.debug'), ['shift+f9', 'alt+shift+f9']);
   assert.deepEqual(keys('rocketbrain.java.workbench.run'), ['shift+f10', 'alt+shift+f10']);
+  assert.deepEqual(keys('rocketbrain.java.debugContextConfiguration'), ['shift+f9']);
+  assert.deepEqual(keys('rocketbrain.java.runContextConfiguration'), ['shift+f10']);
+  assert.match(source.find(row => row[1] === 'rocketbrain.java.runContextConfiguration')[2], /intellij.*!inDebugMode.*editorTextFocus.*editorLangId == java/);
+  assert.match(source.find(row => row[0] === 'shift+f10' && row[1] === 'rocketbrain.java.workbench.run')[2], /!editorTextFocus.*editorLangId != java/);
   assert.deepEqual(keys('rocketbrain.java.attachProcess'), ['ctrl+alt+f5']);
   assert.match(source.find(row => row[1] === 'rocketbrain.java.attachProcess')[2], /intellij.*isWorkspaceTrusted.*!inDebugMode/);
   assert.deepEqual(keys('editor.debug.action.runToCursor'), ['alt+f9']);

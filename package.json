@@ -1370,6 +1370,8 @@
         "category": "Rocketbrain",
         "icon": "$(debug-alt)"
       },
+      { "command": "rocketbrain.java.runContextConfiguration", "title": "Run Current Java Context", "category": "Rocketbrain", "enablement": "rocketbrain.workspaceMode == intellij && isWorkspaceTrusted && !inDebugMode" },
+      { "command": "rocketbrain.java.debugContextConfiguration", "title": "Debug Current Java Context", "category": "Rocketbrain", "enablement": "rocketbrain.workspaceMode == intellij && isWorkspaceTrusted && !inDebugMode" },
       {
         "command": "rocketbrain.java.workbench.stop",
         "title": "Stop Managed Java Work",

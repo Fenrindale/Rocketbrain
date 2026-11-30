@@ -69,7 +69,7 @@ async function exerciseNativeForceExecution(page, step) {
     await focusLine(page,line);
     await page.keyboard.press('Control+F8');
   }
-  await page.keyboard.press('Shift+F9');
+  await page.keyboard.press('Alt+Shift+F9');
   const picker = page.locator('.quick-input-widget:visible').first();
   if (await picker.waitFor({timeout:1800}).then(()=>true,()=>false)) {
     await picker.getByText('Desktop smoke · Java App',{exact:true}).first().click({timeout:12000});

@@ -155,6 +155,8 @@ async function activate(context) {
   context.subscriptions.push(java);
   const javaTesting=require('./java/testing-vscode').registerJavaTesting(context,vscode,{java});
   activeJavaTesting=javaTesting;context.subscriptions.push(javaTesting);
+  if (desktop) context.subscriptions.push(require('./java/context-launch-vscode').registerJavaContextLaunch(vscode,
+    {java,testing:javaTesting,getMode:()=>workspaceMode}));
   const httpTools = require('./http/vscode').registerHttpTools(context,vscode);
   const webdav = require('./http/webdav-vscode').registerWebDav(context,vscode);
   context.subscriptions.push(webdav);
