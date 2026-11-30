@@ -5,7 +5,7 @@ const { identifier } = require('./probe-transport');
 const delimiter = new Map([['[', ']'], ['{', '}'], ['(', ')'], ['<', '>']]);
 const lexicalToken = /--[^\n]*|\/\*[\s\S]*?(?:\*\/|$)|n?q'[^\s]|'(?:''|[^'])*(?:'|$)|"(?:""|[^"])*(?:"|$)|[a-z][a-z0-9_$#]*|\s+|./giu;
 
-function stepTargets(source, owner, activeLine) {
+function oracleSourceTokens(source, lastLine = Infinity) {
   const tokens = [];
   const scanner = new RegExp(lexicalToken);
   let line = 1, lineOffset = 0;
@@ -24,8 +24,13 @@ function stepTargets(source, owner, activeLine) {
       line++;
       lineOffset = match.index + offset + 1;
     }
-    if (line > activeLine + 1) break;
+    if (line > lastLine + 1) break;
   }
+  return tokens;
+}
+
+function stepTargets(source, owner, activeLine) {
+  const tokens = oracleSourceTokens(source, activeLine);
   const occurrences = new Map();
   for (let i = 0; i + 1 < tokens.length; i++) {
     const current = tokens[i];
@@ -45,4 +50,4 @@ function stepTargets(source, owner, activeLine) {
   return candidates.slice(0, 8);
 }
 
-module.exports = { stepTargets };
+module.exports = { oracleSourceTokens, stepTargets };

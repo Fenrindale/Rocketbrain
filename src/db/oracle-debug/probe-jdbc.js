@@ -18,6 +18,10 @@ const encode = value => value === null ? '-' : Buffer.from(String(value), 'utf8'
 const workerFailures = new Map([
   ['stale-source', ['stale-source', 'The deployed Oracle routine source or arguments changed.']],
   ['no-debug-info', ['no-debug-info', 'The deployed Oracle routine has no debug information.']],
+  ['expression', ['invalid-expression', 'Oracle rejected the scalar expression.']],
+  ['expression-types', ['invalid-expression', 'Use compatible declared scalar types for each Oracle operator.']],
+  ['expression-range', ['invalid-expression', 'The Oracle scalar result or operand is out of range.']],
+  ['expression-divide', ['invalid-expression', 'Oracle cannot divide by zero.']],
   ['identity', ['identity-mismatch', 'The Oracle session did not match the approved service, container, database and login.']],
   ['driver', ['driver', 'The approved JAR does not provide the Oracle Thin JDBC driver.']]
 ]);
@@ -214,6 +218,20 @@ function controllerLease(identity, wire, authorize) {
       if (typeof name !== 'string' || !identifier.test(name) || frame !== 0) throw error('invalid-variable', 'Choose an owned scalar in the current PL/SQL frame.');
       const [status, value] = await request('get-value', [name, frame], deadline);
       return { status, value };
+    },
+    async evaluateScalarExpression(instructions, deadline) {
+      if (!Array.isArray(instructions) || instructions.length < 1 || instructions.length > 48 ||
+          instructions.some(item => !Array.isArray(item) || item.length !== 2 || !/^[A-Z0-9_]{2,16}$/.test(item[0]) ||
+            item[1] !== null && (typeof item[1] !== 'string' || Buffer.byteLength(item[1]) > 4000))) {
+        throw error('invalid-expression', 'Choose a bounded Oracle scalar expression.');
+      }
+      const fields = await request('evaluate', instructions.flat(), deadline);
+      const [type, value] = fields;
+      if (fields.length !== 2 || !['NUMBER', 'VARCHAR2', 'BOOLEAN', 'NULL'].includes(type) ||
+          value !== null && (Buffer.byteLength(value) > 32767 || type === 'NULL' || type === 'BOOLEAN' && !['TRUE', 'FALSE'].includes(value))) {
+        throw error('protocol', 'Oracle Probe returned an invalid scalar expression result.');
+      }
+      return Object.freeze(value === null ? { kind: 'null', type } : { kind: 'value', type, value });
     },
     async detach(deadline) { await request('detach', [], deadline); },
     async rollback(deadline) { await request('rollback', [], deadline); },

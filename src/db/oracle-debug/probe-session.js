@@ -1,6 +1,8 @@
 'use strict';
 
+const { createHash } = require('node:crypto');
 const { OracleProbeError, approvedOrigin, ownedRoutine, validateIdentity, scalarBind, breakpointLine, identifier, plainString } = require('./probe-transport');
+const { declaredScalars, parseExpression, scalarOperand } = require('./probe-expression');
 
 const stepFlags = new Map([
   ['resume', 'none'],
@@ -15,7 +17,7 @@ const pauseReasons = new Set([
 ]);
 const stepReasons = new Set(['reason_line', 'reason_enter', 'reason_return', 'reason_finish']);
 const recoverable = new Set(['invalid-line', 'breakpoint-rejected', 'breakpoint-conflict', 'invalid-variable', 'invalid-frame', 'outside-owner',
-  'invalid-step-target']);
+  'invalid-step-target', 'invalid-expression']);
 
 const sameProgram = (location, program) => location?.owner === program?.owner &&
   location?.name === program?.name && location?.type === program?.type;
@@ -460,20 +462,59 @@ class OracleProbeSession {
       if (typeof name !== 'string' || !identifier.test(name.toUpperCase()) || !/^[\x20-\x7e]+$/.test(name)) {
         throw new OracleProbeError('invalid-variable', 'Choose one unquoted PL/SQL scalar name.');
       }
-      if (frame !== 0) throw new OracleProbeError('invalid-frame', 'Oracle Probe can inspect only the current frame in this session.');
-      if (this.#event.location?.owner !== this.#origin.owner) {
-        throw new OracleProbeError('outside-owner', 'Scalar reads require a current PL/SQL frame owned by the selected Oracle login.');
-      }
-      const result = await this.#rpc('controller', 'getValue', name.toUpperCase(), frame);
-      if (result?.status === 'error_nullvalue') return Object.freeze({ kind: 'null' });
-      if (['error_no_such_object', 'error_bogus_frame'].includes(result?.status)) return Object.freeze({ kind: 'missing' });
-      if (['error_no_debug_info', 'error_unknown_type', 'error_indexed_table'].includes(result?.status)) return Object.freeze({ kind: 'unavailable' });
-      expectSuccess(result);
-      if (typeof result.value !== 'string' || Buffer.byteLength(result.value, 'utf8') > 32767) {
-        throw new OracleProbeError('protocol', 'Oracle Probe returned an invalid scalar value.');
-      }
-      return Object.freeze({ kind: 'value', value: result.value });
+      this.#requireOwnedFrame(frame);
+      return this.#readScalarValue(name.toUpperCase());
     });
+  }
+
+  async evaluateScalarExpression(expression, frame = 0) {
+    return this.#whilePaused(async () => {
+      const current = this.#requireOwnedFrame(frame);
+      const operations = parseExpression(expression);
+      const names = [...new Set(operations.filter(([op]) => op === 'VARIABLE').map(([, name]) => name))];
+      const bound = new Map();
+      if (names.length) {
+        const observed = await this.#rpc('controller', 'inspectCallee', current);
+        const pinned = sameProgram(current, this.#routine) ? this.#routine.sourceHash : this.#event.callee?.target.sourceHash;
+        if (!observed?.debuggable || typeof observed.source !== 'string' || Buffer.byteLength(observed.source) > 1024 * 1024 ||
+            pinned && observed.sourceHash !== pinned ||
+            createHash('sha256').update(observed.source).digest('hex') !== observed.sourceHash) {
+          throw new OracleProbeError('invalid-expression', 'Oracle did not confirm the current source for typed scalar evaluation.');
+        }
+        const types = declaredScalars(observed.source);
+        for (const name of names) {
+          const type = types.get(name);
+          if (!type) throw new OracleProbeError('invalid-expression', 'A referenced variable has no unambiguous NUMBER or VARCHAR2 declaration.');
+          const value = await this.#readScalarValue(name);
+          if (!['null', 'value'].includes(value.kind)) {
+            throw new OracleProbeError('invalid-expression', 'A referenced Oracle scalar is unavailable in this frame.');
+          }
+          bound.set(name, scalarOperand(type, value.kind === 'null' ? null : value.value));
+        }
+      }
+      const instructions = operations.map(item => item[0] === 'VARIABLE' ? bound.get(item[1]) : item);
+      return this.#rpc('controller', 'evaluateScalarExpression', instructions);
+    });
+  }
+
+  #requireOwnedFrame(frame) {
+    if (frame !== 0) throw new OracleProbeError('invalid-frame', 'Oracle Probe can inspect only the current frame in this session.');
+    if (this.#event.location?.owner !== this.#origin.owner) {
+      throw new OracleProbeError('outside-owner', 'Scalar reads require a current PL/SQL frame owned by the selected Oracle login.');
+    }
+    return this.#event.location;
+  }
+
+  async #readScalarValue(name) {
+    const result = await this.#rpc('controller', 'getValue', name, 0);
+    if (result?.status === 'error_nullvalue') return Object.freeze({ kind: 'null' });
+    if (['error_no_such_object', 'error_bogus_frame'].includes(result?.status)) return Object.freeze({ kind: 'missing' });
+    if (['error_no_debug_info', 'error_unknown_type', 'error_indexed_table'].includes(result?.status)) return Object.freeze({ kind: 'unavailable' });
+    expectSuccess(result);
+    if (typeof result.value !== 'string' || Buffer.byteLength(result.value, 'utf8') > 32767) {
+      throw new OracleProbeError('protocol', 'Oracle Probe returned an invalid scalar value.');
+    }
+    return Object.freeze({ kind: 'value', value: result.value });
   }
 
   stop() {
