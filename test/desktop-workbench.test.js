@@ -122,6 +122,27 @@ test('recent changes show saved revisions in date order and use the native histo
   assert.equal(selected[2].uri, project);
 });
 
+test('recent changes lists each dirty workspace editor once and compares the exact resource with disk', async () => {
+  const resource = (path, scheme = 'file') => ({ path, scheme, toString: () => scheme + ':' + path });
+  const dirty = resource('/workspace/Dirty.java');
+  const outside = resource('/elsewhere/Ignore.java');
+  const scratch = resource('/workspace/Scratch.java', 'untitled');
+  const saved = resource('/workspace/Saved.java');
+  const item = (uri, isDirty) => ({ editor: { resource: uri, isDirty: () => isDirty, getName: () => uri.path.split('/').at(-1) } });
+  const workbench = createWorkbench('intellij', false, 1, [], {
+    editors: [item(dirty, true), item(dirty, true), item(outside, true), item(scratch, true), item(saved, false)],
+    history: { async getAll() { return []; }, async getEntries() { assert.fail('Unexpected saved entries'); } },
+    isInsideWorkspace: uri => uri.path.startsWith('/workspace/')
+  });
+  await flush();
+  await workbench.commands.executeCommand('rocketbrain.desktop.recentChanges');
+  assert.deepEqual(Array.from(workbench.picker.items, choice => [choice.label, choice.description]), [['Dirty.java', 'Unsaved']]);
+  workbench.picker.selectedItems = [workbench.picker.items[0]];
+  workbench.picker.accept();
+  assert.equal(workbench.events.at(-1)[1], 'workbench.files.action.compareWithSaved');
+  assert.equal(workbench.events.at(-1)[2], dirty);
+});
+
 test('source-control comparison follows the focused Git row regardless of click settings', async () => {
   const resource = name => ({ toString: () => name });
   const sourceUri = resource('file:///repo/Change.txt');

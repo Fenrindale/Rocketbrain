@@ -1,5 +1,6 @@
 import { CancellationTokenSource } from '../../base/common/cancellation.js';
 import { DisposableStore } from '../../base/common/lifecycle.js';
+import { URI } from '../../base/common/uri.js';
 import { DiffEditorWidget } from '../../editor/browser/widget/diffEditor/diffEditorWidget.js';
 import { EditorOption } from '../../editor/common/config/editorOptions.js';
 import { MenuId, MenuRegistry } from '../../platform/actions/common/actions.js';
@@ -14,6 +15,7 @@ import { Registry } from '../../platform/registry/common/platform.js';
 import { IWorkspaceContextService } from '../../platform/workspace/common/workspace.js';
 import { registerWorkbenchContribution2, WorkbenchPhase } from '../common/contributions.js';
 import { EditorsOrder } from '../common/editor.js';
+import { EditorInput } from '../common/editor/editorInput.js';
 import { IViewDescriptorService, ViewContainerLocation } from '../common/views.js';
 import { IExplorerService } from '../contrib/files/browser/files.js';
 import { IClipboardService } from '../../platform/clipboard/common/clipboardService.js';
@@ -598,7 +600,7 @@ class RocketbrainWorkbench {
 	}
 
 	private async recentChanges(history: IWorkingCopyHistoryService): Promise<void> {
-		type Choice = IQuickPickItem & { entry: IWorkingCopyHistoryEntry };
+		type Choice = IQuickPickItem & ({ entry: IWorkingCopyHistoryEntry } | { editor: EditorInput; resource: URI });
 		const picker = this.quickInput.createQuickPick<Choice>();
 		const lifetime = new DisposableStore();
 		const cancellation = lifetime.add(new CancellationTokenSource());
@@ -607,16 +609,32 @@ class RocketbrainWorkbench {
 		const activeResource = this.editors.activeEditor?.resource?.toString();
 		const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 		picker.title = 'Recent Changes';
-		picker.placeholder = 'Loading saved changes';
+		const inScope = (resource: URI) => workspaceOpen ? this.workspace.isInsideWorkspace(resource) : resource.toString() === activeResource;
+		const dirty = new Map<string, Choice>();
+		for (const { editor } of this.editors.getEditors(EditorsOrder.MOST_RECENTLY_ACTIVE)) {
+			const resource = editor.resource;
+			if (dirty.size >= 250) {
+				break;
+			}
+			if (resource?.scheme === 'file' && editor.isDirty() && inScope(resource) && !dirty.has(resource.toString())) {
+				dirty.set(resource.toString(), { label: editor.getName(), description: 'Unsaved', detail: resource.path, editor, resource });
+			}
+		}
+		picker.items = [...dirty.values()];
+		picker.placeholder = 'Loading recent changes';
 		picker.busy = true;
 		picker.matchOnDescription = true;
 		lifetime.add(picker.onDidAccept(() => {
-			const entry = picker.selectedItems[0]?.entry;
+			const choice = picker.selectedItems[0];
 			picker.hide();
-			if (entry) {
+			if (choice && 'entry' in choice) {
+				const { entry } = choice;
 				void this.commands.executeCommand('workbench.action.localHistory.compareWithPrevious', {
 					handle: entry.id, uri: entry.workingCopy.resource
 				}).catch(error => this.notifications.error(error));
+			} else if (choice?.editor.isDirty() && inScope(choice.resource)) {
+				void this.commands.executeCommand('workbench.files.action.compareWithSaved', choice.resource)
+					.catch(error => this.notifications.error(error));
 			}
 		}));
 		lifetime.add(picker.onDidHide(() => {
@@ -627,8 +645,7 @@ class RocketbrainWorkbench {
 		this.disposables.add(lifetime);
 		picker.show();
 		try {
-			const resources = (await history.getAll(token)).filter(resource => workspaceOpen
-				? this.workspace.isInsideWorkspace(resource) : resource.toString() === activeResource);
+			const resources = (await history.getAll(token)).filter(inScope);
 			const entries: IWorkingCopyHistoryEntry[] = [];
 			for (let index = 0; index < resources.length && !token.isCancellationRequested; index += 12) {
 				const batch = await Promise.all(resources.slice(index, index + 12).map(resource => history.getEntries(resource, token)));
@@ -637,13 +654,13 @@ class RocketbrainWorkbench {
 				entries.length = Math.min(entries.length, 250);
 			}
 			if (!token.isCancellationRequested) {
-				picker.items = entries.map(entry => ({
+				picker.items = [...dirty.values(), ...entries.map(entry => ({
 					label: entry.workingCopy.name,
 					description: date.format(entry.timestamp),
 					detail: entry.workingCopy.resource.path,
 					entry
-				}));
-				picker.placeholder = entries.length ? 'Select a saved change to compare with its previous version' : 'No saved changes';
+				}))];
+				picker.placeholder = picker.items.length ? 'Select a change to compare' : 'No recent changes';
 			}
 		} catch (error) {
 			if (!token.isCancellationRequested) {
