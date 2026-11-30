@@ -176,4 +176,4 @@ async function exerciseJavaEditorKeyProofs(page, step, project) {
   assert.equal(fs.readFileSync(expected,'utf8'),source.join('\n'));
 }
 
-module.exports = { proofLabels,seedJavaEditorKeyProofs,exerciseJavaEditorKeyProofs };
+module.exports = { proofLabels,seedJavaEditorKeyProofs,exerciseJavaEditorKeyProofs,clipboardContainsFile };

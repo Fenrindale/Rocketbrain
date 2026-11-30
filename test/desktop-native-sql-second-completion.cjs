@@ -21,7 +21,11 @@ async function seedSqlSecondCompletionDatabase(connection) {
 
 async function exerciseSqlSecondCompletion(page, step) {
   await openSqlFixture(page, file);
-  await placeCursor(page, prefix, prefix.length - 1);
+  await placeCursor(page, prefix, 0);
+  await page.keyboard.press('End');
+  await page.keyboard.press('ArrowLeft');
+  await page.locator('[id="workbench.parts.statusbar"]').getByText(`Ln 1, Col ${prefix.length + 1}`, { exact: true })
+    .first().waitFor({ timeout: 10000 });
   await page.keyboard.press('Control+Space');
   const suggestions = page.locator('.suggest-widget.visible:visible').first();
   await suggestions.getByText(local, { exact: true }).waitFor({ timeout: 10000 });

@@ -87,6 +87,7 @@ async function goTo(page, row, column) {
   await page.keyboard.insertText(`${row}:${column}`);
   await page.keyboard.press('Enter');
   await picker(page).waitFor({ state: 'hidden', timeout });
+  await part(page, 'editor').locator('.monaco-editor.focused:visible').first().waitFor({ timeout });
   await position(page, row, column);
 }
 
@@ -201,12 +202,12 @@ async function witnessIndentAndComments(page, fixture, row, record) {
 
 async function witnessUndoRedo(page, mode, lines, row, record) {
   const [before, text, after] = lines.slice(row - 2, row + 1);
-  const changed = text.replace(words, 'alpha revised beta gamma');
+  const changed = text.replace(words, 'alpha revised_beta gamma');
   const column = text.indexOf('beta') + 1;
   const restored = () => expectRows(page, [before, text, after]);
   const edited = () => expectRows(page, [before, changed, after]);
   await goTo(page, row, column);
-  await page.keyboard.insertText('revised ');
+  await page.keyboard.insertText('revised_');
   await edited();
   await page.keyboard.press('Control+z');
   await restored();

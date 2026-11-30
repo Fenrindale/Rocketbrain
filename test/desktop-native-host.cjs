@@ -37,7 +37,16 @@ const databaseRunConfigurations = process.env.RB_DESKTOP_SMOKE_DB_RUN_CONFIGURAT
 const keyScope011 = process.env.RB_DESKTOP_SMOKE_TARGET_011;
 const keyScope012 = process.env.RB_DESKTOP_SMOKE_TARGET_012;
 const keyScope013 = process.env.RB_DESKTOP_SMOKE_TARGET_013;
-const keyScope = keyScope013 || keyScope012 || keyScope011;
+const keyScope014 = process.env.RB_DESKTOP_SMOKE_TARGET_014;
+const keyScope = keyScope014 || keyScope013 || keyScope012 || keyScope011;
+const sqlSecond014 = keyScope014 === 'sql-second-completion' ? require('./desktop-native-sql-second-completion.cjs') : undefined;
+const sqlRoutine014 = keyScope014 === 'sql-routine-shortcuts' ? require('./desktop-native-sql-routine-shortcuts.cjs') : undefined;
+const javaExpected014 = keyScope014 === 'java-expected-contexts' ? require('./desktop-native-java-expected-contexts.cjs') : undefined;
+const javaOneShot014 = keyScope014 === 'java-one-shot' ? require('./desktop-native-java-breakpoint-shortcuts.cjs') : undefined;
+const oracleKeys014 = keyScope014 === 'oracle-debug' ? require('./desktop-native-oracle-probe.cjs') : undefined;
+const oracleFixture014 = oracleKeys014?.oracleFixture();
+const clipboard014 = keyScope014 === 'clipboard-paths' ? require('./desktop-native-clipboard-paths-014.cjs') : undefined;
+const sharedEditor014 = keyScope014 === 'shared-editor' ? require('./desktop-native-shared-editor-015.cjs') : undefined;
 const searchKeys013 = keyScope013 === 'search-navigation' ? require('./desktop-native-search-navigation-013.cjs') : undefined;
 const contextKeys013 = keyScope013 === 'java-context' ? require('./desktop-native-java-context-launch.cjs') : undefined;
 const moveKeys013 = keyScope013 === 'sql-file-move' ? require('./desktop-native-sql-file-move-013.cjs') : undefined;
@@ -149,6 +158,12 @@ function createInstalledRun(db) {
   contextKeys013?.seedJavaContextLaunch(project);
   moveKeys013?.seedSqlFileMove(project);
   symbolKeys013?.seedSqlSymbol(project);
+  sqlSecond014?.seedSqlSecondCompletionFixture(project);
+  sqlRoutine014?.seedSqlRoutineShortcutFixture(project);
+  javaExpected014?.seedJavaExpectedContexts(project);
+  oracleKeys014?.seedOracleProbe(project, oracleFixture014);
+  clipboard014?.seedClipboardPaths(project);
+  sharedEditor014?.seedSharedEditorKeys(project);
   sqlRefactorings?.seedSqlRefactorings(project);
   const settings = {
     'rocketbrain.java.enabled': !databaseOnly,
@@ -158,6 +173,7 @@ function createInstalledRun(db) {
     'workbench.startupEditor': 'none',
     'window.dialogStyle': 'custom',
     ...(moveKeys013 && { 'files.simpleDialog.enable': true }),
+    ...(sharedEditor014 && { 'files.autoSave': 'off', 'editor.formatOnSave': false }),
     'workbench.secondarySideBar.defaultVisibility': 'hidden',
     'telemetry.telemetryLevel': 'off',
     'update.mode': 'none',
@@ -181,6 +197,10 @@ function createInstalledRun(db) {
       'rocketbrain.java.debugBundlePath': debugBundle.path,
     });
     if (toolKeys) settings['rocketbrain.java.stepFilters'] = { skipClasses: ['dev.rocketbrain.ForceStepCalls'] };
+  }
+  if (oracleFixture014) {
+    settings['rocketbrain.java.javaHome'] = fs.realpathSync(process.env.RB_DESKTOP_JAVA_HOME);
+    settings['rocketbrain.oracle.probeProfiles'] = [oracleFixture014.profile];
   }
   fs.writeFileSync(path.join(user, 'settings.json'), JSON.stringify(settings));
   fs.writeFileSync(path.join(driver, 'package.json'), JSON.stringify({
@@ -1011,7 +1031,21 @@ async function run(db) {
         workbenchOnly ? (databaseOnly ? 'workbench-database' : 'workbench-java') :
         javaOnly ? 'java' : databaseOnly ? 'database' : 'java-and-database'
     };
-    if (keyScope013) {
+    if (keyScope014) {
+      const mode = databaseOnly ? 'Database' : 'Java';
+      const project = path.join(output, 'maven');
+      await action(titlebar(page), mode + ' Mode').click({ timeout: 12000 });
+      await header(page, databaseOnly ? 'Database' : 'Project').waitFor({ timeout: 10000 });
+      if (databaseOnly) await assertSideLayout(page, 'Explorer');
+      if (sqlSecond014 && databaseOnly) await sqlSecond014.exerciseSqlSecondCompletion(page, step);
+      else if (sqlRoutine014 && databaseOnly) await sqlRoutine014.exerciseSqlRoutineShortcuts(page, step);
+      else if (javaExpected014 && !databaseOnly) await javaExpected014.exerciseJavaExpectedContexts(page, step);
+      else if (javaOneShot014 && !databaseOnly) await javaOneShot014.exerciseReservedTemporaryBreakpoint(page, step);
+      else if (oracleKeys014 && databaseOnly) await oracleKeys014.exerciseOracleProbe(page, step, project, oracleFixture014);
+      else if (clipboard014) await clipboard014.exerciseClipboardPaths(page, mode, step, project);
+      else if (sharedEditor014) await sharedEditor014.exerciseSharedEditorKeys(page, mode, step, project);
+      else throw Error('Choose a supported 0.14 keymap verification scope.');
+    } else if (keyScope013) {
       const mode = databaseOnly ? 'Database' : 'Java';
       const project = path.join(output, 'maven');
       await action(titlebar(page), mode + ' Mode').click({ timeout: 12000 });
@@ -1137,6 +1171,11 @@ async function main() {
   const db = await (engine === 'mysql' ? startMysqlFixture() : startFixture());
   let result, failure;
   try {
+    if (sqlSecond014) {
+      const connection = await mysql.createConnection(db.config);
+      try { await sqlSecond014.seedSqlSecondCompletionDatabase(connection); }
+      finally { await connection.end(); }
+    }
     if (reviewKeys) {
       const connection = await mysql.createConnection(db.config);
       try {
@@ -1153,7 +1192,7 @@ async function main() {
     failure = error;
   } finally { await db.stop(); }
   if (failure) {
-    if ((keyScope012 || keyScope013) && verifiedInstalledBuild && steps.length) {
+    if ((keyScope012 || keyScope013 || keyScope014) && verifiedInstalledBuild && steps.length) {
       const evidence = path.join(output, 'desktop-native-partial-receipt.json');
       fs.writeFileSync(evidence, JSON.stringify({ ...verifiedInstalledBuild, steps, status: 'partial', ownedFixtureStopped: true }, null, 2), { flag: 'wx' });
       console.log('Completed key observations: ' + evidence);
