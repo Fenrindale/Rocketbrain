@@ -1,6 +1,8 @@
 import { CancellationTokenSource } from '../../base/common/cancellation.js';
 import { DisposableStore } from '../../base/common/lifecycle.js';
+import { isWindows } from '../../base/common/platform.js';
 import { URI } from '../../base/common/uri.js';
+import { ICodeEditor } from '../../editor/browser/editorBrowser.js';
 import { DiffEditorWidget } from '../../editor/browser/widget/diffEditor/diffEditorWidget.js';
 import { EditorOption } from '../../editor/common/config/editorOptions.js';
 import { MenuId, MenuRegistry } from '../../platform/actions/common/actions.js';
@@ -146,6 +148,23 @@ CommandsRegistry.registerCommand('rocketbrain.desktop.moveSelectedFile', accesso
 
 CommandsRegistry.registerCommand('rocketbrain.desktop.focusFilesTool', accessor => {
 	return accessor.get(IViewsService).openViewContainer(filesContainer, true);
+});
+
+CommandsRegistry.registerCommand('rocketbrain.desktop.copyEditorSelection', async (accessor, cut: boolean) => {
+	const control = accessor.get(IEditorService).activeTextEditorControl;
+	const editor = control instanceof DiffEditorWidget
+		? [control.getOriginalEditor(), control.getModifiedEditor()].find(part => part.hasTextFocus())
+		: control as ICodeEditor | undefined;
+	const commands = accessor.get(ICommandService);
+	const viewModel = editor?._getViewModel?.();
+	const selections = editor?.getSelections?.();
+	let text: string | undefined;
+	if (viewModel && selections && !(cut === true && editor?.getOption(EditorOption.readOnly))) {
+		const { sourceText } = viewModel.getPlainTextToCopy(selections, viewModel.getEditorOption(EditorOption.emptySelectionClipboard), isWindows);
+		text = Array.isArray(sourceText) ? sourceText.join(viewModel.model.getEOL()) : sourceText;
+	}
+	await commands.executeCommand(cut === true ? 'editor.action.clipboardCutAction' : 'editor.action.clipboardCopyAction');
+	return text;
 });
 
 CommandsRegistry.registerCommand('rocketbrain.desktop.copyActiveFilePath', async accessor => {

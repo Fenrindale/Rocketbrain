@@ -47,6 +47,33 @@ test('compiled desktop file commands resolve native explorer and clipboard servi
   assert.deepEqual(workbench.events.at(-1), ['command', 'rocketbrain.sql.moveFile', selected]);
 });
 
+test('copy and cut capture the editor text prepared for the Windows clipboard without reading the system clipboard', async () => {
+  const selections = [{ startLineNumber: 2 }];
+  let readOnly = false;
+  const focused = {
+    getSelections: () => selections,
+    getOption: option => { assert.equal(option, 105); return readOnly; },
+    _getViewModel: () => ({
+      model: { getEOL: () => '\r\n' },
+      getEditorOption: option => { assert.equal(option, 45); return true; },
+      getPlainTextToCopy(ranges, fullLine, forceCRLF) {
+        assert.equal(ranges, selections);
+        assert.equal(fullLine, true);
+        assert.equal(forceCRLF, true);
+        return { sourceText: ['first span', 'second span'] };
+      }
+    })
+  };
+  const workbench = createWorkbench('intellij', false, 1, [], { activeTextEditorControl: focused });
+  await flush();
+  assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.copyEditorSelection', false), 'first span\r\nsecond span');
+  assert.equal(workbench.events.at(-1)[1], 'editor.action.clipboardCopyAction');
+  assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.copyEditorSelection', true), 'first span\r\nsecond span');
+  assert.equal(workbench.events.at(-1)[1], 'editor.action.clipboardCutAction');
+  readOnly = true;
+  assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.copyEditorSelection', true), undefined);
+});
+
 test('the editor and tool switcher opens the prior editor and cycles while Control remains down', async () => {
   const editor = name => ({ getName: () => name, getDescription: () => 'src', isDisposed: () => false });
   const first = editor('First.java'), second = editor('Second.java');
@@ -352,7 +379,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     if (id.startsWith('rocketbrain.mode.')) updateContext('rocketbrain.workspaceMode', id.split('.').at(-1));
     const accessor = { get(service) {
       if (service === decorate) return commands;
-      if (service === editorIdentifier) return { activeEditor: settings.activeEditor };
+      if (service === editorIdentifier) return { activeEditor: settings.activeEditor, activeTextEditorControl: settings.activeTextEditorControl };
       if (service === explorerIdentifier) return { getContext: () => settings.selectedFiles ?? [] };
       if (service === clipboardIdentifier) return { async writeText(text) { events.push(['clipboard', text]); } };
       assert.equal(service, historyIdentifier);

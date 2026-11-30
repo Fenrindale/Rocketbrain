@@ -54,11 +54,8 @@ function registerDesktopEditorShortcuts(vscode, context, { getSqlOptions = () =>
   }
 
   async function copyWithHistory(cut) {
-    const editor = vscode.window.activeTextEditor;
-    const selected = editor?.selections.some(selection => !selection.isEmpty);
-    const copyLine = editor && vscode.workspace.getConfiguration('editor', editor.document.uri).get('emptySelectionClipboard', true);
-    await execute(cut ? 'editor.action.clipboardCutAction' : 'editor.action.clipboardCopyAction');
-    if (selected || copyLine) await history.captureCurrent();
+    const text = await execute('rocketbrain.desktop.copyEditorSelection', cut);
+    if (typeof text === 'string') history.remember(text);
   }
 
   async function pasteFromHistory() {
