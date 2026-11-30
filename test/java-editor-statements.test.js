@@ -15,12 +15,12 @@ const { runJavaFixture } = require('./helpers/instance-inline-fixture');
 const config = process.env.ROCKETBRAIN_JAVA_TEST_CONFIG;
 const options = { skip: !config, timeout: 100000 };
 
-function analyze(text, action, marker, length = 0) {
+function analyze(text, action, marker, length = 0, context = {}) {
   const { javaHome } = JSON.parse(fs.readFileSync(config, 'utf8'));
-  const uri = pathToFileURL(path.join(__dirname, 'StatementShortcutFixture.java')).href;
+  const uri = context.uri || pathToFileURL(path.join(__dirname, 'StatementShortcutFixture.java')).href;
   const active = text.indexOf(marker);
   assert.ok(active >= 0, marker);
-  return analyzeJavaSources({ javaHome, sources: [{ uri, text }],
+  return analyzeJavaSources({ javaHome, classpath: context.classpath, namedModule: uri.endsWith('/module-info.java'), sources: [{ uri, text }],
     inspection: { kind: 'editorStatements', uri, action, anchor: active + length, active, indent: '    ' }
   }).then(result => {
     assert.deepEqual(result.errors, []);
@@ -99,9 +99,53 @@ test('Javac moves explicitly selected method declarations and switch-case siblin
   assert.equal(memberUp.next.slice(memberUp.active,memberUp.active+'SecondType'.length),'SecondType');
   assert.match(caseDown?.next || '',/case 0:\n {16}\/\/ continue this case\n {16}secondAction\(\);\n {16}firstAction\(\);\n {16}break;/u);
   assert.equal(sameLine?.next,inline.replace('first(); second();','second(); first();'));
-  assert.deepEqual([crossLabel,initializer],[undefined,undefined]);
+  assert.equal(crossLabel,undefined);
+  assert.match(initializer?.next || '',/int seed = acquire\(\);\n\n {4}\/\*\* Comment travels/u);
   assert.equal(await analyze(inline.replace('second();','second(); /* stays with second */'),'up','second()'),undefined);
   assert.equal((await analyze(memberUp.next,'down','SecondType'))?.next,members);
+});
+
+test('Javac preserves fields, type imports and constant switch rule ownership while guarding initialization and flow', options, async()=>{
+  const members=[
+    'package sample;',
+    'import java.util.List;',
+    '// Set import',
+    'import java.util.Set;',
+    '',
+    'class First {}',
+    '/** Second owns this comment. */',
+    'class Second {',
+    '    private int ready;',
+    '    // This value has no initializer.',
+    '    private int enabled;',
+    '    private int a = later();',
+    '    private int b = later();',
+    '    private int later() { return 1; }',
+    '    int choose(int key) {',
+    '        return switch (key) {',
+    '            case 0 -> a;',
+    '            // rule for one',
+    '            case 1 -> b;',
+    '            default -> 0;',
+    '        };',
+    '    }',
+    '}', ''
+  ].join('\n');
+  const [field,imported,type,rule,initialization,flow,pattern]=await Promise.all([
+    analyze(members,'up','enabled'),
+    analyze(members,'up','java.util.Set'),
+    analyze(members,'up','class Second'),
+    analyze(members,'up','case 1 ->'),
+    analyze(members,'up','int b ='),
+    analyze('class Demo {\n    int run() {\n        int value;\n        value = 4;\n        int result = value;\n        return result;\n    }\n}','up','int result'),
+    analyze('class Demo {\n    void run(Object value) {\n        System.out.println(value);\n        switch (value) {\n            case String s when !s.isEmpty() -> System.out.println(s);\n            case String rest -> System.out.println(rest);\n            default -> {}\n        }\n    }\n}','up','case String rest')
+  ]);
+  assert.match(field?.next || '',/This value has no initializer\.\n {4}private int enabled;\n {4}private int ready;/u);
+  assert.match(imported?.next || '',/Set import\nimport java.util.Set;\nimport java.util.List;/u);
+  assert.match(type?.next || '',/Second owns this comment[^]*class Second[^]*class First \{\}/u);
+  assert.match(rule?.next || '',/rule for one\n {12}case 1 -> b;\n {12}case 0 -> a;/u);
+  assert.equal((await analyze(field.next,'down','enabled'))?.next,members);
+  assert.deepEqual([initialization,flow,pattern],[undefined,undefined,undefined]);
 });
 
 test('Javac completes a pending Java statement and opens an indented body where the grammar permits it', options, async () => {
@@ -155,6 +199,23 @@ test('Javac repairs multiline delimiters and ends package, import, field and int
   }
   const ambiguous='class Draft {\n    void run() { missed(1 2); }\n}';
   assert.equal(await analyze(ambiguous,'complete','missed'),undefined);
+});
+
+test('Javac completes lambda and switch rule bodies, incomplete case labels and module directives', options, async()=>{
+  const cases=[
+    ['class Demo { void run(){\n    Runnable job = () -> // work\n}}','->',/job = \(\) -> \{ \/\/ work\n {8}\n {4}\};/u],
+    ['class Demo { void run(){\n    call(() -> // work\n    );\n}}','->',/call\(\(\) -> \{ \/\/ work\n {8}\n {4}\}\n {4}\);/u],
+    ['class Demo { void run(int x){\n    switch (x) {\n        case 0 -> // work\n        default -> {}\n    }\n}}','case 0',/case 0 -> \{ \/\/ work\n {12}\n {8}\}/u],
+    ['class Demo { void run(int x){\n    switch (x) {\n        case 0 // classic\n        default: break;\n    }\n}}','case 0',/case 0: \/\/ classic\n {12}\n/u],
+    ['class Demo { void run(int x){\n    switch (x) {\n        case 0 // rule\n        default -> {}\n    }\n}}','case 0',/case 0 -> \{ \/\/ rule\n {12}\n {8}\}/u],
+    ['module sample.fixture {\n    requires java.sql // directive\n}', 'java.sql', /requires java.sql; \/\/ directive\n {4}\n/u,{
+      uri:pathToFileURL(path.join(__dirname,'module-info.java')).href}]
+  ];
+  for (const [fresh,marker,shape,context] of cases) {
+    const result=await analyze(fresh,'complete',marker,0,context);
+    assert.match(result?.next || '',shape,fresh);
+    assert.equal(result.next[result.active],'\n');
+  }
 });
 
 test('Javac moves adjacent argument, declaration parameter, enum and array elements without rewriting separators', options, async () => {
@@ -261,7 +322,20 @@ test('Javac reparses edited statements and structural element order in a running
     '                break;',
     '        }',
     '        value.append(new Pair(/* first */ "E", /* second */ "F").join());',
+    '        value.append(choose(1));',
+    '        Runnable hook = () -> { value.append("H"); }; // retain hook',
+    '        hook.run();',
     '        return value.toString();',
+    '    }',
+    '    private int earlier;',
+    '    // The token field keeps its comment and value.',
+    '    private String token = "G";',
+    '    private String choose(int flag) {',
+    '        return switch (flag) {',
+    '            case 0 -> "ignored";',
+    '            case 1 -> token;',
+    '            default -> "other";',
+    '        };',
     '    }',
     '    record Pair(String left, String right) { String join() { return left + right; } }',
     '    public static void main(String[] args) {',
@@ -310,7 +384,7 @@ test('Javac reparses edited statements and structural element order in a running
 
   const run = async binary => runJavaFixture({ javaHome, file, binaryDirectory: path.join(directory, binary),
     className: 'fixture.SpringStatementProbe', classpath });
-  assert.deepEqual(await run('before'), { output: 'ABCDEF' });
+  assert.deepEqual(await run('before'), { output: 'ABCDEFGH' });
   const draft = source.replace('); // retain', '; // retain');
   const completed = await analyze(draft, 'complete', '"A"');
   assert.match(completed?.next || '', /\); \/\/ retain the method call comment/u);
@@ -320,6 +394,13 @@ test('Javac reparses edited statements and structural element order in a running
   assert.match(attribute?.next || '',/@Configuration\(\/\* bean \*\/ value = "statementConfig", \/\* mode \*\/ proxyBeanMethods = false\)/u);
   const argument=await analyze(attribute.next,'right','"E"');
   assert.match(argument?.next || '',/new Pair\(\/\* second \*\/ "F", \/\* first \*\/ "E"\)\.join/u);
-  await fs.promises.writeFile(file, argument.next);
-  assert.deepEqual(await run('after'), { output: 'ABDCFE' });
+  const field=await analyze(argument.next,'up','String token',0,{uri,classpath});
+  assert.match(field?.next || '',/token field keeps[^]*String token = "G";\n {4}private int earlier;/u);
+  const rule=await analyze(field.next,'up','case 1 ->',0,{uri,classpath});
+  assert.match(rule?.next || '',/case 1 -> token;\n {12}case 0 -> "ignored";/u);
+  const pending=rule.next.replace(' -> { value.append("H"); }; // retain hook',' -> // retain hook');
+  const lambda=await analyze(pending,'complete','Runnable hook',0,{uri,classpath});
+  assert.match(lambda?.next || '',/Runnable hook = \(\) -> \{ \/\/ retain hook\n {12}\n {8}\};/u);
+  await fs.promises.writeFile(file,lambda.next.slice(0,lambda.active)+'value.append("H");'+lambda.next.slice(lambda.active));
+  assert.deepEqual(await run('after'), { output: 'ABDCFEGH' });
 });

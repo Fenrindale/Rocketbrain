@@ -1979,7 +1979,7 @@
           "코드 작성 지원"
         ],
         "connection": "partial",
-        "note": "선택한 Java 선언에서 빠진 종결 구문을 보완한다. 모든 선언과 식의 변형은 추가 범위다.",
+        "note": "Java 선언, 람다 본문, 스위치 규칙·레이블과 모듈 지시어의 빠진 종결 구문을 보완하고 다음 입력 위치로 이동한다. 다른 곳에도 문법 오류가 있는 초안과 일부 중첩 구문은 남아 있다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
           "src/java/editor-statements-vscode.js"
@@ -2025,7 +2025,7 @@
           "코드 작성 지원"
         ],
         "connection": "partial",
-        "note": "같은 부모의 완전한 문장, 주석이 붙은 선언 및 일부 스위치 요소를 함께 옮긴다. 보이지 않는 참조와 복잡한 선언은 추가 범위다.",
+        "note": "같은 부모의 문장·멤버, 가져오기, 최상위 선언과 상수 스위치 규칙을 주석과 함께 위로 옮긴다. 초기화 순서가 바뀌거나 컴파일 오류가 추가되면 이동을 제한한다. 외부 참조와 패턴 스위치 순서는 추가 범위다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
           "src/java/editor-statements-vscode.js"
@@ -2041,7 +2041,7 @@
           "코드 작성 지원"
         ],
         "connection": "partial",
-        "note": "같은 부모의 완전한 문장, 주석이 붙은 선언 및 일부 스위치 요소를 함께 옮긴다. 보이지 않는 참조와 복잡한 선언은 추가 범위다.",
+        "note": "같은 부모의 문장·멤버, 가져오기, 최상위 선언과 상수 스위치 규칙을 주석과 함께 아래로 옮긴다. 초기화 순서가 바뀌거나 컴파일 오류가 추가되면 이동을 제한한다. 외부 참조와 패턴 스위치 순서는 추가 범위다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
           "src/java/editor-statements-vscode.js"

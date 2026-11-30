@@ -64,7 +64,8 @@ function createJavaStatementCommands(vscode, { java, assertReady, operation, sto
       ' '.repeat(Number.isInteger(tabSize) && tabSize >= 1 && tabSize <= 16 ? tabSize : 4);
     const sourceUri = uri.toString();
     const { editorStatement, validateClasspath } = await analyzeJavaSources({ javaHome: state.javaHome,
-      storagePath, cancellation, release, sources: [{ uri: sourceUri, text: source }],
+      storagePath, cancellation, release, namedModule: path.basename(uri.fsPath).toLowerCase() === 'module-info.java',
+      sources: [{ uri: sourceUri, text: source }],
       inspection: { kind: 'editorStatements', action, uri: sourceUri, anchor, active, indent }
     });
     assertReady(cancellation);
