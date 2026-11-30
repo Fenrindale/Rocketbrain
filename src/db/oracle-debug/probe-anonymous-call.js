@@ -34,7 +34,9 @@ function anonymousProcedureCall(text) {
   const first = name();
   if (!first) return;
   const owner = consume('.') ? first : undefined;
-  const routine = owner ? name() : first;
+  const second = owner ? name() : first;
+  const packageName = owner && second && consume('.') ? second : undefined;
+  const routine = packageName ? name() : second;
   if (!routine || !consume('(')) return;
   const args = [];
   try {
@@ -56,13 +58,16 @@ function anonymousProcedureCall(text) {
     const end = next < 0 ? text.length : next;
     if (text.slice(start, end).trim() !== '/') return;
   }
-  if (at === tokens.length) return Object.freeze({ owner, name: routine, args: Object.freeze(args) });
+  if (at === tokens.length) return Object.freeze({ owner, name: routine, ...(packageName && { packageName }), args: Object.freeze(args) });
 }
 
 function targetForAnonymousCall(call, owner) {
-  if (!call || !identifier.test(owner) || call.owner && call.owner !== owner || !identifier.test(call.name)) {
+  if (!call || typeof owner !== 'string' || !identifier.test(owner) || call.owner && call.owner !== owner ||
+      typeof call.name !== 'string' || !identifier.test(call.name) ||
+      call.packageName !== undefined && (call.owner !== owner || typeof call.packageName !== 'string' || !identifier.test(call.packageName))) {
     throw new OracleProbeError('invalid-routine', 'Choose a direct procedure call owned by the approved Oracle login.');
   }
+  if (call.packageName) return Object.freeze({ owner, name: call.packageName, type: 'PACKAGE BODY', entry: call.name });
   return Object.freeze({ owner, name: call.name, type: 'PROCEDURE' });
 }
 
@@ -83,7 +88,8 @@ async function captureAnonymousProcedure(transport, origin, call) {
       deployed.debuggable !== true || sha(text) !== deployed.sourceHash) {
     throw new OracleProbeError('stale-source', 'The called Oracle procedure needs an available, exact deployed source compiled with debugging information.');
   }
-  const routine = ownedRoutine({ ...target, sourceHash: deployed.sourceHash }, origin.owner);
+  const routine = ownedRoutine({ ...target, sourceHash: deployed.sourceHash,
+    ...(target.entry && { specHash: deployed.specHash }) }, origin.owner);
   return Object.freeze({ routine, text });
 }
 
