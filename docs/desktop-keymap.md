@@ -16,6 +16,8 @@
 
 0.2.0-preview.4 Windows 설치본에서 확인한 Maven Java 디버거와 MySQL 8.4.13, MariaDB 11.4.8 입력 이력을 보존한다. [0.2.0-preview.4 설치본 검증](desktop-keymap-verification.json)
 
+0.3.0-preview.1 Windows 설치본에서 세 신규 경로를 직접 실행했다. 두 DB에서 스키마를 명시한 테이블 참조를 열고 그리드에서 실행 중인 문장을 취소했다. JDT 디버거에서는 소스의 여러 호출 중 문자열 오버로드를 고른 뒤 해당 프레임의 실행 줄을 확인했다. [0.3.0-preview.1 설치본 검증](desktop-keymap-030-verification.json)
+
 ## 공통 작업창과 편집기
 
 | ID | 화면 | 공식 키 | 동작 | 상태 |

@@ -6764,7 +6764,13 @@
       "evidence": "docs/desktop-keymap.md",
       "auditItems": 69,
       "linked": 62,
-      "connectionPercent": 89.9
+      "connectionPercent": 89.9,
+      "verification": "docs/desktop-keymap-030-verification.json",
+      "newlyLinkedAndInstalled": [
+        "J20",
+        "D19",
+        "G15"
+      ]
     }
   }
 }
