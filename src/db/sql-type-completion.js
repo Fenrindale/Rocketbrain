@@ -2,6 +2,7 @@
 
 const { analyzeSql, dbType, scopeAt, sourceLayout } = require('./sql-analysis');
 const { joinedCompletionContext } = require('./sql-dml-usages');
+const { insertTarget, generated, automatic } = require('./sql-insert-target');
 
 const COMMAND = 'rocketbrain.sql.completeMatchingType';
 const comparison = new Set(['=', '<=>', '<>', '!=', '>', '<', '>=', '<=']);
@@ -226,50 +227,6 @@ function predicateType(slot, scope) {
     if (compatible(low, high)) return low;
   }
 }
-
-function insertTarget(tokens, catalog, options) {
-  if (!catalog || !(options.catalogComplete || catalog.coverage?.columns === 'loaded' && catalog.coverage?.tables === 'loaded')) return;
-  let at = 1;
-  const modifiers = new Set();
-  while (['IGNORE', 'LOW_PRIORITY', 'HIGH_PRIORITY', 'DELAYED'].includes(tokens[at]?.upper)) {
-    if (modifiers.has(tokens[at].upper)) return;
-    modifiers.add(tokens[at++].upper);
-  }
-  if (word(tokens[at], 'INTO')) at++;
-  const first = tokens[at++];
-  if (!names(first)) return;
-  let table = first.value;
-  const equals = options.tableNameCaseSensitive === false ? sameName : (a, b) => a === b;
-  if (symbol(tokens[at], '.')) {
-    if (!names(tokens[at + 1]) || !equals(first.value, options.database || catalog.database)) return;
-    table = tokens[at + 1].value;
-    at += 2;
-  }
-  const [owner, duplicate] = (catalog.tables || []).filter(item => equals(item.name, table));
-  if (duplicate || !owner || !owner.columns?.length || owner.columns.length > 2048) return;
-  let columns;
-  if (symbol(tokens[at], '(')) {
-    const close = tokens[at].close;
-    if (!Number.isInteger(close)) return;
-    const cuts = [at, ...topIndexes(tokens, at + 1, close, token => symbol(token, ',')), close];
-    columns = cuts.slice(1).map((end, index) => {
-      const start = cuts[index] + 1;
-      if (start + 1 !== end || !names(tokens[start])) return;
-      const matches = owner.columns.filter(column => sameName(column.name, tokens[start].value));
-      if (matches.length === 1) return matches[0];
-    });
-    if (columns.some(column => !column) || new Set(columns).size !== columns.length) return;
-    at = close + 1;
-  } else {
-    const ordered = [...owner.columns].sort((a, b) => a.ordinal - b.ordinal);
-    if (!ordered.every((column, index) => column.ordinal === index + 1 && typeof column.extra === 'string')) return;
-    columns = ordered.filter(column => !/\bINVISIBLE\b/i.test(column.extra));
-  }
-  return { table, columns, source: at };
-}
-
-const generated = column => /\b(?:VIRTUAL|STORED|PERSISTENT)\s+GENERATED\b/i.test(column.extra || '');
-const automatic = column => /\bauto_increment\b/i.test(column.extra || '');
 
 function insertValue(slot, target, options) {
   const { tokens, operand, after, qualifier } = slot;

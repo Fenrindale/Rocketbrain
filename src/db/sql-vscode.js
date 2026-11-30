@@ -798,15 +798,24 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
       } };
     }, completeRelations));
   }
-  if (desktop) subscriptions.push(require('./sql-inspection-shortcut').registerSqlInspectionShortcut(vscode, (document, ruleCode) => {
+  if (desktop) subscriptions.push(require('./sql-inspection-shortcut').registerSqlInspectionShortcut(vscode, (document, ruleCodes) => {
     const snapshot = metadata, generation = epoch, version = document.version;
     const isCurrent = () => !disposed && !document.isClosed && document.version === version && generation === epoch &&
       metadata === snapshot && vscode.workspace.isTrusted && config().get('enabled', true) && !virtualActive(document) &&
       !isProfileConsole(document) && !require('./federated-select').isFederatedDocument(document);
     if (!isCurrent()) return;
     const report = analyzeDocument(document);
-    if (report.reason === 'document-size-limit' || report.state === 'not-connected' && ruleCode !== 'sql.dml.noWhere') return;
-    return { diagnostics: collection.get(document.uri) || [], isCurrent };
+    if (report.reason === 'document-size-limit' || report.state === 'not-connected' && !ruleCodes.includes('sql.dml.noWhere')) return;
+    const diagnostics = (collection.get(document.uri) || []).filter(item => ruleCodes.includes(item.code));
+    for (const statement of report.statements) {
+      if (statement.contextUncertain || statement.priorContextChange && !statement.scriptCatalog) continue;
+      for (const item of statement.model.inspections || []) {
+        if (!ruleCodes.includes(item.code)) continue;
+        const range = new vscode.Range(document.positionAt(statement.start + item.start), document.positionAt(statement.start + item.end));
+        diagnostics.push({ code: item.code, message: item.message, range });
+      }
+    }
+    return { diagnostics, isCurrent };
   }));
   subscriptions.push(vscode.languages.registerCompletionItemProvider({ language: 'sql' }, {
     provideCompletionItems(document, position, token) {

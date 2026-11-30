@@ -5,6 +5,7 @@ const { isJsonFunction, checkJsonFunction, checkPath, literalValue } = require('
 const { createWindowAnalysis, windowReturn, windowOnly, isAggregate } = require('./sql-window-expressions');
 const { bitwiseExpression, bitCount } = require('./sql-bitwise-expressions');
 const { documentModeTracker } = require('./sql-document-modes');
+const { inspectInsertValues } = require('./sql-insert-inspections');
 const LIMITS={bytes:128*1024,tokens:24000,scopes:256,depth:32,columns:2048};
 const CLAUSES=new Set(['FROM','WHERE','GROUP','HAVING','ORDER','LIMIT','WINDOW','INTO','FOR','LOCK','PROCEDURE','QUALIFY']);
 const RESERVED=new Set(('SELECT FROM WHERE AS DISTINCT ALL JOIN INNER OUTER LEFT RIGHT CROSS FULL NATURAL LATERAL ON USING GROUP BY HAVING ORDER ASC DESC LIMIT OFFSET UNION INTERSECT EXCEPT WITH RECURSIVE AND OR XOR NOT IS NULL TRUE FALSE UNKNOWN IN EXISTS BETWEEN LIKE REGEXP RLIKE ESCAPE CASE WHEN THEN ELSE END OVER PARTITION ROWS RANGE GROUPS UNBOUNDED PRECEDING FOLLOWING CURRENT ROW ASC DESC COLLATE DIV MOD FOR UPDATE LOCK SHARE MODE SQL_CALC_FOUND_ROWS STRAIGHT_JOIN HIGH_PRIORITY LOW_PRIORITY SQL_SMALL_RESULT SQL_BIG_RESULT SQL_BUFFER_RESULT SQL_NO_CACHE INTO OUTFILE DUMPFILE WINDOW QUALIFY SEPARATOR BOTH LEADING TRAILING FROM RETURNING').split(' '));
@@ -53,6 +54,16 @@ function analyzeSql(text,catalog=[],options={}){
   const catalogComplete=options.catalogComplete===true||Boolean(catalog?.coverage?.tables==='loaded'&&catalog?.coverage?.columns==='loaded');
   const nonCode=[];let lexicalUncertainty=false;const token=lex(text,options,(reason,start)=>{lexicalUncertainty=true;unknown(reason,start);},nonCode),supported=new Set(),seenReferences=new Set();
   Object.defineProperty(model,'_nonCode',{value:nonCode,enumerable:false});
+  const inspections = new Map();
+  Object.defineProperty(model, 'inspections', { get: () => [...inspections.values()].flatMap(items => [...items.values()]) });
+  const inspect = (code, message, location, severity = 'warning') => {
+    if (lexicalUncertainty || !location) return;
+    if (!inspections.has(code)) inspections.set(code, new Map());
+    const items = inspections.get(code);
+    if (items.size >= 501) return;
+    const { start, end } = location;
+    items.set(start, { code, message, severity, start, end });
+  };
   const id=t=>t&&(t.kind==='identifier'||t.kind==='word'&&!RESERVED.has(t.upper));
   const colEq=(a,b)=>String(a).toLowerCase()===String(b).toLowerCase();
   const nameEq=(a,b)=>options.tableNameCaseSensitive===false?colEq(a,b):String(a)===String(b);
@@ -65,6 +76,21 @@ function analyzeSql(text,catalog=[],options={}){
   const top=(a,b,action)=>{for(let i=a;i<b;i++){const t=token[i];const result=action(t,i);if(result!==undefined)return result;if(t.kind==='symbol'&&t.value==='('&&t.close!==undefined)i=t.close;}};
   const split=(a,b,value=',')=>{const result=[];let start=a;top(a,b,(t,i)=>{if(t.kind==='word'&&t.upper===value||t.kind==='symbol'&&t.value===value){result.push([start,i]);start=i+1;}});result.push([start,b]);return result;};
   const span=(a,b)=>({start:token[a]?.start??text.length,end:token[b-1]?.end??text.length});
+  const mariaVersion = /^(?:5\.5\.5-)?(\d+)\.(\d+)/.exec(options.serverVersion || '');
+  const mariaOracle = model.dialect === 'mariadb' && Array.isArray(options.sqlMode) &&
+    options.sqlMode.some(mode => /^ORACLE$/i.test(mode));
+  const anonymousDerived = mariaOracle && (!mariaVersion ||
+    +mariaVersion[1] > 10 || +mariaVersion[1] === 10 && +mariaVersion[2] >= 6);
+  const missingDerivedAlias = model.dialect === 'mysql' || Array.isArray(options.sqlMode) && !anonymousDerived;
+  function inspectOrder(clause, end) {
+    if (token[clause + 1]?.upper !== 'BY') return;
+    for (const [start, stop] of split(clause + 2, end)) {
+      const direction = token[stop - 1];
+      if (stop > start + 1 && direction.upper === 'ASC' && token[stop - 2].value !== '.') {
+        inspect('sql.order.asc.redundant', 'ASC is the default ordering direction.', direction);
+      }
+    }
+  }
   const ref=(t,kind,name,type,definition,extra={})=>{const key=t.start+':'+kind;if(seenReferences.has(key))return;seenReferences.add(key);model.references.push({start:t.start,end:t.end,range:sourceRange(text,t.start,t.end),kind,name,type,definition,...extra});};
   const findRelation=(scope,name)=>{for(let current=scope;current;current=current.parent){const matches=current.relations.filter(r=>colEq(r.alias,name));if(matches.length)return matches.length===1?matches[0]:null;}return null;};
   const isCompleteScope=scope=>scope&&scope.relations.every(r=>r.complete)&&!scope.partial;
@@ -158,7 +184,9 @@ function analyzeSql(text,catalog=[],options={}){
           atoms.push(result);i=close;continue;
         }
         if(token[i+1]?.value==='('){const close=token[i+1].close;if(close===undefined||close>=b){unknown('Incomplete function call.',t.start);return UNKNOWN();}const args=split(i+2,close).filter(([x,y])=>x<y);let argTypes=[];
-          if(['COUNT','LOWER','UPPER','LCASE','UCASE','LENGTH','CHAR_LENGTH','CHARACTER_LENGTH','SUM','AVG','MIN','MAX','ABS'].includes(t.upper)&&args.length!==1)issue('sql.function.arity',t.value+' requires exactly one argument in this supported form.',t);
+          if(['LOWER','UPPER','LCASE','UCASE','LENGTH','CHAR_LENGTH','CHARACTER_LENGTH','SUM','AVG','MIN','MAX','ABS'].includes(t.upper)&&args.length!==1||
+            t.upper==='COUNT'&&args.length!==1&&!(args.length>1&&token[i+2]?.upper==='DISTINCT'))issue('sql.function.arity',t.value+' requires exactly one argument in this supported form.',t);
+          if(['IFNULL','NULLIF'].includes(t.upper)&&args.length!==2)issue('sql.function.arity',t.value+' requires exactly two arguments.',t);
           const over=close+1<b && token[close+1].upper==='OVER';
           const argContext=over?{...context,windowClause:'WINDOW argument'}:context;
           if(t.upper==='EXTRACT'){const from=top(i+2,close,(v,n)=>v.upper==='FROM'?n:undefined);if(from!==undefined){expression(from+1,close,scope,context);atoms.push(family(token[i+2]?.upper==='SECOND'?'decimal':'integer'));}else{unknown('Incomplete EXTRACT form.',t.start);atoms.push(UNKNOWN());}}
@@ -251,6 +279,7 @@ function analyzeSql(text,catalog=[],options={}){
     let i=a,lateral=false;if(token[i]?.upper==='LATERAL'){lateral=true;i++;unknown('LATERAL provider/version restrictions are not fully checked.',token[a].start);}
     if(token[i]?.value==='('&&token[i].close!==undefined&&token[i].close<b){const close=token[i].close;if(!['SELECT','WITH'].includes(token[i+1]?.upper)){scope.partial=true;unknown('Parenthesized join/table functions are outside this binder.',token[i].start);return close+1;}
       const sub=parseQuery(i+1,close,lateral?scope:scope.parent,new Map(ctes),scope.depth+1);let next=close+1;if(token[next]?.upper==='AS')next++;const alias=id(token[next])?token[next]:null;if(alias){next++;if(joinOrigins&&scope.relations.some(existing=>colEq(existing.alias,alias.value)))issue('sql.name.alias.duplicate','Relation alias '+alias.value+' is duplicated in this query block.',alias);}else{scope.partial=true;unknown('Derived table alias is incomplete.',token[close].start);}
+      if (!alias && missingDerivedAlias) inspect('sql.derived.alias.required', 'This derived table requires an alias.', token[close], 'error');
       if(joinOrigins&&duplicateOutputs(sub.projections))issue('sql.shape.derived.duplicate','A derived table has duplicate output names.',alias||token[i]);
       const r={id:'relation-'+model.relations.length,scopeId:scope.id,kind:'derived',name:alias?.value||'(derived)',alias:alias?.value||'',columns:sub.projections,complete:sub.complete,definition:alias?{start:alias.start,end:alias.end}:span(i,close+1),start:token[a].start,end:token[next-1]?.end};scope.relations.push(r);model.relations.push(r);if(alias)ref(alias,'relation-definition',alias.value,UNKNOWN(),r.definition,{relationId:r.id,scopeId:scope.id});supported.add('derived-table');return next;
     }
@@ -293,19 +322,30 @@ function analyzeSql(text,catalog=[],options={}){
     for (const [index,clause] of clauses.entries()) {
       if (clause.kind==='WINDOW') windows.declare(clause.start+1,clauses[index+1]?.start??b,scope);
     }
-    const projectionEnd=clauses[0]?.start??b;
+    const projectionEnd=clauses[0]?.start??b, explicitAliases=new Set();
     for(const [x,y]of split(projectionStart,projectionEnd)){
       if(x>=y){unknown('Incomplete projection.',token[x]?.start);continue;}let end=y,alias=null;const as=top(x,y,(t,i)=>t.upper==='AS'?i:undefined);
       const previous=token[y-2],canEnd=previous&&(previous.kind==='symbol'?previous.value===')':previous.kind==='word'?!RESERVED.has(previous.upper)&&previous.upper!=='BINARY':['identifier','number','string'].includes(previous.kind));
       if(as!==undefined&&id(token[as+1])&&as+2===y){alias=token[as+1];end=as;}else if(y-x>1&&id(token[y-1])&&canEnd){alias=token[y-1];end=y-1;}
+      const named = alias || (as !== undefined && as + 2 === y && token[as + 1]?.kind === 'string' ? token[as + 1] : null);
+      if (named) {
+        const key = named.value.toLowerCase();
+        if (explicitAliases.has(key)) inspect('sql.projection.alias.duplicate', 'Column alias ' + named.value +
+          ' is duplicated in this SELECT list.', named);
+        explicitAliases.add(key);
+      }
       const star=end-x===1&&token[x].kind==='symbol'&&token[x].value==='*',qualifiedStar=end-x===3&&id(token[x])&&token[x+1].value==='.'&&token[x+2].kind==='symbol'&&token[x+2].value==='*';
       if(star||qualifiedStar){const source=qualifiedStar?scope.relations.filter(r=>colEq(r.alias,token[x].value)):scope.relations;if(!source.length||source.some(r=>!r.complete)||scope.partial)unknown('Wildcard output is incomplete in this scope.',token[x].start);for(const r of source)scope.projections.push(...r.columns.map(c=>({...c,physicalColumn:c.physicalColumn||c.catalog})));if(qualifiedStar)ref(token[x],'relation',token[x].value,UNKNOWN(),source[0]?.definition,{scopeId:scope.id,relationId:source[0]?.id,physicalTable:source[0]?.kind==='catalog'&&!source[0]?.definition?source[0]?.catalog:undefined});ref(token[end-1],'wildcard','*',UNKNOWN(),undefined,{scopeId:scope.id,physicalColumns:source.flatMap(r=>r.columns.map(c=>c.physicalColumn||c.catalog).filter(Boolean))});supported.add('wildcard-expansion');continue;}
       const type=expression(x,end,scope),last=token[end-1],simple=token.slice(x,end).every((t,index)=>index%2===0?id(t):t.value==='.');const name=alias?.value||(simple?last.value:text.slice(token[x].start,last.end));let definition=alias?{start:alias.start,end:alias.end}:simple?model.references.find(r=>r.start===last.start&&r.kind==='column')?.definition:undefined;
+      if (!named && !simple && as === undefined) inspect('sql.projection.alias.missing', 'This SELECT expression has no column alias.', span(x, end));
       const sourceRef=simple?model.references.find(r=>r.start===last.start&&r.kind==='column'):undefined,physicalColumn=sourceRef?.physicalColumn,renamePhysicalColumn=!alias&&sourceRef?.renamePhysicalColumn!==false;
       if(!definition){definition={start:last.end,end:last.end};ref({start:last.end,end:last.end},'implicit-projection-definition',name,type,definition,{scopeId:scope.id,implicit:true,physicalColumn,renamePhysicalColumn});}
       scope.projections.push({name,type,definition,...span(x,y),physicalColumn,...(sourceRef&&joinOrigin(sourceRef)),renamePhysicalColumn});if(alias)ref(alias,'projection-definition',name,type,{start:alias.start,end:alias.end},{scopeId:scope.id,physicalColumn,renamePhysicalColumn:false});
     }
     for(const [x,y]of scope.predicates)expression(x,y,scope,{windowClause:'JOIN'});
+    for (const [index, clause] of clauses.entries()) {
+      if (clause.kind === 'ORDER') inspectOrder(clause.start, clauses[index + 1]?.start ?? b);
+    }
     for(let n=0;n<clauses.length;n++){const c=clauses[n],end=clauses[n+1]?.start??b;if(c.kind==='FROM'||c.kind==='WINDOW')continue;if(['WHERE','HAVING'].includes(c.kind))expression(c.start+1,end,scope,{projectionAlias:c.kind==='HAVING',projectionClause:c.kind,windowClause:c.kind});else if(['GROUP','ORDER'].includes(c.kind)){const start=token[c.start+1]?.upper==='BY'?c.start+2:c.start+1;for(const [x,y]of split(start,end))expression(x,y,scope,{projectionAlias:true,projectionClause:c.kind,windowClause:c.kind});}else if(c.kind!=='LIMIT')unknown('Clause '+c.kind+' is outside complete static checking.',token[c.start].start);}
     scope.complete=!scope.partial&&scope.relations.every(r=>r.complete)&&scope.projections.every(p=>p.type.family!=='unknown');supported.add('select-projection');return scope;
   }
@@ -327,10 +367,16 @@ function analyzeSql(text,catalog=[],options={}){
     }
     const arms=[];let start=a;top(a,b,(t,i)=>{if(['UNION','INTERSECT','EXCEPT'].includes(t.upper)){arms.push([start,i]);start=i+1;if(['ALL','DISTINCT'].includes(token[start]?.upper))start++;if(t.upper!=='UNION')unknown(t.upper+' dialect/version semantics are not verified.',t.start);}});arms.push([start,b]);
     let globalClauses=[];if(arms.length>1){const last=arms.at(-1);top(last[0],last[1],(t,i)=>{if(['ORDER','LIMIT'].includes(t.upper))globalClauses.push({kind:t.upper,start:i});});if(globalClauses.length)last[1]=globalClauses[0].start;}
+    for (const [index, clause] of globalClauses.entries()) {
+      if (clause.kind === 'ORDER') inspectOrder(clause.start, globalClauses[index + 1]?.start ?? b);
+    }
     const scopes=arms.map(([x,y])=>select(x,y,parent,ctes,depth));const main=scopes[0]||{projections:[],complete:false};if(scopes.length>1){for(const s of scopes.slice(1)){if(main.projections.length!==s.projections.length&&main.complete&&s.complete)issue('sql.shape.union','Set-operation branches return different column counts.',token[arms[scopes.indexOf(s)][0]]);}main.projections=main.projections.map((p,index)=>({...p,type:mergeTypes(scopes.map(s=>s.projections[index]?.type||UNKNOWN())),...(joinOrigins&&{joinOrigin:scopes.every(s=>sameOrigin(s.projections[index]?.joinOrigin,p.joinOrigin))?p.joinOrigin:undefined})}));main.complete=scopes.every(s=>s.complete)&&main.projections.every(p=>p.type.family!=='unknown');supported.add('union-output');for(let n=0;n<globalClauses.length;n++){const c=globalClauses[n];if(c.kind==='ORDER')for(const [x,y]of split(c.start+(token[c.start+1]?.upper==='BY'?2:1),globalClauses[n+1]?.start??b))expression(x,y,main,{projectionAlias:true,projectionClause:'ORDER'});}}return main;
   };
   let end=token.length;const semicolons=token.flatMap((t,i)=>t.kind==='symbol'&&t.value===';'?[i]:[]);if(semicolons.length){end=semicolons[0];if(semicolons.length>1||end!==token.length-1)unknown('Analyze one statement at a time; batch SQL is not bound.');}
   if(!['SELECT','WITH'].includes(token[0]?.upper)){
+    if (!lexicalUncertainty && semicolons.length <= 1 && (!semicolons.length || end === token.length - 1)) {
+      inspectInsertValues(token, end, catalog, { ...options, dialect: model.dialect }, split, inspect);
+    }
     const returning = !lexicalUncertainty && semicolons.length <= 1 && (!semicolons.length || end === token.length - 1) &&
       require('./sql-dml-returning').analyzeReturning(text,catalog,options,token,{ analyzeSql,sourceRange,
         isJoined:tokens=>require('./sql-dml-usages').joinedMutation(tokens) });

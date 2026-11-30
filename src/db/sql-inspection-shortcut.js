@@ -5,6 +5,7 @@ const path = require('node:path');
 
 const SQL_INSPECTION = 'rocketbrain.sql.runInspectionByName';
 const fileLimit = 128;
+const maskCandidateLimit = 1024;
 const byteLimit = 8 * 1024 * 1024;
 const documentLimit = 128 * 1024;
 const exclude = '**/{.git,.idea,.gradle,build,target,out,bin,dist,node_modules}/**';
@@ -24,7 +25,17 @@ const rules = [
   { label: 'Invalid function argument count', code: 'sql.function.arity' },
   { label: 'Invalid BIT_COUNT argument count', code: 'sql.bitwise.arity' },
   { label: 'Missing OVER clause', code: 'sql.window.required' },
-  { label: 'DISTINCT in a window function', code: 'sql.window.distinct' }
+  { label: 'DISTINCT in a window function', code: 'sql.window.distinct' },
+  { label: 'Unresolved reference', codes: ['sql.name.column', 'sql.name.table', 'sql.name.qualifier'] },
+  { label: 'Function signature', codes: ['sql.function.arity', 'sql.bitwise.arity', 'sql.json.arity',
+    'sql.json.mode', 'sql.json.key', 'sql.window.arity', 'sql.window.argument'] },
+  { label: 'Duplicating column name in SELECT', code: 'sql.projection.alias.duplicate' },
+  { label: 'Missing column aliases', code: 'sql.projection.alias.missing' },
+  { label: 'Each derived table should have alias', code: 'sql.derived.alias.required' },
+  { label: 'Redundant ordering direction', code: 'sql.order.asc.redundant' },
+  { label: 'VALUES clause cardinality', code: 'sql.insert.values.cardinality' },
+  { label: 'Insert NULL into NOT NULL column', code: 'sql.insert.null.notNull' },
+  { label: 'Insertion into generated columns', code: 'sql.insert.generated' }
 ];
 
 const local = uri => uri?.scheme === 'file' && !uri.authority && !uri.query && !uri.fragment &&
@@ -37,6 +48,16 @@ const inside = (folder, file) => {
 };
 const identity = uri => process.platform === 'win32' ? uri.fsPath.toLowerCase() : uri.fsPath;
 
+function fileMasks(input) {
+  const list = input?.split(',').map(mask => mask.trim().replaceAll('\\', '/'));
+  if (!list?.length || list.length > 12 || list.some(mask =>
+    !/^[\p{L}\p{N}._*?/ -]{1,180}$/u.test(mask) ||
+    mask.split('/').some(part => !part || part === '..' || part === '.' || part.includes('**') && part !== '**'))) {
+    throw Error('Use up to 12 workspace-relative masks separated by commas, such as *.sql or queries/**/*.sql.');
+  }
+  return [...new Set(list.map(mask => mask.includes('/') ? mask : '**/' + mask))];
+}
+
 function registerSqlInspectionShortcut(vscode, capture) {
   let disposed = false;
   const assertReady = token => {
@@ -44,18 +65,27 @@ function registerSqlInspectionShortcut(vscode, capture) {
     if (token?.isCancellationRequested) throw Error('SQL inspection cancelled.');
   };
 
-  async function workspaceDocuments(folders, token) {
+  async function workspaceDocuments(folders, masks, token) {
     const checked = new Map(), documents = [], skipped = [], fileStamps = new Map();
     for (const folder of folders) {
       assertReady(token);
       if (!(vscode.workspace.workspaceFolders || []).some(current => current.uri.toString() === folder.uri.toString())) {
         throw Error('The inspection workspace changed. Run the inspection again.');
       }
-      const matches = await vscode.workspace.findFiles(new vscode.RelativePattern(folder, '**/*.{sql,SQL}'), exclude, fileLimit + 1, token);
-      for (const uri of matches) {
-        if (local(uri) && /\.sql$/i.test(uri.fsPath) && inside(folder.uri.fsPath, uri.fsPath)) checked.set(identity(uri), { uri, folder });
+      const limit = masks ? maskCandidateLimit : fileLimit;
+      for (const pattern of masks || ['**/*.{sql,SQL}']) {
+        const matches = await vscode.workspace.findFiles(new vscode.RelativePattern(folder, pattern), exclude, limit + 1, token);
+        assertReady(token);
+        if (masks && matches.length > limit) throw Error('The file mask matches too many files. Use a narrower mask.');
+        for (const uri of matches) {
+          if (local(uri) && /\.sql$/i.test(uri.fsPath) && inside(folder.uri.fsPath, uri.fsPath)) {
+            checked.set(identity(uri), { uri, folder });
+          }
+        }
+        if ((!masks && matches.length > fileLimit) || checked.size > fileLimit) {
+          throw Error('Choose a SQL scope with at most 128 files.');
+        }
       }
-      if (matches.length > fileLimit || checked.size > fileLimit) throw Error('Choose a SQL scope with at most 128 files.');
     }
     let totalBytes = 0;
     for (const { uri, folder } of [...checked.values()].sort((a, b) => a.uri.fsPath.localeCompare(b.uri.fsPath))) {
@@ -84,21 +114,23 @@ function registerSqlInspectionShortcut(vscode, capture) {
 
   async function inspect(scope, rule, token) {
     const { documents, skipped, fileStamps } = scope.folders
-      ? await workspaceDocuments(scope.folders, token)
+      ? await workspaceDocuments(scope.folders, scope.masks, token)
       : { documents: [...new Set(scope.documents)], skipped: [] };
     if (!scope.folders && documents.length > 32) throw Error('Open up to 32 SQL documents or choose the current file or a workspace scope.');
     const findings = [], frames = [];
     for (const document of documents) {
       assertReady(token);
-      const frame = eligible(document) && capture(document, rule.code);
-      const name = document.uri.path.split('/').at(-1);
+      const frame = eligible(document) && capture(document, rule.codes);
+      const stamp = fileStamps?.get(document);
+      const name = scope.masks && stamp ? path.relative(stamp.folder.uri.fsPath, document.uri.fsPath).split(path.sep).join('/') :
+        document.uri.path.split('/').at(-1);
       if (!frame) {
         skipped.push({ description: name, detail: 'Current SQL analysis is unavailable for this document.' });
         continue;
       }
       frames.push(frame);
       for (const item of frame.diagnostics) {
-        if (item.code !== rule.code) continue;
+        if (!rule.codes.includes(item.code)) continue;
         findings.push({
           label: item.message, description: name + ':' + (item.range.start.line + 1),
           document, frame, range: item.range
@@ -115,7 +147,9 @@ function registerSqlInspectionShortcut(vscode, capture) {
     try {
       if (disposed || !vscode.workspace.isTrusted) return;
       const current = vscode.window.activeTextEditor?.document;
-      const options = rules.map(item => ({ ...item, description: item.code }));
+      const options = rules.map(({ label, code, codes = [code] }) => ({
+        label, codes, description: codes.join(', ')
+      }));
       const rule = await vscode.window.showQuickPick(options, { title: 'Run SQL Inspection by Name', matchOnDescription: true });
       if (!options.includes(rule) || disposed || !vscode.workspace.isTrusted) return;
       const folders = (vscode.workspace.workspaceFolders || []).filter(folder => local(folder.uri));
@@ -123,10 +157,22 @@ function registerSqlInspectionShortcut(vscode, capture) {
         ...(eligible(current) ? [{ label: 'Current SQL File', documents: [current] }] : []),
         { label: 'Open SQL Files', documents: vscode.workspace.textDocuments.filter(eligible) },
         ...folders.map(folder => ({ label: 'Workspace Folder · ' + folder.name, folders: [folder] })),
-        ...(folders.length > 1 ? [{ label: 'All Workspace Folders', folders }] : [])
+        ...(folders.length > 1 ? [{ label: 'All Workspace Folders', folders }] : []),
+        ...folders.map(folder => ({ label: 'Workspace Folder with File Masks · ' + folder.name, folders: [folder], masked: true })),
+        ...(folders.length > 1 ? [{ label: 'All Workspace Folders with File Masks', folders, masked: true }] : [])
       ];
-      const scope = await vscode.window.showQuickPick(scopes, { title: 'SQL Inspection Scope' });
+      let scope = await vscode.window.showQuickPick(scopes, { title: 'SQL Inspection Scope' });
       if (!scopes.includes(scope) || disposed || !vscode.workspace.isTrusted) return;
+      if (scope.masked) {
+        const input = await vscode.window.showInputBox({
+          title: 'SQL Inspection File Masks', placeHolder: 'queries/**/*.sql, *_audit.sql',
+          validateInput(value) {
+            try { fileMasks(value); } catch (error) { return error.message; }
+          }
+        });
+        if (input === undefined || disposed || !vscode.workspace.isTrusted) return;
+        scope = { ...scope, masks: fileMasks(input) };
+      }
       const result = scope.folders
         ? await vscode.window.withProgress({ title: rule.label, location: vscode.ProgressLocation.Notification, cancellable: true },
           (_progress, token) => inspect(scope, rule, token))
