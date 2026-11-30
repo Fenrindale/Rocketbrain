@@ -2,6 +2,7 @@
 
 const { randomUUID } = require('node:crypto');
 const { settingsIndex, actionsIndex, gitIndex, gitSummary, rankItems } = require('./navigation-index');
+const { createDeclarationOrUsages } = require('./declaration-or-usages');
 
 const HISTORY_KEY = 'rocketbrain.recentFiles';
 const MAX_RECENT_FILES = 30;
@@ -262,7 +263,8 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
   ];
   if (desktop) {
     registrations.push(vscode.commands.registerCommand('rocketbrain.findAction', () =>
-      showSearch('Find Action', 'Search available actions', '>')));
+      showSearch('Find Action', 'Search available actions', '>')),
+    vscode.commands.registerCommand('rocketbrain.goToDeclarationOrUsages', createDeclarationOrUsages(vscode, () => !disposed)));
   }
 
   const subscription = vscode.Disposable.from(...registrations, {

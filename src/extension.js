@@ -27,16 +27,19 @@ class ProjectTree {
 class SchemaTree {
   constructor(state) { this.state = state; this.events = new vscodeApi.EventEmitter(); this.onDidChangeTreeData = this.events.event; }
   getTreeItem(item) { return item; }
+  getParent(item) { return item.parent; }
   getChildren(parent) {
     if (!parent) {
       if (!this.state.mysql && !this.state.sampleData) return [];
       const root = new vscodeApi.TreeItem(this.state.label, vscodeApi.TreeItemCollapsibleState.Expanded);
+      root.id = JSON.stringify([this.state.tableLayoutConnection ?? 'database']);
       root.kind = 'database'; root.iconPath = new vscodeApi.ThemeIcon('database'); root.description = this.state.mysql ? 'MySQL / MariaDB · console sessions' : 'SQLite · sample data'; return [root];
     }
     if (parent.kind === 'database') {
       const stale = new Map((this.state.metadata?.refresh?.staleObjects ?? []).map(item => [item.name, item.reason]));
       return this.state.schema.map(table => {
         const item = new vscodeApi.TreeItem(table.name, vscodeApi.TreeItemCollapsibleState.Collapsed);
+        item.id = JSON.stringify([this.state.tableLayoutConnection ?? 'database', table.name]); item.parent = parent;
         item.kind = 'table'; item.contextValue='rocketbrain.table'; item.table = table; item.iconPath = new vscodeApi.ThemeIcon('table');
         item.description = `${table.columns.length} columns` + (stale.has(table.name) ? ' · last known' : '');
         if (stale.has(table.name)) item.tooltip = stale.get(table.name);
@@ -45,6 +48,7 @@ class SchemaTree {
     }
     return (parent.table?.columns || []).map(col => {
       const item = new vscodeApi.TreeItem(col.name);
+      item.id = JSON.stringify([this.state.tableLayoutConnection ?? 'database', parent.table.name, col.name]); item.parent = parent;
       item.description = col.type + (col.primaryKey ? ' · PK' : '');
       item.iconPath = new vscodeApi.ThemeIcon(col.primaryKey ? 'key' : 'symbol-field');
       item.contextValue = 'rocketbrain.tableColumn';
@@ -85,6 +89,7 @@ async function activate(context) {
   const routineCalls = require('./db/routine-call-vscode').registerRoutineCalls(vscode, { database });
   context.subscriptions.push(routineCalls);
   const schemaCatalog = require('./db/schema-catalog-vscode').registerSchemaCatalog(context, vscode, { database, objectSources, desktop });
+  database.setCatalogReveal(schemaCatalog.reveal);
   const databaseSearch = require('./db/unified-search-vscode').registerUnifiedSearch(context, vscode, { database, objectSources, schemaCatalog });
   const explainPlans=require('./db/explain-plan-vscode').registerExplainPlans(context,vscode,{database});
   let localSqlAssistant, sqlProposalReview;
@@ -177,7 +182,7 @@ async function activate(context) {
   sqlAnalysis=require('./db/sql-vscode').registerSQLAnalysis(context,vscode,{catalog:database.databaseCatalog,catalogSnapshot:database.catalogSnapshot,onDidChangeDatabase:database.onDidChangeDatabase,output:sqlAnalysisOutput,
     joinCatalog:database.joinCompletionCatalog,joinLogicalRelationships:database.joinLogicalRelationships,
     objectDefinition:objectSources.definition,objectColumnOrigin:objectSources.columnOrigin,liveCatalogIdentity:database.liveCatalogIdentity,
-    openTableData:database.openTableData,
+    openTableData:database.openTableData,revealDatabaseObject:database.revealDatabaseObject,
     isProfileConsole:database.isProfileSql,onDidChangeSqlFileProfile:database.onDidChangeSqlFileProfile});
   context.subscriptions.push(sqlAnalysis, sqlAnalysisOutput);
   const sqlCollations = require('./db/sql-collation-vscode').registerSqlCollations(vscode, {

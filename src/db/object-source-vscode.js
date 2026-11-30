@@ -5,7 +5,7 @@ const { contextOf, listNames, loadSource } = require('./object-source');
 const { inspectSequence, sequenceDetailsText } = require('./sequence-details');
 const { searchDatabaseText, textHash } = require('./unified-search');
 const { sourceTokens, sourceRange } = require('./sql-analysis');
-const { ddlDefinitionLocation } = require('./sql-ddl-location');
+const { ddlDefinitionLocation, ddlUsageTargetAt } = require('./sql-ddl-location');
 const { isApplicationSchema, limits: viewImpactLimits } = require('./view-impact');
 const { registerViewImpact } = require('./view-impact-vscode');
 const { registerCatalogUsages } = require('./catalog-usages-vscode');
@@ -59,7 +59,7 @@ function registerObjectSources(vscode, { database, captureFileUsages }) {
     changed.fire(previous.uri);
   }
 
-  async function retainDocument(value, epoch, frame, exact, assertActive = () => {}, presentation = 'source') {
+  async function retainDocument(value, epoch, frame, exact, assertActive = () => {}, presentation = 'source', sqlMode) {
     check(frame);
     assertActive();
     const identity = JSON.stringify(value.object);
@@ -74,7 +74,12 @@ function registerObjectSources(vscode, { database, captureFileUsages }) {
     const key = uri.toString();
     if (!existing) {
       while (documents.size >= maxDocuments) forget(documents.keys().next().value);
-      documents.set(key, { object: { ...value.object }, identity, uri, epoch, presentation, source: value.source });
+      documents.set(key, { object: { ...value.object }, identity, uri, epoch, presentation,
+        source: value.source, dialect: value.dialect, settings: value.settings, sqlMode });
+    } else {
+      existing.dialect = value.dialect;
+      existing.settings = value.settings;
+      if (sqlMode) existing.sqlMode = sqlMode;
     }
     const document = await vscode.workspace.openTextDocument(uri);
     check(frame);
@@ -105,9 +110,28 @@ function registerObjectSources(vscode, { database, captureFileUsages }) {
     const { value, epoch } = await inspect((query, context) => loadSource(query, context, object), frame, assertActive);
     const anchor = ddlDefinitionLocation(value, member, sqlMode);
     if (!anchor) return undefined;
-    const document = await retainDocument(value, epoch, frame, true, assertActive);
+    const document = await retainDocument(value, epoch, frame, true, assertActive, 'source', sqlMode);
     if (document.getText() !== value.source) throw Error('The database definition changed. Resolve it again.');
     return new vscode.Location(document.uri, new vscode.Range(document.positionAt(anchor.start), document.positionAt(anchor.end)));
+  }
+
+  async function provideSourceReferences(document, position, _context, token) {
+    const key = document.uri.toString();
+    const retained = documents.get(key);
+    if (retained?.presentation !== 'source' || retained.source !== document.getText()) return [];
+    const target = ddlUsageTargetAt(retained, document.offsetAt(position), retained.sqlMode);
+    if (!target) return [];
+    const version = document.version;
+    const frame = generation;
+    const isCurrent = () => !disposed && frame === generation && vscode.workspace.isTrusted && !token?.isCancellationRequested &&
+      !document.isClosed && version === document.version && documents.get(key) === retained && retained.source === document.getText();
+    if (!isCurrent()) return [];
+    const captured = await captureFileUsages(target, token);
+    if (!isCurrent()) return [];
+    if (!captured.report.coverage.complete || captured.report.truncated) {
+      vscode.window.setStatusBarMessage('SQL usages are partial. Check project SQL analysis coverage and selected source roots.', 10000);
+    }
+    return captured.report.references.map(ref => new vscode.Location(vscode.Uri.parse(ref.uri), new vscode.Range(ref.range.start, ref.range.end)));
   }
   async function columnOrigin(input, assertActive = () => {}) {
     const frame = generation;
@@ -270,6 +294,9 @@ function registerObjectSources(vscode, { database, captureFileUsages }) {
     command('rocketbrain.db.refreshObjectSource', refresh),
     command('rocketbrain.db.inspectSequence', describeSequence)
   ];
+  if (captureFileUsages) {
+    subscriptions.push(vscode.languages.registerReferenceProvider({ language: 'sql', scheme }, { provideReferences: provideSourceReferences }));
+  }
 
   return {
     listSchemas: options => list({ ...options, kind: 'schema' }),

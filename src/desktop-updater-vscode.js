@@ -30,7 +30,7 @@ async function installedDesktop(context, vscode) {
     ]);
     if (bundledPath.toLowerCase() !== loadedPath.toLowerCase() ||
         executable.toLowerCase() !== path.join(directory, 'Rocketbrain.exe').toLowerCase()) return;
-    return { version: desktop.version, directory, storage };
+    return { version: desktop.version, updateChannel: desktop.updateChannel, directory, storage };
   } catch {
     return undefined;
   }
@@ -118,7 +118,7 @@ async function registerDesktopUpdater(context, vscode) {
     try {
       let finished = false;
       const candidate = await progress(vscode, 'Checking GitHub for Rocketbrain Desktop updates', async signal => {
-        const update = await updater.check(version, signal);
+        const update = await updater.check(version, signal, installed.updateChannel);
         signal.throwIfAborted();
         finished = true;
         return update;
@@ -152,9 +152,9 @@ async function registerDesktopUpdater(context, vscode) {
       });
       if (!download) return;
 
-      const unsigned = candidate.installer.authenticode === 'unsigned-preview';
+      const unsigned = candidate.installer.authenticode !== 'signed';
       const publisher = unsigned
-        ? 'This preview installer is unsigned. Windows may show a publisher warning.'
+        ? 'This installer is unsigned. Windows may show a publisher warning.'
         : 'Windows will verify the installer’s publisher signature before launch.';
       const confirmation = await vscode.window.showWarningMessage(
         `Quit Rocketbrain to install version ${candidate.version}?`,

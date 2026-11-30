@@ -1,6 +1,6 @@
 # Rocketbrain Desktop 작업창과 업데이트
 
-Rocketbrain Desktop 0.6.0-preview.1은 Windows x64 시험판이다. 내장 확장은 0.180.7이다. 앱에서 Java와 Database 모드를 선택하면 왼쪽 도구 버튼과 도킹 구성이 바뀐다. [Desktop 작업 범위](desktop-profile.md) · [화면별 키맵](desktop-keymap.md)
+Rocketbrain Desktop 0.7.0은 Windows x64에서 실행된다. 내장 확장은 0.180.8이다. 앱에서 Java와 Database 모드를 선택하면 왼쪽 도구 버튼과 도킹 구성이 바뀐다. [Desktop 작업 범위](desktop-profile.md) · [화면별 키맵](desktop-keymap.md)
 
 | 영역 | Java 모드 | Database 모드 |
 | --- | --- | --- |
@@ -24,14 +24,14 @@ Java 프로젝트를 열면 사용 가능한 독립 JDK와 Java 엔진을 확인
 
 ## GitHub Releases 업데이트
 
-여러 작업 흐름을 확장하는 배포는 `0.3.0`처럼 마이너 버전을 올린다. Windows 시험판은 같은 버전 계열에 `-preview.N`을 붙인다.
+Windows 앱과 설치 파일은 `0.7.0`처럼 세 자리 버전을 사용한다. 여러 작업 흐름을 확장하는 배포는 마이너 버전을 올린다.
 
-상단 **Check for Updates** 또는 Help의 **Check for Rocketbrain Updates**로 확인한다. 현재 앱의 버전과 같은 배포 채널에서 더 높은 Windows x64 버전이 있으면 다운로드를 선택할 수 있다. 다운로드 파일은 릴리스의 설치 파일 이름·크기·SHA-256과 대조한다. 확인이 끝난 후 **Quit & Install**을 선택하면 Windows 설치 화면이 열린다. 시험판의 서명 상태는 설치 전에 표시한다. [Rocketbrain Releases](https://github.com/Fenrindale/Rocketbrain/releases) · [GitHub release 자산 메타데이터](https://docs.github.com/en/rest/releases/assets)
+상단 **Check for Updates** 또는 Help의 **Check for Rocketbrain Updates**로 확인한다. 0.7.0부터 현재 배포 채널 안에서 더 높은 Windows x64 버전을 찾아 다운로드할 수 있다. 다운로드 파일은 릴리스의 설치 파일 이름·크기·SHA-256과 대조한다. 확인이 끝난 후 **Quit & Install**을 선택하면 Windows 설치 화면이 열린다. 서명 상태는 설치 전에 표시한다. [Rocketbrain Releases](https://github.com/Fenrindale/Rocketbrain/releases) · [GitHub release 자산 메타데이터](https://docs.github.com/en/rest/releases/assets)
 
-0.1.0-preview.1에서 처음 올라올 때는 앱을 닫고 GitHub Release의 새 설치 파일을 실행한다. 같은 위치에 설치하면 앱 데이터 경로를 계속 사용한다.
+0.6.0-preview.1 이하에서 0.7.0으로 이동할 때는 앱을 닫고 GitHub의 0.7.0 설치 파일을 한 번 실행한다. 같은 위치에 설치하면 앱 데이터 경로를 계속 사용한다.
 
-패키지 빌드는 설치 파일과 `RocketbrainDesktop-<version>-win32-x64-update.json`을 함께 생성한다. 두 파일은 해당 소스 커밋의 `desktop-v<version>` 릴리스에 제공한다. 시험판에는 시험판 태그와 GitHub prerelease 표시를 사용한다.
+패키지 빌드는 설치 파일과 `RocketbrainDesktop-<version>-win32-x64-update.json`을 함께 생성한다. 두 파일은 해당 소스 커밋의 `desktop-v<version>` 릴리스에 제공한다. 개발 채널은 GitHub 릴리스의 prerelease 속성으로 구분한다.
 
-Windows 설치 파일은 [0.6.0-preview.1 릴리스](https://github.com/Fenrindale/Rocketbrain/releases/tag/desktop-v0.6.0-preview.1)에서 받는다. [Windows 키보드·DB 검증](desktop-keymap-060-verification.json)과 [왼쪽 도구창 실행 기록](desktop-left-tool-windows-verification.json)에 시험 범위가 있다.
+Windows 설치 파일은 [0.7.0 릴리스](https://github.com/Fenrindale/Rocketbrain/releases/tag/desktop-v0.7.0)에서 받는다. [Windows 키맵 검수](desktop-keymap.md)와 [왼쪽 도구창 실행 기록](desktop-left-tool-windows-verification.json)에 시험 범위가 있다.
 
 IntelliJ IDEA와 DataGrip에서 확인한 조작과 작업 영역은 [화면 관찰과 구현 기준](desktop-interface-observations.md)에 기록한다.

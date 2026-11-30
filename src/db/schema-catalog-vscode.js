@@ -129,9 +129,17 @@ function registerSchemaCatalog(context, vscode, { database, objectSources, deskt
   }
 
   const { None, Collapsed } = vscode.TreeItemCollapsibleState;
+  function objectItem(object, parent) {
+    const { offer } = parent;
+    const item = newItem(object.name, None, { id: JSON.stringify([offer.connection, identityOf(object)]), parent, object, offer,
+      contextValue: 'rocketbrain.schemaCatalogObject' });
+    item.command = { command: prefix + 'open', title: 'Open Object Source', arguments: [{ object, offer }] };
+    return item;
+  }
   const provider = {
     onDidChangeTreeData: events.event,
     getTreeItem: item => item,
+    getParent: item => item.parent,
     async getChildren(parent) {
       const offer = parent?.offer ?? frame();
       if (!offer) return [];
@@ -150,19 +158,14 @@ function registerSchemaCatalog(context, vscode, { database, objectSources, deskt
         }
         if (parent.kinds) {
           return parent.kinds.map(({ label, kind }) => newItem(label, Collapsed,
-            { id: JSON.stringify([offer.connection, parent.schema, kind]), offer, schema: parent.schema, objectKind: kind }));
+            { id: JSON.stringify([offer.connection, parent.schema, kind]), parent, offer, schema: parent.schema, objectKind: kind }));
         }
         if (!parent.objectKind) return [];
         const key = parent.id;
         const trail = cursors.get(key) || [''];
         const after = trail.at(-1);
         const page = await list(parent.schema, parent.objectKind, after, offer);
-        const items = page.items.map(object => {
-          const item = newItem(object.name, None, { id: JSON.stringify([offer.connection, identityOf(object)]), object, offer,
-            contextValue: 'rocketbrain.schemaCatalogObject' });
-          item.command = { command: prefix + 'open', title: 'Open Object Source', arguments: [{ object, offer }] };
-          return item;
-        });
+        const items = page.items.map(object => objectItem(object, parent));
         const move = (label, cursor) => newItem(label, None, { command: {
           command: prefix + 'page', title: label, arguments: [{ key, trail, cursor, offer }]
         } });
@@ -184,6 +187,35 @@ function registerSchemaCatalog(context, vscode, { database, objectSources, deskt
   }
 
   const view = desktop ? vscode.window.createTreeView('rocketbrain.schemaCatalog', { treeDataProvider: provider }) : undefined;
+  async function reveal(object, assertSource) {
+    const offer = frame();
+    const assertCurrent = () => { assertSource(); guard(offer); };
+    assertCurrent();
+    const schema = (await provider.getChildren()).find(item => item.schema === object.schema);
+    assertCurrent();
+    if (!view || !schema) throw Error('Include this schema in the Database Explorer catalog first.');
+    const kinds = (await provider.getChildren(schema)).filter(item => object.kind ? item.objectKind === object.kind :
+      ['table', 'view'].includes(item.objectKind));
+    for (const parent of kinds) {
+      const trail = [''];
+      for (let index = 0; index < maxVisiblePages; index++) {
+        const page = await list(schema.schema, parent.objectKind, trail.at(-1), offer);
+        assertCurrent();
+        const item = page.items.find(candidate => candidate.name === object.name);
+        if (item) {
+          if ((cursors.get(parent.id) || ['']).at(-1) !== trail.at(-1)) {
+            cursors.set(parent.id, trail);
+            events.fire();
+          }
+          await view.reveal(objectItem(item, parent), { select: true, focus: true });
+          return item;
+        }
+        if (!page.next) break;
+        trail.push(page.next);
+      }
+    }
+    throw Error('This object is absent from the first five pages of its visible catalog group.');
+  }
   const subscriptions = [events, database.onDidChangeDatabase(invalidate),
     view ?? vscode.window.registerTreeDataProvider('rocketbrain.schemaCatalog', provider),
     command('select', async () => {
@@ -228,7 +260,7 @@ function registerSchemaCatalog(context, vscode, { database, objectSources, deskt
     if (view.visible && item?.object) return open(item.object, item.offer);
   }));
 
-  return { select, list, open, setExcluded,
+  return { select, list, open, setExcluded, reveal,
     visibleSchemas() { const offer = frame(); return queued(offer, () => availableSchemas(offer)); },
     selection() { const offer = frame(); return offer ? structuredClone(settings(offer)) : null; },
     dispose() {

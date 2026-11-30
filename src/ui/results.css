@@ -175,7 +175,7 @@ header select, #insert-export input, #result-column-panel input[type=number] {
   padding: 7px 14px;
   border-bottom: 1px solid var(--vscode-panel-border);
 }
-#result-find-input, #result-column-choice {
+#result-find-input, #result-column-choice, #result-row-choice {
   background: var(--vscode-input-background);
   color: var(--vscode-input-foreground);
   border: 1px solid var(--vscode-input-border, var(--vscode-panel-border));
@@ -183,7 +183,7 @@ header select, #insert-export input, #result-column-panel input[type=number] {
   font: inherit;
 }
 #result-find-status { color: var(--vscode-descriptionForeground); }
-#result-column-picker, #cell-value-dialog {
+#result-column-picker, #result-row-picker, #cell-value-dialog {
   box-sizing: border-box;
   max-height: calc(100vh - 12px);
   max-width: calc(100vw - 12px);
@@ -192,7 +192,8 @@ header select, #insert-export input, #result-column-panel input[type=number] {
   color: var(--vscode-editorWidget-foreground, var(--vscode-foreground));
   border: 1px solid var(--vscode-focusBorder);
 }
-#result-column-picker { width: 290px; }
+#result-column-picker, #result-row-picker { width: 290px; }
+#result-row-range { color: var(--vscode-descriptionForeground); margin-top: 6px; }
 #cell-value-dialog { width: 680px; }
 #cell-value-dialog #cell-editor { border-bottom: 0; }
 #cell-value-dialog #cell-value { width: 100%; flex-basis: 100%; resize: vertical; }

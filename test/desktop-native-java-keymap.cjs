@@ -60,6 +60,178 @@ async function exerciseExtractionShortcut(page, step, project) {
   await editor(page).getByRole('tab', { name: /\bApp\.java/ }).first().click({ timeout: 10000 });
 }
 
+const shortcutSources = project => path.dirname(extractionFile(project));
+const moveDestination = project => path.join(shortcutSources(project), 'shortcutdestination');
+const refactoringFile = project => path.join(shortcutSources(project), 'ShortcutRefactor.java');
+
+function seedRefactoringShortcutFixture(project) {
+  const settings = path.join(project, '.vscode', 'settings.json');
+  const settingsValue = fs.existsSync(settings) ? JSON.parse(fs.readFileSync(settings, 'utf8')) : {};
+  fs.mkdirSync(path.dirname(settings), { recursive: true });
+  fs.writeFileSync(settings, JSON.stringify({ ...settingsValue, 'files.simpleDialog.enable': true }));
+  fs.writeFileSync(refactoringFile(project), [
+    'package dev.rocketbrain;', '', 'final class ShortcutRefactor {',
+    '    int local(int input) {', '        return input + 12;', '    }',
+    '    int field(int input) {', '        return input + 13;', '    }',
+    '    int inline(int input) {', '        return twice(input);', '    }',
+    '    private static int twice(int input) { return input * 2; }', '}', ''
+  ].join('\n'), { flag: 'wx' });
+  fs.writeFileSync(path.join(shortcutSources(project), 'ShortcutMove.java'), [
+    'package dev.rocketbrain;', '', 'public final class ShortcutMove {',
+    '    public static int moveValue(int input) { return input + 1; }', '}', ''
+  ].join('\n'), { flag: 'wx' });
+  fs.mkdirSync(moveDestination(project));
+  fs.writeFileSync(path.join(moveDestination(project), 'MoveDestination.java'), [
+    'package dev.rocketbrain.shortcutdestination;', '', 'public final class MoveDestination {}', ''
+  ].join('\n'), { flag: 'wx' });
+}
+
+async function openShortcutFile(page, picker, filename) {
+  await page.keyboard.press('Control+Shift+n');
+  await picker.locator('input').waitFor({ timeout: 10000 });
+  await page.keyboard.insertText(filename);
+  await picker.getByText(filename, { exact: true }).first().click({ timeout: 12000 });
+  await picker.waitFor({ state: 'hidden', timeout: 10000 });
+  await activeTab(page, filename).waitFor({ timeout: 12000 });
+}
+
+async function selectOnLine(page, marker, selection, length = selection.length) {
+  const line = lines(page).filter({ hasText: marker }).first();
+  await line.click({ timeout: 10000 });
+  const offset = (await line.textContent()).indexOf(selection);
+  assert.ok(offset >= 0, selection + ' must appear in the selected line');
+  await page.keyboard.press('End');
+  await page.keyboard.press('Home');
+  await page.keyboard.press('Home');
+  for (let index = 0; index < offset; index++) await page.keyboard.press('ArrowRight');
+  for (let index = 0; index < length; index++) await page.keyboard.press('Shift+ArrowRight');
+}
+
+async function exerciseProjectTreeMove(page, step, picker, filename) {
+  const sidebar = page.locator('[id="workbench.parts.sidebar"]');
+  const header = sidebar.locator('.pane-header').getByText('Project', { exact: true }).first();
+  const pane = header.locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " pane ")][1]');
+  const tree = pane.locator('.monaco-list[tabindex="0"]').first();
+  if (!await tree.isVisible()) await header.click({ timeout: 10000 });
+  await tree.focus({ timeout: 10000 });
+  await page.keyboard.press('Home');
+
+  async function focusRow(name, expand = false) {
+    const row = tree.locator('.monaco-list-row').filter({ has: tree.getByText(name, { exact: true }) });
+    const focused = async () => await row.isVisible() && /\bfocused\b/.test(await row.getAttribute('class') || '');
+    for (let index = 0; index < 20 && !await focused(); index++) await page.keyboard.press('ArrowDown');
+    assert.ok(await focused(), 'The focused Java project row must be ' + name);
+    if (expand && await row.getAttribute('aria-expanded') === 'false') {
+      await page.keyboard.press('ArrowRight');
+      await row.and(tree.locator('[aria-expanded="true"]')).waitFor({ timeout: 8000 });
+    }
+  }
+  for (const name of ['maven', 'src', 'main', 'java', 'dev', 'rocketbrain']) await focusRow(name, true);
+
+  // Wait for the active tree row to arrive at the extension host keybinding context.
+  await delay(200);
+  await page.keyboard.press('F6');
+  await picker.getByText('Move Java package rocketbrain', { exact: true }).waitFor({ timeout: 10000 });
+  await page.keyboard.press('Escape');
+  await picker.waitFor({ state: 'hidden', timeout: 10000 });
+  step('Java Project package row → F6', 'Opened the selected package destination chooser from the Project tree');
+
+  await tree.focus({ timeout: 10000 });
+  await focusRow(filename);
+  await delay(200);
+  await page.keyboard.press('F6');
+  await picker.getByText('Move Java file ' + filename, { exact: true }).waitFor({ timeout: 10000 });
+  await page.keyboard.press('Escape');
+  await picker.waitFor({ state: 'hidden', timeout: 10000 });
+  step('Java Project file row → F6', 'Opened the destination chooser for the focused project file instead of the active editor');
+}
+
+async function exerciseRefactoringShortcuts(page, step, project) {
+  const picker = page.locator('.quick-input-widget:visible').first();
+  const dialog = page.locator('.monaco-dialog-box:visible');
+  const apply = dialog.getByRole('button', { name: 'Apply Refactoring', exact: true });
+  const source = refactoringFile(project);
+  const before = fs.readFileSync(source, 'utf8');
+  const filename = 'ShortcutRefactor.java';
+  const sourceTab = editor(page).getByRole('tab', { name: /^ShortcutRefactor\.java\b/ }).first();
+
+  await openShortcutFile(page, picker, filename);
+  for (const entry of [
+    { key: 'v', title: 'Extract Java Local Variable', expression: 'input + 12', name: 'shortcutLocal',
+      snippet: /int\s+shortcutLocal\s*=\s*input\s*\+\s*12;/ },
+    { key: 'f', title: 'Extract Java Field', expression: 'input + 13', name: 'shortcutState',
+      snippet: /private\s+int\s+shortcutState;/ }
+  ]) {
+    const statement = 'return ' + entry.expression + ';';
+    await selectOnLine(page, statement, entry.expression);
+    await page.keyboard.press('Control+Alt+' + entry.key);
+    await picker.getByText(entry.title, { exact: true }).waitFor({ timeout: 45000 });
+    await picker.locator('input').fill(entry.name);
+    await page.keyboard.press('Enter');
+    await apply.waitFor({ timeout: 60000 });
+    await lines(page).filter({ hasText: entry.snippet }).first().waitFor({ timeout: 12000 });
+    assert.equal(fs.readFileSync(source, 'utf8'), before);
+    await apply.click();
+    await dialog.waitFor({ state: 'hidden', timeout: 10000 });
+    await sourceTab.click({ timeout: 10000 });
+    const rewritten = lines(page).filter({ hasText: new RegExp('return (?:this\\.)?' + entry.name + ';') }).first();
+    await rewritten.click({ timeout: 12000 });
+    await lines(page).filter({ hasText: entry.snippet }).first().waitFor({ timeout: 10000 });
+    await page.keyboard.press('Control+z');
+    await lines(page).filter({ hasText: statement }).first().waitFor({ timeout: 10000 });
+    step('Java editor → Ctrl+Alt+' + entry.key.toUpperCase(), 'Reviewed, applied and undid ' + entry.title.toLowerCase() +
+      ' with its named declaration and replacement return value');
+  }
+
+  const call = 'return twice(input);';
+  await selectOnLine(page, call, 'twice(input)');
+  await page.keyboard.press('Control+Alt+n');
+  await apply.waitFor({ timeout: 60000 });
+  await activeTab(page, /Inline Java Method Call.*twice.*ShortcutRefactor\.java/).waitFor({ timeout: 12000 });
+  assert.equal(fs.readFileSync(source, 'utf8'), before);
+  await apply.click();
+  await dialog.waitFor({ state: 'hidden', timeout: 10000 });
+  await sourceTab.click({ timeout: 10000 });
+  await lines(page).filter({ hasText: /rbInlineArgument1\s*=\s*input/ }).first().click({ timeout: 12000 });
+  await lines(page).filter({ hasText: /return\s+rbInlineArgument1\s*\*\s*2;/ }).first().waitFor({ timeout: 10000 });
+  await page.keyboard.press('Control+z');
+  await lines(page).filter({ hasText: call }).first().waitFor({ timeout: 10000 });
+  step('Java editor → Ctrl+Alt+N', 'Reviewed and inlined the selected method call with one evaluation of its argument; Undo restored the call');
+
+  const moving = 'ShortcutMove.java';
+  const oldFile = path.join(shortcutSources(project), moving);
+  const newFile = path.join(moveDestination(project), moving);
+  await exerciseProjectTreeMove(page, step, picker, moving);
+  await sourceTab.click({ timeout: 10000 });
+  await lines(page).filter({ hasText: 'class ShortcutRefactor' }).first().click({ timeout: 10000 });
+  await openShortcutFile(page, picker, moving);
+  await selectOnLine(page, 'int moveValue', 'moveValue', 1);
+  await page.keyboard.press('F6');
+  await picker.getByText('Choose the destination public Java class', { exact: true }).waitFor({ timeout: 12000 });
+  await page.keyboard.press('Escape');
+  await picker.waitFor({ state: 'hidden', timeout: 10000 });
+  step('Java static member → F6', 'Opened the static-member destination selector for the caret declaration');
+
+  await selectOnLine(page, 'class ShortcutMove', 'ShortcutMove', 1);
+  await page.keyboard.press('F6');
+  await picker.getByText('Move Java file ' + moving, { exact: true }).waitFor({ timeout: 12000 });
+  await picker.locator('input[placeholder="Folder path"]').fill(moveDestination(project) + path.sep);
+  await picker.getByRole('button', { name: 'OK', exact: true }).click({ timeout: 12000 });
+  await apply.waitFor({ timeout: 60000 });
+  const packageDeclaration = 'package dev.rocketbrain.shortcutdestination;';
+  await lines(page).filter({ hasText: packageDeclaration }).first().waitFor({ timeout: 12000 });
+  assert.ok(fs.existsSync(oldFile));
+  assert.equal(fs.existsSync(newFile), false);
+  await apply.click();
+  await dialog.waitFor({ state: 'hidden', timeout: 10000 });
+  const moveDeadline = Date.now() + 12000;
+  while (fs.existsSync(oldFile) && Date.now() < moveDeadline) await delay(100);
+  assert.equal(fs.existsSync(oldFile), false);
+  assert.ok(fs.existsSync(newFile));
+  step('Java class declaration → F6', 'Selected a destination package, reviewed the package update and applied the native Java class file move');
+  await editor(page).getByRole('tab', { name: /\bApp\.java/ }).first().click({ timeout: 10000 });
+}
+
 function seedJavaKeymapFixture(project) {
   const folder = path.join(project, 'src', 'test', 'java', 'dev', 'rocketbrain');
   fs.mkdirSync(folder, { recursive: true });
@@ -285,4 +457,4 @@ async function exerciseJavaForceStep(page, step) {
 
 module.exports = { seedJavaKeymapFixture, seedJavaSmartStepFixture, exerciseTestNavigation,
   exerciseJavaExistingKeys, exerciseJavaMethodNavigation, exerciseJavaEvaluate, exerciseJavaSmartStep, exerciseJavaForceStep,
-  seedExtractionShortcutFixture, exerciseExtractionShortcut };
+  seedExtractionShortcutFixture, exerciseExtractionShortcut, seedRefactoringShortcutFixture, exerciseRefactoringShortcuts };

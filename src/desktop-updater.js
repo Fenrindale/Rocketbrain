@@ -51,15 +51,20 @@ function assetInfo(assets, tag, name, limit) {
   return { name, url, bytes: asset.size, sha256: digest?.slice(7) };
 }
 
-function selectRelease(releases, installed) {
+function releaseChannel(version, prerelease) {
+  if (version.preview) return prerelease === true ? 'legacy-preview' : undefined;
+  if (prerelease === true) return 'development';
+  if (prerelease === false) return 'stable';
+}
+
+function selectRelease(releases, installed, channel) {
   if (!Array.isArray(releases)) throw new Error('GitHub returned an invalid release list.');
   const candidates = [];
   for (const release of releases) {
     if (release?.draft !== false || typeof release.published_at !== 'string' ||
         typeof release.tag_name !== 'string' || !release.tag_name.startsWith('desktop-v')) continue;
     const version = parseVersion(release.tag_name.slice('desktop-v'.length));
-    if (!version || release.prerelease !== Boolean(version.preview) ||
-        Boolean(version.preview) !== Boolean(installed.preview) || compareVersions(version, installed) <= 0) continue;
+    if (!version || releaseChannel(version, release.prerelease) !== channel || compareVersions(version, installed) <= 0) continue;
     candidates.push({ release, version });
   }
   return candidates.sort((a, b) => compareVersions(b.version, a.version))[0];
@@ -134,9 +139,13 @@ function makeUpdater(getResponse = request) {
     }
   }
 
-  async function check(installedVersion, cancellation) {
+  async function check(installedVersion, cancellation, updateChannel) {
     const installed = parseVersion(installedVersion);
     if (!installed) throw new Error('The installed Rocketbrain version could not be verified.');
+    if (updateChannel !== undefined && (installed.preview || !['stable', 'development'].includes(updateChannel))) {
+      throw new Error('The installed Rocketbrain update channel could not be verified.');
+    }
+    const channel = updateChannel ?? (installed.preview ? 'legacy-preview' : 'stable');
     const signal = deadline(cancellation, metadataTimeout);
     const releases = [];
     for (let page = 1; page <= 5; page += 1) {
@@ -145,7 +154,7 @@ function makeUpdater(getResponse = request) {
       releases.push(...batch);
       if (batch.length < 30) break;
     }
-    const candidate = selectRelease(releases, installed);
+    const candidate = selectRelease(releases, installed, channel);
     if (!candidate) return;
     const { release, version } = candidate;
     if (!Array.isArray(release.assets)) throw new Error('GitHub returned an invalid desktop release asset list.');
@@ -155,11 +164,13 @@ function makeUpdater(getResponse = request) {
     const receiptAsset = assetInfo(release.assets, tag, `${base}-update.json`, maxReceiptBytes);
     const receipt = await jsonFrom(receiptAsset.url, receiptAsset.bytes, signal, receiptAsset);
     const authenticode = receipt?.installer?.authenticode;
+    const allowedUnsigned = (channel === 'development' && authenticode === 'unsigned-development') ||
+      (channel === 'legacy-preview' && authenticode === 'unsigned-preview');
     if (receipt?.schemaVersion !== 1 || receipt.product !== product || receipt.version !== version.value ||
         receipt.target !== target || receipt.installer?.name !== installer.name ||
         receipt.installer.size !== installer.bytes || typeof receipt.installer.sha256 !== 'string' ||
         !hexDigest.test(receipt.installer.sha256) || (installer.sha256 && receipt.installer.sha256 !== installer.sha256) ||
-        (authenticode !== 'signed' && !(authenticode === 'unsigned-preview' && version.preview))) {
+        (authenticode !== 'signed' && !allowedUnsigned)) {
       throw new Error(`The update receipt for ${version.value} does not match this desktop release.`);
     }
     return {

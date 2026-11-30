@@ -51,7 +51,7 @@ function release(version, signature = 'unsigned-preview', adjustReceipt = () => 
     metadata: {
       tag_name: tag,
       draft: false,
-      prerelease: version.includes('-preview.'),
+      prerelease: version.includes('-preview.') || signature === 'unsigned-development',
       published_at: '2026-11-27T12:00:00Z',
       assets: [receiptAsset, installer],
     },
@@ -112,6 +112,26 @@ test('stable updates exclude preview and require a signed Windows installer rece
   const unsigned = release('1.2.0');
   assert.equal((await transport([release('2.0.0-preview.1'), stable]).updater.check('1.0.0')).version, '1.1.0');
   await assert.rejects(transport([unsigned]).updater.check('1.0.0'), /does not match this desktop release/);
+});
+
+test('numeric development releases use their own update channel without a version suffix', async () => {
+  const development = release('0.8.0', 'unsigned-development');
+  const signedDevelopment = release('0.9.0', 'signed');
+  signedDevelopment.metadata.prerelease = true;
+  const stable = release('1.0.0', 'signed');
+  const legacy = release('1.1.0-preview.1');
+  const { updater } = transport([development, stable, legacy]);
+  const candidate = await updater.check('0.7.0', undefined, 'development');
+  assert.equal(candidate.version, '0.8.0');
+  assert.equal(candidate.installer.authenticode, 'unsigned-development');
+  assert.equal(await updater.check('0.8.0', undefined, 'development'), undefined);
+  assert.equal((await updater.check('0.7.0', undefined, 'stable')).version, '1.0.0');
+  assert.equal((await transport([signedDevelopment]).updater.check('0.7.0', undefined, 'development')).version, '0.9.0');
+  assert.equal(await transport([development]).updater.check('0.6.0-preview.1'), undefined);
+  const mispublished = release('1.0.0', 'unsigned-development');
+  mispublished.metadata.prerelease = false;
+  await assert.rejects(transport([mispublished]).updater.check('0.7.0', undefined, 'stable'), /does not match this desktop release/);
+  await assert.rejects(updater.check('0.7.0', undefined, 'unrecognized'), /update channel could not be verified/);
 });
 
 test('the first preview of a higher minor version replaces the previous preview series', async () => {

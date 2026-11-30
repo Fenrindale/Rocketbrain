@@ -9,7 +9,7 @@ const { sqlEditorForAction } = require('./sql-editor-target');
 const overlaySourceScheme='rocketbrain-virtual-schema-source';
 
 function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChangeDatabase,output,joinCatalog,joinLogicalRelationships,objectDefinition,objectColumnOrigin,liveCatalogIdentity,
-  openTableData,isProfileConsole=isVirtualProfileConsole,onDidChangeSqlFileProfile}={}) {
+  openTableData,revealDatabaseObject,isProfileConsole=isVirtualProfileConsole,onDidChangeSqlFileProfile}={}) {
   const collection=vscode.languages.createDiagnosticCollection('rocketbrain-sql');
   const events=new vscode.EventEmitter(),subscriptions=[collection,events];
   let metadata=catalogSnapshot?.()||null,epoch=0,request=0,disposed=false;
@@ -224,7 +224,7 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     const local=localDefinitions(document,scope);
     return local.length||!navigationReady(document,scope)?local:liveDefinition(document,scope,token);
   }
-  async function openTableAtCursor(resource) {
+  async function resolveObjectAtCursor(resource) {
     const editor = sqlEditorForAction(vscode, resource);
     const document = editor?.document;
     if (document?.languageId !== 'sql' || !['file', 'untitled'].includes(document.uri.scheme) || isProfileConsole(document)) {
@@ -245,14 +245,26 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
         throw Error('The SQL editor or connection changed. Choose the table again.');
       }
     };
-    if (localDefinitions(document, scope).length) throw Error('Place the cursor on a physical table or view name.');
+    if (localDefinitions(document, scope).length) throw Error('Place the cursor on a physical database object or column.');
     const { target } = await resolveLiveTarget(scope, snapshot, options(), assertCurrent);
     assertCurrent();
-    if (vscode.window.activeTextEditor !== editor) throw Error('Return to the SQL editor and choose the table again.');
+    if (vscode.window.activeTextEditor !== editor) throw Error('Return to the SQL editor and choose the object again.');
+    return { target, editor, document, assertCurrent };
+  }
+  async function openTableAtCursor(resource) {
+    const { target, document, assertCurrent } = await resolveObjectAtCursor(resource);
     if (!target?.observed || target.member || !['table', 'view'].includes(target.object?.kind)) {
       throw Error('Place the cursor on a live table or view name.');
     }
     return openTableData(target.object, document, assertCurrent);
+  }
+  async function revealObjectAtCursor(resource) {
+    const { target, editor, document, assertCurrent } = await resolveObjectAtCursor(resource);
+    if (!target?.object) throw Error('Place the cursor on a live database object or column.');
+    return revealDatabaseObject(target.object, target.member?.name, document, () => {
+      assertCurrent();
+      if (vscode.window.activeTextEditor !== editor) throw Error('Return to the SQL editor and choose the object again.');
+    });
   }
   async function resolveColumnOrigin(document,position,token){
     const scope=locate(document,position);
@@ -857,6 +869,7 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
   command('rocketbrain.sql.goToColumnOrigin',resource=>showOrigin(false,resource));
   command('rocketbrain.sql.explainColumnOrigin',resource=>showOrigin(true,resource));
   if (openTableData) command('rocketbrain.sql.openTableData', openTableAtCursor);
+  if (revealDatabaseObject) command('rocketbrain.sql.revealObjectInDatabaseExplorer', revealObjectAtCursor);
   command('rocketbrain.sql.findReferences',async resource=>{
     const editor=sqlEditorForAction(vscode,resource);
     if(!editor||!['sql','java'].includes(editor.document.languageId))throw new Error('Open SQL or a configured Java source file.');

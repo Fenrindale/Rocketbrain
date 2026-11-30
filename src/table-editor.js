@@ -15,8 +15,8 @@ function browsingQuery(query) {
 
 /** Owns the server-side association between a result tab and a table snapshot. */
 class TableEditor {
-  constructor({ results, connection, withSession, trusted, onStatus = () => {} }) {
-    Object.assign(this, { results, connection, withSession, trusted, onStatus });
+  constructor({ results, connection, withSession, trusted, catalogIdentity, onStatus = () => {} }) {
+    Object.assign(this, { results, connection, withSession, trusted, catalogIdentity, onStatus });
     this.contexts = new Map();
   }
   _context(id) {
@@ -46,7 +46,8 @@ class TableEditor {
   async openKeyset({ table, options = {} }) {
     const current = this.connection();
     if (!current.mysql || !this.trusted()) throw new Error('Connect to MySQL or MariaDB in a trusted workspace first.');
-    const id = this.results.begin('Read-only InnoDB table snapshot', current.label + ' · ' + table, { table, readOnly: true });
+    const id = this.results.begin('Read-only InnoDB table snapshot', current.label + ' · ' + table,
+      { table, readOnly: true, catalogIdentity: this.catalogIdentity?.() });
     const context = { db:current.db,epoch:current.epoch,table,query:options };
     this.contexts.set(id, context);
     let opened;
@@ -74,7 +75,7 @@ class TableEditor {
     const label = relation ? `${relation.schema}.${table}` : table;
     const id = this.results.begin(sql, `${current.label} · ${sessionId} · ${label}`, {
       sessionId, readOnly: session.readOnly, tableLayoutConnection: relation ? undefined : current.tableLayoutConnection,
-      table, relatedOrigin: relation?.origin
+      table, relatedOrigin: relation?.origin, catalogIdentity: this.catalogIdentity?.()
     });
     const context = { db: current.db, epoch: current.epoch, sessionId, table, relation, query: { page: 0, pageSize: 200, sort: [], filters } };
     this.contexts.set(id, context);

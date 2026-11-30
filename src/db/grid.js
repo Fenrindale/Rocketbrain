@@ -120,9 +120,10 @@ function equalRows(left, right) {
   return left.length === right.length && left.every((value, i) => value === right[i]);
 }
 const reviewDigest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+const isDefaultEdit = value => value?.kind === 'default' && Object.keys(value).length === 1;
 const retainedValues = values => Object.fromEntries(values.map(value => [value.column.name, value.display]));
 const draftValues = values => Object.fromEntries(Object.entries(values).map(([name, value]) =>
-  [name, value === null ? { kind: 'null' } : { kind: 'value', text: value }]));
+  [name, isDefaultEdit(value) ? { kind: 'default' } : value === null ? { kind: 'null' } : { kind: 'value', text: value }]));
 const viewParameter = value => Buffer.isBuffer(value) ? '0x' + value.toString('hex') : value;
 const reviewRowChanged = () => fail('ROCKETBRAIN_GRID_CONFLICT', 'A saved row is absent or its exact values changed.');
 const MAX_PAGE = 2000;
@@ -661,19 +662,25 @@ class TableEditor {
       return Object.entries(values).map(([name, input]) => {
         const column = columns.get(name);
         if (!column || !(inserting ? column.insertable : column.editable)) throw fail('ROCKETBRAIN_GRID_COLUMN', 'A generated, primary-key or unsupported column is not writable in this operation.');
-        const typed = typedCell(input, column);
+        const defaultValue = isDefaultEdit(input);
+        if (defaultValue && (column.required || column.autoIncrement)) {
+          throw fail('ROCKETBRAIN_GRID_VALUE', column.name + ' has no usable column default.');
+        }
+        const typed = defaultValue ? { defaultValue: true, display: { kind: 'default' } } : typedCell(input, column);
         changedCells++; changedBytes += typed.parameter == null ? 0 : Buffer.isBuffer(typed.parameter) ? typed.parameter.length : Buffer.byteLength(String(typed.parameter), 'utf8');
         if (changedCells > 2000 || changedBytes > 2 * 1024 * 1024) throw fail('ROCKETBRAIN_GRID_CHANGESET', 'Review at most 2000 edited cells and 2 MiB of values at a time.');
         return { column, ...typed };
       });
     };
+    const marker = value => value.defaultValue ? 'DEFAULT' : '?';
+    const parameters = values => values.filter(value => !value.defaultValue).map(value => value.parameter);
     const where = pk.map(column => quote(column.name) + ' <=> ?').join(' AND ');
     for (const update of updates) {
       const row = original(update?.rowId), values = valuesFor(update.values, false);
       if (!values.length) throw fail('ROCKETBRAIN_GRID_CHANGESET', 'An updated row contains no changed columns.');
       operations.push({ type: 'update', row, rowId: update.rowId, values: retainedValues(values),
-        sql: 'UPDATE ' + target + ' SET ' + values.map(value => quote(value.column.name) + '=?').join(',') + ' WHERE ' + where,
-        parameters: [...values.map(value => value.parameter), ...pk.map(column => snapshotParameter(row[index(column.name)], column))] });
+        sql: 'UPDATE ' + target + ' SET ' + values.map(value => quote(value.column.name) + '=' + marker(value)).join(',') + ' WHERE ' + where,
+        parameters: [...parameters(values), ...pk.map(column => snapshotParameter(row[index(column.name)], column))] });
     }
     for (const rowId of deletes) {
       const row = original(rowId);
@@ -685,7 +692,7 @@ class TableEditor {
       const values = valuesFor(insert?.values, true), provided = new Set(values.map(value => value.column.name));
       if (model.definition.columns.some(column => column.required && !provided.has(column.name))) throw fail('ROCKETBRAIN_GRID_VALUE', 'A required insert column has no value.');
       operations.push({ type: 'insert', values: retainedValues(values),
-        sql: 'INSERT INTO ' + target + ' (' + values.map(value => quote(value.column.name)).join(',') + ') VALUES (' + values.map(() => '?').join(',') + ')', parameters: values.map(value => value.parameter) });
+        sql: 'INSERT INTO ' + target + ' (' + values.map(value => quote(value.column.name)).join(',') + ') VALUES (' + values.map(marker).join(',') + ')', parameters: parameters(values) });
     }
     return operations;
   }
@@ -863,4 +870,4 @@ class TableEditor {
     });
   }
 }
-module.exports = { TableEditor, typedCell, columnKind, columnDefinition, equalRows, normalizedCreate, browseQuery, keysetValue };
+module.exports = { TableEditor, typedCell, columnKind, columnDefinition, equalRows, normalizedCreate, browseQuery, keysetValue, isDefaultEdit };

@@ -2,6 +2,29 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),{pathToFileURL,fileURLToPath}=require('node:url');
 const {createHash}=require('node:crypto');
 const {registerJavaRefactoring}=require('../src/java/refactoring');
+const {selectedMoveCommand}=require('../src/java/move');
+
+test('F6 Java Move selects the existing refactoring for the declaration at the caret', () => {
+ const source = [
+  'package shortcut.example;',
+  'public class Example {',
+  ' private int instanceState;',
+  ' public static final int CONSTANT = 1;',
+  ' public static int utility() { return CONSTANT; }',
+  ' public int instanceMethod(Receiver receiver) { return receiver.value(); }',
+  ' public static class Nested {}',
+  '}'
+ ].join('\n');
+ const commandAt = name => selectedMoveCommand(source, 'file:///Example.java', source.indexOf(name) + 1);
+ for (const [name, action] of [
+  ['shortcut.example', 'movePackage'], ['Example', 'move'], ['CONSTANT', 'moveMember'],
+  ['utility', 'moveMember'], ['instanceMethod', 'moveInstanceMethod'], ['Nested', 'moveInnerClass']
+ ]) {
+  assert.equal(commandAt(name), 'rocketbrain.java.' + action);
+ }
+ assert.throws(() => commandAt('instanceState'), /static member, instance method/);
+});
+
 function fixture(languageId='java'){
  const base=path.resolve('test-output/'+(process.env.ROCKETBRAIN_TEST_REPORT_PREFIX||"v0.10")+'-refactor-unit');fs.mkdirSync(base,{recursive:true});const root=fs.mkdtempSync(path.join(base,'case-')),file=path.join(root,languageId==='kotlin'?'Example.kt':'Example.java'),text=languageId==='kotlin'?'class Example { fun value() = 5 }\n':'class Example { int value() { return 2 + 3; } }\n';fs.writeFileSync(file,text);
  const uri=file=>({scheme:'file',fsPath:file,query:'',fragment:'',toString:()=>pathToFileURL(file).href}),document={uri:uri(file),version:1,languageId,isClosed:false,getText:()=>document.text,text};

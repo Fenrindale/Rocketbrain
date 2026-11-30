@@ -58,7 +58,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   const completedUserSql = new vscode.EventEmitter();
   context.subscriptions.push(completedUserSql, sqlFileProfileEvents);
   let sequence = 0;
-  let tableEditor, transferLease, databaseTreeView;
+  let tableEditor, transferLease, databaseTreeView, revealCatalogObject;
   const relatedSources = new Map();
   const project = new ProjectTree(), schemaTree = new SchemaTree(state), results = new ResultsView(vscode, context, {
     editAction: (id, message) => tableEditor.handle(id, message),
@@ -69,9 +69,11 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       try { return Boolean(resolveQueryEditor(editor)); } catch { return false; }
     },
     datasetAction: (id, input) => tableEditor.stageDatasetChanges(id, input),
+    revealObject: desktop ? revealResultObject : undefined,
     resultClosed: id => { relatedSources.delete(id); tableEditor.forget(id); }
   });
-  tableEditor = new TableEditor({ results, connection: () => state, withSession, trusted: () => vscode.workspace.isTrusted, onStatus: () => updateStatus() });
+  tableEditor = new TableEditor({ results, connection: () => state, withSession, trusted: () => vscode.workspace.isTrusted,
+    catalogIdentity: liveCatalogIdentity, onStatus: () => updateStatus() });
   const status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 30);
   status.command = 'rocketbrain.sessionStatus'; status.show();
   const currentDocument = () => vscode.window.activeTextEditor?.document;
@@ -922,6 +924,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         }
       }
       id = results.begin(sql, source, { readOnly: session?.readOnly ?? true, sessionId: binding.id,
+        ...(session && !dedicated && db === state.db && binding.epoch === state.epoch && { catalogIdentity: liveCatalogIdentity() }),
         ...(session && { cancelQuery: () => cancelBoundQuery(binding, db) }),
         ...(document?.languageId === 'sql' && { queryEditor: { uri: document.uri.toString(),
           viewColumn: editor?.document === document ? editor.viewColumn : undefined,
@@ -1147,6 +1150,52 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       }
     }
     return runSql(sql, editor.document, { connectionEpoch: epoch, beforeRun });
+  }
+  function liveCatalogIdentity() {
+    return state.mysql && !state.disposed && !state.switching && state.metadata && state.tableLayoutConnection
+      ? { connection: state.tableLayoutConnection, epoch: state.epoch, database: state.metadata.database } : null;
+  }
+  async function revealResultObject(capture, { schema, name, column }, assertResult) {
+    function assertSource() {
+      assertResult();
+      const current = liveCatalogIdentity();
+      if (current?.connection !== capture.connection || current.epoch !== capture.epoch || current.database !== capture.database) {
+        throw Error('This result belongs to a different database catalog. Run the query again.');
+      }
+    }
+    return revealDatabaseObject({ schema, name }, column, undefined, assertSource);
+  }
+  async function revealDatabaseObject(object, column, document, assertSource) {
+    const { validName } = require('./db/join-catalog');
+    const catalog = liveCatalogIdentity();
+    const source = document && sqlActionContext(document);
+    function assertCurrent() {
+      assertSource();
+      const current = liveCatalogIdentity(), active = document && sqlActionContext(document);
+      if (!catalog || current?.connection !== catalog.connection || current.epoch !== catalog.epoch ||
+          current.database !== catalog.database || state.offlineMetadata || !vscode.workspace.isTrusted ||
+          document && (!source?.live || !active?.live || source.binding !== active.binding ||
+            source.session?.connection !== active.session?.connection ||
+            active.session && (active.session.schema !== catalog.database || active.session.needsReconnect || active.session.outcomeUnknown))) {
+        throw Error('Use a current SQL editor or result from the active database catalog.');
+      }
+    }
+    assertCurrent();
+    if (!validName(object?.schema) || !validName(object.name) || column !== undefined && !validName(column)) {
+      throw Error('Choose a visible database object or column.');
+    }
+    if (object.schema === catalog.database && (!object.kind || ['table', 'view'].includes(object.kind)) && databaseTreeView) {
+      const [root] = schemaTree.getChildren();
+      const item = root && schemaTree.getChildren(root).find(node => node.table.name === object.name &&
+        (!object.kind || node.table.kind === object.kind));
+      const target = column ? item && schemaTree.getChildren(item).find(node => node.column.name === column) : item;
+      if (!target) throw Error('This object or column is absent from the current database tree. Refresh the catalog.');
+      assertCurrent();
+      await databaseTreeView.reveal(target, { select: true, focus: true });
+      return { ...object, ...(column && { column }) };
+    }
+    if (!revealCatalogObject) throw Error('Choose an object in the current database schema.');
+    return revealCatalogObject(object, assertCurrent);
   }
   command('rocketbrain.db.copyObjectReference', async target => {
     const table = state.schema.find(item => item === target?.table);
@@ -1387,11 +1436,35 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       if (item && vscode.workspace.isTrusted) return vscode.commands.executeCommand('rocketbrain.schema.exportDdl', item, { previewOnly: true });
     });
     publishTableSelection();
+    const projectView = vscode.window.createTreeView('rocketbrain.project', { treeDataProvider: project });
+    function projectMoveTarget() {
+      const item = projectView.activeItem;
+      const uri = item?.resourceUri;
+      if (!projectView.visible || uri?.scheme !== 'file') return;
+      const folder = vscode.workspace.getWorkspaceFolder(uri);
+      if (!folder || folder.uri.toString() === uri.toString()) return;
+      const directory = item.contextValue === 'rocketbrain.project.directory';
+      if (directory ? /^[$A-Za-z_][\w$]*$/.test(uri.path.split('/').at(-1)) : uri.fsPath.endsWith('.java')) {
+        return { uri, directory };
+      }
+    }
+    function publishProjectMoveTarget() {
+      void vscode.commands.executeCommand('setContext', 'rocketbrain.project.moveTargetSelected', Boolean(projectMoveTarget()));
+    }
+    context.subscriptions.push(projectView, projectView.onDidChangeActiveItem(publishProjectMoveTarget),
+      projectView.onDidChangeVisibility(publishProjectMoveTarget), project.onDidChangeTreeData(publishProjectMoveTarget));
+    command('rocketbrain.project.moveSelected', () => {
+      const target = projectMoveTarget();
+      if (target && vscode.workspace.isTrusted) {
+        return vscode.commands.executeCommand(target.directory ? 'rocketbrain.java.movePackage' : 'rocketbrain.java.move', target.uri);
+      }
+    });
+    publishProjectMoveTarget();
   } else {
-    context.subscriptions.push(vscode.window.registerTreeDataProvider('rocketbrain.databases', schemaTree));
+    context.subscriptions.push(vscode.window.registerTreeDataProvider('rocketbrain.databases', schemaTree),
+      vscode.window.registerTreeDataProvider('rocketbrain.project', project));
   }
   context.subscriptions.push(project, schemaTree, output, status, tableEditor, connectionEvents,
-    vscode.window.registerTreeDataProvider('rocketbrain.project', project),
     vscode.window.registerWebviewViewProvider('rocketbrain.results', results, { webviewOptions: { retainContextWhenHidden: true } }),
     vscode.window.onDidChangeActiveTextEditor(updateStatus),
     vscode.window.tabGroups.onDidChangeTabs(publishProfileSessions), profileSessionEvents,
@@ -1459,8 +1532,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     schema: () => structuredClone(state.schema),
     catalogSnapshot:()=>analysisMetadata()?structuredClone(analysisMetadata()):null,
     liveCatalogSnapshot:()=>state.mysql&&!state.offlineMetadata&&state.metadata?structuredClone(state.metadata):null,
-    liveCatalogIdentity:()=>state.mysql&&!state.disposed&&!state.switching&&state.metadata&&state.tableLayoutConnection
-      ? { connection:state.tableLayoutConnection,epoch:state.epoch,database:state.metadata.database } : null,
+    liveCatalogIdentity, revealDatabaseObject,
+    setCatalogReveal(reveal) { if (desktop) revealCatalogObject = reveal; },
     refreshObjects: ({ names } = {}) => {
       if (!names) throw Error('Select tables or views to refresh.');
       return refreshLiveObjects(names);

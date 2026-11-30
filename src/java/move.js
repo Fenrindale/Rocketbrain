@@ -1,7 +1,7 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const {inside}=require('./testing-projects');
-const {parseJavaFile,lexJava}=require('../spring/java');
+const {parseJavaFile,parseJavaTokens,lexJava}=require('../spring/java');
 const digest=value=>crypto.createHash('sha256').update(value).digest('hex');
 const key=file=>process.platform==='win32'?path.resolve(file).toLowerCase():path.resolve(file);
 const excluded=new Set(['.git','node_modules','target','build','bin','out','.gradle','.vscode-test']);
@@ -37,6 +37,38 @@ async function resolveMoveProject(request,vscode,uri,cancellation,classpathScope
  const sourceRoot=sourceRoots.filter(value=>inside(value,fs.realpathSync(uri.fsPath))).sort((a,b)=>b.length-a.length)[0];
  if(!sourceRoot)throw Error('Move supports observed non-generated Java source roots only.');return {root,sourceRoots,sourceRoot};
 }
+
+function selectedMoveCommand(text, uri, offset) {
+ const lexical = lexJava(text);
+ const tokens = lexical.tokens;
+ const includes = declaration => offset >= declaration.start && offset <= declaration.end;
+ const packageStart = tokens.findIndex(token => token.text === 'package');
+ if (packageStart >= 0) {
+  const packageEnd = tokens.find((token, index) => index > packageStart && token.text === ';');
+  if (packageEnd && includes({start: tokens[packageStart].start, end: packageEnd.end})) return 'rocketbrain.java.movePackage';
+ }
+
+ const {types} = parseJavaTokens({text, uri}, lexical, {nestedTypes: true});
+ const declarations = types.flatMap(function withNested(type) {
+  return [type, ...type.nested.flatMap(withNested)];
+ });
+ const selectedType = declarations.find(includes);
+ if (selectedType) return selectedType.owner ? 'rocketbrain.java.moveInnerClass' : 'rocketbrain.java.move';
+
+ for (const type of declarations) {
+  const method = type.methods.find(includes);
+  if (method && !method.constructor) {
+   return method.modifiers.includes('static') ? 'rocketbrain.java.moveMember' : 'rocketbrain.java.moveInstanceMethod';
+  }
+  const field = type.fields.find(includes);
+  if (field) {
+   if (field.modifiers.includes('static')) return 'rocketbrain.java.moveMember';
+   throw Error('Select a class, static member, instance method, or package declaration to move.');
+  }
+ }
+ return 'rocketbrain.java.move';
+}
+
 function registerJavaMove(context,vscode,{request,refactoring,runtime,synchronizeFiles}={}){
  const operations=new Set(),subscriptions=[];let closed=false;
  function trusted(token){if(closed)throw Error('Java Move is closed.');if(!vscode.workspace.isTrusted)throw Error('Trust the workspace before moving Java sources.');if(token?.isCancellationRequested)throw Error('Java Move cancelled.');}
@@ -123,8 +155,49 @@ function registerJavaMove(context,vscode,{request,refactoring,runtime,synchroniz
    return await refactoring.review(plan);
   }catch(error){if(!closed)void vscode.window.showErrorMessage('Rocketbrain Java Package Rename: '+error.message);}
  }));
- subscriptions.push(vscode.commands.registerCommand('rocketbrain.java.movePackage',async source=>{try{const editor=vscode.window.activeTextEditor,origin=source||editor?.document.uri;if(!origin)throw Error('Open a Java class in the package to move.');const folder=fs.statSync(origin.fsPath).isDirectory()?origin:vscode.Uri.file(path.dirname(origin.fsPath)),selected=await vscode.window.showOpenDialog({title:'Choose an existing destination Java package',canSelectFiles:false,canSelectFolders:true,canSelectMany:false});if(!selected?.length)return;return await refactoring.review(await api.preparePackage(folder,selected[0]));}catch(error){if(!closed)void vscode.window.showErrorMessage('Rocketbrain Java Package Move: '+error.message);}}));
- subscriptions.push(vscode.commands.registerCommand('rocketbrain.java.move',async()=>{try{const editor=vscode.window.activeTextEditor;if(!editor)throw Error('Open the Java class file to move.');const selected=await vscode.window.showOpenDialog({title:'Choose an existing destination Java package',canSelectFiles:false,canSelectFolders:true,canSelectMany:false});if(!selected?.length)return;const target=vscode.Uri.file(path.join(selected[0].fsPath,path.basename(editor.document.uri.fsPath))),plan=await api.prepare(editor.document,target);return await refactoring.review(plan);}catch(error){if(!closed)void vscode.window.showErrorMessage('Rocketbrain Java Move: '+error.message);}}));
+ subscriptions.push(vscode.commands.registerCommand('rocketbrain.java.movePackage',async source=>{
+  try {
+   trusted();
+   const origin = source || vscode.window.activeTextEditor?.document.uri;
+   if (!origin) throw Error('Open a Java class in the package to move.');
+   const folder = fs.statSync(origin.fsPath).isDirectory() ? origin : vscode.Uri.file(path.dirname(origin.fsPath));
+   const selected = await vscode.window.showOpenDialog({title:'Move Java package ' + path.basename(folder.fsPath),
+    defaultUri:folder,canSelectFiles:false,canSelectFolders:true,canSelectMany:false});
+   if (!selected?.length) return;
+   return await refactoring.review(await api.preparePackage(folder,selected[0]));
+  } catch (error) {
+   if (!closed) void vscode.window.showErrorMessage('Rocketbrain Java Package Move: ' + error.message);
+  }
+ }));
+ subscriptions.push(vscode.commands.registerCommand('rocketbrain.java.moveSelected',async()=>{
+  try {
+   trusted();
+   const editor = vscode.window.activeTextEditor;
+   const document = editor?.document;
+   if (document?.languageId !== 'java' || document.isClosed || document.isDirty) {
+    throw Error('Open and save the Java source before moving its declarations.');
+   }
+   local(document.uri);
+   const command = selectedMoveCommand(document.getText(), document.uri.toString(), document.offsetAt(editor.selection.start));
+   return await vscode.commands.executeCommand(command);
+  } catch (error) {
+   if (!closed) void vscode.window.showErrorMessage('Rocketbrain Java Move: ' + error.message);
+  }
+ }));
+ subscriptions.push(vscode.commands.registerCommand('rocketbrain.java.move',async source=>{
+  try {
+   trusted();
+   const document = source ? await vscode.workspace.openTextDocument(local(source)) : vscode.window.activeTextEditor?.document;
+   if (!document) throw Error('Open the Java class file to move.');
+   const selected = await vscode.window.showOpenDialog({title:'Move Java file ' + path.basename(document.uri.fsPath),
+    defaultUri:vscode.Uri.file(path.dirname(document.uri.fsPath)),canSelectFiles:false,canSelectFolders:true,canSelectMany:false});
+   if (!selected?.length) return;
+   const target = vscode.Uri.file(path.join(selected[0].fsPath,path.basename(document.uri.fsPath)));
+   return await refactoring.review(await api.prepare(document,target));
+  } catch (error) {
+   if (!closed) void vscode.window.showErrorMessage('Rocketbrain Java Move: ' + error.message);
+  }
+ }));
  subscriptions.push(vscode.commands.registerCommand('rocketbrain.java.moveCrossProject',async()=>{try{const editor=vscode.window.activeTextEditor;if(!editor)throw Error('Open the Java utility class to move.');const selected=await vscode.window.showOpenDialog({title:'Choose an existing package in the destination library project',canSelectFiles:false,canSelectFolders:true,canSelectMany:false});if(!selected?.length)return;const target=vscode.Uri.file(path.join(selected[0].fsPath,path.basename(editor.document.uri.fsPath))),plan=await api.prepareCrossProject(editor.document,target);return await refactoring.review(plan);}catch(error){if(!closed)void vscode.window.showErrorMessage('Rocketbrain Cross-project Java Move: '+error.message);}}));return api;
 }
-module.exports={registerJavaMove,resolveMoveProject,projectFiles,inspectMoveClass};
+module.exports={registerJavaMove,resolveMoveProject,projectFiles,inspectMoveClass,selectedMoveCommand};

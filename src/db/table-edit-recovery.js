@@ -1,6 +1,7 @@
 'use strict';
 
 const { randomUUID } = require('node:crypto');
+const { isDefaultEdit } = require('./grid');
 
 const keyPrefix = 'rocketbrain.grid.review.v1:';
 const scheme = 'rocketbrain-saved-grid-review';
@@ -21,7 +22,7 @@ function validArchive(value) {
     if (item.exactDatasetDelete !== undefined && (item.type !== 'delete' || item.exactDatasetDelete !== true)) return false;
     if (item.type !== 'insert' && (!digestPattern.test(item.key ?? '') || !digestPattern.test(item.row ?? ''))) return false;
     return item.type === 'delete' || item.values && !Array.isArray(item.values) && typeof item.values === 'object' &&
-      Object.entries(item.values).every(([name, cell]) => boundedString(name, 64) && (cell === null || typeof cell === 'string'));
+      Object.entries(item.values).every(([name, cell]) => boundedString(name, 64) && (cell === null || typeof cell === 'string' || isDefaultEdit(cell)));
   });
 }
 

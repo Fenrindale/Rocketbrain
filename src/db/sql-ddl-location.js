@@ -96,19 +96,42 @@ function viewColumn(tokens, nameIndex, name) {
   return unique(output, name);
 }
 
+function declarationTokens(loaded, observedMode) {
+  const creationMode = loaded.settings?.sql_mode;
+  const sqlMode = typeof creationMode === 'string' ? creationMode.split(',').filter(Boolean) : observedMode;
+  const tokens = sourceTokens(loaded.source, { dialect: loaded.dialect, sqlMode });
+  return { tokens, nameIndex: header(tokens, loaded.object) };
+}
+
+function columnAnchor(kind, tokens, nameIndex, name) {
+  if (kind === 'table') return tableColumn(tokens, nameIndex, name);
+  if (kind === 'view') return viewColumn(tokens, nameIndex, name);
+}
+
 function ddlDefinitionLocation(loaded, member, observedMode = []) {
   try {
-    const creationMode = loaded.settings?.sql_mode;
-    const sqlMode = typeof creationMode === 'string' ? creationMode.split(',').filter(Boolean) : observedMode;
-    const tokens = sourceTokens(loaded.source, { dialect: loaded.dialect, sqlMode });
-    const nameIndex = header(tokens, loaded.object);
+    const { tokens, nameIndex } = declarationTokens(loaded, observedMode);
     if (nameIndex === null) return undefined;
     if (!member) return span(tokens[nameIndex]);
-    if (member.kind !== 'column') return undefined;
-    if (loaded.object.kind === 'table') return tableColumn(tokens, nameIndex, member.name);
-    if (loaded.object.kind === 'view') return viewColumn(tokens, nameIndex, member.name);
+    if (member.kind === 'column') return columnAnchor(loaded.object.kind, tokens, nameIndex, member.name);
   } catch { /* An unsupported or incomplete source does not prove a target. */ }
-  return undefined;
+}
+
+function ddlUsageTargetAt(loaded, offset, observedMode = []) {
+  const { kind, schema: database, name: table } = loaded.object;
+  if (kind !== 'table' && kind !== 'view') return undefined;
+  const covers = token => token.start <= offset && offset < token.end;
+  try {
+    const { tokens, nameIndex } = declarationTokens(loaded, observedMode);
+    if (nameIndex === null) return undefined;
+    if (covers(tokens[nameIndex])) return { kind: 'table', database, table };
+    const token = tokens.find(value => isName(value) && covers(value));
+    if (!token) return undefined;
+    const anchor = columnAnchor(kind, tokens, nameIndex, token.value);
+    if (anchor?.start === token.start && anchor.end === token.end) {
+      return { kind: 'column', database, table, column: token.value };
+    }
+  } catch { /* An unsupported or incomplete source does not prove a target. */ }
 }
 
 function storedViewSelect(loaded, options) {
@@ -137,4 +160,4 @@ function storedViewSelect(loaded, options) {
   return { text: loaded.source.slice(tokens[at].start, tokens[end - 1].end), labels };
 }
 
-module.exports = { ddlDefinitionLocation, storedViewSelect };
+module.exports = { ddlDefinitionLocation, ddlUsageTargetAt, storedViewSelect };

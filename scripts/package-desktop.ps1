@@ -11,6 +11,10 @@ $ErrorActionPreference = 'Stop'
 $repository = Split-Path -Parent $PSScriptRoot
 $desktop = Join-Path $repository 'desktop'
 $lock = Get-Content -Raw -LiteralPath (Join-Path $desktop 'windows-x64.json') | ConvertFrom-Json
+if ($lock.version -cnotmatch '^(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})$' -or
+    $lock.installerFileVersion -cne "$($lock.version).0" -or $lock.updateChannel -cnotin @('development', 'stable')) {
+    throw 'The desktop package lock requires a three-part version and a recognized update channel.'
+}
 $basePath = (Resolve-Path -LiteralPath $BaseArchive).Path
 $vsixPath = (Resolve-Path -LiteralPath $ExtensionVsix).Path
 $compilerPath = (Resolve-Path -LiteralPath $Compiler).Path
@@ -92,6 +96,7 @@ if (!$product.Contains('extensionEnabledApiProposals')) {
 $product['extensionEnabledApiProposals'][$lock.extensionId] = @('treeViewActiveItem')
 $product['rocketbrainDesktop'] = [ordered]@{
     version = $lock.version
+    updateChannel = $lock.updateChannel
     platform = $lock.platform
     baseArchiveSha256 = $lock.source.sha256
     codeOssCommit = $lock.source.codeOssCommit
@@ -144,8 +149,8 @@ $signature = (Get-AuthenticodeSignature -LiteralPath $installer).Status
 $authenticode = switch ($signature) {
     Valid { 'signed' }
     NotSigned {
-        if ($lock.version -notmatch '-preview\.\d+$') { throw 'A stable desktop release requires a signed installer.' }
-        'unsigned-preview'
+        if ($lock.updateChannel -cne 'development') { throw 'A stable desktop release requires a signed installer.' }
+        'unsigned-development'
     }
     default { throw "Unexpected installer signature state: $signature" }
 }

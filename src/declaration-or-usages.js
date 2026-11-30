@@ -1,0 +1,47 @@
+'use strict';
+
+const editorLanguages = new Set(['java', 'sql']);
+const samePoint = (a, b) => a.line === b.line && a.character === b.character;
+const sameDocument = (a, b) => a.toString() === b.toString();
+
+function createDeclarationOrUsages(vscode, isAvailable = () => true) {
+  let request = 0;
+
+  return async function goToDeclarationOrUsages() {
+    const editor = vscode.window.activeTextEditor;
+    if (!editor || !editorLanguages.has(editor.document.languageId) || !vscode.workspace.isTrusted || !isAvailable()) return;
+
+    const { document } = editor;
+    const { uri, version } = document;
+    const position = editor.selection.active;
+    const currentRequest = ++request;
+    const isCurrent = () => currentRequest === request && isAvailable() && vscode.workspace.isTrusted &&
+      vscode.window.activeTextEditor === editor && !document.isClosed && document.version === version &&
+      samePoint(position, editor.selection.active);
+    const run = (command, ...args) => vscode.commands.executeCommand(command, uri, position, ...args);
+
+    const provided = await run('vscode.executeDefinitionProvider');
+    if (!isCurrent()) return;
+
+    const definitions = (provided || []).map(location => location.targetUri
+      ? new vscode.Location(location.targetUri, location.targetSelectionRange || location.targetRange)
+      : location);
+    const atOrigin = location => sameDocument(location.uri, uri) && location.range.contains(position);
+    const declarationsHere = definitions.filter(atOrigin);
+
+    if (definitions.length && declarationsHere.length === 0) {
+      await run('editor.action.goToLocations', definitions, 'peek');
+      return;
+    }
+
+    const providedReferences = await run('vscode.executeReferenceProvider');
+    if (!isCurrent()) return;
+
+    // The API command includes declarations. Suppress the current occurrence so the peek lists usable destinations.
+    const usages = (providedReferences || []).filter(location => !atOrigin(location));
+    if (usages.length) await run('editor.action.peekLocations', usages, 'peek');
+    else await run('editor.action.goToLocations', [], 'peek', 'No declarations or usages found.');
+  };
+}
+
+module.exports = { createDeclarationOrUsages };

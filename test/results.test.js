@@ -524,8 +524,8 @@ test('actual result Webview renders database values as text and routes history/c
       rowCount: 2, durationMs: 1, edit: { modelId: 'grid-keys', table: 'grid_keys', canEdit: true,
         rowIds: ['one', 'two'], columns: [
           { name: 'id', type: 'int', editable: false },
-          { name: 'label', type: 'varchar(40)', editable: true },
-          { name: 'note', type: 'varchar(40)', editable: true }
+          { name: 'label', type: 'varchar(40)', editable: true, required: false },
+          { name: 'note', type: 'varchar(40)', editable: true, nullable: true }
         ] } });
     await lastPost;
     const grid = page.locator('#grid');
@@ -541,6 +541,26 @@ test('actual result Webview renders database values as text and routes history/c
       });
     });
     const forwarded = () => page.evaluate(() => window.__resultForwardedKeys);
+
+    await edited('one', 'label').press('Control+g');
+    const rowPicker = page.locator('#result-row-picker[open]');
+    await rowPicker.locator('input').fill('3:2');
+    await keyboard.press('Control+Enter');
+    assert.equal(await rowPicker.isVisible(), true);
+    await keyboard.press('Enter');
+    assert.equal(await rowPicker.isVisible(), false);
+    assert.equal(await grid.locator(':focus').textContent(), 'Second');
+    await keyboard.press('Alt+Shift+b');
+    assert.deepEqual((await sent('revealResultObject')).map(message => message.column), [2]);
+    assert.ok(!(await forwarded()).some(key => /^Key[GB]\//.test(key)));
+    await edited('one', 'note').press('Control+Alt+n');
+    assert.equal(await edited('one', 'note').textContent(), 'NULL');
+    await edited('one', 'label').press('Control+Alt+d');
+    assert.equal(await edited('one', 'label').textContent(), 'DEFAULT');
+    await edited('one', 'note').press('Control+Alt+z');
+    await edited('one', 'label').press('Control+Alt+z');
+    assert.equal(await edited('one', 'note').textContent(), 'First');
+    assert.equal(await edited('one', 'label').textContent(), 'Apple');
 
     const menu = page.getByRole('menu', { name: 'Result cell actions' });
     await edited('one', 'label').press('Control+Shift+F10');

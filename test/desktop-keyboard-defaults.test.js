@@ -194,7 +194,12 @@ test('IDE keys route by active editor, focused database object, and Java debug s
   }
   expectRule('ctrl+shift+t', 'rocketbrain.java.goToTest', /intellij.*resourceScheme == file.*editorLangId == java/);
   expectRule('ctrl+f6', 'rocketbrain.java.changeSignature', /intellij.*!editorReadonly/);
-  expectRule('ctrl+alt+m', 'rocketbrain.java.extractMethod', /editorTextFocus.*intellij.*editorLangId == java.*!editorReadonly.*isWorkspaceTrusted.*editorHasSelection.*!editorHasMultipleSelections/);
+  for (const [key, command] of [['ctrl+alt+m', 'extractMethod'], ['ctrl+alt+v', 'extractVariable'], ['ctrl+alt+f', 'extractField']]) {
+    expectRule(key, 'rocketbrain.java.' + command, /editorTextFocus.*intellij.*editorLangId == java.*!editorReadonly.*isWorkspaceTrusted.*!editorHasMultipleSelections.*editorHasSelection/);
+  }
+  expectRule('ctrl+alt+n', 'rocketbrain.java.inlineMethod', /editorTextFocus.*intellij.*editorLangId == java.*!editorReadonly.*isWorkspaceTrusted/);
+  expectRule('f6', 'rocketbrain.java.moveSelected', /editorTextFocus.*intellij.*editorLangId == java.*!editorReadonly.*isWorkspaceTrusted/);
+  expectRule('f6', 'rocketbrain.project.moveSelected', /intellij.*!inQuickInput.*listFocus && !editorTextFocus.*focusedView == rocketbrain.project.*project.moveTargetSelected/);
   expectRule('ctrl+f6', 'rocketbrain.modifySelectedTable', /datagrip.*listFocus.*databaseTableSelected/);
   expectRule('ctrl+b', 'rocketbrain.openSelectedTableSource', /datagrip.*focusedView == rocketbrain.databases/);
   expectRule('f4', 'rocketbrain.sql.openTableData', /editorTextFocus.*editorLangId == sql.*datagrip.*sqlToolbarActiveCatalog.*resourceScheme == untitled/);
@@ -230,6 +235,10 @@ test('DB tree and text editor shortcuts have disjoint scope and preserve results
   expect('rocketbrain.cancelQuery', 'ctrl+f2', ...text, 'rocketbrain.sqlToolbarCanCancel');
   expect('rocketbrain.openSelectedTableSource', 'ctrl+b', ...tree, 'focusedView == rocketbrain.databases');
   expect('editor.action.revealDefinition', 'ctrl+b', ...text, 'editorHasDefinitionProvider');
+  expect('rocketbrain.goToDeclarationOrUsages', 'ctrl+b', ...text, '!codeActionMenuVisible',
+    '(editorLangId == java || editorLangId == sql)', '(editorHasDefinitionProvider || editorHasReferenceProvider)');
+  expect('rocketbrain.sql.revealObjectInDatabaseExplorer', 'alt+shift+b', ...text, 'editorLangId == sql',
+    'rocketbrain.workspaceMode == datagrip', 'rocketbrain.sqlToolbarActiveCatalog');
   expect('rocketbrain.runQuery', 'ctrl+enter', ...text, '!suggestWidgetVisible', '!renameInputVisible',
     '!codeActionMenuVisible', 'isWorkspaceTrusted', 'editorLangId == sql', 'rocketbrain.sqlToolbarRunnable');
   assert.ok(!rules.get('rocketbrain.runQuery').context.includes('datagrip'));

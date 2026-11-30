@@ -18,13 +18,15 @@ function resultName(value) {
   return value.trim();
 }
 class ResultsView {
-  constructor(vscode, context, { editAction, relatedAction, relatedReturn, datasetAction, resultClosed, focusQueryEditor, canFocusQueryEditor } = {}) {
+  constructor(vscode, context, { editAction, relatedAction, relatedReturn, datasetAction, resultClosed, focusQueryEditor, canFocusQueryEditor, revealObject } = {}) {
     this.vscode = vscode; this.context = context; this.history = []; this.view = null; this.sequence = 0;
     this.editAction = editAction; this.relatedAction = relatedAction; this.relatedReturn = relatedReturn; this.resultClosed = resultClosed;
     this.datasetAction = datasetAction;
     this.comparisons = new WeakMap();
     this.queryEditors = new WeakMap();
     this.queryCancellations = new WeakMap();
+    this.objectCatalogs = new WeakMap();
+    this.revealObject = revealObject;
     this.focusQueryEditor = focusQueryEditor;
     this.canFocusQueryEditor = canFocusQueryEditor;
     this.selectedResultId = undefined;
@@ -62,6 +64,7 @@ class ResultsView {
 <div id="result-cell-menu" role="menu" aria-label="Result cell actions" hidden></div>
 <section id="result-column-panel" aria-label="Result columns" hidden><div id="result-column-list"></div><button id="result-column-reset">Reset Columns</button></section>
 <dialog id="result-column-picker" aria-labelledby="result-column-picker-label"><label id="result-column-picker-label" for="result-column-choice">Go to Column</label><select id="result-column-choice" size="5"></select><div class="result-dialog-actions"><button id="result-column-go" type="button">Go to Column</button><button id="result-column-cancel" type="button">Cancel</button></div></dialog>
+<dialog id="result-row-picker" aria-label="Go to Row"><form id="result-row-form"><label for="result-row-choice">Row or column:row</label><input id="result-row-choice" type="text" autocomplete="off" required aria-describedby="result-row-range"><div id="result-row-range"></div><div class="result-dialog-actions"><button type="submit">Go to Row</button><button id="result-row-cancel" type="button">Cancel</button></div></form></dialog>
 <form id="insert-export" hidden><label>Table <input id="export-table" required maxlength="64" autocomplete="off" spellcheck="false"></label><label>Schema <input id="export-schema" maxlength="64" autocomplete="off" spellcheck="false" placeholder="Optional"></label><label>Columns <input id="export-columns" autocomplete="off" spellcheck="false" placeholder="Optional JSON array in query order"></label><button type="submit">Save INSERT Script</button><button id="export-cancel" type="button">Cancel</button></form>
 <section id="browse-tools" aria-label="Server table browsing" hidden><div class="browse-navigation"><button id="page-previous">Previous Page</button><span id="page-label"></span><button id="page-next">Next Page</button><label id="continuous-scroll-choice" hidden><input id="continuous-scroll" type="checkbox"> Continuous scroll</label><label>Rows <select id="page-size" aria-label="Rows per page"><option>25</option><option>50</option><option>100</option><option selected>200</option><option>500</option></select></label><button id="browse-options" aria-expanded="false">Sort and Filter</button></div><form id="browse-form" hidden><div><strong>Sort columns</strong><div id="sort-rules"></div><button id="add-sort" type="button">Add Sort</button></div><div id="sort-presets" class="browse-actions" hidden><label>Saved sort <select id="saved-sort" aria-label="Saved sort"></select></label><button id="load-sort" type="button">Load Sort</button><button id="save-sort" type="button">Save Applied Sort</button><button id="remove-sort" type="button">Remove Saved Sort</button></div><div id="filter-presets" class="browse-actions" hidden><label>Saved filter <select id="saved-filter" aria-label="Saved filter"></select></label><button id="load-filter" type="button">Load Filter</button><button id="save-filter" type="button">Save Applied Filters</button><button id="remove-filter" type="button">Remove Saved Filter</button></div><div id="column-search" class="browse-rule"><label>Search column <select id="browse-search-column"></select></label><input id="browse-search-text" aria-label="Column search value" type="text" autocomplete="off" spellcheck="false"><button id="browse-search-add" type="button">Add Search Rule</button></div><div><strong>Filters (top-level conditions all match)</strong><div id="filter-rules"></div><div class="browse-actions"><button id="add-filter" type="button">Add Filter</button><button id="add-filter-group" type="button">Add Filter Group</button></div></div><div class="browse-actions"><button id="apply-browse" type="submit">Apply Sort and Filters</button><button id="clear-browse" type="button">Clear Sort and Filters</button></div></form><div id="browse-status" role="status"></div></section>
 <section id="edit-tools" aria-label="Table editing" hidden><button id="enable-edit">Enable Editing</button><button id="restore-browsing" title="Roll back this session and switch to read-only browsing. Commit first to keep applied changes." hidden>Roll Back and Browse</button><button id="add-row">Add Row</button><button id="paste-cells">Paste Cells</button><button id="import-text">Import CSV/TSV</button><button id="import-file">Choose CSV/TSV File</button><button id="import-xlsx">Choose XLSX File</button><button id="discard">Discard Draft</button><button id="review">Review SQL</button><button id="apply">Apply Reviewed Changes</button><button id="commit">Commit</button><button id="rollback">Roll Back</button><button id="reload">Reload</button><span id="draft-count"></span></section>
@@ -171,6 +174,34 @@ class ResultsView {
         await this.relatedAction?.(record.id, { modelId:msg.modelId, rowId:msg.rowId });
       } else if (msg.type === 'returnToRelatedSource') {
         await this.relatedReturn?.(record.id);
+      } else if (msg.type === 'revealResultObject' && this.revealObject) {
+        const result = record.result, catalog = this.objectCatalogs.get(record);
+        const assertCurrent = () => {
+          if (this.view !== view || !this.viewReady || !view.visible || !v.workspace.isTrusted ||
+              this.activeResult() !== record || record.closing || record.result !== result || record.state !== 'done' ||
+              record.chart?.revision !== msg.revision || !catalog) {
+            throw Error('Select a current result from the active database to reveal an object.');
+          }
+        };
+        assertCurrent();
+        if (msg.column !== undefined && (!Number.isSafeInteger(msg.column) || msg.column < 0 || msg.column >= result.columns.length)) {
+          throw Error('Select a current result column.');
+        }
+        const model = result.edit;
+        let target;
+        if (model?.table) {
+          target = { schema: model.schema || catalog.database, name: model.table, column: model.columns[msg.column]?.name };
+        } else if (msg.column !== undefined) {
+          const field = result.fields?.[msg.column];
+          if (field?.schema && field.originalTable) target = { schema: field.schema, name: field.originalTable, column: field.originalName || undefined };
+        } else {
+          const origins = new Map((result.fields || []).filter(field => field.schema && field.originalTable).map(field => [
+            JSON.stringify([field.schema, field.originalTable]), { schema: field.schema, name: field.originalTable }
+          ]));
+          if (origins.size === 1) target = origins.values().next().value;
+        }
+        if (!target) throw Error('Select a result column with a visible database object origin.');
+        await this.revealObject(catalog, target, assertCurrent);
       } else if (msg.type === 'analyzeResult') {
         const response = { type: 'resultAnalysis', id: record.id, revision: msg.revision, requestId: msg.requestId };
         try { response.analysis = this.analyzeSnapshot(record.id, msg.options, msg.revision); }
@@ -292,7 +323,7 @@ class ResultsView {
     const editor = record && this.queryEditors.get(record);
     if (editor) return this.focusQueryEditor?.(editor);
   }
-  begin(sql, source, { readOnly = true, sessionId, tableLayoutConnection, table, scriptCapture, relatedOrigin, queryEditor, cancelQuery } = {}) {
+  begin(sql, source, { readOnly = true, sessionId, tableLayoutConnection, table, scriptCapture, relatedOrigin, queryEditor, cancelQuery, catalogIdentity } = {}) {
     while (this.history.length >= 8) {
       const removable = this.history.findIndex(record => record.id !== relatedOrigin?.id && !record.closing && !record.tabPinned && !this.protectedResult(record));
       if (removable < 0) throw new Error('All eight result tabs are pinned or contain active work. Unpin or close a result before opening another.');
@@ -303,6 +334,7 @@ class ResultsView {
     if (relatedOrigin) record.relatedOrigin = relatedOrigin;
     if (queryEditor) this.queryEditors.set(record, queryEditor);
     if (cancelQuery) this.queryCancellations.set(record, cancelQuery);
+    if (catalogIdentity) this.objectCatalogs.set(record, catalogIdentity);
     const key = resultTableKey(tableLayoutConnection, table);
     if (key) this.layoutKeys.set(record, { key, table });
     const active = this.activeResult();

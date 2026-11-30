@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { ddlDefinitionLocation } = require('../src/db/sql-ddl-location');
+const { ddlDefinitionLocation, ddlUsageTargetAt } = require('../src/db/sql-ddl-location');
 const { liveNavigation, quickInfo } = require('../src/db/sql-live-navigation');
 
 const q = String.fromCharCode(96);
@@ -40,6 +40,20 @@ test('view columns anchor exact output aliases or explicit column lists and neve
   assert.equal(locate(ddl(object('view','v'), 'CREATE VIEW v(main_value) AS SELECT score FROM data'), column('main_value')).selected, 'main_value');
   assert.equal(locate(ddl(object('view','v'), 'CREATE VIEW v AS SELECT score AS x, id AS x FROM data'), column('x')), undefined);
   assert.equal(locate(ddl(object('view','v'), 'CREATE VIEW v AS WITH k AS (SELECT score AS inside FROM data) SELECT inside AS outward FROM k'), column('outward')).selected, 'outward');
+});
+
+test('read-only DDL resolves usage targets only at the retained table and column declaration anchors', () => {
+  const text = 'CREATE TABLE ' + quoted('people') + ' (' + quoted('score') + ' int, KEY ix_score (' + quoted('score') + '))';
+  const loaded = ddl(object('table', 'people'), text);
+  assert.deepEqual(ddlUsageTargetAt(loaded, text.indexOf(quoted('people'))), { kind: 'table', database: 'app', table: 'people' });
+  assert.deepEqual(ddlUsageTargetAt(loaded, text.indexOf(quoted('score')) + 1),
+    { kind: 'column', database: 'app', table: 'people', column: 'score' });
+  assert.equal(ddlUsageTargetAt(loaded, text.lastIndexOf(quoted('score')) + 1), undefined);
+  const viewText = 'CREATE VIEW v AS SELECT source.score AS score FROM source';
+  const view = ddl(object('view', 'v'), viewText);
+  assert.deepEqual(ddlUsageTargetAt(view, viewText.lastIndexOf('score')),
+    { kind: 'column', database: 'app', table: 'v', column: 'score' });
+  assert.equal(ddlUsageTargetAt(view, viewText.indexOf('score')), undefined);
 });
 
 test('routine anchors use the actual CREATE name and declared lexical mode', () => {

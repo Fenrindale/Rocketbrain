@@ -15,13 +15,16 @@ const mysql = require('mysql2/promise');
 
 const [executable, outputParent, engine = 'mariadb'] = process.argv.slice(2);
 const databaseOnly = process.env.RB_DESKTOP_SMOKE_DB_ONLY === '1';
-const contextKeys = process.env.RB_DESKTOP_SMOKE_KEYMAP_060 === '1';
+const newKeymap = process.env.RB_DESKTOP_SMOKE_KEYMAP_070 === '1';
+const contextKeys = newKeymap || process.env.RB_DESKTOP_SMOKE_KEYMAP_060 === '1';
 const reviewKeys = contextKeys || process.env.RB_DESKTOP_SMOKE_KEYMAP_050 === '1';
 const toolKeys = reviewKeys || process.env.RB_DESKTOP_SMOKE_KEYMAP_040 === '1';
 const minorKeys = toolKeys || process.env.RB_DESKTOP_SMOKE_KEYMAP_030 === '1';
 const expandedKeys = minorKeys || process.env.RB_DESKTOP_SMOKE_KEYMAP_V4 === '1';
 const ideKeys = expandedKeys || process.env.RB_DESKTOP_SMOKE_IDE_KEYS === '1';
 const javaKeys = expandedKeys && !databaseOnly ? require('./desktop-native-java-keymap.cjs') : undefined;
+const declarationKeys = newKeymap ? require('./desktop-native-declaration-usage.cjs') : undefined;
+const databaseFocusKeys = newKeymap ? require('./desktop-native-db-focus.cjs') : undefined;
 const ideSource = 'Desktop keyboard fixture';
 const siblingSource = 'Sibling keyboard fixture';
 const databaseToolName = reviewKeys ? 'Database Output' : 'Query Results';
@@ -79,6 +82,8 @@ function createInstalledRun(db) {
   javaKeys?.seedJavaKeymapFixture(project);
   if (minorKeys && javaKeys) javaKeys.seedJavaSmartStepFixture(project);
   if (contextKeys && javaKeys) javaKeys.seedExtractionShortcutFixture(project);
+  if (newKeymap && javaKeys) javaKeys.seedRefactoringShortcutFixture(project);
+  declarationKeys?.seedDeclarationUsageFixture(project);
   const settings = {
     'rocketbrain.java.enabled': !databaseOnly,
     'editor.multiCursorModifier': 'alt',
@@ -303,6 +308,7 @@ async function exerciseJava(page) {
   step('Java editor → Ctrl+Click', 'Greeter.java declaration opened from App.java');
   await page.screenshot({ path: path.join(output, 'desktop-java-structure.png') });
   await page.getByRole('tab', { name: /App\.java/ }).click({ timeout: 8000 });
+  await declarationKeys?.exerciseJavaDeclarationUsages(page, step);
   if (ideKeys) await exerciseJavaIdeKeys(page);
   if (javaKeys) {
     await javaKeys.exerciseTestNavigation(page, step);
@@ -312,6 +318,7 @@ async function exerciseJava(page) {
     await javaKeys.exerciseJavaMethodNavigation(page, step);
     await javaKeys.exerciseExtractionShortcut(page, step, path.join(output, 'maven'));
   }
+  if (newKeymap) await javaKeys.exerciseRefactoringShortcuts(page, step, path.join(output, 'maven'));
   if (reviewKeys) await chooseRunAnything(page);
   else {
     await action(top, 'Run Java').click({ timeout: 10000 });
@@ -710,6 +717,8 @@ async function exerciseDatabase(page, config) {
     await searchRowsByKey(page);
   }
   if (contextKeys) await exerciseSqlCompletionRouting(page);
+  await declarationKeys?.exerciseSqlDeclarationUsages(page, step);
+  await databaseFocusKeys?.exerciseSqlExplorerReveal(page, step);
 
   const selectedDatabase = action(toolRail(page), 'Database Explorer');
   if (!await header(page, 'Database').isVisible()) await selectedDatabase.click({ timeout: 10000 });
@@ -728,6 +737,7 @@ async function exerciseDatabase(page, config) {
   if (contextKeys) await exerciseDatabaseRefreshRouting(page, frame, tree, config);
   await frame.getByRole('button', { name: 'Enable Editing', exact: true }).click();
   await frame.locator('#edit-status').filter({ hasText: /Editing enabled/ }).waitFor({ timeout: 12000 });
+  await databaseFocusKeys?.exerciseGridKeys(page, frame, config, step);
   const cell = frame.locator('#grid').getByRole('button', { name: /Edit row .* column value_text/i }).filter({ hasText: /^original$/ });
   await cell.click({ timeout: 10000 });
   if (expandedKeys) {
@@ -923,6 +933,7 @@ async function main() {
       try {
         await connection.query('ALTER TABLE transaction_probe ADD COLUMN keymap_search_probe VARCHAR(80)');
         await connection.query('UPDATE transaction_probe SET keymap_search_probe=? WHERE id=1', ['needle%_rocketbrain_050']);
+        if (newKeymap) await connection.query('UPDATE transaction_probe SET version=7 WHERE id=1');
         await connection.query('CREATE TABLE search_keymap_probe (id INT PRIMARY KEY, value_text VARCHAR(80)) ENGINE=InnoDB');
         await connection.query('INSERT INTO search_keymap_probe VALUES (1, ?), (2, ?)', ['needle%_rocketbrain_050', 'needleXYZrocketbrain_050']);
       } finally { await connection.end(); }

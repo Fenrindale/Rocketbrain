@@ -51,6 +51,18 @@ test('review generates SQL from private metadata/snapshot, rejects forged identi
   assert.equal(reviewed.statements.length, 1); assert.ok(!reviewed.statements[0].sql.includes(hostile));
   assert.deepEqual(reviewed.statements[0].parameters, [hostile, '9007199254740993']);
   assert.ok(reviewed.statements[0].sql.includes('UPDATE ' + String.fromCharCode(96) + 'app'));
+  const defaults = editor.reviewChangeSet({ sessionId: 's', modelId: 'm',
+    updates: [{ rowId: 'row', values: { label: { kind: 'default' } } }],
+    inserts: [{ values: { id: '2', label: { kind: 'default' } } }] });
+  assert.match(defaults.statements[0].sql, /=DEFAULT WHERE/);
+  assert.deepEqual(defaults.statements[0].parameters, ['9007199254740993']);
+  assert.match(defaults.statements[1].sql, /VALUES \(\?,DEFAULT\)$/);
+  assert.deepEqual(defaults.statements[1].parameters, ['2']);
+  assert.throws(() => editor.reviewChangeSet({ sessionId: 's', modelId: 'm', inserts: [{ values: { id: { kind: 'default' } } }] }),
+    { code: 'ROCKETBRAIN_GRID_VALUE' });
+  assert.throws(() => editor.reviewChangeSet({ sessionId: 's', modelId: 'm', updates: [
+    { rowId: 'row', values: { label: { kind: 'default', text: hostile } } }
+  ] }), { code: 'ROCKETBRAIN_GRID_VALUE' });
   assert.throws(() => editor.reviewChangeSet({ sessionId: 's', modelId: 'm', updates: [{ rowId: 'forged', values: { label: 'x' } }] }), { code: 'ROCKETBRAIN_GRID_ROW' });
   assert.throws(() => editor.reviewChangeSet({ sessionId: 's', modelId: 'm', updates: [{ rowId: 'row', values: { id: '3' } }] }), { code: 'ROCKETBRAIN_GRID_COLUMN' });
   assert.throws(() => editor.reviewChangeSet({ sessionId: 's', modelId: 'm', deletes: ['row', 'row'] }), { code: 'ROCKETBRAIN_GRID_ROW' });

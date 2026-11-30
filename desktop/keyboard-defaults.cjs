@@ -72,6 +72,8 @@ const editable = editor + ' && !editorReadonly';
 const javaWorkspace = workspace + ' && rocketbrain.workspaceMode == intellij && isWorkspaceTrusted && workspaceFolderCount > 0';
 const editorJava = editor + ' && rocketbrain.workspaceMode == intellij && resourceScheme == file && (editorLangId == java || editorLangId == kotlin)';
 const editableJava = editorJava + ' && editorLangId == java && !editorReadonly && isWorkspaceTrusted';
+const javaRefactoring = editableJava + ' && !editorHasMultipleSelections && workspaceFolderCount > 0';
+const javaExtraction = javaRefactoring + ' && editorHasSelection';
 const stopped = workspace + ' && debugState == stopped';
 const databaseMode = 'rocketbrain.workspaceMode == datagrip';
 const databaseWorkspace = workspace + ' && !inQuickInput && ' + databaseMode + ' && isWorkspaceTrusted';
@@ -117,7 +119,8 @@ const newBindings = [
   ['ctrl+shift+/', 'editor.action.blockComment', editable],
   ['ctrl+alt+l', 'editor.action.formatDocument', editable + ' && editorHasDocumentFormattingProvider'],
   ['ctrl+shift+backspace', 'workbench.action.navigateToLastEditLocation', workspace],
-  ['ctrl+b', 'editor.action.revealDefinition', editor + ' && editorHasDefinitionProvider'],
+  ['ctrl+b', 'editor.action.revealDefinition', editor + ' && !codeActionMenuVisible && editorHasDefinitionProvider'],
+  ['ctrl+b', 'rocketbrain.goToDeclarationOrUsages', editor + ' && !codeActionMenuVisible && isWorkspaceTrusted && (editorLangId == java || editorLangId == sql) && (editorHasDefinitionProvider || editorHasReferenceProvider)'],
   ['ctrl+q', 'editor.action.showHover', editor],
   ['ctrl+shift+b', 'editor.action.goToTypeDefinition', editor + ' && editorHasTypeDefinitionProvider'],
   ['ctrl+alt+b', 'editor.action.goToImplementation', editor + ' && editorHasImplementationProvider'],
@@ -127,7 +130,12 @@ const newBindings = [
   ['alt+up', 'rocketbrain.java.previousMethod', editorJava + ' && editorLangId == java && isWorkspaceTrusted && workspaceFolderCount > 0'],
   ['ctrl+alt+o', 'editor.action.organizeImports', editorJava + ' && !editorReadonly && isWorkspaceTrusted && editorHasCodeActionsProvider'],
   ['ctrl+f6', 'rocketbrain.java.changeSignature', editableJava],
-  ['ctrl+alt+m', 'rocketbrain.java.extractMethod', editableJava + ' && editorHasSelection && !editorHasMultipleSelections && workspaceFolderCount > 0'],
+  ['ctrl+alt+m', 'rocketbrain.java.extractMethod', javaExtraction],
+  ['ctrl+alt+v', 'rocketbrain.java.extractVariable', javaExtraction],
+  ['ctrl+alt+f', 'rocketbrain.java.extractField', javaExtraction],
+  ['ctrl+alt+n', 'rocketbrain.java.inlineMethod', javaRefactoring],
+  ['f6', 'rocketbrain.java.moveSelected', javaRefactoring],
+  ['f6', 'rocketbrain.project.moveSelected', javaWorkspace + ' && !inQuickInput && listFocus && !editorTextFocus && focusedView == rocketbrain.project && rocketbrain.project.moveTargetSelected'],
   ['ctrl+u', 'rocketbrain.java.goToSuperMethod', editorJava + ' && editorLangId == java && isWorkspaceTrusted'],
   ['ctrl+shift+t', 'rocketbrain.java.goToTest', editorJava + ' && editorLangId == java && isWorkspaceTrusted'],
   ['alt+insert', 'rocketbrain.java.generateMembers', editableJava],
@@ -160,6 +168,7 @@ const newBindings = [
   ['f4', 'rocketbrain.connections.openSelectedConsole', savedSource],
   ['f4', 'rocketbrain.openSelectedTable', liveTable],
   ['f4', 'rocketbrain.sql.openTableData', databaseSqlEditor + ' && rocketbrain.sqlToolbarActiveCatalog && (resourceScheme == file || resourceScheme == untitled)'],
+  ['alt+shift+b', 'rocketbrain.sql.revealObjectInDatabaseExplorer', databaseSqlEditor + ' && rocketbrain.sqlToolbarActiveCatalog && (resourceScheme == file || resourceScheme == untitled)'],
   ['ctrl+f5', 'rocketbrain.db.refreshIncrementalMetadata', databaseTree + ' && rocketbrain.mysqlConnected && focusedView == rocketbrain.databases'],
   ['ctrl+f5', 'rocketbrain.schemaCatalog.refresh', databaseTree + ' && rocketbrain.mysqlConnected && focusedView == rocketbrain.schemaCatalog'],
   ['ctrl+b', 'rocketbrain.openSelectedTableSource', liveTable],
