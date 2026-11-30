@@ -20,7 +20,7 @@ const { qualifiedSqlName } = require('./db/object-reference');
 const demoHistoryKey = require('node:crypto').createHash('sha256').update('rocketbrain:sqlite-demo').digest('hex');
 
 async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTree, isVirtualSqlPreview = () => false,
-  analysisOnlySql = () => false, { sampleData = true, datasetWorkflows = true } = {}) {
+  analysisOnlySql = () => false, { sampleData = true, datasetWorkflows = true, desktop = false } = {}) {
   const { isProfileConsole: isVirtualProfileConsole, registerProfileConsoleFiles } = require('./db/profile-console-files');
   const profileFiles = registerProfileConsoleFiles(vscode, context);
   const fileProfiles = require('./db/sql-file-profiles').createSqlFileProfiles(context.workspaceState);
@@ -489,9 +489,11 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     try { return await action(id, consoleDatabase(id)); }
     finally { state.running.delete(id); updateStatus(); }
   }
-  async function openSql(text) {
+  async function openSql(text, assertSource) {
     const document = await vscode.workspace.openTextDocument({ language: 'sql', content: text });
+    assertSource?.();
     const editor = await vscode.window.showTextDocument(document, { preview: false });
+    assertSource?.();
     await bind(document); return editor;
   }
   async function openProfileEditor(id, text, assertSource = () => {}) {
@@ -1011,11 +1013,20 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     const table = typeof name === 'string' && state.schema.find(item => item.name === name);
     if (!table) return;
     if (typeof target !== 'string' && target.table !== table) throw Error('The catalog changed. Choose the table again.');
+    const { db, epoch } = state;
+    function assertTable() {
+      if (state.disposed || state.switching || state.db !== db || state.epoch !== epoch || !state.schema.includes(table)) {
+        throw Error('The catalog changed. Choose the table again.');
+      }
+    }
     const quoted = state.mysql ? '`' + name.replace(/`/g, '``') + '`' : '"' + name.replace(/"/g, '""') + '"';
-    const sql = `SELECT * FROM ${quoted} LIMIT ${state.mysql ? 200 : 100};`; const editor = await openSql(sql);
+    const sql = `SELECT * FROM ${quoted} LIMIT ${state.mysql ? 200 : 100};`; const editor = await openSql(sql, assertTable);
+    assertTable();
     if (state.mysql) {
       const binding = await bind(editor.document); assertBinding(editor.document, binding);
       await results.show(); await vscode.window.showTextDocument(editor.document, { viewColumn: editor.viewColumn, preserveFocus: false });
+      assertTable();
+      assertBinding(editor.document, binding);
       await tableEditor.open({ table: name, sessionId: binding.id, sql });
     } else await runSql(sql, editor.document);
   });
@@ -1173,9 +1184,30 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   });
   let disposePromise;
   function disposeDatabase(){if(disposePromise)return disposePromise;state.disposed=true;state.epoch++;schemaMigrations.clear();schemaRebuilds.clear();streamReviews.clear();streamTransactions.clear();const databases=new Set([state.db,...state.candidates,...[...profileSessions.values()].map(item=>item.db)]);state.candidates.clear();bindings.clear();profileSessions.clear();profileBindings.clear();disposePromise=(async()=>{const settled=await Promise.allSettled([sqlDrafts.dispose(),...[...databases].map(closeDatabaseResources)]);await activityLog.dispose();const failure=settled.find(item=>item.status==='rejected');if(failure)throw failure.reason;})();return disposePromise;}
+  if (desktop) {
+    const view = vscode.window.createTreeView('rocketbrain.databases', { treeDataProvider: schemaTree });
+    function selectedTable() {
+      const [item] = view.selection;
+      if (view.visible && view.selection.length === 1 && item?.kind === 'table' && state.mysql &&
+          !state.disposed && !state.switching && !state.offlineMetadata && state.schema.includes(item.table)) {
+        return item;
+      }
+    }
+    function publishTableSelection() {
+      void vscode.commands.executeCommand('setContext', 'rocketbrain.databaseTableSelected', Boolean(selectedTable()));
+    }
+    context.subscriptions.push(view, view.onDidChangeSelection(publishTableSelection), view.onDidChangeVisibility(publishTableSelection),
+      schemaTree.onDidChangeTreeData(publishTableSelection));
+    command('rocketbrain.openSelectedTable', () => {
+      const item = selectedTable();
+      if (item && vscode.workspace.isTrusted) return vscode.commands.executeCommand('rocketbrain.openTable', item);
+    });
+    publishTableSelection();
+  } else {
+    context.subscriptions.push(vscode.window.registerTreeDataProvider('rocketbrain.databases', schemaTree));
+  }
   context.subscriptions.push(project, schemaTree, output, status, tableEditor, connectionEvents,
     vscode.window.registerTreeDataProvider('rocketbrain.project', project),
-    vscode.window.registerTreeDataProvider('rocketbrain.databases', schemaTree),
     vscode.window.registerWebviewViewProvider('rocketbrain.results', results, { webviewOptions: { retainContextWhenHidden: true } }),
     vscode.window.onDidChangeActiveTextEditor(updateStatus),
     vscode.window.tabGroups.onDidChangeTabs(publishProfileSessions), profileSessionEvents,

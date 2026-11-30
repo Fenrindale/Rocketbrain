@@ -60,7 +60,7 @@ const sharedInputCommandPatterns = [
 const sharedExtensionCommands = [
   'rocketbrain.runQuery', 'rocketbrain.jpa.console.run', 'rocketbrain.duckdb.run',
   'rocketbrain.sqlite.run', 'rocketbrain.jdbc.run',
-  'rocketbrain.connections.openSelectedConsole',
+  'rocketbrain.connections.openSelectedConsole', 'rocketbrain.openSelectedTable',
   'rocketbrain.recentFiles',
   'editor.action.rename', 'editor.action.quickFix'
 ];
@@ -134,7 +134,7 @@ const newBindings = [
   ['shift+escape', 'workbench.action.closeSidebar', '!inQuickOpen && sideBarFocus'],
   ['shift+escape', 'workbench.action.closePanel', '!inQuickOpen && panelFocus'],
   ['shift+escape', 'workbench.action.closeAuxiliaryBar', '!inQuickOpen && auxiliaryBarFocus'],
-  ['ctrl+alt+e', 'rocketbrain.sql.queryHistory', editor + ' && rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted && editorLangId == sql'],
+  ['ctrl+alt+e', 'rocketbrain.sql.showRecentQueries', editor + ' && rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted && editorLangId == sql'],
   ['ctrl+f5', 'rocketbrain.schemaCatalog.refresh', workspace + ' && rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted && rocketbrain.mysqlConnected && (focusedView == rocketbrain.databases || focusedView == rocketbrain.schemaCatalog)'],
   ['ctrl+f9', 'rocketbrain.java.workbench.build', javaWorkspace],
   ['shift+f10', 'rocketbrain.java.workbench.run', javaWorkspace + ' && !inDebugMode'],
@@ -154,6 +154,7 @@ function expression(registry, parser, conditions) {
     const nativeCommands = new Set(${JSON.stringify(sharedNativeCommands)});
     const nativeInputPatterns = ${JSON.stringify(sharedInputCommandPatterns)}.map(pattern => new RegExp(pattern));
     const extensionCommands = new Set(${JSON.stringify(sharedExtensionCommands)});
+    const completionAlias = ${parser}('ctrl+i');
     const desktopBindings = ${registry}.filter(item => {
       const command = item.command;
       if (!command) return false;
@@ -161,6 +162,8 @@ function expression(registry, parser, conditions) {
         return item.extensionId === ${JSON.stringify(extensionId)} && extensionCommands.has(command) &&
           !item.when?.serialize().includes('rocketbrain.keyboardProfile.enabled');
       }
+      if ((command === 'editor.action.triggerSuggest' || command === 'toggleSuggestionDetails') &&
+          item.keybinding?.equals(completionAlias)) return false;
       return nativeCommands.has(command) || nativeInputPatterns.some(pattern => pattern.test(command));
     });
     for (const [key, command, when] of ${JSON.stringify(newBindings)}) {

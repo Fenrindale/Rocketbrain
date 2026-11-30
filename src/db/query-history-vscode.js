@@ -100,7 +100,14 @@ function registerQueryHistory(context, vscode, { database, checkAccess }) {
     }
   }
 
-  return { command, enabled: history.enabled, setEnabled: history.setEnabled, list: history.list, open: openHistory,
+  async function showRecent() {
+    checkAccess();
+    if (!history.enabled()) return command();
+    await history.prune();
+    return pickEntries({});
+  }
+
+  return { command, showRecent, enabled: history.enabled, setEnabled: history.setEnabled, list: history.list, open: openHistory,
     remove: history.remove, clear: history.clear, drain: history.drain,
     async dispose() {
       clearInterval(timer);

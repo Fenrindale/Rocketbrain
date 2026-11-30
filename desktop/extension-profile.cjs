@@ -7,6 +7,11 @@ const selectedConsoleBinding = {
   key: 'f4',
   when: 'focusedView == rocketbrain.connections && listFocus && rocketbrain.connections.sourceSelected && rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted',
 };
+const selectedTableBinding = {
+  command: 'rocketbrain.openSelectedTable',
+  key: 'f4',
+  when: 'focusedView == rocketbrain.databases && listFocus && rocketbrain.databaseTableSelected && rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted',
+};
 
 function desktopMenuEntry(entry) {
   if (isDesktopExcludedContribution(entry.command)) return [];
@@ -49,8 +54,8 @@ function applyDesktopExtensionProfile(manifest) {
   contributions.notebooks = (contributions.notebooks || []).filter(entry => !isDesktopExcludedContribution(entry.type));
   contributions.commands = (contributions.commands || []).filter(entry => !isDesktopExcludedContribution(entry.command));
   contributions.keybindings = (contributions.keybindings || []).filter(binding =>
-    desktopKeybinding(binding) && binding.command !== selectedConsoleBinding.command);
-  contributions.keybindings.push(selectedConsoleBinding);
+    desktopKeybinding(binding) && binding.command !== selectedConsoleBinding.command && binding.command !== selectedTableBinding.command);
+  contributions.keybindings.push(selectedConsoleBinding, selectedTableBinding);
   contributions.menus = Object.fromEntries(Object.entries(contributions.menus || {})
     .map(([id, entries]) => [id, entries.flatMap(desktopMenuEntry)])
     .filter(([, entries]) => entries.length > 0));

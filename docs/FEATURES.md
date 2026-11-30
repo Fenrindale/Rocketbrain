@@ -37,7 +37,7 @@ Rocketbrain Desktop 0.2.0-preview.1은 모드 전용 상단과 도구창을 사�
 
 Desktop 0.2.0-preview.2에서는 Java와 Database 도구를 왼쪽 버튼으로 열고 닫는다. 상단 실행과 빌드 동작은 그대로 사용하며, 도구창을 여는 버튼은 왼쪽에서 찾는다. 비교표의 가중 점수는 213점이다. [왼쪽 도구창 관찰 및 확인 기준](desktop-left-tool-windows.md)
 
-Desktop 0.2.0-preview.3에서는 기본 작업창과 단축키를 Java·SQL에 맞추고 호스트 전용 진입점과 별도 실험 기능을 제외한다. AI·ACP·MCP 관련 다섯 행은 Desktop에서 범위 보류로 기록한다. 표의 213점은 VSIX 기준 집계다. [Desktop 작업 범위](desktop-profile.md)
+Desktop 0.2.0-preview.3에서는 기본 작업창을 Java·SQL에 맞추고 대응 기능을 IntelliJ·DataGrip Windows 기본 키 조합으로 연결한다. 호스트 전용 진입점과 별도 실험 기능을 제외한다. AI·ACP·MCP 관련 다섯 행은 Desktop에서 범위 보류로 기록한다. 표의 213점은 VSIX 기준 집계다. [Desktop 작업 범위와 키맵](desktop-profile.md)
 
 | ID | 제품 | 기능 | 현재 판정 |
 | --- | --- | --- | --- |

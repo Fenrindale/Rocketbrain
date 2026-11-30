@@ -6,8 +6,9 @@ const vm = require('node:vm');
 const { patchKeyboardDefaults } = require('../desktop/keyboard-defaults.cjs');
 
 const extension = 'rocketbrain-local.rocketbrain';
+const key = label => ({ label, equals: other => label === other?.label });
 const rule = (keybinding, command, extensionId = null, clause = undefined) => ({
-  keybinding, command, extensionId,
+  keybinding: key(keybinding), command, extensionId,
   ...(clause && { when: { serialize: () => clause } })
 });
 const incoming = [
@@ -19,6 +20,10 @@ const incoming = [
   rule('f1', 'workbench.action.showCommands'),
   rule('ctrl+shift+x', 'workbench.view.extensions'),
   rule('ctrl+i', 'inlineChat.start'),
+  rule('ctrl+i', 'editor.action.triggerSuggest'),
+  rule('ctrl+space', 'editor.action.triggerSuggest'),
+  rule('ctrl+i', 'toggleSuggestionDetails'),
+  rule('ctrl+space', 'toggleSuggestionDetails'),
   rule('ctrl+p', 'workbench.action.quickOpen'),
   rule('f5', 'workbench.action.debug.continue'),
   rule('shift+f12', 'editor.action.goToReferences'),
@@ -29,6 +34,7 @@ const incoming = [
   rule('shift+f6', 'editor.action.rename', extension),
   rule('alt+enter', 'editor.action.quickFix', extension),
   rule('f4', 'rocketbrain.connections.openSelectedConsole', extension, 'focusedView == rocketbrain.connections'),
+  rule('f4', 'rocketbrain.openSelectedTable', extension, 'focusedView == rocketbrain.databases'),
   rule('ctrl+shift+a', 'rocketbrain.searchEverywhere', extension),
   rule('ctrl+e', 'rocketbrain.recentFiles', extension),
   rule('ctrl+shift+f10 r', 'rocketbrain.runQuery', extension, 'rocketbrain.keyboardProfile.enabled'),
@@ -56,7 +62,7 @@ function evaluateProfile(compiled) {
     }
   }).resolve()`;
   const registry = { getDefaultKeybindings: () => incoming.slice() };
-  const parser = { parseKeybinding: key => key };
+  const parser = { parseKeybinding: key };
   const conditions = { deserialize: clause => ({ serialize: () => clause }) };
   const userBindings = [rule('f5', 'workbench.action.debug.continue'), rule('ctrl+u', '-cursorUndo')];
   const result = vm.runInNewContext(patchKeyboardDefaults(source, { compiled }), {
@@ -69,7 +75,7 @@ function evaluateProfile(compiled) {
   });
   assert.equal(result.user, userBindings);
   return Array.from(result.defaults, binding => [
-    binding.keybinding, binding.command, binding.when?.serialize()
+    binding.keybinding.label, binding.command, binding.when?.serialize()
   ]);
 }
 
@@ -82,6 +88,8 @@ test('Desktop source and bundled resolvers select the same familiar defaults', (
   assert.deepEqual(keys('list.focusDown'), ['down']);
   assert.deepEqual(keys('quickInput.accept'), ['enter']);
   assert.deepEqual(keys('closeFindWidget'), ['escape']);
+  assert.deepEqual(keys('editor.action.triggerSuggest'), ['ctrl+space']);
+  assert.deepEqual(keys('toggleSuggestionDetails'), ['ctrl+space']);
   assert.deepEqual(keys('editor.action.revealDefinition'), ['ctrl+b']);
   assert.deepEqual(keys('editor.action.goToReferences'), []);
   assert.deepEqual(keys('editor.action.referenceSearch.trigger'), ['alt+f7']);
@@ -101,6 +109,7 @@ test('Desktop source and bundled resolvers select the same familiar defaults', (
   assert.deepEqual(keys('editor.action.rename'), ['shift+f6']);
   assert.deepEqual(keys('editor.action.quickFix'), ['alt+enter']);
   assert.deepEqual(keys('rocketbrain.connections.openSelectedConsole'), ['f4']);
+  assert.deepEqual(keys('rocketbrain.openSelectedTable'), ['f4']);
   assert.deepEqual(keys('rocketbrain.searchEverywhere'), ['shift shift']);
   assert.deepEqual(keys('rocketbrain.findAction'), ['ctrl+shift+a']);
   assert.deepEqual(keys('rocketbrain.goToClass'), ['ctrl+n']);
@@ -110,8 +119,8 @@ test('Desktop source and bundled resolvers select the same familiar defaults', (
   assert.match(source.find(row => row[1] === 'editor.action.organizeImports')[2], /!editorReadonly.*isWorkspaceTrusted.*editorHasCodeActionsProvider/);
   assert.deepEqual(keys('rocketbrain.java.changeSignature'), ['ctrl+f6']);
   assert.deepEqual(keys('rocketbrain.java.safeDelete'), ['alt+delete']);
-  assert.deepEqual(keys('rocketbrain.sql.queryHistory'), ['ctrl+alt+e']);
-  assert.match(source.find(row => row[1] === 'rocketbrain.sql.queryHistory')[2], /editorTextFocus.*isWorkspaceTrusted.*editorLangId == sql/);
+  assert.deepEqual(keys('rocketbrain.sql.showRecentQueries'), ['ctrl+alt+e']);
+  assert.match(source.find(row => row[1] === 'rocketbrain.sql.showRecentQueries')[2], /editorTextFocus.*isWorkspaceTrusted.*editorLangId == sql/);
   assert.deepEqual(keys('rocketbrain.schemaCatalog.refresh'), ['ctrl+f5']);
   assert.match(source.find(row => row[1] === 'rocketbrain.schemaCatalog.refresh')[2], /isWorkspaceTrusted.*mysqlConnected.*focusedView/);
   assert.deepEqual(keys('workbench.view.explorer'), ['alt+4']);

@@ -43,12 +43,16 @@
     "meaning": "기능 개수에 따른 참고지표이며 실제 개발 공수나 원본 제품 동등성의 완료율이 아니다."
   },
   "changedFeatures": [
+    "DG-044",
+    "DG-051",
     "DG-090",
     "DG-091",
     "DG-095",
     "DG-096",
     "IDEA-001",
+    "IDEA-003",
     "IDEA-015",
+    "IDEA-019",
     "IDEA-075",
     "IDEA-115",
     "IDEA-116",
@@ -156,6 +160,11 @@
           "test/search-everywhere-host.js"
         ],
         "originalProductParityVerified": false
+      },
+      "desktopPreview": {
+        "version": "0.2.0-preview.3",
+        "scope": "Shift 두 번으로 Search Everywhere를 열고 Ctrl+Shift+A로 동작만 검색한다.",
+        "evidence": "docs/desktop-profile.md"
       }
     },
     {
@@ -642,9 +651,9 @@
         "evidence": "docs/ui-reachability-audit.md"
       },
       "desktopPreview": {
-        "version": "0.2.0-preview.2",
-        "scope": "왼쪽 Structure 버튼으로 오른쪽 파일 구조를 열고 닫는다. 모드를 전환할 때 선택 상태를 반영한다.",
-        "evidence": "docs/desktop-left-tool-windows.md"
+        "version": "0.2.0-preview.3",
+        "scope": "Ctrl+F12로 현재 Java·Kotlin 파일의 구조를 연다. 왼쪽 Structure 버튼으로 오른쪽 도구창을 열고 닫는다.",
+        "evidence": "docs/desktop-profile.md"
       }
     },
     {
@@ -4999,9 +5008,9 @@
         "observedAction": "SQL default input"
       },
       "desktopPreview": {
-        "version": "0.2.0-preview.1",
-        "scope": "상단 SQL 콘솔에서 Ctrl+Enter로 현재 문장을 실행하고 하단 Query Results에서 결과를 확인한다.",
-        "evidence": "docs/desktop-workspace-verification.json"
+        "version": "0.2.0-preview.3",
+        "scope": "저장 데이터 소스를 선택하고 F4로 해당 SQL 콘솔을 연다. Ctrl+Enter로 문장을 실행하고 하단 Query Results에서 결과를 확인한다.",
+        "evidence": "docs/desktop-profile.md"
       }
     },
     {
@@ -5228,6 +5237,11 @@
         "version": "0.179.0",
         "evidence": "docs/ui-reachability-audit.md",
         "state": "declared-placement"
+      },
+      "desktopPreview": {
+        "version": "0.2.0-preview.3",
+        "scope": "이력 저장을 선택한 작업공간에서는 SQL 편집기의 Ctrl+Alt+E로 최근 실행 쿼리를 직접 연다.",
+        "evidence": "docs/desktop-profile.md"
       }
     },
     {
@@ -6654,7 +6668,7 @@
       },
       "desktopPreview": {
         "version": "0.2.0-preview.3",
-        "scope": "Ctrl+Enter를 SQL 실행에 유지하고 전용 단축키 프로필은 제외한다.",
+        "scope": "Ctrl+Enter로 SQL을 실행한다. 저장 데이터 소스에서 F4로 콘솔을 열고 활성 카탈로그의 테이블에서 F4로 데이터 편집을 연다.",
         "evidence": "docs/desktop-profile.md"
       }
     }

@@ -62,7 +62,7 @@ async function activate(context) {
   let sqlAnalysis;
   const database = await require("./database-workbench").registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTree,
     document=>sqlAnalysis?.virtualActive(document),document=>sqlAnalysis?.analysisOnly(document),
-    { sampleData: allows('sampleData'), datasetWorkflows: allows('datasetWorkflows') });
+    { sampleData: allows('sampleData'), datasetWorkflows: allows('datasetWorkflows'), desktop });
   activeDatabase=database;
   const duckdb = require('./db/duckdb-vscode').registerDuckDb(context, vscode);
   const sqlite = require('./db/sqlite-file-vscode').registerSqliteFile(context, vscode, database);
@@ -74,7 +74,7 @@ async function activate(context) {
   const federation = require('./db/federated-select-vscode').registerFederatedSelect(vscode, dbConnections);
   context.subscriptions.push(federation);
   const dbAuthoring=require('./db/db-authoring-vscode').registerDatabaseAuthoring(context,vscode,{database});activeDbAuthoring=dbAuthoring;
-  const dbSessionTools = require('./db/session-tools-vscode').registerDbSessionTools(context, vscode, { database });
+  const dbSessionTools = require('./db/session-tools-vscode').registerDbSessionTools(context, vscode, { database, desktop });
   activeDbSessionTools = dbSessionTools;
   context.subscriptions.push(dbSessionTools);
   const dbAdmin=require('./db/database-admin-vscode').registerDatabaseAdmin(context,vscode,{database});

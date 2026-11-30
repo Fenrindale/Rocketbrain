@@ -5,7 +5,7 @@ const { levels } = require('./transaction-isolation');
 const { registerQueryHistory } = require('./query-history-vscode');
 const { sqlEditorForAction } = require('./sql-editor-target');
 
-function registerDbSessionTools(context, vscode, { database }) {
+function registerDbSessionTools(context, vscode, { database, desktop = false }) {
   let closed = false;
   const subscriptions = [];
 
@@ -160,6 +160,7 @@ function registerDbSessionTools(context, vscode, { database }) {
     command('rocketbrain.sql.savedQueries', savedQueryCommand),
     command('rocketbrain.sql.queryHistory', history.command)
   );
+  if (desktop) subscriptions.push(command('rocketbrain.sql.showRecentQueries', history.showRecent));
 
   return {
     listSavedQueries: store.list,
