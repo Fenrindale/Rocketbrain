@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
-const { JVM_STRING_PAGE_BUILD } = require('../src/java/debug-runtime');
+const { JVM_STRING_PAGE_BUILDS } = require('../src/java/debug-runtime');
 const { buildCoroutineFixture } = require('./helpers/coroutine-fixture');
 const { fixtureFrame, launchStringFixture, assertStrings, jdbcResult, jdbcLine } = require('./helpers/jvm-long-string-pages');
 const { freePort } = require('./java-debug-dap');
@@ -12,7 +12,8 @@ const { until } = require('./helpers/stdio-lsp');
 
 async function runJvmLongStringChecks(api, vscode, checks) {
   await api.java.start();
-  assert.equal(api.java.getState().debugBuild, JVM_STRING_PAGE_BUILD);
+  const { debugBuild } = api.java.getState();
+  assert.ok(JVM_STRING_PAGE_BUILDS.includes(debugBuild));
   assert.ok((await vscode.commands.getCommands(true)).includes('rocketbrain.java.inspectLocalValue'));
   const spring = JSON.parse(await fs.readFile(process.env.ROCKETBRAIN_SPRING_PROJECT_CONFIG, 'utf8'));
   const folder = vscode.workspace.workspaceFolders[0], root = await fs.realpath(folder.uri.fsPath);
@@ -77,7 +78,7 @@ async function runJvmLongStringChecks(api, vscode, checks) {
         if (!failure) assert.equal(code, 0, running.output());
       }
     }
-    checks.jvmLongStrings = { debugBuild: JVM_STRING_PAGE_BUILD, command: true, languages };
+    checks.jvmLongStrings = { debugBuild, command: true, languages };
     return checks.jvmLongStrings;
   } finally {
     assert.equal(await fs.realpath(project), project);

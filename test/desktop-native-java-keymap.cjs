@@ -92,10 +92,16 @@ async function exerciseJavaExistingKeys(page, step) {
   await picker.locator('input').waitFor({ timeout: 10000 });
   await page.keyboard.insertText('ShortcutChild.java');
   await picker.getByText('ShortcutChild.java', { exact: true }).first().click({ timeout: 12000 });
+  await picker.waitFor({ state: 'hidden', timeout: 10000 });
   await activeTab(page, /ShortcutChild\.java/).waitFor({ timeout: 10000 });
   const method = lines(page).filter({ hasText: 'shortcutLabel' }).first();
+  const menu = page.locator('.menubar-menu-button.open:visible').first();
+  if (await menu.isVisible()) await page.keyboard.press('Escape');
+  await menu.waitFor({ state: 'hidden', timeout: 5000 });
+  await method.scrollIntoViewIfNeeded();
   const caret = await method.evaluate(line => {
     let offset = line.textContent.indexOf('shortcutLabel') + 4;
+    const column = offset + 1;
     const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       if (offset < node.textContent.length) {
@@ -103,13 +109,17 @@ async function exerciseJavaExistingKeys(page, step) {
         range.setStart(node, offset);
         range.setEnd(node, offset + 1);
         const bounds = range.getBoundingClientRect();
-        return { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
+        return { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2, column };
       }
       offset -= node.textContent.length;
     }
     throw Error('The overriding shortcutLabel method was not rendered in the Java editor.');
   });
   await page.mouse.click(caret.x, caret.y);
+  const cursor = page.locator('[id="workbench.parts.statusbar"]').getByText(
+    new RegExp(`^Ln 4, Col (${caret.column}|${caret.column + 1})$`));
+  await cursor.waitFor({ timeout: 5000 });
+  await editor(page).locator('.monaco-editor.focused:visible').first().waitFor({ timeout: 5000 });
   await page.keyboard.press('Control+u');
   await activeTab(page, /ShortcutParent\.java/).waitFor({ timeout: 15000 });
   await lines(page).filter({ hasText: 'shortcutLabel' }).first().waitFor({ timeout: 10000 });

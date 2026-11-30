@@ -400,7 +400,7 @@ async function readConsoleConnectionId(page, marker) {
   await page.keyboard.insertText(`SELECT CONNECTION_ID() AS ${marker};`);
   await page.keyboard.press('Control+Enter');
   const frame = await gridFor(page, marker);
-  const value = Number(await frame.locator('#grid tbody td').first().textContent());
+  const value = Number(await frame.locator('#grid tbody [data-result-cell]').first().textContent());
   assert.ok(Number.isSafeInteger(value) && value > 0, 'The console returned its native SQL connection ID.');
   return value;
 }

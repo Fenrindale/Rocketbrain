@@ -11,7 +11,7 @@ const { StdioLsp, until } = require('./helpers/stdio-lsp');
 const { buildCoroutineFixture } = require('./helpers/coroutine-fixture');
 const { jdbcOptions } = require('./helpers/coroutine-watch-fixture');
 const { assertRawStrings, fixtureFrame, launchStringFixture, rawReader, jdbcResult, jdbcLine } = require('./helpers/jvm-long-string-pages');
-const { resolveDebugBundle, JVM_STRING_PAGE_BUILD } = require('../src/java/debug-runtime');
+const { resolveDebugBundle, JVM_STRING_PAGE_BUILDS } = require('../src/java/debug-runtime');
 const { resolveLaunch, serverSettings } = require('../src/java/runtime');
 const { waitForOwnedListener } = require('../src/java/testing-debug');
 
@@ -27,7 +27,7 @@ test('stock JVM String pages reconstruct real Java and Kotlin Spring JDBC values
   const runtime = JSON.parse(await fs.readFile(runtimeFile, 'utf8'));
   const { javaHome, serverPath } = runtime;
   const bundle = resolveDebugBundle(runtime.settings['rocketbrain.java.debugBundlePath'], serverPath);
-  assert.equal(bundle?.build, JVM_STRING_PAGE_BUILD);
+  assert.ok(JVM_STRING_PAGE_BUILDS.includes(bundle?.build));
   const parent = await fs.realpath(os.tmpdir()), root = await fs.mkdtemp(path.join(parent, 'rb-string-pages-'));
   let lsp;
   t.after(async () => {

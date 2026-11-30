@@ -289,7 +289,11 @@ test('the native tool window toggle restores only the open panes and preserves a
   assert.deepEqual(visible, javaTools);
   await toggle();
   assert.equal(visible.size, 0);
-  assert.deepEqual(events.at(-1), ['focus-part', 'workbench.parts.editor']);
+  assert.deepEqual(events.slice(-3), [
+    ['hidden', true, 'workbench.parts.panel'],
+    ['hidden', true, 'workbench.parts.sidebar'],
+    ['focus-part', 'workbench.parts.editor'],
+  ]);
   assert.equal(button('Terminal').attributes.get('aria-pressed'), 'false');
   await toggle();
   assert.deepEqual(visible, javaTools);

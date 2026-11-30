@@ -347,7 +347,8 @@ class RocketbrainWorkbench {
 			if (!parts.length) {
 				return;
 			}
-			for (const part of parts) {
+			// Close the panel before a side bar can transfer focus back to its tool.
+			for (const part of [...parts].reverse()) {
 				this.layout.setPartHidden(true, part);
 			}
 			this.hiddenToolWindows = { parts, maximizedAuxiliaryBar };
