@@ -1,5 +1,8 @@
 'use strict';
 
+const fs = require('node:fs');
+const path = require('node:path');
+const assert = require('node:assert/strict');
 const { placeCursor } = require('./desktop-native-declaration-usage.cjs');
 
 const editor = page => page.locator('[id="workbench.parts.editor"] .monaco-editor.focused:visible').first();
@@ -25,4 +28,17 @@ async function selectSqlFixtureExpression(page, sourceLines, expression) {
   await statusbar(page).getByText(label, { exact: true }).first().waitFor({ timeout: 10000 });
 }
 
-module.exports = { goToSqlFixturePosition, selectSqlFixtureExpression };
+async function verifySavedSqlFixture(page, project, file, fragments) {
+  await page.keyboard.press('Control+s');
+  const deadline = Date.now()+12000;
+  let missing = fragments;
+  while (Date.now()<deadline) {
+    const source = fs.readFileSync(path.join(project,file),'utf8').split(/\r?\n/u).map(line=>line.trim()).join('\n');
+    missing=fragments.filter(fragment=>!source.includes(fragment));
+    if (!missing.length) return;
+    await new Promise(resolve=>setTimeout(resolve,120));
+  }
+  assert.deepEqual(missing,[], 'The installed refactoring did not save the exact expected SQL fragment.');
+}
+
+module.exports = { goToSqlFixturePosition, selectSqlFixtureExpression, verifySavedSqlFixture };
