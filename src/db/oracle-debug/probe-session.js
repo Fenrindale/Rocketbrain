@@ -288,10 +288,17 @@ class OracleProbeSession {
       while (first < bits.length * 8 && !breakpointLine(first, bits)) first++;
       if (first === bits.length * 8) throw new OracleProbeError('invalid-step-target', 'The selected Oracle routine has no executable line.');
       const point = { ...await this.#createBreakpoint(first, target), program: target };
-      let result = await this.#advance('stepOver', point);
-      for (let check = 0; check < 16 && result.reason === 'reason_line' && sameLine(result, anchor); check++) {
-        result = await this.#advance('stepOver', point);
-      }
+      const caller = this.#breakpoints.get(anchor.location.line);
+      const step = async () => {
+        let observed = await this.#advance('stepOver', point);
+        for (let check = 0; check < 16 && observed.reason === 'reason_line' && sameLine(observed, anchor); check++) {
+          observed = await this.#advance('stepOver', point);
+        }
+        return observed;
+      };
+      // Probe can report the breakpoint again for the next operation on the same caller line.
+      const result = caller && caller.id === anchor.breakpointId
+        ? await this.#withMutedBreakpoints([caller], step) : await step();
       if (!this.#canChangeBreakpoints()) return result;
       expectSuccess(await this.#rpc('controller', 'deleteBreakpoint', point.id));
       if (result.breakpointId !== point.id) return result;
@@ -412,12 +419,15 @@ class OracleProbeSession {
     return this.#phase === 'paused' && !this.#sessionAbort.signal.aborted && !this.#running.has('controller');
   }
 
-  async #withoutSourceBreakpoints(except, work) {
+  #withoutSourceBreakpoints(except, work) {
+    return this.#withMutedBreakpoints([...this.#sourceBreakpoints()].filter(item => item.id !== except), work);
+  }
+
+  async #withMutedBreakpoints(breakpoints, work) {
     const muted = [];
     let restore = true;
     try {
-      for (const breakpoint of this.#sourceBreakpoints()) {
-        if (breakpoint.id === except) continue;
+      for (const breakpoint of breakpoints) {
         const result = await this.#rpc('controller', 'setBreakpointEnabled', breakpoint.id, false);
         if (['error_no_such_breakpt', 'error_idle_breakpt'].includes(result?.status)) {
           throw new OracleProbeError('breakpoint-toggle-rejected', 'Oracle Probe rejected temporary suppression of an owned breakpoint.');
