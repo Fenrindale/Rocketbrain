@@ -142,7 +142,8 @@ writeFileSync(env.ROCKETBRAIN_ORACLE_PROBE_REPORT, JSON.stringify({
   scalarExpressions: { breakpoint: 8, arithmetic: '7.5', exactInteger: '9007199254740994', concatenation: '007 :end',
     comparison: 'TRUE', nullComparison: true, shortCircuitCase: '6.25', fixtureValueUnchanged: '1.25' },
   breakpointProperties: { condition: 'v_index >= 2', passCount: 2, stoppedAtIterations: [3, 5],
-    logOnlyIterations: [2, 4], ordinaryStop: 12, result: 20 }
+    logOnlyIterations: [2, 4], ordinaryStop: 12, result: 20 },
+  contextualProcedure: { approach: 'one bounded procedure call with typed binds', scalarAtDeployedBreakpoint: 20, rollbackVerified: true }
 }, null, 2) + '\n');
 JS
 fi

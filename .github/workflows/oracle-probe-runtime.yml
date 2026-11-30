@@ -43,7 +43,7 @@ jobs:
         run: |
           node scripts/build.js
           git diff --exit-code -- src/db/oracle-debug/probe-worker-source.json
-          ROCKETBRAIN_ORACLE_PROBE_JAVA_HOME="$JAVA_HOME" node --test test/oracle-probe-session.test.js test/oracle-probe-jdbc.test.js
+          ROCKETBRAIN_ORACLE_PROBE_JAVA_HOME="$JAVA_HOME" node --test test/oracle-probe-session.test.js test/oracle-probe-jdbc.test.js test/oracle-probe-workbench.test.js test/oracle-probe-anonymous-call.test.js
       - name: Launch the owned Oracle Free fixture and exercise Probe
         env:
           ROCKETBRAIN_ORACLE_PROBE_REPORT: ${{ runner.temp }}/rocketbrain-oracle-probe.json

@@ -7115,10 +7115,11 @@
         ],
         "connection": "partial",
         "command": "rocketbrain.oracle.debugRoutine",
-        "note": "저장된 단독 Oracle 프로시저와 함수의 소스가 서버와 일치할 때 현재 루틴을 디버깅한다. 익명 블록·패키지·트리거는 남아 있다.",
+        "note": "저장된 단독 Oracle 프로시저·함수와 숫자·문자열 리터럴을 사용한 단일 프로시저 호출 블록에서 디버깅을 시작한다. 같은 계정의 배포 소스를 확인한다. 일반 익명 블록과 패키지·트리거는 남아 있다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "src/db/oracle-debug/probe-workbench.js"
+          "src/db/oracle-debug/probe-workbench.js",
+          "src/db/oracle-debug/probe-anonymous-call.js"
         ],
         "windowsVerified": false,
         "partialWindowsEvidence": [
