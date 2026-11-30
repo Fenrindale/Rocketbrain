@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { openSqlFixture } = require('./desktop-native-declaration-usage.cjs');
+const { openSqlFixture, placeCursor } = require('./desktop-native-declaration-usage.cjs');
 
 const fixtures = [
   { name: 'sql-routine-procedure-type-021.sql', prefix: 'CUR', choice: 'CURRENT_DATE', exclude: 'CURRENT_TIME',
@@ -44,11 +44,9 @@ async function exerciseSqlRoutineArgumentCompletion(page, step) {
   for (const { name, source, prefix, choice, exclude, expected } of fixtures) {
     await openSqlFixture(page, name);
     const column = source.indexOf(prefix) + prefix.length + 1;
-    await page.keyboard.press('Control+g');
-    await picker.locator('input').first().waitFor({ timeout: 10000 });
-    await page.keyboard.insertText('1:' + column);
-    await page.keyboard.press('Enter');
-    await picker.waitFor({ state: 'hidden', timeout: 10000 });
+    await placeCursor(page, prefix, prefix.length - 1);
+    await page.locator('[id="workbench.parts.statusbar"]').getByText('Ln ' + 1 + ', Col ' + column, { exact:true })
+      .first().waitFor({ timeout:10000 });
     await page.keyboard.press('Control+Shift+Space');
     await picker.getByText('SQL Type-Matching Completion', { exact: true }).waitFor({ timeout: 15000 });
     await picker.getByText(choice, { exact: true }).waitFor({ timeout: 10000 });

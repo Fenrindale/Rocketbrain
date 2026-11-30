@@ -28,11 +28,15 @@ const recordProofLabels = {
   D159: 'Oracle local record field at caret → Ctrl+Alt+F8'
 };
 
-async function resumeOracle(page) {
+async function waitForPausedOracle(page) {
   await page.waitForFunction(() => [...document.querySelectorAll('.debug-toolbar .action-label')]
     .some(action => /\bContinue\b/.test(action.getAttribute('aria-label') || action.getAttribute('title') || '') &&
       action.getAttribute('aria-disabled') !== 'true' && !action.classList.contains('disabled')),
   undefined, { timeout: 15000 });
+}
+
+async function resumeOracle(page) {
+  await waitForPausedOracle(page);
   await page.keyboard.press('F9');
 }
 
@@ -136,6 +140,7 @@ async function exerciseOracleProbe(page, step, project, fixture) {
     await page.locator('.monaco-dialog-box:visible').getByRole('button', { name: 'Debug Routine', exact: true })
       .click({ timeout: 12000 });
     await wait(event => event.stop === 'entry', 'The owned local-record routine did not start.');
+    await waitForPausedOracle(page);
     const target = event => event.frame === 'RB_PROBE_RECORD' && event.line > 0;
     await page.keyboard.press('F7');
     const recordLine = 7;
@@ -171,6 +176,7 @@ async function exerciseOracleProbe(page, step, project, fixture) {
     await page.locator('.monaco-dialog-box:visible').getByRole('button', { name: 'Debug Routine', exact: true })
       .click({ timeout: 12000 });
     await wait(event => event.stop === 'entry', 'The contextual Oracle package did not start.');
+    await waitForPausedOracle(page);
     const target = event => event.frame === 'RB_PROBE_PACKAGE' && event.line > 0;
     await page.keyboard.press('F7');
     let place = await wait(target, 'Oracle did not enter the deployed package body.');

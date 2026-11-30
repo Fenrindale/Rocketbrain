@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { openSqlFixture } = require('./desktop-native-declaration-usage.cjs');
+const { openSqlFixture, placeCursor } = require('./desktop-native-declaration-usage.cjs');
 
 const lines = [
   'INSERT INTO transaction_probe (value_text, version)',
@@ -32,11 +32,9 @@ async function exerciseSqlInsertUnionCompletion(page, step) {
     await openSqlFixture(page, name);
     const column = text.indexOf(fragment) + 4;
     assert.ok(column >= 4);
-    await page.keyboard.press('Control+g');
-    await picker.locator('input').first().waitFor({ timeout: 10000 });
-    await page.keyboard.insertText(line + ':' + column);
-    await page.keyboard.press('Enter');
-    await picker.waitFor({ state: 'hidden', timeout: 10000 });
+    await placeCursor(page, fragment, 2);
+    await page.locator('[id="workbench.parts.statusbar"]').getByText('Ln ' + line + ', Col ' + column, { exact:true })
+      .first().waitFor({ timeout:10000 });
     await page.keyboard.press('Control+Shift+Space');
     await picker.getByText('SQL Type-Matching Completion', { exact: true }).waitFor({ timeout: 10000 });
     await picker.getByText(choice, { exact: true }).waitFor({ timeout: 10000 });
