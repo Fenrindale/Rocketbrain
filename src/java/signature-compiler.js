@@ -103,6 +103,16 @@ async function analyzeJavaSources({javaHome,classpath=[],sources,release=25,stor
     sources.some(item=>item.uri===inspection.uri&&inspection.end<=item.text.length)){
     query.push('methodInline',inspection.uri,String(inspection.start),String(inspection.end),String(inspection.argumentCount),inspection.receiverKind??'static');
   }
+  else if (inspection.kind === 'localInline' && sources.some(item => item.uri === inspection.uri)) {
+    const length = sources.find(item => item.uri === inspection.uri).text.length;
+    const valid = ({start,end}) => Number.isSafeInteger(start) && Number.isSafeInteger(end) && start >= 0 && start <= end && end <= length;
+    if (inspection.mode === 'plan' && valid(inspection) && inspection.end - inspection.start <= 512) {
+      query.push('localInline',inspection.uri,'plan',String(inspection.start),String(inspection.end));
+    } else if (inspection.mode === 'verify' && Array.isArray(inspection.ranges) && inspection.ranges.length > 0 &&
+        inspection.ranges.length <= 100 && inspection.ranges.every(range => range && valid(range) && range.end > range.start)) {
+      query.push('localInline',inspection.uri,'verify',...inspection.ranges.map(({start,end}) => `${start}:${end}`));
+    } else throw Error('Use bounded Java local inline ranges.');
+  }
   else if(inspection.kind==='methodExtract'&&Number.isSafeInteger(inspection.start)&&Number.isSafeInteger(inspection.end)&&
     inspection.start>=0&&inspection.end>inspection.start&&inspection.end-inspection.start<=32768&&validIdentifier(inspection.name)&&
     Number.isSafeInteger(inspection.callOffset)&&inspection.callOffset>=-1&&sources.some(item=>item.uri===inspection.uri&&

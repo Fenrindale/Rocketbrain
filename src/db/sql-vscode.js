@@ -392,12 +392,19 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     if(record.document.isClosed||record.document.version!==record.version||textHash(record.document.getText())!==record.hash)throw new Error('SQL source buffer changed. Review the rename again.');
   }
   async function scanProject(target,token,scanOptions={},forRename=false){
-    projectTrusted(token);const scope=projectRoots(scanOptions),frame={epoch,projectGeneration,database:metadata.database,dialect:metadata.dialect},observed=structuredClone(metadata),opts=options();
+    projectTrusted(token);
+    const routine = !forRename && scanOptions.retainedRoutine === true && target?.kind === 'routine';
+    const scope=projectRoots(routine ? {scope:{...scanOptions.scope,javaRoots:[]}} : scanOptions),frame={epoch,projectGeneration,database:metadata.database,dialect:metadata.dialect},observed=structuredClone(metadata),opts=options();
     const includeEmbeddedJava=scanOptions.includeEmbeddedJava===true;
     const sameDatabase=!target?.database||(opts.tableNameCaseSensitive===false
       ? String(target.database).toLowerCase()===observed.database.toLowerCase() : target.database===observed.database);
     let joinTables=[];
-    if(sameDatabase||forRename||!joinCatalog)target=projectEngine().normalizeTarget(target,observed,opts);
+    if(routine){
+      projectEngine().validateIdentifier(target.database);
+      projectEngine().validateIdentifier(target.routine);
+      if(!require('./sql-routine-references').routineKinds.has(target.routineKind))throw new Error('Choose a retained standalone routine definition.');
+    }
+    else if(sameDatabase||forRename||!joinCatalog)target=projectEngine().normalizeTarget(target,observed,opts);
     else{
       projectEngine().validateIdentifier(target.database);projectEngine().validateIdentifier(target.table);
       const visible=await joinCatalog({endpoints:[{schema:target.database,table:target.table}],includeEdges:false});
@@ -437,6 +444,9 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
           const embedded=require('./sql-usage-sources'),report=embedded.analyzeJavaUsageDocument(text,observed,usageOptions);
           const found=embedded.usagesInJava(report,target,opts);
           usages=found.references;unknown=[...report.unknown,...found.unknown];recognizedJavaFragments+=report.fragments.length;
+        }else if(routine){
+          const report=require('./sql-routine-references').routineProjectReferences(text,observed,usageOptions,target);
+          usages=report.references;unknown=report.unknown;
         }else{
           const report=projectEngine().analyzeProjectDocument(text,observed,usageOptions);
           usages=projectEngine().referencesInDocument(report,target,opts);unknown=report.unknown;
@@ -454,8 +464,10 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
       java:{enabled:scope.javaRoots.length>0,analyzedFiles:documents.filter(record=>record.language==='java').length,
         recognizedFragments:recognizedJavaFragments,references:javaReferences,...(includeEmbeddedJava&&{renameEnabled:true})},
       dml:{readReferences:references.filter(ref=>ref.usage==='read').length,writeReferences:references.filter(ref=>ref.usage==='write').length},
-      sourceRenameEligible:unknownFiles.length===0&&(includeEmbeddedJava||javaReferences===0)&&!references.some(ref=>ref.command),
-      embeddedSql:'Recognized native Java SQL in selected Java roots. Other embedded languages and runtime strings are outside scope.'};
+      sourceRenameEligible:!routine&&unknownFiles.length===0&&(includeEmbeddedJava||javaReferences===0)&&!references.some(ref=>ref.command),
+      embeddedSql:routine?'Routine usage search checks static SQL files. Embedded SQL and runtime strings are outside scope.':
+        'Recognized native Java SQL in selected Java roots. Other embedded languages and runtime strings are outside scope.',
+      ...(routine&&{routine:'Direct CALL and qualified function calls in supported SELECT/WITH statements.'})};
     return {target,frame,...scope,options:opts,metadata:observed,inventory:inventory.files.map(u=>u.toString()),documents,references,coverage};
   }
   function publicProjectReport(scan){return structuredClone({target:scan.target,references:scan.references,coverage:scan.coverage,executedSql:false});}
@@ -905,6 +917,6 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     analyzeDocument(document);
   }));
   subscriptions.push(vscode.workspace.onDidChangeConfiguration(event=>{if(event.affectsConfiguration('rocketbrain.sql.project')){projectGeneration++;projectPlans.clear();lastProjectReport=null;}}));
-  return {analyzeDocument,refreshMetadata,useDdlPreview,clearDdlPreview,virtualActive,analysisOnly,scriptContextAt,virtualSchemas,resolveColumnOrigin,prepareRename,renameDocument,findCatalogReferences,captureCatalogFileUsages,catalogTargetAt,planCatalogRename,validateCatalogRename,catalogRenameEdit,projectSnapshot:()=>lastProjectReport?structuredClone(lastProjectReport):null,invalidate,onDidChange:events.event,snapshot:()=>metadata?{database:metadata.database,dialect:metadata.dialect,loadedAt:metadata.loadedAt}:null,dispose(){disposed=true;scopeCache.clear();ddlPreviews.clear();preparedRenames.clear();projectPlans.clear();invalidate();for(const sub of subscriptions)sub.dispose();}};
+  return {analyzeDocument,refreshMetadata,useDdlPreview,clearDdlPreview,virtualActive,analysisOnly,scriptContextAt,virtualSchemas,resolveColumnOrigin,prepareRename,renameDocument,findCatalogReferences,captureCatalogFileUsages,catalogTargetAt,planCatalogRename,validateCatalogRename,catalogRenameEdit,projectSnapshot:()=>lastProjectReport?structuredClone(lastProjectReport):null,invalidate,onDidChange:events.event,snapshot:()=>metadata?{database:metadata.database,dialect:metadata.dialect,loadedAt:metadata.loadedAt,...(Array.isArray(metadata.sqlMode)&&{sqlMode:[...metadata.sqlMode]})}:null,dispose(){disposed=true;scopeCache.clear();ddlPreviews.clear();preparedRenames.clear();projectPlans.clear();invalidate();for(const sub of subscriptions)sub.dispose();}};
 }
 module.exports={registerSQLAnalysis};

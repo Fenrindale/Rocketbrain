@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { ddlDefinitionLocation, ddlUsageTargetAt } = require('../src/db/sql-ddl-location');
 const { liveNavigation, quickInfo } = require('../src/db/sql-live-navigation');
+const { routineProjectReferences } = require('../src/db/sql-routine-references');
 
 const q = String.fromCharCode(96);
 const quoted = name => q + name.replaceAll(q, q + q) + q;
@@ -63,6 +64,11 @@ test('routine anchors use the actual CREATE name and declared lexical mode', () 
   const fn = ddl(object('function', 'same'), 'CREATE DEFINER=' + quoted('admin') + '@' + quoted('localhost') +
     ' FUNCTION "same"(n INT) RETURNS INT RETURN n+1', { sql_mode: 'ANSI_QUOTES' });
   assert.equal(locate(fn).selected, '"same"');
+  assert.deepEqual(ddlUsageTargetAt(procedure, procedure.source.indexOf(quoted('walk'))),
+    { kind: 'routine', database: 'app', routine: 'walk', routineKind: 'procedure' });
+  assert.deepEqual(ddlUsageTargetAt(fn, fn.source.indexOf('"same"')),
+    { kind: 'routine', database: 'app', routine: 'same', routineKind: 'function' });
+  assert.equal(ddlUsageTargetAt(fn, fn.source.lastIndexOf('n+1')), undefined);
   assert.equal(locate({ ...fn, dialect: 'mariadb', settings: { sql_mode: '' } }), undefined);
 });
 
@@ -116,4 +122,32 @@ test('qualified stored functions and direct CALL resolve exact routines independ
   assert.equal(plan('SELECT COUNT(*) FROM people', 'COUNT'), undefined);
   assert.equal(plan('CALL unknown(7)', 'unknown'), undefined);
   assert.equal(plan('SELECT app.calc(7)', 'calc', [], { ...catalog, coverage: { tables: 'loaded', columns: 'loaded' } }), undefined);
+});
+
+test('project routine references match exact name ranges, schema and routine kind', () => {
+  const text = [
+    'CALL CALC(1);', 'CALL peer.calc(2);', 'SELECT app.calc(3), peer.calc(4);',
+    'WITH calc AS (SELECT 5 AS value) SELECT c.value FROM calc c;',
+    "SELECT 'CALL calc(6)', 'app.calc(7)';", 'SELECT calc(8);', 'SET @pending = 1;', 'CALL calc(9);'
+  ].join('\n');
+  const match = (database, routineKind) => routineProjectReferences(text, catalog, options,
+    { kind: 'routine', database, routineKind, routine: 'calc' });
+  const spans = (database, routineKind) => match(database, routineKind).references.map(({ range, start, end }) =>
+    [range.start.line + 1, range.start.character, text.slice(start, end)]);
+  assert.deepEqual(spans('app', 'procedure'), [[1, 5, 'CALC']]);
+  assert.deepEqual(spans('peer', 'procedure'), [[2, 10, 'calc']]);
+  assert.deepEqual(spans('app', 'function'), [[3, 11, 'calc']]);
+  assert.deepEqual(spans('peer', 'function'), [[3, 25, 'calc']]);
+  assert.ok(match('app', 'procedure').unknown.some(issue => /schema or session/.test(issue.reason)));
+  assert.ok(match('app', 'function').unknown.some(issue => /could not be proven/.test(issue.reason)));
+  assert.ok(match('app', 'procedure').references.every(ref => !ref.editEligible));
+});
+
+test('routine scanning does not turn executable comments, dynamic SQL or table sources into call sites', () => {
+  const text = 'SELECT * FROM app.calc(1);\n/*!80000 USE peer */;\nCALL calc(2);\nEXECUTE statement;';
+  for (const routineKind of ['procedure', 'function']) {
+    const found = routineProjectReferences(text, catalog, options, { kind: 'routine', database: 'app', routineKind, routine: 'calc' });
+    assert.deepEqual(found.references, []);
+    assert.ok(found.unknown.length);
+  }
 });

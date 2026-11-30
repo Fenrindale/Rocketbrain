@@ -1,6 +1,7 @@
 'use strict';
 
 const { sourceTokens } = require('./sql-analysis');
+const { routineKinds } = require('./sql-routine-references');
 
 const names = new Set(['table', 'view', 'procedure', 'function']);
 const isName = token => token?.kind === 'word' || token?.kind === 'identifier';
@@ -119,11 +120,15 @@ function ddlDefinitionLocation(loaded, member, observedMode = []) {
 
 function ddlUsageTargetAt(loaded, offset, observedMode = []) {
   const { kind, schema: database, name: table } = loaded.object;
-  if (kind !== 'table' && kind !== 'view') return undefined;
   const covers = token => token.start <= offset && offset < token.end;
   try {
     const { tokens, nameIndex } = declarationTokens(loaded, observedMode);
     if (nameIndex === null) return undefined;
+    if (routineKinds.has(kind)) {
+      if (covers(tokens[nameIndex])) return { kind: 'routine', database, routineKind: kind, routine: table };
+      return undefined;
+    }
+    if (kind !== 'table' && kind !== 'view') return undefined;
     if (covers(tokens[nameIndex])) return { kind: 'table', database, table };
     const token = tokens.find(value => isName(value) && covers(value));
     if (!token) return undefined;

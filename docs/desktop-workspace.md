@@ -1,6 +1,6 @@
 # Rocketbrain Desktop 작업창과 업데이트
 
-Rocketbrain Desktop 0.7.0은 Windows x64에서 실행된다. 내장 확장은 0.180.8이다. 앱에서 Java와 Database 모드를 선택하면 왼쪽 도구 버튼과 도킹 구성이 바뀐다. [Desktop 작업 범위](desktop-profile.md) · [화면별 키맵](desktop-keymap.md)
+Rocketbrain Desktop 0.8.0은 Windows x64에서 실행된다. 내장 확장은 0.180.9이다. 앱에서 Java와 Database 모드를 선택하면 왼쪽 도구 버튼과 도킹 구성이 바뀐다. [Desktop 작업 범위](desktop-profile.md) · [화면별 키맵](desktop-keymap.md)
 
 | 영역 | Java 모드 | Database 모드 |
 | --- | --- | --- |
@@ -32,6 +32,6 @@ Windows 앱과 설치 파일은 `0.7.0`처럼 세 자리 버전을 사용한다.
 
 패키지 빌드는 설치 파일과 `RocketbrainDesktop-<version>-win32-x64-update.json`을 함께 생성한다. 두 파일은 해당 소스 커밋의 `desktop-v<version>` 릴리스에 제공한다. 개발 채널은 GitHub 릴리스의 prerelease 속성으로 구분한다.
 
-Windows 설치 파일은 [0.7.0 릴리스](https://github.com/Fenrindale/Rocketbrain/releases/tag/desktop-v0.7.0)에서 받는다. [Windows 키맵 검수](desktop-keymap.md)와 [왼쪽 도구창 실행 기록](desktop-left-tool-windows-verification.json)에 시험 범위가 있다.
+Windows 설치 파일은 [0.8.0 릴리스](https://github.com/Fenrindale/Rocketbrain/releases/tag/desktop-v0.8.0)에서 받는다. [Windows 키맵 검수](desktop-keymap.md)와 [왼쪽 도구창 실행 기록](desktop-left-tool-windows-verification.json)에 시험 범위가 있다.
 
 IntelliJ IDEA와 DataGrip에서 확인한 조작과 작업 영역은 [화면 관찰과 구현 기준](desktop-interface-observations.md)에 기록한다.

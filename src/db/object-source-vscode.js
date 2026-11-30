@@ -126,8 +126,27 @@ function registerObjectSources(vscode, { database, captureFileUsages }) {
     const isCurrent = () => !disposed && frame === generation && vscode.workspace.isTrusted && !token?.isCancellationRequested &&
       !document.isClosed && version === document.version && documents.get(key) === retained && retained.source === document.getText();
     if (!isCurrent()) return [];
-    const captured = await captureFileUsages(target, token);
+    const routine = target.kind === 'routine';
+    async function confirmRoutine() {
+      try {
+        const assertActive = () => { if (!isCurrent()) throw Error('The retained routine source is no longer current.'); };
+        const { value, epoch } = await inspect((query, context) => loadSource(query, context, retained.object), frame, assertActive);
+        return isCurrent() && epoch === retained.epoch && value.source === retained.source && value.dialect === retained.dialect &&
+          JSON.stringify(value.settings) === JSON.stringify(retained.settings);
+      } catch {
+        return false;
+      }
+    }
+    if (routine && !await confirmRoutine()) {
+      if (isCurrent()) vscode.window.setStatusBarMessage('Open the current routine definition before finding usages.', 10000);
+      return [];
+    }
+    const captured = await captureFileUsages(target, token, routine ? { retainedRoutine: true } : undefined);
     if (!isCurrent()) return [];
+    if (routine && !await confirmRoutine()) {
+      if (isCurrent()) vscode.window.setStatusBarMessage('The routine definition changed during usage search. Open it again.', 10000);
+      return [];
+    }
     if (!captured.report.coverage.complete || captured.report.truncated) {
       vscode.window.setStatusBarMessage('SQL usages are partial. Check project SQL analysis coverage and selected source roots.', 10000);
     }

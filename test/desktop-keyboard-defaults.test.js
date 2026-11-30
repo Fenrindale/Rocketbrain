@@ -80,7 +80,7 @@ function evaluateProfile(compiled) {
   });
   assert.equal(result.user, userBindings);
   return Array.from(result.defaults, binding => [
-    binding.keybinding.label, binding.command, binding.when?.serialize()
+    binding.keybinding.label, binding.command, binding.when?.serialize(), JSON.stringify(binding.commandArgs)
   ]);
 }
 
@@ -97,15 +97,15 @@ test('Desktop source and bundled resolvers select the same familiar defaults', (
   assert.deepEqual(keys('toggleSuggestionDetails'), ['ctrl+space']);
   assert.deepEqual(keys('editor.action.revealDefinition'), ['ctrl+b']);
   assert.deepEqual(keys('editor.action.goToReferences'), []);
-  assert.deepEqual(keys('editor.action.referenceSearch.trigger'), ['alt+f7']);
+  assert.deepEqual(keys('editor.action.referenceSearch.trigger'), ['alt+f7', 'ctrl+alt+f7']);
   assert.deepEqual(keys('editor.action.triggerParameterHints'), ['ctrl+p']);
   assert.match(source.find(row => row[1] === 'editor.action.triggerParameterHints')[2],
     /editorTextFocus.*editorHasSignatureHelpProvider/);
   assert.deepEqual(keys('workbench.action.closeWindow'), ['alt+f4']);
   assert.deepEqual(keys('editor.action.smartSelect.shrink'), ['ctrl+shift+w']);
   assert.deepEqual(keys('workbench.action.debug.continue'), ['f9']);
-  assert.deepEqual(keys('rocketbrain.java.workbench.debug'), ['shift+f9']);
-  assert.deepEqual(keys('rocketbrain.java.workbench.run'), ['shift+f10']);
+  assert.deepEqual(keys('rocketbrain.java.workbench.debug'), ['shift+f9', 'alt+shift+f9']);
+  assert.deepEqual(keys('rocketbrain.java.workbench.run'), ['shift+f10', 'alt+shift+f10']);
   assert.deepEqual(keys('rocketbrain.java.attachProcess'), ['ctrl+alt+f5']);
   assert.match(source.find(row => row[1] === 'rocketbrain.java.attachProcess')[2], /intellij.*isWorkspaceTrusted.*!inDebugMode/);
   assert.deepEqual(keys('editor.debug.action.runToCursor'), ['alt+f9']);
@@ -250,4 +250,24 @@ test('DB tree and text editor shortcuts have disjoint scope and preserve results
   for (const command of ['jpa.console.run', 'duckdb.run', 'sqlite.run', 'jdbc.run']) {
     expect('rocketbrain.' + command, 'ctrl+enter', 'editorTextFocus');
   }
+});
+
+test('shared desktop shortcuts preserve exact selections, viewport arguments and focused diffs', () => {
+  const bindings = evaluateProfile(false);
+  const pick = (key, command) => {
+    const rule = bindings.find(value => value[0] === key && value[1] === command);
+    assert.ok(rule, key + ' ' + command);
+    return rule;
+  };
+  assert.deepEqual(JSON.parse(pick('ctrl+pageup', 'cursorMove')[3]), { to: 'viewPortTop' });
+  assert.deepEqual(JSON.parse(pick('ctrl+shift+pagedown', 'cursorMove')[3]), { to: 'viewPortBottom', select: true });
+  assert.match(pick('ctrl+alt+l', 'editor.action.formatSelection')[2], /editorHasSelection.*editorHasDocumentSelectionFormattingProvider/);
+  assert.match(pick('ctrl+alt+l', 'editor.action.formatDocument')[2], /!editorHasSelection.*editorHasDocumentFormattingProvider/);
+  assert.match(pick('f2', 'editor.action.marker.next')[2], /editorTextFocus/);
+  assert.match(pick('shift+f2', 'editor.action.marker.prev')[2], /editorTextFocus/);
+  assert.match(pick('ctrl+numpad_subtract', 'editor.fold')[2], /editorTextFocus/);
+  assert.match(pick('f7', 'workbench.action.compareEditor.nextChange')[2], /editorTextFocus.*isInDiffEditor/);
+  assert.match(pick('ctrl+f12', 'rocketbrain.sql.fileStructure')[2], /editorTextFocus.*editorLangId == sql.*datagrip/);
+  assert.match(pick('ctrl+shift+7', 'rocketbrain.bookmarks.toggle7')[2], /editorTextFocus/);
+  assert.match(pick('ctrl+shift+k', 'rocketbrain.editor.pushChanges')[2], /isWorkspaceTrusted.*gitOpenRepositoryCount/);
 });

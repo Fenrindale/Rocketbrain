@@ -18,7 +18,8 @@ function resultName(value) {
   return value.trim();
 }
 class ResultsView {
-  constructor(vscode, context, { editAction, relatedAction, relatedReturn, datasetAction, resultClosed, focusQueryEditor, canFocusQueryEditor, revealObject } = {}) {
+  constructor(vscode, context, { editAction, relatedAction, relatedReturn, datasetAction, resultClosed, focusQueryEditor, canFocusQueryEditor,
+    revealObject, openObjectDefinition } = {}) {
     this.vscode = vscode; this.context = context; this.history = []; this.view = null; this.sequence = 0;
     this.editAction = editAction; this.relatedAction = relatedAction; this.relatedReturn = relatedReturn; this.resultClosed = resultClosed;
     this.datasetAction = datasetAction;
@@ -27,6 +28,7 @@ class ResultsView {
     this.queryCancellations = new WeakMap();
     this.objectCatalogs = new WeakMap();
     this.revealObject = revealObject;
+    this.openObjectDefinition = openObjectDefinition;
     this.focusQueryEditor = focusQueryEditor;
     this.canFocusQueryEditor = canFocusQueryEditor;
     this.selectedResultId = undefined;
@@ -49,7 +51,7 @@ class ResultsView {
     const nonce = crypto.randomBytes(18).toString('base64');
     const script = view.webview.asWebviewUri(v.Uri.joinPath(root, 'results.js'));
     const style = view.webview.asWebviewUri(v.Uri.joinPath(root, 'results.css'));
-    view.webview.html = `<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${view.webview.cspSource}; script-src 'nonce-${nonce}';"><link rel="stylesheet" href="${style}"><title>Query Results</title></head><body>
+    view.webview.html = `<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${view.webview.cspSource}; script-src 'nonce-${nonce}';"><link rel="stylesheet" href="${style}"><title>Query Results</title></head><body data-result-object-definition="${Boolean(this.openObjectDefinition)}">
 <div id="database-output-tabs" role="group" aria-label="Database Output tabs"><button id="database-output-show-results" type="button" aria-controls="result-content" aria-pressed="true">Results</button><button id="database-output-show-output" type="button" aria-controls="database-output" aria-pressed="false" aria-keyshortcuts="Alt+8">Output</button></div>
 <section id="database-output" aria-label="Database execution output" tabindex="-1" hidden><div id="database-output-controls"><button id="database-output-clear" type="button" disabled>Clear Output</button></div><p id="database-output-empty">Run SQL to see its execution output here.</p><ol id="database-output-log" tabindex="0" aria-label="SQL execution log"></ol></section>
 <header id="result-toolbar"><div class="brand">QUERY RESULTS</div><div id="source">Offline demo · SQLite</div><span class="spacer"></span><label for="result-view">View</label><select id="result-view" disabled><option value="grid">Grid</option><option value="record">Record</option><option value="tree">Tree</option><option value="text">Text</option><option value="transpose">Transpose</option><option value="chart">Chart</option><option value="compare">Compare</option><option value="map" disabled>Map</option></select><button id="copy" disabled>Copy TSV</button><label for="export-format">Format</label><select id="export-format" disabled><option value="csv">CSV</option><option value="json">JSON</option><option value="xlsx">Excel XLSX</option><option value="insert">SQL INSERT</option><option value="extractor">Custom Extractor</option></select><button id="export" disabled>Export CSV</button><button id="pin-result" aria-pressed="false" disabled>Pin Result</button><button id="rename-result" disabled>Rename Result</button><button id="close-result">Close Result</button><button id="focus-query-editor" hidden>Focus Query Editor</button></header>
@@ -174,13 +176,15 @@ class ResultsView {
         await this.relatedAction?.(record.id, { modelId:msg.modelId, rowId:msg.rowId });
       } else if (msg.type === 'returnToRelatedSource') {
         await this.relatedReturn?.(record.id);
-      } else if (msg.type === 'revealResultObject' && this.revealObject) {
+      } else if (msg.type === 'revealResultObject' || msg.type === 'openResultObjectDefinition') {
+        const action = msg.type === 'revealResultObject' ? this.revealObject : this.openObjectDefinition;
+        if (!action) return;
         const result = record.result, catalog = this.objectCatalogs.get(record);
         const assertCurrent = () => {
           if (this.view !== view || !this.viewReady || !view.visible || !v.workspace.isTrusted ||
               this.activeResult() !== record || record.closing || record.result !== result || record.state !== 'done' ||
               record.chart?.revision !== msg.revision || !catalog) {
-            throw Error('Select a current result from the active database to reveal an object.');
+            throw Error('Select a current result from the active database.');
           }
         };
         assertCurrent();
@@ -201,7 +205,7 @@ class ResultsView {
           if (origins.size === 1) target = origins.values().next().value;
         }
         if (!target) throw Error('Select a result column with a visible database object origin.');
-        await this.revealObject(catalog, target, assertCurrent);
+        await action(catalog, target, assertCurrent);
       } else if (msg.type === 'analyzeResult') {
         const response = { type: 'resultAnalysis', id: record.id, revision: msg.revision, requestId: msg.requestId };
         try { response.analysis = this.analyzeSnapshot(record.id, msg.options, msg.revision); }

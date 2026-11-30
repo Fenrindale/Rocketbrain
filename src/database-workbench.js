@@ -58,7 +58,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   const completedUserSql = new vscode.EventEmitter();
   context.subscriptions.push(completedUserSql, sqlFileProfileEvents);
   let sequence = 0;
-  let tableEditor, transferLease, databaseTreeView, revealCatalogObject;
+  let tableEditor, transferLease, databaseTreeView, revealCatalogObject, resolveResultObjectDefinition;
   const relatedSources = new Map();
   const project = new ProjectTree(), schemaTree = new SchemaTree(state), results = new ResultsView(vscode, context, {
     editAction: (id, message) => tableEditor.handle(id, message),
@@ -70,6 +70,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     },
     datasetAction: (id, input) => tableEditor.stageDatasetChanges(id, input),
     revealObject: desktop ? revealResultObject : undefined,
+    openObjectDefinition: desktop ? openResultObjectDefinition : undefined,
     resultClosed: id => { relatedSources.delete(id); tableEditor.forget(id); }
   });
   tableEditor = new TableEditor({ results, connection: () => state, withSession, trusted: () => vscode.workspace.isTrusted,
@@ -1155,15 +1156,32 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     return state.mysql && !state.disposed && !state.switching && state.metadata && state.tableLayoutConnection
       ? { connection: state.tableLayoutConnection, epoch: state.epoch, database: state.metadata.database } : null;
   }
-  async function revealResultObject(capture, { schema, name, column }, assertResult) {
-    function assertSource() {
+  function assertResultCatalog(capture, assertResult) {
+    return () => {
       assertResult();
       const current = liveCatalogIdentity();
       if (current?.connection !== capture.connection || current.epoch !== capture.epoch || current.database !== capture.database) {
         throw Error('This result belongs to a different database catalog. Run the query again.');
       }
-    }
+    };
+  }
+  async function revealResultObject(capture, { schema, name, column }, assertResult) {
+    const assertSource = assertResultCatalog(capture, assertResult);
     return revealDatabaseObject({ schema, name }, column, undefined, assertSource);
+  }
+  async function openResultObjectDefinition(capture, { schema, name }, assertResult) {
+    const assertSource = assertResultCatalog(capture, assertResult);
+    assertSource();
+    const item = schema === capture.database && state.schema.find(entry => entry.name === name && ['table', 'view'].includes(entry.kind));
+    if (!item || !resolveResultObjectDefinition || !vscode.workspace.isTrusted) {
+      throw Error('Select a result from a visible table or view in the current database.');
+    }
+    const location = await resolveResultObjectDefinition({ object: { schema, name, kind: item.kind } }, assertSource);
+    assertSource();
+    if (!location) throw Error('The exact database definition is currently unavailable.');
+    const document = await vscode.workspace.openTextDocument(location.uri);
+    assertSource();
+    return vscode.window.showTextDocument(document, { preview: false, selection: location.range });
   }
   async function revealDatabaseObject(object, column, document, assertSource) {
     const { validName } = require('./db/join-catalog');
@@ -1534,6 +1552,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     liveCatalogSnapshot:()=>state.mysql&&!state.offlineMetadata&&state.metadata?structuredClone(state.metadata):null,
     liveCatalogIdentity, revealDatabaseObject,
     setCatalogReveal(reveal) { if (desktop) revealCatalogObject = reveal; },
+    setResultObjectDefinition(resolve) { if (desktop) resolveResultObjectDefinition = resolve; },
     refreshObjects: ({ names } = {}) => {
       if (!names) throw Error('Select tables or views to refresh.');
       return refreshLiveObjects(names);

@@ -15,7 +15,8 @@ const mysql = require('mysql2/promise');
 
 const [executable, outputParent, engine = 'mariadb'] = process.argv.slice(2);
 const databaseOnly = process.env.RB_DESKTOP_SMOKE_DB_ONLY === '1';
-const newKeymap = process.env.RB_DESKTOP_SMOKE_KEYMAP_070 === '1';
+const essentialKeys = process.env.RB_DESKTOP_SMOKE_KEYMAP_080 === '1' ? require('./desktop-native-essential-keymap.cjs') : undefined;
+const newKeymap = Boolean(essentialKeys) || process.env.RB_DESKTOP_SMOKE_KEYMAP_070 === '1';
 const contextKeys = newKeymap || process.env.RB_DESKTOP_SMOKE_KEYMAP_060 === '1';
 const reviewKeys = contextKeys || process.env.RB_DESKTOP_SMOKE_KEYMAP_050 === '1';
 const toolKeys = reviewKeys || process.env.RB_DESKTOP_SMOKE_KEYMAP_040 === '1';
@@ -25,6 +26,7 @@ const ideKeys = expandedKeys || process.env.RB_DESKTOP_SMOKE_IDE_KEYS === '1';
 const javaKeys = expandedKeys && !databaseOnly ? require('./desktop-native-java-keymap.cjs') : undefined;
 const declarationKeys = newKeymap ? require('./desktop-native-declaration-usage.cjs') : undefined;
 const databaseFocusKeys = newKeymap ? require('./desktop-native-db-focus.cjs') : undefined;
+const localInlineKeys = essentialKeys && !databaseOnly ? require('./desktop-native-java-local-inline.cjs') : undefined;
 const ideSource = 'Desktop keyboard fixture';
 const siblingSource = 'Sibling keyboard fixture';
 const databaseToolName = reviewKeys ? 'Database Output' : 'Query Results';
@@ -84,6 +86,9 @@ function createInstalledRun(db) {
   if (contextKeys && javaKeys) javaKeys.seedExtractionShortcutFixture(project);
   if (newKeymap && javaKeys) javaKeys.seedRefactoringShortcutFixture(project);
   declarationKeys?.seedDeclarationUsageFixture(project);
+  essentialKeys?.seedEssentialKeys(project);
+  if (essentialKeys) declarationKeys.seedRoutineUsageFixture(project);
+  localInlineKeys?.seedLocalInlineFixture(project);
   const settings = {
     'rocketbrain.java.enabled': !databaseOnly,
     'editor.multiCursorModifier': 'alt',
@@ -340,12 +345,15 @@ async function exerciseJava(page) {
   if (reviewKeys) step('Run Anything → Shift+Enter', 'Started the selected Java configuration under the debugger and reached its source breakpoint');
   await panel(page).getByText('Run and Debug', { exact: true }).first().waitFor({ state: 'visible', timeout: 10000 });
   await page.locator('.debug-toolbar').getByRole('button', { name: /^Continue\b/ }).waitFor({ timeout: 10000 });
+  if (essentialKeys) await javaKeys.exerciseJavaQuickDebug(page, step);
   if (javaKeys) await javaKeys.exerciseJavaEvaluate(page, step);
   if (minorKeys) await javaKeys.exerciseJavaSmartStep(page, step);
   if (toolKeys) await javaKeys.exerciseJavaForceStep(page, step);
   await page.keyboard.press('F9');
   assert.equal((await recorded('debug-ended')).terminated, true);
   step('Window toolbar → Debug Java', 'Owned Java debug session stopped at breakpoint, resumed and exited');
+  await localInlineKeys?.exerciseLocalInlineShortcut(page, step, path.join(output, 'maven'));
+  await essentialKeys?.exerciseJavaEssentialKeys(page, step);
 }
 
 async function gridFor(page, contents) {
@@ -723,6 +731,11 @@ async function exerciseDatabase(page, config) {
   }
   await declarationKeys?.exerciseSqlDeclarationUsages(page, step);
   await databaseFocusKeys?.exerciseSqlExplorerReveal(page, step);
+  if (essentialKeys) {
+    await databaseFocusKeys.exerciseSqlStructureAndBookmarks(page, step);
+    await declarationKeys.exerciseSqlRoutineUsages(page, step);
+    await essentialKeys.exerciseSqlEssentialKeys(page, step);
+  }
 
   const selectedDatabase = action(toolRail(page), 'Database Explorer');
   if (!await header(page, 'Database').isVisible()) await selectedDatabase.click({ timeout: 10000 });
@@ -742,6 +755,7 @@ async function exerciseDatabase(page, config) {
   await frame.getByRole('button', { name: 'Enable Editing', exact: true }).click();
   await frame.locator('#edit-status').filter({ hasText: /Editing enabled/ }).waitFor({ timeout: 12000 });
   await databaseFocusKeys?.exerciseGridKeys(page, frame, config, step);
+  if (essentialKeys) await databaseFocusKeys.exerciseGridDefinitionKey(page, frame, step);
   const cell = frame.locator('#grid').getByRole('button', { name: /Edit row .* column value_text/i }).filter({ hasText: /^original$/ });
   await cell.click({ timeout: 10000 });
   if (expandedKeys) {
@@ -940,6 +954,7 @@ async function main() {
         if (newKeymap) await connection.query('UPDATE transaction_probe SET version=7 WHERE id=1');
         await connection.query('CREATE TABLE search_keymap_probe (id INT PRIMARY KEY, value_text VARCHAR(80)) ENGINE=InnoDB');
         await connection.query('INSERT INTO search_keymap_probe VALUES (1, ?), (2, ?)', ['needle%_rocketbrain_050', 'needleXYZrocketbrain_050']);
+        if (essentialKeys) await declarationKeys.seedRoutineDatabase(connection);
       } finally { await connection.end(); }
     }
     result = await run(db);

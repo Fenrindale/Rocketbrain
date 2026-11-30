@@ -2,6 +2,7 @@
 
 const { analyzeSql, sourceTokens } = require('./sql-analysis');
 const { endpointKey, maxSources, validName } = require('./join-catalog');
+const { standaloneProcedureCall } = require('./sql-routine-references');
 
 const nameToken = token => token?.kind === 'word' || token?.kind === 'identifier';
 const word = (token, value) => token?.kind === 'word' && token.upper === value;
@@ -25,18 +26,10 @@ function routineTarget(reference, catalog, insensitive) {
 }
 
 function callTarget(tokens, offset, catalog, insensitive) {
-  const relation = tokens[1];
-  if (!nameToken(relation)) return undefined;
-  let name = relation, schema = catalog.database, tail = 2;
-  if (tokens[2]?.kind === 'symbol' && tokens[2].value === '.') {
-    if (!nameToken(tokens[3])) return undefined;
-    schema = relation.value;
-    name = tokens[3];
-    tail = 4;
-  }
-  const end = tokens.at(-1)?.value === ';' && tokens.at(-1)?.kind === 'symbol' ? tokens.length - 1 : tokens.length;
-  if (tail !== end && (tokens[tail]?.value !== '(' || tokens[tail].close !== end - 1)) return undefined;
-  return currentToken(name, offset) ? routineTarget({ schema, name: name.value, kind: 'procedure' }, catalog, insensitive) : undefined;
+  const call = standaloneProcedureCall(tokens, catalog.database);
+  if (!call || !currentToken(call, offset)) return undefined;
+  const { schema, name, kind } = call;
+  return routineTarget({ schema, name, kind }, catalog, insensitive);
 }
 
 function tableTarget(origin, catalog, remote) {

@@ -24,6 +24,25 @@ test('workspace references and source rename cover two files, preserve aliases a
  }finally{await h.dispose();}
 });
 
+test('retained routine capture uses configured SQL roots, excludes other routine kinds and refuses routine rename',async()=>{
+ const h=host({'sql/calls.sql':'CALL calc(1);\nSELECT app.calc(2);','excluded/call.sql':'CALL calc(3);','src/Probe.java':'class Probe {}'});
+ try {
+  h.roots=['sql']; h.javaRoots=['src'];
+  h.catalog={...catalog,coverage:{...catalog.coverage,routines:'loaded'},routines:[{type:'PROCEDURE',name:'calc'},{type:'FUNCTION',name:'calc',returnType:'int'}]};
+  await h.api.refreshMetadata();
+  const selected={kind:'routine',database:'app',routine:'calc',routineKind:'procedure'};
+  const captured=await h.api.captureCatalogFileUsages(selected,undefined,{retainedRoutine:true});
+  assert.equal(captured.report.references.length,1);
+  assert.equal(captured.report.references[0].range.start.line,0);
+  assert.equal(captured.report.references[0].kind,'stored-procedure');
+  assert.equal(captured.report.coverage.java.enabled,false);
+  assert.equal(captured.report.coverage.sourceRenameEligible,false);
+  assert.equal(captured.report.coverage.analyzedFiles,1);
+  await assert.rejects(h.api.planCatalogRename(selected,'new_name'),/physical catalog table or column/);
+  await assert.rejects(h.api.captureCatalogFileUsages(selected),/physical catalog table or column/);
+ } finally {await h.dispose();}
+});
+
 test('registered ReferencesProvider goes both directions across opt-in Java and SQL roots',async()=>{
  const source='import org.springframework.jdbc.core.JdbcTemplate; class Probe { void f(JdbcTemplate jdbc) { jdbc.query("SELECT p.name FROM people p WHERE p.id = ?"); } }';
  const h=host({'queries/read.sql':'SELECT p.name FROM people p','src/Probe.java':source,'ignored/Probe.java':source});

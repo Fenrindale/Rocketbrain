@@ -157,7 +157,29 @@ function createExpressionEvaluation(vscode, { getState, ensureTrusted }) {
     }
   }
 
-  return { inspect, evaluate, members, show, refresh, dispose() { opened?.panel.dispose(); } };
+  async function quick() {
+    const editor = vscode.window.activeTextEditor;
+    if (editor?.document.languageId !== 'java' || editor.document.isClosed) throw Error('Focus the Java source to evaluate.');
+    const session = vscode.debug.activeDebugSession;
+    const selection = editor.selection;
+    if (selection.isEmpty) {
+      paused(session);
+      return vscode.commands.executeCommand('editor.debug.action.showDebugHover');
+    }
+    const { document } = editor;
+    const version = document.version;
+    const expression = document.getText(selection);
+    const review = await inspect(session);
+    if (vscode.window.activeTextEditor !== editor || document.isClosed || document.version !== version ||
+        !selection.isEqual(editor.selection)) throw Error('The Java selection changed. Select the expression again.');
+    const result = await evaluate(review, expression);
+    await vscode.window.showQuickPick([{ label: result.value || 'Empty value', description: result.type }], {
+      title: 'Quick Evaluate Expression'
+    });
+    return result;
+  }
+
+  return { inspect, evaluate, members, show, quick, refresh, dispose() { opened?.panel.dispose(); } };
 }
 
 function evaluationPage(nonce) {

@@ -86,6 +86,7 @@ async function activate(context) {
   const lazyCatalog=require('./db/lazy-catalog-vscode').registerLazyCatalog(context,vscode,{database});
   const objectSources = require('./db/object-source-vscode').registerObjectSources(vscode, { database,
     captureFileUsages: (...args) => sqlAnalysis.captureCatalogFileUsages(...args) });
+  database.setResultObjectDefinition(objectSources.definition);
   const routineCalls = require('./db/routine-call-vscode').registerRoutineCalls(vscode, { database });
   context.subscriptions.push(routineCalls);
   const schemaCatalog = require('./db/schema-catalog-vscode').registerSchemaCatalog(context, vscode, { database, objectSources, desktop });
@@ -111,7 +112,9 @@ async function activate(context) {
   const navigation = registerNavigation(vscode, context, {
     databaseSearch, hasLiveDatabase: () => Boolean(database.liveCatalogSnapshot()), desktop
   });
+  if (desktop) require('./desktop-editor-shortcuts').registerDesktopEditorShortcuts(vscode, context);
   context.subscriptions.push(navigation);
+  if (desktop) context.subscriptions.push(require('./bookmarks-vscode').registerBookmarks(vscode, context));
   const changelists = require('./vcs/changelists-vscode').registerChangelists(context, vscode);
   context.subscriptions.push(changelists);
   const codeReview = require('./vcs/code-review-vscode').registerCodeReview(context,vscode);
@@ -185,6 +188,7 @@ async function activate(context) {
     openTableData:database.openTableData,revealDatabaseObject:database.revealDatabaseObject,
     isProfileConsole:database.isProfileSql,onDidChangeSqlFileProfile:database.onDidChangeSqlFileProfile});
   context.subscriptions.push(sqlAnalysis, sqlAnalysisOutput);
+  if (desktop) context.subscriptions.push(require('./db/sql-structure-vscode').registerSqlStructure(vscode, sqlAnalysis.snapshot));
   const sqlCollations = require('./db/sql-collation-vscode').registerSqlCollations(vscode, {
     database, virtualActive: sqlAnalysis.virtualActive, onDidChangeAnalysis: sqlAnalysis.onDidChange
   });

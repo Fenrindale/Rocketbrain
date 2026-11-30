@@ -46,6 +46,59 @@ async function exerciseSqlExplorerReveal(page, step) {
   step('SQL editor → Ctrl+G', 'Opened the text editor’s Go to Line input while SQL had keyboard focus.');
 }
 
+async function exerciseSqlStructureAndBookmarks(page, step) {
+  const name = /\bdeclaration-shortcut\.sql\b/;
+  const editor = page.locator('[id="workbench.parts.editor"]');
+  const active = editor.getByRole('tab', { name, selected: true });
+  await active.first().waitFor({ timeout: 10000 });
+  const status = page.locator('[id="workbench.parts.statusbar"]');
+  const picker = quickInput(page);
+  const word = 'SELECT value_text';
+  const marker = line => status.getByText(new RegExp(`^Ln ${line}, Col \\d+$`)).waitFor({ timeout: 10000 });
+  const escape = async () => {
+    await page.keyboard.press('Escape');
+    await picker.waitFor({ state: 'hidden', timeout: 10000 });
+  };
+  await placeCursor(page, word, 0);
+  await page.keyboard.press('Control+F12');
+  await picker.getByText('SQL File Structure', { exact: true }).waitFor({ timeout: 10000 });
+  await picker.getByText('SQL statement · Line 2', { exact: true }).first().click({ timeout: 10000 });
+  await picker.waitFor({ state: 'hidden', timeout: 10000 });
+  await marker(2);
+  step('SQL editor → Ctrl+F12', 'Opened the structure popup and moved to the second real SQL statement.');
+
+  await page.keyboard.press('F11');
+  await placeCursor(page, word, 0);
+  await page.keyboard.press('Control+Shift+Digit7');
+  await page.keyboard.press('Shift+F11');
+  await picker.getByText(/^7 · .*declaration-shortcut\.sql:1$/).first().waitFor({ timeout: 10000 });
+  const anonymous = picker.getByText(/declaration-shortcut\.sql:2$/).first();
+  await anonymous.click({ timeout: 10000 });
+  await marker(2);
+  step('SQL editor → F11 and Shift+F11', 'Added an anonymous line bookmark and selected it from the bookmark popup.');
+  step('SQL editor → Ctrl+Shift+7', 'Added digit 7 to the first line, separate from the anonymous bookmark.');
+  await page.keyboard.press('Control+Digit7');
+  await marker(1);
+  step('SQL editor → Ctrl+7', 'Jumped from the second line directly to mnemonic bookmark 7.');
+  await page.keyboard.press('Control+F11');
+  await picker.getByText('Assign Bookmark Mnemonic', { exact: true }).waitFor({ timeout: 10000 });
+  await picker.getByText('A', { exact: true }).first().click({ timeout: 10000 });
+  await picker.waitFor({ state: 'hidden', timeout: 10000 });
+  await page.keyboard.press('Control+Shift+F11');
+  await picker.getByText(/^A · .*declaration-shortcut\.sql:1$/).first().waitFor({ timeout: 10000 });
+  assert.equal(await picker.getByText(/declaration-shortcut\.sql:2$/).count(), 0);
+  await escape();
+  step('SQL editor → Ctrl+F11 and Ctrl+Shift+F11', 'Assigned mnemonic A and showed only the mnemonic bookmarks.');
+
+  await placeCursor(page, word, 0);
+  await page.keyboard.press('Alt+Digit7');
+  const structure = page.locator('[id="workbench.parts.auxiliarybar"]');
+  await structure.getByText('Outline', { exact: true }).first().waitFor({ timeout: 10000 });
+  await structure.getByText('SELECT', { exact: true }).first().waitFor({ timeout: 10000 });
+  step('Database workspace → Alt+7', 'Focused the Outline tool window with the active SQL statements.');
+  await placeCursor(page, word, 0);
+}
+
 async function exerciseGridKeys(page, frame, config, step) {
   const cells = (row) => frame.locator(`#grid tr[data-result-row-index="${row - 1}"] [data-result-cell]`);
   const label = cells(1).nth(1), secondVersion = cells(2).nth(2);
@@ -92,4 +145,18 @@ async function exerciseGridKeys(page, frame, config, step) {
   step('Result grid → Ctrl+Alt+D', 'Staged SQL DEFAULT and confirmed the column changed from 7 to its server default of 0 after reviewed commit.');
 }
 
-module.exports = { exerciseSqlExplorerReveal, exerciseGridKeys };
+async function exerciseGridDefinitionKey(page, frame, step) {
+  const cell = frame.locator('#grid [data-result-cell]').filter({ hasText: /^original$/ }).first();
+  await cell.focus({ timeout: 10000 });
+  await page.keyboard.press('Control+Alt+KeyB');
+  const editor = page.locator('[id="workbench.parts.editor"]');
+  const source = editor.getByRole('tab', { name: /transaction_probe\.table\.sql/, selected: true }).first();
+  await source.waitFor({ timeout: 15000 });
+  await editor.locator('.monaco-editor .view-line:visible').filter({ hasText: /CREATE\s+TABLE.*transaction_probe/ }).first()
+    .waitFor({ timeout: 10000 });
+  await page.keyboard.press('Control+F4');
+  await source.waitFor({ state: 'hidden', timeout: 10000 });
+  step('Result grid → Ctrl+Alt+B', 'Opened the exact live table DDL from a focused result cell.');
+}
+
+module.exports = { exerciseSqlExplorerReveal, exerciseSqlStructureAndBookmarks, exerciseGridKeys, exerciseGridDefinitionKey };

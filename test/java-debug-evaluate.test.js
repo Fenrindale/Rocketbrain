@@ -125,3 +125,44 @@ test('the evaluation panel fills the selection without running it and displays a
   evaluation.dispose();
   assert.equal(receive, undefined);
 });
+
+test('Quick Evaluate evaluates a selected expression once and displays its value in a native popup', async () => {
+  const { vscode, session, calls, evaluation } = fixture(async command => {
+    assert.equal(command, 'evaluate');
+    return { result: '17', type: 'int' };
+  });
+  vscode.debug.activeStackItem = { session, frameId: 8, threadId: 7 };
+  const selection = { isEmpty: false, isEqual(other) { return other === this; } };
+  vscode.window.activeTextEditor = { selection, document: { languageId: 'java', version: 1, getText: () => 'local + 7' } };
+  vscode.window.showQuickPick = async (items, options) => {
+    assert.deepEqual(items, [{ label: '17', description: 'int' }]);
+    assert.equal(options.title, 'Quick Evaluate Expression');
+  };
+  assert.deepEqual(await evaluation.quick(), { value: '17', type: 'int', hasMembers: false });
+  assert.deepEqual(calls, [{ command: 'evaluate', args: { expression: 'local + 7', frameId: 8, context: 'repl' } }]);
+});
+
+test('Quick Evaluate delegates caret-only evaluation to the focused native debug hover', async () => {
+  const { vscode, state, calls, evaluation } = fixture(assert.fail);
+  const commands = [];
+  vscode.window.activeTextEditor = { selection: { isEmpty: true }, document: { languageId: 'java' } };
+  vscode.commands = { async executeCommand(id) { commands.push(id); } };
+  await evaluation.quick();
+  state.resuming = 13;
+  await assert.rejects(evaluation.quick(), /Pause the Java debugger/);
+  assert.deepEqual(commands, ['editor.debug.action.showDebugHover']);
+  assert.deepEqual(calls, []);
+});
+
+test('Quick Evaluate refuses a stale selection while resolving the selected stack frame', async () => {
+  let complete;
+  const { vscode, calls, evaluation } = fixture(() => new Promise(resolve => { complete = resolve; }));
+  const selection = { isEmpty: false, isEqual(other) { return other === this; } };
+  const document = { languageId: 'java', version: 1, getText: () => 'local + 7' };
+  vscode.window.activeTextEditor = { selection, document };
+  const evaluate = evaluation.quick();
+  document.version++;
+  complete({ stackFrames: [{ id: 8, name: 'App.main' }] });
+  await assert.rejects(evaluate, /Java selection changed/);
+  assert.deepEqual(calls.map(call => call.command), ['stackTrace']);
+});

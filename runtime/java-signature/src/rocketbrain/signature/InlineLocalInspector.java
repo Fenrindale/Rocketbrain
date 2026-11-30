@@ -1,0 +1,345 @@
+package rocketbrain.signature;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import javax.lang.model.element.Element;
+import javax.lang.model.element.ElementKind;
+import javax.lang.model.element.ExecutableElement;
+import javax.lang.model.element.Modifier;
+import javax.lang.model.element.TypeElement;
+import javax.lang.model.element.VariableElement;
+import javax.lang.model.type.ArrayType;
+import javax.lang.model.type.DeclaredType;
+import javax.lang.model.type.TypeKind;
+import javax.lang.model.type.TypeMirror;
+import com.sun.source.tree.*;
+import com.sun.source.util.JavacTask;
+import com.sun.source.util.SourcePositions;
+import com.sun.source.util.TreePath;
+import com.sun.source.util.TreePathScanner;
+import com.sun.source.util.Trees;
+
+import static rocketbrain.signature.SignatureInspector.object;
+
+/** Proves the selected local and the bindings of each reviewed replacement. */
+final class InlineLocalInspector {
+    private final Trees trees;
+    private final SourcePositions positions;
+    private final CompilationUnitTree unit;
+    private final String source;
+    private final Map<VariableElement,List<TreePath>> referencesByVariable = new HashMap<>();
+
+    InlineLocalInspector(JavacTask task, CompilationUnitTree unit, String source) {
+        this.trees = Trees.instance(task);
+        this.positions = trees.getSourcePositions();
+        this.unit = unit;
+        this.source = source;
+    }
+
+    private int start(Tree tree) { return (int) positions.getStartPosition(unit, tree); }
+    private int end(Tree tree) { return (int) positions.getEndPosition(unit, tree); }
+    private Map<String,Object> range(Tree tree) { return object("start", start(tree), "end", end(tree)); }
+    private TypeMirror type(TreePath path) { return trees.getTypeMirror(path); }
+    private boolean primitive(TreePath path) { TypeMirror type = type(path); return type != null && type.getKind().isPrimitive(); }
+    private static TreePath child(TreePath path, Tree tree) { return new TreePath(path, tree); }
+    private static Map<String,Object> error(String reason) { return object("error", reason); }
+
+    private static boolean denotable(TypeMirror mirror) {
+        if (mirror == null || !mirror.getAnnotationMirrors().isEmpty()) return false;
+        if (mirror.getKind().isPrimitive()) return true;
+        if (mirror instanceof ArrayType array) return denotable(array.getComponentType());
+        return mirror instanceof DeclaredType declared && declared.getTypeArguments().isEmpty() &&
+            declared.asElement() instanceof TypeElement element && element.getQualifiedName().length() > 0 &&
+            (declared.getEnclosingType().getKind() == TypeKind.NONE || denotable(declared.getEnclosingType()));
+    }
+
+    private boolean exactName(String name, int from, int to, int position, int selectionEnd) {
+        return from >= 0 && to > from && to <= source.length() && source.substring(from, to).equals(name) &&
+            (position == selectionEnd ? from <= position && position < to : from == position && to == selectionEnd);
+    }
+
+    private TreePath selected(int from, int to) {
+        var found = new TreePath[1];
+        new TreePathScanner<Void,Void>() {
+            @Override public Void visitVariable(VariableTree variable, Void unused) {
+                if (variable.getInitializer() != null && trees.getElement(getCurrentPath()) instanceof VariableElement local &&
+                    local.getKind() == ElementKind.LOCAL_VARIABLE) {
+                    String name = variable.getName().toString();
+                    int after = start(variable.getInitializer());
+                    if (after > 0) {
+                        int equals = after - 1;
+                        while (equals >= 0 && Character.isWhitespace(source.charAt(equals))) equals--;
+                        if (equals >= 0 && source.charAt(equals) == '=') {
+                            int nameEnd = equals;
+                            while (nameEnd > 0 && Character.isWhitespace(source.charAt(nameEnd - 1))) nameEnd--;
+                            int nameStart = nameEnd - name.length();
+                            if (nameStart >= start(variable) && exactName(name, nameStart, nameEnd, from, to)) found[0] = getCurrentPath();
+                        }
+                    }
+                }
+                return super.visitVariable(variable, unused);
+            }
+
+            @Override public Void visitIdentifier(IdentifierTree use, Void unused) {
+                if (exactName(use.getName().toString(), start(use), end(use), from, to) &&
+                    trees.getElement(getCurrentPath()) instanceof VariableElement local && local.getKind() == ElementKind.LOCAL_VARIABLE) {
+                    found[0] = trees.getPath(local);
+                }
+                return super.visitIdentifier(use, unused);
+            }
+        }.scan(unit, null);
+        return found[0];
+    }
+
+    private boolean write(TreePath path) {
+        TreePath operation = path.getParentPath();
+        while (operation != null && operation.getLeaf() instanceof ParenthesizedTree) {
+            path = operation;
+            operation = operation.getParentPath();
+        }
+        if (operation == null) return false;
+        Tree use = path.getLeaf(), parent = operation.getLeaf();
+        if (parent instanceof AssignmentTree assignment) return assignment.getVariable() == use;
+        if (parent instanceof CompoundAssignmentTree assignment) return assignment.getVariable() == use;
+        return switch (parent.getKind()) {
+            case PREFIX_INCREMENT, PREFIX_DECREMENT, POSTFIX_INCREMENT, POSTFIX_DECREMENT -> true;
+            default -> false;
+        };
+    }
+
+    private List<TreePath> uses(VariableElement target) {
+        return referencesByVariable.computeIfAbsent(target, variable -> {
+            var result = new ArrayList<TreePath>();
+            new TreePathScanner<Void,Void>() {
+                @Override public Void visitIdentifier(IdentifierTree tree, Void unused) {
+                    if (variable.equals(trees.getElement(getCurrentPath()))) result.add(getCurrentPath());
+                    return super.visitIdentifier(tree, unused);
+                }
+            }.scan(unit, null);
+            return result;
+        });
+    }
+
+    private boolean primitiveOperation(Tree.Kind kind, boolean constantOnly) {
+        return switch (kind) {
+            case DIVIDE, REMAINDER -> constantOnly;
+            case MULTIPLY, PLUS, MINUS, LEFT_SHIFT, RIGHT_SHIFT, UNSIGNED_RIGHT_SHIFT, LESS_THAN, GREATER_THAN,
+                LESS_THAN_EQUAL, GREATER_THAN_EQUAL, EQUAL_TO, NOT_EQUAL_TO, AND, XOR, OR, CONDITIONAL_AND, CONDITIONAL_OR -> true;
+            default -> false;
+        };
+    }
+
+    private boolean value(TreePath path, boolean constantOnly, int depth) {
+        if (depth > 64) return false;
+        Tree tree = path.getLeaf();
+        if (tree instanceof LiteralTree) return tree.getKind() != Tree.Kind.NULL_LITERAL || !constantOnly;
+        if (tree instanceof IdentifierTree || tree instanceof MemberSelectTree) {
+            if (!(trees.getElement(path) instanceof VariableElement variable)) return false;
+            if (tree instanceof MemberSelectTree member &&
+                !(trees.getElement(child(path, member.getExpression())) instanceof TypeElement)) return false;
+            if (variable.getConstantValue() != null) return true;
+            return !constantOnly && (variable.getKind() == ElementKind.LOCAL_VARIABLE || variable.getKind() == ElementKind.PARAMETER) &&
+                uses(variable).stream().noneMatch(this::write);
+        }
+        if (tree instanceof ParenthesizedTree wrapped) return value(child(path, wrapped.getExpression()), constantOnly, depth + 1);
+        if (tree instanceof TypeCastTree cast) {
+            TreePath operand = child(path, cast.getExpression());
+            return primitive(path) && primitive(operand) && value(operand, constantOnly, depth + 1);
+        }
+        if (tree instanceof UnaryTree unary) {
+            TreePath operand = child(path, unary.getExpression());
+            return switch (tree.getKind()) {
+                case UNARY_PLUS, UNARY_MINUS, LOGICAL_COMPLEMENT, BITWISE_COMPLEMENT -> primitive(operand) && value(operand, constantOnly, depth + 1);
+                default -> false;
+            };
+        }
+        if (tree instanceof BinaryTree binary && primitiveOperation(tree.getKind(), constantOnly)) {
+            TreePath left = child(path, binary.getLeftOperand()), right = child(path, binary.getRightOperand());
+            boolean scalar = primitive(path) && primitive(left) && primitive(right);
+            boolean constantString = constantOnly && tree.getKind() == Tree.Kind.PLUS && "java.lang.String".equals(type(path).toString());
+            return (scalar || constantString) && value(left, constantOnly, depth + 1) && value(right, constantOnly, depth + 1);
+        }
+        if (tree instanceof ConditionalExpressionTree conditional) {
+            TreePath test = child(path, conditional.getCondition());
+            TreePath yes = child(path, conditional.getTrueExpression()), no = child(path, conditional.getFalseExpression());
+            return primitive(path) && primitive(test) && primitive(yes) && primitive(no) && value(test, constantOnly, depth + 1) &&
+                value(yes, constantOnly, depth + 1) && value(no, constantOnly, depth + 1);
+        }
+        return false;
+    }
+
+    private TreePath statement(TreePath path, boolean primitiveOnly) {
+        while (path.getParentPath() != null) {
+            TreePath parent = path.getParentPath();
+            Tree expression = path.getLeaf(), enclosing = parent.getLeaf();
+            if (enclosing instanceof ReturnTree || enclosing instanceof VariableTree && parent.getParentPath() != null &&
+                parent.getParentPath().getLeaf() instanceof BlockTree) return parent;
+            if (enclosing instanceof ParenthesizedTree || enclosing instanceof TypeCastTree cast && cast.getExpression() == expression &&
+                (!primitiveOnly || primitive(parent))) {
+                path = parent;
+                continue;
+            }
+            if (enclosing instanceof BinaryTree binary && (!primitiveOnly || primitive(parent))) {
+                if (binary.getLeftOperand() == expression) { path = parent; continue; }
+                TreePath left = child(parent, binary.getLeftOperand());
+                if (enclosing.getKind() != Tree.Kind.CONDITIONAL_AND && enclosing.getKind() != Tree.Kind.CONDITIONAL_OR &&
+                    primitive(left) && value(left, false, 0)) { path = parent; continue; }
+            }
+            return null;
+        }
+        return null;
+    }
+
+    private boolean adjacent(TreePath declaration, TreePath use) {
+        TreePath next = statement(use, false);
+        TreePath enclosing = declaration.getParentPath();
+        if (next == null || next.getParentPath() == null || next.getParentPath().getLeaf() != enclosing.getLeaf()) return false;
+        List<? extends StatementTree> siblings = ((BlockTree) enclosing.getLeaf()).getStatements();
+        int index = siblings.indexOf(declaration.getLeaf());
+        return index >= 0 && index + 1 < siblings.size() && siblings.get(index + 1) == next.getLeaf();
+    }
+
+    private boolean acceptsConstant(TreePath use) {
+        TreePath argument = use;
+        while (argument.getParentPath() != null && argument.getParentPath().getLeaf() instanceof ParenthesizedTree) {
+            argument = argument.getParentPath();
+        }
+        TreePath invocation = argument.getParentPath();
+        if (invocation != null && trees.getElement(invocation) instanceof ExecutableElement executable && !executable.isVarArgs()) {
+            List<? extends ExpressionTree> arguments = switch (invocation.getLeaf()) {
+                case MethodInvocationTree method -> method.getArguments();
+                case NewClassTree constructor -> constructor.getArguments();
+                default -> List.of();
+            };
+            int index = arguments.indexOf(argument.getLeaf());
+            if (index >= 0 && index < executable.getParameters().size()) {
+                TypeMirror formal = executable.getParameters().get(index).asType();
+                if (formal.getKind().isPrimitive() && primitive(use) ||
+                    "java.lang.String".equals(formal.toString()) && "java.lang.String".equals(type(use).toString())) return true;
+            }
+        }
+        TreePath context = statement(use, true);
+        if (context == null) return false;
+        if (context.getLeaf() instanceof VariableTree && trees.getElement(context) instanceof VariableElement variable) {
+            if (variable.getModifiers().contains(Modifier.FINAL)) return false;
+            return variable.asType().getKind().isPrimitive() || "java.lang.String".equals(variable.asType().toString());
+        }
+        for (TreePath parent = context.getParentPath(); parent != null; parent = parent.getParentPath()) {
+            if (parent.getLeaf() instanceof LambdaExpressionTree) return false;
+            if (parent.getLeaf() instanceof MethodTree && trees.getElement(parent) instanceof ExecutableElement executable) {
+                TypeMirror returns = executable.getReturnType();
+                return returns.getKind().isPrimitive() || "java.lang.String".equals(returns.toString());
+            }
+        }
+        return false;
+    }
+
+    private Map<String,Object> binding(Element element) {
+        TreePath declaration = trees.getPath(element);
+        return object("kind", element.getKind().name(), "name", element.toString(), "type", element.asType().toString(),
+            "owner", String.valueOf(element.getEnclosingElement()), "start", declaration != null && declaration.getCompilationUnit() == unit
+                ? start(declaration.getLeaf()) : -1);
+    }
+
+    private Map<String,Object> fingerprint(TreePath expression) {
+        List<Map<String,Object>> bindings = new ArrayList<>();
+        boolean[] supported = {true};
+        new TreePathScanner<Void,Void>() {
+            private void record() {
+                Element element = trees.getElement(getCurrentPath());
+                if (element != null) bindings.add(binding(element));
+            }
+            @Override public Void visitIdentifier(IdentifierTree tree, Void unused) { record(); return super.visitIdentifier(tree, unused); }
+            @Override public Void visitMemberSelect(MemberSelectTree tree, Void unused) { record(); return super.visitMemberSelect(tree, unused); }
+            @Override public Void visitMethodInvocation(MethodInvocationTree tree, Void unused) { record(); return super.visitMethodInvocation(tree, unused); }
+            @Override public Void visitNewClass(NewClassTree tree, Void unused) {
+                if (tree.getClassBody() != null) supported[0] = false;
+                record();
+                return super.visitNewClass(tree, unused);
+            }
+            @Override public Void visitMemberReference(MemberReferenceTree tree, Void unused) { supported[0] = false; return null; }
+            @Override public Void visitLambdaExpression(LambdaExpressionTree tree, Void unused) { supported[0] = false; return null; }
+        }.scan(expression, null);
+        return supported[0] ? object("type", type(expression).toString(), "bindings", bindings) : null;
+    }
+
+    private List<Map<String,Object>> context(TreePath path) {
+        var result = new ArrayList<Map<String,Object>>();
+        for (TreePath parent = path.getParentPath(); parent != null; parent = parent.getParentPath()) {
+            Tree leaf = parent.getLeaf();
+            if (leaf instanceof BlockTree || leaf instanceof LambdaExpressionTree || leaf instanceof ClassTree) break;
+            if (leaf instanceof ParenthesizedTree) continue;
+            TypeMirror type = type(parent);
+            Element element = trees.getElement(parent);
+            result.add(object("kind", leaf.getKind().name(), "type", type == null ? "" : type.toString(),
+                "binding", element == null ? null : binding(element)));
+        }
+        return result;
+    }
+
+    private Map<String,Object> plan(int from, int to) {
+        TreePath selected = selected(from, to);
+        if (selected == null || selected.getCompilationUnit() != unit || !(selected.getLeaf() instanceof VariableTree declaration) ||
+            !(selected.getParentPath().getLeaf() instanceof BlockTree block) || declaration.getInitializer() == null ||
+            !(trees.getElement(selected) instanceof VariableElement variable) || !denotable(variable.asType()) ||
+            !List.of(Modifier.FINAL).containsAll(variable.getModifiers()) || !variable.getAnnotationMirrors().isEmpty()) {
+            return error("Select an initialized ordinary Java local variable with a directly nameable type.");
+        }
+        int start = start(declaration), end = end(declaration);
+        if (start < 0 || end <= start || source.charAt(end - 1) != ';' || block.getStatements().stream().anyMatch(other ->
+            other != declaration && other instanceof VariableTree && start(other) < end && end(other) > start)) {
+            return error("Use a standalone local declaration with one variable.");
+        }
+        List<TreePath> references = uses(variable);
+        if (references.isEmpty() || references.size() > 100 || references.stream().anyMatch(this::write)) {
+            return error("Choose an initialized local with one to 100 read usages and no later writes.");
+        }
+        TreePath initializer = child(selected, declaration.getInitializer());
+        TypeMirror initialType = type(initializer), declaredType = variable.asType();
+        boolean constant = value(initializer, true, 0);
+        boolean noConversion = initialType != null && (initialType.getKind().isPrimitive() && declaredType.getKind().isPrimitive() ||
+            initialType.getKind() == TypeKind.NULL && !declaredType.getKind().isPrimitive() ||
+            initialType.toString().equals(declaredType.toString()));
+        boolean stable = noConversion && (variable.getConstantValue() != null || value(initializer, false, 0));
+        if (!stable && (references.size() != 1 || !adjacent(selected, references.getFirst()))) {
+            return error("An initializer that may change, throw or have side effects needs one unconditional read in the next statement.");
+        }
+        if (constant && variable.getConstantValue() == null && references.stream().anyMatch(use -> !acceptsConstant(use))) {
+            return error("This edit could turn a runtime expression into a compile-time constant.");
+        }
+        Map<String,Object> fingerprint = fingerprint(initializer);
+        if (fingerprint == null) return error("Keep lambda, method-reference and anonymous-class initializers in their original declaration.");
+        return object("name", variable.getSimpleName().toString(), "type", declaredType.toString(), "declaration", range(declaration),
+            "initializer", range(declaration.getInitializer()), "expression", fingerprint,
+            "uses", references.stream().map(use -> object("range", range(use.getLeaf()), "context", context(use))).toList());
+    }
+
+    private Map<String,Object> verify(List<int[]> ranges) {
+        var verified = new ArrayList<Map<String,Object>>();
+        for (int[] range : ranges) {
+            var selected = new TreePath[1];
+            new TreePathScanner<Void,Void>() {
+                @Override public Void visitParenthesized(ParenthesizedTree tree, Void unused) {
+                    if (start(tree) == range[0] && end(tree) == range[1]) selected[0] = getCurrentPath();
+                    return super.visitParenthesized(tree, unused);
+                }
+            }.scan(unit, null);
+            TreePath outer = selected[0];
+            if (outer == null || !(((ParenthesizedTree) outer.getLeaf()).getExpression() instanceof TypeCastTree cast) ||
+                !(cast.getExpression() instanceof ParenthesizedTree operand)) return error("A replacement is missing its reviewed local type.");
+            TreePath castPath = child(outer, cast);
+            TreePath original = child(child(castPath, operand), operand.getExpression());
+            Map<String,Object> value = fingerprint(original);
+            if (value == null) return error("An inline expression could not be re-attributed.");
+            verified.add(object("type", type(outer).toString(), "expression", value, "context", context(outer)));
+        }
+        return object("checked", verified);
+    }
+
+    Map<String,Object> inspect(String mode, List<String> args) {
+        if (mode.equals("plan")) return plan(Integer.parseInt(args.get(0)), Integer.parseInt(args.get(1)));
+        return verify(args.stream().map(arg -> java.util.Arrays.stream(arg.split(":", -1)).mapToInt(Integer::parseInt).toArray()).toList());
+    }
+}

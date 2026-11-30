@@ -14,6 +14,21 @@ function seedDeclarationUsageFixture(project) {
     'SELECT value_text FROM transaction_probe;\nSELECT value_text FROM transaction_probe WHERE id > 0;\n', { flag: 'wx' });
 }
 
+const routineName = 'rb_keymap_routine';
+const procedureCall = 'CALL ' + routineName + '(7)';
+const functionPrefix = 'SELECT rocketbrain_fixture.';
+const functionCall = functionPrefix + routineName + '(7)';
+
+function seedRoutineUsageFixture(project) {
+  fs.appendFileSync(path.join(project, sqlFixture), procedureCall + ';\n' + functionCall + ';\n');
+}
+
+async function seedRoutineDatabase(connection) {
+  await connection.query('CREATE PROCEDURE ' + routineName + '(IN value_number INT) SELECT value_number');
+  await connection.query('CREATE FUNCTION ' + routineName +
+    '(value_number INT) RETURNS INT DETERMINISTIC NO SQL RETURN value_number + 1');
+}
+
 async function placeCursor(page, text, beforeName) {
   const point = await lines(page).filter({ hasText: text }).first().evaluate((line, { text, beforeName }) => {
     const start = line.textContent.replaceAll('\u00a0', ' ').indexOf(text);
@@ -101,4 +116,22 @@ async function exerciseSqlDeclarationUsages(page, step) {
   step('SQL editor → Ctrl+B', 'Opened the live table and column definitions, then used Ctrl+B at each DDL declaration to reopen its workspace SQL uses.');
 }
 
-module.exports = { seedDeclarationUsageFixture, exerciseJavaDeclarationUsages, exerciseSqlDeclarationUsages, placeCursor };
+async function exerciseSqlRoutineUsages(page, step) {
+  const origin = /\bdeclaration-shortcut\.sql\b/;
+  const cases = [
+    { call: procedureCall, prefix: 'CALL ', kind: 'procedure', row: 3 },
+    { call: functionCall, prefix: functionPrefix, kind: 'function', row: 4 }
+  ];
+  for (const { call, prefix, kind, row } of cases) {
+    const definition = new RegExp(routineName + '\\.' + kind + '\\.sql');
+    await openLiveDefinition(page, origin, call, prefix.length, definition);
+    await lines(page).filter({ hasText: new RegExp('\\b' + kind + '\\s+.*' + routineName, 'i') }).first()
+      .waitFor({ timeout: 10000 });
+    await page.keyboard.press('Control+b');
+    await takeUsage(page, call, origin, row, prefix.length + 1);
+  }
+  step('SQL routine calls → Ctrl+B', 'Opened separate live definitions for a procedure and function with the same name, then returned to the exact CALL or qualified SELECT usage by Ctrl+B.');
+}
+
+module.exports = { seedDeclarationUsageFixture, seedRoutineUsageFixture, seedRoutineDatabase, exerciseJavaDeclarationUsages,
+  exerciseSqlDeclarationUsages, exerciseSqlRoutineUsages, placeCursor };

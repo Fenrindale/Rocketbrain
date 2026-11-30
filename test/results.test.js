@@ -134,6 +134,7 @@ test('actual result Webview renders database values as text and routes history/c
   let lastPost = Promise.resolve();
   let clipboard = '';
   let relatedSelection;
+  let openedDefinition;
   let statementSelection;
   let browsed;
   const writes = [];
@@ -152,7 +153,10 @@ test('actual result Webview renders database values as text and routes history/c
       get: key => memories.get(key),
       async update(key, value) { memories.set(key, structuredClone(value)); }
     }
-  }, { relatedAction: (id, selection) => { relatedSelection = { id, ...selection }; }, relatedReturn: id => {
+  }, { openObjectDefinition: (catalog, target, assertCurrent) => {
+    assertCurrent();
+    openedDefinition = { catalog, target };
+  }, relatedAction: (id, selection) => { relatedSelection = { id, ...selection }; }, relatedReturn: id => {
     const origin = host.history.find(record => record.id === id)?.relatedOrigin;
     if (origin) return host.activateResult(origin.id, origin);
   }, datasetAction: async (id, input) => {
@@ -519,7 +523,8 @@ test('actual result Webview renders database values as text and routes history/c
   });
 
   await t.test('Windows grid shortcuts preserve cell scope and require SQL review before applying', async () => {
-    const id = host.begin('SELECT id, label, note FROM grid_keys', 'Grid shortcuts', { readOnly: false });
+    const catalogIdentity = { connection: 'grid-keys', database: 'sample', epoch: 1 };
+    const id = host.begin('SELECT id, label, note FROM grid_keys', 'Grid shortcuts', { readOnly: false, catalogIdentity });
     host.finish(id, { columns: ['id', 'label', 'note'], rows: [[1, 'Apple', 'First'], [2, 'Pear', 'Second']],
       rowCount: 2, durationMs: 1, edit: { modelId: 'grid-keys', table: 'grid_keys', canEdit: true,
         rowIds: ['one', 'two'], columns: [
@@ -553,6 +558,16 @@ test('actual result Webview renders database values as text and routes history/c
     await keyboard.press('Alt+Shift+b');
     assert.deepEqual((await sent('revealResultObject')).map(message => message.column), [2]);
     assert.ok(!(await forwarded()).some(key => /^Key[GB]\//.test(key)));
+    await keyboard.press('Control+c');
+    await page.waitForFunction(id => window.__completed.some(message => message.id === id && message.type === 'copySelection'), id);
+    assert.equal(clipboard, 'Second');
+    vscode.workspace.isTrusted = true;
+    try {
+      await keyboard.press('Control+Alt+b');
+      await page.waitForFunction(id => window.__completed.some(message => message.id === id && message.type === 'openResultObjectDefinition'), id);
+      assert.deepEqual(openedDefinition, { catalog: catalogIdentity, target: { schema: 'sample', name: 'grid_keys', column: 'note' } });
+      assert.ok(!(await forwarded()).some(key => /^Key[BC]\//.test(key)));
+    } finally { delete vscode.workspace.isTrusted; }
     await edited('one', 'note').press('Control+Alt+n');
     assert.equal(await edited('one', 'note').textContent(), 'NULL');
     await edited('one', 'label').press('Control+Alt+d');

@@ -262,6 +262,7 @@ function registerJavaDebugger(vscode, api, output, request) {
   breakpointCommand('rocketbrain.java.forceStepInto', () => smartStep.force()),
   breakpointCommand('rocketbrain.java.restartStackFrame', () => frames.choose()),
   breakpointCommand('rocketbrain.java.evaluateExpression', () => evaluation.show()),
+  breakpointCommand('rocketbrain.java.quickEvaluateExpression', () => evaluation.quick()),
   breakpointCommand('rocketbrain.java.inspectLocalValue', () => localValues.choose()),
   breakpointCommand('rocketbrain.java.setKotlinLocal', () => kotlinLocals.choose()),
   breakpointCommand('rocketbrain.java.inspectKotlinObjectFields', () => kotlinFields.choose()),

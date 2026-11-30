@@ -412,6 +412,31 @@ async function exerciseJavaEvaluate(page, step) {
   await lines(page).filter({ hasText: 'greeter.greet' }).first().click({ timeout: 10000 });
 }
 
+async function exerciseJavaQuickDebug(page, step) {
+  const picker = page.locator('.quick-input-widget:visible').first();
+  await lines(page).filter({ hasText: 'greeter.greet' }).first().click({ timeout: 10000 });
+  await page.keyboard.press('Control+Shift+n');
+  await picker.locator('input').waitFor({ timeout: 10000 });
+  await page.keyboard.insertText('Greeter.java');
+  await picker.getByText('Greeter.java', { exact: true }).first().click({ timeout: 12000 });
+  await picker.waitFor({ state: 'hidden', timeout: 10000 });
+  await activeTab(page, /\bGreeter\.java/).waitFor({ timeout: 12000 });
+  await lines(page).filter({ hasText: 'String greet(String name)' }).first().click({ timeout: 10000 });
+  await page.keyboard.press('Alt+F10');
+  await activeTab(page, /\bApp\.java/).waitFor({ timeout: 12000 });
+  await stoppedLine(page, 'greeter.greet');
+  step('Paused Java editor → Alt+F10', 'Returned from Greeter.java to the currently executing App.main source line.');
+
+  await selectOnLine(page, 'greeter.greet', '4)', 1);
+  await page.keyboard.press('Control+Alt+F8');
+  await picker.getByText('Quick Evaluate Expression', { exact: true }).first().waitFor({ timeout: 12000 });
+  const result = picker.locator('.monaco-list-row').filter({ has: page.getByText('4', { exact: true }) });
+  await result.getByText('int', { exact: true }).waitFor({ timeout: 10000 });
+  await page.keyboard.press('Escape');
+  await picker.waitFor({ state: 'hidden', timeout: 10000 });
+  step('Paused Java editor → Ctrl+Alt+F8', 'Evaluated the selected Java expression in the paused frame and displayed the int result by keyboard.');
+}
+
 async function exerciseJavaSmartStep(page, step) {
   await activeTab(page, /\bApp\.java/).waitFor({ timeout: 12000 });
   await lines(page).filter({ hasText: 'greeter.greet' }).first().click({ timeout: 10000 });
@@ -464,5 +489,5 @@ async function exerciseJavaForceStep(page, step) {
 }
 
 module.exports = { seedJavaKeymapFixture, seedJavaSmartStepFixture, exerciseTestNavigation,
-  exerciseJavaExistingKeys, exerciseJavaMethodNavigation, exerciseJavaEvaluate, exerciseJavaSmartStep, exerciseJavaForceStep,
+  exerciseJavaExistingKeys, exerciseJavaMethodNavigation, exerciseJavaEvaluate, exerciseJavaQuickDebug, exerciseJavaSmartStep, exerciseJavaForceStep,
   seedExtractionShortcutFixture, exerciseExtractionShortcut, seedRefactoringShortcutFixture, exerciseRefactoringShortcuts };

@@ -60,7 +60,6 @@ const sharedInputCommandPatterns = [
 const sharedExtensionCommands = [
   'rocketbrain.jpa.console.run', 'rocketbrain.duckdb.run',
   'rocketbrain.sqlite.run', 'rocketbrain.jdbc.run',
-  'rocketbrain.recentFiles',
   'editor.action.rename', 'editor.action.quickFix'
 ];
 
@@ -82,6 +81,10 @@ const liveTable = databaseTree + ' && focusedView == rocketbrain.databases && ro
 const savedSource = databaseTree + ' && focusedView == rocketbrain.connections && rocketbrain.connections.sourceSelected';
 const sqlEditor = editor + ' && !codeActionMenuVisible && isWorkspaceTrusted && editorLangId == sql';
 const databaseSqlEditor = sqlEditor + ' && ' + databaseMode;
+const diffEditor = editor + ' && isInDiffEditor';
+const versionControl = workspace + ' && !inQuickInput && isWorkspaceTrusted && gitOpenRepositoryCount > 0';
+const workspaceSearch = '!inQuickOpen && !inQuickInput && !terminalFocus && ' + outsideResults +
+  ' && searchViewletVisible && (!inputFocus || editorTextFocus || searchInputBoxFocus)';
 
 // Use familiar Windows IDE chords only for actions the Desktop build already implements.
 const newBindings = [
@@ -95,6 +98,7 @@ const newBindings = [
   ['shift+enter', 'rocketbrain.java.workbench.runAnythingDebug', 'inQuickInput && rocketbrain.java.runAnythingVisible && rocketbrain.workspaceMode == intellij && isWorkspaceTrusted'],
   ['ctrl+shift+a', 'rocketbrain.findAction', workspace],
   ['ctrl+shift+n', 'workbench.action.quickOpen', workspace],
+  ['ctrl+e', 'rocketbrain.recentFiles', workspace + ' && !inQuickInput'],
   ['ctrl+n', 'rocketbrain.goToClass', javaWorkspace],
   ['ctrl+alt+shift+n', 'workbench.action.showAllSymbols', workspace],
   ['ctrl+f', 'actions.find', editor],
@@ -102,7 +106,7 @@ const newBindings = [
   ['ctrl+shift+f', 'workbench.action.findInFiles', workspace],
   ['ctrl+shift+r', 'workbench.action.replaceInFiles', workspace],
   ['ctrl+g', 'workbench.action.gotoLine', editor],
-  ['ctrl+d', 'editor.action.copyLinesDownAction', editable],
+  ['ctrl+d', 'editor.action.duplicateSelection', editable],
   ['ctrl+y', 'editor.action.deleteLines', editable],
   ['shift+enter', 'editor.action.insertLineAfter', editable],
   ['ctrl+alt+enter', 'editor.action.insertLineBefore', editable],
@@ -113,11 +117,49 @@ const newBindings = [
   ['ctrl+w', 'editor.action.smartSelect.expand', editor],
   ['ctrl+shift+w', 'editor.action.smartSelect.shrink', editor],
   ['ctrl+shift+m', 'editor.action.jumpToBracket', editor],
+  ['ctrl+[', 'rocketbrain.editor.blockStart', editor + ' && !editorHasMultipleSelections'],
+  ['ctrl+]', 'rocketbrain.editor.blockEnd', editor + ' && !editorHasMultipleSelections'],
+  ['ctrl+shift+[', 'rocketbrain.editor.selectToBlockStart', editor + ' && !editorHasMultipleSelections'],
+  ['ctrl+shift+]', 'rocketbrain.editor.selectToBlockEnd', editor + ' && !editorHasMultipleSelections'],
+  ['ctrl+pageup', 'cursorMove', editor, { to: 'viewPortTop' }],
+  ['ctrl+pagedown', 'cursorMove', editor, { to: 'viewPortBottom' }],
+  ['ctrl+shift+pageup', 'cursorMove', editor, { to: 'viewPortTop', select: true }],
+  ['ctrl+shift+pagedown', 'cursorMove', editor, { to: 'viewPortBottom', select: true }],
+  ['ctrl+numpad_add', 'editor.unfold', editor],
+  ['ctrl+numpad_subtract', 'editor.fold', editor],
+  ['ctrl+alt+numpad_add', 'editor.unfoldRecursively', editor],
+  ['ctrl+alt+numpad_subtract', 'editor.foldRecursively', editor],
+  ['ctrl+shift+numpad_add', 'editor.unfoldAll', editor],
+  ['ctrl+shift+numpad_subtract', 'editor.foldAll', editor],
+  ['ctrl+.', 'editor.createFoldingRangeFromSelection', editor + ' && editorHasSelection'],
+  ['alt+shift+insert', 'editor.action.toggleColumnSelection', editor],
+  ['alt+shift+g', 'editor.action.insertCursorAtEndOfEachLineSelected', editor + ' && editorHasSelection'],
+  ['alt+shift+j', 'rocketbrain.editor.deselectLastOccurrence', editor + ' && editorHasMultipleSelections'],
+  ['alt+shift+.', 'editor.action.fontZoomIn', editor],
+  ['alt+shift+,', 'editor.action.fontZoomOut', editor],
+  ['ctrl+alt+shift+v', 'editor.action.pasteAsText', editable],
+  ['ctrl+shift+v', 'rocketbrain.editor.pasteFromHistory', editable],
+  ['ctrl+c', 'rocketbrain.editor.copyWithHistory', editor],
+  ['ctrl+x', 'rocketbrain.editor.cutWithHistory', editable],
+  ['ctrl+shift+c', 'copyFilePath', editor + ' && resourceScheme == file'],
+  ['ctrl+shift+c', 'copyFilePath', workspace + ' && explorerViewletFocus && listFocus && !inputFocus'],
+  ['ctrl+shift+u', 'rocketbrain.editor.toggleCase', editable],
+  ['ctrl+alt+shift+insert', 'rocketbrain.editor.scratchFile', workspace + ' && !inQuickInput'],
+  ['ctrl+alt+insert', 'rocketbrain.editor.newNearbyFile', editor + ' && resourceScheme == file && isWorkspaceTrusted && workspaceFolderCount > 0'],
+  ['ctrl+alt+t', 'rocketbrain.editor.surroundSelection', editable + ' && editorHasSelection && !editorHasMultipleSelections && (editorLangId == java || editorLangId == sql)'],
+  ['shift+f4', 'workbench.action.copyEditorToNewWindow', editor],
+  ['f11', 'rocketbrain.bookmarks.toggle', editor],
+  ['ctrl+f11', 'rocketbrain.bookmarks.assign', editor],
+  ['shift+f11', 'rocketbrain.bookmarks.show', workspace + ' && !inQuickInput'],
+  ['ctrl+shift+f11', 'rocketbrain.bookmarks.showMnemonics', workspace + ' && !inQuickInput'],
+  ...Array.from({ length: 10 }, (_, digit) => ['ctrl+shift+' + digit, 'rocketbrain.bookmarks.toggle' + digit, editor]),
+  ...Array.from({ length: 10 }, (_, digit) => ['ctrl+' + digit, 'rocketbrain.bookmarks.go' + digit, workspace + ' && !inQuickInput']),
   ['alt+j', 'editor.action.addSelectionToNextFindMatch', editor],
   ['ctrl+alt+shift+j', 'editor.action.selectHighlights', editor],
   ['ctrl+/', 'editor.action.commentLine', editable],
   ['ctrl+shift+/', 'editor.action.blockComment', editable],
-  ['ctrl+alt+l', 'editor.action.formatDocument', editable + ' && editorHasDocumentFormattingProvider'],
+  ['ctrl+alt+l', 'editor.action.formatDocument', editable + ' && !editorHasSelection && editorHasDocumentFormattingProvider'],
+  ['ctrl+alt+l', 'editor.action.formatSelection', editable + ' && editorHasSelection && editorHasDocumentSelectionFormattingProvider'],
   ['ctrl+shift+backspace', 'workbench.action.navigateToLastEditLocation', workspace],
   ['ctrl+b', 'editor.action.revealDefinition', editor + ' && !codeActionMenuVisible && editorHasDefinitionProvider'],
   ['ctrl+b', 'rocketbrain.goToDeclarationOrUsages', editor + ' && !codeActionMenuVisible && isWorkspaceTrusted && (editorLangId == java || editorLangId == sql) && (editorHasDefinitionProvider || editorHasReferenceProvider)'],
@@ -126,6 +168,7 @@ const newBindings = [
   ['ctrl+alt+b', 'editor.action.goToImplementation', editor + ' && editorHasImplementationProvider'],
   ['ctrl+p', 'editor.action.triggerParameterHints', editor + ' && editorHasSignatureHelpProvider'],
   ['ctrl+f12', 'rocketbrain.java.fileStructure', editorJava + ' && isWorkspaceTrusted'],
+  ['ctrl+f12', 'rocketbrain.sql.fileStructure', databaseSqlEditor],
   ['alt+down', 'rocketbrain.java.nextMethod', editorJava + ' && editorLangId == java && isWorkspaceTrusted && workspaceFolderCount > 0'],
   ['alt+up', 'rocketbrain.java.previousMethod', editorJava + ' && editorLangId == java && isWorkspaceTrusted && workspaceFolderCount > 0'],
   ['ctrl+alt+o', 'editor.action.organizeImports', editorJava + ' && !editorReadonly && isWorkspaceTrusted && editorHasCodeActionsProvider'],
@@ -143,20 +186,28 @@ const newBindings = [
   ['alt+delete', 'rocketbrain.java.safeDelete', editableJava],
   ['alt+f7', 'rocketbrain.java.findUsages', editorJava + ' && isWorkspaceTrusted'],
   ['alt+f7', 'editor.action.referenceSearch.trigger', editor + ' && editorHasReferenceProvider && !(editorLangId == java || editorLangId == kotlin)'],
+  ['ctrl+alt+f7', 'editor.action.referenceSearch.trigger', editor + ' && editorHasReferenceProvider'],
+  ['ctrl+shift+f7', 'rocketbrain.editor.highlightUsages', editor + ' && editorHasReferenceProvider'],
+  ['ctrl+f1', 'rocketbrain.editor.showDiagnostic', editor],
   ['ctrl+alt+left', 'workbench.action.navigateBack', workspace],
   ['ctrl+alt+right', 'workbench.action.navigateForward', workspace],
   ['alt+left', 'workbench.action.previousEditor', workspace],
   ['alt+right', 'workbench.action.nextEditor', workspace],
-  ['f2', 'editor.action.marker.nextInFiles', editor],
-  ['shift+f2', 'editor.action.marker.prevInFiles', editor],
+  ['f2', 'editor.action.marker.next', editor],
+  ['shift+f2', 'editor.action.marker.prev', editor],
   ['alt+1', 'rocketbrain.project.focus', workspace + ' && rocketbrain.workspaceMode == intellij'],
   ['alt+4', 'workbench.debug.action.focusRepl', workspace + ' && rocketbrain.workspaceMode == intellij'],
   ['alt+4', 'workbench.view.explorer', workspace + ' && rocketbrain.workspaceMode == datagrip'],
   ['alt+5', 'workbench.view.debug', workspace + ' && rocketbrain.workspaceMode == intellij'],
   ['alt+6', 'workbench.actions.view.problems', workspace],
-  ['alt+7', 'outline.focus', workspace + ' && rocketbrain.workspaceMode == intellij'],
+  ['alt+7', 'outline.focus', workspace + ' && !inQuickInput'],
   ['alt+8', 'rocketbrain.showDatabaseOutput', workspace + ' && !inQuickInput && ' + databaseMode],
   ['alt+9', 'workbench.view.scm', workspace],
+  ['alt+3', 'workbench.view.search', workspace + ' && !inQuickInput'],
+  ['ctrl+alt+down', 'search.action.focusNextSearchResult', workspaceSearch],
+  ['ctrl+alt+up', 'search.action.focusPreviousSearchResult', workspaceSearch],
+  ['ctrl+alt+down', 'goToNextReference', '!inQuickInput && !terminalFocus && referenceSearchVisible && ' + outsideResults],
+  ['ctrl+alt+up', 'goToPreviousReference', '!inQuickInput && !terminalFocus && referenceSearchVisible && ' + outsideResults],
   ['alt+f12', 'workbench.action.terminal.toggleTerminal', '!inQuickOpen'],
   ['ctrl+shift+f12', 'rocketbrain.desktop.toggleToolWindows', '!inQuickOpen'],
   ['shift+escape', 'workbench.action.closeSidebar', '!inQuickOpen && sideBarFocus'],
@@ -184,18 +235,35 @@ const newBindings = [
   ['ctrl+shift+f9', 'rocketbrain.java.workbench.rebuildProject', javaWorkspace + ' && !inDebugMode'],
   ['shift+f10', 'rocketbrain.java.workbench.run', javaWorkspace + ' && !inDebugMode'],
   ['shift+f9', 'rocketbrain.java.workbench.debug', javaWorkspace + ' && !inDebugMode'],
+  ['alt+shift+f10', 'rocketbrain.java.workbench.run', javaWorkspace + ' && !inDebugMode'],
+  ['alt+shift+f9', 'rocketbrain.java.workbench.debug', javaWorkspace + ' && !inDebugMode'],
   ['ctrl+alt+f5', 'rocketbrain.java.attachProcess', javaWorkspace + ' && !inDebugMode'],
   ['ctrl+f2', 'workbench.action.debug.stop', workspace + ' && rocketbrain.workspaceMode == intellij && inDebugMode'],
   ['ctrl+f8', 'editor.debug.action.toggleBreakpoint', editor + ' && debuggersAvailable'],
   ['ctrl+shift+f8', 'workbench.debug.action.focusBreakpointsView', workspace + ' && rocketbrain.workspaceMode == intellij'],
   ['alt+f8', 'rocketbrain.java.evaluateExpression', stopped + ' && rocketbrain.workspaceMode == intellij && isWorkspaceTrusted'],
+  ['alt+f10', 'workbench.action.debug.callStackTop', stopped + ' && rocketbrain.workspaceMode == intellij && isWorkspaceTrusted && debugType == rocketbrain-java'],
+  ['ctrl+alt+f8', 'rocketbrain.java.quickEvaluateExpression', editor + ' && debugState == stopped && rocketbrain.workspaceMode == intellij && isWorkspaceTrusted && debugType == rocketbrain-java && editorLangId == java'],
   ['shift+f7', 'rocketbrain.java.smartStepInto', stopped + ' && rocketbrain.workspaceMode == intellij && isWorkspaceTrusted && debugType == rocketbrain-java'],
   ['alt+shift+f7', 'rocketbrain.java.forceStepInto', stopped + ' && rocketbrain.workspaceMode == intellij && isWorkspaceTrusted && debugType == rocketbrain-java'],
   ['alt+f9', 'editor.debug.action.runToCursor', editor + ' && debugState == stopped && debuggersAvailable && !panelFocus'],
   ['f7', 'workbench.action.debug.stepInto', stopped],
   ['f8', 'workbench.action.debug.stepOver', stopped],
   ['shift+f8', 'workbench.action.debug.stepOut', stopped],
-  ['f9', 'workbench.action.debug.continue', stopped]
+  ['f9', 'workbench.action.debug.continue', stopped],
+  ['alt+`', 'rocketbrain.editor.vcsActions', versionControl],
+  ['ctrl+k', 'git.commit', versionControl],
+  ['ctrl+t', 'git.pull', versionControl],
+  ['ctrl+shift+k', 'rocketbrain.editor.pushChanges', versionControl],
+  ['ctrl+alt+z', 'git.clean', editor + ' && isWorkspaceTrusted && gitOpenRepositoryCount > 0 && resourceScheme == file'],
+  ['alt+0', 'workbench.view.scm', versionControl],
+  ['ctrl+d', 'list.select', versionControl + ' && scmViewletFocus && listFocus && !inputFocus'],
+  ['ctrl+d', 'compareSelected', workspace + ' && explorerViewletFocus && listFocus && listMultiSelection && !inputFocus'],
+  ['ctrl+alt+shift+down', 'workbench.action.editor.nextChange', editor + ' && !isInDiffEditor && quickDiffDecorationCount != 0'],
+  ['ctrl+alt+shift+up', 'workbench.action.editor.previousChange', editor + ' && !isInDiffEditor && quickDiffDecorationCount != 0'],
+  ['f7', 'workbench.action.compareEditor.nextChange', diffEditor],
+  ['shift+f7', 'workbench.action.compareEditor.previousChange', diffEditor],
+  ['ctrl+shift+tab', 'workbench.action.compareEditor.focusOtherSide', diffEditor]
 ];
 
 function expression(registry, parser, conditions) {
@@ -215,10 +283,10 @@ function expression(registry, parser, conditions) {
           item.keybinding?.equals(completionAlias)) return false;
       return nativeCommands.has(command) || nativeInputPatterns.some(pattern => pattern.test(command));
     });
-    for (const [key, command, when] of ${JSON.stringify(newBindings)}) {
+    for (const [key, command, when, commandArgs] of ${JSON.stringify(newBindings)}) {
       const keybinding = ${parser}(key);
       if (keybinding) desktopBindings.push({
-        keybinding, command, when: ${conditions}(when), commandArgs: undefined,
+        keybinding, command, when: ${conditions}(when), commandArgs,
         extensionId: null, isBuiltinExtension: false, weight1: 0, weight2: 0
       });
     }

@@ -1,6 +1,7 @@
 'use strict';
 (() => {
   const vscode = acquireVsCodeApi();
+  const canOpenObjectDefinition = document.body.dataset.resultObjectDefinition === 'true';
   let history = [], currentId = null, editingCell = null, requestSequence = 0;
   let renderedWindow, scrollTop = 0;
   let gridTabCell;
@@ -1859,7 +1860,8 @@
         const td = tr.insertCell();
         td.tabIndex = -1;
         td.dataset.resultCell = '';
-        td.setAttribute('aria-keyshortcuts', 'Shift+F10 Control+Enter Control+Alt+Shift+Enter Control+F12 Control+F Control+G Alt+Shift+B Shift+Space');
+        const shortcuts = 'Shift+F10 Control+Enter Control+Alt+Shift+Enter Control+F12 Control+F Control+G Control+C Alt+Shift+B Shift+Space';
+        td.setAttribute('aria-keyshortcuts', canOpenObjectDefinition ? shortcuts + ' Control+Alt+B' : shortcuts);
         registerDataCell(td, active, row, index, 'grid');
         presentDataCell(td, active, row, index, enabled);
         pin(td, index);
@@ -2574,11 +2576,15 @@
     } else if (event.ctrlKey && !event.shiftKey) {
       if (event.altKey) {
         if (key === 'z') action = () => revertGridChange(record, position);
+        else if (key === 'b' && canOpenObjectDefinition) action = () => vscode.postMessage({ type: 'openResultObjectDefinition', id: record.id,
+          revision: record.chart?.revision, column: position?.column });
         else if (key === 'n' || key === 'd') action = () => stageGridValue(record, cell, position, key === 'n' ? 'null' : 'default');
         else if (key === 'arrowup') action = () => { if (!$('browse-tools').hidden) $('page-previous').click(); };
         else if (key === 'arrowdown') action = () => { if (!$('browse-tools').hidden) $('page-next').click(); };
       } else {
-        if (key === 'f') action = () => openGridFind(record, cell);
+        if (key === 'c' && position && window.getSelection()?.isCollapsed !== false && !$('copy-cell').disabled) {
+          action = () => copyCell(cell, true);
+        } else if (key === 'f') action = () => openGridFind(record, cell);
         else if (key === 'g') action = () => openRowPicker(record, position);
         else if (key === 'f12') action = () => openColumnPicker(record, position);
         else if (key === 'f5') action = () => { if (!$('edit-tools').hidden) $('reload').click(); };

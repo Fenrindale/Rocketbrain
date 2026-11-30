@@ -3,6 +3,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const { contextOf, listNames, loadSource } = require('../src/db/object-source');
+const { registerObjectSources } = require('../src/db/object-source-vscode');
 
 const metadata = version => contextOf(async sql => {
   assert.equal(sql, 'SELECT VERSION(), DATABASE()');
@@ -63,4 +64,54 @@ test('object source distinguishes missing and withheld definitions and does not 
   await assert.rejects(loadSource(observe(() => createProcedure('INSERT INTO u VALUES (1)')), context, object), { code: 'ROCKETBRAIN_OBJECT_SOURCE_DEFINITION' });
   await assert.rejects(loadSource(observe(() => createProcedure('CREATE PROCEDURE ' + 'a'.repeat(1024 * 1024))), context, object),
     { code: 'ROCKETBRAIN_OBJECT_SOURCE_SIZE' });
+});
+
+test('retained routine usages require the same live definition before and after the project scan', async () => {
+  const object = { schema: 'current_db', name: 'tracked', kind: 'procedure' };
+  let definition = 'CREATE PROCEDURE tracked() SELECT 1', captureCount = 0, changeDuringCapture = false;
+  let references, document;
+  const providers = new Map(), messages = [];
+  const noop = () => ({ dispose() {} });
+  const uri = (scheme, path) => ({ scheme, path, toString: () => scheme + ':' + path });
+  const vscode = {
+    EventEmitter: class { event = noop; fire() {} dispose() {} },
+    Uri: { from: value => uri(value.scheme, value.path), parse: value => uri('file', value.slice(5)) },
+    Range: class { constructor(start, end) { Object.assign(this, { start, end }); } },
+    Location: class { constructor(value, range) { Object.assign(this, { uri: value, range }); } },
+    window: { setStatusBarMessage: message => messages.push(message) }, commands: { registerCommand: noop },
+    workspace: { isTrusted: true, onDidCloseTextDocument: noop,
+      registerTextDocumentContentProvider(scheme, provider) { providers.set(scheme, provider); return noop(); },
+      async openTextDocument(value) {
+        const text = providers.get(value.scheme).provideTextDocumentContent(value);
+        document = { uri: value, version: 1, isClosed: false, getText: () => text,
+          positionAt: character => ({ line: 0, character }), offsetAt: position => position.character };
+        return document;
+      }
+    }, languages: { registerReferenceProvider(_selector, provider) { references = provider; return noop(); } }
+  };
+  const db = { _metadataSession: { connection: {} }, _metadataQuery(sql) {
+    if (sql.startsWith('SELECT VERSION()')) return { rows: [['8.4.13', object.schema]] };
+    if (sql.startsWith('SELECT ROUTINE_NAME')) return { rows: [[object.name]] };
+    assert.match(sql, /^SHOW CREATE PROCEDURE /);
+    return { rows: [[object.name, definition]], columns: ['Procedure', 'Create Procedure'] };
+  } };
+  const database = { onDidChangeDatabase: noop, withDatabaseAdmin: async action => action({ db, guard: () => true, epoch: 1 }) };
+  const app = registerObjectSources(vscode, { database, async captureFileUsages(target, _token, options) {
+    captureCount++;
+    assert.deepEqual(target, { kind: 'routine', database: object.schema, routine: object.name, routineKind: 'procedure' });
+    assert.equal(options.retainedRoutine, true);
+    if (changeDuringCapture) definition = 'CREATE PROCEDURE tracked() SELECT 2';
+    return { report: { coverage: { complete: true }, references: [{ uri: 'file:/query.sql',
+      range: { start: { line: 1, character: 5 }, end: { line: 1, character: 12 } } }] } };
+  } });
+  try {
+    const location = await app.definition({ object });
+    const usage = () => references.provideReferences(document, location.range.start, {});
+    assert.equal((await usage()).length, 1);
+    changeDuringCapture = true;
+    assert.deepEqual(await usage(), []);
+    assert.match(messages.at(-1), /changed during usage search/);
+    assert.deepEqual(await usage(), []);
+    assert.equal(captureCount, 2);
+  } finally { app.dispose(); }
 });
