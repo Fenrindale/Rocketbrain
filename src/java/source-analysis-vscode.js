@@ -21,6 +21,7 @@ const { createTypeImport } = require('./type-import-vscode');
 const { createTypedFileStructure } = require('./typed-file-structure');
 const { createJavaCleanup,COMMAND:cleanupCommand } = require('./java-cleanup-vscode');
 const { createExpectedCompletion,COMMAND:expectedCompletionCommand } = require('./expected-completion-vscode');
+const { createJavaStatementCommands } = require('./editor-statements-vscode');
 const { registerQualifierCompletion } = require('./qualifier-completion-vscode');
 
 const COMMANDS = Object.freeze({
@@ -634,6 +635,7 @@ function registerJavaSourceAnalysis(context,vscode,{java}) {
   const completion=createExpectedCompletion(vscode,{
     java,assertReady,projects,findProject,classSources,classpaths,compile,assertUnchangedSourceSnapshots,operation
   });
+  const statementCommands = createJavaStatementCommands(vscode, { java, assertReady, operation, storagePath });
   const qualifierCompletion=registerQualifierCompletion(vscode,{
     java,projects,findProject,classSources,compile,assertUnchangedSourceSnapshots,managed
   });
@@ -667,6 +669,7 @@ function registerJavaSourceAnalysis(context,vscode,{java}) {
     try { assertReady(); return await completion.run(); }
     catch(error) { if(!disposed)void vscode.window.showErrorMessage('Rocketbrain Java: '+error.message);return null; }
   }));
+  commands.push(...statementCommands.register());
   return {
     diagram:options => managed(() => diagram(options)),trace:options => managed(() => trace(options)),
     traceCalls:options=>managed(()=>traceCalls(options)),

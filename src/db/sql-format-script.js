@@ -26,8 +26,8 @@ function delimiterDirective(line) {
   return next;
 }
 
-function splitFormatScript(source, options) {
-  const { tokens, nonCode } = layout(source, options);
+function splitFormatScript(source, options, { allowIncompleteParentheses = false } = {}) {
+  const { tokens, nonCode } = sourceLayout(source, { ...options, formatLayout: true }, { allowIncompleteParentheses });
   const protectedSpans = [...nonCode, ...tokens.filter(token => token.kind === 'identifier')].sort((a, b) => a.start - b.start);
   const statements = [], directives = [];
   let delimiter = ';', start = 0, hasCode = false, spanIndex = 0;

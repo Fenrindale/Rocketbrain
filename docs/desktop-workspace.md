@@ -1,6 +1,6 @@
 # Rocketbrain Desktop 작업창과 업데이트
 
-Rocketbrain Desktop 0.8.0은 Windows x64에서 실행된다. 내장 확장은 0.180.9이다. 앱에서 Java와 Database 모드를 선택하면 왼쪽 도구 버튼과 도킹 구성이 바뀐다. [Desktop 작업 범위](desktop-profile.md) · [화면별 키맵](desktop-keymap.md)
+Rocketbrain Desktop 0.9.0은 Windows x64에서 실행된다. 내장 확장은 0.180.10이다. 앱에서 Java와 Database 모드를 선택하면 왼쪽 도구 버튼과 도킹 구성이 바뀐다. [Desktop 작업 범위](desktop-profile.md) · [화면별 키맵](desktop-keymap.md)
 
 | 영역 | Java 모드 | Database 모드 |
 | --- | --- | --- |

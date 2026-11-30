@@ -230,6 +230,8 @@ function registerSchemaCatalog(context, vscode, { database, objectSources, deskt
     }),
     command('open', item => open(item?.object, item?.offer)),
     command('copyReference', item => {
+      item ??= view?.visible ? view.activeItem : undefined;
+      if (!item?.offer) return;
       guard(item?.offer);
       const { schemas, excluded } = settings(item.offer);
       const schema = item.object?.schema ?? item.schema;

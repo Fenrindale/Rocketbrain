@@ -470,6 +470,7 @@ public final class SignatureInspector {
                 !(args.length == 10 && args[4].equals("methodInline")) &&
                 !(args.length >= 8 && args.length <= 107 && args[4].equals("localInline")) &&
                 !(args.length == 9 && args[4].equals("expectedCompletion")) &&
+                !(args.length == 10 && args[4].equals("editorStatements")) &&
                 !(args.length == 8 && args[4].equals("springQualifier")) &&
                 !(args.length == 8 && args[4].equals("typeStructure")) &&
                 !(args.length == 10 && args[4].equals("methodExtract")) &&
@@ -502,6 +503,18 @@ public final class SignatureInspector {
                 }
             };
             List<String> options = List.of("-proc:none", "-implicit:none", "-Xlint:none", "-encoding", "UTF-8", "-sourcepath", args[2], "-processorpath", args[2], "-classpath", classpath, "--release", args[3]);
+            if (args.length == 10 && args[4].equals("editorStatements")) {
+                var source = byUri.get(args[5]);
+                if (sources.size() != 1 || source == null || !Set.of("complete","up","down","left","right").contains(args[6])) {
+                    throw new IllegalArgumentException("Use one Java buffer and an editor statement action.");
+                }
+                var patch = new EditorStatements(compiler,files,options,args[5]).inspect(source.text,args[6],
+                    Integer.parseInt(args[7]),Integer.parseInt(args[8]),args[9]);
+                System.setOut(new PrintStream(System.out,false,StandardCharsets.UTF_8));
+                System.out.print(json(object("format","RocketbrainSignatureCompiler-v20","processorsEnabled",false,
+                    "classGenerationEnabled",false,"errors",List.of(),"editorStatement",patch)));
+                return;
+            }
             StringWriter compilerOutput = new StringWriter();
             JavacTask task = (JavacTask) compiler.getTask(compilerOutput, files, diagnostics, options, null, sources);
             List<CompilationUnitTree> units = new ArrayList<>(); task.parse().forEach(units::add); task.analyze();

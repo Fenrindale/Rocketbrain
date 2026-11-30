@@ -17,7 +17,11 @@ const [executable, outputParent, engine = 'mariadb'] = process.argv.slice(2);
 const databaseOnly = process.env.RB_DESKTOP_SMOKE_DB_ONLY === '1';
 const javaOnly = process.env.RB_DESKTOP_SMOKE_JAVA_ONLY === '1';
 assert.ok(!(databaseOnly && javaOnly), 'Choose one installed smoke scope.');
-const essentialKeys = process.env.RB_DESKTOP_SMOKE_KEYMAP_080 === '1' ? require('./desktop-native-essential-keymap.cjs') : undefined;
+const currentKeys = process.env.RB_DESKTOP_SMOKE_KEYMAP_090 === '1';
+const pointerKeys = currentKeys ? require('./desktop-native-editor-input.cjs') : undefined;
+const javaStatements = currentKeys && !databaseOnly ? require('./desktop-native-java-statements.cjs') : undefined;
+const sqlStatements = currentKeys && !javaOnly ? require('./desktop-native-sql-keymap-090.cjs') : undefined;
+const essentialKeys = currentKeys || process.env.RB_DESKTOP_SMOKE_KEYMAP_080 === '1' ? require('./desktop-native-essential-keymap.cjs') : undefined;
 const newKeymap = Boolean(essentialKeys) || process.env.RB_DESKTOP_SMOKE_KEYMAP_070 === '1';
 const contextKeys = newKeymap || process.env.RB_DESKTOP_SMOKE_KEYMAP_060 === '1';
 const reviewKeys = contextKeys || process.env.RB_DESKTOP_SMOKE_KEYMAP_050 === '1';
@@ -91,6 +95,9 @@ function createInstalledRun(db) {
   essentialKeys?.seedEssentialKeys(project);
   if (essentialKeys) declarationKeys.seedRoutineUsageFixture(project);
   localInlineKeys?.seedLocalInlineFixture(project);
+  pointerKeys?.seedEditorInput(project);
+  javaStatements?.seedJavaStatementsFixture(project);
+  sqlStatements?.seedSqlKeymap090(project);
   const settings = {
     'rocketbrain.java.enabled': !databaseOnly,
     'editor.multiCursorModifier': 'alt',
@@ -357,6 +364,8 @@ async function exerciseJava(page) {
   step('Window toolbar → Debug Java', 'Owned Java debug session stopped at breakpoint, resumed and exited');
   await localInlineKeys?.exerciseLocalInlineShortcut(page, step, path.join(output, 'maven'));
   await essentialKeys?.exerciseJavaEssentialKeys(page, step);
+  await pointerKeys?.exerciseEditorInput(page, 'Java', step);
+  await javaStatements?.exerciseJavaStatements(page, step);
 }
 
 async function gridFor(page, contents) {
@@ -745,6 +754,8 @@ async function exerciseDatabase(page, config) {
     await declarationKeys.exerciseSqlRoutineUsages(page, step);
     await essentialKeys.exerciseSqlEssentialKeys(page, step);
   }
+  await pointerKeys?.exerciseEditorInput(page, 'Database', step);
+  await sqlStatements?.exerciseSqlKeymap090(page, step);
 
   const selectedDatabase = action(toolRail(page), 'Database Explorer');
   if (!await header(page, 'Database').isVisible()) await selectedDatabase.click({ timeout: 10000 });

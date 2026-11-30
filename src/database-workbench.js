@@ -1216,14 +1216,21 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     return revealCatalogObject(object, assertCurrent);
   }
   command('rocketbrain.db.copyObjectReference', async target => {
-    const table = state.schema.find(item => item === target?.table);
-    const column = target?.column;
-    if (state.disposed || state.switching || state.offlineMetadata || !table ||
-        (column && !table.columns.includes(column)) || (state.mysql && !vscode.workspace.isTrusted)) {
+    const item = target ?? (databaseTreeView?.visible ? databaseTreeView.activeItem : undefined);
+    if (!item) return;
+    if (state.disposed || state.switching || state.offlineMetadata || (state.mysql && !vscode.workspace.isTrusted)) {
       throw Error('The database tree changed. Choose the object again.');
     }
     const schema = state.mysql ? state.metadata?.database ?? state.profile?.database : 'main';
     const dialect = state.mysql ? 'mysql' : 'sqlite';
+    if (item.kind === 'database' && item.id === JSON.stringify([state.tableLayoutConnection ?? 'database'])) {
+      return vscode.env.clipboard.writeText(qualifiedSqlName(dialect, schema));
+    }
+    const table = state.schema.find(value => value === item.table);
+    const column = item.column;
+    if (!table || (column && !table.columns.includes(column))) {
+      throw Error('The database tree changed. Choose the object again.');
+    }
     await vscode.env.clipboard.writeText(qualifiedSqlName(dialect, schema, table.name, ...(column ? [column.name] : [])));
   });
   async function openTableSnapshot(name, options) {

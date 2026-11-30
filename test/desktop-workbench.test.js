@@ -24,7 +24,149 @@ test('list context menus keep Shift+F10 and let chords with other modifiers reac
   }
 });
 
-function createWorkbench(initialMode = 'intellij', restoredOutline = false, workspaceFolderCount = 1, restoredNative = []) {
+test('the editor and tool switcher opens the prior editor and cycles while Control remains down', async () => {
+  const editor = name => ({ getName: () => name, getDescription: () => 'src', isDisposed: () => false });
+  const first = editor('First.java'), second = editor('Second.java');
+  const group = { contains: candidate => [first, second].includes(candidate) };
+  const workbench = createWorkbench('intellij', false, 1, [], {
+    editors: [{ editor: first, groupId: 7 }, { editor: second, groupId: 7 }],
+    getGroup: id => id === 7 ? group : undefined
+  });
+  await flush();
+  await workbench.commands.executeCommand('rocketbrain.desktop.switchEditorOrTool');
+  assert.equal(workbench.picker.title, 'Switch Editor or Tool Window');
+  assert.equal(workbench.picker.activeItems[0].label, 'Second.java');
+  assert.ok(workbench.picker.items.some(item => item.label === 'Bookmarks'));
+  workbench.windowListeners.get('keyup')({ key: 'Control', ctrlKey: false });
+  await flush();
+  assert.equal(workbench.events.find(item => item[0] === 'open-editor')[1], second);
+  assert.equal(workbench.windowListeners.has('keyup'), false);
+
+  await workbench.commands.executeCommand('rocketbrain.desktop.switchEditorOrTool');
+  let consumed = false;
+  workbench.windowListeners.get('keydown')({
+    key: 'Tab', ctrlKey: true, preventDefault() { consumed = true; }, stopImmediatePropagation() {}
+  });
+  assert.equal(consumed, true);
+  assert.equal(workbench.picker.activeItems[0].label, 'Project');
+  workbench.windowListeners.get('keyup')({ key: 'Control', ctrlKey: false });
+  await flush();
+  assert.deepEqual(workbench.events.at(-1), ['open-container', 'workbench.view.extension.rocketbrain']);
+});
+
+test('tool shortcuts focus the last tool and stretch its usable docking edge', async () => {
+  const workbench = createWorkbench();
+  await flush();
+  const sidebar = 'workbench.parts.sidebar', panel = 'workbench.parts.panel';
+  workbench.focus(sidebar, 'rocketbrain.project');
+  await workbench.commands.executeCommand('rocketbrain.desktop.stretchTool', 'right');
+  await workbench.commands.executeCommand('rocketbrain.desktop.stretchTool', 'up');
+  assert.deepEqual(workbench.events.filter(item => item[0] === 'resize'), [['resize', sidebar, 40, 0]]);
+  await workbench.commands.executeCommand('rocketbrain.desktop.toggleToolWindows');
+  workbench.focus('workbench.parts.editor');
+  await workbench.commands.executeCommand('rocketbrain.desktop.focusLastTool');
+  assert.equal(workbench.visible.get(0), 'workbench.view.extension.rocketbrain');
+  workbench.button('Terminal').listeners.get('click')();
+  await flush();
+  workbench.focus(panel, 'terminal');
+  await workbench.commands.executeCommand('rocketbrain.desktop.stretchTool', 'up');
+  await workbench.commands.executeCommand('rocketbrain.desktop.stretchTool', 'down');
+  assert.deepEqual(workbench.events.filter(item => item[0] === 'resize').slice(-2),
+    [['resize', panel, 0, 40], ['resize', panel, 0, -40]]);
+});
+
+test('recent changes show saved revisions in date order and use the native history comparison', async () => {
+  const resource = path => ({ path, toString: () => path });
+  const project = resource('/project/Account.java'), elsewhere = resource('/other/Ignore.java');
+  const entry = (id, timestamp, resource) => ({ id, timestamp, workingCopy: { name: resource.path.split('/').at(-1), resource } });
+  const requested = [];
+  const workbench = createWorkbench('intellij', false, 1, [], {
+    history: { async getAll() { return [project, elsewhere]; }, async getEntries(uri) {
+      requested.push(uri);
+      return [entry('first', 1000, uri), entry('latest', 2000, uri)];
+    } },
+    isInsideWorkspace: value => value.path.startsWith('/project/')
+  });
+  await flush();
+  await workbench.commands.executeCommand('rocketbrain.desktop.recentChanges');
+  assert.deepEqual(requested, [project]);
+  assert.deepEqual(Array.from(workbench.picker.items, item => item.entry.id), ['latest', 'first']);
+  workbench.picker.selectedItems = [workbench.picker.items[0]];
+  workbench.picker.accept();
+  const selected = workbench.events.at(-1);
+  assert.equal(selected[1], 'workbench.action.localHistory.compareWithPrevious');
+  assert.equal(selected[2].handle, 'latest');
+  assert.equal(selected[2].uri, project);
+});
+
+test('source-control comparison follows the focused Git row regardless of click settings', async () => {
+  const resource = name => ({ toString: () => name });
+  const sourceUri = resource('file:///repo/Change.txt');
+  const head = resource('git:///repo/Change.txt?head'), index = resource('git:///repo/Change.txt?index');
+  const provider = { providerId: 'git' };
+  const group = { provider };
+  const row = { sourceUri, resourceGroup: group, multiDiffEditorOriginalUri: head, multiDiffEditorModifiedUri: index };
+  provider.groups = [group];
+  group.resources = [row];
+  const workbench = createWorkbench('intellij', false, 1, [], { focusedRows: [row] });
+  await flush();
+  await workbench.commands.executeCommand('rocketbrain.desktop.showSelectedChange');
+  assert.equal(workbench.events.some(event => event[0] === 'open-editor'), false);
+  workbench.focus('workbench.parts.sidebar', 'workbench.scm');
+  await workbench.commands.executeCommand('rocketbrain.desktop.showSelectedChange');
+  const [, compare] = workbench.events.at(-1);
+  assert.equal(compare.original.resource, head);
+  assert.equal(compare.modified.resource, index);
+});
+
+test('Accept Right applies the prepared hunk to the editable original and rejects stale versions', async () => {
+  const from = { start: 3, end: 7 }, to = { start: 4, end: 8 };
+  let version = 1, started, finishDiff;
+  let readonly = false;
+  const edits = [];
+  const model = { uri: { scheme: 'file' }, getVersionId: () => version };
+  const source = { getVersionId: () => 1, getValueInRange(range) { assert.equal(range, from); return 'new line'; } };
+  const position = { lineNumber: 4, equals: other => other === position };
+  const selection = { isEmpty: () => true };
+  const original = {
+    getModel: () => model, hasTextFocus: () => true, getPosition: () => position, getSelection: () => selection,
+    getSelections: () => [selection], getOption: () => readonly, pushUndoStop() { edits.push('undo'); },
+    executeEdits(_source, changes) { edits.push(...changes); }
+  };
+  class Diff {
+    getOriginalEditor() { return original; }
+    getModifiedEditor() { return { getModel: () => source }; }
+    waitForDiff() { return started ? new Promise(resolve => { finishDiff = resolve; }) : Promise.resolve(); }
+    getDiffComputationResult() {
+      return { quitEarly: false, changes2: [{
+        original: { isEmpty: false, contains: line => line === 4 },
+        innerChanges: [{ originalRange: to, modifiedRange: from }]
+      }] };
+    }
+  }
+  const diff = new Diff();
+  const workbench = createWorkbench('intellij', false, 1, [], {
+    diffClass: Diff, activeEditorPane: { getControl: () => diff }, pick: 'Inline'
+  });
+  await flush();
+  await workbench.commands.executeCommand('rocketbrain.desktop.compareOptions');
+  assert.deepEqual(workbench.events.at(-1), ['command', 'diffEditor.setViewMode.inline']);
+  await workbench.commands.executeCommand('rocketbrain.desktop.acceptRightDiff');
+  assert.deepEqual(edits.map(item => typeof item === 'string' ? item : item.text), ['undo', 'new line', 'undo']);
+  assert.equal(edits[1].range, to);
+  readonly = true;
+  await workbench.commands.executeCommand('rocketbrain.desktop.acceptRightDiff');
+  assert.equal(edits.length, 3);
+  readonly = false;
+  started = true;
+  const pending = workbench.commands.executeCommand('rocketbrain.desktop.acceptRightDiff');
+  version++;
+  finishDiff();
+  await pending;
+  assert.equal(edits.length, 3);
+});
+
+function createWorkbench(initialMode = 'intellij', restoredOutline = false, workspaceFolderCount = 1, restoredNative = [], settings = {}) {
   const contextValues = new Map([
     ['rocketbrain.workspaceMode', initialMode],
     ['isWorkspaceTrusted', true],
@@ -33,7 +175,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   const kinds = new Map([
     ['workbench.view.extension.rocketbrain', 0], ['workbench.view.explorer', 0],
     ['workbench.view.debug', 0], ['workbench.view.extension.rocketbrain-query-panel', 1], ['outline', restoredOutline ? 2 : 0],
-    ['workbench.view.scm', 0], ['workbench.panel.output', 1], ['workbench.panel.repl.view', 1],
+    ['workbench.view.scm', 0], ['workbench.panel.output', 1], ['workbench.panel.repl.view', 1], ['rocketbrain.bookmarks.view', 0],
     ['workbench.panel.markers.view', 1], ['terminal', 1],
   ]);
   const visible = new Map(restoredOutline ? [[2, 'outline']] : restoredNative);
@@ -42,6 +184,9 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   const partsByLocation = new Map([...locations].map(([part, location]) => [location, part]));
   let activityBarVisible = false;
   let panelPosition = 0;
+  let focusedPart;
+  let focusedView;
+  const windowListeners = new Map();
   const events = [];
   const menus = [];
   const nativeMenus = [
@@ -86,7 +231,8 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     if (!wasVisible) partListener({ partId: partsByLocation.get(location), visible: true });
   };
   const document = {
-    defaultView: {},
+    defaultView: { addEventListener(name, listener) { windowListeners.set(name, listener); },
+      removeEventListener(name) { windowListeners.delete(name); } },
     createElement(tag) {
       return {
         ownerDocument: document,
@@ -116,8 +262,16 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   parts.get('workbench.parts.statusbar').append(statusItems);
 
   const decorate = () => {};
+  class Store {
+    constructor() { this.entries = new Set(); }
+    add(entry) { if (entry) this.entries.add(entry); return entry; }
+    delete(entry) { this.entries.delete(entry); entry?.dispose?.(); }
+    dispose() { for (const item of [...this.entries]) this.delete(item); }
+  }
+  const historyIdentifier = Symbol();
+  const diffClass = settings.diffClass ?? class {};
   vm.runInNewContext(compiledRegistration(), {
-    P: class { add() {} dispose() {} },
+    P: Store,
     F: { MenubarFileMenu: 'file', MenubarHelpMenu: 'help' },
     De: menuRegistry,
     st(id, type, phase) {
@@ -127,6 +281,13 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     },
     rt: { AfterRestored: 3 },
     ye: decorate, ne: decorate, Ae: decorate, Co: decorate, Tt: decorate, Ed: decorate, hi: decorate,
+    le: decorate, Dt: decorate, We: decorate, $o: decorate,
+    ym: diffClass, Zx: historyIdentifier,
+    Ne: class {
+      token = { isCancellationRequested: false };
+      cancel() { this.token.isCancellationRequested = true; }
+      dispose() {}
+    },
     tt: decorate, he: { as(key) { assert.equal(key, 'workbench.contributions.quickaccess'); return quickAccess; } },
     lm: { Quickaccess: 'workbench.contributions.quickaccess' }, Ke: commandRegistry,
   });
@@ -136,13 +297,34 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     contextValues.set(key, value);
     contextListener({ affectsSome: keys => keys.has(key) });
   };
-  const commands = { async executeCommand(id) {
+  const commands = { async executeCommand(id, ...args) {
     const command = commandRegistry.getCommand(id);
     if (!command) throw Error(`command '${id}' not found`);
-    events.push(['command', id]);
+    events.push(['command', id, ...args]);
     if (id.startsWith('rocketbrain.mode.')) updateContext('rocketbrain.workspaceMode', id.split('.').at(-1));
-    return command.handler?.();
+    const accessor = { get(service) {
+      assert.equal(service, historyIdentifier);
+      return settings.history;
+    } };
+    return command.handler?.(accessor, ...args);
   } };
+  let picker;
+  const quickInput = {
+    async pick(items, options) {
+      events.push(['pick', options.placeHolder, Array.from(items, item => item.label)]);
+      return items.find(item => item.label === (settings.pick ?? 'Terminal'));
+    },
+    createQuickPick() {
+      let onAccept, onHide;
+      picker = {
+        activeItems: [], selectedItems: [], value: '',
+        hide() { onHide?.(); }, show() {}, dispose() {}, accept() { onAccept?.(); },
+        onDidAccept(listener) { onAccept = listener; return { dispose() {} }; },
+        onDidHide(listener) { onHide = listener; return { dispose() {} }; },
+      };
+      return picker;
+    },
+  };
   new Workbench(
     {
       mainContainer: root,
@@ -159,6 +341,9 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       },
       isAuxiliaryBarMaximized: () => false,
       focusPart(part) { events.push(['focus-part', part]); },
+      hasFocus: part => part === focusedPart,
+      getSideBarPosition: () => 0,
+      resizePart(part, width, height) { events.push(['resize', part, width, height]); },
       getPanelPosition: () => panelPosition,
       setPanelPosition(position) {
         panelPosition = position;
@@ -193,6 +378,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       },
       isViewVisible: id => visible.get(kinds.get(id)) === id,
       isViewContainerVisible: id => visible.get(kinds.get(id)) === id,
+      getFocusedView: () => focusedView ? { id: focusedView } : null,
       getVisibleViewContainer(location) {
         const id = visible.get(location);
         return id ? { id } : null;
@@ -200,10 +386,12 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     },
     { async whenInstalledExtensionsRegistered() {} },
     { error: assert.fail },
-    { async pick(items, options) {
-      events.push(['pick', options.placeHolder, Array.from(items, item => item.label)]);
-      return items.find(item => item.label === 'Terminal');
-    } },
+    quickInput,
+    { getEditors: () => settings.editors ?? [], activeEditorPane: settings.activeEditorPane,
+      async openEditor(...args) { events.push(['open-editor', ...args]); } },
+    { getGroup: settings.getGroup ?? (() => undefined) },
+    { isInsideWorkspace: settings.isInsideWorkspace ?? (() => true) },
+    { lastFocusedList: { getFocus: () => settings.focusedRows ?? [] } },
   );
 
   const header = title.querySelector('.rb-workbench-header');
@@ -211,7 +399,9 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   const [javaTools, databaseTools, more] = rail.children;
   const button = label => [...header.children.flatMap(group => group.children), ...javaTools.children, ...databaseTools.children, more]
     .find(element => element.attributes.get('aria-label') === label);
-  return { button, events, menus, kinds, root, updateContext, rail, javaTools, databaseTools, statusItems, commands, menuRegistry, quickAccess, startupCommands, visible };
+  return { button, events, menus, kinds, root, updateContext, rail, javaTools, databaseTools, statusItems,
+    commands, menuRegistry, quickAccess, startupCommands, visible, windowListeners, get picker() { return picker; },
+    focus(part, view) { focusedPart = part; focusedView = view; root.listeners.get('focusin')(); } };
 }
 
 test('the native shell docks Java and database tools around the editor and restores each mode', async () => {
@@ -379,7 +569,7 @@ test('the side rail connects each tool button directly to its native view or com
 
   await click('More Tools');
   assert.deepEqual(events.at(-2), ['pick', 'Select a tool window',
-    ['Project', 'Structure', 'Version Control', 'Output', 'Run', 'Debug', 'Problems', 'Terminal']]);
+    ['Project', 'Bookmarks', 'Structure', 'Version Control', 'Output', 'Run', 'Debug', 'Problems', 'Terminal']]);
   assert.deepEqual(events.at(-1), ['open-view', 'terminal']);
   await click('Database Mode');
   assert.equal(javaTools.hidden, true);

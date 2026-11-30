@@ -108,6 +108,12 @@ function sqlStructure(source, options = {}, singleObject = false) {
   }
 }
 
+function adjacentRoutine(entries, offset, direction) {
+  const routines = entries.filter(entry => entry.kind === 'Function' && /^CREATE (?:PROCEDURE|FUNCTION)$/.test(entry.detail));
+  return direction < 0 ? routines.findLast(entry => entry.selection.start < offset) :
+    routines.find(entry => entry.selection.start > offset);
+}
+
 function registerSqlStructure(vscode, getOptions) {
   function outline(document) {
     return sqlStructure(document.getText(), getOptions() || {}, document.uri.scheme === 'rocketbrain-object-source');
@@ -119,6 +125,19 @@ function registerSqlStructure(vscode, getOptions) {
       range(document, entry), range(document, entry.selection));
     symbol.children = entry.children.map(child => documentSymbol(document, child));
     return symbol;
+  }
+  function goTo(editor, position) {
+    editor.selection = new vscode.Selection(position, position);
+    editor.revealRange(new vscode.Range(position, position), vscode.TextEditorRevealType.InCenterIfOutsideViewport);
+  }
+  function navigateRoutine(direction) {
+    const editor = vscode.window.activeTextEditor;
+    const document = editor?.document;
+    if (!document || document.isClosed || document.languageId !== 'sql') return false;
+    const routine = adjacentRoutine(outline(document), document.offsetAt(editor.selection.active), direction);
+    if (!routine) return false;
+    goTo(editor, document.positionAt(routine.selection.start));
+    return true;
   }
 
   async function showFileStructure() {
@@ -137,9 +156,7 @@ function registerSqlStructure(vscode, getOptions) {
       placeHolder: items.length ? 'Filter statements or declarations' : 'No complete SQL statements or declarations',
       matchOnDescription: true, matchOnDetail: true });
     if (!picked || document.isClosed || document.version !== version || vscode.window.activeTextEditor !== editor) return;
-    const { position } = picked;
-    editor.selection = new vscode.Selection(position, position);
-    editor.revealRange(new vscode.Range(position, position), vscode.TextEditorRevealType.InCenterIfOutsideViewport);
+    goTo(editor, picked.position);
   }
 
   return vscode.Disposable.from(vscode.languages.registerDocumentSymbolProvider({ language: 'sql' }, {
@@ -147,7 +164,9 @@ function registerSqlStructure(vscode, getOptions) {
       if (token.isCancellationRequested) return [];
       return outline(document).map(entry => documentSymbol(document, entry));
     }
-  }), vscode.commands.registerCommand('rocketbrain.sql.fileStructure', showFileStructure));
+  }), vscode.commands.registerCommand('rocketbrain.sql.fileStructure', showFileStructure),
+  vscode.commands.registerCommand('rocketbrain.sql.nextRoutine', () => navigateRoutine(1)),
+  vscode.commands.registerCommand('rocketbrain.sql.previousRoutine', () => navigateRoutine(-1)));
 }
 
-module.exports = { registerSqlStructure, sqlStructure };
+module.exports = { registerSqlStructure, sqlStructure, adjacentRoutine };

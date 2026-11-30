@@ -6,6 +6,7 @@ const { sqlQuickFixes,missingObjectIntent }=require('./sql-quick-fixes');
 const { sqlJoinFixes }=require('./sql-join-fixes');
 const { isProfileConsole: isVirtualProfileConsole }=require('./profile-console-files');
 const { sqlEditorForAction } = require('./sql-editor-target');
+const { completeStatement, moveStatement, moveElement } = require('./sql-shortcut-edit');
 
 function registerSqlEditing(context,vscode,{database,sqlAnalysis,openDesigner}) {
   const isProfileConsole = database.isProfileSql ?? isVirtualProfileConsole;
@@ -13,15 +14,19 @@ function registerSqlEditing(context,vscode,{database,sqlAnalysis,openDesigner}) 
   function open(document) {
     if (disposed||!document||document.languageId!=='sql'||document.isClosed) throw Error('Open a SQL document.');
   }
-  function format(document,range,options={}) {
+  function formattingOptions(document, options = {}) {
     open(document);
     const catalog=database.catalogSnapshot();
     const indent=options.insertSpaces===false?'\t':' '.repeat(Math.min(8,Math.max(1,Number(options.tabSize)||2)));
     const settings=vscode.workspace.getConfiguration('rocketbrain.sql',document.uri);
     const style=settings.get('formatting.style','expanded');
     const keywordCase=settings.get('formatting.keywordCase','preserve');
+    return {dialect:catalog?.dialect||'mysql',sqlMode:catalog?.sqlMode,indent,style,keywordCase};
+  }
+  function format(document,range,options={}) {
+    const profile = formattingOptions(document, options);
     const text=range?document.getText(range):document.getText();
-    return formatSql(text,{dialect:catalog?.dialect||'mysql',sqlMode:catalog?.sqlMode,indent,style,keywordCase});
+    return formatSql(text,profile);
   }
   const whole=document=>new vscode.Range(document.positionAt(0),document.positionAt(document.getText().length));
   function values(document) {
@@ -97,9 +102,46 @@ function registerSqlEditing(context,vscode,{database,sqlAnalysis,openDesigner}) 
     const fixes=await sqlJoinFixes(document.getText(),offset,catalog,database.joinCompletionCatalog);
     return current()?fixes.map(fix=>({...fix,identity,version})):[];
   }
+  async function applyShortcut(plan) {
+    const editor = vscode.window.activeTextEditor;
+    const document = editor?.document;
+    if (disposed || !vscode.workspace.isTrusted || document?.languageId !== 'sql' || document.isClosed ||
+        editor.selections.length !== 1 || !['file', 'untitled'].includes(document.uri.scheme)) return false;
+    const { selection } = editor;
+    const selected = { anchor: document.offsetAt(selection.anchor), active: document.offsetAt(selection.active) };
+    const result = plan(document.getText(), selected, formattingOptions(document, editor.options));
+    if (!result) return false;
+    if (result.edits.length) {
+      const previousVersion = document.version;
+      const applied = await editor.edit(builder => {
+        for (const edit of result.edits) {
+          builder.replace(new vscode.Range(document.positionAt(edit.start), document.positionAt(edit.end)), edit.text);
+        }
+      }, { undoStopBefore: true, undoStopAfter: true });
+      if (!applied || document.version !== previousVersion + 1 || vscode.window.activeTextEditor !== editor) return Boolean(applied);
+    }
+    const anchor = document.positionAt(result.anchor), active = document.positionAt(result.active);
+    editor.selection = new vscode.Selection(anchor, active);
+    editor.revealRange(new vscode.Range(active, active), vscode.TextEditorRevealType.InCenterIfOutsideViewport);
+    return true;
+  }
+  async function copyReference(resource) {
+    const editor = sqlEditorForAction(vscode, resource);
+    const document = editor?.document;
+    open(document);
+    const file = document.uri.scheme === 'file' ? vscode.workspace.asRelativePath(document.uri) : document.fileName;
+    await vscode.env.clipboard.writeText(file + ':' + (editor.selection.active.line + 1));
+    return true;
+  }
   const subscriptions=[
     command('rocketbrain.sql.format',formatEditor),
     command('rocketbrain.sql.insertTemplate',chooseTemplate),
+    command('rocketbrain.sql.copyReference',copyReference),
+    command('rocketbrain.sql.completeStatement', () => applyShortcut(completeStatement)),
+    command('rocketbrain.sql.moveStatementUp', () => applyShortcut((source, selection, options) => moveStatement(source, selection, -1, options))),
+    command('rocketbrain.sql.moveStatementDown', () => applyShortcut((source, selection, options) => moveStatement(source, selection, 1, options))),
+    command('rocketbrain.sql.moveElementLeft', () => applyShortcut((source, selection, options) => moveElement(source, selection, -1, options))),
+    command('rocketbrain.sql.moveElementRight', () => applyShortcut((source, selection, options) => moveElement(source, selection, 1, options))),
     vscode.commands.registerCommand(fixCommand,async frame=>{
       if(disposed||!vscode.workspace.isTrusted||!Number.isSafeInteger(frame?.offset))return false;
       const document=vscode.workspace.textDocuments.find(item=>item.uri.toString()===frame?.uri);

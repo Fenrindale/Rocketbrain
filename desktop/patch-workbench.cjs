@@ -5,6 +5,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { transformSync } = require('esbuild');
 const { sourcePath: keyboardService, sourceSha256: keyboardServiceSha256, patchKeyboardDefaults } = require('./keyboard-defaults.cjs');
+const { patchCaretKeys, patchMouseController, patchMouseHandler, viewControllerPath, viewControllerSha256,
+  mouseHandlerPath, mouseHandlerSha256 } = require('./editor-input.cjs');
 
 const sourceEntry = 'src/vs/workbench/workbench.desktop.main.ts';
 const compiledEntry = 'out/vs/workbench/workbench.desktop.main.js';
@@ -96,20 +98,28 @@ function installSourcePatch(checkout) {
   const welcomeFile = path.join(checkout, gettingStarted);
   const keyboardFile = path.join(checkout, keyboardService);
   const listFile = path.join(checkout, listWidget);
+  const viewControllerFile = path.join(checkout, viewControllerPath);
+  const mouseHandlerFile = path.join(checkout, mouseHandlerPath);
   const browser = fs.readFileSync(browserFile, 'utf8').replaceAll('\r\n', '\n');
   const native = fs.readFileSync(nativeFile, 'utf8').replaceAll('\r\n', '\n');
   const welcome = fs.readFileSync(welcomeFile, 'utf8').replaceAll('\r\n', '\n');
   const keyboard = fs.readFileSync(keyboardFile, 'utf8').replaceAll('\r\n', '\n');
   const list = fs.readFileSync(listFile, 'utf8').replaceAll('\r\n', '\n');
+  const viewController = fs.readFileSync(viewControllerFile, 'utf8').replaceAll('\r\n', '\n');
+  const mouseHandler = fs.readFileSync(mouseHandlerFile, 'utf8').replaceAll('\r\n', '\n');
   verify(browserTitlebar, digest(browser), base.browserTitlebarSha256);
   verify(nativeTitlebar, digest(native), base.nativeTitlebarSha256);
   verify(gettingStarted, digest(welcome), base.gettingStartedSha256);
   verify(keyboardService, digest(keyboard), keyboardServiceSha256);
   verify(listWidget, digest(list), base.listWidgetSha256);
+  verify(viewControllerPath, digest(viewController), viewControllerSha256);
+  verify(mouseHandlerPath, digest(mouseHandler), mouseHandlerSha256);
   const browserPatched = insertBefore(browser, '\t\treturn value / (this.preventZoom', `\t\tif (isNative && !isMacintosh && !this.isAuxiliary) { value = ${titlebarHeight}; }\n`);
   const nativePatched = replaceOriginal(native, 'Math.round(height * getZoomFactor(getWindow(this.element)))',
     `Math.round((this.getId() === Parts.TITLEBAR_PART ? Math.min(height, ${windowControlsHeight}) : height) * getZoomFactor(getWindow(this.element)))`);
-  const keyboardPatched = patchKeyboardDefaults(keyboard);
+  const keyboardPatched = patchCaretKeys(patchKeyboardDefaults(keyboard));
+  const viewControllerPatched = patchMouseController(viewController);
+  const mouseHandlerPatched = patchMouseHandler(mouseHandler);
   const welcomePatched = removeWelcomeRegistration(welcome);
   const listPatched = patchListContextMenu(list);
   fs.writeFileSync(path.join(path.dirname(entry), titlebarModule), withStyles(fs.readFileSync(moduleSource, 'utf8')), { flag: 'wx' });
@@ -118,6 +128,8 @@ function installSourcePatch(checkout) {
   fs.writeFileSync(keyboardFile, keyboardPatched);
   fs.writeFileSync(welcomeFile, welcomePatched);
   fs.writeFileSync(listFile, listPatched);
+  fs.writeFileSync(viewControllerFile, viewControllerPatched);
+  fs.writeFileSync(mouseHandlerFile, mouseHandlerPatched);
   fs.writeFileSync(entry, patched);
   return { checkout, upstreamCommit: base.codeOssCommit, sourceSha256: digest(patched) };
 }
@@ -131,7 +143,7 @@ function compiledRegistration(source = fs.readFileSync(moduleSource, 'utf8')) {
     tsconfigRaw: { compilerOptions: { experimentalDecorators: true } },
   }).code;
   // These names identify the contribution services in the exact digest verified below.
-  return `;((DisposableStore,MenuId,MenuRegistry,ICommandService,IContextKeyService,INotificationService,registerWorkbenchContribution2,WorkbenchPhase,IViewDescriptorService,IExtensionService,IWorkbenchLayoutService,IViewsService,ViewContainerLocation,Parts,Position,IQuickInputService,Registry,QuickAccessExtensions,CommandsRegistry)=>{\n${registration}})(P,F,De,ye,ne,Ae,st,rt,Co,Tt,Ed,hi,{Sidebar:0,Panel:1,AuxiliaryBar:2},{TITLEBAR_PART:"workbench.parts.titlebar",EDITOR_PART:"workbench.parts.editor",STATUSBAR_PART:"workbench.parts.statusbar",ACTIVITYBAR_PART:"workbench.parts.activitybar",SIDEBAR_PART:"workbench.parts.sidebar",AUXILIARYBAR_PART:"workbench.parts.auxiliarybar",PANEL_PART:"workbench.parts.panel"},{BOTTOM:2},tt,he,lm,Ke);\n`;
+  return `;((DisposableStore,MenuId,MenuRegistry,ICommandService,IContextKeyService,INotificationService,registerWorkbenchContribution2,WorkbenchPhase,IViewDescriptorService,IExtensionService,IWorkbenchLayoutService,IViewsService,ViewContainerLocation,Parts,Position,IQuickInputService,Registry,QuickAccessExtensions,CommandsRegistry,IEditorService,IEditorGroupsService,IWorkspaceContextService,IListService,EditorsOrder,DiffEditorWidget,EditorOption,CancellationTokenSource,workingCopyHistory)=>{\n${registration}})(P,F,De,ye,ne,Ae,st,rt,Co,Tt,Ed,hi,{Sidebar:0,Panel:1,AuxiliaryBar:2},{TITLEBAR_PART:"workbench.parts.titlebar",EDITOR_PART:"workbench.parts.editor",STATUSBAR_PART:"workbench.parts.statusbar",ACTIVITYBAR_PART:"workbench.parts.activitybar",SIDEBAR_PART:"workbench.parts.sidebar",AUXILIARYBAR_PART:"workbench.parts.auxiliarybar",PANEL_PART:"workbench.parts.panel"},{LEFT:0,RIGHT:1,BOTTOM:2,TOP:3},tt,he,lm,Ke,le,Dt,We,$o,{MOST_RECENTLY_ACTIVE:0},ym,{readOnly:105},Ne,accessor=>accessor.get(Zx));\n`;
 }
 
 function patchCompiledWorkbench(appRoot) {
@@ -144,7 +156,8 @@ function patchCompiledWorkbench(appRoot) {
   const titlebarPatched = replaceOriginal(browserPatched, 'let i=Math.round(t*nf(xe(this.element)));i!==this.cachedWindowControlHeight',
     `let i=Math.round((this.getId()==="workbench.parts.titlebar"?Math.min(t,${windowControlsHeight}):t)*nf(xe(this.element)));i!==this.cachedWindowControlHeight`);
   const listPatched = patchListContextMenu(titlebarPatched, true);
-  const patched = removeWelcomeRegistration(patchKeyboardDefaults(listPatched, { compiled: true }), true);
+  const gesturesPatched = patchMouseHandler(patchMouseController(patchCaretKeys(listPatched, true), true), true);
+  const patched = removeWelcomeRegistration(patchKeyboardDefaults(gesturesPatched, { compiled: true }), true);
   fs.writeFileSync(entry, patched);
   return {
     entry: compiledEntry,

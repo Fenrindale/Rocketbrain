@@ -85,6 +85,13 @@ async function analyzeJavaSources({javaHome,classpath=[],sources,release=25,stor
     sources.some(item=>item.uri===inspection.uri&&inspection.end<=item.text.length)){
     query.push('expectedCompletion',inspection.uri,String(inspection.start),String(inspection.end),inspection.stage);
   }
+  else if (inspection.kind === 'editorStatements' && sources.length === 1 && sources[0].uri === inspection.uri &&
+    sources[0].text.length <= 524288 && ['complete','up','down','left','right'].includes(inspection.action) &&
+    [inspection.anchor,inspection.active].every(offset => Number.isSafeInteger(offset) && offset >= 0 && offset <= sources[0].text.length) &&
+    (inspection.action !== 'complete' || inspection.anchor === inspection.active) &&
+    typeof inspection.indent === 'string' && /^( {1,16}|\t)$/u.test(inspection.indent)) {
+    query.push('editorStatements',inspection.uri,inspection.action,String(inspection.anchor),String(inspection.active),inspection.indent);
+  }
   else if(inspection.kind==='springQualifier'&&Number.isSafeInteger(inspection.start)&&Number.isSafeInteger(inspection.end)&&
     inspection.start>=0&&inspection.end>inspection.start&&inspection.end-inspection.start<=160&&
     sources.some(item=>item.uri===inspection.uri&&inspection.end<=item.text.length)){

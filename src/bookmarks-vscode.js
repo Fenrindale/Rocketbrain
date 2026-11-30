@@ -19,6 +19,7 @@ function moveLineAfterEdit(line, change) {
 
 function registerBookmarks(vscode, context) {
   let pending = Promise.resolve();
+  const changes = new vscode.EventEmitter();
   const decoration = vscode.window.createTextEditorDecorationType({
     isWholeLine: true,
     borderStyle: 'solid',
@@ -52,6 +53,7 @@ function registerBookmarks(vscode, context) {
 
   function save() {
     decorate();
+    changes.fire();
     const snapshot = marks.filter(mark => mark.persistent).map(({ uri, line, mnemonic }) =>
       ({ uri, line, ...(mnemonic && { mnemonic }) }));
     pending = pending.catch(() => {}).then(() => context.workspaceState.update(key, snapshot));
@@ -187,7 +189,20 @@ function registerBookmarks(vscode, context) {
   }
 
   const register = (name, action) => vscode.commands.registerCommand('rocketbrain.bookmarks.' + name, action);
-  const subscriptions = [decoration,
+  const view = vscode.window.createTreeView('rocketbrain.bookmarks.view', { treeDataProvider: {
+    onDidChangeTreeData: changes.event,
+    getChildren: item => item ? [] : [...marks].sort((a, b) => a.uri.localeCompare(b.uri) || a.line - b.line),
+    getTreeItem(mark) {
+      const item = new vscode.TreeItem(mark.mnemonic ? `${mark.mnemonic} · ${location(mark)}` : location(mark));
+      item.id = JSON.stringify([mark.uri, mark.line]);
+      item.iconPath = new vscode.ThemeIcon('bookmark');
+      item.command = { command: 'rocketbrain.bookmarks.openFromView', title: 'Go to Bookmark', arguments: [mark] };
+      return item;
+    }
+  } });
+  view.message = 'Press F11 in a source editor to add a bookmark.';
+  void vscode.commands.executeCommand('setContext', 'rocketbrain.bookmarks.available', true);
+  const subscriptions = [decoration, changes, view,
     vscode.window.onDidChangeVisibleTextEditors(decorate),
     vscode.workspace.onDidChangeTextDocument(adjust),
     vscode.workspace.onDidCloseTextDocument(doc => prune(mark => !mark.persistent && mark.uri === doc.uri.toString())),
@@ -200,7 +215,8 @@ function registerBookmarks(vscode, context) {
     register('toggle', () => set(target())),
     register('assign', assign),
     register('show', () => show(false)),
-    register('showMnemonics', () => show(true))
+    register('showMnemonics', () => show(true)),
+    register('openFromView', mark => open(mark))
   ];
   for (const digit of mnemonics.slice(0, 10)) {
     subscriptions.push(register('toggle' + digit, () => set(target(), digit)),

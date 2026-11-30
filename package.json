@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.180.9",
+  "version": "0.180.10",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -1570,6 +1570,11 @@
           "id": "rocketbrain",
           "title": "Rocketbrain",
           "icon": "media/rocketbrain.svg"
+        },
+        {
+          "id": "rocketbrain-bookmarks",
+          "title": "Bookmarks",
+          "icon": "media/rocketbrain.svg"
         }
       ],
       "panel": [
@@ -1581,6 +1586,13 @@
       ]
     },
     "views": {
+      "rocketbrain-bookmarks": [
+        {
+          "id": "rocketbrain.bookmarks.view",
+          "name": "Bookmarks",
+          "when": "rocketbrain.bookmarks.available && rocketbrain.workspaceMode == intellij"
+        }
+      ],
       "rocketbrain": [
         {
           "id": "rocketbrain.project",

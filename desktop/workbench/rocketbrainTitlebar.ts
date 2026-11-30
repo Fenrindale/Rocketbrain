@@ -1,20 +1,34 @@
+import { CancellationTokenSource } from '../../base/common/cancellation.js';
 import { DisposableStore } from '../../base/common/lifecycle.js';
+import { DiffEditorWidget } from '../../editor/browser/widget/diffEditor/diffEditorWidget.js';
+import { EditorOption } from '../../editor/common/config/editorOptions.js';
 import { MenuId, MenuRegistry } from '../../platform/actions/common/actions.js';
 import { CommandsRegistry, ICommandService } from '../../platform/commands/common/commands.js';
 import { IContextKeyService } from '../../platform/contextkey/common/contextkey.js';
+import { ServicesAccessor } from '../../platform/instantiation/common/instantiation.js';
+import { IListService } from '../../platform/list/browser/listService.js';
 import { INotificationService } from '../../platform/notification/common/notification.js';
 import { Extensions as QuickAccessExtensions, IQuickAccessRegistry } from '../../platform/quickinput/common/quickAccess.js';
-import { IQuickInputService } from '../../platform/quickinput/common/quickInput.js';
+import { IQuickInputService, IQuickPickItem } from '../../platform/quickinput/common/quickInput.js';
 import { Registry } from '../../platform/registry/common/platform.js';
+import { IWorkspaceContextService } from '../../platform/workspace/common/workspace.js';
 import { registerWorkbenchContribution2, WorkbenchPhase } from '../common/contributions.js';
+import { EditorsOrder } from '../common/editor.js';
 import { IViewDescriptorService, ViewContainerLocation } from '../common/views.js';
+import { ISCMResource } from '../contrib/scm/common/scm.js';
+import { IEditorGroupsService } from '../services/editor/common/editorGroupsService.js';
+import { IEditorService } from '../services/editor/common/editorService.js';
 import { IExtensionService } from '../services/extensions/common/extensions.js';
 import { IWorkbenchLayoutService, Parts, Position } from '../services/layout/browser/layoutService.js';
 import { IViewsService } from '../services/views/common/viewsService.js';
+import { IWorkingCopyHistoryEntry, IWorkingCopyHistoryService } from '../services/workingCopy/common/workingCopyHistory.js';
+
+const workingCopyHistory = (accessor: ServicesAccessor) => accessor.get(IWorkingCopyHistoryService);
 
 // BEGIN ROCKETBRAIN WORKBENCH
 type WorkspaceMode = 'java' | 'database';
 type ToolWindowPart = Parts.SIDEBAR_PART | Parts.AUXILIARYBAR_PART | Parts.PANEL_PART;
+type StretchDirection = 'left' | 'right' | 'up' | 'down';
 
 interface WorkbenchAction {
 	label: string;
@@ -37,6 +51,11 @@ const debugContainer = 'workbench.view.debug';
 const resultsContainer = 'workbench.view.extension.rocketbrain-query-panel';
 const sourceControlContainer = 'workbench.view.scm';
 const toolWindowParts = [Parts.SIDEBAR_PART, Parts.AUXILIARYBAR_PART, Parts.PANEL_PART] as const;
+const toolWindowLocations = {
+	[Parts.SIDEBAR_PART]: ViewContainerLocation.Sidebar,
+	[Parts.AUXILIARYBAR_PART]: ViewContainerLocation.AuxiliaryBar,
+	[Parts.PANEL_PART]: ViewContainerLocation.Panel,
+};
 const stateKeys = new Set([
 	modeKey, 'isWorkspaceTrusted', 'workspaceFolderCount', 'inDebugMode',
 	'rocketbrain.sqlToolbarRunnable', 'rocketbrain.sqlToolbarPendingTransaction',
@@ -131,6 +150,7 @@ class RocketbrainWorkbench {
 	private readonly toolActions: WorkbenchAction[];
 	private readonly javaNavigation: HTMLElement;
 	private readonly databaseNavigation: HTMLElement;
+	private readonly lastTools = new Map<WorkspaceMode, string>();
 	private appliedMode: WorkspaceMode | undefined;
 	private restoreStructure = false;
 	private hiddenToolWindows: { parts: ToolWindowPart[]; maximizedAuxiliaryBar: boolean } | undefined;
@@ -146,6 +166,10 @@ class RocketbrainWorkbench {
 		@IExtensionService private readonly extensions: IExtensionService,
 		@INotificationService private readonly notifications: INotificationService,
 		@IQuickInputService private readonly quickInput: IQuickInputService,
+		@IEditorService private readonly editors: IEditorService,
+		@IEditorGroupsService private readonly editorGroups: IEditorGroupsService,
+		@IWorkspaceContextService private readonly workspace: IWorkspaceContextService,
+		@IListService private readonly lists: IListService,
 	) {
 		this.root = layout.mainContainer;
 		const window = this.root.ownerDocument.defaultView!;
@@ -201,6 +225,7 @@ class RocketbrainWorkbench {
 		rail.setAttribute('aria-label', 'Tool windows');
 		this.javaToolActions = [
 			this.toolWindow('Project', 'files', projectContainer, Parts.SIDEBAR_PART, 'container'),
+			this.toolWindow('Bookmarks', 'bookmark', 'rocketbrain.bookmarks.view', Parts.SIDEBAR_PART),
 			this.toolWindow('Structure', 'symbol-method', 'outline', Parts.AUXILIARYBAR_PART),
 			this.toolWindow('Version Control', 'source-control', sourceControlContainer, Parts.SIDEBAR_PART, 'container'),
 			this.toolWindow('Output', 'output', 'workbench.panel.output', Parts.PANEL_PART),
@@ -239,6 +264,16 @@ class RocketbrainWorkbench {
 		this.updateActions();
 		this.updateToolButtons();
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toggleToolWindows', () => this.toggleToolWindows()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.switchEditorOrTool', () => this.switchEditorOrTool()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.recentChanges', accessor => this.recentChanges(workingCopyHistory(accessor))));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.focusLastTool', () => this.focusLastTool()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.stretchTool', (_, direction: StretchDirection) => this.stretchTool(direction)));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.compareOptions', () => this.compareOptions()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.acceptRightDiff', () => this.acceptRightDiff()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.showSelectedChange', () => this.showSelectedChange()));
+		const recordToolFocus = () => this.recordToolFocus();
+		this.root.addEventListener('focusin', recordToolFocus);
+		this.disposables.add({ dispose: () => this.root.removeEventListener('focusin', recordToolFocus) });
 		this.disposables.add(this.views.onDidChangeViewVisibility(() => this.updateToolButtons()));
 		this.disposables.add(this.views.onDidChangeViewContainerVisibility(() => this.updateToolButtons()));
 		this.disposables.add(this.layout.onDidChangePartVisibility(({ partId, visible }) => {
@@ -442,6 +477,253 @@ class RocketbrainWorkbench {
 		if (!this.disposed && mode === this.currentMode()) {
 			await selected?.action.open?.();
 		}
+	}
+
+	private switchEditorOrTool(): void {
+		type Choice = IQuickPickItem & { open: () => unknown };
+		const mode = this.currentMode();
+		const editorChoices: Choice[] = this.editors.getEditors(EditorsOrder.MOST_RECENTLY_ACTIVE).map(({ editor, groupId }) => ({
+			label: editor.getName(),
+			description: editor.getDescription(),
+			open: () => {
+				const group = this.editorGroups.getGroup(groupId);
+				if (group?.contains(editor) && !editor.isDisposed()) {
+					return this.editors.openEditor(editor, { revealIfOpened: true }, group);
+				}
+			}
+		}));
+		const tools = mode === 'java' ? this.javaToolActions : this.databaseToolActions;
+		const toolChoices: Choice[] = tools.map(tool => ({ label: tool.label, open: () => tool.open?.() }));
+		const choices = [...editorChoices, ...toolChoices];
+		const picker = this.quickInput.createQuickPick<Choice>({ useSeparators: true });
+		picker.title = 'Switch Editor or Tool Window';
+		picker.placeholder = 'Select an open editor or tool window';
+		picker.matchOnDescription = true;
+		picker.items = [
+			...(editorChoices.length ? [{ type: 'separator' as const, label: 'Open Editors' }, ...editorChoices] : []),
+			{ type: 'separator', label: 'Tool Windows' }, ...toolChoices
+		];
+		const initial = !this.focusedToolPart() && editorChoices.length > 1 ? editorChoices[1] : choices[0];
+		if (initial) {
+			picker.activeItems = [initial];
+		}
+		const window = this.root.ownerDocument.defaultView!;
+		const lifetime = new DisposableStore();
+		const accept = () => {
+			const picked = picker.selectedItems[0] ?? picker.activeItems[0];
+			picker.hide();
+			if (picked && !this.disposed && this.currentMode() === mode) {
+				void Promise.resolve().then(() => picked.open()).catch(error => this.notifications.error(error));
+			}
+		};
+		const advance = (event: KeyboardEvent) => {
+			if (event.key !== 'Tab' || !event.ctrlKey || event.altKey || event.metaKey) {
+				return;
+			}
+			event.preventDefault();
+			event.stopImmediatePropagation();
+			// While filtering, the native picker owns movement among visible matches.
+			if (picker.value || !choices.length) {
+				return;
+			}
+			const current = choices.indexOf(picker.activeItems[0]);
+			picker.activeItems = [choices[(current + choices.length + (event.shiftKey ? -1 : 1)) % choices.length]];
+		};
+		const release = (event: KeyboardEvent) => {
+			if (event.key === 'Control' && !event.ctrlKey) {
+				accept();
+			}
+		};
+		const dismiss = () => picker.hide();
+		window.addEventListener('keydown', advance, true);
+		window.addEventListener('keyup', release, true);
+		window.addEventListener('blur', dismiss, false);
+		lifetime.add({ dispose: () => {
+			window.removeEventListener('keydown', advance, true);
+			window.removeEventListener('keyup', release, true);
+			window.removeEventListener('blur', dismiss, false);
+			picker.dispose();
+		} });
+		lifetime.add(picker.onDidAccept(accept));
+		lifetime.add(picker.onDidHide(() => this.disposables.delete(lifetime)));
+		this.disposables.add(lifetime);
+		picker.show();
+	}
+
+	private async recentChanges(history: IWorkingCopyHistoryService): Promise<void> {
+		type Choice = IQuickPickItem & { entry: IWorkingCopyHistoryEntry };
+		const picker = this.quickInput.createQuickPick<Choice>();
+		const lifetime = new DisposableStore();
+		const cancellation = lifetime.add(new CancellationTokenSource());
+		const token = cancellation.token;
+		const workspaceOpen = Number(this.context.getContextKeyValue('workspaceFolderCount')) > 0;
+		const activeResource = this.editors.activeEditor?.resource?.toString();
+		const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+		picker.title = 'Recent Changes';
+		picker.placeholder = 'Loading saved changes';
+		picker.busy = true;
+		picker.matchOnDescription = true;
+		lifetime.add(picker.onDidAccept(() => {
+			const entry = picker.selectedItems[0]?.entry;
+			picker.hide();
+			if (entry) {
+				void this.commands.executeCommand('workbench.action.localHistory.compareWithPrevious', {
+					handle: entry.id, uri: entry.workingCopy.resource
+				}).catch(error => this.notifications.error(error));
+			}
+		}));
+		lifetime.add(picker.onDidHide(() => {
+			cancellation.cancel();
+			this.disposables.delete(lifetime);
+		}));
+		lifetime.add(picker);
+		this.disposables.add(lifetime);
+		picker.show();
+		try {
+			const resources = (await history.getAll(token)).filter(resource => workspaceOpen
+				? this.workspace.isInsideWorkspace(resource) : resource.toString() === activeResource);
+			const entries: IWorkingCopyHistoryEntry[] = [];
+			for (let index = 0; index < resources.length && !token.isCancellationRequested; index += 12) {
+				const batch = await Promise.all(resources.slice(index, index + 12).map(resource => history.getEntries(resource, token)));
+				entries.push(...batch.flat());
+				entries.sort((left, right) => right.timestamp - left.timestamp);
+				entries.length = Math.min(entries.length, 250);
+			}
+			if (!token.isCancellationRequested) {
+				picker.items = entries.map(entry => ({
+					label: entry.workingCopy.name,
+					description: date.format(entry.timestamp),
+					detail: entry.workingCopy.resource.path,
+					entry
+				}));
+				picker.placeholder = entries.length ? 'Select a saved change to compare with its previous version' : 'No saved changes';
+			}
+		} catch (error) {
+			if (!token.isCancellationRequested) {
+				this.notifications.error(error);
+			}
+		} finally {
+			if (!token.isCancellationRequested) {
+				picker.busy = false;
+			}
+		}
+	}
+
+	private focusedToolPart(): ToolWindowPart | undefined {
+		return toolWindowParts.find(part => this.layout.hasFocus(part));
+	}
+
+	private recordToolFocus(): void {
+		const part = this.focusedToolPart();
+		const id = part && this.views.getVisibleViewContainer(toolWindowLocations[part])?.id;
+		if (part && id && desktopCommandAvailable(id)) {
+			this.lastTools.set(this.currentMode(), id);
+		}
+	}
+
+	private async focusLastTool(): Promise<void> {
+		const previous = this.lastTools.get(this.currentMode());
+		if (previous && this.descriptors.getViewContainerById(previous)) {
+			await this.views.openViewContainer(previous, true);
+		}
+	}
+
+	private stretchTool(direction: StretchDirection): void {
+		const part = this.focusedToolPart();
+		if (!part || !['left', 'right', 'up', 'down'].includes(direction)) {
+			return;
+		}
+		const increment = 40;
+		const sidebar = this.layout.getSideBarPosition();
+		const position = part === Parts.PANEL_PART ? this.layout.getPanelPosition() : part === Parts.SIDEBAR_PART
+			? sidebar : sidebar === Position.LEFT ? Position.RIGHT : Position.LEFT;
+		let width = 0, height = 0;
+		if ((direction === 'left' || direction === 'right') && (position === Position.LEFT || position === Position.RIGHT)) {
+			width = (direction === 'right') === (position === Position.LEFT) ? increment : -increment;
+		} else if ((direction === 'up' || direction === 'down') && (position === Position.TOP || position === Position.BOTTOM)) {
+			height = (direction === 'down') === (position === Position.TOP) ? increment : -increment;
+		}
+		if (width || height) {
+			this.layout.resizePart(part, width, height);
+		}
+	}
+
+	private async showSelectedChange(): Promise<void> {
+		if (this.views.getFocusedView()?.id !== 'workbench.scm' || this.context.getContextKeyValue('isWorkspaceTrusted') !== true) {
+			return;
+		}
+		const row = this.lists.lastFocusedList?.getFocus()[0] as ISCMResource | undefined;
+		if (!row?.sourceUri || row.resourceGroup?.provider.providerId !== 'git') {
+			return;
+		}
+		const { multiDiffEditorOriginalUri: original, multiDiffEditorModifiedUri: modified } = row;
+		if (original && modified) {
+			await this.editors.openEditor({ original: { resource: original }, modified: { resource: modified }, options: { pinned: true } });
+			return;
+		}
+		const resource = row.sourceUri.toString();
+		const indistinguishable = row.resourceGroup.provider.groups.flatMap(group => group.resources)
+			.filter(item => item.sourceUri.toString() === resource);
+		if (indistinguishable.length === 1) {
+			await this.commands.executeCommand('git.openChange', row.sourceUri);
+		}
+	}
+
+	private async compareOptions(): Promise<void> {
+		const pane = this.editors.activeEditorPane;
+		if (!(pane?.getControl() instanceof DiffEditorWidget)) {
+			return;
+		}
+		const choices = [
+			{ label: 'Side by Side', id: 'diffEditor.setViewMode.sideBySide' },
+			{ label: 'Inline', id: 'diffEditor.setViewMode.inline' },
+			{ label: 'Automatic', id: 'diffEditor.setViewMode.automatic' },
+			{ label: 'Toggle Ignore Trim Whitespace', id: 'toggle.diff.ignoreTrimWhitespace' },
+			{ label: 'Toggle Collapse Unchanged Regions', id: 'diffEditor.toggleCollapseUnchangedRegions' },
+			{ label: 'Toggle Moved Code Blocks', id: 'diffEditor.toggleShowMovedCodeBlocks' }
+		];
+		const choice = await this.quickInput.pick(choices, { placeHolder: 'Diff Settings' });
+		if (choice && this.editors.activeEditorPane === pane) {
+			await this.commands.executeCommand(choice.id);
+		}
+	}
+
+	private async acceptRightDiff(): Promise<void> {
+		const pane = this.editors.activeEditorPane;
+		const diff = pane?.getControl();
+		if (!(diff instanceof DiffEditorWidget)) {
+			return;
+		}
+		const original = diff.getOriginalEditor(), modified = diff.getModifiedEditor();
+		const originalModel = original.getModel(), modifiedModel = modified.getModel();
+		const focused = original.hasTextFocus() ? original : modified;
+		const caret = focused.getPosition();
+		if (!originalModel || !modifiedModel || originalModel === modifiedModel || original.getOption(EditorOption.readOnly) ||
+			originalModel.uri.scheme !== 'file' || !caret || !focused.hasTextFocus() ||
+			focused.getSelections()?.length !== 1 || !focused.getSelection()?.isEmpty()) {
+			return;
+		}
+		const originalVersion = originalModel.getVersionId(), modifiedVersion = modifiedModel.getVersionId();
+		await diff.waitForDiff();
+		if (this.editors.activeEditorPane !== pane || original.getModel() !== originalModel || modified.getModel() !== modifiedModel ||
+			originalModel.getVersionId() !== originalVersion || modifiedModel.getVersionId() !== modifiedVersion ||
+			!focused.hasTextFocus() || !focused.getPosition()?.equals(caret) || original.getOption(EditorOption.readOnly)) {
+			return;
+		}
+		const computation = diff.getDiffComputationResult();
+		const hunk = computation && !computation.quitEarly && computation.changes2.find(change => {
+			const lines = focused === original ? change.original : change.modified;
+			return lines.isEmpty ? lines.startLineNumber === caret.lineNumber : lines.contains(caret.lineNumber);
+		});
+		if (!hunk || !hunk.innerChanges?.length) {
+			return;
+		}
+		original.pushUndoStop();
+		original.executeEdits('rocketbrain.acceptRightDiff', hunk.innerChanges.map(change => ({
+			range: change.originalRange,
+			text: modifiedModel.getValueInRange(change.modifiedRange)
+		})));
+		original.pushUndoStop();
 	}
 
 	private toolWindow(label: string, icon: string, id: string, defaultPart: ToolWindowPart, kind: 'view' | 'container' = 'view'): WorkbenchAction {
