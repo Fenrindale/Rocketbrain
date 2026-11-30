@@ -37,6 +37,7 @@ const keyScope011 = process.env.RB_DESKTOP_SMOKE_TARGET_011;
 const blocks011 = keyScope011 === 'blocks' ? require('./desktop-native-block-navigation-011.cjs') : undefined;
 const parameters011 = keyScope011 === 'parameter' ? require('./desktop-native-java-parameter.cjs') : undefined;
 const completion011 = keyScope011 === 'completion' ? require('./desktop-native-java-second-completion.cjs') : undefined;
+const surround011 = keyScope011 === 'surround' ? require('./desktop-native-surround-011.cjs') : undefined;
 const pointerKeys = currentKeys ? require('./desktop-native-editor-input.cjs') : undefined;
 const javaStatements = currentKeys && !databaseOnly ? require('./desktop-native-java-statements.cjs') : undefined;
 const sqlStatements = currentKeys && !javaOnly ? require('./desktop-native-sql-keymap-090.cjs') : undefined;
@@ -125,6 +126,7 @@ function createInstalledRun(db) {
   blocks011?.seedBlockNavigation(project);
   parameters011?.seedIntroduceParameterShortcut(project);
   completion011?.seedSecondCompletionShortcut(project);
+  surround011?.seedSurroundFixture(project);
   const settings = {
     'rocketbrain.java.enabled': !databaseOnly,
     'editor.multiCursorModifier': 'alt',
@@ -976,7 +978,10 @@ async function run(db) {
       if (databaseOnly) await assertSideLayout(page, 'Explorer');
       if (blocks011) await blocks011.exerciseBlockNavigation(page, mode, step);
       else if (parameters011) await parameters011.exerciseIntroduceParameterShortcut(page, step);
-      else if (completion011) await completion011.exerciseSecondCompletionShortcut(page, step);
+      else if (completion011) {
+        await completion011.exerciseSecondCompletionShortcut(page, step);
+        await completion011.exercisePrivateSecondCompletionShortcut(page, step);
+      } else if (surround011) await surround011.exerciseDesktopSurround(page, mode, step);
       else if (keyScope011 === 'db-configurations' && databaseRunConfigurations) {
         await databaseRunConfigurations.exerciseDatabaseRunConfigurations(page, step);
       } else if (keyScope011 === 'background' && databaseOnly) await cancelQueryByKey(page, db.config, false, true);
