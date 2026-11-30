@@ -245,12 +245,12 @@ async function exerciseFinalClassParameterShortcut(page,step) {
   await openSource(page,finalClassFile);
   for (const expected of [/@Override/u,/public int score\(int value, int salt\)/u,
     /public int score\(int value, int salt, int prepared\)/u,/return prepared;/u]) {
-    await lines(page).filter({hasText:expected}).first().waitFor({timeout:15000});
+    await lines(page).filter({hasText:new RegExp(expected.source.replaceAll(' ', '\\s'), expected.flags)}).first().waitFor({timeout:15000});
   }
   await openSource(page,finalCallerFile);
   for (const expected of [/rules\.score\(7, next\(\), .*?\(\(int\)\(7\)\)/u,
     /rules\.score\(next\(\), next\(\)\);/u,/return rules\.score\(7, next\(\)\);/u,/rules\.score\(7L, next\(\)\);/u]) {
-    await lines(page).filter({hasText:expected}).first().waitFor({timeout:15000});
+    await lines(page).filter({hasText:new RegExp(expected.source.replaceAll(' ', '\\s'), expected.flags)}).first().waitFor({timeout:15000});
   }
   step(finalClassProof,'Applied the reviewed overload of an existing public final-class method, migrated its exact direct caller, and preserved the interface, sibling overload, and effectful call.');
 }
