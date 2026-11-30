@@ -20,6 +20,12 @@ const catalog = {
 };
 const query = 'SELECT p.id FROM people p JOIN departments d ON p.dept_id=d.id WHERE ';
 const settings = { database: 'fixture', catalogComplete: true, sqlMode: [] };
+const markedCompletion = (marked, supplied = catalog, options = settings) => {
+  const offset = marked.indexOf('|');
+  const text = marked.replace('|', '');
+  return comparisonCompletion(analyzeSql(text, supplied, options), offset, options, supplied);
+};
+const insertion = marked => markedCompletion(marked)?.choices.map(item => item.insert);
 
 function inspect(condition, prefix, options = settings) {
   const text = query + condition + ';';
@@ -61,6 +67,54 @@ test('suggests expected types with an empty comparison value, a range endpoint o
   assert.equal(at('p.id BETWEEN 1+2 AND |'), undefined);
   assert.equal(at('p.id IN (|SELECT d.id FROM departments d)'), undefined);
   assert.equal(at('p.id = -- no completion|'), undefined);
+});
+
+test('assignment completion binds single and joined UPDATE targets with the original alias and type', () => {
+  assert.deepEqual(insertion('UPDATE people p SET p.dept_id = p.de|;'), ['`dept_id`']);
+  assert.deepEqual(insertion('UPDATE people SET dept_id = |, event_date = CURRENT_DATE;'), ['`people`.`id`', '`people`.`dept_id`']);
+  assert.deepEqual(insertion('UPDATE people p JOIN departments d ON p.dept_id=d.id SET p.event_date=d.|;'), ['`event_day`']);
+  assert.equal(insertion('UPDATE people p JOIN departments d ON p.dept_id=d.id SET id=p.|;'), undefined);
+  assert.equal(insertion('UPDATE people p JOIN departments p ON p.dept_id=p.id SET p.dept_id = |;'), undefined);
+  assert.equal(insertion('UPDATE inaccessible.people p SET p.dept_id = p.|;'), undefined);
+});
+
+test('INSERT completion follows each row and offers only earlier values or typed literals', () => {
+  const target = 'INSERT INTO people (id, event_date, dept_id) VALUES ';
+  assert.deepEqual(insertion(target + '(7, CURRENT_DATE, i|), (8, CURRENT_DATE, 9);'), ['`id`']);
+  assert.deepEqual(insertion(target + '(7, CURRENT_DATE, 9), (8, CURRENT_DATE, |);'), ['`id`', '0']);
+  assert.deepEqual(insertion(target + '(|, CURRENT_DATE, 9);'), ['0']);
+  assert.deepEqual(insertion(target + '(7, e|, 9);'), []);
+  assert.equal(insertion('INSERT INTO people (id, id) VALUES (7, |);'), undefined);
+  assert.equal(insertion('INSERT INTO people VALUES (7, |, CURRENT_DATE);'), undefined);
+  const implicit = { ...catalog, tables: [{ name: 'people', columns: [
+    { name: 'id', type: 'int', extra: 'auto_increment', ordinal: 1 },
+    { name: 'secret', type: 'varchar(30)', extra: 'INVISIBLE', ordinal: 2 },
+    { name: 'dept_id', type: 'int', extra: '', ordinal: 3 },
+    { name: 'event_date', type: 'date', extra: '', ordinal: 4 }
+  ] }] };
+  const complete = markedCompletion('INSERT INTO people VALUES (DEFAULT, 7, |);', implicit);
+  assert.equal(complete.expected, 'date');
+  assert.deepEqual(complete.choices.map(item => item.insert), ['CURRENT_DATE']);
+  assert.deepEqual(markedCompletion('INSERT INTO people VALUES (DEFAULT, |, CURRENT_DATE);', implicit).choices.map(item => item.insert), ['0']);
+});
+
+test('later IN operands, either comparison side and BETWEEN endpoints use the same local types', () => {
+  assert.deepEqual(insertion(query + 'p.id NOT IN (1, ABS(2), p.|, 3);'), ['`id`', '`dept_id`']);
+  assert.equal(insertion(query + 'p.id IN (SELECT id FROM departments WHERE |);'), undefined);
+  assert.deepEqual(insertion(query + 'p.| = d.id;'), ['`id`', '`dept_id`']);
+  assert.deepEqual(insertion(query + '| BETWEEN p.event_date AND d.event_day;'), ['`p`.`event_date`', '`d`.`event_day`']);
+  assert.deepEqual(insertion(query + "p.event_date BETWEEN CAST('2026-01-01' AS DATE) AND d.|;"), ['`event_day`']);
+  assert.equal(insertion(query + '| BETWEEN p.event_date AND d.event_time;'), undefined);
+});
+
+test('CAST and known built-in argument and result positions filter by the supported type', () => {
+  assert.deepEqual(insertion('SELECT CAST(p.| AS SIGNED INTEGER) FROM people p;'), ['`id`', '`dept_id`']);
+  assert.deepEqual(insertion(query + 'CAST(p.id AS CHAR(5)) = d.|;'), ['`description`']);
+  assert.deepEqual(insertion('SELECT LOWER(d.|) FROM departments d;'), ['`description`']);
+  assert.deepEqual(insertion('SELECT ABS(p.|) FROM people p;'), ['`id`', '`dept_id`']);
+  assert.deepEqual(insertion('SELECT SUBSTRING(d.description, p.|, 2) FROM people p JOIN departments d ON p.dept_id=d.id;'), ['`id`', '`dept_id`']);
+  assert.equal(insertion('SELECT app.LOWER(d.|) FROM departments d;'), undefined);
+  assert.equal(insertion('SELECT CAST(p.| AS DATE BAD) FROM people p;'), undefined);
 });
 
 test('command replaces only the SQL candidate text and rejects stale catalog or editor selection', async () => {

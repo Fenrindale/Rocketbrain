@@ -5695,10 +5695,11 @@
           "코드 작성 지원"
         ],
         "connection": "partial",
-        "note": "간단한 비교식의 빈 피연산자, BETWEEN 경계와 IN의 첫 번째 항목에서 정확한 타입 계열의 후보를 제시한다.",
+        "note": "확인된 스키마에서 UPDATE 대입 우변, INSERT VALUES 열 순서, 비교식 양변, IN 후속 항목, BETWEEN의 피연산자, 일부 CAST와 내장 함수 문맥의 타입 후보를 제시한다. 임의 함수 오버로드, INSERT SELECT와 복합 표현식은 미완료다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "src/db/sql-type-completion.js"
+          "src/db/sql-type-completion.js",
+          "test/integration/sql-type-completion.test.js"
         ],
         "windowsVerified": false,
         "command": "rocketbrain.sql.completeMatchingType",

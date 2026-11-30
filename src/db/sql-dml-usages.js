@@ -251,7 +251,7 @@ function joinedCompletionContext(text, options, slot, edit) {
   try { parsed = joinedMutation(sourceTokens(source,options)); }
   catch { return; }
   if (!parsed) return;
-  let readClause;
+  let readClause, assignment;
   const selected = token => token.start === edit.start && token.end === edit.start + placeholder.length;
   if (slot.kind === 'write') {
     if (parsed.command !== 'UPDATE' || !parsed.writes.some(item => selected(item.column))) return;
@@ -261,12 +261,17 @@ function joinedCompletionContext(text, options, slot, edit) {
     const end = edit.start + placeholder.length;
     const contains = range => range?.start <= edit.expressionStart && end <= range.end;
     if (contains(parsed.where)) readClause = 'filter';
-    else if (parsed.values.some(contains)) readClause = 'value';
-    else return;
+    else {
+      const index = parsed.values.findIndex(contains);
+      if (index < 0) return;
+      readClause = 'value';
+      const value = parsed.values[index];
+      if (value.start === edit.expressionStart && value.end === end) assignment = parsed.writes[index];
+    }
     // Preserve source offsets while replacing only the unfinished column reference with a neutral expression.
     source = source.slice(0, edit.expressionStart) + '0'.padEnd(end-edit.expressionStart) + source.slice(end);
   }
-  return { query:synthesized(source,parsed).sql, readClause, writes:parsed.writes.filter(item => !selected(item.column)),
+  return { query:synthesized(source,parsed).sql, readClause, assignment, writes:parsed.writes.filter(item => !selected(item.column)),
     targets:parsed.targets?.filter(token => !selected(token)) || [] };
 }
 

@@ -783,7 +783,7 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     if (!isCurrent()) return;
     const scope = locate(document, position);
     if (!scope || scope.priorContextChange || scope.contextUncertain) return;
-    return { model: scope.model, start: scope.start, offset: scope.offset, options: options(), isCurrent };
+    return { model: scope.model, start: scope.start, offset: scope.offset, options: options(), catalog: snapshot, isCurrent };
   }
   if (desktop) {
     subscriptions.push(require('./sql-type-completion').registerSqlTypeCompletion(vscode, captureCompletion));
