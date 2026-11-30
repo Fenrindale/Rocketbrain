@@ -114,13 +114,15 @@ async function exerciseOracleProbe(page, step, project, fixture) {
   step('Oracle editor → Ctrl+F8', 'A breakpoint created with the shortcut before launch stopped the actual Oracle routine at its exact line.');
   await row.click();
   await page.keyboard.press('Alt+F8');
-  await showValue(page, 'Evaluate Oracle Scalar', 'V_TOTAL');
+  const extended = process.env.RB_DESKTOP_SMOKE_ORACLE_EXTENDED === '1';
+  await showValue(page, extended ? 'Evaluate Expression' : 'Evaluate Oracle Scalar', 'V_TOTAL');
   await page.getByText(/V_TOTAL\s*=\s*7\s*$/u).first().waitFor({ timeout: 10000 });
   step('Paused Oracle → Alt+F8', 'Read V_TOTAL = 7 from the suspended Oracle frame.');
   await placeCursor(page, 'v_total := v_total * 3;', 3);
   await page.keyboard.press('Control+Alt+F8');
   await page.getByText(/v_total\s*=\s*7\s*$/iu).last().waitFor({ timeout: 10000 });
   step('Paused Oracle editor → Ctrl+Alt+F8', 'Read the scalar under the editor caret from the same suspended Oracle frame.');
+  if (extended) await require('./desktop-native-oracle-expressions-018.cjs').exerciseOracleExpressionShortcuts(page, step);
   await page.keyboard.press('F8');
   await frame('RB_PROBE_CALCULATE', 8);
   step('Paused Oracle → F8', 'Stepped over the multiplication in real Oracle and stopped at the next executable line.');
@@ -152,7 +154,7 @@ async function exerciseOracleProbe(page, step, project, fixture) {
   step('Paused Oracle → Shift+F8', 'Returned from the helper to its caller frame in the actual Oracle debugger.');
   await page.keyboard.press('Control+F2');
   await wait(event => event.terminated, 'The second private Probe session did not end.');
-  if (process.env.RB_DESKTOP_SMOKE_ORACLE_EXTENDED === '1') {
+  if (extended) {
     await require('./desktop-native-oracle-extended-016.cjs').exerciseOracleExtended(page, step, {
       fixture, wait, frame, select, launch, approveTarget, currentLine, picker
     });
