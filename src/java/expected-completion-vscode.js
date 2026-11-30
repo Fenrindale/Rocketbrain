@@ -3,6 +3,7 @@
 const path = require('node:path');
 const { completionHole,substitute,readCompletion,verifyCompletion } = require('./expected-completion');
 const { proposalHole,readProposalSite,jdtProposalCandidates,proposalExpression,verifyProposal,staticProposalCandidates } = require('./expected-completion-proposals');
+const { collectionProposalCandidates } = require('./expected-collection-completion');
 const { lexJava } = require('../spring/java');
 
 const COMMAND = 'rocketbrain.java.completeExpectedValue';
@@ -58,7 +59,7 @@ function createExpectedCompletion(vscode,{
       const checked=await Promise.all(available.slice(index,index+3).map(async option=>{
         checkAnchor(cancellation);
         try {
-          const candidate=await analyze(expression(option),'derived',cancellation);
+          const candidate=await analyze(expression(option),option.conversion?'collection-verify':'derived',cancellation);
           if (candidate.classpathFingerprint!==analyzed.classpathFingerprint) throw Error('The Java classpath changed during completion.');
           const binding=verifyProposal(report,option,candidate.expectedCompletion);
           return binding&&Object.freeze({...option,type:binding.type,binding:Object.freeze(binding)});
@@ -140,7 +141,8 @@ function createExpectedCompletion(vscode,{
     const data=plan.expectedCompletion;
     if (data?.error || !['expectedType','context','call'].every(key=>data?.[key]===report[key]) ||
         plan.classpathFingerprint!==analyzed.classpathFingerprint) throw Error('The Java expected type changed during completion.');
-    const available=staticProposalCandidates(data.staticCandidates,hole.prefix);
+    const available=[...staticProposalCandidates(data.staticCandidates,hole.prefix),
+      ...collectionProposalCandidates(data.collectionCandidates,hole)];
     const candidates=await checkedProposals(report,analyzed,checkAnchor,analyze,available,option=>option.insert,cancellation);
     checkAnchor(cancellation);
     return record.expanded=Object.freeze(candidates);
@@ -155,7 +157,7 @@ function createExpectedCompletion(vscode,{
     const {document,uri,text,hole,proposal,site,project,sources,originals,checkAnchor,analyze,analyzed}=record;
     checkAnchor(cancellation);
     const value=proposal?proposalExpression(text,site,proposal,choice):choice.insert??choice.name;
-    const proposed=await analyze(value,choice.binding?'derived':'verify',cancellation);
+    const proposed=await analyze(value,choice.conversion?'collection-verify':choice.binding?'derived':'verify',cancellation);
     if (proposed.classpathFingerprint!==analyzed.classpathFingerprint) throw Error('The Java classpath changed during completion. Request it again.');
     if (choice.binding) {
       const binding=verifyProposal(report,choice,proposed.expectedCompletion);
@@ -188,14 +190,14 @@ function createExpectedCompletion(vscode,{
   }
 
   const pickerItems=items=>items.map(item=>({id:item.id||item.name,label:item.label||item.name,
-    description:item.type,detail:item.fqn}));
+    description:item.type,detail:item.detail||item.fqn}));
 
   async function pickOrdinary(report,current) {
     const picker=vscode.window.createQuickPick();
     const session={picker,report,current,checking:false};
     openPicker=session;
     picker.title='Complete '+report.expectedType;
-    picker.placeholder='Press Ctrl+Shift+Space again for static Java values';
+    picker.placeholder='Press Ctrl+Shift+Space again for static values and collection conversions';
     picker.items=pickerItems(report.candidates);
     let chosen;
     try {
@@ -225,11 +227,15 @@ function createExpectedCompletion(vscode,{
     session.checking=true;
     session.picker.busy=true;
     try {
-      const choices=await operation('Find Type-Compatible Static Java Values',cancellation=>expand(session.report,{cancellation}));
+      const choices=await operation('Find Type-Compatible Java Values and Collection Conversions',cancellation=>expand(session.report,{cancellation}));
       if (openPicker!==session||!session.current()) return;
-      session.picker.title='Complete '+session.report.expectedType+' · Static members';
+      const conversions=choices.some(choice=>choice.conversion);
+      const staticMembers=choices.some(choice=>!choice.conversion);
+      const category=conversions ? staticMembers?'Static members and collection conversions':'Collection conversions' : 'Static members';
+      session.picker.title='Complete '+session.report.expectedType+' · '+category;
       session.picker.items=pickerItems(choices);
-      session.picker.placeholder=choices.length?'Choose a static Java value':'No type-compatible static values match this prefix';
+      session.picker.placeholder=choices.length?'Choose a type-compatible Java value':
+        'No type-compatible static values or collection conversions match this prefix';
     } finally {
       session.checking=false;
       if (openPicker===session) session.picker.busy=false;

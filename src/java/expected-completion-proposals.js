@@ -111,6 +111,8 @@ function verifyProposal(before,proposal,after) {
   if (!after || after.error || !['expectedType','context','call'].every(key=>before[key]===after[key]) ||
       selected?.kind!==proposal.kind || selected.name!==proposal.name || proposal.fqn&&selected.owner!==proposal.fqn ||
       typeof selected.type!=='string' || typeof selected.binding!=='string' || typeof selected.owner!=='string') return;
+  if (proposal.conversion && (selected.reads?.length!==1 ||
+      !['name','type','kind','declarationStart'].every(key=>selected.reads[0]?.[key]===proposal.source[key]))) return;
   return selected;
 }
 

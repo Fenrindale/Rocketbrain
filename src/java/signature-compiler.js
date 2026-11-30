@@ -152,7 +152,7 @@ async function analyzeJavaSources({javaHome,classpath=[],sources,release=25,stor
     sources.some(item=>item.uri===inspection.uri&&inspection.end<=item.text.length)){
     query.push('expectedSite',inspection.uri,String(inspection.start),String(inspection.end));
   }
-  else if(inspection.kind==='expectedCompletion'&&['plan','verify','derived','static-plan'].includes(inspection.stage)&&
+  else if(inspection.kind==='expectedCompletion'&&['plan','verify','derived','static-plan','collection-verify'].includes(inspection.stage)&&
     Number.isSafeInteger(inspection.start)&&Number.isSafeInteger(inspection.end)&&inspection.start>=0&&
     inspection.end>inspection.start&&inspection.end-inspection.start<=(inspection.stage==='derived'?4096:128)&&
     sources.some(item=>item.uri===inspection.uri&&inspection.end<=item.text.length)){

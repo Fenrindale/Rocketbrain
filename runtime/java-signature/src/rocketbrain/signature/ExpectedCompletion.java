@@ -32,6 +32,7 @@ import static rocketbrain.signature.SignatureInspector.object;
 
 /** Observes Java target typing at a simulated expression hole in an in-memory source. */
 final class ExpectedCompletion {
+    private record Visible(VariableElement variable, TreePath declaration) {}
     private record Target(List<TypeMirror> types, String context, String call) {
         Target(TypeMirror type, String context, String call) {
             this(type == null ? List.of() : List.of(type), context, call);
@@ -219,21 +220,55 @@ final class ExpectedCompletion {
                variable.getKind()==ElementKind.EXCEPTION_PARAMETER;
     }
 
-    private List<Map<String,Object>> candidates(TreePath site, int offset, Target match) {
-        var result=new ArrayList<Map<String,Object>>();
+    private List<Visible> visibleLocals(TreePath site, int offset) {
+        var result=new ArrayList<Visible>();
         var names=new HashSet<String>();
         for (Scope scope=trees.getScope(site);scope!=null;scope=scope.getEnclosingScope()) {
             for (Element element:scope.getLocalElements()) {
-                if (!(element instanceof VariableElement variable) || !local(variable) || !names.add(variable.getSimpleName().toString()) ||
-                    !compatible(variable,match)) continue;
+                if (!(element instanceof VariableElement variable) || !local(variable) || !names.add(variable.getSimpleName().toString())) continue;
                 TreePath declaration=declaration(variable,site,offset);
                 if (declaration==null) continue;
-                result.add(variable(variable,declaration));
-                if (result.size()>160) throw new IllegalArgumentException("Too many type-compatible bindings in this Java expression.");
+                result.add(new Visible(variable,declaration));
             }
+        }
+        return result;
+    }
+
+    private List<Map<String,Object>> candidates(TreePath site, int offset, Target match) {
+        var result=new ArrayList<Map<String,Object>>();
+        for (var binding:visibleLocals(site,offset)) {
+            if (!compatible(binding.variable,match)) continue;
+            result.add(variable(binding.variable,binding.declaration));
+            if (result.size()>160) throw new IllegalArgumentException("Too many type-compatible bindings in this Java expression.");
         }
         result.sort(Comparator.comparing(item -> item.get("name").toString()));
         return result;
+    }
+
+    private List<Map<String,Object>> collectionCandidates(TreePath site,int offset,Target target) {
+        var conversions=new ExpectedCollectionConversions(types);
+        var result=new ArrayList<Map<String,Object>>();
+        for (var local:visibleLocals(site,offset)) {
+            if (raw(local.variable.asType())) continue;
+            var model=variable(local.variable,local.declaration);
+            result.addAll(conversions.proposals(local.variable.asType(),model,target.types()));
+            if (result.size()>=160) break;
+        }
+        return result.stream().limit(160).toList();
+    }
+
+    private List<Map<String,Object>> conversionReads(TreePath site,int offset) {
+        var reads=new ArrayList<Map<String,Object>>();
+        new TreePathScanner<Void,Void>() {
+            @Override public Void visitIdentifier(IdentifierTree node, Void p) {
+                if (trees.getElement(getCurrentPath()) instanceof VariableElement binding && local(binding)) {
+                    TreePath declared=declaration(binding,site,offset);
+                    if (declared!=null) reads.add(variable(binding,declared));
+                }
+                return super.visitIdentifier(node,p);
+            }
+        }.scan(site,null);
+        return reads;
     }
 
     private List<Map<String,Object>> staticCandidates(TreePath site,Target target) {
@@ -284,7 +319,8 @@ final class ExpectedCompletion {
     }
 
     Map<String,Object> inspect(int start, int end, String stage) {
-        boolean staticPlan=stage.equals("static-plan"),plan=stage.equals("plan")||staticPlan,derived=stage.equals("derived");
+        boolean staticPlan=stage.equals("static-plan"),plan=stage.equals("plan")||staticPlan;
+        boolean conversion=stage.equals("collection-verify"),derived=stage.equals("derived")||conversion;
         var exact=new ArrayList<TreePath>();
         new TreePathScanner<Void,Void>() {
             private void record(Tree tree) {
@@ -325,14 +361,19 @@ final class ExpectedCompletion {
         if (derived) {
             var selected=derivedValue(site,target);
             if (selected==null) return error("The completed Java expression is not a type-compatible constructor or member.");
+            if (conversion) {
+                indexBindings();
+                selected.put("reads",conversionReads(site,start));
+            }
             report.put("selected",selected);
             return report;
         }
+        indexBindings();
         if (staticPlan) {
             report.put("staticCandidates",staticCandidates(site,target));
+            report.put("collectionCandidates",collectionCandidates(site,start,target));
             return report;
         }
-        indexBindings();
         if (plan) report.put("candidates",candidates(site,start,target));
         else {
             if (!(trees.getElement(site) instanceof VariableElement binding) || !compatible(binding,target)) {

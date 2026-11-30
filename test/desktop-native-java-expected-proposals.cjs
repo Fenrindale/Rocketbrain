@@ -19,6 +19,9 @@ const source=[
   '    Report copy(Report report) { return report; }',
   '    private static final int emptyWrong = 0;',
   '    java.util.Optional<String> optional() { return java.util.Optional.empty(); }',
+  '    java.util.List<String> names(String[] visibleNames, Integer[] visibleDecoys) {',
+  '        return java.util.Arrays.asList(visibleNames);',
+  '    }',
   '}', ''
 ];
 const editor=page=>page.locator('[id="workbench.parts.editor"]');
@@ -41,7 +44,7 @@ async function open(page) {
   await status(page).getByText(/Rocketbrain Java[^\n]*Ready/i).first().waitFor({timeout:70000});
 }
 
-async function complete(page,{row,token,prefix,expected,choice,excluded,repeat=false}) {
+async function complete(page,{row,token,prefix,expected,choice,excluded,repeatTitle}) {
   const original=source[row-1];
   const column=original.indexOf(token)+1;
   assert.ok(column>0);
@@ -56,10 +59,10 @@ async function complete(page,{row,token,prefix,expected,choice,excluded,repeat=f
   await lines(page).filter({hasText:original.replace(token,prefix).trim()}).first().waitFor({timeout:10000});
   await page.keyboard.press('Control+Shift+Space');
   await picker(page).getByText('Complete '+expected,{exact:true}).first().waitFor({timeout:42000});
-  if (repeat) {
+  if (repeatTitle) {
     assert.equal(await picker(page).getByText(choice,{exact:true}).count(),0);
     await page.keyboard.press('Control+Shift+Space');
-    await picker(page).getByText('Complete '+expected+' · Static members',{exact:true}).first().waitFor({timeout:42000});
+    await picker(page).getByText('Complete '+expected+' · '+repeatTitle,{exact:true}).first().waitFor({timeout:42000});
   }
   assert.equal(await picker(page).getByText(excluded,{exact:true}).count(),0);
   await picker(page).getByText(choice,{exact:true}).first().click({timeout:10000});
@@ -79,9 +82,18 @@ async function exerciseExpectedProposals(page,step) {
     'Completed the String-valued member of a method-result chain and excluded its Integer-valued sibling.');
   const row=source.findIndex(line=>line.includes('return java.util.Optional.empty()'))+1;
   await complete(page,{row,token:'java.util.Optional.empty()',prefix:'emp',expected:'java.util.Optional<java.lang.String>',
-    choice:'Optional.empty()',excluded:'ExpectedProposalsShortcut.emptyWrong',repeat:true});
+    choice:'Optional.empty()',excluded:'ExpectedProposalsShortcut.emptyWrong',repeatTitle:'Static members'});
   step('Java expected static member → Ctrl+Shift+Space twice',
     'Expanded the same expected-type picker and accepted a compiler-verified zero-argument static method.');
 }
 
-module.exports={seedExpectedProposals,exerciseExpectedProposals};
+async function exerciseExpectedCollections(page,step) {
+  await open(page);
+  const row=source.findIndex(line=>line.includes('return java.util.Arrays.asList(visibleNames)'))+1;
+  await complete(page,{row,token:'java.util.Arrays.asList(visibleNames)',prefix:'visible',expected:'java.util.List<java.lang.String>',
+    choice:'Arrays.asList(visibleNames)',excluded:'Arrays.asList(visibleDecoys)',repeatTitle:'Collection conversions'});
+  step('Java array conversion → Ctrl+Shift+Space twice',
+    'Expanded the same picker, accepted the compiler-verified list view of the visible String array, and excluded the Integer array.');
+}
+
+module.exports={seedExpectedProposals,exerciseExpectedProposals,exerciseExpectedCollections};

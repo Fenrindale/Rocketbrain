@@ -7,6 +7,7 @@ const path=require('node:path');
 const {fileURLToPath,pathToFileURL}=require('node:url');
 const {test}=require('node:test');
 const {proposalHole,readProposalSite,jdtProposalCandidates,verifyProposal}=require('../src/java/expected-completion-proposals');
+const {collectionProposalCandidates}=require('../src/java/expected-collection-completion');
 const {createExpectedCompletion,PICKER_CONTEXT}=require('../src/java/expected-completion-vscode');
 const {analyzeJavaSources}=require('../src/java/signature-compiler');
 const {resolveLaunch,serverSettings}=require('../src/java/runtime');
@@ -39,6 +40,20 @@ test('advanced Java completion anchors only one terminal token and keeps constru
   assert.equal(verifyProposal(before,option,{...before,call:'fixture.Probe#use(java.lang.Object)',selected}),undefined);
 });
 
+test('the collection conversion picker requires the same scoped source binding and enclosing overload',()=>{
+  const source={name:'entries',kind:'PARAMETER',type:'fixture.Bean[][]',declarationStart:14};
+  const hole={prefix:'ent',start:90};
+  const [choice]=collectionProposalCandidates([{conversion:'collection-array',source,component:'fixture.Bean[]'}],hole);
+  assert.equal(choice.insert,'((java.util.Collection<?>) entries).toArray(new fixture.Bean[0][])');
+  assert.deepEqual(collectionProposalCandidates([{conversion:'collection-array',source,component:'fixture.Bean[bad]'}],hole),[]);
+  const before={expectedType:'fixture.Bean[][]',context:'argument',call:'fixture.Bean#run(fixture.Bean[][])'};
+  const selected={kind:'method',owner:'java.util.Collection',name:'toArray',binding:'java.util.Collection#toArray(T[])',
+    type:before.expectedType,reads:[source]};
+  assert.deepEqual(verifyProposal(before,choice,{...before,selected}),selected);
+  assert.equal(verifyProposal(before,choice,{...before,selected:{...selected,reads:[{...source,declarationStart:15}]}}),undefined);
+  assert.equal(verifyProposal(before,choice,{...before,call:'fixture.Bean#run(java.lang.Object)',selected}),undefined);
+});
+
 test('real JDT and Javac complete a Spring constructor, generic subtype and typed chain without running project code',{
   skip:!config,timeout:210000
 },async t=>{
@@ -63,6 +78,21 @@ test('real JDT and Javac complete a Spring constructor, generic subtype and type
     '  String environment(ApplicationContext context) { return context.getEnvironment().getProperty("rb.key"); }',
     '  String typed(Report report) { return copy(report).description(); }',
     '  Optional<String> staticChoices() { return java.util.Optional.empty(); }',
+    '  List<BeanDefinition> definitions(BeanDefinition[] beanDefinitions, Integer[] beanCounts) {',
+    '    return java.util.Arrays.asList(beanDefinitions);',
+    '  }',
+    '  BeanDefinition[] queued(java.util.Collection<BeanDefinition> pendingDefinitions) {',
+    '    return ((java.util.Collection<?>) pendingDefinitions).toArray(new org.springframework.beans.factory.config.BeanDefinition[0]);',
+    '  }',
+    '  java.util.Set<BeanDefinition> unique(List<BeanDefinition> submittedDefinitions) {',
+    '    return new java.util.LinkedHashSet<>(submittedDefinitions);',
+    '  }',
+    '  List<Integer> countList(int[] rawCounts) {',
+    '    return java.util.Arrays.stream(rawCounts).boxed().collect(java.util.stream.Collectors.toList());',
+    '  }',
+    '  int[] countArray(List<Integer> selectedCounts) {',
+    '    return selectedCounts.stream().mapToInt(java.lang.Integer::intValue).toArray();',
+    '  }',
     '  Report copy(Report report) { return report; }',
     '}', ''
   ].join('\n');
@@ -199,4 +229,36 @@ test('real JDT and Javac complete a Spring constructor, generic subtype and type
   assert.equal((await choosing).state,'applied');
   assert.equal(contexts.get(PICKER_CONTEXT),false);
   assert.equal(buffer,source);
+
+  const conversions=[
+    ['java.util.Arrays.asList(beanDefinitions)','bean','reference-array-list','beanDefinitions'],
+    ['((java.util.Collection<?>) pendingDefinitions).toArray(new org.springframework.beans.factory.config.BeanDefinition[0])',
+      'pend','collection-array','pendingDefinitions'],
+    ['new java.util.LinkedHashSet<>(submittedDefinitions)','subm','collection-set','submittedDefinitions'],
+    ['java.util.Arrays.stream(rawCounts).boxed().collect(java.util.stream.Collectors.toList())','rawCo','primitive-array-list','rawCounts'],
+    ['selectedCounts.stream().mapToInt(java.lang.Integer::intValue).toArray()','select','collection-primitive-array','selectedCounts']
+  ];
+  for (const [conversion,partial,action,variable] of conversions) {
+    const start=source.indexOf('return '+conversion)+'return '.length;
+    assert.ok(start>7);
+    change(source.slice(0,start)+partial+source.slice(start+conversion.length));
+    const point=document.positionAt(start+partial.length),id='conversion:'+action+':'+variable;
+    editor.selection=new Selection(point,point);
+    const choosing=service.run();
+    await until(()=>opened,30000);
+    try {
+      assert.equal(opened.items.some(item=>item.id===id),false);
+      await service.repeat();
+      assert.ok(opened.title.endsWith(' · Collection conversions'),opened.title);
+      const option=opened.items.find(item=>item.id===id);
+      assert.ok(option,JSON.stringify(opened.items));
+      assert.equal(opened.items.some(item=>item.id.endsWith(':beanCounts')),false);
+      opened.accept(option);
+      assert.equal((await choosing).state,'applied');
+      assert.equal(buffer,source);
+    } finally {
+      opened?.hide();
+    }
+  }
+  assert.equal(await fs.readFile(file,'utf8'),source);
 });
