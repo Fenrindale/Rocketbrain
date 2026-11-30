@@ -22,6 +22,9 @@ const source=[
   '    java.util.List<String> names(String[] visibleNames, Integer[] visibleDecoys) {',
   '        return java.util.Arrays.asList(visibleNames);',
   '    }',
+  '    String nested(boolean useName, String nestedName, Integer nestedDecoy) {',
+  '        return useName ? nestedName : "fallback";',
+  '    }',
   '}', ''
 ];
 const editor=page=>page.locator('[id="workbench.parts.editor"]');
@@ -96,4 +99,13 @@ async function exerciseExpectedCollections(page,step) {
     'Expanded the same picker, accepted the compiler-verified list view of the visible String array, and excluded the Integer array.');
 }
 
-module.exports={seedExpectedProposals,exerciseExpectedProposals,exerciseExpectedCollections};
+async function exerciseExpectedNested(page,step) {
+  await open(page);
+  const row=source.findIndex(line=>line.includes('return useName ?'))+1;
+  await complete(page,{row,token:'nestedName',prefix:'nested',expected:'java.lang.String',
+    choice:'nestedName',excluded:'nestedDecoy'});
+  step('Java conditional result → Ctrl+Shift+Space',
+    'Completed the attributed String value inside a ternary branch without including the Integer decoy.');
+}
+
+module.exports={seedExpectedProposals,exerciseExpectedProposals,exerciseExpectedCollections,exerciseExpectedNested};

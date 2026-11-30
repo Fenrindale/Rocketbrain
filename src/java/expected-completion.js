@@ -3,7 +3,8 @@
 const { validIdentifier } = require('./file-templates');
 
 const kinds = new Set(['PARAMETER','LOCAL_VARIABLE','EXCEPTION_PARAMETER']);
-const contexts = new Set(['initializer','assignment','return','lambda','argument','constructor-argument','array-element']);
+const contexts = new Set(['initializer','assignment','return','lambda','argument','constructor-argument','array-element',
+  'conditional-branch','switch-result','boolean-condition']);
 
 function completionHole(text,offset) {
   if (typeof text!=='string'||!Number.isSafeInteger(offset)||offset<0||offset>text.length||
@@ -11,7 +12,7 @@ function completionHole(text,offset) {
   const left = /[$\p{ID_Continue}]*$/u.exec(text.slice(Math.max(0,offset-130),offset))[0];
   const right = /^[$\p{ID_Continue}]*/u.exec(text.slice(offset,offset+130))[0];
   const start = offset-left.length, end = offset+right.length;
-  if (end-start>128 || end>start&&!validIdentifier(left+right) || /[.:]\s*$/u.test(text.slice(Math.max(0,start-256),start))) {
+  if (end-start>128 || end>start&&!validIdentifier(left+right) || /(?:\.|::)\s*$/u.test(text.slice(Math.max(0,start-256),start))) {
     throw Error('Place the cursor on a standalone unfinished Java value.');
   }
   return { start,end,prefix:left };

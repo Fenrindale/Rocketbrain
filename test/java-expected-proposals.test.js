@@ -55,7 +55,7 @@ test('the collection conversion picker requires the same scoped source binding a
 });
 
 test('real JDT and Javac complete a Spring constructor, generic subtype and typed chain without running project code',{
-  skip:!config,timeout:210000
+  skip:!config,timeout:245000
 },async t=>{
   const settingsConfig=JSON.parse(await fs.readFile(config,'utf8'));
   const {javaHome,serverPath}=settingsConfig.settings||settingsConfig;
@@ -92,6 +92,24 @@ test('real JDT and Javac complete a Spring constructor, generic subtype and type
     '  }',
     '  int[] countArray(List<Integer> selectedCounts) {',
     '    return selectedCounts.stream().mapToInt(java.lang.Integer::intValue).toArray();',
+    '  }',
+    '  int consume(String value) { return value.length(); }',
+    '  int consume(Object value) { return -1; }',
+    '  int conditional(boolean test, String candidateName, Integer candidateNumber) {',
+    '    return consume(test ? candidateName : "other");',
+    '  }',
+    '  String alternate(boolean test, String otherName, boolean otherFlag) {',
+    '    return test ? "" : otherName;',
+    '  }',
+    '  String arrow(int selector, String arrowName, int arrowNumber) {',
+    '    return switch (selector) { case 0 -> arrowName; default -> ""; };',
+    '  }',
+    '  String yieldValue(int selector, String yieldName, int yieldNumber) {',
+    '    return switch (selector) { case 0 -> { yield yieldName; } default -> ""; };',
+    '  }',
+    '  boolean guard(boolean guardValue, Integer guardNumber) {',
+    '    if (!guardValue) return true;',
+    '    return false;',
     '  }',
     '  Report copy(Report report) { return report; }',
     '}', ''
@@ -261,4 +279,24 @@ test('real JDT and Javac complete a Spring constructor, generic subtype and type
     }
   }
   assert.equal(await fs.readFile(file,'utf8'),source);
+
+  const nested=[
+    ['test ? candidateName :','candidateName','candidate','conditional-branch','java.lang.String','fixture.SpringExpected#consume(java.lang.String)'],
+    [': otherName;','otherName','other','conditional-branch','java.lang.String',''],
+    ['case 0 -> arrowName;','arrowName','arrow','switch-result','java.lang.String',''],
+    ['yield yieldName;','yieldName','yieldN','switch-result','java.lang.String',''],
+    ['if (!guardValue)','guardValue','guard','boolean-condition','boolean','']
+  ];
+  for (const [context,name,partial,kind,type,call] of nested) {
+    const start=source.indexOf(context)+context.indexOf(name);
+    assert.ok(start>0);
+    change(source.slice(0,start)+partial+source.slice(start+name.length));
+    const report=await service.inspect({document,position:document.positionAt(start+partial.length)});
+    assert.equal(report.context,kind,JSON.stringify(report));
+    assert.equal(report.call,call);
+    assert.equal(report.expectedType,type);
+    assert.deepEqual(report.candidates.map(option=>option.name),[name]);
+    assert.equal((await service.apply(report,name)).state,'applied');
+    assert.equal(buffer,source);
+  }
 });

@@ -103,9 +103,40 @@ final class ExpectedCompletion {
     }
 
     private Target target(TreePath expression) {
+        return target(expression,0);
+    }
+
+    private Target target(TreePath expression,int depth) {
+        if (depth>=32) return null;
         expression=outsideParentheses(expression);
         TreePath parent=expression.getParentPath();
         if (parent==null) return null;
+        Tree value=expression.getLeaf();
+        Tree owner=parent.getLeaf();
+        if (owner instanceof ConditionalExpressionTree conditional) {
+            var surrounding=target(parent,depth+1);
+            if (conditional.getCondition()==value) return booleanTarget(surrounding);
+            return nestedTarget(surrounding,"conditional-branch");
+        }
+        if (owner instanceof CaseTree rule && rule.getCaseKind()==CaseTree.CaseKind.RULE && rule.getBody()==value &&
+                parent.getParentPath().getLeaf() instanceof SwitchExpressionTree) {
+            return nestedTarget(target(parent.getParentPath(),depth+1),"switch-result");
+        }
+        if (owner instanceof YieldTree yielded && yielded.getValue()==value) {
+            for (TreePath path=parent.getParentPath();path!=null;path=path.getParentPath()) {
+                if (path.getLeaf() instanceof SwitchExpressionTree) {
+                    return nestedTarget(target(path,depth+1),"switch-result");
+                }
+                if (path.getLeaf() instanceof LambdaExpressionTree || path.getLeaf() instanceof MethodTree ||
+                    path.getLeaf() instanceof ClassTree) break;
+            }
+        }
+        if (owner.getKind()==Tree.Kind.CONDITIONAL_AND || owner.getKind()==Tree.Kind.CONDITIONAL_OR ||
+            owner.getKind()==Tree.Kind.LOGICAL_COMPLEMENT) return booleanTarget(target(parent,depth+1));
+        if (owner instanceof IfTree condition && condition.getCondition()==value ||
+            owner instanceof WhileLoopTree loop && loop.getCondition()==value ||
+            owner instanceof DoWhileLoopTree repeat && repeat.getCondition()==value ||
+            owner instanceof ForLoopTree iteration && iteration.getCondition()==value) return booleanTarget(null);
         if (parent.getLeaf() instanceof VariableTree variableTree && variableTree.getInitializer()==expression.getLeaf() &&
                 trees.getElement(parent) instanceof VariableElement variable &&
             (variable.getKind()==ElementKind.LOCAL_VARIABLE || variable.getKind()==ElementKind.FIELD)) {
@@ -136,6 +167,14 @@ final class ExpectedCompletion {
             return lambdaTarget(parent);
         }
         return null;
+    }
+
+    private static Target nestedTarget(Target surrounding,String context) {
+        return surrounding==null ? null : new Target(surrounding.types(),context,surrounding.call());
+    }
+
+    private Target booleanTarget(Target surrounding) {
+        return new Target(types.getPrimitiveType(TypeKind.BOOLEAN),"boolean-condition",surrounding==null?"":surrounding.call());
     }
 
     private boolean meaningful(TypeMirror target) {
