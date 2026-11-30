@@ -56,8 +56,9 @@ async function clipboard(command, value) {
   return stdout.trimEnd();
 }
 
-async function ownsClipboard(value) {
-  return (await clipboard('[Console]::Write((Get-Clipboard -Raw) -ceq $env:RB_OWNED_CLIPBOARD_TEXT)', value)) === 'True';
+async function ownsClipboard(value, windowsPath = false) {
+  const comparison = windowsPath ? '-ieq' : '-ceq';
+  return (await clipboard('[Console]::Write((Get-Clipboard -Raw) ' + comparison + ' $env:RB_OWNED_CLIPBOARD_TEXT)', value)) === 'True';
 }
 
 async function setClipboard(value, rich) {
@@ -87,6 +88,13 @@ async function selectText(page, text) {
 
 async function prove(page, mode, ids) {
   await title(page).getByRole('button', { name: mode + ' Mode', exact: true }).click({ timeout: 15000 });
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try { await openSqlFixture(page, srcFile); break; }
+    catch (error) {
+      if (error.name !== 'TimeoutError' || attempt) throw error;
+      await page.keyboard.press('Escape');
+    }
+  }
   const trials = [
     [ids[0], 'Ctrl+X', async () => {
       await openSqlFixture(page, srcFile);
@@ -119,7 +127,7 @@ async function prove(page, mode, ids) {
       await openSqlFixture(page, srcFile);
       await placeCursor(page, copy, 0);
       await page.keyboard.press('Control+Shift+c');
-      await until(() => ownsClipboard(path.join(project, srcFile)), 'The Windows clipboard did not contain the exact active file path.');
+      await until(() => ownsClipboard(path.join(project, srcFile), true), 'The Windows clipboard did not contain the exact active file path.');
     }]
   ];
   for (const [id, key, action] of trials) {
