@@ -140,7 +140,7 @@ writeFileSync(env.ROCKETBRAIN_ORACLE_PROBE_REPORT, JSON.stringify({
   lateAttach: { invokedBeforeController: true, nativeTargetRunning: true, breakpoint: 7, expiredTargetClosed: true },
   scalarExpressions: { breakpoint: 8, arithmetic: '7.5', exactInteger: '9007199254740994', concatenation: '007 :end',
     comparison: 'TRUE', nullComparison: true, shortCircuitCase: '6.25', fixtureValueUnchanged: '1.25' },
-  breakpointProperties: { condition: 'v_index > 2', passCount: 2, stoppedAtIteration: 4,
+  breakpointProperties: { condition: 'v_index >= 2', passCount: 2, stoppedAtIteration: 3,
     logOnlyIterations: [2, 4], ordinaryStop: 12, result: 20 }
 }, null, 2) + '\n');
 JS

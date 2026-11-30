@@ -53,9 +53,7 @@ function breakpointProperties({ condition, hitCondition, logMessage } = {}) {
 }
 
 async function breakpointOutcome(point, evaluate) {
-  point.hits = (point.hits + 1) % point.properties.hitCount;
-  if (point.hits !== 0) return { suspend: false };
-  const { condition, logMessage, parts } = point.properties;
+  const { condition, hitCount, logMessage, parts } = point.properties;
   if (condition) {
     const result = await evaluate(condition);
     if (result.type !== 'BOOLEAN' || result.kind !== 'null' &&
@@ -64,6 +62,8 @@ async function breakpointOutcome(point, evaluate) {
     }
     if (result.kind === 'null' || result.value === 'FALSE') return { suspend: false };
   }
+  point.hits = (point.hits + 1) % hitCount;
+  if (point.hits !== 0) return { suspend: false };
   if (!logMessage) return { suspend: true };
   let output = '';
   for (const part of parts) {
