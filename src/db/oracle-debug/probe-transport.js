@@ -58,6 +58,7 @@
  * @property {(routine: Routine, deadline: Deadline) => Promise<{sourceHash: string, debuggable: boolean, source: string}|null>} inspectCallee
  * @property {(seconds: number, deadline: Deadline) => Promise<void>} configureTimeout Calls SET_TIMEOUT.
  * @property {(serverId: string, deadline: Deadline) => Promise<void>} attach Calls ATTACH_SESSION with the new target's opaque ID.
+ * @property {(deadline: Deadline) => Promise<boolean>} targetRunning Confirms a previously invoked target is still running.
  * @property {(deadline: Deadline) => Promise<RuntimeInfo|ProbeStatus>} synchronize Requests line, depth and breakpoint info.
  * @property {(flag: 'none'|'break_next_line'|'break_any_call'|'break_any_return'|'abort_execution',
  *             deadline: Deadline) => Promise<RuntimeInfo|ProbeStatus>} advance CONTINUE with the same requested info as SYNCHRONIZE, 'none' is zero.

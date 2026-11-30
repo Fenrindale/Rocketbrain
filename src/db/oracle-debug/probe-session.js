@@ -82,6 +82,8 @@ class OracleProbeSession {
   #running = new Set();
   #targetTask;
   #targetOutcome;
+  #awaitingAttach;
+  #attachTimer;
   #cleanupTask;
   #phase = 'idle';
   #event;
@@ -95,7 +97,7 @@ class OracleProbeSession {
   /**
    * @param {import('./probe-transport').OracleProbeJdbcTransport} transport
    * @param {import('./probe-transport').OracleOrigin} origin
-   * @param {{commandTimeoutMs?: number, runTimeoutMs?: number, cleanupTimeoutMs?: number, serverTimeoutSeconds?: number, skipStepInto?: string[]}} [options]
+   * @param {{commandTimeoutMs?: number, runTimeoutMs?: number, cleanupTimeoutMs?: number, serverTimeoutSeconds?: number, attachTimeoutMs?: number, skipStepInto?: string[]}} [options]
    */
   constructor(transport, origin, options = {}) {
     this.#transport = transport;
@@ -106,6 +108,8 @@ class OracleProbeSession {
       cleanup: limit(options.cleanupTimeoutMs, 2_000, 10, 10_000)
     };
     this.#serverTimeoutSeconds = limit(options.serverTimeoutSeconds, 60, 1, 300);
+    const maximumAttach = this.#serverTimeoutSeconds * 1000;
+    this.#deadlines.attach = limit(options.attachTimeoutMs, Math.min(45_000, maximumAttach - 200), 10, maximumAttach);
     const names = options.skipStepInto ?? [];
     if (!Array.isArray(names) || names.length > 64 || names.some(name => typeof name !== 'string' || !identifier.test(name))) {
       throw new OracleProbeError('invalid-step-filter', 'Oracle Step Into filters must be owned standalone routine names.');
@@ -117,35 +121,95 @@ class OracleProbeSession {
   get outcome() { return this.#targetOutcome; }
 
   async start(routine, args = []) {
-    this.#requirePhase('idle');
-    this.#routine = ownedRoutine(routine, this.#origin.owner);
-    if (!Array.isArray(args) || args.length > 64) throw new OracleProbeError('invalid-bind', 'Oracle debugging supports up to 64 scalar inputs.');
-    const bindings = Object.freeze(Array.from(args, scalarBind));
-    this.#phase = 'starting';
+    const bindings = this.#begin(routine, args);
     try {
       const targetIdentity = await this.#open('target', 'openTarget');
-      const controllerIdentity = await this.#open('controller', 'openController');
-      if (targetIdentity.instance !== controllerIdentity.instance || targetIdentity.session === controllerIdentity.session) {
-        throw new OracleProbeError('identity-mismatch', 'Oracle Probe requires two distinct JDBC sessions on the same Oracle instance.');
-      }
-      const source = await this.#rpc('controller', 'inspectSource', this.#routine);
-      if (source?.sourceHash !== this.#routine.sourceHash) throw new OracleProbeError('stale-source', 'The selected routine source has changed on the Oracle server.');
-      if (source.debuggable !== true) throw new OracleProbeError('no-debug-info', 'The deployed Oracle routine has no debug information.');
-
-      await this.#rpc('target', 'prepareRoutine', this.#routine, bindings);
-      const serverId = await this.#rpc('target', 'initialize');
-      if (!plainString(serverId, 512)) throw new OracleProbeError('protocol', 'Oracle Probe did not return a debug session identifier.');
-      await this.#rpc('target', 'configureTimeout', this.#serverTimeoutSeconds);
-      await this.#rpc('controller', 'configureTimeout', this.#serverTimeoutSeconds);
-      await this.#rpc('controller', 'attach', serverId);
-      this.#attached = true;
-      await this.#rpc('target', 'arm');
-      this.#targetTask = this.#runTarget();
+      await this.#openController(targetIdentity);
+      const serverId = await this.#prepareTarget(bindings);
+      await this.#attachController(serverId);
+      await this.#invokeTarget();
       return await this.#nextEvent(this.#rpc('controller', 'synchronize'));
     } catch (error) {
       await this.stop();
       throw error;
     }
+  }
+
+  async startForAttach(routine, args = []) {
+    const bindings = this.#begin(routine, args);
+    try {
+      const targetIdentity = await this.#open('target', 'openTarget');
+      const serverId = await this.#prepareTarget(bindings);
+      const expiresAt = Date.now() + this.#deadlines.attach;
+      this.#awaitingAttach = { targetIdentity, serverId };
+      this.#phase = 'awaiting-attach';
+      this.#attachTimer = setTimeout(() => { void this.stop(); }, this.#deadlines.attach);
+      this.#attachTimer.unref();
+      await this.#invokeTarget();
+      return Object.freeze({ expiresAt, targetFinished: this.#targetTask.then(() => undefined) });
+    } catch (error) {
+      await this.stop();
+      throw error;
+    }
+  }
+
+  async attachStartedTarget() {
+    this.#requirePhase('awaiting-attach');
+    const { targetIdentity, serverId } = this.#awaitingAttach;
+    this.#awaitingAttach = undefined;
+    this.#phase = 'attaching';
+    try {
+      await this.#openController(targetIdentity);
+      if (this.#targetOutcome) throw new OracleProbeError('target-ended', 'The approved Oracle target is no longer running.');
+      await this.#attachController(serverId);
+      if (await this.#rpc('controller', 'targetRunning') !== true || this.#targetOutcome) {
+        throw new OracleProbeError('target-ended', 'Oracle did not confirm the approved target is running.');
+      }
+      return await this.#nextEvent(this.#rpc('controller', 'synchronize'));
+    } catch (error) {
+      await this.stop();
+      throw error;
+    } finally {
+      clearTimeout(this.#attachTimer);
+    }
+  }
+
+  #begin(routine, args) {
+    this.#requirePhase('idle');
+    this.#routine = ownedRoutine(routine, this.#origin.owner);
+    if (!Array.isArray(args) || args.length > 64) throw new OracleProbeError('invalid-bind', 'Oracle debugging supports up to 64 scalar inputs.');
+    const bindings = Object.freeze(Array.from(args, scalarBind));
+    this.#phase = 'starting';
+    return bindings;
+  }
+
+  async #openController(targetIdentity) {
+    const controllerIdentity = await this.#open('controller', 'openController');
+    if (targetIdentity.instance !== controllerIdentity.instance || targetIdentity.session === controllerIdentity.session) {
+      throw new OracleProbeError('identity-mismatch', 'Oracle Probe requires two distinct JDBC sessions on the same Oracle instance.');
+    }
+    const source = await this.#rpc('controller', 'inspectSource', this.#routine);
+    if (source?.sourceHash !== this.#routine.sourceHash) throw new OracleProbeError('stale-source', 'The selected routine source has changed on the Oracle server.');
+    if (source.debuggable !== true) throw new OracleProbeError('no-debug-info', 'The deployed Oracle routine has no debug information.');
+  }
+
+  async #prepareTarget(bindings) {
+    await this.#rpc('target', 'prepareRoutine', this.#routine, bindings);
+    const serverId = await this.#rpc('target', 'initialize');
+    if (!plainString(serverId, 512)) throw new OracleProbeError('protocol', 'Oracle Probe did not return a debug session identifier.');
+    await this.#rpc('target', 'configureTimeout', this.#serverTimeoutSeconds);
+    return serverId;
+  }
+
+  async #attachController(serverId) {
+    await this.#rpc('controller', 'configureTimeout', this.#serverTimeoutSeconds);
+    await this.#rpc('controller', 'attach', serverId);
+    this.#attached = true;
+  }
+
+  async #invokeTarget() {
+    await this.#rpc('target', 'arm');
+    this.#targetTask = this.#runTarget();
   }
 
   async step(action) {
@@ -413,6 +477,8 @@ class OracleProbeSession {
 
   stop() {
     if (this.#cleanupTask) return this.#cleanupTask;
+    clearTimeout(this.#attachTimer);
+    this.#awaitingAttach = undefined;
     const paused = this.#phase === 'paused' && !this.#busy;
     this.#phase = 'stopping';
     this.#cleanupTask = Promise.resolve().then(() => this.#cleanup(paused));
@@ -486,7 +552,7 @@ class OracleProbeSession {
     } catch (error) {
       this.#targetOutcome = Object.freeze({ kind: 'failed', error });
     }
-    if (this.#phase === 'paused') void this.stop();
+    if (this.#phase === 'paused' || this.#phase === 'awaiting-attach') void this.stop();
     return this.#targetOutcome;
   }
 

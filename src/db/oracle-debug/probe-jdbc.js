@@ -190,6 +190,11 @@ function controllerLease(identity, wire, authorize) {
     },
     async configureTimeout(seconds, deadline) { await request('timeout', [seconds], deadline); },
     async attach(debugId, deadline) { authorize(debugId); await request('attach', [debugId], deadline); },
+    async targetRunning(deadline) {
+      const [running] = await request('target-running', [], deadline);
+      if (!['true', 'false'].includes(running)) throw error('protocol', 'Oracle Probe did not report target liveness.');
+      return running === 'true';
+    },
     async synchronize(deadline) { return runtime(await request('synchronize', [], deadline)); },
     async advance(flag, deadline) { return runtime(await request('advance', [flag], deadline)); },
     async lineMap(program, deadline) {
