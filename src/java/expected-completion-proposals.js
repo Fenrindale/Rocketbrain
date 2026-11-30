@@ -130,4 +130,18 @@ function staticProposalCandidates(rows,prefix) {
     });
 }
 
-module.exports={proposalHole,readProposalSite,jdtProposalCandidates,proposalExpression,verifyProposal,staticProposalCandidates};
+function instanceProposalCandidates(rows,prefix) {
+  if (!Array.isArray(rows)||rows.length>160) return [];
+  return rows.filter(item=>['method','field'].includes(item?.kind)&&validIdentifier(item.name)&&
+    item.name.startsWith(prefix)&&typeof item.owner==='string'&&item.owner.split('.').every(validIdentifier)&&
+    typeof item.qualify==='boolean'&&(!item.qualify||item.kind==='field')&&
+    item.declaredBinding===item.owner+'#'+item.name+(item.kind==='method'?'()':''))
+    .slice(0,MAX_OPTIONS).map(item=>{
+      const insert=(item.qualify?'this.':'')+item.name+(item.kind==='method'?'()':'');
+      return {id:'instance:'+item.declaredBinding,name:item.name,label:insert,kind:item.kind,fqn:item.owner,insert,
+        declaredBinding:item.declaredBinding};
+    });
+}
+
+module.exports={proposalHole,readProposalSite,jdtProposalCandidates,proposalExpression,verifyProposal,staticProposalCandidates,
+  instanceProposalCandidates};

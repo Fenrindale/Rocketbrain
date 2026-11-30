@@ -26,6 +26,16 @@ const source=[
   '    String nested(boolean useName, String nestedName, Integer nestedDecoy) {',
   '        return useName ? nestedName : "fallback";',
   '    }',
+  '    private final String priorityLabel = "value";',
+  '    private final int priorityLabelCount = 3;',
+  '    String unqualifiedField() { return priorityLabel; }',
+  '    private String localLabel() { return priorityLabel; }',
+  '    private int localLabelCount() { return priorityLabelCount; }',
+  '    private String localLabelWithArguments(String value) { return value; }',
+  '    String unqualifiedGetter() { return localLabel(); }',
+  '    java.util.Set<? extends Number> bounded(java.util.List<Integer> boundValues, java.util.List<String> boundNames) {',
+  '        return new java.util.LinkedHashSet<>(boundValues);',
+  '    }',
   '}', ''
 ];
 const editor=page=>page.locator('[id="workbench.parts.editor"]');
@@ -119,4 +129,29 @@ async function exerciseExpectedStaticArguments(page,step) {
     'Accepted the exact static String.valueOf(int) overload with the visible int operand and retained the verified source binding.');
 }
 
-module.exports={seedExpectedProposals,exerciseExpectedProposals,exerciseExpectedCollections,exerciseExpectedNested,exerciseExpectedStaticArguments};
+async function exerciseExpectedVisibleMembers(page,step) {
+  await open(page);
+  const field=source.findIndex(line=>line.includes('return priorityLabel;'))+1;
+  await complete(page,{row:field,token:'priorityLabel',prefix:'priorityLa',expected:'java.lang.String',
+    choice:'priorityLabel',excluded:'priorityLabelCount'});
+  step('Java expected instance field → Ctrl+Shift+Space',
+    'Completed the accessible instance field from a bare prefix and excluded its Integer-valued sibling.');
+  const getter=source.findIndex(line=>line.includes('return localLabel();'))+1;
+  await complete(page,{row:getter,token:'localLabel()',prefix:'localLa',expected:'java.lang.String',
+    choice:'localLabel()',excluded:'localLabelCount()'});
+  step('Java expected unqualified getter → Ctrl+Shift+Space',
+    'Completed the compiler-verified zero-argument instance method directly from an unqualified prefix.');
+}
+
+async function exerciseExpectedWildcardBounds(page,step) {
+  await open(page);
+  const token='new java.util.LinkedHashSet<>(boundValues)';
+  const row=source.findIndex(line=>line.includes(token))+1;
+  await complete(page,{row,token,prefix:'bound',expected:'java.util.Set<? extends java.lang.Number>',
+    choice:'new LinkedHashSet<>(boundValues)',excluded:'new LinkedHashSet<>(boundNames)',repeatTitle:'Collection conversions'});
+  step('Java expected wildcard collection → Ctrl+Shift+Space twice',
+    'Copied the visible List<Integer> into the requested upper-bounded Set and excluded a String list.');
+}
+
+module.exports={seedExpectedProposals,exerciseExpectedProposals,exerciseExpectedCollections,exerciseExpectedNested,exerciseExpectedStaticArguments,
+  exerciseExpectedVisibleMembers,exerciseExpectedWildcardBounds};

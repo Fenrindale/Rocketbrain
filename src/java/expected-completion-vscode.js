@@ -2,7 +2,8 @@
 
 const path = require('node:path');
 const { completionHole,substitute,readCompletion,verifyCompletion } = require('./expected-completion');
-const { proposalHole,readProposalSite,jdtProposalCandidates,proposalExpression,verifyProposal,staticProposalCandidates } = require('./expected-completion-proposals');
+const { proposalHole,readProposalSite,jdtProposalCandidates,proposalExpression,verifyProposal,staticProposalCandidates,
+  instanceProposalCandidates } = require('./expected-completion-proposals');
 const { collectionProposalCandidates } = require('./expected-collection-completion');
 const { lexJava } = require('../spring/java');
 
@@ -127,7 +128,11 @@ function createExpectedCompletion(vscode,{
       data.candidates=await checkedProposals(data,analyzed,checkAnchor,analyze,available,
         option=>proposalExpression(text,site,proposal,option),cancellation);
       data.completionKind=proposal.kind;
+    } else {
+      const available=instanceProposalCandidates(analyzed.expectedCompletion.instanceCandidates,hole.prefix);
+      data.candidates.push(...await checkedProposals(data,analyzed,checkAnchor,analyze,available,option=>option.insert,cancellation));
     }
+    checkAnchor(cancellation);
     const report=Object.freeze({...data,candidates:Object.freeze(data.candidates.map(candidate=>Object.freeze({...candidate})))});
     reports.set(report,{document,uri,text,hole,proposal,site,project,sources,originals,checkAnchor,analyze,analyzed,probe});
     return report;
@@ -254,7 +259,7 @@ function createExpectedCompletion(vscode,{
     if (!report.candidates.length && (report.completionKind || !canRepeat)) {
       const category=report.completionKind==='new'?'constructors':'members';
       void vscode.window.showInformationMessage(report.completionKind?'No compatible Java '+category+' match '+report.expectedType+'.':
-        'No visible local values match '+report.expectedType+'.');
+        'No visible values match '+report.expectedType+'.');
       return null;
     }
     const current=()=>vscode.window.activeTextEditor===editor&&editor.selection.active.line===position.line&&
@@ -263,7 +268,7 @@ function createExpectedCompletion(vscode,{
     const choice=!report.completionKind&&canRepeat
       ? await pickOrdinary(report,current)
       : await vscode.window.showQuickPick(pickerItems(report.candidates),{title:'Complete '+report.expectedType,
-        placeHolder:report.completionKind?'Choose a type-compatible Java proposal':'Choose a parameter or initialized local value'});
+        placeHolder:'Choose a type-compatible Java value'});
     return choice&&current()&&operation('Verify Java Value Completion',cancellation=>apply(report,choice.id,{cancellation}));
   }
 

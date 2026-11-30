@@ -243,10 +243,13 @@ final class ExpectedCompletion {
                 declared.asElement() instanceof TypeElement type && !type.getTypeParameters().isEmpty();
     }
 
+    private boolean compatibleValue(TypeMirror from,Target target) {
+        return from!=null && from.getKind()!=TypeKind.VOID && !raw(from) &&
+            target.types().stream().anyMatch(expected -> types.isAssignable(from,expected));
+    }
+
     private boolean compatible(VariableElement variable, Target target) {
-        TypeMirror from=variable.asType();
-        if (raw(from)) return false;
-        return target.types().stream().anyMatch(expected -> types.isAssignable(from,expected));
+        return compatibleValue(variable.asType(),target);
     }
 
     private Map<String,Object> variable(VariableElement variable, TreePath declaration) {
@@ -282,6 +285,58 @@ final class ExpectedCompletion {
         }
         result.sort(Comparator.comparing(item -> item.get("name").toString()));
         return result;
+    }
+
+    private List<Map<String,Object>> instanceCandidates(TreePath site,Target target) {
+        var scope=trees.getScope(site);
+        var owner=scope.getEnclosingClass();
+        if (owner==null || !(owner.asType() instanceof DeclaredType receiver)) return List.of();
+        Element enclosing=null;
+        for (TreePath path=site;path!=null && !(path.getLeaf() instanceof ClassTree);path=path.getParentPath()) {
+            if (path.getLeaf() instanceof BlockTree block && block.isStatic()) return List.of();
+            if (path.getLeaf() instanceof MethodTree || path.getLeaf() instanceof VariableTree) {
+                var declaration=trees.getElement(path);
+                if (declaration instanceof ExecutableElement ||
+                    declaration instanceof VariableElement variable && variable.getKind().isField()) {
+                    if (declaration.getModifiers().contains(Modifier.STATIC)) return List.of();
+                    enclosing=declaration;
+                    break;
+                }
+            }
+        }
+
+        var shadowed=new HashSet<String>();
+        for (Scope layer=scope;layer!=null && owner.equals(layer.getEnclosingClass());layer=layer.getEnclosingScope()) {
+            for (Element element:layer.getLocalElements()) {
+                if (element instanceof VariableElement variable && !variable.getKind().isField()) {
+                    shadowed.add(variable.getSimpleName().toString());
+                }
+            }
+        }
+        var candidates=new ArrayList<Map<String,Object>>();
+        for (Element member:elements.getAllMembers(owner)) {
+            if (member.equals(enclosing) || member.getModifiers().contains(Modifier.STATIC) ||
+                !(member.getEnclosingElement() instanceof TypeElement declaring) || declaring.getQualifiedName().isEmpty() ||
+                !trees.isAccessible(scope,member,receiver)) continue;
+            String kind,name=member.getSimpleName().toString(),fqn=declaring.getQualifiedName().toString(),binding;
+            TypeMirror result;
+            if (member instanceof VariableElement field && field.getKind()==ElementKind.FIELD) {
+                kind="field";
+                result=types.asMemberOf(receiver,field);
+                binding=fqn+"#"+name;
+            } else if (member instanceof ExecutableElement method && method.getKind()==ElementKind.METHOD &&
+                !method.isVarArgs() && method.getParameters().isEmpty() && method.getTypeParameters().isEmpty() &&
+                types.asMemberOf(receiver,method) instanceof ExecutableType signature) {
+                kind="method";
+                result=signature.getReturnType();
+                binding=SignatureInspector.key(method);
+            } else continue;
+            if (!compatibleValue(result,target)) continue;
+            candidates.add(object("name",name,"kind",kind,"owner",fqn,"declaredBinding",binding,
+                "qualify",kind.equals("field") && shadowed.contains(name)));
+            if (candidates.size()>=160) break;
+        }
+        return candidates;
     }
 
     private List<Map<String,Object>> collectionCandidates(TreePath site,int offset,Target target) {
@@ -398,7 +453,7 @@ final class ExpectedCompletion {
                 return super.visitTypeCast(tree,p);
             }
             @Override public Void visitIdentifier(IdentifierTree tree, Void p) {
-                if (!plan && !derived) record(tree);
+                if (!plan && !conversion) record(tree);
                 return super.visitIdentifier(tree,p);
             }
             @Override public Void visitNewClass(NewClassTree tree,Void p) {
@@ -406,7 +461,8 @@ final class ExpectedCompletion {
                 return super.visitNewClass(tree,p);
             }
             @Override public Void visitMethodInvocation(MethodInvocationTree tree,Void p) {
-                if (derived && tree.getMethodSelect() instanceof MemberSelectTree) record(tree);
+                if (derived && (tree.getMethodSelect() instanceof MemberSelectTree ||
+                    !conversion && tree.getMethodSelect() instanceof IdentifierTree)) record(tree);
                 return super.visitMethodInvocation(tree,p);
             }
             @Override public Void visitMemberSelect(MemberSelectTree tree,Void p) {
@@ -436,8 +492,10 @@ final class ExpectedCompletion {
             report.put("collectionCandidates",collectionCandidates(site,start,target));
             return report;
         }
-        if (plan) report.put("candidates",candidates(site,start,target));
-        else {
+        if (plan) {
+            report.put("candidates",candidates(site,start,target));
+            report.put("instanceCandidates",instanceCandidates(site,target));
+        } else {
             if (!(trees.getElement(site) instanceof VariableElement binding) || !compatible(binding,target)) {
                 return error("The completed Java value does not bind to the selected visible declaration.");
             }
@@ -450,17 +508,20 @@ final class ExpectedCompletion {
 
     private Map<String,Object> derivedValue(TreePath site,Target target) {
         var value=trees.getTypeMirror(site);
-        if (value==null || raw(value) || target.types().stream().noneMatch(expected->types.isAssignable(value,expected))) return null;
+        if (!compatibleValue(value,target)) return null;
         var element=trees.getElement(site);
         if (element==null || !(element.getEnclosingElement() instanceof TypeElement owner) || owner.getQualifiedName().isEmpty()) return null;
         if (element instanceof ExecutableElement exec) {
             boolean constructor=site.getLeaf() instanceof NewClassTree && exec.getKind()==ElementKind.CONSTRUCTOR;
-            if (!constructor && !(site.getLeaf() instanceof MethodInvocationTree && exec.getKind()==ElementKind.METHOD)) return null;
+            if (!constructor && !(site.getLeaf() instanceof MethodInvocationTree call && exec.getKind()==ElementKind.METHOD &&
+                (call.getMethodSelect() instanceof MemberSelectTree || !exec.getModifiers().contains(Modifier.STATIC)))) return null;
             return object("kind",constructor?"constructor":"method","owner",owner.getQualifiedName().toString(),
                 "name",constructor?owner.getSimpleName().toString():exec.getSimpleName().toString(),
                 "binding",SignatureInspector.key(exec),"type",value.toString());
         }
-        if (site.getLeaf() instanceof MemberSelectTree && element instanceof VariableElement field && field.getKind().isField()) {
+        if (element instanceof VariableElement field && field.getKind().isField() &&
+            (site.getLeaf() instanceof MemberSelectTree || site.getLeaf() instanceof IdentifierTree &&
+                !field.getModifiers().contains(Modifier.STATIC))) {
             return object("kind","field","owner",owner.getQualifiedName().toString(),"name",field.getSimpleName().toString(),
                 "binding",owner.getQualifiedName()+"#"+field.getSimpleName(),"type",value.toString());
         }
