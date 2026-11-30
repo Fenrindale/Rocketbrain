@@ -310,8 +310,27 @@ final class ExpectedCompletion {
         return reads;
     }
 
-    private List<Map<String,Object>> staticCandidates(TreePath site,Target target) {
+    private List<String> staticArguments(ExecutableElement method,List<Visible> locals) {
+        var parameters=method.getParameters();
+        if (parameters.isEmpty()) return List.of();
+        if (parameters.size()>3 || method.isVarArgs() || !method.getTypeParameters().isEmpty()) return null;
+        var names=new ArrayList<String>();
+        for (var parameter:parameters) {
+            var formal=parameter.asType();
+            if (raw(formal)) return null;
+            var available=locals.stream().map(Visible::variable)
+                .filter(variable->!raw(variable.asType()) && types.isAssignable(variable.asType(),formal)).toList();
+            var exact=available.stream().filter(variable->types.isSameType(variable.asType(),formal)).toList();
+            var best=exact.isEmpty()?available:exact;
+            if (best.size()!=1) return null;
+            names.add(best.getFirst().getSimpleName().toString());
+        }
+        return names;
+    }
+
+    private List<Map<String,Object>> staticCandidates(TreePath site,int offset,Target target) {
         var scope=trees.getScope(site);
+        var locals=visibleLocals(site,offset);
         var owners=new LinkedHashSet<TypeElement>();
         for (var type:target.types()) {
             if (type instanceof DeclaredType declared && declared.asElement() instanceof TypeElement owner) owners.add(owner);
@@ -336,21 +355,25 @@ final class ExpectedCompletion {
                     !trees.isAccessible(scope,member,receiver)) continue;
                 String kind;
                 TypeMirror result;
+                List<String> arguments=List.of();
+                String binding=null;
                 if (member instanceof VariableElement variable && member.getKind().isField() &&
                     member.getModifiers().contains(Modifier.FINAL)) {
                     kind="field";
                     result=variable.asType();
-                } else if (member instanceof ExecutableElement executable && member.getKind()==ElementKind.METHOD &&
-                        executable.getParameters().isEmpty()) {
+                } else if (member instanceof ExecutableElement executable && member.getKind()==ElementKind.METHOD) {
                     kind="method";
                     result=executable.getReturnType();
+                    arguments=staticArguments(executable,locals);
+                    if (arguments==null) continue;
+                    binding=SignatureInspector.key(executable);
                 } else continue;
                 if (result.getKind()==TypeKind.VOID || raw(result) ||
                     target.types().stream().noneMatch(expected->types.isAssignable(result,expected) ||
                         types.isAssignable(types.erasure(result),types.erasure(expected)))) continue;
                 String fqn=owner.getQualifiedName().toString(), name=member.getSimpleName().toString();
-                if (fqn.isEmpty() || !keys.add(kind+":"+fqn+"#"+name)) continue;
-                visible.add(object("name",name,"kind",kind,"owner",fqn));
+                if (fqn.isEmpty() || !keys.add(binding==null?kind+":"+fqn+"#"+name:binding)) continue;
+                visible.add(object("name",name,"kind",kind,"owner",fqn,"arguments",arguments,"declaredBinding",binding));
                 if (visible.size()>=160) return visible;
             }
         }
@@ -409,7 +432,7 @@ final class ExpectedCompletion {
         }
         indexBindings();
         if (staticPlan) {
-            report.put("staticCandidates",staticCandidates(site,target));
+            report.put("staticCandidates",staticCandidates(site,start,target));
             report.put("collectionCandidates",collectionCandidates(site,start,target));
             return report;
         }

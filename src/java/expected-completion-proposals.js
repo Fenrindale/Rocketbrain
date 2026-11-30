@@ -110,6 +110,7 @@ function verifyProposal(before,proposal,after) {
   const selected=after?.selected;
   if (!after || after.error || !['expectedType','context','call'].every(key=>before[key]===after[key]) ||
       selected?.kind!==proposal.kind || selected.name!==proposal.name || proposal.fqn&&selected.owner!==proposal.fqn ||
+      proposal.declaredBinding&&selected.binding!==proposal.declaredBinding ||
       typeof selected.type!=='string' || typeof selected.binding!=='string' || typeof selected.owner!=='string') return;
   if (proposal.conversion && (selected.reads?.length!==1 ||
       !['name','type','kind','declarationStart'].every(key=>selected.reads[0]?.[key]===proposal.source[key]))) return;
@@ -119,11 +120,13 @@ function verifyProposal(before,proposal,after) {
 function staticProposalCandidates(rows,prefix) {
   if (!Array.isArray(rows)||rows.length>160) return [];
   return rows.filter(item=>['method','field'].includes(item?.kind)&&validIdentifier(item.name)&&
-    item.name.startsWith(prefix)&&typeof item.owner==='string'&&item.owner.split('.').every(validIdentifier))
+    item.name.startsWith(prefix)&&typeof item.owner==='string'&&item.owner.split('.').every(validIdentifier)&&
+    (!item.arguments||Array.isArray(item.arguments)&&item.arguments.length<=3&&item.arguments.every(validIdentifier)))
     .slice(0,MAX_OPTIONS).map(item=>{
-      const member=item.name+(item.kind==='method'?'()':'');
-      return {id:'static:'+item.owner+'.'+member,name:item.name,label:item.owner.split('.').at(-1)+'.'+member,
-        kind:item.kind,fqn:item.owner,insert:item.owner+'.'+member};
+      const member=item.name+(item.kind==='method'?'('+(item.arguments||[]).join(', ')+')':'');
+      const identity=item.arguments?.length&&item.declaredBinding?item.declaredBinding:item.owner+'.'+member;
+      return {id:'static:'+identity,name:item.name,label:item.owner.split('.').at(-1)+'.'+member,
+        kind:item.kind,fqn:item.owner,insert:item.owner+'.'+member,declaredBinding:item.declaredBinding};
     });
 }
 

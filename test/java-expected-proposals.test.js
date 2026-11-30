@@ -96,6 +96,8 @@ test('real JDT and Javac complete a Spring constructor, generic subtype and type
     '  String environment(ApplicationContext context) { return context.getEnvironment().getProperty("rb.key"); }',
     '  String typed(Report report) { return copy(report).description(); }',
     '  Optional<String> staticChoices() { return java.util.Optional.empty(); }',
+    '  String formatKnown(int quantity) { return java.lang.String.valueOf(quantity); }',
+    '  String formatAmbiguous(int lions, int bears) { return java.lang.String.valueOf(lions); }',
     '  List<BeanDefinition> definitions(BeanDefinition[] beanDefinitions, Integer[] beanCounts) {',
     '    return java.util.Arrays.asList(beanDefinitions);',
     '  }',
@@ -265,6 +267,28 @@ test('real JDT and Javac complete a Spring constructor, generic subtype and type
   assert.equal((await choosing).state,'applied');
   assert.equal(contexts.get(PICKER_CONTEXT),false);
   assert.equal(buffer,source);
+
+  const knownFormat='java.lang.String.valueOf(quantity)';
+  const partialFormat=source.replace(knownFormat,'valueO');
+  change(partialFormat);
+  const formatPoint=document.positionAt(partialFormat.indexOf('return valueO;')+'return valueO'.length);
+  editor.selection=new Selection(formatPoint,formatPoint);
+  const formatting=service.run();
+  await until(()=>opened,30000);
+  await service.repeat();
+  const formats=opened.items.filter(item=>item.label==='String.valueOf(quantity)');
+  assert.equal(formats.length,1);
+  opened.accept(formats[0]);
+  assert.equal((await formatting).state,'applied');
+  assert.equal(buffer,source);
+
+  const ambiguousFormat=source.replace('java.lang.String.valueOf(lions)','valueO');
+  change(ambiguousFormat);
+  const ambiguousPoint=document.positionAt(ambiguousFormat.indexOf('return valueO;')+'return valueO'.length);
+  editor.selection=new Selection(ambiguousPoint,ambiguousPoint);
+  const ambiguousReport=await service.inspect({document,position:ambiguousPoint});
+  const ambiguousChoices=await service.expand(ambiguousReport);
+  assert.equal(ambiguousChoices.some(item=>item.name==='valueOf'),false);
 
   const conversions=[
     ['java.util.Arrays.asList(beanDefinitions)','bean','reference-array-list','beanDefinitions'],

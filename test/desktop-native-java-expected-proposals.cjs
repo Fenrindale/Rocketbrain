@@ -22,6 +22,7 @@ const source=[
   '    java.util.List<String> names(String[] visibleNames, Integer[] visibleDecoys) {',
   '        return java.util.Arrays.asList(visibleNames);',
   '    }',
+  '    String numbered(int quantity) { return java.lang.String.valueOf(quantity); }',
   '    String nested(boolean useName, String nestedName, Integer nestedDecoy) {',
   '        return useName ? nestedName : "fallback";',
   '    }',
@@ -108,4 +109,14 @@ async function exerciseExpectedNested(page,step) {
     'Completed the attributed String value inside a ternary branch without including the Integer decoy.');
 }
 
-module.exports={seedExpectedProposals,exerciseExpectedProposals,exerciseExpectedCollections,exerciseExpectedNested};
+async function exerciseExpectedStaticArguments(page,step) {
+  await open(page);
+  const token='java.lang.String.valueOf(quantity)';
+  const row=source.findIndex(line=>line.includes(token))+1;
+  await complete(page,{row,token,prefix:'valueO',expected:'java.lang.String',
+    choice:'String.valueOf(quantity)',excluded:'String.valueOf(visibleDecoys)',repeatTitle:'Static members'});
+  step('Java expected static argument → Ctrl+Shift+Space twice',
+    'Accepted the exact static String.valueOf(int) overload with the visible int operand and retained the verified source binding.');
+}
+
+module.exports={seedExpectedProposals,exerciseExpectedProposals,exerciseExpectedCollections,exerciseExpectedNested,exerciseExpectedStaticArguments};
