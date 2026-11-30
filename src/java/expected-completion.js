@@ -3,6 +3,7 @@
 const { validIdentifier } = require('./file-templates');
 
 const kinds = new Set(['PARAMETER','LOCAL_VARIABLE','EXCEPTION_PARAMETER']);
+const contexts = new Set(['initializer','assignment','return','lambda','argument','constructor-argument','array-element']);
 
 function completionHole(text,offset) {
   if (typeof text!=='string'||!Number.isSafeInteger(offset)||offset<0||offset>text.length||
@@ -22,7 +23,7 @@ function substitute(text,range,name) {
 
 function readCompletion(proof,hole) {
   if (proof?.error) throw Error(proof.error);
-  if (typeof proof?.expectedType!=='string'||!['initializer','return','lambda'].includes(proof.context)||
+  if (typeof proof?.expectedType!=='string'||!contexts.has(proof.context)||
       typeof proof.call!=='string'||!Array.isArray(proof.candidates)||proof.candidates.length>160) {
     throw Error('The Java compiler did not identify a bounded completion context.');
   }

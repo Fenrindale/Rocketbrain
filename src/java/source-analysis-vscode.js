@@ -164,7 +164,9 @@ function registerJavaSourceAnalysis(context,vscode,{java}) {
     if (report.errors.length&&!(allowTypeImportErrors&&['typeImport','staticImport'].includes(inspection.kind))) {
       const prefix = errorTitle || (inspection.kind === 'check' ? 'The replacement would fail Java compiler analysis: ' :
         'Resolve Java compiler errors before analysis: ');
-      throw Error(prefix + report.errors[0].message);
+      const error = Error(prefix + report.errors[0].message);
+      if (inspection.kind === 'expectedCompletion') error.javaDiagnostics = report.errors;
+      throw error;
     }
     for (const source of sources) {
       const saved = await snapshot(vscode.Uri.parse(source.uri),cancellation,draftUri);

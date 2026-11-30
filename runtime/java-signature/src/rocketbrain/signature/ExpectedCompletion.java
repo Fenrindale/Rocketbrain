@@ -13,6 +13,7 @@ import javax.lang.model.element.ExecutableElement;
 import javax.lang.model.element.Modifier;
 import javax.lang.model.element.TypeElement;
 import javax.lang.model.element.VariableElement;
+import javax.lang.model.type.ArrayType;
 import javax.lang.model.type.DeclaredType;
 import javax.lang.model.type.ExecutableType;
 import javax.lang.model.type.TypeKind;
@@ -30,7 +31,15 @@ import static rocketbrain.signature.SignatureInspector.object;
 
 /** Observes Java target typing at a simulated expression hole in an in-memory source. */
 final class ExpectedCompletion {
-    private record Target(TypeMirror type, String context, String call) {}
+    private record Target(List<TypeMirror> types, String context, String call) {
+        Target(TypeMirror type, String context, String call) {
+            this(type == null ? List.of() : List.of(type), context, call);
+        }
+
+        String displayName() {
+            return String.join(" or ", types.stream().map(TypeMirror::toString).toList());
+        }
+    }
 
     private final CompilationUnitTree unit;
     private final Trees trees;
@@ -55,33 +64,79 @@ final class ExpectedCompletion {
         return signature.getReturnType();
     }
 
+    private static TreePath outsideParentheses(TreePath expression) {
+        while (expression.getParentPath()!=null && expression.getParentPath().getLeaf() instanceof ParenthesizedTree) {
+            expression=expression.getParentPath();
+        }
+        return expression;
+    }
+
+    private Target lambdaTarget(TreePath lambda) {
+        TreePath enclosing=outsideParentheses(lambda).getParentPath();
+        String call=enclosing!=null && (enclosing.getLeaf() instanceof MethodInvocationTree || enclosing.getLeaf() instanceof NewClassTree)
+                && trees.getElement(enclosing) instanceof ExecutableElement selected ? SignatureInspector.key(selected) : "";
+        return new Target(resultOfLambda(lambda),"lambda",call);
+    }
+
+    private Target argumentTarget(TreePath call, List<? extends ExpressionTree> arguments, Tree argument, String context) {
+        int index=arguments.indexOf(argument);
+        if (index<0 || !(trees.getElement(call) instanceof ExecutableElement selected)) return null;
+        TypeMirror signature=null;
+        if (call.getLeaf() instanceof MethodInvocationTree invocation) {
+            signature=trees.getTypeMirror(new TreePath(call,invocation.getMethodSelect()));
+        } else if (call.getLeaf() instanceof NewClassTree creation &&
+                trees.getTypeMirror(new TreePath(call,creation.getIdentifier())) instanceof DeclaredType constructed) {
+            signature=types.asMemberOf(constructed,selected);
+        }
+        if (!(signature instanceof ExecutableType attributed)) return null;
+        var parameters=attributed.getParameterTypes();
+        int last=parameters.size()-1;
+        String name=SignatureInspector.key(selected);
+        if (selected.isVarArgs() && last>=0 && index>=last && parameters.get(last) instanceof ArrayType array) {
+            TypeMirror component=array.getComponentType();
+            if (arguments.size()==parameters.size()) return new Target(List.of(array,component),context,name);
+            return new Target(component,context,name);
+        }
+        return index<parameters.size() ? new Target(parameters.get(index),context,name) : null;
+    }
+
     private Target target(TreePath expression) {
+        expression=outsideParentheses(expression);
         TreePath parent=expression.getParentPath();
-        while (parent!=null && parent.getLeaf() instanceof ParenthesizedTree) parent=parent.getParentPath();
         if (parent==null) return null;
-        if (parent.getLeaf() instanceof VariableTree && trees.getElement(parent) instanceof VariableElement variable &&
+        if (parent.getLeaf() instanceof VariableTree variableTree && variableTree.getInitializer()==expression.getLeaf() &&
+                trees.getElement(parent) instanceof VariableElement variable &&
             variable.getKind()==ElementKind.LOCAL_VARIABLE) return new Target(variable.asType(),"initializer","");
+        if (parent.getLeaf() instanceof AssignmentTree assignment && assignment.getExpression()==expression.getLeaf()) {
+            return new Target(trees.getTypeMirror(new TreePath(parent,assignment.getVariable())),"assignment","");
+        }
+        if (parent.getLeaf() instanceof MethodInvocationTree call) {
+            return argumentTarget(parent,call.getArguments(),expression.getLeaf(),"argument");
+        }
+        if (parent.getLeaf() instanceof NewClassTree creation) {
+            return argumentTarget(parent,creation.getArguments(),expression.getLeaf(),"constructor-argument");
+        }
+        if (parent.getLeaf() instanceof NewArrayTree array && array.getInitializers()!=null &&
+                array.getInitializers().contains(expression.getLeaf()) && trees.getTypeMirror(parent) instanceof ArrayType arrayType) {
+            return new Target(arrayType.getComponentType(),"array-element","");
+        }
         if (parent.getLeaf() instanceof ReturnTree) {
             for (TreePath current=parent;current!=null;current=current.getParentPath()) {
-                if (current.getLeaf() instanceof LambdaExpressionTree) return null;
+                if (current.getLeaf() instanceof LambdaExpressionTree) return lambdaTarget(current);
                 if (current.getLeaf() instanceof MethodTree && trees.getElement(current) instanceof ExecutableElement method) {
                     return new Target(method.getReturnType(),"return","");
                 }
             }
         }
         if (parent.getLeaf() instanceof LambdaExpressionTree lambda && lambda.getBodyKind()==LambdaExpressionTree.BodyKind.EXPRESSION) {
-            String call="";
-            TreePath enclosing=parent.getParentPath();
-            while (enclosing!=null && enclosing.getLeaf() instanceof ParenthesizedTree) enclosing=enclosing.getParentPath();
-            if (enclosing!=null && enclosing.getLeaf() instanceof MethodInvocationTree &&
-                    trees.getElement(enclosing) instanceof ExecutableElement selected) call=SignatureInspector.key(selected);
-            return new Target(resultOfLambda(parent),"lambda",call);
+            return lambdaTarget(parent);
         }
         return null;
     }
 
     private boolean meaningful(TypeMirror target) {
-        return target!=null && (target.getKind()==TypeKind.DECLARED || target.getKind()==TypeKind.ARRAY) &&
+        return target.getKind().isPrimitive() || (target.getKind()==TypeKind.DECLARED || target.getKind()==TypeKind.ARRAY ||
+                target.getKind()==TypeKind.TYPEVAR) &&
                 !types.isSameType(target,elements.getTypeElement("java.lang.Object").asType());
     }
 
@@ -139,11 +194,16 @@ final class ExpectedCompletion {
         return found.size()==1?found.getFirst():null;
     }
 
-    private boolean compatible(VariableElement variable, TypeMirror target) {
+    private static boolean raw(TypeMirror from) {
+        if (from instanceof ArrayType array) return raw(array.getComponentType());
+        return from instanceof DeclaredType declared && declared.getTypeArguments().isEmpty() &&
+                declared.asElement() instanceof TypeElement type && !type.getTypeParameters().isEmpty();
+    }
+
+    private boolean compatible(VariableElement variable, Target target) {
         TypeMirror from=variable.asType();
-        if (from instanceof DeclaredType declared && declared.getTypeArguments().isEmpty() &&
-                declared.asElement() instanceof TypeElement type && !type.getTypeParameters().isEmpty()) return false;
-        return !from.getKind().isPrimitive() && (types.isSameType(from,target) || types.isSubtype(from,target));
+        if (raw(from)) return false;
+        return target.types().stream().anyMatch(expected -> types.isAssignable(from,expected));
     }
 
     private Map<String,Object> variable(VariableElement variable, TreePath declaration) {
@@ -156,7 +216,7 @@ final class ExpectedCompletion {
                variable.getKind()==ElementKind.EXCEPTION_PARAMETER;
     }
 
-    private List<Map<String,Object>> candidates(TreePath site, int offset, TypeMirror match) {
+    private List<Map<String,Object>> candidates(TreePath site, int offset, Target match) {
         var result=new ArrayList<Map<String,Object>>();
         var names=new HashSet<String>();
         for (Scope scope=trees.getScope(site);scope!=null;scope=scope.getEnclosingScope()) {
@@ -180,8 +240,13 @@ final class ExpectedCompletion {
                 if (positions.getStartPosition(unit,tree)==start && positions.getEndPosition(unit,tree)==end) exact.add(getCurrentPath());
             }
             @Override public Void visitLiteral(LiteralTree tree, Void p) {
-                if (plan && tree.getKind()==Tree.Kind.NULL_LITERAL) record(tree);
+                if (plan && (tree.getKind()==Tree.Kind.NULL_LITERAL || tree.getKind()==Tree.Kind.INT_LITERAL ||
+                        tree.getKind()==Tree.Kind.BOOLEAN_LITERAL || tree.getKind()==Tree.Kind.CHAR_LITERAL)) record(tree);
                 return super.visitLiteral(tree,p);
+            }
+            @Override public Void visitTypeCast(TypeCastTree tree, Void p) {
+                if (plan) record(tree);
+                return super.visitTypeCast(tree,p);
             }
             @Override public Void visitIdentifier(IdentifierTree tree, Void p) {
                 if (!plan) record(tree);
@@ -191,12 +256,13 @@ final class ExpectedCompletion {
         if (exact.size()!=1) return error("Place the cursor on a standalone unfinished Java value.");
         TreePath site=exact.getFirst();
         Target target=target(site);
-        if (target==null || !meaningful(target.type())) return error("Use a local initializer, return or lambda expression with a concrete reference target type.");
+        if (target!=null) target=new Target(target.types().stream().filter(this::meaningful).toList(),target.context(),target.call());
+        if (target==null || target.types().isEmpty()) return error("No concrete Java value type was identified at this expression.");
         indexBindings();
-        var report=object("expectedType",target.type().toString(),"context",target.context(),"call",target.call());
-        if (plan) report.put("candidates",candidates(site,start,target.type()));
+        var report=object("expectedType",target.displayName(),"context",target.context(),"call",target.call());
+        if (plan) report.put("candidates",candidates(site,start,target));
         else {
-            if (!(trees.getElement(site) instanceof VariableElement binding) || !compatible(binding,target.type())) {
+            if (!(trees.getElement(site) instanceof VariableElement binding) || !compatible(binding,target)) {
                 return error("The completed Java value does not bind to the selected visible declaration.");
             }
             TreePath declaration=declaration(binding,site,start);

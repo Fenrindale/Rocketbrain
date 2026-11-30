@@ -1732,7 +1732,7 @@
           "코드 작성 지원"
         ],
         "connection": "partial",
-        "note": "Java 초기화식·반환식·람다에서 타입이 맞는 매개변수와 초기화된 지역 값을 제안한다. 일반 자동완성 목록에서도 전환된다.",
+        "note": "Java 초기화·대입·반환·람다, 메서드와 생성자의 인수, 가변 인수와 배열 초기화에서 타입이 맞는 매개변수와 초기화된 지역 변수를 제안한다. new 뒤 타입, 연쇄 표현식, 반복 호출의 컬렉션 변환은 남아 있다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
           "src/java/expected-completion-vscode.js"

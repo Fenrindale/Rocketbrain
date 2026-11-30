@@ -2,9 +2,43 @@
 
 const path = require('node:path');
 const { completionHole,substitute,readCompletion,verifyCompletion } = require('./expected-completion');
+const { lexJava } = require('../spring/java');
 
 const COMMAND = 'rocketbrain.java.completeExpectedValue';
 const TITLE = 'Complete Java Value by Expected Type';
+const PROBES = ['null','0','false','(byte)0','(short)0',"'\\0'"];
+const CALL_DIAGNOSTICS = new Set(['compiler.err.cant.apply.symbol','compiler.err.cant.apply.symbols']);
+
+function diagnosticTargetsCall(source,diagnosticEnd,hole) {
+  if (typeof source !== 'string' || diagnosticEnd < 0 || diagnosticEnd >= hole.start) return false;
+  const {tokens,issues}=lexJava(source.slice(diagnosticEnd,hole.start));
+  if (issues.length || tokens[0]?.text !== '(') return false;
+  let depth=0;
+  for (const token of tokens) {
+    if (token.kind !== 'symbol') continue;
+    if (token.text === '(') depth++;
+    if (token.text === ')' && --depth === 0) return false;
+  }
+  return depth>0;
+}
+
+async function probeExpectedType(analyze,sourceUri,hole,checkAnchor,cancellation,source) {
+  let firstFailure;
+  for (const probe of PROBES) {
+    checkAnchor(cancellation);
+    try { return await analyze(probe,'plan',cancellation); }
+    catch (error) {
+      const diagnostics = error.javaDiagnostics;
+      if (!diagnostics?.length || !diagnostics.every(item=>{
+        const atHole = item.start<=hole.start+probe.length && item.end>=hole.start;
+        return item.uri===sourceUri && (item.code==='compiler.err.prob.found.req' && atHole ||
+          CALL_DIAGNOSTICS.has(item.code) && (atHole || diagnosticTargetsCall(source,item.end,hole)));
+      })) throw error;
+      firstFailure ??= error;
+    }
+  }
+  throw firstFailure;
+}
 
 function createExpectedCompletion(vscode,{
   java,assertReady,projects,findProject,classSources,classpaths,compile,assertUnchangedSourceSnapshots,operation
@@ -34,8 +68,7 @@ function createExpectedCompletion(vscode,{
     const analyze=(name,stage,token)=>compile(state,project,sources.map(file=>file===anchor?{...file,text:substitute(text,hole,name)}:file),
       {kind:'expectedCompletion',uri:anchor.uri,start:hole.start,end:hole.start+name.length,stage},token,
       {draftUri:uri,errorTitle:stage==='plan'?'Complete the surrounding Java syntax first. Javac: ':'The selected Java completion does not compile: '});
-    checkAnchor(cancellation);
-    const analyzed=await analyze('null','plan',cancellation);
+    const analyzed=await probeExpectedType(analyze,anchor.uri,hole,checkAnchor,cancellation,text);
     checkAnchor(cancellation);
     const data=readCompletion(analyzed.expectedCompletion,hole);
     const report=Object.freeze({...data,candidates:Object.freeze(data.candidates.map(candidate=>Object.freeze({...candidate})))});
@@ -93,4 +126,4 @@ function createExpectedCompletion(vscode,{
   return {inspect,apply,run};
 }
 
-module.exports={createExpectedCompletion,COMMAND,TITLE};
+module.exports={createExpectedCompletion,probeExpectedType,COMMAND,TITLE};
