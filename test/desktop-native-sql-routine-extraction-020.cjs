@@ -1,8 +1,9 @@
 'use strict';
 
+const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { openSqlFixture } = require('./desktop-native-declaration-usage.cjs');
+const { openSqlFixture, placeCursor } = require('./desktop-native-declaration-usage.cjs');
 
 const routine = 'rocketbrain_fixture.rb_workspace_parameter_020';
 const declaration = 'routine-parameter-020.sql';
@@ -46,11 +47,9 @@ async function exerciseSqlRoutineExtraction020(page, step) {
     await openSqlFixture(page, file);
     const row = sourceFiles[file].findIndex(line => line.includes(expression));
     const column = sourceFiles[file][row].indexOf(expression) + 1;
-    await page.keyboard.press('Control+g');
-    await picker.locator('input').first().waitFor({ timeout: 10000 });
-    await page.keyboard.insertText(String(row + 1) + ':' + column);
-    await page.keyboard.press('Enter');
-    await picker.waitFor({ state: 'hidden', timeout: 10000 });
+    await placeCursor(page, expression, -1);
+    await page.locator('[id="workbench.parts.statusbar"]').getByText('Ln ' + (row + 1) + ', Col ' + column, { exact: true })
+      .first().waitFor({ timeout: 10000 });
     for (let index = 0; index < expression.length; index++) await page.keyboard.press('Shift+ArrowRight');
   }
   async function name(title, value) {
@@ -82,7 +81,14 @@ async function exerciseSqlRoutineExtraction020(page, step) {
   await page.keyboard.press('Control+Alt+v');
   await name('Introduce Variable', 'held_result');
   await visible(['DECLARE `held_result` DECIMAL(12,2);']);
-  await visible(['SET subtotal = subtotal + 0.25;', 'SET `held_result` = ' + variableExpression + ';', 'RETURN `held_result`;']);
+  const text = page.locator('[id="workbench.parts.editor"] .monaco-editor.focused .view-line:visible');
+  const row = expression => text.filter({ hasText: expression }).first();
+  const order = [row(/SET\s+subtotal\s*=\s*subtotal\s*\+\s*0[.]25;/u),
+    row(/SET\s+`held_result`\s*=\s*\(subtotal\s*\*\s*1[.]25\)\s*\+\s*adjustment;/u),
+    row(/RETURN\s+`held_result`;/u)];
+  for (const line of order) await line.waitFor({ timeout: 10000 });
+  const positions = await Promise.all(order.map(line => line.boundingBox()));
+  assert.ok(positions.every(Boolean) && positions[0].y < positions[1].y && positions[1].y < positions[2].y);
   step(proofLabels.D169, 'Used the declared DECIMAL type and kept the computed expression immediately before its original RETURN.');
 }
 
