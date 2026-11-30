@@ -73,11 +73,21 @@ function registerSchemaRename(context,vscode,{database,sqlAnalysis}={}) {
   async function command(kind,item){
     try{
       trusted();const catalog=database.catalogSnapshot();if(!catalog)throw new Error('Connect to MySQL or MariaDB first.');
+      item?.assertSource?.();
+      if(item?.database&&item.database!==catalog.database)throw new Error('The selected SQL object belongs to a different database.');
       const tables=(catalog.tables||[]).filter(table=>table.kind==='table'||!table.kind);
       const selected=item?.table?.name?tables.find(table=>table.name===item.table.name):await vscode.window.showQuickPick(tables.map(table=>({label:table.name,table})),{title:'Choose a table to rename'}).then(value=>value?.table);
       if(!selected)return;
-      let column;if(kind==='column'){column=await vscode.window.showQuickPick(selected.columns.map(c=>c.name),{title:'Choose a column to rename'});if(!column)return;}
+      let column;if(kind==='column'){
+        const choices=selected.columns.map(c=>c.name);
+        if(typeof item?.column==='string'){
+          if(!choices.includes(item.column))throw new Error('The selected SQL column is unavailable.');
+          column=item.column;
+        }else column=await vscode.window.showQuickPick(choices,{title:'Choose a column to rename'});
+        if(!column)return;
+      }
       const newName=await vscode.window.showInputBox({title:kind==='table'?'New table name':'New column name',value:column||selected.name,ignoreFocusOut:true});if(!newName||newName===(column||selected.name))return;
+      item?.assertSource?.();
       const plan=await api.preview({kind,table:selected.name,column,newName});
       const document=await vscode.workspace.openTextDocument(vscode.Uri.parse('rocketbrain-schema-review:/'+plan.id+'/rename.sql'));await vscode.window.showTextDocument(document,{preview:false});
       const java=plan.sourcePreviews.some(file=>file.language==='java');

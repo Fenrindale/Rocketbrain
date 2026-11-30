@@ -25,6 +25,7 @@ const nextJavaDebugOnly = nextKeys && javaOnly && process.env.RB_DESKTOP_SMOKE_J
 const nextJavaNavigationKeys = nextKeys && !databaseOnly ? require('./desktop-native-java-navigation-next.cjs') : undefined;
 const nextJavaBreakpointKeys = nextKeys && !databaseOnly ? require('./desktop-native-java-breakpoint-shortcuts.cjs') : undefined;
 const nextDatabaseKeys = nextKeys && !javaOnly ? require('./desktop-native-db-workbench-keys-next.cjs') : undefined;
+const sqlRefactorings = process.env.RB_DESKTOP_SMOKE_SQL_REFACTORINGS === '1' && !javaOnly ? require('./desktop-native-sql-refactoring.cjs') : undefined;
 const workbenchOnly = currentKeys && process.env.RB_DESKTOP_SMOKE_WORKBENCH_ONLY === '1';
 const separateWorkbench = currentKeys && process.env.RB_DESKTOP_SMOKE_SEPARATE_WORKBENCH === '1';
 const statementsOnly = currentKeys && !databaseOnly && process.env.RB_DESKTOP_SMOKE_STATEMENTS_ONLY === '1';
@@ -127,6 +128,7 @@ function createInstalledRun(db) {
   parameters011?.seedIntroduceParameterShortcut(project);
   completion011?.seedSecondCompletionShortcut(project);
   surround011?.seedSurroundFixture(project);
+  sqlRefactorings?.seedSqlRefactorings(project);
   const settings = {
     'rocketbrain.java.enabled': !databaseOnly,
     'editor.multiCursorModifier': 'alt',
@@ -797,6 +799,7 @@ async function exerciseDatabase(page, config) {
   await sqlStatements?.exerciseSqlKeymap090(page, step);
   await nextDatabaseKeys?.exerciseDbWorkbenchKeys(page, step);
   await databaseRunConfigurations?.exerciseDatabaseRunConfigurations(page, step);
+  await sqlRefactorings?.exerciseSqlRefactorings(page, step);
 
   const selectedDatabase = action(toolRail(page), 'Database Explorer');
   if (!await header(page, 'Database').isVisible()) await selectedDatabase.click({ timeout: 10000 });
