@@ -147,7 +147,9 @@ async function activate(context) {
   const jvmDiagnostics=require('./java/jvm-diagnostics-vscode').registerJvmDiagnostics(context,vscode,{java});
   activeJvmDiagnostics=jvmDiagnostics;
   context.subscriptions.push(jvmDiagnostics);
-  const javaNavigation = require('./java/navigation-vscode').registerJavaNavigation(context, vscode, { java });
+  const javaNavigation = require('./java/navigation-vscode').registerJavaNavigation(context, vscode, {
+    java, inspectCopyReference: javaSourceAnalysis.inspectCopyReference
+  });
   activeJavaNavigation = javaNavigation;
   context.subscriptions.push(javaNavigation);
   const javaEditing = require('./java/editing-vscode').registerJavaEditing(context,vscode,{java});

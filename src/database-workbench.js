@@ -17,7 +17,7 @@ const { createMetadataCache, observeCatalogIdentity } = require('./db/metadata-c
 const { runCatalogOperation } = require('./db/catalog-refresh');
 const { sqlEditorForAction } = require('./db/sql-editor-target');
 const { qualifiedSqlName } = require('./db/object-reference');
-const { SELECT_IN, selectInProject } = require('./project-tree');
+const { SELECT_IN, selectInProject, COPY_REFERENCE, copyProjectReference } = require('./project-tree');
 const demoHistoryKey = require('node:crypto').createHash('sha256').update('rocketbrain:sqlite-demo').digest('hex');
 
 async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTree, isVirtualSqlPreview = () => false,
@@ -1536,6 +1536,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     publishTableSelection();
     const projectView = vscode.window.createTreeView('rocketbrain.project', { treeDataProvider: project });
     command(SELECT_IN, selectInProject(vscode, project, projectView));
+    command(COPY_REFERENCE, copyProjectReference(vscode, projectView));
     command('rocketbrain.project.newInSelectedDirectory', () => {
       const item = projectView.activeItem;
       const source = item?.resourceUri;

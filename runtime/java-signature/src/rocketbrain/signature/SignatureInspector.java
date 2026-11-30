@@ -470,6 +470,7 @@ public final class SignatureInspector {
                 !(args.length == 10 && args[4].equals("methodInline")) &&
                 !(args.length >= 8 && args.length <= 107 && args[4].equals("localInline")) &&
                 !(args.length == 9 && args[4].equals("expectedCompletion")) &&
+                !(args.length == 8 && args[4].equals("copyReference")) &&
                 !(args.length == 10 && args[4].equals("editorStatements")) &&
                 !(args.length == 8 && args[4].equals("springQualifier")) &&
                 !(args.length == 8 && args[4].equals("typeStructure")) &&
@@ -592,6 +593,11 @@ public final class SignatureInspector {
                         var unit = units.stream().filter(item -> item.getSourceFile().toUri().toString().equals(args[5])).findFirst().orElseThrow();
                         report.put("expectedCompletion",new ExpectedCompletion(task,unit)
                             .inspect(Integer.parseInt(args[6]),Integer.parseInt(args[7]),args[8].equals("plan")));
+                    }
+                    else if (args[4].equals("copyReference")) {
+                        var unit = units.stream().filter(item -> item.getSourceFile().toUri().toString().equals(args[5])).findFirst().orElseThrow();
+                        report.put("copyReference",new CopyReferenceInspector(task,unit,byUri.get(args[5]).text,
+                            Integer.parseInt(args[6]),Integer.parseInt(args[7])).inspect());
                     }
                     else if (args[4].equals("springQualifier")) {
                         var unit = units.stream().filter(item -> item.getSourceFile().toUri().toString().equals(args[5])).findFirst().orElseThrow();

@@ -152,8 +152,8 @@ function registerJavaSourceAnalysis(context,vscode,{java}) {
 
   async function compile(state,project,sources,inspection,cancellation,{newSources = [],errorTitle,allowTypeImportErrors=false,draftUri} = {}) {
     if (!sources.length) throw Error('No saved Java source was found in this scope.');
-    if (draftUri && !['expectedCompletion','springQualifier'].includes(inspection.kind)) {
-      throw Error('An unsaved source is only supported for Java completion.');
+    if (draftUri && !['expectedCompletion','springQualifier','copyReference'].includes(inspection.kind)) {
+      throw Error('This Java analysis requires saved sources.');
     }
     const classpath = await classpaths(project,cancellation);
     const compliance = /^(?:1\.)?(\d+)$/.exec(String(project.compliance || ''))?.[1];
@@ -174,6 +174,21 @@ function registerJavaSourceAnalysis(context,vscode,{java}) {
     }
     assertReady(cancellation);
     return { ...report,classpathEntries:classpath };
+  }
+
+  async function inspectCopyReference({document,start,end,cancellation}) {
+    const {uri,version}=document;
+    const text=document.getText();
+    const state=await projects(cancellation), project=findProject(state.projects,uri);
+    const snapshot=await classSources(project,cancellation,uri);
+    const anchor=snapshot.find(source=>matchesDraft(vscode.Uri.parse(source.uri),uri));
+    if (!anchor) return;
+    const inputs=snapshot.map(source=>source===anchor ? {...source,text} : source);
+    const result=await compile(state,project,inputs,{kind:'copyReference',uri:anchor.uri,start,end},cancellation,{draftUri:uri});
+    if (document.isClosed || document.version!==version || java.getState().runtimeIdentity!==state.runtimeIdentity) return;
+    assertUnchangedSourceSnapshots(snapshot,uri);
+    result.validateClasspath();
+    return result.copyReference;
   }
 
   async function diagram({ projectUri,uri,cancellation } = {}) {
@@ -702,6 +717,7 @@ function registerJavaSourceAnalysis(context,vscode,{java}) {
     prepareStaticMemberImport:(report,options) => managed(() => staticImport.prepare(report,options)),
     prepareCleanup:options => managed(() => cleanup.prepare(options)),
     inspectExpectedCompletion:options => managed(() => completion.inspect(options)),
+    inspectCopyReference:options => managed(() => inspectCopyReference(options)),
     applyExpectedCompletion:(report,name,options) => managed(() => completion.apply(report,name,options)),
     streamTrace,
     reveal,showDiagram,exportMermaid,

@@ -534,13 +534,14 @@
           "편집 기본"
         ],
         "connection": "partial",
-        "note": "정의 위치가 확인되는 Java 심벌의 파일과 줄을 복사하며, 선언이 모호하면 현재 위치를 사용한다. 메서드 서명 형식은 추가 지원이 필요하다.",
+        "note": "가져온 Java 프로젝트에서 해석한 타입·필드와 오버로드 메서드의 전체 이름과 인수 타입을 복사한다. 심벌 해석이 완료되지 않으면 확인된 정의나 현재 위치의 파일·줄을 복사한다. 프로젝트 도구창에서는 선택 항목의 상대 경로를 복사한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "src/java/copy-reference.js"
+          "src/java/copy-reference.js",
+          "src/project-tree.js"
         ],
         "windowsVerified": false,
-        "command": "rocketbrain.java.copyReference"
+        "command": "rocketbrain.java.copyReference / rocketbrain.project.copyReference"
       },
       {
         "id": "I027",

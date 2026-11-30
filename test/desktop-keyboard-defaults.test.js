@@ -105,6 +105,9 @@ test('Desktop source and bundled resolvers select the same familiar defaults', (
   assert.match(secondSqlCompletion, /editorTextFocus.*editorLangId == sql.*rocketbrain.workspaceMode == datagrip.*!editorHasSelection/);
   assert.doesNotMatch(secondSqlCompletion, /!suggestWidgetVisible/);
   assert.deepEqual(keys('toggleSuggestionDetails'), ['ctrl+space']);
+  assert.deepEqual(keys('rocketbrain.java.copyReference'), ['ctrl+alt+shift+c']);
+  assert.deepEqual(keys('rocketbrain.project.copyReference'), ['ctrl+alt+shift+c']);
+  assert.match(source.find(row=>row[1]==='rocketbrain.project.copyReference')[2],/listFocus && !editorTextFocus && focusedView == rocketbrain\.project/u);
   assert.deepEqual(keys('editor.action.revealDefinition'), ['ctrl+b']);
   assert.deepEqual(keys('editor.action.goToReferences'), []);
   assert.deepEqual(keys('editor.action.referenceSearch.trigger'), ['alt+f7', 'ctrl+alt+f7']);

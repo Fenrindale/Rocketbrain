@@ -122,7 +122,7 @@ async function inspectHierarchy(vscode, java, { kind, uri, position: cursor, can
   return { kind, roots, total: items.length };
 }
 
-function registerJavaNavigation(context, vscode, { java }) {
+function registerJavaNavigation(context, vscode, { java, inspectCopyReference }) {
   let disposed = false;
   const inspect = options => inspectHierarchy(vscode, java, options);
   const storagePath=(context.storageUri||context.globalStorageUri)?.fsPath;
@@ -357,7 +357,7 @@ function registerJavaNavigation(context, vscode, { java }) {
     register(COMMANDS.super, () => symbols.choose('super')),
     register(COMMANDS.test, createTestNavigation(vscode, java)),
     register(COMMANDS.usages, () => usages.choose()),
-    register(COMMANDS.reference, createCopyReference(vscode, java), false)
+    register(COMMANDS.reference, createCopyReference(vscode, java, inspectCopyReference), false)
   ];
   return {
     analyzeDependencies,revealDependency,inspectHierarchy: inspect, openSource, showHierarchyTree,

@@ -4,6 +4,7 @@ const path = require('node:path');
 
 const HIDDEN = new Set(['.git', '.idea', 'node_modules', 'dist', 'target', '.vscode-test']);
 const SELECT_IN = 'rocketbrain.project.selectIn';
+const COPY_REFERENCE = 'rocketbrain.project.copyReference';
 const nativeExplorer = 'workbench.files.action.showActiveFileInExplorer';
 const systemExplorer = 'revealFileInOS';
 const samePath = (left, right) => path.relative(left, right) === '';
@@ -96,4 +97,18 @@ function selectInProject(vscode, project, projectView) {
   };
 }
 
-module.exports = { ProjectTree, SELECT_IN, selectInProject };
+function copyProjectReference(vscode, projectView) {
+  return async () => {
+    const selected = projectView.activeItem?.resourceUri;
+    if (!projectView.visible || !localUri(selected)) return;
+    const folder = vscode.workspace.getWorkspaceFolder(selected);
+    if (!localUri(folder?.uri)) return;
+    const relative = path.relative(folder.uri.fsPath, selected.fsPath);
+    if (relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) return;
+    const reference = relative.split(path.sep).join('/') || '.';
+    await vscode.env.clipboard.writeText(reference);
+    return reference;
+  };
+}
+
+module.exports = { ProjectTree, SELECT_IN, selectInProject, COPY_REFERENCE, copyProjectReference };

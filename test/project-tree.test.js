@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { test } = require('node:test');
-const { ProjectTree, selectInProject } = require('../src/project-tree');
+const { ProjectTree, selectInProject, copyProjectReference } = require('../src/project-tree');
 
 const uri = fsPath => ({ scheme: 'file', fsPath, toString: () => pathToFileURL(fsPath).href });
 const root = uri(path.resolve('project-fixture'));
@@ -64,4 +64,20 @@ test('Select In reveals and focuses the current Project file and ignores stale p
   };
   await selectIn();
   assert.equal(observed.length, 1);
+});
+
+test('Copy Reference uses the selected project path and checks Project view visibility',async()=>{
+  const { vscode,tree }=fixture();
+  const copied=[];
+  vscode.env={clipboard:{writeText:async value=>copied.push(value)}};
+  const view={visible:true,activeItem:await tree.findFile(another)};
+  const copy=copyProjectReference(vscode,view);
+  assert.equal(await copy(),'alternate/Same.java');
+  view.visible=false;
+  assert.equal(await copy(),undefined);
+  view.visible=true;
+  view.activeItem={resourceUri:uri(path.resolve('outside','Same.java'))};
+  vscode.workspace.getWorkspaceFolder=()=>({uri:root});
+  assert.equal(await copy(),undefined);
+  assert.deepEqual(copied,['alternate/Same.java']);
 });

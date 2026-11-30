@@ -216,6 +216,7 @@ const newBindings = [
   ['ctrl+alt+shift+right', 'rocketbrain.sql.moveElementRight', sqlStatement],
   ['ctrl+alt+shift+c', 'rocketbrain.sql.copyReference', databaseSqlEditor],
   ['ctrl+alt+shift+c', 'rocketbrain.java.copyReference', editor + javaModeFile],
+  ['ctrl+alt+shift+c', 'rocketbrain.project.copyReference', javaWorkspace + ' && !inQuickInput && listFocus && !editorTextFocus && focusedView == rocketbrain.project'],
   ['ctrl+alt+shift+i', 'rocketbrain.java.runInspectionByName', javaWorkspace + ' && !inQuickInput'],
   ['ctrl+alt+shift+i', 'rocketbrain.sql.runInspectionByName', databaseWorkspace + ' && !inQuickInput && isWorkspaceTrusted'],
   ['alt+f1', 'rocketbrain.project.selectIn', editor + javaModeFile],
