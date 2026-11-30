@@ -15,6 +15,12 @@ const currentLine = page => editor(page).locator('.monaco-editor .view-line:visi
 const contextualFile = 'OracleContextCall020.sql';
 const contextualCall = "RB_PROBE_TEST.RB_PROBE_CONTEXT_CALL(7, 'O''Brien; END;')";
 const contextualProofLabel = 'Oracle anonymous procedure call → Shift+F9';
+const packageFile = 'OraclePackageCall020.sql';
+const packageCall = "RB_PROBE_TEST.RB_PROBE_PACKAGE.RUN_JOB(7, 'O''Brien; END;')";
+const packageProofLabels = {
+  D145: 'Oracle public package procedure call → Shift+F9',
+  D152: 'Paused Oracle package caller → Shift+F7'
+};
 
 async function resumeOracle(page) {
   await page.waitForFunction(() => [...document.querySelectorAll('.debug-toolbar .action-label')]
@@ -49,6 +55,9 @@ function seedOracleProbe(project, fixture) {
   }
   if (process.env.RB_DESKTOP_SMOKE_ORACLE_FOCUS === 'context-call') {
     fs.writeFileSync(path.join(project,contextualFile),'BEGIN\n  ' + contextualCall + ';\nEND;\n/\n',{flag:'wx'});
+  }
+  if (process.env.RB_DESKTOP_SMOKE_ORACLE_FOCUS === 'package-context') {
+    fs.writeFileSync(path.join(project, packageFile), 'BEGIN\n  ' + packageCall + ';\nEND;\n/\n', { flag: 'wx' });
   }
 }
 
@@ -108,6 +117,41 @@ async function exerciseOracleProbe(page, step, project, fixture) {
   const wait = stoppedReader(path.dirname(project));
   const frame = (name, line) => wait(event => event.frame === name && event.line === line, 'Oracle did not pause at ' + name + ':' + line);
   const focus = process.env.RB_DESKTOP_SMOKE_ORACLE_FOCUS;
+  if (focus === 'package-context') {
+    await openSqlFixture(page, packageFile);
+    await placeCursor(page, packageCall, 12);
+    await page.keyboard.press('Shift+F9');
+    const password = fs.readFileSync(fixture.file('fixture-password.txt'), 'utf8').trim();
+    assert.match(password, /^Rf_[A-F0-9]{32}_F9$/u);
+    await showValue(page, 'Oracle password', password);
+    await page.locator('.monaco-dialog-box:visible').getByText('RB_PROBE_TEST.RB_PROBE_PACKAGE.RUN_JOB', { exact: false })
+      .first().waitFor({ timeout: 12000 });
+    await page.locator('.monaco-dialog-box:visible').getByRole('button', { name: 'Debug Routine', exact: true })
+      .click({ timeout: 12000 });
+    await wait(event => event.stop === 'entry', 'The contextual Oracle package did not start.');
+    const target = event => event.frame === 'RB_PROBE_PACKAGE' && event.line > 0;
+    await page.keyboard.press('F7');
+    let place = await wait(target, 'Oracle did not enter the deployed package body.');
+    for (let attempt = 0; attempt < 4 && place.line < 6; attempt++) {
+      await page.keyboard.press('F8');
+      place = await wait(target, 'Oracle did not pause in the captured package body.');
+    }
+    assert.equal(place.line, 6);
+    await currentLine(page).filter({ hasText: 'PACKAGE BODY RB_PROBE_PACKAGE AS' }).first().waitFor({ timeout: 12000 });
+    await page.keyboard.press('Alt+F8');
+    await showValue(page, 'Evaluate Expression', 'V_TOTAL');
+    await page.getByText(/V_TOTAL\s*=\s*20\s*$/u).first().waitFor({ timeout: 12000 });
+    step(packageProofLabels.D145, 'Launched the bounded own-schema call and read the live scalar 20 in the verified package body.');
+    await page.keyboard.press('Shift+F7');
+    await picker(page).getByText('Smart Step Into', { exact: true }).first().waitFor({ timeout: 12000 });
+    await picker(page).getByText('RB_PROBE_FIRST', { exact: true }).first().waitFor({ timeout: 12000 });
+    await picker(page).getByText('RB_PROBE_SECOND', { exact: true }).first().click({ timeout: 12000 });
+    await wait(event => event.frame === 'RB_PROBE_SECOND', 'Smart Step Into did not enter the selected call from the package body.');
+    step(packageProofLabels.D152, 'Presented both explicit stand-alone calls in the package-body line and entered the selected second one.');
+    await page.keyboard.press('Control+F2');
+    await wait(event => event.terminated, 'The contextual Oracle package debug session did not stop.');
+    return;
+  }
   if (focus === 'context-call') {
     await openSqlFixture(page,contextualFile);
     await placeCursor(page,contextualCall,12);
@@ -151,7 +195,7 @@ async function exerciseOracleProbe(page, step, project, fixture) {
     await wait(event => event.terminated, 'The Oracle selection run did not end.');
     return;
   }
-  if (focus) throw Error('Choose the Oracle native focus selection, smart-step or context-call.');
+  if (focus) throw Error('Choose the Oracle native focus selection, smart-step, context-call or package-context.');
   const row = await select(page, 'RB_PROBE_CALCULATE', 'v_total := v_total * 3;');
   await page.keyboard.press('Control+F8');
   await page.keyboard.press('Alt+5');
