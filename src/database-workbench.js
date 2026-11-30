@@ -1654,6 +1654,15 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     return result;
   }
 
+  async function routineArgumentTypes(target) {
+    if (exclusiveDatabaseWork() || !state.mysql || state.offlineMetadata || target?.schema !== state.metadata?.database) return;
+    const { db, epoch, metadata } = state;
+    const isCurrent = databaseGuard(db, epoch);
+    if (!isCurrent()) return;
+    const result = await db.routineArgumentTypes(target);
+    if (isCurrent() && state.metadata === metadata) return result;
+  }
+
   const api = {
     ...require('./db/authoring-facade').authoringFacade({state,assertReady:assertExclusiveReady,pendingDraft:pendingTableDraft,isTrusted:()=>vscode.workspace.isTrusted,sessions:()=>[...bindings.values()].map(binding=>state.db.getSessionState(binding.id)),updateStatus,refresh:refreshAfterSchemaAttempt}),
     dispose:disposeDatabase,disconnectMysql:disconnect,activityLog,activeConnectionProfile:()=>state.profile?structuredClone(state.profile):null,
@@ -1667,7 +1676,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     schema: () => structuredClone(state.schema),
     catalogSnapshot:()=>analysisMetadata()?structuredClone(analysisMetadata()):null,
     liveCatalogSnapshot:()=>state.mysql&&!state.offlineMetadata&&state.metadata?structuredClone(state.metadata):null,
-    liveCatalogIdentity, revealDatabaseObject,
+    liveCatalogIdentity, revealDatabaseObject, routineArgumentTypes,
     setCatalogReveal(reveal) { if (desktop) revealCatalogObject = reveal; },
     setResultObjectDefinition(resolve) { if (desktop) resolveResultObjectDefinition = resolve; },
     refreshObjects: ({ names } = {}) => {

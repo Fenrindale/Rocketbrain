@@ -381,14 +381,67 @@ function comparisonCompletion(model, offset, options = {}, catalog) {
   return { start, end, expected: expected.dbType || expected.family, choices };
 }
 
-function registerSqlTypeCompletion(vscode, capture) {
+function routineArgument(slot, options, catalog) {
+  if (catalog?.coverage?.routines !== 'loaded' || !Array.isArray(catalog.routines) ||
+      typeof catalog.database !== 'string' || !Array.isArray(options.sqlMode) || options.sqlMode.includes('ORACLE')) return;
+  const { tokens, operand, after } = slot;
+  const open = enclosingGroup(tokens, operand);
+  const position = argument(slot, open);
+  if (!Number.isInteger(position) || position >= 32 ||
+      tokens[after] && !symbol(tokens[after], ',') && !symbol(tokens[after], ')')) return;
+  const name = tokens[open - 1], qualified = symbol(tokens[open - 2], '.');
+  const first = open - (qualified ? 3 : 1);
+  if (!names(name) || symbol(tokens[first - 1], '.')) return;
+  const call = word(tokens[0], 'CALL');
+  if (call && (first !== 1 || options.dialect === 'mariadb' && qualified)) return;
+  if (!call && (!qualified || !['SELECT', 'WITH'].some(key => word(tokens[0], key)))) return;
+  if (qualified) {
+    const schema = tokens[first];
+    if (!names(schema) || !(options.tableNameCaseSensitive === false
+      ? sameName(schema.value, catalog.database) : schema.value === catalog.database)) return;
+    // MariaDB can resolve the first component as a package in the current database.
+    if (options.dialect === 'mariadb' && catalog.routines.some(item =>
+      ['PACKAGE', 'PACKAGE BODY'].includes(item.type) && sameName(item.name, schema.value))) return;
+  }
+  const kind = call ? 'PROCEDURE' : 'FUNCTION';
+  const [routine, duplicate] = catalog.routines.filter(item => item.type === kind && sameName(item.name, name.value));
+  if (routine && !duplicate) return { target: { schema: catalog.database, name: routine.name, kind }, position };
+}
+
+async function routineArgumentCompletion(model, offset, options, catalog, read) {
+  const slot = completionSlot(model.text, offset, options);
+  const request = slot && routineArgument(slot, options, catalog);
+  if (!request) return;
+  const procedure = request.target.kind === 'PROCEDURE';
+  const scope = procedure ? undefined : scopeAt(model, slot.start) || scopeAt(model, slot.tokens[slot.operand - 1]?.end);
+  if (!procedure && (!scope || scope.partial || scope.relations.some(relation => !relation.complete))) return;
+  const declared = await read(request.target);
+  const parameter = declared?.[request.position];
+  if (parameter?.mode !== 'IN' || parameter.ordinal !== request.position + 1 || typeof parameter.type !== 'string') return;
+  const expected = dbType(parameter.type.toLowerCase());
+  if (!families.has(expected.family)) return;
+  const choices = scope ? columnChoices(scope.relations, expected, slot) : [];
+  if (!slot.qualifier) choices.push(...insertLiterals(expected, parameter, slot.prefix, false));
+  if (choices.length > 160) return;
+  return { start: slot.start, end: slot.end, expected: expected.dbType, choices };
+}
+
+function registerSqlTypeCompletion(vscode, capture, readRoutineArguments) {
   return vscode.commands.registerCommand(COMMAND, async () => {
     const editor = vscode.window.activeTextEditor;
     if (!editor || editor.document.languageId !== 'sql' || editor.selections.length !== 1 || !editor.selection.isEmpty) return;
     const point = editor.selection.active;
     const frame = capture(editor.document, point);
     if (!frame) return;
-    const picked = comparisonCompletion(frame.model, frame.offset, frame.options, frame.catalog);
+    const isCurrent = () => frame.isCurrent() && vscode.window.activeTextEditor === editor &&
+      editor.selections.length === 1 && editor.selection.isEmpty && point.isEqual(editor.selection.active);
+    let picked = comparisonCompletion(frame.model, frame.offset, frame.options, frame.catalog);
+    if (!picked?.choices.length && readRoutineArguments) {
+      try {
+        picked = await routineArgumentCompletion(frame.model, frame.offset, frame.options, frame.catalog, readRoutineArguments);
+      } catch { /* Unavailable metadata leaves the argument untyped. */ }
+    }
+    if (!isCurrent()) return;
     if (!picked?.choices.length) {
       void vscode.window.showInformationMessage('No type-matching value at this SQL location.');
       return;
@@ -398,12 +451,11 @@ function registerSqlTypeCompletion(vscode, capture) {
       title: 'SQL Type-Matching Completion', placeHolder: 'Expected type ' + picked.expected,
       matchOnDescription: true
     });
-    if (!picked.choices.includes(selected) || !frame.isCurrent() || vscode.window.activeTextEditor !== editor ||
-        editor.selections.length !== 1 || !editor.selection.isEmpty || !point.isEqual(editor.selection.active)) return;
+    if (!picked.choices.includes(selected) || !isCurrent()) return;
     const start = editor.document.positionAt(frame.start + picked.start);
     const end = editor.document.positionAt(frame.start + picked.end);
     return editor.edit(edit => edit.replace(new vscode.Range(start, end), selected.insert));
   });
 }
 
-module.exports = { comparisonCompletion, registerSqlTypeCompletion, SQL_TYPE_COMPLETION_COMMAND: COMMAND };
+module.exports = { comparisonCompletion, routineArgumentCompletion, registerSqlTypeCompletion, SQL_TYPE_COMPLETION_COMMAND: COMMAND };
