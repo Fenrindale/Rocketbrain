@@ -10,8 +10,8 @@
  *             database: string, owner: string}} OracleOrigin */
 /** @typedef {{dialect: 'oracle', service: string, container: string, database: string,
  *             instance: string, user: string, session: string}} OracleIdentity */
-/** @typedef {{owner: string, name: string, type: 'PROCEDURE'|'FUNCTION'}} Routine */
-/** @typedef {Routine & {sourceHash: string}} VersionedRoutine */
+/** @typedef {{owner: string, name: string, type: 'PROCEDURE'|'FUNCTION'|'PACKAGE BODY'}} Routine */
+/** @typedef {Routine & {sourceHash: string, entry?: string, specHash?: string}} VersionedRoutine */
 /** @typedef {{type: 'VARCHAR2'|'NUMBER', value: string|null}} ScalarBind */
 /** @typedef {{signal: AbortSignal, timeoutMs: number}} Deadline */
 /** @typedef {'error_timeout'|'error_communication'|'error_no_debug_info'|'error_bad_handle'|
@@ -54,19 +54,19 @@
 /**
  * @typedef {object} ControllerLease
  * @property {OracleIdentity} identity
- * @property {(routine: Routine, deadline: Deadline) => Promise<{sourceHash: string, debuggable: boolean}|null>} inspectSource
- * @property {(routine: Routine, deadline: Deadline) => Promise<{sourceHash: string, debuggable: boolean, source: string}|null>} inspectCallee
+ * @property {(routine: Routine, deadline: Deadline) => Promise<{sourceHash: string, specHash?: string, debuggable: boolean}|null>} inspectSource
+ * @property {(routine: Routine, deadline: Deadline) => Promise<{sourceHash: string, specHash?: string, debuggable: boolean, source: string}|null>} inspectCallee
  * @property {(seconds: number, deadline: Deadline) => Promise<void>} configureTimeout Calls SET_TIMEOUT.
  * @property {(serverId: string, deadline: Deadline) => Promise<void>} attach Calls ATTACH_SESSION with the new target's opaque ID.
  * @property {(deadline: Deadline) => Promise<boolean>} targetRunning Confirms a previously invoked target is still running.
  * @property {(deadline: Deadline) => Promise<RuntimeInfo|ProbeStatus>} synchronize Requests line, depth and breakpoint info.
  * @property {(flag: 'none'|'break_next_line'|'break_any_call'|'break_any_return'|'abort_execution',
  *             deadline: Deadline) => Promise<RuntimeInfo|ProbeStatus>} advance CONTINUE with the same requested info as SYNCHRONIZE, 'none' is zero.
- * @property {(routine: Routine, deadline: Deadline) => Promise<ProbeStatus & {bits?: Uint8Array}>} lineMap Uses GET_LINE_MAP with the top-level namespace.
+ * @property {(routine: Routine, deadline: Deadline) => Promise<ProbeStatus & {bits?: Uint8Array}>} lineMap Uses GET_LINE_MAP with the exact source namespace.
  * @property {(routine: Routine, line: number, deadline: Deadline) => Promise<ProbeStatus & {id?: number}>} setBreakpoint Uses an exact line, fuzzy=0, iterations=0.
  * @property {(id: number, deadline: Deadline) => Promise<ProbeStatus>} deleteBreakpoint
  * @property {(id: number, enabled: boolean, deadline: Deadline) => Promise<ProbeStatus>} setBreakpointEnabled Uses the session's Oracle Probe breakpoint number.
- * @property {(name: string, frame: number, deadline: Deadline) => Promise<ProbeStatus & {value?: string}>} getValue Uses GET_VALUE with a scalar name and NULL format.
+ * @property {(name: string, frame: number, deadline: Deadline) => Promise<ProbeStatus & {value?: string}>} getValue Uses GET_VALUE with a scalar or single record field and NULL format.
  * @property {(instructions: Array<[string, string|null]>, deadline: Deadline) =>
  *   Promise<{kind: 'value'|'null', type: string, value?: string}>} evaluateScalarExpression Uses only fixed operations and typed binds.
  * @property {(deadline: Deadline) => Promise<void>} detach
@@ -80,7 +80,9 @@
  * @property {(origin: OracleOrigin, deadline: Deadline) => Promise<ControllerLease>} openController
  */
 
-const identifier = /^[A-Z][A-Z0-9_$#]{0,29}$/;
+const identifierText = '[A-Z][A-Z0-9_$#]{0,29}';
+const identifier = new RegExp('^' + identifierText + '$', 'u');
+const valueReference = new RegExp('^' + identifierText + '(?:\\.' + identifierText + ')?$', 'u');
 const sourceHash = /^[\da-f]{64}$/;
 const plainString = (value, max = 256) => typeof value === 'string' && value.length > 0 && value.length <= max && !/[\x00-\x1f\x7f]/.test(value);
 
@@ -101,12 +103,15 @@ function approvedOrigin(input) {
 }
 
 function ownedRoutine(input, owner) {
-  const { name, type, sourceHash: revision } = input || {};
-  if (input?.owner !== owner || typeof name !== 'string' || !identifier.test(name) || !['PROCEDURE', 'FUNCTION'].includes(type) ||
-      typeof revision !== 'string' || !sourceHash.test(revision)) {
+  const { name, type, sourceHash: revision, entry, specHash } = input || {};
+  const packaged = type === 'PACKAGE BODY';
+  if (input?.owner !== owner || typeof name !== 'string' || !identifier.test(name) ||
+      !['PROCEDURE', 'FUNCTION', 'PACKAGE BODY'].includes(type) || typeof revision !== 'string' || !sourceHash.test(revision) ||
+      (packaged ? typeof entry !== 'string' || !identifier.test(entry) || typeof specHash !== 'string' || !sourceHash.test(specHash) :
+        entry !== undefined || specHash !== undefined)) {
     throw new OracleProbeError('invalid-routine', 'Choose a versioned Oracle routine owned by the selected profile login.');
   }
-  return Object.freeze({ owner, name, type, sourceHash: revision });
+  return Object.freeze({ owner, name, type, sourceHash: revision, ...(packaged && { entry, specHash }) });
 }
 
 function validateIdentity(identity, origin) {
@@ -133,4 +138,4 @@ function breakpointLine(line, bits) {
   return Number.isInteger(line) && line > 0 && line < bits.length * 8 && Boolean(bits[Math.floor(line / 8)] & (1 << (line % 8)));
 }
 
-module.exports = { OracleProbeError, approvedOrigin, ownedRoutine, validateIdentity, scalarBind, breakpointLine, identifier, plainString };
+module.exports = { OracleProbeError, approvedOrigin, ownedRoutine, validateIdentity, scalarBind, breakpointLine, identifier, valueReference, plainString };

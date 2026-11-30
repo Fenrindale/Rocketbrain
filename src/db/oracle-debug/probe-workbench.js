@@ -6,6 +6,7 @@ const { OracleProbeSession } = require('./probe-session');
 const { createOracleProbeJdbcTransport } = require('./probe-jdbc');
 const { makeOracleProbeAdapter } = require('./probe-debug-adapter');
 const { breakpointProperties } = require('./probe-breakpoint-properties');
+const { editorReference } = require('./probe-expression');
 const { anonymousProcedureCall, targetForAnonymousCall, captureAnonymousProcedure } = require('./probe-anonymous-call');
 
 const DEBUG_TYPE = 'rocketbrain-oracle-probe';
@@ -264,7 +265,7 @@ function registerOracleProbeWorkbench(vscode, { jdbc, getMode, createTransport =
       const start = waitForAttach ? 'Start Target' : 'Debug Routine';
       const approval = waitForAttach ? 'Start this Oracle routine and wait for a debugger to attach?' : 'Run the deployed Oracle routine under the debugger?';
       if (await vscode.window.showWarningMessage(approval,
-        { modal: true, detail: [target.owner + '.' + target.name, recipe.service + ' / ' + recipe.container,
+        { modal: true, detail: [[target.owner, target.name, target.entry].filter(Boolean).join('.'), recipe.service + ' / ' + recipe.container,
           ...(source.call ? ['Call arguments come from the saved Oracle block. The debugger opens the deployed procedure source.'] : []),
           'Calls use a private Oracle session. Changes explicitly committed by the routine can persist.'].join('\n') }, start) !== start ||
           !isCurrent()) return;
@@ -284,7 +285,7 @@ function registerOracleProbeWorkbench(vscode, { jdbc, getMode, createTransport =
       const request = waitForAttach ? 'attach' : 'launch';
       const plan = {
         request, document, probe, isCurrent,
-        name: recipe.name + ' · ' + routine.name,
+        name: recipe.name + ' · ' + [routine.name, routine.entry].filter(Boolean).join('.'),
         clearPassword: () => { password = undefined; },
         create: () => {
           const adapter = makeOracleProbeAdapter(vscode, probe, {
@@ -328,7 +329,7 @@ function registerOracleProbeWorkbench(vscode, { jdbc, getMode, createTransport =
     if (fromEditor) {
       const editor = vscode.window.activeTextEditor;
       const selection = editor?.selection;
-      const range = selection?.isEmpty ? editor.document.getWordRangeAtPosition(selection.active, /[A-Za-z][A-Za-z0-9_$#]*/) : selection;
+      const range = selection?.isEmpty ? editor.document.getWordRangeAtPosition(selection.active, editorReference) : selection;
       if (range) expression = editor.document.getText(range).trim();
       if (expression === undefined) return;
     }

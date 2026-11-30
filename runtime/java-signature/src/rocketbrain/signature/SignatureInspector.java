@@ -450,6 +450,14 @@ public final class SignatureInspector {
     }
 
     public static void main(String[] args) throws Exception {
+        if (args.length>=6 && args.length<=17 && args[4].equals("binaryAncestorMembers")) {
+            String observedClasspath=Files.readString(Path.of(args[0]),StandardCharsets.UTF_8);
+            var members=BinaryAncestorMembers.inspect(observedClasspath,Arrays.asList(args).subList(5,args.length));
+            System.setOut(new PrintStream(System.out,false,StandardCharsets.UTF_8));
+            System.out.print(json(object("format","RocketbrainSignatureCompiler-v20","processorsEnabled",false,
+                "classGenerationEnabled",false,"errors",List.of(),"binaryAncestorMembers",members)));
+            return;
+        }
         if (args.length==8 && Set.of("packageRenameModules","packageRenameServiceModules").contains(args[4])) {
             inspectSourceModules(args);
             return;
@@ -469,6 +477,7 @@ public final class SignatureInspector {
                 !(args.length == 9 && args[4].equals("constant")) &&
                 !(args.length == 9 && args[4].equals("extraction")) &&
                 !(args.length == 10 && args[4].equals("methodInline")) &&
+                !(args.length == 9 && args[4].equals("constructorInline")) &&
                 !(args.length >= 8 && args.length <= 107 && args[4].equals("localInline")) &&
                 !(args.length == 9 && args[4].equals("expectedCompletion")) &&
                 !(args.length == 8 && Set.of("copyReference","javaSurround","expectedSite").contains(args[4])) &&
@@ -616,6 +625,11 @@ public final class SignatureInspector {
                         var unit = units.stream().filter(item -> item.getSourceFile().toUri().toString().equals(args[5])).findFirst().orElseThrow();
                         report.put("methodInline",new InlineMethodInspector(task,unit,byUri.get(args[5]).text)
                             .inspect(Integer.parseInt(args[6]),Integer.parseInt(args[7]),Integer.parseInt(args[8]),args[9]));
+                    }
+                    else if (args[4].equals("constructorInline")) {
+                        var unit=units.stream().filter(item -> item.getSourceFile().toUri().toString().equals(args[5])).findFirst().orElseThrow();
+                        report.put("constructorInline",new InlineConstructorInspector(task,unit,byUri.get(args[5]).text)
+                            .inspect(Integer.parseInt(args[6]),Integer.parseInt(args[7]),args[8].equals("verify")));
                     }
                     else if (args[4].equals("localInline")) {
                         var unit = units.stream().filter(item -> item.getSourceFile().toUri().toString().equals(args[5])).findFirst().orElseThrow();

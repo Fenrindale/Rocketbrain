@@ -3,6 +3,7 @@
 const path = require('node:path');
 const { lexJava, parseJavaTokens } = require('../spring/java');
 const { destination, samePoint, requestLocations } = require('./navigation-symbols');
+const {binaryAncestorEvidence,binaryProtectedItems} = require('./binary-ancestor-completion');
 
 const COMMAND = 'rocketbrain.java.secondBasicCompletion';
 const BASIC_COMMAND = 'rocketbrain.java.invokeBasicCompletion';
@@ -325,7 +326,7 @@ async function exactAncestors(vscode, request, origin, type, cancellation) {
   return {ancestors,complete};
 }
 
-async function inheritedCandidates(vscode, request, project, document, text, target, targetRange, context, cancellation) {
+async function inheritedCandidates(vscode, request, project, document, text, target, targetRange, context, cancellation, java) {
   if (!request) return [];
   const targetVersion = target.version;
   const receiver = observedMemberOwner(target.getText(),targetRange);
@@ -336,24 +337,46 @@ async function inheritedCandidates(vscode, request, project, document, text, tar
   if (!receiverTree) return [];
   const callerTree = caller.fqn === receiver.type.fqn ? receiverTree :
     await exactAncestors(vscode,request,document,caller,cancellation);
+  const resolveBinary=java?.requestWorkspaceCommand ?
+    (command,args)=>requestLocations(vscode,token=>java.requestWorkspaceCommand(command,args,token),cancellation,6000) : undefined;
+  const binaries=await binaryAncestorEvidence({ancestors:receiverTree.ancestors,project,javaHome:java?.getState().javaHome,
+    sourceUri:document.uri.toString(),request:resolveBinary,cancellation}).catch(error=>{
+      if (cancellation.isCancellationRequested) throw error;
+      return new Map();
+    });
   const hidden = declaredNames(receiver.type);
   const evidence = [{document:target,version:targetVersion}];
   const results = [];
+  let binaryChainExact=receiverTree.complete;
   for (const [name,item] of receiverTree.ancestors) {
     if (cancellation.isCancellationRequested) return [];
-    if (typeof item.uri !== 'string' || !item.uri.startsWith('file:')) continue;
-    const location = destination(vscode,{uri:item.uri,range:item.selectionRange},false);
-    const parent = location && await projectSource(vscode,project,location.uri);
-    if (!parent) continue;
-    const parentText = parent.getText();
-    const owner = observedMemberOwner(parentText,location.range);
-    if (!owner || owner.type.fqn !== name) continue;
-    evidence.push({document:parent,version:parent.version});
+    if (name==='java.lang.Object') continue;
     const callerIsSubclass = caller.fqn === name || callerTree?.ancestors.has(name);
     const receiverQualifies = caller.fqn === receiver.type.fqn || receiverTree.ancestors.has(caller.fqn);
-    const protectedInaccessible = owner.source.packageName !== context.packageName &&
-      (callerTree?.complete && !callerIsSubclass || callerIsSubclass && context.receiverKind !== 'static' &&
-        !receiverQualifies && receiverTree.complete);
+    const inaccessible = callerTree?.complete && !callerIsSubclass || callerIsSubclass && context.receiverKind !== 'static' &&
+      !receiverQualifies && receiverTree.complete;
+    const binary=binaries.get(name);
+    if (binary) {
+      const packageName=name.slice(0,name.lastIndexOf('.'));
+      if (binaryChainExact && packageName!==context.packageName && inaccessible) {
+        results.push(...binaryProtectedItems(name,binary.members,context).filter(member=>!hidden.has(member.kind+':'+member.name))
+          .map(member=>({...member,target,version:targetVersion,evidence,validateBinary:binary.validate})));
+      }
+      for (const member of binary.members) hidden.add(member.kind+':'+member.name);
+      continue;
+    }
+    if (typeof item.uri !== 'string' || !item.uri.startsWith('file:')) {
+      binaryChainExact=false;
+      continue;
+    }
+    const location = destination(vscode,{uri:item.uri,range:item.selectionRange},false);
+    const parent = location && await projectSource(vscode,project,location.uri);
+    if (!parent) { binaryChainExact=false; continue; }
+    const parentText = parent.getText();
+    const owner = observedMemberOwner(parentText,location.range);
+    if (!owner || owner.type.fqn !== name) { binaryChainExact=false; continue; }
+    evidence.push({document:parent,version:parent.version});
+    const protectedInaccessible = owner.source.packageName !== context.packageName && inaccessible;
     const matches = observedPrivateMembers(parentText,location.range,{...context,inherited:true,protectedInaccessible});
     results.push(...matches.filter(member => !hidden.has(member.kind + ':' + member.name))
       .map(member => ({...member,target:parent,version:parent.version,evidence})));
@@ -452,7 +475,7 @@ async function privateMemberCandidates(vscode, java, requestHierarchy, project, 
   const direct = observedPrivateMembers(target.getText(),targetType.range,memberContext)
     .map(member => ({...member,target,version:target.version}));
   const inherited = await inheritedCandidates(vscode,requestHierarchy,project,document,text,
-    target,targetType.range,memberContext,cancellation).catch(error => {
+    target,targetType.range,memberContext,cancellation,java).catch(error => {
     if (cancellation.isCancellationRequested) throw error;
     return [];
   });
@@ -538,10 +561,16 @@ function registerSecondBasicCompletion(vscode, { java, searchSymbols, requestHie
       })), {title:staticMethod ? 'Unimported Java Static Methods' : member ? 'Expanded Java Members' : 'Expanded Java Types',
         matchOnDescription:true},cancellation);
       const selected = choice?.item;
-      if (!selected || !unchanged() || cancellation.isCancellationRequested || selected.target.isClosed ||
-          selected.target.version !== selected.version ||
-          selected.evidence?.some(item => item.document.isClosed || item.document.version !== item.version) || selected.receiverSource &&
-          (selected.receiverSource.isClosed || selected.receiverSource.version !== selected.receiverVersion)) return;
+      const selectionIsCurrent=()=>selected && unchanged() && !cancellation.isCancellationRequested &&
+        !selected.target.isClosed && selected.target.version === selected.version &&
+        !selected.evidence?.some(item => item.document.isClosed || item.document.version !== item.version) &&
+        (!selected.receiverSource || (!selected.receiverSource.isClosed && selected.receiverSource.version === selected.receiverVersion));
+      if (!selectionIsCurrent()) return;
+      if (selected.validateBinary) {
+        const indexIsCurrent=()=>java.getState().indexGeneration===runtime.indexGeneration;
+        if (!indexIsCurrent() || !await selected.validateBinary(findProject(java,document)).catch(()=>false) ||
+          !selectionIsCurrent() || !indexIsCurrent()) return;
+      }
       const range = new vscode.Range(document.positionAt(context.start),document.positionAt(context.end));
       const expected = text.slice(0,context.start) + selected.insert + text.slice(context.end);
       if (await editor.edit(edit => edit.replace(range,selected.insert),{undoStopBefore:true,undoStopAfter:true}) &&

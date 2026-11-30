@@ -253,24 +253,36 @@ function insertValue(slot, target, options) {
   }
 }
 
-function selectProjection(slot, select, end, columns) {
-  const { tokens, operand, after } = slot;
+function projectionRanges(tokens, select, end) {
+  if (!word(tokens[select], 'SELECT')) return;
   let first = select + 1;
   while (selectModifiers.has(tokens[first]?.upper)) first++;
   const limit = topIndexes(tokens, first, end, token => projectionEnd.has(token.upper))[0] ?? end;
-  if (operand < first || after > limit) return;
   const cuts = [first - 1, ...topIndexes(tokens, first, limit, token => symbol(token, ',')), limit];
-  if (cuts.length - 1 > columns.length) return;
-  let destination;
-  for (let index = 0; index + 1 < cuts.length; index++) {
-    const start = cuts[index] + 1, last = cuts[index + 1];
-    const wildcard = start + 1 === last && symbol(tokens[start], '*') ||
-      start + 3 === last && names(tokens[start]) && symbol(tokens[start + 1], '.') && symbol(tokens[start + 2], '*');
-    if (wildcard) return;
-    const alias = after + 2 === last && word(tokens[after], 'AS') && names(tokens[after + 1]);
-    if (start === operand && (after === last || alias)) destination = columns[index];
-  }
-  return destination;
+  const parts = cuts.slice(1).map((stop, index) => [cuts[index] + 1, stop]);
+  if (parts.some(([start, stop]) => start + 1 === stop && symbol(tokens[start], '*') ||
+    stop > start + 2 && symbol(tokens[stop - 2], '.') && symbol(tokens[stop - 1], '*'))) return;
+  return parts;
+}
+
+function selectProjection(slot, from, end, columns, scope, startOffset) {
+  const { tokens, operand, after } = slot;
+  const first = topIndexes(tokens, from, end, token => word(token, 'SELECT'))[0];
+  if (first === undefined) return;
+  const sets = topIndexes(tokens, first, end, token => setOperators.has(token.upper));
+  if (sets.some(index => !word(tokens[index], 'UNION'))) return;
+  const starts = [first, ...sets.map(index => index + (
+    ['ALL', 'DISTINCT'].some(keyword => word(tokens[index + 1], keyword)) ? 2 : 1))];
+  const arms = starts.map((start, index) => projectionRanges(tokens, start, sets[index] ?? end));
+  if (arms.some(parts => !parts || parts.length > columns.length)) return;
+  const active = starts.findIndex(index => tokens[index].start - startOffset === scope.start);
+  if (active < 0) return;
+  const column = arms[active].findIndex(([start, stop]) => start === operand &&
+    (after === stop || after + 2 === stop && word(tokens[after], 'AS') && names(tokens[after + 1])));
+  if (column < 0) return;
+  if (sets.length && arms.some((parts, arm) => parts.length !== columns.length ||
+    parts.some(([start, stop], position) => start === stop && !(arm === active && position === column)))) return;
+  return columns[column];
 }
 
 function insertSelect(text, slot, target, options, catalog) {
@@ -290,10 +302,7 @@ function insertSelect(text, slot, target, options, catalog) {
   if (model.state === 'invalid') return;
   const scope = scopeAt(model, expressionStart - startOffset + 1);
   if (!scope) return;
-  const select = topIndexes(tokens, from, end, token => word(token, 'SELECT'))[0];
-  const hasSet = topIndexes(tokens, from, end, token => setOperators.has(token.upper)).length > 0;
-  const column = !hasSet && select !== undefined && scope.start === tokens[select].start - startOffset
-    ? selectProjection(slot, select, end, target.columns) : undefined;
+  const column = selectProjection(slot, from, end, target.columns, scope, startOffset);
   return { scope, column };
 }
 
@@ -372,14 +381,67 @@ function comparisonCompletion(model, offset, options = {}, catalog) {
   return { start, end, expected: expected.dbType || expected.family, choices };
 }
 
-function registerSqlTypeCompletion(vscode, capture) {
+function routineArgument(slot, options, catalog) {
+  if (catalog?.coverage?.routines !== 'loaded' || !Array.isArray(catalog.routines) ||
+      typeof catalog.database !== 'string' || !Array.isArray(options.sqlMode) || options.sqlMode.includes('ORACLE')) return;
+  const { tokens, operand, after } = slot;
+  const open = enclosingGroup(tokens, operand);
+  const position = argument(slot, open);
+  if (!Number.isInteger(position) || position >= 32 ||
+      tokens[after] && !symbol(tokens[after], ',') && !symbol(tokens[after], ')')) return;
+  const name = tokens[open - 1], qualified = symbol(tokens[open - 2], '.');
+  const first = open - (qualified ? 3 : 1);
+  if (!names(name) || symbol(tokens[first - 1], '.')) return;
+  const call = word(tokens[0], 'CALL');
+  if (call && (first !== 1 || options.dialect === 'mariadb' && qualified)) return;
+  if (!call && (!qualified || !['SELECT', 'WITH'].some(key => word(tokens[0], key)))) return;
+  if (qualified) {
+    const schema = tokens[first];
+    if (!names(schema) || !(options.tableNameCaseSensitive === false
+      ? sameName(schema.value, catalog.database) : schema.value === catalog.database)) return;
+    // MariaDB can resolve the first component as a package in the current database.
+    if (options.dialect === 'mariadb' && catalog.routines.some(item =>
+      ['PACKAGE', 'PACKAGE BODY'].includes(item.type) && sameName(item.name, schema.value))) return;
+  }
+  const kind = call ? 'PROCEDURE' : 'FUNCTION';
+  const [routine, duplicate] = catalog.routines.filter(item => item.type === kind && sameName(item.name, name.value));
+  if (routine && !duplicate) return { target: { schema: catalog.database, name: routine.name, kind }, position };
+}
+
+async function routineArgumentCompletion(model, offset, options, catalog, read) {
+  const slot = completionSlot(model.text, offset, options);
+  const request = slot && routineArgument(slot, options, catalog);
+  if (!request) return;
+  const procedure = request.target.kind === 'PROCEDURE';
+  const scope = procedure ? undefined : scopeAt(model, slot.start) || scopeAt(model, slot.tokens[slot.operand - 1]?.end);
+  if (!procedure && (!scope || scope.partial || scope.relations.some(relation => !relation.complete))) return;
+  const declared = await read(request.target);
+  const parameter = declared?.[request.position];
+  if (parameter?.mode !== 'IN' || parameter.ordinal !== request.position + 1 || typeof parameter.type !== 'string') return;
+  const expected = dbType(parameter.type.toLowerCase());
+  if (!families.has(expected.family)) return;
+  const choices = scope ? columnChoices(scope.relations, expected, slot) : [];
+  if (!slot.qualifier) choices.push(...insertLiterals(expected, parameter, slot.prefix, false));
+  if (choices.length > 160) return;
+  return { start: slot.start, end: slot.end, expected: expected.dbType, choices };
+}
+
+function registerSqlTypeCompletion(vscode, capture, readRoutineArguments) {
   return vscode.commands.registerCommand(COMMAND, async () => {
     const editor = vscode.window.activeTextEditor;
     if (!editor || editor.document.languageId !== 'sql' || editor.selections.length !== 1 || !editor.selection.isEmpty) return;
     const point = editor.selection.active;
     const frame = capture(editor.document, point);
     if (!frame) return;
-    const picked = comparisonCompletion(frame.model, frame.offset, frame.options, frame.catalog);
+    const isCurrent = () => frame.isCurrent() && vscode.window.activeTextEditor === editor &&
+      editor.selections.length === 1 && editor.selection.isEmpty && point.isEqual(editor.selection.active);
+    let picked = comparisonCompletion(frame.model, frame.offset, frame.options, frame.catalog);
+    if (!picked?.choices.length && readRoutineArguments) {
+      try {
+        picked = await routineArgumentCompletion(frame.model, frame.offset, frame.options, frame.catalog, readRoutineArguments);
+      } catch { /* Unavailable metadata leaves the argument untyped. */ }
+    }
+    if (!isCurrent()) return;
     if (!picked?.choices.length) {
       void vscode.window.showInformationMessage('No type-matching value at this SQL location.');
       return;
@@ -389,12 +451,11 @@ function registerSqlTypeCompletion(vscode, capture) {
       title: 'SQL Type-Matching Completion', placeHolder: 'Expected type ' + picked.expected,
       matchOnDescription: true
     });
-    if (!picked.choices.includes(selected) || !frame.isCurrent() || vscode.window.activeTextEditor !== editor ||
-        editor.selections.length !== 1 || !editor.selection.isEmpty || !point.isEqual(editor.selection.active)) return;
+    if (!picked.choices.includes(selected) || !isCurrent()) return;
     const start = editor.document.positionAt(frame.start + picked.start);
     const end = editor.document.positionAt(frame.start + picked.end);
     return editor.edit(edit => edit.replace(new vscode.Range(start, end), selected.insert));
   });
 }
 
-module.exports = { comparisonCompletion, registerSqlTypeCompletion, SQL_TYPE_COMPLETION_COMMAND: COMMAND };
+module.exports = { comparisonCompletion, routineArgumentCompletion, registerSqlTypeCompletion, SQL_TYPE_COMPLETION_COMMAND: COMMAND };

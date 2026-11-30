@@ -140,6 +140,12 @@ async function analyzeJavaSources({javaHome,classpath=[],sources,release=25,stor
   }
   else if(inspection.kind==='binaryBeanLifecycle'&&typeof inspection.owner==='string'&&inspection.owner.length<512&&
     inspection.owner.includes('.')&&inspection.owner.split('.').every(validIdentifier))query.push(inspection.kind,inspection.owner);
+  else if(inspection.kind==='binaryAncestorMembers'&&Array.isArray(inspection.targets)&&inspection.targets.length>0&&
+    inspection.targets.length<=12&&Array.isArray(classpath)&&inspection.targets.every(item=>Number.isInteger(item?.archive)&&
+      item.archive>=0&&item.archive<classpath.length&&typeof item.name==='string'&&item.name.length<=512&&
+      item.name.includes('.')&&item.name.split('.').every(validIdentifier))){
+   query.push(inspection.kind,...inspection.targets.map(item=>String(item.archive)+'\t'+item.name));
+  }
   else if(inspection.kind==='springResourceImports'&&Number.isSafeInteger(inspection.offset)&&inspection.offset>=0&&
     validIdentifier(inspection.name)&&sources.some(item=>item.uri===inspection.uri&&
       item.text.startsWith(inspection.name,inspection.offset)))
@@ -192,6 +198,12 @@ async function analyzeJavaSources({javaHome,classpath=[],sources,release=25,stor
     inspection.argumentCount>=-1&&inspection.argumentCount<=16&&['static','this','new','evaluated'].includes(inspection.receiverKind??'static')&&
     sources.some(item=>item.uri===inspection.uri&&inspection.end<=item.text.length)){
     query.push('methodInline',inspection.uri,String(inspection.start),String(inspection.end),String(inspection.argumentCount),inspection.receiverKind??'static');
+  }
+  else if(inspection.kind==='constructorInline'&&['plan','verify'].includes(inspection.stage)&&
+    Number.isSafeInteger(inspection.start)&&Number.isSafeInteger(inspection.end)&&inspection.start>=0&&
+    inspection.end>=inspection.start&&inspection.end-inspection.start<=32768&&
+    sources.some(item=>item.uri===inspection.uri&&inspection.end<=item.text.length)){
+    query.push('constructorInline',inspection.uri,String(inspection.start),String(inspection.end),inspection.stage);
   }
   else if (inspection.kind === 'localInline' && sources.some(item => item.uri === inspection.uri)) {
     const length = sources.find(item => item.uri === inspection.uri).text.length;

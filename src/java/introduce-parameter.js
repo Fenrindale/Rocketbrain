@@ -143,6 +143,15 @@ function buildIntroduceParameter(text, uri, selection, name, indent, expression)
 
 const callAnchor = item => JSON.stringify([item.uri,item.enclosingKey,item.ordinal]);
 
+function stableCaptureType(type) {
+  if (typeof type !== 'string') return type;
+  const names = new Map();
+  return type.replace(/\bcapture#(\d+)(?= of \?)/gu, (_, id) => {
+    if (!names.has(id)) names.set(id, names.size + 1);
+    return 'capture#' + names.get(id);
+  });
+}
+
 function selectedCallers(before,draft) {
   const key=draft.target.key;
   const calls=before.calls.filter(item=>item.methodKey===key&&!item.constructor);
@@ -237,7 +246,8 @@ function verifyIntroducedParameter(before,draft,after,updated=new Set()) {
   function signatures(rows, translate, calls=false) {
     return rows.map(item => JSON.stringify([
       item.uri,translate && isOldBody(item) ? expanded.key : item.enclosingKey,
-      translate&&calls&&updated.has(callAnchor(item))?expanded.key:item.methodKey,item.resultType,item.targetType,item.constructor,
+      translate&&calls&&updated.has(callAnchor(item))?expanded.key:item.methodKey,
+      stableCaptureType(item.resultType),stableCaptureType(item.targetType),item.constructor,
       calls?item.ordinal:undefined
     ])).sort();
   }

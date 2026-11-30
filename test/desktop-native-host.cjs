@@ -51,6 +51,12 @@ const namedJavaInspections019 = keyScope019 === 'java-numeric-inspections' && !d
   ? require('./desktop-native-java-inspection-masks.cjs') : undefined;
 const evaluatedInline019 = keyScope019 === 'java-evaluated-inline' && !databaseOnly
   ? require('./desktop-native-java-evaluated-inline.cjs') : undefined;
+const instanceParameter021 = keyScope019 === 'java-instance-parameter' && !databaseOnly
+  ? require('./desktop-native-java-parameter.cjs') : undefined;
+const copyReferences021 = keyScope019 === 'hosted-copy-reference'
+  ? require('./desktop-native-copy-reference-020.cjs') : undefined;
+const constructorInline019 = keyScope019 === 'java-constructor-inline' && !databaseOnly
+  ? require('./desktop-native-java-evaluated-inline.cjs') : undefined;
 const sqlWorkspaceSignature019 = keyScope019 === 'workspace-signature' && databaseOnly
   ? require('./desktop-native-sql-workspace-signature-020.cjs') : undefined;
 const sqlInsertSelect019 = keyScope019 === 'insert-select-completion' && databaseOnly
@@ -61,8 +67,18 @@ const extractSql020 = keyScope019 === 'sql-routine-extraction' && databaseOnly
   ? require('./desktop-native-sql-routine-extraction-020.cjs') : undefined;
 const namedSql020 = keyScope019 === 'sql-named-mask' && databaseOnly
   ? require('./desktop-native-sql-named-mask-021.cjs') : undefined;
+const sqlUnion021 = keyScope019 === 'sql-insert-union' && databaseOnly
+  ? require('./desktop-native-sql-insert-union-type-021.cjs') : undefined;
+const sqlRoutineTypes021 = keyScope019 === 'sql-routine-types' && databaseOnly
+  ? require('./desktop-native-sql-routine-type-021.cjs') : undefined;
+const sqlFunctionSignature021 = keyScope019 === 'sql-function-signature' && databaseOnly
+  ? require('./desktop-native-sql-function-signature-021.cjs') : undefined;
 const expandedJavaCompletion019 = keyScope019 === 'java-expanded-completion' && !databaseOnly
   ? require('./desktop-native-java-second-completion.cjs') : undefined;
+const binaryJavaCompletion019 = keyScope019 === 'java-binary-completion' && !databaseOnly
+  ? require('./desktop-native-java-second-completion.cjs') : undefined;
+const statementHeaders019 = keyScope019 === 'java-statement-headers' && !databaseOnly
+  ? require('./desktop-native-java-statement-headers.cjs') : undefined;
 const clipboard018 = keyScope018 === 'clipboard-history' ? require('./desktop-native-clipboard-history-018.cjs') : undefined;
 const sqlSurround018 = keyScope018 === 'sql-surround' ? require('./desktop-native-sql-surround-018.cjs') : undefined;
 const inspections018 = keyScope018 === 'inspections' ? require('./desktop-native-inspections-018.cjs') : undefined;
@@ -243,6 +259,9 @@ function createInstalledRun(db) {
   }
   namedJavaInspections019?.seedNamedInspectionMasks(project);
   evaluatedInline019?.seedEvaluatedInline(project);
+  instanceParameter021?.seedInstanceParameterShortcut(project);
+  copyReferences021?.seedOwnedClipboardProofs(project);
+  constructorInline019?.seedConstructorInline(project);
   if (symbols018) {
     if (databaseOnly) symbols018.seedNativeSqlSymbolProofs(project);
     else symbols018.seedNativeJavaSymbolProofs(project);
@@ -256,7 +275,11 @@ function createInstalledRun(db) {
   pairedSql020?.seedPairedSqlProjectionMove(project);
   extractSql020?.seedSqlRoutineExtraction020(project);
   namedSql020?.seedSqlNamedMaskInspection(project);
+  sqlUnion021?.seedSqlInsertUnionCompletion(project);
+  sqlRoutineTypes021?.seedSqlRoutineArgumentCompletion(project);
+  sqlFunctionSignature021?.seedWorkspaceFunctionSignature(project);
   expandedJavaCompletion019?.seedInheritedSecondCompletionShortcut(project);
+  statementHeaders019?.seedStatementHeaderShortcuts(project);
   if (background017) {
     backgroundProbe017 = databaseOnly ? background017.seedNativeBackgroundImportProject(project, db.nativeBackgroundImport) :
       background017.seedSpringBackgroundProbe(project, { springProject: process.env.RB_DESKTOP_SPRING_PROJECT,
@@ -293,6 +316,7 @@ function createInstalledRun(db) {
   if (!databaseOnly) {
     const javaHome = fs.realpathSync(process.env.RB_DESKTOP_JAVA_HOME ||
       path.join(root, 'research/implementation/runtimes/temurin25/extracted/jdk-25.0.5+8'));
+    binaryJavaCompletion019?.seedBinarySecondCompletionShortcut(project, javaHome);
     const serverPath = fs.realpathSync(process.env.RB_DESKTOP_JDTLS ||
       path.join(root, 'test-output/java-runtime/jdtls-1.63.0'));
     const debugBundle = resolveDebugBundle(process.env.RB_DESKTOP_JAVA_DEBUG_BUNDLE, serverPath);
@@ -1151,9 +1175,39 @@ async function run(db) {
       else if (pairedSql020) await pairedSql020.exercisePairedSqlProjectionMove(page, step);
       else if (extractSql020) await extractSql020.exerciseSqlRoutineExtraction020(page, step);
       else if (namedSql020) await namedSql020.exerciseSqlNamedMaskInspection(page, step, project);
+      else if (sqlUnion021) await sqlUnion021.exerciseSqlInsertUnionCompletion(page, step);
+      else if (sqlRoutineTypes021) await sqlRoutineTypes021.exerciseSqlRoutineArgumentCompletion(page, step);
+      else if (sqlFunctionSignature021) await sqlFunctionSignature021.exerciseWorkspaceFunctionSignature(page, step);
       else if (expandedJavaCompletion019) await expandedJavaCompletion019.exerciseInheritedSecondCompletionShortcut(page, step);
+      else if (binaryJavaCompletion019) await binaryJavaCompletion019.exerciseBinarySecondCompletionShortcut(page, step);
+      else if (statementHeaders019) await statementHeaders019.exerciseStatementHeaderShortcuts(page, step);
       else if (namedJavaInspections019) await namedJavaInspections019.exerciseNamedInspectionMasks(page, step);
       else if (evaluatedInline019) await evaluatedInline019.exerciseEvaluatedInline(page, step, project);
+      else if (instanceParameter021) await instanceParameter021.exerciseInstanceParameterShortcut(page, step);
+      else if (copyReferences021) await copyReferences021.exerciseOwnedClipboardProofs(page, mode, step, project, {
+        async verifyClipboardIsolation() {
+          assert.equal(process.env.RUNNER_ENVIRONMENT,'github-hosted');
+          assert.equal(process.env.GITHUB_ACTIONS,'true');
+          assert.equal(process.env.RB_DESKTOP_HOSTED_CLIPBOARD_PROVED,'1');
+          return { isolated:true, systemPaste:true };
+        },
+        selection:databaseOnly?['D023']:['I026'],
+        schema: db.config.database,
+        async verifySystemValue(value) {
+          const execFile = require('node:util').promisify(require('node:child_process').execFile);
+          await waitFor(async () => {
+            const {stdout} = await execFile('powershell.exe',['-NoProfile','-STA','-NonInteractive','-Command',
+              '[Console]::Write((Get-Clipboard -Raw) -ceq $env:RB_EXPECTED_REFERENCE)'],
+            {windowsHide:true,timeout:4000,env:{...process.env,RB_EXPECTED_REFERENCE:value}});
+            return stdout.trim()==='True';
+          },8000,'The isolated system clipboard did not contain the expected reference.');
+        },
+        async openBoundConsole(page) {
+          await openSourceConsole(page, ideSource);
+          await lines(page).filter({ hasText: 'Dedicated profile: ' + ideSource }).first().click({ timeout: 15000 });
+        }
+      });
+      else if (constructorInline019) await constructorInline019.exerciseConstructorInline(page, step, project);
       else throw Error('Choose a supported 0.19 keymap verification scope.');
     } else if (keyScope018) {
       const mode = databaseOnly ? 'Database' : 'Java';
@@ -1352,6 +1406,7 @@ async function main() {
   let result, failure;
   try {
     if (background017 && databaseOnly) db.nativeBackgroundImport = await background017.seedNativeBackgroundImportDatabase(db.configPath);
+    if (sqlRoutineTypes021) await sqlRoutineTypes021.seedSqlRoutineArgumentDatabase(db.configPath);
     if (sqlSecond014) {
       const connection = await mysql.createConnection(db.config);
       try { await sqlSecond014.seedSqlSecondCompletionDatabase(connection); }
@@ -1360,6 +1415,11 @@ async function main() {
     if (sqlCopyReference016) {
       const connection = await mysql.createConnection(db.config);
       try { await sqlCopyReference016.seedSqlCopyReferenceDatabase(connection); }
+      finally { await connection.end(); }
+    }
+    if (copyReferences021 && databaseOnly) {
+      const connection = await mysql.createConnection(db.config);
+      try { await copyReferences021.seedOwnedClipboardReferenceDatabase(connection); }
       finally { await connection.end(); }
     }
     if (reviewKeys) {

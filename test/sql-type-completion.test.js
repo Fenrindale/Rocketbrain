@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { analyzeSql } = require('../src/db/sql-analysis');
-const { comparisonCompletion, registerSqlTypeCompletion } = require('../src/db/sql-type-completion');
+const { comparisonCompletion, routineArgumentCompletion, registerSqlTypeCompletion } = require('../src/db/sql-type-completion');
 
 const catalog = {
   database: 'fixture',
@@ -125,7 +125,10 @@ test('INSERT SELECT retains visible destination order and keeps uncertain slots 
   for (const fragment of [
     'SELECT d.*, d.| FROM departments d;', 'SELECT *, d.| FROM departments d;',
     'SELECT d.id, d.event_day, d.| FROM departments d;',
-    'SELECT d.id, d.| FROM departments d UNION ALL SELECT id, event_day FROM departments;',
+    'SELECT d.id, d.| FROM departments d UNION ALL SELECT id FROM departments;',
+    'SELECT d.id, d.| FROM departments d UNION SELECT * FROM departments;',
+    'SELECT d.id, d.| FROM departments d UNION ALL SELECT d.id, departments.* FROM departments d;',
+    'SELECT d.id, d.| FROM departments d UNION ALL (SELECT id, event_day FROM departments);',
     'SELECT d.id, d.event_day AS ali| FROM departments d;',
     'SELECT d.id, d.| FROM hidden d;', 'SELECT d.id, d.event_day FROM departments d ORDER BY d.|;',
     'SELECT d.id, d.event_day FROM departments d ON DUPLICATE KEY UPDATE event_date=d.|;',
@@ -147,6 +150,22 @@ test('INSERT SELECT retains visible destination order and keeps uncertain slots 
   assert.equal(markedCompletion('INSERT INTO people SELECT d.id, d.| FROM departments d;', implicit), undefined);
 });
 
+test('INSERT SELECT types an explicit projection in each directly bound UNION arm', () => {
+  const target = 'INSERT INTO people (id, event_date) ';
+  assert.deepEqual(insertion(target +
+    'SELECT d.id, d.| FROM departments d UNION ALL SELECT id, event_day FROM departments;'), ['`event_day`']);
+  assert.deepEqual(insertion(target + 'WITH q AS (SELECT id, event_day, event_time FROM departments) ' +
+    'SELECT p.id, p.event_date FROM people p UNION SELECT d.id, d.ev| AS day_value FROM q d ORDER BY 1;'),
+    ['`event_day`']);
+  assert.deepEqual(insertion(target +
+    'SELECT d.id, d.event_day FROM departments d UNION ALL SELECT p.id, | FROM people p;'),
+    ['`p`.`event_date`', 'CURRENT_DATE']);
+  assert.equal(insertion(target +
+    'SELECT d.id, d.| FROM departments d UNION ALL SELECT id, FROM departments;'), undefined);
+  assert.equal(insertion(target +
+    'SELECT d.id, d.event_day FROM departments d UNION ALL SELECT p.id, p.event_date FROM people p ORDER BY |;'), undefined);
+});
+
 test('later IN operands, either comparison side and BETWEEN endpoints use the same local types', () => {
   assert.deepEqual(insertion(query + 'p.id NOT IN (1, ABS(2), p.|, 3);'), ['`id`', '`dept_id`']);
   assert.equal(insertion(query + 'p.id IN (SELECT id FROM departments WHERE |);'), undefined);
@@ -164,6 +183,62 @@ test('CAST and known built-in argument and result positions filter by the suppor
   assert.deepEqual(insertion('SELECT SUBSTRING(d.description, p.|, 2) FROM people p JOIN departments d ON p.dept_id=d.id;'), ['`id`', '`dept_id`']);
   assert.equal(insertion('SELECT app.LOWER(d.|) FROM departments d;'), undefined);
   assert.equal(insertion('SELECT CAST(p.| AS DATE BAD) FROM people p;'), undefined);
+});
+
+test('declared routine completion discriminates direct IN positions, routine kind and database identity', async () => {
+  const routines = { ...catalog, coverage: { ...catalog.coverage, routines: 'loaded' },
+    routines: [{ name: 'selected', type: 'PROCEDURE' }, { name: 'selected', type: 'FUNCTION' }] };
+  const requests = [];
+  const read = target => {
+    requests.push(target);
+    return target.kind === 'PROCEDURE'
+      ? [{ ordinal: 1, mode: 'IN', type: 'DATE', name: 'day' }, { ordinal: 2, mode: 'OUT', type: 'DATE', name: 'result' }]
+      : [{ ordinal: 1, mode: 'IN', type: 'varchar(40)', name: 'value' }];
+  };
+  function prepared(marked, options = settings, observed = routines) {
+    const offset = marked.indexOf('|'), text = marked.replace('|', '');
+    return routineArgumentCompletion(analyzeSql(text, observed, options), offset, options, observed, read);
+  }
+  const procedure = await prepared('CALL selected(CUR|, @value);');
+  assert.equal(procedure.expected, 'date');
+  assert.deepEqual(procedure.choices.map(item => item.insert), ['CURRENT_DATE']);
+  assert.deepEqual(requests.at(-1), { schema: 'fixture', name: 'selected', kind: 'PROCEDURE' });
+  const fn = await prepared('SELECT fixture.selected(d.|) FROM departments d;');
+  assert.equal(fn.expected, 'varchar(40)');
+  assert.deepEqual(fn.choices.map(item => item.insert), ['`description`']);
+  assert.deepEqual(requests.at(-1), { schema: 'fixture', name: 'selected', kind: 'FUNCTION' });
+  assert.equal(await prepared('CALL selected(CURRENT_DATE, |);'), undefined);
+  assert.equal(requests.length, 3);
+  assert.equal(await prepared('CALL another.selected(CUR|, @value);'), undefined);
+  assert.equal(await prepared('CALL fixture.selected(CUR|, @value);', { ...settings, dialect: 'mariadb' }), undefined);
+  assert.equal(await prepared('SELECT selected(d.|) FROM departments d;'), undefined);
+  assert.equal(await prepared('SELECT fixture.selected(d.|+1) FROM departments d;'), undefined);
+  assert.equal(await prepared('SELECT fixture.selected(d.|) FROM departments d;', { ...settings, dialect: 'mariadb' },
+    { ...routines, routines: [...routines.routines, { name: 'fixture', type: 'PACKAGE' }] }), undefined);
+  assert.equal(requests.length, 3);
+});
+
+test('routine metadata arriving after the caret moves does not open a stale completion picker', async () => {
+  const text = 'CALL ready(CUR);', offset = text.indexOf('CUR') + 3;
+  const options = { ...settings, dialect: 'mysql' };
+  const observed = { ...catalog, coverage: { ...catalog.coverage, routines: 'loaded' },
+    routines: [{ name: 'ready', type: 'PROCEDURE' }] };
+  const point = { isEqual: value => value === point };
+  const editor = { document: { languageId: 'sql' }, selection: { isEmpty: true, active: point }, selections: [point] };
+  let run, requested;
+  const vscode = {
+    commands: { registerCommand(_id, handler) { run = handler; return { dispose() {} }; } },
+    window: { activeTextEditor: editor, showQuickPick() { assert.fail('Opened a stale SQL completion picker'); } }
+  };
+  const parameters = Promise.withResolvers();
+  registerSqlTypeCompletion(vscode, () => ({
+    model: analyzeSql(text, observed, options), options, offset, catalog: observed, isCurrent: () => true
+  }), target => { requested = target; return parameters.promise; });
+  const pending = run();
+  assert.equal(requested.name, 'ready');
+  editor.selection.active = {};
+  parameters.resolve([{ ordinal: 1, mode: 'IN', name: 'day', type: 'date' }]);
+  await pending;
 });
 
 test('command replaces only the SQL candidate text and rejects stale catalog or editor selection', async () => {

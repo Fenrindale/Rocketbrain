@@ -143,7 +143,12 @@ writeFileSync(env.ROCKETBRAIN_ORACLE_PROBE_REPORT, JSON.stringify({
     comparison: 'TRUE', nullComparison: true, shortCircuitCase: '6.25', fixtureValueUnchanged: '1.25' },
   breakpointProperties: { condition: 'v_index >= 2', passCount: 2, stoppedAtIterations: [3, 5],
     logOnlyIterations: [2, 4], ordinaryStop: 12, result: 20 },
-  contextualProcedure: { approach: 'one bounded procedure call with typed binds', scalarAtDeployedBreakpoint: 20, rollbackVerified: true }
+  contextualProcedure: { approach: 'one bounded procedure call with typed binds', scalarAtDeployedBreakpoint: 20, rollbackVerified: true },
+  contextualPackage: { package: 'RB_PROBE_PACKAGE', publicEntry: 'RUN_JOB', source: 'PACKAGE BODY',
+    scalarAtDeployedBreakpoint: 20, selectedDirectCallee: 'RB_PROBE_SECOND', selectedCalleeInput: 30,
+    zeroArguments: true, rejectedUnsupportedSignatures: 7, rollbackVerified: true },
+  scalarRecord: { executableLine: 7, amount: 7, arithmeticAndStringLength: 22, textResult: 'active  !', nullField: true,
+    rejectedUnsupportedExpressions: 5, otherFrameRejected: true, stateUnchanged: true, rollbackVerified: true }
 }, null, 2) + '\n');
 JS
 fi

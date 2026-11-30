@@ -7,7 +7,7 @@ const { spawn } = require('node:child_process');
 const { javaExecutable, copyJdbcDriverArtifact } = require('../jdbc');
 const jdbcWorkerSource = require('../jdbc-worker-source.json');
 const probeWorkerSource = require('./probe-worker-source.json');
-const { OracleProbeError, approvedOrigin, ownedRoutine, scalarBind, identifier, plainString, validateIdentity } = require('./probe-transport');
+const { OracleProbeError, approvedOrigin, ownedRoutine, scalarBind, valueReference, plainString, validateIdentity } = require('./probe-transport');
 
 const protocol = 'RBPROBE1';
 const maxFrame = 4 * 1024 * 1024;
@@ -17,6 +17,7 @@ const error = (code, message) => new OracleProbeError(code, message);
 const encode = value => value === null ? '-' : Buffer.from(String(value), 'utf8').toString('base64');
 const workerFailures = new Map([
   ['stale-source', ['stale-source', 'The deployed Oracle routine source or arguments changed.']],
+  ['package-signature', ['package-signature', 'Choose a public, non-overloaded Oracle package procedure with positional IN NUMBER or VARCHAR2 arguments.']],
   ['no-debug-info', ['no-debug-info', 'The deployed Oracle routine has no debug information.']],
   ['expression', ['invalid-expression', 'Oracle rejected the scalar expression.']],
   ['expression-types', ['invalid-expression', 'Use compatible declared scalar types for each Oracle operator.']],
@@ -156,7 +157,8 @@ function targetLease(identity, wire, issue) {
     async prepareRoutine(routine, args, deadline) {
       const program = ownedRoutine(routine, identity.user);
       if (!Array.isArray(args) || args.length > 64) throw error('invalid-bind', 'Choose up to 64 Oracle scalar inputs.');
-      await request('prepare', [...names(program), program.sourceHash, ...Array.from(args, bind => {
+      const version = program.entry ? [program.sourceHash, program.entry, program.specHash] : [program.sourceHash];
+      await request('prepare', [...names(program), ...version, ...Array.from(args, bind => {
         const scalar = scalarBind(bind);
         return [scalar.type, scalar.value];
       }).flat()], deadline);
@@ -182,15 +184,19 @@ function targetLease(identity, wire, issue) {
 
 function controllerLease(identity, wire, authorize) {
   const request = wire.request;
+  async function inspect(program, includeText, deadline) {
+    const [sourceHash, debuggable, source, specHash] =
+      await request('inspect', [...names(program), ...(includeText ? ['source'] : [])], deadline);
+    return sourceHash ? { sourceHash, debuggable: debuggable === 'true',
+      ...(typeof source === 'string' && { source }), ...(typeof specHash === 'string' && { specHash }) } : null;
+  }
   return {
     identity,
     async inspectSource(program, deadline) {
-      const [sourceHash, debuggable, source] = await request('inspect', names(program), deadline);
-      return sourceHash ? { sourceHash, debuggable: debuggable === 'true', ...(typeof source === 'string' && { source }) } : null;
+      return inspect(program, false, deadline);
     },
     async inspectCallee(program, deadline) {
-      const [sourceHash, debuggable, source] = await request('inspect', [...names(program), 'source'], deadline);
-      return sourceHash ? { sourceHash, debuggable: debuggable === 'true', source } : null;
+      return inspect(program, true, deadline);
     },
     async configureTimeout(seconds, deadline) { await request('timeout', [seconds], deadline); },
     async attach(debugId, deadline) { authorize(debugId); await request('attach', [debugId], deadline); },
@@ -215,7 +221,9 @@ function controllerLease(identity, wire, authorize) {
       return { status: (await request('toggle-breakpoint', [id, enabled ? 1 : 0], deadline))[0] };
     },
     async getValue(name, frame, deadline) {
-      if (typeof name !== 'string' || !identifier.test(name) || frame !== 0) throw error('invalid-variable', 'Choose an owned scalar in the current PL/SQL frame.');
+      if (typeof name !== 'string' || !valueReference.test(name) || frame !== 0) {
+        throw error('invalid-variable', 'Choose an owned scalar in the current PL/SQL frame.');
+      }
       const [status, value] = await request('get-value', [name, frame], deadline);
       return { status, value };
     },

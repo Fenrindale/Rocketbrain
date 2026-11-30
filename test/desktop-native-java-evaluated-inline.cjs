@@ -19,12 +19,33 @@ const source=[
   '    }',
   '}', ''
 ].join('\n');
+const constructorFile='ShortcutConstructorInline.java';
+const construction='return new Packet(next());';
+const constructorSource=[
+  'package dev.rocketbrain;',
+  'final class ShortcutConstructorInline {',
+  '    static final class Packet {',
+  '        final int number;',
+  '        Packet(int number) { this(number, "tag"); }',
+  '        Packet(int number, String label) { this.number = number + label.length(); }',
+  '    }',
+  '    private static int next() { return 7; }',
+  '    static Packet run() {',
+  '        '+construction,
+  '    }',
+  '}', ''
+].join('\n');
 const editor=page=>page.locator('[id="workbench.parts.editor"]');
 const lines=page=>editor(page).locator('.monaco-editor .view-line:visible');
 const file=project=>path.join(project,'src','main','java','dev','rocketbrain',filename);
 
 function seedEvaluatedInline(project) {
   fs.writeFileSync(file(project),source,{flag:'wx'});
+}
+
+function seedConstructorInline(project) {
+  const target=path.join(path.dirname(file(project)),constructorFile);
+  fs.writeFileSync(target,constructorSource,{flag:'wx'});
 }
 
 async function exerciseEvaluatedInline(page,step,project) {
@@ -45,7 +66,7 @@ async function exerciseEvaluatedInline(page,step,project) {
   await lines(page).filter({hasText:'java.util.Objects.requireNonNull(rbInlineReceiver1);'}).first().click({timeout:20000});
   await page.waitForFunction(()=>{
     const view=document.querySelector('[id="workbench.parts.editor"] .monaco-editor.focused .view-lines');
-    const text=[...(view?.querySelectorAll('.view-line')||[])].map(line=>line.textContent.replaceAll('\u00a0',' ')).join('\n');
+    const text=[...(view?.querySelectorAll('.view-line')||[])].map(line=>line.textContent).join('\n').replaceAll('\u00a0',' ');
     return /rbInlineReceiver1 = acquire\(empty\);[\s\S]*rbInlineArgument1 = step\(1\);[\s\S]*rbInlineArgument2 = step\(2\);[\s\S]*java\.util\.Objects\.requireNonNull\(rbInlineReceiver1\);[\s\S]*return \(int\)\(rbInlineReceiver1\.bias/u.test(text);
   },undefined,{timeout:20000});
   await page.keyboard.press('Control+z');
@@ -55,4 +76,29 @@ async function exerciseEvaluatedInline(page,step,project) {
     'Reviewed the selected instance method, applied the receiver and two ordered arguments with the original null-check timing, and restored the source in one Undo.');
 }
 
-module.exports={seedEvaluatedInline,exerciseEvaluatedInline};
+async function exerciseConstructorInline(page,step,project) {
+  await openSqlFixture(page,constructorFile);
+  await page.locator('[id="workbench.parts.statusbar"]').getByText(/Rocketbrain Java[^\n]*Ready/i).first()
+    .waitFor({timeout:70000});
+  await placeCursor(page,construction,construction.indexOf('Packet'));
+  await page.keyboard.press('Control+Alt+n');
+  const dialog=page.locator('.monaco-dialog-box:visible');
+  const apply=dialog.getByRole('button',{name:'Apply Refactoring',exact:true});
+  const target=path.join(path.dirname(file(project)),constructorFile);
+  await apply.waitFor({timeout:60000});
+  await editor(page).getByRole('tab',{name:/Inline Java Constructor.*Packet.*ShortcutConstructorInline\.java/})
+    .first().waitFor({timeout:12000});
+  assert.equal(fs.readFileSync(target,'utf8'),constructorSource);
+  await apply.click({timeout:10000});
+  await dialog.waitFor({state:'hidden',timeout:12000});
+  await editor(page).getByRole('tab',{name:/^ShortcutConstructorInline\.java\b/}).first().click({timeout:10000});
+  await lines(page).filter({hasText:'return new Packet(((int)(next())), "tag");'}).first().click({timeout:15000});
+  assert.equal(await lines(page).filter({hasText:'Packet(int number) { this(number, "tag"); }'}).count(),1);
+  await page.keyboard.press('Control+z');
+  await lines(page).filter({hasText:construction}).first().waitFor({timeout:12000});
+  assert.equal(fs.readFileSync(target,'utf8'),constructorSource);
+  step('Java delegated constructor → Ctrl+Alt+N',
+    'Reviewed the direct construction with its forwarded argument and exact default, kept the original overload, and restored the call with Undo.');
+}
+
+module.exports={seedEvaluatedInline,exerciseEvaluatedInline,seedConstructorInline,exerciseConstructorInline};

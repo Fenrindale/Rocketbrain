@@ -1258,6 +1258,10 @@ class MysqlService {
       await this._refreshState(session); return result;
     });
   }
+  routineArgumentTypes(target) {
+    return require('./sql-routine-argument-metadata').readRoutineArgumentTypes(
+      (sql, bindings) => this._metadataQuery(sql, bindings), target);
+  }
   async explainQueryPlan(sql, { assertCurrent, format = 'json' } = {}) {
     const { explainSql, normalizePlan } = require('./explain-plan');
     // Detect unsafe or ambiguous input before opening an introspection session.

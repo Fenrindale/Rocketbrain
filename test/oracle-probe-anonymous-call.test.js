@@ -35,7 +35,7 @@ test('block parsing refuses arbitrary SQL, PL/SQL expressions, unknown binds and
     'BEGIN p(1) END;',
     'BEGIN p(); END; BEGIN q(); END;',
     'BEGIN pkg.p(1); EXCEPTION WHEN OTHERS THEN NULL; END;',
-    'BEGIN owner.pkg.p(1); END;',
+    'BEGIN link.owner.pkg.p(1); END;',
     "BEGIN p('unterminated); END;",
     'BEGIN p(1); END; /* missing',
     'BEGIN p(1); END; /',
@@ -45,6 +45,30 @@ test('block parsing refuses arbitrary SQL, PL/SQL expressions, unknown binds and
   for (const text of forbidden) assert.equal(anonymousProcedureCall(text),undefined,text);
   assert.deepEqual(anonymousProcedureCall("BEGIN execute_immediate('SELECT 1'); END;")?.args,
     [{type:'VARCHAR2',value:'SELECT 1'}]);
+});
+
+test('fully qualified Oracle package callers pin the package-body source and package specification', async () => {
+  const call = anonymousProcedureCall("BEGIN app.demo_pack.run_job(3, 'data'); END;");
+  const target = {owner:'APP',name:'DEMO_PACK',type:'PACKAGE BODY',entry:'RUN_JOB'};
+  const text = 'PACKAGE BODY DEMO_PACK AS\n  PROCEDURE RUN_JOB IS BEGIN NULL; END;\nEND;\n';
+  const sourceHash = createHash('sha256').update(text).digest('hex'), specHash = '7'.repeat(64);
+  assert.deepEqual(targetForAnonymousCall(call,'APP'),target);
+  assert.throws(() => targetForAnonymousCall(call,'FOREIGN'), {code:'invalid-routine'});
+  assert.throws(() => targetForAnonymousCall(anonymousProcedureCall('BEGIN demo_pack.run_job(); END;'),'APP'), {code:'invalid-routine'});
+  let revision = specHash;
+  const transport = {async openController() { return {
+    async inspectCallee(routine) {
+      assert.deepEqual(routine,target);
+      return {source:text,sourceHash,specHash:revision,debuggable:true};
+    },
+    async rollback() {},
+    async close() {}
+  }; }};
+  assert.deepEqual(await captureAnonymousProcedure(transport,{owner:'APP'},call),{
+    routine:{...target,sourceHash,specHash},text
+  });
+  revision = undefined;
+  await assert.rejects(captureAnonymousProcedure(transport,{owner:'APP'},call),{code:'invalid-routine'});
 });
 
 test('anonymous launch pins the deployed source through a separate observation lease', async () => {

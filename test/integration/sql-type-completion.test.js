@@ -7,7 +7,8 @@ const test = require('node:test');
 const { contextOf } = require('../../src/db/object-source');
 const { readMetadata } = require('../../src/db/metadata');
 const { analyzeSql } = require('../../src/db/sql-analysis');
-const { comparisonCompletion } = require('../../src/db/sql-type-completion');
+const { comparisonCompletion, routineArgumentCompletion } = require('../../src/db/sql-type-completion');
+const { MysqlService } = require('../../src/db/mysql');
 
 const configJson = process.env.ROCKETBRAIN_TEST_MYSQL_JSON;
 const configPath = process.env.ROCKETBRAIN_TEST_MYSQL_CONFIG;
@@ -75,13 +76,81 @@ test('live SQL type completion uses writable contexts, later operands and native
     const implicitCte = await fill('INSERT INTO rb_typed_sink WITH incoming AS (SELECT id,source_name,source_day,source_clock FROM rb_typed_origin) ' +
       'SELECT s.id+10, s.source_name, s.source_| FROM incoming s WHERE s.id=2;',
       'source_day', ['source_day'], ['source_clock', 'source_name', 'id'], /^date$/);
+    const union = await fill('INSERT INTO rb_typed_sink (id,label,scheduled) ' +
+      'WITH incoming AS (SELECT id,source_name,source_day,source_clock FROM rb_typed_origin) ' +
+      'SELECT a.id+20, a.source_name, a.source_day FROM incoming a WHERE a.id=1 UNION ALL ' +
+      'SELECT b.id+20, b.source_name, b.source_| FROM incoming b WHERE b.id=2 ORDER BY 1;',
+      'source_day', ['source_day'], ['source_clock', 'source_name', 'id'], /^date$/);
     await connection.query(explicit);
     await connection.query(implicitCte);
+    await connection.query(union);
     assert.deepEqual((await query("SELECT id,label,DATE_FORMAT(scheduled,'%Y-%m-%d'),secret FROM rb_typed_sink ORDER BY id")).rows,
-      [[1, 'alpha', '2026-01-02', 'hidden'], [12, 'beta', '2026-06-07', 'hidden']]);
-    t.diagnostic(context.dialect + ' ' + context.version + ' explained the existing contexts and inserted matching DATE values through explicit and CTE source projections.');
+      [[1, 'alpha', '2026-01-02', 'hidden'], [12, 'beta', '2026-06-07', 'hidden'],
+        [21, 'alpha', '2026-01-02', 'hidden'], [22, 'beta', '2026-06-07', 'hidden']]);
+    t.diagnostic(context.dialect + ' ' + context.version + ' explained and inserted matching DATE values through explicit, CTE and UNION source projections.');
   } catch (error) {
     if (error instanceof assert.AssertionError) throw error;
     throw Error(error.code ? 'SQL fixture rejected a completion (' + error.code + '): ' + error.message : error.message);
+  }
+});
+
+test('live SQL routine argument completion reads declared slots and inserts runnable typed values', {
+  skip: !configJson || !configPath, timeout: 25_000
+}, async t => {
+  const config = JSON.parse(configJson), folder = path.dirname(configPath);
+  const saved = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+  const marker = JSON.parse(fs.readFileSync(path.join(folder, 'owner.json'), 'utf8'));
+  assert.ok(['RocketbrainDisposableMariaDbFixture-v1', 'RocketbrainDisposableOracleMysqlFixture-v1'].includes(marker.kind));
+  assert.equal(marker.id, path.basename(folder));
+  assert.equal(config.host, '127.0.0.1');
+  assert.equal(config.database, 'rocketbrain_fixture');
+  assert.equal(config.port, saved.port);
+  const connection = await require('mysql2/promise').createConnection(config);
+  const db = new MysqlService(config);
+  t.after(async () => { await db.dispose(); await connection.end(); });
+  const [[{ datadir, port }]] = await connection.query('SELECT @@datadir AS datadir, @@port AS port');
+  assert.equal(fs.realpathSync(datadir).toLowerCase(), fs.realpathSync(path.join(folder, 'data')).toLowerCase());
+  assert.equal(Number(port), config.port);
+  await connection.query('CREATE PROCEDURE rb_typed_argument(IN wanted DATE, OUT actual DATE) SET actual = wanted');
+  await connection.query('CREATE FUNCTION rb_typed_argument(wanted VARCHAR(100)) RETURNS VARCHAR(100) ' +
+    'DETERMINISTIC NO SQL RETURN CONCAT(wanted, \'!\')');
+  try {
+    const catalog = await db.metadata();
+    const options = { dialect: catalog.dialect, sqlMode: catalog.sqlMode, database: catalog.database,
+      tableNameCaseSensitive: catalog.tableNameCaseSensitive };
+    const requests = [];
+    async function complete(marked) {
+      const offset = marked.indexOf('|'), text = marked.replace('|', '');
+      const result = await routineArgumentCompletion(analyzeSql(text, catalog, options), offset, options, catalog, target => {
+        requests.push(target);
+        return db.routineArgumentTypes(target);
+      });
+      return { result, text };
+    }
+    const fill = (text, result, expected) => text.slice(0, result.start) +
+      result.choices.find(item => item.label === expected).insert + text.slice(result.end);
+    const call = await complete('CALL rb_typed_argument(CUR|, @rb_type_day);');
+    assert.equal(call.result.expected, 'date');
+    assert.deepEqual(call.result.choices.map(item => item.label), ['CURRENT_DATE']);
+    assert.deepEqual(requests[0], { schema: catalog.database, name: 'rb_typed_argument', kind: 'PROCEDURE' });
+    assert.equal((await complete('CALL rb_typed_argument(CURRENT_DATE, |);')).result, undefined);
+    await connection.query(fill(call.text, call.result, 'CURRENT_DATE'));
+    const [[{ matches }]] = await connection.query('SELECT @rb_type_day = CURRENT_DATE AS matches');
+    assert.equal(matches, 1);
+    const statement = 'SELECT rocketbrain_fixture.rb_typed_argument(p.v|) AS result, p.value_text AS original ' +
+      'FROM transaction_probe p ORDER BY p.id LIMIT 1;';
+    const fn = await complete(statement);
+    assert.match(fn.result.expected, /^varchar\(100\)$/);
+    assert.deepEqual(fn.result.choices.map(item => item.label), ['value_text']);
+    assert.equal(requests.at(-1).kind, 'FUNCTION');
+    const [[row]] = await connection.query(fill(fn.text, fn.result, 'value_text'));
+    assert.ok(row, 'transaction_probe has a fixture row');
+    assert.equal(row.result, row.original + '!');
+    assert.equal((await complete(statement.replace('rocketbrain_fixture.', 'foreign_schema.'))).result, undefined);
+    assert.equal(await db.routineArgumentTypes({ schema: 'foreign_schema', name: 'rb_typed_argument', kind: 'FUNCTION' }), undefined);
+    t.diagnostic(catalog.dialect + ' ' + catalog.serverVersion + ' loaded distinct same-named PROCEDURE/FUNCTION signatures and ran both completed values.');
+  } finally {
+    await connection.query('DROP PROCEDURE rb_typed_argument');
+    await connection.query('DROP FUNCTION rb_typed_argument');
   }
 });

@@ -3,7 +3,7 @@
 const { identifier, OracleProbeError } = require('./probe-transport');
 const { oracleSourceTokens } = require('./probe-step-targets');
 
-const lexical = /\s+|'(?:[^']|'')*'|(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:e[+-]?[0-9]{1,3})?|[a-z][a-z0-9_$#]*|\|\||<=|>=|<>|!=|[(),+*/=<>-]/iy;
+const lexical = /\s+|'(?:[^']|'')*'|(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:e[+-]?[0-9]{1,3})?|[a-z][a-z0-9_$#]*|\|\||<=|>=|<>|!=|[().,+*/=<>-]/iy;
 const numeric = /^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:e[+-]?[0-9]{1,3})?$/i;
 const binary = new Map([
   ['OR', [1, 'OR']], ['AND', [2, 'AND']], ['IS', [4, 'IS']],
@@ -13,6 +13,8 @@ const binary = new Map([
 ]);
 const reserved = new Set(['CASE', 'WHEN', 'THEN', 'ELSE', 'END', 'IS', 'NOT', 'AND', 'OR', 'NULL', 'TRUE', 'FALSE']);
 const declarationKeywords = new Set(['TYPE', 'SUBTYPE', 'CURSOR', 'PRAGMA', 'FUNCTION', 'PROCEDURE', 'BEGIN']);
+const declaredScalarTypes = new Set(['NUMBER', 'VARCHAR2']);
+const editorReference = /[A-Za-z][A-Za-z0-9_$#]*(?:[ \t]*\.[ \t]*[A-Za-z][A-Za-z0-9_$#]*)*/u;
 const builtinArity = new Map([
   ['ABS', [1]], ['CEIL', [1]], ['FLOOR', [1]], ['MOD', [2]], ['ROUND', [1, 2]], ['SIGN', [1]], ['TRUNC', [1, 2]],
   ['LENGTH', [1]], ['LOWER', [1]], ['UPPER', [1]], ['TRIM', [1]], ['REPLACE', [2, 3]], ['SUBSTR', [2, 3]],
@@ -72,6 +74,12 @@ function parseExpression(text) {
     else if (token?.startsWith("'")) emit('CHAR', token.slice(1, -1).replaceAll("''", "'"));
     else if (token && token.length <= 128 && numeric.test(token)) emit('NUMBER', token);
     else if (token && identifier.test(token) && !reserved.has(token)) {
+      if (take('.')) {
+        const field = tokens[at++];
+        if (!field || !identifier.test(field) || reserved.has(field)) throw invalid();
+        emit('VARIABLE', token + '.' + field);
+        return;
+      }
       if (!take('(')) { emit('VARIABLE', token); return; }
       const allowed = builtinArity.get(token);
       if (!allowed) throw invalid('Choose a supported Oracle scalar function.');
@@ -116,6 +124,12 @@ function declaredScalars(source) {
   const firstBegin = tokens.indexOf('BEGIN');
   if (firstBegin === -1 || tokens.slice(2, firstBegin).some(token => ['FUNCTION', 'PROCEDURE'].includes(token))) return declarations;
 
+  const recordTypes = new Map();
+
+  function simpleType(at) {
+    if (!['%', '.'].includes(tokens[at + 1])) return tokens[at];
+  }
+
   function addDeclaration(start, end, parameter) {
     const name = tokens[start];
     if (start >= end || !identifier.test(name || '') || declarationKeywords.has(name)) return;
@@ -123,9 +137,33 @@ function declaredScalars(source) {
     if (parameter && tokens[type] === 'IN') type++;
     if (parameter && tokens[type] === 'OUT') type++;
     if (!parameter && tokens[type] === 'CONSTANT') type++;
-    if (['NUMBER', 'VARCHAR2'].includes(tokens[type]) && !['%', '.'].includes(tokens[type + 1])) {
-      declarations.set(name, tokens[type]);
+    const typeName = type < end && simpleType(type);
+    if (declaredScalarTypes.has(typeName)) declarations.set(name, typeName);
+    if (!parameter && recordTypes.has(typeName)) {
+      for (const [field, scalar] of recordTypes.get(typeName)) declarations.set(name + '.' + field, scalar);
     }
+  }
+
+  function recordDeclaration(start, end) {
+    const typeName = tokens[start + 1];
+    if (end <= start + 5 || !identifier.test(typeName || '') || declaredScalarTypes.has(typeName) ||
+        tokens[start + 2] !== 'IS' || tokens[start + 3] !== 'RECORD' ||
+        tokens[start + 4] !== '(' || tokens[end - 1] !== ')') return;
+    const fields = new Map(), seen = new Set();
+    let depth = 0, fieldStart = start + 5;
+    for (let at = fieldStart; at < end; at++) {
+      const token = tokens[at];
+      if (!depth && (token === ',' || at === end - 1 && token === ')')) {
+        const field = tokens[fieldStart];
+        if (at <= fieldStart + 1 || !identifier.test(field || '') || seen.has(field)) return;
+        seen.add(field);
+        const type = simpleType(fieldStart + 1);
+        if (declaredScalarTypes.has(type)) fields.set(field, type);
+        fieldStart = at + 1;
+      } else if (token === '(') depth++;
+      else if (token === ')' && --depth < 0) return;
+    }
+    if (depth === 0 && fieldStart === end) recordTypes.set(typeName, fields);
   }
 
   let afterHeader = 2;
@@ -145,12 +183,17 @@ function declaredScalars(source) {
   let start = afterHeader + body + 1;
   for (let i = start; i < firstBegin; i++) {
     if (tokens[i] !== ';') continue;
-    addDeclaration(start, i, false);
+    if (tokens[start] === 'TYPE') recordDeclaration(start, i);
+    else addDeclaration(start, i, false);
     start = i + 1;
   }
   // A numeric/cursor loop may introduce a different declaration with the same name.
+  const shadowed = new Set();
   for (let i = firstBegin; i + 2 < tokens.length; i++) {
-    if (tokens[i] === 'FOR' && tokens[i + 2] === 'IN') declarations.delete(tokens[i + 1]);
+    if (tokens[i] === 'FOR' && tokens[i + 2] === 'IN') shadowed.add(tokens[i + 1]);
+  }
+  if (shadowed.size) {
+    for (const name of declarations.keys()) if (shadowed.has(name.split('.')[0])) declarations.delete(name);
   }
   return declarations;
 }
@@ -165,4 +208,4 @@ function scalarOperand(type, value) {
   return [type, normalized];
 }
 
-module.exports = { declaredScalars, parseExpression, scalarOperand };
+module.exports = { declaredScalars, editorReference, parseExpression, scalarOperand };

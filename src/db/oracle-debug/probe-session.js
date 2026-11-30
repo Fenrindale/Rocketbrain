@@ -62,10 +62,11 @@ function expectSuccess(result) {
   throw new OracleProbeError('protocol', 'Oracle Probe returned an unexpected operation status.');
 }
 
-function eventLocation(event) {
+function eventLocation(event, selected) {
   const program = event.program;
   if (!program || program.dblink || typeof program.owner !== 'string' || typeof program.name !== 'string' ||
-      !identifier.test(program.owner) || !identifier.test(program.name) || !['PROCEDURE', 'FUNCTION'].includes(program.type) ||
+      !identifier.test(program.owner) || !identifier.test(program.name) ||
+      !(['PROCEDURE', 'FUNCTION'].includes(program.type) || program.type === 'PACKAGE BODY' && sameProgram(program, selected)) ||
       !Number.isInteger(event.line) || event.line <= 0) return null;
   return Object.freeze({ owner: program.owner, name: program.name, type: program.type, line: event.line });
 }
@@ -194,7 +195,10 @@ class OracleProbeSession {
       throw new OracleProbeError('identity-mismatch', 'Oracle Probe requires two distinct JDBC sessions on the same Oracle instance.');
     }
     const source = await this.#rpc('controller', 'inspectSource', this.#routine);
-    if (source?.sourceHash !== this.#routine.sourceHash) throw new OracleProbeError('stale-source', 'The selected routine source has changed on the Oracle server.');
+    if (source?.sourceHash !== this.#routine.sourceHash ||
+        this.#routine.specHash && source.specHash !== this.#routine.specHash) {
+      throw new OracleProbeError('stale-source', 'The selected routine source has changed on the Oracle server.');
+    }
     if (source.debuggable !== true) throw new OracleProbeError('no-debug-info', 'The deployed Oracle routine has no debug information.');
   }
 
@@ -498,7 +502,7 @@ class OracleProbeSession {
         const types = declaredScalars(observed.source);
         for (const name of names) {
           const type = types.get(name);
-          if (!type) throw new OracleProbeError('invalid-expression', 'A referenced variable has no unambiguous NUMBER or VARCHAR2 declaration.');
+          if (!type) throw new OracleProbeError('invalid-expression', 'A referenced variable or record field has no unambiguous NUMBER or VARCHAR2 declaration.');
           const value = await this.#readScalarValue(name);
           if (!['null', 'value'].includes(value.kind)) {
             throw new OracleProbeError('invalid-expression', 'A referenced Oracle scalar is unavailable in this frame.');
@@ -629,7 +633,7 @@ class OracleProbeSession {
     if (!pauseReasons.has(next.reason)) throw new OracleProbeError('protocol', 'Oracle Probe did not report a supported suspension.');
     if (this.#targetOutcome) return this.#finish(this.#targetOutcome);
     if (this.#sessionAbort.signal.aborted) throw this.#sessionAbort.signal.reason;
-    const location = eventLocation(next);
+    const location = eventLocation(next, this.#routine);
     const hit = next.reason === 'reason_breakpoint';
     const hitLine = hit && sameProgram(location, this.#routine) ? location.line : undefined;
     const candidate = this.#temporaryBreakpoints.get(hitLine);

@@ -222,6 +222,74 @@ test('Javac completes lambda and switch rule bodies, incomplete case labels and 
   }
 });
 
+test('Javac closes typed method, constructor, record and complete control operands', options, async()=>{
+  const cases=[
+    ['class Draft {\n    static int count(\n}', 'count(',
+      'class Draft {\n    static int count() {\n        |\n    }\n}'],
+    ['class Draft {\r\n    Draft(int count // note\r\n}', 'int count',
+      'class Draft {\r\n    Draft(int count) { // note\r\n        |\r\n    }\r\n}'],
+    ['class Draft {\n    void run(\n        int value // keep\n}', 'int value',
+      'class Draft {\n    void run(\n        int value) { // keep\n        |\n    }\n}'],
+    ['class Draft { void run(){\n    if (\n        flag // keep\n}}', 'flag',
+      'class Draft { void run(){\n    if (\n        flag) { // keep\n        |\n    }\n}}'],
+    ['class Draft { void run(){\n    for (int i = 0;\n        i < 2;\n        i++ // keep\n}}', 'i++',
+      'class Draft { void run(){\n    for (int i = 0;\n        i < 2;\n        i++) { // keep\n        |\n    }\n}}'],
+    ['record Draft(int count // note', 'int count',
+      'record Draft(int count) { // note\n    |\n}'],
+    ['class Draft { void run(){\n    if (ready() // note\n}}', 'ready()',
+      'class Draft { void run(){\n    if (ready()) { // note\n        |\n    }\n}}'],
+    ['class Draft { void run(){\n    try { call(); } catch (Exception error\n}}', 'Exception error',
+      'class Draft { void run(){\n    try { call(); } catch (Exception error) {\n        |\n    }\n}}'],
+    ['class Draft { int run(int key){\n    return switch (key // branches\n}}', 'switch (key',
+      'class Draft { int run(int key){\n    return switch (key) { // branches\n        |\n    };\n}}'],
+    ['class Draft { void run(java.util.List<String> keys){\n    for (var key : keys\n}}', 'key : keys',
+      'class Draft { void run(java.util.List<String> keys){\n    for (var key : keys) {\n        |\n    }\n}}'],
+  ];
+  for (let start=0;start<cases.length;start+=3) await Promise.all(cases.slice(start,start+3).map(async([draft,marker,expected])=>{
+    const patch=await analyze(draft,'complete',marker);
+    assert.ok(patch,draft);
+    assert.equal(patch.next.slice(0,patch.active)+'|'+patch.next.slice(patch.active),expected);
+  }));
+});
+
+test('Javac verifies empty headers before creating a condition slot and preserves existing clauses', options, async()=>{
+  const cases=[
+    ['    for\n    after();','for','    for (|) {\n        \n    }\n    after();'],
+    ['    if ( // condition\n','if (','    if (|) { // condition\n        \n    }\n'],
+    ['    while ()\n','while (','    while (|) {\n        \n    }\n'],
+    ['    switch\n','switch','    switch (|) {\n        \n    }\n'],
+    ['    synchronized (\n','synchronized (','    synchronized (|) {\n        \n    }\n'],
+    ['    if (flag\n        first();\n    else second();','flag',
+      '    if (flag)|\n        first();\n    else second();'],
+    ['    if (\n    { first(); }\n    else second();','if (',
+      '    if (|)\n    { first(); }\n    else second();'],
+    ['    while (\n    ;','while (','    while (|)\n    ;'],
+    ['    try { call(); } catch (Exception ex\n    { recover(); } finally { close(); }','Exception ex',
+      '    try { call(); } catch (Exception ex)|\n    { recover(); } finally { close(); }']
+  ];
+  for (let start=0;start<cases.length;start+=3) await Promise.all(cases.slice(start,start+3).map(async([body,marker,expected])=>{
+    const draft='class Draft { void run(){\n'+body+'\n}}';
+    const patch=await analyze(draft,'complete',marker);
+    assert.ok(patch,draft);
+    assert.equal(patch.next.slice(0,patch.active)+'|'+patch.next.slice(patch.active),'class Draft { void run(){\n'+expected+'\n}}');
+  }));
+});
+
+test('Javac leaves valid attached bodies, comments, strings and text blocks intact at the caret', options, async()=>{
+  const cases=[
+    ['class Draft {\n    void run(\n    { work(); }\n}', 'run(', 'class Draft {\n    void run()\n    { work(); }\n}'],
+    ['class Draft { void run(){\n    if (flag) {\n        work();\n    } else { keep(); }\n}}', 'flag'],
+    ['class Draft { void run(){\n    print("for unedited")\n}}', 'unedited'],
+    ['class Draft { void run(){\n    print() // if (untouched\n}}', 'untouched'],
+    ['class Draft { void run(){\n    print("""\n        if (untouched\n        """)\n}}', 'untouched'],
+    ['class Draft { void run(){\n    print() /* if (untouched */\n}}', 'untouched'],
+    ['class Draft { void run(){\n    if () {\n        work();\n    }\n}}', 'if (']
+  ];
+  for (let start=0;start<cases.length;start+=3) await Promise.all(cases.slice(start,start+3).map(async([draft,marker,expected])=>{
+    assert.equal((await analyze(draft,'complete',marker))?.next,expected,draft);
+  }));
+});
+
 test('Javac moves adjacent argument, declaration parameter, enum and array elements without rewriting separators', options, async () => {
   const source = [
     'enum Demo { FIRST(1), SECOND(2);',
@@ -405,6 +473,40 @@ test('Javac reparses edited statements and structural element order in a running
   const pending=rule.next.replace(' -> { value.append("H"); }; // retain hook',' -> // retain hook');
   const lambda=await analyze(pending,'complete','Runnable hook',0,{uri,classpath});
   assert.match(lambda?.next || '',/Runnable hook = \(\) -> \{ \/\/ retain hook\n {12}\n {8}\};/u);
-  await fs.promises.writeFile(file,lambda.next.slice(0,lambda.active)+'value.append("H");'+lambda.next.slice(lambda.active));
+  let finished=lambda.next.slice(0,lambda.active)+'value.append("H");'+lambda.next.slice(lambda.active);
+  await fs.promises.writeFile(file,finished);
   assert.deepEqual(await run('after'), { output: 'ABDCFEGH' });
+
+  const typedMethod='    static int headerCount(\n        int n';
+  const methodDraft=finished.replace('    record Pair',typedMethod+' // keep this note\n\n    record Pair');
+  const diagnosticTurn=lsp.notifications.length;
+  lsp.notify('textDocument/didOpen',{textDocument:{uri,version:2,languageId:'java',text:methodDraft}});
+  const responses=after=>lsp.notifications.slice(after).filter(row=>row.method==='textDocument/publishDiagnostics'&&
+    row.params.uri?.startsWith('file:')&&!path.relative(fileURLToPath(row.params.uri),file));
+  const observedDiagnostics=(after,match)=>until(()=>responses(after).find(row=>match(row.params.diagnostics)),30000)
+    .catch(error=>{throw Error('Spring template diagnostics: '+JSON.stringify(responses(after)),{cause:error});});
+  await observedDiagnostics(diagnosticTurn,rows=>rows.some(item=>item.severity===1));
+  const method=await analyze(methodDraft,'complete','        int n',0,{uri,classpath});
+  assert.match(method?.next||'',/headerCount\(\n {8}int n\) \{ \/\/ keep this note\n {8}\n {4}\}/u);
+  finished=method.next.slice(0,method.active)+'return n + 1;'+method.next.slice(method.active);
+
+  const loopDraft=finished.replace('        return value.toString();','        for\n        return value.toString();');
+  const loop=await analyze(loopDraft,'complete','        for',0,{uri,classpath});
+  assert.ok(loop);
+  assert.equal(loop.next.slice(loop.active-5,loop.active+1),'for ()');
+  finished=(loop.next.slice(0,loop.active)+'int i = 0; i < headerCount(0); i++'+loop.next.slice(loop.active))
+    .replace(/i\+\+\) \{\n {12}\n/u,'i++) {\n            value.append("I");\n');
+
+  const clearedTurn=lsp.notifications.length;
+  lsp.notify('textDocument/didChange',{textDocument:{uri,version:3},contentChanges:[{text:finished}]});
+  await observedDiagnostics(clearedTurn,rows=>rows.every(item=>item.severity!==1));
+  lsp.notify('textDocument/didClose',{textDocument:{uri}});
+  await fs.promises.writeFile(file,finished);
+  assert.deepEqual(await run('headers'),{output:'ABDCFEGHI'});
+  if (process.env.ROCKETBRAIN_STATEMENT_HEADER_RECEIPT) {
+    await fs.promises.writeFile(process.env.ROCKETBRAIN_STATEMENT_HEADER_RECEIPT,JSON.stringify({
+      project:'Spring Context 7.0.10 Maven',multilineMethodHeader:true,originalMethodComment:true,
+      typedLoopCondition:true,jdtSyntaxDiagnosticsCleared:true,actual:'ABDCFEGHI'
+    },null,2)+'\n');
+  }
 });

@@ -8,7 +8,7 @@ const { callCompletions, callSignature } = require('./sql-call-completion');
 const { sqlEditorForAction } = require('./sql-editor-target');
 const overlaySourceScheme='rocketbrain-virtual-schema-source';
 
-function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChangeDatabase,output,joinCatalog,joinLogicalRelationships,objectDefinition,objectColumnOrigin,liveCatalogIdentity,completeRelations,confirmObjectReference,desktop=false,
+function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChangeDatabase,output,joinCatalog,joinLogicalRelationships,objectDefinition,objectColumnOrigin,liveCatalogIdentity,completeRelations,confirmObjectReference,routineArgumentTypes,desktop=false,
   openTableData,revealDatabaseObject,isProfileConsole=isVirtualProfileConsole,onDidChangeSqlFileProfile}={}) {
   const collection=vscode.languages.createDiagnosticCollection('rocketbrain-sql');
   const events=new vscode.EventEmitter(),subscriptions=[collection,events];
@@ -786,7 +786,7 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     return { model: scope.model, start: scope.start, offset: scope.offset, options: options(), catalog: snapshot, isCurrent };
   }
   if (desktop) {
-    subscriptions.push(require('./sql-type-completion').registerSqlTypeCompletion(vscode, captureCompletion));
+    subscriptions.push(require('./sql-type-completion').registerSqlTypeCompletion(vscode, captureCompletion, routineArgumentTypes));
     if (completeRelations) subscriptions.push(require('./sql-second-completion').registerSqlSecondCompletion(vscode, (document, position) => {
       const identity = liveCatalogIdentity?.();
       const frame = identity && captureCompletion(document, position);
