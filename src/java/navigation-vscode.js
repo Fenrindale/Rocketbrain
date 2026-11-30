@@ -6,6 +6,7 @@ const {createHash}=require('node:crypto');
 const { workspaceDependencyGraph, verifyDependencyLink, localUri, check } = require('./dependency-workspace');
 const { createSymbolNavigation } = require('./navigation-symbols');
 const { createUsageSearch } = require('./usage-vscode');
+const { createTestNavigation } = require('./test-navigation');
 
 const COMMANDS = Object.freeze({
   graph: 'rocketbrain.java.dependencyGraph',
@@ -13,6 +14,7 @@ const COMMANDS = Object.freeze({
   type: 'rocketbrain.java.typeHierarchy',
   symbols: 'rocketbrain.java.navigateSymbol',
   super: 'rocketbrain.java.goToSuperMethod',
+  test: 'rocketbrain.java.goToTest',
   usages: 'rocketbrain.java.findUsages'
 });
 const HIERARCHY = {
@@ -351,6 +353,7 @@ function registerJavaNavigation(context, vscode, { java }) {
     register(COMMANDS.type, () => chooseHierarchy('type')),
     register(COMMANDS.symbols, () => symbols.choose()),
     register(COMMANDS.super, () => symbols.choose('super')),
+    register(COMMANDS.test, createTestNavigation(vscode, java)),
     register(COMMANDS.usages, () => usages.choose())
   ];
   return {

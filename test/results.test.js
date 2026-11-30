@@ -112,7 +112,10 @@ test('actual result Webview renders database values as text and routes history/c
   }, editAction: (id, message) => {
     if (message.type === 'draftChanged') host.editState(id, { hasDraft: message.count > 0, draftRevision: message.draftRevision, review: undefined });
     if (message.type === 'reviewChanges') host.editState(id, {
-      editResponseId: message.requestId, review: { statements: [{ sql: 'UPDATE fixture SET note = ?', parameters: [null] }] }
+      editResponseId: message.requestId, review: { reviewId: 'fixture-sql-review', statements: [{ sql: 'UPDATE fixture SET note = ?', parameters: [null] }] }
+    });
+    if (message.type === 'applyChanges') host.editState(id, {
+      editResponseId: message.requestId, review: undefined, hasDraft: false, lastAppliedReviewId: message.reviewId
     });
     if (message.type === 'browseTable') {
       const record = host.history.find(item => item.id === id), result = record.result, prior = result.edit;
@@ -448,6 +451,76 @@ test('actual result Webview renders database values as text and routes history/c
     assert.equal(await cell.and(page.locator('[tabindex="0"]')).count(), 1);
   });
 
+  await t.test('Windows grid shortcuts preserve cell scope and require SQL review before applying', async () => {
+    const id = host.begin('SELECT id, label, note FROM grid_keys', 'Grid shortcuts', { readOnly: false });
+    host.finish(id, { columns: ['id', 'label', 'note'], rows: [[1, 'Apple', 'First'], [2, 'Pear', 'Second']],
+      rowCount: 2, durationMs: 1, edit: { modelId: 'grid-keys', table: 'grid_keys', canEdit: true,
+        rowIds: ['one', 'two'], columns: [
+          { name: 'id', type: 'int', editable: false },
+          { name: 'label', type: 'varchar(40)', editable: true },
+          { name: 'note', type: 'varchar(40)', editable: true }
+        ] } });
+    await lastPost;
+    const grid = page.locator('#grid');
+    const edited = (row, column) => grid.getByRole('button', { name: 'Edit row ' + row + ' column ' + column });
+    const { keyboard } = page;
+    const sent = type => page.evaluate(({ id, type }) => window.__sent.filter(item => item.id === id && item.type === type), { id, type });
+
+    await edited('one', 'label').press('Control+F12');
+    assert.equal(await page.locator('#result-column-picker').isVisible(), true);
+    await page.locator('#result-column-choice').selectOption('2');
+    await keyboard.press('Enter');
+    assert.equal(await page.locator('#result-column-picker').isVisible(), false);
+    assert.equal(await grid.locator(':focus').textContent(), 'First');
+
+    await keyboard.press('Control+f');
+    await page.locator('#result-find-input').fill('SECOND');
+    assert.equal(await page.locator('#result-find-status').textContent(), '1 of 1 matches');
+    await keyboard.press('Escape');
+    assert.equal(await grid.locator(':focus').textContent(), 'Second');
+
+    const stage = async (row, column, value) => {
+      await edited(row, column).press('Shift+Enter');
+      assert.equal(await page.locator('#cell-value-dialog').isVisible(), true);
+      await page.locator('#cell-value').fill(value);
+      await keyboard.press('Control+Enter');
+      assert.equal(await page.locator('#cell-value-dialog').isVisible(), false);
+      assert.equal(await edited(row, column).textContent(), value);
+    };
+    await stage('one', 'label', 'Apples');
+    await stage('one', 'note', 'Stays staged');
+    await edited('one', 'label').press('Control+Alt+z');
+    assert.equal(await edited('one', 'label').textContent(), 'Apple');
+    assert.equal(await edited('one', 'note').textContent(), 'Stays staged');
+    await lastPost;
+
+    await keyboard.press('Control+Enter');
+    await page.locator('#review-panel:focus').waitFor();
+    assert.equal((await sent('applyChanges')).length, 0);
+    assert.deepEqual((await sent('reviewChanges'))[0].changes.updates, [
+      { rowId: 'one', values: { note: { kind: 'value', text: 'Stays staged' } } }
+    ]);
+    await keyboard.press('Control+Enter');
+    await page.waitForFunction(id => window.__completed.some(message => message.id === id && message.type === 'applyChanges'), id);
+    assert.equal((await sent('applyChanges'))[0].reviewId, 'fixture-sql-review');
+    assert.equal((await sent('commitChanges')).length, 0);
+    await lastPost;
+
+    await edited('one', 'note').press('Alt+Insert');
+    assert.equal(await grid.locator('tr.inserted').count(), 1);
+    assert.equal(await grid.locator('tr.inserted :focus').count(), 1);
+    await keyboard.press('Alt+Delete');
+    assert.equal(await grid.locator('tr.inserted').count(), 0);
+    await edited('two', 'label').press('Shift+Space');
+    assert.equal(await grid.locator('tr[aria-selected="true"]').count(), 1);
+    await keyboard.press('Control+y');
+    assert.equal(await grid.locator('tr.deleted').count(), 1);
+    await keyboard.press('Control+Alt+z');
+    assert.equal(await grid.locator('tr.deleted').count(), 0);
+    host.editState(id, { readOnly: true, hasDraft: false });
+    await lastPost;
+  });
+
   await t.test('SQL NULL, Cancel, Escape and successful Stage restore the right grid or record cell', async () => {
     const columns = [{name: 'id', type: 'int', editable: false},
       {name: 'label', type: 'varchar(40)', editable: true, nullable: false},
@@ -550,7 +623,7 @@ test('actual result Webview renders database values as text and routes history/c
     await page.getByRole('button', { name: 'Restore row b' }).click();
     await page.locator('#review').click();
     await page.locator('#review-panel').waitFor({ state: 'visible' });
-    const review = await page.evaluate(() => window.__sent.find(message => message.type === 'reviewChanges'));
+    const review = await page.evaluate(id => window.__sent.find(message => message.id === id && message.type === 'reviewChanges'), id);
     assert.deepEqual(review.changes, { updates: [{ rowId: 'a', values: {
       label: { kind: 'value', text: 'Draft Record' }, note: { kind: 'null' }
     } }], deletes: [], inserts: [] });

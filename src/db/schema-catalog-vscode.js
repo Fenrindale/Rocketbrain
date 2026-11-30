@@ -9,7 +9,7 @@ const maxExcluded = 500;
 const maxVisiblePages = 5;
 const identityOf = object => JSON.stringify([object.schema, object.kind, object.name]);
 
-function registerSchemaCatalog(context, vscode, { database, objectSources }) {
+function registerSchemaCatalog(context, vscode, { database, objectSources, desktop = false }) {
   const events = new vscode.EventEmitter();
   const cursors = new Map();
   let generation = 0;
@@ -183,8 +183,9 @@ function registerSchemaCatalog(context, vscode, { database, objectSources }) {
     });
   }
 
+  const view = desktop ? vscode.window.createTreeView('rocketbrain.schemaCatalog', { treeDataProvider: provider }) : undefined;
   const subscriptions = [events, database.onDidChangeDatabase(invalidate),
-    vscode.window.registerTreeDataProvider('rocketbrain.schemaCatalog', provider),
+    view ?? vscode.window.registerTreeDataProvider('rocketbrain.schemaCatalog', provider),
     command('select', async () => {
       const offer = frame();
       const visible = await queued(offer, () => availableSchemas(offer));
@@ -222,6 +223,10 @@ function registerSchemaCatalog(context, vscode, { database, objectSources }) {
       events.fire();
     })
   ];
+  if (view) subscriptions.push(command('openFocused', () => {
+    const item = view.activeItem;
+    if (view.visible && item?.object) return open(item.object, item.offer);
+  }));
 
   return { select, list, open, setExcluded,
     visibleSchemas() { const offer = frame(); return queued(offer, () => availableSchemas(offer)); },

@@ -6,7 +6,8 @@
   let gridTabCell;
   let menuCell;
   let sqlPreviewResultId;
-  const cellPositions = new WeakMap(), selectedCells = new Map();
+  let columnPicker, resultFind, keyboardReview;
+  const cellPositions = new WeakMap(), selectedCells = new Map(), selectedRows = new Map();
   const drafts = new Map(), browseForms = new Map(),bulkForms=new Map(), layouts = new Map();
   const charts = new Map();
   const maps = new Map();
@@ -146,10 +147,15 @@
   function closeCellEditor() {
     const returnFocus = editingCell?.position;
     editingCell = null;
-    $('cell-editor').hidden = true;
+    const editor = $('cell-editor'), dialog = $('cell-value-dialog');
+    editor.hidden = true;
+    if (dialog.open) {
+      dialog.close();
+      dialog.before(editor);
+    }
     return returnFocus;
   }
-  function openCell(record, rowId, column, value, inserted, position) {
+  function openCell(record, rowId, column, value, inserted, position, separate = false) {
     if (editingCell) { focusCellEditor(); return; }
     const source = value === null || value === undefined ? '' : String(value);
     const modes = column.kind === 'binary' ? ['hex', 'base64'] :
@@ -164,15 +170,27 @@
     $('cell-format-label').hidden = modes.length === 1;
     showCellMode(mode);
     cellError();
-    $('cell-editor').hidden = false; render(); focusCellEditor(true);
+    const editor = $('cell-editor'), dialog = $('cell-value-dialog');
+    editor.hidden = false;
+    if (separate) {
+      dialog.append(editor);
+      dialog.showModal();
+    }
+    render(); focusCellEditor(true);
   }
   function editableCell(td, record, rowId, column, value, inserted) {
     if (td.tagName !== 'TD') td.tabIndex = 0;
     td.classList.add('editable'); td.setAttribute('role', 'button');
     td.setAttribute('aria-label', `Edit ${inserted ? 'new row' : 'row'} ${rowId} column ${column.name}`);
-    const edit = () => openCell(record, rowId, column, value, inserted, cellPositions.get(td));
-    td.ondblclick = edit;
-    td.onkeydown = event => { if (event.key === 'Enter' || event.key === 'F2') { event.preventDefault(); edit(); } };
+    const edit = (separate = false) => openCell(record, rowId, column, value, inserted, cellPositions.get(td), separate);
+    td.ondblclick = () => edit();
+    td.onkeydown = event => {
+      if (event.isComposing || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey ||
+          (event.key !== 'Enter' && (event.key !== 'F2' || event.shiftKey))) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (!event.repeat) edit(event.shiftKey);
+    };
     if (!inserted) {
       td.onfocus = () => { const form = bulkForm(record); form.anchorRowId = rowId; form.anchorColumn = column.name; };
       td.onpaste = event => {
@@ -518,7 +536,7 @@
     } else $('copy').title = $('export').title = 'Use all captured rows and columns, including hidden columns.';
     $('draft-count').textContent = `${count(item)} staged row changes`;
     $('edit-status').className = record.editError || session?.outcomeUnknown ? 'error' : '';
-    $('edit-status').textContent = record.editError || record.editMessage || model.reason || (record.readOnly ? 'Enable Editing to stage changes. Apply and Commit are separate actions.' : 'Use the arrow keys to move between grid cells. Press Enter or F2 to edit and Escape to cancel. Values remain local until Review and Apply.');
+    $('edit-status').textContent = record.editError || record.editMessage || model.reason || (record.readOnly ? 'Enable Editing to stage changes. Apply and Commit are separate actions.' : 'Use Enter to edit a cell and Ctrl+Enter to review pending SQL.');
     if (session?.outcomeUnknown) $('edit-status').textContent += ' Write outcome unknown. Inspect the server before retrying.';
     if (session?.needsReconnect) $('edit-status').textContent += ' Reconnect this console explicitly; then discard drafts and reload.';
     if (record.review) $('review-sql').textContent = record.review.statements.map((statement, index) => `${index + 1}. ${statement.sql}\nBound values: ${JSON.stringify(statement.parameters)}\n`).join('\n');
@@ -689,7 +707,7 @@
   }
 
   function sameCellRow(candidate, position) {
-    if (!candidate || candidate.result !== position.result || candidate.mode !== position.mode ||
+    if (!candidate || !position || candidate.result !== position.result || candidate.mode !== position.mode ||
         candidate.inserted !== position.inserted) return false;
     if (position.window && candidate.window === position.window) return candidate.number === position.number;
     if (candidate.model !== position.model || candidate.window !== position.window) return false;
@@ -707,7 +725,128 @@
     cell.classList.add('result-cell-selected');
     const position = cellPositions.get(cell);
     selectedCells.set(position.result, position);
+    const selectedRow = selectedRows.get(position.result);
+    if (selectedRow && !sameCellRow(position, selectedRow)) {
+      selectedRows.delete(position.result);
+      const row = $('grid').querySelector('.result-row-selected');
+      row?.classList.remove('result-row-selected');
+      row?.removeAttribute('aria-selected');
+    }
     updateCellTools(cell);
+  }
+
+  function focusGridCell(cell) {
+    if (!cell?.isConnected) return;
+    cell.focus({ preventScroll: true });
+    cell.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+
+  function selectGridRow(cell, position) {
+    selectedRows.set(position.result, position);
+    cell.parentElement.classList.add('result-row-selected');
+    cell.parentElement.setAttribute('aria-selected', 'true');
+  }
+
+  function revertGridChange(record, position) {
+    if (!position || $('edit-tools').hidden || $('review').disabled) return;
+    const item = draft(record);
+    const name = record.result.edit.columns[position.column]?.name;
+    const wholeRow = sameCellRow(position, selectedRows.get(record.id));
+    if (position.inserted) {
+      const row = item.inserts.find(row => row.id === position.rowId);
+      if (!row) return;
+      if (wholeRow) item.inserts = item.inserts.filter(value => value !== row);
+      else {
+        if (!Object.hasOwn(row.values, name)) return;
+        delete row.values[name];
+      }
+    } else {
+      const pending = item.updates.get(position.rowId);
+      if (wholeRow) {
+        const deleted = item.deletes.delete(position.rowId);
+        if (!item.updates.delete(position.rowId) && !deleted) return;
+      } else {
+        if (item.deletes.has(position.rowId) || !pending || !Object.hasOwn(pending, name)) return;
+        delete pending[name];
+        if (!Object.keys(pending).length) item.updates.delete(position.rowId);
+      }
+    }
+    changed(record, position);
+  }
+
+  function openColumnPicker(record, position) {
+    const layout = resultLayout(record);
+    columnPicker = { id: record.id, position };
+    const select = $('result-column-choice');
+    const columns = columnOrder(layout).filter(index => !layout.hidden.has(index));
+    options(select, columns.map(index => ({ value: String(index), label: record.result.columns[index] })),
+      String(position?.column ?? columns[0]));
+    $('result-column-picker').showModal();
+    select.focus();
+  }
+
+  function closeColumnPicker(jump = false) {
+    const picker = columnPicker;
+    if (!picker) return;
+    columnPicker = undefined;
+    $('result-column-picker').close();
+    if (!picker.position || current()?.id !== picker.id) return;
+    const position = jump ? { ...picker.position, column: Number($('result-column-choice').value) } : picker.position;
+    focusGridCell(findDataCell(position) || gridTabCell);
+  }
+
+  function openGridFind(record, cell) {
+    const input = $('result-find-input');
+    if (resultFind?.id !== record.id) {
+      const browse = record.result.browse;
+      resultFind = { id: record.id, window: browse?.window?.id, model: record.result.edit?.modelId,
+        position: cellPositions.get(cell), pageStart: browse?.window && browse.pageSize
+          ? Math.floor((cell?.parentElement?.sectionRowIndex || 0) / browse.pageSize) * browse.pageSize : 0 };
+      input.value = '';
+    }
+    $('result-find').hidden = false;
+    renderGridFind();
+    input.focus();
+    input.select();
+  }
+
+  function closeGridFind(restore = false) {
+    const previous = resultFind;
+    resultFind = undefined;
+    $('result-find').hidden = true;
+    $('grid').querySelector('.result-find-match')?.classList.remove('result-find-match');
+    if (restore && previous) focusGridCell(findDataCell(previous.match || previous.position || {}) || gridTabCell || $('grid'));
+  }
+
+  function renderGridFind(step = 0, scroll = false) {
+    if (!resultFind) return;
+    const record = current(), result = record?.result;
+    if (!result || record.id !== resultFind.id || resultLayout(record).mode !== 'grid' ||
+        result.browse?.window?.id !== resultFind.window || result.edit?.modelId !== resultFind.model) {
+      closeGridFind();
+      return;
+    }
+    const grid = $('grid');
+    grid.querySelector('.result-find-match')?.classList.remove('result-find-match');
+    const needle = $('result-find-input').value.toLowerCase();
+    let rows = Array.from(grid.querySelector('tbody')?.rows || []);
+    if (resultFind.window) rows = rows.slice(resultFind.pageStart, resultFind.pageStart + result.browse.pageSize);
+    const matches = needle ? rows.flatMap(row => [...row.cells].slice(1)).filter(cell => cell.textContent.toLowerCase().includes(needle)) : [];
+    const status = $('result-find-status');
+    $('result-find-previous').disabled = $('result-find-next').disabled = matches.length < 2;
+    if (!matches.length) {
+      resultFind.match = undefined;
+      status.textContent = needle ? 'No matches on this page' : '';
+      return;
+    }
+    const previous = matches.findIndex(cell => sameCellRow(cellPositions.get(cell), resultFind.match) &&
+      cellPositions.get(cell).column === resultFind.match.column);
+    const index = previous < 0 ? (step < 0 ? matches.length - 1 : 0) : (previous + step + matches.length) % matches.length;
+    const cell = matches[index];
+    resultFind.match = cellPositions.get(cell);
+    cell.classList.add('result-find-match');
+    status.textContent = `${index + 1} of ${matches.length} matches`;
+    if (scroll) cell.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 
   function updateCellTools(cell) {
@@ -1599,15 +1738,20 @@
         const td = tr.insertCell();
         td.tabIndex = -1;
         td.dataset.resultCell = '';
-        td.setAttribute('aria-keyshortcuts', 'Shift+F10');
+        td.setAttribute('aria-keyshortcuts', 'Shift+F10 Control+Enter Control+F12 Control+F Shift+Space');
         registerDataCell(td, active, row, index, 'grid');
         presentDataCell(td, active, row, index, enabled);
         pin(td, index);
+      }
+      if (sameCellRow(cellPositions.get(tr.cells[1]), selectedRows.get(active.id))) {
+        tr.classList.add('result-row-selected');
+        tr.setAttribute('aria-selected', 'true');
       }
     }
     $('grid').append(table);
     const selected = selectedCells.get(active.id);
     setGridTabCell((selected && findDataCell(selected)) || body.rows[layout.row]?.cells[1]);
+    if (!gridTabCell) $('grid').tabIndex = 0;
   }
 
   function renderExportAction(record) {
@@ -1688,6 +1832,9 @@
     const active = current();
     const grid = $('grid'), windowId = active?.result?.browse?.window?.id;
     const returnFocus = requestedFocus || cellPositions.get(menuCell || document.activeElement);
+    if (resultFind && (!active?.result || active.id !== resultFind.id)) closeGridFind();
+    if (columnPicker && (active?.id !== columnPicker.id || active?.state !== 'done')) closeColumnPicker();
+    if (active?.id !== keyboardReview?.id) keyboardReview = undefined;
     closeCellMenu();
     const anchor = renderedWindow === windowId && windowId ? visibleScrollAnchor(grid) : null;
     renderedWindow = undefined;
@@ -1755,6 +1902,7 @@
     renderBulk(active);
     if (layout.mode === 'grid') {
       renderGrid(active, result, rows, enabled, layout, columns);
+      renderGridFind();
       $('result-cell-tools').hidden = !gridTabCell;
       if (windowId) {
         grid.tabIndex = 0;
@@ -1762,14 +1910,16 @@
         restoreScrollAnchor(grid, anchor);
         scrollTop = grid.scrollTop;
       }
-    }
-    else if (layout.mode === 'record') renderRecord(active, rows[layout.row], columns, enabled);
-    else {
-      $('edit-tools').hidden = $('edit-status').hidden = $('review-panel').hidden = $('bulk-panel').hidden = true;
-      if (layout.mode === 'chart') renderChart(active, busy);
-      else if (layout.mode === 'compare') renderCompare(active, busy);
-      else if (layout.mode === 'map') renderMap(active, layout, busy);
-      else renderSnapshot(result, layout, columns);
+    } else {
+      closeGridFind();
+      if (layout.mode === 'record') renderRecord(active, rows[layout.row], columns, enabled);
+      else {
+        $('edit-tools').hidden = $('edit-status').hidden = $('review-panel').hidden = $('bulk-panel').hidden = true;
+        if (layout.mode === 'chart') renderChart(active, busy);
+        else if (layout.mode === 'compare') renderCompare(active, busy);
+        else if (layout.mode === 'map') renderMap(active, layout, busy);
+        else renderSnapshot(result, layout, columns);
+      }
     }
     $('export-format').options[3].disabled = !result.fields?.length;
     $('export-format').disabled = $('export').disabled;
@@ -1781,6 +1931,12 @@
     if (!rows.length) $('message').textContent = result.columns.length ? 'Query completed. No rows returned.' : `Statement completed. ${result.affectedRows || 0} rows affected.`;
     if (result.state?.needsReconnect) $('message').textContent += ' Session closed; reconnect explicitly before running another statement.';
     if (!editingCell) restoreCellFocus(returnFocus);
+    if (keyboardReview && !item.pendingRequestId && !active.editBusy) {
+      const position = cellPositions.get(document.activeElement);
+      if (active.review && document.hasFocus() && (sameCellRow(position, keyboardReview.position) &&
+          position.column === keyboardReview.position.column || document.activeElement === grid)) $('review-panel').focus();
+      keyboardReview = undefined;
+    }
   }
 
   function visibleScrollAnchor(grid) {
@@ -1799,7 +1955,7 @@
 
   function moveScroll(direction, nearEdge = false) {
     const record = current();
-    if (!record?.result?.browse?.window || renderedWindow !== record.result.browse.window.id) return;
+    if (!record?.result?.browse?.window || renderedWindow !== record.result.browse.window.id || (nearEdge && resultFind)) return;
     const forward = direction === 'next', grid = $('grid');
     const edge = forward ? grid.scrollHeight - grid.clientHeight - grid.scrollTop : grid.scrollTop;
     if ($('page-' + direction).disabled || (nearEdge && edge > 112)) return;
@@ -1876,6 +2032,7 @@
     for(const id of bulkForms.keys())if(!history.some(record=>record.id===id))bulkForms.delete(id);
     for (const id of layouts.keys()) if (!history.some(record => record.id === id)) layouts.delete(id);
     for (const id of selectedCells.keys()) if (!history.some(record => record.id === id)) selectedCells.delete(id);
+    for (const id of selectedRows.keys()) if (!history.some(record => record.id === id)) selectedRows.delete(id);
     for (const id of charts.keys()) if (!history.some(record => record.id === id)) charts.delete(id);
     for (const id of maps.keys()) if (!history.some(record => record.id === id)) maps.delete(id);
     for (const id of comparisons.keys()) if (!history.some(record => record.id === id)) comparisons.delete(id);
@@ -1953,8 +2110,15 @@
     changed(record, closeCellEditor());
   };
   $('cell-editor').onkeydown = event => {
-    if (event.key === 'Escape' && !event.isComposing) { event.preventDefault(); $('cancel-cell').click(); }
+    if (event.isComposing) return;
+    if (event.key === 'Escape') {
+      event.preventDefault(); event.stopPropagation(); $('cancel-cell').click();
+    } else if ($('cell-value-dialog').open && event.key === 'Enter' && event.ctrlKey && !event.altKey && !event.shiftKey && !event.metaKey) {
+      event.preventDefault(); event.stopPropagation();
+      if (!event.repeat) $('cell-editor').requestSubmit();
+    }
   };
+  $('cell-value-dialog').oncancel = event => { event.preventDefault(); $('cancel-cell').click(); };
   $('add-row').onclick = () => {
     const record = current(), item = draft(record), layout = resultLayout(record);
     item.inserts.push({ id: `new-${++item.next}`, values: {} });
@@ -1984,6 +2148,11 @@
   $('discard').onclick = () => { const record = current(), item = draft(record); item.updates.clear(); item.deletes.clear(); item.inserts = []; changed(record); };
   $('review').onclick = () => send('reviewChanges', { changes: changes(draft(current())) });
   $('apply').onclick = () => send('applyChanges', { reviewId: current()?.review?.reviewId });
+  $('review-panel').onkeydown = event => {
+    if (event.key !== 'Enter' || !event.ctrlKey || event.altKey || event.shiftKey || event.metaKey || event.isComposing) return;
+    event.preventDefault(); event.stopPropagation();
+    if (!event.repeat && !$('review-panel').hidden) $('apply').click();
+  };
   for (const [id, type] of [['enable-edit', 'enableEdit'], ['restore-browsing', 'restoreBrowsing'], ['commit', 'commitChanges'], ['rollback', 'rollbackChanges'], ['reload', 'reloadTable']]) $(id).onclick = () => send(type);
   $('copy').onclick = () => send('copy');
   $('export-format').onchange = () => renderExportAction(current());
@@ -2099,6 +2268,28 @@
     send('stageDatasetComparison', input);
   };
   $('result-columns').onclick = () => updateResultLayout(layout => { layout.open = !layout.open; });
+  $('result-column-choice').ondblclick = () => closeColumnPicker(true);
+  $('result-column-picker').onkeydown = event => {
+    if (event.isComposing || event.key !== 'Enter' || event.target !== $('result-column-choice')) return;
+    event.preventDefault(); event.stopPropagation(); closeColumnPicker(true);
+  };
+  $('result-column-picker').oncancel = event => { event.preventDefault(); closeColumnPicker(); };
+  $('result-column-go').onclick = () => closeColumnPicker(true);
+  $('result-column-cancel').onclick = () => closeColumnPicker();
+  $('result-find-input').oninput = () => {
+    if (!resultFind) return;
+    resultFind.match = undefined;
+    renderGridFind(0, true);
+  };
+  $('result-find').onkeydown = event => {
+    if (event.isComposing || (event.key !== 'Escape' && (event.key !== 'Enter' || event.target !== $('result-find-input')))) return;
+    event.preventDefault(); event.stopPropagation();
+    if (event.key === 'Escape') closeGridFind(true);
+    else renderGridFind(event.shiftKey ? -1 : 1, true);
+  };
+  $('result-find-previous').onclick = () => renderGridFind(-1, true);
+  $('result-find-next').onclick = () => renderGridFind(1, true);
+  $('result-find-close').onclick = () => closeGridFind(true);
   $('result-row-previous').onclick = () => updateResultLayout(layout => { layout.row--; });
   $('result-row-next').onclick = () => updateResultLayout(layout => { layout.row++; });
   $('result-column-reset').onclick = () => updateResultLayout((layout, record) => {
@@ -2192,20 +2383,63 @@
     event.preventDefault();
     items[destination]?.focus({ preventScroll: true });
   });
+  function routeGridShortcut(event, cell, position) {
+    const record = current();
+    if (editingCell || event.defaultPrevented || event.isComposing || event.metaKey ||
+        !record?.result?.columns.length || resultLayout(record).mode !== 'grid') return false;
+    const key = event.key.toLowerCase(), row = position ? cell.parentElement : undefined;
+    let action;
+    if (event.ctrlKey && !event.shiftKey) {
+      if (event.altKey) {
+        if (key === 'z') action = () => revertGridChange(record, position);
+        else if (key === 'arrowup') action = () => { if (!$('browse-tools').hidden) $('page-previous').click(); };
+        else if (key === 'arrowdown') action = () => { if (!$('browse-tools').hidden) $('page-next').click(); };
+      } else {
+        if (key === 'f') action = () => openGridFind(record, cell);
+        else if (key === 'f12') action = () => openColumnPicker(record, position);
+        else if (key === 'f5') action = () => { if (!$('edit-tools').hidden) $('reload').click(); };
+        else if (key === 'y') action = () => row?.querySelector('button[aria-label^="Delete "]')?.click();
+        else if (key === 'enter') action = () => {
+          if (!$('review-panel').hidden) $('review-panel').focus();
+          else if (!$('edit-tools').hidden && !$('review').disabled) {
+            keyboardReview = { id: record.id, position };
+            $('review').click();
+          }
+        };
+      }
+    } else if (event.altKey && !event.ctrlKey && !event.shiftKey) {
+      if (key === 'delete') action = () => row?.querySelector('button[aria-label^="Delete "]')?.click();
+      else if (key === 'insert') action = () => {
+        if ($('edit-tools').hidden || $('add-row').disabled) return;
+        $('add-row').click();
+        const inserted = $('grid').querySelector('tbody tr.inserted:last-child');
+        focusGridCell(inserted?.querySelector('[data-result-cell].editable') || inserted?.querySelector('[data-result-cell]'));
+      };
+    } else if (!event.ctrlKey && !event.altKey) {
+      if (key === ' ' && event.shiftKey && position) action = () => selectGridRow(cell, position);
+      else if (key === 'f4' && !event.shiftKey) action = () => row?.querySelector('button[aria-label^="Open related rows "]')?.click();
+    }
+    if (!action) return false;
+    event.preventDefault(); event.stopPropagation();
+    if (!event.repeat) action();
+    return true;
+  }
   $('grid').addEventListener('keydown', event => {
     const cell = event.target;
+    const position = cellPositions.get(cell);
+    if ((position?.mode === 'grid' || cell === $('grid')) && routeGridShortcut(event, cell, position)) return;
     if (cell === $('grid')) {
       if (['PageDown', 'ArrowDown', 'End'].includes(event.key)) moveScroll('next', true);
       else if (['PageUp', 'ArrowUp', 'Home'].includes(event.key)) moveScroll('previous', true);
       return;
     }
-    if (!editingCell && cellPositions.get(cell)?.mode === 'grid' && !event.isComposing &&
+    if (!editingCell && position?.mode === 'grid' && !event.isComposing &&
         (event.key === 'ContextMenu' || event.shiftKey && event.key === 'F10')) {
       const rect = cell.getBoundingClientRect();
       if (openCellMenu(cell, rect.left, rect.bottom)) event.preventDefault();
       return;
     }
-    if (cellPositions.get(cell)?.mode !== 'grid' || editingCell || event.defaultPrevented ||
+    if (position?.mode !== 'grid' || editingCell || event.defaultPrevented ||
         event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     const row = cell.parentElement, rows = row.parentElement.rows;
     let rowIndex = row.sectionRowIndex, column = cell.cellIndex;
@@ -2220,10 +2454,8 @@
     }
     event.preventDefault();
     const destination = column > 0 && rows[rowIndex]?.cells[column];
-    if (destination && destination !== cell) {
-      destination.focus({ preventScroll: true });
-      destination.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    } else if (rowIndex < 0 || rowIndex >= rows.length) {
+    if (destination && destination !== cell) focusGridCell(destination);
+    else if (rowIndex < 0 || rowIndex >= rows.length) {
       moveScroll(rowIndex < 0 ? 'previous' : 'next', true);
     }
   });

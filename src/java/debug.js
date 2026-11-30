@@ -9,6 +9,7 @@ const { createJavaBreakpointTools } = require('./debug-breakpoints');
 const { createExceptionControls } = require('./debug-exceptions');
 const { createSmartStep, mergeStepFilters } = require('./debug-step');
 const { createFrameRestart } = require('./debug-frames');
+const { createExpressionEvaluation } = require('./debug-evaluate');
 const { createLocalValueInspection } = require('./debug-local-values');
 const { createKotlinLocalEditor } = require('./debug-kotlin-local');
 const { createKotlinFieldInspector } = require('./debug-kotlin-fields');
@@ -51,11 +52,13 @@ function registerJavaDebugger(vscode, api, output, request) {
     if (message.type === 'response' && info.resuming !== undefined && info.resuming === message.request_seq) {
       if (message.success && info.state === 'stopped') info.state = 'running';
       info.resuming = undefined;
+      evaluation.refresh();
     }
     if (message.type === 'event') {
       if (message.event === 'stopped') { info.state = 'stopped'; info.threadId = message.body?.threadId; info.stopVersion++; info.resuming = undefined; }
       if (message.event === 'continued') info.state = 'running';
       if (message.event === 'terminated') info.state = 'terminated';
+      if (['stopped', 'continued', 'terminated'].includes(message.event)) evaluation.refresh();
       if (message.event === 'hotcodereplace') {
         const event = { ...message.body, time: Date.now() }; info.hcrEvents.push(event); if (info.hcrEvents.length > 20) info.hcrEvents.shift();
         if (event.changeType === 'BUILD_COMPLETE') info.buildVersion++;
@@ -107,6 +110,7 @@ function registerJavaDebugger(vscode, api, output, request) {
   });
   const smartStep = createSmartStep(vscode, { getState: id => sessions.get(id), ensureTrusted });
   const frames = createFrameRestart(vscode, { getState: id => sessions.get(id), ensureTrusted });
+  const evaluation = createExpressionEvaluation(vscode, { getState: id => sessions.get(id), ensureTrusted });
   const localValues = createLocalValueInspection(vscode, { getState: id => sessions.get(id), ensureTrusted });
   const kotlinFrameOptions = { getState: id => sessions.get(id), ensureTrusted };
   const kotlinLocals = createKotlinLocalEditor(vscode, kotlinFrameOptions);
@@ -203,6 +207,7 @@ function registerJavaDebugger(vscode, api, output, request) {
       if (message.type !== 'request') return;
       if (resumeCommands.has(message.command)) { info.stopVersion++; info.resuming = message.seq; }
       if (message.command === 'redefineClasses') info.stopVersion++;
+      if (resumeCommands.has(message.command) || message.command === 'redefineClasses') evaluation.refresh();
     },evidence,KOTLIN_FIELD_VALUES_BUILDS.includes(info.debugBuild) && Number.isInteger(info.verifiedPid) &&
       session.configuration.hostName==='127.0.0.1' ? session.configuration.port : undefined,
       evidence ? owned.target.port : undefined);
@@ -245,7 +250,7 @@ function registerJavaDebugger(vscode, api, output, request) {
     } catch (error) { info.lastHcrResult = { success: false, error: error.message }; throw error; }
     finally { info.reloading = false; }
   }
-  const disposables = [exceptions, localValues, vscode.debug.registerDebugConfigurationProvider(DEBUG_TYPE, provider), vscode.debug.registerDebugAdapterDescriptorFactory(DEBUG_TYPE, factory), vscode.debug.onDidStartDebugSession(session => { if (session.type === DEBUG_TYPE) record(session); }), vscode.debug.onDidTerminateDebugSession(session => sessions.delete(session.id)), vscode.commands.registerCommand('rocketbrain.java.hotCodeReplace', async sessionId => {
+  const disposables = [exceptions, localValues, evaluation, vscode.debug.registerDebugConfigurationProvider(DEBUG_TYPE, provider), vscode.debug.registerDebugAdapterDescriptorFactory(DEBUG_TYPE, factory), vscode.debug.onDidStartDebugSession(session => { if (session.type === DEBUG_TYPE) record(session); }), vscode.debug.onDidTerminateDebugSession(session => { sessions.delete(session.id); evaluation.refresh(); }), vscode.commands.registerCommand('rocketbrain.java.hotCodeReplace', async sessionId => {
     try { return await hotCodeReplace(typeof sessionId === 'string' ? sessionId : undefined); }
     catch (error) { output.appendLine(error.message); void vscode.window.showErrorMessage(`Rocketbrain Java: ${error.message}`); return { success: false, error: error.message }; }
   }), vscode.commands.registerCommand('rocketbrain.java.debug', async () => {
@@ -255,6 +260,7 @@ function registerJavaDebugger(vscode, api, output, request) {
   breakpointCommand('rocketbrain.java.configureExceptionBreakpoints', () => exceptions.edit()),
   breakpointCommand('rocketbrain.java.smartStepInto', () => smartStep.choose()),
   breakpointCommand('rocketbrain.java.restartStackFrame', () => frames.choose()),
+  breakpointCommand('rocketbrain.java.evaluateExpression', () => evaluation.show()),
   breakpointCommand('rocketbrain.java.inspectLocalValue', () => localValues.choose()),
   breakpointCommand('rocketbrain.java.setKotlinLocal', () => kotlinLocals.choose()),
   breakpointCommand('rocketbrain.java.inspectKotlinObjectFields', () => kotlinFields.choose()),
@@ -280,6 +286,8 @@ function registerJavaDebugger(vscode, api, output, request) {
     })),{title:'Add Java Inline Breakpoints',canPickMany:true});
     if (chosen?.length) return breakpoints.addInline(report,chosen.map(item => item.column));
   })];
+  if (vscode.debug.onDidChangeActiveStackItem) disposables.push(vscode.debug.onDidChangeActiveStackItem(() => evaluation.refresh()));
+  if (vscode.debug.onDidChangeActiveDebugSession) disposables.push(vscode.debug.onDidChangeActiveDebugSession(() => evaluation.refresh()));
   return { breakpoints, exceptions, smartStep, frames, localValues, kotlinLocals, kotlinFields, processes: { ...discovery, attach: attachProcess }, hotCodeReplace,
     registerKotlinSourceLines: (token,target,evidence) => registerSourceLines(token,target,evidence,false),
     registerGroovySourceLines: (token,target,evidence) => registerSourceLines(token,target,evidence,true),

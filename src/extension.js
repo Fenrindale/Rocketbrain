@@ -84,7 +84,7 @@ async function activate(context) {
     captureFileUsages: (...args) => sqlAnalysis.captureCatalogFileUsages(...args) });
   const routineCalls = require('./db/routine-call-vscode').registerRoutineCalls(vscode, { database });
   context.subscriptions.push(routineCalls);
-  const schemaCatalog = require('./db/schema-catalog-vscode').registerSchemaCatalog(context, vscode, { database, objectSources });
+  const schemaCatalog = require('./db/schema-catalog-vscode').registerSchemaCatalog(context, vscode, { database, objectSources, desktop });
   const databaseSearch = require('./db/unified-search-vscode').registerUnifiedSearch(context, vscode, { database, objectSources, schemaCatalog });
   const explainPlans=require('./db/explain-plan-vscode').registerExplainPlans(context,vscode,{database});
   let localSqlAssistant, sqlProposalReview;

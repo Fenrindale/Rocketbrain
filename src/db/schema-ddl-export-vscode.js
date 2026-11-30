@@ -84,7 +84,7 @@ function registerSchemaDdlExport(context, vscode, { database }) {
     return { tables: selected.map(item => item.label), includeStored: true };
   }
 
-  async function command(item) {
+  async function command(item, { previewOnly = false } = {}) {
     try {
       trusted();
       const scope = await chooseScope(item);
@@ -92,6 +92,7 @@ function registerSchemaDdlExport(context, vscode, { database }) {
       const value = await prepare(scope);
       const document = await vscode.workspace.openTextDocument(vscode.Uri.parse('rocketbrain-schema-ddl-export:/' + value.id + '/schema.sql'));
       await vscode.window.showTextDocument(document, { preview: false });
+      if (previewOnly) return value;
       const destination = await vscode.window.showSaveDialog({ title: 'Save Reviewed Schema DDL', filters: { 'SQL script': ['sql'] } });
       if (destination) return await saveReview(value.id, destination);
     } catch (error) {

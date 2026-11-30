@@ -1202,6 +1202,18 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       const item = selectedTable();
       if (item && vscode.workspace.isTrusted) return vscode.commands.executeCommand('rocketbrain.openTable', item);
     });
+    command('rocketbrain.openSelectedTableSource', () => {
+      const item = selectedTable();
+      if (item && vscode.workspace.isTrusted) return vscode.commands.executeCommand('rocketbrain.db.openObjectSource', item);
+    });
+    command('rocketbrain.modifySelectedTable', () => {
+      const item = selectedTable();
+      if (item?.table.kind === 'table' && vscode.workspace.isTrusted) return vscode.commands.executeCommand('rocketbrain.schema.editTable', item);
+    });
+    command('rocketbrain.generateSelectedTableDdl', () => {
+      const item = selectedTable();
+      if (item && vscode.workspace.isTrusted) return vscode.commands.executeCommand('rocketbrain.schema.exportDdl', item, { previewOnly: true });
+    });
     publishTableSelection();
   } else {
     context.subscriptions.push(vscode.window.registerTreeDataProvider('rocketbrain.databases', schemaTree));

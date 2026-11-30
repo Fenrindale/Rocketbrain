@@ -15,7 +15,9 @@ const mysql = require('mysql2/promise');
 
 const [executable, outputParent, engine = 'mariadb'] = process.argv.slice(2);
 const databaseOnly = process.env.RB_DESKTOP_SMOKE_DB_ONLY === '1';
-const ideKeys = process.env.RB_DESKTOP_SMOKE_IDE_KEYS === '1';
+const expandedKeys = process.env.RB_DESKTOP_SMOKE_KEYMAP_V4 === '1';
+const ideKeys = expandedKeys || process.env.RB_DESKTOP_SMOKE_IDE_KEYS === '1';
+const javaKeys = expandedKeys && !databaseOnly ? require('./desktop-native-java-keymap.cjs') : undefined;
 const ideSource = 'Desktop keyboard fixture';
 assert.ok(executable && outputParent && ['mariadb', 'mysql'].includes(engine),
   'Usage: node test/desktop-native-host.cjs <installed Rocketbrain.exe> <output directory> [mariadb|mysql]');
@@ -68,6 +70,7 @@ function createInstalledRun(db) {
   for (const folder of [user, extensions, driver]) fs.mkdirSync(folder, { recursive: true });
   fs.cpSync(path.join(root, 'test/fixtures/java/maven'), project,
     { recursive: true, filter: file => !file.endsWith(path.sep + 'target') });
+  javaKeys?.seedJavaKeymapFixture(project);
   const settings = {
     'rocketbrain.java.enabled': !databaseOnly,
     'editor.multiCursorModifier': 'alt',
@@ -253,6 +256,10 @@ async function exerciseJava(page) {
   await page.screenshot({ path: path.join(output, 'desktop-java-structure.png') });
   await page.getByRole('tab', { name: /App\.java/ }).click({ timeout: 8000 });
   if (ideKeys) await exerciseJavaIdeKeys(page);
+  if (javaKeys) {
+    await javaKeys.exerciseTestNavigation(page, step);
+    await javaKeys.exerciseJavaExistingKeys(page, step);
+  }
   await action(top, 'Run Java').click({ timeout: 10000 });
   await selectRunConfiguration(page);
   assert.equal((await recorded('run-output')).greeting, true);
@@ -265,6 +272,7 @@ async function exerciseJava(page) {
   assert.equal((await recorded('debug-stopped')).reason, 'breakpoint');
   await panel(page).getByText('Run and Debug', { exact: true }).first().waitFor({ state: 'visible', timeout: 10000 });
   await page.locator('.debug-toolbar').getByRole('button', { name: /^Continue\b/ }).waitFor({ timeout: 10000 });
+  if (javaKeys) await javaKeys.exerciseJavaEvaluate(page, step);
   await page.keyboard.press('F9');
   assert.equal((await recorded('debug-ended')).terminated, true);
   step('Window toolbar → Debug Java', 'Owned Java debug session stopped at breakpoint, resumed and exited');
@@ -300,7 +308,7 @@ async function focusExpandedTreeRoot(page, pane, label) {
   if (await row.getAttribute('aria-expanded') === 'false') await page.keyboard.press('ArrowRight');
 }
 
-async function openSelectedDataSource(page) {
+async function focusSavedDataSource(page) {
   const connections = header(page, 'Database Connections');
   await connections.waitFor({ timeout: 10000 });
   const pane = connections.locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " pane ")][1]');
@@ -317,15 +325,38 @@ async function openSelectedDataSource(page) {
   await waitFor(() => treeRowFocused(row), 6000, 'The exact saved data source was not focused.');
   await delay(200); // Allow the extension host's active-item context to reach the keybinding resolver.
   await focusTree(pane);
+}
+
+async function openSelectedDataSource(page) {
+  await focusSavedDataSource(page);
   await page.keyboard.press('F4');
   await lines(page).filter({ hasText: 'Dedicated profile: ' + ideSource }).first().waitFor({ timeout: 15000 });
   step('Database Connections → F4', 'Opened a dedicated SQL console for the selected fixture data source');
+  if (!expandedKeys) return;
+  await focusSavedDataSource(page);
+  await page.keyboard.press('Control+Shift+F10');
+  const picker = quickPicker(page);
+  await picker.getByText('Query Consoles', { exact: true }).waitFor({ timeout: 15000 });
+  await picker.getByText(/^SQL console /).first().waitFor({ timeout: 10000 });
+  await page.keyboard.press('Escape');
+  step('DB data source → Ctrl+Shift+F10', 'Opened the focused source’s own console list');
+  await focusSavedDataSource(page);
+  await page.keyboard.press('Control+Alt+Shift+s');
+  await activeEditor(page, /Edit Desktop keyboard fixture/).waitFor({ timeout: 18000 });
+  await page.locator('.tabs-container .tab.active .action-label.codicon-close').first().click();
+  step('DB data source → Ctrl+Alt+Shift+S', 'Opened properties for the focused saved source');
+  await focusSavedDataSource(page);
+  const editorTabs = page.getByRole('tab').filter({ hasText: /Desktop keyboard fixture/i });
+  const consolesBefore = await editorTabs.count();
+  await page.keyboard.press('Control+Shift+q');
+  await waitFor(async () => await editorTabs.count() > consolesBefore, 15000, 'No additional console opened for the focused data source.');
+  await lines(page).filter({ hasText: 'Dedicated profile: ' + ideSource }).first().waitFor({ timeout: 15000 });
+  step('DB data source → Ctrl+Shift+Q', 'Created an additional console for the focused source');
 }
 
-async function openSelectedDatabaseTable(page, tree, config, label) {
+async function focusDatabaseTable(page, tree, config, label) {
   const root = tree.getByText(`${config.database} @ ${config.host}`, { exact: true }).first();
   const row = treeRow(label);
-  const sql = lines(page).filter({ hasText: /SELECT\s+\*\s+FROM.*transaction_probe/ });
   await focusExpandedTreeRoot(page, tree, root);
   // Every child of the active schema is collapsed, so ArrowDown traverses sibling objects.
   for (let index = 0; index < 16; index++) {
@@ -333,9 +364,36 @@ async function openSelectedDatabaseTable(page, tree, config, label) {
     await page.keyboard.press('ArrowDown');
   }
   await waitFor(() => treeRowFocused(row), 6000, 'The exact live table was not focused.');
-  assert.equal(await sql.count(), 0);
   await delay(200);
   await focusTree(tree);
+}
+
+async function openSelectedDatabaseTable(page, tree, config, label) {
+  const sql = lines(page).filter({ hasText: /SELECT\s+\*\s+FROM.*transaction_probe/ });
+  await focusDatabaseTable(page, tree, config, label);
+  if (expandedKeys) {
+    await page.keyboard.press('Control+b');
+    const definition = lines(page).filter({ hasText: /CREATE\s+TABLE.*transaction_probe/ }).first();
+    await definition.waitFor({ timeout: 15000 });
+    await page.keyboard.press('Control+F4');
+    await definition.waitFor({ state: 'hidden' });
+    step('DB table → Ctrl+B', 'Opened the focused table’s live CREATE TABLE definition');
+
+    await focusDatabaseTable(page, tree, config, label);
+    await page.keyboard.press('Control+F6');
+    await activeEditor(page, /Modify transaction_probe/).waitFor({ timeout: 15000 });
+    await page.locator('.tabs-container .tab.active .action-label.codicon-close').first().click();
+    step('DB table → Ctrl+F6', 'Opened the editor for the focused table');
+
+    await focusDatabaseTable(page, tree, config, label);
+    await page.keyboard.press('Control+Alt+g');
+    await activeEditor(page, /schema\.sql/).waitFor({ timeout: 15000 });
+    await lines(page).filter({ hasText: /CREATE\s+TABLE.*transaction_probe/ }).first().waitFor({ timeout: 15000 });
+    await page.keyboard.press('Control+F4');
+    step('DB table → Ctrl+Alt+G', 'Opened the reviewed DDL script for the focused table');
+    await focusDatabaseTable(page, tree, config, label);
+  }
+  assert.equal(await sql.count(), 0);
   await page.keyboard.press('F4');
   await sql.first().waitFor({ timeout: 15000 });
   step('Database Explorer table → F4', 'Opened the selected transaction_probe table SQL and its live rows');
@@ -350,6 +408,27 @@ async function readQueryHistoryByKey(page) {
   await page.keyboard.press('Escape');
   await picker.waitFor({ state: 'hidden', timeout: 10000 });
   step('SQL console → Ctrl+Alt+E', 'Query History showed the actual successful fixture query after the opt-in');
+}
+
+async function cancelQueryByKey(page, config) {
+  const marker = 'desktop_keymap_cancel';
+  const external = await mysql.createConnection(config);
+  const running = async () => {
+    const [rows] = await external.query('SELECT INFO FROM information_schema.PROCESSLIST WHERE ID <> CONNECTION_ID() AND INFO LIKE ?', ['%'+marker+'%']);
+    return rows.some(row => String(row.INFO).startsWith('SELECT SLEEP('));
+  };
+  try {
+    await lines(page).filter({ hasText: 'desktop_native_probe' }).first().click({ timeout: 10000 });
+    await page.keyboard.press('Control+a');
+    await page.keyboard.insertText('SELECT SLEEP(25) AS ' + marker + ';');
+    await page.keyboard.press('Control+Enter');
+    await waitFor(running, 8000, 'The fixture query did not begin on the server.');
+    await page.keyboard.press('Control+F2');
+    await waitFor(async () => !await running(), 8000, 'Ctrl+F2 did not stop the server query.');
+    step('SQL console → Ctrl+F2', 'Stopped a running statement, verified from a separate database connection');
+  } finally {
+    await external.end();
+  }
 }
 
 async function exerciseDatabase(page, config) {
@@ -374,6 +453,7 @@ async function exerciseDatabase(page, config) {
   await assertResultsBelowEditor(page);
   step('SQL console → Ctrl+Enter', 'Observed marker 31807 in the bottom panel after the statement terminator');
   if (ideKeys) await readQueryHistoryByKey(page);
+  if (expandedKeys) await cancelQueryByKey(page, config);
 
   const selectedDatabase = action(toolRail(page), 'Database Explorer');
   if (!await header(page, 'Database').isVisible()) await selectedDatabase.click({ timeout: 10000 });
@@ -393,15 +473,51 @@ async function exerciseDatabase(page, config) {
   await frame.locator('#edit-status').filter({ hasText: /Editing enabled/ }).waitFor({ timeout: 12000 });
   const cell = frame.locator('#grid').getByRole('button', { name: /Edit row .* column value_text/i }).filter({ hasText: /^original$/ });
   await cell.click({ timeout: 10000 });
-  await frame.getByRole('button', { name: 'Edit Cell', exact: true }).click();
+  if (expandedKeys) {
+    await page.keyboard.press('Shift+Space');
+    await frame.locator('#grid tr.result-row-selected').filter({ hasText: 'original' }).waitFor();
+    step('Result grid → Shift+Space', 'Selected the row containing the focused value');
+    await page.keyboard.press('Control+F12');
+    await frame.locator('#result-column-picker[open]').getByText('value_text', { exact: true }).waitFor();
+    await page.keyboard.press('Escape');
+    step('Result grid → Ctrl+F12', 'Opened the column list for the current result');
+    await cell.focus();
+    await page.keyboard.press('Control+f');
+    await frame.locator('#result-find-input').fill('second');
+    await frame.locator('#result-find-status').filter({ hasText: /1\b/ }).waitFor();
+    await page.keyboard.press('Escape');
+    step('Result grid → Ctrl+F', 'Found the second row on the loaded page');
+    await cell.focus();
+    await page.keyboard.press('Shift+Enter');
+    const dialog = frame.locator('#cell-value-dialog[open]');
+    await dialog.waitFor();
+    await dialog.locator('#cell-value').fill('draft-to-revert');
+    await page.keyboard.press('Control+Enter');
+    const staged = frame.locator('#grid [data-result-cell]').filter({ hasText: /^draft-to-revert$/ });
+    await staged.focus();
+    step('Result grid → Shift+Enter', 'Opened the separate value editor and staged a value');
+    await page.keyboard.press('Control+Alt+z');
+    await cell.waitFor();
+    assert.equal(await readValue(config), 'original');
+    step('Result grid → Ctrl+Alt+Z', 'Reverted a staged value without a database write');
+    await cell.focus();
+    await page.keyboard.press('Shift+Enter');
+  } else await frame.getByRole('button', { name: 'Edit Cell', exact: true }).click();
   const newValue = 'desktop-installed-commit';
   await frame.locator('#cell-value').fill(newValue);
   await frame.getByRole('button', { name: 'Stage Cell', exact: true }).click();
   assert.equal(await readValue(config), 'original');
-  await frame.getByRole('button', { name: 'Review SQL', exact: true }).click();
+  if (expandedKeys) {
+    await frame.locator('#grid [data-result-cell]').filter({ hasText: newValue }).focus();
+    await page.keyboard.press('Control+Enter');
+  } else await frame.getByRole('button', { name: 'Review SQL', exact: true }).click();
   await frame.locator('#review-sql').filter({ hasText: /UPDATE .*transaction_probe/ }).waitFor({ timeout: 10000 });
   assert.match(await frame.locator('#review-sql').textContent(), new RegExp(newValue));
-  await frame.getByRole('button', { name: 'Apply Reviewed Changes', exact: true }).click();
+  if (expandedKeys) {
+    await frame.locator('#review-panel').focus();
+    await page.keyboard.press('Control+Enter');
+    step('Result grid → Ctrl+Enter', 'Reviewed the SQL and applied it by key without auto-commit');
+  } else await frame.getByRole('button', { name: 'Apply Reviewed Changes', exact: true }).click();
   await frame.locator('#edit-status').filter({ hasText: /Changes applied in this session/ }).waitFor({ timeout: 10000 });
   assert.equal(await readValue(config), 'original');
   await frame.getByRole('button', { name: 'Commit', exact: true }).click();
@@ -430,6 +546,7 @@ async function run(db) {
         if (await titlebar(candidate).count()) return candidate;
       }
     }, 16000, 'The desktop Workbench window did not render.');
+    if (expandedKeys) await page.bringToFront();
     const ready = await waitFor(() => {
       if (fs.existsSync(readyFile('driver-error'))) throw Error(JSON.parse(fs.readFileSync(readyFile('driver-error'), 'utf8')).message);
       if (fs.existsSync(readyFile('ready'))) return JSON.parse(fs.readFileSync(readyFile('ready'), 'utf8'));

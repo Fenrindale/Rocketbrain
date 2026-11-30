@@ -175,3 +175,22 @@ test('keyboard patch rejects missing or ambiguous resolver anchors', () => {
     assert.throws(() => patchKeyboardDefaults(`${anchor}; ${anchor}`, { compiled }), /insertion point/);
   }
 });
+
+test('IDE keys route by active editor, focused database object, and Java debug state', () => {
+  const rules = evaluateProfile(false);
+  const expectRule = (key, command, context) => {
+    const rule = rules.find(entry => entry[0] === key && entry[1] === command);
+    assert.ok(rule, command);
+    assert.match(rule[2], context);
+  };
+  expectRule('ctrl+u', 'rocketbrain.java.goToSuperMethod', /intellij.*editorLangId == java.*Trusted/);
+  expectRule('ctrl+shift+t', 'rocketbrain.java.goToTest', /intellij.*resourceScheme == file.*editorLangId == java/);
+  expectRule('ctrl+f6', 'rocketbrain.java.changeSignature', /intellij.*!editorReadonly/);
+  expectRule('ctrl+f6', 'rocketbrain.modifySelectedTable', /datagrip.*listFocus.*databaseTableSelected/);
+  expectRule('ctrl+b', 'rocketbrain.openSelectedTableSource', /datagrip.*focusedView == rocketbrain.databases/);
+  expectRule('ctrl+shift+f10', 'rocketbrain.connections.selectSourceConsole', /datagrip.*focusedView == rocketbrain.connections/);
+  expectRule('ctrl+f2', 'workbench.action.debug.stop', /intellij.*inDebugMode/);
+  expectRule('ctrl+f2', 'rocketbrain.cancelQuery', /datagrip.*sqlToolbarCanCancel.*editorTextFocus/);
+  expectRule('ctrl+shift+f8', 'workbench.debug.action.focusBreakpointsView', /intellij/);
+  expectRule('alt+f8', 'rocketbrain.java.evaluateExpression', /debugState == stopped.*intellij.*isWorkspaceTrusted/);
+});

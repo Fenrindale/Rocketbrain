@@ -154,6 +154,40 @@ header select, #insert-export input, #result-column-panel input[type=number] {
 }
 .result-column-settings label, #insert-export label { display: inline-flex; align-items: center; gap: 4px; }
 #result-column-panel input[type=number] { width: 64px; }
+#result-find {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 7px 14px;
+  border-bottom: 1px solid var(--vscode-panel-border);
+}
+#result-find-input, #result-column-choice {
+  background: var(--vscode-input-background);
+  color: var(--vscode-input-foreground);
+  border: 1px solid var(--vscode-input-border, var(--vscode-panel-border));
+  padding: 4px;
+  font: inherit;
+}
+#result-find-status { color: var(--vscode-descriptionForeground); }
+#result-column-picker, #cell-value-dialog {
+  box-sizing: border-box;
+  max-height: calc(100vh - 12px);
+  max-width: calc(100vw - 12px);
+  overflow: auto;
+  background: var(--vscode-editorWidget-background, var(--vscode-sideBar-background));
+  color: var(--vscode-editorWidget-foreground, var(--vscode-foreground));
+  border: 1px solid var(--vscode-focusBorder);
+}
+#result-column-picker { width: 290px; }
+#cell-value-dialog { width: 680px; }
+#cell-value-dialog #cell-editor { border-bottom: 0; }
+#cell-value-dialog #cell-value { width: 100%; flex-basis: 100%; resize: vertical; }
+#result-column-choice { display: block; margin: 6px 0; width: 100%; }
+.result-dialog-actions { display: flex; gap: 6px; }
+#review-panel:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -2px; }
+#grid tr.result-row-selected td { box-shadow: inset 0 -1px var(--vscode-focusBorder); }
+#grid td.result-find-match { outline: 2px solid var(--vscode-editor-findMatchBorder, var(--vscode-focusBorder)); outline-offset: -2px; }
 #export-columns { width: 15em; }
 #grid .result-grid-sized { table-layout: fixed; min-width: 0; }
 #grid .result-grid-sized th, #grid .result-grid-sized td { max-width: none; }

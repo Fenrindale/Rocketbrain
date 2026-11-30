@@ -1,6 +1,6 @@
 # Rocketbrain Desktop 작업창과 업데이트
 
-Rocketbrain Desktop 0.2.0-preview.3은 Windows x64 시제품이다. 내장 확장은 0.180.2이다. 앱에서 Java와 Database 모드를 선택하면 왼쪽 도구 버튼과 도킹 구성이 바뀐다. [Desktop 작업 범위](desktop-profile.md)
+Rocketbrain Desktop 0.2.0-preview.4는 Windows x64 시험판이다. 내장 확장은 0.180.3이다. 앱에서 Java와 Database 모드를 선택하면 왼쪽 도구 버튼과 도킹 구성이 바뀐다. [Desktop 작업 범위](desktop-profile.md) · [화면별 키맵](desktop-keymap.md)
 
 | 영역 | Java 모드 | Database 모드 |
 | --- | --- | --- |
@@ -30,6 +30,6 @@ Java 프로젝트를 열면 사용 가능한 독립 JDK와 Java 엔진을 확인
 
 패키지 빌드는 설치 파일과 `RocketbrainDesktop-<version>-win32-x64-update.json`을 함께 생성한다. 두 파일은 해당 소스 커밋의 `desktop-v<version>` 릴리스에 제공한다. 시험판에는 시험판 태그와 GitHub prerelease 표시를 사용한다.
 
-Windows 설치 파일은 [0.2.0-preview.3 릴리스](https://github.com/Fenrindale/Rocketbrain/releases/tag/desktop-v0.2.0-preview.3)에서 받는다. [0.2.0-preview.3 설치본 키보드·DB 검증](desktop-profile-verification.json)과 [왼쪽 도구창 실행 기록](desktop-left-tool-windows-verification.json)에 각 시험 범위가 있다.
+Windows 설치 파일은 [0.2.0-preview.4 릴리스](https://github.com/Fenrindale/Rocketbrain/releases/tag/desktop-v0.2.0-preview.4)에서 받는다. [화면별 키맵](desktop-keymap.md)과 [왼쪽 도구창 실행 기록](desktop-left-tool-windows-verification.json)에 시험 범위가 있다.
 
 IntelliJ IDEA와 DataGrip에서 확인한 조작과 작업 영역은 [화면 관찰과 구현 기준](desktop-interface-observations.md)에 기록한다.

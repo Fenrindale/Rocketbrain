@@ -394,6 +394,26 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,creat
     return vscode.commands.executeCommand('rocketbrain.connections.openDedicatedConsole', profileId);
    }
   });
+  command('rocketbrain.connections.editSelectedSource', () => {
+   const profileId = selectedSource();
+   if (profileId) return openEditor(profileId);
+  });
+  command('rocketbrain.connections.createSourceConsole', () => {
+   const profileId = selectedSource();
+   if (profileId) return vscode.commands.executeCommand('rocketbrain.connections.openDedicatedConsole', profileId);
+  });
+  command('rocketbrain.connections.selectSourceConsole', async () => {
+   trusted();
+   const profileId = selectedSource();
+   if (!profileId) return;
+   const choices = listSessions().filter(session => session.profileId === profileId).map(session => ({
+    label: 'SQL console ' + session.id.split('-').at(-1), description: sessionDescription(session), sessionId: session.id
+   }));
+   const picked = await vscode.window.showQuickPick([{ label: 'New Query Console' }, ...choices], { title: 'Query Consoles' });
+   if (!picked) return;
+   if (picked.sessionId) return vscode.commands.executeCommand('rocketbrain.connections.revealSession', { profileId, sessionId: picked.sessionId });
+   return vscode.commands.executeCommand('rocketbrain.connections.openDedicatedConsole', profileId);
+  });
   publishSelection();
  } else {
   subscriptions.push(vscode.window.registerTreeDataProvider('rocketbrain.connections', tree));

@@ -102,15 +102,30 @@ class BuildTasks {
   async run(project, taskId, { allowProjectExecution = false, cancellation } = {}) {
     if (allowProjectExecution !== true) throw M.fail('Run project build code only through an explicit trusted build action.');
     if (this.running) throw M.fail('A managed build task is already running.');
+    return this.executePrepared(() => this.prepareTasks(project, [taskId]), { allowProjectExecution, cancellation });
+  }
+
+  prepareTasks(project, taskIds) {
     const catalog = this.catalog.get(project.id);
-    const task = catalog?.entries.find(item => item.id === taskId);
-    if (!task) throw M.fail('Choose a current observed build task.');
+    const tasks = taskIds.map(id => catalog?.entries.find(item => item.id === id));
+    if (tasks.some(task => !task)) throw M.fail('Choose a current observed build task.');
     if (M.buildFingerprint(project.root) !== project.buildFingerprint) {
       throw M.fail('Build files changed after task discovery. Refresh and review the task again.');
     }
     if (catalog.guards.length) gradle.verifyInputs(catalog.guards, this.roots(project));
-    return this.executePrepared(() => ({ spec: buildSpec(project, this.tools(project), [task.name]),
-      task: task.name, projectId: project.id }), { allowProjectExecution, cancellation });
+    const names = tasks.map(task => task.name);
+    return { spec: buildSpec(project, this.tools(project), names), task: names.join(' '), projectId: project.id };
+  }
+
+  async rebuild(project, { allowProjectExecution = false, cancellation } = {}) {
+    return this.executePrepared(() => {
+      const catalog = this.list(project);
+      const clean = catalog.find(task => task.name === 'clean' || task.name === ':clean');
+      const compile = catalog.find(task => project.tool === 'maven' ? task.name === 'test-compile'
+        : task.name === 'testClasses' || task.name === ':testClasses');
+      if (!clean || !compile) throw M.fail('Rebuild requires the observed clean and test compilation tasks.');
+      return this.prepareTasks(project, [clean.id, compile.id]);
+    }, { allowProjectExecution, cancellation });
   }
 
   async executePrepared(prepare, { allowProjectExecution = false, cancellation } = {}) {

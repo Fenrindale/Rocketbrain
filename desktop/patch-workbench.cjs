@@ -14,6 +14,7 @@ const shellCss = path.join(__dirname, 'workbench', 'rocketbrainWorkbench.css');
 const browserTitlebar = 'src/vs/workbench/browser/parts/titlebar/titlebarPart.ts';
 const nativeTitlebar = 'src/vs/workbench/electron-browser/parts/titlebar/titlebarPart.ts';
 const gettingStarted = 'src/vs/workbench/contrib/welcomeGettingStarted/browser/gettingStarted.contribution.ts';
+const listWidget = 'src/vs/base/browser/ui/list/listWidget.ts';
 const titlebarHeight = 76;
 const windowControlsHeight = 34;
 
@@ -24,6 +25,7 @@ const base = Object.freeze({
   browserTitlebarSha256: 'ae8253643eb6bf12c936fb0cc4693a03b86166ebd56147b22a1e71e25b7f8582',
   nativeTitlebarSha256: '0d2e81162161fd9405b0f83906c5ff60f07e603dc29f2680a9aa982444948c97',
   gettingStartedSha256: 'f0f9cddafe536fef935bcfbedafe0584152e7e149db07730095887c2e10f8bf6',
+  listWidgetSha256: '2d7801465f466d7a271b98f8e34b1136875a655284a7f93e2f4a5d77d1c4a7d6',
   vscodiumVersion: '1.143.17232',
   vscodiumCommit: 'ca7f7b44b5e5c3faa663f6cdc043998f71936653',
   bundleSha256: '8d84032a329de378286c48b1524a126eb080b96b45ef5cf300c62f85884a1fd5',
@@ -49,6 +51,21 @@ function replaceOriginal(text, original, replacement) {
 function withStyles(source) {
   return replaceOriginal(source, "const shellStyles = ''; // ROCKETBRAIN WORKBENCH CSS",
     `const shellStyles = ${JSON.stringify(fs.readFileSync(shellCss, 'utf8').replaceAll('\r\n', '\n'))};`);
+}
+
+function patchListContextMenu(source, compiled = false) {
+  // Shift+F10 still opens the list menu. Let the keybinding resolver receive
+  // F10 chords with additional modifiers, including DataGrip's console picker.
+  const plain = compiled ? 'r.shiftKey&&r.keyCode===68' : 'e.shiftKey && e.keyCode === KeyCode.F10';
+  const exact = compiled ? 'r.shiftKey&&!r.ctrlKey&&!r.altKey&&!r.metaKey&&r.keyCode===68'
+    : 'e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && e.keyCode === KeyCode.F10';
+  for (const [before, after] of compiled
+    ? [['.filter(r=>o=r.keyCode===58||', ')'], ['.filter(r=>r.keyCode===58||', ')']]
+    : [['.filter(e => didJustPressContextMenuKey = e.keyCode === KeyCode.ContextMenu || (', '))'],
+      ['.filter(e => e.keyCode === KeyCode.ContextMenu || (', '))']]) {
+    source = replaceOriginal(source, before + plain + after, before + exact + after);
+  }
+  return source;
 }
 
 function removeWelcomeRegistration(source, compiled = false) {
@@ -78,24 +95,29 @@ function installSourcePatch(checkout) {
   const nativeFile = path.join(checkout, nativeTitlebar);
   const welcomeFile = path.join(checkout, gettingStarted);
   const keyboardFile = path.join(checkout, keyboardService);
+  const listFile = path.join(checkout, listWidget);
   const browser = fs.readFileSync(browserFile, 'utf8').replaceAll('\r\n', '\n');
   const native = fs.readFileSync(nativeFile, 'utf8').replaceAll('\r\n', '\n');
   const welcome = fs.readFileSync(welcomeFile, 'utf8').replaceAll('\r\n', '\n');
   const keyboard = fs.readFileSync(keyboardFile, 'utf8').replaceAll('\r\n', '\n');
+  const list = fs.readFileSync(listFile, 'utf8').replaceAll('\r\n', '\n');
   verify(browserTitlebar, digest(browser), base.browserTitlebarSha256);
   verify(nativeTitlebar, digest(native), base.nativeTitlebarSha256);
   verify(gettingStarted, digest(welcome), base.gettingStartedSha256);
   verify(keyboardService, digest(keyboard), keyboardServiceSha256);
+  verify(listWidget, digest(list), base.listWidgetSha256);
   const browserPatched = insertBefore(browser, '\t\treturn value / (this.preventZoom', `\t\tif (isNative && !isMacintosh && !this.isAuxiliary) { value = ${titlebarHeight}; }\n`);
   const nativePatched = replaceOriginal(native, 'Math.round(height * getZoomFactor(getWindow(this.element)))',
     `Math.round((this.getId() === Parts.TITLEBAR_PART ? Math.min(height, ${windowControlsHeight}) : height) * getZoomFactor(getWindow(this.element)))`);
   const keyboardPatched = patchKeyboardDefaults(keyboard);
   const welcomePatched = removeWelcomeRegistration(welcome);
+  const listPatched = patchListContextMenu(list);
   fs.writeFileSync(path.join(path.dirname(entry), titlebarModule), withStyles(fs.readFileSync(moduleSource, 'utf8')), { flag: 'wx' });
   fs.writeFileSync(browserFile, browserPatched);
   fs.writeFileSync(nativeFile, nativePatched);
   fs.writeFileSync(keyboardFile, keyboardPatched);
   fs.writeFileSync(welcomeFile, welcomePatched);
+  fs.writeFileSync(listFile, listPatched);
   fs.writeFileSync(entry, patched);
   return { checkout, upstreamCommit: base.codeOssCommit, sourceSha256: digest(patched) };
 }
@@ -121,7 +143,8 @@ function patchCompiledWorkbench(appRoot) {
     `return e&&(t=Math.max(t,j$o(xe(this.element))?.height??0)),this.isAuxiliary||(t=${titlebarHeight}),t/(this.preventZoom`);
   const titlebarPatched = replaceOriginal(browserPatched, 'let i=Math.round(t*nf(xe(this.element)));i!==this.cachedWindowControlHeight',
     `let i=Math.round((this.getId()==="workbench.parts.titlebar"?Math.min(t,${windowControlsHeight}):t)*nf(xe(this.element)));i!==this.cachedWindowControlHeight`);
-  const patched = removeWelcomeRegistration(patchKeyboardDefaults(titlebarPatched, { compiled: true }), true);
+  const listPatched = patchListContextMenu(titlebarPatched, true);
+  const patched = removeWelcomeRegistration(patchKeyboardDefaults(listPatched, { compiled: true }), true);
   fs.writeFileSync(entry, patched);
   return {
     entry: compiledEntry,
@@ -132,7 +155,7 @@ function patchCompiledWorkbench(appRoot) {
   };
 }
 
-module.exports = { base, installSourcePatch, patchCompiledWorkbench, compiledRegistration };
+module.exports = { base, installSourcePatch, patchCompiledWorkbench, compiledRegistration, patchListContextMenu };
 
 if (require.main === module) {
   const args = process.argv.slice(2);

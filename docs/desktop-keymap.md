@@ -1,0 +1,112 @@
+# Rocketbrain Desktop Windows 키맵 검수
+
+0.2.0-preview.4의 우선 검수 목록이다. Java 편집기·디버거, SQL 콘솔, 데이터 소스와 결과 그리드의 키 조합을 작업 화면과 함께 대조했다. JetBrains 2026.3 공식 Windows 목록에서 중복 행과 기본 키 미지정 항목을 빼면 IntelliJ IDEA 206개, DataGrip 194개다. 아래 집계는 두 공식 목록과 화면별 문서에서 뽑은 69개 작업 경로에 적용한다. [IntelliJ Windows 키맵](https://www.jetbrains.com/help/idea/reference-keymap-win-default.html) · [DataGrip Windows 키맵](https://www.jetbrains.com/help/datagrip/reference-keymap-win-default.html)
+
+`기존`은 preview.3부터 연결, `신규`는 preview.4에서 연결, `후속`은 연결할 작업이다. 각 ID의 키·화면·동작을 1개로 세며, 두 모드의 동일한 공통 입력은 1행으로 합쳤다. 결과 그리드와 SQL 콘솔의 `Ctrl+Enter`처럼 화면별 동작이 다르면 별개 행이다. 연결률은 해당 버전의 연결 행을 69로 나눈 값이다. 개별 설치 입력의 검증 이력은 릴리스별 실행 기록에서 확인한다. [preview.3 설치 검증](desktop-profile-verification.json)
+
+| 영역 | 검수 항목 | 기존 | 신규 | 후속 |
+| --- | ---: | ---: | ---: | ---: |
+| 공통 작업창과 편집기 | 12 | 9 | 2 | 1 |
+| Java 편집기와 디버거 | 22 | 11 | 8 | 3 |
+| DB 탐색기와 SQL 콘솔 | 19 | 7 | 8 | 4 |
+| DB 결과 그리드 | 16 | 1 | 13 | 2 |
+| 합계 | 69 | 28 | 31 | 10 |
+
+목록 연결률은 preview.3 **28/69 (40.6%)**, preview.4 **59/69 (85.5%)**다. [Desktop 기본 키](../desktop/keyboard-defaults.cjs) · [내장 확장 키와 조건](../desktop/extension-profile.cjs) · [결과 그리드 입력](../src/ui/results.js)
+
+## 공통 작업창과 편집기
+
+| ID | 화면 | 공식 키 | 동작 | 상태 |
+| --- | --- | --- | --- | --- |
+| W01 | 작업창 | `Shift` 두 번 | 통합 검색 | 기존 |
+| W02 | 작업창 | `Ctrl+Shift+A` | 동작 검색 | 기존 |
+| W03 | 작업창 | `Ctrl+Shift+N` | 파일 검색 | 기존 |
+| W04 | 작업창 | `Ctrl+E` | 최근 작업 파일 | 기존 |
+| W05 | 작업창 | `Ctrl+Alt+S` | 설정 열기 | 기존 |
+| W06 | 텍스트 편집기 | `Ctrl+F` | 현재 문서 검색 | 기존 |
+| W07 | 텍스트 편집기 | `Ctrl+Alt+L` | 언어 도구가 제공하는 서식 적용 | 기존 |
+| W08 | 텍스트 편집기 | `Ctrl+Alt+I` | 선택한 줄 들여쓰기 정리 | 신규 |
+| W09 | 작업창 | `Ctrl+Shift+Backspace` | 마지막 편집 위치로 이동 | 신규 |
+| W10 | 초점을 둔 도구창 | `Shift+Esc` | 현재 도구창 숨기기 | 기존 |
+| W11 | 작업창 | `Ctrl+Shift+F12` | 도구창 모두 숨기기 및 복원 | 후속 |
+| W12 | 작업창 | `Alt+F12` | 터미널 열기 및 닫기 | 기존 |
+
+## Java 편집기와 디버거
+
+| ID | 화면 | 공식 키 | 동작 | 상태 |
+| --- | --- | --- | --- | --- |
+| J01 | Java 편집기 | `Ctrl+클릭` | 선언 열기 | 기존 |
+| J02 | Java 편집기 | `Ctrl+B` | 선언 열기 | 기존 |
+| J03 | Java 작업창 | `Ctrl+N` | Java 클래스 찾기 | 기존 |
+| J04 | Java 편집기 | `Ctrl+F12` | 현재 파일 구조 열기 | 기존 |
+| J05 | Java 편집기 | `Alt+F7` | 사용처 찾기 | 기존 |
+| J06 | Java 편집기 | `Ctrl+U` | 상위 메서드 열기 | 신규 |
+| J07 | Java 소스 편집기 | `Ctrl+Shift+T` | 같은 모듈과 패키지의 대응 테스트로 이동 | 신규 |
+| J08 | Java 테스트 편집기 | `Ctrl+Shift+T` | 같은 모듈과 패키지의 테스트 대상으로 이동 | 신규 |
+| J09 | 편집 가능한 Java 소스 | `Alt+Insert` | 지원하는 멤버 생성 메뉴 열기 | 신규 |
+| J10 | 편집 가능한 Java 소스 | `Ctrl+Alt+Shift+T` | 리팩터링 메뉴 열기 | 신규 |
+| J11 | 편집 가능한 Java 소스 | `Ctrl+F6` | 시그니처 변경 | 기존 |
+| J12 | Java 프로젝트 | `Ctrl+F9` | 빌드 | 기존 |
+| J13 | Maven·Gradle Java 프로젝트 | `Ctrl+Shift+F9` | 정리 후 소스와 테스트 다시 컴파일 | 신규 |
+| J14 | Java 프로젝트 | `Shift+F10` | 실행 구성 실행 | 기존 |
+| J15 | Java 프로젝트 | `Shift+F9` | 실행 구성 디버그 | 기존 |
+| J16 | Java 디버그 도구창 | `Ctrl+Shift+F8` | 브레이크포인트 목록 열기 | 신규 |
+| J17 | Java 디버깅 중 | `Ctrl+F2` | 디버그 중지 | 기존 |
+| J18 | Java 디버거 일시 중지 | `F9` | 실행 재개 | 기존 |
+| J19 | Java 디버거 일시 중지 | `Alt+F8` | 현재 스택 프레임에서 식 평가 | 신규 |
+| J20 | Java 디버거 일시 중지 | `Shift+F7` | 특정 호출로 들어가기 | 후속 |
+| J21 | Java 디버거 일시 중지 | `Alt+Shift+F7` | 필터를 건너뛰고 강제로 들어가기 | 후속 |
+| J22 | Java 작업창 | `Ctrl` 두 번 | 실행 명령 검색 | 후속 |
+
+테스트 이동은 Maven·Gradle 기본 소스 트리와 가져온 프로젝트의 확인된 main/test 루트를 사용한다. 같은 패키지의 대응 타입을 찾고 여러 후보가 있으면 선택 창을 연다. 식 평가는 일시 중지한 Java 세션의 스택 프레임에서 명시적으로 실행한다. [공식 테스트 이동](https://www.jetbrains.com/help/idea/create-tests.html) · [공식 식 평가](https://www.jetbrains.com/help/idea/examining-suspended-program.html) · [테스트 이동 구현](../src/java/test-navigation.js) · [식 평가 구현](../src/java/debug-evaluate.js)
+
+## DB 탐색기와 SQL 콘솔
+
+| ID | 화면 | 공식 키 | 동작 | 상태 |
+| --- | --- | --- | --- | --- |
+| D01 | 저장 데이터 소스 행 | `F4` | 해당 소스의 콘솔 열기 | 기존 |
+| D02 | 활성 DB의 테이블 행 | `F4` | 해당 테이블 데이터 열기 | 기존 |
+| D03 | 활성 DB 탐색기 | `Ctrl+F5` | 스키마와 카탈로그 새로고침 | 기존 |
+| D04 | 저장 데이터 소스 행 | `Ctrl+Alt+Shift+S` | 해당 소스의 연결 설정 열기 | 신규 |
+| D05 | 저장 데이터 소스 행 | `Ctrl+Shift+F10` | 해당 소스의 기존 콘솔 선택 | 신규 |
+| D06 | 저장 데이터 소스 행 | `Ctrl+Shift+Q` | 해당 소스의 새 콘솔 만들기 | 신규 |
+| D07 | 활성 DB의 테이블 행 | `Ctrl+B` | 초점을 둔 테이블의 DDL 열기 | 신규 |
+| D08 | 스키마 카탈로그의 지원 객체 행 | `Ctrl+B` | 초점을 둔 객체의 정의 열기 | 신규 |
+| D09 | 활성 DB의 테이블 행 | `Ctrl+F6` | 초점을 둔 테이블의 구조 변경 화면 열기 | 신규 |
+| D10 | 활성 DB의 테이블 행 | `Ctrl+Alt+G` | 초점을 둔 테이블의 DDL 생성 화면 열기 | 신규 |
+| D11 | 연결된 데이터 소스 행 | `Ctrl+F2` | 선택한 소스의 연결 해제 | 후속 |
+| D12 | SQL 편집기 | `Ctrl+Enter` | 현재 문장 실행 | 기존 |
+| D13 | SQL 편집기 | `Ctrl+Alt+E` | 최근 쿼리 이력 열기 | 기존 |
+| D14 | SQL 편집기의 지원 객체 참조 | `Ctrl+B` | 해당 객체의 정의 열기 | 기존 |
+| D15 | SQL 편집기에서 쿼리 실행 중 | `Ctrl+F2` | 현재 쿼리 실행 취소 | 신규 |
+| D16 | DB 작업창 | `Ctrl+Alt+Shift+F` | 데이터베이스의 행 데이터 전체 검색 | 후속 |
+| D17 | DB 작업창 | `Alt+4` | 파일 도구창 열기 | 기존 |
+| D18 | DB 작업창 | `Alt+8` | Database Output의 출력 화면 열기. 현재 키는 결과 패널을 연다. | 후속 |
+| D19 | SQL 편집기의 테이블 참조 | `F4` | 해당 테이블 데이터 열기 | 후속 |
+
+`F4`, `Ctrl+B`, `Ctrl+F6`은 초점을 둔 행 또는 편집기에서 그 화면의 작업을 수행한다. DataGrip 2026.3 공식 표는 `Alt+4`를 Files에 배정하고 Database Explorer는 기본 키를 미지정으로 표시한다. [DB 탐색기](https://www.jetbrains.com/help/datagrip/database-explorer.html) · [쿼리 콘솔](https://www.jetbrains.com/help/datagrip/query-consoles.html) · [쿼리 실행](https://www.jetbrains.com/help/datagrip/run-a-query.html)
+
+## DB 결과 그리드
+
+| ID | 화면 | 공식 키 | 동작 | 상태 |
+| --- | --- | --- | --- | --- |
+| G01 | 편집 가능한 셀 | `Enter` | 현재 셀에서 직접 편집 | 기존 |
+| G02 | 결과 셀 | `Shift+Enter` | 별도 값 편집기 열기 | 신규 |
+| G03 | 편집 가능한 테이블 데이터 | `Ctrl+Enter` | 현재 변경을 검토하고 제출 | 신규 |
+| G04 | 결과 셀 | `Ctrl+F12` | 보이는 열을 고르고 해당 셀로 이동 | 신규 |
+| G05 | 결과 셀 | `Ctrl+F` | 현재 로드된 페이지에서 보이는 값 찾기 | 신규 |
+| G06 | 수정한 셀 또는 행 | `Ctrl+Alt+Z` | 초점을 둔 셀이나 선택한 행의 로컬 변경 되돌리기 | 신규 |
+| G07 | 결과 셀 | `Shift+Space` | 현재 행 선택 | 신규 |
+| G08 | 편집 가능한 테이블 데이터 | `Alt+Insert` | 삽입할 행 초안 추가 | 신규 |
+| G09 | 편집 가능한 테이블 데이터 | `Alt+Delete` | 현재 행 삭제 초안 표시 | 신규 |
+| G10 | 편집 가능한 테이블 데이터 | `Ctrl+Y` | 현재 행 삭제 초안 표시 | 신규 |
+| G11 | 외래 키 관련 행을 열 수 있는 셀 | `F4` | 관련 행 열기 | 신규 |
+| G12 | 변경 초안이 없는 테이블 데이터 | `Ctrl+F5` | 현재 페이지 다시 불러오기 | 신규 |
+| G13 | 페이지 이동이 가능한 테이블 데이터 | `Ctrl+Alt+Up` | 이전 페이지 | 신규 |
+| G14 | 페이지 이동이 가능한 테이블 데이터 | `Ctrl+Alt+Down` | 다음 페이지 | 신규 |
+| G15 | 그리드에서 SQL 실행 중 | `Ctrl+F2` | 현재 실행 취소 | 후속 |
+| G16 | 수동 트랜잭션의 테이블 데이터 | `Ctrl+Alt+Shift+Enter` | 변경 제출과 커밋 | 후속 |
+
+그리드의 `Ctrl+Enter`는 SQL 검토를 연다. 검토 화면에 초점이 있을 때 `Ctrl+Enter`를 다시 누르면 선택된 변경을 적용한다. 커밋은 트랜잭션 동작에서 명시적으로 실행한다. [DataGrip 데이터 편집기](https://www.jetbrains.com/help/datagrip/data-editor-and-viewer.html) · [DataGrip 핵심 키](https://www.jetbrains.com/help/datagrip/mastering-keyboard-shortcuts.html)
+
+후속 검수는 데이터 소스와 그리드 각각의 취소, 데이터 전체 검색, 편집기의 `F4`를 우선한다. Java는 호출 선택과 강제 스텝, Run Anything 순으로 대조한다. 별도 플러그인과 대체 키맵은 해당 구성을 정한 뒤 검수한다.
