@@ -97,7 +97,8 @@ async function activate(context) {
   const navigation = registerNavigation(vscode, context, {
     databaseSearch, hasLiveDatabase: () => Boolean(database.liveCatalogSnapshot()), desktop
   });
-  if (desktop) require('./desktop-editor-shortcuts').registerDesktopEditorShortcuts(vscode, context);
+  if (desktop) require('./desktop-editor-shortcuts').registerDesktopEditorShortcuts(vscode, context,
+    { getSqlOptions: () => sqlAnalysis?.snapshot() });
   context.subscriptions.push(navigation);
   if (desktop) context.subscriptions.push(require('./bookmarks-vscode').registerBookmarks(vscode, context));
   const changelists = require('./vcs/changelists-vscode').registerChangelists(context, vscode);

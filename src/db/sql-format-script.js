@@ -135,7 +135,7 @@ function labelIndex(tokens, index) {
 }
 
 function blockLayout(tokens, first, anonymous) {
-  const lines = new Map(), blocks = [], keywords = new Set();
+  const lines = new Map(), blocks = [], keywords = new Set(), ranges = [];
   const initial = first >= 2 && labelIndex(tokens, first - 2) === first ? first - 2 : first;
   let beginning = true, expressionCases = 0, declaring = false, handler = false, outerEnd;
   if (!anonymous) lines.set(initial, 0);
@@ -181,6 +181,7 @@ function blockLayout(tokens, first, anonymous) {
     }
     if (wordAt === 'END' && (beginning || block?.until)) {
       if (!block || block.pending) throw mismatch();
+      const end = token.start;
       keywords.add(i);
       lines.set(i, block.depth);
       blocks.pop();
@@ -188,6 +189,7 @@ function blockLayout(tokens, first, anonymous) {
         if (word(tokens[++i]) !== block.kind) throw mismatch();
         keywords.add(i);
       }
+      ranges.push({ start: tokens[block.opener].start, end, through: tokens[i].end });
       if (!blocks.length && outerEnd === undefined) outerEnd = i;
       beginning = false;
       continue;
@@ -208,7 +210,7 @@ function blockLayout(tokens, first, anonymous) {
     const kind = word(tokens[opener]);
     if (opens.has(kind)) {
       const pending = kind === 'IF' ? 'THEN' : kind === 'WHILE' ? 'DO' : kind === 'CASE' ? 'WHEN' : null;
-      blocks.push({ kind, depth, pending });
+      blocks.push({ kind, depth, pending, opener });
       if (blocks.length > 16) throw Error('Format at most 16 stored-program block levels.');
       i = opener;
       keywords.add(i);
@@ -226,7 +228,40 @@ function blockLayout(tokens, first, anonymous) {
     }
   }
   if (blocks.length || expressionCases) throw mismatch();
-  return { lines, keywords, outerEnd };
+  return { lines, keywords, outerEnd, ranges };
+}
+
+function blockDestinationInStatement(source, offset, edge, options) {
+  try {
+    const { tokens } = layout(source, options);
+    const header = programHeader(tokens, options.dialect);
+    const first = labelIndex(tokens, 0);
+    const mariaDbControl = options.dialect === 'mariadb' && opens.has(word(tokens[first])) && word(tokens[first]) !== 'BEGIN';
+    const start = header?.start ?? (mariaDbControl ? first : -1);
+    if (start < 0) return;
+    const { ranges } = blockLayout(tokens, start, header?.anonymous ?? true);
+    const containing = ranges.filter(range => offset >= range.start && offset <= range.through);
+    const target = containing.find(range => edge === 'start' ? range.start < offset : range.end > offset);
+    return target ? target[edge] : containing.length ? offset : undefined;
+  } catch { return undefined; }
+}
+
+function sqlBlockDestination(source, offset, edge, options = {}) {
+  options ??= {};
+  if (typeof source !== 'string' || !Number.isSafeInteger(offset) || offset < 0 || offset > source.length ||
+      (edge !== 'start' && edge !== 'end') || (options.dialect && !['mysql', 'mariadb'].includes(options.dialect))) return;
+  try {
+    const { statements } = splitFormatScript(source, options);
+    const statement = statements.find(item => offset >= item.start && offset <= item.end);
+    if (statement) {
+      const { start, end, delimiter } = statement;
+      const destination = blockDestinationInStatement(source.slice(start, end), offset - start, edge, options);
+      if (destination !== undefined) return start + destination;
+      if (delimiter !== ';') return;
+    }
+    // Database object editors can open a single stored-program definition without client delimiters.
+    return blockDestinationInStatement(source, offset, edge, options);
+  } catch { return undefined; }
 }
 
 function compoundCreation(source, options) {
@@ -282,4 +317,4 @@ function formatProgram(source, options) {
 }
 
 module.exports = { formatProgram, splitFormatScript, delimiterDirective, compoundCreation, clientStatementAt,
-  selectedClientStatement, keywordText };
+  selectedClientStatement, keywordText, sqlBlockDestination };

@@ -3,6 +3,7 @@
 const { randomUUID } = require('node:crypto');
 const { clipboardHistory } = require('./desktop-clipboard-history');
 const { newInDirectory } = require('./desktop-new-resource');
+const { sqlBlockDestination } = require('./db/sql-format-script');
 
 const scratchLanguages = [
   { label: 'Java', suffix: 'java' },
@@ -11,7 +12,7 @@ const scratchLanguages = [
   { label: 'Plain Text', suffix: 'txt' }
 ];
 
-function registerDesktopEditorShortcuts(vscode, context) {
+function registerDesktopEditorShortcuts(vscode, context, { getSqlOptions = () => undefined } = {}) {
   const history = clipboardHistory(vscode.env.clipboard);
   const command = (id, action) => vscode.commands.registerCommand('rocketbrain.editor.' + id, action);
   const execute = (id, ...args) => vscode.commands.executeCommand(id, ...args);
@@ -26,6 +27,17 @@ function registerDesktopEditorShortcuts(vscode, context) {
     const editor = vscode.window.activeTextEditor;
     if (!editor || editor.selections.length !== 1) return;
     const original = editor.selection;
+    const { document } = editor;
+    if (document.languageId === 'sql') {
+      const offset = sqlBlockDestination(document.getText(), document.offsetAt(original.active),
+        end ? 'end' : 'start', getSqlOptions(document));
+      if (offset !== undefined) {
+        const destination = document.positionAt(offset);
+        editor.selection = new vscode.Selection(extend ? original.anchor : destination, destination);
+        editor.revealRange(editor.selection);
+        return;
+      }
+    }
     await execute('editor.action.selectToBracket', { selectBrackets: true });
     if (vscode.window.activeTextEditor !== editor) return;
     const block = editor.selection;
