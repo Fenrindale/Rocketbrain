@@ -7115,11 +7115,12 @@
         ],
         "connection": "partial",
         "command": "rocketbrain.oracle.debugRoutine",
-        "note": "저장된 단독 Oracle 프로시저·함수와 숫자·문자열 리터럴을 사용한 단일 프로시저 호출 블록에서 디버깅을 시작한다. 같은 계정의 배포 소스를 확인한다. 일반 익명 블록과 패키지·트리거는 남아 있다.",
+        "note": "저장된 단독 Oracle 프로시저·함수와 숫자·문자열 리터럴을 사용한 단일 프로시저 호출 블록에서 디버깅을 시작한다. 같은 계정의 공개 패키지 프로시저는 스키마·패키지·멤버를 모두 명시하고 중복 서명과 기본값이 없는 위치 지정 IN 인수만 사용한다. 패키지 명세·본문을 검증한다. 일반 익명 블록, 다른 패키지 서명, 트리거와 패키지 본문만으로 실행할 대상을 고르는 흐름은 남아 있다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
           "src/db/oracle-debug/probe-workbench.js",
-          "src/db/oracle-debug/probe-anonymous-call.js"
+          "src/db/oracle-debug/probe-anonymous-call.js",
+          "runtime/oracle-probe/ProbeWorker.java"
         ],
         "windowsVerified": false,
         "partialWindowsEvidence": [
@@ -7266,10 +7267,11 @@
         ],
         "connection": "partial",
         "command": "rocketbrain.oracle.smartStepInto",
-        "note": "실제 Oracle 디버거에서 현재 정적 줄의 직접 호출을 선택해 진입한다. 동적·패키지 내부에서 이름이 겹치는 호출과 복잡한 중첩은 부분 범위다.",
+        "note": "실제 Oracle 디버거에서 현재 정적 줄의 직접 호출을 선택해 진입한다. 검증한 패키지 본문의 정적 줄에서도 같은 스키마의 명시적 단독 호출을 고를 수 있다. 패키지 멤버 호출 선택, 동적 호출, 중복 후보, 복잡한 중첩은 남아 있다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "src/db/oracle-debug/probe-workbench.js"
+          "src/db/oracle-debug/probe-workbench.js",
+          "src/db/oracle-debug/probe-session.js"
         ],
         "windowsVerified": false
       },

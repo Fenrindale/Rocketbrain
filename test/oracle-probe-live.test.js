@@ -14,6 +14,7 @@ const descriptor = process.env.ROCKETBRAIN_ORACLE_PROBE_FIXTURE;
 const deadline = () => ({ signal: AbortSignal.timeout(20_000), timeoutMs: 20_000 });
 const owner = 'RB_PROBE_TEST';
 const program = name => ({ owner, name, type: 'FUNCTION' });
+const packaged = { owner, name: 'RB_PROBE_PACKAGE', type: 'PACKAGE BODY' };
 const live = { skip: !descriptor && 'Start the repository-owned Oracle Free verification workflow.', timeout: 120_000 };
 
 async function withProbe(program, exercise, duringSuppression, options = {}) {
@@ -29,14 +30,20 @@ async function withProbe(program, exercise, duringSuppression, options = {}) {
     assert.equal(revision, fixture.origin.revision);
     return fixture.profile;
   } });
-  let source;
-  const { contextBlock, beforeAttach, throughAdapter, onBreakpointToggle, ...sessionOptions } = options;
+  let source, routine;
+  const { contextBlock, beforeAttach, throughAdapter, onBreakpointToggle, expectStartError, ...sessionOptions } = options;
   const call = contextBlock && anonymousProcedureCall(contextBlock);
   if (contextBlock) {
     assert.ok(call);
     const captured = await captureAnonymousProcedure(jdbc, fixture.origin, call);
-    assert.deepEqual(captured.routine, { ...program, sourceHash: captured.routine.sourceHash });
-    source = { source: captured.text, sourceHash: captured.routine.sourceHash, debuggable: true };
+    routine = captured.routine;
+    const { sourceHash, specHash, entry, ...unit } = routine;
+    assert.deepEqual(unit, program);
+    if (call.packageName) {
+      assert.equal(entry, call.name);
+      assert.match(specHash, /^[a-f\d]{64}$/);
+    }
+    source = { source: captured.text, sourceHash, debuggable: true };
   } else {
     const observer = await jdbc.openController(fixture.origin, deadline());
     try { source = await observer.inspectCallee(program, deadline()); }
@@ -45,6 +52,7 @@ async function withProbe(program, exercise, duringSuppression, options = {}) {
       catch { await observer.abort(deadline()); }
       await observer.close(deadline());
     }
+    routine = { ...program, sourceHash: source?.sourceHash };
   }
   assert.match(source?.sourceHash, /^[a-f\d]{64}$/);
   assert.equal(source.debuggable, true);
@@ -71,7 +79,13 @@ async function withProbe(program, exercise, duringSuppression, options = {}) {
   const session = new OracleProbeSession(transport, fixture.origin, { commandTimeoutMs: 15_000, runTimeoutMs: 90_000,
     cleanupTimeoutMs: 5_000, serverTimeoutSeconds: 30, ...sessionOptions });
   try {
-    const routine = { ...program, sourceHash: source.sourceHash }, bindings = call?.args ?? [{ type: 'NUMBER', value: '5' }];
+    const bindings = call?.args ?? [{ type: 'NUMBER', value: '5' }];
+    if (expectStartError) {
+      await assert.rejects(session.start(routine, bindings), { code: expectStartError });
+      assert.equal(invoked, false, 'Rejected package calls must not execute.');
+      assert.equal(session.phase, 'closed');
+      return;
+    }
     if (throughAdapter) {
       await exercise(session, source.source, { routine, arguments: bindings });
       return;
@@ -126,6 +140,38 @@ test('Oracle Free debug context binds one anonymous procedure call and pauses in
     assert.equal(result.value, null);
     assert.deepEqual(result.cleanup, { complete: true, issues: [] });
   }, undefined, { contextBlock: "BEGIN RB_PROBE_TEST.RB_PROBE_CONTEXT_CALL(7, 'O''Brien; END;'); END;\n/\n" }));
+
+test('Oracle Free resolves a packaged procedure, stops in its body and smart steps to the selected standalone call', live,
+  () => withProbe(packaged, async (session, here, source) => {
+    assert.match(source, /^PACKAGE BODY RB_PROBE_PACKAGE AS/iu);
+    const line = source.split('\n').findIndex(row => row.includes('RB_PROBE_FIRST(v_total)')) + 1;
+    assert.ok(line > 1);
+    const caller = await breakAt(session, here(line));
+    assert.equal(await readNumber(session, 'V_TOTAL'), 20);
+    assert.equal((await session.readScalar('P_LABEL')).value, "O'Brien; END;");
+    const calls = stepTargets(source, owner, caller.location.line);
+    const targets = await session.resolveStepTargets(calls.map(item => item.name));
+    assert.deepEqual(targets.map(item => item.name), ['RB_PROBE_FIRST', 'RB_PROBE_SECOND']);
+    const chosen = await session.stepIntoTarget('RB_PROBE_SECOND');
+    assert.equal(chosen.stepTarget, true);
+    assert.equal(chosen.location?.name, 'RB_PROBE_SECOND');
+    assert.equal(chosen.stackDepth, caller.stackDepth + 1);
+    assert.equal(await readNumber(session, 'P_SEED'), 30);
+    assert.deepEqual(await session.step('resume'), { kind: 'finished', value: null, cleanup: { complete: true, issues: [] } });
+  }, undefined, { contextBlock: "BEGIN RB_PROBE_TEST.RB_PROBE_PACKAGE.RUN_JOB(7, 'O''Brien; END;'); END;\n/\n" }));
+
+test('Oracle Free package signature rejects overloading, defaults, output, return, private members and mismatched binds', live, async () => {
+  for (const member of ['AMBIGUOUS_ENTRY(1)', 'OPTIONAL_INPUT(1)', 'WRITE_OUTPUT(1)', 'RETURN_NUMBER(1)', 'PRIVATE_ENTRY(1)',
+    "RUN_JOB('7', 'text')", 'RUN_JOB(7)']) {
+    await withProbe(packaged, undefined, undefined, { contextBlock: 'BEGIN RB_PROBE_TEST.RB_PROBE_PACKAGE.' + member + '; END;',
+      expectStartError: 'package-signature' });
+  }
+  await withProbe(packaged, async (session, here, source) => {
+    const line = source.split('\n').findIndex(row => row.includes('VALUES(5)')) + 1;
+    await breakAt(session, here(line));
+    assert.deepEqual(await session.step('resume'), { kind: 'finished', value: null, cleanup: { complete: true, issues: [] } });
+  }, undefined, { contextBlock: 'BEGIN RB_PROBE_TEST.RB_PROBE_PACKAGE.NO_INPUT(); END;' });
+});
 
 test('Oracle Database Free Probe breaks, reads a local scalar, steps and returns an owned function result', live,
   () => withProbe(program('RB_PROBE_CALCULATE'), async (session, here) => {

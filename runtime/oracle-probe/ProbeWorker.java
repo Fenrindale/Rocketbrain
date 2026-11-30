@@ -34,7 +34,6 @@ final class ProbeWorker {
     private static final String DRIVER = "oracle.jdbc.OracleDriver";
     private static final String PACKAGE = "SYS.DBMS_DEBUG.";
     private static final String PROGRAM = "DECLARE p SYS.DBMS_DEBUG.program_info; rc BINARY_INTEGER; ";
-    private static final String SELECT_PROGRAM = "p.owner := ?; p.name := ?; p.namespace := " + PACKAGE + "namespace_pkgspec_or_toplevel; ";
     private static final String INFO = PACKAGE + "info_getStackDepth + " + PACKAGE + "info_getBreakpoint + " + PACKAGE + "info_getLineinfo";
     private static final String IDENTITY = "SELECT SYS_CONTEXT('USERENV','SERVICE_NAME'), SYS_CONTEXT('USERENV','CON_NAME'), "
         + "SYS_CONTEXT('USERENV','DB_UNIQUE_NAME'), SYS_CONTEXT('USERENV','INSTANCE'), SYS_CONTEXT('USERENV','SESSION_USER'), "
@@ -43,8 +42,13 @@ final class ProbeWorker {
     private static final String DEBUGGABLE = "SELECT PLSQL_DEBUG FROM SYS.ALL_PLSQL_OBJECT_SETTINGS WHERE OWNER=? AND NAME=? AND TYPE=?";
     private static final String ARGUMENTS = "SELECT POSITION, DATA_TYPE, IN_OUT FROM SYS.ALL_ARGUMENTS WHERE OWNER=? AND "
         + "OBJECT_NAME=? AND PACKAGE_NAME IS NULL AND DATA_LEVEL=0 ORDER BY POSITION";
+    private static final String PACKAGE_ARGUMENTS = "SELECT P.SUBPROGRAM_ID, P.OVERLOAD, A.POSITION, A.DATA_TYPE, A.IN_OUT, "
+        + "A.DEFAULTED, A.DATA_LEVEL, A.PLS_TYPE, A.TYPE_OWNER, A.TYPE_NAME, A.TYPE_SUBNAME, A.TYPE_LINK "
+        + "FROM SYS.ALL_PROCEDURES P LEFT JOIN SYS.ALL_ARGUMENTS A ON A.OWNER=P.OWNER AND A.OBJECT_ID=P.OBJECT_ID "
+        + "AND A.SUBPROGRAM_ID=P.SUBPROGRAM_ID AND A.PACKAGE_NAME=P.OBJECT_NAME AND A.OBJECT_NAME=P.PROCEDURE_NAME "
+        + "WHERE P.OWNER=? AND P.OBJECT_NAME=? AND P.PROCEDURE_NAME=? AND P.OBJECT_TYPE='PACKAGE' ORDER BY A.POSITION";
     private static final String OBJECT_TYPE = "SELECT OBJECT_TYPE FROM SYS.ALL_OBJECTS WHERE OWNER=? AND OBJECT_NAME=? "
-        + "AND OBJECT_TYPE IN ('PROCEDURE','FUNCTION')";
+        + "AND OBJECT_TYPE IN ('PROCEDURE','FUNCTION','PACKAGE BODY')";
     private static final String[] WATCH = {"error_bogus_frame", "error_no_debug_info", "error_no_such_object", "error_unknown_type", "error_indexed_table", "error_nullvalue"};
     private static final String[] PAUSE = {"reason_interpreter_starting", "reason_breakpoint", "reason_enter", "reason_return", "reason_finish",
         "reason_line", "reason_interrupt", "reason_exception", "reason_exit", "reason_knl_exit", "reason_handler", "reason_timeout"};
@@ -65,9 +69,18 @@ final class ProbeWorker {
     private boolean attached;
     private String owner;
     private String returnType;
+    private PackageRevision preparedPackage;
 
     private record Request(int id, String operation, int seconds, String[] values) { }
-    private record Routine(String owner, String name, String kind) { }
+    private record Routine(String owner, String name, String kind) {
+        boolean packaged() { return kind.equals("PACKAGE BODY"); }
+        Routine specification() { return new Routine(owner, name, "PACKAGE"); }
+        String programHandle() {
+            return "p.owner := ?; p.name := ?; p.namespace := " + PACKAGE
+                + (packaged() ? "namespace_pkg_body; " : "namespace_pkgspec_or_toplevel; ");
+        }
+    }
+    private record PackageRevision(Routine body, String bodyHash, String specHash) { }
     private record Source(String hash, boolean debug, String text) { }
     private enum ExpressionType { NUMBER, VARCHAR2, BOOLEAN, NULL }
     private record Expression(ExpressionType type, String sql) { }
@@ -143,7 +156,7 @@ final class ProbeWorker {
 
     private Routine program(Request request) throws Rejected {
         if (request.values.length < 3 || !owner.equals(request.values[0]) || !identifier(request.values[1]) ||
-            !List.of("FUNCTION", "PROCEDURE").contains(request.values[2])) throw new Rejected("routine");
+            !List.of("FUNCTION", "PROCEDURE", "PACKAGE BODY").contains(request.values[2])) throw new Rejected("routine");
         return new Routine(owner, request.values[1], request.values[2]);
     }
 
@@ -196,18 +209,57 @@ final class ProbeWorker {
     private String[] inspect(Request request) throws Exception {
         boolean includeText = request.values.length == 4 && "source".equals(request.values[3]);
         fields(request, includeText ? 4 : 3);
-        Source source = source(program(request), request.seconds, includeText);
-        return source == null ? none() : new String[] {source.hash, Boolean.toString(source.debug), source.text};
+        Routine routine = program(request);
+        Source source = source(routine, request.seconds, includeText);
+        if (source == null) return none();
+        if (!routine.packaged()) return new String[] {source.hash, Boolean.toString(source.debug), source.text};
+        Source spec = source(routine.specification(), request.seconds, false);
+        return spec == null ? none() : new String[] {source.hash, Boolean.toString(source.debug), source.text, spec.hash};
     }
 
-    private String[] prepare(Request request) throws Exception {
-        if (request.values.length < 4 || request.values.length > 132 || request.values.length % 2 != 0 || prepared != null) throw new Rejected("input");
-        Routine routine = program(request);
-        Source observed = source(routine, request.seconds, false);
-        if (observed == null || !observed.hash.equals(request.values[3])) throw new Rejected("stale-source");
-        if (!observed.debug) throw new Rejected("no-debug-info");
+    private void requireSource(Routine routine, String hash, int seconds, boolean debug) throws Exception {
+        Source observed = source(routine, seconds, false);
+        if (observed == null || !observed.hash.equals(hash)) throw new Rejected("stale-source");
+        if (debug && !observed.debug) throw new Rejected("no-debug-info");
+    }
+
+    private List<String> packageArguments(Routine routine, String entry, int seconds) throws Exception {
+        var types = new ArrayList<String>();
+        try (var statement = query(PACKAGE_ARGUMENTS, seconds)) {
+            bindProgram(statement, routine);
+            statement.setString(3, entry);
+            try (var data = statement.executeQuery()) {
+                Integer subprogram = null;
+                while (data.next()) {
+                    int current = data.getInt(1);
+                    if (current <= 0 || data.getString(2) != null || subprogram != null && current != subprogram) {
+                        throw new Rejected("package-signature");
+                    }
+                    subprogram = current;
+                    int position = data.getInt(3);
+                    if (data.wasNull()) {
+                        if (!types.isEmpty() || data.next()) throw new Rejected("package-signature");
+                        return types;
+                    }
+                    String type = data.getString(4);
+                    String plsType = data.getString(8);
+                    if (position != types.size() + 1 || types.size() == 64 || !("NUMBER".equals(type) || "VARCHAR2".equals(type)) ||
+                        !"IN".equals(data.getString(5)) || !"N".equals(data.getString(6)) || data.getInt(7) != 0 ||
+                        plsType != null && !type.equals(plsType) ||
+                        data.getString(9) != null || data.getString(10) != null || data.getString(11) != null || data.getString(12) != null) {
+                        throw new Rejected("package-signature");
+                    }
+                    types.add(type);
+                }
+                if (subprogram == null) throw new Rejected("package-signature");
+            }
+        }
+        return types;
+    }
+
+    private List<String> standaloneArguments(Routine routine, int seconds) throws Exception {
         var argumentTypes = new ArrayList<String>();
-        try (var statement = query(ARGUMENTS, request.seconds)) {
+        try (var statement = query(ARGUMENTS, seconds)) {
             bindProgram(statement, routine);
             try (var data = statement.executeQuery()) {
                 while (data.next()) {
@@ -220,23 +272,47 @@ final class ProbeWorker {
                 }
             }
         }
-        if ((routine.kind.equals("FUNCTION") != (returnType != null)) || 4 + argumentTypes.size() * 2 != request.values.length) throw new Rejected("stale-source");
+        if (routine.kind.equals("FUNCTION") != (returnType != null)) throw new Rejected("stale-source");
+        return argumentTypes;
+    }
+
+    private String[] prepare(Request request) throws Exception {
+        Routine routine = program(request);
+        int firstType = routine.packaged() ? 6 : 4;
+        if (request.values.length < firstType || request.values.length > firstType + 128 ||
+            request.values.length % 2 != 0 || prepared != null) throw new Rejected("input");
+        requireSource(routine, request.values[3], request.seconds, true);
+        String entry = routine.packaged() ? request.values[4] : null;
+        PackageRevision revision = null;
+        List<String> argumentTypes;
+        if (routine.packaged()) {
+            if (!identifier(entry)) throw new Rejected("routine");
+            requireSource(routine.specification(), request.values[5], request.seconds, false);
+            revision = new PackageRevision(routine, request.values[3], request.values[5]);
+            argumentTypes = packageArguments(routine, entry, request.seconds);
+        } else argumentTypes = standaloneArguments(routine, request.seconds);
+        if (firstType + argumentTypes.size() * 2 != request.values.length) {
+            throw new Rejected(routine.packaged() ? "package-signature" : "stale-source");
+        }
         // Only the verified Oracle dictionary identifiers and bind placeholders enter the statement.
-        String qualified = '"' + routine.owner + "\".\"" + routine.name + '"';
+        String qualified = '"' + routine.owner + "\".\"" + routine.name + '"' + (entry == null ? "" : ".\"" + entry + '"');
         String expression = qualified + "(" + String.join(",", java.util.Collections.nCopies(argumentTypes.size(), "?")) + ")";
         var statement = call("BEGIN " + (returnType == null ? "" : "? := ") + expression + "; END;", request.seconds);
         try {
             int at = 1;
             if (returnType != null) statement.registerOutParameter(at++, jdbcType(returnType));
             for (int index = 0; index < argumentTypes.size(); index++) {
-                String type = argumentTypes.get(index), value = request.values[5 + index * 2];
-                if (!type.equals(request.values[4 + index * 2])) throw new Rejected("stale-source");
+                String type = argumentTypes.get(index), value = request.values[firstType + index * 2 + 1];
+                if (!type.equals(request.values[firstType + index * 2])) {
+                    throw new Rejected(routine.packaged() ? "package-signature" : "stale-source");
+                }
                 if (value == null) statement.setNull(at++, jdbcType(type));
                 else if (type.equals("VARCHAR2") && value.getBytes(StandardCharsets.UTF_8).length <= 32767) statement.setString(at++, value);
                 else if (type.equals("NUMBER") && value.length() <= 128 && value.matches("[+-]?[0-9]+(?:\\.[0-9]+)?(?:[eE][+-]?[0-9]{1,3})?")) {
                     statement.setBigDecimal(at++, new BigDecimal(value));
                 } else throw new Rejected("input");
             }
+            preparedPackage = revision;
             prepared = statement;
             return none();
         } catch (Exception failure) { statement.close(); throw failure; }
@@ -250,6 +326,10 @@ final class ProbeWorker {
         if (statement == null || !armed) throw new Rejected("phase");
         prepared = null;
         try (statement) {
+            if (preparedPackage != null) {
+                requireSource(preparedPackage.body, preparedPackage.bodyHash, request.seconds, true);
+                requireSource(preparedPackage.body.specification(), preparedPackage.specHash, request.seconds, false);
+            }
             statement.setQueryTimeout(request.seconds);
             rolledBack = false;
             running = statement;
@@ -503,19 +583,29 @@ final class ProbeWorker {
         String sql = "DECLARE r SYS.DBMS_DEBUG.runtime_info; rc BINARY_INTEGER; BEGIN rc := " + PACKAGE + command + "; "
             + status("error_timeout", "error_communication") + "? := " + literalCase("r.reason", "unknown", PAUSE)
             + "; ? := CASE WHEN NVL(r.terminated, 0) = 0 THEN '0' ELSE '1' END; "
-            + "? := r.line#; ? := r.stackdepth; ? := r.breakpoint; ? := r.program.owner; ? := r.program.name; ? := r.program.dblink; END;";
+            + "? := r.line#; ? := r.stackdepth; ? := r.breakpoint; ? := r.program.owner; ? := r.program.name; ? := r.program.dblink; "
+            + "? := CASE WHEN r.program.namespace = " + PACKAGE + "namespace_pkg_body OR r.program.libunittype = "
+            + PACKAGE + "libunittype_package_body THEN 1 ELSE 0 END; END;";
         String[] values = new String[10];
+        boolean inPackageBody;
         try (var statement = call(sql, request.seconds)) {
             for (int index = 1; index <= 9; index++) statement.registerOutParameter(index, index >= 4 && index <= 6 ? Types.INTEGER : Types.VARCHAR);
+            statement.registerOutParameter(10, Types.INTEGER);
             statement.execute();
             for (int index = 0; index < 8; index++) values[index] = statement.getString(index + 1);
             values[9] = statement.getString(9);
+            inPackageBody = statement.getInt(10) == 1;
         }
         if ("success".equals(values[0]) && owner.equals(values[6]) && identifier(values[7]) && values[9] == null && "0".equals(values[2])) {
             try (var statement = query(OBJECT_TYPE, request.seconds)) {
                 statement.setString(1, owner);
                 statement.setString(2, values[7]);
-                try (ResultSet rows = statement.executeQuery()) { if (rows.next()) values[8] = rows.getString(1); }
+                try (ResultSet rows = statement.executeQuery()) {
+                    if (rows.next()) {
+                        String kind = rows.getString(1);
+                        if (inPackageBody == "PACKAGE BODY".equals(kind)) values[8] = kind;
+                    }
+                }
             }
         }
         return values;
@@ -523,10 +613,11 @@ final class ProbeWorker {
 
     private String[] lineMap(Request request) throws Exception {
         fields(request, 3);
-        try (var statement = call(PROGRAM + "next_line BINARY_INTEGER; points BINARY_INTEGER; bits RAW(32767); BEGIN " + SELECT_PROGRAM
+        Routine routine = program(request);
+        try (var statement = call(PROGRAM + "next_line BINARY_INTEGER; points BINARY_INTEGER; bits RAW(32767); BEGIN " + routine.programHandle()
             + "rc := " + PACKAGE + "GET_LINE_MAP(p, next_line, points, bits); " + status("error_no_debug_info", "error_bad_handle")
             + "? := bits; END;", request.seconds)) {
-            bindProgram(statement, program(request));
+            bindProgram(statement, routine);
             statement.registerOutParameter(3, Types.VARCHAR);
             statement.registerOutParameter(4, Types.VARBINARY);
             statement.execute();
@@ -537,12 +628,13 @@ final class ProbeWorker {
 
     private String[] breakpoint(Request request, boolean create) throws Exception {
         fields(request, create ? 4 : 1);
-        String sql = create ? PROGRAM + "bp BINARY_INTEGER; BEGIN " + SELECT_PROGRAM + "rc := " + PACKAGE
+        Routine routine = create ? program(request) : null;
+        String sql = create ? PROGRAM + "bp BINARY_INTEGER; BEGIN " + routine.programHandle() + "rc := " + PACKAGE
             + "SET_BREAKPOINT(p, ?, bp, 0, 0); " + status("error_illegal_line", "error_bad_handle") + "? := bp; END;"
             : "DECLARE rc BINARY_INTEGER; BEGIN rc := " + PACKAGE + "DELETE_BREAKPOINT(?); "
                 + status("error_no_such_breakpt", "error_idle_breakpt", "error_stale_breakpt") + "END;";
         try (var statement = call(sql, request.seconds)) {
-            if (create) bindProgram(statement, program(request));
+            if (create) bindProgram(statement, routine);
             int at = create ? 3 : 1;
             int value = integer(request.values[create ? 3 : 0], 1, create ? 262143 : Integer.MAX_VALUE);
             statement.setInt(at, value);
@@ -699,7 +791,7 @@ final class ProbeWorker {
         try {
             for (String line; (line = readLine(input)) != null;) {
                 String[] fields = line.split("\t", -1);
-                if (fields.length < 4 || fields.length > 136 || !WIRE.equals(fields[0])) throw new Rejected("protocol");
+                if (fields.length < 4 || fields.length > 138 || !WIRE.equals(fields[0])) throw new Rejected("protocol");
                 int id = integer(fields[1], previous + 1, Integer.MAX_VALUE - 1);
                 previous = id;
                 int timeoutMs = integer(fields[3], 1, 1800000);
