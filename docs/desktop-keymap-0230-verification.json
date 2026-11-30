@@ -1,0 +1,417 @@
+{
+  "package": {
+    "desktopVersion": "0.23.0",
+    "platform": "win32-x64",
+    "baseArchiveSha256": "a1090868af8ac0ac04c22d79fdd02246fa115a78daf38a741d8db06df1753c1d",
+    "codeOssCommit": "e646868227c3e3a9e3f24277c8c7220be42c0be7",
+    "workbenchSha256": "5a64c898e6431630e8a50468dcd36dbcee0c22afa58938e56c8786eee37f7a4a",
+    "extensionVersion": "0.180.24",
+    "extensionVsixSha256": "09c0b4e7a0f5af403d70f8a02970cc797c919c5ff3954470cbb81fda2c8aaf10",
+    "desktopManifestSha256": "e25c5a407fa79282b405975243b8c08645338cacc4356c65eed7c3acb6dbc408",
+    "installerFile": "RocketbrainDesktop-0.23.0-win32-x64-setup.exe",
+    "installerSha256": "d529af1bbab57974ebb3e9f010001ffff8ccd214e51853349767e191eed2438d",
+    "installerBytes": 218238184
+  },
+  "buildSource": "a3f3f2ebbd2daf06f31598a1a754a0dfa36f8ca5",
+  "ci": {
+    "head": "a3f3f2ebbd2daf06f31598a1a754a0dfa36f8ca5",
+    "run": 46454826350,
+    "url": "https://github.com/Fenrindale/Rocketbrain/actions/runs/46454826350",
+    "conclusion": "success",
+    "vsixSha256": "09c0b4e7a0f5af403d70f8a02970cc797c919c5ff3954470cbb81fda2c8aaf10",
+    "matchingVsixPayloads": 40
+  },
+  "setupUpgrade": {
+    "from": "0.22.0",
+    "to": "0.23.0",
+    "installerExit": 0,
+    "updateChannel": "development",
+    "windowsProductVersion": "0.23.0",
+    "windowsFileVersion": "0.23.0",
+    "installedExtensionSha256": "7a2c8cadbde9cac922d1c0dd262233bf0b82e5fbebfde7cbec09ed6f7ecad4ba",
+    "workbenchSha256": "5a64c898e6431630e8a50468dcd36dbcee0c22afa58938e56c8786eee37f7a4a",
+    "manifestSha256": "e25c5a407fa79282b405975243b8c08645338cacc4356c65eed7c3acb6dbc408"
+  },
+  "craftAnything": {
+    "version": "0.6.1",
+    "evidenceId": "ev_ef10f4299199fcd567ac82c0b1db081a6fddcb4df9095ad8d87f91f271569b73",
+    "inspected": 40,
+    "installedComparison": "ev_7c55aeba5d5a1e477b5d4968e8d89803e0fb8782d137e6102c9721861c2006c5",
+    "unchangedAppEntries": 7133,
+    "inactiveLegacyAndCacheEntries": 201
+  },
+  "oracleEngineVerification": {
+    "run": 46454830708,
+    "url": "https://github.com/Fenrindale/Rocketbrain/actions/runs/46454830708",
+    "proof": {
+      "image": "container-registry.oracle.com/database/free@sha256:0f2792015eec52d167244eddfba8ab2e333bbf76a824a5615d2095f84a2b1740",
+      "driverSha256": "2ba32dbf0a3a51f5690416c1225f26a5f9c190589bf9a23c8c1b54b9aaef167e",
+      "commit": "a3f3f2ebbd2daf06f31598a1a754a0dfa36f8ca5",
+      "breakpoint": 7,
+      "stepOver": 8,
+      "scalarBefore": 7,
+      "scalarAfter": 21,
+      "returnValue": 21,
+      "remainingRows": 0,
+      "stepInto": {
+        "plainLine": 7,
+        "nestedRoutine": "RB_PROBE_HELPER"
+      },
+      "forcedStepOver": {
+        "independentNestedBreakpoint": 7,
+        "stoppedAtCallerLine": 8,
+        "restoredBreakpoint": 10
+      },
+      "forcedRunToCursor": {
+        "privateTarget": 8,
+        "retainedTarget": 9,
+        "restoredBreakpoint": 10
+      },
+      "userOneShotBreakpoint": {
+        "consumedLine": 7,
+        "survivingParallelLine": 7,
+        "survivingOrdinaryLine": 10,
+        "removedBeforeHit": 8
+      },
+      "runToCursor": {
+        "interruptedAt": 7,
+        "clearedPrivateTarget": 8,
+        "retainedBreakpoint": 10
+      },
+      "smartStepInto": {
+        "callerLine": 6,
+        "callerBreakpointRestored": true,
+        "separateBreakpoint": 7,
+        "choices": [
+          "RB_PROBE_FIRST",
+          "RB_PROBE_SECOND"
+        ],
+        "selectedDirectCallee": "RB_PROBE_SECOND"
+      },
+      "forceStepInto": {
+        "callerLine": 6,
+        "regularFilteredStop": 7,
+        "forcedDirectCallee": "RB_PROBE_FIRST"
+      },
+      "lateAttach": {
+        "invokedBeforeController": true,
+        "nativeTargetRunning": true,
+        "breakpoint": 7,
+        "expiredTargetClosed": true
+      },
+      "scalarExpressions": {
+        "breakpoint": 8,
+        "arithmetic": "7.5",
+        "exactInteger": "9007199254740994",
+        "concatenation": "007 :end",
+        "comparison": "TRUE",
+        "nullComparison": true,
+        "shortCircuitCase": "6.25",
+        "fixtureValueUnchanged": "1.25"
+      },
+      "breakpointProperties": {
+        "condition": "v_index >= 2",
+        "passCount": 2,
+        "stoppedAtIterations": [
+          3,
+          5
+        ],
+        "logOnlyIterations": [
+          2,
+          4
+        ],
+        "ordinaryStop": 12,
+        "result": 20
+      },
+      "contextualProcedure": {
+        "approach": "one bounded procedure call with typed binds",
+        "scalarAtDeployedBreakpoint": 20,
+        "rollbackVerified": true
+      },
+      "contextualPackage": {
+        "package": "RB_PROBE_PACKAGE",
+        "publicEntry": "RUN_JOB",
+        "source": "PACKAGE BODY",
+        "scalarAtDeployedBreakpoint": 20,
+        "selectedDirectCallee": "RB_PROBE_SECOND",
+        "selectedCalleeInput": 30,
+        "zeroArguments": true,
+        "rejectedUnsupportedSignatures": 7,
+        "rollbackVerified": true
+      },
+      "scalarRecord": {
+        "executableLine": 7,
+        "amount": 7,
+        "arithmeticAndStringLength": 22,
+        "textResult": "active  !",
+        "nullField": true,
+        "rejectedUnsupportedExpressions": 5,
+        "otherFrameRejected": true,
+        "stateUnchanged": true,
+        "rollbackVerified": true
+      },
+      "booleanDateScalars": {
+        "executableLine": 12,
+        "dateWithTime": "2026-11-30T14:15:16",
+        "halfDayLater": "2026-12-01T02:15:16",
+        "dateDifference": "0.5",
+        "booleanNull": true,
+        "shortCircuit": true,
+        "recordFields": [
+          "BOOLEAN",
+          "DATE"
+        ],
+        "rejectedUnsupportedExpressions": 10,
+        "stateUnchanged": true,
+        "rollbackVerified": true
+      },
+      "packageSiblingStep": {
+        "source": "RB_PROBE_SIBLINGS PACKAGE BODY",
+        "resolution": "Oracle PL/Scope signature",
+        "candidates": [
+          "FIRST_STEP",
+          "SECOND_STEP"
+        ],
+        "selected": "SECOND_STEP",
+        "selectedInput": 15,
+        "scopedExpression": 33,
+        "rejectsCallerLocals": true,
+        "repeatedCallAmbiguityRejected": true,
+        "retainedOrdinaryBreakpoints": true,
+        "rollbackVerified": true
+      },
+      "contextualPackageBatch": {
+        "package": "RB_PROBE_BATCH",
+        "orderedEntries": [
+          "SEED_RUN",
+          "READ_RUN"
+        ],
+        "firstInput": 7,
+        "secondSeesUncommittedRows": 1,
+        "secondTotal": 20,
+        "invalidLaterSignatureRejectedBeforeInvoke": true,
+        "rollbackVerified": true
+      },
+      "expandableRecords": {
+        "paths": [
+          "watch",
+          "hover",
+          "scopes"
+        ],
+        "fieldTypes": [
+          "NUMBER",
+          "VARCHAR2",
+          "BOOLEAN",
+          "DATE"
+        ],
+        "fieldValues": [
+          "7",
+          "active  ",
+          "NULL",
+          "TRUE",
+          "2026-12-01T02:15:16"
+        ],
+        "namedPaging": true,
+        "staleReferencesRejectedOnStep": true,
+        "rollbackVerified": true
+      }
+    }
+  },
+  "sourceRuntime": {
+    "sql": [
+      {
+        "engine": "mariadb",
+        "version": "11.4.8",
+        "passed": 31
+      },
+      {
+        "engine": "mysql",
+        "version": "8.4.13",
+        "passed": 31
+      }
+    ],
+    "spring": {
+      "passed": 2,
+      "runtime": "Spring Context Maven / Eclipse JDT LS / JDK 25"
+    }
+  },
+  "keymap": {
+    "baseline": "jetbrains-windows-2026.3-2026-11-30",
+    "auditItems": 400,
+    "linked": 399,
+    "partial": 1,
+    "missing": 0,
+    "unconfirmed": 0,
+    "deferred": 0,
+    "connectionPercent": 99.8,
+    "windowsVerified": 399,
+    "windowsVerificationPercent": 99.8,
+    "linkedPendingWindowsVerification": 0,
+    "remainingConnection": 1,
+    "updatedRows": [
+      "I096",
+      "I176",
+      "D158",
+      "D159",
+      "D169"
+    ],
+    "newlyWindowsVerified": [
+      "I096",
+      "D158",
+      "D159"
+    ],
+    "partialInputsVerified": []
+  },
+  "windowsRuntime": [
+    {
+      "name": "sql-repeat-case-variable-mariadb",
+      "build": "0.23.0",
+      "scope": "sql-repeat-case-variable-database",
+      "database": "11.4.8-MariaDB",
+      "steps": [
+        {
+          "action": "Database REPEAT and CASE variable → Ctrl+Alt+V",
+          "result": "Kept the exact typed expression in the selected CASE arm and inside the REPEAT body."
+        }
+      ],
+      "ownedFixtureStopped": true,
+      "installedExtensionSha256": "7a2c8cadbde9cac922d1c0dd262233bf0b82e5fbebfde7cbec09ed6f7ecad4ba"
+    },
+    {
+      "name": "sql-repeat-case-variable-mysql",
+      "build": "0.23.0",
+      "scope": "sql-repeat-case-variable-database",
+      "database": "8.4.13",
+      "steps": [
+        {
+          "action": "Database REPEAT and CASE variable → Ctrl+Alt+V",
+          "result": "Kept the exact typed expression in the selected CASE arm and inside the REPEAT body."
+        }
+      ],
+      "ownedFixtureStopped": true,
+      "installedExtensionSha256": "7a2c8cadbde9cac922d1c0dd262233bf0b82e5fbebfde7cbec09ed6f7ecad4ba"
+    },
+    {
+      "name": "sql-null-predicate-variable-mariadb",
+      "build": "0.23.0",
+      "scope": "sql-null-predicate-variable-database",
+      "database": "11.4.8-MariaDB",
+      "steps": [
+        {
+          "action": "Database NULL predicate variable → Ctrl+Alt+V",
+          "result": "Extracted the whole NULL check inside its original branch without changing the opposite branch."
+        }
+      ],
+      "ownedFixtureStopped": true,
+      "installedExtensionSha256": "7a2c8cadbde9cac922d1c0dd262233bf0b82e5fbebfde7cbec09ed6f7ecad4ba"
+    },
+    {
+      "name": "sql-null-predicate-variable-mysql",
+      "build": "0.23.0",
+      "scope": "sql-null-predicate-variable-database",
+      "database": "8.4.13",
+      "steps": [
+        {
+          "action": "Database NULL predicate variable → Ctrl+Alt+V",
+          "result": "Extracted the whole NULL check inside its original branch without changing the opposite branch."
+        }
+      ],
+      "ownedFixtureStopped": true,
+      "installedExtensionSha256": "7a2c8cadbde9cac922d1c0dd262233bf0b82e5fbebfde7cbec09ed6f7ecad4ba"
+    },
+    {
+      "name": "expected-typed-call-mariadb",
+      "build": "0.23.0",
+      "scope": "expected-typed-call-java",
+      "database": "11.4.8-MariaDB",
+      "steps": [
+        {
+          "action": "Java expected unqualified typed call → Ctrl+Shift+Space",
+          "result": "Completed the method from its prefix, retained the typed argument and its comment, and excluded the incompatible overload."
+        }
+      ],
+      "ownedFixtureStopped": true,
+      "installedExtensionSha256": "7a2c8cadbde9cac922d1c0dd262233bf0b82e5fbebfde7cbec09ed6f7ecad4ba"
+    },
+    {
+      "name": "java-declaration-inline-mariadb",
+      "build": "0.23.0",
+      "scope": "java-declaration-inline-java",
+      "database": "11.4.8-MariaDB",
+      "steps": [
+        {
+          "action": "Java method declaration → Ctrl+Alt+N",
+          "result": "Opened the caller picker from a declaration, previewed and inlined a single direct cross-file call, and restored it with Undo."
+        }
+      ],
+      "ownedFixtureStopped": true,
+      "installedExtensionSha256": "7a2c8cadbde9cac922d1c0dd262233bf0b82e5fbebfde7cbec09ed6f7ecad4ba"
+    },
+    {
+      "name": "oracle-package-evaluation-mariadb",
+      "build": "0.23.0",
+      "scope": "oracle-debug-database",
+      "database": "Oracle Database Free 26ai",
+      "steps": [
+        {
+          "action": "Oracle selected package member expression → Alt+F8",
+          "result": "Used only the exact selected package member scope to read its typed input in Oracle."
+        },
+        {
+          "action": "Oracle package siblings on one line → Shift+F7",
+          "result": "Presented two compiler-resolved sibling calls and entered the selected second member with P_SEED=15."
+        }
+      ],
+      "ownedFixtureStopped": true,
+      "installedExtensionSha256": "7a2c8cadbde9cac922d1c0dd262233bf0b82e5fbebfde7cbec09ed6f7ecad4ba"
+    },
+    {
+      "name": "oracle-record-expand-mariadb",
+      "build": "0.23.0",
+      "scope": "oracle-debug-database",
+      "database": "Oracle Database Free 26ai",
+      "steps": [
+        {
+          "action": "Oracle dialog expands a local RECORD → Alt+F8",
+          "result": "Expanded the evaluated Oracle record and showed supported fields and the exact NULL value."
+        },
+        {
+          "action": "Oracle debug hover expands a local RECORD → Ctrl+Alt+F8",
+          "result": "Opened the native debug hover on the record name and displayed the live Oracle fields."
+        }
+      ],
+      "ownedFixtureStopped": true,
+      "installedExtensionSha256": "7a2c8cadbde9cac922d1c0dd262233bf0b82e5fbebfde7cbec09ed6f7ecad4ba"
+    }
+  ],
+  "assets": [
+    {
+      "apiUrl": "https://api.github.com/repos/Fenrindale/Rocketbrain/releases/assets/813372682",
+      "contentType": "application/x-msdownload",
+      "createdAt": "2026-11-30T15:56:32Z",
+      "digest": "sha256:d529af1bbab57974ebb3e9f010001ffff8ccd214e51853349767e191eed2438d",
+      "downloadCount": 0,
+      "id": "RA_kwDOVxR11s4wexUK",
+      "label": "",
+      "name": "RocketbrainDesktop-0.23.0-win32-x64-setup.exe",
+      "size": 218238184,
+      "state": "uploaded",
+      "updatedAt": "2026-11-30T15:56:49Z",
+      "url": "https://github.com/Fenrindale/Rocketbrain/releases/download/desktop-v0.23.0/RocketbrainDesktop-0.23.0-win32-x64-setup.exe"
+    },
+    {
+      "apiUrl": "https://api.github.com/repos/Fenrindale/Rocketbrain/releases/assets/813372679",
+      "contentType": "application/json",
+      "createdAt": "2026-11-30T15:56:32Z",
+      "digest": "sha256:a49c8d2563dd886af34976ef2d765e8f75b4d781a0c0893e3dd182d8726a27d3",
+      "downloadCount": 0,
+      "id": "RA_kwDOVxR11s4wexUH",
+      "label": "",
+      "name": "RocketbrainDesktop-0.23.0-win32-x64-update.json",
+      "size": 352,
+      "state": "uploaded",
+      "updatedAt": "2026-11-30T15:56:32Z",
+      "url": "https://github.com/Fenrindale/Rocketbrain/releases/download/desktop-v0.23.0/RocketbrainDesktop-0.23.0-win32-x64-update.json"
+    }
+  ]
+}

@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { openSqlFixture } = require('./desktop-native-declaration-usage.cjs');
-const { selectSqlFixtureExpression } = require('./desktop-native-sql-fixture-selection.cjs');
+const { selectSqlFixtureExpression, verifySavedSqlFixture } = require('./desktop-native-sql-fixture-selection.cjs');
 
 const file = 'routine-nested-variable-022.sql';
 const expression = '(subtotal * 1.25)';
@@ -19,7 +19,7 @@ function seedSqlNestedVariable(project) {
   fs.writeFileSync(path.join(project, file), lines.join('\n') + '\n', { flag: 'wx' });
 }
 
-async function exerciseSqlNestedVariable(page, step) {
+async function exerciseSqlNestedVariable(page, step, project) {
   const picker = page.locator('.quick-input-widget:visible').first();
   await openSqlFixture(page, file);
   await selectSqlFixtureExpression(page, lines, expression);
@@ -27,16 +27,11 @@ async function exerciseSqlNestedVariable(page, step) {
   await picker.getByText('Introduce Variable', { exact: true }).waitFor({ timeout: 15000 });
   await picker.locator('input').first().fill('held_branch');
   await page.keyboard.press('Enter');
-  await page.waitForFunction(expected => {
-    const source = [...document.querySelectorAll('[id="workbench.parts.editor"] .monaco-editor .view-line')]
-      .filter(line => line.getBoundingClientRect().height > 0)
-      .map(line => line.textContent.replaceAll('\u00a0', ' ').trim()).join('\n');
-    return expected.every(part => source.includes(part));
-  }, [
+  await verifySavedSqlFixture(page,project,file,'held_branch',[
     'DECLARE `held_branch` DECIMAL(12,4);\nDECLARE subtotal',
     'IF selector > 0 THEN\nSET subtotal = subtotal - 0.25;\nSET `held_branch` = ' + expression +
       ';\nRETURN adjustment + `held_branch`;\nELSEIF selector = 0 THEN\nRETURN adjustment;'
-  ], { timeout: 10000 });
+  ]);
   step(proofLabel, 'Introduced a typed local from one selected operand and kept its assignment inside the original IF branch.');
 }
 
