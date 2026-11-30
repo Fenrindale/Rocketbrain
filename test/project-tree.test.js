@@ -81,3 +81,17 @@ test('Copy Reference uses the selected project path and checks Project view visi
   assert.equal(await copy(),undefined);
   assert.deepEqual(copied,['alternate/Same.java']);
 });
+
+test('Project Copy Reference uses only the matching editor line, and Copy Path keeps the absolute path', async () => {
+  const { vscode, tree } = fixture();
+  const copied = [];
+  vscode.env = { clipboard: { writeText: async value => copied.push(value) } };
+  vscode.window.activeTextEditor.selection = { active: { line: 46 } };
+  vscode.window.visibleTextEditors = [{ document: { uri: another }, selection: { active: { line: 5 } } }];
+  const view = { visible: true, activeItem: await tree.findFile(another) };
+  assert.equal(await copyProjectReference(vscode, view)(), 'alternate/Same.java:6');
+  assert.equal(await copyProjectReference(vscode, view, { absolute: true })(), another.fsPath);
+  vscode.window.visibleTextEditors[0].document.isClosed = true;
+  assert.equal(await copyProjectReference(vscode, view)(), 'alternate/Same.java');
+  assert.deepEqual(copied, ['alternate/Same.java:6', another.fsPath, 'alternate/Same.java']);
+});

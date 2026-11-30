@@ -1,6 +1,9 @@
 'use strict';
 
 const { qualifiedSqlName } = require('./object-reference');
+const { analyzeSql, definitionsAt, sourceTokens, statementRanges } = require('./sql-analysis');
+const { liveNavigation } = require('./sql-live-navigation');
+const contextMutations = new Set(['CREATE','ALTER','DROP','RENAME','TRUNCATE','USE','SET','DELIMITER']);
 
 function observedObjectReference(target, dialect) {
   if (!target?.observed || !target.object || !['mysql', 'mariadb'].includes(dialect)) return;
@@ -11,6 +14,30 @@ function observedObjectReference(target, dialect) {
 function fileReference(vscode, { uri, fileName }, line) {
   const file = uri.scheme === 'file' ? vscode.workspace.asRelativePath(uri) || uri.fsPath : fileName;
   return file + ':' + (line + 1);
+}
+
+function scopedSqlReference(text, offset, catalog) {
+  if (!Number.isSafeInteger(offset) || offset < 0 || offset > text.length || !catalog?.semanticContextObserved ||
+      !Array.isArray(catalog.sqlMode) || !['mysql','mariadb'].includes(catalog.dialect)) return;
+  const options = { database:catalog.database, dialect:catalog.dialect, sqlMode:catalog.sqlMode,
+    tableNameCaseSensitive:catalog.tableNameCaseSensitive, serverVersion:catalog.serverVersion, catalogComplete:true };
+  const { statements, unknown } = statementRanges(text,options);
+  if (unknown.length || statements.length > 100) return;
+  for (const { start, end } of statements) {
+    if (offset < start) return;
+    const sql = text.slice(start,end);
+    if (offset <= end && !(offset === end && text[end - 1] === ';' && offset < text.length)) {
+      const point = offset-start;
+      const local = definitionsAt(analyzeSql(sql,catalog,options),point,{skipImplicit:true});
+      if (local.length === 1) return { offset:start+local[0].start };
+      const target = liveNavigation(sql,point,catalog,options);
+      if (Number.isSafeInteger(target?.local?.start)) return { offset:start+target.local.start };
+      const qualified = observedObjectReference(target,catalog.dialect);
+      return qualified ? { text:qualified } : undefined;
+    }
+    const first = sourceTokens(sql,options)[0];
+    if (first?.kind === 'word' && contextMutations.has(first.upper)) return;
+  }
 }
 
 async function copyFileTreeReferences(vscode, selected) {
@@ -28,4 +55,4 @@ async function copyFileTreeReferences(vscode, selected) {
   return true;
 }
 
-module.exports = { observedObjectReference, fileReference, copyFileTreeReferences };
+module.exports = { observedObjectReference, fileReference, copyFileTreeReferences, scopedSqlReference };

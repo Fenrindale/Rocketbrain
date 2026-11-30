@@ -5,6 +5,7 @@ const path = require('node:path');
 const HIDDEN = new Set(['.git', '.idea', 'node_modules', 'dist', 'target', '.vscode-test']);
 const SELECT_IN = 'rocketbrain.project.selectIn';
 const COPY_REFERENCE = 'rocketbrain.project.copyReference';
+const COPY_PATH = 'rocketbrain.project.copyPath';
 const nativeExplorer = 'workbench.files.action.showActiveFileInExplorer';
 const systemExplorer = 'revealFileInOS';
 const samePath = (left, right) => path.relative(left, right) === '';
@@ -97,18 +98,26 @@ function selectInProject(vscode, project, projectView) {
   };
 }
 
-function copyProjectReference(vscode, projectView) {
-  return async () => {
-    const selected = projectView.activeItem?.resourceUri;
-    if (!projectView.visible || !localUri(selected)) return;
+function copyProjectReference(vscode, projectView, { absolute = false } = {}) {
+  return async contextItem => {
+    const item = contextItem?.resourceUri ? contextItem : projectView.activeItem;
+    const selected = item?.resourceUri;
+    if (!projectView.visible || !localUri(selected) || typeof selected.fsPath !== 'string' ||
+        !path.isAbsolute(selected.fsPath)) return;
     const folder = vscode.workspace.getWorkspaceFolder(selected);
     if (!localUri(folder?.uri)) return;
     const relative = path.relative(folder.uri.fsPath, selected.fsPath);
     if (relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) return;
-    const reference = relative.split(path.sep).join('/') || '.';
+    const editors = [vscode.window.activeTextEditor, ...(vscode.window.visibleTextEditors ?? [])];
+    const editor = editors.find(editor => localUri(editor?.document?.uri) && !editor.document.isClosed &&
+      samePath(editor.document.uri.fsPath, selected.fsPath));
+    const line = editor?.selection?.active?.line;
+    const suffix = item.contextValue !== 'rocketbrain.project.directory' && Number.isSafeInteger(line) && line >= 0
+      ? ':' + (line + 1) : '';
+    const reference = absolute ? selected.fsPath : (relative.split(path.sep).join('/') || '.') + suffix;
     await vscode.env.clipboard.writeText(reference);
     return reference;
   };
 }
 
-module.exports = { ProjectTree, SELECT_IN, selectInProject, COPY_REFERENCE, copyProjectReference };
+module.exports = { ProjectTree, SELECT_IN, selectInProject, COPY_REFERENCE, COPY_PATH, copyProjectReference };

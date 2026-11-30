@@ -20,20 +20,24 @@ function desktopKeybinding(binding) {
 }
 
 function contributeCopyReference(contributions) {
-  const availability = 'rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted';
   const contexts = [
     ['rocketbrain.sql.copyReference', 'editor/context', 'editorLangId == sql'],
     ['rocketbrain.desktop.copySelectedFileReference', 'explorer/context', 'resourceScheme == file'],
     ['rocketbrain.db.copyObjectReference', 'view/item/context',
       'view == rocketbrain.databases && rocketbrain.mysqlConnected && viewItem == rocketbrain.database'],
-    ['rocketbrain.connections.copyReference', 'view/item/context', 'view == rocketbrain.connections && viewItem == rocketbrain.connectionProfile']
+    ['rocketbrain.connections.copyReference', 'view/item/context', 'view == rocketbrain.connections && viewItem == rocketbrain.connectionProfile'],
+    ['rocketbrain.java.copyReference','editor/context','resourceScheme == file','intellij'],
+    ['rocketbrain.project.copyReference','view/item/context','view == rocketbrain.project','intellij'],
+    ['rocketbrain.project.copyPath','view/item/context','view == rocketbrain.project','intellij','Copy Absolute Path']
   ];
   contributions.menus.commandPalette ??= [];
-  for (const [command, menu, when] of contexts) {
+  for (const [command, menu, when, mode = 'datagrip', title = 'Copy Reference'] of contexts) {
+    const availability = 'rocketbrain.workspaceMode == ' + mode +
+      (command === 'rocketbrain.project.copyPath' ? '' : ' && isWorkspaceTrusted');
     const existing = contributions.commands.find(candidate => candidate.command === command);
-    if (existing) existing.title = 'Copy Reference';
+    if (existing) existing.title = title;
     else {
-      contributions.commands.push({ command, title: 'Copy Reference', category: 'Database', enablement: availability });
+      contributions.commands.push({ command, title, category: mode === 'intellij' ? 'Java' : 'Database', enablement: availability });
       contributions.menus.commandPalette.push({ command, when: 'false' });
     }
     contributions.menus[menu] ??= [];

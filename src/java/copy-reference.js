@@ -17,7 +17,8 @@ function symbolAnchor(document, selection) {
   const end = document.offsetAt(selection.end);
   const symbol = tokens.find(token => token.kind === 'id' && (start === end
     ? token.start <= start && start < token.end
-    : token.start === start && token.end === end));
+    : token.start === start && token.end === end)) ??
+    (start === end ? tokens.find(token => token.kind === 'id' && token.end === start) : undefined);
   if (symbol) return { point:document.positionAt(symbol.start), start:symbol.start, end:symbol.end };
 }
 
@@ -66,7 +67,7 @@ function createCopyReference(vscode, java, inspectReference) {
     if (vscode.window.activeTextEditor !== editor || document.isClosed || version !== document.version ||
         editor.selections.length !== 1 || !samePoint(editor.selection.anchor, selection.anchor) ||
         !samePoint(editor.selection.active, selection.active)) return;
-    const value = symbol ?? reference(document.uri, selection.start);
+    const value = symbol ?? reference(document.uri, selection.active);
     await vscode.env.clipboard.writeText(value);
     return value;
   };

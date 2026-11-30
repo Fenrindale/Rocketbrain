@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { clipboardHistory, createClipboardHistory, instrumentClipboard } = require('../src/desktop-clipboard-history');
 const { createDesktopExtensionProfile } = require('../src/desktop-extension-profile');
+const { registerDesktopEditorShortcuts } = require('../src/desktop-editor-shortcuts');
 
 test('history combines IDE writes with the latest external clipboard value without retaining older external entries', async () => {
   const state = { text: 'Clipboard from another app', readText() { return this.text; },
@@ -48,4 +49,60 @@ test('desktop activation preserves permission-gated API getters without reading 
   assert.throws(() => desktop.env.guardedHostValue, /host capability/);
   assert.equal(host.env, env);
   assert.equal(host.env.clipboard, systemClipboard);
+});
+
+test('Paste from History waits for the previous editor cut and preserves invocation order', async () => {
+  const commands = new Map(), picked = [], editTexts = [];
+  const deferred = () => {
+    let resolve;
+    return { done:new Promise(completed => { resolve = completed; }), resolve };
+  };
+  const copy = deferred(), cut = deferred();
+  const document = {version:1};
+  const editor = { document,selections:[],edit:async work => {
+    work({replace(_selection,text) { editTexts.push(text); }});
+  }};
+  const clipboard = instrumentClipboard({ readText:async () => { throw Error('Clipboard unavailable'); } });
+  const disposable = () => ({dispose() {}});
+  const vscode = {
+    ThemeColor: class {},
+    CodeActionKind:{RefactorRewrite:{}},
+    env:{clipboard},
+    workspace:{onDidChangeTextDocument:disposable},
+    languages:{registerCodeActionsProvider:disposable},
+    window:{ activeTextEditor:editor,createTextEditorDecorationType:disposable,onDidChangeActiveTextEditor:disposable,
+      async showQuickPick(items) { picked.push(items.map(item => item.text)); return items[0]; } },
+    commands:{registerCommand(id,handler) { commands.set(id,handler); return disposable(); },
+      executeCommand(id,isCut) {
+        assert.equal(id,'rocketbrain.desktop.copyEditorSelection');
+        return isCut ? cut.done : copy.done;
+      } }
+  };
+  registerDesktopEditorShortcuts(vscode,{subscriptions:[]});
+  const call = name => commands.get('rocketbrain.editor.'+name)();
+  const copying = call('copyWithHistory'), cutting = call('cutWithHistory'), choosing = call('pasteFromHistory');
+  document.version++;
+  editor.selections = [{isEqual(other) { return this === other; }}];
+  cut.resolve('owned cut');
+  await Promise.resolve();
+  assert.deepEqual(picked,[]);
+  copy.resolve('owned copy');
+  await Promise.all([copying,cutting,choosing]);
+  assert.deepEqual(picked,[['owned cut','owned copy']]);
+  assert.deepEqual(editTexts,['owned cut']);
+
+  const next = deferred();
+  vscode.commands.executeCommand = () => next.done;
+  const nextCut = call('cutWithHistory'), stalePicker = call('pasteFromHistory');
+  vscode.window.activeTextEditor = {document:{version:1}};
+  next.resolve('different owned cut');
+  await Promise.all([nextCut,stalePicker]);
+  assert.equal(picked.length,1);
+});
+
+test('the installed clipboard proof requires isolation before sending any keys', async () => {
+  const { exerciseOwnedClipboardProofs } = require('./desktop-native-copy-reference-020.cjs');
+  await assert.rejects(exerciseOwnedClipboardProofs(undefined,'Java',undefined,undefined,{
+    verifyClipboardIsolation:async () => ({ isolated:false, systemPaste:true })
+  }),/not isolated/);
 });

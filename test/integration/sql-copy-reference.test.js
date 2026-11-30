@@ -6,7 +6,7 @@ const path = require('node:path');
 const { test } = require('node:test');
 const { liveNavigation } = require('../../src/db/sql-live-navigation');
 const { qualifiedSqlName } = require('../../src/db/object-reference');
-const { observedObjectReference } = require('../../src/db/sql-copy-reference');
+const { observedObjectReference, scopedSqlReference } = require('../../src/db/sql-copy-reference');
 const { MysqlService } = require('../../src/db/mysql');
 
 const cfg = process.env.ROCKETBRAIN_TEST_MYSQL_CONFIG;
@@ -54,6 +54,17 @@ test('Copy Reference resolves physical and quoted names from actual server metad
   assert.equal(copy('CALL ' + routine + '()', routine), name(profile.database, routine));
   assert.equal(copy('SELECT unknown_reference FROM transaction_probe', 'unknown_reference'), undefined);
   assert.equal(copy("SELECT 'transaction_probe' FROM people", 'transaction_probe'), undefined);
+  const dedicated = await service.openSession('owned-copy-reference', { readOnly: true });
+  const context = await service.observeSqlReferenceContext(dedicated.id);
+  assert.equal(context.connectionId, dedicated.connectionId);
+  assert.equal(context.database, profile.database);
+  assert.equal(context.dialect, catalog.dialect);
+  const boundQuery = 'SELECT p.' + name(column) + ' FROM ' + name(table) + ' p;';
+  const exactReference = { text: name(profile.database, table, column) };
+  assert.deepEqual(scopedSqlReference(boundQuery,boundQuery.indexOf(name(column))+1,{...catalog,sqlMode:context.sqlMode}),
+    exactReference);
+  await service.closeSession(dedicated.id);
+  await assert.rejects(service.observeSqlReferenceContext(dedicated.id),/Open this console session/);
   if (cross) {
     const sql = 'SELECT r.foreign_id FROM rocketbrain_related.rb_copy_reference_foreign r';
     const pending = bind(sql, 'foreign_id');

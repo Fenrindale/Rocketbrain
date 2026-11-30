@@ -17,7 +17,7 @@ const { createMetadataCache, observeCatalogIdentity } = require('./db/metadata-c
 const { runCatalogOperation } = require('./db/catalog-refresh');
 const { sqlEditorForAction } = require('./db/sql-editor-target');
 const { qualifiedSqlName } = require('./db/object-reference');
-const { SELECT_IN, selectInProject, COPY_REFERENCE, copyProjectReference } = require('./project-tree');
+const { SELECT_IN, selectInProject, COPY_REFERENCE, COPY_PATH, copyProjectReference } = require('./project-tree');
 const demoHistoryKey = require('node:crypto').createHash('sha256').update('rocketbrain:sqlite-demo').digest('hex');
 
 async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTree, isVirtualSqlPreview = () => false,
@@ -701,19 +701,42 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     publishProfileSessions();
     return { sessionId: selection.sessionId, uri: editor.document.uri.toString() };
   }
-  async function inspectProfileSessionCatalog(selection) {
+  async function inspectProfileSessionCatalog(selection, { observeReference = false } = {}) {
     const record = requireProfileSession(selection);
     return withSession(selection.sessionId, async () => {
       const session = record.db.getSessionState(selection.sessionId);
       if (!session.connected || session.needsReconnect || session.outcomeUnknown) {
         throw Error('Resolve the selected profile session before opening its catalog.');
       }
+      const referenceContext = observeReference && await record.db.observeSqlReferenceContext(selection.sessionId);
       const catalog = await record.db.metadata();
       if (requireProfileSession(selection) !== record || catalog.database !== record.profile.database) {
         throw Error('The profile session changed during catalog inspection.');
       }
-      return { profile: { ...record.profile }, catalog };
+      return { profile: { ...record.profile }, catalog, ...(referenceContext && { referenceContext }) };
     });
+  }
+  async function captureProfileSqlCopyCatalog(document) {
+    const origin = captureSqlConsoleOrigin(document);
+    if (!origin?.sessionId || currentDocument() !== document) return;
+    const selection = { sessionId: origin.sessionId, profileId: origin.profileId };
+    const record = requireProfileSession(selection);
+    const { catalog, referenceContext } = await inspectProfileSessionCatalog(selection, { observeReference: true });
+    if (!catalog.semanticContextObserved || !referenceContext ||
+        catalog.database !== referenceContext.database || catalog.dialect !== referenceContext.dialect ||
+        catalog.serverVersion !== referenceContext.serverVersion) return;
+    function assertCurrent() {
+      origin.assertCurrent();
+      const session = record.db.getSessionState(selection.sessionId);
+      if (currentDocument() !== document || document.isClosed || requireProfileSession(selection) !== record ||
+          !session.connected || session.connectionId !== referenceContext.connectionId || session.database !== referenceContext.database ||
+          session.needsReconnect || session.outcomeUnknown || session.inTransaction || session.busy ||
+          state.running.has(selection.sessionId)) {
+        throw Error('The bound database session changed. Copy the reference again.');
+      }
+    }
+    assertCurrent();
+    return { catalog: { ...catalog, sqlMode: referenceContext.sqlMode }, assertCurrent };
   }
   async function closeProfileSession(selection, confirm) {
     const record = requireProfileSession(selection);
@@ -1538,6 +1561,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     const projectView = vscode.window.createTreeView('rocketbrain.project', { treeDataProvider: project });
     command(SELECT_IN, selectInProject(vscode, project, projectView));
     command(COPY_REFERENCE, copyProjectReference(vscode, projectView));
+    if (desktop) command(COPY_PATH, copyProjectReference(vscode, projectView, { absolute: true }));
     command('rocketbrain.project.newInSelectedDirectory', () => {
       const item = projectView.activeItem;
       const source = item?.resourceUri;
@@ -1635,7 +1659,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     dispose:disposeDatabase,disconnectMysql:disconnect,activityLog,activeConnectionProfile:()=>state.profile?structuredClone(state.profile):null,
     openProfileConsole,sqlDrafts,
     profileSessionList, revealProfileSession, inspectProfileSessionCatalog, closeProfileSession, disconnectProfileSource,
-    captureDatabaseTreeTarget, captureSqlConsoleOrigin,
+    captureDatabaseTreeTarget, captureSqlConsoleOrigin, captureProfileSqlCopyCatalog,
     isProfileSql: document => isProfileConsole(document) || fileProfiles.busy(document?.uri),
     changeSqlFileProfile, reserveSqlFileMove, onDidChangeSqlFileProfile: sqlFileProfileEvents.event,
     onDidChangeProfileSessions: profileSessionEvents.event,

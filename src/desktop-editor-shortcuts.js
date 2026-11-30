@@ -25,6 +25,7 @@ function registerDesktopEditorShortcuts(vscode, context, { getSqlOptions = () =>
   });
   let highlightedEditor;
   let highlightRequest = 0;
+  let pendingClipboardAction;
 
   async function selectBlock(end, extend) {
     const editor = vscode.window.activeTextEditor;
@@ -54,9 +55,18 @@ function registerDesktopEditorShortcuts(vscode, context, { getSqlOptions = () =>
     editor.revealRange(editor.selection);
   }
 
-  async function copyWithHistory(cut) {
-    const text = await execute('rocketbrain.desktop.copyEditorSelection', cut);
-    if (typeof text === 'string') history.remember(text);
+  function copyWithHistory(cut) {
+    const native = Promise.resolve(execute('rocketbrain.desktop.copyEditorSelection', cut))
+      .then(text => ({ text }), error => ({ error }));
+    const action = Promise.all([pendingClipboardAction, native]).then(([, result]) => {
+      if (Object.hasOwn(result, 'error')) throw result.error;
+      if (typeof result.text === 'string') history.remember(result.text);
+    });
+    // The key resolver can start Ctrl+Shift+V while the workbench is finishing a cut.
+    pendingClipboardAction = action.catch(() => {});
+    const pending = pendingClipboardAction;
+    void pending.then(() => { if (pendingClipboardAction === pending) pendingClipboardAction = undefined; });
+    return action;
   }
 
   function toggleLineBreakpoint() {
@@ -75,6 +85,8 @@ function registerDesktopEditorShortcuts(vscode, context, { getSqlOptions = () =>
   async function pasteFromHistory() {
     const editor = vscode.window.activeTextEditor;
     if (!editor) return;
+    await pendingClipboardAction;
+    if (vscode.window.activeTextEditor !== editor || editor.document.isClosed) return;
     const selections = editor.selections;
     const version = editor.document.version;
     const current = () => editor === vscode.window.activeTextEditor && editor.document.version === version &&

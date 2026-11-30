@@ -7,7 +7,7 @@ const { sqlJoinFixes }=require('./sql-join-fixes');
 const { isProfileConsole: isVirtualProfileConsole }=require('./profile-console-files');
 const { sqlEditorForAction } = require('./sql-editor-target');
 const { completeStatement, moveStatement, moveElement } = require('./sql-shortcut-edit');
-const { fileReference, copyFileTreeReferences } = require('./sql-copy-reference');
+const { fileReference, copyFileTreeReferences, scopedSqlReference } = require('./sql-copy-reference');
 
 function registerSqlEditing(context,vscode,{database,sqlAnalysis,captureDeclarationReference,openDesigner}) {
   const isProfileConsole = database.isProfileSql ?? isVirtualProfileConsole;
@@ -133,7 +133,20 @@ function registerSqlEditing(context,vscode,{database,sqlAnalysis,captureDeclarat
     open(document);
     const selection = editor.selection, version = document.version;
     const fallback = fileReference(vscode, document, selection.active.line);
-    const captured = captureDeclarationReference?.(document, selection.active) ?? await sqlAnalysis?.captureCopyReference?.(resource);
+    let captured = captureDeclarationReference?.(document, selection.active);
+    if (!captured && isProfileConsole(document)) {
+      const text = document.getText(), offset = document.offsetAt(selection.active);
+      const scoped = await database.captureProfileSqlCopyCatalog?.(document).catch(() => undefined);
+      const match = scoped && scopedSqlReference(text, offset, scoped.catalog);
+      if (match) {
+        captured = {
+          text: match.text ?? fileReference(vscode, document, document.positionAt(match.offset).line),
+          assertCurrent:scoped.assertCurrent
+        };
+      }
+    } else if (!captured) {
+      captured = await sqlAnalysis?.captureCopyReference?.(resource);
+    }
     if (disposed || document.isClosed || document.version !== version || vscode.window.activeTextEditor !== editor ||
         !editor.selection.isEqual(selection) || !editor.selection.active.isEqual(selection.active)) return false;
     captured?.assertCurrent();

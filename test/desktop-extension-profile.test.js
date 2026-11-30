@@ -48,6 +48,12 @@ test('Desktop projection removes exclusive extension contributions and leaves or
   }
   assert.equal(original.contributes.commands.find(entry => entry.command === 'rocketbrain.db.copyObjectReference').title,
     'Copy Qualified Database Name');
+  for (const [menu,id,title] of [['editor/context','rocketbrain.java.copyReference','Copy Reference'],
+    ['view/item/context','rocketbrain.project.copyReference','Copy Reference'],
+    ['view/item/context','rocketbrain.project.copyPath','Copy Absolute Path']]) {
+    assert.ok(contributions.menus[menu].some(entry=>entry.command===id && entry.when.includes('intellij')));
+    assert.equal(contributions.commands.find(entry=>entry.command===id).title,title);
+  }
   for (const id of ['rocketbrain-java-run', 'rocketbrain-java-services']) {
     assert.ok(contributions.viewsContainers.panel.some(item => item.id === id));
     assert.equal(contributions.views[id][0].when, 'rocketbrain.workspaceMode == intellij');

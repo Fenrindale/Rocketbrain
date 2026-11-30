@@ -167,6 +167,7 @@ const newBindings = [
   ['ctrl+x', 'rocketbrain.editor.cutWithHistory', editable],
   ['ctrl+shift+c', 'rocketbrain.desktop.copyActiveFilePath', editor + ' && resourceScheme == file'],
   ['ctrl+shift+c', 'rocketbrain.desktop.copySelectedFilePath', workspace + ' && filesExplorerFocus && foldersViewVisible && listFocus && !inputFocus'],
+  ['ctrl+shift+c', 'rocketbrain.project.copyPath', workspace + ' && rocketbrain.workspaceMode == intellij && !inQuickInput && listFocus && !editorTextFocus && focusedView == rocketbrain.project'],
   ['ctrl+shift+u', 'rocketbrain.editor.toggleCase', editable],
   ['ctrl+alt+shift+insert', 'rocketbrain.editor.scratchFile', workspace + ' && !inQuickInput'],
   ['ctrl+alt+insert', 'rocketbrain.editor.newNearbyFile', editor + ' && resourceScheme == file && isWorkspaceTrusted && workspaceFolderCount > 0'],

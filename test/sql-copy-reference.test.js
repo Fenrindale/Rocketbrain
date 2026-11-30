@@ -2,7 +2,7 @@
 
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { copyFileTreeReferences, observedObjectReference } = require('../src/db/sql-copy-reference');
+const { copyFileTreeReferences, observedObjectReference, scopedSqlReference } = require('../src/db/sql-copy-reference');
 const { registerSqlEditing } = require('../src/db/sql-editing-vscode');
 const { instrumentClipboard, clipboardHistory } = require('../src/desktop-clipboard-history');
 
@@ -87,4 +87,44 @@ test('SQL Copy Reference prefers a verified declaration or live target, retains 
     assert.deepEqual(errors, []);
     assert.deepEqual(clipboardHistory(vscode.env.clipboard).snapshot(), [...copies].reverse());
   } finally { registration.dispose(); }
+});
+
+test('SQL console Copy Reference uses only the captured profile catalog and retains ordinary source locations', async () => {
+  const { copies, commands, editor, vscode } = editorHost();
+  const column = 'profile_marker';
+  const text = 'SELECT d.' + column + ' FROM owned_data AS d;';
+  const catalog = {
+    semanticContextObserved:true,dialect:'mariadb',sqlMode:[],database:'dedicated_scope',
+    coverage:{tables:'loaded',columns:'loaded'},
+    tables:[{name:'owned_data',kind:'table',columns:[{name:column,type:'INT'}]}]
+  };
+  const offset = text.indexOf(column)+1;
+  editor.document.getText = () => text;
+  editor.document.offsetAt = () => offset;
+  let capture = async () => ({ catalog, assertCurrent() {} });
+  const registration = registerSqlEditing({},vscode,{
+    database:{isProfileSql:() => true, captureProfileSqlCopyCatalog:document => {
+      assert.equal(document,editor.document);
+      return capture();
+    }},
+    sqlAnalysis:{captureCopyReference() { assert.fail('The active global catalog must not resolve a bound console.'); }}
+  });
+  const run = commands.get('rocketbrain.sql.copyReference');
+  try {
+    assert.equal(await run(),true);
+    assert.deepEqual(copies,['`dedicated_scope`.`owned_data`.`profile_marker`']);
+    capture = async () => { throw Error('Session closed'); };
+    assert.equal(await run(),true);
+    assert.equal(copies.at(-1),'opened.sql:5');
+    capture = async () => {
+      editor.selection=selection(8,2);
+      return {catalog,assertCurrent() { assert.fail('Stale reference should not be written.'); }};
+    };
+    assert.equal(await run(),false);
+    assert.equal(copies.length,2);
+  } finally { registration.dispose(); }
+  const mixed = 'USE active_scope;\n' + text;
+  assert.equal(scopedSqlReference(mixed,mixed.indexOf(column)+1,catalog),undefined);
+  assert.equal(scopedSqlReference(text,offset,{ ...catalog, semanticContextObserved:false }),undefined);
+  assert.equal(scopedSqlReference(text,offset,{ ...catalog, database:'global_scope', tables:[] }),undefined);
 });

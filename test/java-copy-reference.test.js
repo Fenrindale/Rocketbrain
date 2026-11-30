@@ -108,9 +108,11 @@ test('Copy Reference puts a qualified Java symbol ahead of the location fallback
     return 'Target#call()';
   });
   assert.equal(await run(),'Target#call()');
+  editor.selection=selection(origin.positionAt(origin.getText().indexOf('call')+'call'.length));
+  assert.equal(await run(),'Target#call()');
   editor.selection=selection({line:2,character:9});
   assert.equal(await run(),origin.uri.fsPath+':3');
-  assert.deepEqual(writes,['Target#call()',origin.uri.fsPath+':3']);
+  assert.deepEqual(writes,['Target#call()','Target#call()',origin.uri.fsPath+':3']);
 });
 
 test('Copy Reference resolves Java declarations, overload calls and binary Spring symbols on the Maven classpath',{

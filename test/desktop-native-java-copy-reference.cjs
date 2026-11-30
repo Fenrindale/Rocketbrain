@@ -108,7 +108,7 @@ async function exerciseJavaCopyReference(page,step,project) {
   await projectFile.and(page.locator('[aria-selected="true"]')).waitFor({timeout:12000});
   await page.waitForFunction(()=>document.getElementById('workbench.parts.sidebar')?.contains(document.activeElement),
     undefined,{timeout:10000});
-  const selectedPath='src/main/java/dev/rocketbrain/'+file;
+  const selectedPath='src/main/java/dev/rocketbrain/'+file+':6';
   if (usesSystemClipboard) await pressCopyReference(page,selectedPath);
   else {
     await page.keyboard.press('Control+Alt+Shift+c');
@@ -116,7 +116,7 @@ async function exerciseJavaCopyReference(page,step,project) {
     await proveCopyThroughHistory(page,selectedPath);
   }
   step('Project file reference → Ctrl+Alt+Shift+C',(usesSystemClipboard?'Windows clipboard':'In-app clipboard history')+
-    ' contained the selected Project tree file path relative to the workspace.');
+    ' contained the selected Project tree file path and its current editor line.');
 }
 
 module.exports={seedJavaCopyReference,exerciseJavaCopyReference};

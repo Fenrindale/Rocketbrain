@@ -439,6 +439,17 @@ class MysqlService {
     await this._refreshState(session);
     return {sqlMode,serverVersion:version,dialect:/mariadb/i.test(version)?'mariadb':'mysql',database,serverConnectionId:String(connectionId),connectionId:session.connectionId};
   }
+  async observeSqlReferenceContext(id) {
+    const session = this._session(id);
+    const connectionId = session.connectionId;
+    return this._enqueue(session, async () => {
+      if (!session.connected || !connectionId || session.connectionId !== connectionId ||
+          session.needsReconnect || session.outcomeUnknown || session.inTransaction) {
+        throw Error('Use an idle connected SQL console to resolve a database reference.');
+      }
+      return this._scriptContext(session);
+    });
+  }
   async _observeParameterContext(session, script, context) {
     if (!script.parameterDefinitions.length) return {};
     const observed = await this._stream(session, 'SELECT CURRENT_USER(), CURRENT_ROLE(), @@hostname, @@port, @@server_id, @@session.time_zone, @@session.collation_connection',
