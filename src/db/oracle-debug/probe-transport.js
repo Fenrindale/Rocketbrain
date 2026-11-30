@@ -11,7 +11,8 @@
 /** @typedef {{dialect: 'oracle', service: string, container: string, database: string,
  *             instance: string, user: string, session: string}} OracleIdentity */
 /** @typedef {{owner: string, name: string, type: 'PROCEDURE'|'FUNCTION'|'PACKAGE BODY'}} Routine */
-/** @typedef {Routine & {sourceHash: string, entry?: string, specHash?: string}} VersionedRoutine */
+/** @typedef {Routine & {sourceHash: string, entry?: string, specHash?: string,
+ *                       sequence?: ReadonlyArray<{entry: string, count: number}>}} VersionedRoutine */
 /** @typedef {{type: 'VARCHAR2'|'NUMBER', value: string|null}} ScalarBind */
 /** @typedef {{signal: AbortSignal, timeoutMs: number}} Deadline */
 /** @typedef {'error_timeout'|'error_communication'|'error_no_debug_info'|'error_bad_handle'|
@@ -105,7 +106,7 @@ function approvedOrigin(input) {
 }
 
 function ownedRoutine(input, owner) {
-  const { name, type, sourceHash: revision, entry, specHash } = input || {};
+  const { name, type, sourceHash: revision, entry, specHash, sequence } = input || {};
   const packaged = type === 'PACKAGE BODY';
   if (input?.owner !== owner || typeof name !== 'string' || !identifier.test(name) ||
       !['PROCEDURE', 'FUNCTION', 'PACKAGE BODY'].includes(type) || typeof revision !== 'string' || !sourceHash.test(revision) ||
@@ -113,7 +114,17 @@ function ownedRoutine(input, owner) {
         entry !== undefined || specHash !== undefined)) {
     throw new OracleProbeError('invalid-routine', 'Choose a versioned Oracle routine owned by the selected profile login.');
   }
-  return Object.freeze({ owner, name, type, sourceHash: revision, ...(packaged && { entry, specHash }) });
+  let calls;
+  if (sequence !== undefined) {
+    if (!packaged || !Array.isArray(sequence) || sequence.length < 2 || sequence.length > 4 ||
+        sequence[0]?.entry !== entry || Array.from(sequence).some(call => !call || typeof call.entry !== 'string' ||
+          !identifier.test(call.entry) || !Number.isInteger(call.count) || call.count < 0 || call.count > 64) ||
+        sequence.reduce((total, call) => total + call.count, 0) > 64) {
+      throw new OracleProbeError('invalid-routine', 'Choose two to four procedures in the same owned Oracle package and up to 64 total scalar inputs.');
+    }
+    calls = Object.freeze(sequence.map(call => Object.freeze({ entry: call.entry, count: call.count })));
+  }
+  return Object.freeze({ owner, name, type, sourceHash: revision, ...(packaged && { entry, specHash }), ...(calls && { sequence: calls }) });
 }
 
 function validateIdentity(identity, origin) {

@@ -13,7 +13,7 @@ function anonymousProcedureCall(text) {
   const lexer = new RegExp(tokenPattern);
   for (let index = 0; index < text.length;) {
     const token = lexer.exec(text);
-    if (!token || tokens.length > 150) return;
+    if (!token || tokens.length > 176) return;
     index = lexer.lastIndex;
     if (/^(?:\s|--|\/\*)/u.test(token[0])) continue;
     tokens.push({ text: token[0], index: token.index });
@@ -30,27 +30,42 @@ function anonymousProcedureCall(text) {
     at++;
     return value;
   }
-  if (!consume('BEGIN')) return;
-  const first = name();
-  if (!first) return;
-  const owner = consume('.') ? first : undefined;
-  const second = owner ? name() : first;
-  const packageName = owner && second && consume('.') ? second : undefined;
-  const routine = packageName ? name() : second;
-  if (!routine || !consume('(')) return;
   const args = [];
-  try {
-    while (!consume(')')) {
-      const value = tokens[at++]?.text;
-      if (!value || args.length >= 64) return;
-      args.push(scalarBind(value.startsWith("'")
-        ? { type: 'VARCHAR2', value: value.slice(1, -1).replaceAll("''", "'") }
-        : { type: 'NUMBER', value }));
-      if (consume(')')) break;
-      if (!consume(',') || tokens[at]?.text === ')') return;
-    }
-  } catch { return; }
-  if (!consume(';') || !consume('END') || !consume(';')) return;
+  function invocation() {
+    const first = name();
+    if (!first) return;
+    const owner = consume('.') ? first : undefined;
+    const second = owner ? name() : first;
+    const packageName = owner && second && consume('.') ? second : undefined;
+    const entry = packageName ? name() : second;
+    if (!entry || !consume('(')) return;
+    const firstArgument = args.length;
+    try {
+      while (!consume(')')) {
+        const value = tokens[at++]?.text;
+        if (!value || args.length >= 64) return;
+        args.push(scalarBind(value.startsWith("'")
+          ? { type: 'VARCHAR2', value: value.slice(1, -1).replaceAll("''", "'") }
+          : { type: 'NUMBER', value }));
+        if (consume(')')) break;
+        if (!consume(',') || tokens[at]?.text === ')') return;
+      }
+    } catch { return; }
+    if (consume(';')) return { owner, packageName, entry, count: args.length - firstArgument };
+  }
+
+  if (!consume('BEGIN')) return;
+  const first = invocation();
+  if (!first) return;
+  const { owner, packageName, entry } = first;
+  const calls = [first];
+  while (!consume('END')) {
+    if (!packageName || calls.length >= 4) return;
+    const call = invocation();
+    if (!call || call.owner !== owner || call.packageName !== packageName) return;
+    calls.push(call);
+  }
+  if (!consume(';')) return;
   const slash = tokens[at];
   if (slash && consume('/')) {
     const start = text.lastIndexOf('\n', slash.index - 1) + 1;
@@ -58,7 +73,9 @@ function anonymousProcedureCall(text) {
     const end = next < 0 ? text.length : next;
     if (text.slice(start, end).trim() !== '/') return;
   }
-  if (at === tokens.length) return Object.freeze({ owner, name: routine, ...(packageName && { packageName }), args: Object.freeze(args) });
+  if (at !== tokens.length) return;
+  const sequence = calls.length > 1 && Object.freeze(calls.map(call => Object.freeze({ entry: call.entry, count: call.count })));
+  return Object.freeze({ owner, name: entry, ...(packageName && { packageName }), ...(sequence && { sequence }), args: Object.freeze(args) });
 }
 
 function targetForAnonymousCall(call, owner) {
@@ -67,7 +84,8 @@ function targetForAnonymousCall(call, owner) {
       call.packageName !== undefined && (call.owner !== owner || typeof call.packageName !== 'string' || !identifier.test(call.packageName))) {
     throw new OracleProbeError('invalid-routine', 'Choose a direct procedure call owned by the approved Oracle login.');
   }
-  if (call.packageName) return Object.freeze({ owner, name: call.packageName, type: 'PACKAGE BODY', entry: call.name });
+  if (call.packageName) return Object.freeze({ owner, name: call.packageName, type: 'PACKAGE BODY', entry: call.name,
+    ...(call.sequence && { sequence: call.sequence }) });
   return Object.freeze({ owner, name: call.name, type: 'PROCEDURE' });
 }
 

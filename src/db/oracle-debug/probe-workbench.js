@@ -220,7 +220,7 @@ function registerOracleProbeWorkbench(vscode, { jdbc, getMode, createTransport =
     const source = readSource(document);
     if (!source || !vscode.workspace.getWorkspaceFolder(document.uri)) {
       throw Error(waitForAttach ? 'Open a saved SQL file containing the deployed standalone Oracle routine source.' :
-        'Open a saved Oracle routine source or a block with one direct procedure call and scalar literals.');
+        'Open a saved Oracle routine source or a block with direct procedure calls and scalar literals.');
     }
     picking = true;
     try {
@@ -262,10 +262,14 @@ function registerOracleProbeWorkbench(vscode, { jdbc, getMode, createTransport =
       let password = await vscode.window.showInputBox({ title: 'Oracle password', password: true, ignoreFocusOut: true });
       if (!password || !isCurrent()) return;
 
-      const start = waitForAttach ? 'Start Target' : 'Debug Routine';
-      const approval = waitForAttach ? 'Start this Oracle routine and wait for a debugger to attach?' : 'Run the deployed Oracle routine under the debugger?';
+      const sequence = target.sequence;
+      const start = waitForAttach ? 'Start Target' : sequence ? 'Debug Routines' : 'Debug Routine';
+      const approval = waitForAttach ? 'Start this Oracle routine and wait for a debugger to attach?' :
+        sequence ? 'Run the deployed Oracle procedures in this order under the debugger?' : 'Run the deployed Oracle routine under the debugger?';
+      const entries = sequence ? sequence.map(call => [target.owner, target.name, call.entry].join('.')) :
+        [[target.owner, target.name, target.entry].filter(Boolean).join('.')];
       if (await vscode.window.showWarningMessage(approval,
-        { modal: true, detail: [[target.owner, target.name, target.entry].filter(Boolean).join('.'), recipe.service + ' / ' + recipe.container,
+        { modal: true, detail: [...entries, recipe.service + ' / ' + recipe.container,
           ...(source.call ? ['Call arguments come from the saved Oracle block. The debugger opens the deployed procedure source.'] : []),
           'Calls use a private Oracle session. Changes explicitly committed by the routine can persist.'].join('\n') }, start) !== start ||
           !isCurrent()) return;
@@ -285,7 +289,7 @@ function registerOracleProbeWorkbench(vscode, { jdbc, getMode, createTransport =
       const request = waitForAttach ? 'attach' : 'launch';
       const plan = {
         request, document, probe, isCurrent,
-        name: recipe.name + ' · ' + [routine.name, routine.entry].filter(Boolean).join('.'),
+        name: recipe.name + ' · ' + [routine.name, routine.entry].filter(Boolean).join('.') + (sequence ? ' (' + sequence.length + ' procedures)' : ''),
         clearPassword: () => { password = undefined; },
         create: () => {
           const adapter = makeOracleProbeAdapter(vscode, probe, {
