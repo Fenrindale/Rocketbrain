@@ -26,9 +26,9 @@
     }
   },
   "desktop": {
-    "version": "0.8.0",
+    "version": "0.9.0",
     "codeOssCommit": "e646868227c3e3a9e3f24277c8c7220be42c0be7",
-    "installationRecord": "docs/desktop-keymap-080-verification.json",
+    "installationRecord": "docs/desktop-keymap-090-verification.json",
     "sqlFixtures": [
       "MySQL 8.4.13",
       "MariaDB 11.4.8"
@@ -44,43 +44,43 @@
   "summary": {
     "total": {
       "auditItems": 400,
-      "linked": 284,
-      "partial": 25,
-      "missing": 88,
-      "unconfirmed": 2,
+      "linked": 318,
+      "partial": 36,
+      "missing": 45,
+      "unconfirmed": 0,
       "deferred": 1,
-      "connectionPercent": 71,
-      "windowsVerified": 56,
-      "windowsVerificationPercent": 14,
-      "linkedPendingWindowsVerification": 228,
-      "remainingConnection": 116
+      "connectionPercent": 79.5,
+      "windowsVerified": 89,
+      "windowsVerificationPercent": 22.3,
+      "linkedPendingWindowsVerification": 229,
+      "remainingConnection": 82
     },
     "products": {
       "idea": {
         "auditItems": 206,
-        "linked": 159,
-        "partial": 14,
-        "missing": 32,
-        "unconfirmed": 1,
+        "linked": 176,
+        "partial": 19,
+        "missing": 11,
+        "unconfirmed": 0,
         "deferred": 0,
-        "connectionPercent": 77.2,
-        "windowsVerified": 38,
-        "windowsVerificationPercent": 18.4,
-        "linkedPendingWindowsVerification": 121,
-        "remainingConnection": 47
+        "connectionPercent": 85.4,
+        "windowsVerified": 54,
+        "windowsVerificationPercent": 26.2,
+        "linkedPendingWindowsVerification": 122,
+        "remainingConnection": 30
       },
       "datagrip": {
         "auditItems": 194,
-        "linked": 125,
-        "partial": 11,
-        "missing": 56,
-        "unconfirmed": 1,
+        "linked": 142,
+        "partial": 17,
+        "missing": 34,
+        "unconfirmed": 0,
         "deferred": 1,
-        "connectionPercent": 64.4,
-        "windowsVerified": 18,
-        "windowsVerificationPercent": 9.3,
+        "connectionPercent": 73.2,
+        "windowsVerified": 35,
+        "windowsVerificationPercent": 18,
         "linkedPendingWindowsVerification": 107,
-        "remainingConnection": 69
+        "remainingConnection": 52
       }
     }
   },
@@ -1446,13 +1446,18 @@
         "sections": [
           "다중 커서와 선택"
         ],
-        "connection": "missing",
-        "command": "columnSelect",
-        "note": "기본 Alt 멀티커서 설정에서 Alt+Shift+클릭은 열 선택을 시작함.",
+        "connection": "linked",
+        "command": "mouse → native CreateCursor",
+        "note": "Alt+Shift+클릭으로 커서를 추가하고 같은 위치에서 지운다.",
         "source": [
-          "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/browser/view/viewController.ts#L272"
+          "desktop/keyboard-defaults.cjs",
+          "desktop/editor-input.cjs"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-090-verification.json",
+          "step": "Java editor → Alt+Shift+Click"
+        }
       },
       {
         "id": "I085",
@@ -1477,13 +1482,18 @@
         "sections": [
           "다중 커서와 선택"
         ],
-        "connection": "missing",
-        "note": "Desktop의 Windows 기본 키로 동일 동작 확인되지 않음.",
+        "connection": "linked",
+        "note": "Ctrl 두 번째 누름을 유지하고 위 방향키를 눌러 같은 열 위에 커서를 복제한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "desktop/extension-profile.cjs"
+          "desktop/editor-input.cjs"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "command": "editor.action.insertCursorAbove",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-090-verification.json",
+          "step": "Java editor → Double Ctrl + Up"
+        }
       },
       {
         "id": "I087",
@@ -1492,13 +1502,18 @@
         "sections": [
           "다중 커서와 선택"
         ],
-        "connection": "missing",
-        "note": "Desktop의 Windows 기본 키로 동일 동작 확인되지 않음.",
+        "connection": "linked",
+        "note": "Ctrl 두 번째 누름을 유지하고 아래 방향키를 눌러 같은 열 아래에 커서를 복제한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "desktop/extension-profile.cjs"
+          "desktop/editor-input.cjs"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "command": "editor.action.insertCursorBelow",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-090-verification.json",
+          "step": "Java editor → Double Ctrl + Down"
+        }
       },
       {
         "id": "I088",
@@ -1567,13 +1582,18 @@
         "sections": [
           "다중 커서와 선택"
         ],
-        "connection": "unconfirmed",
-        "command": "columnSelect",
-        "note": "Windows의 기본 설정에서 가운데 버튼이 열 선택 경로를 사용함. 정확한 입력과 선택 결과는 미확인.",
+        "connection": "linked",
+        "command": "mouse → native ColumnSelect",
+        "note": "커서와 Alt+Shift+가운데 버튼을 누른 지점 사이의 사각형을 선택한다.",
         "source": [
-          "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/browser/view/viewController.ts#L222"
+          "desktop/keyboard-defaults.cjs",
+          "desktop/editor-input.cjs"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-090-verification.json",
+          "step": "Java editor → Alt+Shift+Middle-Click"
+        }
       },
       {
         "id": "I093",
@@ -1582,13 +1602,18 @@
         "sections": [
           "다중 커서와 선택"
         ],
-        "connection": "missing",
-        "command": "lastCursorMoveToSelect",
-        "note": "기본 Alt 멀티커서 설정에서 Alt+드래그는 마지막 커서의 선택을 확장함.",
+        "connection": "linked",
+        "command": "mouse → native ColumnSelect",
+        "note": "Alt를 누른 채 드래그한 사각형을 선택한다.",
         "source": [
-          "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/browser/view/viewController.ts#L272"
+          "desktop/keyboard-defaults.cjs",
+          "desktop/editor-input.cjs"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-090-verification.json",
+          "step": "Java editor → Alt+Drag"
+        }
       },
       {
         "id": "I094",
@@ -1597,12 +1622,18 @@
         "sections": [
           "다중 커서와 선택"
         ],
-        "connection": "missing",
-        "note": "기본 Alt 멀티커서 설정에서 Ctrl이 포함되면 다중 커서 분기를 수행하지 않음.",
+        "connection": "linked",
+        "note": "Ctrl+Alt+Shift를 누른 채 드래그해 앞서 선택한 사각형에 다른 사각형을 더한다.",
         "source": [
-          "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/browser/view/viewController.ts#L272"
+          "desktop/keyboard-defaults.cjs",
+          "desktop/editor-input.cjs"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "command": "mouse → native ColumnSelect",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-090-verification.json",
+          "step": "Java editor → Ctrl+Alt+Shift+Drag"
+        }
       },
       {
         "id": "I095",
@@ -1627,13 +1658,20 @@
         "sections": [
           "코드 작성 지원"
         ],
-        "connection": "missing",
-        "note": "Desktop의 Windows 기본 키로 동일 동작 확인되지 않음.",
+        "connection": "partial",
+        "note": "Java 초기화식·반환식·람다에서 타입이 맞는 매개변수와 초기화된 지역 값을 제안한다. 일반 자동완성 목록에서도 전환된다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "desktop/extension-profile.cjs"
+          "src/java/expected-completion-vscode.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": false,
+        "command": "rocketbrain.java.completeExpectedValue",
+        "partialWindowsEvidence": [
+          {
+            "record": "docs/desktop-keymap-090-verification.json",
+            "step": "Java editor → Ctrl+Shift+Space"
+          }
+        ]
       },
       {
         "id": "I097",
@@ -1657,13 +1695,14 @@
         "sections": [
           "코드 작성 지원"
         ],
-        "connection": "missing",
-        "note": "Desktop의 Windows 기본 키로 동일 동작 확인되지 않음.",
+        "connection": "partial",
+        "note": "누락된 종결자와 확인한 메서드·제어문 본문을 완성한다. 추가 미완성 구문은 남아 있다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "desktop/extension-profile.cjs"
+          "src/java/editor-statements-vscode.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": false,
+        "command": "rocketbrain.java.completeStatement"
       },
       {
         "id": "I099",
@@ -1702,13 +1741,14 @@
         "sections": [
           "코드 작성 지원"
         ],
-        "connection": "missing",
-        "note": "Desktop의 Windows 기본 키로 동일 동작 확인되지 않음.",
+        "connection": "partial",
+        "note": "같은 블록의 인접한 여러 줄 문장을 주석과 함께 옮긴다. 블록을 넘거나 참조가 깨지는 이동을 제한한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "desktop/extension-profile.cjs"
+          "src/java/editor-statements-vscode.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": false,
+        "command": "rocketbrain.java.moveStatementUp / moveStatementDown"
       },
       {
         "id": "I102",
@@ -1717,13 +1757,14 @@
         "sections": [
           "코드 작성 지원"
         ],
-        "connection": "missing",
-        "note": "Desktop의 Windows 기본 키로 동일 동작 확인되지 않음.",
+        "connection": "partial",
+        "note": "같은 블록의 인접한 여러 줄 문장을 주석과 함께 옮긴다. 블록을 넘거나 참조가 깨지는 이동을 제한한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "desktop/extension-profile.cjs"
+          "src/java/editor-statements-vscode.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": false,
+        "command": "rocketbrain.java.moveStatementUp / moveStatementDown"
       },
       {
         "id": "I103",
@@ -1732,13 +1773,14 @@
         "sections": [
           "코드 작성 지원"
         ],
-        "connection": "missing",
-        "note": "Desktop의 Windows 기본 키로 동일 동작 확인되지 않음.",
+        "connection": "partial",
+        "note": "호출 인수, 매개변수, 열거 요소, 배열 초기화 항목을 인접 항목과 바꾼다. 모든 Java 목록 구조는 아직 지원 범위에 없다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "desktop/extension-profile.cjs"
+          "src/java/editor-statements-vscode.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": false,
+        "command": "rocketbrain.java.moveElementLeft / moveElementRight"
       },
       {
         "id": "I104",
@@ -1747,13 +1789,14 @@
         "sections": [
           "코드 작성 지원"
         ],
-        "connection": "missing",
-        "note": "Desktop의 Windows 기본 키로 동일 동작 확인되지 않음.",
+        "connection": "partial",
+        "note": "호출 인수, 매개변수, 열거 요소, 배열 초기화 항목을 인접 항목과 바꾼다. 모든 Java 목록 구조는 아직 지원 범위에 없다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "desktop/extension-profile.cjs"
+          "src/java/editor-statements-vscode.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": false,
+        "command": "rocketbrain.java.moveElementLeft / moveElementRight"
       },
       {
         "id": "I105",
@@ -1852,14 +1895,18 @@
         "sections": [
           "작업 화면 이동"
         ],
-        "connection": "partial",
-        "command": "workbench.action.quickOpenPreviousRecentlyUsedEditorInGroup",
-        "note": "같은 그룹의 최근 편집기 전환 지원. 도구 창을 같은 목록에 표시하는 동작 미연결.",
+        "connection": "linked",
+        "command": "rocketbrain.desktop.switchEditorOrTool",
+        "note": "Ctrl을 누르고 있는 동안 열린 편집기와 도구창을 표시하고 탭으로 순환한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/workbench/browser/parts/editor/editorActions.ts"
+          "desktop/workbench/rocketbrainTitlebar.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-090-verification.json",
+          "step": "Java workspace → Ctrl+Tab"
+        }
       },
       {
         "id": "I112",
@@ -1868,13 +1915,20 @@
         "sections": [
           "작업 화면 이동"
         ],
-        "connection": "missing",
-        "note": "Desktop의 Windows 기본 키로 동일 동작 확인되지 않음.",
+        "connection": "partial",
+        "note": "작업공간에 저장된 로컬 파일 이력을 이전 버전과 비교한다. 저장되지 않은 편집이나 외부 도구 변경의 전체 추적은 남아 있다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "desktop/extension-profile.cjs"
+          "desktop/workbench/rocketbrainTitlebar.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": false,
+        "command": "rocketbrain.desktop.recentChanges",
+        "partialWindowsEvidence": [
+          {
+            "record": "docs/desktop-keymap-090-verification.json",
+            "step": "Java workspace → Alt+Shift+C"
+          }
+        ]
       },
       {
         "id": "I113",
@@ -2050,13 +2104,18 @@
           "작업 화면 이동",
           "도구창"
         ],
-        "connection": "missing",
-        "note": "Desktop의 Windows 기본 키로 동일 동작 확인되지 않음.",
+        "connection": "linked",
+        "note": "Java의 독립 북마크 도구창을 열어 저장된 위치를 선택한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "desktop/extension-profile.cjs"
+          "src/bookmarks-vscode.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "command": "rocketbrain.bookmarks.view.focus",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-090-verification.json",
+          "step": "Java workspace → Alt+2"
+        }
       },
       {
         "id": "I125",
@@ -3200,14 +3259,18 @@
         "sections": [
           "파일 비교"
         ],
-        "connection": "partial",
-        "command": "list.select",
-        "note": "Git 변경 목록에 초점이 있을 때 현재 행의 기본 비교를 실행한다.",
+        "connection": "linked",
+        "command": "rocketbrain.desktop.showSelectedChange",
+        "note": "Git 변경 목록에서 초점 행의 인덱스·작업 트리 버전을 열어 비교한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/extensions/git/src/commands.ts"
+          "desktop/workbench/rocketbrainTitlebar.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-090-verification.json",
+          "step": "Java Git changes → Ctrl+D"
+        }
       },
       {
         "id": "I192",
@@ -3272,13 +3335,18 @@
         "sections": [
           "파일 비교"
         ],
-        "connection": "missing",
-        "note": "Desktop의 Windows 기본 키로 동일 동작 확인되지 않음.",
+        "connection": "linked",
+        "note": "비교 화면에서 왼쪽 변경 블록을 편집 가능한 오른쪽에 적용한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "desktop/extension-profile.cjs"
+          "desktop/workbench/rocketbrainTitlebar.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "command": "diffEditor.revert",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-090-verification.json",
+          "step": "Java diff editor → Ctrl+Alt+R"
+        }
       },
       {
         "id": "I196",
@@ -3287,13 +3355,14 @@
         "sections": [
           "파일 비교"
         ],
-        "connection": "missing",
-        "note": "Desktop의 Windows 기본 키로 동일 동작 확인되지 않음.",
+        "connection": "linked",
+        "note": "비교 화면에서 오른쪽 변경 블록을 편집 가능한 로컬 원본에 적용한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "desktop/extension-profile.cjs"
+          "desktop/workbench/rocketbrainTitlebar.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": false,
+        "command": "rocketbrain.desktop.acceptRightDiff"
       },
       {
         "id": "I197",
@@ -3318,13 +3387,18 @@
         "sections": [
           "파일 비교"
         ],
-        "connection": "missing",
-        "note": "Desktop의 Windows 기본 키로 동일 동작 확인되지 않음.",
+        "connection": "linked",
+        "note": "비교 화면에서 나란히 보기, 인라인 보기와 공백 옵션을 고른다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "desktop/extension-profile.cjs"
+          "desktop/workbench/rocketbrainTitlebar.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "command": "rocketbrain.desktop.compareOptions",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-090-verification.json",
+          "step": "Java diff editor → Ctrl+Shift+D"
+        }
       },
       {
         "id": "I199",
@@ -3367,13 +3441,18 @@
         "sections": [
           "도구창"
         ],
-        "connection": "missing",
-        "note": "Desktop의 Windows 기본 키로 동일 동작 확인되지 않음.",
+        "connection": "linked",
+        "note": "직전에 사용한 도구창을 다시 표시하고 입력 초점을 옮긴다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "desktop/extension-profile.cjs"
+          "desktop/workbench/rocketbrainTitlebar.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "command": "rocketbrain.desktop.focusLastTool",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-090-verification.json",
+          "step": "Java workspace → F12"
+        }
       },
       {
         "id": "I202",
@@ -3382,13 +3461,18 @@
         "sections": [
           "도구창"
         ],
-        "connection": "missing",
-        "note": "Desktop의 Windows 기본 키로 동일 동작 확인되지 않음.",
+        "connection": "linked",
+        "note": "도구창에 초점이 있을 때 도킹 경계를 왼쪽으로 이동한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "desktop/extension-profile.cjs"
+          "desktop/workbench/rocketbrainTitlebar.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "command": "rocketbrain.desktop.stretchTool",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-090-verification.json",
+          "step": "Java left tool window → Ctrl+Alt+Shift+Left"
+        }
       },
       {
         "id": "I203",
@@ -3397,13 +3481,18 @@
         "sections": [
           "도구창"
         ],
-        "connection": "missing",
-        "note": "Desktop의 Windows 기본 키로 동일 동작 확인되지 않음.",
+        "connection": "linked",
+        "note": "도구창에 초점이 있을 때 도킹 경계를 오른쪽으로 이동한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "desktop/extension-profile.cjs"
+          "desktop/workbench/rocketbrainTitlebar.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "command": "rocketbrain.desktop.stretchTool",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-090-verification.json",
+          "step": "Java left tool window → Ctrl+Alt+Shift+Right"
+        }
       },
       {
         "id": "I204",
@@ -3412,13 +3501,18 @@
         "sections": [
           "도구창"
         ],
-        "connection": "missing",
-        "note": "Desktop의 Windows 기본 키로 동일 동작 확인되지 않음.",
+        "connection": "linked",
+        "note": "도구창에 초점이 있을 때 도킹 경계를 위로 이동한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "desktop/extension-profile.cjs"
+          "desktop/workbench/rocketbrainTitlebar.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "command": "rocketbrain.desktop.stretchTool",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-090-verification.json",
+          "step": "Java bottom tool window → Ctrl+Alt+Shift+Up"
+        }
       },
       {
         "id": "I205",
@@ -3427,13 +3521,18 @@
         "sections": [
           "도구창"
         ],
-        "connection": "missing",
-        "note": "Desktop의 Windows 기본 키로 동일 동작 확인되지 않음.",
+        "connection": "linked",
+        "note": "도구창에 초점이 있을 때 도킹 경계를 아래로 이동한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "desktop/extension-profile.cjs"
+          "desktop/workbench/rocketbrainTitlebar.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "command": "rocketbrain.desktop.stretchTool",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-090-verification.json",
+          "step": "Java bottom tool window → Ctrl+Alt+Shift+Down"
+        }
       },
       {
         "id": "I206",
@@ -3825,13 +3924,14 @@
         "sections": [
           "편집 기본"
         ],
-        "connection": "missing",
-        "note": "No matching default action and focused context in the published desktop profile.",
+        "connection": "partial",
+        "note": "SQL 편집기에서 파일·줄 위치를 복사하고 데이터베이스 트리에서 한정된 개체 이름을 복사한다. Files 창과 일부 노드 범위는 남아 있다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "desktop/extension-profile.cjs"
+          "src/db/sql-editing-vscode.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": false,
+        "command": "rocketbrain.sql.copyReference / rocketbrain.db.copyObjectReference / rocketbrain.schemaCatalog.copyReference"
       },
       {
         "id": "D024",
@@ -4203,13 +4303,18 @@
           "커서 이동",
           "작업 화면 이동"
         ],
-        "connection": "missing",
-        "command": "rocketbrain.java.nextMethod",
-        "note": "Bound in Java mode only. SQL routine or statement navigation has no corresponding route.",
+        "connection": "linked",
+        "command": "rocketbrain.sql.nextRoutine",
+        "note": "SQL 파일에서 다음 함수·프로시저 등 저장 루틴 선언으로 이동한다.",
         "source": [
-          "desktop/keyboard-defaults.cjs"
+          "desktop/keyboard-defaults.cjs",
+          "src/db/sql-structure-vscode.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-090-verification.json",
+          "step": "SQL routine declarations → Alt+Down"
+        }
       },
       {
         "id": "D048",
@@ -4219,13 +4324,18 @@
           "커서 이동",
           "작업 화면 이동"
         ],
-        "connection": "missing",
-        "command": "rocketbrain.java.previousMethod",
-        "note": "Bound in Java mode only. SQL routine or statement navigation has no corresponding route.",
+        "connection": "linked",
+        "command": "rocketbrain.sql.previousRoutine",
+        "note": "SQL 파일에서 이전 함수·프로시저 등 저장 루틴 선언으로 이동한다.",
         "source": [
-          "desktop/keyboard-defaults.cjs"
+          "desktop/keyboard-defaults.cjs",
+          "src/db/sql-structure-vscode.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-090-verification.json",
+          "step": "SQL routine declarations → Alt+Up"
+        }
       },
       {
         "id": "D049",
@@ -4746,13 +4856,18 @@
         "sections": [
           "다중 커서와 선택"
         ],
-        "connection": "missing",
-        "note": "With the default Alt multicursor modifier Alt+Shift+Click performs column selection.",
+        "connection": "linked",
+        "note": "Alt+Shift+클릭으로 커서를 추가하고 같은 위치에서 지운다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/browser/view/viewController.ts"
+          "desktop/editor-input.cjs"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "command": "mouse → native CreateCursor",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-090-verification.json",
+          "step": "Database editor → Alt+Shift+Click"
+        }
       },
       {
         "id": "D082",
@@ -4777,13 +4892,18 @@
         "sections": [
           "다중 커서와 선택"
         ],
-        "connection": "missing",
-        "note": "No matching default action and focused context in the published desktop profile.",
+        "connection": "linked",
+        "note": "Ctrl 두 번째 누름을 유지하고 위 방향키를 눌러 같은 열 위에 커서를 복제한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "desktop/extension-profile.cjs"
+          "desktop/editor-input.cjs"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "command": "editor.action.insertCursorAbove",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-090-verification.json",
+          "step": "Database editor → Double Ctrl + Up"
+        }
       },
       {
         "id": "D084",
@@ -4792,13 +4912,18 @@
         "sections": [
           "다중 커서와 선택"
         ],
-        "connection": "missing",
-        "note": "No matching default action and focused context in the published desktop profile.",
+        "connection": "linked",
+        "note": "Ctrl 두 번째 누름을 유지하고 아래 방향키를 눌러 같은 열 아래에 커서를 복제한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "desktop/extension-profile.cjs"
+          "desktop/editor-input.cjs"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "command": "editor.action.insertCursorBelow",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-090-verification.json",
+          "step": "Database editor → Double Ctrl + Down"
+        }
       },
       {
         "id": "D085",
@@ -4869,13 +4994,18 @@
         "sections": [
           "다중 커서와 선택"
         ],
-        "connection": "unconfirmed",
-        "note": "The native middle-mouse path branches on the scroll-on-middle-click option. Exact modifier and selection behavior remain to be checked.",
+        "connection": "linked",
+        "note": "커서와 Alt+Shift+가운데 버튼을 누른 지점 사이의 사각형을 선택한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/browser/view/viewController.ts"
+          "desktop/editor-input.cjs"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "command": "mouse → native ColumnSelect",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-090-verification.json",
+          "step": "Database editor → Alt+Shift+Middle-Click"
+        }
       },
       {
         "id": "D090",
@@ -4884,13 +5014,18 @@
         "sections": [
           "다중 커서와 선택"
         ],
-        "connection": "missing",
-        "note": "With the default Alt multicursor modifier Alt+drag extends the last cursor selection.",
+        "connection": "linked",
+        "note": "Alt를 누른 채 드래그한 사각형을 선택한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/browser/view/viewController.ts"
+          "desktop/editor-input.cjs"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "command": "mouse → native ColumnSelect",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-090-verification.json",
+          "step": "Database editor → Alt+Drag"
+        }
       },
       {
         "id": "D091",
@@ -4899,13 +5034,18 @@
         "sections": [
           "다중 커서와 선택"
         ],
-        "connection": "missing",
-        "note": "The native mouse handler excludes Ctrl-modified events from the Alt multicursor branch.",
+        "connection": "linked",
+        "note": "Ctrl+Alt+Shift를 누른 채 드래그해 앞서 선택한 사각형에 다른 사각형을 더한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/browser/view/viewController.ts"
+          "desktop/editor-input.cjs"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "command": "mouse → native ColumnSelect",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-090-verification.json",
+          "step": "Database editor → Ctrl+Alt+Shift+Drag"
+        }
       },
       {
         "id": "D092",
@@ -4966,13 +5106,20 @@
         "sections": [
           "코드 작성 지원"
         ],
-        "connection": "missing",
-        "note": "No matching default action and focused context in the published desktop profile.",
+        "connection": "partial",
+        "note": "괄호와 끝 구분자를 보완한 뒤 문장 서식을 정리하고 다음 줄로 이동한다. 복잡한 미완성 구문 전체는 남아 있다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "desktop/extension-profile.cjs"
+          "src/db/sql-shortcut-edit.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": false,
+        "command": "rocketbrain.sql.completeStatement",
+        "partialWindowsEvidence": [
+          {
+            "record": "docs/desktop-keymap-090-verification.json",
+            "step": "SQL editor → Ctrl+Shift+Enter"
+          }
+        ]
       },
       {
         "id": "D096",
@@ -5013,13 +5160,20 @@
         "sections": [
           "코드 작성 지원"
         ],
-        "connection": "missing",
-        "note": "No matching default action and focused context in the published desktop profile.",
+        "connection": "partial",
+        "note": "최상위 SQL 문장 또는 같은 구분자 구간의 여러 줄 루틴을 한 단위로 이동한다. 루틴 내부 문장 이동은 남아 있다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "desktop/extension-profile.cjs"
+          "src/db/sql-shortcut-edit.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": false,
+        "command": "rocketbrain.sql.moveStatementUp / moveStatementDown",
+        "partialWindowsEvidence": [
+          {
+            "record": "docs/desktop-keymap-090-verification.json",
+            "step": "SQL editor → Ctrl+Shift+Up"
+          }
+        ]
       },
       {
         "id": "D099",
@@ -5028,13 +5182,20 @@
         "sections": [
           "코드 작성 지원"
         ],
-        "connection": "missing",
-        "note": "No matching default action and focused context in the published desktop profile.",
+        "connection": "partial",
+        "note": "최상위 SQL 문장 또는 같은 구분자 구간의 여러 줄 루틴을 한 단위로 이동한다. 루틴 내부 문장 이동은 남아 있다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "desktop/extension-profile.cjs"
+          "src/db/sql-shortcut-edit.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": false,
+        "command": "rocketbrain.sql.moveStatementUp / moveStatementDown",
+        "partialWindowsEvidence": [
+          {
+            "record": "docs/desktop-keymap-090-verification.json",
+            "step": "SQL editor → Ctrl+Shift+Down"
+          }
+        ]
       },
       {
         "id": "D100",
@@ -5043,13 +5204,20 @@
         "sections": [
           "코드 작성 지원"
         ],
-        "connection": "missing",
-        "note": "No matching default action and focused context in the published desktop profile.",
+        "connection": "partial",
+        "note": "SELECT 출력식, GROUP/ORDER BY 키, 중첩 호출 인수를 인접 항목과 바꾼다. 추가 구문 목록은 남아 있다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "desktop/extension-profile.cjs"
+          "src/db/sql-shortcut-edit.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": false,
+        "command": "rocketbrain.sql.moveElementLeft / moveElementRight",
+        "partialWindowsEvidence": [
+          {
+            "record": "docs/desktop-keymap-090-verification.json",
+            "step": "SQL editor → Ctrl+Alt+Shift+Left"
+          }
+        ]
       },
       {
         "id": "D101",
@@ -5058,13 +5226,20 @@
         "sections": [
           "코드 작성 지원"
         ],
-        "connection": "missing",
-        "note": "No matching default action and focused context in the published desktop profile.",
+        "connection": "partial",
+        "note": "SELECT 출력식, GROUP/ORDER BY 키, 중첩 호출 인수를 인접 항목과 바꾼다. 추가 구문 목록은 남아 있다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "desktop/extension-profile.cjs"
+          "src/db/sql-shortcut-edit.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": false,
+        "command": "rocketbrain.sql.moveElementLeft / moveElementRight",
+        "partialWindowsEvidence": [
+          {
+            "record": "docs/desktop-keymap-090-verification.json",
+            "step": "SQL editor → Ctrl+Alt+Shift+Right"
+          }
+        ]
       },
       {
         "id": "D102",
@@ -5168,14 +5343,18 @@
         "sections": [
           "작업 화면 이동"
         ],
-        "connection": "partial",
-        "command": "workbench.action.quickOpenPreviousRecentlyUsedEditorInGroup",
-        "note": "Cycles recent editors in the current group. The IDE Switcher also includes tool windows.",
+        "connection": "linked",
+        "command": "rocketbrain.desktop.switchEditorOrTool",
+        "note": "Ctrl을 누르고 있는 동안 열린 편집기와 도구창을 표시하고 탭으로 순환한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/workbench/browser/parts/editor/editor.contribution.ts"
+          "desktop/workbench/rocketbrainTitlebar.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-090-verification.json",
+          "step": "Database workspace → Ctrl+Tab"
+        }
       },
       {
         "id": "D109",
@@ -5184,13 +5363,20 @@
         "sections": [
           "작업 화면 이동"
         ],
-        "connection": "missing",
-        "note": "No matching default action and focused context in the published desktop profile.",
+        "connection": "partial",
+        "note": "작업공간에 저장된 로컬 파일 이력을 이전 버전과 비교한다. 저장되지 않은 편집이나 외부 도구 변경의 전체 추적은 남아 있다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "desktop/extension-profile.cjs"
+          "desktop/workbench/rocketbrainTitlebar.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": false,
+        "command": "rocketbrain.desktop.recentChanges",
+        "partialWindowsEvidence": [
+          {
+            "record": "docs/desktop-keymap-090-verification.json",
+            "step": "Database workspace → Alt+Shift+C"
+          }
+        ]
       },
       {
         "id": "D110",
@@ -5634,23 +5820,33 @@
         "sections": [
           "심볼 탐색"
         ],
-        "connection": "linked",
+        "connection": "partial",
         "command": "rocketbrain.goToDeclarationOrUsages",
-        "note": "테이블·뷰·컬럼과 정적으로 식별한 저장 프로시저·함수의 정의와 사용처를 전환한다. 동적 SQL과 모호한 호출은 건너뛴다. 앞선 CALL 등으로 사용 중인 연결 문맥을 확정할 수 없으면 정의 탐색을 보류한다.",
+        "note": "MySQL의 함수·프로시저와 MariaDB의 함수 정의 및 사용처를 확인했다. MariaDB 11.4.8 설치본에서 함수와 같은 이름의 프로시저는 스키마를 명시한 단독 CALL에서도 정의를 열지 못했다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
           "src/declaration-or-usages.js",
           "src/db/sql-routine-references.js",
           "src/db/sql-ddl-location.js"
         ],
-        "windowsVerified": true,
-        "windowsEvidence": {
-          "record": "docs/desktop-keymap-080-verification.json",
-          "step": "SQL routine calls → Ctrl+B",
-          "additionalSteps": [
-            "SQL editor → Ctrl+B"
-          ]
-        }
+        "windowsVerified": false,
+        "partialWindowsEvidence": [
+          {
+            "record": "docs/desktop-keymap-080-verification.json",
+            "step": "SQL routine calls → Ctrl+B",
+            "additionalSteps": [
+              "SQL editor → Ctrl+B"
+            ]
+          },
+          {
+            "record": "docs/desktop-keymap-090-verification.json",
+            "step": "SQL function call → Ctrl+B"
+          },
+          {
+            "record": "docs/desktop-keymap-090-verification.json",
+            "step": "SQL routine calls → Ctrl+B"
+          }
+        ]
       },
       {
         "id": "D136",
@@ -6325,14 +6521,18 @@
         "sections": [
           "파일 비교"
         ],
-        "connection": "partial",
-        "command": "list.select",
-        "note": "Git 변경 목록에 초점이 있을 때 현재 행의 기본 비교를 실행한다.",
+        "connection": "linked",
+        "command": "rocketbrain.desktop.showSelectedChange",
+        "note": "Git 변경 목록에서 초점 행의 인덱스·작업 트리 버전을 열어 비교한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/extensions/git/src/commands.ts"
+          "desktop/workbench/rocketbrainTitlebar.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-090-verification.json",
+          "step": "Database Git changes → Ctrl+D"
+        }
       },
       {
         "id": "D179",
@@ -6389,13 +6589,18 @@
         "sections": [
           "파일 비교"
         ],
-        "connection": "missing",
-        "note": "No matching default action and focused context in the published desktop profile.",
+        "connection": "linked",
+        "note": "비교 화면에서 왼쪽 변경 블록을 편집 가능한 오른쪽에 적용한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "desktop/extension-profile.cjs"
+          "desktop/workbench/rocketbrainTitlebar.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "command": "diffEditor.revert",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-090-verification.json",
+          "step": "Database diff editor → Ctrl+Alt+R"
+        }
       },
       {
         "id": "D183",
@@ -6404,13 +6609,18 @@
         "sections": [
           "파일 비교"
         ],
-        "connection": "missing",
-        "note": "No matching default action and focused context in the published desktop profile.",
+        "connection": "linked",
+        "note": "비교 화면에서 오른쪽 변경 블록을 편집 가능한 로컬 원본에 적용한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "desktop/extension-profile.cjs"
+          "desktop/workbench/rocketbrainTitlebar.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "command": "rocketbrain.desktop.acceptRightDiff",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-090-verification.json",
+          "step": "Database diff editor → Ctrl+Alt+A"
+        }
       },
       {
         "id": "D184",
@@ -6435,13 +6645,18 @@
         "sections": [
           "파일 비교"
         ],
-        "connection": "missing",
-        "note": "No matching default action and focused context in the published desktop profile.",
+        "connection": "linked",
+        "note": "비교 화면에서 나란히 보기, 인라인 보기와 공백 옵션을 고른다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "desktop/extension-profile.cjs"
+          "desktop/workbench/rocketbrainTitlebar.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "command": "rocketbrain.desktop.compareOptions",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-090-verification.json",
+          "step": "Database diff editor → Ctrl+Shift+D"
+        }
       },
       {
         "id": "D186",
@@ -6485,13 +6700,18 @@
         "sections": [
           "도구창"
         ],
-        "connection": "missing",
-        "note": "No matching default action and focused context in the published desktop profile.",
+        "connection": "linked",
+        "note": "직전에 사용한 도구창을 다시 표시하고 입력 초점을 옮긴다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "desktop/extension-profile.cjs"
+          "desktop/workbench/rocketbrainTitlebar.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "command": "rocketbrain.desktop.focusLastTool",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-090-verification.json",
+          "step": "Database workspace → F12"
+        }
       },
       {
         "id": "D189",
@@ -6500,13 +6720,18 @@
         "sections": [
           "도구창"
         ],
-        "connection": "missing",
-        "note": "No matching default action and focused context in the published desktop profile.",
+        "connection": "linked",
+        "note": "도구창에 초점이 있을 때 도킹 경계를 왼쪽으로 이동한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "desktop/extension-profile.cjs"
+          "desktop/workbench/rocketbrainTitlebar.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "command": "rocketbrain.desktop.stretchTool",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-090-verification.json",
+          "step": "Database left tool window → Ctrl+Alt+Shift+Left"
+        }
       },
       {
         "id": "D190",
@@ -6515,13 +6740,18 @@
         "sections": [
           "도구창"
         ],
-        "connection": "missing",
-        "note": "No matching default action and focused context in the published desktop profile.",
+        "connection": "linked",
+        "note": "도구창에 초점이 있을 때 도킹 경계를 오른쪽으로 이동한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "desktop/extension-profile.cjs"
+          "desktop/workbench/rocketbrainTitlebar.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "command": "rocketbrain.desktop.stretchTool",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-090-verification.json",
+          "step": "Database left tool window → Ctrl+Alt+Shift+Right"
+        }
       },
       {
         "id": "D191",
@@ -6530,13 +6760,18 @@
         "sections": [
           "도구창"
         ],
-        "connection": "missing",
-        "note": "No matching default action and focused context in the published desktop profile.",
+        "connection": "linked",
+        "note": "도구창에 초점이 있을 때 도킹 경계를 위로 이동한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "desktop/extension-profile.cjs"
+          "desktop/workbench/rocketbrainTitlebar.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "command": "rocketbrain.desktop.stretchTool",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-090-verification.json",
+          "step": "Database bottom tool window → Ctrl+Alt+Shift+Up"
+        }
       },
       {
         "id": "D192",
@@ -6545,13 +6780,18 @@
         "sections": [
           "도구창"
         ],
-        "connection": "missing",
-        "note": "No matching default action and focused context in the published desktop profile.",
+        "connection": "linked",
+        "note": "도구창에 초점이 있을 때 도킹 경계를 아래로 이동한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "desktop/extension-profile.cjs"
+          "desktop/workbench/rocketbrainTitlebar.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "command": "rocketbrain.desktop.stretchTool",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-090-verification.json",
+          "step": "Database bottom tool window → Ctrl+Alt+Shift+Down"
+        }
       },
       {
         "id": "D193",

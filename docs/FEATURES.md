@@ -1,12 +1,12 @@
 # 기능별 현재 상태
 
-Rocketbrain 0.180.9과 Desktop 0.8.0 기준. IntelliJ IDEA 120개와 DataGrip 96개, 총 216개 항목을 유지한다.
+Rocketbrain 0.180.10과 Desktop 0.9.0 기준. IntelliJ IDEA 120개와 DataGrip 96개, 총 216개 항목을 유지한다.
 
 각 판정은 기재한 지원 범위의 판정이다. 전체 원본 제품과의 동등성을 검증했다는 뜻은 아니다. 지원 범위·남은 범위·검증 범위와 공개 소스 경로는 [전체 판정 데이터](feature-status.json)에 있다.
 
-미변경 행의 수치와 인용된 최종 VSIX 표현은 이전 검증 이력을 보존한다. [확장 검증](verification.json)과 [Desktop 0.8.0 Windows 실행 검증](desktop-keymap-080-verification.json)에 릴리스별 집계와 실행 근거가 있다.
+미변경 행의 수치와 인용된 최종 VSIX 표현은 이전 검증 이력을 보존한다. [확장 검증](verification.json)과 [Desktop 0.9.0 Windows 실행 검증](desktop-keymap-090-verification.json)에 릴리스별 집계와 실행 근거가 있다.
 
-Desktop Windows 키맵은 JetBrains 2026.3 공식 기본 표 400개를 기준으로 추적한다. 소스에서 **284/400 (71.0%)**를 연결했고, Windows 설치본의 직접 입력과 동작은 **56/400 (14.0%)**를 확인했다. 이전의 72개 우선 목록은 릴리스 이력에 보존한다. [키맵 진행률과 다음 순서](desktop-keymap.md) · [400개 키의 판정과 근거](windows-keymap-audit.json)
+Desktop Windows 키맵은 JetBrains 2026.3 공식 기본 표 400개를 기준으로 추적한다. 소스에서 **318/400 (79.5%)**를 연결했고, Windows 설치본의 직접 입력과 동작은 **89/400 (22.3%)**를 확인했다. 이전의 72개 우선 목록은 릴리스 이력에 보존한다. [키맵 진행률과 다음 순서](desktop-keymap.md) · [400개 키의 판정과 근거](windows-keymap-audit.json)
 
 | 판정 | 항목 수 |
 | --- | ---: |
@@ -54,6 +54,8 @@ Desktop 0.6.0-preview.1에서는 Ctrl+Alt+M으로 Java 메서드를 추출하고
 Desktop 0.7.0은 Java 변수·필드 추출, 메서드 호출 인라인, 이동 키와 Java·SQL의 Ctrl+B 전환을 연결했다. MySQL·MariaDB 설치 검수에서는 탐색기와 그리드의 입력, NULL·DEFAULT의 검토와 커밋을 확인했다. IDEA-027은 메서드 인라인이 확인된 범위에 맞춰 부분 구현으로 정정했다. [설치 검증](desktop-keymap-070-verification.json)
 
 Desktop 0.8.0은 편집·탐색·접기·북마크·Git 비교 키를 넓혔다. Java 지역 변수 인라인과 빠른 디버그 평가, SQL 저장 루틴 사용처, SQL 파일 구조, 결과 그리드의 DDL 접근을 연결했다. [설치 검증](desktop-keymap-080-verification.json)
+
+Desktop 0.9.0은 커서와 사각형 선택, 편집기와 도구창 전환, Java·SQL 문장 편집 단축키를 추가했다. [설치 검증](desktop-keymap-090-verification.json)
 
 | ID | 제품 | 기능 | 현재 판정 |
 | --- | --- | --- | --- |

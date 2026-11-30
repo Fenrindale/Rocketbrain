@@ -38,14 +38,18 @@ const area = page => page.locator('[id="workbench.parts.editor"]');
 const lines = page => area(page).locator('.monaco-editor .view-lines .view-line:visible');
 const picker = page => page.locator('.quick-input-widget:visible').first();
 const status = page => page.locator('[id="workbench.parts.statusbar"]');
+const editorHasFocus = page => area(page).locator('.monaco-editor.focused:visible').first();
 
 function seedJavaStatementsFixture(project) {
   fs.writeFileSync(path.join(project, 'src', 'main', 'java', 'dev', 'rocketbrain', file), source.join('\n'), { flag: 'wx' });
 }
 
 async function openSource(page) {
-  const line = lines(page).first();
-  if (await line.isVisible()) await line.click({ timeout: 10000 });
+  const app = lines(page).filter({ hasText: /\bclass App\b/ }).first();
+  const tab = area(page).getByRole('tab', { selected: true }).first();
+  if (await app.isVisible()) await app.click({ timeout: 10000 });
+  else if (await tab.isVisible() && !await editorHasFocus(page).isVisible()) await tab.click({ timeout: 10000 });
+  await editorHasFocus(page).waitFor({ timeout: 10000 });
   await page.keyboard.press('Control+Shift+n');
   await picker(page).locator('input').first().fill(file, { timeout: 10000 });
   await picker(page).getByText(file, { exact: true }).first().click({ timeout: 15000 });
@@ -59,7 +63,9 @@ async function goTo(page, rawLine, offset, shift = 0) {
   const column = offset(source[row]) + 1;
   assert.ok(column > 0, rawLine);
   const target = row + 1 + shift;
-  await lines(page).first().click({ timeout: 10000 });
+  if (!await editorHasFocus(page).isVisible()) {
+    await area(page).getByRole('tab', { name: /^StatementShortcutFixture\.java\b/, selected: true }).first().click({ timeout: 10000 });
+  }
   await page.keyboard.press('Control+g');
   await picker(page).locator('input').first().waitFor({ timeout: 10000 });
   await page.keyboard.insertText(`${target}:${column}`);
@@ -80,27 +86,44 @@ async function waitForOrder(page, first, second, preceding) {
 
 async function exerciseJavaStatements(page, step) {
   await openSource(page);
+  await page.keyboard.press('Control+s');
   await goTo(page, 'String value =', line => line.indexOf('typedCandidate'));
   for (let i = 0; i < 'typedCandidate'.length; i++) await page.keyboard.press('Shift+ArrowRight');
   await page.keyboard.insertText('typedCan');
   await lines(page).filter({ hasText: /String\s+value\s*=\s*typedCan;/ }).first().waitFor({ timeout: 10000 });
-  await page.keyboard.press('Escape');
+  const suggestions = area(page).locator('.monaco-editor .suggest-widget.visible:visible').first();
+  await suggestions.locator('.monaco-list-row').filter({ hasText: 'typedCandidate' }).first().waitFor({ timeout: 12000 });
+  const diagnostic = page.locator('.notifications-toasts .notification-toast-container:visible')
+    .filter({ hasText: /Rocketbrain Java:|No visible local values match/ }).first();
+  await diagnostic.waitFor({ state: 'hidden', timeout: 5000 });
   await page.keyboard.press('Control+Shift+Space');
-  await picker(page).getByText('Complete java.lang.String', { exact: true }).first().waitFor({ timeout: 30000 });
+  await suggestions.waitFor({ state: 'hidden', timeout: 10000 });
+  const expected = picker(page).getByText('Complete java.lang.String', { exact: true }).first();
+  await expected.or(diagnostic).first().waitFor({ timeout: 30000 });
+  if (!(await expected.isVisible())) throw Error('Expected Java completion did not open: ' + await diagnostic.textContent());
   await picker(page).getByText('typedCandidate', { exact: true }).first().click({ timeout: 10000 });
   await lines(page).filter({ hasText: /String\s+value\s*=\s*typedCandidate/ }).first().waitFor({ timeout: 30000 });
-  step('Java editor → Ctrl+Shift+Space', 'Selected a Javac-verified local String from the expected-type picker and replaced the unfinished prefix.');
+  step('Java editor → Ctrl+Shift+Space', 'Replaced the open basic suggestions with the expected-type picker and inserted the Javac-verified local String.');
 
   await goTo(page, '"statementSecond"', line => line.indexOf('statementSecond'));
   await page.keyboard.press('Control+Shift+ArrowUp');
   await waitForOrder(page, 'statementSecond', 'statementFirst', 'second statement description');
+  await status(page).getByText(/^Ln 7, Col /).first().waitFor({ timeout: 10000 });
+  await page.keyboard.press('Control+z');
+  await waitForOrder(page, 'statementFirst', 'statementSecond');
+  await goTo(page, '"statementFirst"', line => line.indexOf('statementFirst'));
   await page.keyboard.press('Control+Shift+ArrowDown');
+  await waitForOrder(page, 'statementSecond', 'statementFirst', 'second statement description');
+  await page.keyboard.press('Control+z');
   await waitForOrder(page, 'statementFirst', 'statementSecond');
   step('Java editor → Ctrl+Shift+Up and Ctrl+Shift+Down', 'Moved and restored the complete multiline sibling statement, retaining its leading comment.');
 
   await goTo(page, 'pair("elementFirst"', line => line.indexOf('elementFirst'));
   await page.keyboard.press('Control+Alt+Shift+ArrowRight');
   await lines(page).filter({ hasText: /elementSecond.*elementFirst/ }).first().waitFor({ timeout: 25000 });
+  const movedLine = source.find(line => line.includes('pair("elementFirst"'))
+    .replace('"elementFirst", "elementSecond"', '"elementSecond", "elementFirst"');
+  await status(page).getByText(`Ln 16, Col ${movedLine.indexOf('elementFirst') + 1}`, { exact: true }).first().waitFor({ timeout: 10000 });
   await page.keyboard.press('Control+Alt+Shift+ArrowLeft');
   await lines(page).filter({ hasText: /elementFirst.*elementSecond/ }).first().waitFor({ timeout: 25000 });
   step('Java editor → Ctrl+Alt+Shift+Left and Ctrl+Alt+Shift+Right', 'Moved the selected Java call argument right and left with its caret.');

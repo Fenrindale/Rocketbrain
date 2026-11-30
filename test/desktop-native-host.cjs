@@ -18,9 +18,16 @@ const databaseOnly = process.env.RB_DESKTOP_SMOKE_DB_ONLY === '1';
 const javaOnly = process.env.RB_DESKTOP_SMOKE_JAVA_ONLY === '1';
 assert.ok(!(databaseOnly && javaOnly), 'Choose one installed smoke scope.');
 const currentKeys = process.env.RB_DESKTOP_SMOKE_KEYMAP_090 === '1';
+const workbenchOnly = currentKeys && process.env.RB_DESKTOP_SMOKE_WORKBENCH_ONLY === '1';
+const separateWorkbench = currentKeys && process.env.RB_DESKTOP_SMOKE_SEPARATE_WORKBENCH === '1';
+const statementsOnly = currentKeys && !databaseOnly && process.env.RB_DESKTOP_SMOKE_STATEMENTS_ONLY === '1';
+const separateStatements = currentKeys && process.env.RB_DESKTOP_SMOKE_SEPARATE_STATEMENTS === '1';
+const pointerOnly = currentKeys && !databaseOnly && process.env.RB_DESKTOP_SMOKE_POINTER_ONLY === '1';
+const mariaFunctionOnly = currentKeys && engine === 'mariadb' && process.env.RB_DESKTOP_SMOKE_MARIA_FUNCTION_ONLY === '1';
 const pointerKeys = currentKeys ? require('./desktop-native-editor-input.cjs') : undefined;
 const javaStatements = currentKeys && !databaseOnly ? require('./desktop-native-java-statements.cjs') : undefined;
 const sqlStatements = currentKeys && !javaOnly ? require('./desktop-native-sql-keymap-090.cjs') : undefined;
+const workbenchKeys = currentKeys ? require('./desktop-native-workbench-keymap-090.cjs') : undefined;
 const essentialKeys = currentKeys || process.env.RB_DESKTOP_SMOKE_KEYMAP_080 === '1' ? require('./desktop-native-essential-keymap.cjs') : undefined;
 const newKeymap = Boolean(essentialKeys) || process.env.RB_DESKTOP_SMOKE_KEYMAP_070 === '1';
 const contextKeys = newKeymap || process.env.RB_DESKTOP_SMOKE_KEYMAP_060 === '1';
@@ -98,9 +105,11 @@ function createInstalledRun(db) {
   pointerKeys?.seedEditorInput(project);
   javaStatements?.seedJavaStatementsFixture(project);
   sqlStatements?.seedSqlKeymap090(project);
+  workbenchKeys?.seedNativeWorkbench090(project);
   const settings = {
     'rocketbrain.java.enabled': !databaseOnly,
     'editor.multiCursorModifier': 'alt',
+    ...(currentKeys && { 'window.customMenuBarAltFocus': false }),
     'workbench.startupEditor': 'none',
     'window.dialogStyle': 'custom',
     'workbench.secondarySideBar.defaultVisibility': 'hidden',
@@ -365,7 +374,7 @@ async function exerciseJava(page) {
   await localInlineKeys?.exerciseLocalInlineShortcut(page, step, path.join(output, 'maven'));
   await essentialKeys?.exerciseJavaEssentialKeys(page, step);
   await pointerKeys?.exerciseEditorInput(page, 'Java', step);
-  await javaStatements?.exerciseJavaStatements(page, step);
+  if (!separateStatements) await javaStatements?.exerciseJavaStatements(page, step);
 }
 
 async function gridFor(page, contents) {
@@ -751,7 +760,7 @@ async function exerciseDatabase(page, config) {
   await databaseFocusKeys?.exerciseSqlExplorerReveal(page, step);
   if (essentialKeys) {
     await databaseFocusKeys.exerciseSqlStructureAndBookmarks(page, step);
-    await declarationKeys.exerciseSqlRoutineUsages(page, step);
+    await declarationKeys.exerciseSqlRoutineUsages(page, step, { functionOnly: mariaFunctionOnly });
     await essentialKeys.exerciseSqlEssentialKeys(page, step);
   }
   await pointerKeys?.exerciseEditorInput(page, 'Database', step);
@@ -873,6 +882,16 @@ async function exerciseDatabase(page, config) {
   if (minorKeys) await cancelQueryByKey(page, config, true);
 }
 
+async function exerciseWorkbenchKeys(page, mode) {
+  if (!workbenchKeys) return;
+  await workbenchKeys.exerciseSwitcher(page, mode, step);
+  await workbenchKeys.exerciseToolDocks(page, mode, step);
+  await workbenchKeys.exerciseRecentChanges(page, mode, step, path.join(output, 'maven'));
+  await workbenchKeys.openFocusedGitDiff(page, mode, step);
+  await workbenchKeys.exerciseCompareOptionsAndLeft(page, mode, step);
+  if (mode === 'Database') await workbenchKeys.exerciseCompareRight(page, step);
+}
+
 async function submitCommitByKey(page, frame, config, priorValue) {
   const value = 'desktop-keyboard-submit-commit';
   const cell = frame.locator('#grid [data-result-cell]').filter({ hasText: priorValue }).first();
@@ -920,9 +939,27 @@ async function run(db) {
     assert.equal(ready.bundled, true);
     assert.equal(ready.extension, manifest.version);
     assert.deepEqual(fs.readdirSync(extensions).filter(name => name.startsWith('rocketbrain-local.rocketbrain')), []);
-    if (!databaseOnly) await exerciseJava(page);
-    if (!javaOnly) {
+    if (statementsOnly || pointerOnly) {
+      await action(titlebar(page), 'Java Mode').click({ timeout: 12000 });
+      await header(page, 'Java Projects').waitFor({ timeout: 10000 });
+      if (statementsOnly) {
+        await page.locator('[id="workbench.parts.statusbar"]').getByText(/Rocketbrain Java[^\n]*Ready/i).first()
+          .waitFor({ timeout: 60000 });
+        await javaStatements.exerciseJavaStatements(page, step);
+      }
+      if (pointerOnly) await pointerKeys.exerciseEditorInput(page, 'Java', step);
+    } else if (workbenchOnly) {
+      await action(titlebar(page), databaseOnly ? 'Database Mode' : 'Java Mode').click({ timeout: 12000 });
+      await header(page, databaseOnly ? 'Database' : 'Project').waitFor({ timeout: 10000 });
+      if (databaseOnly) await assertSideLayout(page, 'Explorer');
+      await exerciseWorkbenchKeys(page, databaseOnly ? 'Database' : 'Java');
+    } else if (!databaseOnly) {
+      await exerciseJava(page);
+      if (!separateWorkbench) await exerciseWorkbenchKeys(page, 'Java');
+    }
+    if (!workbenchOnly && !statementsOnly && !pointerOnly && !javaOnly) {
       await exerciseDatabase(page, db.config);
+      if (!separateWorkbench) await exerciseWorkbenchKeys(page, 'Database');
       await page.screenshot({ path: path.join(output, 'desktop-db-after-commit.png') });
       await action(titlebar(page), 'Java Mode').click({ timeout: 12000 });
       await header(page, 'Java Projects').waitFor({ state: 'visible', timeout: 10000 });
@@ -940,7 +977,9 @@ async function run(db) {
       build: product.rocketbrainDesktop.version, codeOssCommit: product.rocketbrainDesktop.codeOssCommit,
       extension: ready.extension, bundledVsixSha256: product.rocketbrainDesktop.extensionVsixSha256,
       builtInExtension: ready.bundled, database: db.server.version,
-      scope: javaOnly ? 'java' : databaseOnly ? 'database' : 'java-and-database', steps };
+      scope: statementsOnly ? 'statements-java' : pointerOnly ? 'pointer-java' :
+        workbenchOnly ? (databaseOnly ? 'workbench-database' : 'workbench-java') :
+        javaOnly ? 'java' : databaseOnly ? 'database' : 'java-and-database', steps };
   } catch (error) {
     failure = error;
     if (page) {

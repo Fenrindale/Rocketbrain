@@ -146,13 +146,13 @@ async function exerciseSqlDeclarationUsages(page, step) {
   step('SQL editor → Ctrl+B', 'Opened the live table and column definitions, then used Ctrl+B at each DDL declaration to reopen its workspace SQL uses.');
 }
 
-async function exerciseSqlRoutineUsages(page, step) {
+async function exerciseSqlRoutineUsages(page, step, { functionOnly = false } = {}) {
   const cases = [
     { call: functionCall, prefix: functionPrefix, kind: 'function', row: 3, origin: /\bdeclaration-shortcut\.sql\b/ },
     { call: procedureCall, prefix: procedurePrefix, kind: 'procedure', row: 1, origin: /\broutine-shortcut-call\.sql\b/,
       filename: procedureFixture }
   ];
-  for (const { call, prefix, kind, row, origin, filename } of cases) {
+  for (const { call, prefix, kind, row, origin, filename } of functionOnly ? cases.slice(0, 1) : cases) {
     if (filename) await openSqlFixture(page, filename);
     const definition = new RegExp(routineName + '\\.' + kind + '\\.sql');
     await openLiveDefinition(page, origin, call, prefix.length, definition);
@@ -161,7 +161,11 @@ async function exerciseSqlRoutineUsages(page, step) {
     await page.keyboard.press('Control+b');
     await takeUsage(page, routineName + '(7)', origin, row, prefix.length + 1);
   }
-  step('SQL routine calls → Ctrl+B', 'Opened separate live definitions for a procedure and function with the same name, then returned to the exact qualified CALL or SELECT usage by Ctrl+B.');
+  if (functionOnly) {
+    step('SQL function call → Ctrl+B', 'Opened the live function definition and returned to the exact qualified SELECT usage.');
+  } else {
+    step('SQL routine calls → Ctrl+B', 'Opened separate live definitions for a procedure and function with the same name, then returned to the exact qualified CALL or SELECT usage by Ctrl+B.');
+  }
 }
 
 module.exports = { seedDeclarationUsageFixture, seedRoutineUsageFixture, seedRoutineDatabase, exerciseJavaDeclarationUsages,
