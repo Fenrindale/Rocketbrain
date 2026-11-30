@@ -69,6 +69,8 @@ const namedSql020 = keyScope019 === 'sql-named-mask' && databaseOnly
   ? require('./desktop-native-sql-named-mask-021.cjs') : undefined;
 const expandedJavaCompletion019 = keyScope019 === 'java-expanded-completion' && !databaseOnly
   ? require('./desktop-native-java-second-completion.cjs') : undefined;
+const binaryJavaCompletion019 = keyScope019 === 'java-binary-completion' && !databaseOnly
+  ? require('./desktop-native-java-second-completion.cjs') : undefined;
 const clipboard018 = keyScope018 === 'clipboard-history' ? require('./desktop-native-clipboard-history-018.cjs') : undefined;
 const sqlSurround018 = keyScope018 === 'sql-surround' ? require('./desktop-native-sql-surround-018.cjs') : undefined;
 const inspections018 = keyScope018 === 'inspections' ? require('./desktop-native-inspections-018.cjs') : undefined;
@@ -300,6 +302,7 @@ function createInstalledRun(db) {
   if (!databaseOnly) {
     const javaHome = fs.realpathSync(process.env.RB_DESKTOP_JAVA_HOME ||
       path.join(root, 'research/implementation/runtimes/temurin25/extracted/jdk-25.0.5+8'));
+    binaryJavaCompletion019?.seedBinarySecondCompletionShortcut(project, javaHome);
     const serverPath = fs.realpathSync(process.env.RB_DESKTOP_JDTLS ||
       path.join(root, 'test-output/java-runtime/jdtls-1.63.0'));
     const debugBundle = resolveDebugBundle(process.env.RB_DESKTOP_JAVA_DEBUG_BUNDLE, serverPath);
@@ -1159,6 +1162,7 @@ async function run(db) {
       else if (extractSql020) await extractSql020.exerciseSqlRoutineExtraction020(page, step);
       else if (namedSql020) await namedSql020.exerciseSqlNamedMaskInspection(page, step, project);
       else if (expandedJavaCompletion019) await expandedJavaCompletion019.exerciseInheritedSecondCompletionShortcut(page, step);
+      else if (binaryJavaCompletion019) await binaryJavaCompletion019.exerciseBinarySecondCompletionShortcut(page, step);
       else if (namedJavaInspections019) await namedJavaInspections019.exerciseNamedInspectionMasks(page, step);
       else if (evaluatedInline019) await evaluatedInline019.exerciseEvaluatedInline(page, step, project);
       else if (instanceParameter021) await instanceParameter021.exerciseInstanceParameterShortcut(page, step);

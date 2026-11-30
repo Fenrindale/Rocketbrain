@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { openSqlFixture,placeCursor } = require('./desktop-native-declaration-usage.cjs');
+const binaryFixture = require('./helpers/binary-ancestor-completion-fixture');
 
 const file = 'SecondCompletionShortcut.java';
 const publicType = 'LayerSecondVisible';
@@ -214,5 +215,32 @@ async function exerciseInheritedSecondCompletionShortcut(page,step,selection=Obj
   if (failures.length) throw new AggregateError(failures,failures.map(error=>error.message).join(' | '));
 }
 
+const binaryProofLabels = {
+  inherited: 'Java binary inherited method → Ctrl+Alt+Space',
+  field: 'Java binary inherited field → Ctrl+Space twice'
+};
+
+async function exerciseBinarySecondCompletionShortcut(page,step) {
+  for (const [kind,initial,visible,member,repeatBasic] of [
+    ['inherited',binaryFixture.methodCall,'binaryExactVisible',binaryFixture.method,false],
+    ['field',binaryFixture.fieldAccess,'binaryFieldVisible',binaryFixture.field,true]
+  ]) {
+    await openSqlFixture(page,binaryFixture.consumer);
+    const request=initial.split('(')[0];
+    await placeCursor(page,initial,request.length-1);
+    await pickExpandedCompletion(page,visible,member,'Expanded Java Members',repeatBasic,{
+      detail:/Protected inherited binary instance (method|field).*access must be changed separately/u,
+      requireOrdinary:true,exactOwner:binaryFixture.packageName+'.'+binaryFixture.grandparent+'#'+member,
+      absent:['binaryExactShadowed','binaryExactStatic','binaryExactPrivate']
+    });
+    const completed='receiver.'+member+initial.slice(request.length)+(repeatBasic?';':'');
+    await viewLines(page).filter({hasText:completed}).first().waitFor({timeout:15000});
+    await restoreShortcutFixture(page);
+    await viewLines(page).filter({hasText:initial}).first().waitFor({timeout:10000});
+    step(binaryProofLabels[kind],'Matched the exact protected JAR member absent from ordinary completion, edited the identifier only, and undid the edit.');
+  }
+}
+
 module.exports = { seedSecondCompletionShortcut,exerciseSecondCompletionShortcut,exercisePrivateSecondCompletionShortcut,
-  seedInheritedSecondCompletionShortcut,exerciseInheritedSecondCompletionShortcut,expandedProofLabels };
+  seedInheritedSecondCompletionShortcut,exerciseInheritedSecondCompletionShortcut,expandedProofLabels,
+  seedBinarySecondCompletionShortcut:binaryFixture.seedBinaryAncestor,exerciseBinarySecondCompletionShortcut,binaryProofLabels };

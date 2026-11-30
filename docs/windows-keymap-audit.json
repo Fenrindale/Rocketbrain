@@ -1972,10 +1972,11 @@
           "코드 작성 지원"
         ],
         "connection": "partial",
-        "note": "입력 두 경로에서 정적·한정 JDT 후보를 넓혔다. 상속 및 해석에 실패한 후보에 대한 확대가 남아 있다.",
+        "note": "두 입력 경로에서 정적·한정 JDT 후보와 JDT가 정확히 식별한 JAR 상위 클래스의 protected 메서드·필드를 제안한다. 바이너리 수신 객체 자체, JRT 모듈, 출처를 확정할 수 없는 후보가 남아 있다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "src/java/second-basic-completion.js"
+          "src/java/second-basic-completion.js",
+          "src/java/binary-ancestor-completion.js"
         ],
         "windowsVerified": false,
         "command": "rocketbrain.java.secondBasicCompletion",

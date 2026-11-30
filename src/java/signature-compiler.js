@@ -140,6 +140,12 @@ async function analyzeJavaSources({javaHome,classpath=[],sources,release=25,stor
   }
   else if(inspection.kind==='binaryBeanLifecycle'&&typeof inspection.owner==='string'&&inspection.owner.length<512&&
     inspection.owner.includes('.')&&inspection.owner.split('.').every(validIdentifier))query.push(inspection.kind,inspection.owner);
+  else if(inspection.kind==='binaryAncestorMembers'&&Array.isArray(inspection.targets)&&inspection.targets.length>0&&
+    inspection.targets.length<=12&&Array.isArray(classpath)&&inspection.targets.every(item=>Number.isInteger(item?.archive)&&
+      item.archive>=0&&item.archive<classpath.length&&typeof item.name==='string'&&item.name.length<=512&&
+      item.name.includes('.')&&item.name.split('.').every(validIdentifier))){
+   query.push(inspection.kind,...inspection.targets.map(item=>String(item.archive)+'\t'+item.name));
+  }
   else if(inspection.kind==='springResourceImports'&&Number.isSafeInteger(inspection.offset)&&inspection.offset>=0&&
     validIdentifier(inspection.name)&&sources.some(item=>item.uri===inspection.uri&&
       item.text.startsWith(inspection.name,inspection.offset)))

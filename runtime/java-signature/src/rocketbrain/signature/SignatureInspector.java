@@ -450,6 +450,14 @@ public final class SignatureInspector {
     }
 
     public static void main(String[] args) throws Exception {
+        if (args.length>=6 && args.length<=17 && args[4].equals("binaryAncestorMembers")) {
+            String observedClasspath=Files.readString(Path.of(args[0]),StandardCharsets.UTF_8);
+            var members=BinaryAncestorMembers.inspect(observedClasspath,Arrays.asList(args).subList(5,args.length));
+            System.setOut(new PrintStream(System.out,false,StandardCharsets.UTF_8));
+            System.out.print(json(object("format","RocketbrainSignatureCompiler-v20","processorsEnabled",false,
+                "classGenerationEnabled",false,"errors",List.of(),"binaryAncestorMembers",members)));
+            return;
+        }
         if (args.length==8 && Set.of("packageRenameModules","packageRenameServiceModules").contains(args[4])) {
             inspectSourceModules(args);
             return;
