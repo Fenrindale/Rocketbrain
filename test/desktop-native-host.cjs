@@ -42,7 +42,10 @@ const keyScope015 = process.env.RB_DESKTOP_SMOKE_TARGET_015;
 const keyScope016 = process.env.RB_DESKTOP_SMOKE_TARGET_016;
 const keyScope017 = process.env.RB_DESKTOP_SMOKE_TARGET_017;
 const keyScope018 = process.env.RB_DESKTOP_SMOKE_TARGET_018;
-const keyScope = keyScope018 || keyScope017 || keyScope016 || keyScope015 || keyScope014 || keyScope013 || keyScope012 || keyScope011;
+const keyScope019 = process.env.RB_DESKTOP_SMOKE_TARGET_019;
+const keyScope = keyScope019 || keyScope018 || keyScope017 || keyScope016 || keyScope015 || keyScope014 || keyScope013 || keyScope012 || keyScope011;
+const externalRecent019 = keyScope019 === 'recent-external' ? require('./desktop-native-recent-external-019.cjs') : undefined;
+const javaAttach019 = keyScope019 === 'java-attach' ? require('./desktop-native-java-attach-019.cjs') : undefined;
 const clipboard018 = keyScope018 === 'clipboard-history' ? require('./desktop-native-clipboard-history-018.cjs') : undefined;
 const sqlSurround018 = keyScope018 === 'sql-surround' ? require('./desktop-native-sql-surround-018.cjs') : undefined;
 const inspections018 = keyScope018 === 'inspections' ? require('./desktop-native-inspections-018.cjs') : undefined;
@@ -157,14 +160,15 @@ function createInstalledRun(db) {
   const driver = path.join(output, 'driver');
   const project = path.join(output, 'maven');
   for (const folder of [user, extensions, driver]) fs.mkdirSync(folder, { recursive: true });
+  const isolatedGit = scm016 || externalRecent019;
   fs.cpSync(path.join(root, 'test/fixtures/java/maven'), project,
-    { recursive: true, filter: file => path.basename(file) !== 'target' && (!scm016 || path.basename(file) !== '.git') });
+    { recursive: true, filter: file => path.basename(file) !== 'target' && (!isolatedGit || path.basename(file) !== '.git') });
   javaKeys?.seedJavaKeymapFixture(project);
   if (minorKeys && javaKeys) javaKeys.seedJavaSmartStepFixture(project);
   if (contextKeys && javaKeys) javaKeys.seedExtractionShortcutFixture(project);
   if (newKeymap && javaKeys) javaKeys.seedRefactoringShortcutFixture(project);
   declarationKeys?.seedDeclarationUsageFixture(project);
-  if (!scm016) essentialKeys?.seedEssentialKeys(project);
+  if (!isolatedGit) essentialKeys?.seedEssentialKeys(project);
   if (essentialKeys) declarationKeys.seedRoutineUsageFixture(project);
   localInlineKeys?.seedLocalInlineFixture(project);
   pointerKeys?.seedEditorInput(project);
@@ -217,6 +221,8 @@ function createInstalledRun(db) {
     else symbols018.seedNativeJavaSymbolProofs(project);
   }
   const buildSettings018 = build018?.seedMavenBuild(project, process.env.RB_DESKTOP_MAVEN_HOME, process.env.RB_DESKTOP_MAVEN_CACHE);
+  const externalRecentSettings019 = externalRecent019?.seedNativeExternalRecentChanges(project);
+  javaAttach019?.seedJavaAttach(project);
   if (background017) {
     backgroundProbe017 = databaseOnly ? background017.seedNativeBackgroundImportProject(project, db.nativeBackgroundImport) :
       background017.seedSpringBackgroundProbe(project, { springProject: process.env.RB_DESKTOP_SPRING_PROJECT,
@@ -238,6 +244,7 @@ function createInstalledRun(db) {
     ...scmSettings,
     ...backgroundProbe017?.settings,
     ...buildSettings018,
+    ...externalRecentSettings019,
     'workbench.secondarySideBar.defaultVisibility': 'hidden',
     'telemetry.telemetryLevel': 'off',
     'update.mode': 'none',
@@ -290,7 +297,7 @@ function createInstalledRun(db) {
     ...owned, '--extensionDevelopmentPath=' + driver, '--disable-workspace-trust', '--skip-welcome',
     '--skip-release-notes', '--disable-updates', '--disable-telemetry', '--disable-gpu',
     '--proxy-server=http://127.0.0.1:9', '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0'],
-  { windowsHide: true, env: scm016 ? scm016.nativeScmEnv(env) : env });
+  { windowsHide: true, env: isolatedGit ? require('./desktop-native-scm-016.cjs').nativeScmEnv(env) : env });
   return { child, chromium, configPath, extensions, manifest: bundled.manifest, product, hashes };
 }
 
@@ -1095,7 +1102,15 @@ async function run(db) {
         workbenchOnly ? (databaseOnly ? 'workbench-database' : 'workbench-java') :
         javaOnly ? 'java' : databaseOnly ? 'database' : 'java-and-database'
     };
-    if (keyScope018) {
+    if (keyScope019) {
+      const mode = databaseOnly ? 'Database' : 'Java';
+      const project = path.join(output, 'maven');
+      await action(titlebar(page), mode + ' Mode').click({ timeout: 12000 });
+      await header(page, databaseOnly ? 'Database' : 'Project').waitFor({ timeout: 10000 });
+      if (externalRecent019) await externalRecent019.exerciseNativeExternalRecentChanges(page, mode, step, project);
+      else if (javaAttach019 && !databaseOnly) await javaAttach019.exerciseJavaAttach(page, step, project);
+      else throw Error('Choose a supported 0.19 keymap verification scope.');
+    } else if (keyScope018) {
       const mode = databaseOnly ? 'Database' : 'Java';
       const project = path.join(output, 'maven');
       await action(titlebar(page), mode + ' Mode').click({ timeout: 12000 });
