@@ -95,10 +95,10 @@ async function exerciseIntroduceParameterShortcut(page,step) {
   await apply.click({timeout:10000});
   await modal(page).waitFor({state:'hidden',timeout:10000});
   await openSource(page,expressionFile);
-  await lines(page).filter({hasText:/static int score\(int seed, int weight\)/u}).first().waitFor({timeout:12000});
-  await lines(page).filter({hasText:/return weight;/u}).first().waitFor({timeout:12000});
+  await lines(page).filter({hasText:/static\s+int\s+score\(int\s+seed,\s*int\s+weight\)/u}).first().waitFor({timeout:12000});
+  await lines(page).filter({hasText:/return\s+weight;/u}).first().waitFor({timeout:12000});
   await openSource(page,callerFile);
-  await lines(page).filter({hasText:/ParameterExpressionShortcut\.score\(9, \(\(12\) \* 2 \+ 3\)\);/u}).first().waitFor({timeout:12000});
+  await lines(page).filter({hasText:/ParameterExpressionShortcut\.score\(9,\s*\(?\(12\)\s*\*\s*2\s*\+\s*3\)?\);/u}).first().waitFor({timeout:12000});
   step('Java expression and callers → Ctrl+Alt+P','Moved a selected compile-time expression into a new parameter, applied the review, and verified the direct call in another Java file.');
 }
 

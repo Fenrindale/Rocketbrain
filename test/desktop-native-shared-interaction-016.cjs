@@ -147,8 +147,18 @@ async function toolWindows(page, mode, record) {
 async function settings(page, record) {
   await focus(page);
   await page.keyboard.press('Control+Alt+s');
-  await part(page, 'editor').locator('.settings-editor:visible input').first().waitFor({ timeout });
-  record('Ctrl+Alt+S', 'Opened the settings editor and verified that its search control was visible.');
+  const modal = page.locator('.monaco-modal-editor-block:visible');
+  try {
+    await page.locator('.settings-editor:visible input').first().waitFor({ timeout });
+    record('Ctrl+Alt+S', 'Opened the settings editor and verified that its search control was visible.');
+  } finally {
+    if (await modal.isVisible()) {
+      const close = modal.getByRole('button', { name: /close/i }).first();
+      if (await close.isVisible()) await close.click({ timeout });
+      else await page.keyboard.press('Control+F4');
+      await modal.waitFor({ state: 'hidden', timeout });
+    }
+  }
 }
 
 async function replaceInFiles(page, record) {

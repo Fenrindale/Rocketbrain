@@ -24,20 +24,30 @@ async function expectLine(page, expected) {
   )).some(line => line.textContent.replaceAll('\u00a0', ' ') === text), expected, { timeout: 10000 });
 }
 
+async function focusElement(page, text, name, line) {
+  const expected = page.locator('[id="workbench.parts.statusbar"]')
+    .getByText(new RegExp('^Ln ' + line + ', Col ')).first();
+  for (let attempt = 0; attempt < 3; attempt++) {
+    await placeCursor(page, text, text.indexOf(name) + 1);
+    try { await expected.waitFor({ timeout: 1500 }); return; }
+    catch (error) { if (error.name !== 'TimeoutError' || attempt === 2) throw error; }
+  }
+}
+
 async function exerciseSqlElementMove(page, step) {
   await openSqlFixture(page, filename);
-  await placeCursor(page, insert, insert.indexOf('label') + 1);
+  await focusElement(page, insert, 'label', 1);
   await page.keyboard.press('Control+Alt+Shift+ArrowRight');
   await expectLine(page, swapped);
-  await placeCursor(page, update, update.indexOf('label') + 1);
+  await focusElement(page, update, 'label', 2);
   await page.keyboard.press('Control+Alt+Shift+ArrowRight');
   await expectLine(page, updated);
   step(proofLabels.D101, 'Moved the explicit column with its value in both INSERT rows, then moved an UPDATE assignment while preserving WHERE.');
 
-  await placeCursor(page, swapped, swapped.indexOf('CONCAT') + 1);
+  await focusElement(page, swapped, 'CONCAT', 1);
   await page.keyboard.press('Control+Alt+Shift+ArrowLeft');
   await expectLine(page, insert);
-  await placeCursor(page, updated, updated.indexOf('label') + 1);
+  await focusElement(page, updated, 'label', 2);
   await page.keyboard.press('Control+Alt+Shift+ArrowLeft');
   await expectLine(page, update);
   step(proofLabels.D100, 'Moved a selected nested value left with the corresponding column and every row, then restored the original assignment order.');

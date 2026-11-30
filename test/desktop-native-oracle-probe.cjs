@@ -13,6 +13,14 @@ const picker = page => page.locator('.quick-input-widget:visible').first();
 const editor = page => page.locator('[id="workbench.parts.editor"]');
 const currentLine = page => editor(page).locator('.monaco-editor .view-line:visible');
 
+async function resumeOracle(page) {
+  await page.waitForFunction(() => [...document.querySelectorAll('.debug-toolbar .action-label')]
+    .some(action => /\bContinue\b/.test(action.getAttribute('aria-label') || action.getAttribute('title') || '') &&
+      action.getAttribute('aria-disabled') !== 'true' && !action.classList.contains('disabled')),
+  undefined, { timeout: 15000 });
+  await page.keyboard.press('F9');
+}
+
 function oracleFixture() {
   const directory = fs.realpathSync(process.env.RB_DESKTOP_ORACLE_FIXTURE_DIR);
   const file = name => path.join(directory, name);
@@ -108,13 +116,14 @@ async function exerciseOracleProbe(page, step, project, fixture) {
   await wait(event => event.stop === 'entry', 'Oracle did not start its authenticated Probe session.');
   step('Oracle editor → Alt+Shift+F9', 'Selected the approved Oracle Free profile, authenticated, and opened the live Probe session.');
 
-  await page.keyboard.press('F9');
+  await resumeOracle(page);
   await frame('RB_PROBE_CALCULATE', 7);
   step('Paused Oracle → F9', 'Resumed past entry and reached the preselected executable line in the real Oracle routine.');
   step('Oracle editor → Ctrl+F8', 'A breakpoint created with the shortcut before launch stopped the actual Oracle routine at its exact line.');
   await row.click();
   await page.keyboard.press('Alt+F8');
   const extended = process.env.RB_DESKTOP_SMOKE_ORACLE_EXTENDED === '1';
+  let expressionFailure;
   await showValue(page, extended ? 'Evaluate Expression' : 'Evaluate Oracle Scalar', 'V_TOTAL');
   await page.getByText(/V_TOTAL\s*=\s*7\s*$/u).first().waitFor({ timeout: 10000 });
   step('Paused Oracle → Alt+F8', 'Read V_TOTAL = 7 from the suspended Oracle frame.');
@@ -122,7 +131,10 @@ async function exerciseOracleProbe(page, step, project, fixture) {
   await page.keyboard.press('Control+Alt+F8');
   await page.getByText(/v_total\s*=\s*7\s*$/iu).last().waitFor({ timeout: 10000 });
   step('Paused Oracle editor → Ctrl+Alt+F8', 'Read the scalar under the editor caret from the same suspended Oracle frame.');
-  if (extended) await require('./desktop-native-oracle-expressions-018.cjs').exerciseOracleExpressionShortcuts(page, step);
+  if (extended) {
+    try { await require('./desktop-native-oracle-expressions-018.cjs').exerciseOracleExpressionShortcuts(page, step); }
+    catch (error) { expressionFailure = error; }
+  }
   await page.keyboard.press('F8');
   await frame('RB_PROBE_CALCULATE', 8);
   step('Paused Oracle → F8', 'Stepped over the multiplication in real Oracle and stopped at the next executable line.');
@@ -139,7 +151,7 @@ async function exerciseOracleProbe(page, step, project, fixture) {
   await launch(page, fixture, false);
   await wait(event => event.stop === 'entry', 'Oracle did not start the current nested routine.');
   step('Oracle editor → Shift+F9', 'Launched the focused deployed Oracle routine with its approved configuration.');
-  await page.keyboard.press('F9');
+  await resumeOracle(page);
   await frame('RB_PROBE_NESTED', 7);
   await nested.click();
   await openSqlFixture(page, 'RB_PROBE_RECURSE.sql');
@@ -156,9 +168,10 @@ async function exerciseOracleProbe(page, step, project, fixture) {
   await wait(event => event.terminated, 'The second private Probe session did not end.');
   if (extended) {
     await require('./desktop-native-oracle-extended-016.cjs').exerciseOracleExtended(page, step, {
-      fixture, wait, frame, select, launch, approveTarget, currentLine, picker
+      fixture, wait, frame, select, launch, approveTarget, currentLine, picker, resumeOracle
     });
   }
+  if (expressionFailure) throw expressionFailure;
 }
 
 module.exports = { driverName, oracleFixture, seedOracleProbe, exerciseOracleProbe, routines };
