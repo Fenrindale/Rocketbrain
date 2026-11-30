@@ -152,7 +152,7 @@ function registerJavaSourceAnalysis(context,vscode,{java}) {
 
   async function compile(state,project,sources,inspection,cancellation,{newSources = [],errorTitle,allowTypeImportErrors=false,draftUri} = {}) {
     if (!sources.length) throw Error('No saved Java source was found in this scope.');
-    if (draftUri && !['expectedCompletion','springQualifier','copyReference','javaSurround'].includes(inspection.kind)) {
+    if (draftUri && !['expectedCompletion','expectedSite','springQualifier','copyReference','javaSurround'].includes(inspection.kind)) {
       throw Error('This Java analysis requires saved sources.');
     }
     const classpath = await classpaths(project,cancellation);

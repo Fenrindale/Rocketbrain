@@ -145,9 +145,14 @@ async function analyzeJavaSources({javaHome,classpath=[],sources,release=25,stor
   else if(inspection.kind==='conversion'&&sources.some(item=>item.uri===inspection.uri))query.push('conversion',inspection.uri);
   else if(inspection.kind==='cleanup'&&['plan','verify'].includes(inspection.stage)&&
     sources.some(item=>item.uri===inspection.uri))query.push('cleanup',inspection.uri,inspection.stage);
-  else if(inspection.kind==='expectedCompletion'&&['plan','verify'].includes(inspection.stage)&&
+  else if(inspection.kind==='expectedSite'&&Number.isSafeInteger(inspection.start)&&Number.isSafeInteger(inspection.end)&&
+    inspection.start>=0&&inspection.end>inspection.start&&inspection.end-inspection.start<=128&&
+    sources.some(item=>item.uri===inspection.uri&&inspection.end<=item.text.length)){
+    query.push('expectedSite',inspection.uri,String(inspection.start),String(inspection.end));
+  }
+  else if(inspection.kind==='expectedCompletion'&&['plan','verify','derived'].includes(inspection.stage)&&
     Number.isSafeInteger(inspection.start)&&Number.isSafeInteger(inspection.end)&&inspection.start>=0&&
-    inspection.end>inspection.start&&inspection.end-inspection.start<=128&&
+    inspection.end>inspection.start&&inspection.end-inspection.start<=(inspection.stage==='derived'?4096:128)&&
     sources.some(item=>item.uri===inspection.uri&&inspection.end<=item.text.length)){
     query.push('expectedCompletion',inspection.uri,String(inspection.start),String(inspection.end),inspection.stage);
   }

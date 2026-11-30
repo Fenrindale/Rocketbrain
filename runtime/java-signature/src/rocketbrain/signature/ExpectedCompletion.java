@@ -106,7 +106,9 @@ final class ExpectedCompletion {
         if (parent==null) return null;
         if (parent.getLeaf() instanceof VariableTree variableTree && variableTree.getInitializer()==expression.getLeaf() &&
                 trees.getElement(parent) instanceof VariableElement variable &&
-            variable.getKind()==ElementKind.LOCAL_VARIABLE) return new Target(variable.asType(),"initializer","");
+            (variable.getKind()==ElementKind.LOCAL_VARIABLE || variable.getKind()==ElementKind.FIELD)) {
+            return new Target(variable.asType(),"initializer","");
+        }
         if (parent.getLeaf() instanceof AssignmentTree assignment && assignment.getExpression()==expression.getLeaf()) {
             return new Target(trees.getTypeMirror(new TreePath(parent,assignment.getVariable())),"assignment","");
         }
@@ -233,7 +235,8 @@ final class ExpectedCompletion {
         return result;
     }
 
-    Map<String,Object> inspect(int start, int end, boolean plan) {
+    Map<String,Object> inspect(int start, int end, String stage) {
+        boolean plan=stage.equals("plan"),derived=stage.equals("derived");
         var exact=new ArrayList<TreePath>();
         new TreePathScanner<Void,Void>() {
             private void record(Tree tree) {
@@ -249,8 +252,20 @@ final class ExpectedCompletion {
                 return super.visitTypeCast(tree,p);
             }
             @Override public Void visitIdentifier(IdentifierTree tree, Void p) {
-                if (!plan) record(tree);
+                if (!plan && !derived) record(tree);
                 return super.visitIdentifier(tree,p);
+            }
+            @Override public Void visitNewClass(NewClassTree tree,Void p) {
+                if (derived && tree.getClassBody()==null) record(tree);
+                return super.visitNewClass(tree,p);
+            }
+            @Override public Void visitMethodInvocation(MethodInvocationTree tree,Void p) {
+                if (derived && tree.getMethodSelect() instanceof MemberSelectTree) record(tree);
+                return super.visitMethodInvocation(tree,p);
+            }
+            @Override public Void visitMemberSelect(MemberSelectTree tree,Void p) {
+                if (derived) record(tree);
+                return super.visitMemberSelect(tree,p);
             }
         }.scan(unit,null);
         if (exact.size()!=1) return error("Place the cursor on a standalone unfinished Java value.");
@@ -258,8 +273,14 @@ final class ExpectedCompletion {
         Target target=target(site);
         if (target!=null) target=new Target(target.types().stream().filter(this::meaningful).toList(),target.context(),target.call());
         if (target==null || target.types().isEmpty()) return error("No concrete Java value type was identified at this expression.");
-        indexBindings();
         var report=object("expectedType",target.displayName(),"context",target.context(),"call",target.call());
+        if (derived) {
+            var selected=derivedValue(site,target);
+            if (selected==null) return error("The completed Java expression is not a type-compatible constructor or member.");
+            report.put("selected",selected);
+            return report;
+        }
+        indexBindings();
         if (plan) report.put("candidates",candidates(site,start,target));
         else {
             if (!(trees.getElement(site) instanceof VariableElement binding) || !compatible(binding,target)) {
@@ -270,5 +291,24 @@ final class ExpectedCompletion {
             report.put("selected",variable(binding,declaration));
         }
         return report;
+    }
+
+    private Map<String,Object> derivedValue(TreePath site,Target target) {
+        var value=trees.getTypeMirror(site);
+        if (value==null || raw(value) || target.types().stream().noneMatch(expected->types.isAssignable(value,expected))) return null;
+        var element=trees.getElement(site);
+        if (element==null || !(element.getEnclosingElement() instanceof TypeElement owner) || owner.getQualifiedName().isEmpty()) return null;
+        if (element instanceof ExecutableElement exec) {
+            boolean constructor=site.getLeaf() instanceof NewClassTree && exec.getKind()==ElementKind.CONSTRUCTOR;
+            if (!constructor && !(site.getLeaf() instanceof MethodInvocationTree && exec.getKind()==ElementKind.METHOD)) return null;
+            return object("kind",constructor?"constructor":"method","owner",owner.getQualifiedName().toString(),
+                "name",constructor?owner.getSimpleName().toString():exec.getSimpleName().toString(),
+                "binding",SignatureInspector.key(exec),"type",value.toString());
+        }
+        if (site.getLeaf() instanceof MemberSelectTree && element instanceof VariableElement field && field.getKind().isField()) {
+            return object("kind","field","owner",owner.getQualifiedName().toString(),"name",field.getSimpleName().toString(),
+                "binding",owner.getQualifiedName()+"#"+field.getSimpleName(),"type",value.toString());
+        }
+        return null;
     }
 }

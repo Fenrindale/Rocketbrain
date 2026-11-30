@@ -2,6 +2,7 @@
 
 const path = require('node:path');
 const { completionHole,substitute,readCompletion,verifyCompletion } = require('./expected-completion');
+const { proposalHole,readProposalSite,jdtProposalCandidates,proposalExpression,verifyProposal } = require('./expected-completion-proposals');
 const { lexJava } = require('../spring/java');
 
 const COMMAND = 'rocketbrain.java.completeExpectedValue';
@@ -51,7 +52,9 @@ function createExpectedCompletion(vscode,{
     assertReady(cancellation);
     if (!valid(document)||!position) throw Error('Place the cursor inside a Java source file in this workspace.');
     const {version,uri}=document, text=document.getText();
-    const hole=completionHole(text,document.offsetAt(document.validatePosition(position)));
+    const point=document.validatePosition(position), cursor=document.offsetAt(point);
+    const proposal=typeof java.completionProposals==='function'?proposalHole(text,cursor):undefined;
+    const ordinary=proposal?undefined:completionHole(text,cursor);
     const state=await projects(cancellation),project=findProject(state.projects,uri);
     const sources=await classSources(project,cancellation,uri);
     const anchor=sources.find(file=>!path.relative(vscode.Uri.parse(file.uri).fsPath,uri.fsPath));
@@ -65,26 +68,69 @@ function createExpectedCompletion(vscode,{
         throw Error('The Java source or runtime changed. Request completion again.');
       }
     }
+    let site;
+    if (proposal) {
+      const parsed=await compile(state,project,sources.map(file=>file===anchor?{...file,text:proposal.normalized}:file),
+        {kind:'expectedSite',uri:anchor.uri,start:proposal.start,end:proposal.markerEnd},cancellation,{draftUri:uri});
+      site=readProposalSite(proposal,parsed.expectedSite);
+      checkAnchor(cancellation);
+    }
+    const hole=site?{...site,prefix:''}:ordinary;
     const analyze=(name,stage,token)=>compile(state,project,sources.map(file=>file===anchor?{...file,text:substitute(text,hole,name)}:file),
       {kind:'expectedCompletion',uri:anchor.uri,start:hole.start,end:hole.start+name.length,stage},token,
       {draftUri:uri,errorTitle:stage==='plan'?'Complete the surrounding Java syntax first. Javac: ':'The selected Java completion does not compile: '});
     const analyzed=await probeExpectedType(analyze,anchor.uri,hole,checkAnchor,cancellation,text);
     checkAnchor(cancellation);
     const data=readCompletion(analyzed.expectedCompletion,hole);
+    if (proposal) {
+      const params={textDocument:{uri:uri.toString()},position:{line:point.line,character:point.character}};
+      const response=await java.completionProposals(params,cancellation);
+      checkAnchor(cancellation);
+      const offsetAt=value=>{
+        if (!Number.isSafeInteger(value?.line)||!Number.isSafeInteger(value?.character)||value.line<0||value.character<0) return NaN;
+        const requested=new vscode.Position(value.line,value.character), actual=document.validatePosition(requested);
+        return actual.line===requested.line&&actual.character===requested.character?document.offsetAt(actual):NaN;
+      };
+      const available=jdtProposalCandidates(response,proposal,site,offsetAt,cursor), candidates=[];
+      for (let index=0;index<available.length;index+=3) {
+        const checked=await Promise.all(available.slice(index,index+3).map(async option=>{
+          checkAnchor(cancellation);
+          try {
+            const candidate=await analyze(proposalExpression(text,site,proposal,option),'derived',cancellation);
+            if (candidate.classpathFingerprint!==analyzed.classpathFingerprint) throw Error('The Java classpath changed during completion.');
+            const binding=verifyProposal(data,option,candidate.expectedCompletion);
+            return binding&&{...option,type:binding.type,binding:Object.freeze(binding)};
+          } catch (error) {
+            checkAnchor(cancellation);
+            if (!error.javaDiagnostics) throw error;
+          }
+        }));
+        candidates.push(...checked.filter(Boolean));
+      }
+      data.candidates=candidates;
+      data.completionKind=proposal.kind;
+    }
     const report=Object.freeze({...data,candidates:Object.freeze(data.candidates.map(candidate=>Object.freeze({...candidate})))});
-    reports.set(report,{document,uri,text,hole,project,sources,originals,checkAnchor,analyze,analyzed});
+    reports.set(report,{document,uri,text,hole,proposal,site,project,sources,originals,checkAnchor,analyze,analyzed});
     return report;
   }
 
   async function apply(report,name,{cancellation}={}) {
     assertReady(cancellation);
-    const record=reports.get(report), choice=record&&report.candidates.find(item=>item.name===name);
+    const record=reports.get(report), matching=record&&report.candidates.filter(item=>item.id?item.id===name:item.name===name);
+    const choice=matching?.length===1?matching[0]:undefined;
     if (!choice) throw Error('Choose a type-compatible value from the current Java completion list.');
-    const {document,uri,text,hole,project,sources,originals,checkAnchor,analyze,analyzed}=record;
+    const {document,uri,text,hole,proposal,site,project,sources,originals,checkAnchor,analyze,analyzed}=record;
     checkAnchor(cancellation);
-    const proposed=await analyze(choice.name,'verify',cancellation);
+    const value=proposal?proposalExpression(text,site,proposal,choice):choice.name;
+    const proposed=await analyze(value,proposal?'derived':'verify',cancellation);
     if (proposed.classpathFingerprint!==analyzed.classpathFingerprint) throw Error('The Java classpath changed during completion. Request it again.');
-    verifyCompletion(report,choice,proposed.expectedCompletion);
+    if (proposal) {
+      const binding=verifyProposal(report,choice,proposed.expectedCompletion);
+      if (!binding || JSON.stringify(binding)!==JSON.stringify(choice.binding)) {
+        throw Error('The Java completion changed its selected member or constructor.');
+      }
+    } else verifyCompletion(report,choice,proposed.expectedCompletion);
     const editor=await vscode.window.showTextDocument(document,{preview:false});
     const live=await classSources(project,cancellation,uri),entries=await classpaths(project,cancellation);
     if (live.length!==originals.size||live.some(item=>item.sha!==originals.get(item.uri))||
@@ -94,15 +140,16 @@ function createExpectedCompletion(vscode,{
     checkAnchor(cancellation);
     assertUnchangedSourceSnapshots(sources,uri);
     proposed.validateClasspath();
-    const desired=substitute(text,hole,choice.name);
+    const editHole=proposal||hole, insert=choice.insert??choice.name;
+    const desired=substitute(text,editHole,insert);
     reports.delete(report);
     if (desired===text) return {state:'already-complete',choice,expectedType:report.expectedType};
-    const range=new vscode.Range(document.positionAt(hole.start),document.positionAt(hole.end));
-    if (!await editor.edit(edit=>edit.replace(range,choice.name),{undoStopBefore:true,undoStopAfter:true})) {
+    const range=new vscode.Range(document.positionAt(editHole.start),document.positionAt(editHole.end));
+    if (!await editor.edit(edit=>edit.replace(range,insert),{undoStopBefore:true,undoStopAfter:true})) {
       throw Error('The Java buffer changed while inserting the completed value.');
     }
     if (document.getText()===desired) {
-      const end=document.positionAt(hole.start+choice.name.length);
+      const end=document.positionAt(editHole.start+insert.length);
       editor.selection=new vscode.Selection(end,end);
     }
     return {state:'applied',choice,expectedType:report.expectedType};
@@ -110,17 +157,24 @@ function createExpectedCompletion(vscode,{
 
   async function run() {
     const editor=vscode.window.activeTextEditor;
+    const position=editor?.selection.active;
     await vscode.commands.executeCommand('hideSuggestWidget');
     const report=await operation('Find Type-Compatible Java Values',cancellation=>inspect({
-      document:editor?.document,position:editor?.selection.active,cancellation
+      document:editor?.document,position,cancellation
     }));
     if (!report.candidates.length) {
-      void vscode.window.showInformationMessage('No visible local values match '+report.expectedType+'.');
+      const category=report.completionKind==='new'?'constructors':'members';
+      void vscode.window.showInformationMessage(report.completionKind?'No compatible Java '+category+' match '+report.expectedType+'.':
+        'No visible local values match '+report.expectedType+'.');
       return null;
     }
-    const choice=await vscode.window.showQuickPick(report.candidates.map(item=>({label:item.name,description:item.type})),
-      {title:'Complete '+report.expectedType,placeHolder:'Choose a parameter or initialized local value'});
-    return choice&&operation('Verify Java Value Completion',cancellation=>apply(report,choice.label,{cancellation}));
+    const current=()=>vscode.window.activeTextEditor===editor&&editor.selection.active.line===position.line&&
+      editor.selection.active.character===position.character;
+    if (!current()) return;
+    const choice=await vscode.window.showQuickPick(report.candidates.map(item=>({id:item.id||item.name,label:item.label||item.name,
+      description:item.type,detail:item.fqn})),{title:'Complete '+report.expectedType,
+      placeHolder:report.completionKind?'Choose a type-compatible Java proposal':'Choose a parameter or initialized local value'});
+    return choice&&current()&&operation('Verify Java Value Completion',cancellation=>apply(report,choice.id,{cancellation}));
   }
 
   return {inspect,apply,run};

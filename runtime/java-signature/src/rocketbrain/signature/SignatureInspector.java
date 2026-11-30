@@ -471,7 +471,7 @@ public final class SignatureInspector {
                 !(args.length == 10 && args[4].equals("methodInline")) &&
                 !(args.length >= 8 && args.length <= 107 && args[4].equals("localInline")) &&
                 !(args.length == 9 && args[4].equals("expectedCompletion")) &&
-                !(args.length == 8 && Set.of("copyReference","javaSurround").contains(args[4])) &&
+                !(args.length == 8 && Set.of("copyReference","javaSurround","expectedSite").contains(args[4])) &&
                 !(args.length == 10 && args[4].equals("editorStatements")) &&
                 !(args.length == 8 && args[4].equals("springQualifier")) &&
                 !(args.length == 8 && args[4].equals("typeStructure")) &&
@@ -519,7 +519,21 @@ public final class SignatureInspector {
             }
             StringWriter compilerOutput = new StringWriter();
             JavacTask task = (JavacTask) compiler.getTask(compilerOutput, files, diagnostics, options, null, sources);
-            List<CompilationUnitTree> units = new ArrayList<>(); task.parse().forEach(units::add); task.analyze();
+            List<CompilationUnitTree> units = new ArrayList<>(); task.parse().forEach(units::add);
+            if (args.length==8 && args[4].equals("expectedSite")) {
+                var problems=errors(diagnostics);
+                var report=object("format","RocketbrainSignatureCompiler-v20","processorsEnabled",false,
+                    "classGenerationEnabled",false,"errors",problems);
+                if (problems.isEmpty()) {
+                    var target=units.stream().filter(item->item.getSourceFile().toUri().toString().equals(args[5])).findFirst().orElseThrow();
+                    report.put("expectedSite",ExpectedCompletionSite.inspect(target,Trees.instance(task).getSourcePositions(),
+                        Integer.parseInt(args[6]),Integer.parseInt(args[7])));
+                }
+                System.setOut(new PrintStream(System.out,false,StandardCharsets.UTF_8));
+                System.out.print(json(report));
+                return;
+            }
+            task.analyze();
             Trees trees = Trees.instance(task); Elements elements = task.getElements(); Types types=task.getTypes(); SourcePositions positions = trees.getSourcePositions();
             if (args.length > 4 && !packageServiceBindings && !constructorParameter && !introducedParameter) {
                 System.setOut(new PrintStream(System.out,false,StandardCharsets.UTF_8));
@@ -593,7 +607,7 @@ public final class SignatureInspector {
                     else if (args[4].equals("expectedCompletion")) {
                         var unit = units.stream().filter(item -> item.getSourceFile().toUri().toString().equals(args[5])).findFirst().orElseThrow();
                         report.put("expectedCompletion",new ExpectedCompletion(task,unit)
-                            .inspect(Integer.parseInt(args[6]),Integer.parseInt(args[7]),args[8].equals("plan")));
+                            .inspect(Integer.parseInt(args[6]),Integer.parseInt(args[7]),args[8]));
                     }
                     else if (args[4].equals("copyReference")) {
                         var unit = units.stream().filter(item -> item.getSourceFile().toUri().toString().equals(args[5])).findFirst().orElseThrow();

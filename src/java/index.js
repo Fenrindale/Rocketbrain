@@ -324,6 +324,16 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
     if(client!==server||!vscode.workspace.isTrusted)throw Error('The Java language server changed during navigation.');
     return locations;
   };
+  api.completionProposals=async(position,cancellation)=>{
+    const server=client;
+    const available=()=>server&&server===client&&state.state==='running'&&vscode.workspace.isTrusted&&!cancellation?.isCancellationRequested;
+    if (!available()) throw Error('Start the independent Java language server before completing a Java expression.');
+    await definitionReadiness?.wait(cancellation);
+    if (!available()) throw Error('Java completion was cancelled while waiting for indexing.');
+    const result=await server.sendRequest('textDocument/completion',{...position,context:{triggerKind:1}},...(cancellation?[cancellation]:[]));
+    if (!available()) throw Error('The Java language server changed during completion.');
+    return result;
+  };
   debuggerController = registerJavaDebugger(vscode,api,output,refactoringRequest,context.workspaceState);
   api.debug = debuggerController;
   api.debug.asyncTrace = require('./async-trace-vscode').registerJavaAsyncTrace(context, vscode, debuggerController);

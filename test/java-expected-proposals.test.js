@@ -1,0 +1,173 @@
+'use strict';
+
+const assert=require('node:assert/strict');
+const fs=require('node:fs/promises');
+const os=require('node:os');
+const path=require('node:path');
+const {fileURLToPath,pathToFileURL}=require('node:url');
+const {test}=require('node:test');
+const {proposalHole,readProposalSite,jdtProposalCandidates,verifyProposal}=require('../src/java/expected-completion-proposals');
+const {createExpectedCompletion}=require('../src/java/expected-completion-vscode');
+const {analyzeJavaSources}=require('../src/java/signature-compiler');
+const {resolveLaunch,serverSettings}=require('../src/java/runtime');
+const {StdioLsp,until}=require('./helpers/stdio-lsp');
+
+const config=process.env.ROCKETBRAIN_JAVA_TEST_CONFIG;
+
+test('advanced Java completion anchors only one terminal token and keeps constructor and member arguments',()=>{
+  const text='List<String> values = new ArrayL(7);';
+  const hole=proposalHole(text,text.indexOf('ArrayL')+6);
+  const site=readProposalSite(hole,{kind:'new',start:text.indexOf('new'),end:text.indexOf(';'),argumentCount:1});
+  const offsetAt=point=>point?.character;
+  const constructor={label:'ArrayList(int initialCapacity)',kind:4,detail:'java.util.ArrayList.ArrayList(int initialCapacity)',
+    insertText:'ArrayList',textEdit:{range:{start:{character:hole.start},end:{character:hole.end}},newText:'ArrayList<>'}};
+  assert.deepEqual(jdtProposalCandidates([constructor],hole,site,offsetAt,hole.end).map(item=>item.insert),['java.util.ArrayList<>']);
+  assert.deepEqual(jdtProposalCandidates([{...constructor,textEdit:{...constructor.textEdit,range:{
+    start:{character:0},end:{character:hole.end}}}}],hole,site,offsetAt,hole.end),[]);
+  assert.equal(proposalHole('String value = "new ArrayL";',24),undefined);
+  const empty='List<String> values = new ;';
+  const blank=proposalHole(empty,empty.indexOf(';'));
+  assert.equal(blank.appendParens,true);
+  assert.match(blank.normalized,/new RocketbrainExpectedCompletionHole\(\);/u);
+  assert.equal(readProposalSite(blank,{kind:'new',start:empty.indexOf('new'),
+    end:blank.normalized.indexOf(';'),argumentCount:0}).end,empty.indexOf(';'));
+  assert.throws(()=>readProposalSite(blank,{kind:'member',start:0,end:1,argumentCount:-1}),/complete Java expression/u);
+  const before={expectedType:'java.lang.String',context:'argument',call:'fixture.Probe#use(java.lang.String)'};
+  const option={kind:'method',name:'name'};
+  const selected={...option,type:'java.lang.String',owner:'fixture.Report',binding:'fixture.Report#name()'};
+  assert.equal(verifyProposal(before,option,{...before,selected}),selected);
+  assert.equal(verifyProposal(before,option,{...before,call:'fixture.Probe#use(java.lang.Object)',selected}),undefined);
+});
+
+test('real JDT and Javac complete a Spring constructor, generic subtype and typed chain without running project code',{
+  skip:!config,timeout:210000
+},async t=>{
+  const settingsConfig=JSON.parse(await fs.readFile(config,'utf8'));
+  const {javaHome,serverPath}=settingsConfig.settings||settingsConfig;
+  const base=await fs.realpath(os.tmpdir()),root=await fs.mkdtemp(path.join(base,'rb-expected-proposals-'));
+  const project=path.join(root,'project'),file=path.join(project,'src','main','java','fixture','SpringExpected.java');
+  const uri=pathToFileURL(file).href,projectUri=pathToFileURL(project).href;
+  const source=[
+    'package fixture;',
+    'import org.springframework.beans.factory.config.BeanDefinition;',
+    'import org.springframework.context.ApplicationContext;',
+    'import java.util.List;',
+    'public class SpringExpected {',
+    '  BeanDefinition definition = new org.springframework.beans.factory.support.GenericBeanDefinition();',
+    '  record Report(String description, Integer descriptionCount) {}',
+    '  List<String> create() { return new java.util.ArrayList<>(7); }',
+    '  List<String> empty() { List<String> chosen = new java.util.ArrayList<>(); return chosen; }',
+    '  String environment(ApplicationContext context) { return context.getEnvironment().getProperty("rb.key"); }',
+    '  String typed(Report report) { return copy(report).description(); }',
+    '  Report copy(Report report) { return report; }',
+    '}', ''
+  ].join('\n');
+  let lsp;
+  t.after(async()=>{
+    await lsp?.close();
+    const owned=await fs.realpath(root);
+    assert.equal(path.dirname(owned),base);
+    assert.match(path.basename(owned),/^rb-expected-proposals-/);
+    await fs.rm(owned,{recursive:true,force:true,maxRetries:8,retryDelay:180});
+  });
+  await fs.mkdir(path.dirname(file),{recursive:true});
+  await fs.writeFile(file,source,{flag:'wx'});
+  await fs.writeFile(path.join(project,'pom.xml'),`<project xmlns="http://maven.apache.org/POM/4.0.0">
+    <modelVersion>4.0.0</modelVersion><groupId>fixture</groupId><artifactId>spring-expected-proposals</artifactId><version>1.0</version>
+    <properties><maven.compiler.release>25</maven.compiler.release></properties>
+    <dependencies><dependency><groupId>org.springframework</groupId><artifactId>spring-context</artifactId><version>7.0.10</version></dependency></dependencies>
+  </project>`,{flag:'wx'});
+  const launch=resolveLaunch({javaHome,serverPath,storagePath:path.join(root,'jdt')});
+  const settings=serverSettings([{name:'JavaSE-25',path:javaHome,default:true}]);
+  lsp=new StdioLsp(launch);
+  await lsp.request('initialize',{
+    processId:process.pid,rootUri:projectUri,workspaceFolders:[{uri:projectUri,name:'spring-expected-proposals'}],
+    capabilities:{workspace:{configuration:true,workspaceFolders:true},textDocument:{completion:{completionItem:{snippetSupport:true}}}},
+    initializationOptions:{workspaceFolders:[projectUri],settings}
+  },65000);
+  lsp.notify('initialized',{});
+  lsp.notify('workspace/didChangeConfiguration',{settings});
+  lsp.notify('textDocument/didOpen',{textDocument:{uri,languageId:'java',version:1,text:source}});
+  const command=(command,...args)=>lsp.request('workspace/executeCommand',{command,arguments:args},30000);
+  const classpath=await until(async()=>{
+    const projects=await command('java.project.getAll');
+    if (!projects?.some(value=>!path.relative(fileURLToPath(value),project))) return;
+    const result=await command('java.project.getClasspaths',projectUri,{scope:'runtime'});
+    return result?.classpaths?.some(value=>/spring-context-7\.0\.10\.jar$/u.test(value)) ?
+      result.classpaths.filter(value=>/\.jar$/iu.test(value)) : undefined;
+  },65000);
+  let buffer=source,lastProposals;
+  const sourceUri={scheme:'file',fsPath:file,toString:()=>uri};
+  const document={uri:sourceUri,languageId:'java',version:1,getText:()=>buffer};
+  function change(text) {
+    buffer=text;
+    lsp.notify('textDocument/didChange',{textDocument:{uri,version:++document.version},contentChanges:[{text:buffer}]});
+  }
+  class Position {constructor(line,character){this.line=line;this.character=character;}}
+  class Range {constructor(start,end){this.start=start;this.end=end;}}
+  class Selection {constructor(anchor,active){this.anchor=anchor;this.active=active;}}
+  document.positionAt=offset=>{
+    const lines=buffer.slice(0,offset).split('\n');
+    return new Position(lines.length-1,lines.at(-1).length);
+  };
+  document.offsetAt=position=>{
+    const lines=buffer.split('\n');
+    return lines.slice(0,position.line).reduce((length,line)=>length+line.length+1,0)+position.character;
+  };
+  document.validatePosition=position=>{
+    const lines=buffer.split('\n'),line=Math.min(position.line,lines.length-1);
+    return new Position(line,Math.min(position.character,lines[line].length));
+  };
+  const editor={document,async edit(callback) {
+    callback({replace(range,value){
+      const from=document.offsetAt(range.start),to=document.offsetAt(range.end);
+      change(buffer.slice(0,from)+value+buffer.slice(to));
+    }});
+    return true;
+  }};
+  const vscode={Position,Range,Selection,workspace:{getWorkspaceFolder:()=>({})},
+    Uri:{parse:value=>({fsPath:fileURLToPath(value)})},window:{showTextDocument:async()=>editor}};
+  const state={state:'running',javaHome,runtimeIdentity:'spring-maven'};
+  const projects=[{uri:projectUri}];
+  const snapshots=[{uri,text:source,sha:'fixture-original'}];
+  const java={getState:()=>state,async completionProposals(params) {
+    lastProposals=await lsp.request('textDocument/completion',{...params,context:{triggerKind:1}},30000);
+    return lastProposals;
+  }};
+  const service=createExpectedCompletion(vscode,{java,assertReady(){},projects:async()=>({...state,projects}),
+    findProject:()=>projects[0],classSources:async()=>snapshots,classpaths:async()=>classpath,
+    assertUnchangedSourceSnapshots(){},async compile(_state,_project,sources,inspection){
+      const result=await analyzeJavaSources({javaHome,classpath,storagePath:root,sources,inspection});
+      if (result.errors.length) throw Object.assign(Error(result.errors[0].message),{javaDiagnostics:result.errors});
+      return {...result,classpathEntries:classpath};
+    }});
+  const specimens=[
+    {original:'new java.util.ArrayList<>(7)',draft:'new ArrayL(7)',marker:'ArrayL',
+      expected:'java.util.List<java.lang.String>',candidate:'constructor:java.util.ArrayList',value:'new java.util.ArrayList<>(7)'},
+    {original:'new org.springframework.beans.factory.support.GenericBeanDefinition()',draft:'new GenericBeanD()',marker:'GenericBeanD',
+      expected:'org.springframework.beans.factory.config.BeanDefinition',candidate:'constructor:org.springframework.beans.factory.support.GenericBeanDefinition',
+      value:'new org.springframework.beans.factory.support.GenericBeanDefinition()'},
+    {original:'chosen = new java.util.ArrayList<>()',draft:'chosen = new ',marker:'chosen = new ',
+      expected:'java.util.List<java.lang.String>',candidate:'constructor:java.util.ArrayList',value:'chosen = new java.util.ArrayList<>()'},
+    {original:'getEnvironment().getProperty("rb.key")',draft:'getEnvironment().getProp("rb.key")',marker:'getProp',
+      expected:'java.lang.String',candidate:'method:getProperty',value:'getEnvironment().getProperty("rb.key")'},
+    {original:'copy(report).description()',draft:'copy(report).des',marker:'copy(report).des',
+      expected:'java.lang.String',candidate:'method:description',value:'copy(report).description()',excluded:'descriptionCount'}
+  ];
+  for (const sample of specimens) {
+    const draft=source.replace(sample.original,sample.draft);
+    change(draft);
+    const offset=draft.indexOf(sample.marker)+sample.marker.length;
+    const report=await service.inspect({document,position:document.positionAt(offset)});
+    assert.equal(report.expectedType,sample.expected,sample.draft);
+    assert.ok(report.candidates.some(item=>item.id===sample.candidate),
+      JSON.stringify({sample,candidates:report.candidates,raw:(lastProposals?.items||lastProposals)?.slice(0,6)}));
+    if (sample.excluded) {
+      assert.ok((lastProposals?.items||lastProposals).some(item=>item.insertText===sample.excluded));
+      assert.equal(report.candidates.some(item=>item.name===sample.excluded),false);
+    }
+    assert.equal((await service.apply(report,sample.candidate)).state,'applied');
+    assert.equal(buffer,draft.replace(sample.draft,sample.value));
+    assert.equal(await fs.readFile(file,'utf8'),source);
+  }
+});
