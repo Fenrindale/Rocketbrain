@@ -2,11 +2,12 @@
 
 const {selectedExtraction,editorAnchor} = require('./extraction-actions');
 const {buildInlineDraft,verifyInlineDraft} = require('./inline-method');
-const {buildLocalInline,verifyLocalInline} = require('./inline-local');
+const {buildVariableInline,verifyLocalInline} = require('./inline-local');
 
 const COMMAND='rocketbrain.java.inlineMethod';
 const TITLE='Inline Java Method Call';
 const LOCAL_TITLE='Inline Java Local Variable';
+const VARIABLE_TITLES={constant:'Inline Java Constant',pattern:'Inline Java Pattern Variable'};
 const WORD=/[$\p{ID_Start}][$\p{ID_Continue}]*/u;
 const IDENTIFIER=/^[$\p{ID_Start}][$\p{ID_Continue}]*$/u;
 const FOLLOWED_BY_CALL=/^(?:\s|\/\*[^]*?\*\/|\/\/[^\r\n]*(?:\r?\n|$))*\(/u;
@@ -24,7 +25,7 @@ function createMethodInline(vscode,{
       !uri.authority&&!uri.query&&!uri.fragment&&vscode.workspace.getWorkspaceFolder(uri);
   }
 
-  async function prepare({document,range,cancellation}={},local=false) {
+  async function prepare({document,range,cancellation,chooseConstantUses}={},local=false) {
     assertReady(cancellation);
     if (!localSaved(document) || !range?.start || !range?.end) throw Error('Select Java code in a saved workspace source.');
     const {version}=document,text=document.getText(),current=await snapshot(document.uri,cancellation);
@@ -47,8 +48,13 @@ function createMethodInline(vscode,{
     checkAnchor(cancellation);
     const initial=await analyze(text,local ? {kind:'localInline',mode:'plan',start,end} :
       {kind:'methodInline',start,end,argumentCount:-1},cancellation);
-    const proof=local ? initial.localInline : initial.methodInline;
-    const draft=local ? buildLocalInline(text,proof) : buildInlineDraft(text,proof);
+    let proof=local ? initial.localInline : initial.methodInline;
+    if (local && proof?.variant==='constant' && proof.selectedIndex>=0 && proof.uses.length>1 && chooseConstantUses) {
+      const choice=await chooseConstantUses(proof);
+      if (!choice) return null;
+      if (choice==='selection') proof={...proof,uses:[proof.uses[proof.selectedIndex]]};
+    }
+    const draft=local ? buildVariableInline(text,proof) : buildInlineDraft(text,proof);
     checkAnchor(cancellation);
     const compiled=await analyze(draft.after,local ? {kind:'localInline',mode:'verify',ranges:draft.ranges} :
       {kind:'methodInline',start:draft.start,end:draft.end,argumentCount:proof.arguments.length,receiverKind:proof.receiver.kind},
@@ -59,9 +65,9 @@ function createMethodInline(vscode,{
     checkAnchor(cancellation);
     const reviewed=await java.refactoring.previewWorkspaceEdit({documentChanges:[{
       textDocument:{uri:current.uri,version},edits:[draft.edit]
-    }]},{title:local ? LOCAL_TITLE+' · '+proof.name : TITLE+' · '+proof.method,
+    }]},{title:local ? (VARIABLE_TITLES[proof.variant]||LOCAL_TITLE)+' · '+proof.name : TITLE+' · '+proof.method,
       kind:local ? localKind.value : kind.value,anchorDocument:document,cancellation,
-      warnings:local ? [] : [...(proof.receiver.kind==='new'?['The constructed receiver is evaluated once before the call arguments.']:[]),
+      warnings:local ? (proof.variant==='constant' ? ['The declaration and reads outside this file stay available.'] : []) : [...(proof.receiver.kind==='new'?['The constructed receiver is evaluated once before the call arguments.']:[]),
         ...(proof.arguments.length?['Each argument is evaluated once in its original order.']:[]),'The method declaration stays available.'],
       validate:async token=>{
         checkAnchor(token);
@@ -79,6 +85,14 @@ function createMethodInline(vscode,{
       ...(proof.receiver.kind==='static'?{}:{receiverKind:proof.receiver.kind,fieldReads:proof.references.filter(reference=>reference.field).length})}};
   }
 
+  async function chooseConstantUses(proof, cancellation) {
+    const choices=[{label:'Inline this read only',scope:'selection'},
+      {label:`Inline all ${proof.uses.length} compatible reads in this file`,scope:'file'}];
+    const choice=await vscode.window.showQuickPick(choices,{title:VARIABLE_TITLES.constant+' · '+proof.name,
+      placeHolder:'Choose which reads to replace'},cancellation);
+    return choice?.scope;
+  }
+
   let disposed=false;
   const subscriptions=[vscode.commands.registerCommand(COMMAND,async anchor=>{
     try {
@@ -87,9 +101,9 @@ function createMethodInline(vscode,{
       const word=range.isEmpty ? document.getWordRangeAtPosition(range.start,WORD) : range;
       const local=word && IDENTIFIER.test(document.getText(word).trim()) &&
         !FOLLOWED_BY_CALL.test(document.getText().slice(document.offsetAt(word.end),document.offsetAt(word.end)+4096));
-      const plan=await operation(local ? 'Inspect Java Local Variable' : 'Inspect Java Method Call',
-        cancellation=>prepare({...selected,cancellation},local));
-      return java.refactoring.review(plan);
+      const plan=await operation(local ? 'Inspect Java Variable' : 'Inspect Java Method Call',
+        cancellation=>prepare({...selected,cancellation,chooseConstantUses:proof=>chooseConstantUses(proof,cancellation)},local));
+      return plan ? java.refactoring.review(plan) : null;
     } catch (error) {if (!disposed) void vscode.window.showErrorMessage('Rocketbrain Java: '+error.message);return null;}
   }),vscode.languages.registerCodeActionsProvider({scheme:'file',language:'java'},{
     provideCodeActions(document,range,context,token) {

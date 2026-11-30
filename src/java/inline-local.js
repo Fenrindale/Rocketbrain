@@ -3,6 +3,11 @@
 const {singleEdit} = require('./extract-value');
 const {validIdentifier} = require('./file-templates');
 
+const validSpan = (range, length) => Number.isSafeInteger(range?.start) && Number.isSafeInteger(range?.end) &&
+  range.start >= 0 && range.end > range.start && range.end <= length;
+const supportedType = type => typeof type === 'string' && type.length <= 512 &&
+  /^[\p{ID_Start}$_][\p{ID_Continue}$_.]*(?:\[\])*$/u.test(type);
+
 function declarationRemoval(before, declaration) {
   const lineStart = before.lastIndexOf('\n', declaration.start - 1) + 1;
   const newline = before.indexOf('\n', declaration.end);
@@ -16,10 +21,8 @@ function declarationRemoval(before, declaration) {
 function buildLocalInline(before, proof) {
   if (proof?.error) throw Error(proof.error);
   const { name, type, declaration, initializer, uses } = proof || {};
-  const valid = range => Number.isSafeInteger(range?.start) && Number.isSafeInteger(range?.end) &&
-    range.start >= 0 && range.end > range.start && range.end <= before.length;
-  if (!validIdentifier(name) || typeof type !== 'string' || type.length > 512 ||
-      !/^[\p{ID_Start}$_][\p{ID_Continue}$.]*(?:\[\])*$/u.test(type) || !valid(declaration) || !valid(initializer) ||
+  const valid = range => validSpan(range, before.length);
+  if (!validIdentifier(name) || !supportedType(type) || !valid(declaration) || !valid(initializer) ||
       initializer.start <= declaration.start || initializer.end >= declaration.end || !uses?.length) {
     throw Error('Javac did not provide an exact Java local declaration and its uses.');
   }
@@ -46,6 +49,39 @@ function buildLocalInline(before, proof) {
   return { after, ranges, edits, edit: singleEdit(before, after) };
 }
 
+function buildVariableInline(before, proof) {
+  if (!proof?.variant) return buildLocalInline(before, proof);
+  const {variant, name, type, bindingRange, initializer, literal, uses} = proof;
+  const valid = range => validSpan(range, before.length);
+  const pattern = variant === 'pattern';
+  if (!validIdentifier(name) || !supportedType(type) || !uses?.length || uses.length > 100 ||
+      (pattern ? !valid(bindingRange) || before.slice(bindingRange.start, bindingRange.end).trimStart() !== name ||
+        !valid(initializer) || initializer.end >= bindingRange.start :
+        variant !== 'constant' || typeof literal !== 'string' || !literal || literal.length > 8192)) {
+    throw Error('Javac did not provide an exact Java pattern binding or constant.');
+  }
+  const replacement = '((' + type + ')(' + (pattern ? before.slice(initializer.start, initializer.end) : literal) + '))';
+  if (uses.length * replacement.length > 128 * 1024) throw Error('The Java inline replacement exceeds the review limit.');
+  const edits = pattern ? [{...bindingRange,text:''}] : [];
+  const ranges = [];
+  let offset = 0;
+  for (const {range, spelling} of uses) {
+    if (!valid(range) || range.start < (edits.at(-1)?.end ?? 0) || before.slice(range.start, range.end) !== spelling) {
+      throw Error('Javac returned an unexpected Java pattern or constant usage span.');
+    }
+    edits.push({...range,text:replacement});
+  }
+  let after = '';
+  for (const {start,end,text} of edits) {
+    after += before.slice(offset,start);
+    if (text) ranges.push({start:after.length,end:after.length + text.length});
+    after += text;
+    offset = end;
+  }
+  after += before.slice(offset);
+  return {after,ranges,edits,edit:singleEdit(before,after)};
+}
+
 function mappedStart(start, edits) {
   let shift = 0;
   for (const edit of edits) {
@@ -69,4 +105,4 @@ function verifyLocalInline(proof, draft, verified) {
   }
 }
 
-module.exports = {buildLocalInline, verifyLocalInline};
+module.exports = {buildLocalInline, buildVariableInline, verifyLocalInline};

@@ -4,6 +4,8 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
 import javax.lang.model.element.Element;
 import javax.lang.model.element.ElementKind;
 import javax.lang.model.element.ExecutableElement;
@@ -25,6 +27,9 @@ import static rocketbrain.signature.SignatureInspector.object;
 
 /** Proves the selected local and the bindings of each reviewed replacement. */
 final class InlineLocalInspector {
+    private record Selection(VariableElement variable, TreePath declaration, TreePath use) {}
+    private static final Set<ElementKind> INLINE_VARIABLES = Set.of(ElementKind.LOCAL_VARIABLE, ElementKind.BINDING_VARIABLE, ElementKind.FIELD);
+    private static final Pattern QUALIFIED_NAME = Pattern.compile("[\\p{javaJavaIdentifierStart}][\\p{javaJavaIdentifierPart}]*(?:[ \\t]*\\.[ \\t]*[\\p{javaJavaIdentifierStart}][\\p{javaJavaIdentifierPart}]*)*");
     private final Trees trees;
     private final SourcePositions positions;
     private final CompilationUnitTree unit;
@@ -60,14 +65,16 @@ final class InlineLocalInspector {
             (position == selectionEnd ? from <= position && position < to : from == position && to == selectionEnd);
     }
 
-    private TreePath selected(int from, int to) {
-        var found = new TreePath[1];
+    private Selection selected(int from, int to) {
+        var found = new Selection[1];
         new TreePathScanner<Void,Void>() {
             @Override public Void visitVariable(VariableTree variable, Void unused) {
-                if (variable.getInitializer() != null && trees.getElement(getCurrentPath()) instanceof VariableElement local &&
-                    local.getKind() == ElementKind.LOCAL_VARIABLE) {
+                if (trees.getElement(getCurrentPath()) instanceof VariableElement local && INLINE_VARIABLES.contains(local.getKind())) {
                     String name = variable.getName().toString();
-                    int after = start(variable.getInitializer());
+                    if (local.getKind() == ElementKind.BINDING_VARIABLE && exactName(name, end(variable) - name.length(), end(variable), from, to)) {
+                        found[0] = new Selection(local, getCurrentPath(), null);
+                    }
+                    int after = variable.getInitializer() == null ? -1 : start(variable.getInitializer());
                     if (after > 0) {
                         int equals = after - 1;
                         while (equals >= 0 && Character.isWhitespace(source.charAt(equals))) equals--;
@@ -75,19 +82,30 @@ final class InlineLocalInspector {
                             int nameEnd = equals;
                             while (nameEnd > 0 && Character.isWhitespace(source.charAt(nameEnd - 1))) nameEnd--;
                             int nameStart = nameEnd - name.length();
-                            if (nameStart >= start(variable) && exactName(name, nameStart, nameEnd, from, to)) found[0] = getCurrentPath();
+                            if (nameStart >= start(variable) && exactName(name, nameStart, nameEnd, from, to)) {
+                                found[0] = new Selection(local, getCurrentPath(), null);
+                            }
                         }
                     }
                 }
                 return super.visitVariable(variable, unused);
             }
 
-            @Override public Void visitIdentifier(IdentifierTree use, Void unused) {
-                if (exactName(use.getName().toString(), start(use), end(use), from, to) &&
-                    trees.getElement(getCurrentPath()) instanceof VariableElement local && local.getKind() == ElementKind.LOCAL_VARIABLE) {
-                    found[0] = trees.getPath(local);
+            private void reference(Tree use, String name) {
+                if (exactName(name, end(use) - name.length(), end(use), from, to) &&
+                    trees.getElement(getCurrentPath()) instanceof VariableElement local && INLINE_VARIABLES.contains(local.getKind())) {
+                    found[0] = new Selection(local, trees.getPath(local), getCurrentPath());
                 }
+            }
+
+            @Override public Void visitIdentifier(IdentifierTree use, Void unused) {
+                reference(use, use.getName().toString());
                 return super.visitIdentifier(use, unused);
+            }
+
+            @Override public Void visitMemberSelect(MemberSelectTree use, Void unused) {
+                reference(use, use.getIdentifier().toString());
+                return super.visitMemberSelect(use, unused);
             }
         }.scan(unit, null);
         return found[0];
@@ -116,6 +134,10 @@ final class InlineLocalInspector {
                 @Override public Void visitIdentifier(IdentifierTree tree, Void unused) {
                     if (variable.equals(trees.getElement(getCurrentPath()))) result.add(getCurrentPath());
                     return super.visitIdentifier(tree, unused);
+                }
+                @Override public Void visitMemberSelect(MemberSelectTree tree, Void unused) {
+                    if (variable.equals(trees.getElement(getCurrentPath()))) result.add(getCurrentPath());
+                    return super.visitMemberSelect(tree, unused);
                 }
             }.scan(unit, null);
             return result;
@@ -280,7 +302,11 @@ final class InlineLocalInspector {
     }
 
     private Map<String,Object> plan(int from, int to) {
-        TreePath selected = selected(from, to);
+        Selection target = selected(from, to);
+        if (target == null) return error("Select an initialized Java local variable, constant field or instanceof pattern variable.");
+        if (target.variable().getKind() == ElementKind.FIELD) return constantPlan(target);
+        if (target.variable().getKind() == ElementKind.BINDING_VARIABLE) return patternPlan(target);
+        TreePath selected = target.declaration();
         if (selected == null || selected.getCompilationUnit() != unit || !(selected.getLeaf() instanceof VariableTree declaration) ||
             !(selected.getParentPath().getLeaf() instanceof BlockTree block) || declaration.getInitializer() == null ||
             !(trees.getElement(selected) instanceof VariableElement variable) || !denotable(variable.asType()) ||
@@ -314,6 +340,108 @@ final class InlineLocalInspector {
         return object("name", variable.getSimpleName().toString(), "type", declaredType.toString(), "declaration", range(declaration),
             "initializer", range(declaration.getInitializer()), "expression", fingerprint,
             "uses", references.stream().map(use -> object("range", range(use.getLeaf()), "context", context(use))).toList());
+    }
+
+    private boolean constantUse(TreePath path) {
+        Tree leaf = path.getLeaf();
+        if (leaf instanceof MemberSelectTree member &&
+            !(trees.getElement(child(path, member.getExpression())) instanceof TypeElement)) return false;
+        for (TreePath parent = path.getParentPath(); parent != null; parent = parent.getParentPath()) {
+            if (parent.getLeaf() instanceof ImportTree) return false;
+        }
+        int from = start(leaf), to = end(leaf);
+        return !write(path) && from >= 0 && from < to && to <= source.length() &&
+            QUALIFIED_NAME.matcher(source.substring(from, to)).matches();
+    }
+
+    private static String stringLiteral(String value) {
+        StringBuilder literal = new StringBuilder("\"");
+        for (int index = 0; index < value.length(); index++) {
+            char ch = value.charAt(index);
+            if (ch == '\\' || ch == '"') literal.append('\\').append(ch);
+            else if (ch < 32 || ch == 127) literal.append(String.format("\\%03o", (int) ch));
+            else if (ch > 126) literal.append(String.format("\\u%04x", (int) ch));
+            else literal.append(ch);
+        }
+        return literal.append('"').toString();
+    }
+
+    private static String floatingLiteral(double value, boolean single) {
+        String suffix = single ? "f" : "d";
+        String one = "1.0" + suffix, zero = "0.0" + suffix;
+        if (Double.isNaN(value)) return zero + " / " + zero;
+        if (Double.isInfinite(value)) return (value < 0 ? "-" : "") + one + " / " + zero;
+        return (single ? Float.toHexString((float) value) : Double.toHexString(value)) + suffix;
+    }
+
+    private static String constantLiteral(Object value, TypeKind kind) {
+        return switch (kind) {
+            case BOOLEAN, INT -> value.toString();
+            case BYTE, SHORT -> "(" + kind.name().toLowerCase(java.util.Locale.ROOT) + ")" + value;
+            case CHAR -> "(char)" + (int) (Character) value;
+            case LONG -> value + "L";
+            case FLOAT -> floatingLiteral(((Number) value).doubleValue(), true);
+            case DOUBLE -> floatingLiteral(((Number) value).doubleValue(), false);
+            default -> value instanceof String string ? stringLiteral(string) : null;
+        };
+    }
+
+    private Map<String,Object> usage(TreePath reference) {
+        Tree leaf = reference.getLeaf();
+        return object("range", range(leaf), "spelling", source.substring(start(leaf), end(leaf)), "context", context(reference));
+    }
+
+    private Map<String,Object> constantPlan(Selection selection) {
+        VariableElement target = selection.variable();
+        Object value = target.getConstantValue();
+        if (value == null || !target.getModifiers().containsAll(Set.of(Modifier.STATIC, Modifier.FINAL))) {
+            return error("Only static final Java compile-time constants can be inlined without changing initialization or identity.");
+        }
+        List<TreePath> references = uses(target).stream().filter(this::constantUse)
+            .sorted(java.util.Comparator.comparingInt(use -> start(use.getLeaf()))).toList();
+        int selectedIndex = -1;
+        if (selection.use() != null) {
+            for (int index = 0; index < references.size(); index++) {
+                if (references.get(index).getLeaf() == selection.use().getLeaf()) selectedIndex = index;
+            }
+            if (selectedIndex < 0) return error("Select a constant read without an evaluated instance receiver.");
+        }
+        TypeMirror type = target.asType();
+        String literal = constantLiteral(value, type.getKind());
+        if (literal == null || literal.length() > 8192 || references.isEmpty() || references.size() > 100) {
+            return error("No bounded, compiler-verified constant reads were found in this file.");
+        }
+        return object("variant", "constant", "name", target.getSimpleName().toString(), "type", type.toString(),
+            "literal", literal, "selectedIndex", selectedIndex, "expression", object("type", type.toString(), "bindings", List.of()),
+            "uses", references.stream().map(this::usage).toList());
+    }
+
+    private Map<String,Object> patternPlan(Selection selection) {
+        VariableElement target = selection.variable();
+        TreePath declaration = selection.declaration();
+        if (declaration == null || declaration.getCompilationUnit() != unit || !(declaration.getLeaf() instanceof VariableTree variable) ||
+            !(declaration.getParentPath().getLeaf() instanceof BindingPatternTree pattern) ||
+            !(declaration.getParentPath().getParentPath().getLeaf() instanceof InstanceOfTree test) || test.getPattern() != pattern ||
+            !target.getModifiers().isEmpty() || !target.getAnnotationMirrors().isEmpty() || !denotable(target.asType())) {
+            return error("Select a direct instanceof pattern variable with a nameable type.");
+        }
+        TreePath receiver = child(declaration.getParentPath().getParentPath(), test.getExpression());
+        while (receiver.getLeaf() instanceof ParenthesizedTree parentheses) receiver = child(receiver, parentheses.getExpression());
+        if (!(receiver.getLeaf() instanceof IdentifierTree) || !(trees.getElement(receiver) instanceof VariableElement value) ||
+            !Set.of(ElementKind.LOCAL_VARIABLE, ElementKind.PARAMETER).contains(value.getKind()) || uses(value).stream().anyMatch(this::write)) {
+            return error("The instanceof receiver must be a stable local variable or parameter with no writes.");
+        }
+        List<TreePath> references = uses(target).stream().sorted(java.util.Comparator.comparingInt(use -> start(use.getLeaf()))).toList();
+        if (references.isEmpty() || references.size() > 100 || references.stream().anyMatch(this::write)) {
+            return error("The pattern needs one to 100 read usages and no writes.");
+        }
+        String name = target.getSimpleName().toString();
+        int to = end(variable), from = to - name.length();
+        if (!exactName(name, from, to, from, to)) return error("The Java pattern binding has an unsupported source spelling.");
+        int boundary = end(variable.getType());
+        while (from > boundary && (source.charAt(from - 1) == ' ' || source.charAt(from - 1) == '\t')) from--;
+        return object("variant", "pattern", "name", name, "type", target.asType().toString(), "bindingRange", object("start", from, "end", to),
+            "initializer", range(receiver.getLeaf()), "expression", fingerprint(receiver), "uses", references.stream().map(this::usage).toList());
     }
 
     private Map<String,Object> verify(List<int[]> ranges) {

@@ -3340,11 +3340,12 @@
         ],
         "connection": "partial",
         "command": "rocketbrain.java.inlineMethod",
-        "note": "메서드와 컴파일러가 검토 가능한 지역 변수 인라인을 지원한다. 패턴 변수, 생성자, 상위 클래스 인라인은 남아 있다.",
+        "note": "검증 가능한 메서드·지역 변수, 안정된 지역 변수나 매개변수를 검사하는 instanceof 패턴, 이 파일의 컴파일 타임 상수 읽기를 지원한다. 상수 선언 삭제, 변하는 수신 객체와 패턴, 생성자·상위 클래스 인라인은 남아 있다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
           "src/java/inline-local.js",
-          "src/java/inline-method-vscode.js"
+          "src/java/inline-method-vscode.js",
+          "runtime/java-signature/src/rocketbrain/signature/InlineLocalInspector.java"
         ],
         "windowsVerified": false,
         "partialWindowsEvidence": [

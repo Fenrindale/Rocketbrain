@@ -73,6 +73,7 @@ const contextKeys013 = keyScope013 === 'java-context' ? require('./desktop-nativ
 const copyReferenceKeys = keyScope013 === 'java-reference' ? require('./desktop-native-java-copy-reference.cjs') : undefined;
 const javaIntentionKeys = keyScope013 === 'java-intention' ? require('./desktop-native-java-intention.cjs') : undefined;
 const expectedProposalsKeys = keyScope013 === 'expected-proposals' ? require('./desktop-native-java-expected-proposals.cjs') : undefined;
+const variableInlineKeys = keyScope013 === 'inline-advanced' ? require('./desktop-native-java-variable-inline.cjs') : undefined;
 const moveKeys013 = keyScope013 === 'sql-file-move' ? require('./desktop-native-sql-file-move-013.cjs') : undefined;
 const symbolKeys013 = keyScope013 === 'sql-symbol' ? require('./desktop-native-sql-symbol-013.cjs') : undefined;
 const commonKeys012 = keyScope012 === 'common' ? require('./desktop-native-common-editor-012.cjs') : undefined;
@@ -183,6 +184,7 @@ function createInstalledRun(db) {
   copyReferenceKeys?.seedJavaCopyReference(project);
   javaIntentionKeys?.seedJavaIntention(project);
   expectedProposalsKeys?.seedExpectedProposals(project);
+  variableInlineKeys?.seedVariableInline(project);
   moveKeys013?.seedSqlFileMove(project);
   symbolKeys013?.seedSqlSymbol(project);
   sqlSecond014?.seedSqlSecondCompletionFixture(project);
@@ -1151,6 +1153,7 @@ async function run(db) {
       else if (copyReferenceKeys && !databaseOnly) await copyReferenceKeys.exerciseJavaCopyReference(page, step, project);
       else if (javaIntentionKeys && !databaseOnly) await javaIntentionKeys.exerciseJavaIntention(page, step, project);
       else if (expectedProposalsKeys && !databaseOnly) await expectedProposalsKeys.exerciseExpectedProposals(page, step);
+      else if (variableInlineKeys && !databaseOnly) await variableInlineKeys.exerciseVariableInline(page, step, project);
       else if (moveKeys013 && databaseOnly) await moveKeys013.exerciseSqlFileMove(page, step, project);
       else if (symbolKeys013 && databaseOnly) await symbolKeys013.exerciseSqlSymbol(page, step, db.config.database);
       else throw Error('Choose a supported 0.13 keymap verification scope.');
