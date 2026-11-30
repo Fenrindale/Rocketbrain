@@ -30,10 +30,14 @@
     "evidenceId": "ev_9b813ef9780f26ee55952b85983d503c45f3402517af1b1c3d4837f24c215227"
   },
   "runtime": {
-    "method": "installer-extraction",
+    "method": "setup",
     "archivePayloadFilesCompared": 3022
   },
-  "setupUpgrade": "not-executed",
+  "setupUpgrade": {
+    "from": "0.5.0-preview.1",
+    "to": "0.6.0-preview.1",
+    "installerExit": 0
+  },
   "keymap": {
     "audited": 72,
     "prior": 69,
