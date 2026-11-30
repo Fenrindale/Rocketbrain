@@ -12,6 +12,7 @@ import javax.lang.model.type.DeclaredType;
 import javax.lang.model.type.PrimitiveType;
 import javax.lang.model.type.TypeKind;
 import javax.lang.model.type.TypeMirror;
+import javax.lang.model.type.WildcardType;
 import javax.lang.model.util.Types;
 
 import static rocketbrain.signature.SignatureInspector.object;
@@ -48,8 +49,11 @@ final class ExpectedCollectionConversions {
             ? types.boxedClass(primitive).asType() : scalar;
     }
 
-    private boolean same(TypeMirror from,TypeMirror to) {
-        return from!=null && to!=null && types.isSameType(from,to);
+    private boolean compatibleComponent(TypeMirror from,TypeMirror to) {
+        if (from==null || to==null) return false;
+        if (to instanceof WildcardType) return types.contains(to,from);
+        if (from instanceof WildcardType wildcard) from=wildcard.getExtendsBound();
+        return from!=null && (types.isSameType(from,to) || types.isSubtype(from,to));
     }
 
     private String reifiableArrayComponent(TypeMirror component) {
@@ -67,16 +71,16 @@ final class ExpectedCollectionConversions {
     List<Map<String,Object>> proposals(TypeMirror source,Map<String,Object> binding,List<TypeMirror> expectedTypes) {
         var proposals=new ArrayList<Map<String,Object>>();
         TypeMirror component=source instanceof ArrayType array ? array.getComponentType() : collectionElement(source);
-        if (component==null) return proposals;
+        if (component==null || component.getKind().isPrimitive() && !PRIMITIVE_ARRAYS.contains(component.getKind())) return proposals;
         for (TypeMirror expected:expectedTypes) {
             if (types.isAssignable(source,expected)) continue;
             if (expected instanceof ArrayType array && !(source instanceof ArrayType)) {
                 TypeMirror element=array.getComponentType();
                 if (element.getKind().isPrimitive()) {
-                    if (PRIMITIVE_ARRAYS.contains(element.getKind()) && same(component,boxed(element))) {
+                    if (PRIMITIVE_ARRAYS.contains(element.getKind()) && compatibleComponent(component,boxed(element))) {
                         proposals.add(object("conversion","collection-primitive-array","component",element.toString(),"source",binding));
                     }
-                } else if (same(component,element)) {
+                } else if (compatibleComponent(component,element)) {
                     String componentName=reifiableArrayComponent(element);
                     if (componentName!=null) proposals.add(object("conversion","collection-array","component",componentName,"source",binding));
                 }
@@ -84,11 +88,10 @@ final class ExpectedCollectionConversions {
             }
             String rawTarget=types.erasure(expected).toString();
             boolean list=LIST_TARGETS.contains(rawTarget),set=SET_TARGETS.contains(rawTarget);
-            if (!list && !set || !same(boxed(component),collectionElement(expected))) continue;
+            if (!list && !set || !compatibleComponent(boxed(component),collectionElement(expected))) continue;
             if (!(source instanceof ArrayType)) {
                 proposals.add(object("conversion",list?"collection-list":"collection-set","source",binding));
             } else if (component.getKind().isPrimitive()) {
-                if (!PRIMITIVE_ARRAYS.contains(component.getKind())) continue;
                 String action=set ? "primitive-array-set" : rawTarget.equals("java.util.ArrayList")
                     ? "primitive-array-list-copy" : "primitive-array-list";
                 proposals.add(object("conversion",action,"source",binding));
