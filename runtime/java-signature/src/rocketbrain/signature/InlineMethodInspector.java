@@ -11,6 +11,9 @@ import javax.lang.model.element.ExecutableElement;
 import javax.lang.model.element.Modifier;
 import javax.lang.model.element.TypeElement;
 import javax.lang.model.element.VariableElement;
+import javax.lang.model.type.ArrayType;
+import javax.lang.model.type.DeclaredType;
+import javax.lang.model.type.TypeKind;
 import javax.lang.model.type.TypeMirror;
 import javax.lang.model.util.Types;
 import com.sun.source.tree.*;
@@ -24,7 +27,7 @@ import static rocketbrain.signature.SignatureInspector.object;
 
 /** Attributes one call and checks the argument/parameter bindings of its reviewed replacement. */
 final class InlineMethodInspector {
-    private static final Set<Modifier> MODIFIERS = Set.of(Modifier.PRIVATE,Modifier.STATIC,Modifier.FINAL);
+    private static final Set<Modifier> MODIFIERS = Set.of(Modifier.PRIVATE,Modifier.PROTECTED,Modifier.PUBLIC,Modifier.STATIC,Modifier.FINAL);
     private final Trees trees;
     private final Types types;
     private final SourcePositions positions;
@@ -45,9 +48,17 @@ final class InlineMethodInspector {
     private Map<String,Object> error(String message) { return object("error",message); }
 
     private String supportedType(TypeMirror type) {
-        if (type == null) return null;
-        String name = type.toString();
-        return type.getKind().isPrimitive() && type.getAnnotationMirrors().isEmpty() || name.equals("java.lang.String") ? name : null;
+        if (type == null || !type.getAnnotationMirrors().isEmpty()) return null;
+        if (type.getKind().isPrimitive()) return type.toString();
+        if (type instanceof ArrayType array) {
+            String item=supportedType(array.getComponentType());
+            return item==null ? null : item+"[]";
+        }
+        if (type instanceof DeclaredType declared && declared.getTypeArguments().isEmpty() &&
+            declared.asElement() instanceof TypeElement owner && !owner.getQualifiedName().isEmpty() &&
+            owner.getTypeParameters().isEmpty() && (declared.getEnclosingType().getKind()==TypeKind.NONE ||
+                supportedType(declared.getEnclosingType())!=null)) return owner.getQualifiedName().toString();
+        return null;
     }
 
     private TreePath placement(TreePath expression) {
@@ -194,6 +205,17 @@ final class InlineMethodInspector {
                 types.isSameType(trees.getTypeMirror(receiver),owner.asType());
     }
 
+    private boolean exactReceiver(TreePath receiver,TypeElement owner) {
+        return owner.getTypeParameters().isEmpty() && types.isSameType(trees.getTypeMirror(receiver),owner.asType()) &&
+            !(receiver.getLeaf() instanceof IdentifierTree name && name.getName().contentEquals("super"));
+    }
+
+    private static boolean exactDispatch(ExecutableElement target,TypeElement owner) {
+        var flags=target.getModifiers();
+        return flags.contains(Modifier.PRIVATE) || flags.contains(Modifier.STATIC) || flags.contains(Modifier.FINAL) ||
+            owner.getModifiers().contains(Modifier.FINAL);
+    }
+
     private Map<String,Object> receiver(TreePath invocation, MethodInvocationTree call, ExecutableElement target, TypeElement owner) {
         Tree select=call.getMethodSelect();
         if (target.getModifiers().contains(Modifier.STATIC)) {
@@ -203,8 +225,9 @@ final class InlineMethodInspector {
         if (!(select instanceof MemberSelectTree member)) return null;
         TreePath expression=new TreePath(new TreePath(invocation,member),member.getExpression());
         if (expression.getLeaf() instanceof IdentifierTree identifier && identifier.getName().contentEquals("this")) return object("kind","this");
-        if (!newReceiver(expression,owner)) return null;
-        return object("kind","new","type",owner.getQualifiedName().toString(),"range",range(expression.getLeaf()),"expression",argument(expression));
+        if (!exactReceiver(expression,owner)) return null;
+        return object("kind",newReceiver(expression,owner)?"new":"evaluated","type",owner.getQualifiedName().toString(),
+            "range",range(expression.getLeaf()),"expression",argument(expression));
     }
 
     private Map<String,Object> plan(int from,int to) {
@@ -226,13 +249,16 @@ final class InlineMethodInspector {
         MethodInvocationTree call=(MethodInvocationTree)selected.getLeaf();
         if (!call.getTypeArguments().isEmpty() ||
                 !(trees.getElement(selected) instanceof ExecutableElement target) || !caller.getEnclosingElement().equals(target.getEnclosingElement()) ||
-                !(target.getEnclosingElement() instanceof TypeElement owner) || owner.getQualifiedName().length()==0 || !target.getModifiers().contains(Modifier.PRIVATE) ||
+                !(target.getEnclosingElement() instanceof TypeElement owner) || owner.getQualifiedName().length()==0 ||
                 !MODIFIERS.containsAll(target.getModifiers()) || target.isVarArgs() || !target.getTypeParameters().isEmpty() ||
                 !target.getThrownTypes().isEmpty() || !target.getAnnotationMirrors().isEmpty() || target.equals(caller)) {
-            return error("Inline a non-recursive, unsynchronized private method declared in the same class.");
+            return error("Inline a non-recursive, unsynchronized method declared in the same source class.");
         }
         var receiver=receiver(selected,call,target,owner);
-        if (receiver==null) return error("Use an unqualified static call or an instance call on this or a newly constructed same-class receiver.");
+        if (receiver==null) return error("Use an unqualified static call or an instance receiver with the exact same class as its method declaration.");
+        if (!exactDispatch(target,owner) && !receiver.get("kind").equals("new")) {
+            return error("The selected call may dispatch to an override at runtime.");
+        }
         TreePath declaration=trees.getPath(target);
         if (declaration==null || declaration.getCompilationUnit()!=unit || !(declaration.getLeaf() instanceof MethodTree method) ||
                 method.getBody()==null || method.getBody().getStatements().size()!=1 ||
@@ -241,7 +267,9 @@ final class InlineMethodInspector {
         }
         var formals=target.getParameters();
         String resultType=supportedType(target.getReturnType());
-        if (resultType==null || formals.size()>16 || formals.size()!=call.getArguments().size()) return error("Use a primitive or String method with up to sixteen arguments.");
+        if (resultType==null || formals.size()>16 || formals.size()!=call.getArguments().size()) {
+            return error("Use a primitive or directly nameable reference return type and up to sixteen arguments.");
+        }
         TreePath body=TreePath.getPath(declaration,returned.getExpression());
         var references=bodyReferences(body,formals,receiver.get("kind").equals("static")?null:owner,null,true);
         if (references==null) return error("Inline return expressions made from literals, parameters, direct nonconstant instance fields and supported Java operators.");
@@ -249,13 +277,24 @@ final class InlineMethodInspector {
         for (int index=0;index<formals.size();index++) {
             VariableElement parameter=formals.get(index);
             String type=supportedType(parameter.asType());
-            if (type==null || !parameter.getAnnotationMirrors().isEmpty()) return error("Use primitive or String parameters without annotations.");
+            if (type==null || !parameter.getAnnotationMirrors().isEmpty()) return error("Use primitive or directly nameable reference parameters without annotations.");
             ExpressionTree expression=call.getArguments().get(index);
             arguments.add(object("type",type,"range",range(expression),"expression",argument(new TreePath(selected,expression))));
         }
         return object("method",target.getSimpleName().toString(),"owner",owner.getQualifiedName().toString(),"type",resultType,
                 "siteType",siteType(statement,caller),"caller",binding(caller),"call",range(call),"statement",range(statement.getLeaf()),
                 "body",range(returned.getExpression()),"arguments",arguments,"references",references,"usedNames",usedNames(),"receiver",receiver);
+    }
+
+    private boolean checkedReceiver(TreePath block,StatementTree guard,VariableElement receiver) {
+        if (!(guard instanceof ExpressionStatementTree statement) ||
+            !(statement.getExpression() instanceof MethodInvocationTree invocation) || invocation.getArguments().size()!=1 ||
+            !(invocation.getArguments().getFirst() instanceof IdentifierTree argument)) return false;
+        TreePath scope=new TreePath(new TreePath(block,statement),invocation);
+        return trees.getElement(scope) instanceof ExecutableElement method &&
+            method.getSimpleName().contentEquals("requireNonNull") &&
+            method.getEnclosingElement() instanceof TypeElement owner && owner.getQualifiedName().contentEquals("java.util.Objects") &&
+            receiver.equals(trees.getElement(new TreePath(scope,argument)));
     }
 
     private Map<String,Object> check(int from,int to,int count,String receiverKind) {
@@ -275,25 +314,32 @@ final class InlineMethodInspector {
         }
         var siblings=((BlockTree)statement.getParentPath().getLeaf()).getStatements();
         int index=siblings.indexOf(statement.getLeaf());
-        if (index<count) return error("The evaluated arguments are missing from the reviewed Java statement.");
+        boolean nullable=receiverKind.equals("evaluated");
+        int argumentsEnd=nullable?index-1:index;
+        if (argumentsEnd<count) return error("The evaluated arguments are missing from the reviewed Java statement.");
         TypeElement owner=caller.getEnclosingElement() instanceof TypeElement type?type:null;
         VariableElement receiverLocal=null;
         Map<String,Object> receiver=object("kind",receiverKind);
-        if (receiverKind.equals("new")) {
-            int at=index-count-1;
+        if (receiverKind.equals("new") || nullable) {
+            int at=argumentsEnd-count-1;
             if (at<0 || owner==null || !(siblings.get(at) instanceof VariableTree variable) || variable.getInitializer()==null) {
-                return error("The constructed receiver must be evaluated before the arguments.");
+                return error("The receiver must be evaluated before the arguments.");
             }
             TreePath local=new TreePath(statement.getParentPath(),variable), initializer=new TreePath(local,variable.getInitializer());
             if (!(trees.getElement(local) instanceof VariableElement element) || !types.isSameType(element.asType(),owner.asType()) ||
-                    !newReceiver(initializer,owner)) return error("The constructed receiver changed its Java type or binding.");
+                    !(nullable?exactReceiver(initializer,owner):newReceiver(initializer,owner))) {
+                return error("The receiver changed its Java type or binding.");
+            }
             receiverLocal=element;
+            if (nullable && !checkedReceiver(statement.getParentPath(),siblings.get(argumentsEnd),element)) {
+                return error("The original receiver null check must occur after all arguments and before the replacement.");
+            }
             receiver=object("kind",receiverKind,"name",element.getSimpleName().toString(),"type",owner.getQualifiedName().toString(),
                     "expression",argument(initializer));
         }
         var locals=new ArrayList<VariableElement>();
         var arguments=new ArrayList<Map<String,Object>>();
-        for (int i=index-count;i<index;i++) {
+        for (int i=argumentsEnd-count;i<argumentsEnd;i++) {
             if (!(siblings.get(i) instanceof VariableTree variable) || variable.getInitializer()==null) return error("An argument is not evaluated immediately before the replacement.");
             TreePath local=new TreePath(statement.getParentPath(),variable);
             if (!(trees.getElement(local) instanceof VariableElement element) || element.getKind()!=ElementKind.LOCAL_VARIABLE ||

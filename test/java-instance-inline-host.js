@@ -57,7 +57,9 @@ async function runJavaInstanceInlineChecks(api, vscode, checks) {
         }
       }
     }
-    await assert.rejects(preview(range(sample.nullable)),/newly constructed same-class receiver/u);
+    const nullable=await preview(range(sample.nullable));
+    assert.equal(nullable.inline.receiverKind,'evaluated');
+    assert.match(nullable.documents[0].after,/int rbInlineArgument3 = step\(input\);\r?\n\s*java\.util\.Objects\.requireNonNull\(rbInlineReceiver2\)/u);
     const plan = await preview(selected);
     assert.deepEqual(plan.inline,{method:'calculate',owner:namespace+'.'+name,returnType:'int',arguments:3,
       parameterReferences:3,selectedCalls:1,receiverKind:'new',fieldReads:2});
@@ -90,7 +92,7 @@ async function runJavaInstanceInlineChecks(api, vscode, checks) {
     checks.push('The installed Java inline action previews constructed and explicit this receivers, with isolated receiver and field bindings.');
     checks.push('Source preview and Undo preserved disk bytes. Original and inlined programs produced identical constructor, argument and field results on Spring JDBC.');
     return {...afterRun,jdbc,nativeAction:true,constructorBeforeArguments:true,argumentOrder:[1,2,3],fieldReads:2,
-      nullableRefused:true,staleRefused:true,nativeDiff:true,nativeUndo:true,sourceDiskPreserved:true};
+      nullableCheckedAfterArguments:true,staleRefused:true,nativeDiff:true,nativeUndo:true,sourceDiskPreserved:true};
   } finally {
     try {
       if (document?.isDirty) {

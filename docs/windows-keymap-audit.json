@@ -3515,7 +3515,7 @@
         ],
         "connection": "partial",
         "command": "rocketbrain.java.inlineMethod",
-        "note": "검증 가능한 메서드·지역 변수, 안정된 지역 변수나 매개변수를 검사하는 instanceof 패턴, 이 파일의 컴파일 타임 상수 읽기를 지원한다. 상수 선언 삭제, 변하는 수신 객체와 패턴, 생성자·상위 클래스 인라인은 남아 있다.",
+        "note": "호출 대상이 확정된 인스턴스의 반환식과 지역 초기화 호출을 수신 객체·인수 평가 순서를 유지하며 인라인한다. 지역 변수, 안정된 instanceof 패턴과 컴파일 타임 상수도 지원한다. 동적 디스패치, 복합 본문, 생성자·상위 클래스는 남아 있다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
           "src/java/inline-local.js",

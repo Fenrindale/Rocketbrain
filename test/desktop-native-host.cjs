@@ -49,6 +49,8 @@ const javaAttach019 = keyScope019 === 'java-attach' ? require('./desktop-native-
 const editRefactor019 = keyScope019 === 'edit-refactor' ? require('./desktop-native-edit-refactor-019.cjs') : undefined;
 const namedJavaInspections019 = keyScope019 === 'java-numeric-inspections' && !databaseOnly
   ? require('./desktop-native-java-inspection-masks.cjs') : undefined;
+const evaluatedInline019 = keyScope019 === 'java-evaluated-inline' && !databaseOnly
+  ? require('./desktop-native-java-evaluated-inline.cjs') : undefined;
 const sqlWorkspaceSignature019 = keyScope019 === 'workspace-signature' && databaseOnly
   ? require('./desktop-native-sql-workspace-signature-020.cjs') : undefined;
 const sqlInsertSelect019 = keyScope019 === 'insert-select-completion' && databaseOnly
@@ -232,6 +234,7 @@ function createInstalledRun(db) {
     else inspections018.seedJavaWorkspaceInspection(project);
   }
   namedJavaInspections019?.seedNamedInspectionMasks(project);
+  evaluatedInline019?.seedEvaluatedInline(project);
   if (symbols018) {
     if (databaseOnly) symbols018.seedNativeSqlSymbolProofs(project);
     else symbols018.seedNativeJavaSymbolProofs(project);
@@ -1136,6 +1139,7 @@ async function run(db) {
       else if (sqlInsertSelect019) await sqlInsertSelect019.exerciseSqlInsertSelectCompletion(page, step);
       else if (expandedJavaCompletion019) await expandedJavaCompletion019.exerciseInheritedSecondCompletionShortcut(page, step);
       else if (namedJavaInspections019) await namedJavaInspections019.exerciseNamedInspectionMasks(page, step);
+      else if (evaluatedInline019) await evaluatedInline019.exerciseEvaluatedInline(page, step, project);
       else throw Error('Choose a supported 0.19 keymap verification scope.');
     } else if (keyScope018) {
       const mode = databaseOnly ? 'Database' : 'Java';

@@ -27,9 +27,9 @@ test('real Javac inlines one exact method call while preserving side-effect orde
   });
   const name='InlineFixture',namespace='fixtures.inline',fixture=inlineFixture(namespace,name),source=fixture.source;
   const file=path.join(owned,name+'.java'),uri=pathToFileURL(file).href;
-  const inspect=async(text,start,end,argumentCount=-1)=>{
+  const inspect=async(text,start,end,argumentCount=-1,receiverKind='static')=>{
     const report=await analyzeJavaSources({javaHome,sources:[{uri,text}],storagePath:owned,
-      inspection:{kind:'methodInline',uri,start,end,argumentCount}});
+      inspection:{kind:'methodInline',uri,start,end,argumentCount,receiverKind}});
     assert.deepEqual(report.errors,[]);
     return report.methodInline;
   };
@@ -40,7 +40,7 @@ test('real Javac inlines one exact method call while preserving side-effect orde
   };
   async function inline(marker,after) {
     const {start,end}=at(marker,after),proof=await inspect(source,start,end),draft=buildInlineDraft(source,proof);
-    const compiled=await inspect(draft.after,draft.start,draft.end,proof.arguments.length);
+    const compiled=await inspect(draft.after,draft.start,draft.end,proof.arguments.length,proof.receiver.kind);
     verifyInlineDraft(proof,draft,compiled);
     assert.equal(editedText(source,[draft.edit]),draft.after);
     return {proof,draft,compiled};
@@ -48,6 +48,7 @@ test('real Javac inlines one exact method call while preserving side-effect orde
   const ordered=await inline(fixture.call), local=await inline(fixture.call,source.indexOf('int local()'));
   const bytes=await inline('narrow()',source.indexOf('byte byteValue()'));
   const strings=await inline('combine("interned")');
+  const instance=await inline('receiver.instanceOnly(7)');
   assert.deepEqual(ordered.draft.temporaries,['rbInlineArgument2','rbInlineArgument3','rbInlineArgument4']);
   assert.deepEqual(ordered.compiled.references,[1,0,0]);
   assert.equal(ordered.proof.arguments.length,3);
@@ -59,6 +60,8 @@ test('real Javac inlines one exact method call while preserving side-effect orde
   assert.equal(local.compiled.siteType,'int');
   assert.equal(bytes.compiled.type,'byte');
   assert.equal(strings.compiled.type,'java.lang.String');
+  assert.equal(instance.compiled.receiver.kind,'evaluated');
+  assert.match(instance.draft.after,/java\.util\.Objects\.requireNonNull\(rbInlineReceiver1\)/u);
   const changed=structuredClone(ordered.compiled); changed.references.reverse();
   assert.throws(()=>verifyInlineDraft(ordered.proof,ordered.draft,changed),/changed a Java argument binding/);
   const guarded=source.replace('byte byteValue() { return narrow(); }','byte byteValue() { final byte result = narrow(); return result; }');
@@ -70,13 +73,13 @@ test('real Javac inlines one exact method call while preserving side-effect orde
   const caret=source.indexOf(fixture.call)+2;
   assert.equal((await inspect(source,caret,caret)).method,'score');
   for (const [marker,from,reason] of [[fixture.call,source.indexOf('int nested()'),/whole return expression/],
-    ['score(take(4), take(5), take(6))',0,/whole return expression/],['receiver.instanceOnly(7)',0,/newly constructed/],
-    ['locked(9)',0,/unsynchronized private/],['score("other")',0,/supported Java operators/],['mutate(5)',0,/supported Java operators/]]) {
+    ['score(take(4), take(5), take(6))',0,/whole return expression/],
+    ['locked(9)',0,/unsynchronized method/],['score("other")',0,/supported Java operators/],['mutate(5)',0,/supported Java operators/]]) {
     const {start,end}=at(marker,from);
     assert.match((await inspect(source,start,end)).error,reason);
   }
   const binary=tool=>path.join(javaHome,'bin',tool+(process.platform==='win32'?'.exe':''));
-  for (const [index,text] of [source,ordered.draft.after,local.draft.after,bytes.draft.after,strings.draft.after].entries()) {
+  for (const [index,text] of [source,ordered.draft.after,local.draft.after,bytes.draft.after,strings.draft.after,instance.draft.after].entries()) {
     const dir=path.join(owned,'run-'+index),input=path.join(dir,name+'.java');
     await fs.mkdir(dir); await fs.writeFile(input,text,{flag:'wx'});
     const compile=await execute(binary('javac'),['-encoding','UTF-8','-d',dir,input]);

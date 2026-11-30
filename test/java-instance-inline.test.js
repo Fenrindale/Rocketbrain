@@ -68,7 +68,9 @@ test('Javac and the real JVM preserve instance receiver construction, field bind
   assert.equal(explicit.proof.receiver.kind,'this');
   assert.match(explicit.draft.after,/var value = \(int\)\(this\.offset \+ this\.bias/u);
   assert.equal(implicit.proof.receiver.kind,'this');
-  assert.match((await at(sample.nullable)).error,/newly constructed same-class receiver/u);
+  const evaluated=await plan(sample.nullable);
+  assert.equal(evaluated.proof.receiver.kind,'evaluated');
+  assert.match(evaluated.draft.after,/int rbInlineArgument3 = step\(input\);\n\s*java\.util\.Objects\.requireNonNull\(rbInlineReceiver2\)/u);
   assert.match((await at(sample.constant)).error,/direct nonconstant instance fields/u);
   const comments = sample.call.replace('step(1)','/* attached to call */ step(1)');
   const commentedSource = sample.source.replace(sample.call,comments);
@@ -81,7 +83,7 @@ test('Javac and the real JVM preserve instance receiver construction, field bind
   const wrongReceiver = fresh.draft.after.replace('rbInlineReceiver2 = new InlineChoice(10)','rbInlineReceiver2 = new InlineChoice(20)');
   const changedReceiver = await inspect(wrongReceiver,fresh.draft.start,fresh.draft.end,options);
   assert.throws(()=>verifyInlineDraft(fresh.proof,fresh.draft,changedReceiver),/receiver evaluation/u);
-  for (const source of [sample.source,fresh.draft.after,explicit.draft.after,implicit.draft.after]) {
+  for (const source of [sample.source,fresh.draft.after,explicit.draft.after,implicit.draft.after,evaluated.draft.after]) {
     assert.deepEqual(await run(source),{output:sample.output});
   }
 });

@@ -68,6 +68,7 @@ function createMethodInline(vscode,{
     }]},{title:local ? (VARIABLE_TITLES[proof.variant]||LOCAL_TITLE)+' · '+proof.name : TITLE+' · '+proof.method,
       kind:local ? localKind.value : kind.value,anchorDocument:document,cancellation,
       warnings:local ? (proof.variant==='constant' ? ['The declaration and reads outside this file stay available.'] : []) : [...(proof.receiver.kind==='new'?['The constructed receiver is evaluated once before the call arguments.']:[]),
+        ...(proof.receiver.kind==='evaluated'?['The receiver is evaluated once before the arguments and checked for null after them.']:[]),
         ...(proof.arguments.length?['Each argument is evaluated once in its original order.']:[]),'The method declaration stays available.'],
       validate:async token=>{
         checkAnchor(token);
@@ -115,9 +116,9 @@ function createMethodInline(vscode,{
       const simple=/^[$\p{ID_Start}][$\p{ID_Continue}]*$/u.test(selection);
       const follows=simple?document.lineAt(anchor.end.line).text.slice(anchor.end.character):'';
       if (simple) {
-        if (!/(?:\breturn|=)\s*(?:\(\s*)*(?:this\s*\.\s*)*$/.test(previous)||!/^\s*\(/.test(follows)) return [];
+        if (!/(?:\breturn|=)\s*(?:\(\s*)*(?:[$\p{ID_Start}][$\p{ID_Continue}]*\s*\.\s*)*$/u.test(previous)||!/^\s*\(/.test(follows)) return [];
       } else if (!/(?:\breturn|=)\s*(?:\(\s*)*$/.test(previous) ||
-        !/^(?:(?:this\s*\.|new\s+[\s\S]+\.)\s*)?[$\p{ID_Start}][$\p{ID_Continue}]*\s*\([\s\S]*\)$/u.test(selection)) return [];
+        !/^(?:(?:[$\p{ID_Start}][$\p{ID_Continue}]*\s*\.|new\s+[\s\S]+\.)\s*)?[$\p{ID_Start}][$\p{ID_Continue}]*\s*\([\s\S]*\)$/u.test(selection)) return [];
       const action=new vscode.CodeAction(TITLE,kind);
       action.command={command:COMMAND,title:TITLE,arguments:[editorAnchor(document,anchor)]};
       return [action];

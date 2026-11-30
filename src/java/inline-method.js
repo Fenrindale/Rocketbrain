@@ -3,7 +3,14 @@
 const {singleEdit} = require('./extract-value');
 const {validIdentifier} = require('./file-templates');
 
-const SIMPLE_TYPES = new Set(['boolean','byte','short','char','int','long','float','double','java.lang.String']);
+const PRIMITIVES = new Set(['boolean','byte','short','char','int','long','float','double']);
+const EVALUATED_RECEIVERS = new Set(['new','evaluated']);
+
+function supportedType(type) {
+  if (typeof type !== 'string' || type.length > 512) return false;
+  const core=type.replace(/(?:\[\])+$/u,'');
+  return PRIMITIVES.has(core) || core.split('.').every(validIdentifier);
+}
 
 function buildInlineDraft(before,proof) {
   if (proof?.error) throw Error(proof.error);
@@ -11,8 +18,8 @@ function buildInlineDraft(before,proof) {
   const valid = range => Number.isSafeInteger(range?.start) && Number.isSafeInteger(range?.end) &&
     range.start>=0 && range.end>range.start && range.end<=before.length;
   if (![call,statement,body].every(valid) || call.start<statement.start || call.end>statement.end ||
-      !SIMPLE_TYPES.has(type) || !Array.isArray(args) || !Array.isArray(references) || !Array.isArray(usedNames) ||
-      !['static','this','new'].includes(receiver?.kind)) {
+      !supportedType(type) || !Array.isArray(args) || !Array.isArray(references) || !Array.isArray(usedNames) ||
+      !['static','this','new','evaluated'].includes(receiver?.kind)) {
     throw Error('Javac did not provide an exact inline call and expression.');
   }
   if (call.end-call.start>16384 || body.end-body.start>8192) throw Error('The selected call or return expression exceeds the inline review limit.');
@@ -20,10 +27,10 @@ function buildInlineDraft(before,proof) {
   const temporaryNames = [];
   let receiverName, previous = call.start, ordinal = 1;
   const copied = [];
-  if (receiver.kind === 'new') {
+  if (EVALUATED_RECEIVERS.has(receiver.kind)) {
     if (!valid(receiver.range) || receiver.range.start!==call.start || receiver.range.end>=call.end ||
         typeof receiver.type!=='string' || !receiver.type.split('.').every(validIdentifier) || !receiver.expression) {
-      throw Error('Javac did not provide an exact newly constructed receiver.');
+      throw Error('Javac did not provide an exact evaluated receiver.');
     }
     let index=1;
     while (names.has('rbInlineReceiver'+index)) index++;
@@ -32,7 +39,7 @@ function buildInlineDraft(before,proof) {
     previous=receiver.range.end;
   }
   for (const arg of args) {
-    if (!SIMPLE_TYPES.has(arg.type) || !valid(arg.range) || arg.range.start<previous || arg.range.end>call.end) {
+    if (!supportedType(arg.type) || !valid(arg.range) || arg.range.start<previous || arg.range.end>call.end) {
       throw Error('Javac did not provide ordered Java argument spans.');
     }
     previous = arg.range.end;
@@ -66,7 +73,8 @@ function buildInlineDraft(before,proof) {
   const indentation = leading+(leading.length===prefix.length?'':'    ');
   const declaration = [
     ...(receiverName ? [receiver.type+' '+receiverName+' = '+before.slice(receiver.range.start,receiver.range.end)] : []),
-    ...args.map(({type:argType,range},index)=>argType+' '+temporaryNames[index]+' = '+before.slice(range.start,range.end))
+    ...args.map(({type:argType,range},index)=>argType+' '+temporaryNames[index]+' = '+before.slice(range.start,range.end)),
+    ...(receiver.kind==='evaluated' ? ['java.util.Objects.requireNonNull('+receiverName+')'] : [])
   ].map(local=>local+';'+eol+indentation).join('');
   const after = before.slice(0,statement.start)+declaration+before.slice(statement.start,call.start)+replacement+before.slice(call.end);
   const start = call.start+declaration.length;
@@ -76,9 +84,9 @@ function buildInlineDraft(before,proof) {
 function verifyInlineDraft(proof,draft,verified) {
   if (verified?.error) throw Error(verified.error);
   const receiver=verified?.receiver, initial=proof.receiver;
-  if (receiver?.kind!==initial.kind || initial.kind==='new' && (receiver.name!==draft.receiverName || receiver.type!==initial.type ||
+  if (receiver?.kind!==initial.kind || EVALUATED_RECEIVERS.has(initial.kind) && (receiver.name!==draft.receiverName || receiver.type!==initial.type ||
       JSON.stringify(receiver.expression)!==JSON.stringify(initial.expression))) {
-    throw Error('The proposed inline edit changed receiver evaluation or constructor binding.');
+    throw Error('The proposed inline edit changed receiver evaluation or binding.');
   }
   if (!verified || ['type','siteType','caller'].some(name=>verified[name]!==proof[name]) ||
       JSON.stringify(verified.references)!==JSON.stringify(proof.references.map(item=>item.field??item.index)) ||
