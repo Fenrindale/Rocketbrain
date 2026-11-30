@@ -362,7 +362,9 @@ test('workspace signature command compares exact file edits and rejects a change
 
   const initial = mount(false);
   try {
-    assert.equal(await initial.run('rocketbrain.sql.changeRoutineSignature'), true);
+    const applied = await initial.run('rocketbrain.sql.changeRoutineSignature');
+    assert.deepEqual(initial.notes, []);
+    assert.equal(applied, true);
     assert.deepEqual(compared[0], [caller, `CALL ${name}(15, 8, @reviewed);\n`]);
     assert.equal(bulkUpdates.length, 1);
     const updated = file => edits(fs.readFileSync(file.fsPath, 'utf8'),

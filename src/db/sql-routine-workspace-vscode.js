@@ -61,10 +61,12 @@ function registerWorkspaceRoutineSignature(vscode, database, sqlAnalysis) {
       return [...found].sort(([a], [b]) => a.localeCompare(b));
     }
     async function read(uri) {
+      const relative = path.relative(folder.uri.fsPath, uri.fsPath);
+      const expected = path.resolve(root, relative);
       const stat = await fs.lstat(uri.fsPath);
       const real = await fs.realpath(uri.fsPath);
       if (!stat.isFile() || stat.isSymbolicLink() || !inside(root, real) ||
-          path.relative(path.resolve(uri.fsPath), real) || stat.size > 128 * 1024) {
+          path.relative(expected, real) || stat.size > 128 * 1024) {
         throw Error('Use regular SQL files up to 128 KiB inside the workspace folder.');
       }
       const bytes = await fs.readFile(real);

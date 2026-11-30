@@ -321,6 +321,8 @@ const newBindings = [
   ['shift+f9', 'rocketbrain.oracle.debugRoutine', databaseWorkspace + ' && !inDebugMode && rocketbrain.oracleSourceReady && ' + editorFocus],
   ['alt+shift+f9', 'rocketbrain.oracle.chooseDebugConfiguration', databaseWorkspace + ' && !inDebugMode && rocketbrain.oracleSourceReady && ' + editorFocus],
   ['ctrl+f8', 'editor.debug.action.toggleBreakpoint', editor + ' && debuggersAvailable'],
+  ['ctrl+f8', 'rocketbrain.editor.toggleLineBreakpoint', editorJava + ' && isWorkspaceTrusted'],
+  ['ctrl+f8', 'rocketbrain.editor.toggleLineBreakpoint', oracleBreakpointEditor + ' && resourceScheme == file'],
   ['ctrl+shift+f8', 'workbench.debug.action.focusBreakpointsView', workspace + ' && rocketbrain.workspaceMode == intellij'],
   ['ctrl+shift+f8', 'workbench.debug.action.focusBreakpointsView', databaseWorkspace + ' && (rocketbrain.oracleSourceReady || debugType == rocketbrain-oracle-probe)'],
   ['ctrl+shift+f8', 'editor.debug.action.editBreakpoint', editorJava + ' && editorLangId == java && debuggersAvailable'],

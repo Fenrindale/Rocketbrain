@@ -114,24 +114,26 @@ function registerRecentWorkingTreeChanges(vscode) {
     const probes = await Promise.allSettled(candidateRoots.map(async uri => {
       const folder = vscode.workspace.getWorkspaceFolder(uri);
       if (!local(folder?.uri)) return;
-      const folderPath = await fs.realpath(folder.uri.fsPath);
-      if (!samePath(folderPath, folder.uri.fsPath) || !stillListing()) return;
-      const repo = await inspectRepository(uri.fsPath, folderPath);
-      if (!repo || !samePath(repo.root, uri.fsPath)) return;
-      return { repo, folderPath };
+      const [folderPath, candidate] = await Promise.all([fs.realpath(folder.uri.fsPath), fs.realpath(uri.fsPath)]);
+      if (!inside(folderPath, candidate) || !stillListing()) return;
+      const repo = await inspectRepository(candidate, folderPath);
+      if (!repo || !samePath(repo.root, candidate)) return;
+      return { repo, folderPath, workspacePath: folder.uri.fsPath };
     }));
     for (const result of probes) {
       if (result.status === 'fulfilled' && result.value) {
-        const { repo, folderPath } = result.value;
-        repositories.set(repo.key, { repo, folderPath });
+        const { repo } = result.value;
+        repositories.set(repo.key, result.value);
       }
     }
     if (!stillListing()) return [];
-    const observed = await Promise.allSettled([...repositories.values()].map(async ({ repo, folderPath }) => {
+    const observed = await Promise.allSettled([...repositories.values()].map(async ({ repo, folderPath, workspacePath }) => {
       const head = await headOf(repo);
       const { changes } = await observeChanges(repo, { trackedOnly: true, localOnly: true });
       if (!stillListing() || await headOf(repo) !== head) return [];
-      return changes.filter(changedText).slice(0, maxChanges).map(change => ({ repo, folder: folderPath, relative: change.path, head }));
+      return changes.filter(changedText).slice(0, maxChanges).map(change => ({
+        repo, folder: folderPath, workspacePath, relative: change.path, head
+      }));
     }));
     if (!stillListing()) return [];
     const candidates = observed.flatMap(result => result.status === 'fulfilled' ? result.value : []);
@@ -162,9 +164,8 @@ function registerRecentWorkingTreeChanges(vscode) {
   async function compare(id) {
     const entry = entries.get(id);
     if (!entry || entry.expiry < Date.now() || !current(entry.generation)) throw Error(comparisonChanged);
-    const uri = vscode.Uri.file(entry.file);
-    const folder = vscode.workspace.getWorkspaceFolder(uri);
-    if (!local(folder?.uri) || !samePath(folder.uri.fsPath, entry.folder)) throw Error(comparisonChanged);
+    const folder = (vscode.workspace.workspaceFolders || []).find(item => local(item.uri) && samePath(item.uri.fsPath, entry.workspacePath));
+    if (!folder || !samePath(await fs.realpath(folder.uri.fsPath), entry.folder)) throw Error(comparisonChanged);
     const repo = await inspectRepository(entry.repo.root, entry.folder);
     if (!repo || repo.key !== entry.repo.key || await headOf(repo) !== entry.head || !current(entry.generation)) {
       throw Error(comparisonChanged);

@@ -59,6 +59,19 @@ function registerDesktopEditorShortcuts(vscode, context, { getSqlOptions = () =>
     if (typeof text === 'string') history.remember(text);
   }
 
+  function toggleLineBreakpoint() {
+    const editor = vscode.window.activeTextEditor;
+    if (!editor || !vscode.workspace.isTrusted || editor.document.uri.scheme !== 'file') return false;
+    const uri = editor.document.uri;
+    const line = editor.selection.active.line;
+    const existing = vscode.debug.breakpoints.filter(point => point instanceof vscode.SourceBreakpoint &&
+      point.location.uri.toString() === uri.toString() && point.location.range.start.line === line &&
+      point.location.range.start.character === 0);
+    if (existing.length) vscode.debug.removeBreakpoints(existing);
+    else vscode.debug.addBreakpoints([new vscode.SourceBreakpoint(new vscode.Location(uri, new vscode.Position(line, 0)))]);
+    return !existing.length;
+  }
+
   async function pasteFromHistory() {
     const editor = vscode.window.activeTextEditor;
     if (!editor) return;
@@ -161,6 +174,7 @@ function registerDesktopEditorShortcuts(vscode, context, { getSqlOptions = () =>
     }),
     command('copyWithHistory', () => copyWithHistory(false)),
     command('cutWithHistory', () => copyWithHistory(true)),
+    command('toggleLineBreakpoint', toggleLineBreakpoint),
     command('rememberClipboardText', text => history.remember(text)),
     command('pasteFromHistory', pasteFromHistory),
     command('toggleCase', toggleCase),
