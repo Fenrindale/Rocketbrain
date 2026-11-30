@@ -26,9 +26,9 @@
     }
   },
   "desktop": {
-    "version": "0.18.0",
+    "version": "0.20.0",
     "codeOssCommit": "e646868227c3e3a9e3f24277c8c7220be42c0be7",
-    "installationRecord": "docs/desktop-keymap-0180-verification.json",
+    "installationRecord": "docs/desktop-keymap-0200-verification.json",
     "sqlFixtures": [
       "MySQL 8.4.13",
       "MariaDB 11.4.8"
@@ -44,43 +44,43 @@
   "summary": {
     "total": {
       "auditItems": 400,
-      "linked": 373,
-      "partial": 27,
+      "linked": 387,
+      "partial": 13,
       "missing": 0,
       "unconfirmed": 0,
       "deferred": 0,
-      "connectionPercent": 93.3,
-      "windowsVerified": 346,
-      "windowsVerificationPercent": 86.5,
-      "linkedPendingWindowsVerification": 27,
-      "remainingConnection": 27
+      "connectionPercent": 96.8,
+      "windowsVerified": 385,
+      "windowsVerificationPercent": 96.3,
+      "linkedPendingWindowsVerification": 2,
+      "remainingConnection": 13
     },
     "products": {
       "idea": {
         "auditItems": 206,
-        "linked": 193,
-        "partial": 13,
+        "linked": 201,
+        "partial": 5,
         "missing": 0,
         "unconfirmed": 0,
         "deferred": 0,
-        "connectionPercent": 93.7,
-        "windowsVerified": 174,
-        "windowsVerificationPercent": 84.5,
-        "linkedPendingWindowsVerification": 19,
-        "remainingConnection": 13
+        "connectionPercent": 97.6,
+        "windowsVerified": 200,
+        "windowsVerificationPercent": 97.1,
+        "linkedPendingWindowsVerification": 1,
+        "remainingConnection": 5
       },
       "datagrip": {
         "auditItems": 194,
-        "linked": 180,
-        "partial": 14,
+        "linked": 186,
+        "partial": 8,
         "missing": 0,
         "unconfirmed": 0,
         "deferred": 0,
-        "connectionPercent": 92.8,
-        "windowsVerified": 172,
-        "windowsVerificationPercent": 88.7,
-        "linkedPendingWindowsVerification": 8,
-        "remainingConnection": 14
+        "connectionPercent": 95.9,
+        "windowsVerified": 185,
+        "windowsVerificationPercent": 95.4,
+        "linkedPendingWindowsVerification": 1,
+        "remainingConnection": 8
       }
     }
   },
@@ -161,7 +161,11 @@
           "desktop/keyboard-defaults.cjs:175",
           "src/java/workbench.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0190-verification.json",
+          "step": "Java Maven rebuild → Ctrl+Shift+F9"
+        }
       },
       {
         "id": "I005",
@@ -320,8 +324,12 @@
           "desktop/keyboard-defaults.cjs",
           "src/java/workbench.js"
         ],
-        "windowsVerified": false,
-        "command": "rocketbrain.java.workbench.debug"
+        "windowsVerified": true,
+        "command": "rocketbrain.java.workbench.debug",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0190-verification.json",
+          "step": "Java debug configuration → Alt+Shift+F9"
+        }
       },
       {
         "id": "I013",
@@ -357,7 +365,11 @@
         "source": [
           "desktop/keyboard-defaults.cjs:178"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0190-verification.json",
+          "step": "Owned local Java process → Ctrl+Alt+F5"
+        }
       },
       {
         "id": "I015",
@@ -416,7 +428,11 @@
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/contrib/format/browser/formatActions.ts",
           "src/db/sql-editing-vscode.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0190-verification.json",
+          "step": "Java editor → Ctrl+Alt+L (document and selection)"
+        }
       },
       {
         "id": "I018",
@@ -470,7 +486,13 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/contrib/clipboard/browser/clipboard.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0190-verification.json",
+          "step": "Java editor → Ctrl+X",
+          "build": "0.18.0",
+          "githubRun": 46434342673
+        }
       },
       {
         "id": "I021",
@@ -485,7 +507,13 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/contrib/clipboard/browser/clipboard.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0190-verification.json",
+          "step": "Java editor → Ctrl+C",
+          "build": "0.18.0",
+          "githubRun": 46433657512
+        }
       },
       {
         "id": "I022",
@@ -500,7 +528,13 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/contrib/clipboard/browser/clipboard.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0190-verification.json",
+          "step": "Java editor → Ctrl+V",
+          "build": "0.18.0",
+          "githubRun": 46433657512
+        }
       },
       {
         "id": "I023",
@@ -515,8 +549,14 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/contrib/dropOrPasteInto/browser/copyPasteContribution.ts"
         ],
-        "windowsVerified": false,
-        "command": "editor.action.pasteAsText"
+        "windowsVerified": true,
+        "command": "editor.action.pasteAsText",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0190-verification.json",
+          "step": "Java editor → Ctrl+Alt+Shift+V",
+          "build": "0.18.0",
+          "githubRun": 46433657512
+        }
       },
       {
         "id": "I024",
@@ -557,14 +597,20 @@
           "desktop/keyboard-defaults.cjs",
           "desktop/workbench/rocketbrainTitlebar.ts"
         ],
-        "windowsVerified": false,
+        "windowsVerified": true,
         "command": "rocketbrain.desktop.copyActiveFilePath / rocketbrain.desktop.copySelectedFilePath",
         "partialWindowsEvidence": [
           {
             "record": "docs/desktop-keymap-0140-verification.json",
             "step": "Java editor → Ctrl+Shift+C (in-app history)"
           }
-        ]
+        ],
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0190-verification.json",
+          "step": "Java editor → Ctrl+Shift+C",
+          "build": "0.18.0",
+          "githubRun": 46434342673
+        }
       },
       {
         "id": "I026",
@@ -573,8 +619,8 @@
         "sections": [
           "편집 기본"
         ],
-        "connection": "partial",
-        "note": "JDT 프로젝트 심벌과 오버로드 시그니처를 참조로 복사하고 일반 위치는 파일과 줄을 사용한다. 프로젝트 선택 파일을 구분한다.",
+        "connection": "linked",
+        "note": "Java 편집기에서는 JDT 심벌 참조나 파일과 줄을 복사한다. Project 선택에서도 파일과 알려진 현재 줄을 복사한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
           "src/java/copy-reference.js"
@@ -696,14 +742,18 @@
         "sections": [
           "편집 기본"
         ],
-        "connection": "partial",
-        "command": "editor.action.reindentselectedlines",
-        "note": "기본 입력은 들여쓰기 명령에 연결된다. 내장 언어의 들여쓰기 규칙이 없어 일반 줄에서 변환을 할 수 없음을 확인했다.",
+        "connection": "linked",
+        "command": "rocketbrain.editor.reindentLines",
+        "note": "Java 포매터의 들여쓰기를 선택한 줄 또는 커서 줄의 앞쪽 공백에 적용. 텍스트 블록과 여러 줄 주석 내부는 원문을 유지.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "desktop/keyboard-defaults.cjs"
+          "src/desktop-reindent-lines.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0190-verification.json",
+          "step": "Java editor → Ctrl+Alt+I (selected lines)"
+        }
       },
       {
         "id": "I033",
@@ -854,8 +904,12 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/workbench/browser/parts/editor/editorActions.ts"
         ],
-        "windowsVerified": false,
-        "command": "workbench.action.copyEditorToNewWindow"
+        "windowsVerified": true,
+        "command": "workbench.action.copyEditorToNewWindow",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0190-verification.json",
+          "step": "Java editor → Shift+F4 (separate window)"
+        }
       },
       {
         "id": "I041",
@@ -1935,7 +1989,7 @@
           "코드 작성 지원"
         ],
         "connection": "partial",
-        "note": "Java 지역 값, new 뒤 생성자와 연쇄 표현식의 마지막 메서드·필드를 타입과 호출 대상에 맞춰 완성한다. 같은 키를 다시 누르면 소스에서 확인되는 정적 상수와 무인수 메서드를 제안한다. 컬렉션 변환과 프로젝트 전체 정적 검색은 남아 있다.",
+        "note": "지역 값, 생성자, 연쇄 호출, 삼항식과 스위치 결과 문맥의 기대 타입을 사용한다. 두 번 입력하면 호환 배열·리스트·세트 변환과 정적 멤버를 제안한다. 복합 와일드카드와 외부 인덱스 범위가 남아 있다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
           "src/java/expected-completion-vscode.js"
@@ -1961,6 +2015,13 @@
             "additionalSteps": [
               "Java expected chain member → Ctrl+Shift+Space"
             ]
+          },
+          {
+            "record": "docs/desktop-keymap-0190-verification.json",
+            "step": "Java array conversion → Ctrl+Shift+Space twice",
+            "additionalSteps": [
+              "Java conditional result → Ctrl+Shift+Space"
+            ]
           }
         ]
       },
@@ -1972,11 +2033,10 @@
           "코드 작성 지원"
         ],
         "connection": "partial",
-        "note": "두 입력 경로에서 정적·한정 JDT 후보와 JDT가 정확히 식별한 JAR 상위 클래스의 protected 메서드·필드를 제안한다. 바이너리 수신 객체 자체, JRT 모듈, 출처를 확정할 수 없는 후보가 남아 있다.",
+        "note": "Ctrl+Alt+Space와 Ctrl+Space 반복 입력에서 JDT가 확인한 접근 제한 멤버, 로컬 소스의 보호·패키지 범위 상위 멤버, 가져오지 않은 정적 메서드를 찾는다. 바이너리·생성 코드와 해석되지 않은 상속 및 멤버 범위의 확대가 남아 있다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "src/java/second-basic-completion.js",
-          "src/java/binary-ancestor-completion.js"
+          "src/java/second-basic-completion.js"
         ],
         "windowsVerified": false,
         "command": "rocketbrain.java.secondBasicCompletion",
@@ -1992,6 +2052,13 @@
               "Java editor → Ctrl+Space twice",
               "Java qualified member → Ctrl+Alt+Space"
             ]
+          },
+          {
+            "record": "docs/desktop-keymap-0190-verification.json",
+            "step": "Java inherited member → Ctrl+Alt+Space",
+            "additionalSteps": [
+              "Java unimported static method → Ctrl+Space twice"
+            ]
           }
         ]
       },
@@ -2003,13 +2070,19 @@
           "코드 작성 지원"
         ],
         "connection": "partial",
-        "note": "Java 선언과 제어문에서 빠진 종결 구문을 보완한다. 메서드와 제어문 헤더를 닫고 빈 조건에 입력 위치를 제공한다. 자동완성 제안 선택과 연계한 호출 인수 감싸기 등은 추가 범위다.",
+        "note": "Java 선언, 람다 본문, 스위치 규칙·레이블과 모듈 지시어의 빠진 종결 구문을 보완하고 다음 입력 위치로 이동한다. 다른 곳에도 문법 오류가 있는 초안과 일부 중첩 구문은 남아 있다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
           "src/java/editor-statements-vscode.js"
         ],
         "windowsVerified": false,
-        "command": "rocketbrain.java.completeStatement"
+        "command": "rocketbrain.java.completeStatement",
+        "partialWindowsEvidence": [
+          {
+            "record": "docs/desktop-keymap-0190-verification.json",
+            "step": "Java lambda body → Ctrl+Shift+Enter"
+          }
+        ]
       },
       {
         "id": "I099",
@@ -2056,14 +2129,18 @@
         "sections": [
           "코드 작성 지원"
         ],
-        "connection": "partial",
-        "note": "같은 부모의 완전한 문장, 주석이 붙은 선언 및 일부 스위치 요소를 함께 옮긴다. 보이지 않는 참조와 복잡한 선언은 추가 범위다.",
+        "connection": "linked",
+        "note": "같은 부모의 문장·멤버, 가져오기, 최상위 선언과 상수 스위치 규칙을 주석과 함께 위로 옮긴다. 초기화 순서가 바뀌거나 컴파일 오류가 추가되면 이동을 제한한다. 외부 참조와 패턴 스위치 순서는 추가 범위다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "src/java/editor-statements-vscode.js"
+          "runtime/java-signature/src/rocketbrain/signature/EditorStatements.java"
         ],
-        "windowsVerified": false,
-        "command": "rocketbrain.java.moveStatementUp / rocketbrain.java.moveStatementDown"
+        "windowsVerified": true,
+        "command": "rocketbrain.java.moveStatementUp / rocketbrain.java.moveStatementDown",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0190-verification.json",
+          "step": "Java method statement → Ctrl+Shift+Up"
+        }
       },
       {
         "id": "I102",
@@ -2072,14 +2149,18 @@
         "sections": [
           "코드 작성 지원"
         ],
-        "connection": "partial",
-        "note": "같은 부모의 완전한 문장, 주석이 붙은 선언 및 일부 스위치 요소를 함께 옮긴다. 보이지 않는 참조와 복잡한 선언은 추가 범위다.",
+        "connection": "linked",
+        "note": "같은 부모의 문장·멤버, 가져오기, 최상위 선언과 상수 스위치 규칙을 주석과 함께 아래로 옮긴다. 초기화 순서가 바뀌거나 컴파일 오류가 추가되면 이동을 제한한다. 외부 참조와 패턴 스위치 순서는 추가 범위다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "src/java/editor-statements-vscode.js"
+          "runtime/java-signature/src/rocketbrain/signature/EditorStatements.java"
         ],
-        "windowsVerified": false,
-        "command": "rocketbrain.java.moveStatementUp / rocketbrain.java.moveStatementDown"
+        "windowsVerified": true,
+        "command": "rocketbrain.java.moveStatementUp / rocketbrain.java.moveStatementDown",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0190-verification.json",
+          "step": "Java method statement → Ctrl+Shift+Down"
+        }
       },
       {
         "id": "I103",
@@ -2088,14 +2169,18 @@
         "sections": [
           "코드 작성 지원"
         ],
-        "connection": "partial",
+        "connection": "linked",
         "note": "인수, 매개변수, 열거 요소, 배열 항목, 애너테이션 속성, 제네릭, 레코드 구성 요소와 switch 라벨을 인접 항목과 바꾼다. 소속이 명확한 주석을 함께 옮긴다. 모호한 줄 주석과 가변 인수 위치는 제한한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "src/java/editor-statements-vscode.js"
+          "runtime/java-signature/src/rocketbrain/signature/EditorStatements.java"
         ],
-        "windowsVerified": false,
-        "command": "rocketbrain.java.moveElementLeft / moveElementRight"
+        "windowsVerified": true,
+        "command": "rocketbrain.java.moveElementLeft / moveElementRight",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0190-verification.json",
+          "step": "Java method arguments → Ctrl+Alt+Shift+Left"
+        }
       },
       {
         "id": "I104",
@@ -2104,14 +2189,18 @@
         "sections": [
           "코드 작성 지원"
         ],
-        "connection": "partial",
+        "connection": "linked",
         "note": "인수, 매개변수, 열거 요소, 배열 항목, 애너테이션 속성, 제네릭, 레코드 구성 요소와 switch 라벨을 인접 항목과 바꾼다. 소속이 명확한 주석을 함께 옮긴다. 모호한 줄 주석과 가변 인수 위치는 제한한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "src/java/editor-statements-vscode.js"
+          "runtime/java-signature/src/rocketbrain/signature/EditorStatements.java"
         ],
-        "windowsVerified": false,
-        "command": "rocketbrain.java.moveElementLeft / moveElementRight"
+        "windowsVerified": true,
+        "command": "rocketbrain.java.moveElementLeft / moveElementRight",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0190-verification.json",
+          "step": "Java method arguments → Ctrl+Alt+Shift+Right"
+        }
       },
       {
         "id": "I105",
@@ -2254,13 +2343,13 @@
         "sections": [
           "작업 화면 이동"
         ],
-        "connection": "partial",
-        "note": "저장 이력과 아직 저장하지 않은 열린 파일을 표시하고 해당 편집본과 디스크를 비교한다. 외부 수정 기록의 확대가 남아 있다.",
+        "connection": "linked",
+        "note": "최근 저장과 미저장 변경을 표시하고 Git이 추적하는 외부 수정 파일을 마지막 커밋과 비교한다. 텍스트 버전은 읽기 전용이다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "desktop/workbench/rocketbrainTitlebar.ts"
+          "src/desktop-recent-working-tree.js"
         ],
-        "windowsVerified": false,
+        "windowsVerified": true,
         "command": "rocketbrain.desktop.recentChanges",
         "partialWindowsEvidence": [
           {
@@ -2271,7 +2360,11 @@
             "record": "docs/desktop-keymap-0170-verification.json",
             "step": "Java unsaved workspace edit → Alt+Shift+C"
           }
-        ]
+        ],
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0190-verification.json",
+          "step": "Java external tracked change → Alt+Shift+C"
+        }
       },
       {
         "id": "I113",
@@ -2978,13 +3071,13 @@
         "sections": [
           "코드 분석"
         ],
-        "connection": "partial",
-        "note": "가져온 Java 프로젝트에서 컴파일러 검사 12종을 현재 파일, 작업 폴더 또는 파일 마스크로 실행한다. 축소 변환, 정수 0 나눗셈, 비검사 제네릭·리소스 경고와 누락된 @Override를 포함한다. 전체 검사 목록과 검사별 사용자 옵션은 남아 있다.",
+        "connection": "linked",
+        "note": "검사 이름을 선택하고 현재 파일이나 프로젝트, 파일 마스크로 좁힌 범위에서 실제 컴파일러 검사를 실행한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
           "src/java/named-compiler-inspection.js"
         ],
-        "windowsVerified": false,
+        "windowsVerified": true,
         "command": "rocketbrain.java.runInspectionByName",
         "partialWindowsEvidence": [
           {
@@ -2995,7 +3088,14 @@
             "record": "docs/desktop-keymap-0180-verification.json",
             "step": "Java workspace compiler inspection → Ctrl+Alt+Shift+I"
           }
-        ]
+        ],
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0200-verification.json",
+          "step": "Java narrow numeric inspection → Ctrl+Alt+Shift+I",
+          "additionalSteps": [
+            "Java missing override inspection → Ctrl+Alt+Shift+I"
+          ]
+        }
       },
       {
         "id": "I150",
@@ -3051,7 +3151,11 @@
           "desktop/keyboard-defaults.cjs",
           "src/java/workbench.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0190-verification.json",
+          "step": "Java run configuration → Alt+Shift+F10"
+        }
       },
       {
         "id": "I153",
@@ -3086,7 +3190,11 @@
         "source": [
           "desktop/keyboard-defaults.cjs:179"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0190-verification.json",
+          "step": "Paused Java debug session → Ctrl+F2"
+        }
       },
       {
         "id": "I155",
@@ -3259,7 +3367,11 @@
         "source": [
           "desktop/keyboard-defaults.cjs:185"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0190-verification.json",
+          "step": "Java Run to Cursor → Alt+F9"
+        }
       },
       {
         "id": "I164",
@@ -3357,12 +3469,17 @@
           "실행과 디버깅"
         ],
         "connection": "linked",
-        "command": "editor.debug.action.toggleBreakpoint",
-        "note": "디버거를 지원하는 텍스트 편집기",
+        "command": "rocketbrain.editor.toggleLineBreakpoint",
+        "note": "Java 소스의 현재 줄에서 실제 소스 중단점을 등록하거나 제거한다. 기존 열 단위 중단점은 유지한다.",
         "source": [
-          "desktop/keyboard-defaults.cjs:180"
+          "desktop/keyboard-defaults.cjs",
+          "src/desktop-editor-shortcuts.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0190-verification.json",
+          "step": "Java line breakpoint → Ctrl+F8"
+        }
       },
       {
         "id": "I169",
@@ -3448,7 +3565,11 @@
         "source": [
           "desktop/keyboard-defaults.cjs:147"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0190-verification.json",
+          "step": "Java Debug tool window → Alt+5"
+        }
       },
       {
         "id": "I173",
@@ -3505,7 +3626,11 @@
         "source": [
           "desktop/keyboard-defaults.cjs:129"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0190-verification.json",
+          "step": "Java editor → Ctrl+F6 (Change Signature)"
+        }
       },
       {
         "id": "I176",
@@ -3516,14 +3641,10 @@
         ],
         "connection": "partial",
         "command": "rocketbrain.java.inlineMethod",
-        "note": "호출 대상이 확정된 인스턴스 메서드와 리터럴·순서가 같은 인수만 넘기는 생성자 호출을 인라인한다. 지역 변수, 안정된 instanceof 패턴과 컴파일 타임 상수도 지원한다. 가상 호출, 복합 본문과 생성자 전체 호출 일괄 변경·상위 클래스는 남아 있다.",
+        "note": "메서드 인라인은 호출 대상을 확정할 수 있는 수신 객체와 인수를 한 번씩 원래 순서로 평가한다. 생성자와 동적 디스패치는 다음 범위다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "src/java/inline-local.js",
-          "src/java/inline-method-vscode.js",
-          "runtime/java-signature/src/rocketbrain/signature/InlineLocalInspector.java",
-          "runtime/java-signature/src/rocketbrain/signature/InlineMethodInspector.java",
-          "runtime/java-signature/src/rocketbrain/signature/InlineConstructorInspector.java"
+          "runtime/java-signature/src/rocketbrain/signature/InlineMethodInspector.java"
         ],
         "windowsVerified": false,
         "partialWindowsEvidence": [
@@ -3541,6 +3662,10 @@
             "additionalSteps": [
               "Java pattern variable → Ctrl+Alt+N"
             ]
+          },
+          {
+            "record": "docs/desktop-keymap-0200-verification.json",
+            "step": "Java evaluated instance call → Ctrl+Alt+N"
           }
         ]
       },
@@ -3672,7 +3797,11 @@
         "source": [
           "desktop/keyboard-defaults.cjs:135"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0190-verification.json",
+          "step": "Java editor → Alt+Delete (Safe Delete)"
+        }
       },
       {
         "id": "I183",
@@ -3949,8 +4078,12 @@
           "desktop/keyboard-defaults.cjs",
           "desktop/workbench/rocketbrainTitlebar.ts"
         ],
-        "windowsVerified": false,
-        "command": "rocketbrain.desktop.acceptRightDiff"
+        "windowsVerified": true,
+        "command": "rocketbrain.desktop.acceptRightDiff",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0190-verification.json",
+          "step": "Java diff editor → Ctrl+Alt+A"
+        }
       },
       {
         "id": "I197",
@@ -3966,7 +4099,11 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/workbench/browser/parts/editor/diffEditorCommands.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0190-verification.json",
+          "step": "Java diff editor → Ctrl+Shift+Tab"
+        }
       },
       {
         "id": "I198",
@@ -4502,7 +4639,13 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/contrib/clipboard/browser/clipboard.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0190-verification.json",
+          "step": "Database editor → Ctrl+X",
+          "build": "0.18.0",
+          "githubRun": 46433657512
+        }
       },
       {
         "id": "D018",
@@ -4518,7 +4661,13 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/contrib/clipboard/browser/clipboard.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0190-verification.json",
+          "step": "Database editor → Ctrl+C",
+          "build": "0.18.0",
+          "githubRun": 46433657512
+        }
       },
       {
         "id": "D019",
@@ -4534,7 +4683,13 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/contrib/clipboard/browser/clipboard.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0190-verification.json",
+          "step": "Database editor → Ctrl+V",
+          "build": "0.18.0",
+          "githubRun": 46433657512
+        }
       },
       {
         "id": "D020",
@@ -4549,8 +4704,14 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/contrib/dropOrPasteInto/browser/copyPasteContribution.ts"
         ],
-        "windowsVerified": false,
-        "command": "editor.action.pasteAsText"
+        "windowsVerified": true,
+        "command": "editor.action.pasteAsText",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0190-verification.json",
+          "step": "Database editor → Ctrl+Alt+Shift+V",
+          "build": "0.18.0",
+          "githubRun": 46433657512
+        }
       },
       {
         "id": "D021",
@@ -4591,7 +4752,7 @@
           "desktop/keyboard-defaults.cjs",
           "desktop/workbench/rocketbrainTitlebar.ts"
         ],
-        "windowsVerified": false,
+        "windowsVerified": true,
         "command": "rocketbrain.desktop.copyActiveFilePath / rocketbrain.desktop.copySelectedFilePath",
         "partialWindowsEvidence": [
           {
@@ -4601,7 +4762,13 @@
               "Database Files selection → Ctrl+Shift+C (in-app history)"
             ]
           }
-        ]
+        ],
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0190-verification.json",
+          "step": "Database editor → Ctrl+Shift+C",
+          "build": "0.18.0",
+          "githubRun": 46434342673
+        }
       },
       {
         "id": "D023",
@@ -4610,8 +4777,8 @@
         "sections": [
           "편집 기본"
         ],
-        "connection": "partial",
-        "note": "파일 선택 시 현재 캐럿을 읽고, 열린 DDL의 줄바꿈 형식이 달라도 정확한 이름 범위를 사용한다. 앱 간 클립보드와 일부 개체 경로의 확인이 남아 있다.",
+        "connection": "linked",
+        "note": "활성 SQL 편집기와 전용 연결 세션, Files와 탐색기에서 실제 이름 또는 파일과 줄을 복사한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
           "src/db/sql-copy-reference.js"
@@ -4740,14 +4907,18 @@
         "sections": [
           "편집 기본"
         ],
-        "connection": "partial",
-        "command": "editor.action.reindentselectedlines",
-        "note": "기본 입력은 들여쓰기 명령에 연결된다. 내장 언어의 들여쓰기 규칙이 없어 일반 줄에서 변환을 할 수 없음을 확인했다.",
+        "connection": "linked",
+        "command": "rocketbrain.editor.reindentLines",
+        "note": "MySQL/MariaDB의 문장, 괄호, 저장 루틴 구조를 기준으로 선택한 줄 또는 커서 줄의 앞쪽 공백을 정리. 문자열, 주석, DELIMITER 구문은 원문을 유지.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "desktop/keyboard-defaults.cjs"
+          "src/desktop-reindent-lines.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0190-verification.json",
+          "step": "SQL editor → Ctrl+Alt+I (selected lines)"
+        }
       },
       {
         "id": "D030",
@@ -4898,8 +5069,12 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/workbench/browser/parts/editor/editorActions.ts"
         ],
-        "windowsVerified": false,
-        "command": "workbench.action.copyEditorToNewWindow"
+        "windowsVerified": true,
+        "command": "workbench.action.copyEditorToNewWindow",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0190-verification.json",
+          "step": "SQL editor → Shift+F4 (separate window)"
+        }
       },
       {
         "id": "D038",
@@ -6008,11 +6183,10 @@
           "코드 작성 지원"
         ],
         "connection": "partial",
-        "note": "확인된 스키마에서 UPDATE 대입 우변, INSERT VALUES 열 순서, 비교식 양변, IN 후속 항목, BETWEEN의 피연산자, 일부 CAST와 내장 함수 문맥의 타입 후보를 제시한다. 임의 함수 오버로드, INSERT SELECT와 복합 표현식은 미완료다.",
+        "note": "대입·비교와 INSERT VALUES 및 명시된 INSERT SELECT 출력식의 대상 타입을 제공한다. CTE도 지원한다. 집합 연산과 미확정 컬럼 형상은 남아 있다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "src/db/sql-type-completion.js",
-          "test/integration/sql-type-completion.test.js"
+          "src/db/sql-type-completion.js"
         ],
         "windowsVerified": false,
         "command": "rocketbrain.sql.completeMatchingType",
@@ -6024,6 +6198,10 @@
           {
             "record": "docs/desktop-keymap-0170-verification.json",
             "step": "Database SQL editor → Ctrl+Shift+Space"
+          },
+          {
+            "record": "docs/desktop-keymap-0190-verification.json",
+            "step": "Database INSERT SELECT projection → Ctrl+Shift+Space"
           }
         ]
       },
@@ -6172,13 +6350,13 @@
         "sections": [
           "코드 작성 지원"
         ],
-        "connection": "partial",
-        "note": "SELECT의 출력식과 정렬 키, 함수 인수, UPDATE 대입식, INSERT·REPLACE의 명시 열과 모든 대응 값 목록을 옮긴다.",
+        "connection": "linked",
+        "note": "SELECT, UPDATE, INSERT·REPLACE의 인접 요소를 옮긴다. INSERT는 CTE, UNION과 VALUES ROW의 대상 열과 각 대응 값도 함께 바꾼다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
           "src/db/sql-shortcut-edit.js"
         ],
-        "windowsVerified": false,
+        "windowsVerified": true,
         "command": "rocketbrain.sql.moveElementLeft",
         "partialWindowsEvidence": [
           {
@@ -6189,7 +6367,11 @@
             "record": "docs/desktop-keymap-0160-verification.json",
             "step": "Database SQL column and value pairs → Ctrl+Alt+Shift+Left"
           }
-        ]
+        ],
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0200-verification.json",
+          "step": "Database SQL paired SELECT projections → Ctrl+Alt+Shift+Left"
+        }
       },
       {
         "id": "D101",
@@ -6198,13 +6380,13 @@
         "sections": [
           "코드 작성 지원"
         ],
-        "connection": "partial",
-        "note": "SELECT의 출력식과 정렬 키, 함수 인수, UPDATE 대입식, INSERT·REPLACE의 명시 열과 모든 대응 값 목록을 옮긴다.",
+        "connection": "linked",
+        "note": "SELECT, UPDATE, INSERT·REPLACE의 인접 요소를 옮긴다. INSERT는 CTE, UNION과 VALUES ROW의 대상 열과 각 대응 값도 함께 바꾼다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
           "src/db/sql-shortcut-edit.js"
         ],
-        "windowsVerified": false,
+        "windowsVerified": true,
         "command": "rocketbrain.sql.moveElementRight",
         "partialWindowsEvidence": [
           {
@@ -6215,7 +6397,11 @@
             "record": "docs/desktop-keymap-0160-verification.json",
             "step": "Database SQL column and value pairs → Ctrl+Alt+Shift+Right"
           }
-        ]
+        ],
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0200-verification.json",
+          "step": "Database SQL paired SELECT projections → Ctrl+Alt+Shift+Right"
+        }
       },
       {
         "id": "D102",
@@ -6369,13 +6555,13 @@
         "sections": [
           "작업 화면 이동"
         ],
-        "connection": "partial",
-        "note": "저장 이력과 아직 저장하지 않은 열린 파일을 표시하고 해당 편집본과 디스크를 비교한다. 외부 수정 기록의 확대가 남아 있다.",
+        "connection": "linked",
+        "note": "최근 저장과 미저장 변경을 표시하고 Git이 추적하는 외부 수정 파일을 마지막 커밋과 비교한다. 텍스트 버전은 읽기 전용이다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "desktop/workbench/rocketbrainTitlebar.ts"
+          "src/desktop-recent-working-tree.js"
         ],
-        "windowsVerified": false,
+        "windowsVerified": true,
         "command": "rocketbrain.desktop.recentChanges",
         "partialWindowsEvidence": [
           {
@@ -6386,7 +6572,11 @@
             "record": "docs/desktop-keymap-0170-verification.json",
             "step": "Database unsaved workspace edit → Alt+Shift+C"
           }
-        ]
+        ],
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0190-verification.json",
+          "step": "Database external tracked change → Alt+Shift+C"
+        }
       },
       {
         "id": "D110",
@@ -7026,13 +7216,13 @@
         "sections": [
           "코드 분석"
         ],
-        "connection": "partial",
-        "note": "현재·열린 SQL과 작업공간의 열지 않은 파일에서 이름별 검사 16개를 실행한다. 추가 분석 유형과 가상 프로필 범위가 남아 있다.",
+        "connection": "linked",
+        "note": "이름을 고른 25개 SQL 검사나 검사 묶음을 현재·열린 파일 또는 파일 마스크를 지정한 작업공간에서 실행한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "src/db/sql-vscode.js"
+          "src/db/sql-inspection-shortcut.js"
         ],
-        "windowsVerified": false,
+        "windowsVerified": true,
         "command": "rocketbrain.sql.runInspectionByName",
         "partialWindowsEvidence": [
           {
@@ -7047,7 +7237,11 @@
             "record": "docs/desktop-keymap-0180-verification.json",
             "step": "Database workspace SQL inspection → Ctrl+Alt+Shift+I"
           }
-        ]
+        ],
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0200-verification.json",
+          "step": "Database masked VALUES cardinality inspection → Ctrl+Alt+Shift+I"
+        }
       },
       {
         "id": "D142",
@@ -7118,18 +7312,24 @@
         ],
         "connection": "partial",
         "command": "rocketbrain.oracle.debugRoutine",
-        "note": "저장된 단독 Oracle 프로시저·함수와 숫자·문자열 리터럴을 사용한 단일 프로시저 호출 블록에서 디버깅을 시작한다. 같은 계정의 공개 패키지 프로시저는 스키마·패키지·멤버를 모두 명시하고 중복 서명과 기본값이 없는 위치 지정 IN 인수만 사용한다. 패키지 명세·본문을 검증한다. 일반 익명 블록, 다른 패키지 서명, 트리거와 패키지 본문만으로 실행할 대상을 고르는 흐름은 남아 있다.",
+        "note": "저장한 단일 Oracle 프로시저 호출에서 숫자·문자열 인수를 바인딩하고 실제 배포 소스에서 중단한다. 패키지와 임의 PL/SQL 블록은 남아 있다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "src/db/oracle-debug/probe-workbench.js",
-          "src/db/oracle-debug/probe-anonymous-call.js",
-          "runtime/oracle-probe/ProbeWorker.java"
+          "src/db/oracle-debug/probe-anonymous-call.js"
         ],
         "windowsVerified": false,
         "partialWindowsEvidence": [
           {
             "record": "docs/desktop-keymap-0150-verification.json",
             "step": "Oracle editor → Shift+F9"
+          },
+          {
+            "record": "docs/desktop-keymap-0190-verification.json",
+            "step": "Saved Oracle routine → Shift+F9"
+          },
+          {
+            "record": "docs/desktop-keymap-0200-verification.json",
+            "step": "Oracle anonymous procedure call → Shift+F9"
           }
         ]
       },
@@ -7192,14 +7392,18 @@
           "desktop/keyboard-defaults.cjs",
           "src/desktop-background-tasks.js"
         ],
-        "windowsVerified": false,
+        "windowsVerified": true,
         "command": "rocketbrain.desktop.stopBackgroundProcesses",
         "partialWindowsEvidence": [
           {
             "record": "docs/desktop-keymap-0110-verification.json",
             "step": "SQL console → Ctrl+Shift+F2"
           }
-        ]
+        ],
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0190-verification.json",
+          "step": "Database background streaming import → Ctrl+Shift+F2"
+        }
       },
       {
         "id": "D149",
@@ -7270,13 +7474,18 @@
         ],
         "connection": "partial",
         "command": "rocketbrain.oracle.smartStepInto",
-        "note": "실제 Oracle 디버거에서 현재 정적 줄의 직접 호출을 선택해 진입한다. 검증한 패키지 본문의 정적 줄에서도 같은 스키마의 명시적 단독 호출을 고를 수 있다. 패키지 멤버 호출 선택, 동적 호출, 중복 후보, 복잡한 중첩은 남아 있다.",
+        "note": "현재 줄의 확인된 독립 루틴 호출을 선택한다. 그 줄의 중단점만 진입 동안 잠시 해제하고 다른 중단점은 유지한다. 패키지·동적 호출은 남아 있다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "src/db/oracle-debug/probe-workbench.js",
-          "src/db/oracle-debug/probe-session.js"
+          "src/db/oracle-debug/probe-debug-adapter.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": false,
+        "partialWindowsEvidence": [
+          {
+            "record": "docs/desktop-keymap-0190-verification.json",
+            "step": "Paused Oracle multiple calls → Shift+F7"
+          }
+        ]
       },
       {
         "id": "D153",
@@ -7387,10 +7596,10 @@
         ],
         "connection": "partial",
         "command": "rocketbrain.oracle.evaluateScalar",
-        "note": "정지한 Oracle 프레임의 NUMBER·VARCHAR2 변수와 단독 루틴에 선언된 로컬 RECORD의 같은 타입 필드를 읽어 평가한다. 중첩·외부 레코드와 임의 함수 호출은 남아 있다.",
+        "note": "중단된 Oracle 프레임에서 숫자·문자 변수, CASE와 숫자·문자 내장 함수 15종을 평가한다. 레코드와 사용자 함수는 남아 있다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "src/db/oracle-debug/probe-expression.js"
+          "runtime/oracle-probe/ProbeWorker.java"
         ],
         "windowsVerified": false,
         "partialWindowsEvidence": [
@@ -7401,6 +7610,10 @@
           {
             "record": "docs/desktop-keymap-0160-verification.json",
             "step": "Paused Oracle frame → Alt+F8"
+          },
+          {
+            "record": "docs/desktop-keymap-0190-verification.json",
+            "step": "Paused Oracle built-in expression → Alt+F8"
           }
         ]
       },
@@ -7412,10 +7625,10 @@
           "실행과 디버깅"
         ],
         "connection": "partial",
-        "note": "정지한 Oracle 프레임의 선택 식이나 커서 위치에서 NUMBER·VARCHAR2 변수와 단독 루틴의 로컬 RECORD 필드를 평가한다. 중첩·외부 레코드와 임의 함수 호출은 남아 있다.",
+        "note": "중단된 Oracle 프레임에서 숫자·문자 변수, CASE와 숫자·문자 내장 함수 15종을 평가한다. 레코드와 사용자 함수는 남아 있다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "src/db/oracle-debug/probe-expression.js"
+          "runtime/oracle-probe/ProbeWorker.java"
         ],
         "windowsVerified": false,
         "command": "rocketbrain.oracle.quickEvaluateScalar",
@@ -7423,6 +7636,10 @@
           {
             "record": "docs/desktop-keymap-0150-verification.json",
             "step": "Paused Oracle editor → Ctrl+Alt+F8"
+          },
+          {
+            "record": "docs/desktop-keymap-0190-verification.json",
+            "step": "Selected Oracle expression → Ctrl+Alt+F8"
           }
         ]
       },
@@ -7550,7 +7767,11 @@
           "desktop/extension-profile.cjs",
           "src/db/sql-vscode.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0190-verification.json",
+          "step": "SQL editor → Shift+F6 (Rename)"
+        }
       },
       {
         "id": "D166",
@@ -7561,10 +7782,10 @@
         ],
         "connection": "partial",
         "command": "rocketbrain.sql.changeRoutineSignature",
-        "note": "IN·OUT·INOUT 인수의 추가·이동과 안전한 삭제를 같은 파일의 명시 CALL과 함께 적용한다.",
+        "note": "저장 프로시저의 매개변수를 추가·이동·삭제하고 여러 파일의 스키마를 명시한 직접 CALL을 검토한 뒤 함께 적용한다. 동적·모호한 호출은 별도 검토가 필요하다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "src/db/sql-routine-refactoring.js"
+          "src/db/sql-routine-workspace-vscode.js"
         ],
         "windowsVerified": false,
         "partialWindowsEvidence": [
@@ -7575,6 +7796,10 @@
           {
             "record": "docs/desktop-keymap-0160-verification.json",
             "step": "Database SQL typed routine → Ctrl+F6"
+          },
+          {
+            "record": "docs/desktop-keymap-0190-verification.json",
+            "step": "Database SQL workspace signature → Ctrl+F6"
           }
         ]
       },
@@ -7616,10 +7841,10 @@
           "리팩터링"
         ],
         "connection": "partial",
-        "note": "저장 루틴의 타입이 확인된 상수를 매개변수로 꺼내고 같은 파일의 명시 호출을 함께 갱신한다.",
+        "note": "정확하게 계산 가능한 DECIMAL 상수식을 새 매개변수로 꺼내고 검토한 다른 파일의 스키마 명시 CALL을 함께 수정한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "src/db/sql-routine-refactoring.js"
+          "src/db/sql-routine-workspace-vscode.js"
         ],
         "windowsVerified": false,
         "command": "rocketbrain.sql.introduceRoutineParameter",
@@ -7631,6 +7856,10 @@
           {
             "record": "docs/desktop-keymap-0160-verification.json",
             "step": "Database SQL typed routine → Ctrl+Alt+P"
+          },
+          {
+            "record": "docs/desktop-keymap-0200-verification.json",
+            "step": "Database computed workspace parameter → Ctrl+Alt+P"
           }
         ]
       },
@@ -7642,10 +7871,10 @@
           "리팩터링"
         ],
         "connection": "partial",
-        "note": "확인된 스칼라 리터럴과 같은 타입의 필드 읽기를 해당 문장 앞의 지역 변수로 추출한다.",
+        "note": "직접 대입이나 RETURN 전체의 선언된 DECIMAL 산술식을 지역 변수에 저장한다. 원래 평가 시점과 타입을 유지한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "src/db/sql-routine-refactoring.js"
+          "src/db/sql-routine-arithmetic.js"
         ],
         "windowsVerified": false,
         "command": "rocketbrain.sql.introduceRoutineVariable",
@@ -7657,6 +7886,10 @@
           {
             "record": "docs/desktop-keymap-0160-verification.json",
             "step": "Database SQL typed routine → Ctrl+Alt+V"
+          },
+          {
+            "record": "docs/desktop-keymap-0200-verification.json",
+            "step": "Database computed DECIMAL variable → Ctrl+Alt+V"
           }
         ]
       },

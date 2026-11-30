@@ -29,6 +29,7 @@ async function exerciseSqlNamedMaskInspection(page, step, project) {
   const picker = page.locator('.quick-input-widget:visible').first();
   await page.keyboard.press('Control+Alt+Shift+i');
   await picker.getByText('Run SQL Inspection by Name', { exact: true }).waitFor({ timeout: 25000 });
+  await picker.locator('input:visible').fill('VALUES clause cardinality');
   await picker.getByText('VALUES clause cardinality', { exact: true }).click();
   await picker.getByText('SQL Inspection Scope', { exact: true }).waitFor();
   await picker.getByText('Workspace Folder with File Masks · ' + path.basename(project), { exact: true }).click();

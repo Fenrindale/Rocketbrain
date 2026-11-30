@@ -52,6 +52,36 @@ function awaitQuitSignal() {
   return waitFor(() => fs.existsSync(path.join(root, 'quit')), 180000, 'The owned desktop test did not finish.');
 }
 
+function observeMavenBuildTasks(context, workbench, project) {
+  const file = path.join(root, 'java-build-events.jsonl');
+  const tasks = new Map([
+    [project.name + ' · compile', 'compile'],
+    [project.name + ' · clean test-compile', 'rebuild']
+  ]);
+  function record(event, stage) {
+    const task = event.execution?.task, id = task?.definition?.id;
+    const target = tasks.get(task?.name);
+    if (!target || task.source !== 'Rocketbrain' || task.definition?.type !== 'rocketbrain-java-workbench' ||
+        task.definition.tool !== 'maven' || typeof id !== 'string' ||
+        !/^[a-f0-9-]{36}$/i.test(id) || task.scope?.uri?.scheme !== 'file' ||
+        path.relative(project.root, task.scope.uri.fsPath)) return;
+    fs.appendFileSync(file, JSON.stringify({id,target,stage, ...(stage === 'process-end' && {
+      exitCode: event.exitCode ?? null
+    })}) + '\n');
+    if (stage === 'end') {
+      void waitFor(() => !workbench.getSnapshot().taskRunning, 8000,
+        'The Java workbench did not become idle after the Maven task ended.')
+        .then(() => fs.appendFileSync(file, JSON.stringify({id,target,stage:'workbench-idle'}) + '\n'))
+        .catch(() => fs.appendFileSync(file, JSON.stringify({id,target,stage:'workbench-busy'}) + '\n'));
+    }
+  }
+  context.subscriptions.push(
+    vscode.tasks.onDidStartTaskProcess(event => record(event, 'start')),
+    vscode.tasks.onDidEndTaskProcess(event => record(event, 'process-end')),
+    vscode.tasks.onDidEndTask(event => record(event, 'end'))
+  );
+}
+
 async function prepareOracleDriver(context, api) {
   const source = process.env.RB_DESKTOP_ORACLE_FIXTURE_DIR;
   const draft = await api.jdbc.prepare({ name: 'Owned Oracle Probe JDBC',
@@ -140,6 +170,7 @@ async function exercise(context) {
       return undefined;
     }
   }, 90000, 'The Maven fixture metadata was not imported.');
+  if (process.env.RB_DESKTOP_SMOKE_TARGET_018 === 'java-build') observeMavenBuildTasks(context, api.java.workbench, project);
   await api.java.workbench.saveRunConfiguration({
     projectUri: project.uri, mainClass: 'dev.rocketbrain.App', name: configurationName
   });

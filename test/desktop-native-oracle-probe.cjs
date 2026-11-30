@@ -232,6 +232,13 @@ async function exerciseOracleProbe(page, step, project, fixture) {
     await wait(event => event.stop === 'entry', 'The Oracle selection run did not start.');
     await resumeOracle(page);
     await frame('RB_PROBE_CALCULATE', 7);
+    step('Saved Oracle routine → Shift+F9', 'The current saved Oracle function started under Probe and paused on its exact executable line.');
+    await placeCursor(page, 'v_total := v_total * 3;', 3);
+    await page.keyboard.press('Alt+F8');
+    await showValue(page, 'Evaluate Expression', 'round(abs(-v_total) * 1.125, 2)');
+    await page.getByText(/round\(abs\(-v_total\)\s*\*\s*1[.]125,\s*2\)\s*=\s*7[.]88\s*$/iu).first()
+      .waitFor({ timeout: 12000 });
+    step('Paused Oracle built-in expression → Alt+F8', 'Evaluated nested numeric built-ins over a real paused Oracle scalar and observed 7.88.');
     await require('./desktop-native-oracle-expressions-018.cjs').exerciseOracleSelectedExpression(page, step, fixture, wait);
     await page.keyboard.press('Control+F2');
     await wait(event => event.terminated, 'The Oracle selection run did not end.');
