@@ -38,7 +38,10 @@ const keyScope011 = process.env.RB_DESKTOP_SMOKE_TARGET_011;
 const keyScope012 = process.env.RB_DESKTOP_SMOKE_TARGET_012;
 const keyScope013 = process.env.RB_DESKTOP_SMOKE_TARGET_013;
 const keyScope014 = process.env.RB_DESKTOP_SMOKE_TARGET_014;
-const keyScope = keyScope014 || keyScope013 || keyScope012 || keyScope011;
+const keyScope015 = process.env.RB_DESKTOP_SMOKE_TARGET_015;
+const keyScope = keyScope015 || keyScope014 || keyScope013 || keyScope012 || keyScope011;
+const agentSessions015 = keyScope015 === 'agent-sessions' ? require('./desktop-native-agent-sessions-015.cjs') : undefined;
+const oracleBreakpoints015 = keyScope015 === 'oracle-breakpoints' ? require('./desktop-native-oracle-breakpoints-015.cjs') : undefined;
 const sqlSecond014 = keyScope014 === 'sql-second-completion' ? require('./desktop-native-sql-second-completion.cjs') : undefined;
 const sqlRoutine014 = keyScope014 === 'sql-routine-shortcuts' ? require('./desktop-native-sql-routine-shortcuts.cjs') : undefined;
 const javaExpected014 = keyScope014 === 'java-expected-contexts' ? require('./desktop-native-java-expected-contexts.cjs') : undefined;
@@ -168,6 +171,8 @@ function createInstalledRun(db) {
   oracleKeys014?.seedOracleProbe(project, oracleFixture014);
   clipboard014?.seedClipboardPaths(project);
   sharedEditor014?.seedSharedEditorKeys(project);
+  oracleBreakpoints015?.seedOracleBreakpointFixture(project);
+  const agentSettings = agentSessions015?.seedAgentSessionsFixture(project);
   sqlRefactorings?.seedSqlRefactorings(project);
   const settings = {
     'rocketbrain.java.enabled': !databaseOnly,
@@ -178,6 +183,7 @@ function createInstalledRun(db) {
     'window.dialogStyle': 'custom',
     ...(moveKeys013 && { 'files.simpleDialog.enable': true }),
     ...(sharedEditor014 && { 'files.autoSave': 'off', 'editor.formatOnSave': false }),
+    ...agentSettings,
     'workbench.secondarySideBar.defaultVisibility': 'hidden',
     'telemetry.telemetryLevel': 'off',
     'update.mode': 'none',
@@ -1035,7 +1041,15 @@ async function run(db) {
         workbenchOnly ? (databaseOnly ? 'workbench-database' : 'workbench-java') :
         javaOnly ? 'java' : databaseOnly ? 'database' : 'java-and-database'
     };
-    if (keyScope014) {
+    if (keyScope015) {
+      const mode = databaseOnly ? 'Database' : 'Java';
+      const project = path.join(output, 'maven');
+      await action(titlebar(page), mode + ' Mode').click({ timeout: 12000 });
+      await header(page, databaseOnly ? 'Database' : 'Project').waitFor({ timeout: 10000 });
+      if (agentSessions015 && databaseOnly) await agentSessions015.exerciseAgentSessions(page, step, project);
+      else if (oracleBreakpoints015 && databaseOnly) await oracleBreakpoints015.exerciseOraclePrelaunchBreakpoints(page, step);
+      else throw Error('Choose a supported 0.15 keymap verification scope.');
+    } else if (keyScope014) {
       const mode = databaseOnly ? 'Database' : 'Java';
       const project = path.join(output, 'maven');
       await action(titlebar(page), mode + ' Mode').click({ timeout: 12000 });
@@ -1198,7 +1212,7 @@ async function main() {
     failure = error;
   } finally { await db.stop(); }
   if (failure) {
-    if ((keyScope012 || keyScope013 || keyScope014) && verifiedInstalledBuild && steps.length) {
+    if ((keyScope012 || keyScope013 || keyScope014 || keyScope015 || statementsOnly) && verifiedInstalledBuild && steps.length) {
       const evidence = path.join(output, 'desktop-native-partial-receipt.json');
       fs.writeFileSync(evidence, JSON.stringify({ ...verifiedInstalledBuild, steps, status: 'partial', ownedFixtureStopped: true }, null, 2), { flag: 'wx' });
       console.log('Completed key observations: ' + evidence);

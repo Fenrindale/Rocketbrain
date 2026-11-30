@@ -52,9 +52,36 @@ async function pressCopyReference(page,expected) {
   assert.fail(`Copy Reference did not place ${expected} on the clipboard.`);
 }
 
+const usesSystemClipboard = process.env.RB_DESKTOP_SYSTEM_CLIPBOARD_AVAILABLE !== '0';
+
+async function proveCopyThroughHistory(page,expected) {
+  const label=expected.trim().replace(/\s+/gu,' ').slice(0,100).toLowerCase();
+  const expires=Date.now()+28000;
+  const row=picker(page).locator('.quick-input-list .monaco-list-row').filter({
+    has:page.getByText(new RegExp('^'+[...label].map(ch=>'\\^$.*+?()[]{}|'.includes(ch)?'\\'+ch:ch).join('')+'$','iu'))
+  }).first();
+  while (Date.now()<expires) {
+    await page.keyboard.press('Control+Shift+v');
+    if (await row.waitFor({timeout:1200}).then(()=>true,()=>false)) {
+      await row.click({timeout:5000});
+      await page.waitForFunction(text=>Array.from(document.querySelectorAll('.monaco-editor .view-line')).some(line=>
+        line.textContent.replaceAll('\u00a0',' ').toLowerCase().includes(text)),expected.toLowerCase(),{timeout:10000});
+      await page.keyboard.press('Control+z');
+      return;
+    }
+    await page.keyboard.press('Escape');
+    await delay(400);
+  }
+  throw Error('The exact Java reference was not recorded in clipboard history.');
+}
+
 async function copy(page,token,columnOffset,expected) {
   await placeCursor(page,token,columnOffset);
-  await pressCopyReference(page,expected);
+  if (usesSystemClipboard) await pressCopyReference(page,expected);
+  else {
+    await page.keyboard.press('Control+Alt+Shift+c');
+    await proveCopyThroughHistory(page,expected);
+  }
 }
 
 async function exerciseJavaCopyReference(page,step,project) {
@@ -67,10 +94,12 @@ async function exerciseJavaCopyReference(page,step,project) {
   await page.locator('[id="workbench.parts.statusbar"]').getByText(/Rocketbrain Java[^\n]*Ready/i).first().waitFor({timeout:70000});
   await copy(page,'choose("native-check")',2,'dev.rocketbrain.CopyReferenceShortcut#choose(java.lang.String)');
   await copy(page,'choose(int value)',2,'dev.rocketbrain.CopyReferenceShortcut#choose(int)');
-  step('Java reference → Ctrl+Alt+Shift+C','Windows clipboard contained the selected String overload at the call and the int overload at its declaration.');
+  step('Java reference → Ctrl+Alt+Shift+C',(usesSystemClipboard?'Windows clipboard':'In-app clipboard history')+
+    ' contained the String overload at the call and the int overload at its declaration.');
   await copy(page,'exact current line fallback',3,fixture(project)+':6');
   assert.equal(fs.readFileSync(fixture(project),'utf8'),source);
-  step('Java file location → Ctrl+Alt+Shift+C','Windows clipboard contained the exact one-based file and line from the source comment.');
+  step('Java file location → Ctrl+Alt+Shift+C',(usesSystemClipboard?'Windows clipboard':'In-app clipboard history')+
+    ' contained the exact one-based file and line from the source comment.');
 
   await page.keyboard.press('Alt+F1');
   await picker(page).getByText('Project',{exact:true}).first().click({timeout:10000});
@@ -79,8 +108,15 @@ async function exerciseJavaCopyReference(page,step,project) {
   await projectFile.and(page.locator('[aria-selected="true"]')).waitFor({timeout:12000});
   await page.waitForFunction(()=>document.getElementById('workbench.parts.sidebar')?.contains(document.activeElement),
     undefined,{timeout:10000});
-  await pressCopyReference(page,'src/main/java/dev/rocketbrain/'+file);
-  step('Project file reference → Ctrl+Alt+Shift+C','Windows clipboard contained the selected Project tree file path relative to the workspace.');
+  const selectedPath='src/main/java/dev/rocketbrain/'+file;
+  if (usesSystemClipboard) await pressCopyReference(page,selectedPath);
+  else {
+    await page.keyboard.press('Control+Alt+Shift+c');
+    await placeCursor(page,'exact current line fallback',3);
+    await proveCopyThroughHistory(page,selectedPath);
+  }
+  step('Project file reference → Ctrl+Alt+Shift+C',(usesSystemClipboard?'Windows clipboard':'In-app clipboard history')+
+    ' contained the selected Project tree file path relative to the workspace.');
 }
 
 module.exports={seedJavaCopyReference,exerciseJavaCopyReference};
