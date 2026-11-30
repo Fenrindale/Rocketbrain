@@ -1,0 +1,233 @@
+{
+  "desktopVersion": "0.2.0-preview.3",
+  "platform": "win32-x64",
+  "baseArchiveSha256": "a1090868af8ac0ac04c22d79fdd02246fa115a78daf38a741d8db06df1753c1d",
+  "codeOssCommit": "e646868227c3e3a9e3f24277c8c7220be42c0be7",
+  "workbenchSha256": "b552116cc2b249ebc5d66f98f2fb37e0dcdb638345270fa7d2213cf4ec5e5591",
+  "extensionVersion": "0.180.2",
+  "extensionVsixSha256": "5cb04ccacebc49bb549b5647d18d723435d4c3cedba6ad52398a28ff528cb760",
+  "desktopManifestSha256": "fcd418112c5f851d2254ef4e15b276f20ee8b53e966de1e1152a4ef0d7857986",
+  "installerFile": "RocketbrainDesktop-0.2.0-preview.3-win32-x64-setup.exe",
+  "installerSha256": "2127b81c587e3be1a460df8991284c7226c91dbd937db5e65206d54632dc3414",
+  "installerBytes": 218016740,
+  "source": "c2b6bb1453a320bdff9fad836d3685e3cb1c29f3",
+  "ci": {
+    "url": "https://github.com/Fenrindale/Rocketbrain/actions/runs/46336966631",
+    "tests": 2346,
+    "suites": 0,
+    "pass": 2093,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 253,
+    "todo": 0,
+    "exactVsixPayloads": 39
+  },
+  "craftAnything": {
+    "version": "0.6.1",
+    "evidenceId": "ev_bd8bc53cf9b414f25e92344b91a6dc0a9a5ccba9fea0ed1bdceaa4386cf81459",
+    "inspectedArchiveEntries": 39
+  },
+  "upgrade": {
+    "from": "0.2.0-preview.1",
+    "previousObsoleteFilesRemoved": 3,
+    "unrelatedTestFileRetained": true
+  },
+  "upload": [
+    {
+      "name": "RocketbrainDesktop-0.2.0-preview.3-win32-x64-setup.exe",
+      "size": 218016740,
+      "digest": "sha256:2127b81c587e3be1a460df8991284c7226c91dbd937db5e65206d54632dc3414"
+    },
+    {
+      "name": "RocketbrainDesktop-0.2.0-preview.3-win32-x64-update.json",
+      "size": 366,
+      "digest": "sha256:43f834543e24396088fbfef900b5fa03661837b1198e427e90b891e690d35468"
+    }
+  ],
+  "installed": {
+    "extensionSha256": "2da153055e4afdd4beeab6551b9fa82eec6523e41f4d8f811ff0235dc012d8ba",
+    "commands": {
+      "blockedHostCommands": 6,
+      "blockedDeferredExtensionCommands": 10
+    },
+    "workbench": [
+      {
+        "action": "Runtime command policy",
+        "result": "Host-only commands reject direct calls and deferred Rocketbrain commands are absent"
+      },
+      {
+        "action": "Fresh Java workspace",
+        "result": "Project is visible and the extra branded welcome surface is absent"
+      },
+      {
+        "action": "Java Setup",
+        "result": "Existing setup route opens its editor"
+      },
+      {
+        "action": "More Tools",
+        "result": "The constrained picker still opens Terminal"
+      },
+      {
+        "action": "Disconnected database",
+        "result": "Database Explorer and Query Results open with no sample database"
+      },
+      {
+        "action": "Add Data Source",
+        "result": "Existing connection form opens from the Database toolbar"
+      },
+      {
+        "action": "Return to Java",
+        "result": "Project and the Java tool rail are available again"
+      }
+    ],
+    "keyboard": [
+      {
+        "shortcut": "F1",
+        "outcome": "retired entry stayed closed"
+      },
+      {
+        "shortcut": "Control+Shift+p",
+        "outcome": "retired entry stayed closed"
+      },
+      {
+        "shortcut": "Control+Shift+x",
+        "outcome": "retired entry stayed closed"
+      },
+      {
+        "shortcut": "Control+p",
+        "outcome": "retired entry stayed closed"
+      },
+      {
+        "shortcut": "Control+Shift+N, Enter",
+        "outcome": "file picker opened and accepted the existing editor file"
+      },
+      {
+        "shortcut": "Control+Shift+A, Escape",
+        "outcome": "Find Action opened and Escape closed it"
+      },
+      {
+        "shortcut": "Control+Shift+W outside the editor",
+        "outcome": "window remained open"
+      },
+      {
+        "shortcut": "F1",
+        "outcome": "the user-authored file picker binding was retained"
+      }
+    ],
+    "workflows": [
+      {
+        "database": "11.4.8-MariaDB",
+        "scope": "java-and-database",
+        "steps": [
+          {
+            "action": "Window toolbar → Java Mode",
+            "result": "Java Projects docked left and Structure stays closed"
+          },
+          {
+            "action": "Left tool rail → Structure",
+            "result": "Structure opened right when selected"
+          },
+          {
+            "action": "Java editor → Ctrl+Click",
+            "result": "Greeter.java declaration opened from App.java"
+          },
+          {
+            "action": "Java editor → Ctrl+F12",
+            "result": "File Structure displayed the JDT declaration for App.main"
+          },
+          {
+            "action": "Java editor → Ctrl+Shift+N",
+            "result": "File search found and opened Greeter.java"
+          },
+          {
+            "action": "Java workspace → Ctrl+N",
+            "result": "Go to Class found and opened the JDT App class"
+          },
+          {
+            "action": "Java workspace → Ctrl+Shift+A",
+            "result": "Find Action displayed the Java Setup action"
+          },
+          {
+            "action": "Java workspace → Double Shift",
+            "result": "Search Everywhere found the workspace file in a separate picker"
+          },
+          {
+            "action": "Window toolbar → Run Java",
+            "result": "Fixture JVM printed its greeting and exited with console docked below the editor"
+          },
+          {
+            "action": "Window toolbar → Debug Java",
+            "result": "Owned Java debug session stopped at breakpoint, resumed and exited"
+          },
+          {
+            "action": "Window toolbar → Database Mode",
+            "result": "Database Explorer left, Files right, and Query Results below the editor"
+          },
+          {
+            "action": "Database Connections → F4",
+            "result": "Opened a dedicated SQL console for the selected fixture data source"
+          },
+          {
+            "action": "SQL console → Ctrl+Enter",
+            "result": "Observed marker 31807 in the bottom panel after the statement terminator"
+          },
+          {
+            "action": "SQL console → Ctrl+Alt+E",
+            "result": "Query History showed the actual successful fixture query after the opt-in"
+          },
+          {
+            "action": "Database Explorer table → F4",
+            "result": "Opened the selected transaction_probe table SQL and its live rows"
+          },
+          {
+            "action": "Database Explorer → bottom result grid edit",
+            "result": "Staged cell, reviewed UPDATE, applied, committed and read back by separate SQL client"
+          },
+          {
+            "action": "Window toolbar → return to Java Mode",
+            "result": "Selected Structure restored and database results dock closed"
+          }
+        ]
+      },
+      {
+        "database": "8.4.13",
+        "scope": "database",
+        "steps": [
+          {
+            "action": "Window toolbar → Database Mode",
+            "result": "Database Explorer left, Files right, and Query Results below the editor"
+          },
+          {
+            "action": "Database Connections → F4",
+            "result": "Opened a dedicated SQL console for the selected fixture data source"
+          },
+          {
+            "action": "SQL console → Ctrl+Enter",
+            "result": "Observed marker 31807 in the bottom panel after the statement terminator"
+          },
+          {
+            "action": "SQL console → Ctrl+Alt+E",
+            "result": "Query History showed the actual successful fixture query after the opt-in"
+          },
+          {
+            "action": "Database Explorer table → F4",
+            "result": "Opened the selected transaction_probe table SQL and its live rows"
+          },
+          {
+            "action": "Database Explorer → bottom result grid edit",
+            "result": "Staged cell, reviewed UPDATE, applied, committed and read back by separate SQL client"
+          },
+          {
+            "action": "Window toolbar → return to Java Mode",
+            "result": "Files and Query Results closed with Structure staying closed"
+          }
+        ]
+      }
+    ]
+  },
+  "limits": [
+    "Windows x64 defaults and the listed input cases",
+    "Java Maven fixture and disposable MySQL and MariaDB servers",
+    "Workspace history is opt-in and records eligible SQL from the ordinary catalog console"
+  ]
+}

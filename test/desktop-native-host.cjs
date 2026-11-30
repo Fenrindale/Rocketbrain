@@ -15,6 +15,8 @@ const mysql = require('mysql2/promise');
 
 const [executable, outputParent, engine = 'mariadb'] = process.argv.slice(2);
 const databaseOnly = process.env.RB_DESKTOP_SMOKE_DB_ONLY === '1';
+const ideKeys = process.env.RB_DESKTOP_SMOKE_IDE_KEYS === '1';
+const ideSource = 'Desktop keyboard fixture';
 assert.ok(executable && outputParent && ['mariadb', 'mysql'].includes(engine),
   'Usage: node test/desktop-native-host.cjs <installed Rocketbrain.exe> <output directory> [mariadb|mysql]');
 const exe = fs.realpathSync(executable);
@@ -108,6 +110,7 @@ function createInstalledRun(db) {
   for (const key of ['HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY']) env[key] = 'http://127.0.0.1:9';
   env.NO_PROXY = 'localhost,127.0.0.1';
   env.RB_DESKTOP_SMOKE_ROOT = output;
+  env.RB_DESKTOP_SMOKE_IDE_SOURCE = ideKeys ? ideSource : '';
   const owned = ['shared-data-dir', 'agents-user-data-dir', 'agents-extensions-dir', 'agent-plugins-dir',
     'extensions-download-dir'].map(name => '--' + name + '=' + path.join(output, name));
   const child = spawn(exe, [project, '--new-window', '--user-data-dir=' + profile, '--extensions-dir=' + extensions,
@@ -124,10 +127,15 @@ const secondarySidebar = page => page.locator('[id="workbench.parts.auxiliarybar
 const toolRail = page => page.locator('.rb-workbench-tool-rail:visible');
 const panel = page => page.locator('[id="workbench.parts.panel"]');
 const editor = page => page.locator('[id="workbench.parts.editor"]');
-const lines = page => editor(page).locator('.monaco-editor .view-lines .view-line');
+const lines = page => editor(page).locator('.monaco-editor .view-lines .view-line:visible');
 const header = (page, name) => sidebar(page).locator('.pane-header').getByText(name, { exact: true });
 const action = (element, name) => element.locator('[aria-label]').filter({ visible: true })
   .and(element.locator(`[aria-label="${name}" i], [aria-label^="${name} (" i]`)).first();
+const quickPicker = page => page.locator('.quick-input-widget:visible').first();
+const activeEditor = (page, name) => editor(page).getByRole('tab', { name, selected: true });
+const treeRow = label => label.locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " monaco-list-row ")][1]');
+const treeRowFocused = async row => await row.isVisible() && /\bfocused\b/.test(await row.getAttribute('class') || '');
+const focusTree = pane => pane.locator('.monaco-list[tabindex="0"]').first().focus({ timeout: 10000 });
 const readyFile = name => path.join(output, name + '.json');
 const recorded = async name => waitFor(() => {
   if (fs.existsSync(readyFile('driver-error'))) throw Error(JSON.parse(fs.readFileSync(readyFile('driver-error'), 'utf8')).message);
@@ -171,6 +179,56 @@ async function invocationPoint(page) {
   });
 }
 
+async function exerciseJavaIdeKeys(page) {
+  const picker = quickPicker(page);
+  const expectTitle = title => picker.getByText(title, { exact: true }).first().waitFor({ timeout: 15000 });
+  const cancel = async () => {
+    await page.keyboard.press('Escape');
+    await picker.waitFor({ state: 'hidden', timeout: 10000 });
+  };
+  // Give the real editor text focus before sending context-sensitive key presses.
+  await lines(page).filter({ hasText: /class\s+App/ }).click({ timeout: 10000 });
+  await page.keyboard.press('Control+F12');
+  await expectTitle('File Structure');
+  await page.keyboard.insertText('All declarations');
+  await picker.getByText('All declarations', { exact: true }).first().waitFor({ timeout: 10000 });
+  await page.keyboard.press('Enter');
+  await picker.getByText(/^main\b/).first().waitFor({ timeout: 40000 });
+  await cancel();
+  step('Java editor → Ctrl+F12', 'File Structure displayed the JDT declaration for App.main');
+
+  await page.keyboard.press('Control+Shift+n');
+  await picker.locator('input').first().waitFor({ timeout: 10000 });
+  await page.keyboard.insertText('Greeter.java');
+  await picker.locator('.monaco-list-row.focused').getByText('Greeter.java', { exact: true }).first().waitFor({ timeout: 15000 });
+  await page.keyboard.press('Enter');
+  await activeEditor(page, /Greeter\.java/).waitFor({ timeout: 10000 });
+  step('Java editor → Ctrl+Shift+N', 'File search found and opened Greeter.java');
+
+  await page.keyboard.press('Control+n');
+  await expectTitle('Go to Class');
+  await page.keyboard.insertText('App');
+  await picker.getByText('App', { exact: true }).first().waitFor({ timeout: 30000 });
+  await page.keyboard.press('Enter');
+  await activeEditor(page, /App\.java/).waitFor({ timeout: 10000 });
+  step('Java workspace → Ctrl+N', 'Go to Class found and opened the JDT App class');
+
+  await page.keyboard.press('Control+Shift+a');
+  await expectTitle('Find Action');
+  await page.keyboard.insertText('Java Setup');
+  await picker.getByText(/Java Setup/).first().waitFor({ timeout: 10000 });
+  await cancel();
+  step('Java workspace → Ctrl+Shift+A', 'Find Action displayed the Java Setup action');
+
+  await page.keyboard.press('Shift');
+  await page.keyboard.press('Shift');
+  await picker.getByText(/Search Everywhere$/).first().waitFor({ timeout: 10000 });
+  await page.keyboard.insertText('Greeter.java');
+  await picker.getByText('Greeter.java', { exact: true }).first().waitFor({ timeout: 10000 });
+  await cancel();
+  step('Java workspace → Double Shift', 'Search Everywhere found the workspace file in a separate picker');
+}
+
 async function exerciseJava(page) {
   const top = titlebar(page);
   await action(top, 'Java Mode').click({ timeout: 12000 });
@@ -194,6 +252,7 @@ async function exerciseJava(page) {
   step('Java editor → Ctrl+Click', 'Greeter.java declaration opened from App.java');
   await page.screenshot({ path: path.join(output, 'desktop-java-structure.png') });
   await page.getByRole('tab', { name: /App\.java/ }).click({ timeout: 8000 });
+  if (ideKeys) await exerciseJavaIdeKeys(page);
   await action(top, 'Run Java').click({ timeout: 10000 });
   await selectRunConfiguration(page);
   assert.equal((await recorded('run-output')).greeting, true);
@@ -233,6 +292,66 @@ const readValue = async config => {
   }
 };
 
+async function focusExpandedTreeRoot(page, pane, label) {
+  const row = treeRow(label);
+  await focusTree(pane);
+  await page.keyboard.press('Home');
+  await waitFor(() => treeRowFocused(row), 6000, 'The root of the exact database tree was not focused.');
+  if (await row.getAttribute('aria-expanded') === 'false') await page.keyboard.press('ArrowRight');
+}
+
+async function openSelectedDataSource(page) {
+  const connections = header(page, 'Database Connections');
+  await connections.waitFor({ timeout: 10000 });
+  const pane = connections.locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " pane ")][1]');
+  const group = pane.getByText('Connections', { exact: true }).first();
+  if (!await group.isVisible()) await connections.click();
+  await focusExpandedTreeRoot(page, pane, group);
+  const source = pane.getByText(ideSource, { exact: true }).first();
+  await source.waitFor({ timeout: 10000 });
+  // Move focus from the group to the source without invoking its click command.
+  await delay(600); // Wait for the mode transition to finish moving focus between panels.
+  await focusTree(pane);
+  await page.keyboard.press('ArrowDown');
+  const row = treeRow(source);
+  await waitFor(() => treeRowFocused(row), 6000, 'The exact saved data source was not focused.');
+  await delay(200); // Allow the extension host's active-item context to reach the keybinding resolver.
+  await focusTree(pane);
+  await page.keyboard.press('F4');
+  await lines(page).filter({ hasText: 'Dedicated profile: ' + ideSource }).first().waitFor({ timeout: 15000 });
+  step('Database Connections → F4', 'Opened a dedicated SQL console for the selected fixture data source');
+}
+
+async function openSelectedDatabaseTable(page, tree, config, label) {
+  const root = tree.getByText(`${config.database} @ ${config.host}`, { exact: true }).first();
+  const row = treeRow(label);
+  const sql = lines(page).filter({ hasText: /SELECT\s+\*\s+FROM.*transaction_probe/ });
+  await focusExpandedTreeRoot(page, tree, root);
+  // Every child of the active schema is collapsed, so ArrowDown traverses sibling objects.
+  for (let index = 0; index < 16; index++) {
+    if (await treeRowFocused(row)) break;
+    await page.keyboard.press('ArrowDown');
+  }
+  await waitFor(() => treeRowFocused(row), 6000, 'The exact live table was not focused.');
+  assert.equal(await sql.count(), 0);
+  await delay(200);
+  await focusTree(tree);
+  await page.keyboard.press('F4');
+  await sql.first().waitFor({ timeout: 15000 });
+  step('Database Explorer table → F4', 'Opened the selected transaction_probe table SQL and its live rows');
+}
+
+async function readQueryHistoryByKey(page) {
+  const picker = quickPicker(page);
+  await lines(page).filter({ hasText: 'desktop_native_probe' }).first().click({ timeout: 10000 });
+  await page.keyboard.press('Control+Alt+e');
+  await picker.getByText('SQL Query History', { exact: true }).first().waitFor({ timeout: 12000 });
+  await picker.getByText(/SELECT 31807 AS desktop_native_probe/).first().waitFor({ timeout: 15000 });
+  await page.keyboard.press('Escape');
+  await picker.waitFor({ state: 'hidden', timeout: 10000 });
+  step('SQL console → Ctrl+Alt+E', 'Query History showed the actual successful fixture query after the opt-in');
+}
+
 async function exerciseDatabase(page, config) {
   const top = titlebar(page);
   await action(top, 'Database Mode').click({ timeout: 12000 });
@@ -241,7 +360,10 @@ async function exerciseDatabase(page, config) {
   await assertResultsBelowEditor(page);
   step('Window toolbar → Database Mode', 'Database Explorer left, Files right, and Query Results below the editor');
 
+  if (ideKeys) await openSelectedDataSource(page);
+  // Shared workspace history deliberately omits queries from dedicated profile consoles.
   await action(top, 'Open SQL Console').click({ timeout: 10000 });
+  await lines(page).filter({ hasText: 'This editor owns an independent read-only session.' }).first().waitFor({ timeout: 15000 });
   await lines(page).filter({ hasText: /SELECT/i }).last().click({ timeout: 10000 });
   await page.keyboard.press('Control+a');
   await page.keyboard.insertText('SELECT 31807 AS desktop_native_probe;\n-- owned SQL query');
@@ -251,18 +373,21 @@ async function exerciseDatabase(page, config) {
   await gridFor(page, '31807');
   await assertResultsBelowEditor(page);
   step('SQL console → Ctrl+Enter', 'Observed marker 31807 in the bottom panel after the statement terminator');
+  if (ideKeys) await readQueryHistoryByKey(page);
 
   const selectedDatabase = action(toolRail(page), 'Database Explorer');
   if (!await header(page, 'Database').isVisible()) await selectedDatabase.click({ timeout: 10000 });
   const tree = header(page, 'Database').locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " pane ")][1]');
   const preview = tree.getByText('transaction_probe', { exact: true }).first();
-  if (!await preview.count()) {
-    await tree.locator('.monaco-list-rows').first().hover();
-    await page.mouse.wheel(0, 260);
+  if (ideKeys) await openSelectedDatabaseTable(page, tree, config, preview);
+  else {
+    if (!await preview.count()) {
+      await tree.locator('.monaco-list-rows').first().hover();
+      await page.mouse.wheel(0, 260);
+    }
+    await preview.hover({ timeout: 10000 });
+    await action(treeRow(preview), 'Preview Table').click({ timeout: 10000 });
   }
-  await preview.hover({ timeout: 10000 });
-  const row = preview.locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " monaco-list-row ")][1]');
-  await action(row, 'Preview Table').click({ timeout: 10000 });
   const frame = await gridFor(page, 'original');
   await frame.getByRole('button', { name: 'Enable Editing', exact: true }).click();
   await frame.locator('#edit-status').filter({ hasText: /Editing enabled/ }).waitFor({ timeout: 12000 });

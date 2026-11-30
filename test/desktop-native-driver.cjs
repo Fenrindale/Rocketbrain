@@ -1,6 +1,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const { randomUUID } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
@@ -8,6 +9,7 @@ const vscode = require('vscode');
 
 const root = process.env.RB_DESKTOP_SMOKE_ROOT;
 const databaseOnly = process.env.RB_DESKTOP_SMOKE_DB_ONLY === '1';
+const ideSource = process.env.RB_DESKTOP_SMOKE_IDE_SOURCE;
 const extensionId = 'rocketbrain-local.rocketbrain';
 const configurationName = 'Desktop smoke · Java App';
 const write = (name, value) => fs.writeFileSync(path.join(root, name), JSON.stringify(value), { flag: 'wx' });
@@ -28,6 +30,14 @@ async function connectFixture(api) {
   assert.equal(sql.host, '127.0.0.1');
   assert.equal(sql.database, 'rocketbrain_fixture');
   await api.connectMysql(sql);
+  if (ideSource) {
+    await api.dbConnections.save({
+      profile: { id: randomUUID(), name: ideSource, group: '', color: 'none', host: sql.host,
+        port: sql.port, user: sql.user, database: sql.database, tls: { mode: 'disabled' } },
+      password: sql.password, rememberPassword: true,
+    });
+    await api.dbSessionTools.setQueryHistoryEnabled(true);
+  }
 }
 
 function writeReady(extension, relative, api) {
