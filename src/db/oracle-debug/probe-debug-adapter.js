@@ -2,6 +2,7 @@
 
 const { createHash } = require('node:crypto');
 const { stepTargets } = require('./probe-step-targets');
+const { breakpointProperties, breakpointOutcome } = require('./probe-breakpoint-properties');
 const threadId = 1;
 const sourceReference = 1;
 const scalarName = /^[A-Za-z][A-Za-z0-9_$#]{0,127}$/;
@@ -54,7 +55,7 @@ function makeOracleProbeAdapter(vscode, probe, launch) {
   }
 
   function reportStop(observed) {
-    if (terminal || disposed) return;
+    if (terminal || disposed || stopTask) return;
     if (observed?.kind !== 'paused') {
       finish();
       return;
@@ -94,13 +95,40 @@ function makeOracleProbeAdapter(vscode, probe, launch) {
     stopTask ??= Promise.resolve().then(() => probe.stop()).finally(finish);
     return stopTask;
   }
-  function next(action, advance = () => probe.step(action)) {
+  async function advanceWithProperties(action, advance, cursorLine) {
+    while (true) {
+      const observed = await advance();
+      if (stopTask || observed.kind !== 'paused' || observed.reason !== 'reason_breakpoint' ||
+          !ownLocation(observed.location)) return observed;
+      const point = breakpoints.get(observed.location.line);
+      if (!point || point.id !== observed.breakpointId) return observed;
+      let result;
+      try {
+        result = await breakpointOutcome(point, expression => probe.evaluateScalarExpression(expression, 0));
+      } catch (error) {
+        if (stopTask) return observed;
+        if (probe.phase !== 'paused') throw error;
+        event('output', { category: 'stderr',
+          output: 'Could not evaluate the Oracle breakpoint properties on line ' + observed.location.line + ': ' + error.message + '\n' });
+        return observed;
+      }
+      if (stopTask) return observed;
+      if (result.output !== undefined) event('output', { category: 'console', output: result.output + '\n' });
+      if (result.suspend) return observed;
+      // A filtered breakpoint may coincide with a requested source step or cursor destination.
+      if (action !== 'resume' || observed.location.line === cursorLine) {
+        return { ...observed, reason: 'reason_line', breakpointId: null };
+      }
+    }
+  }
+
+  function next(action, advance = () => probe.step(action), cursorLine) {
     requirePause();
     const previous = current;
     current = undefined;
     phase = 'running';
     event('continued', { threadId, allThreadsContinued: true });
-    void Promise.resolve().then(advance).then(result => {
+    void advanceWithProperties(action, advance, cursorLine).then(result => {
       if (action === 'smartStepInto' && result.kind === 'paused' && !result.stepTarget) {
         event('output', { category: 'console', output: 'The selected Oracle routine was not reached before this suspension.\n' });
       }
@@ -128,9 +156,18 @@ function makeOracleProbeAdapter(vscode, probe, launch) {
     if (!['configuring', 'paused'].includes(phase)) return { breakpoints: requests.map(item =>
       ({ line: item.line, source, verified: false, message: 'Breakpoints can be edited at the next Oracle suspension.' })) };
 
-    const legal = item => Number.isInteger(item.line) && item.line > 0 && !item.condition &&
-      !item.hitCondition && !item.logMessage && (item.column == null || item.column === 1);
-    const wanted = new Set(requests.filter(legal).map(item => item.line));
+    const wanted = new Set();
+    const configurations = requests.map(item => {
+      const line = item?.line;
+      try {
+        if (!Number.isInteger(line) || line < 1 || item.column != null && item.column !== 1 || wanted.has(line)) {
+          throw Error('Choose one breakpoint per executable line.');
+        }
+        const properties = breakpointProperties(item);
+        wanted.add(line);
+        return { line, properties };
+      } catch (error) { return { line, message: error.message }; }
+    });
     for (const line of breakpoints.keys()) {
       if (!wanted.has(line)) {
         await probe.removeBreakpoint(line);
@@ -139,16 +176,19 @@ function makeOracleProbeAdapter(vscode, probe, launch) {
     }
 
     const verified = [];
-    for (const item of requests) {
-      const result = { line: item.line, source, verified: false };
-      if (!legal(item)) {
-        verified.push({ ...result, message: 'Choose an executable line without a condition, hit count or log message.' });
+    for (const { line, properties, message } of configurations) {
+      const result = { line, source, verified: false };
+      if (message) {
+        verified.push({ ...result, message });
         continue;
       }
       try {
-        const breakpoint = breakpoints.get(item.line) || await probe.setBreakpoint(item.line);
-        breakpoints.set(item.line, breakpoint);
-        if (temporaryBreakpoints.has(item.line)) retireTemporary(item.line);
+        const previous = breakpoints.get(line);
+        const breakpoint = previous || await probe.setBreakpoint(line);
+        const sameProperties = previous?.properties.condition === properties.condition &&
+          previous.properties.hitCount === properties.hitCount && previous.properties.logMessage === properties.logMessage;
+        breakpoints.set(line, { id: breakpoint.id, properties, hits: sameProperties ? previous.hits : 0 });
+        if (temporaryBreakpoints.has(line)) retireTemporary(line);
         verified.push({ ...result, id: breakpoint.id, verified: true });
       } catch (error) {
         if (!availableOnly.has(error?.code)) throw error;
@@ -206,7 +246,8 @@ function makeOracleProbeAdapter(vscode, probe, launch) {
         if (phase !== 'initial') throw Error('The Oracle adapter is already initialized.');
         phase = 'waiting';
         return response(request, { supportsConfigurationDoneRequest: true, supportsTerminateRequest: true,
-          supportsEvaluateForHovers: true, supportsLoadedSourcesRequest: true });
+          supportsEvaluateForHovers: true, supportsLoadedSourcesRequest: true, supportsConditionalBreakpoints: true,
+          supportsHitConditionalBreakpoints: true, supportsLogPoints: true });
       case 'launch':
       case 'attach': {
         const attach = request.command === 'attach';
@@ -333,7 +374,7 @@ function makeOracleProbeAdapter(vscode, probe, launch) {
         requirePause();
         response(request);
         const force = request.command === 'rocketbrain/forceRunToCursor';
-        next('resume', () => force ? probe.forceRunToCursor(args.line) : probe.runToCursor(args.line));
+        next('resume', () => force ? probe.forceRunToCursor(args.line) : probe.runToCursor(args.line), args.line);
         return;
       }
       case 'next':

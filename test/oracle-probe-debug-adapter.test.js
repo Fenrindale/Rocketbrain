@@ -58,7 +58,7 @@ test('Oracle adapter configures a live frame before acknowledging launch and exp
   const run = setup();
   const launch = await run.start();
   const wrong = run.send('setBreakpoints', { source: { path: '/foreign.sql' }, breakpoints: [{ line: 3 }] });
-  const configured = run.send('setBreakpoints', { source: { sourceReference: 1 }, breakpoints: [{ line: 3 }, { line: 4, condition: 'X = 1' }] });
+  const configured = run.send('setBreakpoints', { source: { sourceReference: 1 }, breakpoints: [{ line: 3 }, { line: 4, condition: 'OTHER_ROUTINE(1)' }] });
   await run.settled();
   assert.equal(run.answer(wrong).body.breakpoints[0].verified, false);
   assert.deepEqual(run.answer(configured).body.breakpoints.map(item => item.verified), [true, false]);
@@ -81,6 +81,54 @@ test('Oracle adapter configures a live frame before acknowledging launch and exp
   assert.deepEqual(run.calls.slice(1), [['set', 3], ['value', 'VALUE'],
     ['expression', [['VARIABLE', 'VALUE'], ['NUMBER', '8'], ['ADD', null]]]]);
   run.adapter.dispose();
+});
+
+test('Oracle breakpoint properties evaluate only confirmed hits and filter without exposing intermediate frames', async () => {
+  const hit = (line, location) => ({ ...stopped({ line, ...location }), reason: 'reason_breakpoint', breakpointId: line + 20 });
+  const stops = [hit(3), hit(3), hit(4), hit(3), hit(3), hit(4, { owner: 'OTHER' }), hit(5)];
+  const evaluated = [];
+  const run = setup({
+    phase: 'paused',
+    async setBreakpoint(line) { return { id: line + 20, line }; },
+    async step(action) {
+      assert.equal(action, 'resume');
+      assert.ok(stops.length);
+      return stops.shift();
+    },
+    async evaluateScalarExpression(expression, frame) {
+      assert.equal(frame, 0);
+      evaluated.push(expression);
+      if (expression === 'VALUE > 2') return { kind: 'value', type: 'BOOLEAN', value: evaluated.length === 1 ? 'FALSE' : 'TRUE' };
+      return { kind: 'value', type: 'NUMBER', value: '4' };
+    }
+  });
+  try {
+    await run.start();
+    const configured = run.send('setBreakpoints', { source: { sourceReference: 1 }, breakpoints: [
+      { line: 3, condition: 'VALUE > 2', hitCondition: '2' },
+      { line: 4, logMessage: '{{line}} {VALUE}' },
+      { line: 5, condition: 'VALUE' }
+    ] });
+    run.send('configurationDone');
+    await run.settled();
+    assert.equal(run.answer(1).body.supportsLogPoints, true);
+    assert.deepEqual(run.answer(configured).body.breakpoints.map(item => item.verified), [true, true, true]);
+
+    run.send('continue', { threadId: 1 });
+    await run.settled();
+    assert.equal(run.observed.filter(packet => packet.event === 'stopped').length, 2);
+    assert.deepEqual(run.latestEvent('stopped').hitBreakpointIds, [23]);
+    assert.deepEqual(run.latestEvent('output'), { category: 'console', output: '{line} 4\n' });
+    assert.deepEqual(evaluated, ['VALUE > 2', 'VALUE', 'VALUE > 2']);
+
+    run.send('continue', { threadId: 1 });
+    await run.settled();
+    assert.equal(evaluated.length, 3);
+    run.send('continue', { threadId: 1 });
+    await run.settled();
+    assert.deepEqual(run.latestEvent('stopped').hitBreakpointIds, [25]);
+    assert.match(run.latestEvent('output').output, /Use a Boolean Oracle breakpoint condition/u);
+  } finally { run.adapter.dispose(); }
 });
 
 test('stepping invalidates old frame ids, withholds foreign source, and closes only the owned probe once', async () => {

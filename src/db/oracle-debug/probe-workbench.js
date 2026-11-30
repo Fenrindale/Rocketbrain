@@ -5,11 +5,17 @@ const { approvedOrigin, identifier, ownedRoutine, scalarBind } = require('./prob
 const { OracleProbeSession } = require('./probe-session');
 const { createOracleProbeJdbcTransport } = require('./probe-jdbc');
 const { makeOracleProbeAdapter } = require('./probe-debug-adapter');
+const { breakpointProperties } = require('./probe-breakpoint-properties');
 
 const DEBUG_TYPE = 'rocketbrain-oracle-probe';
 const selected = 'rocketbrain.oracleSourceReady';
 const local = uri => uri?.scheme === 'file' && !uri.authority;
 const sha = text => createHash('sha256').update(text).digest('hex');
+const breakpointFields = [
+  { field: 'condition', label: 'Condition', prompt: 'Enter a Boolean scalar expression. Clear to remove the condition.' },
+  { field: 'hitCondition', label: 'Pass Count', prompt: 'Break on every Nth hit. Clear to consider every hit.' },
+  { field: 'logMessage', label: 'Log Message', prompt: 'Log without suspending. Use {scalar expression} to include a value. Clear to stop normally.' }
+];
 
 function routineSource(document) {
   if (!document || document.isClosed || document.isDirty || !local(document.uri) ||
@@ -400,20 +406,43 @@ function registerOracleProbeWorkbench(vscode, { jdbc, getMode, createSession = (
       const ordinary = ordinaryBreakpoint(path, line);
       if (!ordinary && temporary === undefined) return await vscode.commands.executeCommand('workbench.debug.action.focusBreakpointsView');
       const choices = [{ label: (ordinary?.enabled ?? temporary) ? 'Disable Breakpoint' : 'Enable Breakpoint', action: 'enabled' }];
-      if (!ordinary) choices.push({ label: 'Remove One-shot Breakpoint', action: 'remove' });
+      if (ordinary) choices.push(...breakpointFields.map(item => ({ ...item, description: ordinary[item.field] ? 'Set' : undefined })));
+      else choices.push({ label: 'Remove One-shot Breakpoint', action: 'remove' });
+      function sameTarget() {
+        const current = breakpointTarget();
+        return current?.document === target.document && current.hash === hash &&
+          current.line === line && current.active === target.active;
+      }
       const choice = await vscode.window.showQuickPick(choices, { title: 'Oracle Breakpoint · Line ' + line });
-      const current = breakpointTarget();
-      if (!choice || current?.document !== target.document || current.hash !== hash ||
-          current.line !== line || current.active !== target.active) return;
+      if (!choice || !sameTarget()) return;
       if (!ordinary) {
         if (reservedLine(path, hash, line) !== temporary) return;
         await updateTemporary(target, choice.action === 'remove' ? undefined : !temporary);
-      } else if (ordinaryBreakpoint(path, line) === ordinary) {
-        const replacement = new vscode.SourceBreakpoint(ordinary.location, !ordinary.enabled,
-          ordinary.condition, ordinary.hitCondition, ordinary.logMessage, ordinary.mode);
-        vscode.debug.removeBreakpoints([ordinary]);
-        vscode.debug.addBreakpoints([replacement]);
+        return;
       }
+      if (ordinaryBreakpoint(path, line) !== ordinary) return;
+      const fields = { condition: ordinary.condition, hitCondition: ordinary.hitCondition, logMessage: ordinary.logMessage };
+      if (choice.field) {
+        const validateInput = value => {
+          try { breakpointProperties({ ...fields, [choice.field]: value }); }
+          catch (error) { return error.message; }
+        };
+        const input = await vscode.window.showInputBox({
+          title: 'Oracle Breakpoint · ' + choice.label, prompt: choice.prompt,
+          value: fields[choice.field] || '', validateInput
+        });
+        if (input === undefined || !sameTarget() || ordinaryBreakpoint(path, line) !== ordinary) return;
+        const message = validateInput(input);
+        if (message) throw Error(message);
+        const value = input.trim() ? input : undefined;
+        if (fields[choice.field] === value) return;
+        fields[choice.field] = value;
+      }
+      const enabled = choice.action === 'enabled' ? !ordinary.enabled : ordinary.enabled;
+      const replacement = new vscode.SourceBreakpoint(ordinary.location, enabled,
+        fields.condition, fields.hitCondition, fields.logMessage, ordinary.mode);
+      vscode.debug.removeBreakpoints([ordinary]);
+      vscode.debug.addBreakpoints([replacement]);
     } finally { editingBreakpoint = false; }
   }
 
