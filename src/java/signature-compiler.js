@@ -199,6 +199,11 @@ async function analyzeJavaSources({javaHome,classpath=[],sources,release=25,stor
     sources.some(item=>item.uri===inspection.uri&&inspection.end<=item.text.length)){
     query.push('methodInline',inspection.uri,String(inspection.start),String(inspection.end),String(inspection.argumentCount),inspection.receiverKind??'static');
   }
+  else if(inspection.kind==='methodInlineCallers'&&Array.isArray(inspection.sites)&&inspection.sites.length>0&&inspection.sites.length<=32&&
+    inspection.sites.every(site=>Number.isSafeInteger(site?.start)&&Number.isSafeInteger(site.end)&&site.start>=0&&
+      site.end>site.start&&site.end-site.start<=512&&sources.some(file=>file.uri===site.uri&&site.end<=file.text.length))){
+    query.push('methodInlineCallers',...inspection.sites.map(({uri,start,end})=>[uri,start,end].join('\t')));
+  }
   else if(inspection.kind==='constructorInline'&&['plan','verify'].includes(inspection.stage)&&
     Number.isSafeInteger(inspection.start)&&Number.isSafeInteger(inspection.end)&&inspection.start>=0&&
     inspection.end>=inspection.start&&inspection.end-inspection.start<=32768&&

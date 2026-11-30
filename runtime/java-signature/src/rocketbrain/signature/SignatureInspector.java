@@ -21,6 +21,18 @@ public final class SignatureInspector {
         Source(String uri, String text) { super(URI.create(uri), Kind.SOURCE); this.text = text; }
         public CharSequence getCharContent(boolean ignoreErrors) { return text; }
     }
+    static int methodNameStart(String source,SourcePositions positions,CompilationUnitTree unit,MethodTree tree,String name) {
+        long start=positions.getStartPosition(unit,tree),end=positions.getEndPosition(unit,tree);
+        if (start<0 || end<start || end>source.length()) return -1;
+        long headerEnd=tree.getBody()==null ? end : positions.getStartPosition(unit,tree.getBody());
+        int before=tree.getParameters().isEmpty() ? (int)headerEnd :
+            (int)positions.getStartPosition(unit,tree.getParameters().getFirst());
+        int cursor=source.lastIndexOf('(',before);
+        while (cursor>start && Character.isWhitespace(source.charAt(cursor-1))) cursor--;
+        int nameAt=cursor-name.length();
+        return nameAt>=start && source.regionMatches(nameAt,name,0,name.length()) ? nameAt : -1;
+    }
+
     static String key(ExecutableElement method) {
         TypeElement owner = (TypeElement) method.getEnclosingElement();
         return owner.getQualifiedName() + "#" + method.getSimpleName() + "(" + String.join(",", method.getParameters().stream().map(p -> p.asType().toString()).toList()) + ")";
@@ -477,6 +489,7 @@ public final class SignatureInspector {
                 !(args.length == 9 && args[4].equals("constant")) &&
                 !(args.length == 9 && args[4].equals("extraction")) &&
                 !(args.length == 10 && args[4].equals("methodInline")) &&
+                !(args.length >= 6 && args.length <= 37 && args[4].equals("methodInlineCallers")) &&
                 !(args.length == 9 && args[4].equals("constructorInline")) &&
                 !(args.length >= 8 && args.length <= 107 && args[4].equals("localInline")) &&
                 !(args.length == 9 && args[4].equals("expectedCompletion")) &&
@@ -626,6 +639,25 @@ public final class SignatureInspector {
                         report.put("methodInline",new InlineMethodInspector(task,unit,byUri.get(args[5]).text)
                             .inspect(Integer.parseInt(args[6]),Integer.parseInt(args[7]),Integer.parseInt(args[8]),args[9]));
                     }
+                    else if (args[4].equals("methodInlineCallers")) {
+                        var inspectors=new HashMap<String,InlineMethodInspector>();
+                        var callers=new ArrayList<Map<String,Object>>();
+                        for (String value:Arrays.asList(args).subList(5,args.length)) {
+                            String[] site=value.split("\t",-1);
+                            if (site.length!=3 || !byUri.containsKey(site[0])) throw new IllegalArgumentException("Use an owned Java inline caller.");
+                            String uri=site[0];
+                            int start=Integer.parseInt(site[1]),end=Integer.parseInt(site[2]);
+                            if (start<0 || end<=start || end-start>512 || end>byUri.get(uri).text.length()) {
+                                throw new IllegalArgumentException("Use an exact Java invocation name range.");
+                            }
+                            var inspector=inspectors.computeIfAbsent(uri,ignored->new InlineMethodInspector(task,
+                                units.stream().filter(unit->unit.getSourceFile().toUri().toString().equals(uri)).findFirst().orElseThrow(),
+                                byUri.get(uri).text));
+                            var found=inspector.inspect(start,end,-1,"static");
+                            if (found.containsKey("methodKey")) callers.add(object("uri",uri,"start",start,"end",end,"proof",found));
+                        }
+                        report.put("methodInlineCallers",callers);
+                    }
                     else if (args[4].equals("constructorInline")) {
                         var unit=units.stream().filter(item -> item.getSourceFile().toUri().toString().equals(args[5])).findFirst().orElseThrow();
                         report.put("constructorInline",new InlineConstructorInspector(task,unit,byUri.get(args[5]).text)
@@ -697,10 +729,7 @@ public final class SignatureInspector {
                         long start = positions.getStartPosition(unit, tree), end = positions.getEndPosition(unit, tree); if (start < 0 || end < start) return super.visitMethod(tree,p);
                         TypeElement owner = (TypeElement) executable.getEnclosingElement(); Method method = new Method(); method.element = executable; method.tree = tree; method.unit = unit; method.uri = uri; method.start = start; method.end = end;
                         String name = executable.getKind() == ElementKind.CONSTRUCTOR ? owner.getSimpleName().toString() : executable.getSimpleName().toString();
-                        long headerEnd = tree.getBody() == null ? end : positions.getStartPosition(unit, tree.getBody());
-                        int open = tree.getParameters().isEmpty() ? text.lastIndexOf('(', (int)headerEnd) : text.lastIndexOf('(', (int)positions.getStartPosition(unit, tree.getParameters().getFirst()));
-                        int cursor = open; while (cursor > start && Character.isWhitespace(text.charAt(cursor - 1))) cursor--;
-                        int nameAt = cursor - name.length(); method.nameStart = nameAt >= start && text.regionMatches(nameAt, name, 0, name.length()) ? nameAt : -1;
+                        method.nameStart=methodNameStart(text,positions,unit,tree,name);
                         for (VariableElement variable : executable.getParameters()) method.parameters.add(object("type", variable.asType().toString(), "erasure", types.erasure(variable.asType()).toString(), "name", variable.getSimpleName().toString(), "used", false, "annotated", !variable.getAnnotationMirrors().isEmpty() || !variable.asType().getAnnotationMirrors().isEmpty()));
                         method.model = object("key", key(executable), "uri", uri, "owner", owner.getQualifiedName().toString(), "ownerKind", owner.getKind().toString(), "name", name, "constructor", executable.getKind() == ElementKind.CONSTRUCTOR, "start", start, "end", end, "nameStart", method.nameStart, "parameters", method.parameters, "returnType", executable.getReturnType().toString(), "throwsTypes", executable.getThrownTypes().stream().map(Object::toString).toList(), "modifiers", executable.getModifiers().stream().map(Object::toString).sorted().toList(), "annotations", executable.getAnnotationMirrors().stream().map(a -> a.getAnnotationType().toString()).toList(), "generic", !owner.getTypeParameters().isEmpty() || !executable.getTypeParameters().isEmpty(), "varargs", executable.isVarArgs());
                         if (executable.getModifiers().contains(Modifier.PRIVATE)) {

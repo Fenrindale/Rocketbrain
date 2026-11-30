@@ -59,6 +59,8 @@ const copyReferences021 = keyScope019 === 'hosted-copy-reference'
   ? require('./desktop-native-copy-reference-020.cjs') : undefined;
 const constructorInline019 = keyScope019 === 'java-constructor-inline' && !databaseOnly
   ? require('./desktop-native-java-evaluated-inline.cjs') : undefined;
+const declarationInline023 = keyScope019 === 'java-declaration-inline' && !databaseOnly
+  ? require('./desktop-native-java-inline-declaration.cjs') : undefined;
 const finalClassParameter022 = ['java-final-parameter','java-open-parameter'].includes(keyScope019) && !databaseOnly
   ? require('./desktop-native-java-parameter.cjs') : undefined;
 const sqlWorkspaceSignature019 = keyScope019 === 'workspace-signature' && databaseOnly
@@ -289,6 +291,7 @@ function createInstalledRun(db) {
   instanceParameter021?.seedInstanceParameterShortcut(project);
   copyReferences021?.seedOwnedClipboardProofs(project);
   constructorInline019?.seedConstructorInline(project);
+  declarationInline023?.seedDeclarationInline(project);
   if (keyScope019 === 'java-open-parameter') finalClassParameter022?.seedOpenClassParameterShortcut(project);
   else finalClassParameter022?.seedFinalClassParameterShortcut(project);
   if (symbols018) {
@@ -1257,6 +1260,7 @@ async function run(db) {
         }
       });
       else if (constructorInline019) await constructorInline019.exerciseConstructorInline(page, step, project);
+      else if (declarationInline023) await declarationInline023.exerciseDeclarationInline(page, step, project);
       else if (finalClassParameter022) {
         if (keyScope019 === 'java-open-parameter') await finalClassParameter022.exerciseOpenClassParameterShortcut(page,step);
         else await finalClassParameter022.exerciseFinalClassParameterShortcut(page,step);

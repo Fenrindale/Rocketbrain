@@ -234,6 +234,27 @@ final class InlineMethodInspector {
             "range",range(expression.getLeaf()),"expression",argument(expression));
     }
 
+    private Map<String,Object> declaration(int from,int to) {
+        var declarations=new ArrayList<Map<String,Object>>();
+        new TreePathScanner<Void,Void>() {
+            @Override public Void visitMethod(MethodTree method,Void unused) {
+                if (method.getBody()!=null && trees.getElement(getCurrentPath()) instanceof ExecutableElement target &&
+                    target.getKind()==ElementKind.METHOD && target.getEnclosingElement() instanceof TypeElement owner &&
+                    !owner.getQualifiedName().isEmpty()) {
+                    String name=target.getSimpleName().toString();
+                    int start=SignatureInspector.methodNameStart(source,positions,unit,method,name),end=start+name.length();
+                    if (start>=0 && (from==to ? start<=from && from<=end : from==start && to==end)) {
+                        declarations.add(object("key",SignatureInspector.key(target),"name",name,"start",start,"end",end));
+                    }
+                }
+                return super.visitMethod(method,unused);
+            }
+        }.scan(unit,null);
+        return declarations.size()==1 ? object("declaration",declarations.getFirst(),
+            "error","Choose one direct caller to inline from the Java method declaration.") :
+            error("Select one complete Java method call or put the cursor on its name.");
+    }
+
     private Map<String,Object> plan(int from,int to) {
         var matches=new ArrayList<TreePath>();
         new TreePathScanner<Void,Void>() {
@@ -246,6 +267,7 @@ final class InlineMethodInspector {
                 return super.visitMethodInvocation(call,unused);
             }
         }.scan(unit,null);
+        if (matches.isEmpty()) return declaration(from,to);
         if (matches.size()!=1) return error("Select one complete Java method call or put the cursor on its name.");
         TreePath selected=matches.get(0), statement=placement(selected);
         ExecutableElement caller=caller(selected);
@@ -302,7 +324,8 @@ final class InlineMethodInspector {
             ExpressionTree expression=call.getArguments().get(index);
             arguments.add(object("type",type,"range",range(expression),"expression",argument(new TreePath(selected,expression))));
         }
-        return object("method",target.getSimpleName().toString(),"owner",owner.getQualifiedName().toString(),"type",resultType,
+        return object("method",target.getSimpleName().toString(),"methodKey",SignatureInspector.key(target),
+                "owner",owner.getQualifiedName().toString(),"type",resultType,
                 "siteType",siteType(statement,caller),"caller",binding(caller),"call",range(call),"statement",range(statement.getLeaf()),
                 "body",object("start",bodyStart,"end",bodyEnd),"bodyUri",sourceFile.toUri().toString(),
                 "arguments",arguments,"references",references,"usedNames",usedNames(),"receiver",receiver);
