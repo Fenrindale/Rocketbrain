@@ -30,7 +30,7 @@ test('Oracle debugger accepts exact saved standalone source and validated loopba
 
 test('Oracle workbench starts only from a one-use approved configuration and keeps credentials out of DAP configuration', async () => {
   const document = fixture(), commands = new Map(), prompts = [], debugRequests = [];
-  let factory, firstLaunch, editPrompt;
+  let factory, firstLaunch, editPrompt, terminate;
   const decorations = new Map();
   const noop = () => ({ dispose() {} });
   const vscode = {
@@ -55,12 +55,13 @@ test('Oracle workbench starts only from a one-use approved configuration and kee
         return choices[0];
       },
       async showWarningMessage(_message, _options, action) { return action; },
+      async showInformationMessage() {},
       async showErrorMessage(message) { assert.fail(message); }
     },
     debug: {
       breakpoints: [],
       registerDebugAdapterDescriptorFactory(type, runtime) { factory = runtime; assert.equal(type, 'rocketbrain-oracle-probe'); return noop(); },
-      onDidTerminateDebugSession: noop,
+      onDidTerminateDebugSession(callback) { terminate = callback; return noop(); },
       async startDebugging(_folder, config) {
         firstLaunch = config;
         const session = { configuration: config, id: 'fixture-session', async customRequest(...args) {
@@ -70,6 +71,10 @@ test('Oracle workbench starts only from a one-use approved configuration and kee
             { name: 'SECOND', type: 'FUNCTION', line: 4, column: 32 }
           ] };
         } };
+        if (config.request === 'attach') {
+          const mismatched = { ...session, configuration: { ...config, request: 'launch' } };
+          assert.throws(() => factory.createDebugAdapterDescriptor(mismatched), /approved Oracle/);
+        }
         const descriptor = factory.createDebugAdapterDescriptor(session);
         assert.equal(typeof descriptor.adapter.handleMessage, 'function');
         assert.throws(() => factory.createDebugAdapterDescriptor(session), /approved Oracle/);
@@ -80,7 +85,21 @@ test('Oracle workbench starts only from a one-use approved configuration and kee
   };
   const version = { id: 'revision', driverClass: 'oracle.jdbc.OracleDriver', libraries: [], sha256: 'a'.repeat(64), jar: '/owned/ojdbc.jar' };
   const jdbc = { list: () => [{ id: 'profile', name: 'Approved Thin', selectedVersion: version.id, versions: [version] }] };
-  const workbench = registerOracleProbeWorkbench(vscode, { jdbc, getMode: () => 'datagrip' });
+  let startedTarget;
+  const createSession = () => ({
+    phase: 'idle',
+    async startForAttach(routine, args) {
+      startedTarget = { routine, args };
+      this.phase = 'awaiting-attach';
+      const targetFinished = new Promise(resolve => { this.finish = resolve; });
+      return { expiresAt: Date.now() + 5000, targetFinished };
+    },
+    async stop() {
+      this.phase = 'closed';
+      this.finish?.();
+    }
+  });
+  const workbench = registerOracleProbeWorkbench(vscode, { jdbc, getMode: () => 'datagrip', createSession });
   try {
     await commands.get('rocketbrain.oracle.toggleTemporaryBreakpoint')();
     assert.deepEqual(decorations.get('One-shot breakpoint'), [document.lineAt(2).range]);
@@ -110,5 +129,18 @@ test('Oracle workbench starts only from a one-use approved configuration and kee
       ['rocketbrain/runToCursor', { source: { path: document.uri.fsPath }, line: 3 }],
       ['rocketbrain/setTemporaryBreakpoint', { source: { path: document.uri.fsPath }, line: 3, enabled: true }],
       ['rocketbrain/setTemporaryBreakpoint', { source: { path: document.uri.fsPath }, line: 3, enabled: false }]]);
+
+    terminate(vscode.debug.activeDebugSession);
+    vscode.debug.activeDebugSession = undefined;
+    vscode.window.activeTextEditor.document = document;
+    vscode.window.showErrorMessage = async message => assert.fail(message);
+    assert.equal(await commands.get('rocketbrain.oracle.startTargetForAttach')(), true);
+    assert.equal(firstLaunch.request, 'launch', 'No adapter starts until Attach to Process is selected.');
+    assert.equal(startedTarget.routine.name, 'TEST_#');
+    assert.deepEqual(startedTarget.args, []);
+    assert.equal(await commands.get('rocketbrain.oracle.attachProcess')(), true);
+    assert.equal(editPrompt.title, 'Attach to Process');
+    assert.equal(firstLaunch.request, 'attach');
+    assert(!JSON.stringify(firstLaunch).includes('owned-fixture-secret'));
   } finally { workbench.dispose(); }
 });

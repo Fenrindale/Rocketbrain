@@ -203,11 +203,15 @@ function makeOracleProbeAdapter(vscode, probe, launch) {
         phase = 'waiting';
         return response(request, { supportsConfigurationDoneRequest: true, supportsTerminateRequest: true,
           supportsEvaluateForHovers: true, supportsLoadedSourcesRequest: true });
-      case 'launch': {
-        if (phase !== 'waiting') throw Error('This adapter accepts a single captured Oracle launch.');
+      case 'launch':
+      case 'attach': {
+        const attach = request.command === 'attach';
+        if (phase !== 'waiting' || request.command !== (launch.request || 'launch')) {
+          throw Error('This adapter accepts a single approved Oracle debug session.');
+        }
         phase = 'starting';
         pendingLaunch = request;
-        const initial = await probe.start(routine, launch.arguments || []);
+        const initial = await (attach ? probe.attachStartedTarget() : probe.start(routine, launch.arguments || []));
         if (phase !== 'starting') return;
         if (initial.kind !== 'paused') {
           pendingLaunch = undefined;
@@ -356,13 +360,14 @@ function makeOracleProbeAdapter(vscode, probe, launch) {
       if (disposed || request?.type !== 'request' || !Number.isInteger(request.seq)) return;
       void handle(request).catch(async error => {
         const ownsLaunch = pendingLaunch === request || request.command === 'configurationDone' && pendingLaunch;
-        if (request.command === 'launch' && terminal && !ownsLaunch) return;
+        const opening = request.command === 'launch' || request.command === 'attach';
+        if (opening && terminal && !ownsLaunch) return;
         if (ownsLaunch) {
           if (pendingLaunch !== request) response(pendingLaunch, undefined, 'The Oracle routine could not finish setting up breakpoints.');
           pendingLaunch = undefined;
         }
         response(request, undefined, error?.name === 'OracleProbeError' ? error.message :
-          (request.command === 'launch' ? 'The Oracle routine could not start under the debugger.' : error.message));
+          (opening ? 'The approved Oracle target could not open under the debugger.' : error.message));
         if (ownsLaunch || probe.phase === 'closed') await stop().catch(() => {});
       });
     },

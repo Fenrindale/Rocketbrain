@@ -162,10 +162,11 @@ class OracleProbeSession {
       await this.#openController(targetIdentity);
       if (this.#targetOutcome) throw new OracleProbeError('target-ended', 'The approved Oracle target is no longer running.');
       await this.#attachController(serverId);
-      if (await this.#rpc('controller', 'targetRunning') !== true || this.#targetOutcome) {
+      const starting = await this.#nextEvent(this.#rpc('controller', 'synchronize'));
+      if (starting.kind !== 'paused' || await this.#rpc('controller', 'targetRunning') !== true || this.#targetOutcome) {
         throw new OracleProbeError('target-ended', 'Oracle did not confirm the approved target is running.');
       }
-      return await this.#nextEvent(this.#rpc('controller', 'synchronize'));
+      return starting;
     } catch (error) {
       await this.stop();
       throw error;

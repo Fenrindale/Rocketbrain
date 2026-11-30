@@ -36,7 +36,8 @@ function endpoint(value) {
     skipStepInto: Object.freeze(skipStepInto.map(item => item.toUpperCase())) });
 }
 
-function registerOracleProbeWorkbench(vscode, { jdbc, getMode }) {
+function registerOracleProbeWorkbench(vscode, { jdbc, getMode, createSession = (transport, origin, options) =>
+  new OracleProbeSession(transport, origin, options) }) {
   const sessions = new Map();
   const pending = new Map();
   const reservations = new Map();
@@ -48,6 +49,7 @@ function registerOracleProbeWorkbench(vscode, { jdbc, getMode }) {
     after: { contentText: '  Disabled one-shot breakpoint', color: new vscode.ThemeColor('descriptionForeground') }
   });
   let disposed = false, picking = false, editingBreakpoint = false;
+  let staged;
   const configuration = () => vscode.workspace.getConfiguration('rocketbrain.oracle');
   const trusted = () => !disposed && vscode.workspace.isTrusted && getMode() === 'datagrip';
   const configured = () => {
@@ -77,9 +79,17 @@ function registerOracleProbeWorkbench(vscode, { jdbc, getMode }) {
   }
 
   function refresh() {
+    if (staged && !staged.isCurrent()) void discardStaged(staged);
     renderBreakpoints();
     return vscode.commands.executeCommand('setContext', selected, Boolean(trusted() &&
       routineSource(vscode.window.activeTextEditor?.document)));
+  }
+
+  async function discardStaged(plan) {
+    if (staged !== plan) return;
+    staged = undefined;
+    plan.clearPassword();
+    await plan.probe.stop();
   }
 
   function ordinaryBreakpoint(path, line) {
@@ -139,8 +149,50 @@ function registerOracleProbeWorkbench(vscode, { jdbc, getMode }) {
       vscode.window.showQuickPick(choices, { title: 'Oracle Debug Configurations' });
   }
 
-  async function launch(forcePicker) {
-    if (!trusted() || picking || sessions.size || pending.size) return;
+  async function startDebug(plan) {
+    const token = randomUUID();
+    pending.set(token, plan);
+    try {
+      return await vscode.debug.startDebugging(vscode.workspace.getWorkspaceFolder(plan.document.uri), {
+        type: DEBUG_TYPE, request: plan.request, name: plan.name, rocketbrainLaunchToken: token
+      });
+    } finally {
+      if (pending.delete(token)) {
+        plan.clearPassword();
+        await plan.probe.stop();
+      }
+    }
+  }
+
+  async function attach() {
+    if (!trusted() || picking || sessions.size || pending.size || vscode.debug.activeDebugSession) return;
+    if (staged && (!staged.isCurrent() || !staged.live())) await discardStaged(staged);
+    const target = staged;
+    if (!target) {
+      const start = 'Start Target for Attachment';
+      const available = routineSource(vscode.window.activeTextEditor?.document) ? [start] : [];
+      if (await vscode.window.showInformationMessage('Start an Oracle target for attachment from a saved routine first.', ...available) === start) {
+        return launch(false, true);
+      }
+      return;
+    }
+
+    picking = true;
+    try {
+      const connect = { label: target.label, detail: target.detail, description: 'Attach to target' };
+      const cancel = { label: 'Cancel Waiting Target' };
+      const choice = await vscode.window.showQuickPick([connect, cancel], { title: 'Attach to Process' });
+      if (staged !== target) return;
+      if (choice === cancel || !target.isCurrent() || !target.live()) return await discardStaged(target);
+      if (choice !== connect) return;
+      staged = undefined;
+      return await startDebug(target);
+    } finally { picking = false; }
+  }
+
+  async function launch(forcePicker, waitForAttach = false) {
+    if (!trusted() || picking || sessions.size || pending.size || vscode.debug.activeDebugSession) return;
+    if (staged) throw Error('Attach to or cancel the waiting Oracle target first.');
     const document = vscode.window.activeTextEditor?.document;
     const source = routineSource(document);
     if (!source || !vscode.workspace.getWorkspaceFolder(document.uri)) {
@@ -159,6 +211,7 @@ function registerOracleProbeWorkbench(vscode, { jdbc, getMode }) {
       });
       const routine = ownedRoutine({ ...source, owner: origin.owner }, origin.owner);
       const isCurrent = () => trusted() && !document.isClosed && !document.isDirty &&
+        Boolean(vscode.workspace.getWorkspaceFolder(document.uri)) &&
         routineSource(document)?.sourceHash === source.sourceHash &&
         configured().some(item => JSON.stringify(item) === JSON.stringify(recipe)) &&
         approvedDrivers().some(item => item.profile.id === origin.id && item.version.id === origin.revision &&
@@ -181,12 +234,12 @@ function registerOracleProbeWorkbench(vscode, { jdbc, getMode }) {
       let password = await vscode.window.showInputBox({ title: 'Oracle password', password: true, ignoreFocusOut: true });
       if (!password || !isCurrent()) return;
 
-      const start = 'Debug Routine';
-      if (await vscode.window.showWarningMessage('Run the deployed Oracle routine under the debugger?',
+      const start = waitForAttach ? 'Start Target' : 'Debug Routine';
+      const approval = waitForAttach ? 'Start this Oracle routine and wait for a debugger to attach?' : 'Run the deployed Oracle routine under the debugger?';
+      if (await vscode.window.showWarningMessage(approval,
         { modal: true, detail: [routine.owner + '.' + routine.name, recipe.service + ' / ' + recipe.container,
           'Calls use a private Oracle session. Changes explicitly committed by the routine can persist.'].join('\n') }, start) !== start ||
           !isCurrent()) return;
-      const token = randomUUID();
       const transport = createOracleProbeJdbcTransport({ async resolveProfile(id, revision, signal) {
         signal.throwIfAborted();
         if (!isCurrent() || id !== origin.id || revision !== origin.revision || !password) {
@@ -195,24 +248,41 @@ function registerOracleProbeWorkbench(vscode, { jdbc, getMode }) {
         return { id, revision, service: origin.service, user: origin.owner, host: '127.0.0.1',
           port: recipe.port, javaHome, driver: { jar: version.jar, sha256: version.sha256 }, password };
       } });
-      pending.set(token, {
-        isCurrent, document, create: () => {
-          const probe = new OracleProbeSession(transport, origin, { skipStepInto: recipe.skipStepInto });
+      const probe = createSession(transport, origin, { skipStepInto: recipe.skipStepInto });
+      const request = waitForAttach ? 'attach' : 'launch';
+      const plan = {
+        request, document, probe, isCurrent,
+        name: recipe.name + ' · ' + routine.name,
+        clearPassword: () => { password = undefined; },
+        create: () => {
           const adapter = makeOracleProbeAdapter(vscode, probe, {
-            routine, source: source.text, sourcePath: document.uri.fsPath,
+            request, routine, source: source.text, sourcePath: document.uri.fsPath,
             variables: recipe.variables, arguments: args,
             temporaryLines: () => availableReservations(document.uri.fsPath, source.sourceHash),
             onTemporaryRetired: line => forgetReservation(document.uri.fsPath, source.sourceHash, line)
           });
-          return { adapter, document, sourceHash: source.sourceHash, clearPassword: () => { password = undefined; } };
+          return { adapter, document, sourceHash: source.sourceHash, clearPassword: plan.clearPassword };
         }
-      });
+      };
+      if (!waitForAttach) return await startDebug(plan);
+
       try {
-        return await vscode.debug.startDebugging(vscode.workspace.getWorkspaceFolder(document.uri), {
-          type: DEBUG_TYPE, request: 'launch', name: recipe.name + ' · ' + routine.name, rocketbrainLaunchToken: token
-        });
-      } finally {
-        if (pending.delete(token)) password = undefined;
+        const waiting = await probe.startForAttach(routine, args);
+        const target = {
+          ...plan,
+          label: routine.owner + '.' + routine.name,
+          detail: recipe.name + ' · ' + recipe.service + ' / ' + recipe.container,
+          live: () => probe.phase === 'awaiting-attach' && waiting.expiresAt > Date.now()
+        };
+        if (!isCurrent() || !target.live()) throw Error('The Oracle target did not remain available for attachment.');
+        staged = target;
+        void waiting.targetFinished.then(() => discardStaged(target));
+        void vscode.window.showInformationMessage('Oracle target is waiting. Use Attach to Process before it expires.');
+        return true;
+      } catch (error) {
+        plan.clearPassword();
+        await probe.stop();
+        throw error;
       }
     } finally { picking = false; }
   }
@@ -350,6 +420,8 @@ function registerOracleProbeWorkbench(vscode, { jdbc, getMode }) {
   const subscriptions = [
     handle('rocketbrain.oracle.debugRoutine', () => launch(false)),
     handle('rocketbrain.oracle.chooseDebugConfiguration', () => launch(true)),
+    handle('rocketbrain.oracle.startTargetForAttach', () => launch(false, true)),
+    handle('rocketbrain.oracle.attachProcess', attach),
     handle('rocketbrain.oracle.evaluateScalar', () => evaluate(false)),
     handle('rocketbrain.oracle.quickEvaluateScalar', () => evaluate(true)),
     handle('rocketbrain.oracle.forceStepOver', () => step('forceStepOver')),
@@ -363,8 +435,11 @@ function registerOracleProbeWorkbench(vscode, { jdbc, getMode }) {
       createDebugAdapterDescriptor(session) {
         const token = session.configuration.rocketbrainLaunchToken;
         const plan = pending.get(token);
-        if (!plan?.isCurrent() || !pending.delete(token)) throw Error('Choose an approved Oracle debugging configuration first.');
+        if (!plan?.isCurrent() || plan.request !== session.configuration.request) {
+          throw Error('Choose an approved Oracle debugging configuration first.');
+        }
         const active = plan.create();
+        pending.delete(token);
         sessions.set(session.id, { ...active, session });
         return new vscode.DebugAdapterInlineImplementation(active.adapter);
       }
@@ -394,7 +469,12 @@ function registerOracleProbeWorkbench(vscode, { jdbc, getMode }) {
     refresh,
     dispose() {
       disposed = true;
+      for (const plan of pending.values()) {
+        plan.clearPassword();
+        void plan.probe.stop();
+      }
       pending.clear();
+      if (staged) void discardStaged(staged);
       reservations.clear();
       marker.dispose();
       disabledMarker.dispose();
