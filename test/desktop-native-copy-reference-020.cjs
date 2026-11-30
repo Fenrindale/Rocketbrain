@@ -188,7 +188,13 @@ async function boundSqlReference(page,schema,openBoundConsole,verifySystemValue)
   await active.waitFor({timeout});
   await page.keyboard.press('Control+a');
   await page.keyboard.insertText(sqlMarker);
-  await placeCursor(page,sqlColumn,2);
+  await line(page,sqlMarker).waitFor({timeout});
+  await active.waitFor({timeout});
+  await page.keyboard.press('Control+Home');
+  const column = sqlMarker.indexOf(sqlColumn) + 3;
+  for (let offset=1;offset<column;offset++) await page.keyboard.press('ArrowRight');
+  await page.locator('[id="workbench.parts.statusbar"]').getByText('Ln 1, Col '+column,{exact:true})
+    .first().waitFor({timeout});
   await page.keyboard.press('Control+Alt+Shift+c');
   const quote=String.fromCharCode(96);
   const expected=[schema,sqlTable,sqlColumn].map(part=>quote+part+quote).join('.');
