@@ -389,9 +389,11 @@ test('Oracle expression declarations follow the selected named package member li
     'END SAMPLE;'
   ].join('\n');
   assert.deepEqual([...declaredScalars(source,5)],[['V_SHARED','NUMBER'],['X','NUMBER']]);
-  assert.deepEqual([...declaredScalars(source,8)],[['V_SHARED','VARCHAR2'],['Y','VARCHAR2']]);
+  assert.deepEqual([...declaredScalars(source,8)],[['V_SHARED','VARCHAR2']]);
   assert.deepEqual([...declaredScalars(source,10)],[['V_SHARED','VARCHAR2'],['Y','VARCHAR2']]);
   assert.deepEqual([...declaredScalars(source,12)],[]);
+  assert.deepEqual([...declaredScalars(source.replace('END SECOND;', 'END SECOND; BEGIN NULL;'),11)],[]);
+  assert.deepEqual([...declaredScalars(source.replace('END FIRST;\n  FUNCTION SECOND', 'END FIRST; FUNCTION SECOND'),6)],[]);
   assert.deepEqual([...declaredScalars(source.replace('END SECOND;','END;'),10)],[]);
   assert.deepEqual([...declaredScalars(source.replace('RETURN v_shared || y;', 'DECLARE y NUMBER; BEGIN NULL; END;'),10)],[]);
 });
