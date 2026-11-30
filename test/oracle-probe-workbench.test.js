@@ -35,12 +35,37 @@ test('Oracle debugger accepts exact saved standalone source and validated loopba
 test('Oracle workbench starts only from a one-use approved configuration and keeps credentials out of DAP configuration', async () => {
   const document = fixture(), commands = new Map(), prompts = [], debugRequests = [], information = [], invoked = [];
   let factory, firstLaunch, editPrompt, terminate, propertyChoice, propertyInput, moveWhileEditing, adapter, approvalDetail, approve = true;
-  let recordEvaluation = false, fieldPicker;
+  let recordEvaluation = false, fieldPicker, adapterEvents, recordPickerToken;
+  let holdRecordPicker = false, changeFrameDuringEvaluate = false, frameId = 4;
   const outgoing = [], observed = [];
   const decorations = new Map();
   const noop = () => ({ dispose() {} });
   const vscode = {
-    EventEmitter: class { event() {} fire(message) { outgoing.push(message); } dispose() {} },
+    EventEmitter: class {
+      listeners = new Set();
+      event = listener => {
+        this.listeners.add(listener);
+        return { dispose: () => this.listeners.delete(listener) };
+      };
+      constructor() { adapterEvents = this; }
+      fire(message) { outgoing.push(message); for (const listener of this.listeners) listener(message); }
+      dispose() { this.listeners.clear(); }
+    },
+    CancellationTokenSource: class {
+      listeners = new Set();
+      token = {
+        isCancellationRequested: false,
+        onCancellationRequested: listener => {
+          this.listeners.add(listener);
+          return { dispose: () => this.listeners.delete(listener) };
+        }
+      };
+      cancel() {
+        this.token.isCancellationRequested = true;
+        for (const listener of this.listeners) listener();
+      }
+      dispose() { this.listeners.clear(); }
+    },
     ThemeColor: class { constructor(id) { this.id = id; } },
     SourceBreakpoint: class {
       constructor(location, enabled, condition, hitCondition, logMessage, mode) {
@@ -68,9 +93,14 @@ test('Oracle workbench starts only from a one-use approved configuration and kee
         prompts.push(info.title);
         return info.title === 'Evaluate Expression' ? (recordEvaluation ? 'v_state' : '(v_total + 1) * 2') : info.value ?? 'owned-fixture-secret';
       },
-      async showQuickPick(choices, options) {
+      async showQuickPick(choices, options, token) {
         if (options.title === 'Smart Step Into') return choices[1];
-        if (options.title === 'v_state · RECORD') { fieldPicker = choices; return; }
+        if (options.title === 'v_state · RECORD') {
+          fieldPicker = choices;
+          if (!holdRecordPicker) return;
+          recordPickerToken = token;
+          return token && new Promise(resolve => token.onCancellationRequested(resolve));
+        }
         editPrompt = options;
         if (propertyChoice) return choices.find(item => item.label === propertyChoice);
         return choices[0];
@@ -81,6 +111,8 @@ test('Oracle workbench starts only from a one-use approved configuration and kee
     },
     debug: {
       breakpoints: [],
+      onDidChangeActiveDebugSession: noop,
+      onDidChangeActiveStackItem: noop,
       removeBreakpoints(items) { this.breakpoints = this.breakpoints.filter(item => !items.includes(item)); },
       addBreakpoints(items) { this.breakpoints.push(...items); },
       registerDebugAdapterDescriptorFactory(type, runtime) { factory = runtime; assert.equal(type, 'rocketbrain-oracle-probe'); return noop(); },
@@ -89,9 +121,12 @@ test('Oracle workbench starts only from a one-use approved configuration and kee
         firstLaunch = config;
         const session = { configuration: config, id: 'fixture-session', async customRequest(...args) {
           debugRequests.push(args);
-          if (args[0] === 'stackTrace') return { stackFrames: [{ id: 4, source: { path: document.uri.fsPath } }] };
-          if (args[0] === 'evaluate') return recordEvaluation ? { type: 'RECORD', result: 'RECORD', variablesReference: 19 } :
-            { result: args[1].context === 'watch' ? '16' : '21' };
+          if (args[0] === 'stackTrace') return { stackFrames: [{ id: frameId, source: { path: document.uri.fsPath } }] };
+          if (args[0] === 'evaluate') {
+            if (changeFrameDuringEvaluate) frameId += 2;
+            return recordEvaluation ? { type: 'RECORD', result: 'RECORD', variablesReference: 19 } :
+              { result: args[1].context === 'watch' ? '16' : '21' };
+          }
           if (args[0] === 'variables') {
             assert.deepEqual(args[1], { variablesReference: 19 });
             return { variables: [{ name: 'AMOUNT', value: '7', type: 'NUMBER' }] };
@@ -203,6 +238,20 @@ test('Oracle workbench starts only from a one-use approved configuration and kee
     vscode.window.activeTextEditor.selection.isEqual = selection => selection === vscode.window.activeTextEditor.selection;
     await commands.get('rocketbrain.oracle.quickEvaluateScalar')();
     assert.equal(invoked.at(-1), 'editor.debug.action.showDebugHover');
+    const hoverCount = invoked.filter(command => command === 'editor.debug.action.showDebugHover').length;
+    changeFrameDuringEvaluate = true;
+    await commands.get('rocketbrain.oracle.quickEvaluateScalar')();
+    assert.equal(invoked.filter(command => command === 'editor.debug.action.showDebugHover').length, hoverCount);
+    changeFrameDuringEvaluate = false;
+    frameId = 4;
+    holdRecordPicker = true;
+    const pendingPicker = commands.get('rocketbrain.oracle.evaluateScalar')();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(recordPickerToken?.isCancellationRequested, false);
+    adapterEvents.fire({ type: 'event', event: 'continued' });
+    assert.equal(recordPickerToken.isCancellationRequested, true);
+    await pendingPicker;
+    holdRecordPicker = false;
     recordEvaluation = false;
 
     terminate(vscode.debug.activeDebugSession);

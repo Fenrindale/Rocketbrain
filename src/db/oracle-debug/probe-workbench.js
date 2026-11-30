@@ -356,24 +356,61 @@ function registerOracleProbeWorkbench(vscode, { jdbc, getMode, createTransport =
     const result = await active.customRequest('evaluate', { expression, frameId, context: fromEditor ? 'hover' : 'watch' });
     if (disposed || vscode.debug.activeDebugSession !== active || typeof result?.result !== 'string') return;
     if (result.type === 'RECORD' && Number.isInteger(result.variablesReference) && result.variablesReference > 0) {
-      if (/^[A-Za-z][A-Za-z0-9_]*$/u.test(expression) && edit?.selection.isEmpty && edit.editor === vscode.window.activeTextEditor &&
-          edit.editor.document.version === edit.version && edit.editor.selection.isEqual(edit.selection)) {
+      return presentRecord(active, frame, result.variablesReference, expression, edit);
+    }
+    await vscode.window.showInformationMessage(expression + ' = ' + result.result);
+  }
+
+  async function presentRecord(active, frame, reference, expression, edit) {
+    const owned = sessions.get(active.id);
+    if (!owned || !trusted()) return;
+    const expiry = new vscode.CancellationTokenSource();
+    const listeners = [
+      owned.adapter.onDidSendMessage(message => {
+        if (message.type === 'event' && ['continued', 'stopped', 'terminated'].includes(message.event)) expiry.cancel();
+      }),
+      vscode.debug.onDidChangeActiveDebugSession(session => {
+        if (session?.id !== active.id) expiry.cancel();
+      })
+    ];
+    if (vscode.debug.onDidChangeActiveStackItem) {
+      listeners.push(vscode.debug.onDidChangeActiveStackItem(item => {
+        if (item?.session?.id !== active.id || Number.isInteger(item.frameId) && item.frameId !== frame.id) expiry.cancel();
+      }));
+    }
+    const currentSession = () => !disposed && trusted() && !expiry.token.isCancellationRequested &&
+      vscode.debug.activeDebugSession === active && sessions.get(active.id) === owned;
+    const matchesCaret = () => /^[A-Za-z][A-Za-z0-9_]*$/u.test(expression) && edit?.selection.isEmpty &&
+      edit.editor === vscode.window.activeTextEditor && edit.editor.document.version === edit.version &&
+      edit.editor.selection.isEqual(edit.selection);
+    async function currentFrame() {
+      if (!currentSession()) return false;
+      const current = await active.customRequest('stackTrace', { threadId: 1, startFrame: 0, levels: 1 });
+      return currentSession() && current?.stackFrames?.[0]?.id === frame.id;
+    }
+    try {
+      if (matchesCaret()) {
         const uri = edit.editor.document.uri;
         const debugSource = new URLSearchParams(uri.query);
         const matchesSource = uri.scheme === 'file' && frame.source?.path === uri.fsPath ||
           uri.scheme === 'debug' && debugSource.get('session') === active.id &&
             Number(debugSource.get('ref')) === frame.source?.sourceReference;
-        if (matchesSource) return vscode.commands.executeCommand('editor.debug.action.showDebugHover');
+        if (matchesSource) {
+          if (await currentFrame() && matchesCaret()) return await vscode.commands.executeCommand('editor.debug.action.showDebugHover');
+          return;
+        }
       }
-      const fields = await active.customRequest('variables', { variablesReference: result.variablesReference });
-      const current = await active.customRequest('stackTrace', { threadId: 1, startFrame: 0, levels: 1 });
-      if (disposed || vscode.debug.activeDebugSession !== active || current?.stackFrames?.[0]?.id !== frameId ||
-          !Array.isArray(fields?.variables)) return;
-      return vscode.window.showQuickPick(fields.variables.map(field => ({
+      const fields = await active.customRequest('variables', { variablesReference: reference });
+      if (!Array.isArray(fields?.variables) || !await currentFrame()) return;
+      return await vscode.window.showQuickPick(fields.variables.map(field => ({
         label: field.name, description: field.value, detail: field.type
-      })), { title: expression + ' · RECORD', matchOnDescription: true });
+      })), { title: expression + ' · RECORD', matchOnDescription: true }, expiry.token);
+    } catch (error) {
+      if (currentSession()) throw error;
+    } finally {
+      for (const listener of listeners) listener.dispose();
+      expiry.dispose();
     }
-    await vscode.window.showInformationMessage(expression + ' = ' + result.result);
   }
 
   function step(action) {
