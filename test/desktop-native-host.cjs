@@ -308,8 +308,8 @@ async function exerciseJava(page) {
   step('Java editor → Ctrl+Click', 'Greeter.java declaration opened from App.java');
   await page.screenshot({ path: path.join(output, 'desktop-java-structure.png') });
   await page.getByRole('tab', { name: /App\.java/ }).click({ timeout: 8000 });
-  await declarationKeys?.exerciseJavaDeclarationUsages(page, step);
   if (ideKeys) await exerciseJavaIdeKeys(page);
+  await declarationKeys?.exerciseJavaDeclarationUsages(page, step);
   if (javaKeys) {
     await javaKeys.exerciseTestNavigation(page, step);
     await javaKeys.exerciseJavaExistingKeys(page, step);
@@ -717,6 +717,9 @@ async function exerciseDatabase(page, config) {
     await searchRowsByKey(page);
   }
   if (contextKeys) await exerciseSqlCompletionRouting(page);
+  if (newKeymap) {
+    await waitFor(() => action(top, 'Run SQL').isEnabled(), 12000, 'The SQL editor still has a statement in progress.');
+  }
   await declarationKeys?.exerciseSqlDeclarationUsages(page, step);
   await databaseFocusKeys?.exerciseSqlExplorerReveal(page, step);
 

@@ -2,22 +2,29 @@
 
 const assert = require('node:assert/strict');
 const mysql = require('mysql2/promise');
+const { placeCursor } = require('./desktop-native-declaration-usage.cjs');
 
 const quickInput = page => page.locator('.quick-input-widget:visible').first();
 const tree = page => page.locator('[id="workbench.parts.sidebar"] .monaco-list .monaco-list-row.focused');
 
 async function exerciseSqlExplorerReveal(page, step) {
-  const editor = page.locator('[id="workbench.parts.editor"] .monaco-editor.focused:visible').first();
-  await editor.waitFor({ timeout: 10000 });
+  const editors = page.locator('[id="workbench.parts.editor"]');
+  const editor = editors.locator('.monaco-editor.focused:visible').first();
+  await editors.getByRole('tab', { name: /\bdeclaration-shortcut\.sql\b/, selected: true }).waitFor({ timeout: 10000 });
+  const focusColumn = async () => {
+    await placeCursor(page, 'SELECT value_text', 'SELECT '.length);
+    await editor.locator('.view-line').filter({ hasText: /SELECT\s+value_text/ }).first().waitFor({ timeout: 10000 });
+  };
+  await focusColumn();
   await page.keyboard.press('Control+g');
   const lineInput = quickInput(page).locator('input').first();
   await lineInput.waitFor({ timeout: 10000 });
   assert.match(await lineInput.inputValue(), /^:/);
   await page.keyboard.press('Escape');
-  await editor.waitFor({ timeout: 10000 });
+  await quickInput(page).waitFor({ state: 'hidden', timeout: 10000 });
   step('SQL editor → Ctrl+G', 'Opened the text editor’s Go to Line input while SQL had keyboard focus.');
 
-  // Ctrl+B's preceding column-usage round trip leaves the caret on value_text in the SQL fixture.
+  await focusColumn();
   await page.keyboard.press('Alt+Shift+b');
   await tree(page).getByText('value_text', { exact: true }).waitFor({ timeout: 12000 });
   step('SQL column reference → Alt+Shift+B', 'Focused the referenced value_text column in Database Explorer.');

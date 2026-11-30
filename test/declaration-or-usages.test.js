@@ -19,8 +19,8 @@ class Location {
   }
 }
 
-function host(definitions, references, languageId = 'java') {
-  const document = { uri: source, languageId, version: 1 };
+function host(definitions, references, languageId = 'java', uri = source) {
+  const document = { uri, languageId, version: 1 };
   const selection = { active: at };
   const commands = [];
   const vscode = {
@@ -59,9 +59,28 @@ test('Ctrl+B at a declaration opens matching references and filters the declarat
   ]);
 });
 
-test('Ctrl+B at a SQL declaration with no self-definition accepts provider-backed usages', async () => {
+test('Ctrl+B in retained SQL DDL accepts provider-backed usages without a self-definition', async () => {
+  const ddl = { scheme: 'rocketbrain-object-source', toString: () => 'rocketbrain-object-source:/report.table.sql' };
   const usage = new Location('file:///fixture/report.sql', range(3, 15, 32));
-  const { navigate, commands } = host(undefined, [usage], 'sql');
+  const { navigate, commands } = host(undefined, [usage], 'sql', ddl);
+  await navigate();
+  assert.deepEqual(commands.at(-1), ['editor.action.peekLocations', ddl, at, [usage], 'peek']);
+});
+
+test('Ctrl+B in ordinary SQL with an unavailable definition does not guess that the occurrence is a declaration', async () => {
+  const usage = new Location('file:///fixture/report.sql', range(3, 15, 32));
+  const { navigate, commands } = host([], [usage], 'sql');
+  await navigate();
+  assert.deepEqual(commands, [
+    ['vscode.executeDefinitionProvider', source, at],
+    ['editor.action.goToLocations', source, at, [], 'peek', 'No SQL declaration is available at the cursor.']
+  ]);
+});
+
+test('Ctrl+B at a proven local SQL declaration still opens its references', async () => {
+  const declaration = new Location(source, range(4, 5, 12));
+  const usage = new Location(source, range(6, 15, 32));
+  const { navigate, commands } = host([declaration], [declaration, usage], 'sql');
   await navigate();
   assert.deepEqual(commands.at(-1), ['editor.action.peekLocations', source, at, [usage], 'peek']);
 });

@@ -98,7 +98,7 @@ async function openShortcutFile(page, picker, filename) {
 async function selectOnLine(page, marker, selection, length = selection.length) {
   const line = lines(page).filter({ hasText: marker }).first();
   await line.click({ timeout: 10000 });
-  const offset = (await line.textContent()).indexOf(selection);
+  const offset = (await line.textContent()).replaceAll('\u00a0', ' ').indexOf(selection);
   assert.ok(offset >= 0, selection + ' must appear in the selected line');
   await page.keyboard.press('End');
   await page.keyboard.press('Home');
@@ -174,7 +174,7 @@ async function exerciseRefactoringShortcuts(page, step, project) {
     await apply.click();
     await dialog.waitFor({ state: 'hidden', timeout: 10000 });
     await sourceTab.click({ timeout: 10000 });
-    const rewritten = lines(page).filter({ hasText: new RegExp('return (?:this\\.)?' + entry.name + ';') }).first();
+    const rewritten = lines(page).filter({ hasText: new RegExp('return\\s+(?:this\\.)?' + entry.name + ';') }).first();
     await rewritten.click({ timeout: 12000 });
     await lines(page).filter({ hasText: entry.snippet }).first().waitFor({ timeout: 10000 });
     await page.keyboard.press('Control+z');

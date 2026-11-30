@@ -1,6 +1,7 @@
 'use strict';
 
 const editorLanguages = new Set(['java', 'sql']);
+const databaseDdlScheme = 'rocketbrain-object-source';
 const samePoint = (a, b) => a.line === b.line && a.character === b.character;
 const sameDocument = (a, b) => a.toString() === b.toString();
 
@@ -27,10 +28,15 @@ function createDeclarationOrUsages(vscode, isAvailable = () => true) {
       ? new vscode.Location(location.targetUri, location.targetSelectionRange || location.targetRange)
       : location);
     const atOrigin = location => sameDocument(location.uri, uri) && location.range.contains(position);
-    const declarationsHere = definitions.filter(atOrigin);
-
-    if (definitions.length && declarationsHere.length === 0) {
+    if (definitions.length && !definitions.some(atOrigin)) {
       await run('editor.action.goToLocations', definitions, 'peek');
+      return;
+    }
+
+    // SQL definitions can be unavailable while the live metadata route is busy or withheld.
+    // Only a self-definition or the retained DDL provider establishes the reverse route.
+    if (!definitions.length && document.languageId === 'sql' && uri.scheme !== databaseDdlScheme) {
+      await run('editor.action.goToLocations', [], 'peek', 'No SQL declaration is available at the cursor.');
       return;
     }
 
