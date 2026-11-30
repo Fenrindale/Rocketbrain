@@ -69,6 +69,7 @@ test('Oracle workbench starts only from a one-use approved configuration and kee
         firstLaunch = config;
         const session = { configuration: config, id: 'fixture-session', async customRequest(...args) {
           debugRequests.push(args);
+          if (args[0] === 'stackTrace') return { stackFrames: [{ id: 4 }] };
           if (args[0] === 'evaluate') return { result: args[1].context === 'watch' ? '16' : '21' };
           if (args[0] === 'rocketbrain/stepTargets') return { suspension: 5, targets: [
             { name: 'FIRST', type: 'FUNCTION', line: 4, column: 15 },
@@ -132,7 +133,8 @@ test('Oracle workbench starts only from a one-use approved configuration and kee
     vscode.window.showErrorMessage = async message => assert.match(message, /exact deployed Oracle routine source/);
     await commands.get('rocketbrain.oracle.forceRunToCursor')();
     assert.deepEqual(debugRequests, [['rocketbrain/forceStepOver'],
-      ['evaluate', { expression: '(v_total + 1) * 2', context: 'watch' }], ['evaluate', { expression: 'v_total * 3', context: 'hover' }],
+      ['stackTrace', { threadId: 1, startFrame: 0, levels: 1 }], ['evaluate', { expression: '(v_total + 1) * 2', frameId: 4, context: 'watch' }],
+      ['stackTrace', { threadId: 1, startFrame: 0, levels: 1 }], ['evaluate', { expression: 'v_total * 3', frameId: 4, context: 'hover' }],
       ['rocketbrain/stepTargets'],
       ['rocketbrain/smartStepInto', { name: 'SECOND', suspension: 5 }], ['rocketbrain/forceStepInto'], ['rocketbrain/forceRunToCursor',
       { source: { path: document.uri.fsPath }, line: 3 }],

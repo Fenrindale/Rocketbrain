@@ -296,7 +296,12 @@ function registerOracleProbeWorkbench(vscode, { jdbc, getMode, createSession = (
       const selection = editor?.selection;
       const range = selection?.isEmpty ? editor.document.getWordRangeAtPosition(selection.active, /[A-Za-z][A-Za-z0-9_$#]*/) : selection;
       if (range) expression = editor.document.getText(range).trim();
-    } else expression = await vscode.window.showInputBox({
+      if (expression === undefined) return;
+    }
+    const stack = await active.customRequest('stackTrace', { threadId: 1, startFrame: 0, levels: 1 });
+    const frameId = stack?.stackFrames?.[0]?.id;
+    if (!Number.isInteger(frameId)) throw Error('Choose a paused Oracle routine frame.');
+    if (!fromEditor) expression = await vscode.window.showInputBox({
       title: 'Evaluate Expression', placeHolder: 'Example: (v_total + 1) * 2'
     });
     if (expression === undefined) return;
@@ -304,7 +309,7 @@ function registerOracleProbeWorkbench(vscode, { jdbc, getMode, createSession = (
       throw Error('Choose a scalar expression in the current Oracle frame.');
     }
     if (!trusted() || vscode.debug.activeDebugSession !== active || !sessions.has(active.id)) return;
-    const result = await active.customRequest('evaluate', { expression, context: fromEditor ? 'hover' : 'watch' });
+    const result = await active.customRequest('evaluate', { expression, frameId, context: fromEditor ? 'hover' : 'watch' });
     if (!disposed && vscode.debug.activeDebugSession === active && typeof result?.result === 'string') {
       await vscode.window.showInformationMessage(expression + ' = ' + result.result);
     }
