@@ -3,9 +3,11 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { randomBytes } = require('node:crypto');
-const { prepareRoutineRefactor, prepareRoutineSignature } = require('../src/db/sql-routine-refactoring');
+const { pathToFileURL } = require('node:url');
+const { prepareRoutineRefactor, prepareRoutineSignature, prepareWorkspaceRoutineSignature } = require('../src/db/sql-routine-refactoring');
 const { splitFormatScript } = require('../src/db/sql-format-script');
 const { registerSqlRefactorings } = require('../src/db/sql-refactoring-vscode');
 
@@ -124,6 +126,42 @@ test('Change Signature can add typed IN, OUT and INOUT slots and remove unused p
   assert.match(adjusted, /CALL empty_p\('tag'\);/);
 });
 
+test('workspace Change Signature edits only checked explicit calls, retaining source formatting and other calls', () => {
+  const name = 'rocketbrain_fixture.typed_workspace';
+  const qualified = '`rocketbrain_fixture`.`typed_workspace`';
+  const declaration = { key: 'definition', source: typedSource(name).split('CALL ')[0] };
+  const callerA = { key: 'queries/A.sql', source: 'SET @running = 2.00;\r\n-- keep\r\n' +
+    `CALL ${qualified}(\r\n  'abc', @reported, @running, '2026-06-01'\r\n);\r\n` +
+    "CALL another_schema.typed_workspace('elsewhere', @r, @s, '2026-06-01');\r\n" };
+  const callerB = { key: 'queries/B.sql', source: `CALL ${name}('world', @result, @counter, '2026-06-01');\n` +
+    "CALL typed_workspace('ambiguous', @a, @b, '2026-06-01');\n" +
+    "PREPARE work FROM 'CALL rocketbrain_fixture.typed_workspace(...)';\n" +
+    "SET SESSION sql_mode = 'ANSI_QUOTES';\n" +
+    `CALL ${name}('after mode', @r, @s, '2026-06-01');\n` };
+  const callerC = { key: 'queries/C.sql', source: 'BEGIN NOT ATOMIC\n  SET @x = 0;\n' +
+    `  CALL ${name}('nested', @r, @s, '2026-06-01');\nEND;\n` };
+  const offset = declaration.source.indexOf(name);
+  const plan = prepareWorkspaceRoutineSignature(declaration, offset, { ...options, dialect: 'mariadb' }, [callerA, callerB, callerC]);
+  assert.equal(plan.callCount, 2);
+  assert.deepEqual(plan.unresolved.map(item => item.key), [callerB.key, callerB.key, callerB.key, callerC.key]);
+  const apply = (doc, changes) => edits(doc.source, changes.filter(edit => edit.key === doc.key));
+  const moved = plan.plan(2, 0);
+  assert.match(apply(declaration, moved), /INOUT running DECIMAL\(12,2\), IN label_text VARCHAR\(40\), OUT reported/);
+  assert.ok(apply(callerA, moved).includes(`CALL ${qualified}(\r\n  @running, 'abc', @reported, '2026-06-01'\r\n)`));
+  assert.ok(apply(callerA, moved).includes("CALL another_schema.typed_workspace('elsewhere', @r, @s, '2026-06-01');"));
+  assert.ok(apply(callerB, moved).startsWith(`CALL ${name}(@counter, 'world', @result, '2026-06-01');`));
+  assert.equal(apply(callerC, moved), callerC.source);
+  assert.ok(apply(callerB, plan.remove(3)).includes(`CALL ${name}('world', @result, @counter);`));
+  assert.ok(apply(callerB, plan.add({ name: 'new_flag', mode: 'IN', type: 'INT', value: '3' }))
+    .includes(`CALL ${name}('world', @result, @counter, '2026-06-01', 3);`));
+  const invalid = { ...callerA, source: `CALL ${name}('x', @same, @SAME, '2026-06-01');` };
+  assert.throws(() => prepareWorkspaceRoutineSignature(declaration, offset, options, [invalid]), /distinct OUT and INOUT/);
+  assert.throws(() => prepareWorkspaceRoutineSignature(declaration, offset, options, [{ ...declaration, key: 'duplicate' }]),
+    /Multiple workspace definitions/);
+  const unusedOutput = { ...declaration, source: declaration.source.replace('SET reported = running + CHAR_LENGTH(label_text);', 'SET running = running;') };
+  assert.throws(() => prepareWorkspaceRoutineSignature(unusedOutput, offset, options, [callerA]).remove(1), /unused IN parameters/);
+});
+
 test('Introduce Variable and Parameter preserve exact typed scalar literals and same-type local values', () => {
   const string = "'a''b, /* text */'";
   const draft = [
@@ -147,7 +185,7 @@ test('Introduce Variable and Parameter preserve exact typed scalar literals and 
   assert.throws(() => prepareRoutineRefactor(field, { start: rhs, end: rhs + 'source_text'.length }, options, 'parameter'), /literal/);
 });
 
-function editorHarness(text, selected) {
+function editorHarness(text, selected, configure) {
   const commands = new Map(), notes = [], forwarded = [], document = {
     languageId: 'sql', isClosed: false, uri: { scheme: 'file' }, version: 1,
     getText: () => text, offsetAt: point => point, positionAt: offset => offset
@@ -174,6 +212,7 @@ function editorHarness(text, selected) {
   const database = { liveCatalogIdentity: () => ({ connection: 'test', epoch: 1 }) };
   const sqlAnalysis = { virtualActive: () => false, snapshot: () => options,
     prepareRename: () => undefined, catalogTargetAt: () => undefined };
+  configure?.({ vscode, app, document });
   const registered = registerSqlRefactorings(vscode, { database, sqlAnalysis });
   return { ...app, app, sqlAnalysis, run: command => commands.get(command)(), close: () => registered.dispose() };
 }
@@ -254,6 +293,90 @@ test('Change Signature walks the typed addition and unused removal commands with
     assert.match(removed.document.getText(), /CALL typed_ui\('Hi', @reported, @running\);/);
     assert.doesNotMatch(removed.document.getText(), /IN spare DATE/);
   } finally { removed.close(); }
+});
+
+test('workspace signature command compares exact file edits and rejects a changed caller before the bulk update', async t => {
+  const parent = fs.realpathSync(os.tmpdir());
+  const folderPath = fs.mkdtempSync(path.join(parent, 'rb-routine-workspace-'));
+  t.after(() => {
+    assert.equal(path.dirname(fs.realpathSync(folderPath)), parent);
+    fs.rmSync(folderPath, { recursive: true, force: true });
+  });
+  const uri = fsPath => ({ fsPath, scheme: 'file', toString: () => pathToFileURL(fsPath).href });
+  const folder = { uri: uri(folderPath) };
+  const name = 'rocketbrain_fixture.work_ui';
+  const source = signatureSource(name, '');
+  const caller = `CALL ${name}(8, @reviewed, 15);\n`;
+  const ambiguous = 'CALL work_ui(5, @other, 12);\n';
+  const declarationUri = uri(path.join(folderPath, 'routine.sql'));
+  const callerUri = uri(path.join(folderPath, 'caller.sql'));
+  const ambiguousUri = uri(path.join(folderPath, 'ambiguous.sql'));
+  fs.writeFileSync(declarationUri.fsPath, source);
+  fs.writeFileSync(callerUri.fsPath, caller);
+  fs.writeFileSync(ambiguousUri.fsPath, ambiguous);
+  const bulkUpdates = [], compared = [];
+
+  function mount(stale) {
+    return editorHarness(source, name, ({ vscode, app, document }) => {
+      let provider, sawDiff = false;
+      document.uri = declarationUri;
+      const open = file => ({ uri: file, languageId: 'sql', isClosed: false, version: 1,
+        getText: () => file === callerUri ? caller : ambiguous, positionAt: offset => offset });
+      vscode.RelativePattern = class {};
+      vscode.Uri = { from: uri => uri };
+      vscode.WorkspaceEdit = class {
+        changes = [];
+        replace(uri, range, text) { this.changes.push({ key: uri.toString(), ...range, text }); }
+      };
+      Object.assign(vscode.workspace, {
+        getWorkspaceFolder: () => folder,
+        async findFiles() { return [callerUri, declarationUri, ambiguousUri]; },
+        async openTextDocument(file) { return open(file); },
+        registerTextDocumentContentProvider(_scheme, content) {
+          provider = content;
+          return { dispose() {} };
+        },
+        async applyEdit(edit) { bulkUpdates.push(edit.changes); return true; }
+      });
+      vscode.window.showWarningMessage = (_message, options, confirm) => {
+        assert.match(options.detail, /ambiguous\.sql/);
+        return confirm;
+      };
+      vscode.commands.executeCommand = async (command, before, after) => {
+        assert.equal(command, 'vscode.diff');
+        compared.push([provider.provideTextDocumentContent(before), provider.provideTextDocumentContent(after)]);
+      };
+      app.choose = (items, options) => {
+        if (options.title === 'Change Signature · work_ui') return items.find(item => item.label === 'price');
+        if (options.title === 'Move price') return items.find(item => item.label === 'Position 1');
+        assert.equal(options.title, 'Review Signature · ' + name);
+        if (!sawDiff) {
+          sawDiff = true;
+          return items.find(item => item.label === 'caller.sql');
+        }
+        if (stale) fs.appendFileSync(callerUri.fsPath, '-- changed after review\n');
+        return items.find(item => item.label === 'Apply Source Changes');
+      };
+    });
+  }
+
+  const initial = mount(false);
+  try {
+    assert.equal(await initial.run('rocketbrain.sql.changeRoutineSignature'), true);
+    assert.deepEqual(compared[0], [caller, `CALL ${name}(15, 8, @reviewed);\n`]);
+    assert.equal(bulkUpdates.length, 1);
+    const updated = file => edits(fs.readFileSync(file.fsPath, 'utf8'),
+      bulkUpdates[0].filter(change => change.key === file.toString()));
+    assert.match(updated(declarationUri), /IN price BIGINT, IN units INT, OUT answer BIGINT/);
+    assert.equal(updated(callerUri), compared[0][1]);
+    assert.equal(updated(ambiguousUri), ambiguous);
+  } finally { initial.close(); }
+  const stale = mount(true);
+  try {
+    await stale.run('rocketbrain.sql.changeRoutineSignature');
+    assert.match(stale.notes[0], /changed on disk/);
+    assert.equal(bulkUpdates.length, 1);
+  } finally { stale.close(); }
 });
 
 const configPath = process.env.ROCKETBRAIN_TEST_MYSQL_CONFIG;
@@ -338,6 +461,39 @@ test('owned engine runs the original and rewritten procedure/function drafts wit
     for (const output of ['@running', '@running_next']) assert.equal(await evaluate(`CAST(${output} AS DECIMAL(12,2))`), '5.25');
     assert.equal(await evaluate('@extra_state'), '55');
     assert.equal(await evaluate('@extra_output'), null);
+
+    const workspaceName = 'rb_workspace_sig_' + id;
+    const qualifiedName = config.database + '.' + workspaceName;
+    const declaration = { key: 'routines/definition.sql', source: typedSource(qualifiedName).split('CALL ')[0] };
+    const first = { key: 'queries/first.sql', source: "SET @workspace_running = 4.00;\r\n" +
+      `CALL ${qualifiedName}('first', @workspace_report, @workspace_running, '2026-06-01');\r\n` };
+    const second = { key: 'queries/second.sql', source: "SET @workspace_running = 7.00;\n" +
+      `CALL ${qualifiedName}('xy', @workspace_report, @workspace_running, '2026-06-01');\n` };
+    async function runCaller(sql) {
+      await runScript(sql);
+      return Promise.all(['@workspace_running', '@workspace_report'].map(name => evaluate(`CAST(${name} AS DECIMAL(12,2))`)));
+    }
+    await runScript(declaration.source);
+    const expected = [];
+    for (const caller of [first, second]) expected.push(await runCaller(caller.source));
+    assert.deepEqual(expected, [['5.25', '10.25'], ['8.25', '10.25']]);
+    let workspaceFiles = [declaration, first, second];
+    for (const change of [
+      plan => plan.plan(2, 0),
+      plan => plan.remove(3),
+      plan => plan.add({ name: 'workspace_flag', mode: 'IN', type: 'INT', value: '77' })
+    ]) {
+      const [body, ...calls] = workspaceFiles;
+      const plan = prepareWorkspaceRoutineSignature(body, body.source.indexOf(qualifiedName), observedOptions, calls);
+      assert.equal(plan.callCount, 2);
+      const workspaceEdits = change(plan);
+      workspaceFiles = workspaceFiles.map(file => ({ ...file,
+        source: edits(file.source, workspaceEdits.filter(edit => edit.key === file.key)) }));
+    }
+    const [rewrittenDefinition, ...rewrittenCallers] = workspaceFiles.map(file =>
+      file.source.replaceAll(workspaceName, workspaceName + '_changed'));
+    await runScript(rewrittenDefinition);
+    for (const [index, sql] of rewrittenCallers.entries()) assert.deepEqual(await runCaller(sql), expected[index]);
 
     const stringProc = 'rb_typed_text_' + id;
     const literal = "'a''b, /* text */'";

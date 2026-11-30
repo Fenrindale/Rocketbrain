@@ -1,8 +1,10 @@
 'use strict';
 
-const { prepareRoutineRefactor, prepareRoutineSignature } = require('./sql-routine-refactoring');
+const { prepareRoutineRefactor, prepareRoutineSignature, describeRoutineSignature } = require('./sql-routine-refactoring');
+const { registerWorkspaceRoutineSignature } = require('./sql-routine-workspace-vscode');
 
 function registerSqlRefactorings(vscode, { database, sqlAnalysis }) {
+  const workspaceSignature = registerWorkspaceRoutineSignature(vscode, database, sqlAnalysis);
   let disposed = false;
   const liveIdentity = () => JSON.stringify(database.liveCatalogIdentity());
   function frame() {
@@ -39,7 +41,18 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis }) {
   }
 
   function signature(source) {
-    return prepareRoutineSignature(source.document.getText(), source.document.offsetAt(source.selection.active), source.options);
+    const text = source.document.getText(), offset = source.document.offsetAt(source.selection.active);
+    const folder = workspaceSignature.folderFor(source.document);
+    const workspaceAvailable = candidate => Boolean(folder && candidate.schema && /^[A-Za-z0-9_$]+$/u.test(candidate.name));
+    try {
+      const plan = prepareRoutineSignature(text, offset, source.options);
+      return { ...plan, workspaceAvailable: workspaceAvailable(plan) };
+    } catch (error) {
+      if (!folder) throw error;
+      const declaration = describeRoutineSignature(text, offset, source.options);
+      if (!workspaceAvailable(declaration)) throw error;
+      return { name: declaration.name, requiresWorkspace: true };
+    }
   }
 
   function apply(source, changes) {
@@ -47,6 +60,10 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis }) {
     return source.editor.edit(builder => {
       for (const change of changes) builder.replace(new vscode.Range(source.document.positionAt(change.start), source.document.positionAt(change.end)), change.text);
     }, { undoStopBefore: true, undoStopAfter: true });
+  }
+
+  function applySignature(source, plan, changes) {
+    return plan.review ? plan.review(changes) : apply(source, changes);
   }
 
   async function introduce(source, plan) {
@@ -80,32 +97,37 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis }) {
     const value = await vscode.window.showInputBox({ title: 'New CALL Argument',
       prompt: mode.label === 'IN' ? 'Enter a literal for all matching CALLs' : 'Enter a writable @variable for all matching CALLs',
       value: mode.label === 'IN' ? 'NULL' : '', validateInput: validateInput(value => plan.add(argumentsFor(value))) });
-    if (value !== undefined) return apply(source, plan.add(argumentsFor(value)));
+    if (value !== undefined) return applySignature(source, plan, plan.add(argumentsFor(value)));
   }
 
   async function changeSignature(source, plan) {
     source.assertEditor();
+    if (plan.requiresWorkspace) return changeSignature(source, await workspaceSignature.capture(source));
     const entries = plan.parameters.map((parameter, index) => ({ label: parameter.name,
       description: `${parameter.mode} ${parameter.type}`, index, unused: parameter.unused }));
     const unused = entries.filter(item => item.unused);
     const add = { label: 'Add Parameter…' }, remove = { label: 'Remove Unused Parameter…' };
-    const choices = [...(entries.length > 1 ? entries : []), add, ...(unused.length ? [remove] : [])];
+    const workspace = { label: 'Review Workspace CALLs…' };
+    const choices = [...(entries.length > 1 ? entries : []), add, ...(unused.length ? [remove] : []),
+      ...(plan.workspaceAvailable ? [workspace] : [])];
     const choice = await vscode.window.showQuickPick(choices, { title: 'Change Signature · ' + plan.name,
-      placeHolder: `Updates ${plan.callCount} direct CALL(s) in this file. Review external callers before deployment.` });
+      placeHolder: plan.review ? `Review updates to ${plan.callCount} direct CALL(s) in the workspace folder.` :
+        `Updates ${plan.callCount} direct CALL(s) in this file. Review external callers before deployment.` });
     if (!choices.includes(choice)) return;
     source.assertEditor();
+    if (choice === workspace) return changeSignature(source, await workspaceSignature.capture(source));
     if (choice === add) return addParameter(source, plan);
     if (choice === remove) {
       const selected = await vscode.window.showQuickPick(unused, { title: 'Remove Unused Parameter',
         placeHolder: 'Removes the declaration and its argument from every matched CALL' });
-      if (unused.includes(selected)) return apply(source, plan.remove(selected.index));
+      if (unused.includes(selected)) return applySignature(source, plan, plan.remove(selected.index));
       return;
     }
     const positions = entries.filter(item => item.index !== choice.index).map(item => ({
       label: `Position ${item.index + 1}`, description: `Currently ${item.label}`, index: item.index
     }));
     const target = await vscode.window.showQuickPick(positions, { title: 'Move ' + choice.label });
-    if (positions.includes(target)) return apply(source, plan.plan(choice.index, target.index));
+    if (positions.includes(target)) return applySignature(source, plan, plan.plan(choice.index, target.index));
   }
 
   async function refactorThis() {
@@ -157,7 +179,7 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis }) {
     try { return await action(); }
     catch (error) { if (!disposed) return vscode.window.showErrorMessage(error.message); }
   }));
-  return { dispose() { disposed = true; for (const subscription of subscriptions) subscription.dispose(); } };
+  return { dispose() { disposed = true; workspaceSignature.dispose(); for (const subscription of subscriptions) subscription.dispose(); } };
 }
 
 module.exports = { registerSqlRefactorings };

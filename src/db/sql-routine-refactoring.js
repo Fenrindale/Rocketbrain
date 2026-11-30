@@ -10,6 +10,8 @@ const symbol = (token, value) => token?.kind === 'symbol' && token.value === val
 const identifier = token => token && ['identifier', 'word'].includes(token.kind);
 const normalized = token => token.value.toLowerCase();
 const modes = new Set(['IN', 'OUT', 'INOUT']);
+const compoundHeads = new Set(['BEGIN', 'IF', 'LOOP', 'WHILE', 'REPEAT', 'CASE']);
+const storedKinds = new Set(['PROCEDURE', 'FUNCTION', 'TRIGGER', 'EVENT']);
 const characteristics = new Set(['DETERMINISTIC', 'NOT', 'LANGUAGE', 'CONTAINS', 'NO', 'READS', 'MODIFIES', 'SQL', 'COMMENT']);
 const maximum = 9223372036854775807n;
 const minimum = -9223372036854775808n;
@@ -144,6 +146,16 @@ function integerExpression(tokens, fields) {
   return value;
 }
 
+function readCall(tokens, part, program) {
+  const close = tokens.at(-1);
+  if (!symbol(close, ')')) throw Error('Use explicit parentheses in every matching CALL.');
+  const groups = split(tokens, close.open + 1, tokens.length - 1, ',');
+  if (groups.length !== program.parameters.length || groups.some(group => !group.length)) {
+    throw Error('Use explicit parentheses and the current argument count in every CALL.');
+  }
+  return { start: part.start, arguments: groups, open: part.start + tokens[close.open].end, close: part.start + close.start };
+}
+
 function matchingCalls(source, parts, program, options) {
   const calls = [];
   const defaultSchema = options.database;
@@ -155,13 +167,7 @@ function matchingCalls(source, parts, program, options) {
     if (call?.schema !== schema || call?.name.toLowerCase() !== program.name.toLowerCase() || part.start < program.part.start) {
       throw Error('Use a script with the routine definition followed only by direct CALLs to that routine.');
     }
-    const close = tokens.at(-1);
-    if (!symbol(close, ')')) throw Error('Use explicit parentheses in every matching CALL.');
-    const groups = split(tokens, close.open + 1, tokens.length - 1, ',');
-    if (groups.length !== program.parameters.length || groups.some(group => !group.length)) {
-      throw Error('Use explicit parentheses and the current argument count in every CALL.');
-    }
-    calls.push({ start: part.start, arguments: groups, open: part.start + tokens[close.open].end, close: part.start + close.start });
+    calls.push(readCall(tokens, part, program));
   }
   if (!calls.length) throw Error('Include a matching direct CALL after the procedure definition.');
   return calls;
@@ -298,7 +304,7 @@ function validateType(value, options) {
   return type;
 }
 
-function prepareRoutineSignature(source, offset, options) {
+function signatureDeclaration(source, offset, options) {
   routineOptions(options);
   const { statements } = splitFormatScript(source, options);
   const part = statements.find(item => item.start <= offset && offset < item.end);
@@ -310,8 +316,16 @@ function prepareRoutineSignature(source, offset, options) {
   }
   const parameterText = source.slice(program.parameterOpen, program.parameterClose);
   if (hasComments(parameterText, options)) throw Error('Move signature comments out of the parameter list before refactoring.');
-  const calls = matchingCalls(source, statements, program, options);
-  const checked = calls.map(call => {
+  return { program, statements };
+}
+
+function describeRoutineSignature(source, offset, options) {
+  const { program } = signatureDeclaration(source, offset, options);
+  return { name: program.name, schema: program.schema };
+}
+
+function signatureChanges(program, declaration, calls, options) {
+  const checked = calls.map(({ call, source, key }) => {
     if (hasComments(source.slice(call.open, call.close), options)) throw Error('Move argument comments outside the matching CALL before refactoring.');
     const writable = new Set();
     for (const [index, parameter] of program.parameters.entries()) {
@@ -323,28 +337,33 @@ function prepareRoutineSignature(source, offset, options) {
         writable.add(variable);
       }
     }
-    return { ...callSlots(call), writable };
+    return { ...callSlots(call), writable, source, key };
   });
-  const slots = [{ open: program.parameterOpen, spans: program.parameters }, ...checked];
+  const slots = [{ ...declaration, open: program.parameterOpen, spans: program.parameters }, ...checked];
   const count = program.parameters.length;
+  const workspace = declaration.key !== undefined;
   const parameters = program.parameters.map(parameter => ({ name: parameter.name, mode: parameter.mode, type: parameter.type.sql,
-    unused: !program.body.some(statement => statement.some(token => identifier(token) && normalized(token) === parameter.name.toLowerCase())) }));
+    unused: (!workspace || parameter.mode === 'IN') &&
+      !program.body.some(statement => statement.some(token => identifier(token) && normalized(token) === parameter.name.toLowerCase())) }));
   const validSlot = index => Number.isInteger(index) && index >= 0 && index < count;
-  return { name: program.name, parameters, callCount: calls.length,
+  return { name: program.name, schema: program.schema, parameters, callCount: calls.length,
     checkName: name => requireNewName(program, name),
     checkType: value => validateType(value, options),
     plan(from, to) {
       if (![from, to].every(validSlot)) throw Error('Choose two valid parameter positions.');
       const order = parameters.map((_, index) => index);
       order.splice(to, 0, ...order.splice(from, 1));
-      return slots.flatMap(({ spans }) => order.flatMap((moved, index) => {
+      return slots.flatMap(({ source, spans, key }) => order.flatMap((moved, index) => {
         if (index === moved) return [];
-        return [{ start: spans[index].start, end: spans[index].end, text: source.slice(spans[moved].start, spans[moved].end) }];
+        return [{ key, start: spans[index].start, end: spans[index].end, text: source.slice(spans[moved].start, spans[moved].end) }];
       }));
     },
     remove(index) {
+      if (workspace && validSlot(index) && parameters[index].mode !== 'IN') {
+        throw Error('Only unused IN parameters can be removed across workspace files.');
+      }
       if (!validSlot(index) || !parameters[index].unused) throw Error('Choose a parameter with no references in the procedure body.');
-      return slots.map(location => removeSlot(location, index));
+      return slots.map(location => ({ key: location.key, ...removeSlot(location, index) }));
     },
     add({ name, mode, type, value }) {
       if (!modes.has(mode)) throw Error('Choose IN, OUT or INOUT.');
@@ -358,10 +377,82 @@ function prepareRoutineSignature(source, offset, options) {
           throw Error('Use a new writable @variable for the added OUT or INOUT argument.');
         }
       }
-      return [appendSlot(slots[0], mode + ' ' + quoted + ' ' + declared.sql),
-        ...checked.map(location => appendSlot(location, value.trim()))];
+      return [{ key: declaration.key, ...appendSlot(slots[0], mode + ' ' + quoted + ' ' + declared.sql) },
+        ...checked.map(location => ({ key: location.key, ...appendSlot(location, value.trim()) }))];
     }
   };
 }
 
-module.exports = { prepareRoutineRefactor, prepareRoutineSignature };
+function prepareRoutineSignature(source, offset, options) {
+  const { program, statements } = signatureDeclaration(source, offset, options);
+  const calls = matchingCalls(source, statements, program, options).map(call => ({ call, source }));
+  const changes = signatureChanges(program, { source }, calls, options);
+  const local = edits => edits.map(({ key, ...edit }) => edit);
+  return { ...changes, plan: (...args) => local(changes.plan(...args)),
+    add: args => local(changes.add(args)), remove: index => local(changes.remove(index)) };
+}
+
+function workspaceCallSources(document, declaration, program, options) {
+  const { source, key } = document;
+  const { statements } = splitFormatScript(source, options);
+  const calls = [], unresolved = [];
+  const routineName = program.name.toLowerCase();
+  let contextKnown = true;
+  for (const part of statements) {
+    if (key === declaration.key && part.start === program.part.start) continue;
+    const tokens = sourceTokens(source.slice(part.start, part.end), options);
+    const first = word(tokens[0]);
+    const mention = tokens.some(token => identifier(token) && normalized(token) === routineName);
+    if (first === 'CREATE' && mention && tokens.some(token => word(token) === 'PROCEDURE')) {
+      const index = tokens.findIndex(token => word(token) === 'PROCEDURE');
+      const qualified = symbol(tokens[index + 2], '.');
+      const schema = qualified ? tokens[index + 1] : undefined;
+      const target = tokens[index + (qualified ? 3 : 1)];
+      if (identifier(target) && normalized(target) === routineName &&
+          (!schema || normalized(schema) === program.schema.toLowerCase())) {
+        throw Error('Multiple workspace definitions may declare ' + program.schema + '.' + program.name + '.');
+      }
+    }
+    const dynamic = tokens.some(token => ['PREPARE', 'EXECUTE', 'SOURCE'].includes(word(token)));
+    if (dynamic || first !== 'CALL' && mention && tokens.some(token => word(token) === 'CALL')) {
+      unresolved.push({ key, start: part.start, reason: 'Dynamic or nested invocation requires separate review.' });
+    }
+    const transaction = first === 'BEGIN' && (tokens.length === 1 || tokens.length === 2 && word(tokens[1]) === 'WORK');
+    if (first === 'EXECUTE' || first === 'SOURCE' ||
+      first === 'SET' && tokens.some(token => ['SQL_MODE', '@@SQL_MODE', '@@SESSION.SQL_MODE', '@@LOCAL.SQL_MODE']
+      .includes(token.value?.toUpperCase())) ||
+      part.delimiter === ';' && (compoundHeads.has(first) && !transaction ||
+        first === 'CREATE' && tokens.some(token => storedKinds.has(word(token))))) contextKnown = false;
+    if (first !== 'CALL' || !mention) continue;
+    const target = standaloneProcedureCall(tokens);
+    if (target && target.name.toLowerCase() !== routineName ||
+        target?.schema && target.schema.toLowerCase() !== program.schema.toLowerCase()) continue;
+    if (!target || !target.schema || target.schema !== program.schema || !contextKnown) {
+      unresolved.push({ key, start: part.start, reason: 'The CALL target or statement context is ambiguous.' });
+      continue;
+    }
+    if (part.delimiter !== ';') {
+      unresolved.push({ key, start: part.start, reason: 'Use standalone CALL statements outside a routine DELIMITER block.' });
+      continue;
+    }
+    calls.push({ key, source, call: readCall(tokens, part, program) });
+  }
+  return { calls, unresolved };
+}
+
+function prepareWorkspaceRoutineSignature(declaration, offset, options, documents) {
+  const { program } = signatureDeclaration(declaration.source, offset, options);
+  if (!program.schema || !/^[A-Za-z0-9_$]+$/u.test(program.name)) {
+    throw Error('Use an explicitly schema-qualified procedure declaration with a simple procedure name.');
+  }
+  const calls = [], unresolved = [];
+  for (const document of [declaration, ...documents]) {
+    const observed = workspaceCallSources(document, declaration, program, options);
+    calls.push(...observed.calls);
+    unresolved.push(...observed.unresolved);
+  }
+  if (!calls.length) throw Error('No exact schema-qualified direct CALLs were found in the workspace folder.');
+  return { ...signatureChanges(program, declaration, calls, options), unresolved };
+}
+
+module.exports = { prepareRoutineRefactor, prepareRoutineSignature, describeRoutineSignature, prepareWorkspaceRoutineSignature };
