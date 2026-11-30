@@ -157,6 +157,7 @@ function createInstalledRun(db) {
     ...(keyScope && { 'editor.inlayHints.enabled': 'off' }),
     'workbench.startupEditor': 'none',
     'window.dialogStyle': 'custom',
+    ...(moveKeys013 && { 'files.simpleDialog.enable': true }),
     'workbench.secondarySideBar.defaultVisibility': 'hidden',
     'telemetry.telemetryLevel': 'off',
     'update.mode': 'none',
@@ -1035,7 +1036,7 @@ async function run(db) {
         assert.equal((await recorded('run-output')).greeting, true);
         assert.equal((await recorded('run-ended')).terminated, true);
         await javaTools012.exerciseJavaRunToolKeys(page, step);
-      } else if (forceKeys012 && !databaseOnly) await forceKeys012.exerciseNativeForceExecution(page, step);
+      } else if (forceKeys012 && !databaseOnly) await forceKeys012.exerciseNativeForceExecution(page, step, recorded);
       else throw Error('Choose a supported 0.12 keymap verification scope.');
     } else if (keyScope011) {
       const mode = databaseOnly ? 'Database' : 'Java';
