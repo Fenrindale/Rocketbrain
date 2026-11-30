@@ -71,12 +71,14 @@ function formatSql(text,options={}) {
   if (options.indent!==undefined&&!/^(?: {1,8}|\t)$/.test(options.indent)) throw Error('Use an indentation width of one to eight spaces or one tab.');
   if (options.style!==undefined&&!['expanded','compact'].includes(options.style)) throw Error('Use expanded or compact SQL layout.');
   if (options.keywordCase!==undefined&&!['preserve','upper','lower'].includes(options.keywordCase)) throw Error('Use preserve, upper or lower SQL keyword case.');
+  if (options.eol!==undefined&&!['\n','\r\n'].includes(options.eol)) throw Error('Use LF or CRLF SQL line endings.');
   if (/\r(?!\n)/.test(text)) throw Error('Use LF or CRLF SQL line endings.');
   const dialect=options.dialect||'mysql';
   if (!['mysql','mariadb'].includes(dialect)||options.sqlMode?.some(mode=>['ORACLE','MSSQL','POSTGRESQL','DB2','MAXDB'].includes(mode))) {
     throw Error('Use a MySQL or MariaDB formatting dialect.');
   }
-  const settings={...options,dialect,keywordCase:options.keywordCase||'preserve',indent:options.indent||'  ',eol:text.includes('\r\n')?'\r\n':'\n'};
+  const settings={...options,dialect,keywordCase:options.keywordCase||'preserve',indent:options.indent||'  ',
+    eol:options.eol??(text.includes('\r\n')?'\r\n':'\n')};
   const input=splitFormatScript(text,settings), pieces=[];
   let offset=0;
   for (const {start,end} of input.statements) {
