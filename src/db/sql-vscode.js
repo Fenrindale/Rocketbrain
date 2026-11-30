@@ -773,7 +773,7 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
         virtualActive(document) || scope.priorContextChange) return {};
     return options();
   }
-  function captureCompletion(document, position) {
+  function captureCompletion(document, position, { allowDirectRoutine = false } = {}) {
     const snapshot = metadata, generation = epoch, version = document.version;
     const isCurrent = () => !disposed && !document.isClosed && document.version === version &&
       snapshot === metadata && generation === epoch && vscode.workspace.isTrusted &&
@@ -782,8 +782,19 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
       !snapshot.cachedMetadata && ['mysql','mariadb'].includes(snapshot.dialect) && Array.isArray(snapshot.sqlMode);
     if (!isCurrent()) return;
     const scope = locate(document, position);
-    if (!scope || scope.priorContextChange || scope.contextUncertain) return;
-    return { model: scope.model, start: scope.start, offset: scope.offset, options: options(), catalog: snapshot, isCurrent };
+    if (!scope || scope.priorContextChange) return;
+    const observedOptions = options();
+    let model = scope.model;
+    if (scope.contextUncertain) {
+      if (!allowDirectRoutine) return;
+      // Modeling treats CALL as a potential context mutation. Read its signature
+      // in the current session only when no previous statement can change context.
+      const split = engine().statementRanges(document.getText(), observedOptions);
+      if (split.unknown.length || split.statements.length!==1 || split.statements[0].start!==scope.start ||
+          split.statements[0].end!==scope.end || !/^CALL$/iu.test(engine().sourceTokens(model.text,observedOptions)[0]?.value)) return;
+      model = engine().analyzeSql(model.text, snapshot, observedOptions);
+    }
+    return { model, start: scope.start, offset: scope.offset, options: observedOptions, catalog: snapshot, isCurrent };
   }
   if (desktop) {
     subscriptions.push(require('./sql-type-completion').registerSqlTypeCompletion(vscode, captureCompletion, routineArgumentTypes));

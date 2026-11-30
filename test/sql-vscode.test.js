@@ -67,6 +67,46 @@ test('registered SQL type completion edits the scoped INSERT SELECT projection i
     assert.equal(h.calls(), 0);
   } finally { h.api.dispose(); }
 });
+test('the installed SQL completion route reads a direct CALL signature before any context mutation', async () => {
+  const direct = 'CALL schedule_visit(CUR, @selected_day);';
+  const live = {
+    ...catalog, serverVersion: '8.4.13', semanticContextObserved: true,
+    coverage: { ...catalog.coverage, routines: 'loaded' }, routines: [{type:'PROCEDURE',name:'schedule_visit'}]
+  };
+  for (const [source,enabled] of [[direct,true],['CALL other_procedure();\n'+direct,false]]) {
+    const queries=[];
+    const h=host(source,undefined,{
+      desktop:true,catalogSnapshot:()=>live,
+      async routineArgumentTypes(target) {
+        queries.push(target);
+        return [{ordinal:1,name:'requested',mode:'IN',type:'date'},{ordinal:2,name:'actual',mode:'OUT',type:'date'}];
+      }
+    });
+    try {
+      const at=source.indexOf('CUR')+3;
+      const point={...h.doc.positionAt(at),isEqual:value=>value===point};
+      const selection={isEmpty:true,active:point};
+      let inserted;
+      Object.assign(h.vscode.window.activeTextEditor,{selections:[selection],selection,edit(build) {
+        build({replace(range,text) {inserted=[h.doc.offsetAt(range.start),h.doc.offsetAt(range.end),text];}});
+      }});
+      h.vscode.commands.executeCommand=async command=>assert.equal(command,'hideSuggestWidget');
+      h.vscode.window.showInformationMessage=()=>{};
+      h.vscode.window.showQuickPick=async (items,opts)=>{
+        assert.equal(opts.placeHolder,'Expected type date');
+        assert.deepEqual(items.map(item=>item.label),['CURRENT_DATE']);
+        return items[0];
+      };
+      const statement=h.api.analyzeDocument(h.doc).statements.at(-1);
+      assert.equal(statement.contextUncertain,true);
+      await h.commands.get('rocketbrain.sql.completeMatchingType')();
+      assert.deepEqual(queries,enabled?[{schema:'app',kind:'PROCEDURE',name:'schedule_visit'}]:[]);
+      assert.deepEqual(inserted,enabled?[at-3,at,'CURRENT_DATE']:undefined);
+      assert.equal(h.calls(),0);
+    } finally {h.api.dispose();}
+  }
+});
+
 test('SQL statement context changes do not produce false errors from stale catalog metadata',()=>{
   const h=host('ALTER TABLE people ADD extra_column int;\nSELECT p.extra_column FROM people p;');
   try{const report=h.api.analyzeDocument(h.doc);assert.equal(report.contextMayChange,true);assert.equal(report.state,'unknown');assert.equal(h.diagnostics().filter(d=>d.severity===0).length,0);}finally{h.api.dispose();}

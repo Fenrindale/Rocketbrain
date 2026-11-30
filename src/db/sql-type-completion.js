@@ -431,7 +431,7 @@ function registerSqlTypeCompletion(vscode, capture, readRoutineArguments) {
     const editor = vscode.window.activeTextEditor;
     if (!editor || editor.document.languageId !== 'sql' || editor.selections.length !== 1 || !editor.selection.isEmpty) return;
     const point = editor.selection.active;
-    const frame = capture(editor.document, point);
+    const frame = capture(editor.document, point, { allowDirectRoutine:true });
     if (!frame) return;
     const isCurrent = () => frame.isCurrent() && vscode.window.activeTextEditor === editor &&
       editor.selections.length === 1 && editor.selection.isEmpty && point.isEqual(editor.selection.active);
