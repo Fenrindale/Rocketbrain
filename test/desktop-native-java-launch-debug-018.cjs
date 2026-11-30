@@ -48,9 +48,10 @@ async function exerciseLaunchDebug(page, step, recorded) {
   await openSqlFixture(page, greeter);
   await placeCursor(page, returnLine, 0);
   await page.keyboard.press('Control+F8');
-  await marker(page, returnLine, '.codicon-debug-breakpoint', true);
+  const added = await recorded('greeter-breakpoint-added');
+  assert.equal(added.enabled, true);
   await page.keyboard.press('Control+F8');
-  await marker(page, returnLine, '.codicon-debug-breakpoint', false);
+  assert.deepEqual(await recorded('greeter-breakpoint-removed'), { line: added.line, enabled: false });
   step(proofLabels.I168, 'Toggled an ordinary breakpoint on the exact executable Greeter line and removed it with the same key.');
 
   await openSqlFixture(page, app);
@@ -62,6 +63,7 @@ async function exerciseLaunchDebug(page, step, recorded) {
 
   await placeCursor(page, mainLine, 0);
   await choose(page, 'Alt+Shift+F9');
+  assert.equal((await recorded('debug-stopped')).reason, 'breakpoint');
   await selected(page, app).waitFor({ timeout: 30000 });
   await marker(page, mainLine, '.debug-top-stack-frame-line', true, 35000);
   step(proofLabels.I012, 'Selected the saved Java debug configuration and stopped at its actual JVM breakpoint.');

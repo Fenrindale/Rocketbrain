@@ -60,6 +60,9 @@ async function exerciseJavaWorkspaceInspection(page, step, project) {
 }
 
 async function exerciseSqlWorkspaceInspection(page, step, project) {
+  await openSqlFixture(page, 'essential-keys.sql');
+  await editor(page).locator('.monaco-editor .view-line:visible').first().click({ timeout: 10000 });
+  await page.mouse.move(1, 1);
   assert.equal(await editor(page).getByRole('tab', { name: sqlFixture }).count(), 0);
   await page.keyboard.press('Control+Alt+Shift+i');
   await choose(page, 'Run SQL Inspection by Name', 'Unknown relation alias');

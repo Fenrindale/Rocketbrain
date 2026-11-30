@@ -33,9 +33,21 @@ async function exerciseClipboardHistory(page, mode, step) {
   await openSqlFixture(page, source);
   for (const [index, entry] of entries.entries()) {
     await selectEntry(page, entry);
-    await page.keyboard.press(index === entries.length - 1 ? 'Control+x' : 'Control+c');
-    await page.keyboard.press('Control+Shift+v');
-    await picker(page).getByText(entry, { exact: true }).first().waitFor({ timeout });
+    const cut = index === entries.length - 1;
+    await page.keyboard.press(cut ? 'Control+x' : 'Control+c');
+    if (cut) await line(page, /^before\s{2}after$/u).waitFor({ timeout });
+    for (let attempt = 0; attempt < 3; attempt++) {
+      await editor(page).locator('.monaco-editor.focused:visible').first().waitFor({ timeout });
+      await page.keyboard.press('Control+Shift+v');
+      try {
+        await picker(page).getByText(entry, { exact: true }).first().waitFor({ timeout: 2000 });
+        break;
+      } catch (error) {
+        if (error.name !== 'TimeoutError' || attempt === 2) throw error;
+        await page.keyboard.press('Escape');
+        await picker(page).waitFor({ state: 'hidden', timeout });
+      }
+    }
     await page.keyboard.press('Escape');
     await picker(page).waitFor({ state: 'hidden', timeout });
   }

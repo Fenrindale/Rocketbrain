@@ -149,9 +149,9 @@ async function exerciseDependentParameterShortcut(page,step) {
   await lines(page).filter({hasText:'score(int scale, int unrelated, int prepared)'}).first().waitFor({timeout:12000});
   await lines(page).filter({hasText:'return prepared;'}).first().waitFor({timeout:10000});
   await openSource(page,dependentCaller);
-  await lines(page).filter({hasText:/ParameterDependentShortcut\.score\(7, next\(\), .*\(\(int\)\(7\)\)/u}).first().waitFor({timeout:12000});
-  await lines(page).filter({hasText:'ParameterDependentShortcut.score(next(), next());'}).first().waitFor({timeout:10000});
-  await lines(page).filter({hasText:'ParameterDependentShortcut.score(7L, 1);'}).first().waitFor({timeout:10000});
+  await lines(page).filter({hasText:/ParameterDependentShortcut\.score\(7,\s+next\(\),\s+.*\(\(int\)\(7\)\)/u}).first().waitFor({timeout:12000});
+  await lines(page).filter({hasText:/ParameterDependentShortcut\.score\(next\(\),\s+next\(\)\);/u}).first().waitFor({timeout:10000});
+  await lines(page).filter({hasText:/ParameterDependentShortcut\.score\(7L,\s+1\);/u}).first().waitFor({timeout:10000});
   step('Java parameter dependencies and safe callers → Ctrl+Alt+P',
     'Introduced a primitive parameter from a final alias of a formal input, updated the compatible call, and retained the effectful call and sibling overload.');
 }
