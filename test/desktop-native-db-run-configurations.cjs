@@ -86,4 +86,4 @@ async function exerciseDatabaseRunConfigurations(page, step) {
   step('Database SQL editor → Alt+Shift+F10', 'Created and selected the persisted Database Script configuration and opened its live result.');
 }
 
-module.exports = { seedDatabaseRunConfigurations, exerciseDatabaseRunConfigurations };
+module.exports = { seedDatabaseRunConfigurations, exerciseDatabaseRunConfigurations, pick, capturedRun };

@@ -2,6 +2,7 @@
 
 const { randomUUID } = require('node:crypto');
 const { tableLayoutConnectionKey } = require('./result-layouts');
+const { isSqlFile } = require('./sql-file-move');
 
 const storageKey = 'rocketbrain.databaseScriptConfigurations.v1';
 const commands = {
@@ -13,6 +14,9 @@ function registerSqlRunConfigurations(context, vscode, { database, dbConnections
   let disposed = false;
   let active;
   let handling = false;
+  let moving;
+  let updatingMoves = false;
+  const renames = [];
   const trusted = () => {
     if (disposed || !vscode.workspace.isTrusted) throw Error('Trust the workspace to run a database script configuration.');
   };
@@ -30,6 +34,53 @@ function registerSqlRunConfigurations(context, vscode, { database, dbConnections
   function configurations() {
     const rows = context.workspaceState.get(storageKey, []);
     return Array.isArray(rows) ? rows.filter(row => row?.id && typeof row.name === 'string' && Array.isArray(row.files) && row.target?.schema) : [];
+  }
+
+  function planFileMove(source, destination) {
+    const raw = context.workspaceState.get(storageKey, []);
+    if (!Array.isArray(raw)) throw Error('The saved script configuration store is unavailable.');
+    const from = source.toString(), to = destination.toString(), names = [];
+    const rows = raw.map(row => {
+      if (!Array.isArray(row?.files) || !row.files.includes(from)) return row;
+      if (typeof row.name === 'string') names.push(row.name);
+      return { ...row, files: [...new Set(row.files.map(file => file === from ? to : file))] };
+    });
+    return { from, to, names, before: JSON.stringify(raw), after: JSON.stringify(rows), rows };
+  }
+
+  function reserveFileMove(plan) {
+    trusted();
+    const current = () => JSON.stringify(context.workspaceState.get(storageKey, []));
+    if (handling || moving || updatingMoves || plan.before !== current()) {
+      throw Error('A database script configuration is being edited, running or changed. Review the move again.');
+    }
+    moving = plan;
+    return {
+      async commit() {
+        trusted();
+        if (moving !== plan || plan.before !== current()) throw Error('The saved script configurations changed.');
+        if (plan.before !== plan.after) await context.workspaceState.update(storageKey, plan.rows);
+      },
+      async rollback() {
+        if (moving === plan && plan.before !== plan.after && current() === plan.after) {
+          await context.workspaceState.update(storageKey, JSON.parse(plan.before));
+        }
+      },
+      dispose() { if (moving === plan) moving = undefined; void updateRenamedFiles(); }
+    };
+  }
+
+  async function updateRenamedFiles() {
+    if (disposed || handling || moving || updatingMoves || !renames.length) return;
+    updatingMoves = true;
+    try {
+      while (!disposed && renames.length) {
+        const { oldUri, newUri } = renames.shift();
+        const plan = planFileMove(oldUri, newUri);
+        if (plan.before !== plan.after) await context.workspaceState.update(storageKey, plan.rows);
+      }
+    } catch (error) { await vscode.window.showErrorMessage('Could not update SQL script configuration paths: ' + error.message); }
+    finally { updatingMoves = false; }
   }
 
   function profiles() {
@@ -221,13 +272,24 @@ function registerSqlRunConfigurations(context, vscode, { database, dbConnections
   }
 
   const subscriptions = Object.entries({ runContext, pick }).map(([id, action]) => vscode.commands.registerCommand(commands[id], async () => {
-    if (handling) return;
+    if (handling || moving || updatingMoves) return;
     handling = true;
     try { trusted(); return await action(); }
     catch (error) { if (!disposed && error.name !== 'AbortError') await vscode.window.showErrorMessage('Database Script: ' + error.message); }
-    finally { handling = false; }
+    finally { handling = false; void updateRenamedFiles(); }
   }));
-  return { dispose() { disposed = true; active?.abort(); for (const subscription of subscriptions) subscription.dispose(); } };
+  if (vscode.workspace.onDidRenameFiles) subscriptions.push(vscode.workspace.onDidRenameFiles(event => {
+    if (!vscode.workspace.isTrusted) return;
+    for (const file of event.files) {
+      if (isSqlFile(file.oldUri) && isSqlFile(file.newUri) && vscode.workspace.getWorkspaceFolder(file.newUri) &&
+          !(moving?.from === file.oldUri.toString() && moving?.to === file.newUri.toString())) renames.push(file);
+    }
+    void updateRenamedFiles();
+  }));
+  return { planFileMove, reserveFileMove, dispose() {
+    disposed = true; active?.abort(); renames.length = 0;
+    for (const subscription of subscriptions) subscription.dispose();
+  } };
 }
 
 module.exports = { registerSqlRunConfigurations };

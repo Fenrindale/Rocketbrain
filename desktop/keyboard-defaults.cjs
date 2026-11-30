@@ -221,6 +221,8 @@ const newBindings = [
   ['ctrl+alt+p', 'rocketbrain.java.introduceParameter', javaRefactoring],
   ['f6', 'rocketbrain.java.moveSelected', javaRefactoring],
   ['f6', 'rocketbrain.project.moveSelected', javaWorkspace + ' && !inQuickInput && listFocus && !editorTextFocus && focusedView == rocketbrain.project && rocketbrain.project.moveTargetSelected'],
+  ['f6', 'rocketbrain.sql.moveFile', editor + ' && !inQuickInput && ' + databaseMode + ' && isWorkspaceTrusted && editorLangId == sql && resourceScheme == file'],
+  ['f6', 'rocketbrain.desktop.moveSelectedSqlFile', databaseWorkspace + ' && filesExplorerFocus && listFocus && !inputFocus && resourceScheme == file && resourceExtname =~ /[.]sql$/i'],
   ['ctrl+u', 'rocketbrain.java.goToSuperMethod', editorJava + ' && editorLangId == java && isWorkspaceTrusted'],
   ['ctrl+shift+t', 'rocketbrain.java.goToTest', editorJava + ' && editorLangId == java && isWorkspaceTrusted'],
   ['alt+insert', 'rocketbrain.java.generateMembers', editableJava],

@@ -15,6 +15,7 @@ import { IWorkspaceContextService } from '../../platform/workspace/common/worksp
 import { registerWorkbenchContribution2, WorkbenchPhase } from '../common/contributions.js';
 import { EditorsOrder } from '../common/editor.js';
 import { IViewDescriptorService, ViewContainerLocation } from '../common/views.js';
+import { IExplorerService } from '../contrib/files/browser/files.js';
 import { ISCMResource } from '../contrib/scm/common/scm.js';
 import { IEditorGroupsService } from '../services/editor/common/editorGroupsService.js';
 import { IEditorService } from '../services/editor/common/editorService.js';
@@ -128,6 +129,17 @@ quickAccess.getQuickAccessProvider = (value, context) => {
 };
 quickAccess.getQuickAccessProviders = context => nativeQuickAccessList(context)
 	.filter(provider => !desktopExcludedQuickAccess.has(provider.prefix));
+
+CommandsRegistry.registerCommand('rocketbrain.desktop.moveSelectedSqlFile', accessor => {
+	const selection = accessor.get(IExplorerService).getContext(true, true);
+	if (selection.length !== 1) {
+		return;
+	}
+	const file = selection[0];
+	if (!file.isDirectory && file.resource.scheme === 'file' && /[.]sql$/i.test(file.resource.path)) {
+		return accessor.get(ICommandService).executeCommand('rocketbrain.sql.moveFile', file.resource);
+	}
+});
 
 MenuRegistry.appendMenuItems([
 	{ id: MenuId.MenubarFileMenu, item: { group: '5_autosave', order: 5, command: { id: 'rocketbrain.java.setup', title: 'Java Setup…' } } },

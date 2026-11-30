@@ -25,6 +25,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   const { isProfileConsole: isVirtualProfileConsole, registerProfileConsoleFiles } = require('./db/profile-console-files');
   const profileFiles = registerProfileConsoleFiles(vscode, context);
   const fileProfiles = require('./db/sql-file-profiles').createSqlFileProfiles(context.workspaceState);
+  const movingSqlFiles = new Set();
   const isProfileConsole = document => isVirtualProfileConsole(document) || Boolean(fileProfiles.get(document?.uri));
   const profileSessions = new Map(), profileBindings = new Map(), pendingProfileSources = new Map();
   const activityLog = require('./db/activity-log-vscode').registerSqlActivity(context, vscode);
@@ -577,7 +578,25 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     return record;
   }
   function assertFileRouteIdle(document) {
+    if (movingSqlFiles.has(document?.uri?.toString())) throw Error('Finish moving this SQL file first.');
     if (fileProfiles.busy(document?.uri)) throw Error('Finish changing the SQL file’s database profile first.');
+  }
+  function reserveSqlFileMove(source, destination) {
+    if (!vscode.workspace.isTrusted || state.disposed || state.switching) throw Error('The SQL workspace changed. Review the move again.');
+    const from = source.toString(), to = destination.toString();
+    if ([source, destination].some(uri => fileProfiles.get(uri) || fileProfiles.busy(uri) ||
+        profileBindings.has(uri.toString()) || movingSqlFiles.has(uri.toString()))) {
+      throw Error('Detach the file’s dedicated database association before moving it.');
+    }
+    const binding = bindings.get(from);
+    const session = binding && state.mysql && binding.epoch === state.epoch ? state.db.getSessionState(binding.id) : undefined;
+    if (bindings.has(to) || binding && (state.running.has(binding.id) || state.connecting.has(binding.id)) ||
+        session?.busy || session?.inTransaction || session?.outcomeUnknown) {
+      throw Error('Finish the SQL activity and resolve any transaction before moving this file.');
+    }
+    movingSqlFiles.add(from);
+    movingSqlFiles.add(to);
+    return { dispose() { movingSqlFiles.delete(from); movingSqlFiles.delete(to); } };
   }
   function requireSqlFile(document) {
     if (!vscode.workspace.isTrusted || state.disposed || state.switching || !document || document.isClosed ||
@@ -1616,7 +1635,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     profileSessionList, revealProfileSession, inspectProfileSessionCatalog, closeProfileSession, disconnectProfileSource,
     captureDatabaseTreeTarget, captureSqlConsoleOrigin,
     isProfileSql: document => isProfileConsole(document) || fileProfiles.busy(document?.uri),
-    changeSqlFileProfile, onDidChangeSqlFileProfile: sqlFileProfileEvents.event,
+    changeSqlFileProfile, reserveSqlFileMove, onDidChangeSqlFileProfile: sqlFileProfileEvents.event,
     onDidChangeProfileSessions: profileSessionEvents.event,
     hasProfileConsole: id => [...profileSessions.values()].some(item => item.profile.id === id),
     schema: () => structuredClone(state.schema),
