@@ -1,0 +1,490 @@
+{
+  "package": {
+    "desktopVersion": "0.12.0",
+    "platform": "win32-x64",
+    "baseArchiveSha256": "a1090868af8ac0ac04c22d79fdd02246fa115a78daf38a741d8db06df1753c1d",
+    "codeOssCommit": "e646868227c3e3a9e3f24277c8c7220be42c0be7",
+    "workbenchSha256": "4ec6147dce82c3c3c6dcc01894730e59deba959f3b1956f455db8ec057780a7d",
+    "extensionVersion": "0.180.13",
+    "extensionVsixSha256": "7a8fa664b94a91d089165cacbf4e2dc4994e0c9ba673c31c7b9864a632451d53",
+    "desktopManifestSha256": "8f45a0675a3db65e78a09fdc75efec1f1a88980aab4a31079533235ef97c1790",
+    "installerFile": "RocketbrainDesktop-0.12.0-win32-x64-setup.exe",
+    "installerSha256": "c9b7f0eacc80c93ca3ccf5ad860503e2fe27155b39e65c390cee50686bdeba5b",
+    "installerBytes": 218080238
+  },
+  "buildSource": "c188d90b5dfe6502c5bfc4518dc8edadb67f4b4d",
+  "ci": {
+    "head": "c188d90b5dfe6502c5bfc4518dc8edadb67f4b4d",
+    "run": 46403135491,
+    "url": "https://github.com/Fenrindale/Rocketbrain/actions/runs/46403135491",
+    "conclusion": "success",
+    "vsixSha256": "7a8fa664b94a91d089165cacbf4e2dc4994e0c9ba673c31c7b9864a632451d53",
+    "matchingVsixPayloads": 40
+  },
+  "setupUpgrade": {
+    "from": "0.11.0",
+    "to": "0.12.0",
+    "installerExit": 0,
+    "updateChannel": "development",
+    "windowsProductVersion": "0.12.0",
+    "windowsFileVersion": "0.12.0",
+    "installedExtensionSha256": "692a0d9b7e4fd6777625b33e5e7c4ba54f6ba0e450a197d80536989f2c32a175",
+    "workbenchSha256": "4ec6147dce82c3c3c6dcc01894730e59deba959f3b1956f455db8ec057780a7d",
+    "manifestSha256": "8f45a0675a3db65e78a09fdc75efec1f1a88980aab4a31079533235ef97c1790"
+  },
+  "debuggerRuntime": {
+    "name": "Microsoft Java Debug Server with Rocketbrain loopback and Java and Kotlin debugging patches",
+    "version": "0.53.1.rocketbrain17",
+    "upstream": {
+      "version": "0.53.1",
+      "url": "https://repo.maven.apache.org/maven2/com/microsoft/java/com.microsoft.java.debug.plugin/0.53.1/com.microsoft.java.debug.plugin-0.53.1.jar",
+      "sha256": "4f4778d452a6a0665536f43ce4e32403a24be6593336b80dc85a322912859e24",
+      "sourceJarUrl": "https://repo.maven.apache.org/maven2/com/microsoft/java/com.microsoft.java.debug.plugin/0.53.1/com.microsoft.java.debug.plugin-0.53.1-sources.jar",
+      "sourceJarSha256": "a5b3e47a5b524f6bdd0d5cedb3a29bdfac52fa2d4b8ebd725167bc74e65fea53",
+      "coreSourceJarUrl": "https://repo.maven.apache.org/maven2/com/microsoft/java/com.microsoft.java.debug.core/0.53.1/com.microsoft.java.debug.core-0.53.1-sources.jar",
+      "coreSourceJarSha256": "a4716e849e8cd2d8207dae15b42c9a0c6605a1a1d98ee489e8c193cbf3fb9aa0",
+      "sourceCommit": "5c7562ade22977b15f76f46d13c098e82cc58ced",
+      "source": "https://github.com/microsoft/java-debug/tree/5c7562ade22977b15f76f46d13c098e82cc58ced"
+    },
+    "artifact": {
+      "file": "com.microsoft.java.debug.plugin-0.53.1.rocketbrain17.jar",
+      "sha256": "e1c74d40a5b9d1d226b786eec7cbd30ad1b2cdeae2da01d1748ef25c1b6565fd",
+      "locallyBuilt": true,
+      "signed": false
+    },
+    "patch": {
+      "name": "loopback-stack-exception-jdi-values-coroutine-kotlin-fields-v17",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/java-debug/5c7562ade22977b15f76f46d13c098e82cc58ced/com.microsoft.java.debug.plugin/src/main/java/com/microsoft/java/debug/plugin/internal/JavaDebugServer.java",
+      "sourceSha256": "f70a6678899e0f5f13fc4d64381c2479d32cbf51ddf6462d6553a0a2863c608d",
+      "coreSourceUrl": "https://raw.githubusercontent.com/microsoft/java-debug/5c7562ade22977b15f76f46d13c098e82cc58ced/com.microsoft.java.debug.core/src/main/java/com/microsoft/java/debug/core/adapter/AdapterUtils.java",
+      "coreSourceSha256": "344b263beda29243db301e1e04bb3812a73d71e4b4e5b23f145165e8c8df76ec",
+      "exceptionSourceUrl": "https://raw.githubusercontent.com/microsoft/java-debug/5c7562ade22977b15f76f46d13c098e82cc58ced/com.microsoft.java.debug.core/src/main/java/com/microsoft/java/debug/core/DebugSession.java",
+      "exceptionSourceSha256": "3001256f42fd04dd9f9985d331658e478b780335973a7db8f71f39131096c425",
+      "inspectionSourceUrl": "https://raw.githubusercontent.com/microsoft/java-debug/5c7562ade22977b15f76f46d13c098e82cc58ced/com.microsoft.java.debug.core/src/main/java/com/microsoft/java/debug/core/adapter/DebugAdapter.java",
+      "inspectionSourceSha256": "9e4ecb59403bacf8f2dc7ef537a13717a17981ad0636b14402e0b4e7b5bae322",
+      "stepSourceUrl": "https://raw.githubusercontent.com/microsoft/java-debug/5c7562ade22977b15f76f46d13c098e82cc58ced/com.microsoft.java.debug.core/src/main/java/com/microsoft/java/debug/core/adapter/handler/StepRequestHandler.java",
+      "stepSourceSha256": "0fd14198967e13437ab3010627671ed9409d33d8427397a5e1fde7f78db7bf81",
+      "notice": "Rocketbrain Java debug server patches v17\nPatch 17: Force Step Over and Force Run to Cursor suppress user breakpoint events in their own VM, before conditions, logpoints and adapter hit counters.\nhttps://raw.githubusercontent.com/microsoft/java-debug/5c7562ade22977b15f76f46d13c098e82cc58ced/com.microsoft.java.debug.core/src/main/java/com/microsoft/java/debug/core/EventHub.java SHA-256 5be52ba1dc625918db47cd7b8d53f1c659e2d5357c689f740c8b931dc9962d12\nhttps://raw.githubusercontent.com/microsoft/java-debug/5c7562ade22977b15f76f46d13c098e82cc58ced/com.microsoft.java.debug.core/src/main/java/com/microsoft/java/debug/core/MethodBreakpoint.java SHA-256 47078c52b41d1a54a24d380edd410b90a1abea1b0197d2f89f94eb13318b2bc8\nhttps://raw.githubusercontent.com/microsoft/java-debug/5c7562ade22977b15f76f46d13c098e82cc58ced/com.microsoft.java.debug.core/src/main/java/com/microsoft/java/debug/core/Watchpoint.java SHA-256 59485baacef8c0689f67a81cbf13a7b072207b3241edec7954eb5196ed5e1c4a\nPatch 16 source: https://raw.githubusercontent.com/microsoft/java-debug/5c7562ade22977b15f76f46d13c098e82cc58ced/com.microsoft.java.debug.core/src/main/java/com/microsoft/java/debug/core/adapter/handler/StepRequestHandler.java\nOriginal source SHA-256: 0fd14198967e13437ab3010627671ed9409d33d8427397a5e1fde7f78db7bf81\nChange: use empty stepping filters for the duration of a requested Force Step Into.\nLong Java and Kotlin Strings use bounded direct reads of verified OpenJDK backing storage while the same frame stays suspended.\nManaged Gradle Groovy applications accept exact compiled source lines after matching live class and method bytecodes.\nUpstream: microsoft/java-debug 0.53.1 (5c7562ade22977b15f76f46d13c098e82cc58ced)\nPatch 1 source: https://raw.githubusercontent.com/microsoft/java-debug/5c7562ade22977b15f76f46d13c098e82cc58ced/com.microsoft.java.debug.plugin/src/main/java/com/microsoft/java/debug/plugin/internal/JavaDebugServer.java\nOriginal source SHA-256: f70a6678899e0f5f13fc4d64381c2479d32cbf51ddf6462d6553a0a2863c608d\nChange: bind the DAP server to IPv4 loopback 127.0.0.1.\nPatch 2 source: https://raw.githubusercontent.com/microsoft/java-debug/5c7562ade22977b15f76f46d13c098e82cc58ced/com.microsoft.java.debug.core/src/main/java/com/microsoft/java/debug/core/adapter/AdapterUtils.java\nOriginal source SHA-256: 344b263beda29243db301e1e04bb3812a73d71e4b4e5b23f145165e8c8df76ec\nChange: retain stack frames for invalid generated source paths on Windows.\nPatch 3 source: https://raw.githubusercontent.com/microsoft/java-debug/5c7562ade22977b15f76f46d13c098e82cc58ced/com.microsoft.java.debug.core/src/main/java/com/microsoft/java/debug/core/DebugSession.java\nOriginal source SHA-256: 3001256f42fd04dd9f9985d331658e478b780335973a7db8f71f39131096c425\nChange: bind class-prepare events to their own exception request, and use one effective exception request for overlapping exception types.\nPatch 4 source: https://raw.githubusercontent.com/microsoft/java-debug/5c7562ade22977b15f76f46d13c098e82cc58ced/com.microsoft.java.debug.core/src/main/java/com/microsoft/java/debug/core/adapter/DebugAdapter.java\nOriginal source SHA-256: 9e4ecb59403bacf8f2dc7ef537a13717a17981ad0636b14402e0b4e7b5bae322\nChange: add a local array/list and string read request using direct suspended-frame JDI values.\nPatch 5: bind an opted-in Kotlin continuation to one temporary JDI method entry request and report its live source frame.\nPatch 6: use suspended Kotlin frame debug metadata to evaluate read-only scalar watches without executing debuggee methods.\nPatch 7: read bounded indexed Kotlin array and standard JVM list elements through pinned JDI layouts.\nPatch 8: review and change one primitive Kotlin-frame local while its exact JDI frame remains suspended.\nPatch 9: inspect declared Kotlin JVM scalar fields and review one exact instance-field update without invoking target methods.\nPatch 10: bind managed Kotlin JVM source lines to actual JDI locations using compiled source and bytecode evidence.\nPatch 11: preview Kotlin strings and paged primitive array elements and review one exact write in a local JVM.\nPatch 13: construct reviewed primitive wrappers through the verified initialized bootstrap constructor chain on a local breakpoint frame.\nPatch 14: capture coherent paged LinkedHashMap and bounded nested values by direct JDI reads in a verified local Kotlin frame.\nhttps://raw.githubusercontent.com/microsoft/java-debug/5c7562ade22977b15f76f46d13c098e82cc58ced/com.microsoft.java.debug.core/src/main/java/com/microsoft/java/debug/core/Breakpoint.java SHA-256 cd9ba1df2fc497b918ef4d0787e0d9a62841f6fe938567527b6bacb1957d384b\nhttps://raw.githubusercontent.com/microsoft/java-debug/5c7562ade22977b15f76f46d13c098e82cc58ced/com.microsoft.java.debug.core/src/main/java/com/microsoft/java/debug/core/adapter/handler/SetBreakpointsRequestHandler.java SHA-256 7b6c5a6ba97b5d9db5edd0148d6684d0612dec5abd2c52882cd569908d95cf4c\nhttps://raw.githubusercontent.com/microsoft/java-debug/5c7562ade22977b15f76f46d13c098e82cc58ced/com.microsoft.java.debug.core/src/main/java/com/microsoft/java/debug/core/adapter/handler/StackTraceRequestHandler.java SHA-256 671553d0e16f1433e4950b5f3eab3afaf5e9bd5b01bff67434381734df0e7780\nRemoved original signature files from modified JARs. Original project copyright and license notices are retained.\nPatched adapter and added helper sources are included under META-INF/rocketbrain-sources/.\nFull upstream source is available at https://github.com/microsoft/java-debug/tree/5c7562ade22977b15f76f46d13c098e82cc58ced\n"
+    },
+    "license": "EPL-1.0 (release LICENSE.txt and artifact Bundle-License); other upstream source files retain their own EPL notices",
+    "licenseUrl": "https://raw.githubusercontent.com/microsoft/java-debug/5c7562ade22977b15f76f46d13c098e82cc58ced/LICENSE.txt",
+    "licenseSha256": "f494326c16bc95ebb14874ea5fa2c16a963eb36d1f2ab6fe99490073709771c1",
+    "verification": "Upstream binary, plugin/core source JARs and source-file SHA-256 are pinned. A JDK compiler rebuilds the debug adapter patches plus the local value, continuation and Kotlin watch helpers with --release 11. JARs retain reproducible timestamps, licenses, sources, a patch notice and a pinned plugin SHA-256.",
+    "includedComponents": [
+      {
+        "name": "Microsoft java-debug core",
+        "version": "0.53.1"
+      },
+      {
+        "name": "Apache Commons IO",
+        "version": "2.11.0",
+        "license": "Apache-2.0"
+      },
+      {
+        "name": "RxJava",
+        "version": "2.2.21",
+        "license": "Apache-2.0"
+      },
+      {
+        "name": "Reactive Streams",
+        "version": "1.0.4",
+        "license": "CC0-1.0"
+      }
+    ],
+    "integration": "JDT LS initializationOptions.bundles; Rocketbrain owns the DAP client/provider. The DAP server listens only on 127.0.0.1. No Java Marketplace extension or original IDE is required."
+  },
+  "craftAnything": {
+    "version": "0.6.1",
+    "inspected": 40,
+    "evidenceId": "ev_79d86b2c74df1194b6ba97f673b413004adf06a0b4efd43c9c693f6d83047acc",
+    "bundleSha256": "692a0d9b7e4fd6777625b33e5e7c4ba54f6ba0e450a197d80536989f2c32a175",
+    "installedComparison": "ev_9b8f3d880ce232d3a86fd070cfde3971453babc908c11a423cd0423f79fdaac1",
+    "unchangedAppEntries": 7133,
+    "inactiveLegacyAndCacheEntries": 201
+  },
+  "keymap": {
+    "baseline": "jetbrains-windows-2026.3-2026-11-30",
+    "auditItems": 400,
+    "linked": 339,
+    "partial": 38,
+    "missing": 22,
+    "unconfirmed": 0,
+    "deferred": 1,
+    "connectionPercent": 84.8,
+    "windowsVerified": 136,
+    "windowsVerificationPercent": 34,
+    "linkedPendingWindowsVerification": 203,
+    "remainingConnection": 61,
+    "updatedRows": [
+      "I025",
+      "I158",
+      "I164",
+      "I171",
+      "I173",
+      "D015",
+      "D093",
+      "D141",
+      "D166",
+      "D168",
+      "D169"
+    ],
+    "newlyWindowsVerified": [
+      "I158",
+      "I171",
+      "I173",
+      "D015",
+      "I033",
+      "I034",
+      "I035",
+      "I036",
+      "I047",
+      "I064",
+      "I105",
+      "I106",
+      "I110",
+      "I045",
+      "I046",
+      "I056",
+      "I057",
+      "I059",
+      "I060",
+      "I126",
+      "I150",
+      "D042",
+      "D043",
+      "D044",
+      "D053",
+      "D054",
+      "D056",
+      "D057",
+      "D122",
+      "D142"
+    ],
+    "partialInputsVerified": [
+      "I164",
+      "D093",
+      "D141",
+      "D166",
+      "D168",
+      "D169"
+    ],
+    "supplementalWindowsVerified": 33
+  },
+  "windowsRuntime": [
+    {
+      "installedExtensionSha256": "692a0d9b7e4fd6777625b33e5e7c4ba54f6ba0e450a197d80536989f2c32a175",
+      "database": "8.4.13",
+      "scope": "sql-refactor-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Database SQL editor → Ctrl+Alt+Shift+T",
+          "result": "Opened Refactor This at a bound SQL alias and renamed its declaration and use."
+        },
+        {
+          "action": "Database SQL editor → Ctrl+Alt+V",
+          "result": "Introduced a BIGINT local and initialized it immediately before the original assignment."
+        },
+        {
+          "action": "Database SQL editor → Ctrl+F6",
+          "result": "Reordered the selected procedure input and its direct CALL arguments, preserving the OUT slot."
+        },
+        {
+          "action": "Database SQL editor → Ctrl+Alt+P",
+          "result": "Introduced a typed procedure input and rewrote the exact direct CALL."
+        }
+      ]
+    },
+    {
+      "installedExtensionSha256": "692a0d9b7e4fd6777625b33e5e7c4ba54f6ba0e450a197d80536989f2c32a175",
+      "database": "11.4.8-MariaDB",
+      "scope": "sql-refactor-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Database SQL editor → Ctrl+Alt+Shift+T",
+          "result": "Opened Refactor This at a bound SQL alias and renamed its declaration and use."
+        },
+        {
+          "action": "Database SQL editor → Ctrl+Alt+V",
+          "result": "Introduced a BIGINT local and initialized it immediately before the original assignment."
+        },
+        {
+          "action": "Database SQL editor → Ctrl+F6",
+          "result": "Reordered the selected procedure input and its direct CALL arguments, preserving the OUT slot."
+        },
+        {
+          "action": "Database SQL editor → Ctrl+Alt+P",
+          "result": "Introduced a typed procedure input and rewrote the exact direct CALL."
+        }
+      ]
+    },
+    {
+      "installedExtensionSha256": "692a0d9b7e4fd6777625b33e5e7c4ba54f6ba0e450a197d80536989f2c32a175",
+      "database": "8.4.13",
+      "scope": "sql-type-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Database SQL editor → Ctrl+Shift+Space",
+          "result": "Filtered the live integer comparison to the matching column, excluded VARCHAR and inserted the qualified choice."
+        },
+        {
+          "action": "Database SQL editor → Ctrl+Alt+Shift+I",
+          "result": "Selected Unknown column by name, returned the one matching finding and highlighted it without running the SQL."
+        }
+      ]
+    },
+    {
+      "installedExtensionSha256": "692a0d9b7e4fd6777625b33e5e7c4ba54f6ba0e450a197d80536989f2c32a175",
+      "database": "11.4.8-MariaDB",
+      "scope": "sql-type-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Database SQL editor → Ctrl+Shift+Space",
+          "result": "Filtered the live integer comparison to the matching column, excluded VARCHAR and inserted the qualified choice."
+        },
+        {
+          "action": "Database SQL editor → Ctrl+Alt+Shift+I",
+          "result": "Selected Unknown column by name, returned the one matching finding and highlighted it without running the SQL."
+        }
+      ]
+    },
+    {
+      "installedExtensionSha256": "692a0d9b7e4fd6777625b33e5e7c4ba54f6ba0e450a197d80536989f2c32a175",
+      "database": "8.4.13",
+      "scope": "common-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Database editor → Home",
+          "result": "Moved to the first code column of the indented line and then to column 1."
+        },
+        {
+          "action": "Database editor → End",
+          "result": "Moved to the exact end of the current indented line."
+        },
+        {
+          "action": "Database editor → Ctrl+Home",
+          "result": "Moved to line 1, column 1 of the active document."
+        },
+        {
+          "action": "Database editor → Ctrl+End",
+          "result": "Moved to the final empty line after the CRLF terminator."
+        },
+        {
+          "action": "Database editor → Shift+Left",
+          "result": "Replaced exactly the selected character next to the caret and restored the original content."
+        },
+        {
+          "action": "Database editor → Shift+Right",
+          "result": "Replaced exactly the selected character next to the caret and restored the original content."
+        },
+        {
+          "action": "Database editor → Ctrl+Shift+M",
+          "result": "Moved between the opening and closing square brackets and returned to the same origin."
+        },
+        {
+          "action": "Database tool windows → Alt+3",
+          "result": "Focused the Search tool window and found the unique marker in the fixture file."
+        },
+        {
+          "action": "Database tool windows → Alt+6",
+          "result": "Opened and focused the Problems panel while the fixture stayed active."
+        }
+      ]
+    },
+    {
+      "installedExtensionSha256": "692a0d9b7e4fd6777625b33e5e7c4ba54f6ba0e450a197d80536989f2c32a175",
+      "database": "11.4.8-MariaDB",
+      "scope": "common-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Database editor → Home",
+          "result": "Moved to the first code column of the indented line and then to column 1."
+        },
+        {
+          "action": "Database editor → End",
+          "result": "Moved to the exact end of the current indented line."
+        },
+        {
+          "action": "Database editor → Ctrl+Home",
+          "result": "Moved to line 1, column 1 of the active document."
+        },
+        {
+          "action": "Database editor → Ctrl+End",
+          "result": "Moved to the final empty line after the CRLF terminator."
+        },
+        {
+          "action": "Database editor → Shift+Left",
+          "result": "Replaced exactly the selected character next to the caret and restored the original content."
+        },
+        {
+          "action": "Database editor → Shift+Right",
+          "result": "Replaced exactly the selected character next to the caret and restored the original content."
+        },
+        {
+          "action": "Database editor → Ctrl+Shift+M",
+          "result": "Moved between the opening and closing square brackets and returned to the same origin."
+        },
+        {
+          "action": "Database tool windows → Alt+3",
+          "result": "Focused the Search tool window and found the unique marker in the fixture file."
+        },
+        {
+          "action": "Database tool windows → Alt+6",
+          "result": "Opened and focused the Problems panel while the fixture stayed active."
+        }
+      ]
+    },
+    {
+      "installedExtensionSha256": "692a0d9b7e4fd6777625b33e5e7c4ba54f6ba0e450a197d80536989f2c32a175",
+      "database": "11.4.8-MariaDB",
+      "scope": "java-force-java",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Paused Java editor → Alt+Shift+F8",
+          "result": "Skipped the enabled breakpoint in the called Java method and paused on the next line in the caller."
+        },
+        {
+          "action": "Paused Java editor → Ctrl+Alt+F9",
+          "result": "Skipped the existing method breakpoint on the way to the cursor, stopped at the selected line, and hit the same method breakpoint after ordinary Resume."
+        }
+      ]
+    },
+    {
+      "installedExtensionSha256": "692a0d9b7e4fd6777625b33e5e7c4ba54f6ba0e450a197d80536989f2c32a175",
+      "database": "11.4.8-MariaDB",
+      "scope": "java-tools-java",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Java tool windows → Alt+4",
+          "result": "Opened Run at the bottom and found the completed fixture JVM session and its application output."
+        },
+        {
+          "action": "Java tool windows → Alt+8",
+          "result": "Opened Services at the bottom and found the saved launch configuration and the matching real JVM session."
+        }
+      ]
+    },
+    {
+      "installedExtensionSha256": "692a0d9b7e4fd6777625b33e5e7c4ba54f6ba0e450a197d80536989f2c32a175",
+      "database": "11.4.8-MariaDB",
+      "scope": "java-editor-java",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Java editor line and column → Ctrl+G",
+          "result": "The key opened Go to Line and Column. Entering 8 with the opening parenthesis column focused that exact source location."
+        },
+        {
+          "action": "Java editor brackets → Ctrl+Shift+M",
+          "result": "Jumped between the opening and closing parentheses of a multi-line Java call, with both cursor positions checked."
+        },
+        {
+          "action": "Java editor current line → Shift+Enter",
+          "result": "Inserted a blank line below the current statement. Undo restored the original adjacent lines."
+        },
+        {
+          "action": "Java editor current line → Ctrl+Alt+Enter",
+          "result": "Inserted a blank line above the current statement. Undo restored the original adjacent lines."
+        },
+        {
+          "action": "Java editor current line → Ctrl+Y",
+          "result": "Deleted the complete statement line with an unselected caret and kept the neighboring lines. Undo recovered the statement."
+        },
+        {
+          "action": "Java editor current line → Ctrl+Shift+J",
+          "result": "Joined the Java call line and its first argument into one line while leaving the next argument on its original line."
+        },
+        {
+          "action": "Java editor current line → Alt+Shift+Up",
+          "result": "Moved the multiplication line one position above the neighboring increment statement."
+        },
+        {
+          "action": "Java editor current line → Alt+Shift+Down",
+          "result": "Moved the multiplication line down one position and restored the original statement order."
+        },
+        {
+          "action": "Java editor caret → Shift+End",
+          "result": "Selected only the line suffix, confirmed by the exact caret location and number of selected characters."
+        }
+      ],
+      "status": "partial"
+    },
+    {
+      "installedExtensionSha256": "692a0d9b7e4fd6777625b33e5e7c4ba54f6ba0e450a197d80536989f2c32a175",
+      "database": "11.4.8-MariaDB",
+      "scope": "common-java",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Java editor → Home",
+          "result": "Moved to the first code column of the indented line and then to column 1."
+        },
+        {
+          "action": "Java editor → End",
+          "result": "Moved to the exact end of the current indented line."
+        },
+        {
+          "action": "Java editor → Ctrl+Home",
+          "result": "Moved to line 1, column 1 of the active document."
+        },
+        {
+          "action": "Java editor → Ctrl+End",
+          "result": "Moved to the final empty line after the CRLF terminator."
+        },
+        {
+          "action": "Java editor → Shift+Left",
+          "result": "Replaced exactly the selected character next to the caret and restored the original content."
+        },
+        {
+          "action": "Java editor → Shift+Right",
+          "result": "Replaced exactly the selected character next to the caret and restored the original content."
+        },
+        {
+          "action": "Java tool windows → Alt+3",
+          "result": "Focused the Search tool window and found the unique marker in the fixture file."
+        },
+        {
+          "action": "Java tool windows → Alt+6",
+          "result": "Opened and focused the Problems panel while the fixture stayed active."
+        }
+      ]
+    }
+  ],
+  "assets": [
+    {
+      "apiUrl": "https://api.github.com/repos/Fenrindale/Rocketbrain/releases/assets/812291687",
+      "contentType": "application/x-msdownload",
+      "createdAt": "2026-11-30T10:53:50Z",
+      "digest": "sha256:c9b7f0eacc80c93ca3ccf5ad860503e2fe27155b39e65c390cee50686bdeba5b",
+      "downloadCount": 0,
+      "id": "RA_kwDOVxR11s4wapZn",
+      "label": "",
+      "name": "RocketbrainDesktop-0.12.0-win32-x64-setup.exe",
+      "size": 218080238,
+      "state": "uploaded",
+      "updatedAt": "2026-11-30T10:54:07Z",
+      "url": "https://github.com/Fenrindale/Rocketbrain/releases/download/desktop-v0.12.0/RocketbrainDesktop-0.12.0-win32-x64-setup.exe"
+    },
+    {
+      "apiUrl": "https://api.github.com/repos/Fenrindale/Rocketbrain/releases/assets/812291685",
+      "contentType": "application/json",
+      "createdAt": "2026-11-30T10:53:50Z",
+      "digest": "sha256:cf46d317ca8f3af940546b6582255cf496fbb3f5d875979f1ad87d001a4ef932",
+      "downloadCount": 0,
+      "id": "RA_kwDOVxR11s4wapZl",
+      "label": "",
+      "name": "RocketbrainDesktop-0.12.0-win32-x64-update.json",
+      "size": 352,
+      "state": "uploaded",
+      "updatedAt": "2026-11-30T10:53:50Z",
+      "url": "https://github.com/Fenrindale/Rocketbrain/releases/download/desktop-v0.12.0/RocketbrainDesktop-0.12.0-win32-x64-update.json"
+    }
+  ]
+}

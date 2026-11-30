@@ -1,5 +1,5 @@
 {
-  "version": "0.180.12",
+  "version": "0.180.13",
   "asOf": "2026-11-30",
   "total": 216,
   "fullProductParityVerified": false,
@@ -43,17 +43,15 @@
     "meaning": "기능 개수에 따른 참고지표이며 실제 개발 공수나 원본 제품 동등성의 완료율이 아니다."
   },
   "changedFeatures": [
-    "IDEA-005",
-    "IDEA-038",
-    "IDEA-073",
-    "DG-051",
+    "IDEA-004",
+    "IDEA-076",
+    "DG-034",
     "DG-096"
   ],
   "expandedFeatures": [
-    "IDEA-005",
-    "IDEA-038",
-    "IDEA-073",
-    "DG-051",
+    "IDEA-004",
+    "IDEA-076",
+    "DG-034",
     "DG-096"
   ],
   "boundsReaffirmedFeatures": [],
@@ -192,9 +190,9 @@
         "originalProductParityVerified": false
       },
       "desktopProfile": {
-        "version": "0.9.0",
-        "scope": "Ctrl+Tab으로 열린 편집기와 도구창을 전환하고 Alt+Shift+C로 저장된 로컬 변경을 비교한다.",
-        "evidence": "docs/desktop-keymap-090-verification.json"
+        "version": "0.12.0",
+        "scope": "Alt+4와 Alt+8로 실행 출력과 Java 서비스 작업창을 연다.",
+        "evidence": "docs/desktop-keymap-0120-verification.json"
       }
     },
     {
@@ -2425,9 +2423,9 @@
         "originalProductParityVerified": false
       },
       "desktopProfile": {
-        "version": "0.10.0",
-        "scope": "현재 줄의 브레이크포인트 속성 편집과 실행 중 세션에 한정된 일회용 브레이크포인트를 연결한다.",
-        "evidence": "docs/desktop-keymap-0100-verification.json"
+        "version": "0.12.0",
+        "scope": "Java 강제 스텝과 커서까지 실행은 선택한 세션의 기존 중단점 조건과 적중 횟수를 유지한다.",
+        "evidence": "docs/desktop-keymap-0120-verification.json"
       }
     },
     {
@@ -4785,6 +4783,11 @@
           "test/sql-bitwise-checks-host.js"
         ],
         "originalProductParityVerified": false
+      },
+      "desktopProfile": {
+        "version": "0.12.0",
+        "scope": "정적 SQL 검사를 이름으로 고르고 현재 파일 또는 열린 파일의 해당 결과를 확인한다.",
+        "evidence": "docs/desktop-keymap-0120-verification.json"
       }
     },
     {
@@ -6795,9 +6798,9 @@
         "evidence": "docs/desktop-keymap-060-verification.json"
       },
       "desktopProfile": {
-        "version": "0.11.0",
-        "scope": "SQL 블록 경계 이동, 제안 메뉴, 스크립트 실행 구성과 실행 중 SQL 취소 키를 연결한다.",
-        "evidence": "docs/desktop-keymap-0110-verification.json"
+        "version": "0.12.0",
+        "scope": "SQL 타입 완성, 이름으로 검사 실행과 저장 루틴 리팩터링 키를 추가한다.",
+        "evidence": "docs/desktop-keymap-0120-verification.json"
       }
     }
   ],
@@ -6837,7 +6840,7 @@
     "comparisonWeightsChanged": false
   },
   "desktopProfile": {
-    "version": "0.11.0",
+    "version": "0.12.0",
     "deferredFeatures": [
       "IDEA-115",
       "IDEA-116",
@@ -6851,44 +6854,44 @@
       "dataset": "docs/windows-keymap-audit.json",
       "baseline": "jetbrains-windows-2026.3-2026-11-30",
       "capturedOn": "2026-11-30",
-      "verification": "docs/desktop-keymap-0110-verification.json",
+      "verification": "docs/desktop-keymap-0120-verification.json",
       "auditItems": 400,
-      "linked": 336,
-      "partial": 32,
-      "missing": 31,
+      "linked": 339,
+      "partial": 38,
+      "missing": 22,
       "unconfirmed": 0,
       "deferred": 1,
-      "connectionPercent": 84,
-      "windowsVerified": 106,
-      "windowsVerificationPercent": 26.5,
-      "linkedPendingWindowsVerification": 230,
-      "remainingConnection": 64,
+      "connectionPercent": 84.8,
+      "windowsVerified": 136,
+      "windowsVerificationPercent": 34,
+      "linkedPendingWindowsVerification": 203,
+      "remainingConnection": 61,
       "products": {
         "idea": {
           "auditItems": 206,
-          "linked": 184,
-          "partial": 19,
-          "missing": 3,
+          "linked": 186,
+          "partial": 20,
+          "missing": 0,
           "unconfirmed": 0,
           "deferred": 0,
-          "connectionPercent": 89.3,
-          "windowsVerified": 61,
-          "windowsVerificationPercent": 29.6,
-          "linkedPendingWindowsVerification": 123,
-          "remainingConnection": 22
+          "connectionPercent": 90.3,
+          "windowsVerified": 81,
+          "windowsVerificationPercent": 39.3,
+          "linkedPendingWindowsVerification": 105,
+          "remainingConnection": 20
         },
         "datagrip": {
           "auditItems": 194,
-          "linked": 152,
-          "partial": 13,
-          "missing": 28,
+          "linked": 153,
+          "partial": 18,
+          "missing": 22,
           "unconfirmed": 0,
           "deferred": 1,
-          "connectionPercent": 78.4,
-          "windowsVerified": 45,
-          "windowsVerificationPercent": 23.2,
-          "linkedPendingWindowsVerification": 107,
-          "remainingConnection": 42
+          "connectionPercent": 78.9,
+          "windowsVerified": 55,
+          "windowsVerificationPercent": 28.4,
+          "linkedPendingWindowsVerification": 98,
+          "remainingConnection": 41
         }
       },
       "supplementalWindowsVerified": 33,

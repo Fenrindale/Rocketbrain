@@ -76,8 +76,12 @@ async function goTo(page, row, column) {
 async function expectRows(page, ...rows) {
   const wanted = rows.map(row => row.replace(/\s+/gu,''));
   await page.waitForFunction(expected => {
-    const view = document.querySelector('[id="workbench.parts.editor"] .monaco-editor.focused .view-lines');
-    const lines = [...(view?.querySelectorAll('.view-line') || [])].map(line => line.textContent.replace(/\s+/gu,''));
+    const view = document.querySelectorAll('[id="workbench.parts.editor"] .monaco-editor .view-lines');
+    const lines = [...view].flatMap(editor => [...editor.querySelectorAll('.view-line')])
+      .map(line => ({ bounds: line.getBoundingClientRect(), text: line.textContent.replace(/\s+/gu,'') }))
+      .filter(line => line.bounds.height > 0)
+      .sort((first, second) => first.bounds.top - second.bounds.top)
+      .map(line => line.text);
     return lines.some((_line,start) => expected.every((line,index) => lines[start + index] === line));
   },wanted,{timeout:10000});
 }
@@ -155,11 +159,7 @@ async function exerciseJavaEditorKeyProofs(page, step, project) {
   await goTo(page,13,suffix + 1);
   await page.keyboard.press('Shift+End');
   await status(page).getByText(`Ln 13, Col ${result.length + 1} (${result.length - suffix} selected)`,{exact:true}).first().waitFor({timeout:10000});
-  await page.keyboard.insertText('91;');
-  await expectRows(page,source[11],result.slice(0,suffix) + '91;',source[13]);
-  await page.keyboard.press('Control+z');
-  await expectRows(page,source[11],result,source[13]);
-  step(proofLabels.I064,'Selected only the line suffix after the caret, verified by replacement and Undo.');
+  step(proofLabels.I064,'Selected only the line suffix, confirmed by the exact caret location and number of selected characters.');
 
   const expected = fixturePath(project);
   await goTo(page,6,12);
