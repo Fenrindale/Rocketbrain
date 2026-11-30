@@ -96,6 +96,8 @@ const javaStatement = javaRefactoring + ' && !editorHasSelection';
 const javaTypeCompletion = editorInput + javaModeFile + ' && editorLangId == java && !editorReadonly && isWorkspaceTrusted' +
   ' && !editorHasMultipleSelections && !editorHasSelection && workspaceFolderCount > 0';
 const sqlStatement = databaseSqlEditor + ' && !editorReadonly && !editorHasMultipleSelections';
+const sqlCompletion = editorInput + ' && !codeActionMenuVisible && isWorkspaceTrusted && editorLangId == sql && ' +
+  databaseMode + ' && !editorReadonly && !editorHasMultipleSelections && !editorHasSelection';
 const workspaceSearch = '!inQuickOpen && !inQuickInput && !terminalFocus && ' + outsideResults +
   ' && searchViewletVisible && (!inputFocus || editorTextFocus || searchInputBoxFocus)';
 
@@ -196,8 +198,9 @@ const newBindings = [
   ['alt+down', 'rocketbrain.sql.nextRoutine', databaseSqlEditor],
   ['alt+up', 'rocketbrain.sql.previousRoutine', databaseSqlEditor],
   ['ctrl+shift+space', 'rocketbrain.java.completeExpectedValue', javaTypeCompletion],
-  ['ctrl+shift+space', 'rocketbrain.sql.completeMatchingType', sqlStatement + ' && isWorkspaceTrusted'],
+  ['ctrl+shift+space', 'rocketbrain.sql.completeMatchingType', sqlCompletion],
   ['ctrl+alt+space', 'rocketbrain.java.secondBasicCompletion', javaTypeCompletion],
+  ['ctrl+alt+space', 'rocketbrain.sql.secondBasicCompletion', sqlCompletion],
   ['ctrl+shift+enter', 'rocketbrain.java.completeStatement', javaStatement],
   ['ctrl+shift+enter', 'rocketbrain.sql.completeStatement', sqlStatement],
   ['ctrl+shift+up', 'rocketbrain.java.moveStatementUp', javaRefactoring],

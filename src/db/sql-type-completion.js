@@ -1,12 +1,14 @@
 'use strict';
 
-const { scopeAt, sourceTokens } = require('./sql-analysis');
+const { scopeAt, sourceLayout } = require('./sql-analysis');
 
 const COMMAND = 'rocketbrain.sql.completeMatchingType';
 const comparison = new Set(['=', '<=>', '<>', '!=', '>', '<', '>=', '<=']);
 const clauseStart = new Set(['WHERE', 'ON', 'AND', 'OR', 'HAVING', '(']);
 const clauseEnd = new Set([';', ')', 'AND', 'OR', 'GROUP', 'ORDER', 'HAVING', 'LIMIT', 'UNION', 'WINDOW', 'FOR', 'JOIN']);
 const names = token => token?.kind === 'word' || token?.kind === 'identifier';
+const symbol = (token, value) => token?.kind === 'symbol' && token.value === value;
+const word = (token, value) => token?.kind === 'word' && token.upper === value;
 const families = new Set(['integer', 'decimal', 'floating', 'string', 'binary', 'temporal', 'json']);
 const sameName = (a, b) => a.toLowerCase() === b.toLowerCase();
 const backtick = String.fromCharCode(96);
@@ -19,30 +21,57 @@ function compatible(expected, candidate) {
     expected.dbType.split('(')[0].toLowerCase() === candidate.dbType.split('(')[0].toLowerCase();
 }
 
+function predicateOperator(tokens, index, next) {
+  const separator = tokens[index];
+  if (!separator) return;
+  const end = !next || clauseEnd.has(next.upper);
+  if (separator.kind === 'symbol' && comparison.has(separator.value) && end) return { index };
+  if (word(separator, 'BETWEEN') && (!next || word(next, 'AND'))) return { index, negative: true };
+  if (word(separator, 'AND') && end) {
+    const last = tokens[index - 1];
+    const qualified = names(last) && symbol(tokens[index - 2], '.') && names(tokens[index - 3]);
+    const simple = names(last) || ['number', 'parameter', 'string'].includes(last?.kind);
+    const between = index - (qualified ? 4 : 2);
+    if (simple && word(tokens[between], 'BETWEEN')) return { index: between, negative: true };
+  }
+  if (symbol(separator, '(') && word(tokens[index - 1], 'IN') && (!next || symbol(next, ',') || symbol(next, ')'))) {
+    return { index: index - 1, negative: true };
+  }
+}
+
 function comparisonCompletion(model, offset, options) {
-  let tokens;
-  try { tokens = sourceTokens(model.text, options); }
+  if (!Number.isInteger(offset) || offset < 0 || offset > model.text.length) return;
+  let layout;
+  try { layout = sourceLayout(model.text, options, { allowIncompleteParentheses: true }); }
   catch { return; }
-  const index = tokens.findIndex(token => token.kind === 'word' && offset > token.start && offset <= token.end);
+  const { tokens, nonCode } = layout;
+  if (nonCode.some(span => offset >= span.start && (offset < span.end || offset === span.end &&
+    (model.text[span.start] === '#' || model.text.startsWith('--', span.start))))) return;
+  let index = tokens.findIndex(token => token.end > offset || token.kind === 'word' && token.end === offset);
+  if (index < 0) index = tokens.length;
   const right = tokens[index];
-  if (!right || !/^[\p{L}_$][\p{L}\p{N}_$]*$/u.test(right.value)) return;
-  const qualified = tokens[index - 1]?.value === '.' && names(tokens[index - 2]);
-  const operatorIndex = index - (qualified ? 3 : 1);
-  const operator = tokens[operatorIndex];
-  if (!operator || !comparison.has(operator.value) || tokens[index + 1] && !clauseEnd.has(tokens[index + 1].upper)) return;
-  const left = tokens[operatorIndex - 1];
+  const occupied = right?.kind === 'word' && offset > right.start && !clauseEnd.has(right.upper);
+  if (right && offset > right.start && !occupied) return;
+  const qualified = symbol(tokens[index - 1], '.') && names(tokens[index - 2]);
+  const separatorIndex = index - (qualified ? 3 : 1);
+  const operator = predicateOperator(tokens, separatorIndex, tokens[index + Number(occupied)]);
+  if (!operator) return;
+  const leftIndex = operator.index - (operator.negative && word(tokens[operator.index - 1], 'NOT') ? 2 : 1);
+  const left = tokens[leftIndex];
   if (!names(left)) return;
-  const leftQualified = tokens[operatorIndex - 2]?.value === '.' && names(tokens[operatorIndex - 3]);
-  const predicate = tokens[operatorIndex - (leftQualified ? 4 : 2)];
+  const leftQualified = symbol(tokens[leftIndex - 1], '.') && names(tokens[leftIndex - 2]);
+  const predicate = tokens[leftIndex - (leftQualified ? 3 : 1)];
   if (!predicate || !clauseStart.has(predicate.upper || predicate.value)) return;
-  const scope = scopeAt(model, right.start);
+  const start = occupied ? right.start : offset;
+  const end = occupied ? right.end : offset;
+  const scope = scopeAt(model, start) || scopeAt(model, tokens[separatorIndex].end);
   if (!scope || scope.partial || scope.relations.some(relation => !relation.complete)) return;
   const matches = model.references.filter(reference => reference.kind === 'column' && reference.scopeId === scope.id &&
     reference.start === left.start && reference.end === left.end && !reference.correlated);
   if (matches.length !== 1 || !matches[0].type || !families.has(matches[0].type.family)) return;
   const expected = matches[0].type;
   const qualifier = qualified && tokens[index - 2].value;
-  const prefix = model.text.slice(right.start, offset).toLowerCase();
+  const prefix = model.text.slice(start, offset).toLowerCase();
   const choices = [];
   const counts = new Map();
   for (const relation of scope.relations) {
@@ -59,7 +88,7 @@ function comparisonCompletion(model, offset, options) {
     }
   }
   if (choices.length > 160) return;
-  return { start: right.start, end: right.end, expected: expected.dbType || expected.family,
+  return { start, end, expected: expected.dbType || expected.family,
     choices: choices.filter(choice => counts.get(choice.qualifiedName) === 1) };
 }
 

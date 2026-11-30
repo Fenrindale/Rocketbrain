@@ -339,6 +339,16 @@ function registerObjectSources(vscode, { database, captureFileUsages }) {
   return {
     listSchemas: options => list({ ...options, kind: 'schema' }),
     listObjects: options => list(options),
+    async completeRelations(request, assertCurrent, expected) {
+      const { completionRelations } = require('./sql-second-completion');
+      const { value } = await inspect((query, context) => {
+        if (context.database !== expected.database || context.dialect !== expected.dialect) {
+          throw Error('The metadata connection changed. Invoke SQL completion again.');
+        }
+        return completionRelations(query, context, request);
+      }, generation, assertCurrent);
+      return value;
+    },
     open,
     captureNavigationTarget(document) {
       const key = document?.uri.toString(), retained = documents.get(key), frame = generation;

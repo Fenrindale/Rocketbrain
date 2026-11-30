@@ -8,7 +8,7 @@ const { callCompletions, callSignature } = require('./sql-call-completion');
 const { sqlEditorForAction } = require('./sql-editor-target');
 const overlaySourceScheme='rocketbrain-virtual-schema-source';
 
-function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChangeDatabase,output,joinCatalog,joinLogicalRelationships,objectDefinition,objectColumnOrigin,liveCatalogIdentity,desktop=false,
+function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChangeDatabase,output,joinCatalog,joinLogicalRelationships,objectDefinition,objectColumnOrigin,liveCatalogIdentity,completeRelations,desktop=false,
   openTableData,revealDatabaseObject,isProfileConsole=isVirtualProfileConsole,onDidChangeSqlFileProfile}={}) {
   const collection=vscode.languages.createDiagnosticCollection('rocketbrain-sql');
   const events=new vscode.EventEmitter(),subscriptions=[collection,events];
@@ -747,7 +747,7 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
         virtualActive(document) || scope.priorContextChange) return {};
     return options();
   }
-  if (desktop) subscriptions.push(require('./sql-type-completion').registerSqlTypeCompletion(vscode, (document, position) => {
+  function captureCompletion(document, position) {
     const snapshot = metadata, generation = epoch, version = document.version;
     const isCurrent = () => !disposed && !document.isClosed && document.version === version &&
       snapshot === metadata && generation === epoch && vscode.workspace.isTrusted &&
@@ -758,7 +758,20 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     const scope = locate(document, position);
     if (!scope || scope.priorContextChange || scope.contextUncertain) return;
     return { model: scope.model, start: scope.start, offset: scope.offset, options: options(), isCurrent };
-  }));
+  }
+  if (desktop) {
+    subscriptions.push(require('./sql-type-completion').registerSqlTypeCompletion(vscode, captureCompletion));
+    if (completeRelations) subscriptions.push(require('./sql-second-completion').registerSqlSecondCompletion(vscode, (document, position) => {
+      const identity = liveCatalogIdentity?.();
+      const frame = identity && captureCompletion(document, position);
+      if (!frame) return;
+      return { ...frame, isCurrent() {
+        const current = liveCatalogIdentity?.();
+        return frame.isCurrent() && current?.connection === identity.connection && current.epoch === identity.epoch &&
+          current.database === identity.database;
+      } };
+    }, completeRelations));
+  }
   if (desktop) subscriptions.push(require('./sql-inspection-shortcut').registerSqlInspectionShortcut(vscode, document => {
     const snapshot = metadata, generation = epoch, version = document.version;
     const isCurrent = () => !disposed && !document.isClosed && document.version === version && generation === epoch &&

@@ -44,6 +44,25 @@ test('unsupported, ambiguous or incomplete predicates do not guess an expected t
   assert.equal(inspect('p.id = de /*', 'de'), undefined);
 });
 
+test('suggests expected types with an empty comparison value, a range endpoint or the first list item', () => {
+  const at = condition => {
+    const marked = query + condition;
+    const text = marked.replace('|', '');
+    return comparisonCompletion(analyzeSql(text, catalog, settings), marked.indexOf('|'), settings);
+  };
+  for (const condition of ['p.id = |', 'p.id = | AND d.id > 0', 'p.id BETWEEN | AND 9',
+    'p.id NOT BETWEEN d.id AND |;', 'p.id IN (|)', 'p.id NOT IN (|, 3)']) {
+    const result = at(condition);
+    assert.equal(result.start, result.end, condition);
+    assert.deepEqual(result.choices.map(item => item.insert), ['`p`.`id`', '`p`.`dept_id`', '`d`.`id`'], condition);
+  }
+  assert.deepEqual(at('p.id = d.|;').choices.map(item => item.insert), ['`id`']);
+  assert.deepEqual(at('p.event_date BETWEEN d.event_| AND CURRENT_DATE;').choices.map(item => item.insert), ['`event_day`']);
+  assert.equal(at('p.id BETWEEN 1+2 AND |'), undefined);
+  assert.equal(at('p.id IN (|SELECT d.id FROM departments d)'), undefined);
+  assert.equal(at('p.id = -- no completion|'), undefined);
+});
+
 test('command replaces only the SQL candidate text and rejects stale catalog or editor selection', async () => {
   const text = query + 'p.id = d.i;';
   const offset = text.length - 1;
