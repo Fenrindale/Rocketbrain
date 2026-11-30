@@ -6,6 +6,8 @@ Rocketbrain 0.180.7과 Desktop 0.6.0-preview.1 기준. IntelliJ IDEA 120개와 D
 
 미변경 행의 수치와 인용된 최종 VSIX 표현은 이전 검증 이력을 보존한다. [확장 검증](verification.json)과 [Desktop 0.6.0-preview.1 Windows 실행 검증](desktop-keymap-060-verification.json)에 릴리스별 집계와 실행 근거가 있다.
 
+Desktop Windows 키맵은 JetBrains 2026.3 공식 기본 표 400개를 기준으로 추적한다. 소스에서 **173/400 (43.3%)**를 연결했고, Windows 설치본의 직접 입력과 동작은 **25/400 (6.3%)**를 확인했다. 이전의 72개 우선 목록은 릴리스 이력에 보존한다. [키맵 진행률과 다음 순서](desktop-keymap.md) · [400개 키의 판정과 근거](windows-keymap-audit.json)
+
 | 판정 | 항목 수 |
 | --- | ---: |
 | 구현 | 200 |

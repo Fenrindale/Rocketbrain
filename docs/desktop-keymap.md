@@ -1,8 +1,32 @@
 # Rocketbrain Desktop Windows 키맵 검수
 
-0.6.0-preview.1의 Windows 검수 목록이다. Java 편집기·디버거, SQL 콘솔, 데이터 소스와 결과 그리드의 키 조합을 작업 화면과 함께 대조했다. JetBrains 2026.3 공식 Windows 목록에서 중복 행과 기본 키 미지정 항목을 빼면 IntelliJ IDEA 206개, DataGrip 194개다. 아래 집계는 기존 우선 69개와 이번에 추가한 Java 작업 3개에 적용한다. [IntelliJ Windows 키맵](https://www.jetbrains.com/help/idea/reference-keymap-win-default.html) · [DataGrip Windows 키맵](https://www.jetbrains.com/help/datagrip/reference-keymap-win-default.html)
+## 공식 기본 키맵 400개
 
-`기존`은 0.5.0-preview.1까지 연결, `신규`는 0.6.0-preview.1에서 연결, `후속`은 연결할 작업이다. 각 ID의 키·화면·동작을 1개로 세며, 두 모드의 동일한 공통 입력은 1행으로 합쳤다. 결과 그리드와 SQL 콘솔의 `Ctrl+Enter`처럼 화면별 동작이 다르면 별개 행이다. 연결률은 해당 릴리스에서 검수하는 행을 기준으로 계산한다. [0.2.0-preview.4 설치 검증](desktop-keymap-verification.json)
+2026-11-30에 확인한 JetBrains 2026.3 공식 Windows 기본 키맵 표를 기준으로 삼는다. IntelliJ IDEA의 표 234행에서 중복 28행을, DataGrip의 표 220행에서 중복 25행과 기본 키 미지정 1행을 제외했다. 제품별로 동작과 입력 조합을 한 항목으로 센다. 여러 기본 키가 있는 동작은 키마다 세고, 서로 다른 화면에서 같은 키를 사용하는 동작은 각각 센다. 마우스 조합과 키를 두 번 누르는 입력도 공식 표에 포함되면 집계한다. [IntelliJ IDEA Windows 기본 키맵](https://www.jetbrains.com/help/idea/reference-keymap-win-default.html?keymap=primary_default_for_windows) · [DataGrip Windows 기본 키맵](https://www.jetbrains.com/help/datagrip/reference-keymap-win-default.html?keymap=primary_default_for_windows)
+
+| 공식 Windows 기본 키맵 | 전체 | 연결 | 설치본 검증 | 연결 후 설치 검증 대기 | 부분 | 미연결 | 미확인 | 보류 | 연결·판정 남음 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| IntelliJ IDEA | 206 | 101 (49.0%) | 22 (10.7%) | 79 | 11 | 93 | 1 | 0 | 105 |
+| DataGrip | 194 | 72 (37.1%) | 3 (1.5%) | 69 | 10 | 110 | 1 | 1 | 122 |
+| 합계 | 400 | 173 (43.3%) | 25 (6.3%) | 148 | 21 | 203 | 2 | 1 | 227 |
+
+연결은 Desktop 0.6.0-preview.1의 기본 입력이 해당 동작에 도달하는지 코드와 배포 구성에서 확인한 수다. 설치본 검증은 Windows 설치본에서 같은 입력과 화면의 동작을 확인한 기록이 있는 연결 항목이다. 부분 연결, 미연결, 미확인과 보류를 합쳐 연결·판정이 남은 수를 표시한다. 공개 표에 포함된 Oracle 루틴 디버깅과 에이전트 도구창도 400개 기준에 남겨 둔다. [항목별 키·판정·코드 근거](windows-keymap-audit.json) · [설치본 검증 기록](desktop-keymap-060-verification.json) · [DataGrip 디버거 사용 범위](https://www.jetbrains.com/help/datagrip/debugging-code.html)
+
+## 설치본 검증 범위
+
+0.5.0-preview.1에서 0.6.0-preview.1로 업그레이드한 Windows 설치 기록을 대조했다. IntelliJ 22개는 Java 작업창·편집기·디버거에서, DataGrip 3개는 MySQL 8.4.13과 MariaDB 11.4.8의 SQL 자동완성·도구창 토글·Database Output에서 확인됐다. 동일 릴리스의 VSIX와 설치된 작업창·내장 확장 파일은 기록의 해시와 일치했다. [Windows 설치 검증](desktop-keymap-060-verification.json)
+
+다른 공식 안내의 화면별 입력도 설치본에서 검증한 27개를 부록에 넣었다. IntelliJ의 Ctrl+클릭·Ctrl+N과 DataGrip의 SQL 실행·결과 그리드 제출·소스 연결 해제 등이 여기에 해당한다. DataGrip의 Ctrl+F2로 쿼리 취소와 소스 연결 해제를 확인했고, 공식 기본 표의 실행·디버그 중지는 부분 연결로 집계했다. 이 부록은 400개 표와 별도로 집계한다. [화면별 설치 검증 부록](windows-keymap-audit.json) · [SQL 콘솔](https://www.jetbrains.com/help/datagrip/code-editor.html) · [데이터 편집기](https://www.jetbrains.com/help/datagrip/data-editor-and-viewer.html)
+
+## 다음 작업
+
+1. Java의 변수 추출(Ctrl+Alt+V), 인라인(Ctrl+Alt+N), 이동(F6), 필드 추출(Ctrl+Alt+F)을 기존 리팩터링에 연결한다. 선언과 사용처 사이 이동(Ctrl+B)도 보완한다.
+2. DataGrip SQL 편집기에서 Ctrl+B의 사용처 전환을 보완한다. 화면별 부록에서는 탐색기에 해당 개체 표시(Alt+Shift+B), 그리드의 행 이동(Ctrl+G)과 NULL·DEFAULT 입력(Ctrl+Alt+N/D)을 진행한다. 같은 키가 다른 화면의 동작을 호출하는지 MySQL과 MariaDB에서 확인한다. [SQL 탐색](https://www.jetbrains.com/help/datagrip/code-editor-navigation.html) · [데이터 편집기](https://www.jetbrains.com/help/datagrip/data-editor-and-viewer.html)
+3. 이미 연결된 Java 이름 바꾸기(Shift+F6), 편집기 찾기(Ctrl+F), 공통 검색·도구창 키부터 Windows 설치본에서 직접 눌러 확인한다. 키 추가와 설치 검증의 결과는 같은 400개 ID에 기록한다.
+
+## 이전 릴리스의 우선 작업 목록
+
+0.6.0-preview.1까지 사용한 72개 우선 목록은 아래에 보존한다. 100%는 당시 이 목록의 연결률이다. 기존과 신규는 해당 릴리스에서 연결한 시점을 나타낸다. [Desktop 기본 키](../desktop/keyboard-defaults.cjs) · [내장 확장 키와 조건](../desktop/extension-profile.cjs) · [결과 그리드 입력](../src/ui/results.js)
 
 | 영역 | 검수 항목 | 기존 | 신규 | 후속 |
 | --- | ---: | ---: | ---: | ---: |
@@ -125,5 +149,3 @@
 Run Anything은 저장한 Java 실행 구성과 Maven·Gradle 작업을 찾는다. 행 검색은 현재 연결에서 읽을 수 있는 테이블·뷰의 지원 열을 검색하고, 범위 한도나 읽지 못한 열을 표시한다. Database Output에는 실행한 SQL과 결과 요약·오류가 표시된다. 제출·커밋은 같은 세션에 쌓인 작업을 함께 커밋한다. [Run Anything](https://www.jetbrains.com/help/idea/running-anything.html) · [행 검색](https://www.jetbrains.com/help/datagrip/full-text-search-for-databases.html) · [Database Output](https://www.jetbrains.com/help/datagrip/database-output-tool-window.html)
 
 SQL 자동완성이 열려 있으면 `Ctrl+Enter`가 쿼리를 실행하지 않는다. `Ctrl+F5`는 탐색기에서 카탈로그를, 그리드에서는 현재 테이블 데이터를 새로고침한다. 그리드 검색과 열 선택의 일반 Enter는 각 창에서만 처리하고, 셀 메뉴는 `Shift+F10`으로 연다.
-
-다음은 Java 변수 추출과 인라인의 직접 키, DB에서 선택한 개체를 탐색기에 표시하는 키다. 이어서 공식 Windows 키맵에서 아직 대조하지 않은 편집·디버깅 동작을 추가한다.
