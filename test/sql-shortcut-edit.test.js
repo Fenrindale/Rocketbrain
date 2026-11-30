@@ -97,6 +97,78 @@ test('SQL statement movement preserves custom delimiters and rejects split bodie
   ]) assert.equal(moveStatement(source, cursor(source, '1'), 1, options), undefined);
 });
 
+test('SQL routine movement swaps complete sibling statements and carries their line comments and selection', () => {
+  const script = [
+    'DELIMITER $$', 'CREATE PROCEDURE orders() BEGIN', '  DECLARE ready INT DEFAULT 1;', '  IF ready = 1 THEN',
+    "    SELECT 'first;value'; -- first comment", '    SELECT 2 AS next_value; # second comment',
+    '  ELSE', '    SELECT 3 AS offered;', '  END IF;', '  SELECT 4;', 'END$$', 'DELIMITER ;', 'SELECT 5;'
+  ].join('\r\n');
+  const first = "    SELECT 'first;value'; -- first comment";
+  const second = '    SELECT 2 AS next_value; # second comment';
+  const selected = script.indexOf('next_value');
+  const moved = moveStatement(script, { anchor: selected + 10, active: selected }, -1, options);
+  const result = apply(script, moved);
+  assert.equal(result, script.replace(first + '\r\n' + second, second + '\r\n' + first));
+  assert.equal(result.slice(moved.active, moved.anchor), 'next_value');
+  assert.equal(apply(result, moveStatement(result, moved, 1, options)), script);
+  assert.equal(moveStatement(script, cursor(script, 'next_value'), 1, options), undefined);
+  assert.equal(moveStatement(script, cursor(script, 'offered'), -1, options), undefined);
+  assert.equal(moveStatement(script, cursor(script, 'ready ='), -1, options), undefined);
+  const compound = moveStatement(script, cursor(script, 'ready ='), 1, options);
+  assert.match(apply(script, compound), /DECLARE ready INT DEFAULT 1;\r\n  SELECT 4;\r\n  IF ready = 1 THEN/);
+});
+
+test('SQL routine movement supports distinct CASE/repeat bodies and preserves ambiguous detached comments', () => {
+  const raw = ['CREATE PROCEDURE p() BEGIN', '  CASE 1', '  WHEN 1 THEN', '    SELECT 1;', '    SELECT 2;',
+    '  WHEN 2 THEN', '    SELECT 3;', '  END CASE;', '  REPEAT', '    SELECT 4;', '    SELECT 5;',
+    '  UNTIL 1 END REPEAT;', 'END;'].join('\n');
+  assert.match(apply(raw, moveStatement(raw, cursor(raw, 'SELECT 2'), -1, options)), /SELECT 2;\n    SELECT 1;/);
+  assert.match(apply(raw, moveStatement(raw, cursor(raw, 'SELECT 4'), 1, options)), /SELECT 5;\n    SELECT 4;/);
+  assert.equal(moveStatement(raw, cursor(raw, 'SELECT 3'), -1, options), undefined);
+  const detached = raw.replace('    SELECT 2;', '    /* detached */\n    SELECT 2;');
+  assert.equal(moveStatement(detached, cursor(detached, 'SELECT 2'), -1, options), undefined);
+  const unsafe = 'CREATE PROCEDURE p() BEGIN SELECT 1; SELECT 2; -- next line\nEND;';
+  assert.equal(moveStatement(unsafe, cursor(unsafe, 'SELECT 2'), -1, options), undefined);
+  const missing = 'CREATE PROCEDURE p() BEGIN SELECT 1; SELECT 2 +; END;';
+  assert.equal(moveStatement(missing, cursor(missing, 'SELECT 2'), -1, options), undefined);
+  assert.equal(completeStatement(missing, cursor(missing, 'SELECT 2'), options), undefined);
+});
+
+test('SQL routine completion repairs a missing inner terminator and parenthesis before a custom client delimiter', () => {
+  const script = ['DELIMITER $$', 'CREATE PROCEDURE p()', 'BEGIN', '  SELECT ABS(17 -- keep inline note',
+    'END$$', 'DELIMITER ;', 'SELECT 19;'].join('\r\n');
+  const plan = completeStatement(script, cursor(script, '17', 2), options);
+  const result = apply(script, plan);
+  assert.equal(result, script.replace('ABS(17 -- keep inline note\r\n', 'ABS(17); -- keep inline note\r\n  \r\n'));
+  assert.equal(plan.active, result.indexOf('  \r\nEND$$') + 2);
+  assert.equal(plan.anchor, plan.active);
+  const partial = script.replace('ABS(17 --', 'ABS(17; --');
+  assert.equal(apply(partial, completeStatement(partial, cursor(partial, '17', 2), options)), result);
+  const missingOperand = script.replace('ABS(17 --', 'ABS(17 + --');
+  assert.equal(completeStatement(missingOperand, cursor(missingOperand, '+', 1), options), undefined);
+});
+
+test('SQL routine completion moves to the next sibling without touching other branches or quoted text', () => {
+  const script = ['DELIMITER $$', 'CREATE PROCEDURE p() BEGIN', "  SELECT 'same line'; SELECT 6;",
+    'END$$', 'DELIMITER ;'].join('\n');
+  const plan = completeStatement(script, cursor(script, 'same line', 2), options);
+  const result = apply(script, plan);
+  assert.equal(result, script.replace("'same line'; SELECT", "'same line';\n  SELECT"));
+  assert.equal(plan.active, result.indexOf('SELECT 6'));
+  const ordinary = "SELECT 'quoted';\nSELECT 2;";
+  assert.equal(completeStatement(ordinary, cursor(ordinary, 'quoted', 2), options).active, ordinary.indexOf('SELECT 2'));
+});
+
+test('SQL completion respects the active client delimiter for a standalone query and a closed routine', () => {
+  const ordinary = 'DELIMITER //\nSELECT ABS(17';
+  const query = completeStatement(ordinary, cursor(ordinary, '17', 2), options);
+  assert.equal(apply(ordinary, query), ordinary + ')//\n');
+  const closed = 'DELIMITER $$\nCREATE PROCEDURE p() BEGIN\n  SELECT 17;\nEND\nDELIMITER ;\nSELECT 2;';
+  const program = completeStatement(closed, cursor(closed, 'END', 2), options);
+  assert.equal(apply(closed, program), closed.replace('END\n', () => 'END$$\n'));
+  assert.equal(apply(closed, program).slice(program.active, program.active + 9), 'SELECT 2;');
+});
+
 test('SQL element movement preserves wrapper and list boundaries across projections, sort keys and nested arguments', () => {
   const source = "SELECT DISTINCT CONCAT('first,a', 'second') AS first_value, 2 AS second_value FROM records ORDER BY name, id;";
   const argument = moveElement(source, cursor(source, "'second'", 1), -1, options);

@@ -26,7 +26,7 @@ function delimiterDirective(line) {
   return next;
 }
 
-function splitFormatScript(source, options, { allowIncompleteParentheses = false } = {}) {
+function splitFormatScript(source, options, { allowIncompleteParentheses = false, allowUnterminatedDelimiter = false } = {}) {
   const { tokens, nonCode } = sourceLayout(source, { ...options, formatLayout: true }, { allowIncompleteParentheses });
   const protectedSpans = [...nonCode, ...tokens.filter(token => token.kind === 'identifier')].sort((a, b) => a.start - b.start);
   const statements = [], directives = [];
@@ -47,7 +47,8 @@ function splitFormatScript(source, options, { allowIncompleteParentheses = false
       const line = source.slice(i, eol);
       const next = delimiterDirective(line);
       if (next) {
-        if (hasCode) throw Error('Use a standalone DELIMITER directive between complete SQL statements.');
+        if (hasCode && !allowUnterminatedDelimiter) throw Error('Use a standalone DELIMITER directive between complete SQL statements.');
+        if (hasCode) finish(i, false);
         if (directives.length === 100) throw Error('Format at most 100 DELIMITER changes.');
         directives.push(line);
         delimiter = next;
@@ -69,7 +70,7 @@ function splitFormatScript(source, options, { allowIncompleteParentheses = false
       i++;
     }
   }
-  if (hasCode && delimiter !== ';') throw Error('Terminate each statement with the current DELIMITER.');
+  if (hasCode && delimiter !== ';' && !allowUnterminatedDelimiter) throw Error('Terminate each statement with the current DELIMITER.');
   finish(source.length, false);
   return { statements, directives };
 }
@@ -134,8 +135,12 @@ function labelIndex(tokens, index) {
   return identifier(tokens[index]) && symbol(tokens[index + 1], ':') && named.has(word(tokens[index + 2])) ? index + 2 : index;
 }
 
-function blockLayout(tokens, first, anonymous) {
+function blockLayout(tokens, first, anonymous, captureStatements = false) {
   const lines = new Map(), blocks = [], keywords = new Set(), ranges = [];
+  const groups = [];
+  function startBranch(block) {
+    if (captureStatements) groups.push(block.statements = []);
+  }
   const initial = first >= 2 && labelIndex(tokens, first - 2) === first ? first - 2 : first;
   let beginning = true, expressionCases = 0, declaring = false, handler = false, outerEnd;
   if (!anonymous) lines.set(initial, 0);
@@ -159,6 +164,7 @@ function blockLayout(tokens, first, anonymous) {
     if (wordAt === 'CASE' && (!beginning || block?.pending)) { expressionCases++; continue; }
 
     if (block?.kind === 'CASE' && (wordAt === 'WHEN' || wordAt === 'ELSE') && (beginning || block.pending === 'WHEN')) {
+      startBranch(block);
       keywords.add(i);
       lines.set(i, block.depth + 1);
       block.pending = wordAt === 'WHEN' ? 'THEN' : null;
@@ -166,6 +172,7 @@ function blockLayout(tokens, first, anonymous) {
       continue;
     }
     if (block?.kind === 'IF' && beginning && (wordAt === 'ELSEIF' || wordAt === 'ELSE')) {
+      startBranch(block);
       keywords.add(i);
       lines.set(i, block.depth);
       block.pending = wordAt === 'ELSEIF' ? 'THEN' : null;
@@ -196,6 +203,10 @@ function blockLayout(tokens, first, anonymous) {
     }
     if (symbol(token, ';')) {
       if (block?.pending || block?.until) throw mismatch();
+      if (block?.statement) {
+        block.statements.push({ ...block.statement, codeEnd: tokens[i - 1].end, end: token.start, through: token.end });
+        block.statement = null;
+      }
       beginning = true;
       declaring = handler = false;
       continue;
@@ -208,9 +219,13 @@ function blockLayout(tokens, first, anonymous) {
     if (i > initial) lines.set(i, depth);
     const opener = labelIndex(tokens, i);
     const kind = word(tokens[opener]);
+    if (captureStatements && beginning && block) {
+      block.statement = { codeStart: token.start, before: tokens[i - 1].end, kind };
+    }
     if (opens.has(kind)) {
       const pending = kind === 'IF' ? 'THEN' : kind === 'WHILE' ? 'DO' : kind === 'CASE' ? 'WHEN' : null;
       blocks.push({ kind, depth, pending, opener });
+      startBranch(blocks.at(-1));
       if (blocks.length > 16) throw Error('Format at most 16 stored-program block levels.');
       i = opener;
       keywords.add(i);
@@ -228,7 +243,21 @@ function blockLayout(tokens, first, anonymous) {
     }
   }
   if (blocks.length || expressionCases) throw mismatch();
-  return { lines, keywords, outerEnd, ranges };
+  return { lines, keywords, outerEnd, ranges, groups };
+}
+
+function programStatementGroups(source, options) {
+  const { tokens } = layout(source, options);
+  const header = programHeader(tokens, options.dialect);
+  if (!header || header.start < 0) return;
+  const { outerEnd, groups } = blockLayout(tokens, header.start, header.anonymous, true);
+  const initial = header.start >= 2 && labelIndex(tokens, header.start - 2) === header.start ? header.start - 2 : header.start;
+  const label = initial === header.start ? undefined : tokens[initial].value;
+  let next = outerEnd + 1;
+  if (label && identifier(tokens[next]) && tokens[next].value.toLowerCase() === label.toLowerCase()) next++;
+  if (symbol(tokens[next], ';')) next++;
+  if (next !== tokens.length) throw mismatch();
+  return { start: tokens[initial].start, end: tokens[outerEnd].end, groups };
 }
 
 function blockDestinationInStatement(source, offset, edge, options) {
@@ -317,4 +346,4 @@ function formatProgram(source, options) {
 }
 
 module.exports = { formatProgram, splitFormatScript, delimiterDirective, compoundCreation, clientStatementAt,
-  selectedClientStatement, keywordText, sqlBlockDestination };
+  selectedClientStatement, keywordText, sqlBlockDestination, programStatementGroups };
