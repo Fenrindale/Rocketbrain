@@ -3,7 +3,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
-const { prepareWorkspaceRoutineSignature } = require('./sql-routine-refactoring');
+const { prepareWorkspaceRoutineSignature, prepareWorkspaceRoutineParameter } = require('./sql-routine-refactoring');
 
 const scheme = 'rocketbrain-routine-signature-review';
 const exclude = '**/{.git,node_modules,.vscode-test,test-output,build,target,dist,out}/**';
@@ -29,8 +29,9 @@ function registerWorkspaceRoutineSignature(vscode, database, sqlAnalysis) {
     if (folder?.uri.scheme === 'file') return folder;
   }
 
-  async function capture(source) {
+  async function capture(source, mode = 'signature') {
     const { document, options, selection } = source;
+    const operation = mode === 'parameter' ? 'Parameter' : 'Signature';
     const folder = folderFor(document);
     if (!folder) throw Error('Open the procedure in a local workspace folder.');
     const root = await fs.realpath(folder.uri.fsPath);
@@ -90,7 +91,8 @@ function registerWorkspaceRoutineSignature(vscode, database, sqlAnalysis) {
     const declaration = records.get(document.uri.toString());
     if (!declaration.scope.editable) throw Error('Review a routine source file without a dedicated database profile or virtual schema.');
     const others = [...records.values()].filter(record => record !== declaration && record.scope.editable);
-    const plan = prepareWorkspaceRoutineSignature(declaration, offset, options, others);
+    const plan = mode === 'parameter' ? prepareWorkspaceRoutineParameter(declaration, source.range, options, others) :
+      prepareWorkspaceRoutineSignature(declaration, offset, options, others);
     for (const record of records.values()) {
       if (!record.scope.editable) plan.unresolved.push({ key: record.key, start: 0, reason: 'This file has a separate SQL editing context.' });
     }
@@ -153,13 +155,13 @@ function registerWorkspaceRoutineSignature(vscode, database, sqlAnalysis) {
         }
         while (true) {
           const choice = await vscode.window.showQuickPick([...compare, applyChoice], {
-            title: 'Review Signature · ' + plan.schema + '.' + plan.name,
+            title: 'Review ' + operation + ' · ' + plan.schema + '.' + plan.name,
             placeHolder: plan.callCount + ' direct CALL(s). Select a file to compare its changes.'
           });
           if (choice === applyChoice) return await apply(files);
           if (!compare.includes(choice)) return;
           const uri = version => vscode.Uri.from({ scheme, path: '/' + id + '/' + choice.index + '/' + version + '.sql' });
-          await vscode.commands.executeCommand('vscode.diff', uri('before'), uri('after'), choice.label + ' · Signature',
+          await vscode.commands.executeCommand('vscode.diff', uri('before'), uri('after'), choice.label + ' · ' + operation,
             { preview: true, preserveFocus: true });
         }
       } finally { if (preview?.id === id) preview = undefined; }

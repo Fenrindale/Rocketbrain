@@ -4,6 +4,7 @@ const { sourceTokens, sourceLayout } = require('./sql-analysis');
 const { compoundCreation, splitFormatScript } = require('./sql-format-script');
 const { standaloneProcedureCall } = require('./sql-routine-references');
 const { integerFits, routineScalarType, supportedScalarLiteral } = require('./sql-routine-scalar-types');
+const { integerExpression, decimalExpression } = require('./sql-routine-arithmetic');
 
 const word = token => token?.kind === 'word' ? token.upper : '';
 const symbol = (token, value) => token?.kind === 'symbol' && token.value === value;
@@ -13,8 +14,6 @@ const modes = new Set(['IN', 'OUT', 'INOUT']);
 const compoundHeads = new Set(['BEGIN', 'IF', 'LOOP', 'WHILE', 'REPEAT', 'CASE']);
 const storedKinds = new Set(['PROCEDURE', 'FUNCTION', 'TRIGGER', 'EVENT']);
 const characteristics = new Set(['DETERMINISTIC', 'NOT', 'LANGUAGE', 'CONTAINS', 'NO', 'READS', 'MODIFIES', 'SQL', 'COMMENT']);
-const maximum = 9223372036854775807n;
-const minimum = -9223372036854775808n;
 
 function split(tokens, start, end, separator) {
   const groups = [];
@@ -105,47 +104,6 @@ function selectedExpression(program, selection) {
   return found;
 }
 
-function integerExpression(tokens, fields) {
-  let cursor = 0;
-  const within = value => {
-    if (value !== undefined && (value < minimum || value > maximum)) throw Error('The signed integer expression can overflow BIGINT.');
-    return value;
-  };
-  const combine = (left, token, right) => {
-    if (left === undefined || right === undefined) return undefined;
-    return within(token === '+' ? left + right : token === '-' ? left - right : left * right);
-  };
-  function primary() {
-    const token = tokens[cursor++];
-    if (symbol(token, '(')) {
-      const value = binary(1);
-      if (!symbol(tokens[cursor++], ')')) throw Error('Complete the integer expression before refactoring.');
-      return value;
-    }
-    if (symbol(token, '+') || symbol(token, '-')) {
-      const value = primary();
-      return within(value === undefined || token.value === '+' ? value : -value);
-    }
-    if (token?.kind === 'number' && /^\d{1,19}$/.test(token.value)) return within(BigInt(token.value));
-    if (identifier(token) && fields.has(normalized(token))) return undefined;
-    throw Error('Use signed integer literals or known routine variables with +, - or *.');
-  }
-  function binary(precedence) {
-    let value = primary();
-    while (true) {
-      const next = tokens[cursor];
-      const strength = symbol(next, '*') ? 2 : symbol(next, '+') || symbol(next, '-') ? 1 : 0;
-      if (strength < precedence) return value;
-      cursor++;
-      value = combine(value, next.value, binary(strength + 1));
-    }
-  }
-  if (tokens.length > 64) throw Error('Select a signed integer expression with at most 64 tokens.');
-  const value = binary(1);
-  if (cursor !== tokens.length) throw Error('Use signed integer literals or known routine variables with +, - or *.');
-  return value;
-}
-
 function readCall(tokens, part, program) {
   const close = tokens.at(-1);
   if (!symbol(close, ')')) throw Error('Use explicit parentheses in every matching CALL.');
@@ -190,7 +148,7 @@ function requireNewName(program, name) {
   return '`' + name + '`';
 }
 
-function extractionType(selected, expression, mode) {
+function extractionType(selected, expression, mode, options) {
   const { type, fields } = selected;
   let numericError;
   if (type.family === 'integer' && !type.unsigned) {
@@ -203,6 +161,17 @@ function extractionType(selected, expression, mode) {
     } catch (error) { numericError = error; }
   }
   if (supportedScalarLiteral(selected.expression, type)) return { type: type.sql, argument: expression };
+  if (type.family === 'decimal') {
+    const constant = decimalExpression(selected.expression, mode === 'variable' ? fields : new Map());
+    if (constant !== undefined) {
+      const exact = constant.includes('.') ? constant.replace(/0+$/u, '').replace(/\.$/u, '') : constant;
+      if (!supportedScalarLiteral(sourceTokens(exact, options), type)) {
+        throw Error('The exact result does not fit ' + type.sql + '.');
+      }
+      return { type: type.sql, argument: exact };
+    }
+    return { type: type.sql };
+  }
   const [field] = selected.expression;
   if (mode === 'variable' && selected.expression.length === 1 && identifier(field) && fields.get(normalized(field))?.sql === type.sql) {
     return { type: type.sql };
@@ -210,7 +179,7 @@ function extractionType(selected, expression, mode) {
   throw numericError ?? Error('Select a literal that fits the target type or a same-type local value.');
 }
 
-function prepareRoutineRefactor(source, { start, end }, options, mode) {
+function extractionSelection(source, { start, end }, options, mode) {
   routineOptions(options);
   if (!['variable', 'parameter'].includes(mode)) throw Error('Choose a routine refactoring.');
   if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || end > source.length || start >= end) {
@@ -225,14 +194,26 @@ function prepareRoutineRefactor(source, { start, end }, options, mode) {
   const selected = selectedExpression(program, { start: first, end: last });
   const expression = source.slice(first, last);
   if (hasComments(expression, options)) throw Error('Select a routine expression without comments.');
-  const extracted = extractionType(selected, expression, mode);
+  const extracted = extractionType(selected, expression, mode, options);
+  if (mode === 'parameter' && program.type !== 'PROCEDURE') {
+    throw Error('Parameter introduction supports standalone procedure drafts with direct CALLs.');
+  }
+  return { program, statements, selected, expression, extracted, first, last };
+}
+
+function describeRoutineParameter(source, range, options) {
+  const { program } = extractionSelection(source, range, options, 'parameter');
+  return { name: program.name, schema: program.schema };
+}
+
+function prepareRoutineRefactor(source, range, options, mode) {
+  const { program, statements, selected, expression, extracted, first, last } = extractionSelection(source, range, options, mode);
   let calls;
   if (mode === 'parameter') {
-    if (program.type !== 'PROCEDURE') throw Error('Parameter introduction supports standalone procedure drafts with direct CALLs.');
     calls = matchingCalls(source, statements, program, options);
   }
   return {
-    mode, name: program.name, type: extracted.type, callCount: calls?.length ?? 0,
+    mode, name: program.name, schema: program.schema, type: extracted.type, callCount: calls?.length ?? 0,
     suggested: mode === 'variable' ? 'extracted_value' : 'input_value',
     plan(name) {
       const quoted = requireNewName(program, name);
@@ -440,8 +421,7 @@ function workspaceCallSources(document, declaration, program, options) {
   return { calls, unresolved };
 }
 
-function prepareWorkspaceRoutineSignature(declaration, offset, options, documents) {
-  const { program } = signatureDeclaration(declaration.source, offset, options);
+function workspaceSignatureChanges(declaration, program, options, documents) {
   if (!program.schema || !/^[A-Za-z0-9_$]+$/u.test(program.name)) {
     throw Error('Use an explicitly schema-qualified procedure declaration with a simple procedure name.');
   }
@@ -455,4 +435,22 @@ function prepareWorkspaceRoutineSignature(declaration, offset, options, document
   return { ...signatureChanges(program, declaration, calls, options), unresolved };
 }
 
-module.exports = { prepareRoutineRefactor, prepareRoutineSignature, describeRoutineSignature, prepareWorkspaceRoutineSignature };
+function prepareWorkspaceRoutineSignature(declaration, offset, options, documents) {
+  const { program } = signatureDeclaration(declaration.source, offset, options);
+  return workspaceSignatureChanges(declaration, program, options, documents);
+}
+
+function prepareWorkspaceRoutineParameter(declaration, range, options, documents) {
+  const { program, extracted, first, last } = extractionSelection(declaration.source, range, options, 'parameter');
+  const signature = workspaceSignatureChanges(declaration, program, options, documents);
+  const { name, schema, callCount, unresolved } = signature;
+  return { mode: 'parameter', name, schema, callCount, unresolved, type: extracted.type, suggested: 'input_value',
+    plan(parameterName) {
+      const quoted = requireNewName(program, parameterName);
+      return [{ key: declaration.key, start: first, end: last, text: quoted },
+        ...signature.add({ name: parameterName, mode: 'IN', type: extracted.type, value: extracted.argument })];
+    } };
+}
+
+module.exports = { prepareRoutineRefactor, prepareRoutineSignature, describeRoutineSignature, describeRoutineParameter,
+  prepareWorkspaceRoutineSignature, prepareWorkspaceRoutineParameter };

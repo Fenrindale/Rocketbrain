@@ -7,7 +7,8 @@ const os = require('node:os');
 const path = require('node:path');
 const { randomBytes } = require('node:crypto');
 const { pathToFileURL } = require('node:url');
-const { prepareRoutineRefactor, prepareRoutineSignature, prepareWorkspaceRoutineSignature } = require('../src/db/sql-routine-refactoring');
+const { prepareRoutineRefactor, prepareRoutineSignature, prepareWorkspaceRoutineSignature,
+  prepareWorkspaceRoutineParameter } = require('../src/db/sql-routine-refactoring');
 const { splitFormatScript } = require('../src/db/sql-format-script');
 const { registerSqlRefactorings } = require('../src/db/sql-refactoring-vscode');
 
@@ -51,6 +52,62 @@ test('Introduce Parameter updates the exact procedure declaration and all proven
   assert.match(after, /\(IN factor BIGINT, OUT answer BIGINT, IN `new_input` BIGINT\)/);
   assert.match(after, /  SET answer = `new_input`;/);
   assert.match(after, /CALL calculate\(2, @first, -20\);\nCALL rocketbrain_fixture.calculate\(3, @second, -20\);/);
+});
+
+const decimalConstant = '(12.50 + 2.50) * 1.25';
+const decimalComputation = '(subtotal * 1.25) + adjustment';
+
+function decimalProcedure(name, value, calls = []) {
+  return ['DELIMITER //', `CREATE PROCEDURE ${name}(IN premium DECIMAL(12,2), OUT answer DECIMAL(12,2))`,
+    'BEGIN', '  SET answer = ' + value + ';', '  SET answer = answer + premium;', 'END//', 'DELIMITER ;', ...calls, ''].join('\n');
+}
+
+function decimalFunction(name) {
+  return ['DELIMITER //', `CREATE FUNCTION ${name}(base DECIMAL(12,2), adjustment DECIMAL(12,2))`,
+    'RETURNS DECIMAL(12,2) DETERMINISTIC NO SQL', 'BEGIN', '  DECLARE subtotal DECIMAL(12,2) DEFAULT base;',
+    '  SET subtotal = subtotal + 0.25;', '  RETURN ' + decimalComputation + ';', 'END//', 'DELIMITER ;', ''].join('\n');
+}
+
+test('computed decimals preserve the declared type and only move exact constants into CALL arguments', () => {
+  const source = decimalFunction('decimal_return').replaceAll('\n', '\r\n');
+  const local = prepareRoutineRefactor(source, selection(source, decimalComputation), options, 'variable');
+  assert.equal(local.type, 'DECIMAL(12,2)');
+  assert.match(edits(source, local.plan('held_amount')),
+    /SET subtotal = subtotal \+ 0\.25;\r\n  SET `held_amount` = \(subtotal \* 1\.25\) \+ adjustment;\r\n  RETURN `held_amount`;/u);
+  const name = 'rocketbrain_fixture.decimal_parameter';
+  const call = `CALL ${name}(0.25, @answer);`;
+  const draft = decimalProcedure(name, decimalConstant, [call]);
+  const plan = prepareRoutineRefactor(draft, selection(draft, decimalConstant), options, 'parameter');
+  assert.equal(plan.type, 'DECIMAL(12,2)');
+  assert.match(edits(draft, plan.plan('held_decimal')), /IN `held_decimal` DECIMAL\(12,2\)/u);
+  assert.ok(edits(draft, plan.plan('held_decimal')).includes(`CALL ${name}(0.25, @answer, 18.75);`));
+  for (const unsupported of ['0.1 * 0.02', '12.50 / 2', 'ABS(12.50)', 'premium * 1.25',
+    '(9223372036854775807 + 1) - 9223372036854775807 + 0.01']) {
+    const source = decimalProcedure(name, unsupported, [call]);
+    assert.throws(() => prepareRoutineRefactor(source, selection(source, unsupported), options, 'parameter'), undefined, unsupported);
+  }
+});
+
+test('workspace parameter extraction updates exact CALLs while preserving the unresolved source text', () => {
+  const name = 'rocketbrain_fixture.decimal_multi';
+  const declaration = { key: 'routine.sql', source: decimalProcedure(name, decimalConstant) };
+  const callers = [
+    { key: 'caller-one.sql', source: `CALL ${name}(0.25, @first);\r\n` },
+    { key: 'caller-two.sql', source: `CALL ${name}(-1.25, @second);\n` },
+    { key: 'unknown.sql', source: 'CALL decimal_multi(0.25, @ambiguous);\n' }
+  ];
+  const plan = prepareWorkspaceRoutineParameter(declaration, selection(declaration.source, decimalConstant), options, callers);
+  assert.equal(plan.callCount, 2);
+  assert.deepEqual(plan.unresolved.map(item => item.key), ['unknown.sql']);
+  const rewritten = plan.plan('held_decimal');
+  const apply = file => edits(file.source, rewritten.filter(edit => edit.key === file.key));
+  assert.match(apply(declaration), /SET answer = `held_decimal`;/u);
+  assert.ok(apply(callers[0]).includes(`CALL ${name}(0.25, @first, 18.75);\r\n`));
+  assert.ok(apply(callers[1]).includes(`CALL ${name}(-1.25, @second, 18.75);`));
+  assert.equal(apply(callers[2]), callers[2].source);
+  const invalid = { key: 'bad.sql', source: `CALL ${name}(1.234, @reported);` };
+  assert.throws(() => prepareWorkspaceRoutineParameter(declaration, selection(declaration.source, decimalConstant), options, [invalid]),
+    /fits DECIMAL/u);
 });
 
 test('SQL routine extraction rejects invalid selections, side effects, unresolved callers and unsupported compound scopes', () => {
@@ -295,7 +352,7 @@ test('Change Signature walks the typed addition and unused removal commands with
   } finally { removed.close(); }
 });
 
-test('workspace signature command compares exact file edits and rejects a changed caller before the bulk update', async t => {
+test('workspace routine commands compare exact file edits and reject a changed caller before bulk update', async t => {
   const parent = fs.realpathSync(os.tmpdir());
   const folderPath = fs.mkdtempSync(path.join(parent, 'rb-routine-workspace-'));
   t.after(() => {
@@ -305,7 +362,9 @@ test('workspace signature command compares exact file edits and rejects a change
   const uri = fsPath => ({ fsPath, scheme: 'file', toString: () => pathToFileURL(fsPath).href });
   const folder = { uri: uri(folderPath) };
   const name = 'rocketbrain_fixture.work_ui';
-  const source = signatureSource(name, '');
+  const computed = '(4 + 6) * 3';
+  const source = signatureSource(name, '').replace('SET answer = units * 100 + price;',
+    `SET answer = ${computed};\n  SET answer = answer + units * 100 + price;`);
   const caller = `CALL ${name}(8, @reviewed, 15);\n`;
   const ambiguous = 'CALL work_ui(5, @other, 12);\n';
   const declarationUri = uri(path.join(folderPath, 'routine.sql'));
@@ -316,8 +375,8 @@ test('workspace signature command compares exact file edits and rejects a change
   fs.writeFileSync(ambiguousUri.fsPath, ambiguous);
   const bulkUpdates = [], compared = [];
 
-  function mount(stale) {
-    return editorHarness(source, name, ({ vscode, app, document }) => {
+  function mount(stale, operation = 'Signature') {
+    return editorHarness(source, operation === 'Signature' ? name : computed, ({ vscode, app, document }) => {
       let provider, sawDiff = false;
       document.uri = declarationUri;
       const open = file => ({ uri: file, languageId: 'sql', isClosed: false, version: 1,
@@ -349,13 +408,18 @@ test('workspace signature command compares exact file edits and rejects a change
       app.choose = (items, options) => {
         if (options.title === 'Change Signature · work_ui') return items.find(item => item.label === 'price');
         if (options.title === 'Move price') return items.find(item => item.label === 'Position 1');
-        assert.equal(options.title, 'Review Signature · ' + name);
+        assert.equal(options.title, 'Review ' + operation + ' · ' + name);
         if (!sawDiff) {
           sawDiff = true;
           return items.find(item => item.label === 'caller.sql');
         }
         if (stale) fs.appendFileSync(callerUri.fsPath, '-- changed after review\n');
         return items.find(item => item.label === 'Apply Source Changes');
+      };
+      app.input = options => {
+        assert.equal(options.title, 'Introduce Parameter');
+        assert.equal(options.validateInput('computed_input'), undefined);
+        return 'computed_input';
       };
     });
   }
@@ -373,16 +437,25 @@ test('workspace signature command compares exact file edits and rejects a change
     assert.equal(updated(callerUri), compared[0][1]);
     assert.equal(updated(ambiguousUri), ambiguous);
   } finally { initial.close(); }
+  const parameter = mount(false, 'Parameter');
+  try {
+    assert.equal(await parameter.run('rocketbrain.sql.introduceRoutineParameter'), true);
+    assert.deepEqual(compared[1], [caller, `CALL ${name}(8, @reviewed, 15, 30);\n`]);
+    assert.equal(bulkUpdates.length, 2);
+    const updated = edits(source, bulkUpdates[1].filter(change => change.key === declarationUri.toString()));
+    assert.match(updated, /IN `computed_input` BIGINT/u);
+    assert.match(updated, /SET answer = `computed_input`;/u);
+  } finally { parameter.close(); }
   const stale = mount(true);
   try {
     await stale.run('rocketbrain.sql.changeRoutineSignature');
     assert.match(stale.notes[0], /changed on disk/);
-    assert.equal(bulkUpdates.length, 1);
+    assert.equal(bulkUpdates.length, 2);
   } finally { stale.close(); }
 });
 
 const configPath = process.env.ROCKETBRAIN_TEST_MYSQL_CONFIG;
-test('owned engine runs the original and rewritten procedure/function drafts with equivalent results', { skip: !configPath, timeout: 30000 }, async () => {
+test('owned engine runs the original and rewritten procedure/function drafts with equivalent results', { skip: !configPath, timeout: 30000 }, async t => {
   const owner = JSON.parse(fs.readFileSync(path.join(path.dirname(configPath), 'owner.json'), 'utf8'));
   assert.equal(owner.id, path.basename(path.dirname(configPath)));
   assert.ok(['RocketbrainDisposableMariaDbFixture-v1', 'RocketbrainDisposableOracleMysqlFixture-v1'].includes(owner.kind));
@@ -518,5 +591,51 @@ test('owned engine runs the original and rewritten procedure/function drafts wit
     await runScript(typedLocal);
     assert.equal(await evaluate(`${decimalFn}(1)`), '12.50');
     assert.equal(await evaluate(`${decimalFn}_changed(1)`), '12.50');
+
+    const computedFn = 'rb_dec_computed_' + id;
+    const computed = decimalFunction(computedFn);
+    const localPlan = prepareRoutineRefactor(computed, selection(computed, decimalComputation), observedOptions, 'variable');
+    await runScript(computed);
+    await runScript(edits(computed, localPlan.plan('captured_result')).replaceAll(computedFn, computedFn + '_changed'));
+    for (const [input, result] of [['5.00,1.66', '8.22'], ['-4.30,0.10', '-4.96'], ['NULL,1.66', null]]) {
+      assert.equal(await evaluate(`${computedFn}(${input})`), result);
+      assert.equal(await evaluate(`${computedFn}_changed(${input})`), result);
+    }
+
+    const computedProcedure = 'rb_dec_parameter_' + id;
+    const qualifiedProcedure = config.database + '.' + computedProcedure;
+    const definition = { key: 'routines/computed.sql', source: decimalProcedure(qualifiedProcedure, decimalConstant) };
+    const callerFiles = [
+      { key: 'callers/first.sql', source: `CALL ${qualifiedProcedure}(0.25, @computed_parameter);\r\n` },
+      { key: 'callers/second.sql', source: `CALL ${qualifiedProcedure}(-1.25, @computed_parameter);\n` }
+    ];
+    const parameterPlan = prepareWorkspaceRoutineParameter(definition, selection(definition.source, decimalConstant),
+      observedOptions, callerFiles);
+    assert.equal(parameterPlan.callCount, 2);
+    const parameterMutations = parameterPlan.plan('captured_input');
+    const rewriteParameter = file => edits(file.source, parameterMutations.filter(change => change.key === file.key))
+      .replaceAll(computedProcedure, computedProcedure + '_changed');
+    await runScript(definition.source);
+    await runScript(rewriteParameter(definition));
+    for (const [index, callerFile] of callerFiles.entries()) {
+      const expected = ['19.00', '17.50'][index];
+      await runScript(callerFile.source);
+      assert.equal(await evaluate('CAST(@computed_parameter AS DECIMAL(12,2))'), expected);
+      await runScript(rewriteParameter(callerFile));
+      assert.equal(await evaluate('CAST(@computed_parameter AS DECIMAL(12,2))'), expected);
+    }
+
+    const wide = 'rb_wide_decimal_' + id;
+    const precise = '9007199254740993.01 + 0.01';
+    const wideDraft = decimalProcedure(wide, precise, [`CALL ${wide}(0.25, @wide_decimal);`])
+      .replaceAll('DECIMAL(12,2)', 'DECIMAL(22,2)');
+    const precisePlan = prepareRoutineRefactor(wideDraft, selection(wideDraft, precise), observedOptions, 'parameter');
+    const wideEdit = edits(wideDraft, precisePlan.plan('precise_value')).replaceAll(wide, wide + '_changed');
+    assert.match(wideEdit, /9007199254740993\.02\);/u);
+    for (const draft of [wideDraft, wideEdit]) {
+      await runScript(draft);
+      assert.equal(await evaluate('CAST(@wide_decimal AS DECIMAL(22,2))'), '9007199254740993.27');
+    }
+    t.diagnostic(server.version + ' preserved computed DECIMAL locals, two workspace callers, and exact digits beyond JavaScript safe integers.');
   } finally { await db.end(); }
 });

@@ -1,6 +1,6 @@
 'use strict';
 
-const { prepareRoutineRefactor, prepareRoutineSignature, describeRoutineSignature } = require('./sql-routine-refactoring');
+const { prepareRoutineRefactor, prepareRoutineSignature, describeRoutineSignature, describeRoutineParameter } = require('./sql-routine-refactoring');
 const { registerWorkspaceRoutineSignature } = require('./sql-routine-workspace-vscode');
 
 function registerSqlRefactorings(vscode, { database, sqlAnalysis }) {
@@ -37,19 +37,27 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis }) {
   }
 
   function routine(source, mode) {
-    return prepareRoutineRefactor(source.document.getText(), source.range, source.options, mode);
+    const text = source.document.getText();
+    const prepare = () => prepareRoutineRefactor(text, source.range, source.options, mode);
+    if (mode === 'variable') return prepare();
+    return { ...workspacePlan(source, prepare, () => describeRoutineParameter(text, source.range, source.options)), mode };
   }
 
   function signature(source) {
     const text = source.document.getText(), offset = source.document.offsetAt(source.selection.active);
+    return workspacePlan(source, () => prepareRoutineSignature(text, offset, source.options),
+      () => describeRoutineSignature(text, offset, source.options));
+  }
+
+  function workspacePlan(source, prepare, describe) {
     const folder = workspaceSignature.folderFor(source.document);
     const workspaceAvailable = candidate => Boolean(folder && candidate.schema && /^[A-Za-z0-9_$]+$/u.test(candidate.name));
     try {
-      const plan = prepareRoutineSignature(text, offset, source.options);
+      const plan = prepare();
       return { ...plan, workspaceAvailable: workspaceAvailable(plan) };
     } catch (error) {
       if (!folder) throw error;
-      const declaration = describeRoutineSignature(text, offset, source.options);
+      const declaration = describe();
       if (!workspaceAvailable(declaration)) throw error;
       return { name: declaration.name, requiresWorkspace: true };
     }
@@ -62,19 +70,28 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis }) {
     }, { undoStopBefore: true, undoStopAfter: true });
   }
 
-  function applySignature(source, plan, changes) {
+  function applyRoutineChanges(source, plan, changes) {
     return plan.review ? plan.review(changes) : apply(source, changes);
   }
 
   async function introduce(source, plan) {
     source.assertEditor();
+    if (plan.requiresWorkspace) return introduce(source, await workspaceSignature.capture(source, 'parameter'));
+    if (plan.workspaceAvailable) {
+      const local = { label: 'This SQL File' };
+      const workspace = { label: 'Review Workspace CALLs…' };
+      const choice = await vscode.window.showQuickPick([local, workspace], { title: 'Introduce Parameter Scope' });
+      if (choice === workspace) return introduce(source, await workspaceSignature.capture(source, 'parameter'));
+      if (choice !== local) return;
+      source.assertEditor();
+    }
     const variable = plan.mode === 'variable';
     const name = await vscode.window.showInputBox({ title: variable ? 'Introduce Variable' : 'Introduce Parameter', value: plan.suggested,
       prompt: variable ? `Name the ${plan.type} local in ${plan.name}` :
-        `Name the ${plan.type} input in ${plan.name}. Updates ${plan.callCount} direct CALL(s) in this file. Review external callers before deployment.`,
+        `Name the ${plan.type} input in ${plan.name}. Updates ${plan.callCount} direct CALL(s) ${plan.review ? 'across the workspace' : 'in this file'}. Review external callers before deployment.`,
       validateInput(value) { try { plan.plan(value); } catch (error) { return error.message; } } });
     if (name === undefined) return;
-    return apply(source, plan.plan(name));
+    return applyRoutineChanges(source, plan, plan.plan(name));
   }
 
   function validateInput(check) {
@@ -97,7 +114,7 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis }) {
     const value = await vscode.window.showInputBox({ title: 'New CALL Argument',
       prompt: mode.label === 'IN' ? 'Enter a literal for all matching CALLs' : 'Enter a writable @variable for all matching CALLs',
       value: mode.label === 'IN' ? 'NULL' : '', validateInput: validateInput(value => plan.add(argumentsFor(value))) });
-    if (value !== undefined) return applySignature(source, plan, plan.add(argumentsFor(value)));
+    if (value !== undefined) return applyRoutineChanges(source, plan, plan.add(argumentsFor(value)));
   }
 
   async function changeSignature(source, plan) {
@@ -120,14 +137,14 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis }) {
     if (choice === remove) {
       const selected = await vscode.window.showQuickPick(unused, { title: 'Remove Unused Parameter',
         placeHolder: 'Removes the declaration and its argument from every matched CALL' });
-      if (unused.includes(selected)) return applySignature(source, plan, plan.remove(selected.index));
+      if (unused.includes(selected)) return applyRoutineChanges(source, plan, plan.remove(selected.index));
       return;
     }
     const positions = entries.filter(item => item.index !== choice.index).map(item => ({
       label: `Position ${item.index + 1}`, description: `Currently ${item.label}`, index: item.index
     }));
     const target = await vscode.window.showQuickPick(positions, { title: 'Move ' + choice.label });
-    if (positions.includes(target)) return applySignature(source, plan, plan.plan(choice.index, target.index));
+    if (positions.includes(target)) return applyRoutineChanges(source, plan, plan.plan(choice.index, target.index));
   }
 
   async function refactorThis() {
