@@ -502,7 +502,7 @@ class OracleProbeSession {
         const types = declaredScalars(observed.source);
         for (const name of names) {
           const type = types.get(name);
-          if (!type) throw new OracleProbeError('invalid-expression', 'A referenced variable has no unambiguous NUMBER or VARCHAR2 declaration.');
+          if (!type) throw new OracleProbeError('invalid-expression', 'A referenced variable or record field has no unambiguous NUMBER or VARCHAR2 declaration.');
           const value = await this.#readScalarValue(name);
           if (!['null', 'value'].includes(value.kind)) {
             throw new OracleProbeError('invalid-expression', 'A referenced Oracle scalar is unavailable in this frame.');

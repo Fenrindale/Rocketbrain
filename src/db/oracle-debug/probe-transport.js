@@ -66,7 +66,7 @@
  * @property {(routine: Routine, line: number, deadline: Deadline) => Promise<ProbeStatus & {id?: number}>} setBreakpoint Uses an exact line, fuzzy=0, iterations=0.
  * @property {(id: number, deadline: Deadline) => Promise<ProbeStatus>} deleteBreakpoint
  * @property {(id: number, enabled: boolean, deadline: Deadline) => Promise<ProbeStatus>} setBreakpointEnabled Uses the session's Oracle Probe breakpoint number.
- * @property {(name: string, frame: number, deadline: Deadline) => Promise<ProbeStatus & {value?: string}>} getValue Uses GET_VALUE with a scalar name and NULL format.
+ * @property {(name: string, frame: number, deadline: Deadline) => Promise<ProbeStatus & {value?: string}>} getValue Uses GET_VALUE with a scalar or single record field and NULL format.
  * @property {(instructions: Array<[string, string|null]>, deadline: Deadline) =>
  *   Promise<{kind: 'value'|'null', type: string, value?: string}>} evaluateScalarExpression Uses only fixed operations and typed binds.
  * @property {(deadline: Deadline) => Promise<void>} detach
@@ -80,7 +80,9 @@
  * @property {(origin: OracleOrigin, deadline: Deadline) => Promise<ControllerLease>} openController
  */
 
-const identifier = /^[A-Z][A-Z0-9_$#]{0,29}$/;
+const identifierText = '[A-Z][A-Z0-9_$#]{0,29}';
+const identifier = new RegExp('^' + identifierText + '$', 'u');
+const valueReference = new RegExp('^' + identifierText + '(?:\\.' + identifierText + ')?$', 'u');
 const sourceHash = /^[\da-f]{64}$/;
 const plainString = (value, max = 256) => typeof value === 'string' && value.length > 0 && value.length <= max && !/[\x00-\x1f\x7f]/.test(value);
 
@@ -136,4 +138,4 @@ function breakpointLine(line, bits) {
   return Number.isInteger(line) && line > 0 && line < bits.length * 8 && Boolean(bits[Math.floor(line / 8)] & (1 << (line % 8)));
 }
 
-module.exports = { OracleProbeError, approvedOrigin, ownedRoutine, validateIdentity, scalarBind, breakpointLine, identifier, plainString };
+module.exports = { OracleProbeError, approvedOrigin, ownedRoutine, validateIdentity, scalarBind, breakpointLine, identifier, valueReference, plainString };

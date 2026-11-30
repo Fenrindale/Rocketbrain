@@ -31,7 +31,7 @@ async function withProbe(program, exercise, duringSuppression, options = {}) {
     return fixture.profile;
   } });
   let source, routine;
-  const { contextBlock, beforeAttach, throughAdapter, onBreakpointToggle, expectStartError, observeController, ...sessionOptions } = options;
+  const { contextBlock, beforeAttach, throughAdapter, onBreakpointToggle, expectStartError, ...sessionOptions } = options;
   const call = contextBlock && anonymousProcedureCall(contextBlock);
   if (contextBlock) {
     assert.ok(call);
@@ -66,7 +66,6 @@ async function withProbe(program, exercise, duringSuppression, options = {}) {
   }, async openController(...args) {
     if (beforeAttach) assert.equal(invoked, true, 'The target invocation must precede opening its debugger.');
     const lease = await jdbc.openController(...args);
-    observeController?.(lease);
     if (!duringSuppression && !onBreakpointToggle) return lease;
     return { ...lease, async setBreakpointEnabled(id, enabled, commandDeadline) {
       const result = await lease.setBreakpointEnabled(id, enabled, commandDeadline);
@@ -174,21 +173,22 @@ test('Oracle Free package signature rejects overloading, defaults, output, retur
   }, undefined, { contextBlock: 'BEGIN RB_PROBE_TEST.RB_PROBE_PACKAGE.NO_INPUT(); END;' });
 });
 
-test('Oracle Free Probe reads owned record fields directly with current-frame GET_VALUE', live, async () => {
-  let controller;
+test('Oracle Free evaluates scalar fields from the exact owned local PL/SQL record declaration', live, async () => {
   await withProbe({ owner, name: 'RB_PROBE_RECORD', type: 'PROCEDURE' }, async (session, here, source) => {
     const line = source.split('\n').findIndex(row => row.includes('INSERT INTO RB_PROBE_TEST.RB_PROBE_EVENTS')) + 1;
     await breakAt(session, here(line));
-    const read = name => controller.getValue(name, 0, deadline());
-    const result = {};
-    for (const name of ['V_STATE.AMOUNT', 'V_STATE.LABEL', 'V_STATE.ABSENT', 'V_YES', 'V_DATE']) result[name] = await read(name);
-    console.log('Owned Probe record witness ' + JSON.stringify(result));
-    assert.equal(result['V_STATE.AMOUNT'].status, 'success');
-    assert.equal(Number(result['V_STATE.AMOUNT'].value), 7);
-    assert.deepEqual(result['V_STATE.LABEL'], { status: 'success', value: 'active  ' });
-    assert.equal(result['V_STATE.ABSENT'].status, 'error_nullvalue');
+    const evaluate = expression => session.evaluateScalarExpression(expression);
+    assert.deepEqual(await evaluate('v_state.amount'), { kind: 'value', type: 'NUMBER', value: '7' });
+    assert.deepEqual(await evaluate('v_state.amount * 2 + length(v_state.label)'), { kind: 'value', type: 'NUMBER', value: '22' });
+    assert.deepEqual(await evaluate("v_state.label || '!'"), { kind: 'value', type: 'VARCHAR2', value: 'active  !' });
+    assert.deepEqual(await evaluate('v_state.absent IS NULL'), { kind: 'value', type: 'BOOLEAN', value: 'TRUE' });
+    for (const invalid of ['v_state.secret', 'other_record.amount', 'v_state.amount.x', 'v_state.amount(1)', 'schema.function_name(1)']) {
+      await assert.rejects(evaluate(invalid), { code: 'invalid-expression' });
+    }
+    await assert.rejects(session.evaluateScalarExpression('v_state.amount', 1), { code: 'invalid-frame' });
+    assert.deepEqual(await evaluate('v_state.amount'), { kind: 'value', type: 'NUMBER', value: '7' });
     assert.deepEqual(await session.step('resume'), { kind: 'finished', value: null, cleanup: { complete: true, issues: [] } });
-  }, undefined, { observeController: lease => { controller = lease; } });
+  });
 });
 
 test('Oracle Database Free Probe breaks, reads a local scalar, steps and returns an owned function result', live,

@@ -6,6 +6,7 @@ const { OracleProbeSession } = require('./probe-session');
 const { createOracleProbeJdbcTransport } = require('./probe-jdbc');
 const { makeOracleProbeAdapter } = require('./probe-debug-adapter');
 const { breakpointProperties } = require('./probe-breakpoint-properties');
+const { editorReference } = require('./probe-expression');
 const { anonymousProcedureCall, targetForAnonymousCall, captureAnonymousProcedure } = require('./probe-anonymous-call');
 
 const DEBUG_TYPE = 'rocketbrain-oracle-probe';
@@ -328,7 +329,7 @@ function registerOracleProbeWorkbench(vscode, { jdbc, getMode, createTransport =
     if (fromEditor) {
       const editor = vscode.window.activeTextEditor;
       const selection = editor?.selection;
-      const range = selection?.isEmpty ? editor.document.getWordRangeAtPosition(selection.active, /[A-Za-z][A-Za-z0-9_$#]*/) : selection;
+      const range = selection?.isEmpty ? editor.document.getWordRangeAtPosition(selection.active, editorReference) : selection;
       if (range) expression = editor.document.getText(range).trim();
       if (expression === undefined) return;
     }

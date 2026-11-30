@@ -312,7 +312,8 @@ test('Oracle typed evaluation only compiles bounded calls-free expressions and u
     ['VARIABLE', 'A'], ['NUMBER', '1.25'], ['GE', null], ['VARIABLE', 'B'], ['IS_NULL', null], ['AND', null], ['NOT', null]
   ]);
   assert.deepEqual(parseExpression("'a''b' || '\uD55C'"), [['CHAR', "a'b"], ['CHAR', '\uD55C'], ['CONCAT', null]]);
-  for (const unsupported of ['v + schema.fun()', 'v := 10', 'SELECT 1', 'v/*comment*/+1', 'a.b', 'a; b', '('.repeat(13) + '1' + ')'.repeat(13)]) {
+  for (const unsupported of ['v + schema.fun()', 'v := 10', 'SELECT 1', 'v/*comment*/+1', 'a.b.c', 'a.b(1)', 'a."b"',
+    'a; b', '('.repeat(13) + '1' + ')'.repeat(13)]) {
     assert.throws(() => parseExpression(unsupported), { code: 'invalid-expression' });
   }
   const source = 'FUNCTION SAMPLE(p IN NUMBER, q OUT VARCHAR2) RETURN NUMBER IS\n' +
@@ -320,6 +321,20 @@ test('Oracle typed evaluation only compiles bounded calls-free expressions and u
     'c local_column%TYPE; d VARCHAR2(15); BEGIN FOR d IN 1..2 LOOP NULL; END LOOP; RETURN a; END;';
   assert.deepEqual([...declaredScalars(source)], [['P', 'NUMBER'], ['Q', 'VARCHAR2'], ['A', 'NUMBER'], ['B', 'VARCHAR2']]);
   assert.deepEqual([...declaredScalars(source.replace('RETURN a;', 'DECLARE a VARCHAR2(10); BEGIN NULL; END; RETURN a;'))], []);
+});
+
+test('Oracle scalar declarations expose one field of a simple local PL/SQL RECORD at a time', () => {
+  assert.deepEqual(parseExpression('v_state . amount + v_state.tax'), [
+    ['VARIABLE', 'V_STATE.AMOUNT'], ['VARIABLE', 'V_STATE.TAX'], ['ADD', null]
+  ]);
+  const source = 'PROCEDURE SAMPLE(p IN NUMBER) IS\n' +
+    'TYPE state_t IS RECORD (amount NUMBER(18, 4), label VARCHAR2(10) := f(1, 2), ref table_x.column_x%TYPE);\n' +
+    'v_state state_t; v_external owner.state_t; v_row other_table%ROWTYPE;\n' +
+    'v_shadowed state_t; BEGIN FOR v_shadowed IN 1..2 LOOP NULL; END LOOP; END;';
+  assert.deepEqual([...declaredScalars(source)], [
+    ['P', 'NUMBER'], ['V_STATE.AMOUNT', 'NUMBER'], ['V_STATE.LABEL', 'VARCHAR2']
+  ]);
+  assert.deepEqual([...declaredScalars(source.replace('BEGIN FOR', 'BEGIN DECLARE v_state NUMBER; BEGIN NULL; END; FOR'))], []);
 });
 
 test('DAP finishes one paused expression before starting a queued continuation', async () => {

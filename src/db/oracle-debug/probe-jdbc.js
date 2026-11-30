@@ -7,7 +7,7 @@ const { spawn } = require('node:child_process');
 const { javaExecutable, copyJdbcDriverArtifact } = require('../jdbc');
 const jdbcWorkerSource = require('../jdbc-worker-source.json');
 const probeWorkerSource = require('./probe-worker-source.json');
-const { OracleProbeError, approvedOrigin, ownedRoutine, scalarBind, identifier, plainString, validateIdentity } = require('./probe-transport');
+const { OracleProbeError, approvedOrigin, ownedRoutine, scalarBind, valueReference, plainString, validateIdentity } = require('./probe-transport');
 
 const protocol = 'RBPROBE1';
 const maxFrame = 4 * 1024 * 1024;
@@ -221,7 +221,7 @@ function controllerLease(identity, wire, authorize) {
       return { status: (await request('toggle-breakpoint', [id, enabled ? 1 : 0], deadline))[0] };
     },
     async getValue(name, frame, deadline) {
-      if (typeof name !== 'string' || !/^[A-Z][A-Z0-9_$#]{0,29}(?:\.[A-Z][A-Z0-9_$#]{0,29})?$/u.test(name) || frame !== 0) {
+      if (typeof name !== 'string' || !valueReference.test(name) || frame !== 0) {
         throw error('invalid-variable', 'Choose an owned scalar in the current PL/SQL frame.');
       }
       const [status, value] = await request('get-value', [name, frame], deadline);

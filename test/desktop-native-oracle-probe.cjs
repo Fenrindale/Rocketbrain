@@ -21,6 +21,12 @@ const packageProofLabels = {
   D145: 'Oracle public package procedure call → Shift+F9',
   D152: 'Paused Oracle package caller → Shift+F7'
 };
+const recordFile = 'OracleLocalRecord021.sql';
+const recordCall = 'RB_PROBE_TEST.RB_PROBE_RECORD(5)';
+const recordProofLabels = {
+  D158: 'Paused Oracle local record expression → Alt+F8',
+  D159: 'Oracle local record field at caret → Ctrl+Alt+F8'
+};
 
 async function resumeOracle(page) {
   await page.waitForFunction(() => [...document.querySelectorAll('.debug-toolbar .action-label')]
@@ -58,6 +64,9 @@ function seedOracleProbe(project, fixture) {
   }
   if (process.env.RB_DESKTOP_SMOKE_ORACLE_FOCUS === 'package-context') {
     fs.writeFileSync(path.join(project, packageFile), 'BEGIN\n  ' + packageCall + ';\nEND;\n/\n', { flag: 'wx' });
+  }
+  if (process.env.RB_DESKTOP_SMOKE_ORACLE_FOCUS === 'record-field') {
+    fs.writeFileSync(path.join(project, recordFile), 'BEGIN\n  ' + recordCall + ';\nEND;\n/\n', { flag: 'wx' });
   }
 }
 
@@ -117,6 +126,39 @@ async function exerciseOracleProbe(page, step, project, fixture) {
   const wait = stoppedReader(path.dirname(project));
   const frame = (name, line) => wait(event => event.frame === name && event.line === line, 'Oracle did not pause at ' + name + ':' + line);
   const focus = process.env.RB_DESKTOP_SMOKE_ORACLE_FOCUS;
+  if (focus === 'record-field') {
+    await openSqlFixture(page, recordFile);
+    await placeCursor(page, recordCall, 12);
+    await page.keyboard.press('Shift+F9');
+    const password = fs.readFileSync(fixture.file('fixture-password.txt'), 'utf8').trim();
+    assert.match(password, /^Rf_[A-F0-9]{32}_F9$/u);
+    await showValue(page, 'Oracle password', password);
+    await page.locator('.monaco-dialog-box:visible').getByRole('button', { name: 'Debug Routine', exact: true })
+      .click({ timeout: 12000 });
+    await wait(event => event.stop === 'entry', 'The owned local-record routine did not start.');
+    const target = event => event.frame === 'RB_PROBE_RECORD' && event.line > 0;
+    await page.keyboard.press('F7');
+    const recordLine = 7;
+    let place = await wait(target, 'Oracle did not enter the local-record routine.');
+    for (let attempt = 0; attempt < recordLine && place.line < recordLine; attempt++) {
+      await page.keyboard.press('F8');
+      place = await wait(target, 'Oracle did not pause at the next record fixture line.');
+    }
+    assert.equal(place.line, recordLine);
+    await currentLine(page).filter({ hasText: 'VALUES(v_state.amount + LENGTH(v_state.label))' }).first().waitFor({ timeout: 12000 });
+    await page.keyboard.press('Alt+F8');
+    const expression = 'v_state.amount * 2 + length(v_state.label)';
+    await showValue(page, 'Evaluate Expression', expression);
+    await page.getByText(expression + ' = 22', { exact: true }).first().waitFor({ timeout: 12000 });
+    step(recordProofLabels.D158, 'Evaluated an entered expression with two different typed fields from the paused Oracle RECORD.');
+    await placeCursor(page, 'VALUES(v_state.amount + LENGTH(v_state.label))', 17);
+    await page.keyboard.press('Control+Alt+F8');
+    await page.getByText('v_state.amount = 7', { exact: true }).first().waitFor({ timeout: 12000 });
+    step(recordProofLabels.D159, 'Quick evaluation used the complete Oracle record field at the caret without a selection.');
+    await page.keyboard.press('Control+F2');
+    await wait(event => event.terminated, 'The local Oracle record debug session did not stop.');
+    return;
+  }
   if (focus === 'package-context') {
     await openSqlFixture(page, packageFile);
     await placeCursor(page, packageCall, 12);
@@ -195,7 +237,7 @@ async function exerciseOracleProbe(page, step, project, fixture) {
     await wait(event => event.terminated, 'The Oracle selection run did not end.');
     return;
   }
-  if (focus) throw Error('Choose the Oracle native focus selection, smart-step, context-call or package-context.');
+  if (focus) throw Error('Choose the Oracle native focus selection, smart-step, context-call, package-context or record-field.');
   const row = await select(page, 'RB_PROBE_CALCULATE', 'v_total := v_total * 3;');
   await page.keyboard.press('Control+F8');
   await page.keyboard.press('Alt+5');
