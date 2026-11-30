@@ -1187,8 +1187,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   if (desktop) {
     const view = vscode.window.createTreeView('rocketbrain.databases', { treeDataProvider: schemaTree });
     function selectedTable() {
-      const [item] = view.selection;
-      if (view.visible && view.selection.length === 1 && item?.kind === 'table' && state.mysql &&
+      const item = view.activeItem;
+      if (view.visible && item?.kind === 'table' && state.mysql &&
           !state.disposed && !state.switching && !state.offlineMetadata && state.schema.includes(item.table)) {
         return item;
       }
@@ -1196,7 +1196,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     function publishTableSelection() {
       void vscode.commands.executeCommand('setContext', 'rocketbrain.databaseTableSelected', Boolean(selectedTable()));
     }
-    context.subscriptions.push(view, view.onDidChangeSelection(publishTableSelection), view.onDidChangeVisibility(publishTableSelection),
+    context.subscriptions.push(view, view.onDidChangeActiveItem(publishTableSelection), view.onDidChangeVisibility(publishTableSelection),
       schemaTree.onDidChangeTreeData(publishTableSelection));
     command('rocketbrain.openSelectedTable', () => {
       const item = selectedTable();

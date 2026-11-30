@@ -86,6 +86,10 @@ $product['win32AppUserModelId'] = 'Rocketbrain.Desktop'
 $product['target'] = 'user'
 $product['reportIssueUrl'] = 'https://github.com/Fenrindale/Rocketbrain/issues'
 $product['releaseNotesUrl'] = 'https://github.com/Fenrindale/Rocketbrain'
+if (!$product.Contains('extensionEnabledApiProposals')) {
+    $product['extensionEnabledApiProposals'] = [ordered]@{}
+}
+$product['extensionEnabledApiProposals'][$lock.extensionId] = @('treeViewActiveItem')
 $product['rocketbrainDesktop'] = [ordered]@{
     version = $lock.version
     platform = $lock.platform

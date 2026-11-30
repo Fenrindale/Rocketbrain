@@ -379,13 +379,13 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,creat
  if (desktop) {
   const view = vscode.window.createTreeView('rocketbrain.connections', { treeDataProvider: tree });
   function selectedSource() {
-   const [node] = view.selection;
-   return view.visible && view.selection.length === 1 && node?.kind === 'profile' ? node.profileId : undefined;
+   const node = view.activeItem;
+   return view.visible && node?.kind === 'profile' ? node.profileId : undefined;
   }
   function publishSelection() {
    void vscode.commands.executeCommand('setContext', 'rocketbrain.connections.sourceSelected', Boolean(selectedSource()));
   }
-  subscriptions.push(view, view.onDidChangeSelection(publishSelection), view.onDidChangeVisibility(publishSelection));
+  subscriptions.push(view, view.onDidChangeActiveItem(publishSelection), view.onDidChangeVisibility(publishSelection));
   command('rocketbrain.connections.openSelectedConsole', () => {
    const profileId = selectedSource();
    if (profileId && vscode.workspace.isTrusted) {

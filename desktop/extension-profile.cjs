@@ -43,6 +43,7 @@ function applyDesktopExtensionProfile(manifest) {
   const result = structuredClone(manifest);
   const contributions = result.contributes;
   result.rocketbrainDesktopProfile = { version: desktopProfileVersion };
+  result.enabledApiProposals = [...new Set([...(result.enabledApiProposals || []), 'treeViewActiveItem'])];
   result.activationEvents = (result.activationEvents || []).filter(event =>
     !isDesktopExcludedContribution(event.slice(event.indexOf(':') + 1)));
   result.categories = (result.categories || []).filter(category => category !== 'Themes');

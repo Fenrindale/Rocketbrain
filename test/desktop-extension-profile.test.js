@@ -34,6 +34,7 @@ test('Desktop projection removes exclusive extension contributions and leaves or
   assert.ok(!contributions.notebooks.some(entry => entry.type === 'rocketbrain-sql-notebook'));
   assert.ok(!desktop.activationEvents.includes('onNotebook:rocketbrain-sql-notebook'));
   assert.ok(!contributions.themes);
+  assert.ok(desktop.enabledApiProposals.includes('treeViewActiveItem'));
   assert.ok(!desktop.categories.includes('Themes'));
   assert.ok(contributions.viewsWelcome.some(entry =>
     entry.view === 'rocketbrain.databases' && entry.contents.includes('command:rocketbrain.connections.add')));

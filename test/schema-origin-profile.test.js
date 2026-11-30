@@ -68,9 +68,9 @@ test('Desktop source shortcut opens and reuses the selected source console witho
   const commands = new Map(), keys = new Map(), opened = [], sessions = [
     { id: 'other-session', profileId: active.profile.id, linkedEditors: 1 }
   ];
-  let selectionChanged, visibilityChanged;
-  const view = { selection: [], visible: true, dispose() {},
-    onDidChangeSelection(listener) { selectionChanged = listener; return noOp(); },
+  let activeItemChanged, visibilityChanged;
+  const view = { activeItem: undefined, selection: [{ kind: 'group' }], visible: true, dispose() {},
+    onDidChangeActiveItem(listener) { activeItemChanged = listener; return noOp(); },
     onDidChangeVisibility(listener) { visibilityChanged = listener; return noOp(); } };
   const vscode = {
     workspace: { isTrusted: true },
@@ -107,13 +107,13 @@ test('Desktop source shortcut opens and reuses the selected source console witho
   t.after(() => api.dispose());
   const sourceKey = 'rocketbrain.connections.sourceSelected';
   const shortcut = () => vscode.commands.executeCommand('rocketbrain.connections.openSelectedConsole');
-  const select = node => { view.selection = [node]; selectionChanged(); };
+  const focus = node => { view.activeItem = node; activeItemChanged(); };
   assert.equal(keys.get(sourceKey), false);
   await shortcut();
-  select({ kind: 'session', profileId: source.profile.id });
+  focus({ kind: 'session', profileId: source.profile.id });
   assert.equal(keys.get(sourceKey), false);
   await shortcut();
-  select({ kind: 'profile', profileId: source.profile.id });
+  focus({ kind: 'profile', profileId: source.profile.id });
   assert.equal(keys.get(sourceKey), true);
   await shortcut();
   await shortcut();
