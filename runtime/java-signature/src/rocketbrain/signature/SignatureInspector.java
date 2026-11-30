@@ -456,6 +456,7 @@ public final class SignatureInspector {
         }
         boolean packageServiceBindings = args.length == 7 && args[4].equals("packageRenameServices");
         boolean constructorParameter = args.length == 7 && args[4].equals("constructorParameterDelete");
+        boolean introducedParameter = args.length == 8 && args[4].equals("introduceParameter");
         if (args.length != 4 && !(args.length == 5 && Set.of("diagram","hierarchy","attributedDependencies").contains(args[4])) &&
                 !(args.length >= 6 && args.length <= 37 && args[4].equals("advisoryCalls")) &&
                 !(args.length == 7 && args[4].equals("dataflow")) &&
@@ -477,7 +478,7 @@ public final class SignatureInspector {
                 !(args.length == 10 && args[4].equals("methodExtract")) &&
                 !(args.length == 7 && args[4].equals("cleanup")) &&
                 !(args.length == 7 && Set.of("typeRename","typeRenameBinary","packageRename","innerMove").contains(args[4])) &&
-                !packageServiceBindings && !constructorParameter &&
+                !packageServiceBindings && !constructorParameter && !introducedParameter &&
                 !(args.length == 9 && Set.of("typeImport", "staticImport").contains(args[4])) &&
                 !(args.length == 5 && args[4].equals("check")) &&
                 !(args.length >= 9 && args.length <= 57 && (args.length - 9) % 3 == 0 && args[4].equals("structural"))) {
@@ -520,7 +521,7 @@ public final class SignatureInspector {
             JavacTask task = (JavacTask) compiler.getTask(compilerOutput, files, diagnostics, options, null, sources);
             List<CompilationUnitTree> units = new ArrayList<>(); task.parse().forEach(units::add); task.analyze();
             Trees trees = Trees.instance(task); Elements elements = task.getElements(); Types types=task.getTypes(); SourcePositions positions = trees.getSourcePositions();
-            if (args.length > 4 && !packageServiceBindings && !constructorParameter) {
+            if (args.length > 4 && !packageServiceBindings && !constructorParameter && !introducedParameter) {
                 System.setOut(new PrintStream(System.out,false,StandardCharsets.UTF_8));
                 var problems = errors(diagnostics);
                 Map<String,Object> report = object("format","RocketbrainSignatureCompiler-v20","processorsEnabled",false,
@@ -747,6 +748,11 @@ public final class SignatureInspector {
                 "calls",calls,"methodReferences",references,"lambdas",lambdas,"overrideEdges",edges,"externalOverrides",external);
             if (constructorParameter && errors.isEmpty()) {
                 report.put("constructorParameter", ConstructorParameterDelete.inspect(task, units, args[5], Integer.parseInt(args[6])));
+            }
+            if (introducedParameter && errors.isEmpty()) {
+                var unit = units.stream().filter(item -> item.getSourceFile().toUri().toString().equals(args[5])).findFirst().orElseThrow();
+                report.put("introduceParameter",new IntroduceParameterInspector(task,unit,byUri.get(args[5]).text)
+                    .inspect(Integer.parseInt(args[6]),Integer.parseInt(args[7])));
             }
             System.out.print(json(report));
         }

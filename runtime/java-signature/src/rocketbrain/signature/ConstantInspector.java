@@ -5,12 +5,14 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 import javax.lang.model.element.Element;
 import javax.lang.model.element.ElementKind;
 import javax.lang.model.element.Modifier;
 import javax.lang.model.element.NestingKind;
 import javax.lang.model.element.TypeElement;
 import javax.lang.model.element.VariableElement;
+import javax.lang.model.type.TypeKind;
 import javax.lang.model.type.TypeMirror;
 import com.sun.source.tree.*;
 import com.sun.source.util.JavacTask;
@@ -54,42 +56,65 @@ final class ConstantInspector {
         return result[0];
     }
 
-    private static String scalar(TypeMirror type) {
+    static String scalar(TypeMirror type) {
         if (type == null) return null;
         return type.getKind().isPrimitive() || type.toString().equals("java.lang.String") ? type.toString() : null;
     }
 
     private boolean constantOperands(TreePath path, List<String> bindings, int depth) {
+        return constantOperands(trees, path, reference -> constantField(reference, bindings), true, depth);
+    }
+
+    static boolean constantOperands(Trees trees, TreePath path, Predicate<TreePath> reference, boolean integerDivision, int depth) {
         if (depth > 96) return false;
         Tree tree = path.getLeaf();
+        int next = depth + 1;
         return switch (tree.getKind()) {
             case BOOLEAN_LITERAL, CHAR_LITERAL, INT_LITERAL, LONG_LITERAL, FLOAT_LITERAL, DOUBLE_LITERAL, STRING_LITERAL -> true;
-            case IDENTIFIER -> constantField(path, bindings);
+            case IDENTIFIER -> reference.test(path);
             case MEMBER_SELECT -> trees.getElement(new TreePath(path, ((MemberSelectTree) tree).getExpression())) instanceof TypeElement
-                && constantField(path, bindings);
-            case PARENTHESIZED -> constantOperands(new TreePath(path, ((ParenthesizedTree) tree).getExpression()), bindings, depth + 1);
+                && reference.test(path);
+            case PARENTHESIZED -> constantOperands(trees, new TreePath(path, ((ParenthesizedTree) tree).getExpression()), reference, integerDivision, next);
             case UNARY_PLUS, UNARY_MINUS, BITWISE_COMPLEMENT, LOGICAL_COMPLEMENT ->
-                constantOperands(new TreePath(path, ((UnaryTree) tree).getExpression()), bindings, depth + 1);
+                constantOperands(trees, new TreePath(path, ((UnaryTree) tree).getExpression()), reference, integerDivision, next);
             case MULTIPLY, DIVIDE, REMAINDER, PLUS, MINUS, LEFT_SHIFT, RIGHT_SHIFT, UNSIGNED_RIGHT_SHIFT,
                 LESS_THAN, GREATER_THAN, LESS_THAN_EQUAL, GREATER_THAN_EQUAL, EQUAL_TO, NOT_EQUAL_TO, AND, XOR, OR,
                 CONDITIONAL_AND, CONDITIONAL_OR -> {
                 BinaryTree binary = (BinaryTree) tree;
-                yield constantOperands(new TreePath(path, binary.getLeftOperand()), bindings, depth + 1)
-                    && constantOperands(new TreePath(path, binary.getRightOperand()), bindings, depth + 1);
+                if (!integerDivision && (tree.getKind() == Tree.Kind.DIVIDE || tree.getKind() == Tree.Kind.REMAINDER)) {
+                    var resultType = trees.getTypeMirror(path).getKind();
+                    if (resultType != TypeKind.FLOAT && resultType != TypeKind.DOUBLE &&
+                        !nonzeroConstant(trees,new TreePath(path,binary.getRightOperand()))) yield false;
+                }
+                yield constantOperands(trees,new TreePath(path, binary.getLeftOperand()), reference, integerDivision, next)
+                    && constantOperands(trees,new TreePath(path, binary.getRightOperand()), reference, integerDivision, next);
             }
             case CONDITIONAL_EXPRESSION -> {
                 ConditionalExpressionTree choice = (ConditionalExpressionTree) tree;
-                yield constantOperands(new TreePath(path, choice.getCondition()), bindings, depth + 1)
-                    && constantOperands(new TreePath(path, choice.getTrueExpression()), bindings, depth + 1)
-                    && constantOperands(new TreePath(path, choice.getFalseExpression()), bindings, depth + 1);
+                yield constantOperands(trees,new TreePath(path, choice.getCondition()), reference, integerDivision, next)
+                    && constantOperands(trees,new TreePath(path, choice.getTrueExpression()), reference, integerDivision, next)
+                    && constantOperands(trees,new TreePath(path, choice.getFalseExpression()), reference, integerDivision, next);
             }
             case TYPE_CAST -> {
                 TypeCastTree cast = (TypeCastTree) tree;
                 yield scalar(trees.getTypeMirror(new TreePath(path, cast.getType()))) != null
-                    && constantOperands(new TreePath(path, cast.getExpression()), bindings, depth + 1);
+                    && constantOperands(trees,new TreePath(path, cast.getExpression()), reference, integerDivision, next);
             }
             default -> false;
         };
+    }
+
+    private static boolean nonzeroConstant(Trees trees, TreePath path) {
+        var node = path.getLeaf();
+        if (node instanceof ParenthesizedTree parenthesized) {
+            return nonzeroConstant(trees,new TreePath(path,parenthesized.getExpression()));
+        }
+        if (node instanceof UnaryTree unary && Set.of(Tree.Kind.UNARY_MINUS,Tree.Kind.UNARY_PLUS).contains(node.getKind())) {
+            return nonzeroConstant(trees,new TreePath(path,unary.getExpression()));
+        }
+        Object value = node instanceof LiteralTree literal ? literal.getValue() :
+            trees.getElement(path) instanceof VariableElement variable ? variable.getConstantValue() : null;
+        return value instanceof Number number && number.longValue() != 0 || value instanceof Character ch && ch != 0;
     }
 
     private boolean constantField(TreePath path, List<String> bindings) {

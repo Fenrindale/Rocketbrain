@@ -6,10 +6,13 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
-const { pathToFileURL } = require('node:url');
+const { fileURLToPath,pathToFileURL } = require('node:url');
 const { test } = require('node:test');
 const { analyzeJavaSources } = require('../src/java/signature-compiler');
-const { buildIntroduceParameter, verifyIntroducedParameter } = require('../src/java/introduce-parameter');
+const { buildIntroduceParameter, introduceParameterEdits, selectedCallers, verifyIntroducedParameter } = require('../src/java/introduce-parameter');
+const { resolveLaunch,serverSettings } = require('../src/java/runtime');
+const { StdioLsp,until } = require('./helpers/stdio-lsp');
+const { runJavaFixture } = require('./helpers/instance-inline-fixture');
 
 const config = process.env.ROCKETBRAIN_JAVA_TEST_CONFIG;
 const runProcess = promisify(execFile);
@@ -82,5 +85,179 @@ test('real Javac verifies the introduced parameter and retains direct and method
     await runProcess(jdk('javac'),['-proc:none','-d',root,file],{windowsHide:true,timeout:18000});
     const result = await runProcess(jdk('java'),['-cp',root,'ParameterWitness'],{windowsHide:true,timeout:15000});
     assert.equal(result.stdout.trim(),'2:3:14');
+  }
+});
+
+test('moving a complete String constant expression retains its interned identity', {skip:!config,timeout:65000},async t=>{
+  const options=JSON.parse(await fs.readFile(config,'utf8'));
+  const {javaHome}=options.settings||options;
+  const temporary=await fs.realpath(os.tmpdir());
+  const root=await fs.mkdtemp(path.join(temporary,'rb-parameter-string-'));
+  t.after(async()=>{
+    const owned=await fs.realpath(root);
+    assert.equal(path.dirname(owned),temporary);
+    assert.match(path.basename(owned),/^rb-parameter-string-/);
+    await fs.rm(owned,{recursive:true,force:true,maxRetries:8,retryDelay:180});
+  });
+  const file=path.join(root,'StringParameterWitness.java');
+  const uri=pathToFileURL(file).href;
+  const expression='TAG + "\\042"';
+  const original=[
+    'public final class StringParameterWitness {',
+    '    private static final String TAG = "A\\t";',
+    '    private static String label() {',
+    '        return '+expression+';',
+    '    }',
+    '    public static void main(String[] args) {',
+    '        java.util.function.Supplier<String> old = StringParameterWitness::label;',
+    '        System.out.print((label() == "A\\t\\042") + ":" + (old.get() == "A\\t\\042"));',
+    '    }',
+    '}', ''
+  ].join('\n');
+  const start=original.indexOf(expression), span={start,end:start+expression.length};
+  const inspect=(text,inspection)=>analyzeJavaSources({javaHome,storagePath:root,sources:[{uri,text}],inspection});
+  const before=await inspect(original,{kind:'introduceParameter',uri,...span});
+  assert.deepEqual(before.errors,[]);
+  assert.equal(before.introduceParameter.argument,'("A\\011") + "\\042"');
+  const unsafe=await inspect(original,{kind:'introduceParameter',uri,start,end:start+3});
+  assert.match(unsafe.introduceParameter.error,/complete scalar expression/u);
+  const draft=buildIntroduceParameter(original,uri,span,'value','    ',before.introduceParameter);
+  const {documents,updated}=introduceParameterEdits([{uri,text:original}],draft,selectedCallers(before,draft));
+  const transformed=documents.get(uri).source;
+  const after=await inspect(transformed);
+  assert.deepEqual(after.errors,[]);
+  assert.equal(verifyIntroducedParameter(before,draft,after,updated).updatedCalls,1);
+  for (const [binary,text] of [['before',original],['after',transformed]]) {
+    await fs.writeFile(file,text);
+    assert.deepEqual(await runJavaFixture({javaHome,file,binaryDirectory:path.join(root,binary),
+      className:'StringParameterWitness'}),{output:'true:true'});
+  }
+});
+
+test('Spring Maven direct callers and a method reference preserve evaluation order after extracting a constant expression', {
+  skip:!config,timeout:150000
+},async t=>{
+  const options=JSON.parse(await fs.readFile(config,'utf8'));
+  const {javaHome,serverPath}=options.settings||options;
+  const temporary=await fs.realpath(os.tmpdir());
+  const root=await fs.mkdtemp(path.join(temporary,'rb-parameter-spring-'));
+  const project=path.join(root,'project');
+  const ruleFile=path.join(project,'src','main','java','fixture','rules','PriceRules.java');
+  const appFile=path.join(project,'src','main','java','fixture','app','PriceApplication.java');
+  const ruleUri=pathToFileURL(ruleFile).href, appUri=pathToFileURL(appFile).href;
+  const expression='(localRate * 2) + PriceRules.FEE / 1';
+  const rules=[
+    'package fixture.rules;',
+    'public final class PriceRules {',
+    '    private static final int BASE = 6;',
+    '    private static final int FEE = 5;',
+    '    public static int score(int rate) {',
+    '        System.out.print("S" + rate);',
+    '        final int localRate = BASE;',
+    '        return '+expression+';',
+    '    }',
+    '    public static int fromOwner() { return score(8); }',
+    '}', ''
+  ].join('\n');
+  const application=[
+    'package fixture.app;',
+    'import java.util.function.IntUnaryOperator;',
+    'import fixture.rules.PriceRules;',
+    'import org.springframework.context.annotation.*;',
+    '@Configuration(proxyBeanMethods = false)',
+    'public class PriceApplication {',
+    '    private static int sequence;',
+    '    private static int next() { System.out.print("N" + ++sequence); return sequence; }',
+    '    @Bean String receipt() {',
+    '        IntUnaryOperator methodReference = PriceRules::score;',
+    '        int direct = PriceRules.score(next());',
+    '        int callback = methodReference.applyAsInt(next());',
+    '        return direct + ":" + callback + ":" + PriceRules.fromOwner();',
+    '    }',
+    '    public static void main(String[] args) {',
+    '        try (var context = new AnnotationConfigApplicationContext(PriceApplication.class)) {',
+    '            System.out.print("|" + context.getBean("receipt", String.class));',
+    '        }',
+    '    }',
+    '}', ''
+  ].join('\n');
+  let lsp;
+  t.after(async()=>{
+    await lsp?.close();
+    const owned=await fs.realpath(root);
+    assert.equal(path.dirname(owned),temporary);
+    assert.match(path.basename(owned),/^rb-parameter-spring-/);
+    await fs.rm(owned,{recursive:true,force:true,maxRetries:8,retryDelay:180});
+  });
+  for (const [file,text] of [[ruleFile,rules],[appFile,application]]) {
+    await fs.mkdir(path.dirname(file),{recursive:true});
+    await fs.writeFile(file,text,{flag:'wx'});
+  }
+  await fs.writeFile(path.join(project,'pom.xml'),`<project xmlns="http://maven.apache.org/POM/4.0.0">
+    <modelVersion>4.0.0</modelVersion><groupId>fixture</groupId><artifactId>spring-introduce-parameter</artifactId><version>1.0</version>
+    <properties><maven.compiler.release>25</maven.compiler.release></properties>
+    <dependencies><dependency><groupId>org.springframework</groupId><artifactId>spring-context</artifactId><version>7.0.10</version></dependency></dependencies>
+  </project>`,{flag:'wx'});
+  const projectUri=pathToFileURL(project).href;
+  const launch=resolveLaunch({javaHome,serverPath,storagePath:path.join(root,'jdt')});
+  const settings=serverSettings([{name:'JavaSE-25',path:javaHome,default:true}]);
+  lsp=new StdioLsp(launch);
+  await lsp.request('initialize',{
+    processId:process.pid,rootUri:projectUri,workspaceFolders:[{uri:projectUri,name:'spring-introduce-parameter'}],
+    capabilities:{workspace:{configuration:true,workspaceFolders:true}},initializationOptions:{workspaceFolders:[projectUri],settings}
+  },65000);
+  lsp.notify('initialized',{});
+  lsp.notify('workspace/didChangeConfiguration',{settings});
+  lsp.notify('textDocument/didOpen',{textDocument:{uri:appUri,languageId:'java',version:1,text:application}});
+  const command=(name,...args)=>lsp.request('workspace/executeCommand',{command:name,arguments:args},30000);
+  const classpath=await until(async()=>{
+    const projects=await command('java.project.getAll');
+    if (!projects?.some(value=>!path.relative(fileURLToPath(value),project))) return;
+    const result=await command('java.project.getClasspaths',projectUri,{scope:'runtime'});
+    return result?.classpaths?.some(value=>/spring-context-7\.0\.10\.jar$/u.test(value)) ?
+      result.classpaths.filter(value=>/\.jar$/iu.test(value)) : undefined;
+  },65000);
+  lsp.notify('textDocument/didClose',{textDocument:{uri:appUri}});
+  const sources=[{uri:ruleUri,text:rules},{uri:appUri,text:application}];
+  const compile=(sourceFiles,inspection)=>analyzeJavaSources({javaHome,storagePath:root,sources:sourceFiles,classpath,inspection});
+  const span={start:rules.indexOf(expression),end:rules.indexOf(expression)+expression.length};
+  const inspection={kind:'introduceParameter',uri:ruleUri,...span};
+  const before=await compile(sources,inspection);
+  assert.deepEqual(before.errors,[]);
+  const proof=before.introduceParameter;
+  assert.equal(proof.key,'fixture.rules.PriceRules#score(int)');
+  assert.equal(proof.type,'int');
+  assert.equal(proof.argument,'((6) * 2) + (5) / 1');
+  const draft=buildIntroduceParameter(rules,ruleUri,span,'discount','    ',proof);
+  const callers=selectedCallers(before,draft);
+  assert.equal(callers.length,2);
+  assert.deepEqual(new Set(callers.map(item=>item.uri)),new Set([ruleUri,appUri]));
+  const {documents,updated}=introduceParameterEdits(sources,draft,callers);
+  const changedRules=documents.get(ruleUri).source,changedApp=documents.get(appUri).source;
+  assert.match(changedRules,/int score\(int rate, int discount\)/u);
+  assert.match(changedRules,/return discount;/u);
+  assert.match(changedRules,/return score\(8, \(\(\(6\) \* 2\) \+ \(5\) \/ 1\)\);/u);
+  assert.match(changedApp,/PriceRules\.score\(next\(\), \(\(\(6\) \* 2\) \+ \(5\) \/ 1\)\)/u);
+  assert.match(changedApp,/PriceRules::score;/u);
+  const after=await compile(sources.map(item=>({...item,text:documents.get(item.uri).source})));
+  assert.deepEqual(after.errors,[]);
+  const verified=verifyIntroducedParameter(before,draft,after,updated);
+  assert.deepEqual(verified,{original:'fixture.rules.PriceRules#score(int)',
+    expanded:'fixture.rules.PriceRules#score(int,int)',parameter:'discount',updatedCalls:2});
+  assert.throws(()=>verifyIntroducedParameter(before,draft,after),/binding/);
+  const run=directory=>runJavaFixture({javaHome,file:appFile,files:[ruleFile,appFile],
+    binaryDirectory:path.join(root,directory),className:'fixture.app.PriceApplication',classpath});
+  const expected={output:'N1S1N2S2S8|17:17:17'};
+  assert.deepEqual(await run('before'),expected);
+  await fs.writeFile(ruleFile,changedRules);
+  await fs.writeFile(appFile,changedApp);
+  assert.deepEqual(await run('after'),expected);
+
+  for (const negative of ['rate * 2','10 / (rate - rate)','10 / 0']) {
+    const rejectedRules=rules.replace(expression,negative);
+    const start=rejectedRules.indexOf(negative);
+    const rejected=await compile([{uri:ruleUri,text:rejectedRules},sources[1]],{...inspection,start,end:start+negative.length});
+    assert.deepEqual(rejected.errors,[]);
+    assert.match(rejected.introduceParameter.error,/complete scalar expression/u);
   }
 });

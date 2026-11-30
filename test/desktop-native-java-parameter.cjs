@@ -2,6 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { placeCursor } = require('./desktop-native-declaration-usage.cjs');
 
 const file = 'IntroduceParameterShortcut.java';
 const text = [
@@ -15,22 +16,47 @@ const text = [
   '}',
   ''
 ].join('\n');
+const expressionFile='ParameterExpressionShortcut.java';
+const callerFile='ParameterExpressionCaller.java';
+const expression='BASE * 2 + 3';
+const expressionSource=[
+  'package dev.rocketbrain;',
+  'final class ParameterExpressionShortcut {',
+  '    private static final int BASE = 12;',
+  '    static int score(int seed) {',
+  '        return '+expression+';',
+  '    }',
+  '}', ''
+].join('\n');
+const callerSource=[
+  'package dev.rocketbrain;',
+  'final class ParameterExpressionCaller {',
+  '    int run() { return ParameterExpressionShortcut.score(9); }',
+  '}', ''
+].join('\n');
 const editor = page => page.locator('[id="workbench.parts.editor"]');
 const lines = page => editor(page).locator('.monaco-editor .view-lines .view-line:visible');
 const picker = page => page.locator('.quick-input-widget:visible').first();
 const modal = page => page.locator('.monaco-dialog-box:visible');
 
 function seedIntroduceParameterShortcut(project) {
-  fs.writeFileSync(path.join(project,'src','main','java','dev','rocketbrain',file),text,{flag:'wx'});
+  const source=path.join(project,'src','main','java','dev','rocketbrain');
+  fs.writeFileSync(path.join(source,file),text,{flag:'wx'});
+  fs.writeFileSync(path.join(source,expressionFile),expressionSource,{flag:'wx'});
+  fs.writeFileSync(path.join(source,callerFile),callerSource,{flag:'wx'});
 }
 
-async function exerciseIntroduceParameterShortcut(page,step) {
+async function openSource(page,name) {
   const active = lines(page).first();
   if (await active.isVisible()) await active.click({timeout:10000});
   await page.keyboard.press('Control+Shift+n');
-  await picker(page).locator('input').first().fill(file,{timeout:10000});
-  await picker(page).getByText(file,{exact:true}).first().click({timeout:15000});
+  await picker(page).locator('input').first().fill(name,{timeout:10000});
+  await picker(page).getByText(name,{exact:true}).first().click({timeout:15000});
   await picker(page).waitFor({state:'hidden',timeout:10000});
+}
+
+async function exerciseIntroduceParameterShortcut(page,step) {
+  await openSource(page,file);
   await lines(page).filter({hasText:/return\s+73;/}).first().click({timeout:10000});
   await page.keyboard.press('Control+g');
   await picker(page).locator('input').first().waitFor({timeout:10000});
@@ -42,6 +68,7 @@ async function exerciseIntroduceParameterShortcut(page,step) {
   await picker(page).getByText('Introduce Java Parameter',{exact:true}).first().waitFor({timeout:10000});
   await picker(page).locator('input').first().fill('answer',{timeout:10000});
   await page.keyboard.press('Enter');
+  await picker(page).getByText('Keep Original Calls',{exact:true}).first().click({timeout:45000});
   const apply = modal(page).getByRole('button',{name:'Apply Refactoring',exact:true});
   await apply.waitFor({timeout:60000});
   await editor(page).getByRole('tab',{name:/Introduce Java Parameter.*answer.*IntroduceParameterShortcut\.java/})
@@ -55,6 +82,24 @@ async function exerciseIntroduceParameterShortcut(page,step) {
   await page.keyboard.press('Control+z');
   await lines(page).filter({hasText:/return\s+73;/}).first().waitFor({timeout:10000});
   step('Java editor → Ctrl+Alt+P','Introduced a trailing parameter from a scalar return, verified the retained forwarding signature in the review, and restored the original method with one Undo.');
+
+  await page.keyboard.press('Control+s');
+  await openSource(page,expressionFile);
+  await placeCursor(page,expression,4);
+  await page.keyboard.press('Control+Alt+p');
+  await picker(page).getByText('Introduce Java Parameter',{exact:true}).first().waitFor({timeout:10000});
+  await picker(page).locator('input').first().fill('weight',{timeout:10000});
+  await page.keyboard.press('Enter');
+  await picker(page).getByText('Update Workspace Calls',{exact:true}).first().click({timeout:45000});
+  await apply.waitFor({timeout:60000});
+  await apply.click({timeout:10000});
+  await modal(page).waitFor({state:'hidden',timeout:10000});
+  await openSource(page,expressionFile);
+  await lines(page).filter({hasText:/static int score\(int seed, int weight\)/u}).first().waitFor({timeout:12000});
+  await lines(page).filter({hasText:/return weight;/u}).first().waitFor({timeout:12000});
+  await openSource(page,callerFile);
+  await lines(page).filter({hasText:/ParameterExpressionShortcut\.score\(9, \(\(12\) \* 2 \+ 3\)\);/u}).first().waitFor({timeout:12000});
+  step('Java expression and callers → Ctrl+Alt+P','Moved a selected compile-time expression into a new parameter, applied the review, and verified the direct call in another Java file.');
 }
 
 module.exports = { seedIntroduceParameterShortcut,exerciseIntroduceParameterShortcut };

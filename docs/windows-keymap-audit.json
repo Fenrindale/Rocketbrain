@@ -3349,7 +3349,7 @@
           "리팩터링"
         ],
         "connection": "partial",
-        "note": "저장된 private static 메서드가 직접 반환하는 리터럴을 매개변수로 옮기고 기존 시그니처를 유지한다. 일반 표현식과 호출부 전달은 남아 있다.",
+        "note": "가져온 프로젝트의 static 메서드가 직접 반환하는 컴파일 시간 식을 매개변수로 옮긴다. 기존 시그니처를 유지하며 컴파일러가 확인한 직접 호출부를 수정할 수 있다. 가변 값에 의존하는 식과 상속 메서드는 남아 있다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
           "src/java/introduce-parameter.js"

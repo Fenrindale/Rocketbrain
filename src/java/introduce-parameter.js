@@ -8,6 +8,7 @@ const { validIdentifier } = require('./file-templates');
 
 const COMMAND = 'rocketbrain.java.introduceParameter';
 const TITLE = 'Introduce Java Parameter';
+const supportedTypes = new Set(['boolean','char','byte','short','int','long','float','double','java.lang.String']);
 
 function literalType(token) {
   if (token.kind === 'string') return 'java.lang.String';
@@ -83,17 +84,41 @@ function targetForLiteral(text, uri, selection) {
   return { ...chosen.method, owner:chosen.owner.fqn,from,to,brace,paramsEnd,prefix,literal,type,bodyTokens:bodies };
 }
 
-function buildIntroduceParameter(text, uri, selection, name, indent) {
+function targetForExpression(text, proof) {
+  if (proof?.error) throw Error(proof.error);
+  if (!proof || ![proof.from,proof.returnTypeEnd,proof.bodyStart,proof.start,proof.end,proof.to].every(Number.isSafeInteger) ||
+      !(0<=proof.from && proof.from<proof.returnTypeEnd && proof.returnTypeEnd<proof.bodyStart && proof.bodyStart<proof.start &&
+        proof.start<proof.end && proof.end<proof.to && proof.to<=text.length) ||
+      typeof proof.key!=='string' || !proof.key || typeof proof.owner!=='string' || !proof.owner || typeof proof.literal!=='boolean' ||
+      !supportedTypes.has(proof.type) || !validIdentifier(proof.name) || !Array.isArray(proof.parameters) ||
+      !proof.parameters.every(validIdentifier) || typeof proof.argument!=='string' || !proof.argument || proof.argument.length>16000 ||
+      text[proof.bodyStart]!=='{' || text[proof.to-1]!=='}') throw Error('Javac did not identify the exact declaration and expression.');
+  const { tokens,issues }=lexJava(text.slice(proof.from,proof.bodyStart));
+  const at=tokens.findIndex((token,index)=>proof.from+token.start>=proof.returnTypeEnd && token.text===proof.name && tokens[index+1]?.text==='(');
+  const close=at>=0?matching(tokens,at+1):-1;
+  const body=lexJava(text.slice(proof.bodyStart,proof.to));
+  const lineStart=text.lastIndexOf('\n',proof.from-1)+1;
+  const lineEnd=text.indexOf('\n',proof.to);
+  const prefix=text.slice(lineStart,proof.from);
+  if (issues.length || body.issues.length || close<0 || !/^[ \t]*$/u.test(prefix) ||
+      !/^[ \t\r]*$/u.test(text.slice(proof.to,lineEnd<0?text.length:lineEnd))) {
+    throw Error('Use a Java method with recognizable declaration and body boundaries.');
+  }
+  return {...proof,isLiteral:proof.literal,prefix,brace:proof.bodyStart,paramsEnd:proof.from+tokens[close].start,bodyTokens:body.tokens,
+    parameters:proof.parameters.map(name=>({name})),literal:{start:proof.start,end:proof.end,text:text.slice(proof.start,proof.end)}};
+}
+
+function buildIntroduceParameter(text, uri, selection, name, indent, expression) {
   if (!validIdentifier(name)) throw Error('Enter a Java parameter name.');
   if (!/^(\t| {1,16})$/u.test(indent)) throw Error('Use the current Java editor indentation.');
-  const target = targetForLiteral(text,uri,selection);
+  const target = expression ? targetForExpression(text,expression) : targetForLiteral(text,uri,selection);
   if (target.parameters.some(parameter => parameter.name === name) ||
       target.bodyTokens.some(token => token.kind === 'id' && token.text === name)) {
     throw Error('The Java parameter name conflicts with an existing name in this method.');
   }
   const eol = text.includes('\r\n') ? '\r\n' : '\n';
   const base = target.prefix;
-  const args = [...target.parameters.map(parameter => parameter.name),target.literal.text];
+  const args = [...target.parameters.map(parameter => parameter.name),target.argument ?? target.literal.text];
   const header = text.slice(target.from,target.brace);
   const forwarding = header + '{' + eol + base + indent + 'return ' + target.name + '(' + args.join(', ') + ');' +
     eol + base + '}';
@@ -106,7 +131,52 @@ function buildIntroduceParameter(text, uri, selection, name, indent) {
   };
 }
 
-function verifyIntroducedParameter(before,draft,after) {
+const callAnchor = item => JSON.stringify([item.uri,item.enclosingKey,item.ordinal]);
+
+function selectedCallers(before,draft) {
+  const key=draft.target.key;
+  const calls=before.calls.filter(item=>item.methodKey===key&&!item.constructor);
+  if (calls.some(item=>item.enclosingKey===key)) throw Error('Recursive Java calls require a separate Introduce Parameter review.');
+  return calls;
+}
+
+function expressionSelection(text,start,end) {
+  if (start===end) return {start,end};
+  const selected=text.slice(start,end);
+  if (!selected.trim()) throw Error('Select a complete Java return expression.');
+  return {start:start+selected.length-selected.trimStart().length,end:end-(selected.length-selected.trimEnd().length)};
+}
+
+function introduceParameterEdits(sources,draft,callers=[]) {
+  const original=new Map(sources.map(source=>[source.uri,source.text]));
+  const changes=new Map([[draft.uri,[{start:draft.target.from,end:draft.target.to,text:draft.edit.newText}]]]);
+  const updated=new Set();
+  for (const call of callers) {
+    const source=original.get(call.uri), close=call.end-1, site=callAnchor(call);
+    if (source===undefined || !Number.isSafeInteger(call.start) || !Number.isSafeInteger(close) || call.start<0 ||
+        close<=call.start || source[close]!==')' || updated.has(site) || call.methodKey!==draft.target.key || call.constructor) {
+      throw Error('Javac did not identify a unique direct Java call site to update.');
+    }
+    if (!changes.has(call.uri)) changes.set(call.uri,[]);
+    const argument=(draft.target.parameters.length?', ':'')+'('+draft.target.argument+')';
+    changes.get(call.uri).push({start:close,end:close,text:argument});
+    updated.add(site);
+  }
+  const documents=new Map();
+  for (const [uri,operations] of changes) {
+    const base=original.get(uri);
+    let source=base, end=base.length+1;
+    for (const edit of operations.sort((a,b)=>b.start-a.start || b.end-a.end)) {
+      if (edit.end>end || edit.start>=end) throw Error('The Java signature and call-site changes overlap.');
+      source=source.slice(0,edit.start)+edit.text+source.slice(edit.end);
+      end=edit.start;
+    }
+    documents.set(uri,{source,edits:operations.map(edit=>({range:rangeAt(base,edit.start,edit.end),newText:edit.text}))});
+  }
+  return {documents,updated};
+}
+
+function verifyIntroducedParameter(before,draft,after,updated=new Set()) {
   const known = report => !report?.errors?.length && ['methods','calls','methodReferences','lambdas'].every(key => Array.isArray(report?.[key]));
   if (!known(before) || !known(after)) {
     throw Error('Javac could not attribute both the original and introduced parameter.');
@@ -122,6 +192,7 @@ function verifyIntroducedParameter(before,draft,after) {
   const formal = method => method.parameters.map(item => [item.name,item.type,item.erasure]);
   const same = (left,right) => JSON.stringify(left) === JSON.stringify(right);
   if (existing.length !== 1 || proposed.length !== 2 || !wrapper || !expanded || !parameter ||
+      draft.target.key && old.key!==draft.target.key ||
       wrapper.returnType !== old.returnType || expanded.returnType !== old.returnType ||
       !same(wrapper.modifiers,old.modifiers) || !same(expanded.modifiers,old.modifiers) ||
       !same(formal(wrapper),formal(old)) || !same(formal(expanded).slice(0,-1),formal(old)) ||
@@ -133,18 +204,19 @@ function verifyIntroducedParameter(before,draft,after) {
   if (delegate.length !== 1 || delegate[0].methodKey !== expanded.key || delegate[0].resultType !== old.returnType) {
     throw Error('Javac did not bind the forwarding call to the introduced-parameter overload.');
   }
-  function signatures(rows, translate) {
+  function signatures(rows, translate, calls=false) {
     return rows.map(item => JSON.stringify([
       item.uri,translate && isOldBody(item) ? expanded.key : item.enclosingKey,
-      item.methodKey,item.resultType,item.targetType,item.constructor
+      translate&&calls&&updated.has(callAnchor(item))?expanded.key:item.methodKey,item.resultType,item.targetType,item.constructor,
+      calls?item.ordinal:undefined
     ])).sort();
   }
-  if (!same(signatures(before.calls,true),signatures(after.calls.filter(item => !isOldBody(item)),false)) ||
+  if (!same(signatures(before.calls,true,true),signatures(after.calls.filter(item => !isOldBody(item)),false,true)) ||
       !same(signatures(before.methodReferences,true),signatures(after.methodReferences,false)) ||
       !same(signatures(before.lambdas,true),signatures(after.lambdas,false))) {
     throw Error('The new overload changes an existing Java call, method reference or lambda binding.');
   }
-  return { original:old.key, expanded:expanded.key, parameter:parameter.name };
+  return { original:old.key, expanded:expanded.key, parameter:parameter.name, updatedCalls:updated.size };
 }
 
 function registerIntroduceParameter(vscode,{
@@ -154,7 +226,7 @@ function registerIntroduceParameter(vscode,{
     document.uri?.scheme === 'file' && vscode.workspace.getWorkspaceFolder(document.uri);
   const normalize = text => text.replace(/\r\n/g,'\n');
   let disposed = false;
-  async function prepare(document,range,name,indent,cancellation) {
+  async function prepare(document,range,name,indent,cancellation,chooseScope) {
     assertReady(cancellation);
     const { uri, version } = document;
     const text = document.getText();
@@ -169,22 +241,30 @@ function registerIntroduceParameter(vscode,{
           java.getState().runtimeIdentity !== state.runtimeIdentity) throw Error('The Java source or runtime changed.');
     }
     anchored(cancellation);
-    const selection = { start:document.offsetAt(range.start),end:document.offsetAt(range.end) };
-    const draft = buildIntroduceParameter(text,current.uri,selection,name,indent);
-    const before = await compile(state,project,sources.map(file => file === current ? {...file,text} : file),undefined,
+    const selection = expressionSelection(text,document.offsetAt(range.start),document.offsetAt(range.end));
+    const inputs = sources.map(file=>file===current?{...file,text}:file);
+    const before = await compile(state,project,inputs,{kind:'introduceParameter',uri:current.uri,...selection},
       cancellation,{errorTitle:'Compile the original Java source before introducing a parameter: '});
     anchored(cancellation);
-    const after = await compile(state,project,sources.map(file => file === current ? {...file,text:draft.source} : file),undefined,
+    const expression=before.introduceParameter || {error:'Javac did not return a verified Java expression.'};
+    const draft = buildIntroduceParameter(text,current.uri,selection,name,indent,expression);
+    const direct=selectedCallers(before,draft);
+    const decision = chooseScope && direct.length ? await chooseScope(direct,draft.target.isLiteral) : 'delegate';
+    if (decision===undefined) return;
+    anchored(cancellation);
+    const {documents,updated}=introduceParameterEdits(inputs,draft,decision==='update'?direct:[]);
+    const after = await compile(state,project,inputs.map(file=>documents.has(file.uri)?{...file,text:documents.get(file.uri).source}:file),undefined,
       cancellation,{errorTitle:'The introduced parameter would fail Java compiler analysis: '});
     if (before.classpathFingerprint !== after.classpathFingerprint) throw Error('The Java classpath changed during analysis.');
-    const proof = verifyIntroducedParameter(before,draft,after);
+    const proof = verifyIntroducedParameter(before,draft,after,updated);
     const originals = new Map(sources.map(file => [file.uri,file.sha]));
     anchored(cancellation);
-    const reviewed = await java.refactoring.previewWorkspaceEdit({documentChanges:[{
-      textDocument:{uri:current.uri,version},edits:[draft.edit]
-    }]},{
+    const reviewed = await java.refactoring.previewWorkspaceEdit({documentChanges:[...documents].map(([uri,result])=>({
+      textDocument:{uri,version:uri===current.uri?version:null},edits:result.edits
+    }))},{
       title:TITLE + ' · ' + name,kind:'refactor.extract.parameter',anchorDocument:document,cancellation,
-      warnings:['The original method signature stays available and passes the selected literal to the private overload. The selected return is the only replacement.'],
+      warnings:['The original declaration forwards the selected expression to the new overload.'+(updated.size?
+        ` The ${updated.size} reviewed direct workspace call(s) pass the new argument. Method references still use the original declaration.`:'')],
       validate:async token => {
         anchored(token);
         const live = await classSources(project,token);
@@ -203,19 +283,24 @@ function registerIntroduceParameter(vscode,{
   const subscription = vscode.commands.registerCommand(COMMAND,async anchor => {
     try {
       const { document,range } = await selectedExtraction(vscode,anchor);
-      if (!saved(document) || !range) throw Error('Select a literal in a saved Java source file.');
+      if (!saved(document) || !range) throw Error('Select a return expression in a saved Java source file.');
       const version = document.version;
       const editor = vscode.window.activeTextEditor;
       const size = Number(editor?.options.tabSize);
       const indent = editor?.options.insertSpaces === false ? '\t' : ' '.repeat(Number.isInteger(size) && size >= 1 && size <= 16 ? size : 4);
       const name = await vscode.window.showInputBox({
-        title:TITLE,prompt:'Name the parameter for the selected return literal.',value:'value',
+        title:TITLE,prompt:'Name the parameter for the selected return expression.',value:'value',
         validateInput:value => validIdentifier(value) ? undefined : 'Enter a Java parameter name.'
       });
       if (name === undefined) return;
       if (disposed || document.version !== version) throw Error('The Java source changed while naming the parameter.');
-      const plan = await operation('Verify Java Introduce Parameter',token => prepare(document,range,name,indent,token));
-      return await java.refactoring.review(plan);
+      const plan = await operation('Verify Java Introduce Parameter',token => prepare(document,range,name,indent,token,async (direct,isLiteral)=>{
+        const update={label:'Update Workspace Calls',description:`${direct.length} compiler-resolved direct call(s)`,value:'update'};
+        const keep={label:'Keep Original Calls',description:'Forward the expression through the original signature',value:'delegate'};
+        const selected=await vscode.window.showQuickPick(isLiteral?[keep,update]:[update,keep],{title:'Choose Introduce Parameter Calls'},token);
+        return selected?.value;
+      }));
+      if (plan) return await java.refactoring.review(plan);
     } catch (error) {
       if (!disposed) void vscode.window.showErrorMessage('Rocketbrain Java: ' + error.message);
     }
@@ -223,4 +308,4 @@ function registerIntroduceParameter(vscode,{
   return { prepare,dispose(){ disposed = true; subscription.dispose(); } };
 }
 
-module.exports = { COMMAND, buildIntroduceParameter, registerIntroduceParameter, verifyIntroducedParameter };
+module.exports = { COMMAND, buildIntroduceParameter, introduceParameterEdits, registerIntroduceParameter, selectedCallers, verifyIntroducedParameter };
