@@ -137,9 +137,12 @@ function labelIndex(tokens, index) {
 
 function blockLayout(tokens, first, anonymous, captureStatements = false) {
   const lines = new Map(), blocks = [], keywords = new Set(), ranges = [];
-  const groups = [];
+  const groups = [], branches = [];
   function startBranch(block) {
-    if (captureStatements) groups.push(block.statements = []);
+    if (!captureStatements) return;
+    block.branchIndex = groups.length;
+    groups.push(block.statements = []);
+    branches.push({ kind: block.kind, parent: block.parentBranch });
   }
   const initial = first >= 2 && labelIndex(tokens, first - 2) === first ? first - 2 : first;
   let beginning = true, expressionCases = 0, declaring = false, handler = false, outerEnd;
@@ -224,7 +227,7 @@ function blockLayout(tokens, first, anonymous, captureStatements = false) {
     }
     if (opens.has(kind)) {
       const pending = kind === 'IF' ? 'THEN' : kind === 'WHILE' ? 'DO' : kind === 'CASE' ? 'WHEN' : null;
-      blocks.push({ kind, depth, pending, opener });
+      blocks.push({ kind, depth, pending, opener, parentBranch: block?.branchIndex });
       startBranch(blocks.at(-1));
       if (blocks.length > 16) throw Error('Format at most 16 stored-program block levels.');
       i = opener;
@@ -243,7 +246,7 @@ function blockLayout(tokens, first, anonymous, captureStatements = false) {
     }
   }
   if (blocks.length || expressionCases) throw mismatch();
-  return { lines, keywords, outerEnd, ranges, groups };
+  return { lines, keywords, outerEnd, ranges, groups, branches };
 }
 
 function storedProgramLayout(tokens, options, captureStatements) {
@@ -262,8 +265,8 @@ function storedProgramLayout(tokens, options, captureStatements) {
 function programStatementGroups(source, options) {
   const program = storedProgramLayout(layout(source, options).tokens, options, true);
   if (program) {
-    const { start, end, groups } = program;
-    return { start, end, groups };
+    const { start, end, groups, branches } = program;
+    return { start, end, groups, branches };
   }
 }
 

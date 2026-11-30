@@ -82,6 +82,23 @@ function branchingDecimalFunction(name) {
     '  ELSE', '    RETURN -1.0000;', '  END IF;', 'END//', 'DELIMITER ;', ''].join('\n');
 }
 
+const loopOperand = '(amount * 1.25)';
+
+function loopingDecimalFunction(name, loop) {
+  const before = ['DELIMITER //', 'CREATE FUNCTION ' + name + '(steps INT, base DECIMAL(9,2))',
+    'RETURNS DECIMAL(22,4) DETERMINISTIC NO SQL', 'BEGIN', '  DECLARE total DECIMAL(17,4) DEFAULT 0;',
+    '  DECLARE idx INT DEFAULT 0;'];
+  const whileBody = ['  DECLARE amount DECIMAL(6,2) DEFAULT 2;', '  WHILE idx < steps DO', '    BEGIN',
+    '      DECLARE amount DECIMAL(9,2) DEFAULT base;', '      SET amount = amount + idx * 0.25;',
+    '      SET total = total + ' + loopOperand + ';', '    END;', '    SET idx = idx + 1;', '  END WHILE;',
+    '  RETURN total + amount;'];
+  const loopBody = ['  DECLARE amount DECIMAL(9,2) DEFAULT base;', '  repeat_amount: LOOP',
+    '    IF steps IS NULL OR idx >= steps THEN', '      LEAVE repeat_amount;', '    END IF;',
+    '    SET amount = amount + 0.25;', '    SET total = total + ' + loopOperand + ';',
+    '    SET idx = idx + 1;', '  END LOOP repeat_amount;', '  RETURN total;'];
+  return [...before, ...(loop === 'WHILE' ? whileBody : loopBody), 'END//', 'DELIMITER ;', ''].join('\n');
+}
+
 function decimalProcedure(name, value, calls = []) {
   return ['DELIMITER //', `CREATE PROCEDURE ${name}(IN premium DECIMAL(12,2), OUT answer DECIMAL(12,2))`,
     'BEGIN', '  SET answer = ' + value + ';', '  SET answer = answer + premium;', 'END//', 'DELIMITER ;', ...calls, ''].join('\n');
@@ -137,6 +154,26 @@ test('Introduce Variable keeps an exact decimal subexpression after writes and w
   const unsafeConditional = functionSource('conditional_expr', 'CASE WHEN factor = 1 THEN (2 + 3) ELSE 0 END');
   assert.throws(() => prepareRoutineRefactor(unsafeConditional, selection(unsafeConditional, '(2 + 3)'), options, 'variable'),
     /exact decimal literals/);
+});
+
+test('Introduce Variable keeps each loop evaluation and resolves the innermost BEGIN declarations', () => {
+  const source = loopingDecimalFunction('while_values', 'WHILE').replaceAll('\n', '\r\n');
+  const plan = prepareRoutineRefactor(source, selection(source, loopOperand), options, 'variable');
+  assert.equal(plan.type, 'DECIMAL(12,4)');
+  const changed = edits(source, plan.plan('held_value'));
+  assert.match(changed, /WHILE idx < steps DO\r\n    BEGIN\r\n      DECLARE `held_value` DECIMAL\(12,4\);\r\n      DECLARE amount DECIMAL\(9,2\) DEFAULT base;/u);
+  assert.match(changed, /SET amount = amount \+ idx \* 0\.25;\r\n      SET `held_value` = \(amount \* 1\.25\);\r\n      SET total = total \+ `held_value`;/u);
+  assert.equal(changed.slice(0, changed.indexOf('    BEGIN')), source.slice(0, source.indexOf('    BEGIN')));
+  assert.equal(changed.slice(changed.indexOf('    END;')), source.slice(source.indexOf('    END;')));
+  assert.throws(() => plan.plan('amount'), /unused routine identifier/);
+  const plain = loopingDecimalFunction('loop_values', 'LOOP');
+  const rewritten = edits(plain, prepareRoutineRefactor(plain, selection(plain, loopOperand), options, 'variable').plan('held_value'));
+  assert.match(rewritten, /BEGIN\n  DECLARE `held_value` DECIMAL\(12,4\);\n  DECLARE total/u);
+  assert.match(rewritten, /END IF;\n    SET amount = amount \+ 0\.25;\n    SET `held_value` = \(amount \* 1\.25\);\n    SET total = total \+ `held_value`;/u);
+  assert.throws(() => prepareRoutineRefactor(source, selection(source, 'idx < steps'), options, 'variable'));
+  const handler = source.replace('WHILE idx < steps DO', 'DECLARE CONTINUE HANDLER FOR SQLEXCEPTION BEGIN')
+    .replace('END WHILE;', 'END;');
+  assert.throws(() => prepareRoutineRefactor(handler, selection(handler, loopOperand), options, 'variable'), /inside a BEGIN block/);
 });
 
 test('workspace parameter extraction updates exact CALLs while preserving the unresolved source text', () => {
@@ -860,6 +897,23 @@ test('owned engine runs the original and rewritten procedure/function drafts wit
       assert.equal(await evaluate(`${branching}_local(${inputs})`), value);
     }
     t.diagnostic(server.version + ' kept exact four-place results, NULLs and skipped IF branches after nested extraction.');
+
+    for (const [loop, expected] of [['WHILE', ['10.4375', '-2.6875', '2.0000', null, '2.0000']],
+      ['LOOP', ['9.3750', '-4.0625', '0.0000', null, '0.0000']]]) {
+      const loopName = 'rb_loop_value_' + loop.toLowerCase() + '_' + id;
+      const draft = loopingDecimalFunction(loopName, loop);
+      const plan = prepareRoutineRefactor(draft, selection(draft, loopOperand), observedOptions, 'variable');
+      assert.equal(plan.type, 'DECIMAL(12,4)');
+      const rewritten = edits(draft, plan.plan('held_value')).replaceAll(loopName, loopName + '_local');
+      await runScript(draft);
+      await runScript(rewritten);
+      const inputs = ['3,2.00', '2,-2.00', '0,NULL', '3,NULL', 'NULL,NULL'];
+      for (const [index, input] of inputs.entries()) {
+        assert.equal(await evaluate(loopName + '(' + input + ')'), expected[index]);
+        assert.equal(await evaluate(loopName + '_local(' + input + ')'), expected[index]);
+      }
+    }
+    t.diagnostic(server.version + ' preserved zero and repeated WHILE/LOOP iterations, shadowed BEGIN locals, and nullable DECIMAL results.');
 
     for (const [suffix, type, expression, expected, read] of [
       ['date', 'DATE', foldedDate, '2024-02-29', value => `DATE_FORMAT(${value}, '%Y-%m-%d')`],

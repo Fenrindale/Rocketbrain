@@ -13,6 +13,7 @@ const identifier = token => token && ['identifier', 'word'].includes(token.kind)
 const normalized = token => token.value.toLowerCase();
 const modes = new Set(['IN', 'OUT', 'INOUT']);
 const compoundHeads = new Set(['BEGIN', 'IF', 'LOOP', 'WHILE', 'REPEAT', 'CASE']);
+const variableScopes = new Set(['BEGIN', 'IF', 'LOOP', 'WHILE']);
 const storedKinds = new Set(['PROCEDURE', 'FUNCTION', 'TRIGGER', 'EVENT']);
 const characteristics = new Set(['DETERMINISTIC', 'NOT', 'LANGUAGE', 'CONTAINS', 'NO', 'READS', 'MODIFIES', 'SQL', 'COMMENT']);
 
@@ -120,29 +121,46 @@ function selectedExpression(program, selection) {
 
 function scopedArithmeticSelection(program, selection, source, options) {
   const { part, tokens } = program;
-  const { groups } = programStatementGroups(source.slice(part.start, part.end), options) || {};
+  const { groups, branches } = programStatementGroups(source.slice(part.start, part.end), options) || {};
   if (!groups?.[0]?.length || tokens.some(token => token.kind === 'parameter')) return;
   const local = { start: selection.start - part.start, end: selection.end - part.start };
   const containing = groups.flat().filter(statement => statement.codeStart <= local.start && local.end <= statement.codeEnd);
   const target = containing.find(statement => ['SET', 'RETURN'].includes(statement.kind));
   if (!target) return;
-  if (containing.some(statement => statement !== target && statement.kind !== 'IF')) {
-    throw Error('Select arithmetic in a SET or RETURN directly within an IF branch or the outer routine block.');
+  if (containing.some(statement => statement !== target && !variableScopes.has(statement.kind))) {
+    throw Error('Select arithmetic in a SET or RETURN inside a BEGIN block, IF branch, WHILE, or LOOP.');
+  }
+  const branchPath = [];
+  for (let index = groups.findIndex(group => group.includes(target)); index !== undefined; index = branches[index].parent) {
+    branchPath.unshift(index);
   }
   const fields = new Map(program.argumentsByName);
   const starts = new Map(tokens.map((token, index) => [token.start, index]));
   const ends = new Map(tokens.map((token, index) => [token.end, index]));
   const statementTokens = statement => tokens.slice(starts.get(statement.codeStart), ends.get(statement.codeEnd) + 1);
-  for (const statement of groups[0]) {
-    if (statement.kind !== 'DECLARE') break;
-    const declared = statementTokens(statement);
-    const name = declared[1];
-    const defaultAt = declared.findIndex((token, index) => index > 1 && word(token) === 'DEFAULT');
-    const type = routineScalarType(declared.slice(2, defaultAt < 0 ? undefined : defaultAt));
-    if (!identifier(name) || !type || fields.has(normalized(name))) {
-      throw Error('Use distinct local variables with supported scalar types in the outer routine block.');
+  let declarationAt;
+  for (const index of branchPath) {
+    const statements = groups[index];
+    if (branches[index].kind !== 'BEGIN') {
+      if (statements.some(statement => statement.kind === 'DECLARE')) {
+        throw Error('Declare local variables inside a BEGIN block.');
+      }
+      continue;
     }
-    fields.set(normalized(name), type);
+    declarationAt = statements[0].codeStart;
+    const declaredHere = new Set(index === 0 ? fields.keys() : []);
+    for (const statement of statements) {
+      if (statement.kind !== 'DECLARE') break;
+      const declared = statementTokens(statement);
+      const name = declared[1];
+      const defaultAt = declared.findIndex((token, index) => index > 1 && word(token) === 'DEFAULT');
+      const type = routineScalarType(declared.slice(2, defaultAt < 0 ? undefined : defaultAt));
+      if (!identifier(name) || !type || declaredHere.has(normalized(name))) {
+        throw Error('Use distinct local variables with supported scalar types inside each BEGIN block.');
+      }
+      declaredHere.add(normalized(name));
+      fields.set(normalized(name), type);
+    }
   }
   const statement = statementTokens(target);
   const assignment = target.kind === 'SET' && identifier(statement[1]) && symbol(statement[2], '=');
@@ -152,7 +170,7 @@ function scopedArithmeticSelection(program, selection, source, options) {
   const expression = statement.slice(assignment ? 3 : 1);
   if (!expression.length || expression[0].start > local.start || expression.at(-1).end < local.end) return;
   const extracted = exactSubexpression(expression, fields, local);
-  return { statementAt: part.start + target.codeStart, declarationAt: part.start + groups[0][0].codeStart, extracted };
+  return { statementAt: part.start + target.codeStart, declarationAt: part.start + declarationAt, extracted };
 }
 
 function readCall(tokens, part, program) {
