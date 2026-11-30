@@ -343,6 +343,15 @@ test('Oracle adapter applies conditions, periodic hits and logpoints to real own
     const event = (name, after = 0) => waitFor(packet => packet.event === name && packet.seq > after);
     const request = (name, args) => answer(send(name, args));
     const logs = () => packets.filter(packet => packet.event === 'output').map(packet => packet.body.output);
+    async function continueTo(after, breakpoint, line, expression, result) {
+      await request('continue', { threadId: 1 });
+      const stopped = await event('stopped', after.seq);
+      assert.deepEqual(stopped.body.hitBreakpointIds, [breakpoint.id]);
+      const { stackFrames: [frame] } = await request('stackTrace', { threadId: 1 });
+      assert.equal(frame.line, line);
+      assert.deepEqual(await request('evaluate', { frameId: frame.id, expression }), { result, variablesReference: 0 });
+      return stopped;
+    }
     try {
       const caps = await request('initialize');
       assert.equal(caps.supportsConditionalBreakpoints, true);
@@ -359,23 +368,12 @@ test('Oracle adapter applies conditions, periodic hits and logpoints to real own
       await request('configurationDone');
       await answer(pending);
       const start = await event('stopped');
-      await request('continue', { threadId: 1 });
-      const conditional = await event('stopped', start.seq);
-      assert.deepEqual(conditional.body.hitBreakpointIds, [breakpoints[0].id]);
-      let stack = await request('stackTrace', { threadId: 1 });
-      assert.equal(stack.stackFrames[0].line, 9);
-      assert.deepEqual(await request('evaluate', { frameId: stack.stackFrames[0].id, expression: 'v_index' }),
-        { result: '3', variablesReference: 0 });
+      const firstMatch = await continueTo(start, breakpoints[0], 9, 'v_index', '3');
       assert.deepEqual(logs(), ['index=2, total=4\n']);
 
-      await request('continue', { threadId: 1 });
-      const ordinary = await event('stopped', conditional.seq);
-      assert.deepEqual(ordinary.body.hitBreakpointIds, [breakpoints[2].id]);
-      stack = await request('stackTrace', { threadId: 1 });
-      assert.equal(stack.stackFrames[0].line, 12);
-      assert.deepEqual(await request('evaluate', { frameId: stack.stackFrames[0].id, expression: 'v_result' }),
-        { result: '20', variablesReference: 0 });
+      const secondMatch = await continueTo(firstMatch, breakpoints[0], 9, 'v_index', '5');
       assert.deepEqual(logs(), ['index=2, total=4\n', 'index=4, total=13\n']);
+      const ordinary = await continueTo(secondMatch, breakpoints[2], 12, 'v_result', '20');
       await request('continue', { threadId: 1 });
       await event('terminated', ordinary.seq);
       assert.equal(session.phase, 'closed');
