@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { createHash } = require('node:crypto');
 const { makeOracleProbeAdapter } = require('../src/db/oracle-debug/probe-debug-adapter');
 const { stepTargets } = require('../src/db/oracle-debug/probe-step-targets');
-const { declaredScalars, parseExpression } = require('../src/db/oracle-debug/probe-expression');
+const { declaredScalars, parseExpression, scalarOperand } = require('../src/db/oracle-debug/probe-expression');
 
 const source = 'PROCEDURE OBSERVE IS\nBEGIN\n  NULL;\nEND;\n';
 const routine = { owner: 'FIXTURE', type: 'PROCEDURE', name: 'OBSERVE',
@@ -335,6 +335,20 @@ test('Oracle scalar declarations expose one field of a simple local PL/SQL RECOR
     ['P', 'NUMBER'], ['V_STATE.AMOUNT', 'NUMBER'], ['V_STATE.LABEL', 'VARCHAR2']
   ]);
   assert.deepEqual([...declaredScalars(source.replace('BEGIN FOR', 'BEGIN DECLARE v_state NUMBER; BEGIN NULL; END; FOR'))], []);
+});
+
+test('Oracle scalar declarations and binds preserve date time and BOOLEAN null without converting text', () => {
+  const source = 'PROCEDURE SAMPLE IS\nTYPE r_t IS RECORD (d DATE, b BOOLEAN); r r_t; when_due DATE; ready BOOLEAN; BEGIN NULL; END;';
+  assert.deepEqual([...declaredScalars(source)], [['R.D', 'DATE'], ['R.B', 'BOOLEAN'], ['WHEN_DUE', 'DATE'], ['READY', 'BOOLEAN']]);
+  assert.deepEqual(parseExpression("r.d > DATE '2026-11-30'"), [
+    ['VARIABLE', 'R.D'], ['DATE', '2026-11-30T00:00:00'], ['GT', null]
+  ]);
+  assert.deepEqual(scalarOperand('DATE', ' 2026-11-30T14:15:16'), ['DATE', '2026-11-30T14:15:16']);
+  assert.deepEqual(scalarOperand('BOOLEAN', 'FALSE'), ['FALSE', null]);
+  assert.deepEqual(scalarOperand('BOOLEAN', null), ['BOOLEAN_NULL', null]);
+  assert.throws(() => scalarOperand('BOOLEAN', '1'), { code: 'invalid-expression' });
+  assert.throws(() => scalarOperand('DATE', '-0001-12-31T01:00:00'), { code: 'invalid-expression' });
+  assert.throws(() => parseExpression("DATE '30-NOV-26'"), { code: 'invalid-expression' });
 });
 
 test('DAP finishes one paused expression before starting a queued continuation', async () => {

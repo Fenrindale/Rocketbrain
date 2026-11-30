@@ -191,6 +191,42 @@ test('Oracle Free evaluates scalar fields from the exact owned local PL/SQL reco
   });
 });
 
+test('Oracle Free reads local BOOLEAN and DATE with Oracle null logic, time, day arithmetic and type checks', live, async () => {
+  await withProbe({ owner, name: 'RB_PROBE_TYPED', type: 'PROCEDURE' }, async (session, here, source) => {
+    const line = source.split('\n').findIndex(row => row.includes('INSERT INTO RB_PROBE_TEST.RB_PROBE_EVENTS')) + 1;
+    assert.equal(line, 12);
+    await breakAt(session, here(line));
+    const evalValue = async (expression, type, value) => {
+      assert.deepEqual(await session.evaluateScalarExpression(expression), value === null
+        ? { kind: 'null', type } : { kind: 'value', type, value }, expression);
+    };
+    await evalValue('v_ready', 'BOOLEAN', 'TRUE');
+    await evalValue('v_pending', 'BOOLEAN', 'FALSE');
+    await evalValue('v_unknown', 'BOOLEAN', null);
+    await evalValue('v_ready AND v_unknown', 'BOOLEAN', null);
+    await evalValue('v_unknown OR v_status.marked', 'BOOLEAN', 'TRUE');
+    await evalValue('v_pending AND 1 / 0 = 0', 'BOOLEAN', 'FALSE');
+    await evalValue('v_unknown IS NULL', 'BOOLEAN', 'TRUE');
+    await evalValue('NOT v_status.marked <> v_ready', 'BOOLEAN', 'TRUE');
+    await evalValue('CASE WHEN v_unknown THEN v_pending ELSE v_ready END', 'BOOLEAN', 'TRUE');
+    await evalValue('coalesce(v_unknown, v_pending, v_ready)', 'BOOLEAN', 'FALSE');
+    await evalValue('v_start', 'DATE', '2026-11-30T14:15:16');
+    await evalValue('v_missing', 'DATE', null);
+    await evalValue("v_start > DATE '2026-11-30'", 'BOOLEAN', 'TRUE');
+    await evalValue('v_status.due - v_start', 'NUMBER', '0.5');
+    await evalValue('0.5 + v_start', 'DATE', '2026-12-01T02:15:16');
+    await evalValue('v_status.due - 0.5', 'DATE', '2026-11-30T14:15:16');
+    await evalValue('nvl(v_missing, v_start)', 'DATE', '2026-11-30T14:15:16');
+    await evalValue('v_start - NULL', 'DATE', null);
+    for (const invalid of ['v_start + v_status.due', 'v_start / 2', '1 - v_start', 'v_ready * 2', 'v_ready > v_pending',
+      "v_start = '2026-11-30'", "DATE '2026-02-30'", "DATE '0001-01-01' - 1", 'v_start + 1e125', '1e125 * 1e10']) {
+      await assert.rejects(session.evaluateScalarExpression(invalid), { code: 'invalid-expression' }, invalid);
+    }
+    await evalValue('v_start', 'DATE', '2026-11-30T14:15:16');
+    assert.deepEqual(await session.step('resume'), { kind: 'finished', value: null, cleanup: { complete: true, issues: [] } });
+  });
+});
+
 test('Oracle Database Free Probe breaks, reads a local scalar, steps and returns an owned function result', live,
   () => withProbe(program('RB_PROBE_CALCULATE'), async (session, here) => {
     await breakAt(session, here(7));

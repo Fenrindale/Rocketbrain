@@ -502,8 +502,8 @@ class OracleProbeSession {
         const types = declaredScalars(observed.source);
         for (const name of names) {
           const type = types.get(name);
-          if (!type) throw new OracleProbeError('invalid-expression', 'A referenced variable or record field has no unambiguous NUMBER or VARCHAR2 declaration.');
-          const value = await this.#readScalarValue(name);
+          if (!type) throw new OracleProbeError('invalid-expression', 'A referenced variable or record field has no supported unambiguous scalar declaration.');
+          const value = await this.#readScalarValue(name, type);
           if (!['null', 'value'].includes(value.kind)) {
             throw new OracleProbeError('invalid-expression', 'A referenced Oracle scalar is unavailable in this frame.');
           }
@@ -528,8 +528,8 @@ class OracleProbeSession {
     return this.#event.location;
   }
 
-  async #readScalarValue(name) {
-    const result = await this.#rpc('controller', 'getValue', name, 0);
+  async #readScalarValue(name, type) {
+    const result = await this.#rpc('controller', type === 'DATE' ? 'getDateValue' : 'getValue', name, 0);
     if (result?.status === 'error_nullvalue' || result?.status === 'success' && result.value === null) {
       return Object.freeze({ kind: 'null' });
     }

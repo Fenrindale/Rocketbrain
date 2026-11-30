@@ -67,6 +67,7 @@
  * @property {(id: number, deadline: Deadline) => Promise<ProbeStatus>} deleteBreakpoint
  * @property {(id: number, enabled: boolean, deadline: Deadline) => Promise<ProbeStatus>} setBreakpointEnabled Uses the session's Oracle Probe breakpoint number.
  * @property {(name: string, frame: number, deadline: Deadline) => Promise<ProbeStatus & {value?: string}>} getValue Uses GET_VALUE with a scalar or single record field and NULL format.
+ * @property {(name: string, frame: number, deadline: Deadline) => Promise<ProbeStatus & {value?: string}>} getDateValue Uses GET_VALUE with a fixed date format.
  * @property {(instructions: Array<[string, string|null]>, deadline: Deadline) =>
  *   Promise<{kind: 'value'|'null', type: string, value?: string}>} evaluateScalarExpression Uses only fixed operations and typed binds.
  * @property {(deadline: Deadline) => Promise<void>} detach

@@ -7384,7 +7384,7 @@
         ],
         "connection": "partial",
         "command": "rocketbrain.oracle.evaluateScalar",
-        "note": "정지한 Oracle 프레임의 NUMBER·VARCHAR2 변수와 단독 루틴에 선언된 로컬 RECORD의 같은 타입 필드를 읽어 평가한다. 중첩·외부 레코드와 임의 함수 호출은 남아 있다.",
+        "note": "정지한 Oracle 단독 루틴의 NUMBER·VARCHAR2·BOOLEAN·DATE 지역 변수와 같은 타입의 로컬 RECORD 필드를 평가한다. DATE의 시각·일수 연산과 BOOLEAN의 NULL을 처리한다. 객체 펼치기, 임의 함수 호출, 중첩·외부 레코드는 남아 있다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
           "src/db/oracle-debug/probe-expression.js"
@@ -7409,7 +7409,7 @@
           "실행과 디버깅"
         ],
         "connection": "partial",
-        "note": "정지한 Oracle 프레임의 선택 식이나 커서 위치에서 NUMBER·VARCHAR2 변수와 단독 루틴의 로컬 RECORD 필드를 평가한다. 중첩·외부 레코드와 임의 함수 호출은 남아 있다.",
+        "note": "정지한 Oracle 단독 루틴의 선택 식이나 커서 위치에서 NUMBER·VARCHAR2·BOOLEAN·DATE 변수와 로컬 RECORD 필드를 평가한다. 객체 펼치기, 중첩·외부 레코드는 남아 있다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
           "src/db/oracle-debug/probe-expression.js"
