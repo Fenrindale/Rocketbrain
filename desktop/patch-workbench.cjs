@@ -13,6 +13,7 @@ const moduleSource = path.join(__dirname, 'workbench', 'rocketbrainTitlebar.ts')
 const shellCss = path.join(__dirname, 'workbench', 'rocketbrainWorkbench.css');
 const browserTitlebar = 'src/vs/workbench/browser/parts/titlebar/titlebarPart.ts';
 const nativeTitlebar = 'src/vs/workbench/electron-browser/parts/titlebar/titlebarPart.ts';
+const gettingStarted = 'src/vs/workbench/contrib/welcomeGettingStarted/browser/gettingStarted.contribution.ts';
 const titlebarHeight = 76;
 const windowControlsHeight = 34;
 
@@ -22,6 +23,7 @@ const base = Object.freeze({
   sourceSha256: 'a8c8a112607f5797ecbfa66645cf327ff46178748453c6c16f0a7e621b3301e0',
   browserTitlebarSha256: 'ae8253643eb6bf12c936fb0cc4693a03b86166ebd56147b22a1e71e25b7f8582',
   nativeTitlebarSha256: '0d2e81162161fd9405b0f83906c5ff60f07e603dc29f2680a9aa982444948c97',
+  gettingStartedSha256: 'f0f9cddafe536fef935bcfbedafe0584152e7e149db07730095887c2e10f8bf6',
   vscodiumVersion: '1.143.17232',
   vscodiumCommit: 'ca7f7b44b5e5c3faa663f6cdc043998f71936653',
   bundleSha256: '8d84032a329de378286c48b1524a126eb080b96b45ef5cf300c62f85884a1fd5',
@@ -49,6 +51,24 @@ function withStyles(source) {
     `const shellStyles = ${JSON.stringify(fs.readFileSync(shellCss, 'utf8').replaceAll('\r\n', '\n'))};`);
 }
 
+function removeWelcomeRegistration(source, compiled = false) {
+  // Keep ordinary editor restoration and omit the stock Welcome editor.
+  const registrations = compiled ? [
+    'he.as(An.EditorFactory).registerEditorSerializer(qS.ID,BWi);',
+    'st(w0e.ID,w0e,rt.BlockRestore);',
+    'st(C0e.ID,C0e,rt.AfterRestored);',
+  ] : [
+    "import { StartupPageEditorResolverContribution, StartupPageRunnerContribution } from './startupPage.js';\n",
+    'Registry.as<IEditorFactoryRegistry>(EditorExtensions.EditorFactory).registerEditorSerializer(GettingStartedInput.ID, GettingStartedInputSerializer);',
+    'registerWorkbenchContribution2(StartupPageEditorResolverContribution.ID, StartupPageEditorResolverContribution, WorkbenchPhase.BlockRestore);',
+    'registerWorkbenchContribution2(StartupPageRunnerContribution.ID, StartupPageRunnerContribution, WorkbenchPhase.AfterRestored);',
+    'GettingStartedInputSerializer, ',
+    ', IEditorFactoryRegistry',
+  ];
+  for (const registration of registrations) source = replaceOriginal(source, registration, '');
+  return source;
+}
+
 function installSourcePatch(checkout) {
   const entry = path.join(checkout, sourceEntry);
   const original = fs.readFileSync(entry, 'utf8').replaceAll('\r\n', '\n');
@@ -56,21 +76,26 @@ function installSourcePatch(checkout) {
   const patched = insertBefore(original, "import './electron-browser/parts/dialogs/dialog.contribution.js';", "import './browser/rocketbrainTitlebar.js';\n");
   const browserFile = path.join(checkout, browserTitlebar);
   const nativeFile = path.join(checkout, nativeTitlebar);
+  const welcomeFile = path.join(checkout, gettingStarted);
   const keyboardFile = path.join(checkout, keyboardService);
   const browser = fs.readFileSync(browserFile, 'utf8').replaceAll('\r\n', '\n');
   const native = fs.readFileSync(nativeFile, 'utf8').replaceAll('\r\n', '\n');
+  const welcome = fs.readFileSync(welcomeFile, 'utf8').replaceAll('\r\n', '\n');
   const keyboard = fs.readFileSync(keyboardFile, 'utf8').replaceAll('\r\n', '\n');
   verify(browserTitlebar, digest(browser), base.browserTitlebarSha256);
   verify(nativeTitlebar, digest(native), base.nativeTitlebarSha256);
+  verify(gettingStarted, digest(welcome), base.gettingStartedSha256);
   verify(keyboardService, digest(keyboard), keyboardServiceSha256);
   const browserPatched = insertBefore(browser, '\t\treturn value / (this.preventZoom', `\t\tif (isNative && !isMacintosh && !this.isAuxiliary) { value = ${titlebarHeight}; }\n`);
   const nativePatched = replaceOriginal(native, 'Math.round(height * getZoomFactor(getWindow(this.element)))',
     `Math.round((this.getId() === Parts.TITLEBAR_PART ? Math.min(height, ${windowControlsHeight}) : height) * getZoomFactor(getWindow(this.element)))`);
   const keyboardPatched = patchKeyboardDefaults(keyboard);
+  const welcomePatched = removeWelcomeRegistration(welcome);
   fs.writeFileSync(path.join(path.dirname(entry), titlebarModule), withStyles(fs.readFileSync(moduleSource, 'utf8')), { flag: 'wx' });
   fs.writeFileSync(browserFile, browserPatched);
   fs.writeFileSync(nativeFile, nativePatched);
   fs.writeFileSync(keyboardFile, keyboardPatched);
+  fs.writeFileSync(welcomeFile, welcomePatched);
   fs.writeFileSync(entry, patched);
   return { checkout, upstreamCommit: base.codeOssCommit, sourceSha256: digest(patched) };
 }
@@ -96,7 +121,7 @@ function patchCompiledWorkbench(appRoot) {
     `return e&&(t=Math.max(t,j$o(xe(this.element))?.height??0)),this.isAuxiliary||(t=${titlebarHeight}),t/(this.preventZoom`);
   const titlebarPatched = replaceOriginal(browserPatched, 'let i=Math.round(t*nf(xe(this.element)));i!==this.cachedWindowControlHeight',
     `let i=Math.round((this.getId()==="workbench.parts.titlebar"?Math.min(t,${windowControlsHeight}):t)*nf(xe(this.element)));i!==this.cachedWindowControlHeight`);
-  const patched = patchKeyboardDefaults(titlebarPatched, { compiled: true });
+  const patched = removeWelcomeRegistration(patchKeyboardDefaults(titlebarPatched, { compiled: true }), true);
   fs.writeFileSync(entry, patched);
   return {
     entry: compiledEntry,
