@@ -156,7 +156,10 @@ writeFileSync(env.ROCKETBRAIN_ORACLE_PROBE_REPORT, JSON.stringify({
     candidates: ['FIRST_STEP', 'SECOND_STEP'], selected: 'SECOND_STEP', selectedInput: 15,
     repeatedCallAmbiguityRejected: true, retainedOrdinaryBreakpoints: true, rollbackVerified: true },
   contextualPackageBatch: { package: 'RB_PROBE_BATCH', orderedEntries: ['SEED_RUN', 'READ_RUN'], firstInput: 7,
-    secondSeesUncommittedRows: 1, secondTotal: 20, invalidLaterSignatureRejectedBeforeInvoke: true, rollbackVerified: true }
+    secondSeesUncommittedRows: 1, secondTotal: 20, invalidLaterSignatureRejectedBeforeInvoke: true, rollbackVerified: true },
+  expandableRecords: { paths: ['watch', 'hover', 'scopes'], fieldTypes: ['NUMBER', 'VARCHAR2', 'BOOLEAN', 'DATE'],
+    fieldValues: ['7', 'active  ', 'NULL', 'TRUE', '2026-12-01T02:15:16'], namedPaging: true,
+    staleReferencesRejectedOnStep: true, rollbackVerified: true }
 }, null, 2) + '\n');
 JS
 fi

@@ -36,6 +36,10 @@ const typedScalarProofLabels = {
   D158: 'Paused Oracle BOOLEAN and DATE expression → Alt+F8',
   D159: 'Oracle DATE local at caret → Ctrl+Alt+F8'
 };
+const expandRecordProofLabels = {
+  D158: 'Oracle dialog expands a local RECORD → Alt+F8',
+  D159: 'Oracle debug hover expands a local RECORD → Ctrl+Alt+F8'
+};
 
 async function waitForPausedOracle(page) {
   await page.waitForFunction(() => [...document.querySelectorAll('.debug-toolbar .action-label')]
@@ -81,7 +85,7 @@ function seedOracleProbe(project, fixture) {
   if (process.env.RB_DESKTOP_SMOKE_ORACLE_FOCUS === 'package-sibling') {
     fs.writeFileSync(path.join(project, siblingFile), 'BEGIN\n  ' + siblingCall + ';\nEND;\n/\n', { flag: 'wx' });
   }
-  if (process.env.RB_DESKTOP_SMOKE_ORACLE_FOCUS === 'record-field') {
+  if (['record-field', 'record-expand'].includes(process.env.RB_DESKTOP_SMOKE_ORACLE_FOCUS)) {
     fs.writeFileSync(path.join(project, recordFile), 'BEGIN\n  ' + recordCall + ';\nEND;\n/\n', { flag: 'wx' });
   }
   if (process.env.RB_DESKTOP_SMOKE_ORACLE_FOCUS === 'typed-scalars') {
@@ -178,7 +182,7 @@ async function exerciseOracleProbe(page, step, project, fixture) {
     step(siblingProofLabel, 'Presented two compiler-resolved sibling calls and entered the selected second member with P_SEED=15.');
     return;
   }
-  if (focus === 'record-field' || focus === 'typed-scalars') {
+  if (['record-field', 'record-expand', 'typed-scalars'].includes(focus)) {
     const typed = focus === 'typed-scalars';
     const routine = typed ? 'RB_PROBE_TYPED' : 'RB_PROBE_RECORD';
     await openSqlFixture(page, typed ? typedFile : recordFile);
@@ -201,6 +205,26 @@ async function exerciseOracleProbe(page, step, project, fixture) {
     }
     assert.equal(place.line, executionLine);
     await currentLine(page).filter({ hasText: 'INSERT INTO RB_PROBE_TEST.RB_PROBE_EVENTS' }).first().waitFor({ timeout: 12000 });
+    if (focus === 'record-expand') {
+      await page.keyboard.press('Alt+F8');
+      await showValue(page, 'Evaluate Expression', 'v_state');
+      await picker(page).getByText('v_state · RECORD', { exact: true }).waitFor({ timeout: 12000 });
+      await picker(page).getByText('AMOUNT', { exact: true }).waitFor({ timeout: 12000 });
+      await picker(page).getByText('ABSENT', { exact: true }).waitFor({ timeout: 12000 });
+      await picker(page).getByText('NULL', { exact: true }).waitFor({ timeout: 12000 });
+      step(expandRecordProofLabels.D158, 'Expanded the evaluated Oracle record and showed supported fields and the exact NULL value.');
+      await page.keyboard.press('Escape');
+      await placeCursor(page, 'v_state state_t;', 2);
+      await page.keyboard.press('Control+Alt+F8');
+      const hover = page.locator('.debug-hover-widget .debug-hover-tree:visible').first();
+      await hover.getByRole('treeitem', { name: /AMOUNT.*7/u }).first().waitFor({ timeout: 12000 });
+      await hover.getByRole('treeitem', { name: /ABSENT.*NULL/u }).first().waitFor({ timeout: 12000 });
+      step(expandRecordProofLabels.D159, 'Opened the native debug hover on the record name and displayed the live Oracle fields.');
+      await page.keyboard.press('Escape');
+      await page.keyboard.press('Control+F2');
+      await wait(event => event.terminated, 'The record expansion fixture did not stop.');
+      return;
+    }
     await page.keyboard.press('Alt+F8');
     const expression = typed ? 'v_ready AND v_status.due - v_start = 0.5' : 'v_state.amount * 2 + length(v_state.label)';
     await showValue(page, 'Evaluate Expression', expression);
@@ -303,7 +327,7 @@ async function exerciseOracleProbe(page, step, project, fixture) {
     await wait(event => event.terminated, 'The Oracle selection run did not end.');
     return;
   }
-  if (focus) throw Error('Choose the Oracle native focus selection, smart-step, context-call, package-context, package-sibling, record-field or typed-scalars.');
+  if (focus) throw Error('Choose the Oracle native focus selection, smart-step, context-call, package-context, package-sibling, record-field, record-expand or typed-scalars.');
   const row = await select(page, 'RB_PROBE_CALCULATE', 'v_total := v_total * 3;');
   await page.keyboard.press('Control+F8');
   await page.keyboard.press('Alt+5');

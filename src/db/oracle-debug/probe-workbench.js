@@ -330,15 +330,20 @@ function registerOracleProbeWorkbench(vscode, { jdbc, getMode, createTransport =
     const active = vscode.debug.activeDebugSession;
     if (!trusted() || !sessions.has(active?.id)) return;
     let expression;
+    let edit;
     if (fromEditor) {
       const editor = vscode.window.activeTextEditor;
       const selection = editor?.selection;
       const range = selection?.isEmpty ? editor.document.getWordRangeAtPosition(selection.active, editorReference) : selection;
-      if (range) expression = editor.document.getText(range).trim();
+      if (range) {
+        expression = editor.document.getText(range).trim();
+        edit = { editor, selection, version: editor.document.version };
+      }
       if (expression === undefined) return;
     }
     const stack = await active.customRequest('stackTrace', { threadId: 1, startFrame: 0, levels: 1 });
-    const frameId = stack?.stackFrames?.[0]?.id;
+    const frame = stack?.stackFrames?.[0];
+    const frameId = frame?.id;
     if (!Number.isInteger(frameId)) throw Error('Choose a paused Oracle routine frame.');
     if (!fromEditor) expression = await vscode.window.showInputBox({
       title: 'Evaluate Expression', placeHolder: 'Example: (v_total + 1) * 2'
@@ -349,9 +354,26 @@ function registerOracleProbeWorkbench(vscode, { jdbc, getMode, createTransport =
     }
     if (!trusted() || vscode.debug.activeDebugSession !== active || !sessions.has(active.id)) return;
     const result = await active.customRequest('evaluate', { expression, frameId, context: fromEditor ? 'hover' : 'watch' });
-    if (!disposed && vscode.debug.activeDebugSession === active && typeof result?.result === 'string') {
-      await vscode.window.showInformationMessage(expression + ' = ' + result.result);
+    if (disposed || vscode.debug.activeDebugSession !== active || typeof result?.result !== 'string') return;
+    if (result.type === 'RECORD' && Number.isInteger(result.variablesReference) && result.variablesReference > 0) {
+      if (/^[A-Za-z][A-Za-z0-9_]*$/u.test(expression) && edit?.selection.isEmpty && edit.editor === vscode.window.activeTextEditor &&
+          edit.editor.document.version === edit.version && edit.editor.selection.isEqual(edit.selection)) {
+        const uri = edit.editor.document.uri;
+        const debugSource = new URLSearchParams(uri.query);
+        const matchesSource = uri.scheme === 'file' && frame.source?.path === uri.fsPath ||
+          uri.scheme === 'debug' && debugSource.get('session') === active.id &&
+            Number(debugSource.get('ref')) === frame.source?.sourceReference;
+        if (matchesSource) return vscode.commands.executeCommand('editor.debug.action.showDebugHover');
+      }
+      const fields = await active.customRequest('variables', { variablesReference: result.variablesReference });
+      const current = await active.customRequest('stackTrace', { threadId: 1, startFrame: 0, levels: 1 });
+      if (disposed || vscode.debug.activeDebugSession !== active || current?.stackFrames?.[0]?.id !== frameId ||
+          !Array.isArray(fields?.variables)) return;
+      return vscode.window.showQuickPick(fields.variables.map(field => ({
+        label: field.name, description: field.value, detail: field.type
+      })), { title: expression + ' · RECORD', matchOnDescription: true });
     }
+    await vscode.window.showInformationMessage(expression + ' = ' + result.result);
   }
 
   function step(action) {
