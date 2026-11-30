@@ -685,10 +685,11 @@
           "편집 기본"
         ],
         "connection": "linked",
-        "command": "editor.action.reindentselectedlines",
-        "note": "Code OSS 편집기가 제공하는 들여쓰기 규칙 사용",
+        "command": "rocketbrain.editor.reindentLines",
+        "note": "Java 포매터의 들여쓰기를 선택한 줄 또는 커서 줄의 앞쪽 공백에 적용. 텍스트 블록과 여러 줄 주석 내부는 원문을 유지.",
         "source": [
-          "desktop/keyboard-defaults.cjs:108"
+          "desktop/keyboard-defaults.cjs",
+          "src/desktop-reindent-lines.js"
         ],
         "windowsVerified": false
       },
@@ -4632,10 +4633,11 @@
           "편집 기본"
         ],
         "connection": "linked",
-        "command": "editor.action.reindentselectedlines",
-        "note": "Context: editable editor.",
+        "command": "rocketbrain.editor.reindentLines",
+        "note": "MySQL/MariaDB의 문장, 괄호, 저장 루틴 구조를 기준으로 선택한 줄 또는 커서 줄의 앞쪽 공백을 정리. 문자열, 주석, DELIMITER 구문은 원문을 유지.",
         "source": [
-          "desktop/keyboard-defaults.cjs"
+          "desktop/keyboard-defaults.cjs",
+          "src/desktop-reindent-lines.js"
         ],
         "windowsVerified": false
       },

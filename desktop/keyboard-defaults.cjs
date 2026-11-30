@@ -133,7 +133,7 @@ const newBindings = [
   ['shift+enter', 'editor.action.insertLineAfter', editable],
   ['ctrl+alt+enter', 'editor.action.insertLineBefore', editable],
   ['ctrl+shift+j', 'editor.action.joinLines', editable],
-  ['ctrl+alt+i', 'editor.action.reindentselectedlines', editable],
+  ['ctrl+alt+i', 'rocketbrain.editor.reindentLines', editable],
   ['alt+shift+up', 'editor.action.moveLinesUpAction', editable],
   ['alt+shift+down', 'editor.action.moveLinesDownAction', editable],
   ['ctrl+w', 'editor.action.smartSelect.expand', editor],

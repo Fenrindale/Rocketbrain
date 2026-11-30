@@ -5,6 +5,7 @@ const { clipboardHistory } = require('./desktop-clipboard-history');
 const { newInDirectory } = require('./desktop-new-resource');
 const { sqlBlockDestination } = require('./db/sql-format-script');
 const { registerDesktopSurround } = require('./desktop-surround-selection');
+const { reindentEditorLines } = require('./desktop-reindent-lines');
 
 const scratchLanguages = [
   { label: 'Java', suffix: 'java' },
@@ -163,6 +164,7 @@ function registerDesktopEditorShortcuts(vscode, context, { getSqlOptions = () =>
     command('rememberClipboardText', text => history.remember(text)),
     command('pasteFromHistory', pasteFromHistory),
     command('toggleCase', toggleCase),
+    command('reindentLines', () => reindentEditorLines(vscode, getSqlOptions)),
     command('scratchFile', scratchFile),
     command('newNearbyFile', newNearbyFile),
     command('surroundSelection', surroundSelection),

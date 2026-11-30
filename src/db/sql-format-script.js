@@ -246,18 +246,25 @@ function blockLayout(tokens, first, anonymous, captureStatements = false) {
   return { lines, keywords, outerEnd, ranges, groups };
 }
 
-function programStatementGroups(source, options) {
-  const { tokens } = layout(source, options);
+function storedProgramLayout(tokens, options, captureStatements) {
   const header = programHeader(tokens, options.dialect);
   if (!header || header.start < 0) return;
-  const { outerEnd, groups } = blockLayout(tokens, header.start, header.anonymous, true);
+  const blocks = blockLayout(tokens, header.start, header.anonymous, captureStatements);
   const initial = header.start >= 2 && labelIndex(tokens, header.start - 2) === header.start ? header.start - 2 : header.start;
   const label = initial === header.start ? undefined : tokens[initial].value;
-  let next = outerEnd + 1;
+  let next = blocks.outerEnd + 1;
   if (label && identifier(tokens[next]) && tokens[next].value.toLowerCase() === label.toLowerCase()) next++;
   if (symbol(tokens[next], ';')) next++;
   if (next !== tokens.length) throw mismatch();
-  return { start: tokens[initial].start, end: tokens[outerEnd].end, groups };
+  return { ...blocks, start: tokens[initial].start, end: tokens[blocks.outerEnd].end };
+}
+
+function programStatementGroups(source, options) {
+  const program = storedProgramLayout(layout(source, options).tokens, options, true);
+  if (program) {
+    const { start, end, groups } = program;
+    return { start, end, groups };
+  }
 }
 
 function blockDestinationInStatement(source, offset, edge, options) {
@@ -346,4 +353,4 @@ function formatProgram(source, options) {
 }
 
 module.exports = { formatProgram, splitFormatScript, delimiterDirective, compoundCreation, clientStatementAt,
-  selectedClientStatement, keywordText, sqlBlockDestination, programStatementGroups };
+  selectedClientStatement, keywordText, sqlBlockDestination, programStatementGroups, storedProgramLayout };
