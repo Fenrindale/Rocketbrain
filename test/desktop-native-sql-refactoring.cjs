@@ -2,7 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { placeCursor } = require('./desktop-native-declaration-usage.cjs');
+const { placeCursor, openSqlFixture } = require('./desktop-native-declaration-usage.cjs');
 
 const aliasFile = 'sql-alias-refactor.sql';
 const routineFile = 'sql-routine-refactor.sql';
@@ -11,7 +11,6 @@ const aliasText = 'SELECT refactor_alias.id FROM transaction_probe AS refactor_a
 const valueExpression = 'units * 100 + price';
 const inputExpression = '8 + 3';
 const editor = page => page.locator('[id="workbench.parts.editor"]');
-const lines = page => editor(page).locator('.monaco-editor .view-lines .view-line:visible');
 const picker = page => page.locator('.quick-input-widget:visible').first();
 
 function seedSqlRefactorings(project) {
@@ -24,16 +23,6 @@ function seedSqlRefactorings(project) {
     [parameterFile, routine('rb_refactor_arg', 'OUT answer BIGINT', inputExpression, '@result')]]) {
     fs.writeFileSync(path.join(project, name), contents, { flag: 'wx' });
   }
-}
-
-async function open(page, name) {
-  const line = lines(page).first();
-  if (await line.isVisible()) await line.click({ timeout: 10000 });
-  await page.keyboard.press('Control+Shift+n');
-  await picker(page).locator('input').first().waitFor({ timeout: 10000 });
-  await page.keyboard.insertText(name);
-  await picker(page).getByText(name, { exact: true }).first().click({ timeout: 10000 });
-  await editor(page).getByRole('tab', { selected: true, name: new RegExp(name.replace('.', '\\.')) }).first().waitFor({ timeout: 10000 });
 }
 
 async function enterName(page, title, value) {
@@ -56,7 +45,7 @@ function visibleText(page, expected) {
 }
 
 async function exerciseSqlRefactorings(page, step) {
-  await open(page, aliasFile);
+  await openSqlFixture(page, aliasFile);
   await placeCursor(page, 'AS refactor_alias', 'AS '.length);
   await page.keyboard.press('Control+Alt+Shift+t');
   await picker(page).getByText('Refactor This', { exact: true }).first().waitFor({ timeout: 10000 });
@@ -67,7 +56,7 @@ async function exerciseSqlRefactorings(page, step) {
   await visibleText(page, 'SELECT `selected_alias`.id FROM transaction_probe AS `selected_alias`;');
   step('Database SQL editor → Ctrl+Alt+Shift+T', 'Opened Refactor This at a bound SQL alias and renamed its declaration and use.');
 
-  await open(page, routineFile);
+  await openSqlFixture(page, routineFile);
   await selectAssignment(page, valueExpression);
   await page.keyboard.press('Control+Alt+v');
   await enterName(page, 'Introduce Variable', 'held_result');
@@ -83,7 +72,7 @@ async function exerciseSqlRefactorings(page, step) {
   await visibleText(page, 'CALL rb_refactor_order(15, @result, 8);');
   step('Database SQL editor → Ctrl+F6', 'Reordered the selected procedure input and its direct CALL arguments, preserving the OUT slot.');
 
-  await open(page, parameterFile);
+  await openSqlFixture(page, parameterFile);
   await selectAssignment(page, inputExpression);
   await page.keyboard.press('Control+Alt+p');
   await enterName(page, 'Introduce Parameter', 'literal_input');

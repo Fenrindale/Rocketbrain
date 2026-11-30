@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { placeCursor } = require('./desktop-native-declaration-usage.cjs');
+const { placeCursor, openSqlFixture } = require('./desktop-native-declaration-usage.cjs');
 
 const file = 'common-editor-keys-012.json';
 const marker = 'rocketbrain_keymap_common_editor_token_012';
@@ -38,11 +38,7 @@ function seedCommonEditorKeys(project) {
 }
 
 async function openFixture(page) {
-  await page.keyboard.press('Control+Shift+n');
-  await visible(picker(page).locator('input'));
-  await page.keyboard.insertText(file);
-  await picker(page).getByText(file, { exact: true }).first().click({ timeout: 10000 });
-  await picker(page).waitFor({ state: 'hidden', timeout: 10000 });
+  await openSqlFixture(page, file);
   await visible(activeTab(page));
   await placeCursor(page, marker, 0);
 }

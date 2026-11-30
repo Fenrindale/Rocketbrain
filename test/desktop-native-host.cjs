@@ -74,6 +74,7 @@ const output = fs.mkdtempSync(path.join(fs.realpathSync(outputParent), 'installe
 const sha256 = file => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 const executableSha256 = sha256(exe);
 const steps = [];
+let verifiedInstalledBuild;
 const step = (action, result) => {
   steps.push({ action, result });
   fs.writeFileSync(path.join(output, 'completed-steps.json'), JSON.stringify(steps, null, 2));
@@ -988,6 +989,17 @@ async function run(db) {
     assert.equal(ready.bundled, true);
     assert.equal(ready.extension, manifest.version);
     assert.deepEqual(fs.readdirSync(extensions).filter(name => name.startsWith('rocketbrain-local.rocketbrain')), []);
+    verifiedInstalledBuild = {
+      executableSha256, ...hashes, product: product.nameShort, core: ready.vscode,
+      build: product.rocketbrainDesktop.version, codeOssCommit: product.rocketbrainDesktop.codeOssCommit,
+      extension: ready.extension, bundledVsixSha256: product.rocketbrainDesktop.extensionVsixSha256,
+      builtInExtension: ready.bundled, database: db.server.version,
+      scope: keyScope012 || keyScope011 ? (keyScope012 || keyScope011) + (databaseOnly ? '-database' : '-java') :
+        nextDbOnly ? 'database-next' : nextJavaNavigationOnly ? 'java-navigation-next' : nextJavaDebugOnly ? 'java-debug-next' :
+        statementsOnly ? 'statements-java' : pointerOnly ? 'pointer-java' :
+        workbenchOnly ? (databaseOnly ? 'workbench-database' : 'workbench-java') :
+        javaOnly ? 'java' : databaseOnly ? 'database' : 'java-and-database'
+    };
     if (keyScope012) {
       const mode = databaseOnly ? 'Database' : 'Java';
       await action(titlebar(page), mode + ' Mode').click({ timeout: 12000 });
@@ -1075,15 +1087,7 @@ async function run(db) {
         ? `Files and ${databaseToolName} closed with Structure staying closed`
         : 'Selected Structure restored and database results dock closed');
     }
-    return { executableSha256, ...hashes, product: product.nameShort, core: ready.vscode,
-      build: product.rocketbrainDesktop.version, codeOssCommit: product.rocketbrainDesktop.codeOssCommit,
-      extension: ready.extension, bundledVsixSha256: product.rocketbrainDesktop.extensionVsixSha256,
-      builtInExtension: ready.bundled, database: db.server.version,
-      scope: keyScope012 || keyScope011 ? (keyScope012 || keyScope011) + (databaseOnly ? '-database' : '-java') :
-        nextDbOnly ? 'database-next' : nextJavaNavigationOnly ? 'java-navigation-next' : nextJavaDebugOnly ? 'java-debug-next' :
-        statementsOnly ? 'statements-java' : pointerOnly ? 'pointer-java' :
-        workbenchOnly ? (databaseOnly ? 'workbench-database' : 'workbench-java') :
-        javaOnly ? 'java' : databaseOnly ? 'database' : 'java-and-database', steps };
+    return { ...verifiedInstalledBuild, steps };
   } catch (error) {
     failure = error;
     if (page) {
@@ -1109,7 +1113,7 @@ async function run(db) {
 async function main() {
   console.log('Owned desktop smoke output: ' + output);
   const db = await (engine === 'mysql' ? startMysqlFixture() : startFixture());
-  let result;
+  let result, failure;
   try {
     if (reviewKeys) {
       const connection = await mysql.createConnection(db.config);
@@ -1123,8 +1127,17 @@ async function main() {
       } finally { await connection.end(); }
     }
     result = await run(db);
+  } catch (error) {
+    failure = error;
+  } finally { await db.stop(); }
+  if (failure) {
+    if (keyScope012 && verifiedInstalledBuild && steps.length) {
+      const evidence = path.join(output, 'desktop-native-partial-receipt.json');
+      fs.writeFileSync(evidence, JSON.stringify({ ...verifiedInstalledBuild, steps, status: 'partial', ownedFixtureStopped: true }, null, 2), { flag: 'wx' });
+      console.log('Completed key observations: ' + evidence);
+    }
+    throw failure;
   }
-  finally { await db.stop(); }
   const evidence = path.join(output, 'desktop-native-receipt.json');
   fs.writeFileSync(evidence, JSON.stringify({ ...result, ownedFixtureStopped: true }, null, 2), { flag: 'wx' });
   console.log('PASS ' + evidence);

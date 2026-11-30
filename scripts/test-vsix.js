@@ -20,7 +20,7 @@ const expected = new Set(['[Content_Types].xml', 'extension.vsixmanifest', ...[
   'dist/java-debug/KotlinLocalAssignment.java', 'dist/java-debug/KotlinObjectFields.java', 'dist/java-debug/KotlinFieldAccess.java',
   'dist/java-debug/KotlinFieldValues.java',
   'dist/java-debug/KotlinCollectionInspection.java',
-  'dist/java-debug/JvmStringPages.java',
+  'dist/java-debug/JvmStringPages.java', 'dist/java-debug/ForcedExecution.java',
   'dist/android-debug/AndroidBreakpoint.java',
   'dist/ios-debug/simulator_lldb.py',
   'dist/java-debug/KmpClassLines.java', 'dist/java-debug/KotlinLineBreakpoints.java',
