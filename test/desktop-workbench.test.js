@@ -24,6 +24,26 @@ test('list context menus keep Shift+F10 and let chords with other modifiers reac
   }
 });
 
+test('compiled desktop file commands resolve native explorer and clipboard services', async () => {
+  const editor = { scheme: 'file', fsPath: 'C:\\project\\active file.sql' };
+  const selected = { scheme: 'file', fsPath: 'C:\\project\\selected file.dat' };
+  const workbench = createWorkbench('datagrip', false, 1, [], {
+    activeEditor: { resource: editor },
+    selectedFiles: [{ resource: selected, isDirectory: false }]
+  });
+  await workbench.commands.executeCommand('rocketbrain.desktop.copyActiveFilePath');
+  await workbench.commands.executeCommand('rocketbrain.desktop.copySelectedFilePath');
+  await workbench.commands.executeCommand('rocketbrain.desktop.moveSelectedFile');
+  assert.deepEqual(workbench.events.filter(event => event[0] === 'clipboard'), [
+    ['clipboard', editor.fsPath], ['clipboard', selected.fsPath]
+  ]);
+  assert.deepEqual(workbench.events.filter(event => event[1] === 'rocketbrain.editor.rememberClipboardText'), [
+    ['command', 'rocketbrain.editor.rememberClipboardText', editor.fsPath],
+    ['command', 'rocketbrain.editor.rememberClipboardText', selected.fsPath]
+  ]);
+  assert.deepEqual(workbench.events.at(-1), ['command', 'rocketbrain.sql.moveFile', selected]);
+});
+
 test('the editor and tool switcher opens the prior editor and cycles while Control remains down', async () => {
   const editor = name => ({ getName: () => name, getDescription: () => 'src', isDisposed: () => false });
   const first = editor('First.java'), second = editor('Second.java');
@@ -270,6 +290,9 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     dispose() { for (const item of [...this.entries]) this.delete(item); }
   }
   const historyIdentifier = Symbol();
+  const explorerIdentifier = Symbol();
+  const clipboardIdentifier = Symbol();
+  const editorIdentifier = () => {};
   const diffClass = settings.diffClass ?? class {};
   vm.runInNewContext(compiledRegistration(), {
     P: Store,
@@ -282,8 +305,8 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     },
     rt: { AfterRestored: 3 },
     ye: decorate, ne: decorate, Ae: decorate, Co: decorate, Tt: decorate, Ed: decorate, hi: decorate,
-    le: decorate, Dt: decorate, We: decorate, $o: decorate,
-    ym: diffClass, Zx: historyIdentifier,
+    le: editorIdentifier, Dt: decorate, We: decorate, $o: decorate,
+    ym: diffClass, Zx: historyIdentifier, Tl: explorerIdentifier, so: clipboardIdentifier,
     Ne: class {
       token = { isCancellationRequested: false };
       cancel() { this.token.isCancellationRequested = true; }
@@ -304,6 +327,10 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     events.push(['command', id, ...args]);
     if (id.startsWith('rocketbrain.mode.')) updateContext('rocketbrain.workspaceMode', id.split('.').at(-1));
     const accessor = { get(service) {
+      if (service === decorate) return commands;
+      if (service === editorIdentifier) return { activeEditor: settings.activeEditor };
+      if (service === explorerIdentifier) return { getContext: () => settings.selectedFiles ?? [] };
+      if (service === clipboardIdentifier) return { async writeText(text) { events.push(['clipboard', text]); } };
       assert.equal(service, historyIdentifier);
       return settings.history;
     } };
