@@ -67,10 +67,12 @@ const sharedExtensionCommands = [
 const workspace = '!inQuickOpen && !terminalFocus && (!inputFocus || editorTextFocus)';
 const outsideResults = 'webviewId != rocketbrain.results';
 const editorFocus = `editorTextFocus && !listFocus && ${outsideResults}`;
-const editor = editorFocus + ' && !inQuickOpen && !inQuickInput && !suggestWidgetVisible && !renameInputVisible';
+const editorInput = editorFocus + ' && !inQuickOpen && !inQuickInput && !renameInputVisible';
+const editor = editorInput + ' && !suggestWidgetVisible';
 const editable = editor + ' && !editorReadonly';
 const javaWorkspace = workspace + ' && rocketbrain.workspaceMode == intellij && isWorkspaceTrusted && workspaceFolderCount > 0';
-const editorJava = editor + ' && rocketbrain.workspaceMode == intellij && resourceScheme == file && (editorLangId == java || editorLangId == kotlin)';
+const javaModeFile = ' && rocketbrain.workspaceMode == intellij && resourceScheme == file';
+const editorJava = editor + javaModeFile + ' && (editorLangId == java || editorLangId == kotlin)';
 const editableJava = editorJava + ' && editorLangId == java && !editorReadonly && isWorkspaceTrusted';
 const javaRefactoring = editableJava + ' && !editorHasMultipleSelections && workspaceFolderCount > 0';
 const javaExtraction = javaRefactoring + ' && editorHasSelection';
@@ -86,6 +88,8 @@ const diffEditor = editor + ' && isInDiffEditor';
 const versionControl = workspace + ' && !inQuickInput && isWorkspaceTrusted && gitOpenRepositoryCount > 0';
 const workbenchTool = '(sideBarFocus || auxiliaryBarFocus || panelFocus) && !inQuickInput && !isAuxiliaryWindowFocused';
 const javaStatement = javaRefactoring + ' && !editorHasSelection';
+const javaTypeCompletion = editorInput + javaModeFile + ' && editorLangId == java && !editorReadonly && isWorkspaceTrusted' +
+  ' && !editorHasMultipleSelections && !editorHasSelection && workspaceFolderCount > 0';
 const sqlStatement = databaseSqlEditor + ' && !editorReadonly && !editorHasMultipleSelections';
 const workspaceSearch = '!inQuickOpen && !inQuickInput && !terminalFocus && ' + outsideResults +
   ' && searchViewletVisible && (!inputFocus || editorTextFocus || searchInputBoxFocus)';
@@ -182,7 +186,7 @@ const newBindings = [
   ['alt+up', 'rocketbrain.java.previousMethod', editorJava + ' && editorLangId == java && isWorkspaceTrusted && workspaceFolderCount > 0'],
   ['alt+down', 'rocketbrain.sql.nextRoutine', databaseSqlEditor],
   ['alt+up', 'rocketbrain.sql.previousRoutine', databaseSqlEditor],
-  ['ctrl+shift+space', 'rocketbrain.java.completeExpectedValue', javaStatement],
+  ['ctrl+shift+space', 'rocketbrain.java.completeExpectedValue', javaTypeCompletion],
   ['ctrl+shift+enter', 'rocketbrain.java.completeStatement', javaStatement],
   ['ctrl+shift+enter', 'rocketbrain.sql.completeStatement', sqlStatement],
   ['ctrl+shift+up', 'rocketbrain.java.moveStatementUp', javaRefactoring],

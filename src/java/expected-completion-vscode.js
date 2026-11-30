@@ -77,6 +77,7 @@ function createExpectedCompletion(vscode,{
 
   async function run() {
     const editor=vscode.window.activeTextEditor;
+    await vscode.commands.executeCommand('hideSuggestWidget');
     const report=await operation('Find Type-Compatible Java Values',cancellation=>inspect({
       document:editor?.document,position:editor?.selection.active,cancellation
     }));
