@@ -48,6 +48,7 @@ const sqlSurround018 = keyScope018 === 'sql-surround' ? require('./desktop-nativ
 const inspections018 = keyScope018 === 'inspections' ? require('./desktop-native-inspections-018.cjs') : undefined;
 const javaLaunch018 = keyScope018 === 'java-launch-debug' ? require('./desktop-native-java-launch-debug-018.cjs') : undefined;
 const symbols018 = keyScope018 === 'symbols-and-diagnostics' ? require('./desktop-native-symbol-proofs-018.cjs') : undefined;
+const build018 = keyScope018 === 'java-build' ? require('./desktop-native-java-build-018.cjs') : undefined;
 const generate017 = keyScope017 === 'database-generate' ? require('./desktop-native-database-generate-017.cjs') : undefined;
 const recent017 = keyScope017 === 'recent-changes' ? require('./desktop-native-recent-changes-017.cjs') : undefined;
 const navigation017 = keyScope017 === 'workspace-navigation' ? require('./desktop-native-workspace-nav-017.cjs') : undefined;
@@ -213,6 +214,7 @@ function createInstalledRun(db) {
     if (databaseOnly) symbols018.seedNativeSqlSymbolProofs(project);
     else symbols018.seedNativeJavaSymbolProofs(project);
   }
+  const buildSettings018 = build018?.seedMavenBuild(project, process.env.RB_DESKTOP_MAVEN_HOME, process.env.RB_DESKTOP_MAVEN_CACHE);
   if (background017) {
     backgroundProbe017 = databaseOnly ? background017.seedNativeBackgroundImportProject(project, db.nativeBackgroundImport) :
       background017.seedSpringBackgroundProbe(project, { springProject: process.env.RB_DESKTOP_SPRING_PROJECT,
@@ -233,6 +235,7 @@ function createInstalledRun(db) {
     ...agentSettings,
     ...scmSettings,
     ...backgroundProbe017?.settings,
+    ...buildSettings018,
     'workbench.secondarySideBar.defaultVisibility': 'hidden',
     'telemetry.telemetryLevel': 'off',
     'update.mode': 'none',
@@ -1101,6 +1104,7 @@ async function run(db) {
       else if (inspections018) await inspections018.exerciseJavaWorkspaceInspection(page, step, project);
       else if (javaLaunch018 && !databaseOnly) await javaLaunch018.exerciseLaunchDebug(page, step, recorded);
       else if (symbols018) await symbols018.exerciseNativeSymbolProofs(page, mode, step);
+      else if (build018 && !databaseOnly) await build018.exerciseMavenBuild(page, step, project);
       else throw Error('Choose a supported 0.18 keymap verification scope.');
     } else if (keyScope017) {
       const mode = databaseOnly ? 'Database' : 'Java';
