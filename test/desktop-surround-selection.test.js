@@ -40,6 +40,45 @@ test('SQL query wrappers keep the terminator only outside the nested query and s
   assert.equal(form(sqlChoices('SELECT a,', '', '  ', '', 0, {}), 'subquery'), undefined);
 });
 
+test('SQL surrounds choose unused names and preserve comments and expression editing positions', () => {
+  const { sourceLayout } = require('../src/db/sql-analysis');
+  const { queryRangeAtCaret } = require('../src/db/sql-surround-selection');
+  const options = { dialect: 'mysql', sqlMode: [] };
+  function select(source, text = source) {
+    return sqlChoices(text, '', '  ', source, source.indexOf(text), options, sourceLayout(source, options).tokens);
+  }
+
+  const source = 'SELECT 1; -- keep outside\r\nWITH cte AS (SELECT 2 AS result)\r\nSELECT result FROM cte;';
+  const text = source.slice(source.indexOf('WITH'));
+  assert.deepEqual(queryRangeAtCaret(source, source.indexOf('FROM'), options),
+    { from: source.indexOf('WITH'), to: source.length });
+  assert.equal(queryRangeAtCaret(source, source.indexOf('outside'), options), undefined);
+  assert.deepEqual(form(select(source, text), 'cte').filter(part => typeof part === 'object'),
+    [{ text: 'cte_2', index: 1 }, { index: 1 }]);
+
+  const query = 'SELECT 7 AS amount; -- keep the selected comment';
+  assert.equal(renderSurroundChoice(form(select(query), 'subquery')),
+    'SELECT * FROM (\n  SELECT 7 AS amount -- keep the selected comment\n) AS subquery;');
+  const expression = '3 + 4 # selected comment';
+  assert.deepEqual(form(select('SELECT ' + expression + '\n AS amount;', expression), 'function'),
+    [{ index: 1 }, '(3 + 4 # selected comment\n)']);
+  assert.deepEqual(form(select('SELECT 1 WHERE 3 > 2;', '3 > 2'), 'function'), [{ index: 1 }, '(3 > 2)']);
+
+  for (const [script, selection] of [
+    ['SELECT 1 FROM sample;', 'SELECT 1'],
+    ['SELECT amount FROM sample;', 'sample'],
+    ['SELECT t.amount FROM sample t;', 't'],
+    ['SELECT amount AS renamed FROM sample;', 'renamed'],
+    ['SELECT 1 value;', '1 value'],
+    ['SELECT 1, 2;', '1, 2'],
+    ['SELECT 1 AS duplicate, 2 AS duplicate;'],
+    ['SELECT 1 INTO @amount;'],
+    ['SELECT a, FROM t;'],
+    ['SELECT;'],
+    ["SELECT 'first\nsecond' AS amount;"]
+  ]) assert.deepEqual(select(script, selection), [], selection ?? script);
+});
+
 test('SQL compound wrappers honor the dialect and existing program context', () => {
   const text = 'SET @name = 5;';
   assert.equal(form(sqlChoices(text, '', '  ', text, 0, { dialect: 'mysql' }), 'begin'), undefined);
@@ -131,6 +170,20 @@ test('a code-looking selection inside a comment or SQL literal is not offered as
   const sql = host('sql', "SELECT 'SELECT 42';");
   sql.editor.selection = new sql.Selection(8, 17);
   assert.deepEqual(sql.intentions(), []);
+});
+
+test('the SQL shortcut inserts an empty function-name tab stop immediately before the selected expression', async () => {
+  const source = 'SELECT -17 AS amount;';
+  const sql = host('sql', source);
+  const from = source.indexOf('-17');
+  sql.editor.selection = new sql.Selection(from + 3, from);
+  const choose = sql.choose();
+  assert.deepEqual(sql.picks[0].items.map(choice => choice.id), ['parentheses', 'function']);
+  sql.picks[0].select(sql.picks[0].items[1]);
+  await choose;
+  assert.equal(sql.inserts[0][1].start.character, from);
+  assert.equal(sql.inserts[0][1].end.character, from + 3);
+  assert.deepEqual(sql.inserts[0][0].parts, [{ index: 1 }, '(-17)']);
 });
 
 test('the Java picker can edit an attributed expression and filters a rejected compiler option', async () => {

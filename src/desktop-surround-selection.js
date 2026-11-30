@@ -2,7 +2,7 @@
 
 const { lexJava } = require('./spring/java');
 const { sourceLayout } = require('./db/sql-analysis');
-const { sqlBlockDestination } = require('./db/sql-format-script');
+const { queryRangeAtCaret, sqlChoices } = require('./db/sql-surround-selection');
 
 const applySurround = 'rocketbrain.editor.applySurroundIntention';
 const placeholder = (text, index = 1) => ({ text, index });
@@ -11,8 +11,6 @@ const javaOpen = new Map([['(', ')'], ['[', ']'], ['{', '}']]);
 const javaClose = new Set(javaOpen.values());
 const javaNonExpressions = new Set(['assert', 'break', 'catch', 'class', 'continue', 'do', 'else', 'enum',
   'for', 'if', 'import', 'interface', 'package', 'record', 'return', 'super', 'switch', 'synchronized', 'throw', 'try', 'while', 'yield']);
-const unfinishedSql = new Set(['AS', 'BY', 'FROM', 'GROUP', 'HAVING', 'INTO', 'JOIN', 'LIMIT', 'ON', 'ORDER', 'SELECT', 'UNION', 'WHERE', 'WITH']);
-const statementSql = new Set(['ALTER', 'BEGIN', 'CALL', 'CREATE', 'DELETE', 'DROP', 'INSERT', 'REPLACE', 'SELECT', 'SET', 'UPDATE', 'WITH']);
 
 function relativeBody(text, indent) {
   return text.split(/\r?\n/).map((line, index) => index && line.startsWith(indent) ? line.slice(indent.length) : line);
@@ -151,49 +149,15 @@ function renderSurroundChoice(parts) {
   }).join('');
 }
 
-function sqlChoices(text, indent, unit, source, offset, options) {
-  let tokens;
-  try { ({ tokens } = sourceLayout(text, options)); }
-  catch { return []; }
-  const first = tokens[0], last = tokens.at(-1);
-  if (!first) return [];
-  let separators = 0, hasQuery = false;
-  for (let index = 0; index < tokens.length; index++) {
-    const token = tokens[index];
-    if (token.kind === 'word' && token.upper === 'SELECT') hasQuery = true;
-    if (token.kind !== 'symbol') continue;
-    if (token.value === '(') index = token.close;
-    else if (token.value === ';') separators++;
-  }
-  const terminated = last.kind === 'symbol' && last.value === ';';
-  const final = tokens.at(terminated ? -2 : -1);
-  if (!final || unfinishedSql.has(final.upper) || final.kind === 'symbol' && ![')', '*'].includes(final.value)) return [];
-  const query = ['SELECT', 'WITH'].includes(first.upper) && hasQuery && separators === Number(terminated) && first !== final;
-  const suffix = terminated ? ';' : '';
-  const choices = [];
-  if (query && (!terminated || !text.slice(last.end).trim())) {
-    const queryText = terminated ? text.slice(0, last.start).trimEnd() : text;
-    const body = indented(relativeBody(queryText, indent), unit);
-    choices.push({ id: 'subquery', label: 'SELECT from subquery', parts: ['SELECT * FROM (' + body + ') AS ', placeholder('subquery'), suffix] },
-      { id: 'cte', label: 'Common table expression (CTE)', parts: ['WITH ', placeholder('cte'), ' AS (' + body + ')\nSELECT * FROM ', repeat(1), suffix] });
-  } else if (!separators && !statementSql.has(first.upper)) {
-    choices.push({ id: 'parentheses', label: 'Parentheses', parts: ['(' + text + ')'] });
-  }
-  if (terminated) {
-    const inProgram = sqlBlockDestination(source, offset, 'end', options) !== undefined;
-    if (inProgram || options.dialect === 'mariadb') {
-      const open = inProgram ? 'BEGIN' : 'BEGIN NOT ATOMIC';
-      choices.push({ id: 'begin', label: open + ' … END', parts: [open + indented(relativeBody(text, indent), unit) + 'END;'] });
-    }
-  }
-  return choices;
-}
-
-function matchesCodeBoundaries(source, from, to, language, options) {
+function codeTokens(source, from, to, language, options) {
   try {
-    const { tokens, issues } = language === 'java' ? lexJava(source) : sourceLayout(source, options);
-    return !issues?.length && tokens.some(token => token.start === from) && tokens.some(token => token.end === to);
-  } catch { return false; }
+    const { tokens, issues, nonCode = [] } = language === 'java' ? lexJava(source) : sourceLayout(source, options);
+    const boundary = (edge, offset) => tokens.some(token => token[edge] === offset) || nonCode.some(span =>
+      /^(?:--|#|\/\*)/u.test(source.slice(span.start, span.start + 2)) &&
+      (span[edge] === offset || edge === 'end' && span.start < offset && offset < span.end &&
+        !source.slice(offset, span.end).trim()));
+    if (!issues?.length && boundary('start', from) && boundary('end', to)) return tokens;
+  } catch { return undefined; }
 }
 
 function registerDesktopSurround(vscode, subscriptions, getSqlOptions = () => undefined, inspectJava) {
@@ -205,20 +169,24 @@ function registerDesktopSurround(vscode, subscriptions, getSqlOptions = () => un
     const original = editor.selection;
     const originalRange = original.isEmpty ? document.lineAt(original.active.line).range : original;
     const source = document.getText();
+    if (source.length > 128 * 1024) return;
+    const options = document.languageId === 'sql' ? getSqlOptions(document) ?? {} : {};
+    const caretRange = document.languageId === 'sql' && original.isEmpty ?
+      queryRangeAtCaret(source, document.offsetAt(original.active), options) : undefined;
     const selected = document.getText(originalRange);
-    if (!selected.trim() || selected.length > 32 * 1024 || source.length > 128 * 1024) return;
-    const from = document.offsetAt(originalRange.start) + selected.length - selected.trimStart().length;
-    const to = document.offsetAt(originalRange.end) - (selected.length - selected.trimEnd().length);
+    const from = caretRange?.from ?? document.offsetAt(originalRange.start) + selected.length - selected.trimStart().length;
+    const to = caretRange?.to ?? document.offsetAt(originalRange.end) - (selected.length - selected.trimEnd().length);
+    if (to <= from || to - from > 32 * 1024) return;
     const start = document.positionAt(from), end = document.positionAt(to);
     const prefix = document.lineAt(start.line).text.slice(0, start.character);
     const indent = /^\s*$/.test(prefix) ? prefix : '';
     const tabSize = Number(editor.options.tabSize) || 4;
     const unit = editor.options.insertSpaces ? ' '.repeat(Math.max(1, Math.min(8, tabSize))) : '\t';
     const text = source.slice(from, to);
-    const options = document.languageId === 'sql' ? getSqlOptions(document) ?? {} : {};
-    const choices = !matchesCodeBoundaries(source, from, to, document.languageId, options) ? [] :
+    const tokens = codeTokens(source, from, to, document.languageId, options);
+    const choices = !tokens ? [] :
       document.languageId === 'java' ? javaChoices(text, indent, unit, source) :
-        sqlChoices(text, indent, unit, source, from, options);
+        sqlChoices(text, indent, unit, source, from, options, tokens);
     return { editor, document, source, unit, choices, range: new vscode.Range(start, end), isEmpty: original.isEmpty,
       identity: { uri: document.uri.toString(), version: document.version,
         anchor: document.offsetAt(original.anchor), active: document.offsetAt(original.active), from, to } };
