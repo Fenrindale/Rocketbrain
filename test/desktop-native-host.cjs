@@ -367,12 +367,13 @@ async function databaseOutputByKey(page) {
   await page.keyboard.press('End');
   await page.keyboard.insertText('\nSELECT rocketbrain_missing_output_column;');
   await page.keyboard.press('Control+Enter');
-  await frame.locator('#message').filter({ hasText: /Unknown column/i }).waitFor({ timeout: 10000 });
+  const missingColumn = /A column used by the query could not be found/i;
+  await frame.locator('#message').filter({ hasText: missingColumn }).waitFor({ timeout: 10000 });
   await page.keyboard.press('Alt+8');
   const errorOutput = (await databaseOutputFrame(page)).locator('#database-output-log [data-status="error"]');
   const errorEntry = errorOutput.filter({ hasText: 'SELECT rocketbrain_missing_output_column' });
   await errorEntry.waitFor({ timeout: 10000 });
-  assert.match(await errorEntry.textContent(), /Unknown column/i);
+  assert.match(await errorEntry.textContent(), missingColumn);
   await frame.locator('#database-output-show-results').click();
   step('Database workspace → Alt+8', 'Opened SQL output with the successful statement, its row count, and a separate real server error. Restored the result grid by its Results tab');
 }
