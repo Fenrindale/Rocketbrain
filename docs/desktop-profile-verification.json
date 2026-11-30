@@ -229,5 +229,16 @@
     "Windows x64 defaults and the listed input cases",
     "Java Maven fixture and disposable MySQL and MariaDB servers",
     "Workspace history is opt-in and records eligible SQL from the ordinary catalog console"
-  ]
+  ],
+  "updater": {
+    "installedVersion": "0.2.0-preview.1",
+    "storageScheme": "vscode-userdata",
+    "entryPoint": "Rocketbrain header → Check for Updates",
+    "stagedInstallerSha256": "2127b81c587e3be1a460df8991284c7226c91dbd937db5e65206d54632dc3414",
+    "result": "Staged and verified the real GitHub download, then cancelled installation",
+    "availableVersion": "0.2.0-preview.3",
+    "gracefulExit": true,
+    "publicMetadataFrom": "0.2.0-preview.2",
+    "currentReportsNoUpdate": true
+  }
 }
