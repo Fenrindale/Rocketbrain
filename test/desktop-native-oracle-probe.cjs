@@ -198,29 +198,41 @@ async function exerciseOracleProbe(page, step, project, fixture) {
     await page.locator('.monaco-dialog-box:visible').getByRole('button', { name: 'Debug Routine', exact: true })
       .click({ timeout: 12000 });
     await wait(event => event.stop === 'entry', 'The owned Oracle scalar fixture did not start.');
-    await waitForPausedOracle(page);
     const target = event => event.frame === routine && event.line > 0;
-    await page.keyboard.press('F7');
+    const stepToFrame = async key => {
+      await waitForPausedOracle(page);
+      await page.keyboard.press(key);
+      const stopped = await wait(event => event.stop || event.terminated, 'Oracle did not report a fresh stop after ' + key + '.');
+      assert.equal(Boolean(stopped.terminated), false, 'Oracle ended before the expected scalar fixture line.');
+      return wait(target, 'Oracle did not pause in the expected scalar fixture after ' + key + '.');
+    };
     const executionLine = typed ? 12 : 7;
-    let place = await wait(target, 'Oracle did not enter the expected scalar fixture routine.');
+    let place = await stepToFrame('F7');
     for (let attempt = 0; attempt < executionLine && place.line < executionLine; attempt++) {
-      await page.keyboard.press('F8');
-      place = await wait(target, 'Oracle did not pause at the next record fixture line.');
+      place = await stepToFrame('F8');
     }
     assert.equal(place.line, executionLine);
+    await waitForPausedOracle(page);
     await currentLine(page).filter({ hasText: 'INSERT INTO RB_PROBE_TEST.RB_PROBE_EVENTS' }).first().waitFor({ timeout: 12000 });
     if (focus === 'record-expand') {
       await page.keyboard.press('Alt+F8');
       await showValue(page, 'Evaluate Expression', 'v_state');
-      await picker(page).getByText('v_state · RECORD', { exact: true }).waitFor({ timeout: 12000 });
-      await picker(page).getByText('AMOUNT', { exact: true }).waitFor({ timeout: 12000 });
-      await picker(page).getByText('ABSENT', { exact: true }).waitFor({ timeout: 12000 });
-      await picker(page).getByText('NULL', { exact: true }).waitFor({ timeout: 12000 });
+      const fieldPicker = picker(page);
+      await fieldPicker.getByText('v_state · RECORD', { exact: true }).waitFor({ timeout: 12000 });
+      const rows = fieldPicker.locator('.monaco-list-row');
+      await rows.filter({ hasText: /\bAMOUNT\b/u }).getByText('7', { exact: true }).first().waitFor({ timeout: 12000 });
+      await rows.filter({ hasText: /\bABSENT\b/u }).getByText('NULL', { exact: true }).first().waitFor({ timeout: 12000 });
       step(expandRecordProofLabels.D158, 'Expanded the evaluated Oracle record and showed supported fields and the exact NULL value.');
       await page.keyboard.press('Escape');
+      await fieldPicker.waitFor({ state: 'hidden', timeout: 12000 });
       await placeCursor(page, 'v_state state_t;', 2);
-      await page.keyboard.press('Control+Alt+F8');
       const hover = page.locator('.debug-hover-widget .debug-hover-tree:visible').first();
+      // Establish that the caret is ready and no automatic mouse hover owns this proof.
+      await page.mouse.move(1, 1);
+      if (await hover.isVisible()) await page.keyboard.press('Escape');
+      await hover.waitFor({ state: 'hidden', timeout: 12000 });
+      await editor(page).locator('.monaco-editor.focused:visible').first().waitFor({ timeout: 5000 });
+      await page.keyboard.press('Control+Alt+F8');
       await hover.getByRole('treeitem', { name: /AMOUNT.*7/u }).first().waitFor({ timeout: 12000 });
       await hover.getByRole('treeitem', { name: /ABSENT.*NULL/u }).first().waitFor({ timeout: 12000 });
       step(expandRecordProofLabels.D159, 'Opened the native debug hover on the record name and displayed the live Oracle fields.');
