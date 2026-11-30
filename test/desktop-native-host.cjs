@@ -47,6 +47,8 @@ const keyScope = keyScope019 || keyScope018 || keyScope017 || keyScope016 || key
 const externalRecent019 = keyScope019 === 'recent-external' ? require('./desktop-native-recent-external-019.cjs') : undefined;
 const javaAttach019 = keyScope019 === 'java-attach' ? require('./desktop-native-java-attach-019.cjs') : undefined;
 const editRefactor019 = keyScope019 === 'edit-refactor' ? require('./desktop-native-edit-refactor-019.cjs') : undefined;
+const sqlWorkspaceSignature019 = keyScope019 === 'workspace-signature' && databaseOnly
+  ? require('./desktop-native-sql-workspace-signature-020.cjs') : undefined;
 const clipboard018 = keyScope018 === 'clipboard-history' ? require('./desktop-native-clipboard-history-018.cjs') : undefined;
 const sqlSurround018 = keyScope018 === 'sql-surround' ? require('./desktop-native-sql-surround-018.cjs') : undefined;
 const inspections018 = keyScope018 === 'inspections' ? require('./desktop-native-inspections-018.cjs') : undefined;
@@ -227,6 +229,7 @@ function createInstalledRun(db) {
   const externalRecentSettings019 = externalRecent019?.seedNativeExternalRecentChanges(project);
   javaAttach019?.seedJavaAttach(project);
   editRefactor019?.seedNativeEditRefactorProofs(project);
+  sqlWorkspaceSignature019?.seedWorkspaceSignature(project);
   if (background017) {
     backgroundProbe017 = databaseOnly ? background017.seedNativeBackgroundImportProject(project, db.nativeBackgroundImport) :
       background017.seedSpringBackgroundProbe(project, { springProject: process.env.RB_DESKTOP_SPRING_PROJECT,
@@ -1116,6 +1119,7 @@ async function run(db) {
       else if (javaAttach019 && !databaseOnly) await javaAttach019.exerciseJavaAttach(page, step, project);
       else if (editRefactor019) await editRefactor019.exerciseNativeEditRefactorProofs(page, mode, step, project,
         process.env.RB_DESKTOP_EDIT_REFACTOR_IDS?.split(','));
+      else if (sqlWorkspaceSignature019) await sqlWorkspaceSignature019.exerciseWorkspaceSignature(page, step);
       else throw Error('Choose a supported 0.19 keymap verification scope.');
     } else if (keyScope018) {
       const mode = databaseOnly ? 'Database' : 'Java';
