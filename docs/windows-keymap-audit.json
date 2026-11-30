@@ -1776,7 +1776,7 @@
           "코드 작성 지원"
         ],
         "connection": "partial",
-        "note": "누락된 종결자와 확인한 메서드·제어문 본문을 완성한다. 추가 미완성 구문은 남아 있다.",
+        "note": "선언의 종결자와 여러 줄 식의 닫는 기호를 추가하고 타입·메서드·초기화 블록·제어·예외문 본문을 완성한다. 불명확한 미완성 구문은 남아 있다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
           "src/java/editor-statements-vscode.js"
@@ -1822,7 +1822,7 @@
           "코드 작성 지원"
         ],
         "connection": "partial",
-        "note": "같은 블록의 인접한 여러 줄 문장을 주석과 함께 옮긴다. 블록을 넘거나 참조가 깨지는 이동을 제한한다.",
+        "note": "같은 블록이나 switch case의 인접 문장과 같은 타입의 메서드·중첩 타입 선언을 주석과 함께 옮긴다. 블록 경계, 필드 초기화 순서와 참조가 깨지는 이동을 제한한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
           "src/java/editor-statements-vscode.js"
@@ -1838,7 +1838,7 @@
           "코드 작성 지원"
         ],
         "connection": "partial",
-        "note": "같은 블록의 인접한 여러 줄 문장을 주석과 함께 옮긴다. 블록을 넘거나 참조가 깨지는 이동을 제한한다.",
+        "note": "같은 블록이나 switch case의 인접 문장과 같은 타입의 메서드·중첩 타입 선언을 주석과 함께 옮긴다. 블록 경계, 필드 초기화 순서와 참조가 깨지는 이동을 제한한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
           "src/java/editor-statements-vscode.js"

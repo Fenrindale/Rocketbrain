@@ -18,11 +18,17 @@ final class EditorStatements {
     private static final Pattern TRAILING_COMMENT = Pattern.compile("[ \t]*(?://[^\r\n]*|/\\*[^\r\n]*?\\*/[ \t]*)?");
     private static final Pattern UNICODE_ESCAPE = Pattern.compile("\\\\u+[0-9a-fA-F]{4}");
     private static final Pattern COMMA = Pattern.compile("\\s*,\\s*");
+    private static final Pattern SAME_LINE = Pattern.compile("[ \t]*");
+    private static final Pattern BODY_HEADER = Pattern.compile("\\b(?:class|record|enum|interface|else|try|finally|static|do)\\b");
     private static final Set<Tree.Kind> BLOCK_HEADS = Set.of(Tree.Kind.METHOD, Tree.Kind.IF, Tree.Kind.FOR_LOOP,
-        Tree.Kind.ENHANCED_FOR_LOOP, Tree.Kind.WHILE_LOOP, Tree.Kind.SYNCHRONIZED);
+        Tree.Kind.ENHANCED_FOR_LOOP, Tree.Kind.WHILE_LOOP, Tree.Kind.DO_WHILE_LOOP, Tree.Kind.SYNCHRONIZED,
+        Tree.Kind.TRY, Tree.Kind.CATCH);
     private static final Set<Tree.Kind> ABRUPT = Set.of(Tree.Kind.RETURN, Tree.Kind.THROW, Tree.Kind.BREAK,
         Tree.Kind.CONTINUE, Tree.Kind.YIELD);
-    private static final Map<String,String> PUNCTUATION = Map.of("';' expected", ";", "')' expected", ")", "']' expected", "]");
+    private static final Map<String,String> PUNCTUATION = Map.of(
+        "';' expected", ";", "')' expected", ")", "']' expected", "]",
+        "'{' or ';' expected", ";", "')' or ',' expected", ")", "'}' or ',' expected", "}"
+    );
 
     private record Parsed(CompilationUnitTree unit, SourcePositions positions, List<Diagnostic<? extends JavaFileObject>> errors) {
         int start(Tree tree) { return (int) positions.getStartPosition(unit, tree); }
@@ -33,9 +39,9 @@ final class EditorStatements {
             return SignatureInspector.object("start",start,"end",end,"text",text,"anchor",anchor,"active",active);
         }
     }
-    private record Statement(int start, int end, List<StatementTree> trees) {}
+    private record Statement(int start, int end, List<Tree> trees) {}
     private record Owned(int start, int end) {}
-    private record Move(BlockTree block, List<Statement> statements, int from, int to, int peer) {}
+    private record Move(int floor, boolean memberList, List<Statement> statements, int from, int to, int peer) {}
 
     private final JavaCompiler compiler;
     private final JavaFileManager files;
@@ -88,9 +94,9 @@ final class EditorStatements {
         return source.substring(start,cursor);
     }
 
-    private static List<Statement> statements(BlockTree block,Parsed parsed) {
+    private static List<Statement> statements(List<? extends Tree> siblings,Parsed parsed) {
         var result=new ArrayList<Statement>();
-        for (var tree:block.getStatements()) {
+        for (var tree:siblings) {
             int start=parsed.start(tree),end=parsed.end(tree);
             if (start<0 || end<=start) continue;
             var previous=result.isEmpty() ? null : result.getLast();
@@ -100,7 +106,7 @@ final class EditorStatements {
                 previous.trees.add(tree);
                 result.set(result.size()-1,new Statement(start,Math.max(end,previous.end),previous.trees));
             } else {
-                var group=new ArrayList<StatementTree>();
+                var group=new ArrayList<Tree>();
                 group.add(tree);
                 result.add(new Statement(start,end,group));
             }
@@ -131,8 +137,8 @@ final class EditorStatements {
         return new Owned(start,end);
     }
 
-    private static Owned owned(String source,Parsed parsed,BlockTree block,List<Statement> items,int index) {
-        int floor=index==0 ? parsed.start(block)+1 : items.get(index-1).end;
+    private static Owned owned(String source,int boundary,List<Statement> items,int index) {
+        int floor=index==0 ? boundary : items.get(index-1).end;
         return owned(source,items.get(index),floor);
     }
 
@@ -144,20 +150,35 @@ final class EditorStatements {
         int start=Math.min(anchor,active),end=Math.max(anchor,active);
         var choices=new ArrayList<Move>();
         new TreePathScanner<Void,Void>() {
-            @Override public Void visitBlock(BlockTree block,Void unused) {
-                if (start<parsed.start(block) || end>parsed.end(block)) return null;
-                var siblings=statements(block,parsed);
+            private void consider(Tree parent,List<? extends Tree> children,boolean members) {
+                if (children==null || start<parsed.start(parent) || end>parsed.end(parent)) return;
+                int floor=parsed.start(parent)+1;
+                var siblings=statements(children,parsed);
                 int from=-1,to=-1;
                 for (int i=0;i<siblings.size();i++) {
-                    var resolved=owned(source,parsed,block,siblings,i);
+                    var resolved=owned(source,floor,siblings,i);
                     var core=siblings.get(i);
                     if (overlaps(resolved==null?new Owned(core.start,core.end):resolved,start,end)) {
                         if (from<0) from=i;
                         to=i;
                     }
                 }
-                if (from>=0) choices.add(new Move(block,siblings,from,to,direction<0?from-1:to+1));
+                if (from>=0) choices.add(new Move(floor,members,siblings,from,to,direction<0?from-1:to+1));
+            }
+
+            @Override public Void visitBlock(BlockTree block,Void unused) {
+                consider(block,block.getStatements(),false);
                 return super.visitBlock(block,unused);
+            }
+
+            @Override public Void visitCase(CaseTree node,Void unused) {
+                consider(node,node.getStatements(),false);
+                return super.visitCase(node,unused);
+            }
+
+            @Override public Void visitClass(ClassTree node,Void unused) {
+                consider(node,node.getMembers(),true);
+                return super.visitClass(node,unused);
             }
         }.scan(parsed.unit,null);
         if (choices.isEmpty()) return null;
@@ -165,13 +186,26 @@ final class EditorStatements {
         if (chosen.peer<0 || chosen.peer>=chosen.statements.size()) return null;
         var moving=chosen.statements.subList(chosen.from,chosen.to+1);
         var peer=chosen.statements.get(chosen.peer);
-        if (unsafe(moving,List.of(peer)) || unsafe(List.of(peer),moving)) return null;
-        var first=owned(source,parsed,chosen.block,chosen.statements,chosen.from);
-        var last=owned(source,parsed,chosen.block,chosen.statements,chosen.to);
-        var other=owned(source,parsed,chosen.block,chosen.statements,chosen.peer);
-        if (first==null || last==null || other==null || start<first.start || end>last.end) return null;
-        var selected=new Owned(first.start,last.end);
-        return swap(source,selected,other,direction,anchor,active,null);
+        if (chosen.memberList) {
+            if (!declarationMember(peer) || moving.stream().anyMatch(member -> !declarationMember(member))) return null;
+        } else if (unsafe(moving,List.of(peer)) || unsafe(List.of(peer),moving)) return null;
+        var first=owned(source,chosen.floor,chosen.statements,chosen.from);
+        var last=owned(source,chosen.floor,chosen.statements,chosen.to);
+        var other=owned(source,chosen.floor,chosen.statements,chosen.peer);
+        if (first!=null && last!=null && other!=null && start>=first.start && end<=last.end) {
+            return swap(source,new Owned(first.start,last.end),other,direction,anchor,active,null);
+        }
+        var content=new Owned(moving.getFirst().start,moving.getLast().end);
+        var adjacent=new Owned(peer.start,peer.end);
+        int sharedStart=Math.min(content.start,adjacent.start),sharedEnd=Math.max(content.end,adjacent.end);
+        if (start<content.start || end>content.end || lineEnd(source,sharedStart)<sharedEnd) return null;
+        String tail=source.substring(sharedEnd,lineEnd(source,sharedEnd));
+        if (tail.contains("//") || tail.contains("/*")) return null;
+        return swap(source,content,adjacent,direction,anchor,active,SAME_LINE);
+    }
+
+    private static boolean declarationMember(Statement member) {
+        return member.trees.size()==1 && (member.trees.getFirst() instanceof MethodTree || member.trees.getFirst() instanceof ClassTree);
     }
 
     private Patch swap(String source,Owned selected,Owned other,int direction,int anchor,int active,Pattern separator) throws Exception {
@@ -256,7 +290,7 @@ final class EditorStatements {
 
     private static boolean unsafe(List<Statement> owner,List<Statement> other) {
         var declared=new HashSet<String>();
-        for (Statement row:owner) for (StatementTree tree:row.trees) {
+        for (Statement row:owner) for (Tree tree:row.trees) {
             if (ABRUPT.contains(tree.getKind())) return true;
             if (tree instanceof VariableTree variable) declared.add(variable.getName().toString());
             if (tree instanceof ClassTree type) declared.add(type.getSimpleName().toString());
@@ -277,7 +311,7 @@ final class EditorStatements {
         String source=original;
         int active=caret;
         var initial=parsed;
-        for (int round=0;!parsed.errors.isEmpty() && round<3;round++) {
+        for (int round=0;!parsed.errors.isEmpty() && round<4;round++) {
             int start=lineStart(source,active),end=lineEnd(source,active);
             var block=completeBlock(source,active,start,end,indent);
             if (block!=null) return minimal(original,apply(source,block),block.active);
@@ -285,13 +319,21 @@ final class EditorStatements {
             String token=null;
             for (var error:parsed.errors) {
                 long offset=error.getPosition();
-                if (offset<start || offset>end || !error.getCode().equals("compiler.err.expected")) continue;
+                if (offset<start || offset>source.length() || !Set.of("compiler.err.expected","compiler.err.expected2").contains(error.getCode())) continue;
                 String candidate=PUNCTUATION.get(error.getMessage(Locale.ROOT));
-                if (candidate==null || position>=0) return null;
+                if (candidate==null || offset>end && !sameCompletionExpression(parsed,active,(int)offset)) continue;
+                if (position==offset && !token.equals(candidate)) return null;
+                if (position>=0 && position<offset) continue;
                 position=(int) offset;
                 token=candidate;
             }
             if (position<0) return null;
+            if (!token.equals(";")) {
+                int next=position;
+                while (next<source.length() && Character.isWhitespace(source.charAt(next))) next++;
+                if (next>position && next<source.length() && source.charAt(next)==';' &&
+                    (next<=end || sameCompletionExpression(parsed,active,next))) position=next;
+            }
             source=source.substring(0,position)+token+source.substring(position);
             if (active>=position) active++;
             parsed=parse(source);
@@ -301,17 +343,18 @@ final class EditorStatements {
         var checked=parsed;
         var buffer=source;
         int where=active;
-        new TreeScanner<Void,Void>() {
-            @Override public Void visitBlock(BlockTree block,Void unused) {
-                for (var statement:statements(block,checked)) {
-                    var last=statement.trees.getLast();
-                    if (where>=statement.start && where<=statement.end && statement.end<=buffer.length() &&
-                        buffer.charAt(statement.end-1)==';' && last.getKind()!=Tree.Kind.EMPTY_STATEMENT) {
-                        target[0]=statement.start;
-                        target[1]=statement.end;
-                    }
+        new TreePathScanner<Void,Void>() {
+            @Override public Void scan(Tree tree,Void unused) {
+                if (tree==null) return null;
+                var parent=getCurrentPath()==null ? null : getCurrentPath().getLeaf();
+                int begin=checked.start(tree),end=checked.end(tree);
+                if (begin>=0 && end>begin && begin<=where && where<=end && end<=buffer.length() &&
+                    buffer.charAt(end-1)==';' && hasTerminator(tree,parent) &&
+                    (target[0]<0 || end-begin<=target[1]-target[0])) {
+                    target[0]=begin;
+                    target[1]=end;
                 }
-                return super.visitBlock(block,unused);
+                return super.scan(tree,unused);
             }
         }.scan(parsed.unit,null);
         if (target[0]<0) return null;
@@ -324,14 +367,58 @@ final class EditorStatements {
         return minimal(original,completed,at+line.length());
     }
 
+    private static boolean hasTerminator(Tree node,Tree parent) {
+        if (node instanceof PackageTree || node instanceof ImportTree) return true;
+        if (node instanceof MethodTree method && parent instanceof ClassTree) return method.getBody()==null;
+        if (node instanceof VariableTree && parent instanceof ClassTree) return true;
+        return node instanceof StatementTree && node.getKind()!=Tree.Kind.EMPTY_STATEMENT &&
+                (parent instanceof BlockTree || parent instanceof CaseTree row && row.getStatements()!=null);
+    }
+
+    private static boolean sameCompletionExpression(Parsed parsed,int caret,int diagnostic) {
+        boolean[] matches={false};
+        new TreeScanner<Void,Void>() {
+            @Override public Void scan(Tree tree,Void unused) {
+                if (tree==null || matches[0]) return null;
+                int start=parsed.start(tree),end=parsed.end(tree);
+                if ((tree instanceof ReturnTree || tree instanceof ThrowTree || tree instanceof VariableTree ||
+                        tree instanceof ExpressionStatementTree || tree instanceof AssertTree || tree instanceof YieldTree) &&
+                        start>=0 && start<=caret && diagnostic<=end) matches[0]=true;
+                return super.scan(tree,unused);
+            }
+        }.scan(parsed.unit,null);
+        return matches[0];
+    }
+
     private Patch completeBlock(String source,int caret,int start,int end,String indent) throws Exception {
-        String head=source.substring(start,end).stripTrailing();
-        if (!head.endsWith(")") || caret<start || caret>end) return null;
-        int at=start+head.length();
+        if (caret<start || caret>end) return null;
+        var headEnds=new LinkedHashSet<Integer>();
+        headEnds.add(end);
+        for (int index=start;index+1<end;index++) {
+            if (source.charAt(index)=='/' && (source.charAt(index+1)=='/' || source.charAt(index+1)=='*') &&
+                    TRAILING_COMMENT.matcher(source.substring(index,end)).matches()) headEnds.add(index);
+        }
+        for (int stop:headEnds) {
+            String head=source.substring(start,stop).stripTrailing();
+            int at=start+head.length();
+            if (caret>at || !head.endsWith(")") && !BODY_HEADER.matcher(head).find()) continue;
+            Patch patch=insertBody(source,at,end,indent,"");
+            if (patch!=null) return patch;
+            if (head.stripLeading().matches(".*\\bswitch\\s*\\(.*")) {
+                patch=insertBody(source,at,end,indent,";");
+                if (patch!=null) return patch;
+            }
+        }
+        return null;
+    }
+
+    private Patch insertBody(String source,int at,int end,String indent,String terminator) throws Exception {
         String eol=newline(source,end), prefix=leadingIndent(source,at);
-        String body=" {"+eol+prefix+indent+eol+prefix+"}";
-        int cursor=at+2+eol.length()+prefix.length()+indent.length();
-        var patch=new Patch(at,at,body,cursor,cursor);
+        String trailing=source.substring(at,end);
+        String body=" {"+trailing+eol+prefix+indent+eol+prefix+"}";
+        int cursor=at+2+trailing.length()+eol.length()+prefix.length()+indent.length();
+        int close=at+body.length();
+        var patch=new Patch(at,end,body+terminator,cursor,cursor);
         var checked=parse(apply(source,patch));
         if (!checked.errors.isEmpty()) return null;
         boolean[] verified={false};
@@ -339,8 +426,11 @@ final class EditorStatements {
             @Override public Void visitBlock(BlockTree node,Void unused) {
                 var owner=getCurrentPath().getParentPath();
                 var parent=owner.getLeaf();
-                if (checked.start(node)==at+1 && BLOCK_HEADS.contains(parent.getKind())) {
-                    verified[0]=true;
+                int nodeStart=checked.start(node);
+                if (terminator.isEmpty() && checked.end(node)==close && nodeStart>=0) {
+                    boolean staticBody=parent instanceof ClassTree && node.isStatic() && nodeStart<at &&
+                        source.substring(nodeStart,at).strip().equals("static");
+                    verified[0]=staticBody || nodeStart==at+1 && BLOCK_HEADS.contains(parent.getKind());
                     if (parent instanceof MethodTree method) {
                         var modifiers=method.getModifiers().getFlags();
                         var declaring=owner.getParentPath().getLeaf().getKind();
@@ -350,6 +440,22 @@ final class EditorStatements {
                     }
                 }
                 return super.visitBlock(node,unused);
+            }
+
+            @Override public Void visitClass(ClassTree node,Void unused) {
+                if (terminator.isEmpty() && node.getSimpleName().length()>0 && checked.start(node)<at && checked.end(node)==close &&
+                        node.getMembers().stream().allMatch(member -> checked.end(member)<=at)) verified[0]=true;
+                return super.visitClass(node,unused);
+            }
+
+            @Override public Void visitSwitch(SwitchTree node,Void unused) {
+                if (terminator.isEmpty() && checked.start(node)<at && checked.end(node)==close && node.getCases().isEmpty()) verified[0]=true;
+                return super.visitSwitch(node,unused);
+            }
+
+            @Override public Void visitSwitchExpression(SwitchExpressionTree node,Void unused) {
+                if (checked.start(node)<at && checked.end(node)==close && node.getCases().isEmpty()) verified[0]=true;
+                return super.visitSwitchExpression(node,unused);
             }
         }.scan(checked.unit,null);
         return verified[0]?patch:null;

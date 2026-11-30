@@ -2,11 +2,15 @@
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
-const { pathToFileURL } = require('node:url');
+const { fileURLToPath,pathToFileURL } = require('node:url');
 const { test } = require('node:test');
 const { analyzeJavaSources } = require('../src/java/signature-compiler');
 const { safePatch } = require('../src/java/editor-statements-vscode');
+const { resolveLaunch,serverSettings } = require('../src/java/runtime');
+const { StdioLsp,until } = require('./helpers/stdio-lsp');
+const { runJavaFixture } = require('./helpers/instance-inline-fixture');
 
 const config = process.env.ROCKETBRAIN_JAVA_TEST_CONFIG;
 const options = { skip: !config, timeout: 100000 };
@@ -60,6 +64,46 @@ test('Javac moves multiline block siblings with their comments and keeps a rever
   assert.deepEqual(ignored, [undefined, undefined]);
 });
 
+test('Javac moves explicitly selected method declarations and switch-case siblings within their own scopes', options, async()=>{
+  const members=[
+    'class Draft {',
+    '    void firstMethod() {}',
+    '',
+    '    /** Comment travels with the nested class. */',
+    '    static class SecondType {}',
+    '',
+    '    int seed = acquire();',
+    '}',''
+  ].join('\n');
+  const cases=[
+    'class Draft {',
+    '    void run(int code) {',
+    '        switch (code) {',
+    '            case 0:',
+    '                firstAction();',
+    '                // continue this case',
+    '                secondAction();',
+    '                break;',
+    '            default:',
+    '                fallbackAction();',
+    '        }',
+    '    }',
+    '}',''
+  ].join('\n');
+  const inline='class Draft { void run() { first(); second(); } }';
+  const [memberUp,caseDown,sameLine,crossLabel,initializer] = await Promise.all([
+    analyze(members,'up','SecondType'),analyze(cases,'down','firstAction'),analyze(inline,'up','second()'),
+    analyze(cases,'up','fallbackAction'),analyze(members,'down','SecondType')
+  ]);
+  assert.match(memberUp?.next || '',/Comment travels[^\n]*\n {4}static class SecondType \{\}\n\n {4}void firstMethod/u);
+  assert.equal(memberUp.next.slice(memberUp.active,memberUp.active+'SecondType'.length),'SecondType');
+  assert.match(caseDown?.next || '',/case 0:\n {16}\/\/ continue this case\n {16}secondAction\(\);\n {16}firstAction\(\);\n {16}break;/u);
+  assert.equal(sameLine?.next,inline.replace('first(); second();','second(); first();'));
+  assert.deepEqual([crossLabel,initializer],[undefined,undefined]);
+  assert.equal(await analyze(inline.replace('second();','second(); /* stays with second */'),'up','second()'),undefined);
+  assert.equal((await analyze(memberUp.next,'down','SecondType'))?.next,members);
+});
+
 test('Javac completes a pending Java statement and opens an indented body where the grammar permits it', options, async () => {
   const semicolon = 'class Demo {\n    void run() {\n        first() // keep this comment\n    }\n}';
   const method = 'class Demo {\r\n    void run()\r\n}';
@@ -76,6 +120,41 @@ test('Javac completes a pending Java statement and opens an indented body where 
   assert.equal(body?.next, 'class Demo {\r\n    void run() {\r\n        \r\n    }\r\n}');
   assert.match(condition?.next || '', /if \(permit\) \{\n {12}\n {8}\}/u);
   assert.equal(declined, undefined);
+});
+
+test('Javac completes declaration, resource, exception and switch bodies with the caret inside the new block', options, async()=>{
+  const drafts=[
+    ['public abstract class Draft // note','Draft',/class Draft \{ \/\/ note\n {4}\n\}/u],
+    ['record Item(int value)','Item',/record Item\(int value\) \{\n {4}\n\}/u],
+    ['class Draft {\n    static // initialization\n}','static',/static \{ \/\/ initialization\n {8}\n {4}\}/u],
+    ['class Draft { void run(){\n    try (var resource = open()) // cleanup\n}}','open',/open\(\)\) \{ \/\/ cleanup\n {8}\n {4}\}/u],
+    ['class Draft { void run(){\n    try { touch(); } catch (RuntimeException failure) // catch\n}}','failure',/failure\) \{ \/\/ catch\n {8}\n {4}\}/u],
+    ['class Draft { void run(){\n    try { touch(); } finally // cleanup\n}}','finally',/finally \{ \/\/ cleanup\n {8}\n {4}\}/u],
+    ['class Draft { void run(){\n    if (permit) { touch(); } else // alternative\n}}','else',/else \{ \/\/ alternative\n {8}\n {4}\}/u],
+    ['class Draft { void run(int key){\n    switch (key) // cases\n}}','switch (key)',/switch \(key\) \{ \/\/ cases\n {8}\n {4}\}/u],
+    ['class Draft { int run(int key){\n    return switch (key) // cases\n}}','switch (key)',/return switch \(key\) \{ \/\/ cases\n {8}\n {4}\};/u]
+  ];
+  for (let start=0;start<drafts.length;start+=3) await Promise.all(drafts.slice(start,start+3).map(async([draft,marker,shape])=>{
+    const completed=await analyze(draft,'complete',marker);
+    assert.match(completed?.next || '',shape,marker+' in '+draft);
+    assert.equal(completed?.next[completed.active],'\n','Caret must remain on the indented body line.');
+  }));
+});
+
+test('Javac repairs multiline delimiters and ends package, import, field and interface declarations safely', options, async()=>{
+  const drafts=[
+    ['class Draft { void run(){\n    call(\n        first,\n        second; // keep\n}}','first',/second\); \/\/ keep\n {4}/u],
+    ['package demo // keep\nclass Draft {}','demo',/package demo; \/\/ keep\n\nclass Draft/u],
+    ['import java.util.List // keep\nclass Draft {}','List',/import java\.util\.List; \/\/ keep\n\nclass Draft/u],
+    ['class Draft {\n    int value = compute() // keep\n}','compute',/int value = compute\(\); \/\/ keep\n {4}/u],
+    ['interface Draft {\n    void hook() // keep\n}','hook',/void hook\(\); \/\/ keep\n {4}/u]
+  ];
+  for (const [draft,marker,shape] of drafts) {
+    const completed=await analyze(draft,'complete',marker);
+    assert.match(completed?.next || '',shape,marker);
+  }
+  const ambiguous='class Draft {\n    void run() { missed(1 2); }\n}';
+  assert.equal(await analyze(ambiguous,'complete','missed'),undefined);
 });
 
 test('Javac moves adjacent argument, declaration parameter, enum and array elements without rewriting separators', options, async () => {
@@ -101,4 +180,92 @@ test('Javac moves adjacent argument, declaration parameter, enum and array eleme
   assert.match(constant?.next || '', /enum Demo \{ SECOND\(2\), FIRST\(1\);/u);
   assert.match(value?.next || '', /new int\[\]\{ bottom, top \}/u);
   assert.equal(comment, undefined);
+});
+
+test('repaired delimiters and moved case statements compile and run as a Spring Maven bean', {
+  skip: !config, timeout: 145000
+}, async t => {
+  const { javaHome, serverPath, debugBundlePath } = JSON.parse(fs.readFileSync(config, 'utf8'));
+  const temporaryDirectory = await fs.promises.realpath(os.tmpdir());
+  const directory = await fs.promises.mkdtemp(path.join(temporaryDirectory, 'rb-java-statements-spring-'));
+  const project = path.join(directory, 'project');
+  const file = path.join(project, 'src', 'main', 'java', 'fixture', 'SpringStatementProbe.java');
+  const projectUri = pathToFileURL(project).href;
+  const uri = pathToFileURL(file).href;
+  const source = [
+    'package fixture;',
+    'import org.springframework.context.annotation.*;',
+    '@Configuration(proxyBeanMethods = false)',
+    'public class SpringStatementProbe {',
+    '    @Bean String statementProof() {',
+    '        var value = new StringBuilder();',
+    '        value.append(',
+    '            "A"',
+    '        ); // retain the method call comment',
+    '        value.append("B");',
+    '        switch (0) {',
+    '            case 0:',
+    '                value.append("C");',
+    '                // This comment belongs to D.',
+    '                value.append("D");',
+    '                break;',
+    '            default:',
+    '                break;',
+    '        }',
+    '        return value.toString();',
+    '    }',
+    '    public static void main(String[] args) {',
+    '        try (var context = new AnnotationConfigApplicationContext(SpringStatementProbe.class)) {',
+    '            System.out.print(context.getBean("statementProof", String.class));',
+    '        }',
+    '    }',
+    '}', ''
+  ].join('\n');
+  let lsp;
+  t.after(async () => {
+    await lsp?.close();
+    const owned = await fs.promises.realpath(directory);
+    assert.equal(path.dirname(owned), temporaryDirectory);
+    assert.match(path.basename(owned), /^rb-java-statements-spring-/);
+    await fs.promises.rm(owned, { recursive: true, force: true, maxRetries: 8, retryDelay: 180 });
+  });
+  await fs.promises.mkdir(path.dirname(file), { recursive: true });
+  await fs.promises.writeFile(file, source, { flag: 'wx' });
+  await fs.promises.writeFile(path.join(project, 'pom.xml'), `<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>fixture</groupId><artifactId>jdt-spring-statements</artifactId><version>1.0</version>
+  <properties><maven.compiler.release>25</maven.compiler.release></properties>
+  <dependencies><dependency><groupId>org.springframework</groupId><artifactId>spring-context</artifactId><version>7.0.10</version></dependency></dependencies>
+</project>`, { flag: 'wx' });
+  const launch = resolveLaunch({ javaHome, serverPath, debugBundlePath, storagePath: path.join(directory, 'jdt') });
+  const settings = serverSettings([{ name: 'JavaSE-25', path: javaHome, default: true }]);
+  lsp = new StdioLsp(launch);
+  const command = (name, ...args) => lsp.request('workspace/executeCommand', { command: name, arguments: args }, 40000);
+  await lsp.request('initialize', {
+    processId: process.pid, rootUri: projectUri, workspaceFolders: [{ uri: projectUri, name: 'spring-statements' }],
+    capabilities: { workspace: { configuration: true, workspaceFolders: true } },
+    initializationOptions: { bundles: launch.bundles, workspaceFolders: [projectUri], settings }
+  }, 65000);
+  lsp.notify('initialized', {});
+  lsp.notify('workspace/didChangeConfiguration', { settings });
+  lsp.notify('textDocument/didOpen', { textDocument: { uri, text: source, languageId: 'java', version: 1 } });
+  const classpath = await until(async () => {
+    const imported = await command('java.project.getAll');
+    if (!imported?.some(value => path.relative(fileURLToPath(value), project) === '')) return;
+    const paths = await command('java.project.getClasspaths', projectUri, { scope: 'runtime' });
+    return paths?.classpaths?.some(value => /spring-context-7\.0\.10\.jar$/u.test(value)) ?
+      paths.classpaths.filter(value => /\.jar$/iu.test(value)) : undefined;
+  }, 65000);
+  lsp.notify('textDocument/didClose', { textDocument: { uri } });
+
+  const run = async binary => runJavaFixture({ javaHome, file, binaryDirectory: path.join(directory, binary),
+    className: 'fixture.SpringStatementProbe', classpath });
+  assert.deepEqual(await run('before'), { output: 'ABCD' });
+  const draft = source.replace('); // retain', '; // retain');
+  const completed = await analyze(draft, 'complete', '"A"');
+  assert.match(completed?.next || '', /\); \/\/ retain the method call comment/u);
+  const moved = await analyze(completed.next, 'up', '"D"');
+  assert.match(moved?.next || '', /This comment belongs to D\.\n {16}value\.append\("D"\);\n {16}value\.append\("C"\);/u);
+  await fs.promises.writeFile(file, moved.next);
+  assert.deepEqual(await run('after'), { output: 'ABDC' });
 });

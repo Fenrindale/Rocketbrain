@@ -30,6 +30,13 @@ const source = [
   '    }',
   '    private void mark(String flag) {}',
   '    private void pair(String first, String second) {}',
+  '    void earlierDeclaration() {}',
+  '    /** This Javadoc moves with the later declaration. */',
+  '    void laterDeclaration() {}',
+  '}',
+  '',
+  'interface StatementCompletionContract {',
+  '    void methodContract(); // retain this API comment',
   '}',
   ''
 ];
@@ -136,6 +143,24 @@ async function exerciseJavaStatements(page, step) {
   await status(page).getByText('Ln 14, Col 9', { exact: true }).first().waitFor({ timeout: 10000 });
   await page.keyboard.press('Control+s');
   step('Java editor → Ctrl+Shift+Enter', 'Completed the missing semicolon before the comment and moved the caret onto the indented next line.');
+
+  await goTo(page, 'laterDeclaration()', line => line.indexOf('laterDeclaration'), 1);
+  await page.keyboard.press('Control+Shift+ArrowUp');
+  await waitForOrder(page, 'laterDeclaration()', 'earlierDeclaration()', 'Javadoc moves with the later declaration');
+  step('Java declaration → Ctrl+Shift+Up', 'Moved a method declaration above its sibling with its Javadoc.');
+
+  await page.keyboard.press('Control+Shift+ArrowDown');
+  await waitForOrder(page, 'earlierDeclaration()', 'laterDeclaration()');
+  await waitForOrder(page, 'Javadoc moves with the later declaration', 'laterDeclaration()', 'earlierDeclaration()');
+  step('Java declaration → Ctrl+Shift+Down', 'Restored the previous method order from the moved caret with its Javadoc.');
+
+  await goTo(page, 'methodContract()', line => line.indexOf(';') + 1, 1);
+  await page.keyboard.press('Backspace');
+  await lines(page).filter({ hasText: /methodContract\(\)\s*\/\/\s*retain this API comment/ }).first().waitFor({ timeout: 10000 });
+  await page.keyboard.press('Control+Shift+Enter');
+  await lines(page).filter({ hasText: /methodContract\(\);\s*\/\/\s*retain this API comment/ }).first().waitFor({ timeout: 25000 });
+  await page.keyboard.press('Control+s');
+  step('Java interface declaration → Ctrl+Shift+Enter', 'Completed the interface method terminator before its inline comment.');
 }
 
 module.exports = { seedJavaStatementsFixture, exerciseJavaStatements };
