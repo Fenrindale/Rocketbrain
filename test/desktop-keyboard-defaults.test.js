@@ -28,6 +28,7 @@ const incoming = [
   rule('ctrl+enter', 'rocketbrain.runQuery', extension, 'editorLangId == sql'),
   rule('shift+f6', 'editor.action.rename', extension),
   rule('alt+enter', 'editor.action.quickFix', extension),
+  rule('f4', 'rocketbrain.connections.openSelectedConsole', extension, 'focusedView == rocketbrain.connections'),
   rule('ctrl+shift+a', 'rocketbrain.searchEverywhere', extension),
   rule('ctrl+e', 'rocketbrain.recentFiles', extension),
   rule('ctrl+shift+f10 r', 'rocketbrain.runQuery', extension, 'rocketbrain.keyboardProfile.enabled'),
@@ -92,10 +93,35 @@ test('Desktop source and bundled resolvers select the same familiar defaults', (
   assert.deepEqual(keys('workbench.action.debug.continue'), ['f9']);
   assert.deepEqual(keys('rocketbrain.java.workbench.debug'), ['shift+f9']);
   assert.deepEqual(keys('rocketbrain.java.workbench.run'), ['shift+f10']);
+  assert.deepEqual(keys('rocketbrain.java.attachProcess'), ['ctrl+alt+f5']);
+  assert.match(source.find(row => row[1] === 'rocketbrain.java.attachProcess')[2], /intellij.*isWorkspaceTrusted.*!inDebugMode/);
+  assert.deepEqual(keys('editor.debug.action.runToCursor'), ['alt+f9']);
+  assert.match(source.find(row => row[1] === 'editor.debug.action.runToCursor')[2], /editorTextFocus.*debugState == stopped/);
   assert.deepEqual(keys('rocketbrain.runQuery'), ['ctrl+enter']);
   assert.deepEqual(keys('editor.action.rename'), ['shift+f6']);
   assert.deepEqual(keys('editor.action.quickFix'), ['alt+enter']);
-  assert.deepEqual(keys('rocketbrain.searchEverywhere'), ['ctrl+shift+a']);
+  assert.deepEqual(keys('rocketbrain.connections.openSelectedConsole'), ['f4']);
+  assert.deepEqual(keys('rocketbrain.searchEverywhere'), ['shift shift']);
+  assert.deepEqual(keys('rocketbrain.findAction'), ['ctrl+shift+a']);
+  assert.deepEqual(keys('rocketbrain.goToClass'), ['ctrl+n']);
+  assert.deepEqual(keys('workbench.action.showAllSymbols'), ['ctrl+alt+shift+n']);
+  assert.deepEqual(keys('rocketbrain.java.fileStructure'), ['ctrl+f12']);
+  assert.deepEqual(keys('editor.action.organizeImports'), ['ctrl+alt+o']);
+  assert.match(source.find(row => row[1] === 'editor.action.organizeImports')[2], /!editorReadonly.*isWorkspaceTrusted.*editorHasCodeActionsProvider/);
+  assert.deepEqual(keys('rocketbrain.java.changeSignature'), ['ctrl+f6']);
+  assert.deepEqual(keys('rocketbrain.java.safeDelete'), ['alt+delete']);
+  assert.deepEqual(keys('rocketbrain.sql.queryHistory'), ['ctrl+alt+e']);
+  assert.match(source.find(row => row[1] === 'rocketbrain.sql.queryHistory')[2], /editorTextFocus.*isWorkspaceTrusted.*editorLangId == sql/);
+  assert.deepEqual(keys('rocketbrain.schemaCatalog.refresh'), ['ctrl+f5']);
+  assert.match(source.find(row => row[1] === 'rocketbrain.schemaCatalog.refresh')[2], /isWorkspaceTrusted.*mysqlConnected.*focusedView/);
+  assert.deepEqual(keys('workbench.view.explorer'), ['alt+4']);
+  assert.match(source.find(row => row[1] === 'workbench.view.explorer')[2], /rocketbrain.workspaceMode == datagrip/);
+  assert.deepEqual(keys('rocketbrain.databases.focus'), []);
+  for (const [command, focus] of [['closeSidebar', 'sideBarFocus'], ['closePanel', 'panelFocus'], ['closeAuxiliaryBar', 'auxiliaryBarFocus']]) {
+    const id = 'workbench.action.' + command;
+    assert.deepEqual(keys(id), ['shift+escape']);
+    assert.equal(source.find(row => row[1] === id)[2], '!inQuickOpen && ' + focus);
+  }
   assert.deepEqual(keys('rocketbrain.recentFiles'), ['ctrl+e']);
   assert.deepEqual(keys('workbench.action.quickOpen'), ['ctrl+shift+n']);
   assert.deepEqual(keys('workbench.action.showCommands'), []);
@@ -103,6 +129,33 @@ test('Desktop source and bundled resolvers select the same familiar defaults', (
   assert.deepEqual(keys('inlineChat.start'), []);
   assert.deepEqual(keys('rocketbrain.contextActions'), []);
   assert.deepEqual(keys('unrelated.command'), []);
+});
+
+test('Desktop uses familiar Windows editing and symbol navigation keys where available', () => {
+  const bindings = new Map(evaluateProfile(false).map(([key, command, clause]) => [command, [key, clause]]));
+  for (const [key, command] of [
+    ['shift+enter', 'editor.action.insertLineAfter'],
+    ['ctrl+alt+enter', 'editor.action.insertLineBefore'],
+    ['ctrl+shift+j', 'editor.action.joinLines'],
+    ['alt+shift+up', 'editor.action.moveLinesUpAction'],
+    ['alt+shift+down', 'editor.action.moveLinesDownAction']
+  ]) {
+    assert.equal(bindings.get(command)[0], key);
+    assert.match(bindings.get(command)[1], /editorTextFocus.*!editorReadonly/);
+  }
+  for (const [key, command] of [
+    ['ctrl+shift+m', 'editor.action.jumpToBracket'],
+    ['alt+j', 'editor.action.addSelectionToNextFindMatch'],
+    ['ctrl+alt+shift+j', 'editor.action.selectHighlights'],
+    ['ctrl+q', 'editor.action.showHover'],
+    ['ctrl+shift+b', 'editor.action.goToTypeDefinition'],
+    ['ctrl+alt+b', 'editor.action.goToImplementation']
+  ]) {
+    assert.equal(bindings.get(command)[0], key);
+    assert.match(bindings.get(command)[1], /editorTextFocus/);
+  }
+  assert.match(bindings.get('editor.action.goToTypeDefinition')[1], /editorHasTypeDefinitionProvider/);
+  assert.match(bindings.get('editor.action.goToImplementation')[1], /editorHasImplementationProvider/);
 });
 
 test('keyboard patch rejects missing or ambiguous resolver anchors', () => {

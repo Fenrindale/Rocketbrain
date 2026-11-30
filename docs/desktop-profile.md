@@ -6,9 +6,11 @@ Rocketbrain Desktop 0.2.0-preview.3은 1.0.0 전까지 Java·Spring과 SQL의 �
 | --- | --- |
 | 호스트 기능 | 확장 검색·설치·확장 작성 도구, Code OSS 명령 팔레트와 전체 도구창 검색, 계정·설정 동기화, 채팅·에이전트, 호스트 전용 원격 메뉴의 기본 진입점을 제외한다. |
 | 작업창 | 전용 시작 카드와 강조 장식을 걷어낸다. 파일 메뉴에서 프로젝트를 열고, 왼쪽 More Tools에서는 현재 모드의 도구창을 고른다. |
-| 기본 단축키 | Code OSS의 일반 편집 입력과 IntelliJ·DataGrip 작업에 사용하는 단축키를 연결한다. 예를 들어 Java의 Ctrl+클릭·F9, SQL의 Ctrl+Enter를 사용한다. 사용자 지정 단축키 파일은 그대로 읽는다. |
+| 기본 단축키 | 두 IDE의 Windows 기본 키맵에서 대응 기능의 키 조합을 사용한다. 두 모드 공통으로 Shift 두 번은 Search Everywhere, Ctrl+Shift+A는 Find Action, Ctrl+Shift+N은 파일 찾기다. 사용자 지정 단축키 파일은 그대로 읽는다. |
 | 별도 기능 | Rocketbrain의 AI·ACP·MCP, SQL 도우미, 전용 Context Actions·단축키 프로필·전체 도구 모드, 자동 샘플 DB와 `.rbsql`, 저장 비교의 배치 재실행, 다중 서버 스키마 조정은 Desktop에서 제외한다. |
 
 DB 모드는 연결을 고르기 전에는 데이터 소스가 없는 상태로 시작한다. 저장 데이터 소스, 로컬 SQLite 파일, 일반 결과 비교, 복수 데이터 소스 조회와 단일 대상 스키마 비교·마이그레이션은 기존 작업에 해당한다. [DataGrip 교차 소스 쿼리](https://www.jetbrains.com/help/datagrip/cross-database-queries.html) · [DataGrip 결과 비교](https://www.jetbrains.com/help/datagrip/compare-data.html) · [DataGrip 스키마 비교](https://www.jetbrains.com/help/datagrip/schema-comparison-and-migration.html)
+
+Java 편집기에서 Ctrl+클릭은 선언으로 이동하고 Ctrl+F12는 현재 파일 구조를 연다. Ctrl+N은 클래스 검색, Ctrl+Alt+Shift+N은 심볼 검색이다. 디버깅 중 F9로 실행을 재개한다. DB 모드에서 저장 데이터 소스를 선택하고 F4를 누르면 해당 소스의 SQL 콘솔을 연다. SQL 편집기에서는 Ctrl+Enter로 실행하고 Ctrl+Alt+E로 실행 이력을 연다. 활성 스키마 트리에 초점이 있을 때 Ctrl+F5로 카탈로그를 새로고침한다. [IntelliJ Windows 키맵](https://www.jetbrains.com/help/idea/reference-keymap-win-default.html) · [DataGrip Windows 키맵](https://www.jetbrains.com/help/datagrip/reference-keymap-win-default.html) · [DataGrip 쿼리 실행](https://www.jetbrains.com/help/datagrip/run-a-query.html) · [데이터 소스 새로고침](https://www.jetbrains.com/help/datagrip/configuring-database-connections.html)
 
 Desktop 설치 파일을 만들 때 프로필을 내장 확장과 작업창에 적용한다. 기존 VSIX 기능표와 이번 Desktop 범위는 [216개 기능표](FEATURES.md)에서 확인할 수 있다.

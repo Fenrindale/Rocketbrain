@@ -11,7 +11,7 @@ const EXCLUDED_FILES = '**/{node_modules,.git}/**';
 
 const searchHint = 'Search files, symbols, actions, settings and Git · # symbols · > actions · @ settings · % Git · $ database';
 
-function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase = () => false } = {}) {
+function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase = () => false, desktop = false } = {}) {
   let disposed = false;
   let recentFiles = readHistory(context.workspaceState.get(HISTORY_KEY, []));
   let historyTask = Promise.resolve();
@@ -126,18 +126,22 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
     return { uri: item.uri.toString() };
   }
 
-  function searchSession(lifetime) {
+  function searchSession(lifetime, fixedMode = '') {
     let settings, actions, git, files;
     return async (input, token) => {
       const value = input.trim();
-      const mode = ['#', '>', '@', '%', '$'].includes(value[0]) ? value[0] : '';
-      const term = mode ? value.slice(1).trim() : value;
+      const prefix = !fixedMode && ['#', '>', '@', '%', '$'].includes(value[0]) ? value[0] : '';
+      const mode = fixedMode || prefix;
+      const term = prefix ? value.slice(1).trim() : value;
       if (term.length > 200 || token?.isCancellationRequested) return [];
 
       async function symbols() {
         if (term.length < 2) return [];
         const matches = await vscode.commands.executeCommand('vscode.executeWorkspaceSymbolProvider', term);
-        return (matches ?? []).filter(symbol => symbol.location?.uri).slice(0, MAX_RESULTS).map(symbol => ({
+        const classKinds = [vscode.SymbolKind?.Class, vscode.SymbolKind?.Interface, vscode.SymbolKind?.Enum];
+        return (matches ?? []).filter(symbol => symbol.location?.uri &&
+          (mode !== 'class' || classKinds.includes(symbol.kind) && /\.(?:java|kt|kts)$/i.test(symbol.location.uri.path)))
+          .slice(0, MAX_RESULTS).map(symbol => ({
           type: 'symbol', label: symbol.name,
           description: ['Symbol', symbol.containerName, vscode.workspace.asRelativePath(symbol.location.uri, true)].filter(Boolean).join(' · '),
           uri: symbol.location.uri, range: symbol.location.range
@@ -157,7 +161,7 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
         .then(commands => actionsIndex(vscode.extensions.all, commands).filter(item => item.command !== 'rocketbrain.searchEverywhere')));
       if (mode === '@' || !mode && term.length >= 2) sources.push(settings ??= settingsIndex(vscode.extensions.all));
       if (mode === '%' || !mode && term.length >= 2) sources.push(git ??= gitIndex(vscode));
-      if (mode === '#' || !mode && term.length >= 2) sources.push(symbols());
+      if (mode === '#' || mode === 'class' || !mode && term.length >= 2) sources.push(symbols());
       const resolved = await Promise.allSettled(sources);
       if (token?.isCancellationRequested) return [];
       const items = resolved.flatMap(result => result.status === 'fulfilled' ? result.value : []);
@@ -165,16 +169,16 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
     };
   }
 
-  function searchEverywhere() {
+  function showSearch(title, hint, fixedMode) {
     if (disposed) return;
     const picker = vscode.window.createQuickPick();
-    picker.title = 'Rocketbrain · Search Everywhere';
-    picker.placeholder = searchHint;
+    picker.title = title;
+    picker.placeholder = hint;
     picker.matchOnDescription = true;
     picker.busy = true;
     const session = managePicker(picker, openItem);
     const lifetime = new vscode.CancellationTokenSource();
-    const search = searchSession(lifetime.token);
+    const search = searchSession(lifetime.token, fixedMode);
     let cancellation;
     let revision = 0;
     let debounce;
@@ -188,7 +192,7 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
 
     async function refresh(value, requestedRevision) {
       picker.busy = true;
-      picker.placeholder = searchHint;
+      picker.placeholder = hint;
       const request = new vscode.CancellationTokenSource();
       cancellation = request;
       try {
@@ -250,10 +254,16 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
         : 'Trust this workspace to show Git revision details.'
     }),
     vscode.window.onDidChangeActiveTextEditor(rememberEditor),
-    vscode.commands.registerCommand('rocketbrain.searchEverywhere', searchEverywhere),
+    vscode.commands.registerCommand('rocketbrain.searchEverywhere', () => showSearch('Rocketbrain · Search Everywhere', searchHint)),
     vscode.commands.registerCommand('rocketbrain.recentFiles', showRecentFiles),
-    vscode.commands.registerCommand('rocketbrain.goToClass', () => vscode.commands.executeCommand('workbench.action.quickOpen', '#'))
+    vscode.commands.registerCommand('rocketbrain.goToClass', () => desktop
+      ? showSearch('Go to Class', 'Type a Java or Kotlin class name', 'class')
+      : vscode.commands.executeCommand('workbench.action.quickOpen', '#'))
   ];
+  if (desktop) {
+    registrations.push(vscode.commands.registerCommand('rocketbrain.findAction', () =>
+      showSearch('Find Action', 'Search available actions', '>')));
+  }
 
   const subscription = vscode.Disposable.from(...registrations, {
     dispose() {

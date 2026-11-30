@@ -58,7 +58,7 @@ class SchemaTree {
 }
 let activeJava,activeJavaTesting,activeJavaUtilities,activeJavaNavigation,activeJavaInspections,activeJavaSourceAnalysis,activeJvmDiagnostics,activeSchemaRename,activeSqlScripts,activeSchemaComparison,activeStreamImports,activeTableTransfer,activeSchemaPrograms,activeSchemaCoordinator,activeSchemaDiagrams,activeSchemaDdlExport,activeDatabase,activeDbConnections,activeDbAuthoring,activeDbSessionTools,activeSpringProjects;
 async function activate(context) {
-  const { vscode, allows } = createDesktopExtensionProfile(vscodeApi, context);
+  const { vscode, allows, desktop } = createDesktopExtensionProfile(vscodeApi, context);
   let sqlAnalysis;
   const database = await require("./database-workbench").registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTree,
     document=>sqlAnalysis?.virtualActive(document),document=>sqlAnalysis?.analysisOnly(document),
@@ -70,7 +70,7 @@ async function activate(context) {
   const jdbc = require('./db/jdbc-vscode').registerJdbc(vscode, context);
   const embeddedLanguage = require('./db/embedded-language-vscode').registerEmbeddedLanguage(vscode, { catalogSnapshot: database.catalogSnapshot });
   context.subscriptions.push(embeddedLanguage);
-  const dbConnections=require('./db/connection-profiles-vscode').registerConnectionProfiles(context,vscode,{database});activeDbConnections=dbConnections;
+  const dbConnections=require('./db/connection-profiles-vscode').registerConnectionProfiles(context,vscode,{database,desktop});activeDbConnections=dbConnections;
   const federation = require('./db/federated-select-vscode').registerFederatedSelect(vscode, dbConnections);
   context.subscriptions.push(federation);
   const dbAuthoring=require('./db/db-authoring-vscode').registerDatabaseAuthoring(context,vscode,{database});activeDbAuthoring=dbAuthoring;
@@ -103,7 +103,9 @@ async function activate(context) {
   const schemaDdlExport = require('./db/schema-ddl-export-vscode').registerSchemaDdlExport(context, vscode, { database });
   activeSchemaDdlExport = schemaDdlExport;
   context.subscriptions.push(schemaDdlExport);
-  const navigation = registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase: () => Boolean(database.liveCatalogSnapshot()) });
+  const navigation = registerNavigation(vscode, context, {
+    databaseSearch, hasLiveDatabase: () => Boolean(database.liveCatalogSnapshot()), desktop
+  });
   context.subscriptions.push(navigation);
   const changelists = require('./vcs/changelists-vscode').registerChangelists(context, vscode);
   context.subscriptions.push(changelists);

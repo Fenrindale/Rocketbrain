@@ -231,7 +231,7 @@ async function promptProfileCredentials(vscode, record) {
  }
  return credentials;
 }
-function registerConnectionProfiles(context,vscode,{database,createService=config=>new MysqlService(config,{reportActivity:database.activityLog?.createReporter()})}){
+function registerConnectionProfiles(context,vscode,{database,desktop=false,createService=config=>new MysqlService(config,{reportActivity:database.activityLog?.createReporter()})}){
  const manager=createConnectionProfiles({state:context.workspaceState,secrets:context.secrets,connect:database.connectMysql,disconnect:database.disconnectMysql,getActiveProfile:database.activeConnectionProfile,isTrusted:()=>vscode.workspace.isTrusted,createService,openProfileConsole:database.openProfileConsole,hasProfileConsole:database.hasProfileConsole,getJavaHome:()=>vscode.workspace.getConfiguration?.('rocketbrain.java')?.get('javaHome')}),editors=new Map(),subscriptions=[];let closed=false;
  const events=new vscode.EventEmitter();
  function publishProfiles() {
@@ -375,7 +375,29 @@ function registerConnectionProfiles(context,vscode,{database,createService=confi
   return result;
  });
  if(database.onDidChangeProfileSessions)subscriptions.push(database.onDidChangeProfileSessions(()=>events.fire()));
- subscriptions.push(manager.onDidChange(publishProfiles),database.onDidChangeDatabase(()=>events.fire()),vscode.window.registerTreeDataProvider('rocketbrain.connections',tree));
+ subscriptions.push(manager.onDidChange(publishProfiles),database.onDidChangeDatabase(()=>events.fire()));
+ if (desktop) {
+  const view = vscode.window.createTreeView('rocketbrain.connections', { treeDataProvider: tree });
+  function selectedSource() {
+   const [node] = view.selection;
+   return view.visible && view.selection.length === 1 && node?.kind === 'profile' ? node.profileId : undefined;
+  }
+  function publishSelection() {
+   void vscode.commands.executeCommand('setContext', 'rocketbrain.connections.sourceSelected', Boolean(selectedSource()));
+  }
+  subscriptions.push(view, view.onDidChangeSelection(publishSelection), view.onDidChangeVisibility(publishSelection));
+  command('rocketbrain.connections.openSelectedConsole', () => {
+   const profileId = selectedSource();
+   if (profileId && vscode.workspace.isTrusted) {
+    const existing = listSessions().find(session => session.profileId === profileId && session.linkedEditors > 0);
+    if (existing) return vscode.commands.executeCommand('rocketbrain.connections.revealSession', { profileId, sessionId: existing.id });
+    return vscode.commands.executeCommand('rocketbrain.connections.openDedicatedConsole', profileId);
+   }
+  });
+  publishSelection();
+ } else {
+  subscriptions.push(vscode.window.registerTreeDataProvider('rocketbrain.connections', tree));
+ }
  publishProfiles();
  const api={...manager,openEditor,handle,chooseSchemaComparisonOrigin,closeEditor(id){editors.get(id)?.panel.dispose();},editors:()=>[...editors.keys()],tree,async dispose(){if(closed)return;closed=true;for(const {panel}of editors.values())panel.dispose();editors.clear();await manager.dispose();for(const s of subscriptions)s.dispose();events.dispose();}};context.subscriptions.push(api);return api;
 }

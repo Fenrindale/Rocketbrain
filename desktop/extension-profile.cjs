@@ -2,6 +2,11 @@
 
 const fs = require('node:fs');
 const { desktopProfileVersion, isDesktopExcludedContribution } = require('../src/desktop-extension-profile');
+const selectedConsoleBinding = {
+  command: 'rocketbrain.connections.openSelectedConsole',
+  key: 'f4',
+  when: 'focusedView == rocketbrain.connections && listFocus && rocketbrain.connections.sourceSelected && rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted',
+};
 
 function desktopMenuEntry(entry) {
   if (isDesktopExcludedContribution(entry.command)) return [];
@@ -12,6 +17,7 @@ function desktopMenuEntry(entry) {
 
 function desktopKeybinding(binding) {
   if (isDesktopExcludedContribution(binding.command)) return false;
+  if (binding.command === 'rocketbrain.searchEverywhere') return false;
   if (/\brocketbrain\.keyboardProfile\.enabled\b/.test(binding.when || '')) return false;
   // Desktop has separate native workspace actions and no Rocketbrain chord layer.
   return !['key', 'win', 'linux', 'mac'].some(platform =>
@@ -42,7 +48,9 @@ function applyDesktopExtensionProfile(manifest) {
   }
   contributions.notebooks = (contributions.notebooks || []).filter(entry => !isDesktopExcludedContribution(entry.type));
   contributions.commands = (contributions.commands || []).filter(entry => !isDesktopExcludedContribution(entry.command));
-  contributions.keybindings = (contributions.keybindings || []).filter(desktopKeybinding);
+  contributions.keybindings = (contributions.keybindings || []).filter(binding =>
+    desktopKeybinding(binding) && binding.command !== selectedConsoleBinding.command);
+  contributions.keybindings.push(selectedConsoleBinding);
   contributions.menus = Object.fromEntries(Object.entries(contributions.menus || {})
     .map(([id, entries]) => [id, entries.flatMap(desktopMenuEntry)])
     .filter(([, entries]) => entries.length > 0));

@@ -30,6 +30,6 @@ Java 프로젝트를 열면 사용 가능한 독립 JDK와 Java 엔진을 확인
 
 패키지 빌드는 설치 파일과 `RocketbrainDesktop-<version>-win32-x64-update.json`을 함께 생성한다. 두 파일은 해당 소스 커밋의 `desktop-v<version>` 릴리스에 제공한다. 시험판에는 시험판 태그와 GitHub prerelease 표시를 사용한다.
 
-Windows 설치 파일은 [0.2.0-preview.2 릴리스](https://github.com/Fenrindale/Rocketbrain/releases/tag/desktop-v0.2.0-preview.2)에서 받는다. [왼쪽 도구창 실행 기록](desktop-left-tool-windows-verification.json)과 [0.2.0-preview.1 설치 검증](desktop-workspace-verification.json)에 각 시험 범위가 있다.
+Windows 설치 파일은 [0.2.0-preview.3 릴리스](https://github.com/Fenrindale/Rocketbrain/releases/tag/desktop-v0.2.0-preview.3)에서 받는다. [왼쪽 도구창 실행 기록](desktop-left-tool-windows-verification.json)과 [0.2.0-preview.1 설치 검증](desktop-workspace-verification.json)에 각 시험 범위가 있다.
 
 IntelliJ IDEA와 DataGrip에서 확인한 조작과 작업 영역은 [화면 관찰과 구현 기준](desktop-interface-observations.md)에 기록한다.

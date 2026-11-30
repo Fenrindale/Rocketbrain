@@ -29,7 +29,7 @@ function isDesktopExcludedContribution(id) {
 
 function createDesktopExtensionProfile(vscode, context) {
   if (context?.extension?.packageJSON?.rocketbrainDesktopProfile?.version !== desktopProfileVersion) {
-    return { vscode, allows: () => true };
+    return { vscode, desktop: false, allows: () => true };
   }
   // Map the built-in extension's registration calls only. Other extensions and
   // core commands keep using the original VS Code API object.
@@ -40,7 +40,7 @@ function createDesktopExtensionProfile(vscode, context) {
       return vscode.commands[method](id, ...args);
     };
   }
-  return { vscode: { ...vscode, commands }, allows: feature => !Object.hasOwn(featureGroups, feature) };
+  return { vscode: { ...vscode, commands }, desktop: true, allows: feature => !Object.hasOwn(featureGroups, feature) };
 }
 
 module.exports = { createDesktopExtensionProfile, desktopProfileVersion, isDesktopExcludedContribution };

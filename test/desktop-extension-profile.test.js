@@ -69,6 +69,14 @@ test('Desktop projection preserves Java, database, navigation, settings and upda
   assert.ok(shortcuts.some(([key, command]) => key === 'ctrl+enter' && command === 'rocketbrain.runQuery'));
   assert.ok(shortcuts.some(([key, command]) => key === 'shift+f6' && command === 'editor.action.rename'));
   assert.ok(shortcuts.some(([key, command]) => key === 'alt+enter' && command === 'editor.action.quickFix'));
+  const consoleShortcut = contributes.keybindings.find(({ command }) => command === 'rocketbrain.connections.openSelectedConsole');
+  assert.equal(consoleShortcut.key, 'f4');
+  for (const condition of ['focusedView == rocketbrain.connections', 'listFocus', 'rocketbrain.connections.sourceSelected',
+    'rocketbrain.workspaceMode == datagrip', 'isWorkspaceTrusted']) {
+    assert.ok(consoleShortcut.when.split(' && ').includes(condition), condition);
+  }
+  assert.ok(!manifest.contributes.keybindings.some(binding => binding.command === consoleShortcut.command));
+  assert.ok(shortcuts.every(([, command]) => command !== 'rocketbrain.searchEverywhere'));
   assert.ok(contributes.keybindings.every(rule =>
     !rule.when?.includes('rocketbrain.keyboardProfile.enabled') && !rule.key.startsWith('ctrl+k ')));
 });
@@ -94,8 +102,10 @@ test('removed commands cannot be reached by a stale user binding or an extension
   const context = { extension: { packageJSON: applyDesktopExtensionProfile(manifest) } };
   const desktop = createDesktopExtensionProfile(host, context);
   assert.equal(createDesktopExtensionProfile(host, {}).vscode, host);
+  assert.equal(createDesktopExtensionProfile(host, {}).desktop, false);
   assert.equal(createDesktopExtensionProfile(host, {}).allows('codeModel'), true);
   assert.equal(desktop.allows('codeModel'), false);
+  assert.equal(desktop.desktop, true);
   assert.equal(desktop.allows('sqlNotebook'), false);
   assert.equal(desktop.allows('sampleData'), false);
   assert.equal(desktop.allows('datasetWorkflows'), false);

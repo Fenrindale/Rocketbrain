@@ -62,6 +62,68 @@ function controller(t, { origin, target, createService }) {
   return { api, vscode };
 }
 
+test('Desktop source shortcut opens and reuses the selected source console without switching catalogs', async t => {
+  const source = savedProfile('Selected profile', schema, { auth: { kind: 'password-free' } });
+  const active = savedProfile('Active catalog', 'target_schema');
+  const commands = new Map(), keys = new Map(), opened = [], sessions = [
+    { id: 'other-session', profileId: active.profile.id, linkedEditors: 1 }
+  ];
+  let selectionChanged, visibilityChanged;
+  const view = { selection: [], visible: true, dispose() {},
+    onDidChangeSelection(listener) { selectionChanged = listener; return noOp(); },
+    onDidChangeVisibility(listener) { visibilityChanged = listener; return noOp(); } };
+  const vscode = {
+    workspace: { isTrusted: true },
+    EventEmitter: class { event = noOp; fire() {} dispose() {} },
+    TreeItemCollapsibleState: { Expanded: 2, Collapsed: 1, None: 0 },
+    commands: {
+      registerCommand(id, handler) { commands.set(id, handler); return noOp(); },
+      async executeCommand(id, ...args) {
+        if (id === 'setContext') return keys.set(...args);
+        return commands.get(id)(...args);
+      }
+    },
+    window: { createTreeView(id) { assert.equal(id, 'rocketbrain.connections'); return view; },
+      showInputBox() { assert.fail('F4 prompted for another source or password.'); },
+      showQuickPick() { assert.fail('F4 opened a source picker.'); },
+      showErrorMessage(message) { assert.fail(message); } }
+  };
+  const database = {
+    activeConnectionProfile: () => active.profile,
+    connectMysql() { assert.fail('The shortcut changed the active catalog.'); },
+    onDidChangeDatabase: noOp,
+    profileSessionList: () => sessions,
+    async openProfileConsole(config) {
+      assert.equal(config.database, schema);
+      sessions.push({ id: 'source-session', profileId: source.profile.id, linkedEditors: 1 });
+      opened.push('created');
+    },
+    async revealProfileSession(selection) {
+      assert.deepEqual(selection, { profileId: source.profile.id, sessionId: 'source-session' });
+      opened.push('revealed');
+    }
+  };
+  const api = registerConnectionProfiles({ ...storage(source, active), subscriptions: [] }, vscode, { database, desktop: true });
+  t.after(() => api.dispose());
+  const sourceKey = 'rocketbrain.connections.sourceSelected';
+  const shortcut = () => vscode.commands.executeCommand('rocketbrain.connections.openSelectedConsole');
+  const select = node => { view.selection = [node]; selectionChanged(); };
+  assert.equal(keys.get(sourceKey), false);
+  await shortcut();
+  select({ kind: 'session', profileId: source.profile.id });
+  assert.equal(keys.get(sourceKey), false);
+  await shortcut();
+  select({ kind: 'profile', profileId: source.profile.id });
+  assert.equal(keys.get(sourceKey), true);
+  await shortcut();
+  await shortcut();
+  view.visible = false;
+  visibilityChanged();
+  assert.equal(keys.get(sourceKey), false);
+  await shortcut();
+  assert.deepEqual(opened, ['created', 'revealed']);
+});
+
 test('the profile picker captures origin metadata in an isolated force-read-only service', async t => {
   const origin = savedProfile('Source model', schema), target = savedProfile('Target workspace', 'target_schema');
   const requests = [], resources = [];
