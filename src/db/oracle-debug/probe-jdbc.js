@@ -221,7 +221,9 @@ function controllerLease(identity, wire, authorize) {
       return { status: (await request('toggle-breakpoint', [id, enabled ? 1 : 0], deadline))[0] };
     },
     async getValue(name, frame, deadline) {
-      if (typeof name !== 'string' || !identifier.test(name) || frame !== 0) throw error('invalid-variable', 'Choose an owned scalar in the current PL/SQL frame.');
+      if (typeof name !== 'string' || !/^[A-Z][A-Z0-9_$#]{0,29}(?:\.[A-Z][A-Z0-9_$#]{0,29})?$/u.test(name) || frame !== 0) {
+        throw error('invalid-variable', 'Choose an owned scalar in the current PL/SQL frame.');
+      }
       const [status, value] = await request('get-value', [name, frame], deadline);
       return { status, value };
     },

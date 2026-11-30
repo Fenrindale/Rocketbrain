@@ -669,10 +669,12 @@ final class ProbeWorker {
 
     private String[] value(Request request) throws Exception {
         fields(request, 2);
-        if (!identifier(request.values[0]) || !"0".equals(request.values[1])) throw new Rejected("input");
+        String name = request.values[0];
+        if (name == null || !name.matches("[A-Z][A-Z0-9_$#]{0,29}(\\.[A-Z][A-Z0-9_$#]{0,29})?") ||
+            !"0".equals(request.values[1])) throw new Rejected("input");
         try (var statement = call("DECLARE rc BINARY_INTEGER; scalar_value VARCHAR2(32767); BEGIN rc := " + PACKAGE
             + "GET_VALUE(?, ?, scalar_value, NULL); " + status(WATCH) + "? := scalar_value; END;", request.seconds)) {
-            statement.setString(1, request.values[0]);
+            statement.setString(1, name);
             statement.setInt(2, 0);
             statement.registerOutParameter(3, Types.VARCHAR);
             statement.registerOutParameter(4, Types.VARCHAR);
