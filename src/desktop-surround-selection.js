@@ -60,12 +60,16 @@ function javaStatements(tokens) {
 function javaChoices(text, indent, unit, source) {
   const { tokens, issues } = lexJava(text);
   if (issues.length || tokens.some(token => token.kind === 'text-block') || !javaStatements(tokens)) return [];
+  return javaStatementForms(text, indent, unit, source);
+}
+
+function javaStatementForms(text, indent, unit, source, { runnable = false, hoisted = '' } = {}) {
   const body = indented(relativeBody(text, indent), unit);
   function unusedName(name) {
     while (new RegExp('\\b' + name + '\\b', 'u').test(source)) name += '_';
     return name;
   }
-  return [
+  const forms = [
     { id: 'if', label: 'if', parts: ['if (', placeholder('true'), ') {' + body + '}'] },
     { id: 'ifElse', label: 'if / else', parts: ['if (', placeholder('true'), ') {' + body + '} else {\n' + unit,
       placeholder('// Handle the alternative', 2), '\n}'] },
@@ -78,8 +82,73 @@ function javaChoices(text, indent, unit, source) {
       placeholder(unusedName('exception'), 2), ') {\n' + unit + 'throw new RuntimeException(', repeat(2), ');\n}'] },
     { id: 'tryFinally', label: 'try / finally', parts: ['try {' + body + '} finally {\n' + unit,
       placeholder('// Clean up', 1), '\n}'] },
+    { id: 'tryCatchFinally', label: 'try / catch / finally', parts: ['try {' + body + '} catch (', placeholder('Exception'), ' ',
+      placeholder(unusedName('exception'), 2), ') {\n' + unit + 'throw new RuntimeException(', repeat(2),
+      ');\n} finally {\n' + unit, placeholder('// Clean up', 3), '\n}'] },
     { id: 'braces', label: 'Braces', parts: ['{' + body + '}'] }
   ];
+  if (runnable) forms.push({ id: 'runnable', label: 'Runnable', checked: true,
+    parts: ['java.lang.Runnable ', placeholder(unusedName('task')), ' = () -> {' + body + '};'] });
+  return hoisted ? forms.map(choice => ({ ...choice, parts: [hoisted + '\n', ...choice.parts] })) : forms;
+}
+
+function surroundJavaChoices(source, plan, unit) {
+  const valid = span => Number.isSafeInteger(span?.start) && Number.isSafeInteger(span?.end) &&
+    span.start >= 0 && span.end > span.start && span.end <= source.length && span.end - span.start <= 32768;
+  const attach = (choice, { start, end }) => ({ ...choice, start, end });
+  const choices = [];
+  const statement = plan?.statement;
+  if (valid(statement)) {
+    const { start, end, hoist } = statement;
+    const row = source.slice(source.lastIndexOf('\n', start - 1) + 1, start);
+    const indent = /^[ \t]*$/u.test(row) ? row : '';
+    let text = source.slice(start, end), declaration = '';
+    if (hoist) {
+      const { name, typeEnd, valueStart, initial } = hoist;
+      if (!Number.isSafeInteger(typeEnd) || !Number.isSafeInteger(valueStart) ||
+          typeEnd <= start || valueStart <= typeEnd || valueStart >= end ||
+          !['false', "'\\0'", '0', 'null'].includes(initial)) return [];
+      const tokens = lexJava(source.slice(typeEnd, valueStart)).tokens;
+      const nameToken = tokens.find(token => token.kind === 'id' && token.text === name);
+      if (!nameToken) return [];
+      const nameEnd = typeEnd + nameToken.end;
+      declaration = source.slice(start, nameEnd) + ' = ' + initial + ';';
+      text = name + source.slice(nameEnd, end);
+    }
+    if (!lexJava(text).tokens.some(token => token.kind === 'text-block')) {
+      choices.push(...javaStatementForms(text, indent, unit, source, { runnable: !hoist, hoisted: declaration })
+        .map(choice => attach(choice, statement)));
+    }
+    const eol = source.indexOf('\n', end);
+    if (/^[ \t]*$/u.test(row) && !source.slice(end, eol < 0 ? source.length : eol).trim()) {
+      choices.push(attach({ id: 'javaRegion', label: 'Folding region comments',
+        parts: ['//region ', placeholder('Code'), '\n' + relativeBody(source.slice(start, end), indent).join('\n') + '\n//endregion'] }, statement));
+    }
+  }
+  const expression = plan?.expression;
+  if (valid(expression)) {
+    const text = source.slice(expression.start, expression.end);
+    const operand = expression.compound === true ? '(' + text + ')' : text;
+    choices.push(attach({ id: 'javaParentheses', label: '(expr)', parts: ['(' + text + ')'] }, expression));
+    if (typeof expression.type === 'string' && expression.type.length <= 1000) {
+      choices.push(attach({ id: 'javaCast', label: '((Type) expr)', checked: true,
+        parts: ['((', placeholder(expression.type), ') ' + operand + ')'] }, expression));
+    }
+    if (expression.reference === true) {
+      choices.push(attach({ id: 'javaNegatedInstanceof', label: '!(expr instanceof Type)', checked: true,
+        parts: ['!(', operand, ' instanceof ', placeholder('java.lang.Object'), ')'] }, expression));
+    }
+  }
+  return choices;
+}
+
+function renderSurroundChoice(parts) {
+  const placeholders = new Map();
+  return parts.map(part => {
+    if (typeof part === 'string') return part;
+    if (part.text !== undefined) placeholders.set(part.index, part.text);
+    return placeholders.get(part.index) || '';
+  }).join('');
 }
 
 function sqlChoices(text, indent, unit, source, offset, options) {
@@ -127,7 +196,7 @@ function matchesCodeBoundaries(source, from, to, language, options) {
   } catch { return false; }
 }
 
-function registerDesktopSurround(vscode, subscriptions, getSqlOptions = () => undefined) {
+function registerDesktopSurround(vscode, subscriptions, getSqlOptions = () => undefined, inspectJava) {
   function prepare() {
     const editor = vscode.window.activeTextEditor;
     const document = editor?.document;
@@ -147,26 +216,31 @@ function registerDesktopSurround(vscode, subscriptions, getSqlOptions = () => un
     const unit = editor.options.insertSpaces ? ' '.repeat(Math.max(1, Math.min(8, tabSize))) : '\t';
     const text = source.slice(from, to);
     const options = document.languageId === 'sql' ? getSqlOptions(document) ?? {} : {};
-    if (!matchesCodeBoundaries(source, from, to, document.languageId, options)) return;
-    const choices = document.languageId === 'java' ? javaChoices(text, indent, unit, source) :
-      sqlChoices(text, indent, unit, source, from, options);
-    return { editor, choices, range: new vscode.Range(start, end),
+    const choices = !matchesCodeBoundaries(source, from, to, document.languageId, options) ? [] :
+      document.languageId === 'java' ? javaChoices(text, indent, unit, source) :
+        sqlChoices(text, indent, unit, source, from, options);
+    return { editor, document, source, unit, choices, range: new vscode.Range(start, end), isEmpty: original.isEmpty,
       identity: { uri: document.uri.toString(), version: document.version,
         anchor: document.offsetAt(original.anchor), active: document.offsetAt(original.active), from, to } };
   }
 
-  async function apply(identity, id) {
-    const target = prepare();
-    if (!target || !identity || Object.keys(target.identity).some(key => target.identity[key] !== identity[key])) return false;
-    const choice = target.choices.find(item => item.id === id);
-    if (!choice) return false;
+  function insert(target, choice) {
     const snippet = new vscode.SnippetString();
     for (const part of choice.parts) {
       if (typeof part === 'string') snippet.appendText(part);
       else if (part.text === undefined) snippet.appendTabstop(part.index);
       else snippet.appendPlaceholder(part.text, part.index);
     }
-    return target.editor.insertSnippet(snippet, target.range);
+    const range = choice.start === undefined ? target.range : new vscode.Range(
+      target.document.positionAt(choice.start), target.document.positionAt(choice.end));
+    return target.editor.insertSnippet(snippet, range);
+  }
+
+  async function apply(identity, id) {
+    const target = prepare();
+    if (!target || !identity || Object.keys(target.identity).some(key => target.identity[key] !== identity[key])) return false;
+    const choice = target.choices.find(item => item.id === id);
+    return choice ? insert(target, choice) : false;
   }
 
   const kind = vscode.CodeActionKind.RefactorRewrite;
@@ -187,10 +261,32 @@ function registerDesktopSurround(vscode, subscriptions, getSqlOptions = () => un
 
   return async function choose() {
     const target = prepare();
-    if (!target?.choices.length) return;
-    const choice = await vscode.window.showQuickPick(target.choices, { title: 'Surround With' });
-    if (choice && vscode.window.activeTextEditor === target.editor) return apply(target.identity, choice.id);
+    if (!target) return;
+    function current() {
+      const { editor, document, identity } = target;
+      return vscode.window.activeTextEditor === editor && !document.isClosed && document.version === identity.version &&
+        editor.selections.length === 1 && document.offsetAt(editor.selection.anchor) === identity.anchor &&
+        document.offsetAt(editor.selection.active) === identity.active;
+    }
+    let choices = target.choices, analysis;
+    if (target.document.languageId === 'java' && inspectJava) {
+      const { from, to, active } = target.identity;
+      analysis = await inspectJava({ document: target.document, start: target.isEmpty ? active : from,
+        end: target.isEmpty ? active : to }).catch(() => undefined);
+      if (!current()) return;
+      if (analysis) {
+        const forms = surroundJavaChoices(target.source, analysis.plan, target.unit);
+        const verified = await Promise.all(forms.map(choice => choice.checked
+          ? analysis.check({ start: choice.start, end: choice.end, content: renderSurroundChoice(choice.parts) })
+          : true));
+        if (!current()) return;
+        if (forms.length) choices = forms.filter((_choice, index) => verified[index]);
+      }
+    }
+    if (!choices.length) return;
+    const choice = await vscode.window.showQuickPick(choices, { title: 'Surround With' });
+    if (choice && current() && (!analysis || analysis.current())) return insert(target, choice);
   };
 }
 
-module.exports = { javaChoices, sqlChoices, registerDesktopSurround };
+module.exports = { javaChoices, sqlChoices, surroundJavaChoices, renderSurroundChoice, registerDesktopSurround };

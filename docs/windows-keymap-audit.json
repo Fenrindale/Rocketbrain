@@ -44,30 +44,30 @@
   "summary": {
     "total": {
       "auditItems": 400,
-      "linked": 364,
-      "partial": 35,
+      "linked": 365,
+      "partial": 34,
       "missing": 1,
       "unconfirmed": 0,
       "deferred": 0,
-      "connectionPercent": 91,
+      "connectionPercent": 91.3,
       "windowsVerified": 252,
       "windowsVerificationPercent": 63,
-      "linkedPendingWindowsVerification": 112,
-      "remainingConnection": 36
+      "linkedPendingWindowsVerification": 113,
+      "remainingConnection": 35
     },
     "products": {
       "idea": {
         "auditItems": 206,
-        "linked": 190,
-        "partial": 16,
+        "linked": 191,
+        "partial": 15,
         "missing": 0,
         "unconfirmed": 0,
         "deferred": 0,
-        "connectionPercent": 92.2,
+        "connectionPercent": 92.7,
         "windowsVerified": 126,
         "windowsVerificationPercent": 61.2,
-        "linkedPendingWindowsVerification": 64,
-        "remainingConnection": 16
+        "linkedPendingWindowsVerification": 65,
+        "remainingConnection": 15
       },
       "datagrip": {
         "auditItems": 194,
@@ -2115,11 +2115,12 @@
         "sections": [
           "코드 작성 지원"
         ],
-        "connection": "partial",
-        "note": "Java 전체 문장이나 현재 줄을 조건문·루프·try 문 등으로 감싼다. 나머지 양식과 다중 선택은 남아 있다.",
+        "connection": "linked",
+        "note": "가져온 Java 프로젝트에서 공식 기본 문장·표현식 양식과 접기 주석을 제공한다. 안전한 지역 변수 하나의 범위를 보존한다. 사용자 양식, 다중 커서와 미리보기에는 제한이 있다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "src/desktop-surround-selection.js"
+          "src/desktop-surround-selection.js",
+          "src/java/source-analysis-vscode.js"
         ],
         "windowsVerified": false,
         "command": "rocketbrain.editor.surroundSelection"

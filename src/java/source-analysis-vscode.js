@@ -152,7 +152,7 @@ function registerJavaSourceAnalysis(context,vscode,{java}) {
 
   async function compile(state,project,sources,inspection,cancellation,{newSources = [],errorTitle,allowTypeImportErrors=false,draftUri} = {}) {
     if (!sources.length) throw Error('No saved Java source was found in this scope.');
-    if (draftUri && !['expectedCompletion','springQualifier','copyReference'].includes(inspection.kind)) {
+    if (draftUri && !['expectedCompletion','springQualifier','copyReference','javaSurround'].includes(inspection.kind)) {
       throw Error('This Java analysis requires saved sources.');
     }
     const classpath = await classpaths(project,cancellation);
@@ -189,6 +189,32 @@ function registerJavaSourceAnalysis(context,vscode,{java}) {
     assertUnchangedSourceSnapshots(snapshot,uri);
     result.validateClasspath();
     return result.copyReference;
+  }
+
+  async function inspectSurround({document,start,end}) {
+    const {uri,version}=document;
+    const text=document.getText();
+    const state=await projects(), project=findProject(state.projects,uri);
+    const saved=await classSources(project,undefined,uri);
+    const anchor=saved.find(source=>matchesDraft(vscode.Uri.parse(source.uri),uri));
+    if (!anchor) return;
+    const inputs=text=>saved.map(source=>source===anchor ? {...source,text} : source);
+    const query={kind:'javaSurround',uri:anchor.uri,start,end};
+    const result=await compile(state,project,inputs(text),query,undefined,{draftUri:uri});
+    function current() {
+      if (document.isClosed || document.version!==version || document.getText()!==text ||
+          !vscode.workspace.isTrusted || java.getState().runtimeIdentity!==state.runtimeIdentity) return false;
+      try { assertUnchangedSourceSnapshots(saved,uri); result.validateClasspath(); return true; }
+      catch { return false; }
+    }
+    return {plan:result.javaSurround,current,async check({start,end,content}) {
+      if (!current()) return false;
+      const changed=text.slice(0,start)+content+text.slice(end);
+      try {
+        const verified=await managed(()=>compile(state,project,inputs(changed),{...query,start:0,end:0},undefined,{draftUri:uri}));
+        return current() && result.classpathFingerprint===verified.classpathFingerprint;
+      } catch { return false; }
+    }};
   }
 
   async function diagram({ projectUri,uri,cancellation } = {}) {
@@ -718,6 +744,7 @@ function registerJavaSourceAnalysis(context,vscode,{java}) {
     prepareCleanup:options => managed(() => cleanup.prepare(options)),
     inspectExpectedCompletion:options => managed(() => completion.inspect(options)),
     inspectCopyReference:options => managed(() => inspectCopyReference(options)),
+    inspectSurround:options => managed(() => inspectSurround(options)),
     applyExpectedCompletion:(report,name,options) => managed(() => completion.apply(report,name,options)),
     streamTrace,
     reveal,showDiagram,exportMermaid,

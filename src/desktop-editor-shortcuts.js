@@ -13,9 +13,9 @@ const scratchLanguages = [
   { label: 'Plain Text', suffix: 'txt' }
 ];
 
-function registerDesktopEditorShortcuts(vscode, context, { getSqlOptions = () => undefined } = {}) {
+function registerDesktopEditorShortcuts(vscode, context, { getSqlOptions = () => undefined, inspectJavaSurround } = {}) {
   const history = clipboardHistory(vscode.env.clipboard);
-  const surroundSelection = registerDesktopSurround(vscode, context.subscriptions, getSqlOptions);
+  const surroundSelection = registerDesktopSurround(vscode, context.subscriptions, getSqlOptions, inspectJavaSurround);
   const command = (id, action) => vscode.commands.registerCommand('rocketbrain.editor.' + id, action);
   const execute = (id, ...args) => vscode.commands.executeCommand(id, ...args);
   const usageDecoration = vscode.window.createTextEditorDecorationType({

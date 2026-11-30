@@ -471,7 +471,7 @@ public final class SignatureInspector {
                 !(args.length == 10 && args[4].equals("methodInline")) &&
                 !(args.length >= 8 && args.length <= 107 && args[4].equals("localInline")) &&
                 !(args.length == 9 && args[4].equals("expectedCompletion")) &&
-                !(args.length == 8 && args[4].equals("copyReference")) &&
+                !(args.length == 8 && Set.of("copyReference","javaSurround").contains(args[4])) &&
                 !(args.length == 10 && args[4].equals("editorStatements")) &&
                 !(args.length == 8 && args[4].equals("springQualifier")) &&
                 !(args.length == 8 && args[4].equals("typeStructure")) &&
@@ -598,6 +598,11 @@ public final class SignatureInspector {
                     else if (args[4].equals("copyReference")) {
                         var unit = units.stream().filter(item -> item.getSourceFile().toUri().toString().equals(args[5])).findFirst().orElseThrow();
                         report.put("copyReference",new CopyReferenceInspector(task,unit,byUri.get(args[5]).text,
+                            Integer.parseInt(args[6]),Integer.parseInt(args[7])).inspect());
+                    }
+                    else if (args[4].equals("javaSurround")) {
+                        var unit = units.stream().filter(item -> item.getSourceFile().toUri().toString().equals(args[5])).findFirst().orElseThrow();
+                        report.put("javaSurround",new SurroundInspector(task,unit,byUri.get(args[5]).text,
                             Integer.parseInt(args[6]),Integer.parseInt(args[7])).inspect());
                     }
                     else if (args[4].equals("springQualifier")) {
