@@ -37,7 +37,7 @@ async function withProbe(program, exercise, duringSuppression, options = {}) {
   }
   assert.match(source?.sourceHash, /^[a-f\d]{64}$/);
   assert.equal(source.debuggable, true);
-  const { beforeAttach, ...sessionOptions } = options;
+  const { beforeAttach, onBreakpointToggle, ...sessionOptions } = options;
   let invoked = false;
   const transport = { async openTarget(...args) {
     const target = await jdbc.openTarget(...args);
@@ -48,10 +48,13 @@ async function withProbe(program, exercise, duringSuppression, options = {}) {
   }, async openController(...args) {
     if (beforeAttach) assert.equal(invoked, true, 'The target invocation must precede opening its debugger.');
     const lease = await jdbc.openController(...args);
-    if (!duringSuppression) return lease;
+    if (!duringSuppression && !onBreakpointToggle) return lease;
     return { ...lease, async setBreakpointEnabled(id, enabled, commandDeadline) {
       const result = await lease.setBreakpointEnabled(id, enabled, commandDeadline);
-      if (!enabled && result.status === 'success') await duringSuppression();
+      if (result.status === 'success') {
+        onBreakpointToggle?.(id, enabled);
+        if (!enabled) await duringSuppression?.();
+      }
       return result;
     } };
   } };
@@ -221,10 +224,12 @@ test('Oracle ordinary run to cursor respects earlier breakpoints and clears an i
     await finish(session, 21);
   }));
 
-test('Oracle Smart Step Into reaches the selected second direct function on the same source line', live,
-  () => withProbe(program('RB_PROBE_SMART'), async (session, here, source) => {
-    const caller = await breakAt(session, here(6));
-    await session.removeBreakpoint(6);
+test('Oracle Smart Step Into reaches the selected second call with the caller breakpoint still installed', live, async () => {
+  const toggles = [];
+  await withProbe(program('RB_PROBE_SMART'), async (session, here, source) => {
+    const callerBreakpoint = await session.setBreakpoint(6);
+    const other = await session.setBreakpoint(7);
+    const caller = await breakAt(session, here(6), callerBreakpoint);
     const calls = stepTargets(source, owner, caller.location.line);
     const targets = await session.resolveStepTargets([...calls.map(item => item.name), 'DOES_NOT_EXIST']);
     assert.deepEqual(targets.map(target => target.name), ['RB_PROBE_FIRST', 'RB_PROBE_SECOND']);
@@ -236,8 +241,13 @@ test('Oracle Smart Step Into reaches the selected second direct function on the 
     assert.deepEqual(selected.callee.target, targets[1]);
     assert.match(selected.callee.source, /FUNCTION\s+RB_PROBE_SECOND\(/);
     assert.equal(selected.breakpointId, null);
+    assert.deepEqual(toggles, [[callerBreakpoint.id, false], [callerBreakpoint.id, true]]);
+    assert.equal((await session.setBreakpoint(6)).id, callerBreakpoint.id);
+    await breakAt(session, here(7), other);
+    assert.equal(await session.removeBreakpoint(6), true);
     await finish(session, 30);
-  }));
+  }, undefined, { onBreakpointToggle: (id, enabled) => toggles.push([id, enabled]) });
+});
 
 test('Oracle Force Step Into bypasses the same owned routine filter respected by ordinary Step Into', live, async () => {
   const options = { skipStepInto: ['RB_PROBE_FIRST'] };
