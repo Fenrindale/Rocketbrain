@@ -26,9 +26,9 @@
     }
   },
   "desktop": {
-    "version": "0.22.0",
+    "version": "0.23.0",
     "codeOssCommit": "e646868227c3e3a9e3f24277c8c7220be42c0be7",
-    "installationRecord": "docs/desktop-keymap-0220-verification.json",
+    "installationRecord": "docs/desktop-keymap-0230-verification.json",
     "sqlFixtures": [
       "MySQL 8.4.13",
       "MariaDB 11.4.8"
@@ -44,43 +44,43 @@
   "summary": {
     "total": {
       "auditItems": 400,
-      "linked": 396,
-      "partial": 4,
+      "linked": 399,
+      "partial": 1,
       "missing": 0,
       "unconfirmed": 0,
       "deferred": 0,
-      "connectionPercent": 99,
-      "windowsVerified": 396,
-      "windowsVerificationPercent": 99,
+      "connectionPercent": 99.8,
+      "windowsVerified": 399,
+      "windowsVerificationPercent": 99.8,
       "linkedPendingWindowsVerification": 0,
-      "remainingConnection": 4
+      "remainingConnection": 1
     },
     "products": {
       "idea": {
         "auditItems": 206,
-        "linked": 205,
+        "linked": 206,
+        "partial": 0,
+        "missing": 0,
+        "unconfirmed": 0,
+        "deferred": 0,
+        "connectionPercent": 100,
+        "windowsVerified": 206,
+        "windowsVerificationPercent": 100,
+        "linkedPendingWindowsVerification": 0,
+        "remainingConnection": 0
+      },
+      "datagrip": {
+        "auditItems": 194,
+        "linked": 193,
         "partial": 1,
         "missing": 0,
         "unconfirmed": 0,
         "deferred": 0,
         "connectionPercent": 99.5,
-        "windowsVerified": 205,
+        "windowsVerified": 193,
         "windowsVerificationPercent": 99.5,
         "linkedPendingWindowsVerification": 0,
         "remainingConnection": 1
-      },
-      "datagrip": {
-        "auditItems": 194,
-        "linked": 191,
-        "partial": 3,
-        "missing": 0,
-        "unconfirmed": 0,
-        "deferred": 0,
-        "connectionPercent": 98.5,
-        "windowsVerified": 191,
-        "windowsVerificationPercent": 98.5,
-        "linkedPendingWindowsVerification": 0,
-        "remainingConnection": 3
       }
     }
   },
@@ -1994,13 +1994,13 @@
         "sections": [
           "코드 작성 지원"
         ],
-        "connection": "partial",
-        "note": "기대 타입에 일치하는 인스턴스 필드와 인수 없는 메서드, 와일드카드 컬렉션 변환과 인수를 사용하는 정적 메서드를 제공한다. 기존 인수가 있는 완성 단계가 남아 있다.",
+        "connection": "linked",
+        "note": "대입·초기화·반환·인수·생성자와 연쇄 호출의 기대 타입을 분석한다. 바인딩을 확인한 지역 값·필드·메서드와 기존 인수를 유지한 단순 호출을 완성한다. 두 번째 입력은 정적 호출과 와일드카드 변환을 제안한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
           "src/java/expected-completion-vscode.js"
         ],
-        "windowsVerified": false,
+        "windowsVerified": true,
         "command": "rocketbrain.java.completeExpectedValue",
         "partialWindowsEvidence": [
           {
@@ -2044,7 +2044,11 @@
             "record": "docs/desktop-keymap-0220-verification.json",
             "step": "Java expected wildcard collection → Ctrl+Shift+Space twice"
           }
-        ]
+        ],
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0230-verification.json",
+          "step": "Java expected unqualified typed call → Ctrl+Shift+Space"
+        }
       },
       {
         "id": "I097",
@@ -3681,7 +3685,7 @@
         ],
         "connection": "linked",
         "command": "rocketbrain.java.inlineMethod",
-        "note": "변수 읽기, 고정 생성자 위임, 같은 파일과 다른 소스 파일의 확정된 인스턴스 메서드 호출을 인라인한다. 평가 순서와 오버로드를 유지한다.",
+        "note": "변수 읽기, 고정된 생성자 위임과 바인딩이 확인된 메서드 호출을 인라인한다. 메서드 선언에서 확인된 호출 하나를 골라 편집을 검토할 수 있다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
           "runtime/java-signature/src/rocketbrain/signature/InlineMethodInspector.java"
@@ -7683,14 +7687,14 @@
         "sections": [
           "실행과 디버깅"
         ],
-        "connection": "partial",
+        "connection": "linked",
         "command": "rocketbrain.oracle.evaluateScalar",
-        "note": "중단된 Oracle 프레임에서 NUMBER·문자열·BOOLEAN·DATE와 선언이 확인된 로컬 RECORD 필드를 읽는다. 레코드 전체 펼치기와 사용자 호출은 추가 범위다.",
+        "note": "중단 프레임의 스칼라와 확정된 패키지 멤버 변수를 식에서 평가한다. 로컬 RECORD를 펼쳐 지원하는 필드를 읽는다. 임의 코드와 외부 프레임 실행은 지원 범위에 포함하지 않는다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
           "src/db/oracle-debug/probe-expression.js"
         ],
-        "windowsVerified": false,
+        "windowsVerified": true,
         "partialWindowsEvidence": [
           {
             "record": "docs/desktop-keymap-0150-verification.json",
@@ -7712,7 +7716,14 @@
             "record": "docs/desktop-keymap-0220-verification.json",
             "step": "Paused Oracle BOOLEAN and DATE expression → Alt+F8"
           }
-        ]
+        ],
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0230-verification.json",
+          "step": "Oracle dialog expands a local RECORD → Alt+F8",
+          "additionalSteps": [
+            "Oracle selected package member expression → Alt+F8"
+          ]
+        }
       },
       {
         "id": "D159",
@@ -7721,13 +7732,13 @@
         "sections": [
           "실행과 디버깅"
         ],
-        "connection": "partial",
-        "note": "중단된 Oracle 프레임에서 NUMBER·문자열·BOOLEAN·DATE와 선언이 확인된 로컬 RECORD 필드를 읽는다. 레코드 전체 펼치기와 사용자 호출은 추가 범위다.",
+        "connection": "linked",
+        "note": "커서·선택의 스칼라와 로컬 레코드를 중단 프레임에서 빠르게 평가한다. 프레임이 이동하면 이전 레코드 필드 요청은 만료된다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "src/db/oracle-debug/probe-expression.js"
+          "src/db/oracle-debug/probe-workbench.js"
         ],
-        "windowsVerified": false,
+        "windowsVerified": true,
         "command": "rocketbrain.oracle.quickEvaluateScalar",
         "partialWindowsEvidence": [
           {
@@ -7746,7 +7757,11 @@
             "record": "docs/desktop-keymap-0220-verification.json",
             "step": "Oracle DATE local at caret → Ctrl+Alt+F8"
           }
-        ]
+        ],
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0230-verification.json",
+          "step": "Oracle debug hover expands a local RECORD → Ctrl+Alt+F8"
+        }
       },
       {
         "id": "D160",
@@ -7987,7 +8002,7 @@
           "리팩터링"
         ],
         "connection": "linked",
-        "note": "정수·DECIMAL 부분식을 분기, 중첩 블록, WHILE과 LOOP 안에서 추출한다. 원래 제어 흐름과 반복별 계산 위치를 유지한다.",
+        "note": "루틴의 분기, 중첩 블록과 WHILE·LOOP·REPEAT·CASE 문에서 안전한 숫자 부분식과 NULL 검사를 변수로 추출한다. 원래 계산 위치, 반복 순서, 분기와 NULL 의미를 유지한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
           "src/db/sql-routine-arithmetic.js"
