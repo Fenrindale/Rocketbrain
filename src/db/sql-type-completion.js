@@ -431,14 +431,20 @@ function registerSqlTypeCompletion(vscode, capture, readRoutineArguments) {
     const editor = vscode.window.activeTextEditor;
     if (!editor || editor.document.languageId !== 'sql' || editor.selections.length !== 1 || !editor.selection.isEmpty) return;
     const point = editor.selection.active;
-    const frame = capture(editor.document, point, { allowDirectRoutine:true });
+    let frame;
+    try {
+      frame = capture(editor.document, point, { allowDirectRoutine:true });
+      if (typeof frame?.then === 'function') frame = await frame;
+    } catch { return; }
     if (!frame) return;
     const isCurrent = () => frame.isCurrent() && vscode.window.activeTextEditor === editor &&
       editor.selections.length === 1 && editor.selection.isEmpty && point.isEqual(editor.selection.active);
+    if (!isCurrent()) return;
     let picked = comparisonCompletion(frame.model, frame.offset, frame.options, frame.catalog);
-    if (!picked?.choices.length && readRoutineArguments) {
+    const read = Object.hasOwn(frame, 'readRoutineArguments') ? frame.readRoutineArguments : readRoutineArguments;
+    if (!picked?.choices.length && read) {
       try {
-        picked = await routineArgumentCompletion(frame.model, frame.offset, frame.options, frame.catalog, readRoutineArguments);
+        picked = await routineArgumentCompletion(frame.model, frame.offset, frame.options, frame.catalog, read);
       } catch { /* Unavailable metadata leaves the argument untyped. */ }
     }
     if (!isCurrent()) return;
@@ -452,6 +458,9 @@ function registerSqlTypeCompletion(vscode, capture, readRoutineArguments) {
       matchOnDescription: true
     });
     if (!picked.choices.includes(selected) || !isCurrent()) return;
+    if (frame.revalidate) {
+      try { if (!await frame.revalidate() || !isCurrent()) return; } catch { return; }
+    }
     const start = editor.document.positionAt(frame.start + picked.start);
     const end = editor.document.positionAt(frame.start + picked.end);
     return editor.edit(edit => edit.replace(new vscode.Range(start, end), selected.insert));

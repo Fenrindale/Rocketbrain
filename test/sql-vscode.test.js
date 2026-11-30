@@ -107,6 +107,59 @@ test('the installed SQL completion route reads a direct CALL signature before an
   }
 });
 
+test('dedicated SQL type completion uses its own catalog and routine reader and rechecks before editing', async () => {
+  const live = { ...catalog, serverVersion: '8.4.13', semanticContextObserved: true,
+    coverage: { ...catalog.coverage, routines: 'loaded' }, routines: [{ type: 'PROCEDURE', name: 'schedule_visit' }] };
+  const scoped = { ...live, database: 'dedicated', tables: [{ name: 'people', columns: [
+    { name: 'profile_day', type: 'date' }, { name: 'value_day', type: 'date' }, { name: 'value_clock', type: 'time' }
+  ] }] };
+  const scenarios = [
+    { source: 'SELECT 1;\nSELECT p.profile_day FROM people p WHERE p.profile_day = p.value_;',
+      prefix: 'value_', expected: 'value_day', sql: '\x60value_day\x60', type: 'date' },
+    { source: 'CALL schedule_visit(CUR, @selected_day);', prefix: 'CUR', expected: 'CURRENT_DATE', sql: 'CURRENT_DATE', type: 'date', routine: true },
+    { source: 'CALL schedule_visit(CUR, @selected_day);', prefix: 'CUR', missingRoutine: true },
+    { source: 'USE other;\nSELECT p.profile_day FROM people p WHERE p.profile_day = p.value_;', prefix: 'value_' },
+    { source: 'CALL schedule_visit(CUR, @selected_day);', prefix: 'CUR', expected: 'CURRENT_DATE', type: 'date', stale: true, routine: true }
+  ];
+  for (const { source, prefix, expected, sql, type, routine, missingRoutine, stale } of scenarios) {
+    const queries = [];
+    const h = host(source, undefined, { desktop: true, isProfileConsole: () => true, catalogSnapshot: () => live,
+      routineArgumentTypes() { assert.fail('Dedicated SQL requested routine metadata from the global data source.'); },
+      async captureProfileSqlTypeCatalog(document) {
+        assert.equal(document.uri.scheme, 'rocketbrain-profile-sql');
+        return { catalog: scoped, assertCurrent() {}, revalidate: async () => !stale,
+          routineArgumentTypes: missingRoutine ? undefined : target => {
+            queries.push(target);
+            return [{ ordinal: 1, name: 'day', mode: 'IN', type: 'date' }];
+          } };
+      } });
+    try {
+      h.doc.uri.scheme = 'rocketbrain-profile-sql';
+      const at = source.indexOf(prefix) + prefix.length;
+      const point = { ...h.doc.positionAt(at), isEqual: value => value === point };
+      const selection = { isEmpty: true, active: point };
+      let change, picker;
+      Object.assign(h.vscode.window.activeTextEditor, { selections: [selection], selection, edit(build) {
+        build({ replace(range, value) { change = [h.doc.offsetAt(range.start), h.doc.offsetAt(range.end), value]; } });
+        return true;
+      } });
+      h.vscode.commands.executeCommand = async command => assert.equal(command, 'hideSuggestWidget');
+      h.vscode.window.showInformationMessage = () => {};
+      h.vscode.window.showQuickPick = async (items, options) => {
+        picker = options.placeHolder;
+        assert.deepEqual(items.map(item => item.label), [expected]);
+        return items[0];
+      };
+      await h.commands.get('rocketbrain.sql.completeMatchingType')();
+      assert.equal(picker, expected ? 'Expected type ' + type : undefined);
+      assert.deepEqual(queries, routine ? [{ schema: 'dedicated', kind: 'PROCEDURE', name: 'schedule_visit' }] : []);
+      assert.deepEqual(change, sql ? [at - prefix.length, at, sql] : undefined);
+      assert.equal(h.api.analyzeDocument(h.doc).state, 'disabled');
+      assert.equal(h.calls(), 0);
+    } finally { h.api.dispose(); }
+  }
+});
+
 test('SQL statement context changes do not produce false errors from stale catalog metadata',()=>{
   const h=host('ALTER TABLE people ADD extra_column int;\nSELECT p.extra_column FROM people p;');
   try{const report=h.api.analyzeDocument(h.doc);assert.equal(report.contextMayChange,true);assert.equal(report.state,'unknown');assert.equal(h.diagnostics().filter(d=>d.severity===0).length,0);}finally{h.api.dispose();}

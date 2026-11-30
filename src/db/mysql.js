@@ -439,16 +439,61 @@ class MysqlService {
     await this._refreshState(session);
     return {sqlMode,serverVersion:version,dialect:/mariadb/i.test(version)?'mariadb':'mysql',database,serverConnectionId:String(connectionId),connectionId:session.connectionId};
   }
-  async observeSqlReferenceContext(id) {
+  _readIdleSqlConsole(id, action, { requireReadOnly = false } = {}) {
     const session = this._session(id);
     const connectionId = session.connectionId;
     return this._enqueue(session, async () => {
       if (!session.connected || !connectionId || session.connectionId !== connectionId ||
           session.needsReconnect || session.outcomeUnknown || session.inTransaction) {
-        throw Error('Use an idle connected SQL console to resolve a database reference.');
+        throw Error('Use an idle connected SQL console to read its metadata.');
       }
-      return this._scriptContext(session);
+      if (requireReadOnly && !this.canFollowSqlResult(id, connectionId)) {
+        throw Error('Open a fresh read-only console to complete types against its permanent catalog.');
+      }
+      const context = await this._scriptContext(session);
+      if (session.inTransaction) throw Error('Finish the console transaction before reading its metadata.');
+      return action(session, context);
     });
+  }
+
+  async observeSqlReferenceContext(id) {
+    return this._readIdleSqlConsole(id, (_session, context) => context);
+  }
+
+  captureSqlTypeCompletionCatalog(id) {
+    const inspect = (session, sql, values = []) => this._stream(session, sql, parameters(values),
+      { maxRows: 5000, timeoutMs: 10000 }, false, { category: 'metadata', operation: 'SELECT' });
+    const contextFor = async (session, context) => {
+      const result = await inspect(session, 'SELECT CURRENT_USER(), CURRENT_ROLE(), @@lower_case_table_names');
+      const [account, role, folding] = result.rows[0] ?? [];
+      if (result.truncated || result.rows.length !== 1 || typeof account !== 'string' || !account ||
+          role !== null && typeof role !== 'string' || ![0, 1, 2].includes(Number(folding))) {
+        throw Error('The console account and identifier rules could not be observed.');
+      }
+      return { ...context, account, role, tableNameCaseSensitive: Number(folding) === 0 };
+    };
+    return this._readIdleSqlConsole(id, async (session, reference) => {
+      const referenceContext = await contextFor(session, reference);
+      const read = async (sql, values) => {
+        const result = await inspect(session, sql, values);
+        if (result.truncated) throw Error('The console catalog exceeds the metadata limit.');
+        return result;
+      };
+      const catalog = await readMetadata(read, reference.database, ++this._revision, undefined, { exactScope: true });
+      Object.assign(catalog, { dialect: reference.dialect, serverVersion: reference.serverVersion, sqlMode: reference.sqlMode,
+        tableNameCaseSensitive: referenceContext.tableNameCaseSensitive, semanticContextObserved: true });
+      const currentContext = JSON.stringify(referenceContext);
+      const checkedScope = { requireReadOnly: true };
+      const withCurrent = operation => this._readIdleSqlConsole(id, async (active, observed) => {
+        if (active !== session || JSON.stringify(await contextFor(active, observed)) !== currentContext) {
+          throw Error('The console connection, account or SQL mode changed. Open completion again.');
+        }
+        return operation();
+      }, checkedScope);
+      return { catalog, referenceContext, revalidate: () => withCurrent(() => true),
+        routineArgumentTypes: target => target?.schema === reference.database ? withCurrent(() =>
+          require('./sql-routine-argument-metadata').readRoutineArgumentTypes(read, target)) : undefined };
+    }, { requireReadOnly: true });
   }
   async _observeParameterContext(session, script, context) {
     if (!script.parameterDefinitions.length) return {};

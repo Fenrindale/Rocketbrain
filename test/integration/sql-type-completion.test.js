@@ -154,3 +154,66 @@ test('live SQL routine argument completion reads declared slots and inserts runn
     await connection.query('DROP FUNCTION rb_typed_argument');
   }
 });
+
+test('same-named tables and routine arguments complete against the dedicated physical profile session', {
+  skip: !configJson || !configPath || !process.env.ROCKETBRAIN_SCHEMA_CROSS_CONFIG, timeout: 30_000
+}, async t => {
+  const fixture = require('../helpers/schema-cross-fixture').ownedConfig();
+  assert.ok(fixture);
+  const { config, related } = fixture;
+  const root = path.dirname(configPath);
+  const actor = await require('mysql2/promise').createConnection(config);
+  const bound = new MysqlService({ ...config, database: related });
+  t.after(async () => { await bound.dispose(); await actor.end(); });
+  const [[{ datadir, port }]] = await actor.query('SELECT @@datadir AS datadir, @@port AS port');
+  assert.equal(Number(port), config.port);
+  assert.equal(fs.realpathSync(datadir).toLowerCase(), fs.realpathSync(path.join(root, 'data')).toLowerCase());
+
+  const name = 'rb_profile_type_023';
+  for (const [database, type] of [[config.database, 'TIME'], [related, 'DATE']]) {
+    await actor.query('CREATE TABLE ' + database + '.' + name + ' (probe ' + type + ', value_day DATE, value_clock TIME)');
+    await actor.query('CREATE PROCEDURE ' + database + '.' + name + '(IN wanted ' + type + ', OUT received ' + type + ') SET received = wanted');
+  }
+
+  const id = 'owned-type-profile';
+  const session = await bound.openSession(id, { readOnly: true });
+  // Use the owned server wire to change just this console's mode for the test.
+  const connection = bound._session(id).connection.promise();
+  await connection.query("SET SESSION sql_mode = 'ANSI_QUOTES'");
+  const captured = await bound.captureSqlTypeCompletionCatalog(id);
+  assert.equal(captured.referenceContext.connectionId, session.connectionId);
+  assert.equal(captured.catalog.database, related);
+  assert.deepEqual(captured.catalog.sqlMode, ['ANSI_QUOTES']);
+  const [[[thread]]] = await connection.query('SELECT CONNECTION_ID() AS thread');
+  assert.equal(captured.referenceContext.serverConnectionId, String(thread));
+
+  const primary = await readMetadata(async (sql, parameters) =>
+    ({ rows: (await actor.execute({ sql, rowsAsArray: true }, parameters))[0] }), config.database, 1);
+  const options = catalog => ({ dialect: captured.catalog.dialect, database: catalog.database, sqlMode: ['ANSI_QUOTES'],
+    tableNameCaseSensitive: captured.catalog.tableNameCaseSensitive });
+  const complete = (source, catalog) => comparisonCompletion(analyzeSql(source, catalog, options(catalog)),
+    source.lastIndexOf('value_') + 'value_'.length, options(catalog), catalog);
+  const source = 'SELECT p."probe" FROM ' + name + ' p WHERE p."probe" = p.value_;';
+  assert.deepEqual(complete(source, primary).choices.map(item => item.label), ['value_clock']);
+  const completion = complete(source, captured.catalog);
+  assert.deepEqual(completion.choices.map(item => item.label), ['value_day']);
+  const filled = source.slice(0, completion.start) + completion.choices[0].insert + source.slice(completion.end);
+  assert.ok((await connection.query('EXPLAIN ' + filled))[0].length);
+
+  const call = 'CALL ' + name + '(CUR, @actual_day);';
+  const typed = await routineArgumentCompletion(analyzeSql(call, captured.catalog, options(captured.catalog)),
+    call.indexOf('CUR') + 3, options(captured.catalog), captured.catalog, captured.routineArgumentTypes);
+  assert.deepEqual(typed.choices.map(item => item.label), ['CURRENT_DATE']);
+  assert.equal(await captured.routineArgumentTypes({ schema: config.database, kind: 'PROCEDURE', name }), undefined);
+  assert.equal(await captured.revalidate(), true);
+  await connection.query('SET SESSION sql_mode = \'\'');
+  await assert.rejects(captured.revalidate(), /SQL mode changed/);
+  await assert.rejects(captured.routineArgumentTypes({ schema: related, kind: 'PROCEDURE', name }), /SQL mode changed/);
+
+  const refreshed = await bound.captureSqlTypeCompletionCatalog(id);
+  await bound.setReadOnly(false, { sessionId: id });
+  await bound.setReadOnly(true, { sessionId: id });
+  await assert.rejects(refreshed.revalidate(), /fresh read-only console/);
+  t.diagnostic(captured.catalog.dialect + ' ' + captured.catalog.serverVersion +
+    ' completed the dedicated DATE column and procedure and rejected stale session modes and previously writable connections.');
+});

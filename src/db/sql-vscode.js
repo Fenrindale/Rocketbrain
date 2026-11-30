@@ -8,7 +8,7 @@ const { callCompletions, callSignature } = require('./sql-call-completion');
 const { sqlEditorForAction } = require('./sql-editor-target');
 const overlaySourceScheme='rocketbrain-virtual-schema-source';
 
-function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChangeDatabase,output,joinCatalog,joinLogicalRelationships,objectDefinition,objectColumnOrigin,liveCatalogIdentity,completeRelations,confirmObjectReference,routineArgumentTypes,desktop=false,
+function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChangeDatabase,output,joinCatalog,joinLogicalRelationships,objectDefinition,objectColumnOrigin,liveCatalogIdentity,completeRelations,confirmObjectReference,routineArgumentTypes,captureProfileSqlTypeCatalog,desktop=false,
   openTableData,revealDatabaseObject,isProfileConsole=isVirtualProfileConsole,onDidChangeSqlFileProfile}={}) {
   const collection=vscode.languages.createDiagnosticCollection('rocketbrain-sql');
   const events=new vscode.EventEmitter(),subscriptions=[collection,events];
@@ -22,7 +22,8 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
   const engine=()=>require('./sql-analysis');
   const config=()=>vscode.workspace.getConfiguration('rocketbrain.sql.analysis');
   function invalidate(){epoch++;request++;metadata=null;lastProjectReport=null;cache.clear();navigationCache.clear();columnOrigins.clear();collection.clear();if(!disposed)events.fire();}
-  function options(){return {dialect:metadata?.dialect||'mysql',database:metadata?.database,serverVersion:metadata?.serverVersion,catalogComplete:Boolean(metadata?.coverage?.tables==='loaded'&&metadata?.coverage?.columns==='loaded'),tableNameCaseSensitive:metadata?.tableNameCaseSensitive,sqlMode:metadata?.sqlMode};}
+  function catalogOptions(snapshot){return {dialect:snapshot?.dialect||'mysql',database:snapshot?.database,serverVersion:snapshot?.serverVersion,catalogComplete:Boolean(snapshot?.coverage?.tables==='loaded'&&snapshot?.coverage?.columns==='loaded'),tableNameCaseSensitive:snapshot?.tableNameCaseSensitive,sqlMode:snapshot?.sqlMode};}
+  const options = () => catalogOptions(metadata);
   function configuredScope(document){
     if(!vscode.workspace.isTrusted||document.uri.scheme!=='file')return null;
     const folder=vscode.workspace.getWorkspaceFolder?.(document.uri);
@@ -796,8 +797,40 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     }
     return { model, start: scope.start, offset: scope.offset, options: observedOptions, catalog: snapshot, isCurrent };
   }
+  async function captureDedicatedCompletion(document, position) {
+    const version = document.version;
+    const editorCurrent = () => !disposed && !document.isClosed && document.version === version &&
+      vscode.workspace.isTrusted && config().get('enabled', true) && isProfileConsole(document) && !virtualActive(document) &&
+      !require('./federated-select').isFederatedDocument(document);
+    if (!editorCurrent()) return;
+    const text = document.getText();
+    if (Buffer.byteLength(text) > 128 * 1024) return;
+    const scoped = await captureProfileSqlTypeCatalog?.(document);
+    if (!editorCurrent() || !scoped?.catalog.semanticContextObserved || scoped.catalog.cachedMetadata ||
+        !['mysql', 'mariadb'].includes(scoped.catalog.dialect) || !Array.isArray(scoped.catalog.sqlMode)) return;
+    const snapshot = scoped.catalog, observed = catalogOptions(snapshot);
+    const split = engine().statementRanges(text, observed);
+    const offset = document.offsetAt(position);
+    const index = split.statements.findIndex(part => part.start <= offset && offset <= part.end);
+    if (split.unknown.length || split.statements.length > 100 || index < 0) return;
+    const firstWord = part => engine().sourceTokens(text.slice(part.start, part.end), observed)[0]?.upper;
+    if (split.statements.slice(0, index).some(part => !['SELECT', 'WITH'].includes(firstWord(part)))) return;
+    const selected = split.statements[index];
+    const head = firstWord(selected);
+    if (!['SELECT', 'WITH', 'INSERT', 'UPDATE', 'CALL'].includes(head) || (head === 'CALL' && split.statements.length !== 1)) return;
+    const model = engine().analyzeSql(text.slice(selected.start, selected.end), snapshot, observed);
+    const isCurrent = () => {
+      if (!editorCurrent()) return false;
+      try { scoped.assertCurrent(); return true; } catch { return false; }
+    };
+    if (!isCurrent()) return;
+    return { model, start: selected.start, offset: offset - selected.start, options: observed, catalog: snapshot, isCurrent,
+      readRoutineArguments: scoped.routineArgumentTypes, revalidate: scoped.revalidate };
+  }
   if (desktop) {
-    subscriptions.push(require('./sql-type-completion').registerSqlTypeCompletion(vscode, captureCompletion, routineArgumentTypes));
+    subscriptions.push(require('./sql-type-completion').registerSqlTypeCompletion(vscode, (document, position, flags) =>
+      isProfileConsole(document) ? captureDedicatedCompletion(document, position) : captureCompletion(document, position, flags),
+    routineArgumentTypes));
     if (completeRelations) subscriptions.push(require('./sql-second-completion').registerSqlSecondCompletion(vscode, (document, position) => {
       const identity = liveCatalogIdentity?.();
       const frame = identity && captureCompletion(document, position);

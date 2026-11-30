@@ -716,27 +716,41 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       return { profile: { ...record.profile }, catalog, ...(referenceContext && { referenceContext }) };
     });
   }
-  async function captureProfileSqlCopyCatalog(document) {
-    const origin = captureSqlConsoleOrigin(document);
-    if (!origin?.sessionId || currentDocument() !== document) return;
+  async function captureProfileSqlCatalog(document, { typeCompletion = false } = {}) {
+    const origin = captureSqlConsoleOrigin(document), binding = existingBinding(document);
+    if (!origin?.sessionId || !binding || currentDocument() !== document) return;
     const selection = { sessionId: origin.sessionId, profileId: origin.profileId };
     const record = requireProfileSession(selection);
-    const { catalog, referenceContext } = await inspectProfileSessionCatalog(selection, { observeReference: true });
+    const captured = typeCompletion
+      ? await withSession(selection.sessionId, id => record.db.captureSqlTypeCompletionCatalog(id))
+      : await inspectProfileSessionCatalog(selection, { observeReference: true });
+    const { catalog, referenceContext } = captured;
     if (!catalog.semanticContextObserved || !referenceContext ||
         catalog.database !== referenceContext.database || catalog.dialect !== referenceContext.dialect ||
         catalog.serverVersion !== referenceContext.serverVersion) return;
     function assertCurrent() {
       origin.assertCurrent();
+      if (typeCompletion) assertBinding(document, binding);
       const session = record.db.getSessionState(selection.sessionId);
       if (currentDocument() !== document || document.isClosed || requireProfileSession(selection) !== record ||
           !session.connected || session.connectionId !== referenceContext.connectionId || session.database !== referenceContext.database ||
           session.needsReconnect || session.outcomeUnknown || session.inTransaction || session.busy ||
           state.running.has(selection.sessionId)) {
-        throw Error('The bound database session changed. Copy the reference again.');
+        throw Error(typeCompletion ? 'The bound database session changed. Open completion again.' :
+          'The bound database session changed. Copy the reference again.');
       }
     }
     assertCurrent();
-    return { catalog: { ...catalog, sqlMode: referenceContext.sqlMode }, assertCurrent };
+    const frame = { catalog: { ...catalog, sqlMode: referenceContext.sqlMode }, assertCurrent };
+    if (!typeCompletion) return frame;
+    const guardedRead = async operation => {
+      assertCurrent();
+      const result = await withSession(selection.sessionId, operation);
+      assertCurrent();
+      return result;
+    };
+    return { ...frame, revalidate: () => guardedRead(() => captured.revalidate()),
+      routineArgumentTypes: target => guardedRead(() => captured.routineArgumentTypes(target)) };
   }
   async function closeProfileSession(selection, confirm) {
     const record = requireProfileSession(selection);
@@ -1668,7 +1682,9 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     dispose:disposeDatabase,disconnectMysql:disconnect,activityLog,activeConnectionProfile:()=>state.profile?structuredClone(state.profile):null,
     openProfileConsole,sqlDrafts,
     profileSessionList, revealProfileSession, inspectProfileSessionCatalog, closeProfileSession, disconnectProfileSource,
-    captureDatabaseTreeTarget, captureSqlConsoleOrigin, captureProfileSqlCopyCatalog,
+    captureDatabaseTreeTarget, captureSqlConsoleOrigin,
+    captureProfileSqlCopyCatalog: document => captureProfileSqlCatalog(document),
+    captureProfileSqlTypeCatalog: document => captureProfileSqlCatalog(document, { typeCompletion: true }),
     isProfileSql: document => isProfileConsole(document) || fileProfiles.busy(document?.uri),
     changeSqlFileProfile, reserveSqlFileMove, onDidChangeSqlFileProfile: sqlFileProfileEvents.event,
     onDidChangeProfileSessions: profileSessionEvents.event,
