@@ -37,7 +37,9 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     ['workbench.panel.markers.view', 1], ['terminal', 1],
   ]);
   const visible = new Map(restoredOutline ? [[2, 'outline']] : restoredNative);
+  const lastVisible = new Map(visible);
   const locations = new Map([['workbench.parts.sidebar', 0], ['workbench.parts.panel', 1], ['workbench.parts.auxiliarybar', 2]]);
+  const partsByLocation = new Map([...locations].map(([part, location]) => [location, part]));
   let activityBarVisible = false;
   let panelPosition = 0;
   const events = [];
@@ -59,8 +61,13 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     appendMenuItems(items) { menus.push(...items); },
     getMenuItems() { return nativeMenus; },
   };
+  const registeredCommands = new Map();
   const commandRegistry = {
-    getCommand(id) { return { id }; },
+    registerCommand(id, handler) {
+      registeredCommands.set(id, { id, handler });
+      return { dispose: () => registeredCommands.delete(id) };
+    },
+    getCommand(id) { return registeredCommands.get(id) ?? { id }; },
     getCommands() {
       const commands = ['workbench.action.files.openFolder', ...exclusiveNativeCommands].map(id => this.getCommand(id)).filter(Boolean);
       return new Map(commands.map(command => [command.id, command]));
@@ -71,6 +78,13 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   let viewListener;
   let containerListener;
   let Workbench;
+  const showTool = id => {
+    const location = kinds.get(id);
+    const wasVisible = visible.has(location);
+    visible.set(location, id);
+    lastVisible.set(location, id);
+    if (!wasVisible) partListener({ partId: partsByLocation.get(location), visible: true });
+  };
   const document = {
     defaultView: {},
     createElement(tag) {
@@ -123,9 +137,11 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     contextListener({ affectsSome: keys => keys.has(key) });
   };
   const commands = { async executeCommand(id) {
-    if (!commandRegistry.getCommand(id)) throw Error(`command '${id}' not found`);
+    const command = commandRegistry.getCommand(id);
+    if (!command) throw Error(`command '${id}' not found`);
     events.push(['command', id]);
     if (id.startsWith('rocketbrain.mode.')) updateContext('rocketbrain.workspaceMode', id.split('.').at(-1));
+    return command.handler?.();
   } };
   new Workbench(
     {
@@ -134,11 +150,15 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       isVisible: part => part === 'workbench.parts.activitybar' ? activityBarVisible : visible.has(locations.get(part)),
       onDidChangePartVisibility(fn) { partListener = fn; },
       setPartHidden(hidden, part) {
+        const location = locations.get(part);
         events.push(['hidden', hidden, part]);
         if (part === 'workbench.parts.activitybar') activityBarVisible = !hidden;
-        if (hidden) visible.delete(locations.get(part));
+        if (hidden) visible.delete(location);
+        else if (lastVisible.has(location)) visible.set(location, lastVisible.get(location));
         partListener({ partId: part, visible: !hidden });
       },
+      isAuxiliaryBarMaximized: () => false,
+      focusPart(part) { events.push(['focus-part', part]); },
       getPanelPosition: () => panelPosition,
       setPanelPosition(position) {
         panelPosition = position;
@@ -163,12 +183,12 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       onDidChangeViewContainerVisibility(fn) { containerListener = fn; },
       async openViewContainer(id) {
         events.push(['open-container', id]);
-        visible.set(kinds.get(id), id);
+        showTool(id);
         containerListener({ id, visible: true });
       },
       async openView(id) {
         events.push(['open-view', id]);
-        visible.set(kinds.get(id), id);
+        showTool(id);
         viewListener({ id, visible: true });
       },
       isViewVisible: id => visible.get(kinds.get(id)) === id,
@@ -191,7 +211,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   const [javaTools, databaseTools, more] = rail.children;
   const button = label => [...header.children.flatMap(group => group.children), ...javaTools.children, ...databaseTools.children, more]
     .find(element => element.attributes.get('aria-label') === label);
-  return { button, events, menus, kinds, root, updateContext, rail, javaTools, databaseTools, statusItems, commands, menuRegistry, quickAccess, startupCommands };
+  return { button, events, menus, kinds, root, updateContext, rail, javaTools, databaseTools, statusItems, commands, menuRegistry, quickAccess, startupCommands, visible };
 }
 
 test('the native shell docks Java and database tools around the editor and restores each mode', async () => {
@@ -253,6 +273,55 @@ test('the native shell preserves Structure restored in an opened project', async
   const { events } = createWorkbench('intellij', true);
   await flush();
   assert.equal(events.some(event => event[0] === 'open-view' || event[2] === 'workbench.parts.auxiliarybar'), false);
+});
+
+test('the native tool window toggle restores only the open panes and preserves active tools', async () => {
+  const { button, commands, events, visible } = createWorkbench();
+  const toggle = () => commands.executeCommand('rocketbrain.desktop.toggleToolWindows');
+  const click = async label => {
+    button(label).listeners.get('click')();
+    await flush();
+  };
+  await flush();
+  await click('Version Control');
+  await click('Terminal');
+  const javaTools = new Map([[0, 'workbench.view.scm'], [1, 'terminal']]);
+  assert.deepEqual(visible, javaTools);
+  await toggle();
+  assert.equal(visible.size, 0);
+  assert.deepEqual(events.at(-1), ['focus-part', 'workbench.parts.editor']);
+  assert.equal(button('Terminal').attributes.get('aria-pressed'), 'false');
+  await toggle();
+  assert.deepEqual(visible, javaTools);
+  assert.equal(button('Terminal').attributes.get('aria-pressed'), 'true');
+  assert.equal(button('Structure').attributes.get('aria-pressed'), 'false');
+
+  await click('Structure');
+  await toggle();
+  await click('Database Mode');
+  const databaseTools = new Map([
+    [0, 'workbench.view.extension.rocketbrain'], [1, 'workbench.view.extension.rocketbrain-query-panel'], [2, 'workbench.view.explorer'],
+  ]);
+  assert.deepEqual(visible, databaseTools);
+  await toggle();
+  assert.equal(visible.size, 0);
+  await toggle();
+  assert.deepEqual(visible, databaseTools);
+  await click('Java Mode');
+  assert.equal(button('Structure').attributes.get('aria-pressed'), 'true');
+});
+
+test('opening a specific tool after hiding the desktop resets the restore point', async () => {
+  const { button, commands, visible } = createWorkbench('datagrip');
+  const toggle = () => commands.executeCommand('rocketbrain.desktop.toggleToolWindows');
+  await flush();
+  await toggle();
+  button('Query Results').listeners.get('click')();
+  await flush();
+  await toggle();
+  assert.equal(visible.size, 0);
+  await toggle();
+  assert.deepEqual(visible, new Map([[1, 'workbench.view.extension.rocketbrain-query-panel']]));
 });
 
 test('desktop closes previously restored exclusive native panels', async () => {

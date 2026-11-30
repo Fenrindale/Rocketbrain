@@ -36,6 +36,7 @@ const filesContainer = 'workbench.view.explorer';
 const debugContainer = 'workbench.view.debug';
 const resultsContainer = 'workbench.view.extension.rocketbrain-query-panel';
 const sourceControlContainer = 'workbench.view.scm';
+const toolWindowParts = [Parts.SIDEBAR_PART, Parts.AUXILIARYBAR_PART, Parts.PANEL_PART] as const;
 const stateKeys = new Set([
 	modeKey, 'isWorkspaceTrusted', 'workspaceFolderCount', 'inDebugMode',
 	'rocketbrain.sqlToolbarRunnable', 'rocketbrain.sqlToolbarPendingTransaction',
@@ -132,6 +133,7 @@ class RocketbrainWorkbench {
 	private readonly databaseNavigation: HTMLElement;
 	private appliedMode: WorkspaceMode | undefined;
 	private restoreStructure = false;
+	private hiddenToolWindows: { parts: ToolWindowPart[]; maximizedAuxiliaryBar: boolean } | undefined;
 	private pending = Promise.resolve();
 	private disposed = false;
 
@@ -236,9 +238,15 @@ class RocketbrainWorkbench {
 
 		this.updateActions();
 		this.updateToolButtons();
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toggleToolWindows', () => this.toggleToolWindows()));
 		this.disposables.add(this.views.onDidChangeViewVisibility(() => this.updateToolButtons()));
 		this.disposables.add(this.views.onDidChangeViewContainerVisibility(() => this.updateToolButtons()));
-		this.disposables.add(this.layout.onDidChangePartVisibility(() => this.updateToolButtons()));
+		this.disposables.add(this.layout.onDidChangePartVisibility(({ partId, visible }) => {
+			if (visible && toolWindowParts.some(part => part === partId)) {
+				this.hiddenToolWindows = undefined;
+			}
+			this.updateToolButtons();
+		}));
 		this.disposables.add(this.context.onDidChangeContext(event => {
 			if (event.affectsSome(stateKeys)) {
 				this.updateActions();
@@ -316,9 +324,51 @@ class RocketbrainWorkbench {
 			if (this.disposed || this.appliedMode === mode) {
 				return;
 			}
+			this.restoreToolWindows(false);
 			await this.arrange(mode);
 			this.appliedMode = mode;
 		}).catch(error => this.notifications.error(error));
+	}
+
+	private toggleToolWindows(): Promise<void> {
+		this.pending = this.pending.then(() => {
+			if (this.disposed) {
+				return;
+			}
+			if (this.hiddenToolWindows) {
+				this.restoreToolWindows(true);
+				return;
+			}
+			const maximizedAuxiliaryBar = this.layout.isAuxiliaryBarMaximized();
+			if (maximizedAuxiliaryBar) {
+				this.layout.toggleMaximizedAuxiliaryBar();
+			}
+			const parts = toolWindowParts.filter(part => this.layout.isVisible(part));
+			if (!parts.length) {
+				return;
+			}
+			for (const part of parts) {
+				this.layout.setPartHidden(true, part);
+			}
+			this.hiddenToolWindows = { parts, maximizedAuxiliaryBar };
+			this.layout.focusPart(Parts.EDITOR_PART, this.root.ownerDocument.defaultView!);
+		}).catch(error => this.notifications.error(error));
+		return this.pending;
+	}
+
+	private restoreToolWindows(restoreMaximized: boolean): void {
+		const previous = this.hiddenToolWindows;
+		if (!previous) {
+			return;
+		}
+		this.hiddenToolWindows = undefined;
+		// The native layout restores the last active view container for each part.
+		for (const part of previous.parts) {
+			this.layout.setPartHidden(false, part);
+		}
+		if (restoreMaximized && previous.maximizedAuxiliaryBar) {
+			this.layout.toggleMaximizedAuxiliaryBar();
+		}
 	}
 
 	private moveContainer(id: string, location: ViewContainerLocation): void {

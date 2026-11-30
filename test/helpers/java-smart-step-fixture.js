@@ -3,7 +3,7 @@
 const path = require('node:path');
 const assert = require('node:assert/strict');
 
-function smartStepFixture(base) {
+function smartStepFixture(base, { forceStep = false } = {}) {
   const mainClass = base + '.SmartStepFixture';
   const source = [
     'package ' + base + ';',
@@ -25,6 +25,11 @@ function smartStepFixture(base) {
     '        int exact = ExactLibrary.read(); // EXACT_GATE',
     '        int afterExact = exact + 1; // AFTER_EXACT',
     '        int visible = VisibleLibrary.read(); // VISIBLE_GATE',
+    ...(forceStep ? [
+      '        visible += PackageLibrary.read(); // FORCE_GATE',
+      '        visible += ExactLibrary.read(); // VERIFY_FILTER_GATE',
+      '        visible += 1; // AFTER_VERIFY_FILTER'
+    ] : []),
     '        System.out.println(selected + afterPackage + afterExact + visible);',
     '    }',
     '}',
@@ -49,7 +54,7 @@ function smartStepFixture(base) {
       [fileFor('shared', 'ExactLibrary'), helper('shared', 'ExactLibrary', 13)],
       [fileFor('shared', 'VisibleLibrary'), helper('shared', 'VisibleLibrary', 17)]
     ],
-    gates: ['TARGET_GATE', 'PACKAGE_GATE', 'EXACT_GATE', 'VISIBLE_GATE'],
+    gates: ['TARGET_GATE', 'PACKAGE_GATE', 'EXACT_GATE', 'VISIBLE_GATE', ...(forceStep ? ['FORCE_GATE', 'VERIFY_FILTER_GATE'] : [])],
     filters: { skipClasses: [base + '.vendor.*', base + '.shared.ExactLibrary'] },
     line: marker => source.split('\n').findIndex(line => line.includes(marker)) + 1
   };

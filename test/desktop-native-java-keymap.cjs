@@ -38,10 +38,20 @@ function seedJavaSmartStepFixture(project) {
     '        return ""; // INTEGER_CALL',
     '    }',
     '    static String choose(String value) {',
-    '        return value; // TARGETED_STRING_CALL',
+    '        String selected = value; // TARGETED_STRING_CALL',
+    '        String skipped = ForceStepCalls.enter(selected); // NORMAL_SKIP_GATE',
+    '        String forced = ForceStepCalls.enter(skipped); // FORCE_CALL_GATE',
+    '        String checked = ForceStepCalls.enter(forced); // AFTER_FORCE_GATE',
+    '        return checked; // STILL_FILTERED',
     '    }',
     '    static String join(String first, String second) { return first + second; }',
     '}', ''
+  ].join('\n'), { flag: 'wx' });
+  fs.writeFileSync(path.join(source, 'ForceStepCalls.java'), [
+    'package dev.rocketbrain;', '', 'final class ForceStepCalls {',
+    '    static String enter(String value) {',
+    '        return value; // FORCE_STEP_BODY',
+    '    }', '}', ''
   ].join('\n'), { flag: 'wx' });
   const app = path.join(source, 'App.java');
   const ordinaryCall = 'greeter.greet("Rocketbrain")';
@@ -163,23 +173,45 @@ async function exerciseJavaSmartStep(page, step) {
   await picker.locator('.monaco-list-row.focused').getByText(/choose\("Rocketbrain"\)$/).waitFor({ timeout: 8000 });
   await page.keyboard.press('Enter');
   await activeTab(page, /ShortcutCallSites\.java/).waitFor({ timeout: 15000 });
+  await stoppedLine(page, 'TARGETED_STRING_CALL');
+  step('Paused Java editor → Shift+F7', 'Selected the nested choose(String) call and stopped inside its body.');
+}
 
-  const target = lines(page).filter({ hasText: 'TARGETED_STRING_CALL' }).first();
-  await target.waitFor({ timeout: 10000 });
-  const deadline = Date.now() + 10000;
-  while (!await target.evaluate(line => {
-    const bounds = line.getBoundingClientRect();
-    const center = (bounds.top + bounds.bottom) / 2;
-    return [...line.closest('.monaco-editor').querySelectorAll('.debug-top-stack-frame-line')].some(mark => {
-      const background = mark.getBoundingClientRect();
-      return center >= background.top && center < background.bottom;
-    });
-  })) {
-    if (Date.now() >= deadline) throw Error('The Java debugger did not stop inside the chosen String overload.');
+async function stoppedLine(page, marker) {
+  const candidates = lines(page).filter({ hasText: marker });
+  const deadline = Date.now() + 15000;
+  while (Date.now() < deadline) {
+    const found = await candidates.evaluateAll(nodes => nodes.find(line => {
+      const bounds = line.getBoundingClientRect();
+      const center = (bounds.top + bounds.bottom) / 2;
+      return [...line.closest('.monaco-editor').querySelectorAll('.debug-top-stack-frame-line')].some(mark => {
+        const background = mark.getBoundingClientRect();
+        return center >= background.top && center < background.bottom;
+      });
+    })?.textContent);
+    if (found) return found;
     await delay(100);
   }
-  step('Paused Java editor → Shift+F7', 'Selected the nested choose(String) call and stopped on its return line.');
+  throw Error(`The Java debugger did not stop at ${marker}.`);
+}
+
+async function exerciseJavaForceStep(page, step) {
+  await page.keyboard.press('F8');
+  await stoppedLine(page, 'NORMAL_SKIP_GATE');
+  await page.keyboard.press('F7');
+  await stoppedLine(page, 'FORCE_CALL_GATE');
+  await page.keyboard.press('Alt+Shift+F7');
+  await activeTab(page, /ForceStepCalls\.java/).waitFor({ timeout: 15000 });
+  await stoppedLine(page, 'FORCE_STEP_BODY');
+  await page.keyboard.press('Shift+F8');
+  await activeTab(page, /ShortcutCallSites\.java/).waitFor({ timeout: 15000 });
+  const returned = await stoppedLine(page, /FORCE_CALL_GATE|AFTER_FORCE_GATE/);
+  if (returned.includes('FORCE_CALL_GATE')) await page.keyboard.press('F8');
+  await stoppedLine(page, 'AFTER_FORCE_GATE');
+  await page.keyboard.press('F7');
+  await stoppedLine(page, 'STILL_FILTERED');
+  step('Paused Java editor → Alt+Shift+F7', 'Entered the filtered Java class for one step and verified F7 skipped it before and after.');
 }
 
 module.exports = { seedJavaKeymapFixture, seedJavaSmartStepFixture, exerciseTestNavigation,
-  exerciseJavaExistingKeys, exerciseJavaEvaluate, exerciseJavaSmartStep };
+  exerciseJavaExistingKeys, exerciseJavaEvaluate, exerciseJavaSmartStep, exerciseJavaForceStep };

@@ -6,7 +6,8 @@ const os = require('node:os');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { test } = require('node:test');
-const { createSmartStep, mergeStepFilters, stepTargets } = require('../src/java/debug-step');
+const { createSmartStep, mergeStepFilters, stepTargets, FORCE_STEP_REQUEST } = require('../src/java/debug-step');
+const { FORCE_STEP_BUILD, JVM_STRING_PAGE_BUILD, resolveDebugBundle } = require('../src/java/debug-runtime');
 const { resolveLaunch, serverSettings } = require('../src/java/runtime');
 const { StdioLsp, until } = require('./helpers/stdio-lsp');
 const { DapClient } = require('./java-debug-dap');
@@ -86,7 +87,25 @@ test('Java Smart Step accepts the current target list and serializes adapter req
   assert.deepEqual(calls.filter(([method]) => method === 'stepIn'), [['stepIn', { threadId: 9, targetId: 21 }]]);
 });
 
-test('real JDT step targets select the second overloaded call and JDI skips both package and exact class', {
+test('Force Step Into requires the focused paused Java thread and current managed debugger', async () => {
+  const calls = [];
+  const state = { state: 'stopped', threadId: 9, debugBuild: JVM_STRING_PAGE_BUILD };
+  const session = { type: 'rocketbrain-java', id: 'mine', async customRequest(...args) { calls.push(args); } };
+  const vscode = { debug: { activeDebugSession: session } };
+  const service = createSmartStep(vscode, { getState: () => state, ensureTrusted() {} });
+  await assert.rejects(service.force(), /Update the managed Java engine/);
+  state.debugBuild = FORCE_STEP_BUILD;
+  vscode.debug.activeStackItem = { session, threadId: 12 };
+  await assert.rejects(service.force(), /Select the paused Java thread/);
+  delete vscode.debug.activeStackItem;
+  state.resuming = 8;
+  await assert.rejects(service.force(), /Pause the Java session/);
+  delete state.resuming;
+  await service.force();
+  assert.deepEqual(calls, [[FORCE_STEP_REQUEST, { threadId: 9 }]]);
+});
+
+test('real JDT validates Smart Step, ordinary filters, and the managed debugger’s one-step filter override', {
   skip: !configPath && 'Provision the independent Java debugger.', timeout: 230000
 }, async context => {
   const runtime = JSON.parse(await fs.readFile(configPath, 'utf8'));
@@ -94,6 +113,7 @@ test('real JDT step targets select the second overloaded call and JDI skips both
   const javaHome = runtime.javaHome || config['rocketbrain.java.javaHome'];
   const serverPath = runtime.serverPath || config['rocketbrain.java.serverPath'];
   const debugBundlePath = runtime.debugBundlePath || config['rocketbrain.java.debugBundlePath'];
+  const forceStep = resolveDebugBundle(debugBundlePath, serverPath)?.build === FORCE_STEP_BUILD;
   const parent = await fs.realpath(os.tmpdir());
   const owned = await fs.mkdtemp(path.join(parent, 'rb-java-smart-step-'));
   context.after(async () => {
@@ -104,7 +124,7 @@ test('real JDT step targets select the second overloaded call and JDI skips both
     await fs.rm(real, { recursive: true, force: true, maxRetries: 8, retryDelay: 150 });
   });
   const project = path.join(owned, 'project');
-  const fixture = smartStepFixture('dev.rocketbrain.smartstep');
+  const fixture = smartStepFixture('dev.rocketbrain.smartstep', { forceStep });
   const source = path.join(project, 'src/main/java', fixture.mainFile);
   for (const [file, text] of fixture.paths) {
     const physical = path.join(project, 'src/main/java', file);
@@ -150,7 +170,7 @@ test('real JDT step targets select the second overloaded call and JDI skips both
     await dap.request('configurationDone');
     await started;
     const first = await dap.event('stopped', 0, 18000);
-    const state = { state: 'stopped', stopVersion: 0, threadId: first.threadId, capabilities };
+    const state = { state: 'stopped', stopVersion: 0, threadId: first.threadId, capabilities, debugBuild: launch.debugBuild };
     const session = { type: 'rocketbrain-java', id: 'fixture', customRequest: (...args) => dap.request(...args) };
     const service = createSmartStep({ debug: { activeDebugSession: session },
       window: { async showQuickPick(items) { return items.find(item => item.label === 'choose("abc")'); } }
@@ -169,10 +189,28 @@ test('real JDT step targets select the second overloaded call and JDI skips both
     };
     const outcome = await exerciseSmartStep({ fixture, service, first, session, frame, proceed,
       choose: () => commands.get(keyboard.command)() });
+    let stopped = outcome.stopped;
+    let forceProof;
+    if (forceStep) {
+      const resume = command => proceed(() => session.customRequest(command, { threadId: stopped.threadId }));
+      stopped = await resume('continue');
+      assert.equal((await frame(stopped)).line, fixture.line('FORCE_GATE'));
+      stopped = await proceed(() => service.force());
+      const forced = await frame(stopped);
+      assert.equal(stopped.reason, 'step');
+      assert.match(forced.name, /PackageLibrary\.read\(\)$/);
+      stopped = await resume('continue');
+      assert.equal((await frame(stopped)).line, fixture.line('VERIFY_FILTER_GATE'));
+      stopped = await resume('stepIn');
+      const filtered = await frame(stopped);
+      assert.match(filtered.name, /\.main\(String\[\]\)$/);
+      assert.equal(filtered.line, fixture.line('AFTER_VERIFY_FILTER'));
+      forceProof = { forcedFrame: forced.name, filteredFrame: filtered.name, filteredLine: filtered.line };
+    }
     const index = dap.events.length;
-    await session.customRequest('continue', { threadId: outcome.stopped.threadId });
+    await session.customRequest('continue', { threadId: stopped.threadId });
     await dap.event('terminated', index, 18000);
-    proof = { debugBuild: launch.debugBuild, ...outcome.proof, finished: true, keyboardRouteInvokedRealJdiSmartStep: true };
+    proof = { debugBuild: launch.debugBuild, ...outcome.proof, forceProof, finished: true, keyboardRouteInvokedRealJdiSmartStep: true };
   } finally {
     await dap?.close();
     await lsp.close();

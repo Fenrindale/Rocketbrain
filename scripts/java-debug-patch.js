@@ -19,16 +19,22 @@ const EXCEPTION_SOURCE_URL = 'https://raw.githubusercontent.com/microsoft/java-d
 const INSPECTION_SOURCE_PATH = 'com.microsoft.java.debug.core/src/main/java/com/microsoft/java/debug/core/adapter/DebugAdapter.java';
 const INSPECTION_SOURCE_URL = 'https://raw.githubusercontent.com/microsoft/java-debug/' + SOURCE_COMMIT + '/' + INSPECTION_SOURCE_PATH;
 const INSPECTION_SOURCE_SHA256 = '9e4ecb59403bacf8f2dc7ef537a13717a17981ad0636b14402e0b4e7b5bae322';
+const STEP_SOURCE_ENTRY = 'com/microsoft/java/debug/core/adapter/handler/StepRequestHandler.java';
+const STEP_SOURCE_URL = `https://raw.githubusercontent.com/microsoft/java-debug/${SOURCE_COMMIT}/com.microsoft.java.debug.core/src/main/java/${STEP_SOURCE_ENTRY}`;
+const STEP_SOURCE_SHA256 = '0fd14198967e13437ab3010627671ed9409d33d8427397a5e1fde7f78db7bf81';
 const KOTLIN_LINE_UPSTREAM = kotlinLineSites.map(site=>({...site,
   sourceUrl:'https://raw.githubusercontent.com/microsoft/java-debug/'+SOURCE_COMMIT+'/com.microsoft.java.debug.core/src/main/java/'+site.entry}));
-const DISPATCH_FROM = '        Command command = Command.parse(request.command);';
+const DISPATCH_FROM = '        Command command = Command.parse(request.command);\n' +
+  '        Arguments cmdArgs = JsonUtils.fromJson(request.arguments, command.getArgumentType());';
 const DISPATCH_TO = '        try {\n' +
   '            com.microsoft.java.debug.core.KotlinLineBreakpoints.updateSession(debugContext, request);\n' +
   '        } catch (RuntimeException invalidSourceLines) {\n' +
   '            return AdapterUtils.createAsyncErrorResponse(response, ErrorCode.ATTACH_FAILURE, "Invalid owned JVM source-line evidence.");\n' +
   '        }\n' +
-  '        KotlinCollectionInspection.invalidate(debugContext, request.command, request.arguments);\n' +
-  '        JvmStringPages.observe(debugContext, request.command, request.arguments);\n' +
+  '        boolean forceStep = "rocketbrain/forceStepInto".equals(request.command);\n' +
+  '        String stepAwareCommand = forceStep ? "stepIn" : request.command;\n' +
+  '        KotlinCollectionInspection.invalidate(debugContext, stepAwareCommand, request.arguments);\n' +
+  '        JvmStringPages.observe(debugContext, stepAwareCommand, request.arguments);\n' +
   '        if ("rocketbrain/readJavaValues".equals(request.command)) {\n' +
   '            return LocalValueInspection.read(request, response, debugContext);\n        }\n' +
   '        if ("rocketbrain/watchKotlinCoroutine".equals(request.command)) {\n' +
@@ -38,13 +44,19 @@ const DISPATCH_TO = '        try {\n' +
   '        CompletableFuture<Messages.Response> kotlinFields = KotlinObjectFields.dispatch(request, response, debugContext);\n' +
   '        if (kotlinFields != null) {\n            return kotlinFields;\n        }\n' +
   '        CompletableFuture<Messages.Response> kotlinLocal = KotlinLocalAssignment.dispatch(request, response, debugContext);\n' +
-  '        if (kotlinLocal != null) {\n            return kotlinLocal;\n        }\n' + DISPATCH_FROM;
+  '        if (kotlinLocal != null) {\n            return kotlinLocal;\n        }\n' +
+  '        Command command = forceStep ? Command.STEPIN : Command.parse(request.command);\n' +
+  '        Arguments cmdArgs = forceStep ? JsonUtils.fromJson(request.arguments, StepRequestHandler.ForceStepIntoArguments.class)\n' +
+  '                : JsonUtils.fromJson(request.arguments, command.getArgumentType());';
 const CORE_PATCH_FROM = '                Path fullpath = Paths.get(path, sourceName);\n                if (Files.isRegularFile(fullpath)) {\n                    return fullpath.toString();\n                }';
 const CORE_PATCH_TO = '                try {\n                    Path fullpath = Paths.get(path, sourceName);\n                    if (Files.isRegularFile(fullpath)) {\n                        return fullpath.toString();\n                    }\n                } catch (InvalidPathException invalidGeneratedSource) {\n                    // Runtime-generated source names such as <generated> are not files.\n                    // Keep the frame without source instead of failing the whole stack.\n                }';
 const PATCH_FROM = 'this.serverSocket = new ServerSocket(0, 1);';
 const PATCH_TO = 'this.serverSocket = new ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1"));';
 const PATCH_NOTICE = [
-  'Rocketbrain Java debug server patches v15',
+  'Rocketbrain Java debug server patches v16',
+  'Patch 16 source: ' + STEP_SOURCE_URL,
+  'Original source SHA-256: ' + STEP_SOURCE_SHA256,
+  'Change: use empty stepping filters for the duration of a requested Force Step Into.',
   'Long Java and Kotlin Strings use bounded direct reads of verified OpenJDK backing storage while the same frame stays suspended.',
   'Managed Gradle Groovy applications accept exact compiled source lines after matching live class and method bytecodes.',
   'Upstream: microsoft/java-debug 0.53.1 (' + SOURCE_COMMIT + ')',
@@ -76,6 +88,31 @@ const PATCH_NOTICE = [
   ''
 ].join('\n');
 const hash = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
+
+function patchStepHandler(source) {
+  const edits = [
+    ['                threadState.pendingStepType = command;',
+      '                threadState.pendingStepType = command;\n' +
+      '                threadState.stepFilters = stepArguments instanceof ForceStepIntoArguments\n' +
+      '                    ? new StepFilters() : context.getStepFilters();'],
+    ['    class ThreadState {',
+      '    public static final class ForceStepIntoArguments extends StepArguments { }\n\n' +
+      '    class ThreadState {\n        StepFilters stepFilters;'],
+    ['shouldFilterLocation(threadState.stepLocation, currentStepLocation, context)',
+      'shouldFilterLocation(threadState.stepLocation, currentStepLocation, threadState.stepFilters)'],
+    ['Location currentLocation, IDebugAdapterContext context)\n', 'Location currentLocation, StepFilters filters)\n'],
+    ['shouldFilterMethod(originalLocation.method(), context) && shouldFilterMethod(currentLocation.method(), context)',
+      'shouldFilterMethod(originalLocation.method(), filters) && shouldFilterMethod(currentLocation.method(), filters)'],
+    ['shouldFilterMethod(Method method, IDebugAdapterContext context)', 'shouldFilterMethod(Method method, StepFilters filters)']
+  ];
+  let patched = source;
+  for (const [from, to] of edits) {
+    if (patched.split(from).length !== 2) throw Error('Unexpected pinned Java stepping handler source.');
+    patched = patched.replace(from, to);
+  }
+  return patched.replace(/context\.getStepFilters\(\)(?=\.(?:allowClasses|skipClasses)|\) \|\|)/g, 'threadState.stepFilters')
+    .replace(/context\.getStepFilters\(\)(?=\.skip(?:StaticInitializers|Synthetics|Constructors))/g, 'filters');
+}
 
 function run(executable, args, cwd) {
   const result = spawnSync(executable, args, { cwd, encoding: 'utf8', windowsHide: true, maxBuffer: 4 * 1024 * 1024 });
@@ -153,21 +190,28 @@ async function buildPatchedBundle({ target, javaHome, serverPath, upstreamJar, s
     const coreStage = path.join(buildDir, 'core-stage'), coreClasses = path.join(buildDir, 'core-classes');
     await fs.promises.mkdir(coreStage); await fs.promises.mkdir(coreClasses);
     run(executable('jar'), ['xf', coreJar], coreStage);
+    let originalStepSource;
     if (coreSourceJar) {
       const entry = 'com/microsoft/java/debug/core/adapter/AdapterUtils.java';
       const exceptionEntry = 'com/microsoft/java/debug/core/DebugSession.java';
       const inspectionEntry = 'com/microsoft/java/debug/core/adapter/DebugAdapter.java';
-      run(executable('jar'), ['xf', coreSourceJar, entry, exceptionEntry, inspectionEntry, ...lineSources.map(site=>site.entry)], sourceDir);
+      run(executable('jar'), ['xf', coreSourceJar, entry, exceptionEntry, inspectionEntry, STEP_SOURCE_ENTRY, ...lineSources.map(site=>site.entry)], sourceDir);
       if (hash(fs.readFileSync(path.join(sourceDir, entry))) !== CORE_SOURCE_SHA256) throw new Error('Maven core source JAR and pinned upstream source do not agree.');
       if (hash(fs.readFileSync(path.join(sourceDir, exceptionEntry))) !== EXCEPTION_SOURCE_SHA256) throw new Error('Maven exception source and pinned upstream source do not agree.');
       if (hash(fs.readFileSync(path.join(sourceDir, inspectionEntry))) !== INSPECTION_SOURCE_SHA256) throw new Error('Maven adapter source and pinned upstream source do not agree.');
+      const mavenStepSource = fs.readFileSync(path.join(sourceDir, STEP_SOURCE_ENTRY));
+      if (hash(mavenStepSource) !== STEP_SOURCE_SHA256) throw new Error('Maven stepping handler and pinned upstream source do not agree.');
+      originalStepSource = mavenStepSource.toString('utf8');
       for (const site of lineSources) {
         if (hash(fs.readFileSync(path.join(sourceDir,site.entry)))!==site.sha256) throw Error('Maven breakpoint source and pinned upstream source do not agree.');
       }
     }
+    originalStepSource ??= await verifiedText(STEP_SOURCE_URL, STEP_SOURCE_SHA256, path.join(target, 'StepRequestHandler.upstream.java'));
+    const patchedStepSource = patchStepHandler(originalStepSource);
     const coreJava = path.join(sourceDir, 'AdapterUtils.java'); await fs.promises.writeFile(coreJava, patchedCoreSource);
     const exceptionJava = path.join(sourceDir, 'DebugSession.java'); await fs.promises.writeFile(exceptionJava, patchedExceptionSource);
     const adapterJava = path.join(sourceDir, 'DebugAdapter.java'); await fs.promises.writeFile(adapterJava, patchedInspectionSource);
+    const stepJava = path.join(sourceDir, 'StepRequestHandler.java'); await fs.promises.writeFile(stepJava, patchedStepSource);
     const inspectionJava = path.join(sourceDir, inspectionName); await fs.promises.writeFile(inspectionJava, localInspectionSource);
     const coroutineJava = path.join(sourceDir, coroutineName); await fs.promises.writeFile(coroutineJava, coroutineSource);
     const kotlinWatchJava = path.join(sourceDir, kotlinWatchName); await fs.promises.writeFile(kotlinWatchJava, kotlinWatchSource);
@@ -189,7 +233,7 @@ async function buildPatchedBundle({ target, javaHome, serverPath, upstreamJar, s
     if (dependencies.length !== 2) throw new Error('Expected the verified JDT LS commons-lang3 and Gson build dependencies.');
     dependencies.push(...['rxjava-2.2.21.jar', 'reactive-streams-1.0.4.jar', 'commons-io-2.11.0.jar'].map(name => path.join(stage, 'lib', name)));
     run(executable('javac'), ['--release', '11', '-encoding', 'UTF-8', '-cp', [coreJar, ...dependencies].join(path.delimiter),
-      '-d', coreClasses, coreJava, exceptionJava, adapterJava, inspectionJava, coroutineJava, kotlinWatchJava, kotlinLocalJava, kotlinFieldsJava, kotlinAccessJava,
+      '-d', coreClasses, coreJava, exceptionJava, adapterJava, stepJava, inspectionJava, coroutineJava, kotlinWatchJava, kotlinLocalJava, kotlinFieldsJava, kotlinAccessJava,
       kotlinValuesJava, kotlinCollectionsJava, stringPagesJava, kotlinLinesJava,...patchedLineFiles]);
     const corePackage = path.join('com', 'microsoft', 'java', 'debug', 'core');
     for (const file of ['DebugSession.class', 'adapter/AdapterUtils.class', 'adapter/DebugAdapter.class',
@@ -205,6 +249,8 @@ async function buildPatchedBundle({ target, javaHome, serverPath, upstreamJar, s
       'adapter/KotlinCollectionInspection$Builder.class', 'adapter/KotlinCollectionInspection$View.class',
       'adapter/KotlinCollectionInspection$Snapshot.class',
       'adapter/JvmStringPages.class', 'adapter/JvmStringPages$Storage.class', 'adapter/JvmStringPages$Inspection.class',
+      'adapter/handler/StepRequestHandler.class', 'adapter/handler/StepRequestHandler$ThreadState.class',
+      'adapter/handler/StepRequestHandler$ForceStepIntoArguments.class',
       'Breakpoint.class','adapter/handler/SetBreakpointsRequestHandler.class','adapter/handler/StackTraceRequestHandler.class',
       'adapter/handler/StackTraceRequestHandler$StackFrameInfo.class','KotlinLineBreakpoints.class',
       'KotlinLineBreakpoints$Site.class','KotlinLineBreakpoints$Source.class','KotlinLineBreakpoints$Session.class']) {
@@ -219,6 +265,7 @@ async function buildPatchedBundle({ target, javaHome, serverPath, upstreamJar, s
     await fs.promises.writeFile(path.join(coreSources, 'AdapterUtils.java'), patchedCoreSource);
     await fs.promises.writeFile(path.join(coreSources, 'DebugSession.java'), patchedExceptionSource);
     await fs.promises.writeFile(path.join(coreSources, 'DebugAdapter.java'), patchedInspectionSource);
+    await fs.promises.writeFile(path.join(coreSources, 'StepRequestHandler.java'), patchedStepSource);
     await fs.promises.writeFile(path.join(coreSources, inspectionName), localInspectionSource);
     await fs.promises.writeFile(path.join(coreSources, coroutineName), coroutineSource);
     await fs.promises.writeFile(path.join(coreSources, kotlinWatchName), kotlinWatchSource);
@@ -238,13 +285,14 @@ async function buildPatchedBundle({ target, javaHome, serverPath, upstreamJar, s
     const meta = path.join(stage, 'META-INF');
     for (const name of fs.readdirSync(meta)) if (/\.(?:SF|RSA|DSA|EC)$|^SIG-/i.test(name)) await fs.promises.rm(path.join(meta, name));
     const manifestPath = path.join(meta, 'MANIFEST.MF');
-    const main = fs.readFileSync(manifestPath, 'utf8').split(/\r?\n\r?\n/)[0].replace(/Bundle-Version: 0\.53\.1\b/, 'Bundle-Version: 0.53.1.rocketbrain15');
+    const main = fs.readFileSync(manifestPath, 'utf8').split(/\r?\n\r?\n/)[0].replace(/Bundle-Version: 0\.53\.1\b/, 'Bundle-Version: 0.53.1.rocketbrain16');
     await fs.promises.writeFile(manifestPath, main.replace(/\r?\n/g, '\r\n') + '\r\n\r\n');
     const sourcesDir = path.join(meta, 'rocketbrain-sources'); await fs.promises.mkdir(sourcesDir);
     await fs.promises.writeFile(path.join(sourcesDir, 'JavaDebugServer.java'), patchedSource);
     await fs.promises.writeFile(path.join(sourcesDir, 'AdapterUtils.java'), patchedCoreSource);
     await fs.promises.writeFile(path.join(sourcesDir, 'DebugSession.java'), patchedExceptionSource);
     await fs.promises.writeFile(path.join(sourcesDir, 'DebugAdapter.java'), patchedInspectionSource);
+    await fs.promises.writeFile(path.join(sourcesDir, 'StepRequestHandler.java'), patchedStepSource);
     await fs.promises.writeFile(path.join(sourcesDir, inspectionName), localInspectionSource);
     await fs.promises.writeFile(path.join(sourcesDir, coroutineName), coroutineSource);
     await fs.promises.writeFile(path.join(sourcesDir, kotlinWatchName), kotlinWatchSource);
@@ -264,6 +312,7 @@ async function buildPatchedBundle({ target, javaHome, serverPath, upstreamJar, s
       coreSourceSha256: CORE_SOURCE_SHA256, patchedCoreSourceSha256: hash(Buffer.from(patchedCoreSource)),
       exceptionSourceSha256: EXCEPTION_SOURCE_SHA256, patchedExceptionSourceSha256: hash(Buffer.from(patchedExceptionSource)),
       inspectionSourceSha256: INSPECTION_SOURCE_SHA256, patchedInspectionSourceSha256: hash(Buffer.from(patchedInspectionSource)),
+      stepSourceSha256: STEP_SOURCE_SHA256, patchedStepSourceSha256: hash(Buffer.from(patchedStepSource)),
       localInspectionSourceSha256: hash(Buffer.from(localInspectionSource)),
       coroutineSourceSha256: hash(Buffer.from(coroutineSource)),
       kotlinWatchSourceSha256: hash(Buffer.from(kotlinWatchSource)),
@@ -275,7 +324,7 @@ async function buildPatchedBundle({ target, javaHome, serverPath, upstreamJar, s
       kotlinLinesSourceSha256:hash(Buffer.from(kotlinLinesSource)),
       kotlinLinesUpstream:lineSources.map(({name,sourceUrl,sha256,patched})=>({name,sourceUrl,sha256,patchedSha256:hash(Buffer.from(patched))})),
       rebuiltCoreSha256: hash(fs.readFileSync(coreJar)), sourceCommit: SOURCE_COMMIT, sourceUrl: SOURCE_URL,
-      coreSourceUrl: CORE_SOURCE_URL, exceptionSourceUrl: EXCEPTION_SOURCE_URL, inspectionSourceUrl: INSPECTION_SOURCE_URL,
+      coreSourceUrl: CORE_SOURCE_URL, exceptionSourceUrl: EXCEPTION_SOURCE_URL, inspectionSourceUrl: INSPECTION_SOURCE_URL, stepSourceUrl: STEP_SOURCE_URL,
       buildDependencies: dependencies.map(file => ({ file: path.basename(file), sha256: hash(fs.readFileSync(file)) })),
       patch: PATCH_NOTICE, javac: run(executable('javac'), ['--version']).trim() };
   } finally {
@@ -285,4 +334,5 @@ async function buildPatchedBundle({ target, javaHome, serverPath, upstreamJar, s
   }
 }
 module.exports = { buildPatchedBundle, SOURCE_COMMIT, SOURCE_URL, SOURCE_SHA256, CORE_SOURCE_URL, CORE_SOURCE_SHA256,
-  EXCEPTION_SOURCE_URL, EXCEPTION_SOURCE_SHA256, INSPECTION_SOURCE_URL, INSPECTION_SOURCE_SHA256, LICENSE_URL, LICENSE_SHA256, PATCH_NOTICE };
+  EXCEPTION_SOURCE_URL, EXCEPTION_SOURCE_SHA256, INSPECTION_SOURCE_URL, INSPECTION_SOURCE_SHA256,
+  STEP_SOURCE_URL, STEP_SOURCE_SHA256, LICENSE_URL, LICENSE_SHA256, PATCH_NOTICE };

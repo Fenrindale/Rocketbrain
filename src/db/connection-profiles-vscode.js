@@ -394,6 +394,21 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,creat
     return vscode.commands.executeCommand('rocketbrain.connections.openDedicatedConsole', profileId);
    }
   });
+  command('rocketbrain.connections.disconnectSelectedSource', value => {
+   const profileId = value === undefined ? selectedSource() : value?.kind === 'profile' ? value.profileId : undefined;
+   if (!profileId || !vscode.workspace.isTrusted) return;
+   const selected = manager.list().find(row => row.id === profileId);
+   if (!selected) return;
+   return database.disconnectProfileSource(profileId, async risk => {
+    const impact = [];
+    if (risk.inTransaction) impact.push('Uncommitted work will be rolled back.');
+    if (risk.outcomeUnknown) impact.push('An interrupted write may already have committed. Disconnecting cannot resolve its outcome.');
+    if (risk.editorCount) impact.push(`${risk.editorCount} linked SQL editors will lose their sessions.`);
+    const label = 'Disconnect Data Source';
+    return await vscode.window.showWarningMessage(`Disconnect ${selected.profile.name}?`,
+     { modal: true, detail: impact.join(' ') }, label) === label;
+   });
+  });
   command('rocketbrain.connections.editSelectedSource', () => {
    const profileId = selectedSource();
    if (profileId) return openEditor(profileId);

@@ -64,7 +64,7 @@ const deferredCommands = [
 const retainedCommands = [
   'rocketbrain.mode.intellij', 'rocketbrain.mode.datagrip', 'rocketbrain.showQueryResults',
   'rocketbrain.java.setup', 'rocketbrain.connections.add', 'rocketbrain.runQuery',
-  'rocketbrain.desktop.checkForUpdates',
+  'rocketbrain.desktop.checkForUpdates', 'rocketbrain.desktop.toggleToolWindows',
 ];
 fs.writeFileSync(path.join(driver, 'package.json'), JSON.stringify({
   publisher: 'rocketbrain-smoke', name: 'desktop-profile-driver', version: '1.0.0',
@@ -117,7 +117,7 @@ exports.activate = async context => {
       rejectedDeferred: await Promise.all(deferredCommands.filter(id => !commandNames.has(id)).map(check)),
       defaults: Object.fromEntries([
         'workbench.startupEditor', 'window.commandCenter', 'workbench.layoutControl.enabled',
-        'chat.disableAIFeatures', 'extensions.ignoreRecommendations',
+        'chat.disableAIFeatures', 'extensions.ignoreRecommendations', 'terminal.integrated.commandsToSkipShell',
       ].map(id => [id, vscode.workspace.getConfiguration().inspect(id)?.defaultValue])),
     };
   } catch (error) {
@@ -156,6 +156,7 @@ async function waitFor(read, timeout, explanation) {
 async function exercise(page) {
   const toolbar = part(page, 'titlebar').locator('.rb-workbench-header');
   const sidebar = part(page, 'sidebar');
+  const files = part(page, 'auxiliarybar');
   const editor = part(page, 'editor');
   const panel = part(page, 'panel');
   await shown(header(sidebar, 'Project'));
@@ -173,6 +174,16 @@ async function exercise(page) {
   await hidden(picker.getByText(/Get Started|Extensions|Copilot|Chat|Remote Explorer/i));
   await picker.getByText('Terminal', { exact: true }).first().click({ timeout: 15000 });
   await shown(panel.locator('.integrated-terminal .xterm'));
+  await shown(panel.locator('.xterm-helper-textarea:focus'));
+  await page.keyboard.press('Control+Shift+F12');
+  await hidden(sidebar);
+  await hidden(panel);
+  await shown(button(rail(page), 'Terminal'));
+  await page.keyboard.press('Control+Shift+F12');
+  await shown(header(sidebar, 'Project'));
+  await shown(panel.locator('.integrated-terminal .xterm'));
+  await hidden(files);
+  record('Ctrl+Shift+F12 in Java mode', 'The focused Terminal and Project hide together and reopen with Structure closed');
   await button(rail(page), 'Terminal').click({ timeout: 15000 });
   await hidden(panel);
   record('More Tools', 'The constrained picker still opens Terminal');
@@ -184,6 +195,15 @@ async function exercise(page) {
   await hidden(page.getByText(/Offline demo|SQLite · sample data/i));
   await shown(sidebar.getByText('Connect a data source to browse tables.', { exact: true }));
   await shown(panel.getByText('Query Results', { exact: true }));
+  await shown(files);
+  await page.keyboard.press('Control+Shift+F12');
+  for (const pane of [sidebar, files, panel]) await hidden(pane);
+  await shown(button(rail(page), 'Database Explorer'));
+  await page.keyboard.press('Control+Shift+F12');
+  await shown(header(sidebar, 'Database'));
+  await shown(files);
+  await shown(panel.getByText('Query Results', { exact: true }));
+  record('Ctrl+Shift+F12 in Database mode', 'Database Explorer, Files, and Query Results hide and reopen together');
   await page.screenshot({ path: path.join(evidence, 'disconnected-db.png') });
   record('Disconnected database', 'Database Explorer and Query Results open with no sample database');
 
@@ -253,6 +273,7 @@ async function main() {
     assert.deepEqual(probe.defaults, {
       'workbench.startupEditor': 'none', 'window.commandCenter': false, 'workbench.layoutControl.enabled': false,
       'chat.disableAIFeatures': true, 'extensions.ignoreRecommendations': true,
+      'terminal.integrated.commandsToSkipShell': ['rocketbrain.desktop.toggleToolWindows'],
     });
     fs.writeFileSync(quit, '');
     await waitFor(() => exit, 16000, 'The isolated window did not quit cleanly.');

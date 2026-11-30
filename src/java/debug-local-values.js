@@ -2,7 +2,7 @@
 
 const { randomBytes } = require('node:crypto');
 const { DEBUG_BUILD, COROUTINE_BUILD, WATCH_BUILD, INDEXED_WATCH_BUILD, KOTLIN_LOCAL_WRITE_BUILD, KOTLIN_FIELD_BUILD,
-  KOTLIN_LINE_BUILDS, KOTLIN_MAP_BUILDS, JVM_STRING_PAGE_BUILD } = require('./debug-runtime');
+  KOTLIN_LINE_BUILDS, KOTLIN_MAP_BUILDS, JVM_STRING_PAGE_BUILDS } = require('./debug-runtime');
 
 const command = 'rocketbrain/readJavaValues';
 const pageSize = 100;
@@ -69,7 +69,7 @@ function createLocalValueInspection(vscode, { getState, ensureTrusted }) {
         entry.kind === 'orderedMap' && entry.length <= collectionLimit))
       .map(({ name, kind, length, complete, pageable }) => Object.freeze({ name, kind, length,
         complete: kind !== 'string' || complete === true && length <= maxString,
-        ...(kind === 'string' && build === JVM_STRING_PAGE_BUILD && length > maxString && pageable === true && { pageable: true }) }));
+        ...(kind === 'string' && JVM_STRING_PAGE_BUILDS.includes(build) && length > maxString && pageable === true && { pageable: true }) }));
     const report = Object.freeze({ frame: String(frame.name || '').slice(0, 512), values: Object.freeze(values), limited: data.limited === true });
     reviews.set(report, { session, stop, frameId: frame.id });
     return report;

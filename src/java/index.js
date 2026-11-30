@@ -1,7 +1,7 @@
 'use strict';
 const path = require('node:path');
 const { resolveLaunch, serverSettings, inspectServerPath } = require('./runtime');
-const { desktopJavaHome, discoverDesktopJdk, inspectDesktopRuntime } = require('./desktop-runtime');
+const { desktopJavaHome, discoverDesktopJdk, inspectDesktopRuntime, updateManagedDebugger } = require('./desktop-runtime');
 const { registerDesktopJavaSetup } = require('./desktop-setup-vscode');
 const { isRocketbrainDesktop } = require('../workspace-mode');
 const { registerSpringFeatures } = require('./spring');
@@ -133,8 +133,10 @@ function registerJavaFeatures(context, vscode) {
     try {
       const index = override || storedIndex();
       const gradleAnnotationProcessing = config.get('annotationProcessing.gradleEnabled',false) === true;
+      const bundle = desktop ? await updateManagedDebugger(managedEngine, { javaHome, serverPath, debugBundlePath },
+        message => output.appendLine(message)) : debugBundlePath;
       const launch = resolveLaunch({
-        serverPath,javaHome,debugBundlePath,
+        serverPath,javaHome,debugBundlePath:bundle,
         storagePath:index.storage,trustedWorkspace:vscode.workspace.isTrusted,
         lombokJar:config.get('annotationProcessing.lombokJar',''),gradleAnnotationProcessing,
         cacheContext:{projectJdks:config.get('projectJdks',[]),gradleHome:config.get('gradleHome',''),gradleJavaHome:config.get('gradleJavaHome','')}

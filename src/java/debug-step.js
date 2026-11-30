@@ -1,6 +1,9 @@
 'use strict';
 
 const { classFilter } = require('./debug-exceptions');
+const { FORCE_STEP_BUILD } = require('./debug-runtime');
+
+const FORCE_STEP_REQUEST = 'rocketbrain/forceStepInto';
 
 const filters = ['allowClasses', 'skipClasses', 'classNameFilters'];
 const options = ['skipSynthetics', 'skipStaticInitializers', 'skipConstructors'];
@@ -56,21 +59,26 @@ function createSmartStep(vscode, { getState, ensureTrusted }) {
   const requesting = new WeakSet();
   let choosing = false;
 
-  function paused(session) {
+  function paused(session, action = 'choosing a step target') {
     ensureTrusted();
     if (!session || session.type !== 'rocketbrain-java' || session.id !== vscode.debug.activeDebugSession?.id) {
-      throw Error('Focus a paused Rocketbrain Java session to choose a step target.');
+      throw Error('Focus a paused Rocketbrain Java session before ' + action + '.');
     }
     const state = getState(session.id);
     if (state?.state !== 'stopped' || state.resuming !== undefined || !positiveId(state.threadId)) {
-      throw Error('Pause the Java session before choosing a step target.');
+      throw Error('Pause the Java session before ' + action + '.');
     }
+    return state;
+  }
+
+  function pausedForTarget(session) {
+    const state = paused(session);
     if (state.capabilities?.supportsStepInTargetsRequest !== true) throw Error('The active Java debug adapter does not provide step targets.');
     return { generation: state.stopVersion, threadId: state.threadId };
   }
 
   function verify(session, expected, frameId) {
-    const current = paused(session);
+    const current = pausedForTarget(session);
     if (current.generation !== expected.generation || current.threadId !== expected.threadId) {
       throw Error('The Java debugger stopped at a different position. Choose a new step target.');
     }
@@ -82,7 +90,7 @@ function createSmartStep(vscode, { getState, ensureTrusted }) {
   }
 
   async function inspect(session = vscode.debug.activeDebugSession) {
-    const stop = paused(session);
+    const stop = pausedForTarget(session);
     if (requesting.has(session)) throw Error('Finish the current Java step request first.');
     requesting.add(session);
     available.delete(session);
@@ -142,7 +150,26 @@ function createSmartStep(vscode, { getState, ensureTrusted }) {
     }
   }
 
-  return { inspect, step, choose };
+  async function force(session = vscode.debug.activeDebugSession) {
+    const state = paused(session, 'forcing a step into');
+    if (state.debugBuild !== FORCE_STEP_BUILD) {
+      throw Error('Update the managed Java engine in Java Setup, then restart the debug session to use Force Step Into.');
+    }
+    const focus = vscode.debug.activeStackItem;
+    if (focus?.session && (focus.session.id !== session.id || focus.threadId !== state.threadId)) {
+      throw Error('Select the paused Java thread before forcing a step into.');
+    }
+    if (requesting.has(session)) throw Error('Finish the current Java step request first.');
+    available.delete(session);
+    requesting.add(session);
+    try {
+      await session.customRequest(FORCE_STEP_REQUEST, { threadId: state.threadId });
+    } finally {
+      requesting.delete(session);
+    }
+  }
+
+  return { inspect, step, choose, force };
 }
 
-module.exports = { createSmartStep, mergeStepFilters, stepTargets };
+module.exports = { createSmartStep, mergeStepFilters, stepTargets, FORCE_STEP_REQUEST };

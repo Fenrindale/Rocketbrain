@@ -30,9 +30,9 @@ async function verifyProfileSessionTree(runtime, peerConfig, api, vscode, checks
     assert.ok(node, 'Expected a session under the selected profile.');
     return node;
   }
-  async function save(fixture, engine, group, color) {
+  async function save(fixture, engine, group, color, name = engine + ' ' + suffix) {
     const { config } = fixture;
-    const profile = { id: randomUUID(), name: engine + ' ' + suffix, group, color, host: config.host, port: config.port,
+    const profile = { id: randomUUID(), name, group, color, host: config.host, port: config.port,
       user: config.user, database: config.database, tls: { mode: 'disabled' } };
     const result = await profiles.save({ profile, password: config.password, rememberPassword: true });
     saved.push(result);
@@ -135,14 +135,39 @@ async function verifyProfileSessionTree(runtime, peerConfig, api, vscode, checks
     assert.equal(api.activeConnectionProfile().id, primaryProfile.id);
     assert.equal((await vscode.commands.executeCommand('rocketbrain.connections.closeSession', sessionNode(left))).state, 'closed');
     assert.equal(api.profileSessionList().length, 0);
+
+    const aliasProfile = await save(primary, runtime.dbEngine, 'Alias ' + suffix, 'orange', 'Same endpoint ' + suffix);
+    const selected = await open(primaryProfile), alias = await open(aliasProfile), peerConsole = await open(peerProfile);
+    await api.configureConsoleSession(selected.sessionId, { readOnly: false, autocommit: false });
+    await api.controlConsoleSession(selected.sessionId, 'begin');
+    await run(selected, "UPDATE " + table + " SET label='disconnect pending' WHERE id=1");
+    assert.deepEqual(await api.disconnectProfileSource(primaryProfile.id, () => false), { state: 'retained' });
+    assert.equal(api.activeConnectionProfile().id, primaryProfile.id);
+    assert.deepEqual((await run(selected, select)).rows, [[primary.version, 'disconnect pending']]);
+    await assert.rejects(api.disconnectProfileSource(primaryProfile.id, async () => {
+      await open(primaryProfile);
+      return true;
+    }), /data source sessions changed/);
+    assert.equal(api.activeConnectionProfile().id, primaryProfile.id);
+    assert.deepEqual(await api.disconnectProfileSource(primaryProfile.id, risk => risk.inTransaction && !risk.outcomeUnknown),
+      { state: 'disconnected', activeCatalog: true, sessionsClosed: 2 });
+    assert.equal(api.activeConnectionProfile(), null);
+    assert.deepEqual(tree.getChildren(profileNode(primaryProfile.id)), []);
+    assert.deepEqual((await run(alias, select)).rows, [[primary.version, runtime.dbEngine + ' original']]);
+    assert.deepEqual((await run(peerConsole, select)).rows, [[peer.version, opposite + ' original']]);
+    assert.deepEqual(await api.disconnectProfileSource(aliasProfile.id), { state: 'disconnected', activeCatalog: false, sessionsClosed: 1 });
+    assert.deepEqual(await api.disconnectProfileSource(aliasProfile.id), { state: 'already-disconnected' });
+    assert.deepEqual((await run(peerConsole, select)).rows, [[peer.version, opposite + ' original']]);
     assert.ok(events >= 8, 'Session/view changes should refresh existing entries.');
     await spring();
     checks.push('Separate simultaneous MySQL and MariaDB profiles remained active under their colored connection groups and used separate catalogs.');
     checks.push('A pending peer write survived editor close and reopen, then rolled back only after explicit scoped approval.');
+    checks.push('Disconnect cancelled cleanly, rejected a stale review and closed only the exact saved profile and its catalog. Profiles on the same endpoint and the other DB server stayed connected.');
     return { primaryEngine: runtime.dbEngine, primaryVersion: primary.version, peerEngine: opposite, peerVersion: peer.version,
       physicalServers: 2, groupColorAndLiveHealth: true, separateReadOnlyCatalogEditor: true, transactionAwareClose: true,
       dirtyWriteIsolated: true, reopenPreservedTransaction: true, approvedCloseRolledBack: true, staleProfileTargetRefused: true,
-      independentSurvivingConsoleAndCatalog: true, treeUpdates: events, springIsolation: springBaseline };
+      independentSurvivingConsoleAndCatalog: true, scopedSourceDisconnect: true, sameEndpointIsolation: true,
+      treeUpdates: events, springIsolation: springBaseline };
   } finally {
     watch.dispose();
     try {

@@ -25,7 +25,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   const profileFiles = registerProfileConsoleFiles(vscode, context);
   const fileProfiles = require('./db/sql-file-profiles').createSqlFileProfiles(context.workspaceState);
   const isProfileConsole = document => isVirtualProfileConsole(document) || Boolean(fileProfiles.get(document?.uri));
-  const profileSessions = new Map(), profileBindings = new Map();
+  const profileSessions = new Map(), profileBindings = new Map(), pendingProfileSources = new Map();
   const activityLog = require('./db/activity-log-vscode').registerSqlActivity(context, vscode);
   const output = vscode.window.createOutputChannel('Rocketbrain');
   const sqlDrafts = require('./db/console-drafts').registerConsoleDrafts(context, vscode, { profileFiles, output,
@@ -373,14 +373,14 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   }
   const connectionError=message=>Object.assign(new Error(message),{code:'ROCKETBRAIN_CONNECTION_CONTEXT'});
   function pendingTableDraft(){return results.history.some(record=>tableEditor.contexts.has(record.id)&&(record.hasDraft||record.review||record.bulkDraft||record.editBusy));}
-  async function switchDatabase(next, label, mysql, schema, expectedEpoch = state.epoch,metadata=null,profile=null,tableLayoutConnection) {
+  async function switchDatabase(next, label, mysql, schema, expectedEpoch = state.epoch,metadata=null,profile=null,tableLayoutConnection,selectedSource) {
     reconcileStreamTransactions();
     if (state.disposed) throw connectionError('The workspace has closed.');
     if (state.running.size || state.connecting.size || state.switching) throw connectionError('Wait for the running query or database switch to finish.');
     if (expectedEpoch !== state.epoch) throw connectionError('The database changed while connecting. Connect again.');
     if(pendingTableDraft())throw connectionError('Apply or discard pending table drafts before changing the database connection.');
     // Switching a connection rolls back its open transactions through closeSession/dispose.
-    if (state.mysql && [...bindings.values()].some(binding => { const session = state.db.getSessionState(binding.id); return session.inTransaction || session.outcomeUnknown; })) {
+    if (!selectedSource && state.mysql && [...bindings.values()].some(binding => { const session = state.db.getSessionState(binding.id); return session.inTransaction || session.outcomeUnknown; })) {
       const choice = await vscode.window.showWarningMessage('Changing the connection closes all console sessions and rolls back uncommitted work. An interrupted write may already have committed; switching does not resolve its outcome.', { modal: true }, 'Roll Back and Switch');
       if (choice !== 'Roll Back and Switch') throw connectionError('The database switch was cancelled.');
     }
@@ -388,10 +388,12 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     if (state.running.size || state.connecting.size || state.switching || expectedEpoch !== state.epoch || state.disposed) throw connectionError('The connection state changed. Try again.');
     if(mysql&&!vscode.workspace.isTrusted)throw connectionError('Trust this workspace before changing the database connection.');
     if(pendingTableDraft())throw connectionError('Apply or discard pending table drafts before changing the database connection.');
+    selectedSource?.assertCurrent();
     state.switching = true;
     try {
       const knownSchema = schema || await next.schema();
       if (state.disposed || (mysql&&!vscode.workspace.isTrusted)) throw connectionError('The workspace closed or trust changed while connecting.');
+      selectedSource?.assertCurrent();
       const previous = state.db;
       state.epoch++; state.db = next; state.schema = knownSchema; state.metadata=metadata;state.label = label; state.mysql = mysql;state.profile=profile;
       catalogFingerprints.clear();
@@ -399,7 +401,11 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       state.offlineMetadata = undefined;
       connectionEvents.fire({ epoch: state.epoch, label: state.label, mysql,metadata });
       bindings.clear();schemaMigrations.clear();schemaRebuilds.clear();streamReviews.clear();streamTransactions.clear(); schemaTree.refresh(); updateStatus();
-      await closeDatabaseResources(previous);
+      if (selectedSource) {
+        const closed = await Promise.allSettled([closeDatabaseResources(previous), selectedSource.closeSessions()]);
+        const failure = closed.find(result => result.status === 'rejected');
+        if (failure) throw failure.reason;
+      } else await closeDatabaseResources(previous);
     } finally { state.switching = false; }
   }
   async function connectMysql(config) {
@@ -407,11 +413,12 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     if (!vscode.workspace.isTrusted) throw connectionError('Trust this workspace before connecting to a database.');
     if (state.running.size || state.connecting.size || state.switching) throw connectionError('Wait for the current database operation first.');
     const expectedEpoch = state.epoch;
+    const profile = require('./db/connection-security').connectionProfile(config);
     const next = new MysqlService(config, { reportActivity: activityLog.createReporter(), reportSession: updateStatus }); state.candidates.add(next);
+    if (profile?.id) pendingProfileSources.set(next, profile.id);
     try {
       const metadata = await next.metadata();
       const schema = [...metadata.tables,...metadata.views];
-      const profile = require('./db/connection-security').connectionProfile(config);
       const layoutConnection = tableLayoutConnectionKey(config, profile);
       const endpoint = require('./db/local-transport').transportLabel(config.transport) || config.host;
       await switchDatabase(next, profile ? profile.name+' · '+config.database : `${config.database} @ ${endpoint}`,
@@ -420,7 +427,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       await verifySavedMetadata(next, layoutConnection, metadata, () => current() && state.metadata === metadata);
     }
     catch (error) { if (state.db !== next) await next.dispose(); throw error; }
-    finally { state.candidates.delete(next); }
+    finally { state.candidates.delete(next); pendingProfileSources.delete(next); }
   }
   async function bind(document) {
     assertNotEventDraft(document);
@@ -541,6 +548,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       profile: { id: profile.id, name: profile.name, database: config.database } };
     state.connecting.add(id);
     state.candidates.add(db);
+    pendingProfileSources.set(db, profile.id);
     try {
       await db.openSession(id, { readOnly: true });
       if (!vscode.workspace.isTrusted || state.disposed || state.switching) throw connectionError('The workspace changed while opening the profile console.');
@@ -554,6 +562,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     } finally {
       state.connecting.delete(id);
       state.candidates.delete(db);
+      pendingProfileSources.delete(db);
       updateStatus();
     }
   }
@@ -1135,12 +1144,66 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     }
     return describeRefresh(await refreshLiveObjects(names));
   });
-  const disconnect = async () => {
+  async function disconnectDatabase(expectedEpoch, selectedSource) {
     const next = newDisconnectedDatabase(); state.candidates.add(next);
-    try { await switchDatabase(next, disconnectedLabel, false); }
+    try { await switchDatabase(next, disconnectedLabel, false, undefined, expectedEpoch, null, null, undefined, selectedSource); }
     catch (error) { if (state.db !== next) await next.dispose(); throw error; }
     finally { state.candidates.delete(next); }
-  };
+  }
+  const disconnect = () => disconnectDatabase();
+  async function disconnectProfileSource(profileId, confirm) {
+    if (!profileId || state.switching) throw connectionError('Choose an available data source again.');
+    function inspect() {
+      if (state.disposed || !vscode.workspace.isTrusted) throw connectionError('Trust this workspace before disconnecting the data source.');
+      const sessions = [...profileSessions].filter(([, record]) => record.profile.id === profileId);
+      const activeCatalog = state.profile?.id === profileId ? state.db : undefined;
+      const catalogSessionIds = activeCatalog ? new Set(['default', ...[...bindings.values()].map(binding => binding.id)]) : [];
+      reconcileStreamTransactions();
+      if ([...pendingProfileSources.values()].includes(profileId) ||
+          (activeCatalog && (state.running.size || state.connecting.size)) ||
+          sessions.some(([id]) => state.running.has(id) || state.connecting.has(id))) {
+        throw connectionError('Finish the database operation before disconnecting this data source.');
+      }
+      if (activeCatalog && pendingTableDraft()) throw connectionError('Apply or discard pending table drafts before disconnecting this data source.');
+      function inspectSession(db, id) {
+        const { connectionId, inTransaction, outcomeUnknown, needsReconnect } = db.getSessionState(id);
+        return { id, connectionId, inTransaction, outcomeUnknown, needsReconnect, editorCount: linkedEditors(id).length };
+      }
+      const risks = [...sessions.map(([id, record]) => inspectSession(record.db, id)),
+        ...[...catalogSessionIds].map(id => inspectSession(activeCatalog, id))];
+      return { sessions, activeCatalog, risks };
+    }
+    const selection = inspect(), epoch = state.epoch;
+    if (!selection.activeCatalog && !selection.sessions.length) return { state: 'already-disconnected' };
+    const risk = {
+      inTransaction: selection.risks.some(session => session.inTransaction),
+      outcomeUnknown: selection.risks.some(session => session.outcomeUnknown),
+      editorCount: selection.risks.reduce((total, session) => total + (session.editorCount > 1 ? session.editorCount : 0), 0)
+    };
+    if ((risk.inTransaction || risk.outcomeUnknown || risk.editorCount) && await confirm?.(risk) !== true) return { state: 'retained' };
+    const selectedSource = {
+      assertCurrent() {
+        const current = inspect();
+        if (current.activeCatalog !== selection.activeCatalog || (selection.activeCatalog && epoch !== state.epoch) ||
+            JSON.stringify(current.risks) !== JSON.stringify(selection.risks)) {
+          throw connectionError('The data source sessions changed. Review the disconnect again.');
+        }
+      },
+      async closeSessions() {
+        const closed = await Promise.allSettled(selection.sessions.map(([id]) => closeConsoleBindings(id)));
+        updateStatus();
+        const failure = closed.find(result => result.status === 'rejected');
+        if (failure) throw failure.reason;
+      }
+    };
+    if (state.switching) throw connectionError('The database connection changed. Choose the data source again.');
+    if (selection.activeCatalog) await disconnectDatabase(epoch, selectedSource);
+    else {
+      selectedSource.assertCurrent();
+      await selectedSource.closeSessions();
+    }
+    return { state: 'disconnected', activeCatalog: Boolean(selection.activeCatalog), sessionsClosed: selection.sessions.length };
+  }
   if (sampleData) command('rocketbrain.useDemo', disconnect);
   command('rocketbrain.disconnect', disconnect);
   command('rocketbrain.beginTransaction', resource => sessionAction((id, db) => db.begin({ sessionId: id }), resource));
@@ -1329,7 +1392,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     ...require('./db/authoring-facade').authoringFacade({state,assertReady:assertExclusiveReady,pendingDraft:pendingTableDraft,isTrusted:()=>vscode.workspace.isTrusted,sessions:()=>[...bindings.values()].map(binding=>state.db.getSessionState(binding.id)),updateStatus,refresh:refreshAfterSchemaAttempt}),
     dispose:disposeDatabase,disconnectMysql:disconnect,activityLog,activeConnectionProfile:()=>state.profile?structuredClone(state.profile):null,
     openProfileConsole,sqlDrafts,
-    profileSessionList, revealProfileSession, inspectProfileSessionCatalog, closeProfileSession,
+    profileSessionList, revealProfileSession, inspectProfileSessionCatalog, closeProfileSession, disconnectProfileSource,
     isProfileSql: document => isProfileConsole(document) || fileProfiles.busy(document?.uri),
     changeSqlFileProfile, onDidChangeSqlFileProfile: sqlFileProfileEvents.event,
     onDidChangeProfileSessions: profileSessionEvents.event,

@@ -62,10 +62,10 @@ function controller(t, { origin, target, createService }) {
   return { api, vscode };
 }
 
-test('Desktop source shortcut opens and reuses the selected source console without switching catalogs', async t => {
+test('Desktop source shortcuts use the focused saved profile and leave other profiles alone', async t => {
   const source = savedProfile('Selected profile', schema, { auth: { kind: 'password-free' } });
   const active = savedProfile('Active catalog', 'target_schema');
-  const commands = new Map(), keys = new Map(), opened = [], sessions = [
+  const commands = new Map(), keys = new Map(), opened = [], disconnected = [], sessions = [
     { id: 'other-session', profileId: active.profile.id, linkedEditors: 1 }
   ];
   let activeItemChanged, visibilityChanged;
@@ -86,11 +86,22 @@ test('Desktop source shortcut opens and reuses the selected source console witho
     window: { createTreeView(id) { assert.equal(id, 'rocketbrain.connections'); return view; },
       showInputBox() { assert.fail('F4 prompted for another source or password.'); },
       showQuickPick() { assert.fail('F4 opened a source picker.'); },
+      async showWarningMessage(message, options, approval) {
+        assert.equal(message, 'Disconnect Selected profile?');
+        assert.equal(options.modal, true);
+        assert.match(options.detail, /Uncommitted work will be rolled back/);
+        return approval;
+      },
       showErrorMessage(message) { assert.fail(message); } }
   };
   const database = {
     activeConnectionProfile: () => active.profile,
     connectMysql() { assert.fail('The shortcut changed the active catalog.'); },
+    disconnectMysql() { assert.fail('The shortcut disconnected the active catalog.'); },
+    async disconnectProfileSource(profileId, review) {
+      assert.equal(await review({ inTransaction: true }), true);
+      disconnected.push(profileId);
+    },
     onDidChangeDatabase: noOp,
     profileSessionList: () => sessions,
     async openProfileConsole(config) {
@@ -107,21 +118,36 @@ test('Desktop source shortcut opens and reuses the selected source console witho
   t.after(() => api.dispose());
   const sourceKey = 'rocketbrain.connections.sourceSelected';
   const shortcut = () => vscode.commands.executeCommand('rocketbrain.connections.openSelectedConsole');
+  const disconnect = value => vscode.commands.executeCommand('rocketbrain.connections.disconnectSelectedSource', value);
   const focus = node => { view.activeItem = node; activeItemChanged(); };
   assert.equal(keys.get(sourceKey), false);
   await shortcut();
+  await disconnect();
   focus({ kind: 'session', profileId: source.profile.id });
   assert.equal(keys.get(sourceKey), false);
   await shortcut();
+  await disconnect();
+  focus({ kind: 'profile', profileId: 'deleted-profile' });
+  await disconnect();
   focus({ kind: 'profile', profileId: source.profile.id });
   assert.equal(keys.get(sourceKey), true);
   await shortcut();
   await shortcut();
+  view.selection = [{ kind: 'profile', profileId: active.profile.id }];
+  await disconnect();
+  focus({ kind: 'profile', profileId: active.profile.id });
+  await disconnect({ kind: 'session', profileId: source.profile.id });
+  await disconnect({ kind: 'profile', profileId: source.profile.id });
+  vscode.workspace.isTrusted = false;
+  await disconnect();
+  vscode.workspace.isTrusted = true;
   view.visible = false;
   visibilityChanged();
   assert.equal(keys.get(sourceKey), false);
   await shortcut();
+  await disconnect();
   assert.deepEqual(opened, ['created', 'revealed']);
+  assert.deepEqual(disconnected, [source.profile.id, source.profile.id]);
 });
 
 test('the profile picker captures origin metadata in an isolated force-read-only service', async t => {

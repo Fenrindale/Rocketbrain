@@ -2,11 +2,11 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { DEBUG_VERSION, JVM_STRING_PAGE_BUILD: DEBUG_BUILD, JVM_STRING_PAGE_FILE: DEBUG_FILE, JVM_STRING_PAGE_SHA256: DEBUG_SHA256,
+const { DEBUG_VERSION, FORCE_STEP_BUILD: DEBUG_BUILD, FORCE_STEP_FILE: DEBUG_FILE, FORCE_STEP_SHA256: DEBUG_SHA256,
   DEBUG_URL, UPSTREAM_FILE, UPSTREAM_SHA256, resolveDebugBundles, independentJavaExecutable } = require('../src/java/debug-runtime');
 const { buildPatchedBundle, SOURCE_COMMIT, SOURCE_URL, SOURCE_SHA256, CORE_SOURCE_URL, CORE_SOURCE_SHA256,
   EXCEPTION_SOURCE_URL, EXCEPTION_SOURCE_SHA256, INSPECTION_SOURCE_URL, INSPECTION_SOURCE_SHA256,
-  LICENSE_URL, LICENSE_SHA256, PATCH_NOTICE } = require('./java-debug-patch');
+  STEP_SOURCE_URL, STEP_SOURCE_SHA256, LICENSE_URL, LICENSE_SHA256, PATCH_NOTICE } = require('./java-debug-patch');
 const SOURCE_JAR_SHA256 = 'a5b3e47a5b524f6bdd0d5cedb3a29bdfac52fa2d4b8ebd725167bc74e65fea53';
 const CORE_SOURCE_JAR_SHA256 = 'a4716e849e8cd2d8207dae15b42c9a0c6605a1a1d98ee489e8c193cbf3fb9aa0';
 const hash = file => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
@@ -34,7 +34,7 @@ async function provisionDebugger(target, progress = () => {}, { javaHome, server
     await download(DEBUG_URL, UPSTREAM_SHA256, upstreamJar);
     await download(sourceJarUrl, SOURCE_JAR_SHA256, sourceJar);
     await download(coreSourceJarUrl, CORE_SOURCE_JAR_SHA256, coreSourceJar);
-    progress('Building the loopback DAP server with Java and Kotlin value inspection, long String pages, and managed JVM source lines.');
+    progress('Building the loopback Java debug adapter.');
     const build = await buildPatchedBundle({ target, javaHome, serverPath: serverPath || path.join(path.dirname(target), 'jdtls-1.63.0'), upstreamJar, sourceJar, coreSourceJar, outputJar: file });
     if (build.sha256 !== DEBUG_SHA256) throw new Error(`Java debug local build does not match the reproducible ${DEBUG_BUILD} artifact (${build.sha256}).`);
     await fs.promises.writeFile(path.join(target, 'build.json'), JSON.stringify(build, null, 2) + '\n');
@@ -44,10 +44,10 @@ async function provisionDebugger(target, progress = () => {}, { javaHome, server
     name: 'Microsoft Java Debug Server with Rocketbrain loopback and Java and Kotlin debugging patches', version: DEBUG_BUILD,
     upstream: { version: DEBUG_VERSION, url: DEBUG_URL, sha256: UPSTREAM_SHA256, sourceJarUrl, sourceJarSha256: SOURCE_JAR_SHA256, coreSourceJarUrl, coreSourceJarSha256: CORE_SOURCE_JAR_SHA256, sourceCommit: SOURCE_COMMIT, source: `https://github.com/microsoft/java-debug/tree/${SOURCE_COMMIT}` },
     artifact: { file: DEBUG_FILE, sha256: DEBUG_SHA256, locallyBuilt: true, signed: false },
-    patch: { name: 'loopback-stack-exception-jdi-values-coroutine-kotlin-fields-v15', sourceUrl: SOURCE_URL, sourceSha256: SOURCE_SHA256,
+    patch: { name: 'loopback-stack-exception-jdi-values-coroutine-kotlin-fields-v16', sourceUrl: SOURCE_URL, sourceSha256: SOURCE_SHA256,
       coreSourceUrl: CORE_SOURCE_URL, coreSourceSha256: CORE_SOURCE_SHA256, exceptionSourceUrl: EXCEPTION_SOURCE_URL,
       exceptionSourceSha256: EXCEPTION_SOURCE_SHA256, inspectionSourceUrl: INSPECTION_SOURCE_URL,
-      inspectionSourceSha256: INSPECTION_SOURCE_SHA256, notice: PATCH_NOTICE },
+      inspectionSourceSha256: INSPECTION_SOURCE_SHA256, stepSourceUrl: STEP_SOURCE_URL, stepSourceSha256: STEP_SOURCE_SHA256, notice: PATCH_NOTICE },
     license: 'EPL-1.0 (release LICENSE.txt and artifact Bundle-License); other upstream source files retain their own EPL notices', licenseUrl: LICENSE_URL, licenseSha256: LICENSE_SHA256,
     verification: 'Upstream binary, plugin/core source JARs and source-file SHA-256 are pinned. A JDK compiler rebuilds the debug adapter patches plus the local value, continuation and Kotlin watch helpers with --release 11. JARs retain reproducible timestamps, licenses, sources, a patch notice and a pinned plugin SHA-256.',
     includedComponents: [{ name: 'Microsoft java-debug core', version: DEBUG_VERSION }, { name: 'Apache Commons IO', version: '2.11.0', license: 'Apache-2.0' }, { name: 'RxJava', version: '2.2.21', license: 'Apache-2.0' }, { name: 'Reactive Streams', version: '1.0.4', license: 'CC0-1.0' }],

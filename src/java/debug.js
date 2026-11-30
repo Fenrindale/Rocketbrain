@@ -7,7 +7,7 @@ const { applyManagedSpringLaunch } = require('./spring-launch');
 const { JavaDebugAdapter } = require('./debug-adapter');
 const { createJavaBreakpointTools } = require('./debug-breakpoints');
 const { createExceptionControls } = require('./debug-exceptions');
-const { createSmartStep, mergeStepFilters } = require('./debug-step');
+const { createSmartStep, mergeStepFilters, FORCE_STEP_REQUEST } = require('./debug-step');
 const { createFrameRestart } = require('./debug-frames');
 const { createExpressionEvaluation } = require('./debug-evaluate');
 const { createLocalValueInspection } = require('./debug-local-values');
@@ -20,7 +20,7 @@ const PROCESS_SELECTION = '__rocketbrainJavaProcessSelection';
 const VERIFIED_ATTACH = '__rocketbrainVerifiedAttach';
 const KMP_DEBUG_MARKER = '__rocketbrainKmpDebugSession';
 const GROOVY_DEBUG_MARKER = '__rocketbrainGroovyDebugSession';
-const resumeCommands = new Set(['continue', 'next', 'stepIn', 'stepOut', 'stepBack', 'reverseContinue', 'restart',
+const resumeCommands = new Set(['continue', 'next', 'stepIn', 'stepOut', FORCE_STEP_REQUEST, 'stepBack', 'reverseContinue', 'restart',
   'restartFrame', 'goto', 'terminate', 'disconnect']);
 
 function processAttachTarget(selection) {
@@ -259,6 +259,7 @@ function registerJavaDebugger(vscode, api, output, request) {
   }),
   breakpointCommand('rocketbrain.java.configureExceptionBreakpoints', () => exceptions.edit()),
   breakpointCommand('rocketbrain.java.smartStepInto', () => smartStep.choose()),
+  breakpointCommand('rocketbrain.java.forceStepInto', () => smartStep.force()),
   breakpointCommand('rocketbrain.java.restartStackFrame', () => frames.choose()),
   breakpointCommand('rocketbrain.java.evaluateExpression', () => evaluation.show()),
   breakpointCommand('rocketbrain.java.inspectLocalValue', () => localValues.choose()),

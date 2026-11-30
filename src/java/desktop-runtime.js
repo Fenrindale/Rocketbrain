@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { JDT_VERSION, inspectJavaHome, inspectServerPath } = require('./runtime');
+const { FORCE_STEP_BUILD, FORCE_STEP_FILE, resolveDebugBundle } = require('./debug-runtime');
 
 function desktopJavaHome(value, platform = process.platform) {
   const jdk = inspectJavaHome(value, platform);
@@ -70,4 +71,22 @@ function inspectDesktopRuntime(config, target, detectJdk = () => discoverDesktop
   return { jdk, configuredJdk, configuredServer, serverPath, debugBundlePath, problems };
 }
 
-module.exports = { desktopJavaHome, discoverDesktopJdk, inspectDesktopRuntime };
+async function updateManagedDebugger(target, { javaHome, serverPath, debugBundlePath }, log) {
+  const folder = path.join(target, 'java-debug');
+  if (!fs.existsSync(folder)) return debugBundlePath;
+  const selected = resolveDebugBundle(debugBundlePath, serverPath);
+  if (!selected || selected.build === FORCE_STEP_BUILD || path.dirname(selected.path) !== fs.realpathSync(folder)) {
+    return debugBundlePath;
+  }
+  try {
+    const latest = path.join(folder, FORCE_STEP_FILE);
+    if (fs.existsSync(latest)) return resolveDebugBundle(latest).path;
+    const { provisionDebugger } = require('../../scripts/java-debug-provision');
+    return (await provisionDebugger(folder, log, { javaHome, serverPath })).debugBundlePath;
+  } catch (error) {
+    log(`Managed Java debugger upgrade: ${error.message}`);
+    return selected.path;
+  }
+}
+
+module.exports = { desktopJavaHome, discoverDesktopJdk, inspectDesktopRuntime, updateManagedDebugger };

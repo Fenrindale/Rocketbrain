@@ -15,11 +15,13 @@ const mysql = require('mysql2/promise');
 
 const [executable, outputParent, engine = 'mariadb'] = process.argv.slice(2);
 const databaseOnly = process.env.RB_DESKTOP_SMOKE_DB_ONLY === '1';
-const minorKeys = process.env.RB_DESKTOP_SMOKE_KEYMAP_030 === '1';
+const toolKeys = process.env.RB_DESKTOP_SMOKE_KEYMAP_040 === '1';
+const minorKeys = toolKeys || process.env.RB_DESKTOP_SMOKE_KEYMAP_030 === '1';
 const expandedKeys = minorKeys || process.env.RB_DESKTOP_SMOKE_KEYMAP_V4 === '1';
 const ideKeys = expandedKeys || process.env.RB_DESKTOP_SMOKE_IDE_KEYS === '1';
 const javaKeys = expandedKeys && !databaseOnly ? require('./desktop-native-java-keymap.cjs') : undefined;
 const ideSource = 'Desktop keyboard fixture';
+const siblingSource = 'Sibling keyboard fixture';
 assert.ok(executable && outputParent && ['mariadb', 'mysql'].includes(engine),
   'Usage: node test/desktop-native-host.cjs <installed Rocketbrain.exe> <output directory> [mariadb|mysql]');
 const exe = fs.realpathSync(executable);
@@ -99,6 +101,7 @@ function createInstalledRun(db) {
       'rocketbrain.java.serverPath': serverPath,
       'rocketbrain.java.debugBundlePath': debugBundle.path,
     });
+    if (toolKeys) settings['rocketbrain.java.stepFilters'] = { skipClasses: ['dev.rocketbrain.ForceStepCalls'] };
   }
   fs.writeFileSync(path.join(user, 'settings.json'), JSON.stringify(settings));
   fs.writeFileSync(path.join(driver, 'package.json'), JSON.stringify({
@@ -116,6 +119,7 @@ function createInstalledRun(db) {
   env.NO_PROXY = 'localhost,127.0.0.1';
   env.RB_DESKTOP_SMOKE_ROOT = output;
   env.RB_DESKTOP_SMOKE_IDE_SOURCE = ideKeys ? ideSource : '';
+  env.RB_DESKTOP_SMOKE_SIBLING_SOURCE = toolKeys ? siblingSource : '';
   const owned = ['shared-data-dir', 'agents-user-data-dir', 'agents-extensions-dir', 'agent-plugins-dir',
     'extensions-download-dir'].map(name => '--' + name + '=' + path.join(output, name));
   const child = spawn(exe, [project, '--new-window', '--user-data-dir=' + profile, '--extensions-dir=' + extensions,
@@ -166,6 +170,24 @@ async function assertSideLayout(page, secondaryName) {
   const [primary, center, secondary] = await Promise.all([sidebar(page).boundingBox(), editor(page).boundingBox(), secondarySidebar(page).boundingBox()]);
   assert.ok(primary && center && secondary && primary.x + primary.width <= center.x + 3 && center.x + center.width <= secondary.x + 3,
     'The Rocketbrain tools are not positioned around the editor in left and right docks.');
+}
+
+async function exerciseToolWindows(page, mode, { left, right, bottom }) {
+  const tools = [sidebar(page), secondarySidebar(page), panel(page)];
+  const selected = [header(page, left),
+    tools[1].getByText(right, { exact: true }).first(),
+    tools[2].getByText(bottom, { exact: true }).first()];
+  const editorTab = editor(page).getByRole('tab', { selected: true }).first();
+  const originalTab = await editorTab.getAttribute('aria-label');
+  for (const target of selected) await target.waitFor({ timeout: 10000 });
+  await page.keyboard.press('Control+Shift+F12');
+  for (const target of tools) await target.waitFor({ state: 'hidden', timeout: 10000 });
+  assert.equal(await editorTab.getAttribute('aria-label'), originalTab);
+  assert.equal(await toolRail(page).isVisible(), true);
+  await page.keyboard.press('Control+Shift+F12');
+  for (const target of selected) await target.waitFor({ timeout: 10000 });
+  assert.equal(await editorTab.getAttribute('aria-label'), originalTab);
+  step(`${mode} → Ctrl+Shift+F12 twice`, `Hid and restored ${left}, ${right}, and ${bottom} without changing the active editor`);
 }
 
 async function selectRunConfiguration(page) {
@@ -275,6 +297,7 @@ async function exerciseJava(page) {
   assert.equal((await recorded('run-ended')).terminated, true);
   await panel(page).getByText('Debug Console', { exact: true }).first().waitFor({ state: 'visible', timeout: 10000 });
   step('Window toolbar → Run Java', 'Fixture JVM printed its greeting and exited with console docked below the editor');
+  if (toolKeys) await exerciseToolWindows(page, 'Java workspace', { left: 'Java Projects', right: 'Outline', bottom: 'Debug Console' });
 
   await action(top, 'Debug Java').click({ timeout: 10000 });
   await selectRunConfiguration(page);
@@ -283,6 +306,7 @@ async function exerciseJava(page) {
   await page.locator('.debug-toolbar').getByRole('button', { name: /^Continue\b/ }).waitFor({ timeout: 10000 });
   if (javaKeys) await javaKeys.exerciseJavaEvaluate(page, step);
   if (minorKeys) await javaKeys.exerciseJavaSmartStep(page, step);
+  if (toolKeys) await javaKeys.exerciseJavaForceStep(page, step);
   await page.keyboard.press('F9');
   assert.equal((await recorded('debug-ended')).terminated, true);
   step('Window toolbar → Debug Java', 'Owned Java debug session stopped at breakpoint, resumed and exited');
@@ -318,29 +342,36 @@ async function focusExpandedTreeRoot(page, pane, label) {
   if (await row.getAttribute('aria-expanded') === 'false') await page.keyboard.press('ArrowRight');
 }
 
-async function focusSavedDataSource(page) {
+async function focusSavedDataSource(page, name = ideSource) {
   const connections = header(page, 'Database Connections');
   await connections.waitFor({ timeout: 10000 });
   const pane = connections.locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " pane ")][1]');
   const group = pane.getByText('Connections', { exact: true }).first();
   if (!await group.isVisible()) await connections.click();
   await focusExpandedTreeRoot(page, pane, group);
-  const source = pane.getByText(ideSource, { exact: true }).first();
+  const source = pane.getByText(name, { exact: true }).first();
   await source.waitFor({ timeout: 10000 });
   // Move focus from the group to the source without invoking its click command.
   await delay(600); // Wait for the mode transition to finish moving focus between panels.
   await focusTree(pane);
-  await page.keyboard.press('ArrowDown');
   const row = treeRow(source);
+  for (let index = 0; index < 12 && !await treeRowFocused(row); index++) {
+    await page.keyboard.press('ArrowDown');
+  }
   await waitFor(() => treeRowFocused(row), 6000, 'The exact saved data source was not focused.');
   await delay(200); // Allow the extension host's active-item context to reach the keybinding resolver.
   await focusTree(pane);
+  return row;
+}
+
+async function openSourceConsole(page, name) {
+  await focusSavedDataSource(page, name);
+  await page.keyboard.press('F4');
+  await lines(page).filter({ hasText: 'Dedicated profile: ' + name }).first().waitFor({ timeout: 15000 });
 }
 
 async function openSelectedDataSource(page) {
-  await focusSavedDataSource(page);
-  await page.keyboard.press('F4');
-  await lines(page).filter({ hasText: 'Dedicated profile: ' + ideSource }).first().waitFor({ timeout: 15000 });
+  await openSourceConsole(page, ideSource);
   step('Database Connections → F4', 'Opened a dedicated SQL console for the selected fixture data source');
   if (!expandedKeys) return;
   await focusSavedDataSource(page);
@@ -361,6 +392,41 @@ async function openSelectedDataSource(page) {
   await waitFor(async () => await editorTabs.count() > consolesBefore, 15000, 'No additional console opened for the focused data source.');
   await lines(page).filter({ hasText: 'Dedicated profile: ' + ideSource }).first().waitFor({ timeout: 15000 });
   step('DB data source → Ctrl+Shift+Q', 'Created an additional console for the focused source');
+}
+
+async function readConsoleConnectionId(page, marker) {
+  await lines(page).filter({ hasText: /SELECT/i }).last().click({ timeout: 10000 });
+  await page.keyboard.press('Control+a');
+  await page.keyboard.insertText(`SELECT CONNECTION_ID() AS ${marker};`);
+  await page.keyboard.press('Control+Enter');
+  const frame = await gridFor(page, marker);
+  const value = Number(await frame.locator('#grid tbody td').first().textContent());
+  assert.ok(Number.isSafeInteger(value) && value > 0, 'The console returned its native SQL connection ID.');
+  return value;
+}
+
+async function disconnectDataSourceByKey(page, config) {
+  const selected = await readConsoleConnectionId(page, 'selected_source_thread');
+  await openSourceConsole(page, siblingSource);
+  const sibling = await readConsoleConnectionId(page, 'sibling_source_thread');
+  assert.notEqual(selected, sibling);
+  const external = await mysql.createConnection(config);
+  const open = async connectionId => {
+    const [rows] = await external.query('SELECT ID FROM information_schema.PROCESSLIST WHERE ID = ?', [connectionId]);
+    return rows.length === 1;
+  };
+  try {
+    assert.equal(await open(selected), true);
+    assert.equal(await open(sibling), true);
+    const row = await focusSavedDataSource(page);
+    await page.keyboard.press('Control+F2');
+    await waitFor(async () => !await open(selected), 10000, 'Ctrl+F2 did not disconnect the selected data source from the server.');
+    assert.equal(await row.isVisible(), true);
+    assert.equal(await open(sibling), true);
+    step('DB data source → Ctrl+F2', 'Deactivated the focused profile and kept another profile on the same server connected, verified by connection ID');
+  } finally {
+    await external.end();
+  }
 }
 
 async function focusDatabaseTable(page, tree, config, label) {
@@ -483,6 +549,7 @@ async function exerciseDatabase(page, config) {
   step('Window toolbar → Database Mode', 'Database Explorer left, Files right, and Query Results below the editor');
 
   if (ideKeys) await openSelectedDataSource(page);
+  if (toolKeys) await disconnectDataSourceByKey(page, config);
   // Shared workspace history deliberately omits queries from dedicated profile consoles.
   await action(top, 'Open SQL Console').click({ timeout: 10000 });
   await lines(page).filter({ hasText: 'This editor owns an independent read-only session.' }).first().waitFor({ timeout: 15000 });
@@ -495,6 +562,7 @@ async function exerciseDatabase(page, config) {
   await gridFor(page, '31807');
   await assertResultsBelowEditor(page);
   step('SQL console → Ctrl+Enter', 'Observed marker 31807 in the bottom panel after the statement terminator');
+  if (toolKeys) await exerciseToolWindows(page, 'Database workspace', { left: 'Database', right: 'Explorer', bottom: 'Query Results' });
   if (ideKeys) await readQueryHistoryByKey(page);
 
   const selectedDatabase = action(toolRail(page), 'Database Explorer');

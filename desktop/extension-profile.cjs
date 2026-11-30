@@ -78,6 +78,10 @@ function applyDesktopExtensionProfile(manifest) {
     'workbench.layoutControl.enabled': false,
     'chat.disableAIFeatures': true,
     'extensions.ignoreRecommendations': true,
+    'terminal.integrated.commandsToSkipShell': [...new Set([
+      ...(contributions.configurationDefaults?.['terminal.integrated.commandsToSkipShell'] ?? []),
+      'rocketbrain.desktop.toggleToolWindows',
+    ])],
   };
   delete contributions.themes;
   return result;

@@ -1,6 +1,6 @@
 # Rocketbrain Desktop 작업 범위
 
-Rocketbrain Desktop은 1.0.0 전까지 Java·Spring과 SQL의 기존 작업 흐름을 우선한다. Code OSS의 편집기, 브레이크포인트, 터미널, 파일과 Git 도구는 이 작업에 사용한다. 프로젝트 열기, Java Setup, DB 연결·실행·편집과 GitHub 업데이트는 앱에서 직접 접근한다. [0.3.0-preview.1 화면별 키맵](desktop-keymap.md)
+Rocketbrain Desktop은 1.0.0 전까지 Java·Spring과 SQL의 기존 작업 흐름을 우선한다. Code OSS의 편집기, 브레이크포인트, 터미널, 파일과 Git 도구는 이 작업에 사용한다. 프로젝트 열기, Java Setup, DB 연결·실행·편집과 GitHub 업데이트는 앱에서 직접 접근한다. [0.4.0-preview.1 화면별 키맵](desktop-keymap.md)
 
 | 영역 | Desktop 변경 |
 | --- | --- |
