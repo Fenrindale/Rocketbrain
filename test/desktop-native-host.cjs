@@ -49,6 +49,8 @@ const javaAttach019 = keyScope019 === 'java-attach' ? require('./desktop-native-
 const editRefactor019 = keyScope019 === 'edit-refactor' ? require('./desktop-native-edit-refactor-019.cjs') : undefined;
 const sqlWorkspaceSignature019 = keyScope019 === 'workspace-signature' && databaseOnly
   ? require('./desktop-native-sql-workspace-signature-020.cjs') : undefined;
+const sqlInsertSelect019 = keyScope019 === 'insert-select-completion' && databaseOnly
+  ? require('./desktop-native-sql-insert-select-completion-020.cjs') : undefined;
 const expandedJavaCompletion019 = keyScope019 === 'java-expanded-completion' && !databaseOnly
   ? require('./desktop-native-java-second-completion.cjs') : undefined;
 const clipboard018 = keyScope018 === 'clipboard-history' ? require('./desktop-native-clipboard-history-018.cjs') : undefined;
@@ -234,6 +236,7 @@ function createInstalledRun(db) {
   javaAttach019?.seedJavaAttach(project);
   editRefactor019?.seedNativeEditRefactorProofs(project);
   sqlWorkspaceSignature019?.seedWorkspaceSignature(project);
+  sqlInsertSelect019?.seedSqlInsertSelectCompletion(project);
   expandedJavaCompletion019?.seedInheritedSecondCompletionShortcut(project);
   if (background017) {
     backgroundProbe017 = databaseOnly ? background017.seedNativeBackgroundImportProject(project, db.nativeBackgroundImport) :
@@ -1125,6 +1128,7 @@ async function run(db) {
       else if (editRefactor019) await editRefactor019.exerciseNativeEditRefactorProofs(page, mode, step, project,
         process.env.RB_DESKTOP_EDIT_REFACTOR_IDS?.split(','));
       else if (sqlWorkspaceSignature019) await sqlWorkspaceSignature019.exerciseWorkspaceSignature(page, step);
+      else if (sqlInsertSelect019) await sqlInsertSelect019.exerciseSqlInsertSelectCompletion(page, step);
       else if (expandedJavaCompletion019) await expandedJavaCompletion019.exerciseInheritedSecondCompletionShortcut(page, step);
       else throw Error('Choose a supported 0.19 keymap verification scope.');
     } else if (keyScope018) {
