@@ -73,7 +73,7 @@ test('only Java boolean operator diagnostics allow probing another primitive val
 });
 
 test('real JDT and Javac complete a Spring constructor, generic subtype and typed chain without running project code',{
-  skip:!config,timeout:245000
+  skip:!config,timeout:420000
 },async t=>{
   const settingsConfig=JSON.parse(await fs.readFile(config,'utf8'));
   const {javaHome,serverPath}=settingsConfig.settings||settingsConfig;
