@@ -180,8 +180,34 @@ test('SQL element movement preserves wrapper and list boundaries across projecti
   assert.equal(apply(source, sort), source.replace('name, id', 'id, name'));
   const comment = 'SELECT id, /* association is ambiguous */ label FROM records;';
   assert.equal(moveElement(comment, cursor(comment, 'label'), -1, options), undefined);
-  const insert = 'INSERT INTO records (name, id) VALUES (\'A\', 1);';
-  assert.equal(moveElement(insert, cursor(insert, 'name'), 1, options), undefined);
+});
+
+test('moves INSERT and REPLACE columns with every matching tuple and preserves the original caret target', () => {
+  const source = "INSERT INTO records (name, id) VALUES ('A', 1), (CONCAT('B', ','), 2);";
+  const forward = moveElement(source, cursor(source, 'name', 2), 1, options);
+  const changed = "INSERT INTO records (id, name) VALUES (1, 'A'), (2, CONCAT('B', ','));";
+  assert.equal(apply(source, forward), changed);
+  assert.equal(forward.active, changed.indexOf('name') + 2);
+  const reverse = moveElement(changed, cursor(changed, "CONCAT('B', ',')", 4), -1, options);
+  assert.equal(apply(changed, reverse), source);
+  assert.equal(reverse.active, source.indexOf("CONCAT('B', ',')") + 4);
+  const replace = source.replace('INSERT', 'REPLACE');
+  assert.equal(apply(replace, moveElement(replace, cursor(replace, 'name'), 1, options)), changed.replace('INSERT', 'REPLACE'));
+  for (const unsafe of [
+    "INSERT INTO records (name, id) VALUES ('A', 1), ('B');",
+    "INSERT INTO records (name, id) VALUES ('A', /* related */ 1), ('B', 2);",
+    "INSERT INTO records (name, id) VALUES (?, 1);",
+    "INSERT INTO records (name, id) SELECT label, id FROM source;",
+    "INSERT INTO records (name, id) VALUES ('A', 1) ON DUPLICATE KEY UPDATE id = VALUES(id);"
+  ]) assert.equal(moveElement(unsafe, cursor(unsafe, 'name'), 1, options), undefined);
+});
+
+test('moves adjacent UPDATE assignments and nested arguments without moving WHERE or ORDER BY', () => {
+  const source = "UPDATE records SET name = CONCAT('A', 'B'), id = 2 WHERE old = 1 ORDER BY start_at, stop_at;";
+  const updated = "UPDATE records SET id = 2, name = CONCAT('A', 'B') WHERE old = 1 ORDER BY start_at, stop_at;";
+  assert.equal(apply(source, moveElement(source, cursor(source, 'name', 2), 1, options)), updated);
+  assert.equal(apply(source, moveElement(source, cursor(source, "'B'", 1), -1, options)), source.replace("'A', 'B'", "'B', 'A'"));
+  assert.equal(moveElement(source, cursor(source, 'old ='), -1, options), undefined);
 });
 
 test('adjacent routine navigation skips executable calls and declaration-shaped text', () => {
