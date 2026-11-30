@@ -113,22 +113,17 @@ async function exerciseProjectTreeMove(page, step, picker, filename) {
   const pane = header.locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " pane ")][1]');
   const tree = pane.locator('.monaco-list[tabindex="0"]').first();
   if (!await tree.isVisible()) await header.click({ timeout: 10000 });
-  await tree.focus({ timeout: 10000 });
-  await page.keyboard.press('Home');
-
-  async function focusRow(name, expand = false) {
-    const row = tree.locator('.monaco-list-row').filter({ has: tree.getByText(name, { exact: true }) });
-    const focused = async () => await row.isVisible() && /\bfocused\b/.test(await row.getAttribute('class') || '');
-    for (let index = 0; index < 20 && !await focused(); index++) await page.keyboard.press('ArrowDown');
-    assert.ok(await focused(), 'The focused Java project row must be ' + name);
-    if (expand && await row.getAttribute('aria-expanded') === 'false') {
-      await page.keyboard.press('ArrowRight');
-      await row.and(tree.locator('[aria-expanded="true"]')).waitFor({ timeout: 8000 });
-    }
+  const rowFor = name => tree.locator('.monaco-list-row').filter({ has: page.getByText(name, { exact: true }) });
+  const requireRowFocus = row => row.and(tree.locator('.monaco-list-row.focused')).waitFor({ timeout: 8000 });
+  for (const name of ['maven', 'src', 'main', 'java', 'dev', 'rocketbrain']) {
+    const row = rowFor(name);
+    await row.getByText(name, { exact: true }).click({ timeout: 12000 });
+    if (await row.getAttribute('aria-expanded') === 'false') await row.locator('.monaco-tl-twistie').click();
+    await row.and(tree.locator('[aria-expanded="true"]')).waitFor({ timeout: 8000 });
   }
-  for (const name of ['maven', 'src', 'main', 'java', 'dev', 'rocketbrain']) await focusRow(name, true);
 
   // Wait for the active tree row to arrive at the extension host keybinding context.
+  await requireRowFocus(rowFor('rocketbrain'));
   await delay(200);
   await page.keyboard.press('F6');
   await picker.getByText('Move Java package rocketbrain', { exact: true }).waitFor({ timeout: 10000 });
@@ -136,8 +131,15 @@ async function exerciseProjectTreeMove(page, step, picker, filename) {
   await picker.waitFor({ state: 'hidden', timeout: 10000 });
   step('Java Project package row → F6', 'Opened the selected package destination chooser from the Project tree');
 
+  const fileRow = rowFor(filename);
   await tree.focus({ timeout: 10000 });
-  await focusRow(filename);
+  await requireRowFocus(rowFor('rocketbrain'));
+  const focusedFile = fileRow.and(tree.locator('.monaco-list-row.focused'));
+  // The target may start outside the rendered portion of the virtualized tree.
+  for (let index = 0; index < 40 && !await focusedFile.isVisible(); index++) {
+    await page.keyboard.press('ArrowDown');
+  }
+  await requireRowFocus(fileRow);
   await delay(200);
   await page.keyboard.press('F6');
   await picker.getByText('Move Java file ' + filename, { exact: true }).waitFor({ timeout: 10000 });
@@ -193,7 +195,7 @@ async function exerciseRefactoringShortcuts(page, step, project) {
   await dialog.waitFor({ state: 'hidden', timeout: 10000 });
   await sourceTab.click({ timeout: 10000 });
   await lines(page).filter({ hasText: /rbInlineArgument1\s*=\s*input/ }).first().click({ timeout: 12000 });
-  await lines(page).filter({ hasText: /return\s+rbInlineArgument1\s*\*\s*2;/ }).first().waitFor({ timeout: 10000 });
+  await lines(page).filter({ hasText: /return\s+\(int\)\(rbInlineArgument1\s*\*\s*2\);/ }).first().waitFor({ timeout: 10000 });
   await page.keyboard.press('Control+z');
   await lines(page).filter({ hasText: call }).first().waitFor({ timeout: 10000 });
   step('Java editor → Ctrl+Alt+N', 'Reviewed and inlined the selected method call with one evaluation of its argument; Undo restored the call');
@@ -228,7 +230,13 @@ async function exerciseRefactoringShortcuts(page, step, project) {
   while (fs.existsSync(oldFile) && Date.now() < moveDeadline) await delay(100);
   assert.equal(fs.existsSync(oldFile), false);
   assert.ok(fs.existsSync(newFile));
-  step('Java class declaration → F6', 'Selected a destination package, reviewed the package update and applied the native Java class file move');
+  await editor(page).getByRole('tab', { name: /^ShortcutMove\.java\b/ }).first().click({ timeout: 10000 });
+  await lines(page).filter({ hasText: packageDeclaration }).first().click({ timeout: 10000 });
+  await page.keyboard.press('Control+s');
+  const saveDeadline = Date.now() + 10000;
+  while (!fs.readFileSync(newFile, 'utf8').includes(packageDeclaration) && Date.now() < saveDeadline) await delay(100);
+  assert.ok(fs.readFileSync(newFile, 'utf8').includes(packageDeclaration), 'The moved file must contain the saved destination package.');
+  step('Java class declaration → F6', 'Selected a destination package, reviewed the package update, moved the file and saved the updated declaration');
   await editor(page).getByRole('tab', { name: /\bApp\.java/ }).first().click({ timeout: 10000 });
 }
 

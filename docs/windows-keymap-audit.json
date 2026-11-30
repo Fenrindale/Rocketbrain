@@ -26,9 +26,9 @@
     }
   },
   "desktop": {
-    "version": "0.6.0-preview.1",
+    "version": "0.7.0",
     "codeOssCommit": "e646868227c3e3a9e3f24277c8c7220be42c0be7",
-    "installationRecord": "docs/desktop-keymap-060-verification.json",
+    "installationRecord": "docs/desktop-keymap-070-verification.json",
     "sqlFixtures": [
       "MySQL 8.4.13",
       "MariaDB 11.4.8"
@@ -44,30 +44,30 @@
   "summary": {
     "total": {
       "auditItems": 400,
-      "linked": 173,
+      "linked": 177,
       "partial": 21,
-      "missing": 203,
+      "missing": 199,
       "unconfirmed": 2,
       "deferred": 1,
-      "connectionPercent": 43.3,
-      "windowsVerified": 25,
-      "windowsVerificationPercent": 6.3,
-      "linkedPendingWindowsVerification": 148,
-      "remainingConnection": 227
+      "connectionPercent": 44.3,
+      "windowsVerified": 30,
+      "windowsVerificationPercent": 7.5,
+      "linkedPendingWindowsVerification": 147,
+      "remainingConnection": 223
     },
     "products": {
       "idea": {
         "auditItems": 206,
-        "linked": 101,
+        "linked": 105,
         "partial": 11,
-        "missing": 93,
+        "missing": 89,
         "unconfirmed": 1,
         "deferred": 0,
-        "connectionPercent": 49,
-        "windowsVerified": 22,
-        "windowsVerificationPercent": 10.7,
+        "connectionPercent": 51,
+        "windowsVerified": 26,
+        "windowsVerificationPercent": 12.6,
         "linkedPendingWindowsVerification": 79,
-        "remainingConnection": 105
+        "remainingConnection": 101
       },
       "datagrip": {
         "auditItems": 194,
@@ -77,9 +77,9 @@
         "unconfirmed": 1,
         "deferred": 1,
         "connectionPercent": 37.1,
-        "windowsVerified": 3,
-        "windowsVerificationPercent": 1.5,
-        "linkedPendingWindowsVerification": 69,
+        "windowsVerified": 4,
+        "windowsVerificationPercent": 2.1,
+        "linkedPendingWindowsVerification": 68,
         "remainingConnection": 122
       }
     }
@@ -102,7 +102,7 @@
         ],
         "windowsVerified": true,
         "windowsEvidence": {
-          "record": "docs/desktop-keymap-060-verification.json",
+          "record": "docs/desktop-keymap-070-verification.json",
           "step": "Java workspace → Double Shift"
         }
       },
@@ -122,7 +122,7 @@
         ],
         "windowsVerified": true,
         "windowsEvidence": {
-          "record": "docs/desktop-keymap-060-verification.json",
+          "record": "docs/desktop-keymap-070-verification.json",
           "step": "Java workspace → Ctrl+Shift+A"
         }
       },
@@ -258,7 +258,7 @@
         ],
         "windowsVerified": true,
         "windowsEvidence": {
-          "record": "docs/desktop-keymap-060-verification.json",
+          "record": "docs/desktop-keymap-070-verification.json",
           "step": "Java editor → Alt+Insert"
         }
       },
@@ -279,7 +279,7 @@
         ],
         "windowsVerified": true,
         "windowsEvidence": {
-          "record": "docs/desktop-keymap-060-verification.json",
+          "record": "docs/desktop-keymap-070-verification.json",
           "step": "Java workspace → Ctrl twice"
         }
       },
@@ -315,7 +315,7 @@
         ],
         "windowsVerified": true,
         "windowsEvidence": {
-          "record": "docs/desktop-keymap-060-verification.json",
+          "record": "docs/desktop-keymap-070-verification.json",
           "step": "Java workspace → Ctrl+Shift+F8"
         }
       },
@@ -367,7 +367,7 @@
         ],
         "windowsVerified": true,
         "windowsEvidence": {
-          "record": "docs/desktop-keymap-060-verification.json",
+          "record": "docs/desktop-keymap-070-verification.json",
           "step": "Java editor → Ctrl+Alt+Shift+T"
         }
       },
@@ -552,7 +552,7 @@
         ],
         "windowsVerified": true,
         "windowsEvidence": {
-          "record": "docs/desktop-keymap-060-verification.json",
+          "record": "docs/desktop-keymap-070-verification.json",
           "step": "Java editor → Ctrl+Alt+M",
           "inputTest": "test/desktop-native-java-keymap.cjs:56"
         }
@@ -893,7 +893,7 @@
         ],
         "windowsVerified": true,
         "windowsEvidence": {
-          "record": "docs/desktop-keymap-060-verification.json",
+          "record": "docs/desktop-keymap-070-verification.json",
           "step": "Java editor → Alt+Down"
         }
       },
@@ -913,7 +913,7 @@
         ],
         "windowsVerified": true,
         "windowsEvidence": {
-          "record": "docs/desktop-keymap-060-verification.json",
+          "record": "docs/desktop-keymap-070-verification.json",
           "step": "Java editor → Alt+Up"
         }
       },
@@ -2183,7 +2183,7 @@
         ],
         "windowsVerified": true,
         "windowsEvidence": {
-          "record": "docs/desktop-keymap-060-verification.json",
+          "record": "docs/desktop-keymap-070-verification.json",
           "step": "Java editor → Ctrl+Shift+N"
         }
       },
@@ -2202,7 +2202,7 @@
         ],
         "windowsVerified": true,
         "windowsEvidence": {
-          "record": "docs/desktop-keymap-060-verification.json",
+          "record": "docs/desktop-keymap-070-verification.json",
           "step": "Java editor → Ctrl+F12"
         }
       },
@@ -2228,13 +2228,19 @@
         "sections": [
           "심볼 탐색"
         ],
-        "connection": "partial",
-        "command": "editor.action.revealDefinition",
-        "note": "선언으로 이동. 선언에서 사용처 목록으로 전환하는 동작 미연결.",
+        "connection": "linked",
+        "command": "rocketbrain.goToDeclarationOrUsages",
+        "note": "Java 언어 서버가 정의와 사용처를 제공하는 심볼에서 두 방향을 전환한다.",
         "source": [
-          "desktop/keyboard-defaults.cjs:120"
+          "desktop/keyboard-defaults.cjs",
+          "src/declaration-or-usages.js",
+          "src/navigation.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-070-verification.json",
+          "step": "Java editor → Ctrl+B"
+        }
       },
       {
         "id": "I140",
@@ -2281,7 +2287,7 @@
         ],
         "windowsVerified": true,
         "windowsEvidence": {
-          "record": "docs/desktop-keymap-060-verification.json",
+          "record": "docs/desktop-keymap-070-verification.json",
           "step": "Java override → Ctrl+U"
         }
       },
@@ -2315,7 +2321,7 @@
         ],
         "windowsVerified": true,
         "windowsEvidence": {
-          "record": "docs/desktop-keymap-060-verification.json",
+          "record": "docs/desktop-keymap-070-verification.json",
           "step": "Java source and test editor → Ctrl+Shift+T"
         }
       },
@@ -2490,9 +2496,9 @@
         ],
         "windowsVerified": true,
         "windowsEvidence": {
-          "record": "docs/desktop-keymap-060-verification.json",
+          "record": "docs/desktop-keymap-070-verification.json",
           "step": "Window toolbar → Debug Java",
-          "inputTest": "test/desktop-native-host.cjs:339"
+          "inputTest": "test/desktop-native-host.cjs:346"
         }
       },
       {
@@ -2525,9 +2531,9 @@
         ],
         "windowsVerified": true,
         "windowsEvidence": {
-          "record": "docs/desktop-keymap-060-verification.json",
+          "record": "docs/desktop-keymap-070-verification.json",
           "step": "Paused Java editor → Alt+Shift+F7",
-          "inputTest": "test/desktop-native-java-keymap.cjs:269"
+          "inputTest": "test/desktop-native-java-keymap.cjs:449"
         }
       },
       {
@@ -2560,9 +2566,9 @@
         ],
         "windowsVerified": true,
         "windowsEvidence": {
-          "record": "docs/desktop-keymap-060-verification.json",
+          "record": "docs/desktop-keymap-070-verification.json",
           "step": "Paused Java editor → Alt+Shift+F7",
-          "inputTest": "test/desktop-native-java-keymap.cjs:271"
+          "inputTest": "test/desktop-native-java-keymap.cjs:451"
         }
       },
       {
@@ -2580,7 +2586,7 @@
         ],
         "windowsVerified": true,
         "windowsEvidence": {
-          "record": "docs/desktop-keymap-060-verification.json",
+          "record": "docs/desktop-keymap-070-verification.json",
           "step": "Paused Java editor → Shift+F7"
         }
       },
@@ -2599,7 +2605,7 @@
         ],
         "windowsVerified": true,
         "windowsEvidence": {
-          "record": "docs/desktop-keymap-060-verification.json",
+          "record": "docs/desktop-keymap-070-verification.json",
           "step": "Paused Java editor → Alt+Shift+F7"
         }
       },
@@ -2618,9 +2624,9 @@
         ],
         "windowsVerified": true,
         "windowsEvidence": {
-          "record": "docs/desktop-keymap-060-verification.json",
+          "record": "docs/desktop-keymap-070-verification.json",
           "step": "Paused Java editor → Alt+Shift+F7",
-          "inputTest": "test/desktop-native-java-keymap.cjs:276"
+          "inputTest": "test/desktop-native-java-keymap.cjs:456"
         }
       },
       {
@@ -2683,7 +2689,7 @@
         ],
         "windowsVerified": true,
         "windowsEvidence": {
-          "record": "docs/desktop-keymap-060-verification.json",
+          "record": "docs/desktop-keymap-070-verification.json",
           "step": "Paused Java editor → Alt+F8, Enter"
         }
       },
@@ -2834,14 +2840,20 @@
         "sections": [
           "리팩터링"
         ],
-        "connection": "missing",
+        "connection": "partial",
         "command": "rocketbrain.java.inlineMethod",
-        "note": "Java 메서드 인라인 명령은 존재하며 기본 키는 미연결.",
+        "note": "Java 편집기의 메서드 호출 인라인이 연결됐다. 지역 변수 인라인은 남아 있다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
           "src/java/inline-method-vscode.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": false,
+        "partialWindowsEvidence": [
+          {
+            "record": "docs/desktop-keymap-070-verification.json",
+            "step": "Java editor → Ctrl+Alt+N"
+          }
+        ]
       },
       {
         "id": "I177",
@@ -2850,13 +2862,24 @@
         "sections": [
           "리팩터링"
         ],
-        "connection": "missing",
-        "note": "Java 이동 기능은 Refactor This 메뉴에서 접근 가능하며 기본 키는 미연결.",
+        "connection": "linked",
+        "note": "편집기의 클래스·멤버·패키지 선언과 Project 트리의 Java 파일·패키지를 기존 이동 절차에 연결한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "package.json"
+          "src/java/move.js",
+          "src/database-workbench.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "command": "rocketbrain.java.moveSelected / rocketbrain.project.moveSelected",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-070-verification.json",
+          "step": "Java class declaration → F6",
+          "additionalSteps": [
+            "Java static member → F6",
+            "Java Project package row → F6",
+            "Java Project file row → F6"
+          ]
+        }
       },
       {
         "id": "I178",
@@ -2873,7 +2896,7 @@
         ],
         "windowsVerified": true,
         "windowsEvidence": {
-          "record": "docs/desktop-keymap-060-verification.json",
+          "record": "docs/desktop-keymap-070-verification.json",
           "step": "Java editor → Ctrl+Alt+M"
         }
       },
@@ -2884,14 +2907,18 @@
         "sections": [
           "리팩터링"
         ],
-        "connection": "missing",
+        "connection": "linked",
         "command": "rocketbrain.java.extractField",
-        "note": "Java 필드 추출 명령은 존재하며 기본 키는 미연결.",
+        "note": "선택한 Java 표현식을 private 필드로 검토하고 추출한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
           "src/java/extraction-actions.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-070-verification.json",
+          "step": "Java editor → Ctrl+Alt+F"
+        }
       },
       {
         "id": "I180",
@@ -2915,14 +2942,18 @@
         "sections": [
           "리팩터링"
         ],
-        "connection": "missing",
+        "connection": "linked",
         "command": "rocketbrain.java.extractVariable",
-        "note": "Java 지역 변수 추출 명령은 존재하며 기본 키는 미연결.",
+        "note": "선택한 Java 표현식을 지역 변수로 검토하고 추출한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
           "src/java/extraction-actions.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-070-verification.json",
+          "step": "Java editor → Ctrl+Alt+V"
+        }
       },
       {
         "id": "I182",
@@ -3216,7 +3247,7 @@
         ],
         "windowsVerified": true,
         "windowsEvidence": {
-          "record": "docs/desktop-keymap-060-verification.json",
+          "record": "docs/desktop-keymap-070-verification.json",
           "step": "Java workspace → Ctrl+Shift+F12 twice"
         }
       },
@@ -4752,9 +4783,9 @@
         ],
         "windowsVerified": true,
         "windowsEvidence": {
-          "record": "docs/desktop-keymap-060-verification.json",
+          "record": "docs/desktop-keymap-070-verification.json",
           "step": "SQL completion → Ctrl+Enter",
-          "inputTest": "test/desktop-native-host.cjs:416"
+          "inputTest": "test/desktop-native-host.cjs:423"
         }
       },
       {
@@ -4978,11 +5009,15 @@
         ],
         "connection": "linked",
         "command": "workbench.action.gotoLine",
-        "note": "Context: editor.",
+        "note": "SQL 편집기에서 줄·열 이동을 연다. 결과 그리드의 같은 입력은 로드된 행 이동을 연다.",
         "source": [
           "desktop/keyboard-defaults.cjs"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-070-verification.json",
+          "step": "SQL editor → Ctrl+G"
+        }
       },
       {
         "id": "D108",
@@ -5406,14 +5441,21 @@
           "심볼 탐색"
         ],
         "connection": "partial",
-        "command": "editor.action.revealDefinition",
-        "note": "Go to SQL definition and DDL works for supported sources. The same key does not offer usage fallback at the declaration.",
+        "command": "rocketbrain.goToDeclarationOrUsages",
+        "note": "테이블·뷰와 컬럼의 정의 및 SQL 파일 사용처를 전환한다. 저장 루틴의 역방향 사용처는 남아 있다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "src/db/sql-vscode.js",
-          "https://www.jetbrains.com/help/datagrip/code-editor-navigation.html"
+          "src/declaration-or-usages.js",
+          "src/db/object-source-vscode.js",
+          "src/db/sql-ddl-location.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": false,
+        "partialWindowsEvidence": [
+          {
+            "record": "docs/desktop-keymap-070-verification.json",
+            "step": "SQL editor → Ctrl+B"
+          }
+        ]
       },
       {
         "id": "D136",
@@ -5860,7 +5902,7 @@
         ],
         "windowsVerified": true,
         "windowsEvidence": {
-          "record": "docs/desktop-keymap-060-verification.json",
+          "record": "docs/desktop-keymap-070-verification.json",
           "step": "Database workspace → Alt+8"
         }
       },
@@ -6216,7 +6258,7 @@
         ],
         "windowsVerified": true,
         "windowsEvidence": {
-          "record": "docs/desktop-keymap-060-verification.json",
+          "record": "docs/desktop-keymap-070-verification.json",
           "step": "Database workspace → Ctrl+Shift+F12 twice"
         }
       },
@@ -6337,7 +6379,7 @@
       "priorityItem": "J03",
       "officialSource": "https://www.jetbrains.com/help/idea/discover-intellij-idea.html",
       "windowsEvidence": {
-        "record": "docs/desktop-keymap-060-verification.json",
+        "record": "docs/desktop-keymap-070-verification.json",
         "step": "Java workspace → Ctrl+N"
       }
     },
@@ -6349,7 +6391,7 @@
       "priorityItem": "J01",
       "officialSource": "https://resources.jetbrains.com/storage/products/intellij-idea/docs/IntelliJIDEA_ReferenceCard.pdf",
       "windowsEvidence": {
-        "record": "docs/desktop-keymap-060-verification.json",
+        "record": "docs/desktop-keymap-070-verification.json",
         "step": "Java editor → Ctrl+Click"
       }
     },
@@ -6361,7 +6403,7 @@
       "priorityItem": "D01",
       "officialSource": "https://www.jetbrains.com/help/datagrip/faq-about-datagrip.html",
       "windowsEvidence": {
-        "record": "docs/desktop-keymap-060-verification.json",
+        "record": "docs/desktop-keymap-070-verification.json",
         "step": "Database Connections → F4"
       }
     },
@@ -6373,7 +6415,7 @@
       "priorityItem": "D02",
       "officialSource": "https://www.jetbrains.com/help/datagrip/database-explorer.html",
       "windowsEvidence": {
-        "record": "docs/desktop-keymap-060-verification.json",
+        "record": "docs/desktop-keymap-070-verification.json",
         "step": "Database Explorer table → F4"
       }
     },
@@ -6385,7 +6427,7 @@
       "priorityItem": "D03",
       "officialSource": "https://www.jetbrains.com/help/datagrip/database-explorer.html",
       "windowsEvidence": {
-        "record": "docs/desktop-keymap-060-verification.json",
+        "record": "docs/desktop-keymap-070-verification.json",
         "step": "Database Explorer → Ctrl+F5"
       }
     },
@@ -6397,7 +6439,7 @@
       "priorityItem": "D04",
       "officialSource": "https://www.jetbrains.com/help/datagrip/database-explorer.html",
       "windowsEvidence": {
-        "record": "docs/desktop-keymap-060-verification.json",
+        "record": "docs/desktop-keymap-070-verification.json",
         "step": "DB data source → Ctrl+Alt+Shift+S"
       }
     },
@@ -6409,7 +6451,7 @@
       "priorityItem": "D05",
       "officialSource": "https://www.jetbrains.com/help/datagrip/database-explorer.html",
       "windowsEvidence": {
-        "record": "docs/desktop-keymap-060-verification.json",
+        "record": "docs/desktop-keymap-070-verification.json",
         "step": "DB data source → Ctrl+Shift+F10"
       }
     },
@@ -6421,7 +6463,7 @@
       "priorityItem": "D06",
       "officialSource": "https://www.jetbrains.com/help/datagrip/query-consoles.html",
       "windowsEvidence": {
-        "record": "docs/desktop-keymap-060-verification.json",
+        "record": "docs/desktop-keymap-070-verification.json",
         "step": "DB data source → Ctrl+Shift+Q"
       }
     },
@@ -6433,7 +6475,7 @@
       "priorityItem": "D07",
       "officialSource": "https://www.jetbrains.com/help/datagrip/database-explorer.html",
       "windowsEvidence": {
-        "record": "docs/desktop-keymap-060-verification.json",
+        "record": "docs/desktop-keymap-070-verification.json",
         "step": "DB table → Ctrl+B"
       }
     },
@@ -6445,7 +6487,7 @@
       "priorityItem": "D09",
       "officialSource": "https://www.jetbrains.com/help/datagrip/cells.html",
       "windowsEvidence": {
-        "record": "docs/desktop-keymap-060-verification.json",
+        "record": "docs/desktop-keymap-070-verification.json",
         "step": "DB table → Ctrl+F6"
       }
     },
@@ -6457,7 +6499,7 @@
       "priorityItem": "D10",
       "officialSource": "https://www.jetbrains.com/help/datagrip/database-explorer.html",
       "windowsEvidence": {
-        "record": "docs/desktop-keymap-060-verification.json",
+        "record": "docs/desktop-keymap-070-verification.json",
         "step": "DB table → Ctrl+Alt+G"
       }
     },
@@ -6469,7 +6511,7 @@
       "priorityItem": "D11",
       "officialSource": "https://www.jetbrains.com/help/datagrip/database-explorer.html",
       "windowsEvidence": {
-        "record": "docs/desktop-keymap-060-verification.json",
+        "record": "docs/desktop-keymap-070-verification.json",
         "step": "DB data source → Ctrl+F2"
       }
     },
@@ -6481,7 +6523,7 @@
       "priorityItem": "D12",
       "officialSource": "https://www.jetbrains.com/help/datagrip/code-editor.html",
       "windowsEvidence": {
-        "record": "docs/desktop-keymap-060-verification.json",
+        "record": "docs/desktop-keymap-070-verification.json",
         "step": "SQL console → Ctrl+Enter"
       }
     },
@@ -6493,7 +6535,7 @@
       "priorityItem": "D13",
       "officialSource": "https://www.jetbrains.com/help/datagrip/code-editor.html",
       "windowsEvidence": {
-        "record": "docs/desktop-keymap-060-verification.json",
+        "record": "docs/desktop-keymap-070-verification.json",
         "step": "SQL console → Ctrl+Alt+E"
       }
     },
@@ -6505,7 +6547,7 @@
       "priorityItem": "D15",
       "officialSource": "https://www.jetbrains.com/help/datagrip/code-editor.html",
       "windowsEvidence": {
-        "record": "docs/desktop-keymap-060-verification.json",
+        "record": "docs/desktop-keymap-070-verification.json",
         "step": "SQL console → Ctrl+F2"
       }
     },
@@ -6517,7 +6559,7 @@
       "priorityItem": "D16",
       "officialSource": "https://www.jetbrains.com/help/datagrip/full-text-search-for-databases.html",
       "windowsEvidence": {
-        "record": "docs/desktop-keymap-060-verification.json",
+        "record": "docs/desktop-keymap-070-verification.json",
         "step": "Database workspace → Ctrl+Alt+Shift+F"
       }
     },
@@ -6529,7 +6571,7 @@
       "priorityItem": "D19",
       "officialSource": "https://www.jetbrains.com/help/datagrip/mastering-keyboard-shortcuts.html",
       "windowsEvidence": {
-        "record": "docs/desktop-keymap-060-verification.json",
+        "record": "docs/desktop-keymap-070-verification.json",
         "step": "SQL table reference → F4"
       }
     },
@@ -6541,7 +6583,7 @@
       "priorityItem": "G02",
       "officialSource": "https://www.jetbrains.com/help/datagrip/data-editor-and-viewer.html",
       "windowsEvidence": {
-        "record": "docs/desktop-keymap-060-verification.json",
+        "record": "docs/desktop-keymap-070-verification.json",
         "step": "Result grid → Shift+Enter"
       }
     },
@@ -6553,7 +6595,7 @@
       "priorityItem": "G03",
       "officialSource": "https://www.jetbrains.com/help/datagrip/data-editor-and-viewer.html",
       "windowsEvidence": {
-        "record": "docs/desktop-keymap-060-verification.json",
+        "record": "docs/desktop-keymap-070-verification.json",
         "step": "Result grid → Ctrl+Enter"
       }
     },
@@ -6565,7 +6607,7 @@
       "priorityItem": "G04",
       "officialSource": "https://www.jetbrains.com/help/datagrip/tables-view-data.html",
       "windowsEvidence": {
-        "record": "docs/desktop-keymap-060-verification.json",
+        "record": "docs/desktop-keymap-070-verification.json",
         "step": "Result grid → Ctrl+F12"
       }
     },
@@ -6577,7 +6619,7 @@
       "priorityItem": "G05",
       "officialSource": "https://www.jetbrains.com/help/datagrip/data-editor-and-viewer.html",
       "windowsEvidence": {
-        "record": "docs/desktop-keymap-060-verification.json",
+        "record": "docs/desktop-keymap-070-verification.json",
         "step": "Result grid → Ctrl+F"
       }
     },
@@ -6589,7 +6631,7 @@
       "priorityItem": "G06",
       "officialSource": "https://www.jetbrains.com/help/datagrip/data-editor-and-viewer.html",
       "windowsEvidence": {
-        "record": "docs/desktop-keymap-060-verification.json",
+        "record": "docs/desktop-keymap-070-verification.json",
         "step": "Result grid → Ctrl+Alt+Z"
       }
     },
@@ -6601,7 +6643,7 @@
       "priorityItem": "G07",
       "officialSource": "https://resources.jetbrains.com/storage/products/datagrip/docs/DataGrip_keymap.pdf",
       "windowsEvidence": {
-        "record": "docs/desktop-keymap-060-verification.json",
+        "record": "docs/desktop-keymap-070-verification.json",
         "step": "Result grid → Shift+Space"
       }
     },
@@ -6613,7 +6655,7 @@
       "priorityItem": "G12",
       "officialSource": "https://www.jetbrains.com/help/datagrip/data-editor-and-viewer.html",
       "windowsEvidence": {
-        "record": "docs/desktop-keymap-060-verification.json",
+        "record": "docs/desktop-keymap-070-verification.json",
         "step": "Result grid → Ctrl+F5"
       }
     },
@@ -6625,7 +6667,7 @@
       "priorityItem": "G15",
       "officialSource": "https://www.jetbrains.com/help/datagrip/data-editor-and-viewer.html",
       "windowsEvidence": {
-        "record": "docs/desktop-keymap-060-verification.json",
+        "record": "docs/desktop-keymap-070-verification.json",
         "step": "Running result grid → Ctrl+F2"
       }
     },
@@ -6637,7 +6679,7 @@
       "priorityItem": "G16",
       "officialSource": "https://www.jetbrains.com/help/datagrip/data-editor-and-viewer.html",
       "windowsEvidence": {
-        "record": "docs/desktop-keymap-060-verification.json",
+        "record": "docs/desktop-keymap-070-verification.json",
         "step": "Result grid → Ctrl+Alt+Shift+Enter"
       }
     },
@@ -6648,9 +6690,64 @@
       "key": "Ctrl+F4",
       "officialSource": "https://resources.jetbrains.com/storage/products/datagrip/docs/DataGrip_keymap.pdf",
       "windowsEvidence": {
-        "record": "docs/desktop-keymap-060-verification.json",
+        "record": "docs/desktop-keymap-070-verification.json",
         "step": "DB table → Ctrl+B",
-        "inputTest": "test/desktop-native-host.cjs:582"
+        "inputTest": "test/desktop-native-host.cjs:596"
+      }
+    },
+    {
+      "id": "S28",
+      "product": "datagrip",
+      "action": "SQL의 개체나 컬럼을 DB 탐색기에 표시",
+      "key": "Alt+Shift+B",
+      "officialSource": "https://www.jetbrains.com/help/datagrip/code-editor-navigation.html",
+      "windowsEvidence": {
+        "record": "docs/desktop-keymap-070-verification.json",
+        "step": "SQL column reference → Alt+Shift+B"
+      }
+    },
+    {
+      "id": "S29",
+      "product": "datagrip",
+      "action": "결과 그리드의 개체나 컬럼을 DB 탐색기에 표시",
+      "key": "Alt+Shift+B",
+      "officialSource": "https://www.jetbrains.com/help/datagrip/data-editor-and-viewer.html",
+      "windowsEvidence": {
+        "record": "docs/desktop-keymap-070-verification.json",
+        "step": "Result grid → Alt+Shift+B"
+      }
+    },
+    {
+      "id": "S30",
+      "product": "datagrip",
+      "action": "로드된 결과의 지정 행과 열로 이동",
+      "key": "Ctrl+G",
+      "officialSource": "https://www.jetbrains.com/help/datagrip/data-editor-and-viewer.html",
+      "windowsEvidence": {
+        "record": "docs/desktop-keymap-070-verification.json",
+        "step": "Result grid → Ctrl+G"
+      }
+    },
+    {
+      "id": "S31",
+      "product": "datagrip",
+      "action": "현재 셀에 SQL NULL 설정",
+      "key": "Ctrl+Alt+N",
+      "officialSource": "https://www.jetbrains.com/help/datagrip/data-editor-and-viewer.html",
+      "windowsEvidence": {
+        "record": "docs/desktop-keymap-070-verification.json",
+        "step": "Result grid → Ctrl+Alt+N"
+      }
+    },
+    {
+      "id": "S32",
+      "product": "datagrip",
+      "action": "현재 셀에 서버 기본값 설정",
+      "key": "Ctrl+Alt+D",
+      "officialSource": "https://www.jetbrains.com/help/datagrip/data-editor-and-viewer.html",
+      "windowsEvidence": {
+        "record": "docs/desktop-keymap-070-verification.json",
+        "step": "Result grid → Ctrl+Alt+D"
       }
     }
   ]

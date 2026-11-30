@@ -1,6 +1,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const { setTimeout: delay } = require('node:timers/promises');
 const mysql = require('mysql2/promise');
 const { placeCursor } = require('./desktop-native-declaration-usage.cjs');
 
@@ -12,9 +13,29 @@ async function exerciseSqlExplorerReveal(page, step) {
   const editor = editors.locator('.monaco-editor.focused:visible').first();
   await editors.getByRole('tab', { name: /\bdeclaration-shortcut\.sql\b/, selected: true }).waitFor({ timeout: 10000 });
   const focusColumn = async () => {
-    await placeCursor(page, 'SELECT value_text', 'SELECT '.length);
-    await editor.locator('.view-line').filter({ hasText: /SELECT\s+value_text/ }).first().waitFor({ timeout: 10000 });
+    const menu = page.locator('.menubar-menu-items-holder:visible').first();
+    const line = editor.locator('.view-line').filter({ hasText: /SELECT\s+value_text/ }).first();
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (await menu.isVisible()) {
+        await page.keyboard.press('Escape');
+        await menu.waitFor({ state: 'hidden', timeout: 5000 });
+      }
+      await placeCursor(page, 'SELECT value_text', 'SELECT '.length);
+      if (await line.isVisible()) return;
+      await delay(200);
+    }
+    await line.waitFor({ timeout: 5000 });
   };
+  const column = tree(page).getByText('value_text', { exact: true });
+  assert.equal(await column.isVisible(), false, 'The explorer column must be revealed by the SQL shortcut.');
+  for (let attempt = 0; attempt < 3 && !await column.isVisible(); attempt++) {
+    await focusColumn();
+    await page.keyboard.press('Alt+Shift+KeyB');
+    try { await column.waitFor({ timeout: 4000 }); }
+    catch (error) { if (error.name !== 'TimeoutError' || attempt === 2) throw error; }
+  }
+  step('SQL column reference → Alt+Shift+B', 'Focused the referenced value_text column in Database Explorer.');
+
   await focusColumn();
   await page.keyboard.press('Control+g');
   const lineInput = quickInput(page).locator('input').first();
@@ -23,11 +44,6 @@ async function exerciseSqlExplorerReveal(page, step) {
   await page.keyboard.press('Escape');
   await quickInput(page).waitFor({ state: 'hidden', timeout: 10000 });
   step('SQL editor → Ctrl+G', 'Opened the text editor’s Go to Line input while SQL had keyboard focus.');
-
-  await focusColumn();
-  await page.keyboard.press('Alt+Shift+b');
-  await tree(page).getByText('value_text', { exact: true }).waitFor({ timeout: 12000 });
-  step('SQL column reference → Alt+Shift+B', 'Focused the referenced value_text column in Database Explorer.');
 }
 
 async function exerciseGridKeys(page, frame, config, step) {
@@ -46,7 +62,7 @@ async function exerciseGridKeys(page, frame, config, step) {
   assert.equal(await secondVersion.evaluate(cell => cell === document.activeElement), true);
   step('Result grid → Ctrl+G', 'Accepted column:row input 3:2 and focused the third visible column in row two. Modified Enter left the dialog open.');
 
-  await page.keyboard.press('Alt+Shift+b');
+  await page.keyboard.press('Alt+Shift+KeyB');
   await tree(page).getByText('version', { exact: true }).waitFor({ timeout: 12000 });
   step('Result grid → Alt+Shift+B', 'Focused the selected result column in the live Database Explorer.');
 

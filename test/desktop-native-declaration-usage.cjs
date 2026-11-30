@@ -51,6 +51,21 @@ async function takeUsage(page, usage, tab, line, column) {
   await position.waitFor({ timeout: 10000 });
 }
 
+async function openLiveDefinition(page, origin, symbol, prefixLength, destination) {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    if (await activeTab(page, destination).isVisible()) return;
+    await activeTab(page, origin).waitFor({ timeout: 10000 });
+    await placeCursor(page, symbol, prefixLength);
+    await page.keyboard.press('Control+b');
+    try {
+      await activeTab(page, destination).waitFor({ timeout: 4000 });
+      return;
+    } catch (error) {
+      if (error.name !== 'TimeoutError' || await peek(page).isVisible() || attempt === 3) throw error;
+    }
+  }
+}
+
 async function exerciseJavaDeclarationUsages(page, step) {
   await activeTab(page, /\bApp\.java\b/).waitFor({ timeout: 10000 });
   await placeCursor(page, 'greeter.greet', 'greeter.'.length);
@@ -75,16 +90,12 @@ async function exerciseSqlDeclarationUsages(page, step) {
   const definition = /transaction_probe\.table\.sql/;
   await activeTab(page, origin).waitFor({ timeout: 10000 });
 
-  await placeCursor(page, 'FROM transaction_probe', 'FROM '.length);
-  await page.keyboard.press('Control+b');
-  await activeTab(page, definition).waitFor({ timeout: 20000 });
+  await openLiveDefinition(page, origin, 'FROM transaction_probe', 'FROM '.length, definition);
   await lines(page).filter({ hasText: /CREATE\s+TABLE.*transaction_probe/ }).first().waitFor({ timeout: 10000 });
   await page.keyboard.press('Control+b');
   await takeUsage(page, 'transaction_probe WHERE', origin, 2, 24);
 
-  await placeCursor(page, 'SELECT value_text', 'SELECT '.length);
-  await page.keyboard.press('Control+b');
-  await activeTab(page, definition).waitFor({ timeout: 20000 });
+  await openLiveDefinition(page, origin, 'SELECT value_text', 'SELECT '.length, definition);
   await page.keyboard.press('Control+b');
   await takeUsage(page, 'value_text FROM', origin, 1, 8);
   step('SQL editor → Ctrl+B', 'Opened the live table and column definitions, then used Ctrl+B at each DDL declaration to reopen its workspace SQL uses.');

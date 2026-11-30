@@ -484,6 +484,7 @@ async function focusSavedDataSource(page, name = ideSource) {
   const pane = connections.locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " pane ")][1]');
   const group = pane.getByText('Connections', { exact: true }).first();
   if (!await group.isVisible()) await connections.click();
+  await group.waitFor({ state: 'visible', timeout: 10000 });
   await focusExpandedTreeRoot(page, pane, group);
   const source = pane.getByText(name, { exact: true }).first();
   await source.waitFor({ timeout: 10000 });

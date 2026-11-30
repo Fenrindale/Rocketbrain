@@ -1,23 +1,23 @@
 # 기능별 현재 상태
 
-Rocketbrain 0.180.7과 Desktop 0.6.0-preview.1 기준. IntelliJ IDEA 120개와 DataGrip 96개, 총 216개 항목을 유지한다.
+Rocketbrain 0.180.8과 Desktop 0.7.0 기준. IntelliJ IDEA 120개와 DataGrip 96개, 총 216개 항목을 유지한다.
 
 각 판정은 기재한 지원 범위의 판정이다. 전체 원본 제품과의 동등성을 검증했다는 뜻은 아니다. 지원 범위·남은 범위·검증 범위와 공개 소스 경로는 [전체 판정 데이터](feature-status.json)에 있다.
 
-미변경 행의 수치와 인용된 최종 VSIX 표현은 이전 검증 이력을 보존한다. [확장 검증](verification.json)과 [Desktop 0.6.0-preview.1 Windows 실행 검증](desktop-keymap-060-verification.json)에 릴리스별 집계와 실행 근거가 있다.
+미변경 행의 수치와 인용된 최종 VSIX 표현은 이전 검증 이력을 보존한다. [확장 검증](verification.json)과 [Desktop 0.7.0 Windows 실행 검증](desktop-keymap-070-verification.json)에 릴리스별 집계와 실행 근거가 있다.
 
-Desktop Windows 키맵은 JetBrains 2026.3 공식 기본 표 400개를 기준으로 추적한다. 소스에서 **173/400 (43.3%)**를 연결했고, Windows 설치본의 직접 입력과 동작은 **25/400 (6.3%)**를 확인했다. 이전의 72개 우선 목록은 릴리스 이력에 보존한다. [키맵 진행률과 다음 순서](desktop-keymap.md) · [400개 키의 판정과 근거](windows-keymap-audit.json)
+Desktop Windows 키맵은 JetBrains 2026.3 공식 기본 표 400개를 기준으로 추적한다. 소스에서 **177/400 (44.3%)**를 연결했고, Windows 설치본의 직접 입력과 동작은 **30/400 (7.5%)**를 확인했다. 이전의 72개 우선 목록은 릴리스 이력에 보존한다. [키맵 진행률과 다음 순서](desktop-keymap.md) · [400개 키의 판정과 근거](windows-keymap-audit.json)
 
 | 판정 | 항목 수 |
 | --- | ---: |
-| 구현 | 200 |
-| 부분 구현 | 2 |
+| 구현 | 199 |
+| 부분 구현 | 3 |
 | 미구현 | 0 |
 | VS Code 재사용 | 12 |
 | 지원 미확인 | 0 |
 | 호스트 구조 제약 | 2 |
 
-기능표 가중 점수는 **98.6%**다. (구현 + VS Code 재사용 + 부분 구현의 절반) ÷ 216으로 계산한다. 부분 구현 안에서 지원 범위가 늘면 각 행의 검증 기록에 반영한다.
+기능표 가중 점수는 **98.4%**다. (구현 + VS Code 재사용 + 부분 구현의 절반) ÷ 216으로 계산한다. 부분 구현 안에서 지원 범위가 늘면 각 행의 검증 기록에 반영한다.
 
 v0.176에서는 저장 스냅샷끼리 비교하고, 저장된 원본 연결을 현재 대상과 비교하며, 선택한 추가 변경의 SQL을 편집 가능한 초안으로 열 수 있다. 같은 스키마에서 명시적으로 매핑한 컬럼의 트리거 참조도 검토한다. 이번 변경은 정적 분석과 오프라인 테스트로 검증했다. 등급 변경은 0개이며 가중 점수는 213점이다.
 
@@ -51,6 +51,8 @@ Desktop 0.5.0-preview.1에서는 Ctrl을 두 번 눌러 Java 실행 구성과 �
 
 Desktop 0.6.0-preview.1에서는 Ctrl+Alt+M으로 Java 메서드를 추출하고, Alt+↓와 Alt+↑로 메서드나 생성자 사이를 이동한다. DB에서는 탐색기, SQL 편집기, 결과 그리드가 초점에 맞게 실행·새로고침·입력 키를 처리한다. 검수 목록은 기존 69개에서 72개로 늘었다. [화면별 키맵 검수표](desktop-keymap.md)
 
+Desktop 0.7.0은 Java 변수·필드 추출, 메서드 호출 인라인, 이동 키와 Java·SQL의 Ctrl+B 전환을 연결했다. MySQL·MariaDB 설치 검수에서는 탐색기와 그리드의 입력, NULL·DEFAULT의 검토와 커밋을 확인했다. IDEA-027은 메서드 인라인이 확인된 범위에 맞춰 부분 구현으로 정정했다. [설치 검증](desktop-keymap-070-verification.json)
+
 | ID | 제품 | 기능 | 현재 판정 |
 | --- | --- | --- | --- |
 | IDEA-001 | IntelliJ IDEA | IDE 전체 배치·도킹·네이티브 화면 | 호스트 구조 제약 |
@@ -79,7 +81,7 @@ Desktop 0.6.0-preview.1에서는 Ctrl+Alt+M으로 Java 메서드를 추출하고
 | IDEA-024 | IntelliJ IDEA | 기호·패키지 이름 변경 | 구현 |
 | IDEA-025 | IntelliJ IDEA | 변수·상수·필드 추출 | 구현 |
 | IDEA-026 | IntelliJ IDEA | 메서드 추출 | 구현 |
-| IDEA-027 | IntelliJ IDEA | 변수·메서드 인라인 | 구현 |
+| IDEA-027 | IntelliJ IDEA | 변수·메서드 인라인 | 부분 구현 |
 | IDEA-028 | IntelliJ IDEA | 클래스·멤버 이동 | 구현 |
 | IDEA-029 | IntelliJ IDEA | Change Signature·파라미터 전파 | 구현 |
 | IDEA-030 | IntelliJ IDEA | Safe Delete | 구현 |

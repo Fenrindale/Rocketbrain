@@ -6,23 +6,23 @@
 
 | 공식 Windows 기본 키맵 | 전체 | 연결 | 설치본 검증 | 연결 후 설치 검증 대기 | 부분 | 미연결 | 미확인 | 보류 | 연결·판정 남음 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| IntelliJ IDEA | 206 | 101 (49.0%) | 22 (10.7%) | 79 | 11 | 93 | 1 | 0 | 105 |
-| DataGrip | 194 | 72 (37.1%) | 3 (1.5%) | 69 | 10 | 110 | 1 | 1 | 122 |
-| 합계 | 400 | 173 (43.3%) | 25 (6.3%) | 148 | 21 | 203 | 2 | 1 | 227 |
+| IntelliJ IDEA | 206 | 105 (51.0%) | 26 (12.6%) | 79 | 11 | 89 | 1 | 0 | 101 |
+| DataGrip | 194 | 72 (37.1%) | 4 (2.1%) | 68 | 10 | 110 | 1 | 1 | 122 |
+| 합계 | 400 | 177 (44.3%) | 30 (7.5%) | 147 | 21 | 199 | 2 | 1 | 223 |
 
-연결은 Desktop 0.6.0-preview.1의 기본 입력이 해당 동작에 도달하는지 코드와 배포 구성에서 확인한 수다. 설치본 검증은 Windows 설치본에서 같은 입력과 화면의 동작을 확인한 기록이 있는 연결 항목이다. 부분 연결, 미연결, 미확인과 보류를 합쳐 연결·판정이 남은 수를 표시한다. 공개 표에 포함된 Oracle 루틴 디버깅과 에이전트 도구창도 400개 기준에 남겨 둔다. [항목별 키·판정·코드 근거](windows-keymap-audit.json) · [설치본 검증 기록](desktop-keymap-060-verification.json) · [DataGrip 디버거 사용 범위](https://www.jetbrains.com/help/datagrip/debugging-code.html)
+연결은 Desktop 0.7.0의 기본 입력이 해당 동작에 도달하는지 코드와 배포 구성에서 확인한 수다. 설치본 검증은 Windows 설치본에서 같은 입력과 화면의 동작을 확인한 기록이 있는 연결 항목이다. 부분 연결, 미연결, 미확인과 보류를 합쳐 연결·판정이 남은 수를 표시한다. 공개 표에 포함된 Oracle 루틴 디버깅과 에이전트 도구창도 400개 기준에 남겨 둔다. [항목별 키·판정·코드 근거](windows-keymap-audit.json) · [설치본 검증 기록](desktop-keymap-070-verification.json) · [DataGrip 디버거 사용 범위](https://www.jetbrains.com/help/datagrip/debugging-code.html)
 
 ## 설치본 검증 범위
 
-0.5.0-preview.1에서 0.6.0-preview.1로 업그레이드한 Windows 설치 기록을 대조했다. IntelliJ 22개는 Java 작업창·편집기·디버거에서, DataGrip 3개는 MySQL 8.4.13과 MariaDB 11.4.8의 SQL 자동완성·도구창 토글·Database Output에서 확인됐다. 동일 릴리스의 VSIX와 설치된 작업창·내장 확장 파일은 기록의 해시와 일치했다. [Windows 설치 검증](desktop-keymap-060-verification.json)
+기존 Windows 설치본을 0.7.0으로 올린 뒤 Java 편집기와 Project 트리, MySQL 8.4.13과 MariaDB 11.4.8의 SQL 편집기·탐색기·그리드에서 직접 키를 눌렀다. Java 네 가지 리팩터링 키와 Ctrl+B 양방향 이동, SQL Ctrl+B의 테이블·컬럼 사용처, 탐색기 표시와 그리드 행 이동을 확인했다. NULL과 DEFAULT는 SQL 검토 후 커밋된 값을 별도 DB 세션에서 대조했다. [Windows 설치 검증](desktop-keymap-070-verification.json)
 
-다른 공식 안내의 화면별 입력도 설치본에서 검증한 27개를 부록에 넣었다. IntelliJ의 Ctrl+클릭·Ctrl+N과 DataGrip의 SQL 실행·결과 그리드 제출·소스 연결 해제 등이 여기에 해당한다. DataGrip의 Ctrl+F2로 쿼리 취소와 소스 연결 해제를 확인했고, 공식 기본 표의 실행·디버그 중지는 부분 연결로 집계했다. 이 부록은 400개 표와 별도로 집계한다. [화면별 설치 검증 부록](windows-keymap-audit.json) · [SQL 콘솔](https://www.jetbrains.com/help/datagrip/code-editor.html) · [데이터 편집기](https://www.jetbrains.com/help/datagrip/data-editor-and-viewer.html)
+다른 공식 안내에 있는 화면별 검증 32개는 부록에 있다. 이번에 SQL 편집기와 그리드의 탐색기 표시(Alt+Shift+B), 그리드의 행 이동(Ctrl+G), NULL·DEFAULT(Ctrl+Alt+N/D)를 기록했다. Java 지역 변수 인라인과 SQL 저장 루틴의 역방향 사용처가 남아 있어 I176과 D135는 부분 연결로 집계한다. [항목별 대조표](windows-keymap-audit.json) · [SQL 탐색](https://www.jetbrains.com/help/datagrip/code-editor-navigation.html) · [데이터 편집기](https://www.jetbrains.com/help/datagrip/data-editor-and-viewer.html)
 
 ## 다음 작업
 
-1. Java의 변수 추출(Ctrl+Alt+V), 인라인(Ctrl+Alt+N), 이동(F6), 필드 추출(Ctrl+Alt+F)을 기존 리팩터링에 연결한다. 선언과 사용처 사이 이동(Ctrl+B)도 보완한다.
-2. DataGrip SQL 편집기에서 Ctrl+B의 사용처 전환을 보완한다. 화면별 부록에서는 탐색기에 해당 개체 표시(Alt+Shift+B), 그리드의 행 이동(Ctrl+G)과 NULL·DEFAULT 입력(Ctrl+Alt+N/D)을 진행한다. 같은 키가 다른 화면의 동작을 호출하는지 MySQL과 MariaDB에서 확인한다. [SQL 탐색](https://www.jetbrains.com/help/datagrip/code-editor-navigation.html) · [데이터 편집기](https://www.jetbrains.com/help/datagrip/data-editor-and-viewer.html)
-3. 이미 연결된 Java 이름 바꾸기(Shift+F6), 편집기 찾기(Ctrl+F), 공통 검색·도구창 키부터 Windows 설치본에서 직접 눌러 확인한다. 키 추가와 설치 검증의 결과는 같은 400개 ID에 기록한다.
+1. 지역 변수 인라인(Ctrl+Alt+N)과 SQL 저장 루틴의 Ctrl+B 사용처 이동을 보완한다.
+2. 이미 연결된 Java 이름 바꾸기(Shift+F6), 두 모드의 편집기 찾기(Ctrl+F)와 파일 내 찾기(Ctrl+Shift+F)를 Windows 설치본에서 직접 눌러 확인한다.
+3. Ctrl+Alt+L의 선택 영역 서식 지정과 F2·Shift+F2의 현재 파일 진단 이동을 두 모드에서 보완한다.
 
 ## 이전 릴리스의 우선 작업 목록
 

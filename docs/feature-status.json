@@ -1,5 +1,5 @@
 {
-  "version": "0.180.7",
+  "version": "0.180.8",
   "asOf": "2026-11-30",
   "total": 216,
   "fullProductParityVerified": false,
@@ -30,15 +30,15 @@
     }
   },
   "summary": {
-    "implemented": 200,
-    "partial": 2,
+    "implemented": 199,
+    "partial": 3,
     "not-implemented": 0,
     "host-provided": 12,
     "unverified": 0,
     "platform-limited": 2
   },
   "referenceProgress": {
-    "percent": 98.6,
+    "percent": 98.4,
     "formula": "(implemented + host-provided + 0.5 * partial) / 216 * 100",
     "meaning": "기능 개수에 따른 참고지표이며 실제 개발 공수나 원본 제품 동등성의 완료율이 아니다."
   },
@@ -520,6 +520,11 @@
         "version": "0.6.0-preview.1",
         "scope": "Alt+↓와 Alt+↑로 같은 Java 파일의 다음·이전 메서드와 생성자로 이동한다. 오버로드와 중첩 선언을 소스 순서로 찾는다.",
         "evidence": "docs/desktop-keymap-060-verification.json"
+      },
+      "desktopProfile": {
+        "version": "0.7.0",
+        "scope": "Java 편집기 Ctrl+B로 JDT 선언을 열고 같은 키로 메서드의 사용처를 찾는다.",
+        "evidence": "docs/desktop-keymap-070-verification.json"
       }
     },
     {
@@ -548,6 +553,11 @@
           "test/java-usage-search-host.js"
         ],
         "originalProductParityVerified": false
+      },
+      "desktopProfile": {
+        "version": "0.7.0",
+        "scope": "Java 메서드 선언에서 Ctrl+B로 원래 호출을 찾아 해당 줄로 돌아간다.",
+        "evidence": "docs/desktop-keymap-070-verification.json"
       }
     },
     {
@@ -822,6 +832,11 @@
           "test/java-named-extraction-host.js"
         ],
         "originalProductParityVerified": false
+      },
+      "desktopProfile": {
+        "version": "0.7.0",
+        "scope": "Ctrl+Alt+V와 Ctrl+Alt+F로 이름을 넣어 변수·필드 추출을 검토하고 적용하거나 취소한다.",
+        "evidence": "docs/desktop-keymap-070-verification.json"
       }
     },
     {
@@ -867,11 +882,13 @@
       "category": "리팩터링·코드 생성",
       "feature": "변수·메서드 인라인",
       "priority": "P1",
-      "status": "implemented",
-      "label": "구현",
+      "status": "partial",
+      "label": "부분 구현",
       "delivery": "rocketbrain",
-      "scope": "Java 변수와 private 메서드를 확인된 바인딩으로 인라인한다. 인스턴스 호출에서 선택한 수신자, 생성자와 인수·필드 읽기의 순서를 보존하거나 안전한 증거가 부족하면 거부한다.",
-      "remaining": [],
+      "scope": "private 메서드 호출을 바인딩으로 인라인한다. 선택한 수신자와 인수·필드 읽기의 평가 순서를 검토하고 안전한 근거가 부족하면 거부한다.",
+      "remaining": [
+        "지역 변수 인라인"
+      ],
       "verification": {
         "state": "v0.89-installed-coverage",
         "scopeProvenance": {
@@ -886,6 +903,11 @@
           "test/java-instance-inline-host.js"
         ],
         "originalProductParityVerified": false
+      },
+      "desktopProfile": {
+        "version": "0.7.0",
+        "scope": "Ctrl+Alt+N으로 메서드 호출 인라인을 검토·적용하고 한 번의 Undo로 복원한다.",
+        "evidence": "docs/desktop-keymap-070-verification.json"
       }
     },
     {
@@ -919,6 +941,11 @@
         "version": "0.179.0",
         "evidence": "docs/ui-reachability-audit.md",
         "state": "declared-placement"
+      },
+      "desktopProfile": {
+        "version": "0.7.0",
+        "scope": "F6으로 파일·패키지·클래스·멤버의 이동 대상을 고르고 Java 클래스 파일의 이동 결과를 확인했다.",
+        "evidence": "docs/desktop-keymap-070-verification.json"
       }
     },
     {
@@ -4871,6 +4898,11 @@
         "version": "0.3.0-preview.1",
         "scope": "활성 MySQL·MariaDB 연결의 일반 SQL 편집기에서 F4로 실제 테이블과 뷰를 연다. 다른 스키마의 확인된 객체는 같은 연결의 읽기 전용 미리보기로 연다.",
         "evidence": "docs/desktop-keymap.md"
+      },
+      "desktopProfile": {
+        "version": "0.7.0",
+        "scope": "MySQL·MariaDB에서 Ctrl+B로 테이블·컬럼의 DDL을 열고 SQL 편집기의 해당 사용처를 찾는다.",
+        "evidence": "docs/desktop-keymap-070-verification.json"
       }
     },
     {
@@ -5638,6 +5670,11 @@
         "version": "0.2.0-preview.1",
         "scope": "왼쪽 데이터베이스 탐색기에서 테이블 미리보기를 열고 하단에서 셀을 편집·검토·적용·커밋한다.",
         "evidence": "docs/desktop-workspace-verification.json"
+      },
+      "desktopProfile": {
+        "version": "0.7.0",
+        "scope": "Ctrl+Alt+N/D로 NULL·DEFAULT를 초안에 넣고, SQL 검토 후 커밋된 값이 별도 세션에서 보이는지 확인했다.",
+        "evidence": "docs/desktop-keymap-070-verification.json"
       }
     },
     {
@@ -6714,10 +6751,22 @@
         "version": "0.6.0-preview.1",
         "scope": "SQL 자동완성 중 Ctrl+Enter 실행을 막고, F4·Ctrl+B·Ctrl+F2·Ctrl+F5의 탐색기·SQL·그리드 경로를 포커스에 맞게 분리한다.",
         "evidence": "docs/desktop-keymap-060-verification.json"
+      },
+      "desktopProfile": {
+        "version": "0.7.0",
+        "scope": "Alt+Shift+B와 Ctrl+G의 SQL 편집기·탐색기·그리드 범위를 검증했다.",
+        "evidence": "docs/desktop-keymap-070-verification.json"
       }
     }
   ],
-  "stateChanges": [],
+  "stateChanges": [
+    {
+      "id": "IDEA-027",
+      "from": "implemented",
+      "to": "partial",
+      "reason": "기존 증거는 메서드 호출 인라인에 해당한다. 지역 변수 인라인의 현재 입력과 구현이 확인되지 않았다."
+    }
+  ],
   "publicWorkflow": "docs/verification.json",
   "localVerification": {
     "vsixSha256": "b9c7ec88941309217b4299e75f8a8df6e57c27ccda11bd611febfecb76e225ff",
@@ -6753,7 +6802,7 @@
     "comparisonWeightsChanged": false
   },
   "desktopProfile": {
-    "version": "0.6.0-preview.1",
+    "version": "0.7.0",
     "deferredFeatures": [
       "IDEA-115",
       "IDEA-116",
@@ -6767,31 +6816,31 @@
       "dataset": "docs/windows-keymap-audit.json",
       "baseline": "jetbrains-windows-2026.3-2026-11-30",
       "capturedOn": "2026-11-30",
-      "verification": "docs/desktop-keymap-060-verification.json",
+      "verification": "docs/desktop-keymap-070-verification.json",
       "auditItems": 400,
-      "linked": 173,
+      "linked": 177,
       "partial": 21,
-      "missing": 203,
+      "missing": 199,
       "unconfirmed": 2,
       "deferred": 1,
-      "connectionPercent": 43.3,
-      "windowsVerified": 25,
-      "windowsVerificationPercent": 6.3,
-      "linkedPendingWindowsVerification": 148,
-      "remainingConnection": 227,
+      "connectionPercent": 44.3,
+      "windowsVerified": 30,
+      "windowsVerificationPercent": 7.5,
+      "linkedPendingWindowsVerification": 147,
+      "remainingConnection": 223,
       "products": {
         "idea": {
           "auditItems": 206,
-          "linked": 101,
+          "linked": 105,
           "partial": 11,
-          "missing": 93,
+          "missing": 89,
           "unconfirmed": 1,
           "deferred": 0,
-          "connectionPercent": 49,
-          "windowsVerified": 22,
-          "windowsVerificationPercent": 10.7,
+          "connectionPercent": 51,
+          "windowsVerified": 26,
+          "windowsVerificationPercent": 12.6,
           "linkedPendingWindowsVerification": 79,
-          "remainingConnection": 105
+          "remainingConnection": 101
         },
         "datagrip": {
           "auditItems": 194,
@@ -6801,13 +6850,13 @@
           "unconfirmed": 1,
           "deferred": 1,
           "connectionPercent": 37.1,
-          "windowsVerified": 3,
-          "windowsVerificationPercent": 1.5,
-          "linkedPendingWindowsVerification": 69,
+          "windowsVerified": 4,
+          "windowsVerificationPercent": 2.1,
+          "linkedPendingWindowsVerification": 68,
           "remainingConnection": 122
         }
       },
-      "supplementalWindowsVerified": 27,
+      "supplementalWindowsVerified": 32,
       "priorPriorityList": {
         "auditItems": 72,
         "linked": 72,
