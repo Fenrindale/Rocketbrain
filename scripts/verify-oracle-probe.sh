@@ -148,7 +148,10 @@ writeFileSync(env.ROCKETBRAIN_ORACLE_PROBE_REPORT, JSON.stringify({
     scalarAtDeployedBreakpoint: 20, selectedDirectCallee: 'RB_PROBE_SECOND', selectedCalleeInput: 30,
     zeroArguments: true, rejectedUnsupportedSignatures: 7, rollbackVerified: true },
   scalarRecord: { executableLine: 7, amount: 7, arithmeticAndStringLength: 22, textResult: 'active  !', nullField: true,
-    rejectedUnsupportedExpressions: 5, otherFrameRejected: true, stateUnchanged: true, rollbackVerified: true }
+    rejectedUnsupportedExpressions: 5, otherFrameRejected: true, stateUnchanged: true, rollbackVerified: true },
+  booleanDateScalars: { executableLine: 12, dateWithTime: '2026-11-30T14:15:16', halfDayLater: '2026-12-01T02:15:16',
+    dateDifference: '0.5', booleanNull: true, shortCircuit: true, recordFields: ['BOOLEAN', 'DATE'],
+    rejectedUnsupportedExpressions: 10, stateUnchanged: true, rollbackVerified: true }
 }, null, 2) + '\n');
 JS
 fi

@@ -33,6 +33,10 @@ final class ProbeWorker {
     private static final int LIMIT = 4 * 1024 * 1024;
     private static final String DRIVER = "oracle.jdbc.OracleDriver";
     private static final String PACKAGE = "SYS.DBMS_DEBUG.";
+    private static final String DATE_OUTPUT = "'SYYYY-MM-DD\"T\"HH24:MI:SS'";
+    private static final String DATE_INPUT = "'FXYYYY-MM-DD\"T\"HH24:MI:SS'";
+    private static final String DATE_VALUE = "(?!0000)[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])"
+        + "T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]";
     private static final String PROGRAM = "DECLARE p SYS.DBMS_DEBUG.program_info; rc BINARY_INTEGER; ";
     private static final String INFO = PACKAGE + "info_getStackDepth + " + PACKAGE + "info_getBreakpoint + " + PACKAGE + "info_getLineinfo";
     private static final String IDENTITY = "SELECT SYS_CONTEXT('USERENV','SERVICE_NAME'), SYS_CONTEXT('USERENV','CON_NAME'), "
@@ -82,7 +86,7 @@ final class ProbeWorker {
     }
     private record PackageRevision(Routine body, String bodyHash, String specHash) { }
     private record Source(String hash, boolean debug, String text) { }
-    private enum ExpressionType { NUMBER, VARCHAR2, BOOLEAN, NULL }
+    private enum ExpressionType { NUMBER, VARCHAR2, BOOLEAN, DATE, NULL }
     private record Expression(ExpressionType type, String sql) { }
     private record ValueBind(ExpressionType type, String value) { }
     private static final class Rejected extends Exception {
@@ -404,18 +408,31 @@ final class ProbeWorker {
     }
 
     private static ExpressionType compatible(Expression left, Expression right) throws Rejected {
-        if (left.type == ExpressionType.BOOLEAN || right.type == ExpressionType.BOOLEAN
-            || left.type != right.type && left.type != ExpressionType.NULL && right.type != ExpressionType.NULL) {
+        if (left.type != right.type && left.type != ExpressionType.NULL && right.type != ExpressionType.NULL) {
             throw new Rejected("expression-types");
         }
         return left.type == ExpressionType.NULL ? right.type : left.type;
     }
 
+    private static String sqlValue(Expression item) {
+        if (item.type != ExpressionType.BOOLEAN) return item.sql;
+        return "(CASE WHEN " + item.sql + " THEN 1 WHEN NOT " + item.sql + " THEN 0 END)";
+    }
+
+    private static Expression valueExpression(ExpressionType type, String valueSql) {
+        return new Expression(type, type == ExpressionType.BOOLEAN ? "(" + valueSql + " = 1)" : valueSql);
+    }
+
     private static Expression bindExpression(String operation, String value, ArrayList<ValueBind> bindings) throws Rejected {
-        ExpressionType type = "NUMBER".equals(operation) ? ExpressionType.NUMBER : ExpressionType.VARCHAR2;
+        ExpressionType type = switch (operation) {
+            case "NUMBER" -> ExpressionType.NUMBER;
+            case "DATE" -> ExpressionType.DATE;
+            default -> ExpressionType.VARCHAR2;
+        };
         if ("CHAR".equals(operation) && (value == null || value.getBytes(StandardCharsets.UTF_8).length > 1024)
             || type == ExpressionType.NUMBER && value != null &&
                 (value.length() > 128 || !value.matches("[+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[Ee][+-]?[0-9]{1,3})?"))
+            || type == ExpressionType.DATE && value != null && !value.matches(DATE_VALUE)
             || type == ExpressionType.VARCHAR2 && value != null &&
                 (value.getBytes(StandardCharsets.UTF_8).length > 4000 || value.indexOf(0) != -1)) throw new Rejected("expression");
         String column = "RB_B" + bindings.size();
@@ -423,6 +440,7 @@ final class ProbeWorker {
         if ("CHAR".equals(operation) && !value.isEmpty()) {
             column = "CAST(" + column + " AS CHAR(" + value.codePointCount(0, value.length()) + " CHAR))";
         }
+        if (type == ExpressionType.DATE) column = "TO_DATE(" + column + ", " + DATE_INPUT + ")";
         return new Expression(type, column);
     }
 
@@ -443,10 +461,10 @@ final class ProbeWorker {
         for (int index = count - 1; index >= 0; index--) {
             var operand = pop(values);
             common = new Expression(compatible(common, operand), "NULL");
-            arguments[index] = operand.sql;
+            arguments[index] = sqlValue(operand);
         }
         return common.type == ExpressionType.NULL ? common :
-            new Expression(common.type, name + "(" + String.join(", ", arguments) + ")");
+            valueExpression(common.type, name + "(" + String.join(", ", arguments) + ")");
     }
 
     private static Expression expressionOperation(String operation, ArrayDeque<Expression> values) throws Rejected {
@@ -456,6 +474,7 @@ final class ProbeWorker {
             case "NULL": return new Expression(ExpressionType.NULL, "NULL");
             case "TRUE": return new Expression(ExpressionType.BOOLEAN, "(1 = 1)");
             case "FALSE": return new Expression(ExpressionType.BOOLEAN, "(1 = 0)");
+            case "BOOLEAN_NULL": return new Expression(ExpressionType.BOOLEAN, "(1 = NULL)");
             case "ABS_1", "CEIL_1", "FLOOR_1", "ROUND_1", "SIGN_1", "TRUNC_1":
                 return typedCall(operation.substring(0, operation.length() - 2), values, number, number);
             case "MOD_2", "ROUND_2", "TRUNC_2":
@@ -474,8 +493,8 @@ final class ProbeWorker {
                 var fallback = pop(values);
                 var selected = pop(values);
                 var test = predicate(pop(values));
-                return new Expression(compatible(selected, fallback),
-                    "(CASE WHEN " + test + " THEN " + selected.sql + " ELSE " + fallback.sql + " END)");
+                return valueExpression(compatible(selected, fallback),
+                    "(CASE WHEN " + test + " THEN " + sqlValue(selected) + " ELSE " + sqlValue(fallback) + " END)");
             }
             case "POS", "NEG": {
                 var operand = pop(values);
@@ -485,8 +504,7 @@ final class ProbeWorker {
             case "NOT": return new Expression(ExpressionType.BOOLEAN, "(NOT " + predicate(pop(values)) + ")");
             case "IS_NULL", "IS_NOT_NULL": {
                 var operand = pop(values);
-                if (operand.type == ExpressionType.BOOLEAN) throw new Rejected("expression-types");
-                return new Expression(ExpressionType.BOOLEAN, "(" + operand.sql
+                return new Expression(ExpressionType.BOOLEAN, "(" + sqlValue(operand)
                     + ("IS_NULL".equals(operation) ? " IS NULL)" : " IS NOT NULL)"));
             }
             case "OR", "AND": {
@@ -509,19 +527,35 @@ final class ProbeWorker {
         var right = pop(values);
         var left = pop(values);
         ExpressionType type;
+        String a = sqlValue(left), b = sqlValue(right);
         if (List.of("ADD", "SUB", "MUL", "DIV").contains(operation)) {
-            type = ExpressionType.NUMBER;
-            require(left, type);
-            require(right, type);
+            if (left.type == ExpressionType.DATE || right.type == ExpressionType.DATE) {
+                if ("SUB".equals(operation) && left.type == ExpressionType.DATE && right.type == ExpressionType.DATE) {
+                    type = ExpressionType.NUMBER;
+                } else if (left.type == ExpressionType.DATE && List.of("ADD", "SUB").contains(operation)) {
+                    require(right, ExpressionType.NUMBER);
+                    if (right.type == ExpressionType.NULL) b = "CAST(NULL AS NUMBER)";
+                    type = ExpressionType.DATE;
+                } else if (right.type == ExpressionType.DATE && "ADD".equals(operation)) {
+                    require(left, ExpressionType.NUMBER);
+                    if (left.type == ExpressionType.NULL) a = "CAST(NULL AS NUMBER)";
+                    type = ExpressionType.DATE;
+                } else throw new Rejected("expression-types");
+            } else {
+                type = ExpressionType.NUMBER;
+                require(left, type);
+                require(right, type);
+            }
         } else if ("CONCAT".equals(operation)) {
             type = ExpressionType.VARCHAR2;
             require(left, type);
             require(right, type);
         } else {
-            compatible(left, right);
+            var common = compatible(left, right);
+            if (common == ExpressionType.BOOLEAN && !List.of("EQ", "NE").contains(operation)) throw new Rejected("expression-types");
             type = ExpressionType.BOOLEAN;
         }
-        return new Expression(type, "(" + left.sql + " " + symbol + " " + right.sql + ")");
+        return new Expression(type, "(" + a + " " + symbol + " " + b + ")");
     }
 
     private String[] evaluate(Request request) throws Exception {
@@ -531,7 +565,7 @@ final class ProbeWorker {
         for (int i = 0; i < request.values.length; i += 2) {
             String op = request.values[i], value = request.values[i + 1];
             if (op == null) throw new Rejected("expression");
-            if (List.of("NUMBER", "VARCHAR2", "CHAR").contains(op)) stack.push(bindExpression(op, value, bindings));
+            if (List.of("NUMBER", "VARCHAR2", "CHAR", "DATE").contains(op)) stack.push(bindExpression(op, value, bindings));
             else {
                 if (value != null) throw new Rejected("expression");
                 var expression = expressionOperation(op, stack);
@@ -541,9 +575,11 @@ final class ProbeWorker {
         }
         if (stack.size() != 1) throw new Rejected("expression");
         var expression = stack.pop();
-        String sql = expression.type == ExpressionType.BOOLEAN
-            ? "CASE WHEN " + expression.sql + " THEN 'TRUE' WHEN NOT " + expression.sql + " THEN 'FALSE' ELSE NULL END"
-            : expression.sql;
+        String sql = switch (expression.type) {
+            case BOOLEAN -> "CASE WHEN " + expression.sql + " THEN 'TRUE' WHEN NOT " + expression.sql + " THEN 'FALSE' ELSE NULL END";
+            case DATE -> "TO_CHAR(" + expression.sql + ", " + DATE_OUTPUT + ")";
+            default -> expression.sql;
+        };
         // Every value stays a bind; generated columns let predicate rendering reuse it.
         if (bindings.isEmpty()) sql = "SELECT " + sql + " FROM SYS.DUAL";
         else {
@@ -564,12 +600,19 @@ final class ProbeWorker {
                 if (expression.type == ExpressionType.NUMBER) {
                     var number = result.getBigDecimal(1);
                     value = number == null ? null : number.stripTrailingZeros().toPlainString();
-                } else value = result.getString(1);
+                } else {
+                    value = result.getString(1);
+                    if (value != null && expression.type == ExpressionType.DATE) {
+                        value = value.trim();
+                        if (!value.matches(DATE_VALUE)) throw new Rejected("expression-date");
+                    }
+                }
                 if (value != null && value.getBytes(StandardCharsets.UTF_8).length > 32767) throw new Rejected("expression-range");
                 return new String[] {expression.type.name(), value};
             }
         } catch (SQLException failure) {
             if (failure.getErrorCode() == 1476) throw new Rejected("expression-divide");
+            if (failure.getErrorCode() >= 1800 && failure.getErrorCode() < 1900) throw new Rejected("expression-date");
             if (List.of(1426, 1489, 1722, 6502, 17026).contains(failure.getErrorCode())) throw new Rejected("expression-range");
             throw failure;
         }
@@ -667,13 +710,14 @@ final class ProbeWorker {
         }
     }
 
-    private String[] value(Request request) throws Exception {
+    private String[] value(Request request, boolean date) throws Exception {
         fields(request, 2);
         String name = request.values[0];
         if (name == null || !name.matches("[A-Z][A-Z0-9_$#]{0,29}(\\.[A-Z][A-Z0-9_$#]{0,29})?") ||
             !"0".equals(request.values[1])) throw new Rejected("input");
         try (var statement = call("DECLARE rc BINARY_INTEGER; scalar_value VARCHAR2(32767); BEGIN rc := " + PACKAGE
-            + "GET_VALUE(?, ?, scalar_value, NULL); " + status(WATCH) + "? := scalar_value; END;", request.seconds)) {
+            + "GET_VALUE(?, ?, scalar_value, " + (date ? DATE_OUTPUT : "NULL") + "); "
+            + status(WATCH) + "? := scalar_value; END;", request.seconds)) {
             statement.setString(1, name);
             statement.setInt(2, 0);
             statement.registerOutParameter(3, Types.VARCHAR);
@@ -704,10 +748,10 @@ final class ProbeWorker {
         if (operation.equals("open")) return open(request);
         if (connection == null || closed || aborted && !operation.equals("close")) throw new Rejected("closed");
         if (List.of("prepare", "initialize", "arm", "invoke", "cancel").contains(operation) && !target
-            || List.of("inspect", "attach", "target-running", "synchronize", "advance", "line-map", "set-breakpoint", "delete-breakpoint", "toggle-breakpoint", "get-value", "evaluate", "detach").contains(operation) && target) {
+            || List.of("inspect", "attach", "target-running", "synchronize", "advance", "line-map", "set-breakpoint", "delete-breakpoint", "toggle-breakpoint", "get-value", "get-date", "evaluate", "detach").contains(operation) && target) {
             throw new Rejected("role");
         }
-        if (List.of("target-running", "synchronize", "advance", "line-map", "set-breakpoint", "delete-breakpoint", "toggle-breakpoint", "get-value", "evaluate", "detach").contains(operation) && !attached) {
+        if (List.of("target-running", "synchronize", "advance", "line-map", "set-breakpoint", "delete-breakpoint", "toggle-breakpoint", "get-value", "get-date", "evaluate", "detach").contains(operation) && !attached) {
             throw new Rejected("phase");
         }
         return switch (operation) {
@@ -735,7 +779,7 @@ final class ProbeWorker {
             case "set-breakpoint" -> breakpoint(request, true);
             case "delete-breakpoint" -> breakpoint(request, false);
             case "toggle-breakpoint" -> toggleBreakpoint(request);
-            case "get-value" -> value(request);
+            case "get-value", "get-date" -> value(request, operation.equals("get-date"));
             case "evaluate" -> evaluate(request);
             case "detach" -> { var reply = simple(request, "DETACH_SESSION", false); attached = false; ownedBreakpoints.clear(); yield reply; }
             case "cancel" -> { fields(request, 0); var statement = running; if (statement != null) statement.cancel(); yield none(); }

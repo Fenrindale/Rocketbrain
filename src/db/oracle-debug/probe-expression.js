@@ -13,8 +13,10 @@ const binary = new Map([
 ]);
 const reserved = new Set(['CASE', 'WHEN', 'THEN', 'ELSE', 'END', 'IS', 'NOT', 'AND', 'OR', 'NULL', 'TRUE', 'FALSE']);
 const declarationKeywords = new Set(['TYPE', 'SUBTYPE', 'CURSOR', 'PRAGMA', 'FUNCTION', 'PROCEDURE', 'BEGIN']);
-const declaredScalarTypes = new Set(['NUMBER', 'VARCHAR2']);
+const declaredScalarTypes = new Set(['NUMBER', 'VARCHAR2', 'BOOLEAN', 'DATE']);
 const editorReference = /[A-Za-z][A-Za-z0-9_$#]*(?:[ \t]*\.[ \t]*[A-Za-z][A-Za-z0-9_$#]*)*/u;
+const dateOnly = /^(?!0000)\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/u;
+const dateTime = /^(?!0000)\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d$/u;
 const builtinArity = new Map([
   ['ABS', [1]], ['CEIL', [1]], ['FLOOR', [1]], ['MOD', [2]], ['ROUND', [1, 2]], ['SIGN', [1]], ['TRUNC', [1, 2]],
   ['LENGTH', [1]], ['LOWER', [1]], ['UPPER', [1]], ['TRIM', [1]], ['REPLACE', [2, 3]], ['SUBSTR', [2, 3]],
@@ -71,6 +73,11 @@ function parseExpression(text) {
       expect('END');
       for (let i = 0; i < branches; i++) emit('CASE');
     } else if (['NULL', 'TRUE', 'FALSE'].includes(token)) emit(token);
+    else if (token === 'DATE' && tokens[at]?.startsWith("'")) {
+      const value = tokens[at++].slice(1, -1);
+      if (!dateOnly.test(value)) throw invalid('Use DATE followed by a YYYY-MM-DD date literal.');
+      emit('DATE', value + 'T00:00:00');
+    }
     else if (token?.startsWith("'")) emit('CHAR', token.slice(1, -1).replaceAll("''", "'"));
     else if (token && token.length <= 128 && numeric.test(token)) emit('NUMBER', token);
     else if (token && identifier.test(token) && !reserved.has(token)) {
@@ -199,6 +206,19 @@ function declaredScalars(source) {
 }
 
 function scalarOperand(type, value) {
+  if (type === 'BOOLEAN') {
+    if (value === null) return ['BOOLEAN_NULL', null];
+    const truth = value.trim().toUpperCase();
+    if (truth === 'TRUE' || truth === 'FALSE') return [truth, null];
+    throw invalid('Oracle did not return a valid PL/SQL BOOLEAN value.');
+  }
+  if (type === 'DATE') {
+    const normalized = value === null ? null : value.trim();
+    if (normalized !== null && !dateTime.test(normalized)) {
+      throw invalid('Oracle did not return a supported DATE with a positive year.');
+    }
+    return [type, normalized];
+  }
   const normalized = type === 'NUMBER' && typeof value === 'string' ? value.trim() : value;
   if (normalized !== null && (type === 'NUMBER'
     ? normalized.length > 128 || !numeric.test(normalized)
@@ -208,4 +228,4 @@ function scalarOperand(type, value) {
   return [type, normalized];
 }
 
-module.exports = { declaredScalars, editorReference, parseExpression, scalarOperand };
+module.exports = { dateTime, declaredScalars, editorReference, parseExpression, scalarOperand };

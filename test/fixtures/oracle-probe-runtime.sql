@@ -167,6 +167,27 @@ END;
 /
 ALTER PROCEDURE RB_PROBE_TEST.RB_PROBE_RECORD COMPILE DEBUG;
 
+CREATE PROCEDURE RB_PROBE_TEST.RB_PROBE_TYPED(p_seed IN NUMBER) IS
+  TYPE status_t IS RECORD (marked BOOLEAN, due DATE);
+  v_status status_t;
+  v_ready BOOLEAN := TRUE;
+  v_pending BOOLEAN := FALSE;
+  v_unknown BOOLEAN;
+  v_start DATE := DATE '2026-11-30' + 51316 / 86400;
+  v_missing DATE;
+BEGIN
+  v_status.marked := v_ready;
+  v_status.due := v_start + 0.5;
+  INSERT INTO RB_PROBE_TEST.RB_PROBE_EVENTS(payload) VALUES(p_seed);
+  IF NOT v_ready OR v_pending OR v_unknown IS NOT NULL OR v_missing IS NOT NULL
+    OR v_start <> DATE '2026-11-30' + 51316 / 86400
+    OR NOT v_status.marked OR v_status.due <> v_start + 0.5 THEN
+    RAISE_APPLICATION_ERROR(-20105, 'Scalar evaluation changed the owned fixture state');
+  END IF;
+END;
+/
+ALTER PROCEDURE RB_PROBE_TEST.RB_PROBE_TYPED COMPILE DEBUG;
+
 CREATE FUNCTION RB_PROBE_TEST.RB_PROBE_BREAKPOINTS(p_seed IN NUMBER)
 RETURN NUMBER
 IS

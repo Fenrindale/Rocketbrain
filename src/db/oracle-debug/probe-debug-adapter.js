@@ -3,6 +3,7 @@
 const { createHash } = require('node:crypto');
 const { stepTargets } = require('./probe-step-targets');
 const { breakpointProperties, breakpointOutcome } = require('./probe-breakpoint-properties');
+const { declaredScalars } = require('./probe-expression');
 const threadId = 1;
 const sourceReference = 1;
 const scalarName = /^[A-Za-z][A-Za-z0-9_$#]{0,127}$/;
@@ -25,6 +26,7 @@ function makeOracleProbeAdapter(vscode, probe, launch) {
     throw Error('Invalid captured Oracle routine source.');
   }
   const source = { name: routine.name + '.sql', ...(launch.sourcePath ? { path: launch.sourcePath } : { sourceReference }) };
+  const types = declaredScalars(launch.source);
   const breakpoints = new Map();
   const temporaryBreakpoints = new Map();
   const callees = new Map();
@@ -218,7 +220,8 @@ function makeOracleProbeAdapter(vscode, probe, launch) {
       throw Error('Choose a scalar expression in the current Oracle frame.');
     }
     const text = expression.trim(), name = text.toUpperCase();
-    const value = scalarName.test(text) && !scalarConstants.has(name) ? await probe.readScalar(name) :
+    const typedDate = ownLocation(current.location) && types.get(name) === 'DATE';
+    const value = scalarName.test(text) && !scalarConstants.has(name) && !typedDate ? await probe.readScalar(name) :
       await probe.evaluateScalarExpression(text);
     if (value.kind === 'value') return value.value;
     if (value.kind === 'null') return 'NULL';

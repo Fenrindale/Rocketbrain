@@ -8,6 +8,7 @@ const { javaExecutable, copyJdbcDriverArtifact } = require('../jdbc');
 const jdbcWorkerSource = require('../jdbc-worker-source.json');
 const probeWorkerSource = require('./probe-worker-source.json');
 const { OracleProbeError, approvedOrigin, ownedRoutine, scalarBind, valueReference, plainString, validateIdentity } = require('./probe-transport');
+const { dateTime } = require('./probe-expression');
 
 const protocol = 'RBPROBE1';
 const maxFrame = 4 * 1024 * 1024;
@@ -23,6 +24,7 @@ const workerFailures = new Map([
   ['expression-types', ['invalid-expression', 'Use compatible declared scalar types for each Oracle operator.']],
   ['expression-range', ['invalid-expression', 'The Oracle scalar result or operand is out of range.']],
   ['expression-divide', ['invalid-expression', 'Oracle cannot divide by zero.']],
+  ['expression-date', ['invalid-expression', 'The Oracle date is invalid or outside the supported range.']],
   ['identity', ['identity-mismatch', 'The Oracle session did not match the approved service, container, database and login.']],
   ['driver', ['driver', 'The approved JAR does not provide the Oracle Thin JDBC driver.']]
 ]);
@@ -184,6 +186,13 @@ function targetLease(identity, wire, issue) {
 
 function controllerLease(identity, wire, authorize) {
   const request = wire.request;
+  async function readValue(name, frame, operation, deadline) {
+    if (typeof name !== 'string' || !valueReference.test(name) || frame !== 0) {
+      throw error('invalid-variable', 'Choose an owned scalar in the current PL/SQL frame.');
+    }
+    const [status, value] = await request(operation, [name, frame], deadline);
+    return { status, value };
+  }
   async function inspect(program, includeText, deadline) {
     const [sourceHash, debuggable, source, specHash] =
       await request('inspect', [...names(program), ...(includeText ? ['source'] : [])], deadline);
@@ -221,11 +230,10 @@ function controllerLease(identity, wire, authorize) {
       return { status: (await request('toggle-breakpoint', [id, enabled ? 1 : 0], deadline))[0] };
     },
     async getValue(name, frame, deadline) {
-      if (typeof name !== 'string' || !valueReference.test(name) || frame !== 0) {
-        throw error('invalid-variable', 'Choose an owned scalar in the current PL/SQL frame.');
-      }
-      const [status, value] = await request('get-value', [name, frame], deadline);
-      return { status, value };
+      return readValue(name, frame, 'get-value', deadline);
+    },
+    async getDateValue(name, frame, deadline) {
+      return readValue(name, frame, 'get-date', deadline);
     },
     async evaluateScalarExpression(instructions, deadline) {
       if (!Array.isArray(instructions) || instructions.length < 1 || instructions.length > 48 ||
@@ -235,8 +243,9 @@ function controllerLease(identity, wire, authorize) {
       }
       const fields = await request('evaluate', instructions.flat(), deadline);
       const [type, value] = fields;
-      if (fields.length !== 2 || !['NUMBER', 'VARCHAR2', 'BOOLEAN', 'NULL'].includes(type) ||
-          value !== null && (Buffer.byteLength(value) > 32767 || type === 'NULL' || type === 'BOOLEAN' && !['TRUE', 'FALSE'].includes(value))) {
+      if (fields.length !== 2 || !['NUMBER', 'VARCHAR2', 'BOOLEAN', 'DATE', 'NULL'].includes(type) ||
+          value !== null && (Buffer.byteLength(value) > 32767 || type === 'NULL' ||
+            type === 'BOOLEAN' && !['TRUE', 'FALSE'].includes(value) || type === 'DATE' && !dateTime.test(value))) {
         throw error('protocol', 'Oracle Probe returned an invalid scalar expression result.');
       }
       return Object.freeze(value === null ? { kind: 'null', type } : { kind: 'value', type, value });
