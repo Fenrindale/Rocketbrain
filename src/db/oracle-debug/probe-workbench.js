@@ -297,12 +297,14 @@ function registerOracleProbeWorkbench(vscode, { jdbc, getMode, createSession = (
       const range = selection?.isEmpty ? editor.document.getWordRangeAtPosition(selection.active, /[A-Za-z][A-Za-z0-9_$#]*/) : selection;
       if (range) expression = editor.document.getText(range).trim();
     } else expression = await vscode.window.showInputBox({
-      title: 'Evaluate Oracle Scalar', placeHolder: 'Scalar name in the current frame'
+      title: 'Evaluate Expression', placeHolder: 'Example: (v_total + 1) * 2'
     });
     if (expression === undefined) return;
-    if (!identifier.test(expression.toUpperCase())) throw Error('Choose one scalar name in the current Oracle frame.');
+    if (!expression.trim() || Buffer.byteLength(expression, 'utf8') > 1024) {
+      throw Error('Choose a scalar expression in the current Oracle frame.');
+    }
     if (!trusted() || vscode.debug.activeDebugSession !== active || !sessions.has(active.id)) return;
-    const result = await active.customRequest('evaluate', { expression, context: 'watch' });
+    const result = await active.customRequest('evaluate', { expression, context: fromEditor ? 'hover' : 'watch' });
     if (!disposed && vscode.debug.activeDebugSession === active && typeof result?.result === 'string') {
       await vscode.window.showInformationMessage(expression + ' = ' + result.result);
     }

@@ -295,6 +295,8 @@ test('Oracle evaluates bounded typed scalar expressions in the owned breakpoint 
     assert.deepEqual(await session.evaluateScalarExpression("'x' = 'x ' AND v_amount >= 1"), bool('TRUE'));
     assert.deepEqual(await session.evaluateScalarExpression("v_empty = 'x'"), { kind: 'null', type: 'BOOLEAN' });
     assert.deepEqual(await session.evaluateScalarExpression('v_empty IS NULL'), bool('TRUE'));
+    assert.deepEqual(await session.evaluateScalarExpression('FALSE AND 1 / 0 = 0'), bool('FALSE'));
+    assert.deepEqual(await session.evaluateScalarExpression('TRUE OR 1 / 0 = 0'), bool('TRUE'));
     assert.deepEqual(await session.evaluateScalarExpression(
       'CASE WHEN v_amount < 0 THEN 1 / 0 WHEN v_amount = 1.25 THEN p_seed + v_amount ELSE 1 / 0 END'), number('6.25'));
     await assert.rejects(session.evaluateScalarExpression('v_amount / 0'), { code: 'invalid-expression' });

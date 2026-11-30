@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const { createHash } = require('node:crypto');
 const { makeOracleProbeAdapter } = require('../src/db/oracle-debug/probe-debug-adapter');
 const { stepTargets } = require('../src/db/oracle-debug/probe-step-targets');
+const { declaredScalars, parseExpression } = require('../src/db/oracle-debug/probe-expression');
 
 const source = 'PROCEDURE OBSERVE IS\nBEGIN\n  NULL;\nEND;\n';
 const routine = { owner: 'FIXTURE', type: 'PROCEDURE', name: 'OBSERVE',
@@ -24,6 +25,11 @@ function setup(override = {}, config = {}) {
     async setBreakpoint(line) { calls.push(['set', line]); return { id: 7, line }; },
     async removeBreakpoint(line) { calls.push(['remove', line]); return true; },
     async readScalar(name) { calls.push(['value', name]); return { kind: 'value', value: '735' }; },
+    async evaluateScalarExpression(expression) {
+      const plan = parseExpression(expression);
+      calls.push(['expression', plan]);
+      return { kind: 'value', type: 'NUMBER', value: '743' };
+    },
     async stop() { calls.push(['stop']); },
     ...override
   };
@@ -66,11 +72,14 @@ test('Oracle adapter configures a live frame before acknowledging launch and exp
   const scopes = run.send('scopes', { frameId: id });
   await run.settled();
   const vars = run.send('variables', { variablesReference: run.answer(scopes).body.scopes[0].variablesReference });
-  const injection = run.send('evaluate', { frameId: id, expression: 'VALUE+8' });
+  const expression = run.send('evaluate', { frameId: id, expression: 'VALUE+8' });
+  const injection = run.send('evaluate', { frameId: id, expression: 'VALUE + OTHER_ROUTINE(8)' });
   await run.settled();
   assert.equal(run.answer(vars).body.variables[0].value, '735');
+  assert.equal(run.answer(expression).body.result, '743');
   assert.equal(run.answer(injection).success, false);
-  assert.deepEqual(run.calls.slice(1), [['set', 3], ['value', 'VALUE']]);
+  assert.deepEqual(run.calls.slice(1), [['set', 3], ['value', 'VALUE'],
+    ['expression', [['VARIABLE', 'VALUE'], ['NUMBER', '8'], ['ADD', null]]]]);
   run.adapter.dispose();
 });
 
@@ -248,4 +257,44 @@ test('DAP attach uses the already started target without accepting external IDs 
     assert.equal(run.answer(repeated).success, false);
     assert.equal(attached, 1);
   } finally { run.adapter.dispose(); }
+});
+
+test('Oracle typed evaluation only compiles bounded calls-free expressions and unambiguous declarations', () => {
+  assert.deepEqual(parseExpression('NOT (a >= 1.25 AND b IS NULL)'), [
+    ['VARIABLE', 'A'], ['NUMBER', '1.25'], ['GE', null], ['VARIABLE', 'B'], ['IS_NULL', null], ['AND', null], ['NOT', null]
+  ]);
+  assert.deepEqual(parseExpression("'a''b' || '\uD55C'"), [['CHAR', "a'b"], ['CHAR', '\uD55C'], ['CONCAT', null]]);
+  for (const unsupported of ['v + schema.fun()', 'v := 10', 'SELECT 1', 'v/*comment*/+1', 'a.b', 'a; b', '('.repeat(13) + '1' + ')'.repeat(13)]) {
+    assert.throws(() => parseExpression(unsupported), { code: 'invalid-expression' });
+  }
+  const source = 'FUNCTION SAMPLE(p IN NUMBER, q OUT VARCHAR2) RETURN NUMBER IS\n' +
+    'a NUMBER(18, 4); b CONSTANT VARCHAR2(50) := q\'[TEST DECLARE]\';\n' +
+    'c local_column%TYPE; d VARCHAR2(15); BEGIN FOR d IN 1..2 LOOP NULL; END LOOP; RETURN a; END;';
+  assert.deepEqual([...declaredScalars(source)], [['P', 'NUMBER'], ['Q', 'VARCHAR2'], ['A', 'NUMBER'], ['B', 'VARCHAR2']]);
+  assert.deepEqual([...declaredScalars(source.replace('RETURN a;', 'DECLARE a VARCHAR2(10); BEGIN NULL; END; RETURN a;'))], []);
+});
+
+test('DAP finishes one paused expression before starting a queued continuation', async () => {
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  const run = setup({
+    async evaluateScalarExpression() {
+      await pending;
+      return { kind: 'value', type: 'NUMBER', value: '16' };
+    }
+  });
+  try {
+    await run.start();
+    run.send('configurationDone');
+    const input = run.send('evaluate', { expression: '(VALUE + 1) * 2' });
+    const resume = run.send('continue', { threadId: 1 });
+    await run.settled();
+    assert.equal(run.answer(input), undefined);
+    assert.equal(run.answer(resume), undefined);
+    assert.equal(run.latestEvent('continued'), undefined);
+    release();
+    await run.settled();
+    assert.equal(run.answer(input).body.result, '16');
+    assert.equal(run.answer(resume).body.allThreadsContinued, true);
+  } finally { release(); run.adapter.dispose(); }
 });

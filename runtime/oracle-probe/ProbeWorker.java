@@ -372,7 +372,12 @@ final class ProbeWorker {
             }
             case "OR", "AND": {
                 var right = predicate(pop(values));
-                return new Expression(ExpressionType.BOOLEAN, "(" + predicate(pop(values)) + " " + operation + " " + right + ")");
+                var left = predicate(pop(values));
+                // PL/SQL short circuits even when the skipped operand would raise an error.
+                String result = "AND".equals(operation)
+                    ? "CASE WHEN NOT " + left + " THEN 0 WHEN NOT " + right + " THEN 0 WHEN " + left + " AND " + right + " THEN 1 END"
+                    : "CASE WHEN " + left + " THEN 1 WHEN " + right + " THEN 1 WHEN NOT " + left + " AND NOT " + right + " THEN 0 END";
+                return new Expression(ExpressionType.BOOLEAN, "(" + result + " = 1)");
             }
             default: break;
         }
@@ -410,7 +415,9 @@ final class ProbeWorker {
             if (List.of("NUMBER", "VARCHAR2", "CHAR").contains(op)) stack.push(bindExpression(op, value, bindings));
             else {
                 if (value != null) throw new Rejected("expression");
-                stack.push(expressionOperation(op, stack));
+                var expression = expressionOperation(op, stack);
+                if (expression.sql.length() > 12000) throw new Rejected("expression-range");
+                stack.push(expression);
             }
         }
         if (stack.size() != 1) throw new Rejected("expression");

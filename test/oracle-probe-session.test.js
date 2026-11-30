@@ -68,6 +68,7 @@ function fixture(overrides = {}) {
     deleteBreakpoint: effects('controller.deleteBreakpoint', () => ok),
     setBreakpointEnabled: effects('controller.setBreakpointEnabled', () => ok),
     getValue: effects('controller.getValue', name => {
+      if (name === 'EMPTY_TEXT') return { ...ok, value: null };
       const status = { NOTHING: 'error_nullvalue', MISSING: 'error_no_such_object', ITEMS: 'error_indexed_table' }[name];
       return status ? { status } : { ...ok, value: '42' };
     }),
@@ -107,6 +108,7 @@ test('Oracle Probe pauses at synchronization, applies exact breakpoints, steps, 
     stackDepth: 2, breakpointId: 1 });
   assert.deepEqual(await session.readScalar('answer'), { kind: 'value', value: '42' });
   assert.deepEqual(await session.readScalar('NOTHING'), { kind: 'null' });
+  assert.deepEqual(await session.readScalar('EMPTY_TEXT'), { kind: 'null' });
   assert.deepEqual(await session.readScalar('MISSING'), { kind: 'missing' });
   assert.deepEqual(await session.readScalar('ITEMS'), { kind: 'unavailable' });
   await assert.rejects(session.readScalar('now()'), { code: 'invalid-variable' });

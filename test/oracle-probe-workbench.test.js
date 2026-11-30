@@ -10,7 +10,7 @@ const recipe = { name: 'Loopback Oracle', driver: 'Approved Thin', port: 1529, s
 function fixture() {
   return { languageId: 'sql', uri: { scheme: 'file', fsPath: '/isolated/workspace/source.sql' },
     lineCount: 4, lineAt: line => ({ range: { start: { line } } }),
-    getText: () => 'PROCEDURE TEST_# IS\r\nBEGIN\r\n  NULL;\r\nEND;\r\n' };
+    getText: range => range?.sample ?? 'PROCEDURE TEST_# IS\r\nBEGIN\r\n  NULL;\r\nEND;\r\n' };
 }
 
 test('Oracle debugger accepts exact saved standalone source and validated loopback recipe fields', () => {
@@ -29,7 +29,7 @@ test('Oracle debugger accepts exact saved standalone source and validated loopba
 });
 
 test('Oracle workbench starts only from a one-use approved configuration and keeps credentials out of DAP configuration', async () => {
-  const document = fixture(), commands = new Map(), prompts = [], debugRequests = [];
+  const document = fixture(), commands = new Map(), prompts = [], debugRequests = [], information = [];
   let factory, firstLaunch, editPrompt, terminate;
   const decorations = new Map();
   const noop = () => ({ dispose() {} });
@@ -48,14 +48,17 @@ test('Oracle workbench starts only from a one-use approved configuration and kee
       get visibleTextEditors() { return [this.activeTextEditor]; },
       createTextEditorDecorationType(style) { return { content: style.after.contentText.trim(), dispose() {} }; },
       onDidChangeActiveTextEditor: noop, onDidChangeVisibleTextEditors: noop,
-      async showInputBox(info) { prompts.push(info.title); return info.value ?? 'owned-fixture-secret'; },
+      async showInputBox(info) {
+        prompts.push(info.title);
+        return info.title === 'Evaluate Expression' ? '(v_total + 1) * 2' : info.value ?? 'owned-fixture-secret';
+      },
       async showQuickPick(choices, options) {
         if (options.title === 'Smart Step Into') return choices[1];
         editPrompt = options;
         return choices[0];
       },
       async showWarningMessage(_message, _options, action) { return action; },
-      async showInformationMessage() {},
+      async showInformationMessage(message) { information.push(message); },
       async showErrorMessage(message) { assert.fail(message); }
     },
     debug: {
@@ -66,6 +69,7 @@ test('Oracle workbench starts only from a one-use approved configuration and kee
         firstLaunch = config;
         const session = { configuration: config, id: 'fixture-session', async customRequest(...args) {
           debugRequests.push(args);
+          if (args[0] === 'evaluate') return { result: args[1].context === 'watch' ? '16' : '21' };
           if (args[0] === 'rocketbrain/stepTargets') return { suspension: 5, targets: [
             { name: 'FIRST', type: 'FUNCTION', line: 4, column: 15 },
             { name: 'SECOND', type: 'FUNCTION', line: 4, column: 32 }
@@ -112,6 +116,10 @@ test('Oracle workbench starts only from a one-use approved configuration and kee
     assert(!JSON.stringify(firstLaunch).includes('owned-fixture-secret'));
     assert.equal(firstLaunch.type, 'rocketbrain-oracle-probe');
     await commands.get('rocketbrain.oracle.forceStepOver')();
+    await commands.get('rocketbrain.oracle.evaluateScalar')();
+    vscode.window.activeTextEditor.selection.sample = 'v_total * 3';
+    await commands.get('rocketbrain.oracle.quickEvaluateScalar')();
+    assert.deepEqual(information, ['(v_total + 1) * 2 = 16', 'v_total * 3 = 21']);
     await commands.get('rocketbrain.oracle.smartStepInto')();
     await commands.get('rocketbrain.oracle.forceStepInto')();
     await commands.get('rocketbrain.oracle.forceRunToCursor')();
@@ -123,7 +131,9 @@ test('Oracle workbench starts only from a one-use approved configuration and kee
     vscode.window.activeTextEditor.document = { ...document };
     vscode.window.showErrorMessage = async message => assert.match(message, /exact deployed Oracle routine source/);
     await commands.get('rocketbrain.oracle.forceRunToCursor')();
-    assert.deepEqual(debugRequests, [['rocketbrain/forceStepOver'], ['rocketbrain/stepTargets'],
+    assert.deepEqual(debugRequests, [['rocketbrain/forceStepOver'],
+      ['evaluate', { expression: '(v_total + 1) * 2', context: 'watch' }], ['evaluate', { expression: 'v_total * 3', context: 'hover' }],
+      ['rocketbrain/stepTargets'],
       ['rocketbrain/smartStepInto', { name: 'SECOND', suspension: 5 }], ['rocketbrain/forceStepInto'], ['rocketbrain/forceRunToCursor',
       { source: { path: document.uri.fsPath }, line: 3 }],
       ['rocketbrain/runToCursor', { source: { path: document.uri.fsPath }, line: 3 }],
