@@ -27,7 +27,7 @@ async function exerciseSqlNestedVariable(page, step, project) {
   await picker.getByText('Introduce Variable', { exact: true }).waitFor({ timeout: 15000 });
   await picker.locator('input').first().fill('held_branch');
   await page.keyboard.press('Enter');
-  await verifySavedSqlFixture(page,project,file,[
+  await verifySavedSqlFixture(page,project,file,'held_branch',[
     'DECLARE `held_branch` DECIMAL(12,4);\nDECLARE subtotal',
     'IF selector > 0 THEN\nSET subtotal = subtotal - 0.25;\nSET `held_branch` = ' + expression +
       ';\nRETURN adjustment + `held_branch`;\nELSEIF selector = 0 THEN\nRETURN adjustment;'

@@ -40,7 +40,7 @@ async function introduceSelectedVariable(page, project, { file, lines, expressio
   await picker.getByText('Introduce Variable', { exact: true }).waitFor({ timeout: 15000 });
   await picker.locator('input').first().fill(name);
   await page.keyboard.press('Enter');
-  await verifySavedSqlFixture(page,project,file,expected);
+  await verifySavedSqlFixture(page,project,file,name,expected);
 }
 
 async function exerciseSqlRepeatCaseVariable(page, step, project) {

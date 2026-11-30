@@ -28,7 +28,11 @@ async function selectSqlFixtureExpression(page, sourceLines, expression) {
   await statusbar(page).getByText(label, { exact: true }).first().waitFor({ timeout: 10000 });
 }
 
-async function verifySavedSqlFixture(page, project, file, fragments) {
+async function verifySavedSqlFixture(page, project, file, name, fragments) {
+  await page.locator('.quick-input-widget:visible').first().waitFor({state:'hidden',timeout:15000});
+  await page.locator('[id="workbench.parts.editor"] .monaco-editor .view-line:visible')
+    .filter({hasText:name}).first().waitFor({timeout:15000});
+  await placeCursor(page,name,-1);
   await page.keyboard.press('Control+s');
   const deadline = Date.now()+12000;
   let missing = fragments;

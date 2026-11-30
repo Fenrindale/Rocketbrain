@@ -27,7 +27,7 @@ async function exerciseSqlLoopVariable(page, step, project) {
   await picker.getByText('Introduce Variable', { exact: true }).waitFor({ timeout: 15000 });
   await picker.locator('input').first().fill('held_loop');
   await page.keyboard.press('Enter');
-  await verifySavedSqlFixture(page,project,file,[
+  await verifySavedSqlFixture(page,project,file,'held_loop',[
     'WHILE idx < steps DO\nBEGIN\nDECLARE `held_loop` DECIMAL(12,4);\nDECLARE amount DECIMAL(9,2) DEFAULT base;',
     'SET amount = amount + idx * 0.25;\nSET `held_loop` = ' + expression + ';\nSET total = total + `held_loop`;\nEND;'
   ]);
