@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { openSqlFixture, placeCursor } = require('./desktop-native-declaration-usage.cjs');
+const { openSqlFixture } = require('./desktop-native-declaration-usage.cjs');
 
 const fixtures = [
   { name: 'sql-routine-procedure-type-021.sql', prefix: 'CUR', choice: 'CURRENT_DATE', exclude: 'CURRENT_TIME',
@@ -44,7 +44,11 @@ async function exerciseSqlRoutineArgumentCompletion(page, step) {
   for (const { name, source, prefix, choice, exclude, expected } of fixtures) {
     await openSqlFixture(page, name);
     const column = source.indexOf(prefix) + prefix.length + 1;
-    await placeCursor(page, prefix, prefix.length - 1);
+    const editor = page.locator('[id="workbench.parts.editor"]');
+    await editor.locator('.view-line:visible').filter({hasText:source}).first().click({timeout:12000});
+    await editor.locator('.monaco-editor.focused:visible').first().waitFor({timeout:10000});
+    await page.keyboard.press('Control+Home');
+    for (let offset=1;offset<column;offset++) await page.keyboard.press('ArrowRight');
     await page.locator('[id="workbench.parts.statusbar"]').getByText('Ln ' + 1 + ', Col ' + column, { exact:true })
       .first().waitFor({ timeout:10000 });
     await page.keyboard.press('Control+Shift+Space');
