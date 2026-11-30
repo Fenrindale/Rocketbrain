@@ -56,6 +56,7 @@ class RocketbrainWorkbench {
 	private readonly javaHome: HTMLElement;
 	private readonly databaseHome: HTMLElement;
 	private appliedMode: WorkspaceMode | undefined;
+	private restoreStructure = false;
 	private pending = Promise.resolve();
 	private disposed = false;
 
@@ -271,6 +272,16 @@ class RocketbrainWorkbench {
 
 	private async arrange(mode: WorkspaceMode): Promise<void> {
 		const database = mode === 'database';
+		const auxiliaryBarVisible = this.layout.isVisible(Parts.AUXILIARYBAR_PART);
+		const outlineLocation = this.descriptors.getViewLocationById('outline');
+		const structureVisible = auxiliaryBarVisible && outlineLocation === ViewContainerLocation.AuxiliaryBar && this.views.isViewVisible('outline');
+		const restoredEmptyStructure = !this.appliedMode && structureVisible && !this.context.getContextKeyValue('workspaceFolderCount');
+		const files = this.descriptors.getViewContainerById(filesContainer);
+		const filesVisible = auxiliaryBarVisible && files && this.descriptors.getViewContainerLocation(files) === ViewContainerLocation.AuxiliaryBar && this.views.isViewContainerVisible(filesContainer);
+		if (database && this.appliedMode === 'java') {
+			this.restoreStructure = structureVisible;
+		}
+
 		this.layout.setPartHidden(true, Parts.ACTIVITYBAR_PART);
 		if (database || this.layout.isVisible(Parts.PANEL_PART)) {
 			this.dockPanelAtBottom();
@@ -281,7 +292,7 @@ class RocketbrainWorkbench {
 		this.moveContainer(resultsContainer, ViewContainerLocation.Panel);
 
 		const currentOutline = this.descriptors.getViewDescriptorById('outline');
-		if (currentOutline && this.descriptors.getViewLocationById(currentOutline.id) !== ViewContainerLocation.AuxiliaryBar) {
+		if (currentOutline && outlineLocation !== ViewContainerLocation.AuxiliaryBar) {
 			this.descriptors.moveViewToLocation(currentOutline, ViewContainerLocation.AuxiliaryBar, 'rocketbrain-workbench');
 		}
 
@@ -293,8 +304,10 @@ class RocketbrainWorkbench {
 			if (this.views.isViewContainerVisible(resultsContainer)) {
 				this.layout.setPartHidden(true, Parts.PANEL_PART);
 			}
-			if (this.titleBar && this.layout.getSize(Parts.EDITOR_PART).width >= 400) {
+			if (this.restoreStructure) {
 				await this.views.openView('outline');
+			} else if (filesVisible || restoredEmptyStructure) {
+				this.layout.setPartHidden(true, Parts.AUXILIARYBAR_PART);
 			}
 		}
 	}

@@ -6,6 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { test } = require('node:test');
 const { desktopJavaHome, discoverDesktopJdk, inspectDesktopRuntime } = require('../src/java/desktop-runtime');
+const { registerDesktopJavaSetup } = require('../src/java/desktop-setup-vscode');
 const { JDT_VERSION } = require('../src/java/runtime');
 
 const executable = name => name + (process.platform === 'win32' ? '.exe' : '');
@@ -61,4 +62,46 @@ test('desktop setup uses validated profile-managed assets while keeping explicit
   config.set('javaHome', path.join(target, 'missing'));
   assert.equal(inspect().jdk, undefined);
   assert.match(inspect().problems[0], /JDK/);
+});
+
+test('Java Setup opens the native folder picker when the workspace has no project', async () => {
+  let receive, state;
+  const calls = [];
+  const workspace = {
+    isTrusted: true,
+    getConfiguration: () => ({ get: (_key, fallback) => fallback }),
+  };
+  const panel = {
+    webview: {
+      postMessage(message) { state = message; },
+      onDidReceiveMessage(listener) {
+        receive = listener;
+        return { dispose() {} };
+      },
+    },
+    onDidDispose() {},
+  };
+  const setup = registerDesktopJavaSetup({
+    workspace,
+    window: { createWebviewPanel: () => panel },
+    commands: { executeCommand(...args) { calls.push(args); } },
+    ViewColumn: { Active: -1 },
+  }, {
+    runtime: () => ({ problems: [] }),
+    getState: () => ({ state: 'idle' }),
+    output: { appendLine: assert.fail },
+  });
+
+  setup.open();
+  assert.match(panel.webview.html, /data-action="open-project" hidden>Open Project…/);
+  await receive({ action: 'requestState' });
+  assert.equal(state.status, 'Java setup required');
+  assert.ok(state.available.includes('open-project'));
+  await receive({ action: 'open-project' });
+
+  workspace.workspaceFolders = [{}];
+  setup.refresh();
+  assert.ok(!state.available.includes('open-project'));
+  await receive({ action: 'open-project' });
+  assert.deepEqual(calls, [['workbench.action.files.openFolder']]);
 });

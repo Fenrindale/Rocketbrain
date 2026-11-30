@@ -1585,7 +1585,8 @@
         {
           "id": "rocketbrain.analysis",
           "name": "Spring & JPA Analysis",
-          "when": "rocketbrain.workspaceMode != datagrip"
+          "when": "rocketbrain.workspaceMode != datagrip",
+          "visibility": "collapsed"
         },
         {
           "id": "rocketbrain.javaProjects",
@@ -1595,7 +1596,8 @@
         {
           "id": "rocketbrain.kotlinCoroutines",
           "name": "Kotlin Coroutines",
-          "when": "rocketbrain.workspaceMode != datagrip"
+          "when": "rocketbrain.workspaceMode != datagrip",
+          "visibility": "collapsed"
         },
         {
           "id": "rocketbrain.connections",
@@ -1604,11 +1606,13 @@
         },
         {
           "id": "rocketbrain.sshWorkspace",
-          "name": "SSH Workspace"
+          "name": "SSH Workspace",
+          "visibility": "collapsed"
         },
         {
           "id": "rocketbrain.docker",
-          "name": "Docker"
+          "name": "Docker",
+          "visibility": "collapsed"
         },
         {
           "id": "rocketbrain.kubernetes",

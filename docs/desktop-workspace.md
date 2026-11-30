@@ -10,7 +10,13 @@ Rocketbrain Desktop 0.2.0-preview.1은 Windows x64 시제품이다. 내장 확�
 | 오른쪽 | 파일 구조 | 작업 파일 탐색 |
 | 하단 | 실행, 디버그, 오류, 터미널 도구 | 쿼리 결과와 편집 |
 
-도구 위치는 각 작업의 흐름에 맞추고 아이콘과 색상은 Rocketbrain 디자인을 사용한다. 모드 도구창은 해당 버튼으로 열고 닫을 수 있다. [IntelliJ Project Structure](https://www.jetbrains.com/help/idea/project-settings-and-structure.html) · [DataGrip 작업창 구성](https://www.jetbrains.com/help/datagrip/guided-tour-around-the-user-interface.html)
+모드 도구창은 해당 버튼으로 열고 닫을 수 있다. [IntelliJ Project Structure](https://www.jetbrains.com/help/idea/project-settings-and-structure.html) · [DataGrip 작업창 구성](https://www.jetbrains.com/help/datagrip/guided-tour-around-the-user-interface.html)
+
+## 다음 빌드의 작업 시작 흐름
+
+프로젝트가 없으면 Java Setup의 **Open Project…**에서 기본 폴더 선택 창을 연다. 새 프로필에서는 왼쪽 Project와 Java Projects부터 사용하고 Spring & JPA Analysis, Kotlin Coroutines, SSH Workspace, Docker는 제목을 눌러 펼친다. Java의 오른쪽 파일 구조는 하단 **Structure**로 연다.
+
+격리된 개발 빌드에서 폴더 선택 창, 보조 도구 펼치기, Java·Database 전환 뒤 Structure의 열림과 닫힘 상태를 확인했다. [작업창 회귀 검사](../test/desktop-workbench.test.js) · [Java 설정 회귀 검사](../test/desktop-java-runtime.test.js)
 
 ## Java 첫 실행
 

@@ -175,8 +175,11 @@ async function exerciseJava(page) {
   const top = titlebar(page);
   await action(top, 'Java Mode').click({ timeout: 12000 });
   await header(page, 'Java Projects').waitFor({ state: 'visible', timeout: 10000 });
+  await secondarySidebar(page).waitFor({ state: 'hidden', timeout: 10000 });
+  step('Window toolbar → Java Mode', 'Java Projects docked left and Structure stays closed');
+  await action(dock(page), 'Structure').click({ timeout: 10000 });
   await assertSideLayout(page, 'Outline');
-  step('Window toolbar → Java Mode', 'Java Projects docked left and Structure docked right around the editor');
+  step('Window dock → Structure', 'Structure opened right when selected');
   const point = await invocationPoint(page);
   await page.keyboard.down('Control');
   try {
@@ -312,9 +315,15 @@ async function run(db) {
     await page.screenshot({ path: path.join(output, 'desktop-db-after-commit.png') });
     await action(titlebar(page), 'Java Mode').click({ timeout: 12000 });
     await header(page, 'Java Projects').waitFor({ state: 'visible', timeout: 10000 });
-    await assertSideLayout(page, 'Outline');
+    if (databaseOnly) {
+      await secondarySidebar(page).waitFor({ state: 'hidden', timeout: 10000 });
+    } else {
+      await assertSideLayout(page, 'Outline');
+    }
     await panel(page).waitFor({ state: 'hidden', timeout: 10000 });
-    step('Window toolbar → return to Java Mode', 'Java docks restored and database results dock closed');
+    step('Window toolbar → return to Java Mode', databaseOnly
+      ? 'Files and Query Results closed with Structure staying closed'
+      : 'Selected Structure restored and database results dock closed');
     return { executableSha256, ...hashes, product: product.nameShort, core: ready.vscode,
       build: product.rocketbrainDesktop.version, codeOssCommit: product.rocketbrainDesktop.codeOssCommit,
       extension: ready.extension, bundledVsixSha256: product.rocketbrainDesktop.extensionVsixSha256,

@@ -38,6 +38,7 @@ button:disabled { opacity: .55; cursor: default; }
   <div class="row"><div><h2>Java engine JDK</h2><p id="java-home" class="description">Checking for a JDK…</p></div><button data-action="pick-jdk">Choose JDK…</button></div>
   <div class="row"><div><h2>Language engine</h2><p id="language-engine" class="description">Checking for Eclipse JDT LS…</p></div><button data-action="pick-engine">Choose JDT LS…</button></div>
   <div class="actions">
+    <button data-action="open-project" hidden>Open Project…</button>
     <button class="primary" data-action="download">Download Java Engine</button>
     <button data-action="restart">Start Java</button>
     <button data-action="enable-java" hidden>Enable Java</button>
@@ -68,7 +69,9 @@ window.addEventListener('message', ({ data }) => {
   set('problem', data.problem);
   for (const [action, button] of buttons) {
     button.disabled = !data.available.includes(action);
-    if (action === 'enable-java' || action === 'use-detected') button.hidden = !data.available.includes(action);
+    if (action === 'open-project' || action === 'enable-java' || action === 'use-detected') {
+      button.hidden = button.disabled;
+    }
   }
   buttons.get('restart').textContent = data.restartLabel;
   buttons.get('download').textContent = data.downloadLabel;
@@ -81,6 +84,7 @@ function registerDesktopJavaSetup(vscode, { runtime, getState, canStart, detectJ
   let panel, progress, job, lastError;
   const config = () => vscode.workspace.getConfiguration('rocketbrain.java');
   const settings = () => vscode.commands.executeCommand('workbench.action.openSettings', '@ext:rocketbrain-local.rocketbrain rocketbrain.java');
+  const canOpenProject = () => !job && !vscode.workspace.workspaceFolders?.length;
 
   function refresh() {
     if (!panel) return;
@@ -90,6 +94,7 @@ function registerDesktopJavaSetup(vscode, { runtime, getState, canStart, detectJ
     const enabled = config().get('enabled', true);
     const available = ['settings', 'output'];
     const configured = engine.jdk && engine.serverPath;
+    if (canOpenProject()) available.push('open-project');
     if (trusted && !job) {
       available.push('pick-jdk', 'pick-engine', 'download');
       if (configured && enabled && canStart() && state.state !== 'starting') available.push('restart');
@@ -132,11 +137,16 @@ function registerDesktopJavaSetup(vscode, { runtime, getState, canStart, detectJ
     if (action === 'requestState') return refresh();
     if (action === 'settings') return settings();
     if (action === 'output') return output.show();
-    if (!['download', 'pick-jdk', 'pick-engine', 'restart', 'enable-java', 'use-detected'].includes(action) || job || !vscode.workspace.isTrusted) return;
+    if (action === 'open-project') {
+      if (!canOpenProject()) return;
+    } else if (!['download', 'pick-jdk', 'pick-engine', 'restart', 'enable-java', 'use-detected'].includes(action) ||
+      job || !vscode.workspace.isTrusted) return;
     job = action;
     lastError = undefined;
     try {
-      if (action === 'download') {
+      if (action === 'open-project') {
+        await vscode.commands.executeCommand('workbench.action.files.openFolder');
+      } else if (action === 'download') {
         progress = 'Preparing download…';
         refresh();
         await install(runtime().jdk?.path || detectJdk()?.path, message => { progress = message; refresh(); });

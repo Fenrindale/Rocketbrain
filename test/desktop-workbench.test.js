@@ -6,17 +6,18 @@ const test = require('node:test');
 const vm = require('node:vm');
 const { compiledRegistration } = require('../desktop/patch-workbench.cjs');
 
-function createWorkbench(initialMode = 'intellij') {
+function createWorkbench(initialMode = 'intellij', restoredOutline = false, workspaceFolderCount = 1) {
   const contextValues = new Map([
     ['rocketbrain.workspaceMode', initialMode],
     ['isWorkspaceTrusted', true],
-    ['workspaceFolderCount', 1],
+    ['workspaceFolderCount', workspaceFolderCount],
   ]);
   const kinds = new Map([
     ['workbench.view.extension.rocketbrain', 0], ['workbench.view.explorer', 0],
-    ['workbench.view.debug', 0], ['workbench.view.extension.rocketbrain-query-panel', 1], ['outline', 0],
+    ['workbench.view.debug', 0], ['workbench.view.extension.rocketbrain-query-panel', 1], ['outline', restoredOutline ? 2 : 0],
   ]);
-  const visible = new Map();
+  const visible = new Map(restoredOutline ? [[2, 'outline']] : []);
+  const locations = new Map([['workbench.parts.panel', 1], ['workbench.parts.auxiliarybar', 2]]);
   let panelPosition = 0;
   const events = [];
   const menus = [];
@@ -74,11 +75,10 @@ function createWorkbench(initialMode = 'intellij') {
     {
       mainContainer: root,
       getContainer: (_window, part) => parts.get(part),
-      getSize: () => ({ width: 800 }),
-      isVisible: () => visible.has(1),
+      isVisible: part => visible.has(locations.get(part)),
       setPartHidden(hidden, part) {
         events.push(['hidden', hidden, part]);
-        if (hidden && part.endsWith('.panel')) visible.delete(1);
+        if (hidden) visible.delete(locations.get(part));
       },
       getPanelPosition: () => panelPosition,
       setPanelPosition(position) {
@@ -107,7 +107,11 @@ function createWorkbench(initialMode = 'intellij') {
         events.push(['open-container', id]);
         visible.set(kinds.get(id), id);
       },
-      async openView(id) { events.push(['open-view', id]); },
+      async openView(id) {
+        events.push(['open-view', id]);
+        visible.set(kinds.get(id), id);
+      },
+      isViewVisible: id => visible.get(kinds.get(id)) === id,
       isViewContainerVisible: id => visible.get(kinds.get(id)) === id,
     },
     { async whenInstalledExtensionsRegistered() {} },
@@ -115,7 +119,7 @@ function createWorkbench(initialMode = 'intellij') {
   );
 
   const header = title.querySelector('.rb-workbench-header');
-  const button = label => header.children.flatMap(group => group.children)
+  const button = label => [...header.children, ...statusItems.children].flatMap(group => group.children)
     .find(element => element.attributes.get('aria-label') === label);
   return { button, events, menus, kinds, root, updateContext };
 }
@@ -128,6 +132,7 @@ test('the native shell docks Java and database tools around the editor and resto
   assert.equal(kinds.get('workbench.view.debug'), 1);
   assert.equal(kinds.get('outline'), 2);
   assert.equal(events.some(event => event[0] === 'panel-position'), false);
+  assert.equal(events.some(event => event[0] === 'open-view' && event[1] === 'outline'), false);
 
   button('Database Mode').listeners.get('click')();
   await flush();
@@ -147,8 +152,36 @@ test('the native shell docks Java and database tools around the editor and resto
   assert.deepEqual(events.slice(-3), [
     ['open-container', 'workbench.view.extension.rocketbrain'],
     ['hidden', true, 'workbench.parts.panel'],
-    ['open-view', 'outline'],
+    ['hidden', true, 'workbench.parts.auxiliarybar'],
   ]);
+});
+
+test('Structure opens on demand and keeps the current window choice across workspace modes', async () => {
+  const { button, events } = createWorkbench('intellij', true, 0);
+  const click = async label => {
+    button(label).listeners.get('click')();
+    await flush();
+  };
+  await flush();
+  assert.deepEqual(events.at(-1), ['hidden', true, 'workbench.parts.auxiliarybar']);
+
+  await click('Structure');
+  assert.deepEqual(events.at(-1), ['open-view', 'outline']);
+  await click('Database Mode');
+  await click('Java Mode');
+  assert.deepEqual(events.at(-1), ['open-view', 'outline']);
+
+  await click('Structure');
+  assert.deepEqual(events.at(-1), ['hidden', true, 'workbench.parts.auxiliarybar']);
+  await click('Database Mode');
+  await click('Java Mode');
+  assert.deepEqual(events.at(-1), ['hidden', true, 'workbench.parts.auxiliarybar']);
+});
+
+test('the native shell preserves Structure restored in an opened project', async () => {
+  const { events } = createWorkbench('intellij', true);
+  await flush();
+  assert.equal(events.some(event => event[0] === 'open-view' || event[2] === 'workbench.parts.auxiliarybar'), false);
 });
 
 test('the native shell uses real actions and observes workspace and SQL context enablement', async () => {
