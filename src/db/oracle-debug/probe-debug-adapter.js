@@ -3,7 +3,7 @@
 const { createHash } = require('node:crypto');
 const { stepTargets } = require('./probe-step-targets');
 const { breakpointProperties, breakpointOutcome } = require('./probe-breakpoint-properties');
-const { declaredScalars } = require('./probe-expression');
+const { declaredScalars, recordFields } = require('./probe-expression');
 const threadId = 1;
 const sourceReference = 1;
 const scalarName = /^[A-Za-z][A-Za-z0-9_$#]{0,127}$/;
@@ -14,6 +14,12 @@ const reason = new Map([
   ['reason_exception','exception'], ['reason_handler','exception']
 ]);
 const availableOnly = new Set(['invalid-line', 'breakpoint-rejected', 'breakpoint-conflict']);
+
+function scalarText(value) {
+  if (value.kind === 'value') return value.value;
+  if (value.kind === 'null') return 'NULL';
+  return value.kind === 'missing' ? '<not in scope>' : '<value unavailable>';
+}
 
 function makeOracleProbeAdapter(vscode, probe, launch) {
   const events = new vscode.EventEmitter();
@@ -30,7 +36,10 @@ function makeOracleProbeAdapter(vscode, probe, launch) {
   const breakpoints = new Map();
   const temporaryBreakpoints = new Map();
   const callees = new Map();
+  const records = new Map();
+  const recordReferences = new Map();
   let sequence = 0, suspension = 0, current, phase = 'initial', pendingLaunch, disposed = false, terminal = false;
+  let nextVariableReference = 1, scopeReference;
   let stopTask;
   let pausedOperations = Promise.resolve();
   let offered;
@@ -40,8 +49,8 @@ function makeOracleProbeAdapter(vscode, probe, launch) {
   const event = (name, body) => packet({ type: 'event', event: name, ...(body && { body }) });
   const matches = (location, program) => location?.owner === program.owner && location?.type === program.type && location?.name === program.name;
   const ownLocation = location => matches(location, routine);
+  const matchingCallee = location => [...callees.values()].reverse().find(callee => matches(location, callee.target));
   const frameId = () => suspension * 2;
-  const variablesId = () => frameId() + 1;
   const requirePause = () => {
     if (phase !== 'paused' || !current) throw Error('Pause the Oracle routine before inspecting it.');
   };
@@ -64,6 +73,9 @@ function makeOracleProbeAdapter(vscode, probe, launch) {
     }
     current = observed;
     suspension++;
+    records.clear();
+    recordReferences.clear();
+    scopeReference = nextVariableReference++;
     phase = 'paused';
     offered = undefined;
     const callee = observed.callee;
@@ -73,7 +85,7 @@ function makeOracleProbeAdapter(vscode, probe, launch) {
         ![...callees.values()].some(item => item.target.sourceHash === callee.target.sourceHash) && callees.size < 32) {
       const id = sourceReference + callees.size + 1;
       const definition = { name: callee.target.owner + '.' + callee.target.name + '.sql', sourceReference: id };
-      callees.set(id, { ...callee, definition });
+      callees.set(id, { ...callee, definition, types: declaredScalars(callee.source) });
       event('loadedSource', { reason: 'new', source: definition });
     }
     const temporary = observed.temporaryBreakpoint;
@@ -90,6 +102,8 @@ function makeOracleProbeAdapter(vscode, probe, launch) {
     breakpoints.clear();
     temporaryBreakpoints.clear();
     callees.clear();
+    records.clear();
+    recordReferences.clear();
     offered = undefined;
     event('terminated');
   }
@@ -220,12 +234,22 @@ function makeOracleProbeAdapter(vscode, probe, launch) {
       throw Error('Choose a scalar expression in the current Oracle frame.');
     }
     const text = expression.trim(), name = text.toUpperCase();
-    const typedDate = ownLocation(current.location) && types.get(name) === 'DATE';
-    const value = scalarName.test(text) && !scalarConstants.has(name) && !typedDate ? await probe.readScalar(name) :
+    const simple = scalarName.test(text) && !scalarConstants.has(name);
+    const declarations = ownLocation(current.location) ? types : matchingCallee(current.location)?.types;
+    if (simple && declarations && recordFields(declarations, name).length > 0) {
+      const fields = await probe.readRecord(name);
+      if (!fields.length) throw Error('The Oracle record has no confirmed scalar fields in this frame.');
+      let reference = recordReferences.get(name);
+      if (!reference) {
+        reference = nextVariableReference++;
+        recordReferences.set(name, reference);
+        records.set(reference, { name, fields });
+      }
+      return { result: 'RECORD', type: 'RECORD', variablesReference: reference, namedVariables: fields.length };
+    }
+    const value = simple && declarations?.get(name) !== 'DATE' ? await probe.readScalar(name) :
       await probe.evaluateScalarExpression(text);
-    if (value.kind === 'value') return value.value;
-    if (value.kind === 'null') return 'NULL';
-    return value.kind === 'missing' ? '<not in scope>' : '<value unavailable>';
+    return { result: scalarText(value), variablesReference: 0 };
   }
 
   async function availableStepTargets() {
@@ -321,24 +345,41 @@ function makeOracleProbeAdapter(vscode, probe, launch) {
         if (!place || args.threadId !== threadId || args.startFrame > 0) return response(request, { stackFrames: [], totalFrames: 0 });
         const frame = { id: frameId(), name: place.owner + '.' + place.name, line: place.line, column: 1 };
         if (ownLocation(place)) frame.source = source;
-        else frame.source = [...callees.values()].reverse().find(callee => matches(place, callee.target))?.definition;
+        else frame.source = matchingCallee(place)?.definition;
         return response(request, { stackFrames: [frame], totalFrames: 1 });
       }
       case 'scopes':
         requirePause();
         if (args.frameId !== frameId() || !ownLocation(current.location)) return response(request, { scopes: [] });
-        return response(request, { scopes: [{ name: 'Known scalars', variablesReference: variablesId(), expensive: false }] });
+        return response(request, { scopes: [{ name: 'Known variables', variablesReference: scopeReference, expensive: false }] });
       case 'variables': {
         return serializePaused(async () => {
           requirePause();
-          if (args.variablesReference !== variablesId() || !ownLocation(current.location)) throw Error('The selected Oracle variables are unavailable.');
+          const record = records.get(args.variablesReference);
+          if (record) {
+            if (args.filter === 'indexed') return response(request, { variables: [] });
+            const start = args.start ?? 0, count = args.count ?? 0;
+            if (!Number.isInteger(start) || start < 0 || !Number.isInteger(count) || count < 0) throw Error('Invalid Oracle record field range.');
+            const fields = await probe.readRecord(record.name, true);
+            if (fields.length !== record.fields.length || fields.some((field, index) =>
+              field.path !== record.fields[index].path || field.type !== record.fields[index].type)) {
+              throw Error('The selected Oracle record fields changed.');
+            }
+            const variables = fields.slice(start, count === 0 ? undefined : start + count).map(({ name, type, path, observed }) =>
+              ({ name, type, value: scalarText(observed), evaluateName: path, variablesReference: 0 }));
+            return response(request, { variables });
+          }
+          if (args.variablesReference !== scopeReference || !ownLocation(current.location)) throw Error('The selected Oracle variables are unavailable.');
           const variables = [];
-          for (const name of names) variables.push({ name, value: await evaluate(name, frameId()), variablesReference: 0 });
+          for (const name of names) {
+            const { result: value, ...metadata } = await evaluate(name, frameId());
+            variables.push({ name, value, ...metadata });
+          }
           return response(request, { variables });
         });
       }
       case 'evaluate':
-        return serializePaused(async () => response(request, { result: await evaluate(args.expression, args.frameId), variablesReference: 0 }));
+        return serializePaused(async () => response(request, await evaluate(args.expression, args.frameId)));
       case 'rocketbrain/stepTargets':
         return serializePaused(async () => response(request, await availableStepTargets()));
       case 'rocketbrain/smartStepInto': {

@@ -457,35 +457,94 @@ test('Oracle evaluates bounded typed scalar expressions in the owned breakpoint 
     await finish(session, 2.25);
   }));
 
-test('Oracle adapter applies conditions, periodic hits and logpoints to real owned PL/SQL frames', live,
-  () => withProbe(program('RB_PROBE_BREAKPOINTS'), async (session, source, launch) => {
-    const adapter = makeOracleProbeAdapter({ EventEmitter: class {
+function observeAdapter(session, source, launch) {
+  const adapter = makeOracleProbeAdapter({ EventEmitter: class {
       event = listener => { this.listener = listener; };
       fire(packet) { this.listener(packet); }
       dispose() {}
-    } }, session, { ...launch, source });
-    const packets = [];
-    adapter.onDidSendMessage(packet => packets.push(packet));
-    let seq = 0;
-    const send = (command, args) => {
-      adapter.handleMessage({ type: 'request', seq: ++seq, command, arguments: args });
-      return seq;
-    };
-    async function waitFor(predicate) {
-      for (let attempt = 0; attempt < 400; attempt++) {
-        const packet = packets.find(predicate);
-        if (packet) return packet;
-        await delay(25);
-      }
-      throw Error('Missing Oracle debugger packet: ' + JSON.stringify(packets.slice(-8)));
+  } }, session, { ...launch, source });
+  const packets = [];
+  adapter.onDidSendMessage(packet => packets.push(packet));
+  let seq = 0;
+  const send = (command, args) => {
+    adapter.handleMessage({ type: 'request', seq: ++seq, command, arguments: args });
+    return seq;
+  };
+  async function waitFor(predicate) {
+    for (let attempt = 0; attempt < 400; attempt++) {
+      const packet = packets.find(predicate);
+      if (packet) return packet;
+      await delay(25);
     }
-    const answer = async id => {
-      const packet = await waitFor(packet => packet.request_seq === id);
-      assert.equal(packet.success, true, packet.message);
-      return packet.body;
-    };
-    const event = (name, after = 0) => waitFor(packet => packet.event === name && packet.seq > after);
-    const request = (name, args) => answer(send(name, args));
+    throw Error('Missing Oracle debugger packet: ' + JSON.stringify(packets.slice(-8)));
+  }
+  const reply = id => waitFor(packet => packet.request_seq === id);
+  const answer = async id => {
+    const packet = await reply(id);
+    assert.equal(packet.success, true, packet.message);
+    return packet.body;
+  };
+  const event = (name, after = 0) => waitFor(packet => packet.event === name && packet.seq > after);
+  const request = (name, args) => answer(send(name, args));
+  return { adapter, packets, send, reply, answer, event, request };
+}
+
+test('Oracle adapter expands owned records with typed DAP children and invalidates references on the next pause', live, async () => {
+  for (const fixture of [
+    { name: 'RB_PROBE_RECORD', line: 7, expression: 'v_state', fields: [
+      ['AMOUNT', 'NUMBER', '7'], ['LABEL', 'VARCHAR2', 'active  '], ['ABSENT', 'NUMBER', 'NULL']
+    ] },
+    { name: 'RB_PROBE_TYPED', line: 12, expression: 'v_status', fields: [
+      ['MARKED', 'BOOLEAN', 'TRUE'], ['DUE', 'DATE', '2026-12-01T02:15:16']
+    ] }
+  ]) await withProbe({ owner, name: fixture.name, type: 'PROCEDURE' }, async (session, source, launch) => {
+    const { adapter, send, reply, answer, event, request } = observeAdapter(session, source, { ...launch, variables: [fixture.expression] });
+    try {
+      await request('initialize');
+      const pending = send('launch');
+      await event('initialized');
+      const { breakpoints: [breakpoint] } = await request('setBreakpoints', {
+        source: { sourceReference: 1 }, breakpoints: [{ line: fixture.line }]
+      });
+      assert.equal(breakpoint.verified, true);
+      await request('configurationDone');
+      await answer(pending);
+      const entry = await event('stopped');
+      await request('continue', { threadId: 1 });
+      const stopped = await event('stopped', entry.seq);
+      assert.deepEqual(stopped.body.hitBreakpointIds, [breakpoint.id]);
+      const { stackFrames: [frame] } = await request('stackTrace', { threadId: 1 });
+      const evaluate = (context, frameId) => request('evaluate', { expression: fixture.expression, frameId, context });
+      const evaluated = await evaluate('watch', frame.id);
+      const variablesReference = evaluated.variablesReference;
+      assert.ok(Number.isInteger(variablesReference) && variablesReference > 0);
+      assert.deepEqual(evaluated, { result: 'RECORD', type: 'RECORD', variablesReference, namedVariables: fixture.fields.length });
+      assert.deepEqual(await evaluate('hover', frame.id), evaluated);
+      const { scopes: [scope] } = await request('scopes', { frameId: frame.id });
+      const { variables: [item] } = await request('variables', { variablesReference: scope.variablesReference });
+      assert.equal(item.variablesReference, variablesReference);
+      const { variables } = await request('variables', { variablesReference });
+      assert.deepEqual(variables.map(field => [field.name, field.type, field.value]), fixture.fields);
+      assert.ok(variables.every(field => field.variablesReference === 0 && field.evaluateName.startsWith(fixture.expression.toUpperCase() + '.')));
+      assert.deepEqual((await request('variables', { variablesReference, filter: 'named', start: 1, count: 1 })).variables, [variables[1]]);
+      assert.deepEqual(await request('variables', { variablesReference, filter: 'indexed' }), { variables: [] });
+      await request('next', { threadId: 1 });
+      const later = await event('stopped', stopped.seq);
+      assert.equal((await reply(send('variables', { variablesReference }))).success, false);
+      const { stackFrames: [newFrame] } = await request('stackTrace', { threadId: 1 });
+      const newObject = await evaluate('watch', newFrame.id);
+      assert.notEqual(newObject.variablesReference, variablesReference);
+      await request('continue', { threadId: 1 });
+      await event('terminated', later.seq);
+      assert.deepEqual(session.outcome, { kind: 'finished', value: null });
+      assert.equal(session.phase, 'closed');
+    } finally { adapter.dispose(); }
+  }, undefined, { throughAdapter: true });
+});
+
+test('Oracle adapter applies conditions, periodic hits and logpoints to real owned PL/SQL frames', live,
+  () => withProbe(program('RB_PROBE_BREAKPOINTS'), async (session, source, launch) => {
+    const { adapter, packets, send, answer, event, request } = observeAdapter(session, source, launch);
     const logs = () => packets.filter(packet => packet.event === 'output').map(packet => packet.body.output);
     async function continueTo(after, breakpoint, line, expression, result) {
       await request('continue', { threadId: 1 });

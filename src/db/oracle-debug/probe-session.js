@@ -2,7 +2,7 @@
 
 const { createHash } = require('node:crypto');
 const { OracleProbeError, approvedOrigin, ownedRoutine, validateIdentity, scalarBind, breakpointLine, identifier, plainString } = require('./probe-transport');
-const { declaredScalars, parseExpression, scalarOperand } = require('./probe-expression');
+const { declaredScalars, parseExpression, recordFields, scalarOperand } = require('./probe-expression');
 
 const stepFlags = new Map([
   ['resume', 'none'],
@@ -492,14 +492,7 @@ class OracleProbeSession {
       const names = [...new Set(operations.filter(([op]) => op === 'VARIABLE').map(([, name]) => name))];
       const bound = new Map();
       if (names.length) {
-        const pinned = sameProgram(current, this.#routine) ? this.#routine.sourceHash : this.#calleeHashes.get(routineKey(current));
-        const observed = pinned && await this.#rpc('controller', 'inspectCallee', current);
-        if (!observed?.debuggable || typeof observed.source !== 'string' || Buffer.byteLength(observed.source) > 1024 * 1024 ||
-            observed.sourceHash !== pinned ||
-            createHash('sha256').update(observed.source).digest('hex') !== observed.sourceHash) {
-          throw new OracleProbeError('invalid-expression', 'Oracle did not confirm the current source for typed scalar evaluation.');
-        }
-        const types = declaredScalars(observed.source);
+        const types = await this.#frameScalars(current);
         for (const name of names) {
           const type = types.get(name);
           if (!type) throw new OracleProbeError('invalid-expression', 'A referenced variable or record field has no supported unambiguous scalar declaration.');
@@ -513,6 +506,42 @@ class OracleProbeSession {
       const instructions = operations.map(item => item[0] === 'VARIABLE' ? bound.get(item[1]) : item);
       return this.#rpc('controller', 'evaluateScalarExpression', instructions);
     });
+  }
+
+  async readRecord(name, includeValues = false, frame = 0) {
+    return this.#whilePaused(async () => {
+      const current = this.#requireOwnedFrame(frame);
+      if (typeof name !== 'string' || !identifier.test(name)) {
+        throw new OracleProbeError('invalid-variable', 'Choose one named PL/SQL record in the current frame.');
+      }
+      const fields = recordFields(await this.#frameScalars(current), name);
+      if (!includeValues) return fields;
+      const variables = [];
+      for (const field of fields) {
+        let observed = await this.#readScalarValue(field.path, field.type);
+        if (observed.kind === 'value') {
+          try {
+            const [operation, value] = scalarOperand(field.type, observed.value);
+            observed = { kind: 'value', value: field.type === 'BOOLEAN' ? operation : value };
+          } catch (error) {
+            if (error?.code !== 'invalid-expression') throw error;
+            observed = { kind: 'unavailable' };
+          }
+        }
+        variables.push({ ...field, observed });
+      }
+      return variables;
+    });
+  }
+
+  async #frameScalars(current) {
+    const pinned = sameProgram(current, this.#routine) ? this.#routine.sourceHash : this.#calleeHashes.get(routineKey(current));
+    const observed = pinned && await this.#rpc('controller', 'inspectCallee', current);
+    if (!observed?.debuggable || typeof observed.source !== 'string' || Buffer.byteLength(observed.source) > 1024 * 1024 ||
+        observed.sourceHash !== pinned || createHash('sha256').update(observed.source).digest('hex') !== observed.sourceHash) {
+      throw new OracleProbeError('invalid-expression', 'Oracle did not confirm the current source for typed scalar evaluation.');
+    }
+    return declaredScalars(observed.source);
   }
 
   #rememberCallee(target) {

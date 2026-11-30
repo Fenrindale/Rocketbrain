@@ -228,4 +228,14 @@ function scalarOperand(type, value) {
   return [type, normalized];
 }
 
-module.exports = { dateTime, declaredScalars, editorReference, parseExpression, scalarOperand };
+function recordFields(declarations, name) {
+  const prefix = name + '.';
+  const fields = [];
+  for (const [path, type] of declarations) {
+    if (path.startsWith(prefix)) fields.push({ name: path.slice(prefix.length), path, type });
+    if (fields.length > 64) return [];
+  }
+  return fields;
+}
+
+module.exports = { dateTime, declaredScalars, editorReference, parseExpression, recordFields, scalarOperand };

@@ -33,8 +33,9 @@ test('Oracle debugger accepts exact saved standalone source and validated loopba
 });
 
 test('Oracle workbench starts only from a one-use approved configuration and keeps credentials out of DAP configuration', async () => {
-  const document = fixture(), commands = new Map(), prompts = [], debugRequests = [], information = [];
+  const document = fixture(), commands = new Map(), prompts = [], debugRequests = [], information = [], invoked = [];
   let factory, firstLaunch, editPrompt, terminate, propertyChoice, propertyInput, moveWhileEditing, adapter, approve = true;
+  let recordEvaluation = false, fieldPicker;
   const outgoing = [], observed = [];
   const decorations = new Map();
   const noop = () => ({ dispose() {} });
@@ -47,7 +48,7 @@ test('Oracle workbench starts only from a one-use approved configuration and kee
       }
     },
     DebugAdapterInlineImplementation: class { constructor(adapter) { this.adapter = adapter; } },
-    commands: { async executeCommand() {}, registerCommand(id, handler) { commands.set(id, handler); return noop(); } },
+    commands: { async executeCommand(command) { invoked.push(command); }, registerCommand(id, handler) { commands.set(id, handler); return noop(); } },
     workspace: {
       isTrusted: true, getWorkspaceFolder() { return {}; }, onDidSaveTextDocument: noop, onDidChangeTextDocument: noop,
       getConfiguration(section) { return { get() { return section === 'rocketbrain.oracle' ? [recipe] : '/managed/java'; } }; }
@@ -65,10 +66,11 @@ test('Oracle workbench starts only from a one-use approved configuration and kee
           return propertyInput;
         }
         prompts.push(info.title);
-        return info.title === 'Evaluate Expression' ? '(v_total + 1) * 2' : info.value ?? 'owned-fixture-secret';
+        return info.title === 'Evaluate Expression' ? (recordEvaluation ? 'v_state' : '(v_total + 1) * 2') : info.value ?? 'owned-fixture-secret';
       },
       async showQuickPick(choices, options) {
         if (options.title === 'Smart Step Into') return choices[1];
+        if (options.title === 'v_state · RECORD') { fieldPicker = choices; return; }
         editPrompt = options;
         if (propertyChoice) return choices.find(item => item.label === propertyChoice);
         return choices[0];
@@ -87,8 +89,13 @@ test('Oracle workbench starts only from a one-use approved configuration and kee
         firstLaunch = config;
         const session = { configuration: config, id: 'fixture-session', async customRequest(...args) {
           debugRequests.push(args);
-          if (args[0] === 'stackTrace') return { stackFrames: [{ id: 4 }] };
-          if (args[0] === 'evaluate') return { result: args[1].context === 'watch' ? '16' : '21' };
+          if (args[0] === 'stackTrace') return { stackFrames: [{ id: 4, source: { path: document.uri.fsPath } }] };
+          if (args[0] === 'evaluate') return recordEvaluation ? { type: 'RECORD', result: 'RECORD', variablesReference: 19 } :
+            { result: args[1].context === 'watch' ? '16' : '21' };
+          if (args[0] === 'variables') {
+            assert.deepEqual(args[1], { variablesReference: 19 });
+            return { variables: [{ name: 'AMOUNT', value: '7', type: 'NUMBER' }] };
+          }
           if (args[0] === 'rocketbrain/stepTargets') return { suspension: 5, targets: [
             { name: 'FIRST', type: 'FUNCTION', line: 4, column: 15 },
             { name: 'SECOND', type: 'FUNCTION', line: 4, column: 32 }
@@ -183,6 +190,16 @@ test('Oracle workbench starts only from a one-use approved configuration and kee
       ['rocketbrain/runToCursor', { source: { path: document.uri.fsPath }, line: 3 }],
       ['rocketbrain/setTemporaryBreakpoint', { source: { path: document.uri.fsPath }, line: 3, enabled: true }],
       ['rocketbrain/setTemporaryBreakpoint', { source: { path: document.uri.fsPath }, line: 3, enabled: false }]]);
+
+    vscode.window.activeTextEditor.document = document;
+    recordEvaluation = true;
+    await commands.get('rocketbrain.oracle.evaluateScalar')();
+    assert.deepEqual(fieldPicker, [{ label: 'AMOUNT', description: '7', detail: 'NUMBER' }]);
+    document.getWordRangeAtPosition = (_cursor, pattern) => ({ sample: 'v_state state_t;'.match(pattern)?.[0] });
+    vscode.window.activeTextEditor.selection.isEqual = selection => selection === vscode.window.activeTextEditor.selection;
+    await commands.get('rocketbrain.oracle.quickEvaluateScalar')();
+    assert.equal(invoked.at(-1), 'editor.debug.action.showDebugHover');
+    recordEvaluation = false;
 
     terminate(vscode.debug.activeDebugSession);
     vscode.debug.activeDebugSession = undefined;
