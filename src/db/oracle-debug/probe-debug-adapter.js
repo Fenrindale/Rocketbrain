@@ -5,6 +5,7 @@ const { stepTargets } = require('./probe-step-targets');
 const threadId = 1;
 const sourceReference = 1;
 const scalarName = /^[A-Za-z][A-Za-z0-9_$#]{0,127}$/;
+const scalarConstants = new Set(['NULL', 'TRUE', 'FALSE']);
 const actions = new Map([['continue', 'resume'], ['next', 'stepOver'], ['stepIn', 'stepInto'], ['stepOut', 'stepOut']]);
 const reason = new Map([
   ['reason_interpreter_starting','entry'], ['reason_breakpoint','breakpoint'],
@@ -28,7 +29,7 @@ function makeOracleProbeAdapter(vscode, probe, launch) {
   const callees = new Map();
   let sequence = 0, suspension = 0, current, phase = 'initial', pendingLaunch, disposed = false, terminal = false;
   let stopTask;
-  let breakpointEdits = Promise.resolve();
+  let pausedOperations = Promise.resolve();
   let offered;
   const packet = body => { if (!disposed) events.fire({ seq: ++sequence, ...body }); };
   const response = (request, body, message) => packet({ type: 'response', request_seq: request.seq,
@@ -46,9 +47,9 @@ function makeOracleProbeAdapter(vscode, probe, launch) {
     launch.onTemporaryRetired?.(line);
   }
 
-  function editBreakpoints(action) {
-    const result = breakpointEdits.then(action);
-    breakpointEdits = result.catch(() => {});
+  function serializePaused(action) {
+    const result = pausedOperations.then(action);
+    pausedOperations = result.catch(() => {});
     return result;
   }
 
@@ -172,10 +173,13 @@ function makeOracleProbeAdapter(vscode, probe, launch) {
 
   async function evaluate(expression, handle) {
     requirePause();
-    if (handle !== undefined && handle !== frameId() || typeof expression !== 'string' || !scalarName.test(expression.trim())) {
-      throw Error('Select one scalar name in the current Oracle frame.');
+    if (handle !== undefined && handle !== frameId() || typeof expression !== 'string' || !expression.trim() ||
+        Buffer.byteLength(expression, 'utf8') > 1024) {
+      throw Error('Choose a scalar expression in the current Oracle frame.');
     }
-    const value = await probe.readScalar(expression.trim().toUpperCase());
+    const text = expression.trim(), name = text.toUpperCase();
+    const value = scalarName.test(text) && !scalarConstants.has(name) ? await probe.readScalar(name) :
+      await probe.evaluateScalarExpression(text);
     if (value.kind === 'value') return value.value;
     if (value.kind === 'null') return 'NULL';
     return value.kind === 'missing' ? '<not in scope>' : '<value unavailable>';
@@ -225,7 +229,7 @@ function makeOracleProbeAdapter(vscode, probe, launch) {
         return;
       }
       case 'configurationDone': {
-        return editBreakpoints(async () => {
+        return serializePaused(async () => {
           if (phase !== 'configuring' || !pendingLaunch) throw Error('The Oracle routine has no pending launch.');
           await armReservedBreakpoints();
           if (phase !== 'configuring' || !pendingLaunch) throw Error('The Oracle launch was stopped.');
@@ -241,9 +245,9 @@ function makeOracleProbeAdapter(vscode, probe, launch) {
         });
       }
       case 'setBreakpoints':
-        return editBreakpoints(async () => response(request, await putBreakpoints(args)));
+        return serializePaused(async () => response(request, await putBreakpoints(args)));
       case 'rocketbrain/setTemporaryBreakpoint':
-        return editBreakpoints(async () => {
+        return serializePaused(async () => {
           requirePause();
           if (!Number.isInteger(args.line) || args.line < 1 || !targetSource(args.source) || typeof args.enabled !== 'boolean') {
             throw Error('Choose an executable line in the exact deployed Oracle routine source.');
@@ -281,18 +285,20 @@ function makeOracleProbeAdapter(vscode, probe, launch) {
         if (args.frameId !== frameId() || !ownLocation(current.location)) return response(request, { scopes: [] });
         return response(request, { scopes: [{ name: 'Known scalars', variablesReference: variablesId(), expensive: false }] });
       case 'variables': {
-        requirePause();
-        if (args.variablesReference !== variablesId() || !ownLocation(current.location)) throw Error('The selected Oracle variables are unavailable.');
-        const variables = [];
-        for (const name of names) variables.push({ name, value: await evaluate(name, frameId()), variablesReference: 0 });
-        return response(request, { variables });
+        return serializePaused(async () => {
+          requirePause();
+          if (args.variablesReference !== variablesId() || !ownLocation(current.location)) throw Error('The selected Oracle variables are unavailable.');
+          const variables = [];
+          for (const name of names) variables.push({ name, value: await evaluate(name, frameId()), variablesReference: 0 });
+          return response(request, { variables });
+        });
       }
       case 'evaluate':
-        return response(request, { result: await evaluate(args.expression, args.frameId), variablesReference: 0 });
+        return serializePaused(async () => response(request, { result: await evaluate(args.expression, args.frameId), variablesReference: 0 }));
       case 'rocketbrain/stepTargets':
-        return editBreakpoints(async () => response(request, await availableStepTargets()));
+        return serializePaused(async () => response(request, await availableStepTargets()));
       case 'rocketbrain/smartStepInto': {
-        await breakpointEdits;
+        await pausedOperations;
         requirePause();
         if (args.suspension !== suspension || offered?.suspension !== suspension || !offered.names.has(args.name)) {
           throw Error('Choose a routine from the current Oracle suspension.');
@@ -302,20 +308,20 @@ function makeOracleProbeAdapter(vscode, probe, launch) {
         return;
       }
       case 'rocketbrain/forceStepInto':
-        await breakpointEdits;
+        await pausedOperations;
         requirePause();
         response(request);
         next('stepInto', () => probe.forceStepInto());
         return;
       case 'rocketbrain/forceStepOver':
-        await breakpointEdits;
+        await pausedOperations;
         requirePause();
         response(request);
         next('stepOver', () => probe.forceStepOver());
         return;
       case 'rocketbrain/forceRunToCursor':
       case 'rocketbrain/runToCursor': {
-        await breakpointEdits;
+        await pausedOperations;
         requirePause();
         if (!Number.isInteger(args.line) || args.line < 1 || !targetSource(args.source)) {
           throw Error('Choose an executable line in the exact deployed Oracle routine source.');
@@ -334,7 +340,7 @@ function makeOracleProbeAdapter(vscode, probe, launch) {
       case 'stepIn':
       case 'stepOut':
       case 'continue':
-        await breakpointEdits;
+        await pausedOperations;
         requirePause();
         if (args.threadId !== threadId) throw Error('Choose the paused Oracle routine thread.');
         response(request, request.command === 'continue' ? { allThreadsContinued: true } : undefined);

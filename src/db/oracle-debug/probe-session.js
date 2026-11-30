@@ -21,6 +21,7 @@ const recoverable = new Set(['invalid-line', 'breakpoint-rejected', 'breakpoint-
 
 const sameProgram = (location, program) => location?.owner === program?.owner &&
   location?.name === program?.name && location?.type === program?.type;
+const routineKey = routine => routine.type + ':' + routine.name;
 const sameLine = (candidate, anchor) => candidate.kind === 'paused' && candidate.stackDepth === anchor.stackDepth &&
   sameProgram(candidate.location, anchor.location) && candidate.location?.line === anchor.location?.line;
 
@@ -95,6 +96,7 @@ class OracleProbeSession {
   #temporaryBreakpoints = new Map();
   #stepFilters;
   #stepTargets = new Map();
+  #calleeHashes = new Map();
 
   /**
    * @param {import('./probe-transport').OracleProbeJdbcTransport} transport
@@ -229,6 +231,7 @@ class OracleProbeSession {
       const observed = await this.#rpc('controller', 'inspectCallee', entered);
       if (!observed?.debuggable || typeof observed.source !== 'string') return result;
       const target = ownedRoutine({ ...entered, sourceHash: observed.sourceHash }, this.#origin.owner);
+      this.#rememberCallee(target);
       this.#event = Object.freeze({ ...result, callee: { target, source: observed.source } });
       return this.#event;
     });
@@ -293,6 +296,7 @@ class OracleProbeSession {
       expectSuccess(await this.#rpc('controller', 'deleteBreakpoint', point.id));
       if (result.breakpointId !== point.id) return result;
       const direct = result.stackDepth === anchor.stackDepth + 1;
+      if (direct) this.#rememberCallee(target);
       this.#event = Object.freeze({ ...result, breakpointId: null, reason: 'reason_line',
         ...(direct && { stepTarget: true, callee: { target, source: observed.source } }) });
       return this.#event;
@@ -474,10 +478,10 @@ class OracleProbeSession {
       const names = [...new Set(operations.filter(([op]) => op === 'VARIABLE').map(([, name]) => name))];
       const bound = new Map();
       if (names.length) {
-        const observed = await this.#rpc('controller', 'inspectCallee', current);
-        const pinned = sameProgram(current, this.#routine) ? this.#routine.sourceHash : this.#event.callee?.target.sourceHash;
+        const pinned = sameProgram(current, this.#routine) ? this.#routine.sourceHash : this.#calleeHashes.get(routineKey(current));
+        const observed = pinned && await this.#rpc('controller', 'inspectCallee', current);
         if (!observed?.debuggable || typeof observed.source !== 'string' || Buffer.byteLength(observed.source) > 1024 * 1024 ||
-            pinned && observed.sourceHash !== pinned ||
+            observed.sourceHash !== pinned ||
             createHash('sha256').update(observed.source).digest('hex') !== observed.sourceHash) {
           throw new OracleProbeError('invalid-expression', 'Oracle did not confirm the current source for typed scalar evaluation.');
         }
@@ -497,6 +501,11 @@ class OracleProbeSession {
     });
   }
 
+  #rememberCallee(target) {
+    const key = routineKey(target);
+    if (this.#calleeHashes.size < 32 || this.#calleeHashes.has(key)) this.#calleeHashes.set(key, target.sourceHash);
+  }
+
   #requireOwnedFrame(frame) {
     if (frame !== 0) throw new OracleProbeError('invalid-frame', 'Oracle Probe can inspect only the current frame in this session.');
     if (this.#event.location?.owner !== this.#origin.owner) {
@@ -507,7 +516,9 @@ class OracleProbeSession {
 
   async #readScalarValue(name) {
     const result = await this.#rpc('controller', 'getValue', name, 0);
-    if (result?.status === 'error_nullvalue') return Object.freeze({ kind: 'null' });
+    if (result?.status === 'error_nullvalue' || result?.status === 'success' && result.value === null) {
+      return Object.freeze({ kind: 'null' });
+    }
     if (['error_no_such_object', 'error_bogus_frame'].includes(result?.status)) return Object.freeze({ kind: 'missing' });
     if (['error_no_debug_info', 'error_unknown_type', 'error_indexed_table'].includes(result?.status)) return Object.freeze({ kind: 'unavailable' });
     expectSuccess(result);
@@ -682,6 +693,7 @@ class OracleProbeSession {
     this.#breakpoints.clear();
     this.#temporaryBreakpoints.clear();
     this.#stepTargets.clear();
+    this.#calleeHashes.clear();
     this.#phase = 'closed';
     return Object.freeze({ complete: issues.length === 0, issues: Object.freeze(issues) });
   }
