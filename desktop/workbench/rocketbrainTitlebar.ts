@@ -142,6 +142,10 @@ CommandsRegistry.registerCommand('rocketbrain.desktop.moveSelectedFile', accesso
 	}
 });
 
+CommandsRegistry.registerCommand('rocketbrain.desktop.focusFilesTool', accessor => {
+	return accessor.get(IViewsService).openViewContainer(filesContainer, true);
+});
+
 CommandsRegistry.registerCommand('rocketbrain.desktop.copyActiveFilePath', async accessor => {
 	const resource = accessor.get(IEditorService).activeEditor?.resource;
 	if (resource?.scheme !== 'file') {

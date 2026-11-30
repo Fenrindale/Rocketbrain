@@ -147,8 +147,8 @@ test('Desktop source and bundled resolvers select the same familiar defaults', (
   assert.match(source.find(row => row[1] === 'rocketbrain.sql.showRecentQueries')[2], /editorTextFocus.*isWorkspaceTrusted.*editorLangId == sql/);
   assert.deepEqual(keys('rocketbrain.schemaCatalog.refresh'), ['ctrl+f5']);
   assert.match(source.find(row => row[1] === 'rocketbrain.schemaCatalog.refresh')[2], /isWorkspaceTrusted.*mysqlConnected.*focusedView/);
-  assert.deepEqual(keys('workbench.view.explorer'), ['alt+4']);
-  assert.match(source.find(row => row[1] === 'workbench.view.explorer')[2], /rocketbrain.workspaceMode == datagrip/);
+  assert.deepEqual(keys('rocketbrain.desktop.focusFilesTool'), ['alt+4']);
+  assert.match(source.find(row => row[1] === 'rocketbrain.desktop.focusFilesTool')[2], /!inQuickInput && rocketbrain.workspaceMode == datagrip/);
   assert.deepEqual(keys('rocketbrain.agentSessions.view.focus'), ['alt+2']);
   assert.match(source.find(row => row[1] === 'rocketbrain.agentSessions.view.focus')[2], /rocketbrain.workspaceMode == datagrip/);
   assert.deepEqual(keys('rocketbrain.bookmarks.view.focus'), ['alt+2']);
