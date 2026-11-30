@@ -27,6 +27,16 @@ function local(uri) {
   return uri?.scheme === 'file' && !uri.authority && !uri.query && !uri.fragment && path.isAbsolute(uri.fsPath);
 }
 
+function maskIncludes(fileMasks) {
+  if (typeof fileMasks !== 'string' || !fileMasks.trim() || fileMasks.length > 1200) {
+    throw Error('Enter up to 12 comma-separated Java file masks.');
+  }
+  const patterns = fileMasks.split(',').map(value => value.trim());
+  if (patterns.some(value => !value)) throw Error('Enter a file mask between each comma.');
+  const include=patterns.map(value => value.includes('/') ? value : '**/' + value);
+  return inspectionProfile({ name:'Java file masks',include }).include;
+}
+
 async function readSource(uri) {
   const file = uri.fsPath;
   const stat = await fs.lstat(file);
@@ -153,7 +163,7 @@ function registerJavaInspections(context,vscode,{ java } = {}) {
   }
 
   async function scan({ profileName = 'Java workspace',folderUri,duplicates = true,publishDiagnostics = true,
-    mode,cancellation,ruleId,fileUri } = {}) {
+    mode,cancellation,ruleId,fileUri,fileMasks } = {}) {
     assertReady(cancellation);
     if (folderUri && !local(folderUri)) throw Error('Choose an open local Java workspace folder.');
     const folders = foldersFor(folderUri);
@@ -161,7 +171,12 @@ function registerJavaInspections(context,vscode,{ java } = {}) {
     const chosen = compilerRule ? inspectionProfile({ name:compilerRule.label }) :
       ruleId === undefined ? profiles(folderUri).find(profile => profile.name === profileName) : namedInspectionProfile(ruleId);
     if (!chosen) throw Error('The selected Java inspection profile no longer exists.');
-    const profile = mode ? inspectionProfile({ ...chosen,duplicateMode:mode }) : chosen;
+    if (fileMasks !== undefined && (fileUri || ruleId === undefined)) {
+      throw Error('File masks apply when running a named Java inspection across a workspace scope.');
+    }
+    const include=fileMasks===undefined?chosen.include:maskIncludes(fileMasks);
+    const profile = mode || fileMasks!==undefined ?
+      inspectionProfile({ ...chosen,include,duplicateMode:mode??chosen.duplicateMode }) : chosen;
     const ticket = ++serial;
     const { files,skipped } = await collect(folders,profile,cancellation,fileUri);
     assertReady(cancellation);
@@ -173,6 +188,7 @@ function registerJavaInspections(context,vscode,{ java } = {}) {
     assertReady(cancellation);
     if (ticket !== serial) throw Error('Java inspection results were superseded. Run the profile again.');
     const result = { ...inspected,profile:profile.name,scope:fileUri ? [path.basename(fileUri.fsPath)] : folders.map(folder => folder.name),
+      ...(fileMasks===undefined?{}:{fileMasks:include}),
       skipped:[...skipped,...inspected.skipped] };
     compiledReports.set(result,new Map(files.map(file => [file.uri,file.sha])));
     if (compiler) validation.set(result,async () => { await validateReadback(files); compiler.validate(); });
@@ -279,10 +295,22 @@ function registerJavaInspections(context,vscode,{ java } = {}) {
     const scope = await vscode.window.showQuickPick([
       ...(currentFolder ? [{ label:'Current File',detail:path.basename(fileUri.fsPath),fileUri,folderUri:currentFolder.uri }] : []),
       ...folders.map(folder => ({ label:folder.name,description:'Workspace Folder',folderUri:folder.uri })),
-      ...(folders.length > 1 ? [{ label:'All Workspace Folders' }] : [])
+      ...(folders.length > 1 ? [{ label:'All Workspace Folders' }] : []),
+      { label:'File Masks…',description:'Match Java file names or relative paths',chooseMasks:true }
     ], { title:'Java Inspection Scope' });
     if (!scope) return;
-    const report = await runProgress({ ruleId:selected.ruleId,folderUri:scope.folderUri,fileUri:scope.fileUri },selected.label);
+    let fileMasks,folderUri=scope.folderUri;
+    if (scope.chooseMasks) {
+      const folder=await chooseScope();
+      if (!folder) return;
+      folderUri=folder.uri;
+      fileMasks=await vscode.window.showInputBox({title:'Java Inspection File Masks',
+        prompt:'Enter comma-separated file names or workspace-relative globs.',
+        placeHolder:'*Service.java, src/main/java/**/Price*.java',
+        validateInput:value=>{ try { maskIncludes(value); } catch (error) { return error.message; } }});
+      if (fileMasks===undefined) return;
+    }
+    const report = await runProgress({ ruleId:selected.ruleId,folderUri,fileUri:scope.fileUri,fileMasks },selected.label);
     await showFindings(report);
     return report;
   }

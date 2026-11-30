@@ -2978,7 +2978,7 @@
           "코드 분석"
         ],
         "connection": "partial",
-        "note": "가져온 Java 프로젝트의 소스와 클래스패스로 기존 검사와 컴파일러 검사 7종을 실행한다. 추가 검사 종류와 사용자 정의 범위가 남아 있다.",
+        "note": "가져온 Java 프로젝트에서 컴파일러 검사 12종을 현재 파일, 작업 폴더 또는 파일 마스크로 실행한다. 축소 변환, 정수 0 나눗셈, 비검사 제네릭·리소스 경고와 누락된 @Override를 포함한다. 전체 검사 목록과 검사별 사용자 옵션은 남아 있다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
           "src/java/named-compiler-inspection.js"

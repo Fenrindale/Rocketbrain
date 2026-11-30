@@ -505,11 +505,15 @@ public final class SignatureInspector {
                 }
             };
             boolean namedLint = args.length == 6 && args[4].equals("namedLint");
-            if (namedLint && !Set.of("cast","rawtypes","fallthrough","finally","static","deprecation","removal").contains(args[5])) {
+            boolean missingOverride = namedLint && args[5].equals("missing-override");
+            if (namedLint && !missingOverride && !Set.of("cast","rawtypes","fallthrough","finally","static","deprecation","removal",
+                "lossy-conversions","divzero","unchecked","try").contains(args[5])) {
                 throw new IllegalArgumentException("Unknown named compiler inspection.");
             }
-            String lint = namedLint ? "-Xlint:none," + args[5] : "-Xlint:none";
-            List<String> options = List.of("-proc:none", "-implicit:none", lint, "-encoding", "UTF-8", "-sourcepath", args[2], "-processorpath", args[2], "-classpath", classpath, "--release", args[3]);
+            String lint = namedLint && !missingOverride ? "-Xlint:none," + args[5] : "-Xlint:none";
+            var options = new ArrayList<>(List.of("-proc:none", "-implicit:none", lint, "-encoding", "UTF-8",
+                "-sourcepath", args[2], "-processorpath", args[2], "-classpath", classpath, "--release", args[3]));
+            if (namedLint) options.addAll(List.of("-Xmaxwarns","501"));
             if (args.length == 10 && args[4].equals("editorStatements")) {
                 var source = byUri.get(args[5]);
                 if (sources.size() != 1 || source == null || !Set.of("complete","up","down","left","right").contains(args[6])) {
@@ -546,10 +550,11 @@ public final class SignatureInspector {
                 Map<String,Object> report = object("format","RocketbrainSignatureCompiler-v20","processorsEnabled",false,
                     "classGenerationEnabled",false,"errors",problems);
                 if (namedLint) {
-                    report.put("namedLintInvalidSources", diagnostics.getDiagnostics().stream()
+                    var invalid = diagnostics.getDiagnostics().stream()
                         .filter(d -> d.getKind() == Diagnostic.Kind.ERROR)
-                        .map(d -> d.getSource() == null ? null : d.getSource().toUri().toString()).distinct().limit(501).toList());
-                    report.put("namedLint", diagnostics.getDiagnostics().stream()
+                        .map(d -> d.getSource() == null ? null : d.getSource().toUri().toString()).distinct().limit(501).toList();
+                    report.put("namedLintInvalidSources",invalid);
+                    report.put("namedLint", missingOverride ? new MissingOverrideInspection(task).findings(units,invalid) : diagnostics.getDiagnostics().stream()
                         .filter(d -> d.getSource() != null && Set.of(Diagnostic.Kind.WARNING,Diagnostic.Kind.MANDATORY_WARNING).contains(d.getKind()))
                         .limit(501).map(d -> object("uri",d.getSource().toUri().toString(),
                             "start",d.getStartPosition(),"end",d.getEndPosition(),"code",d.getCode(),"message",d.getMessage(Locale.ROOT))).toList());

@@ -11,8 +11,21 @@ const compilerRules = {
   finally: { label: 'Finally clause cannot complete normally', codes: ['compiler.warn.finally.cannot.complete'] },
   static: { label: 'Static member accessed through an instance', codes: ['compiler.warn.static.not.qualified.by.type'] },
   deprecation: { label: 'Deprecated Java API usage', codes: ['compiler.warn.has.been.deprecated', 'compiler.warn.has.been.deprecated.in.module'] },
-  removal: { label: 'Java API marked for removal', codes: ['compiler.warn.has.been.deprecated.for.removal', 'compiler.warn.has.been.deprecated.for.removal.in.module'] }
+  removal: { label: 'Java API marked for removal', codes: ['compiler.warn.has.been.deprecated.for.removal', 'compiler.warn.has.been.deprecated.for.removal.in.module'] },
+  'lossy-conversions': { label: 'Possible loss of precision in compound assignment', codes: ['compiler.warn.possible.loss.of.precision'] },
+  divzero: { label: 'Division by constant integer zero', codes: ['compiler.warn.div.zero'] },
+  unchecked: { label: 'Unchecked generic operation', codes: ['compiler.warn.prob.found.req', 'compiler.warn.unchecked.call.mbr.of.raw.type',
+    'compiler.warn.unchecked.meth.invocation.applied', 'compiler.warn.unchecked.generic.array.creation',
+    'compiler.warn.unchecked.varargs.non.reifiable.type'] },
+  try: { label: 'Try-with-resources misuse', codes: ['compiler.warn.try.explicit.close.call', 'compiler.warn.try.resource.not.referenced',
+    'compiler.warn.try.resource.throws.interrupted.exc'] },
+  'missing-override': { label: 'Missing @Override annotation', codes: ['rocketbrain.warn.missing.override'] }
 };
+
+function matchesWarning(rule, warning) {
+  return typeof warning?.message === 'string' && rule.codes.includes(warning.code) &&
+    (warning.code !== 'compiler.warn.prob.found.req' || /^unchecked\b/u.test(warning.message));
+}
 
 function sourceOwner(file, projects) {
   let best;
@@ -111,7 +124,7 @@ async function inspectCompilerRule({ files, ruleId, java, uriFromString, storage
     }
     for (const warning of compiled.namedLint) {
       const source = filesByUri.get(warning.uri);
-      if (!source || errors.has(warning.uri) || !rule.codes.includes(warning.code)) continue;
+      if (!source || errors.has(warning.uri) || !matchesWarning(rule, warning)) continue;
       if (!Number.isInteger(warning.start) || !Number.isInteger(warning.end) || warning.start < 0 ||
           warning.end <= warning.start || warning.end > source.text.length) continue;
       findings.push({
