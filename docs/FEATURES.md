@@ -4,7 +4,7 @@ Rocketbrain 0.180.7과 Desktop 0.6.0-preview.1 기준. IntelliJ IDEA 120개와 D
 
 각 판정은 기재한 지원 범위의 판정이다. 전체 원본 제품과의 동등성을 검증했다는 뜻은 아니다. 지원 범위·남은 범위·검증 범위와 공개 소스 경로는 [전체 판정 데이터](feature-status.json)에 있다.
 
-미변경 행의 수치와 인용된 최종 VSIX 표현은 이전 검증 이력을 보존한다. [확장 검증](verification.json)과 [Desktop 0.6.0-preview.1 설치본 검증](desktop-keymap-060-verification.json)에 릴리스별 집계와 실행 근거가 있다.
+미변경 행의 수치와 인용된 최종 VSIX 표현은 이전 검증 이력을 보존한다. [확장 검증](verification.json)과 [Desktop 0.6.0-preview.1 Windows 실행 검증](desktop-keymap-060-verification.json)에 릴리스별 집계와 실행 근거가 있다.
 
 | 판정 | 항목 수 |
 | --- | ---: |

@@ -6768,7 +6768,7 @@
       "linked": 72,
       "connectionPercent": 100,
       "verification": "docs/desktop-keymap-060-verification.json",
-      "newlyLinkedAndInstalled": [
+      "newlyLinkedAndVerified": [
         "J23",
         "J24",
         "J25"

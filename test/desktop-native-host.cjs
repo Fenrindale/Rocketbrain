@@ -1,6 +1,6 @@
 'use strict';
 
-// Accept the executable from an isolated desktop installation, never a running user window.
+// Open the packaged Windows executable with a disposable workspace and user data directory.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -361,6 +361,8 @@ async function databaseOutputFrame(page) {
 }
 
 async function databaseOutputByKey(page) {
+  await lines(page).filter({ hasText: 'desktop_native_probe' }).first().click({ timeout: 10000 });
+  await editor(page).locator('.monaco-editor.focused:visible').first().waitFor({ timeout: 10000 });
   await page.keyboard.press('Alt+8');
   await assertResultsBelowEditor(page);
   const frame = await databaseOutputFrame(page);
@@ -644,8 +646,20 @@ async function cancelQueryByKey(page, config, fromGrid = false) {
     await lines(page).filter({ hasText: /SELECT/i }).last().click({ timeout: 10000 });
     await page.keyboard.press('Control+a');
     await page.keyboard.insertText('SELECT SLEEP(25) AS ' + marker + ';');
+    await page.keyboard.press('Escape');
     await page.keyboard.press('Control+Enter');
-    await waitFor(running, 8000, 'The fixture query did not begin on the server.');
+    const deferred = page.getByText(/Finish the schema operation or pending import transaction before using a console/i).first();
+    let retried = false;
+    await waitFor(async () => {
+      if (await running()) return true;
+      if (!retried && await deferred.isVisible()) {
+        // The catalog refresh can still be saving its snapshot after the table grid appears.
+        retried = true;
+        await delay(700);
+        await page.keyboard.press('Control+Enter');
+      }
+      return false;
+    }, 10000, 'The fixture query did not begin on the server.');
     if (fromGrid) {
       const frame = await waitFor(async () => {
         for (const candidate of page.frames()) {

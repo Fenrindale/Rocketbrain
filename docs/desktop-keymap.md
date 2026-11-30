@@ -22,7 +22,7 @@
 
 0.5.0-preview.1에서 Run Anything, DB 행 검색, Database Output, 결과 그리드의 제출·커밋을 추가했다. [0.5.0-preview.1 설치본 검증](desktop-keymap-050-verification.json)
 
-0.6.0-preview.1에 Java 메서드 추출과 다음·이전 메서드 이동을 추가했다. DB에서는 SQL 자동완성, 탐색기, 결과 그리드와 내부 입력 창의 키 충돌을 확인했다. [0.6.0-preview.1 설치본 검증](desktop-keymap-060-verification.json)
+0.6.0-preview.1에 Java 메서드 추출과 다음·이전 메서드 이동을 추가했다. DB에서는 SQL 자동완성, 탐색기, 결과 그리드와 내부 입력 창의 키 충돌을 확인했다. [0.6.0-preview.1 Windows 실행 검증](desktop-keymap-060-verification.json)
 
 ## 공통 작업창과 편집기
 
