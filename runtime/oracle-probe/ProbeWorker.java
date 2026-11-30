@@ -60,9 +60,15 @@ final class ProbeWorker {
           WHERE OWNER=? AND OBJECT_NAME=? AND OBJECT_TYPE='PACKAGE BODY'
         ), members AS (
           SELECT d.*, LEAD(d.LINE, 1, 10001) OVER (ORDER BY d.LINE, d.COL) AS NEXT_LINE
-          FROM scope_rows d JOIN scope_rows p ON p.USAGE_ID=d.USAGE_CONTEXT_ID
+          FROM scope_rows d
+          JOIN scope_rows parent ON parent.USAGE_ID=d.USAGE_CONTEXT_ID
+          LEFT JOIN scope_rows grandparent ON grandparent.USAGE_ID=parent.USAGE_CONTEXT_ID
           WHERE d.USAGE='DEFINITION' AND d.TYPE IN ('FUNCTION','PROCEDURE')
-            AND p.TYPE='PACKAGE' AND p.USAGE_CONTEXT_ID=0
+            AND (
+              (parent.TYPE='PACKAGE' AND parent.USAGE IN ('DECLARATION','DEFINITION'))
+              OR (parent.USAGE='DECLARATION' AND parent.TYPE=d.TYPE AND parent.SIGNATURE=d.SIGNATURE
+                  AND grandparent.TYPE='PACKAGE' AND grandparent.USAGE IN ('DECLARATION','DEFINITION'))
+            )
         )
         SELECT c.NAME, c.TYPE, c.COL, d.LINE, d.COL, d.NEXT_LINE-1, c.SIGNATURE
         FROM scope_rows c JOIN members d ON c.SIGNATURE=d.SIGNATURE AND c.NAME=d.NAME AND c.TYPE=d.TYPE
