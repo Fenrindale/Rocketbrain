@@ -19,6 +19,15 @@ function seedJavaKeymapFixture(project) {
     '    App subject() { return new App(); }',
     '}', ''
   ].join('\n'), { flag: 'wx' });
+  const source = path.join(project, 'src', 'main', 'java', 'dev', 'rocketbrain');
+  fs.writeFileSync(path.join(source, 'ShortcutParent.java'), [
+    'package dev.rocketbrain;', '', 'class ShortcutParent {',
+    '    String shortcutLabel() { return "parent"; }', '}', ''
+  ].join('\n'), { flag: 'wx' });
+  fs.writeFileSync(path.join(source, 'ShortcutChild.java'), [
+    'package dev.rocketbrain;', '', 'final class ShortcutChild extends ShortcutParent {',
+    '    @Override String shortcutLabel() { return "child"; }', '}', ''
+  ].join('\n'), { flag: 'wx' });
 }
 
 async function exerciseTestNavigation(page, step) {
@@ -41,6 +50,41 @@ async function exerciseJavaExistingKeys(page, step) {
   await picker.waitFor({ state: 'hidden', timeout: 10000 });
   step('Java editor → Alt+Insert', 'Opened Generate Java Members for App and offered a constructor');
 
+  await lines(page).filter({ hasText: 'greeter.greet' }).first().click({ timeout: 10000 });
+  await page.keyboard.press('Control+Alt+Shift+t');
+  await picker.getByText('Refactor Java selection', { exact: true }).waitFor({ timeout: 12000 });
+  await page.keyboard.press('Escape');
+  await picker.waitFor({ state: 'hidden', timeout: 10000 });
+  step('Java editor → Ctrl+Alt+Shift+T', 'Opened the Java refactoring picker for the current source');
+
+  await page.keyboard.press('Control+Shift+n');
+  await picker.locator('input').waitFor({ timeout: 10000 });
+  await page.keyboard.insertText('ShortcutChild.java');
+  await picker.getByText('ShortcutChild.java', { exact: true }).first().click({ timeout: 12000 });
+  await activeTab(page, /ShortcutChild\.java/).waitFor({ timeout: 10000 });
+  const method = lines(page).filter({ hasText: 'shortcutLabel' }).first();
+  const caret = await method.evaluate(line => {
+    let offset = line.textContent.indexOf('shortcutLabel') + 4;
+    const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (offset < node.textContent.length) {
+        const range = document.createRange();
+        range.setStart(node, offset);
+        range.setEnd(node, offset + 1);
+        const bounds = range.getBoundingClientRect();
+        return { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
+      }
+      offset -= node.textContent.length;
+    }
+    throw Error('The overriding shortcutLabel method was not rendered in the Java editor.');
+  });
+  await page.mouse.click(caret.x, caret.y);
+  await page.keyboard.press('Control+u');
+  await activeTab(page, /ShortcutParent\.java/).waitFor({ timeout: 15000 });
+  await lines(page).filter({ hasText: 'shortcutLabel' }).first().waitFor({ timeout: 10000 });
+  step('Java override → Ctrl+U', 'Navigated from ShortcutChild.shortcutLabel to ShortcutParent.shortcutLabel');
+
+  await editor(page).getByRole('tab', { name: /\bApp\.java/ }).click({ timeout: 10000 });
   await lines(page).filter({ hasText: /class\s+App\b/ }).first().click({ timeout: 10000 });
   await page.keyboard.press('Control+Shift+F8');
   const breakpoints = page.locator('.pane-header:visible').getByText('Breakpoints', { exact: true }).first();

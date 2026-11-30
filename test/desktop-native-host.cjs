@@ -136,6 +136,13 @@ const action = (element, name) => element.locator('[aria-label]').filter({ visib
   .and(element.locator(`[aria-label="${name}" i], [aria-label^="${name} (" i]`)).first();
 const quickPicker = page => page.locator('.quick-input-widget:visible').first();
 const activeEditor = (page, name) => editor(page).getByRole('tab', { name, selected: true });
+async function closeActiveTab(page, name) {
+  const tab = activeEditor(page, name);
+  await tab.waitFor({ timeout: 15000 });
+  await tab.hover();
+  await tab.locator('.tab-actions .action-label[aria-label*="Close"]').first().click({ timeout: 10000 });
+  await tab.waitFor({ state: 'hidden', timeout: 10000 });
+}
 const treeRow = label => label.locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " monaco-list-row ")][1]');
 const treeRowFocused = async row => await row.isVisible() && /\bfocused\b/.test(await row.getAttribute('class') || '');
 const focusTree = pane => pane.locator('.monaco-list[tabindex="0"]').first().focus({ timeout: 10000 });
@@ -342,8 +349,7 @@ async function openSelectedDataSource(page) {
   step('DB data source → Ctrl+Shift+F10', 'Opened the focused source’s own console list');
   await focusSavedDataSource(page);
   await page.keyboard.press('Control+Alt+Shift+s');
-  await activeEditor(page, /Edit Desktop keyboard fixture/).waitFor({ timeout: 18000 });
-  await page.locator('.tabs-container .tab.active .action-label.codicon-close').first().click();
+  await closeActiveTab(page, /Edit Desktop keyboard fixture/);
   step('DB data source → Ctrl+Alt+Shift+S', 'Opened properties for the focused saved source');
   await focusSavedDataSource(page);
   const editorTabs = page.getByRole('tab').filter({ hasText: /Desktop keyboard fixture/i });
@@ -381,8 +387,7 @@ async function openSelectedDatabaseTable(page, tree, config, label) {
 
     await focusDatabaseTable(page, tree, config, label);
     await page.keyboard.press('Control+F6');
-    await activeEditor(page, /Modify transaction_probe/).waitFor({ timeout: 15000 });
-    await page.locator('.tabs-container .tab.active .action-label.codicon-close').first().click();
+    await closeActiveTab(page, /Modify transaction_probe/);
     step('DB table → Ctrl+F6', 'Opened the editor for the focused table');
 
     await focusDatabaseTable(page, tree, config, label);
@@ -418,7 +423,9 @@ async function cancelQueryByKey(page, config) {
     return rows.some(row => String(row.INFO).startsWith('SELECT SLEEP('));
   };
   try {
-    await lines(page).filter({ hasText: 'desktop_native_probe' }).first().click({ timeout: 10000 });
+    await action(titlebar(page), 'Open SQL Console').click({ timeout: 10000 });
+    await lines(page).filter({ hasText: 'This editor owns an independent read-only session.' }).first().waitFor({ timeout: 15000 });
+    await lines(page).filter({ hasText: /SELECT/i }).last().click({ timeout: 10000 });
     await page.keyboard.press('Control+a');
     await page.keyboard.insertText('SELECT SLEEP(25) AS ' + marker + ';');
     await page.keyboard.press('Control+Enter');
@@ -453,7 +460,6 @@ async function exerciseDatabase(page, config) {
   await assertResultsBelowEditor(page);
   step('SQL console → Ctrl+Enter', 'Observed marker 31807 in the bottom panel after the statement terminator');
   if (ideKeys) await readQueryHistoryByKey(page);
-  if (expandedKeys) await cancelQueryByKey(page, config);
 
   const selectedDatabase = action(toolRail(page), 'Database Explorer');
   if (!await header(page, 'Database').isVisible()) await selectedDatabase.click({ timeout: 10000 });
@@ -525,6 +531,7 @@ async function exerciseDatabase(page, config) {
   await gridFor(page, newValue);
   assert.equal(await readValue(config), newValue);
   step('Database Explorer → bottom result grid edit', 'Staged cell, reviewed UPDATE, applied, committed and read back by separate SQL client');
+  if (expandedKeys) await cancelQueryByKey(page, config);
 }
 
 async function run(db) {

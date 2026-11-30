@@ -14,6 +14,8 @@
 
 목록 연결률은 preview.3 **28/69 (40.6%)**, preview.4 **59/69 (85.5%)**다. [Desktop 기본 키](../desktop/keyboard-defaults.cjs) · [내장 확장 키와 조건](../desktop/extension-profile.cjs) · [결과 그리드 입력](../src/ui/results.js)
 
+preview.4 Windows 설치본에서 **31개 화면별 입력**을 실행했다. 이 중 20개는 이번에 연결한 경로다. Maven Java 디버거와 MySQL 8.4.13, MariaDB 11.4.8에서 확인한 각 행의 ID와 결과를 기록했다. [preview.4 설치본 검증](desktop-keymap-verification.json)
+
 ## 공통 작업창과 편집기
 
 | ID | 화면 | 공식 키 | 동작 | 상태 |
