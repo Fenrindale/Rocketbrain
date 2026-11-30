@@ -21,6 +21,10 @@ const incoming = [
   rule('ctrl+i', 'inlineChat.start'),
   rule('ctrl+p', 'workbench.action.quickOpen'),
   rule('f5', 'workbench.action.debug.continue'),
+  rule('shift+f12', 'editor.action.goToReferences'),
+  rule('ctrl+shift+space', 'editor.action.triggerParameterHints'),
+  rule('ctrl+shift+w', 'workbench.action.closeWindow'),
+  rule('alt+f4', 'workbench.action.closeWindow'),
   rule('ctrl+enter', 'rocketbrain.runQuery', extension, 'editorLangId == sql'),
   rule('shift+f6', 'editor.action.rename', extension),
   rule('alt+enter', 'editor.action.quickFix', extension),
@@ -78,6 +82,13 @@ test('Desktop source and bundled resolvers select the same familiar defaults', (
   assert.deepEqual(keys('quickInput.accept'), ['enter']);
   assert.deepEqual(keys('closeFindWidget'), ['escape']);
   assert.deepEqual(keys('editor.action.revealDefinition'), ['ctrl+b']);
+  assert.deepEqual(keys('editor.action.goToReferences'), []);
+  assert.deepEqual(keys('editor.action.referenceSearch.trigger'), ['alt+f7']);
+  assert.deepEqual(keys('editor.action.triggerParameterHints'), ['ctrl+p']);
+  assert.match(source.find(row => row[1] === 'editor.action.triggerParameterHints')[2],
+    /editorTextFocus.*editorHasSignatureHelpProvider/);
+  assert.deepEqual(keys('workbench.action.closeWindow'), ['alt+f4']);
+  assert.deepEqual(keys('editor.action.smartSelect.shrink'), ['ctrl+shift+w']);
   assert.deepEqual(keys('workbench.action.debug.continue'), ['f9']);
   assert.deepEqual(keys('rocketbrain.java.workbench.debug'), ['shift+f9']);
   assert.deepEqual(keys('rocketbrain.java.workbench.run'), ['shift+f10']);

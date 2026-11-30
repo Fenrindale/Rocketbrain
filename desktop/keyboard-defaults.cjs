@@ -18,9 +18,9 @@ const sharedNativeCommands = [
   'closeReferenceSearch', 'revealReference', 'goToNextReference', 'goToPreviousReference',
   'editor.action.clipboardCopyAction', 'editor.action.clipboardCutAction',
   'editor.action.clipboardPasteAction', 'editor.action.selectAll', 'editor.action.triggerSuggest',
-  'editor.action.triggerParameterHints', 'editor.action.showContextMenu',
+  'editor.action.showContextMenu',
   'editor.action.accessibilityHelp', 'editor.action.toggleTabFocusMode', 'editor.action.indentLines',
-  'editor.action.outdentLines', 'editor.action.goToReferences',
+  'editor.action.outdentLines',
   'deleteLeft', 'deleteRight', 'deleteAllLeft', 'deleteAllRight', 'deleteInsideWord',
   'deleteWordLeft', 'deleteWordRight', 'deleteWordStartLeft', 'deleteWordEndRight',
   'tab', 'outdent', 'undo', 'expandLineSelection', 'cancelSelection', 'removeSecondaryCursors',
@@ -47,7 +47,7 @@ const sharedNativeCommands = [
   'workbench.action.quickOpenLeastRecentlyUsedEditorInGroup',
   'workbench.action.quickOpenNavigateNextInEditorPicker',
   'workbench.action.quickOpenNavigatePreviousInEditorPicker',
-  'workbench.action.closeWindow', 'workbench.action.quit'
+  'workbench.action.quit'
 ];
 
 const sharedInputCommandPatterns = [
@@ -75,6 +75,7 @@ const stopped = workspace + ' && debugState == stopped';
 const newBindings = [
   ['ctrl+s', 'workbench.action.files.saveAll', workspace],
   ['ctrl+shift+z', 'redo', editor],
+  ['alt+f4', 'workbench.action.closeWindow', ''],
   ['ctrl+f4', 'workbench.action.closeActiveEditor', workspace],
   ['ctrl+alt+s', 'workbench.action.openSettings', workspace],
   ['ctrl+shift+n', 'workbench.action.quickOpen', workspace],
@@ -92,6 +93,7 @@ const newBindings = [
   ['ctrl+shift+/', 'editor.action.blockComment', editable],
   ['ctrl+alt+l', 'editor.action.formatDocument', editable + ' && editorHasDocumentFormattingProvider'],
   ['ctrl+b', 'editor.action.revealDefinition', editor + ' && editorHasDefinitionProvider'],
+  ['ctrl+p', 'editor.action.triggerParameterHints', editor + ' && editorHasSignatureHelpProvider'],
   ['alt+f7', 'rocketbrain.java.findUsages', editorJava + ' && isWorkspaceTrusted'],
   ['alt+f7', 'editor.action.referenceSearch.trigger', editor + ' && editorHasReferenceProvider && !(editorLangId == java || editorLangId == kotlin)'],
   ['ctrl+alt+left', 'workbench.action.navigateBack', workspace],
