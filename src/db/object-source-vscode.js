@@ -17,34 +17,47 @@ const invalidated = '-- This database source is no longer available on the curre
 function registerObjectSources(vscode, { database, captureFileUsages }) {
   const changed = new vscode.EventEmitter(), documents = new Map();
   let generation = 0, disposed = false;
+  let inspectionTail = Promise.resolve();
+  let inspections = 0;
 
   function check(frame) {
     if (disposed || !vscode.workspace.isTrusted) throw Error('Open a trusted workspace to read object source.');
     if (frame !== generation) throw Error('The metadata connection changed. Browse object source again.');
   }
 
-  function inspect(action, frame = generation, assertActive = () => {}) {
+  function inspect(action, frame = generation, assertActive = () => {}, reportStage = () => {}) {
     check(frame);
     assertActive();
-    return database.withDatabaseAdmin(async lease => {
-      let connection;
-      const query = async (sql, values) => {
-        check(frame);
-        assertActive();
-        if (!lease.guard()) throw Error('The metadata connection changed. Browse object source again.');
-        const result = await lease.db._metadataQuery(sql, values);
-        check(frame);
-        assertActive();
-        const current = lease.db._metadataSession.connection;
-        if (!lease.guard() || !current || connection && current !== connection) {
-          throw Error('The metadata connection changed. Browse object source again.');
-        }
-        connection = current;
-        return result;
-      };
-      const value = await action(query, await contextOf(query));
-      return { value, epoch: lease.epoch };
+    if (inspections >= maxDocuments) throw Error('Finish the pending object source inspections before requesting more.');
+    inspections++;
+    const request = inspectionTail.then(() => {
+      check(frame);
+      assertActive();
+      reportStage('acquire-live-catalog');
+      return database.withDatabaseAdmin(async lease => {
+        let connection;
+        const query = async (sql, values) => {
+          check(frame);
+          assertActive();
+          if (!lease.guard()) throw Error('The metadata connection changed. Browse object source again.');
+          const result = await lease.db._metadataQuery(sql, values);
+          check(frame);
+          assertActive();
+          const current = lease.db._metadataSession.connection;
+          if (!lease.guard() || !current || connection && current !== connection) {
+            throw Error('The metadata connection changed. Browse object source again.');
+          }
+          connection = current;
+          return result;
+        };
+        reportStage('confirm-live-catalog-context');
+        const value = await action(query, await contextOf(query));
+        return { value, epoch: lease.epoch };
+      });
     });
+    const finished = request.finally(() => { inspections--; });
+    inspectionTail = finished.catch(() => {});
+    return finished;
   }
 
   async function list(request, frame) {
@@ -107,11 +120,10 @@ function registerObjectSources(vscode, { database, captureFileUsages }) {
 
   async function definition({ object, member, sqlMode }, assertActive = () => {}, reportStage = () => {}) {
     const frame = generation;
-    reportStage('acquire-live-catalog');
     const { value, epoch } = await inspect((query, context) => {
       reportStage('read-live-object-source');
       return loadSource(query, context, object);
-    }, frame, assertActive);
+    }, frame, assertActive, reportStage);
     reportStage('find-definition-anchor');
     const anchor = ddlDefinitionLocation(value, member, sqlMode);
     if (!anchor) return undefined;

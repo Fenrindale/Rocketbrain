@@ -95,7 +95,14 @@ test('retained routine usages require the same live definition before and after 
     assert.match(sql, /^SHOW CREATE PROCEDURE /);
     return { rows: [[object.name, definition]], columns: ['Procedure', 'Create Procedure'] };
   } };
-  const database = { onDidChangeDatabase: noop, withDatabaseAdmin: async action => action({ db, guard: () => true, epoch: 1 }) };
+  let active = false, reservations = 0;
+  const database = { onDidChangeDatabase: noop, async withDatabaseAdmin(action) {
+    assert(!active, 'A concurrent source inspection collided with the metadata reservation');
+    active = true;
+    reservations++;
+    try { return await action({ db, guard: () => active, epoch: 1 }); }
+    finally { active = false; }
+  } };
   const app = registerObjectSources(vscode, { database, async captureFileUsages(target, _token, options) {
     captureCount++;
     assert.deepEqual(target, { kind: 'routine', database: object.schema, routine: object.name, routineKind: 'procedure' });
@@ -105,7 +112,9 @@ test('retained routine usages require the same live definition before and after 
       range: { start: { line: 1, character: 5 }, end: { line: 1, character: 12 } } }] } };
   } });
   try {
-    const location = await app.definition({ object });
+    const [location, parallel] = await Promise.all([app.definition({ object }), app.definition({ object })]);
+    assert.equal(location.uri.toString(), parallel.uri.toString());
+    assert.equal(reservations, 2);
     const usage = () => references.provideReferences(document, location.range.start, {});
     assert.equal((await usage()).length, 1);
     changeDuringCapture = true;

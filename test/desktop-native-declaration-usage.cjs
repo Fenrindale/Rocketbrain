@@ -119,6 +119,11 @@ async function exerciseJavaDeclarationUsages(page, step) {
 }
 
 async function openSqlFixture(page, filename) {
+  const row = page.locator('[id="workbench.parts.auxiliarybar"]').getByText(filename, { exact: true }).first();
+  if (await row.isVisible()) {
+    await row.dblclick({ timeout: 10000 });
+    return;
+  }
   await page.keyboard.press('Control+Shift+n');
   const picker = page.locator('.quick-input-widget:visible').first();
   await picker.locator('input').waitFor({ timeout: 10000 });

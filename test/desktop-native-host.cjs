@@ -33,6 +33,10 @@ const pointerOnly = currentKeys && !databaseOnly && process.env.RB_DESKTOP_SMOKE
 const mariaFunctionOnly = currentKeys && engine === 'mariadb' && process.env.RB_DESKTOP_SMOKE_MARIA_FUNCTION_ONLY === '1';
 const databaseRunConfigurations = process.env.RB_DESKTOP_SMOKE_DB_RUN_CONFIGURATION === '1' && !javaOnly ?
   require('./desktop-native-db-run-configurations.cjs') : undefined;
+const keyScope011 = process.env.RB_DESKTOP_SMOKE_TARGET_011;
+const blocks011 = keyScope011 === 'blocks' ? require('./desktop-native-block-navigation-011.cjs') : undefined;
+const parameters011 = keyScope011 === 'parameter' ? require('./desktop-native-java-parameter.cjs') : undefined;
+const completion011 = keyScope011 === 'completion' ? require('./desktop-native-java-second-completion.cjs') : undefined;
 const pointerKeys = currentKeys ? require('./desktop-native-editor-input.cjs') : undefined;
 const javaStatements = currentKeys && !databaseOnly ? require('./desktop-native-java-statements.cjs') : undefined;
 const sqlStatements = currentKeys && !javaOnly ? require('./desktop-native-sql-keymap-090.cjs') : undefined;
@@ -118,10 +122,13 @@ function createInstalledRun(db) {
   nextJavaNavigationKeys?.seedJavaNavigationFixture(project);
   nextDatabaseKeys?.seedDbWorkbenchKeys(project);
   databaseRunConfigurations?.seedDatabaseRunConfigurations(project);
+  blocks011?.seedBlockNavigation(project);
+  parameters011?.seedIntroduceParameterShortcut(project);
+  completion011?.seedSecondCompletionShortcut(project);
   const settings = {
     'rocketbrain.java.enabled': !databaseOnly,
     'editor.multiCursorModifier': 'alt',
-    ...((currentKeys || nextKeys) && { 'window.customMenuBarAltFocus': false }),
+    ...((currentKeys || nextKeys || keyScope011) && { 'window.customMenuBarAltFocus': false }),
     'workbench.startupEditor': 'none',
     'window.dialogStyle': 'custom',
     'workbench.secondarySideBar.defaultVisibility': 'hidden',
@@ -692,8 +699,8 @@ async function openReferencedTable(page, config, expected) {
   step('SQL table reference → F4', 'Opened data for the exact qualified table reference in the active live catalog');
 }
 
-async function cancelQueryByKey(page, config, fromGrid = false) {
-  const marker = fromGrid ? 'desktop_grid_keymap_cancel' : 'desktop_keymap_cancel';
+async function cancelQueryByKey(page, config, fromGrid = false, backgroundPicker = false) {
+  const marker = backgroundPicker ? 'desktop_background_task_cancel' : fromGrid ? 'desktop_grid_keymap_cancel' : 'desktop_keymap_cancel';
   const external = await mysql.createConnection(config);
   const running = async () => {
     const [rows] = await external.query('SELECT INFO FROM information_schema.PROCESSLIST WHERE ID <> CONNECTION_ID() AND INFO LIKE ?', ['%'+marker+'%']);
@@ -731,9 +738,14 @@ async function cancelQueryByKey(page, config, fromGrid = false) {
       }, 9000, 'The running result did not show the grid cancellation control.');
       await frame.locator('#result-content').focus();
     }
-    await page.keyboard.press('Control+F2');
-    await waitFor(async () => !await running(), 8000, 'Ctrl+F2 did not stop the server query.');
-    step(fromGrid ? 'Running result grid → Ctrl+F2' : 'SQL console → Ctrl+F2',
+    if (backgroundPicker) {
+      await page.keyboard.press('Control+Shift+F2');
+      const picker = quickPicker(page);
+      await picker.getByText('Stop Background Processes', { exact: true }).waitFor({ timeout: 5000 });
+      await picker.getByText('Running SQL query', { exact: true }).first().click({ timeout: 5000 });
+    } else await page.keyboard.press('Control+F2');
+    await waitFor(async () => !await running(), 8000, 'The keyboard cancellation did not stop the server query.');
+    step(backgroundPicker ? 'SQL console → Ctrl+Shift+F2' : fromGrid ? 'Running result grid → Ctrl+F2' : 'SQL console → Ctrl+F2',
       'Stopped a running statement, verified from a separate database connection');
   } finally {
     await external.end();
@@ -957,7 +969,22 @@ async function run(db) {
     assert.equal(ready.bundled, true);
     assert.equal(ready.extension, manifest.version);
     assert.deepEqual(fs.readdirSync(extensions).filter(name => name.startsWith('rocketbrain-local.rocketbrain')), []);
-    if (nextJavaDebugOnly) {
+    if (keyScope011) {
+      const mode = databaseOnly ? 'Database' : 'Java';
+      await action(titlebar(page), mode + ' Mode').click({ timeout: 12000 });
+      await header(page, databaseOnly ? 'Database' : 'Project').waitFor({ timeout: 10000 });
+      if (databaseOnly) await assertSideLayout(page, 'Explorer');
+      if (blocks011) await blocks011.exerciseBlockNavigation(page, mode, step);
+      else if (parameters011) await parameters011.exerciseIntroduceParameterShortcut(page, step);
+      else if (completion011) await completion011.exerciseSecondCompletionShortcut(page, step);
+      else if (keyScope011 === 'db-configurations' && databaseRunConfigurations) {
+        await databaseRunConfigurations.exerciseDatabaseRunConfigurations(page, step);
+      } else if (keyScope011 === 'background' && databaseOnly) await cancelQueryByKey(page, db.config, false, true);
+      else if (keyScope011 === 'routines' && databaseOnly && declarationKeys) {
+        await declarationKeys.exerciseSqlDeclarationUsages(page, step);
+        await declarationKeys.exerciseSqlRoutineUsages(page, step);
+      } else throw Error('Choose a supported 0.11 keymap verification scope.');
+    } else if (nextJavaDebugOnly) {
       await action(titlebar(page), 'Java Mode').click({ timeout: 12000 });
       await header(page, 'Java Projects').waitFor({ timeout: 10000 });
       await chooseRunAnything(page, true);
@@ -994,7 +1021,7 @@ async function run(db) {
       await exerciseJava(page);
       if (!separateWorkbench) await exerciseWorkbenchKeys(page, 'Java');
     }
-    if (!workbenchOnly && !statementsOnly && !pointerOnly && !javaOnly && !nextDbOnly) {
+    if (!keyScope011 && !workbenchOnly && !statementsOnly && !pointerOnly && !javaOnly && !nextDbOnly) {
       await exerciseDatabase(page, db.config);
       if (!separateWorkbench) await exerciseWorkbenchKeys(page, 'Database');
       await page.screenshot({ path: path.join(output, 'desktop-db-after-commit.png') });
@@ -1014,7 +1041,7 @@ async function run(db) {
       build: product.rocketbrainDesktop.version, codeOssCommit: product.rocketbrainDesktop.codeOssCommit,
       extension: ready.extension, bundledVsixSha256: product.rocketbrainDesktop.extensionVsixSha256,
       builtInExtension: ready.bundled, database: db.server.version,
-      scope: nextDbOnly ? 'database-next' : nextJavaNavigationOnly ? 'java-navigation-next' : nextJavaDebugOnly ? 'java-debug-next' :
+      scope: keyScope011 ? keyScope011 + (databaseOnly ? '-database' : '-java') : nextDbOnly ? 'database-next' : nextJavaNavigationOnly ? 'java-navigation-next' : nextJavaDebugOnly ? 'java-debug-next' :
         statementsOnly ? 'statements-java' : pointerOnly ? 'pointer-java' :
         workbenchOnly ? (databaseOnly ? 'workbench-database' : 'workbench-java') :
         javaOnly ? 'java' : databaseOnly ? 'database' : 'java-and-database', steps };

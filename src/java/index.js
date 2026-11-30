@@ -376,6 +376,19 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
   subscriptions.push(api.move,api.memberMove,api.changeSignature,api.safeDelete);
   api.workbench=require('./workbench').registerJavaWorkbench(context,vscode,api,output,{backgroundTasks});
   subscriptions.push(api.workbench);
+  if (desktop) subscriptions.push(require('./second-basic-completion').registerSecondBasicCompletion(vscode, {
+    java: api,
+    async searchSymbols(parameters, token) {
+      const server = client;
+      const available = () => server && server === client && state.state === 'running' &&
+        vscode.workspace.isTrusted && !token?.isCancellationRequested;
+      if (!available()) return [];
+      await definitionReadiness?.wait(token);
+      if (!available()) return [];
+      const result = await server.sendRequest('java/searchSymbols', parameters, ...(token ? [token] : []));
+      return available() ? result : [];
+    }
+  }));
   api.workspaceIndex = registerWorkspaceIndex(vscode, {
     extension: context, serial, current: currentIndex,
     assertIdle() {
