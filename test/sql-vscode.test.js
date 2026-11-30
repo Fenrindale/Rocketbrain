@@ -40,6 +40,33 @@ test('native SQL diagnostics map multiple statements and CTE definitions without
   const source='WITH chosen AS (SELECT p.id AS person_id FROM people p)\nSELECT c.person_id FROM chosen c;\nSELECT p.missing FROM people p;',h=host(source);
   try{const report=h.api.analyzeDocument(h.doc);assert.equal(h.calls(),0);assert.equal(report.statements.length,2);assert.equal(report.state,'invalid');assert.ok(h.diagnostics().some(d=>d.code==='sql.name.column'&&d.range.start.line===2));const pos=h.doc.positionAt(source.indexOf('c.person_id')+3),defs=h.providers.definition.provideDefinition(h.doc,pos);assert.ok(defs.length>0);assert.equal(defs[0].range.start.line,0);const hover=h.providers.hover.provideHover(h.doc,pos);assert.ok(hover.contents[0].value.includes('person_id'));}finally{h.api.dispose();}
 });
+test('registered SQL type completion edits the scoped INSERT SELECT projection in a multi-statement document', async () => {
+  const source = 'SELECT 7;\nINSERT INTO people (id) SELECT p.i FROM people p;';
+  const h = host(source, undefined, { desktop: true, catalogSnapshot: () => ({ ...catalog, semanticContextObserved: true }) });
+  let change;
+  try {
+    const at = source.indexOf('p.i') + 3;
+    const point = { ...h.doc.positionAt(at), isEqual: value => value === point };
+    const selection = { isEmpty: true, active: point };
+    Object.assign(h.vscode.window.activeTextEditor, {
+      selections: [selection],
+      selection,
+      edit(build) {
+        build({ replace(range, text) { change = [h.doc.offsetAt(range.start), h.doc.offsetAt(range.end), text]; } });
+        return true;
+      }
+    });
+    h.vscode.commands.executeCommand = async id => assert.equal(id, 'hideSuggestWidget');
+    h.vscode.window.showQuickPick = async (items, options) => {
+      assert.equal(options.placeHolder, 'Expected type bigint');
+      assert.deepEqual(items.map(item => item.label), ['id']);
+      return items[0];
+    };
+    assert.equal(await h.commands.get('rocketbrain.sql.completeMatchingType')(), true);
+    assert.deepEqual(change, [at - 1, at, '`id`']);
+    assert.equal(h.calls(), 0);
+  } finally { h.api.dispose(); }
+});
 test('SQL statement context changes do not produce false errors from stale catalog metadata',()=>{
   const h=host('ALTER TABLE people ADD extra_column int;\nSELECT p.extra_column FROM people p;');
   try{const report=h.api.analyzeDocument(h.doc);assert.equal(report.contextMayChange,true);assert.equal(report.state,'unknown');assert.equal(h.diagnostics().filter(d=>d.severity===0).length,0);}finally{h.api.dispose();}

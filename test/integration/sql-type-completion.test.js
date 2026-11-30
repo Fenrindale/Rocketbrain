@@ -33,6 +33,10 @@ test('live SQL type completion uses writable contexts, later operands and native
     assert.equal(fs.realpathSync(datadir).toLowerCase(), fs.realpathSync(path.join(folder, 'data')).toLowerCase());
     await connection.query('CREATE TABLE rb_typed_scope (id INT PRIMARY KEY, counter BIGINT DEFAULT 0, label VARCHAR(32), ' +
       'secret VARCHAR(32) INVISIBLE, started DATE, finished DATE, start_time TIME, amount DECIMAL(12, 2))');
+    await connection.query('CREATE TABLE rb_typed_origin (id INT PRIMARY KEY, source_name VARCHAR(32), source_day DATE, source_clock TIME)');
+    await connection.query('CREATE TABLE rb_typed_sink (id INT PRIMARY KEY, label VARCHAR(32), ' +
+      "secret VARCHAR(32) INVISIBLE DEFAULT 'hidden', scheduled DATE)");
+    await connection.query("INSERT INTO rb_typed_origin VALUES (1,'alpha','2026-01-02','10:02:00'),(2,'beta','2026-06-07','11:03:00')");
     const catalog = await readMetadata(query, config.database, 1);
     const options = { ...context, catalogComplete: true, tableNameCaseSensitive: Number(folding) === 0,
       sqlMode: String(mode).split(',').filter(Boolean) };
@@ -48,6 +52,7 @@ test('live SQL type completion uses writable contexts, later operands and native
       assert.ok(selected, marked);
       const resolved = text.slice(0, completion.start) + selected.insert + text.slice(completion.end);
       assert.ok((await connection.query('EXPLAIN ' + resolved))[0].length, resolved);
+      return resolved;
     };
     const table = 'rb_typed_scope';
     await fill('UPDATE ' + table + ' s SET s.counter = s.i|;', 'id', ['id'], ['label'], /bigint/);
@@ -64,7 +69,17 @@ test('live SQL type completion uses writable contexts, later operands and native
     await fill('SELECT CAST(s.cou| AS SIGNED INTEGER) FROM ' + table + ' s;', 'counter', ['counter'], ['amount'], /bigint/);
     await fill('SELECT LOWER(s.la|) FROM ' + table + ' s;', 'label', ['label'], ['counter'], /^character$/);
     assert.equal(Number((await query('SELECT COUNT(*) FROM rb_typed_scope')).rows[0][0]), 0);
-    t.diagnostic(context.dialect + ' ' + context.version + ' explained eight filled statements without executing an editor mutation.');
+    const explicit = await fill('INSERT INTO rb_typed_sink (scheduled,id,label) ' +
+      'SELECT s.source_| AS day_value, s.id, s.source_name FROM rb_typed_origin s WHERE s.id=1;',
+      'source_day', ['source_day'], ['source_clock', 'source_name'], /^date$/);
+    const implicitCte = await fill('INSERT INTO rb_typed_sink WITH incoming AS (SELECT id,source_name,source_day,source_clock FROM rb_typed_origin) ' +
+      'SELECT s.id+10, s.source_name, s.source_| FROM incoming s WHERE s.id=2;',
+      'source_day', ['source_day'], ['source_clock', 'source_name', 'id'], /^date$/);
+    await connection.query(explicit);
+    await connection.query(implicitCte);
+    assert.deepEqual((await query("SELECT id,label,DATE_FORMAT(scheduled,'%Y-%m-%d'),secret FROM rb_typed_sink ORDER BY id")).rows,
+      [[1, 'alpha', '2026-01-02', 'hidden'], [12, 'beta', '2026-06-07', 'hidden']]);
+    t.diagnostic(context.dialect + ' ' + context.version + ' explained the existing contexts and inserted matching DATE values through explicit and CTE source projections.');
   } catch (error) {
     if (error instanceof assert.AssertionError) throw error;
     throw Error(error.code ? 'SQL fixture rejected a completion (' + error.code + '): ' + error.message : error.message);

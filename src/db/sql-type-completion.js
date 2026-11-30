@@ -24,6 +24,10 @@ const castAliases = new Map([
   ['SIGNED', 'bigint'], ['UNSIGNED', 'bigint'], ['DECIMAL', 'decimal'], ['CHAR', 'char'], ['NCHAR', 'char'],
   ['BINARY', 'binary'], ['DATE', 'date'], ['DATETIME', 'datetime'], ['TIME', 'time']
 ]);
+const selectModifiers = new Set(['ALL', 'DISTINCT', 'DISTINCTROW', 'HIGH_PRIORITY', 'STRAIGHT_JOIN',
+  'SQL_SMALL_RESULT', 'SQL_BIG_RESULT', 'SQL_BUFFER_RESULT', 'SQL_CACHE', 'SQL_NO_CACHE', 'SQL_CALC_FOUND_ROWS']);
+const projectionEnd = new Set(['FROM', 'WHERE', 'GROUP', 'HAVING', 'ORDER', 'LIMIT', 'WINDOW', 'INTO', 'FOR', 'LOCK', 'PROCEDURE', 'QUALIFY']);
+const setOperators = new Set(['UNION', 'INTERSECT', 'EXCEPT']);
 
 function compatible(expected, candidate) {
   if (!expected || !candidate) return false;
@@ -261,22 +265,21 @@ function insertTarget(tokens, catalog, options) {
     if (!ordered.every((column, index) => column.ordinal === index + 1 && typeof column.extra === 'string')) return;
     columns = ordered.filter(column => !/\bINVISIBLE\b/i.test(column.extra));
   }
-  if (word(tokens[at], 'VALUES') || word(tokens[at], 'VALUE')) return { table, columns, rows: at + 1 };
+  return { table, columns, source: at };
 }
 
 const generated = column => /\b(?:VIRTUAL|STORED|PERSISTENT)\s+GENERATED\b/i.test(column.extra || '');
 const automatic = column => /\bauto_increment\b/i.test(column.extra || '');
 
-function insertValue(slot, catalog, options) {
+function insertValue(slot, target, options) {
   const { tokens, operand, after, qualifier } = slot;
-  if (qualifier) return;
-  const target = insertTarget(tokens, catalog, options);
-  if (!target || operand < target.rows) return;
+  const rows = target.source + 1;
+  if (qualifier || operand < rows) return;
   const open = enclosingGroup(tokens, operand);
   const index = argument(slot, open);
   if (!Number.isInteger(index) || index >= target.columns.length ||
       tokens[after] && !symbol(tokens[after], ',') && !symbol(tokens[after], ')')) return;
-  let at = target.rows;
+  let at = rows;
   while (at <= open) {
     if (word(tokens[at], 'ROW') && options.dialect !== 'mariadb') at++;
     if (!symbol(tokens[at], '(')) return;
@@ -291,6 +294,50 @@ function insertValue(slot, catalog, options) {
     if (!Number.isInteger(close) || !symbol(tokens[close + 1], ',')) return;
     at = close + 2;
   }
+}
+
+function selectProjection(slot, select, end, columns) {
+  const { tokens, operand, after } = slot;
+  let first = select + 1;
+  while (selectModifiers.has(tokens[first]?.upper)) first++;
+  const limit = topIndexes(tokens, first, end, token => projectionEnd.has(token.upper))[0] ?? end;
+  if (operand < first || after > limit) return;
+  const cuts = [first - 1, ...topIndexes(tokens, first, limit, token => symbol(token, ',')), limit];
+  if (cuts.length - 1 > columns.length) return;
+  let destination;
+  for (let index = 0; index + 1 < cuts.length; index++) {
+    const start = cuts[index] + 1, last = cuts[index + 1];
+    const wildcard = start + 1 === last && symbol(tokens[start], '*') ||
+      start + 3 === last && names(tokens[start]) && symbol(tokens[start + 1], '.') && symbol(tokens[start + 2], '*');
+    if (wildcard) return;
+    const alias = after + 2 === last && word(tokens[after], 'AS') && names(tokens[after + 1]);
+    if (start === operand && (after === last || alias)) destination = columns[index];
+  }
+  return destination;
+}
+
+function insertSelect(text, slot, target, options, catalog) {
+  const { tokens, operand, expressionStart, end: expressionEnd } = slot;
+  const from = target.source;
+  if (!word(tokens[from], 'SELECT') && !word(tokens[from], 'WITH')) return;
+  const boundaries = topIndexes(tokens, from, tokens.length, token => symbol(token, ';') ||
+    word(token, 'RETURNING') || word(token, 'ON'));
+  const end = boundaries.find(at => !word(tokens[at], 'ON') ||
+    ['DUPLICATE', 'KEY', 'UPDATE'].every((key, index) => word(tokens[at + index + 1], key))) ?? tokens.length;
+  const endOffset = tokens[end]?.start ?? text.length;
+  if (operand < from || operand > end || expressionEnd > endOffset) return;
+  const startOffset = tokens[from].start;
+  // Bind the actual SELECT sources while the current expression is still an incomplete identifier.
+  const query = text.slice(startOffset, expressionStart) + ' NULL ' + text.slice(expressionEnd, endOffset);
+  const model = analyzeSql(query, catalog, options);
+  if (model.state === 'invalid') return;
+  const scope = scopeAt(model, expressionStart - startOffset + 1);
+  if (!scope) return;
+  const select = topIndexes(tokens, from, end, token => word(token, 'SELECT'))[0];
+  const hasSet = topIndexes(tokens, from, end, token => setOperators.has(token.upper)).length > 0;
+  const column = !hasSet && select !== undefined && scope.start === tokens[select].start - startOffset
+    ? selectProjection(slot, select, end, target.columns) : undefined;
+  return { scope, column };
 }
 
 function updateScope(text, slot, options, catalog) {
@@ -320,9 +367,9 @@ function columnChoices(relations, expected, slot, unqualified = false) {
   return choices.filter(choice => counts.get(choice.qualifiedName) === 1);
 }
 
-function insertLiterals(expected, target, prefix) {
+function insertLiterals(expected, target, prefix, defaults = true) {
   const values = [];
-  if (generated(target) || automatic(target) || target.defaultValue != null || target.nullable) values.push('DEFAULT');
+  if (defaults && (generated(target) || automatic(target) || target.defaultValue != null || target.nullable)) values.push('DEFAULT');
   if (!generated(target)) {
     if (target.nullable) values.push('NULL');
     const literal = { integer: '0', decimal: '0.0', floating: '0e0', string: "''", binary: "X''", json: 'JSON_OBJECT()' }[expected.family];
@@ -341,22 +388,28 @@ function comparisonCompletion(model, offset, options = {}, catalog) {
   if (!slot) return;
   const { tokens, operand, start, end } = slot;
   let choices, expected;
-  if (word(tokens[0], 'INSERT')) {
-    const value = insertValue(slot, catalog, options);
+  const target = word(tokens[0], 'INSERT') ? insertTarget(tokens, catalog, options) : undefined;
+  if (word(tokens[0], 'INSERT') && !target) return;
+  if (target && ['VALUES', 'VALUE'].some(key => word(tokens[target.source], key))) {
+    const value = insertValue(slot, target, options);
     if (!value || !families.has(value.expected.family)) return;
     expected = value.expected;
     const columns = generated(value.target) ? [] : value.prior.map(column => ({ name: column.name, type: dbType(column.type) }));
     choices = [...columnChoices([{ alias: value.alias, columns }], expected, slot, true), ...insertLiterals(expected, value.target, slot.prefix)];
   } else {
     const update = word(tokens[0], 'UPDATE') ? updateScope(model.text, slot, options, catalog) : undefined;
-    const scope = update?.scope || scopeAt(model, start) || scopeAt(model, tokens[operand - 1]?.end);
+    const select = target && insertSelect(model.text, slot, target, options, catalog);
+    const scope = select?.scope || update?.scope || scopeAt(model, start) || scopeAt(model, tokens[operand - 1]?.end);
     if (!scope || scope.partial || scope.relations.some(relation => !relation.complete || typeof relation.alias !== 'string') ||
         new Set(scope.relations.map(relation => relation.alias.toLowerCase())).size !== scope.relations.length) return;
     const write = update?.assignment;
+    const destination = select?.column;
+    const writable = destination && !generated(destination);
     expected = functionInput(slot) || predicateType(slot, scope) ||
-      (write && boundColumn(scope, write.column.value, write.qualifier?.value));
+      (write && boundColumn(scope, write.column.value, write.qualifier?.value)) || (writable && dbType(destination.type));
     if (!expected || !expected.families && !families.has(expected.family)) return;
     choices = columnChoices(scope.relations, expected, slot);
+    if (writable && !slot.qualifier) choices.push(...insertLiterals(expected, destination, slot.prefix, false));
   }
   if (choices.length > 160) return;
   return { start, end, expected: expected.dbType || expected.family, choices };

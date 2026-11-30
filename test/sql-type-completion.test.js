@@ -98,6 +98,55 @@ test('INSERT completion follows each row and offers only earlier values or typed
   assert.deepEqual(markedCompletion('INSERT INTO people VALUES (DEFAULT, |, CURRENT_DATE);', implicit).choices.map(item => item.insert), ['0']);
 });
 
+test('INSERT SELECT uses the target projection order and the actual SELECT source aliases', () => {
+  for (const dialect of ['mysql', 'mariadb']) {
+    const mode = { ...settings, dialect };
+    const target = 'INSERT IGNORE INTO fixture.people (event_date, id) ';
+    const tail = ' FROM departments d;';
+    const prefixed = target + 'SELECT d.ev| AS selected_date, d.id' + tail;
+    const complete = markedCompletion(prefixed, catalog, mode);
+    assert.equal(complete.expected, 'date');
+    assert.deepEqual(complete.choices.map(item => item.insert), ['`event_day`']);
+    assert.equal(prefixed.replace('|', '').slice(complete.start, complete.end), 'ev');
+    assert.deepEqual(markedCompletion(target + 'SELECT DISTINCT |, d.id' + tail, catalog, mode).choices.map(item => item.insert),
+      ['`d`.`event_day`', 'CURRENT_DATE']);
+    const cte = target + 'WITH source_cte AS (SELECT event_day, id, event_time FROM departments) ' +
+      'SELECT s.|, s.id FROM source_cte s;';
+    assert.deepEqual(markedCompletion(cte, catalog, mode).choices.map(item => item.insert), ['`event_day`']);
+    const predicate = target + 'SELECT d.event_day, d.id FROM departments d WHERE d.id = d.|;';
+    assert.deepEqual(markedCompletion(predicate, catalog, mode).choices.map(item => item.insert), ['`id`']);
+    const input = target + 'SELECT CAST(d.| AS DATE), d.id' + tail;
+    assert.deepEqual(markedCompletion(input, catalog, mode).choices.map(item => item.insert), ['`event_day`']);
+  }
+});
+
+test('INSERT SELECT retains visible destination order and keeps uncertain slots out of completion', () => {
+  const target = 'INSERT INTO people (id, event_date) ';
+  for (const fragment of [
+    'SELECT d.*, d.| FROM departments d;', 'SELECT *, d.| FROM departments d;',
+    'SELECT d.id, d.event_day, d.| FROM departments d;',
+    'SELECT d.id, d.| FROM departments d UNION ALL SELECT id, event_day FROM departments;',
+    'SELECT d.id, d.event_day AS ali| FROM departments d;',
+    'SELECT d.id, d.| FROM hidden d;', 'SELECT d.id, d.event_day FROM departments d ORDER BY d.|;',
+    'SELECT d.id, d.event_day FROM departments d ON DUPLICATE KEY UPDATE event_date=d.|;',
+    'SELECT d.id, d.event_day FROM departments d RETURNING d.|;'
+  ]) assert.equal(insertion(target + fragment), undefined, fragment);
+  assert.equal(insertion('INSERT INTO other.people (event_date) SELECT d.| FROM departments d;'), undefined);
+
+  const implicit = { ...catalog, tables: [catalog.tables[1], { name: 'people', columns: [
+    { name: 'id', type: 'int', extra: 'auto_increment', ordinal: 1 },
+    { name: 'secret', type: 'varchar(30)', extra: 'INVISIBLE', ordinal: 2 },
+    { name: 'event_date', type: 'date', extra: '', ordinal: 3 }
+  ] }] };
+  const result = markedCompletion('INSERT INTO people SELECT d.id, | FROM departments d;', implicit);
+  assert.equal(result.expected, 'date');
+  assert.deepEqual(result.choices.map(item => item.insert), ['`d`.`event_day`', 'CURRENT_DATE']);
+  assert.deepEqual(markedCompletion('INSERT INTO people (event_date) SELECT |;', implicit).choices.map(item => item.insert),
+    ['CURRENT_DATE']);
+  implicit.tables[1].columns[2].extra = 'VIRTUAL GENERATED';
+  assert.equal(markedCompletion('INSERT INTO people SELECT d.id, d.| FROM departments d;', implicit), undefined);
+});
+
 test('later IN operands, either comparison side and BETWEEN endpoints use the same local types', () => {
   assert.deepEqual(insertion(query + 'p.id NOT IN (1, ABS(2), p.|, 3);'), ['`id`', '`dept_id`']);
   assert.equal(insertion(query + 'p.id IN (SELECT id FROM departments WHERE |);'), undefined);
