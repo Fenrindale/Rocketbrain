@@ -3515,12 +3515,14 @@
         ],
         "connection": "partial",
         "command": "rocketbrain.java.inlineMethod",
-        "note": "호출 대상이 확정된 인스턴스의 반환식과 지역 초기화 호출을 수신 객체·인수 평가 순서를 유지하며 인라인한다. 지역 변수, 안정된 instanceof 패턴과 컴파일 타임 상수도 지원한다. 동적 디스패치, 복합 본문, 생성자·상위 클래스는 남아 있다.",
+        "note": "호출 대상이 확정된 인스턴스 메서드와 리터럴·순서가 같은 인수만 넘기는 생성자 호출을 인라인한다. 지역 변수, 안정된 instanceof 패턴과 컴파일 타임 상수도 지원한다. 가상 호출, 복합 본문과 생성자 전체 호출 일괄 변경·상위 클래스는 남아 있다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
           "src/java/inline-local.js",
           "src/java/inline-method-vscode.js",
-          "runtime/java-signature/src/rocketbrain/signature/InlineLocalInspector.java"
+          "runtime/java-signature/src/rocketbrain/signature/InlineLocalInspector.java",
+          "runtime/java-signature/src/rocketbrain/signature/InlineMethodInspector.java",
+          "runtime/java-signature/src/rocketbrain/signature/InlineConstructorInspector.java"
         ],
         "windowsVerified": false,
         "partialWindowsEvidence": [

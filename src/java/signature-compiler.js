@@ -193,6 +193,12 @@ async function analyzeJavaSources({javaHome,classpath=[],sources,release=25,stor
     sources.some(item=>item.uri===inspection.uri&&inspection.end<=item.text.length)){
     query.push('methodInline',inspection.uri,String(inspection.start),String(inspection.end),String(inspection.argumentCount),inspection.receiverKind??'static');
   }
+  else if(inspection.kind==='constructorInline'&&['plan','verify'].includes(inspection.stage)&&
+    Number.isSafeInteger(inspection.start)&&Number.isSafeInteger(inspection.end)&&inspection.start>=0&&
+    inspection.end>=inspection.start&&inspection.end-inspection.start<=32768&&
+    sources.some(item=>item.uri===inspection.uri&&inspection.end<=item.text.length)){
+    query.push('constructorInline',inspection.uri,String(inspection.start),String(inspection.end),inspection.stage);
+  }
   else if (inspection.kind === 'localInline' && sources.some(item => item.uri === inspection.uri)) {
     const length = sources.find(item => item.uri === inspection.uri).text.length;
     const valid = ({start,end}) => Number.isSafeInteger(start) && Number.isSafeInteger(end) && start >= 0 && start <= end && end <= length;

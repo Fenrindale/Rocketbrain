@@ -47,7 +47,7 @@ final class InlineMethodInspector {
     private Map<String,Object> range(Tree tree) { return object("start",start(tree),"end",end(tree)); }
     private Map<String,Object> error(String message) { return object("error",message); }
 
-    private String supportedType(TypeMirror type) {
+    static String supportedType(TypeMirror type) {
         if (type == null || !type.getAnnotationMirrors().isEmpty()) return null;
         if (type.getKind().isPrimitive()) return type.toString();
         if (type instanceof ArrayType array) {
@@ -173,7 +173,7 @@ final class InlineMethodInspector {
         return String.join("|",parts);
     }
 
-    private Map<String,Object> argument(TreePath expression) {
+    Map<String,Object> argument(TreePath expression) {
         var references=new ArrayList<String>();
         new TreePathScanner<Void,Void>() {
             private void record() { references.add(binding(trees.getElement(getCurrentPath()))); }

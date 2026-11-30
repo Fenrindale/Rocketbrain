@@ -99,4 +99,4 @@ function verifyInlineDraft(proof,draft,verified) {
   }
 }
 
-module.exports={buildInlineDraft,verifyInlineDraft};
+module.exports={buildInlineDraft,verifyInlineDraft,supportedType};
