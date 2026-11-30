@@ -3,6 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { openSqlFixture } = require('./desktop-native-declaration-usage.cjs');
+const { selectSqlFixtureExpression } = require('./desktop-native-sql-fixture-selection.cjs');
 
 const routine = 'rocketbrain_fixture.rb_dependent_input_022';
 const declaration = 'routine-dependent-parameter-022.sql';
@@ -28,13 +29,7 @@ async function exerciseSqlDependentParameter(page, step) {
       .some(line => line.getBoundingClientRect().height > 0 && line.textContent.replaceAll('\u00a0', ' ').includes(expected)),
   text, { timeout: 10000 });
   await openSqlFixture(page, declaration);
-  const row = lines.findIndex(line => line.includes(expression));
-  await page.keyboard.press('Control+g');
-  await picker.locator('input').first().waitFor({ timeout: 10000 });
-  await page.keyboard.insertText((row + 1) + ':' + (lines[row].indexOf(expression) + 1));
-  await page.keyboard.press('Enter');
-  await picker.waitFor({ state: 'hidden', timeout: 10000 });
-  for (let index = 0; index < expression.length; index++) await page.keyboard.press('Shift+ArrowRight');
+  await selectSqlFixtureExpression(page, lines, expression);
   await page.keyboard.press('Control+Alt+p');
   await picker.getByText('Introduce Parameter', { exact: true }).waitFor({ timeout: 15000 });
   await picker.locator('input').first().fill('held_cost');
@@ -49,6 +44,10 @@ async function exerciseSqlDependentParameter(page, step) {
   await openSqlFixture(page, declaration);
   await visible('IN `held_cost` DECIMAL(25,4)');
   await visible('SET answer = `held_cost`;');
+  for (const { file, args, value } of callers) {
+    await openSqlFixture(page, file);
+    await visible('CALL ' + routine + '(' + args + ', ' + value + ');');
+  }
   step(proofLabel, 'Reduced the selected input-dependent expression to its own typed value at each reviewed caller.');
 }
 
