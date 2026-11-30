@@ -209,7 +209,11 @@ test('Javac completes lambda and switch rule bodies, incomplete case labels and 
     ['class Demo { void run(int x){\n    switch (x) {\n        case 0 // classic\n        default: break;\n    }\n}}','case 0',/case 0: \/\/ classic\n {12}\n/u],
     ['class Demo { void run(int x){\n    switch (x) {\n        case 0 // rule\n        default -> {}\n    }\n}}','case 0',/case 0 -> \{ \/\/ rule\n {12}\n {8}\}/u],
     ['module sample.fixture {\n    requires java.sql // directive\n}', 'java.sql', /requires java.sql; \/\/ directive\n {4}\n/u,{
-      uri:pathToFileURL(path.join(__dirname,'module-info.java')).href}]
+      uri:pathToFileURL(path.join(__dirname,'module-info.java')).href}],
+    ['class Demo { void run(){\n    Runnable job = () -> // work\n    job.run();\n}}','->',
+      /job = \(\) -> \{ \/\/ work\n {8}\n {4}\};\n {4}job\.run\(\);/u],
+    ['class Demo { void run(){\n    Runnable job = () -> // work\n    fire();\n}}','->',
+      /job = \(\) -> \/\/ work\n {4}fire\(\);\n {4}\n/u]
   ];
   for (const [fresh,marker,shape,context] of cases) {
     const result=await analyze(fresh,'complete',marker,0,context);

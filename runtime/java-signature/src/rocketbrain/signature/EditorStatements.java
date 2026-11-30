@@ -525,6 +525,10 @@ final class EditorStatements {
     private Patch complete(String original,Parsed parsed,int caret,String indent) throws Exception {
         String source=original;
         int active=caret;
+        if (parsed.errors.isEmpty() && swallowedLambdaStatement(source,parsed,caret)) {
+            var block=completeBlock(source,caret,lineStart(source,caret),lineEnd(source,caret),indent);
+            if (block!=null) return block;
+        }
         var initial=parsed;
         for (int round=0;!parsed.errors.isEmpty() && round<4;round++) {
             int start=lineStart(source,active),end=lineEnd(source,active);
@@ -580,6 +584,28 @@ final class EditorStatements {
         String line=newline(source,at)+leadingIndent(source,target[0]);
         String completed=source.substring(0,at)+line+source.substring(at);
         return minimal(original,completed,at+line.length());
+    }
+
+    private static boolean swallowedLambdaStatement(String source,Parsed parsed,int caret) {
+        boolean[] matched={false};
+        int headerEnd=lineEnd(source,caret);
+        new TreePathScanner<Void,Void>() {
+            @Override public Void visitLambdaExpression(LambdaExpressionTree node,Void unused) {
+                var parent=getCurrentPath().getParentPath();
+                int bodyStart=parsed.start(node.getBody());
+                if (parent.getLeaf() instanceof VariableTree local && local.getInitializer()==node &&
+                    parent.getParentPath().getLeaf() instanceof BlockTree && parsed.start(local)<=caret &&
+                    parsed.start(node)<=headerEnd && bodyStart>headerEnd &&
+                    node.getBody() instanceof MethodInvocationTree call && call.getMethodSelect() instanceof MemberSelectTree select &&
+                    select.getExpression() instanceof IdentifierTree receiver && receiver.getName().contentEquals(local.getName()) &&
+                    leadingIndent(source,caret).equals(leadingIndent(source,bodyStart))) {
+                    // A same-indent call on the local itself cannot be its lambda initializer.
+                    matched[0]=true;
+                }
+                return matched[0] ? null : super.visitLambdaExpression(node,unused);
+            }
+        }.scan(parsed.unit,null);
+        return matched[0];
     }
 
     private static boolean hasTerminator(Tree node,Tree parent) {
