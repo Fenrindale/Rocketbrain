@@ -1,0 +1,209 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const { registerSqlRunConfigurations } = require('../src/db/sql-run-configurations-vscode');
+const { registerSqlScripts } = require('../src/db/sql-script-vscode');
+const { MysqlService } = require('../src/db/mysql');
+const { tableLayoutConnectionKey } = require('../src/db/result-layouts');
+
+const runContext = 'rocketbrain.sql.runContextConfiguration';
+const pickRun = 'rocketbrain.sql.pickRunConfiguration';
+const uri = text => {
+  const value = new URL(text);
+  return { scheme: value.protocol.slice(0, -1), path: value.pathname, toString: () => value.toString() };
+};
+
+function harness({ state = new Map(), mysql, activate = true } = {}) {
+  const commands = new Map(), documents = new Map(), errors = [], reports = [], status = [], savedProfiles = [];
+  const openings = [];
+  const instance = { pick: () => undefined, input: () => undefined, chooseFiles: () => undefined, run: (...args) => commands.get(args.shift())(...args) };
+  const row = { id: 'profile-01', revision: 1, profile: { id: 'profile-01', name: 'Fixture database', host: '127.0.0.1',
+    port: 3306, user: 'rb_fixture', database: 'rocketbrain_fixture' } };
+  const targetConnection = tableLayoutConnectionKey(row.profile, row.profile);
+  savedProfiles.push(row);
+  let live = activate ? { connection: targetConnection, epoch: 1, database: row.profile.database } : undefined;
+  let progressListener, nextResult = 0;
+  const context = { workspaceState: { get: (key, fallback) => state.get(key) ?? fallback,
+    update: async (key, value) => { state.set(key, structuredClone(value)); } } };
+  const vscode = {
+    Uri: { parse: uri }, ProgressLocation: { Notification: 15 },
+    workspace: {
+      isTrusted: true,
+      getWorkspaceFolder: resource => resource.path.startsWith('/workspace/') ? { uri: uri('file:///workspace/') } : undefined,
+      onDidCloseTextDocument: () => ({ dispose() {} }),
+      registerTextDocumentContentProvider: () => ({ dispose() {} }),
+      async openTextDocument(resource) {
+        openings.push(resource.toString());
+        if (resource.scheme === 'rocketbrain-script-review') return { uri: resource };
+        if (!documents.has(resource.toString())) throw Error('Configured fixture input is missing.');
+        return documents.get(resource.toString());
+      }
+    },
+    commands: {
+      registerCommand(id, command) { commands.set(id, command); return { dispose: () => commands.delete(id) }; },
+      async executeCommand(id, profileId) {
+        assert.equal(id, 'rocketbrain.connections.connect');
+        assert.equal(profileId, row.id);
+        live = { connection: targetConnection, epoch: 3, database: row.profile.database };
+        status.push('activated');
+      }
+    },
+    window: {
+      activeTextEditor: undefined,
+      showQuickPick: (items, options) => instance.pick(items, options.title),
+      showInputBox: options => instance.input(options.title),
+      showOpenDialog: options => instance.chooseFiles(options),
+      showErrorMessage: async value => errors.push(value),
+      showWarningMessage: async (...args) => instance.warn?.(...args),
+      showTextDocument: async () => {},
+      withProgress: async (options, action) => {
+        assert.equal(options.cancellable, true);
+        status.push(options.title);
+        return action({ report({ message }) { status.push(message); } }, { isCancellationRequested: false,
+          onCancellationRequested(handler) { progressListener = handler; return { dispose() { progressListener = undefined; } }; } });
+      }
+    }
+  };
+  const database = {
+    isProfileSql: document => document?.attached === true,
+    liveCatalogIdentity: () => live,
+    savedQueryTarget: () => ({ profile: activate || live ? { id: row.id } : undefined, label: row.profile.name }),
+    source: () => 'Fixture', showResults: async () => {},
+    describeSqlScript: async (sql, { document, inspectParameters }) => ({ ...await mysql.describeScript(sql, { inspectParameters }),
+      connectionEpoch: live.epoch, documentUri: document.uri.toString() }),
+    previewSqlScript: async (sql, { document, parameters }) => ({ ...await mysql.previewScript(sql, { parameters }),
+      connectionEpoch: live.epoch, documentUri: document.uri.toString() }),
+    discardSqlScript: id => mysql.discardScript(id),
+    async runSqlScript(request) {
+      const report = await mysql.runScript(request);
+      reports.push(report);
+      return report;
+    },
+    scriptResultBegin: () => ++nextResult,
+    scriptResultFinish: () => {}
+  };
+  const sqlScripts = mysql ? registerSqlScripts(context, vscode, { database }) : { runDocument: async (document, check, signal) => {
+    check();
+    assert.equal(signal.aborted, false);
+    status.push('run ' + document.uri.path);
+    instance.onRun?.();
+    return { state: 'completed' };
+  } };
+  const app = registerSqlRunConfigurations(context, vscode, { database, dbConnections: { list: () => savedProfiles }, sqlScripts });
+  Object.assign(instance, { errors, reports, status, openings, vscode, state, row, database, sqlScripts,
+    use(resource, text) {
+      const document = { uri: uri(resource), version: 1, languageId: 'sql', getText: () => text, isClosed: false };
+      documents.set(document.uri.toString(), document);
+      vscode.window.activeTextEditor = { document, selection: { isEmpty: false } };
+      return document;
+    },
+    disconnect() { live = undefined; },
+    setUnexpectedRoute() { live = { connection: 'another-endpoint', epoch: 1, database: row.profile.database }; },
+    bumpEpoch() { live = { ...live, epoch: live.epoch + 1 }; },
+    cancel: () => progressListener?.(),
+    async close() { app.dispose(); await sqlScripts.dispose?.(); }
+  });
+  return instance;
+}
+
+function newConfiguration(app, name, files) {
+  app.pick = (items, title) => {
+    const selected = { Run: '0. Edit Configurations…', 'Edit Database Script Configurations': 'New Database Script Configuration',
+      'Target Data Source / Schema': 'Fixture database', 'Script Files': 'Choose SQL Files' }[title];
+    return items.find(item => item.label === selected);
+  };
+  app.input = () => name;
+  app.chooseFiles = () => files.map(document => document.uri);
+  return app.run(pickRun);
+}
+
+test('D143 runs the whole current file and D144 saves and launches ordered script files', async () => {
+  const app = harness();
+  try {
+    const first = app.use('file:///workspace/first.sql', 'SELECT 1;SELECT 2;');
+    assert.deepEqual(await app.run(runContext), [{ state: 'completed' }]);
+    const second = app.use('file:///workspace/second.sql', 'SELECT 3;');
+    const configuration = await newConfiguration(app, 'Ordered SQL scripts', [first, second, first]);
+    assert.deepEqual(configuration.files, [first.uri.toString(), second.uri.toString()]);
+    assert.deepEqual(configuration.target, { profileId: app.row.id, revision: 1, schema: 'rocketbrain_fixture',
+      connection: tableLayoutConnectionKey(app.row.profile, app.row.profile) });
+    assert.ok(!JSON.stringify([...app.state.values()]).includes('SELECT'));
+    const reopened = harness({ state: app.state, activate: false });
+    try {
+      reopened.use(first.uri.toString(), first.getText());
+      reopened.use(second.uri.toString(), second.getText());
+      reopened.setUnexpectedRoute();
+      reopened.pick = items => items.find(item => item.label === 'Ordered SQL scripts');
+      assert.deepEqual(await reopened.run(pickRun), [{ state: 'completed' }, { state: 'completed' }]);
+      assert.equal(reopened.status[0], 'activated');
+      assert.deepEqual(reopened.status.filter(value => value.startsWith('run ')), ['run /workspace/first.sql', 'run /workspace/second.sql']);
+      await reopened.run(runContext);
+      assert.equal(reopened.status.filter(value => value === 'Ordered SQL scripts').length, 2);
+      assert.deepEqual(reopened.errors, []);
+    } finally { await reopened.close(); }
+  } finally { await app.close(); }
+});
+
+test('configured runs reject foreign paths, changed profile revisions, cancelled or stale documents', async () => {
+  const app = harness();
+  try {
+    const outside = app.use('file:///outside/file.sql', 'SELECT 99');
+    assert.equal(await newConfiguration(app, 'Outside', [outside]), undefined);
+    assert.match(app.errors.pop(), /in this workspace/);
+    const first = app.use('file:///workspace/first.sql', 'SELECT 1;');
+    const second = app.use('file:///workspace/second.sql', 'SELECT 2;');
+    await newConfiguration(app, 'Guarded', [first, second]);
+    app.pick = items => items.find(item => item.label === 'Guarded');
+    app.row.revision++;
+    app.disconnect();
+    assert.equal(await app.run(pickRun), undefined);
+    assert.match(app.errors.pop(), /configured data source changed/);
+    assert.ok(!app.status.includes('activated'));
+    app.row.revision--;
+    app.onRun = () => { second.version++; };
+    assert.equal(await app.run(pickRun), undefined);
+    assert.match(app.errors.pop(), /document changed/);
+    app.onRun = app.cancel;
+    assert.equal(await app.run(pickRun), undefined);
+    assert.deepEqual(app.errors, []);
+    assert.deepEqual(app.status.filter(value => value.startsWith('run ')), ['run /workspace/first.sql', 'run /workspace/first.sql']);
+  } finally { await app.close(); }
+});
+
+const configPath = process.env.ROCKETBRAIN_TEST_MYSQL_CONFIG;
+test('D143/D144 execute whole, ordered files with typed values on the owned SQL server', { skip: !configPath, timeout: 30000 }, async () => {
+  const owner = JSON.parse(fs.readFileSync(path.join(path.dirname(configPath), 'owner.json'), 'utf8'));
+  assert.ok(['RocketbrainDisposableMariaDbFixture-v1', 'RocketbrainDisposableOracleMysqlFixture-v1'].includes(owner.kind));
+  const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+  assert.equal(config.host, '127.0.0.1');
+  assert.equal(config.database, 'rocketbrain_fixture');
+  const mysql = new MysqlService(config);
+  const app = harness({ mysql });
+  try {
+    const first = app.use('file:///workspace/first.sql', 'SELECT :value AS bound; SELECT 7 AS unselected;');
+    app.pick = (items, title) => title === 'SQL parameters' ? 'Reuse previous values' : items.find(item => item.kind === 'integer');
+    app.input = () => '47';
+    const current = await app.run(runContext);
+    assert.deepEqual(current.map(item => item.completed), [2]);
+    const second = app.use('file:///workspace/second.sql', 'SELECT DATABASE() AS actual_schema, 89 AS second;');
+    await newConfiguration(app, 'Both on verified schema', [first, second]);
+    app.pick = (items, title) => title === 'SQL parameters' ? 'Reuse previous values' : items.find(item => item.label === 'Both on verified schema');
+    const configured = await app.run(pickRun);
+    assert.deepEqual(configured.map(item => item.completed), [2, 1]);
+    const rows = app.reports.map(report => report.statements.map(statement => statement.result.rows[0].map(String)));
+    assert.deepEqual(rows, [[['47'], ['7']], [['47'], ['7']], [['rocketbrain_fixture', '89']]]);
+
+    const preview = app.database.previewSqlScript;
+    app.database.previewSqlScript = async (...args) => {
+      const review = await preview(...args);
+      app.bumpEpoch();
+      return review;
+    };
+    assert.equal(await app.run(pickRun), undefined);
+    assert.match(app.errors.pop(), /database connection changed/);
+    assert.equal(app.reports.length, 3);
+  } finally { await app.close(); await mysql.dispose(); }
+});

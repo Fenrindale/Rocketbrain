@@ -1082,6 +1082,8 @@
         "title": "Run SQL Script or Selection",
         "category": "Rocketbrain"
       },
+      { "command": "rocketbrain.sql.runContextConfiguration", "title": "Run Current SQL Configuration", "category": "Database", "enablement": "isWorkspaceTrusted && rocketbrain.workspaceMode == datagrip && editorLangId == sql && !rocketbrain.profileConsole" },
+      { "command": "rocketbrain.sql.pickRunConfiguration", "title": "Run SQL Configuration…", "category": "Database", "enablement": "isWorkspaceTrusted && rocketbrain.workspaceMode == datagrip" },
       {
         "command": "rocketbrain.sql.reviewScript",
         "title": "Review SQL Script Before Running",

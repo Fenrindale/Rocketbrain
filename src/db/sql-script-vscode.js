@@ -229,7 +229,8 @@ function registerSqlScripts(context,vscode,{database,analysisOnly=()=>false}={})
     }
     return result;
   }
-  async function prepareActive(current) {
+  async function prepareActive(current, wholeDocument) {
+    if (wholeDocument) return { editor: { document: wholeDocument }, description: await api.describe(wholeDocument) };
     const editor = vscode.window.activeTextEditor;
     if (!editor || editor.document.languageId !== 'sql') throw Error('Open SQL to prepare a script or selection.');
     if (current && (editor.document.uri.toString() !== current.uri || editor.document.version !== current.version)) {
@@ -270,10 +271,11 @@ function registerSqlScripts(context,vscode,{database,analysisOnly=()=>false}={})
     if (removed) for (const [reviewId, review] of reviews) if (review.preset?.id === id) discardPresetReview(reviewId);
     return removed;
   }
-  async function command(reviewOnly=false,current,resource){
+  async function command(reviewOnly=false,current,resource,execution){
     try{
-      sqlEditorForAction(vscode, resource);
-      const { editor, description } = await prepareActive(current);
+      if (execution) execution.assertCurrent();
+      else sqlEditorForAction(vscode, resource);
+      const { editor, description } = await prepareActive(current, execution?.document);
       if (!description && current?.selection) return {useDirectSelection:true};
       const matches = api.matchingPresets(description.id);
       let selected;
@@ -310,12 +312,14 @@ function registerSqlScripts(context,vscode,{database,analysisOnly=()=>false}={})
           return;
         }
       }
+      try { execution?.assertCurrent(); }
+      catch (error) { discardPresetReview(plan.id); throw error; }
       const report=await api.run(plan.id,{allowImplicitCommit:plan.requiresImplicitCommitApproval===true,allowUnboundedDml,
         allowTransactionCommit:block?.requiresCommitApproval===true,
-        approvePreset:Boolean(plan.savedPreset)});await database.showResults();
+        approvePreset:Boolean(plan.savedPreset),cancellation:execution?.signal});await database.showResults();
       if(report.state!=='completed')await vscode.window.showWarningMessage('Script '+report.state+': '+report.completed+' completed, '+report.failed+' failed, '+report.notRun+' not run. Inspect the summary before retrying.');
       return {resultId:report.resultId,state:report.state,completed:report.completed,failed:report.failed,notRun:report.notRun};
-    }catch(error){if(!closed)await vscode.window.showErrorMessage('Rocketbrain SQL: '+error.message);}
+    }catch(error){if(execution)throw error;if(!closed)await vscode.window.showErrorMessage('Rocketbrain SQL: '+error.message);}
   }
   subscriptions.push(vscode.commands.registerCommand('rocketbrain.sql.runScript',resource=>command(false,undefined,resource)),vscode.commands.registerCommand('rocketbrain.sql.reviewScript',resource=>command(true,undefined,resource)),vscode.commands.registerCommand('rocketbrain.sql.runWithParameters',resource=>command(false,undefined,resource)),vscode.commands.registerCommand('rocketbrain.sql.openScriptResult',async selection=>{
     if (selection !== undefined) return api.openStatement(selection?.resultId,selection?.index,selection?.resultSet);
@@ -338,6 +342,7 @@ function registerSqlScripts(context,vscode,{database,analysisOnly=()=>false}={})
   }));
   const api={describe:tracked(describe),describeCurrent:tracked(describeCurrent),
     preview:tracked((id,parameters,options)=>preview(id,parameters,options)),run:tracked(run),openStatement:tracked(openStatement),
+    runDocument: (document, assertCurrent, signal) => command(false, undefined, undefined, { document, assertCurrent, signal }),
     matchingPresets,savePreset:tracked(savePreset),previewPreset:tracked(previewPreset),
     removePreset:tracked(removePreset),
     async dispose(){closed=true;for(const controller of controllers)controller.abort();await Promise.allSettled([...operations]);descriptions.clear();reviews.clear();runs.clear();priorValues.clear();for(const item of subscriptions)item.dispose();}};return api;

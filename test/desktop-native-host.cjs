@@ -31,6 +31,8 @@ const statementsOnly = currentKeys && !databaseOnly && process.env.RB_DESKTOP_SM
 const separateStatements = currentKeys && process.env.RB_DESKTOP_SMOKE_SEPARATE_STATEMENTS === '1';
 const pointerOnly = currentKeys && !databaseOnly && process.env.RB_DESKTOP_SMOKE_POINTER_ONLY === '1';
 const mariaFunctionOnly = currentKeys && engine === 'mariadb' && process.env.RB_DESKTOP_SMOKE_MARIA_FUNCTION_ONLY === '1';
+const databaseRunConfigurations = process.env.RB_DESKTOP_SMOKE_DB_RUN_CONFIGURATION === '1' && !javaOnly ?
+  require('./desktop-native-db-run-configurations.cjs') : undefined;
 const pointerKeys = currentKeys ? require('./desktop-native-editor-input.cjs') : undefined;
 const javaStatements = currentKeys && !databaseOnly ? require('./desktop-native-java-statements.cjs') : undefined;
 const sqlStatements = currentKeys && !javaOnly ? require('./desktop-native-sql-keymap-090.cjs') : undefined;
@@ -115,6 +117,7 @@ function createInstalledRun(db) {
   workbenchKeys?.seedNativeWorkbench090(project);
   nextJavaNavigationKeys?.seedJavaNavigationFixture(project);
   nextDatabaseKeys?.seedDbWorkbenchKeys(project);
+  databaseRunConfigurations?.seedDatabaseRunConfigurations(project);
   const settings = {
     'rocketbrain.java.enabled': !databaseOnly,
     'editor.multiCursorModifier': 'alt',
@@ -779,6 +782,7 @@ async function exerciseDatabase(page, config) {
   await pointerKeys?.exerciseEditorInput(page, 'Database', step);
   await sqlStatements?.exerciseSqlKeymap090(page, step);
   await nextDatabaseKeys?.exerciseDbWorkbenchKeys(page, step);
+  await databaseRunConfigurations?.exerciseDatabaseRunConfigurations(page, step);
 
   const selectedDatabase = action(toolRail(page), 'Database Explorer');
   if (!await header(page, 'Database').isVisible()) await selectedDatabase.click({ timeout: 10000 });

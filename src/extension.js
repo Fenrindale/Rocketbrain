@@ -187,6 +187,8 @@ async function activate(context) {
   activeSchemaRename=schemaRename;context.subscriptions.push(schemaRename);
   const sqlScripts=require('./db/sql-script-vscode').registerSqlScripts(context,vscode,{database,analysisOnly:sqlAnalysis.analysisOnly});
   activeSqlScripts=sqlScripts;context.subscriptions.push(sqlScripts);
+  if (desktop) context.subscriptions.push(require('./db/sql-run-configurations-vscode').registerSqlRunConfigurations(context, vscode,
+    { database, dbConnections, sqlScripts }));
   const sqlNotebook = allows('sqlNotebook') ? require('./db/sql-notebook-vscode').registerSqlNotebook(vscode, { database }) : undefined;
   if (sqlNotebook) context.subscriptions.push(sqlNotebook);
   const jupyter = require('./python/jupyter-vscode').registerJupyter(vscode);
