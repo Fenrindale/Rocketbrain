@@ -67,7 +67,7 @@ final class ProbeWorker {
 
     private record Request(int id, String operation, int seconds, String[] values) { }
     private record Routine(String owner, String name, String kind) { }
-    private record Source(String hash, boolean debug) { }
+    private record Source(String hash, boolean debug, String text) { }
     private static final class Rejected extends Exception {
         Rejected(String code) { super(code); }
     }
@@ -160,8 +160,9 @@ final class ProbeWorker {
         catch (SQLException failure) { statement.close(); throw failure; }
     }
 
-    private Source source(Routine routine, int seconds) throws Exception {
+    private Source source(Routine routine, int seconds, boolean includeText) throws Exception {
         var digest = MessageDigest.getInstance("SHA-256");
+        var text = includeText ? new StringBuilder() : null;
         try (var statement = query(SOURCE, seconds)) {
             bindProgram(statement, routine);
             statement.setString(3, routine.kind);
@@ -173,6 +174,7 @@ final class ProbeWorker {
                     byte[] bytes = (line == null ? "" : line).getBytes(StandardCharsets.UTF_8);
                     if ((size += bytes.length) > 1024 * 1024) throw new Rejected("source");
                     digest.update(bytes);
+                    if (text != null && line != null) text.append(line);
                 }
                 if (expected == 1) return null;
             }
@@ -181,21 +183,23 @@ final class ProbeWorker {
             bindProgram(statement, routine);
             statement.setString(3, routine.kind);
             try (var data = statement.executeQuery()) {
-                return new Source(HexFormat.of().formatHex(digest.digest()), data.next() && "TRUE".equals(data.getString(1)));
+                return new Source(HexFormat.of().formatHex(digest.digest()), data.next() && "TRUE".equals(data.getString(1)),
+                    text == null ? null : text.toString());
             }
         }
     }
 
     private String[] inspect(Request request) throws Exception {
-        fields(request, 3);
-        Source source = source(program(request), request.seconds);
-        return source == null ? none() : new String[] {source.hash, Boolean.toString(source.debug)};
+        boolean includeText = request.values.length == 4 && "source".equals(request.values[3]);
+        fields(request, includeText ? 4 : 3);
+        Source source = source(program(request), request.seconds, includeText);
+        return source == null ? none() : new String[] {source.hash, Boolean.toString(source.debug), source.text};
     }
 
     private String[] prepare(Request request) throws Exception {
         if (request.values.length < 4 || request.values.length > 132 || request.values.length % 2 != 0 || prepared != null) throw new Rejected("input");
         Routine routine = program(request);
-        Source observed = source(routine, request.seconds);
+        Source observed = source(routine, request.seconds, false);
         if (observed == null || !observed.hash.equals(request.values[3])) throw new Rejected("stale-source");
         if (!observed.debug) throw new Rejected("no-debug-info");
         var argumentTypes = new ArrayList<String>();

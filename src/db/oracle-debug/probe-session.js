@@ -13,7 +13,14 @@ const pauseReasons = new Set([
   'reason_interpreter_starting', 'reason_breakpoint', 'reason_enter', 'reason_return', 'reason_finish',
   'reason_line', 'reason_interrupt', 'reason_exception', 'reason_handler'
 ]);
-const recoverable = new Set(['invalid-line', 'breakpoint-rejected', 'breakpoint-conflict', 'invalid-variable', 'invalid-frame', 'outside-owner']);
+const stepReasons = new Set(['reason_line', 'reason_enter', 'reason_return', 'reason_finish']);
+const recoverable = new Set(['invalid-line', 'breakpoint-rejected', 'breakpoint-conflict', 'invalid-variable', 'invalid-frame', 'outside-owner',
+  'invalid-step-target']);
+
+const sameProgram = (location, program) => location?.owner === program?.owner &&
+  location?.name === program?.name && location?.type === program?.type;
+const sameLine = (candidate, anchor) => candidate.kind === 'paused' && candidate.stackDepth === anchor.stackDepth &&
+  sameProgram(candidate.location, anchor.location) && candidate.location?.line === anchor.location?.line;
 
 function limit(value, fallback, min, max) {
   const checked = value ?? fallback;
@@ -82,11 +89,13 @@ class OracleProbeSession {
   #lineMap;
   #breakpoints = new Map();
   #temporaryBreakpoints = new Map();
+  #stepFilters;
+  #stepTargets = new Map();
 
   /**
    * @param {import('./probe-transport').OracleProbeJdbcTransport} transport
    * @param {import('./probe-transport').OracleOrigin} origin
-   * @param {{commandTimeoutMs?: number, runTimeoutMs?: number, cleanupTimeoutMs?: number, serverTimeoutSeconds?: number}} [options]
+   * @param {{commandTimeoutMs?: number, runTimeoutMs?: number, cleanupTimeoutMs?: number, serverTimeoutSeconds?: number, skipStepInto?: string[]}} [options]
    */
   constructor(transport, origin, options = {}) {
     this.#transport = transport;
@@ -97,6 +106,11 @@ class OracleProbeSession {
       cleanup: limit(options.cleanupTimeoutMs, 2_000, 10, 10_000)
     };
     this.#serverTimeoutSeconds = limit(options.serverTimeoutSeconds, 60, 1, 300);
+    const names = options.skipStepInto ?? [];
+    if (!Array.isArray(names) || names.length > 64 || names.some(name => typeof name !== 'string' || !identifier.test(name))) {
+      throw new OracleProbeError('invalid-step-filter', 'Oracle Step Into filters must be owned standalone routine names.');
+    }
+    this.#stepFilters = new Set(names);
   }
 
   get phase() { return this.#phase; }
@@ -136,7 +150,77 @@ class OracleProbeSession {
 
   async step(action) {
     if (!stepFlags.has(action)) throw new OracleProbeError('invalid-step', 'Choose a supported Oracle Probe step operation.');
+    if (action === 'stepInto' && this.#stepFilters.size) return this.#whilePaused(() => this.#filteredStepInto());
     return this.#whilePaused(() => this.#advance(action));
+  }
+
+  forceStepInto() {
+    return this.#whilePaused(() => this.#advance('stepInto'));
+  }
+
+  async #filteredStepInto() {
+    const anchor = this.#event;
+    let result = await this.#advance('stepInto');
+    for (let skipped = 0; skipped < 16; skipped++) {
+      if (!stepReasons.has(result.reason) || anchor.stackDepth == null || result.stackDepth <= anchor.stackDepth ||
+          result.location?.owner !== this.#origin.owner || !this.#stepFilters.has(result.location.name)) break;
+      result = await this.#advance('stepOut');
+      if (!stepReasons.has(result.reason) || !sameLine(result, anchor) || result.reason === 'reason_finish') break;
+      result = await this.#advance('stepInto');
+    }
+    return result;
+  }
+
+  resolveStepTargets(names) {
+    return this.#whilePaused(async () => {
+      this.#stepTargets.clear();
+      if (!sameProgram(this.#event.location, this.#routine) || this.#event.stackDepth == null) return [];
+      if (!Array.isArray(names) || names.length > 8 || names.some(name => typeof name !== 'string' || !identifier.test(name))) {
+        throw new OracleProbeError('invalid-step-target', 'Choose an explicitly qualified routine from the current Oracle source line.');
+      }
+      for (const name of new Set(names)) {
+        if (name === this.#routine.name) continue;
+        for (const type of ['FUNCTION', 'PROCEDURE']) {
+          const program = { owner: this.#routine.owner, name, type };
+          const observed = await this.#rpc('controller', 'inspectSource', program);
+          if (!observed?.debuggable) continue;
+          const target = ownedRoutine({ ...program, sourceHash: observed.sourceHash }, this.#origin.owner);
+          this.#stepTargets.set(name, target);
+          break;
+        }
+      }
+      return [...this.#stepTargets.values()];
+    });
+  }
+
+  stepIntoTarget(name) {
+    return this.#whilePaused(async () => {
+      const anchor = this.#event;
+      const target = this.#stepTargets.get(name);
+      if (!target || !sameProgram(anchor.location, this.#routine) || anchor.stackDepth == null) {
+        throw new OracleProbeError('invalid-step-target', 'Choose a routine from the current Oracle suspension.');
+      }
+      const observed = await this.#rpc('controller', 'inspectCallee', target);
+      if (!observed?.debuggable || observed.sourceHash !== target.sourceHash) {
+        throw new OracleProbeError('invalid-step-target', 'The selected Oracle routine source changed.');
+      }
+      const bits = await this.#executableLines(target);
+      let first = 1;
+      while (first < bits.length * 8 && !breakpointLine(first, bits)) first++;
+      if (first === bits.length * 8) throw new OracleProbeError('invalid-step-target', 'The selected Oracle routine has no executable line.');
+      const point = { ...await this.#createBreakpoint(first, target), program: target };
+      let result = await this.#advance('stepOver', point);
+      for (let check = 0; check < 16 && result.reason === 'reason_line' && sameLine(result, anchor); check++) {
+        result = await this.#advance('stepOver', point);
+      }
+      if (!this.#canChangeBreakpoints()) return result;
+      expectSuccess(await this.#rpc('controller', 'deleteBreakpoint', point.id));
+      if (result.breakpointId !== point.id) return result;
+      const direct = result.stackDepth === anchor.stackDepth + 1;
+      this.#event = Object.freeze({ ...result, breakpointId: null, reason: 'reason_line',
+        ...(direct && { stepTarget: target, ...(typeof observed.source === 'string' && { stepTargetSource: observed.source }) }) });
+      return this.#event;
+    });
   }
 
   forceStepOver() {
@@ -213,25 +297,27 @@ class OracleProbeSession {
   }
 
   async #requireExecutableLine(line) {
-    if (!this.#lineMap) {
-      const map = await this.#rpc('controller', 'lineMap', this.#routine);
-      if (['error_no_debug_info', 'error_bad_handle'].includes(map?.status)) {
-        throw new OracleProbeError('breakpoint-rejected', 'Oracle Probe has no executable line map for this routine.');
-      }
-      expectSuccess(map);
-      if (!(map.bits instanceof Uint8Array) || map.bits.length === 0 || map.bits.length > 32767) {
-        throw new OracleProbeError('protocol', 'Oracle Probe returned an invalid executable line map.');
-      }
-      this.#lineMap = Uint8Array.from(map.bits);
-    }
+    this.#lineMap ??= await this.#executableLines(this.#routine);
     if (!breakpointLine(line, this.#lineMap)) throw new OracleProbeError('invalid-line', 'The selected Oracle source line is not executable.');
   }
 
-  async #createBreakpoint(line) {
+  async #executableLines(routine) {
+    const map = await this.#rpc('controller', 'lineMap', routine);
+    if (['error_no_debug_info', 'error_bad_handle'].includes(map?.status)) {
+      throw new OracleProbeError('breakpoint-rejected', 'Oracle Probe has no executable line map for this routine.');
+    }
+    expectSuccess(map);
+    if (!(map.bits instanceof Uint8Array) || map.bits.length === 0 || map.bits.length > 32767) {
+      throw new OracleProbeError('protocol', 'Oracle Probe returned an invalid executable line map.');
+    }
+    return Uint8Array.from(map.bits);
+  }
+
+  async #createBreakpoint(line, routine = this.#routine) {
     if (this.#breakpoints.size + this.#temporaryBreakpoints.size >= 256) {
       throw new OracleProbeError('breakpoint-rejected', 'The Oracle Probe session already has 256 breakpoints.');
     }
-    const result = await this.#rpc('controller', 'setBreakpoint', this.#routine, line);
+    const result = await this.#rpc('controller', 'setBreakpoint', routine, line);
     if (['error_illegal_line', 'error_bad_handle'].includes(result?.status)) {
       throw new OracleProbeError('breakpoint-rejected', 'Oracle Probe rejected the exact source breakpoint.');
     }
@@ -278,6 +364,7 @@ class OracleProbeSession {
   #advance(action, privateBreakpoint) {
     this.#phase = 'running';
     this.#event = undefined;
+    this.#stepTargets.clear();
     return this.#nextEvent(this.#rpc('controller', 'advance', stepFlags.get(action)), privateBreakpoint);
   }
 
@@ -405,8 +492,8 @@ class OracleProbeSession {
     if (this.#targetOutcome) return this.#finish(this.#targetOutcome);
     if (this.#sessionAbort.signal.aborted) throw this.#sessionAbort.signal.reason;
     const location = eventLocation(next);
-    const hitLine = next.reason === 'reason_breakpoint' && location?.owner === this.#routine.owner &&
-      location.name === this.#routine.name && location.type === this.#routine.type ? location.line : undefined;
+    const hit = next.reason === 'reason_breakpoint';
+    const hitLine = hit && sameProgram(location, this.#routine) ? location.line : undefined;
     const candidate = this.#temporaryBreakpoints.get(hitLine);
     const temporaryBreakpoint = candidate?.id === next.breakpointId ? candidate : undefined;
     if (temporaryBreakpoint) {
@@ -414,7 +501,8 @@ class OracleProbeSession {
       this.#temporaryBreakpoints.delete(temporaryBreakpoint.line);
     }
     const stackDepth = Number.isInteger(next.stackDepth) && next.stackDepth >= 0 ? next.stackDepth : null;
-    const confirmed = privateBreakpoint && privateBreakpoint.line === hitLine ? privateBreakpoint : this.#breakpoints.get(hitLine);
+    const confirmed = hit && privateBreakpoint && privateBreakpoint.line === location?.line &&
+      sameProgram(location, privateBreakpoint.program || this.#routine) ? privateBreakpoint : this.#breakpoints.get(hitLine);
     const breakpointId = confirmed && confirmed.id === next.breakpointId ? confirmed.id : null;
     this.#event = Object.freeze({ kind: 'paused', reason: next.reason, location, stackDepth, breakpointId,
       ...(temporaryBreakpoint && { temporaryBreakpoint }) });
@@ -476,6 +564,7 @@ class OracleProbeSession {
     }
     this.#breakpoints.clear();
     this.#temporaryBreakpoints.clear();
+    this.#stepTargets.clear();
     this.#phase = 'closed';
     return Object.freeze({ complete: issues.length === 0, issues: Object.freeze(issues) });
   }

@@ -55,6 +55,7 @@
  * @typedef {object} ControllerLease
  * @property {OracleIdentity} identity
  * @property {(routine: Routine, deadline: Deadline) => Promise<{sourceHash: string, debuggable: boolean}|null>} inspectSource
+ * @property {(routine: Routine, deadline: Deadline) => Promise<{sourceHash: string, debuggable: boolean, source: string}|null>} inspectCallee
  * @property {(seconds: number, deadline: Deadline) => Promise<void>} configureTimeout Calls SET_TIMEOUT.
  * @property {(serverId: string, deadline: Deadline) => Promise<void>} attach Calls ATTACH_SESSION with the new target's opaque ID.
  * @property {(deadline: Deadline) => Promise<RuntimeInfo|ProbeStatus>} synchronize Requests line, depth and breakpoint info.
