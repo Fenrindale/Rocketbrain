@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { openSqlFixture } = require('./desktop-native-declaration-usage.cjs');
-const { selectSqlFixtureExpression } = require('./desktop-native-sql-fixture-selection.cjs');
+const { selectSqlFixtureExpression, verifySavedSqlFixture } = require('./desktop-native-sql-fixture-selection.cjs');
 
 const file = 'sql-repeat-case-variable-023.sql';
 const expression = '(amount * 1.25)';
@@ -32,7 +32,7 @@ function seedSqlNullPredicateVariable(project) {
   fs.writeFileSync(path.join(project, predicateFile), predicateLines.join('\n') + '\n', { flag: 'wx' });
 }
 
-async function introduceSelectedVariable(page, { file, lines, expression, name, expected }) {
+async function introduceSelectedVariable(page, project, { file, lines, expression, name, expected }) {
   const picker = page.locator('.quick-input-widget:visible').first();
   await openSqlFixture(page, file);
   await selectSqlFixtureExpression(page, lines, expression);
@@ -40,32 +40,27 @@ async function introduceSelectedVariable(page, { file, lines, expression, name, 
   await picker.getByText('Introduce Variable', { exact: true }).waitFor({ timeout: 15000 });
   await picker.locator('input').first().fill(name);
   await page.keyboard.press('Enter');
-  await page.waitForFunction(expected => {
-    const source = [...document.querySelectorAll('[id="workbench.parts.editor"] .monaco-editor .view-line')]
-      .filter(line => line.getBoundingClientRect().height > 0)
-      .map(line => line.textContent.replaceAll('\u00a0', ' ').trim()).join('\n');
-    return expected.every(part => source.includes(part));
-  }, expected, { timeout: 10000 });
+  await verifySavedSqlFixture(page,project,file,expected);
 }
 
-async function exerciseSqlRepeatCaseVariable(page, step) {
+async function exerciseSqlRepeatCaseVariable(page, step, project) {
   const name = 'held_case';
   const expected = [
     'CASE selector\nWHEN 1 THEN\nBEGIN\nDECLARE `held_case` DECIMAL(12,4);\nDECLARE amount DECIMAL(9,2) DEFAULT base;',
     'SET amount = amount + idx * 0.25;\nSET `held_case` = ' + expression + ';\nSET total = total + `held_case`;',
     'END;\nELSE\nSET total = total - 1;\nEND CASE;\nUNTIL steps IS NULL OR idx >= steps END REPEAT bounded;'
   ];
-  await introduceSelectedVariable(page, { file, lines, expression, name, expected });
+  await introduceSelectedVariable(page, project, { file, lines, expression, name, expected });
   step(proofLabel, 'Kept the exact typed expression in the selected CASE arm and inside the REPEAT body.');
 }
 
-async function exerciseSqlNullPredicateVariable(page, step) {
+async function exerciseSqlNullPredicateVariable(page, step, project) {
   const name = 'held_check';
   const expected = [
     'BEGIN\nDECLARE `held_check` TINYINT;\nDECLARE answer TINYINT DEFAULT 0;',
     'IF selector = 1 THEN\nSET `held_check` = ' + predicate + ';\nSET answer = `held_check`;\nELSE\nRETURN payload IS NULL;'
   ];
-  await introduceSelectedVariable(page, { file: predicateFile, lines: predicateLines, expression: predicate, name, expected });
+  await introduceSelectedVariable(page, project, { file: predicateFile, lines: predicateLines, expression: predicate, name, expected });
   step(predicateProofLabel, 'Extracted the whole NULL check inside its original branch without changing the opposite branch.');
 }
 

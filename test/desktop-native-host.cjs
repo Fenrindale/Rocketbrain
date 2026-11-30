@@ -1222,8 +1222,8 @@ async function run(db) {
       else if (sqlFormalRename022) await sqlFormalRename022.exerciseSqlFormalRename(page, step);
       else if (sqlNestedProof022) await sqlNestedProof022.exerciseSqlNestedVariable(page, step, project);
       else if (sqlLoopProof022) await sqlLoopProof022.exerciseSqlLoopVariable(page, step, project);
-      else if (sqlRepeatCase023) await sqlRepeatCase023.exerciseSqlRepeatCaseVariable(page, step);
-      else if (sqlNullPredicate023) await sqlNullPredicate023.exerciseSqlNullPredicateVariable(page, step);
+      else if (sqlRepeatCase023) await sqlRepeatCase023.exerciseSqlRepeatCaseVariable(page, step, project);
+      else if (sqlNullPredicate023) await sqlNullPredicate023.exerciseSqlNullPredicateVariable(page, step, project);
       else if (sqlScalarProof022) await sqlScalarProof022.exerciseSqlScalarParameter(page, step);
       else if (sqlDependentProof022) await sqlDependentProof022.exerciseSqlDependentParameter(page, step);
       else if (expandedJavaCompletion019) await expandedJavaCompletion019.exerciseInheritedSecondCompletionShortcut(page, step);
