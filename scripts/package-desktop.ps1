@@ -47,6 +47,20 @@ $app = Join-Path $payload 'resources/app'
 $builtIn = Join-Path $app 'extensions/rocketbrain'
 Copy-Item -LiteralPath $extensionFolder -Destination $builtIn -Recurse
 if (!(Test-Path -LiteralPath (Join-Path $builtIn 'dist/extension.js') -PathType Leaf)) { throw 'Bundling Rocketbrain failed.' }
+$desktopManifestPath = Join-Path $builtIn 'package.json'
+& node (Join-Path $desktop 'extension-profile.cjs') $desktopManifestPath
+if ($LASTEXITCODE -ne 0) { throw 'The desktop extension profile could not be applied.' }
+Remove-Item -LiteralPath (Join-Path $builtIn 'dist/ide-mcp-server.js'), (Join-Path $builtIn 'themes/rocketbrain-dark.json')
+
+$extensionAuthoring = Get-Item -LiteralPath (Join-Path $app 'extensions/extension-editing')
+$bundledExtensions = (Get-Item -LiteralPath (Join-Path $app 'extensions')).FullName
+$deferredAuthoring = Join-Path $stage.FullName 'deferred-extension-editing'
+if ($extensionAuthoring.Parent.FullName -ne $bundledExtensions -or
+    $extensionAuthoring.Attributes.HasFlag([IO.FileAttributes]::ReparsePoint) -or
+    (Test-Path -LiteralPath $deferredAuthoring)) {
+    throw 'The bundled extension authoring path did not match the isolated staging folder.'
+}
+Move-Item -LiteralPath $extensionAuthoring.FullName -Destination $deferredAuthoring
 
 & node (Join-Path $desktop 'patch-workbench.cjs') $app
 if ($LASTEXITCODE -ne 0) { throw 'The pinned Code OSS workbench patch failed.' }
@@ -54,14 +68,6 @@ $rocketMark = Get-Content -Raw -LiteralPath (Join-Path $repository 'media/rocket
 $media = Join-Path $app 'out/media'
 foreach ($icon in @('code-icon.svg', 'vscode-icon.svg')) {
     Set-Content -LiteralPath (Join-Path $media $icon) -Value $rocketMark -Encoding utf8NoBOM
-}
-$letterpressFolders = @($media, (Join-Path $app 'out/vs/workbench/browser/parts/editor/media'))
-foreach ($folder in $letterpressFolders) {
-    foreach ($theme in @('dark', 'light', 'hcDark', 'hcLight')) {
-        $color = if ($theme -in @('light','hcLight')) { '#404D5A' } else { '#C5C5C5' }
-        $mark = $rocketMark.Replace('#C5C5C5', $color)
-        Set-Content -LiteralPath (Join-Path $folder "letterpress-$theme.svg") -Value $mark -Encoding utf8NoBOM
-    }
 }
 $productPath = Join-Path $app 'product.json'
 $product = Get-Content -Raw -LiteralPath $productPath | ConvertFrom-Json -AsHashtable
@@ -88,8 +94,11 @@ $product['rocketbrainDesktop'] = [ordered]@{
     extensionVersion = $extension.version
     extensionVsixSha256 = $vsixHash
 }
-$product.Remove('updateUrl')
-$product.Remove('downloadUrl')
+foreach ($hostService in @('updateUrl', 'downloadUrl', 'extensionsGallery', 'extensionRecommendations', 'extensionTips',
+    'remoteExtensionTips', 'virtualWorkspaceExtensionTips', 'tipsAndTricksUrl', 'defaultChatAgent', 'chatParticipantRegistry',
+    'chatSessionRecommendations', 'configurationSync.store')) {
+    $product.Remove($hostService)
+}
 $relativeBundle = 'vs/workbench/workbench.desktop.main.js'
 $bundlePath = Join-Path (Join-Path $app 'out') $relativeBundle
 $bundleHash = [System.Security.Cryptography.SHA256]::HashData([System.IO.File]::ReadAllBytes($bundlePath))
@@ -121,6 +130,7 @@ $receipt = [ordered]@{
     workbenchSha256 = [Convert]::ToHexString($bundleHash).ToLowerInvariant()
     extensionVersion = $extension.version
     extensionVsixSha256 = $vsixHash
+    desktopManifestSha256 = (Get-FileHash -LiteralPath $desktopManifestPath).Hash.ToLowerInvariant()
     installerFile = Split-Path -Leaf $installer
     installerSha256 = (Get-FileHash -LiteralPath $installer).Hash.ToLowerInvariant()
     installerBytes = (Get-Item -LiteralPath $installer).Length

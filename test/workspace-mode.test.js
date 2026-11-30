@@ -109,6 +109,18 @@ test('standalone restores saved workspace modes', async () => {
   assert.deepEqual(h.calls, [['setContext', modeKey, 'datagrip']]);
 });
 
+test('the focused Desktop profile falls back from a legacy all-tools workspace', async () => {
+  const h = host(new Map([[modeKey, 'all']]));
+  h.vscode.env = { appName: 'Rocketbrain' };
+  await registerWorkspaceMode(h.context, h.vscode, undefined, { showAllTools: false });
+  assert.deepEqual(h.calls, [['setContext', modeKey, 'intellij']]);
+  assert.equal(h.state.get(modeKey), 'all');
+  await h.run(allCommand);
+  assert.deepEqual(h.calls.at(-1), [allCommand]);
+  await h.run(datagripCommand);
+  assert.equal(h.state.get(modeKey), 'datagrip');
+});
+
 test('rapid selections and a failed workspace write do not overwrite the latest mode', async () => {
   const state = new Map();
   const writes = [];

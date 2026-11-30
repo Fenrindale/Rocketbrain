@@ -3,6 +3,9 @@ import { MenuId, MenuRegistry } from '../../platform/actions/common/actions.js';
 import { ICommandService } from '../../platform/commands/common/commands.js';
 import { IContextKeyService } from '../../platform/contextkey/common/contextkey.js';
 import { INotificationService } from '../../platform/notification/common/notification.js';
+import { Extensions as QuickAccessExtensions, IQuickAccessRegistry } from '../../platform/quickinput/common/quickAccess.js';
+import { IQuickInputService } from '../../platform/quickinput/common/quickInput.js';
+import { Registry } from '../../platform/registry/common/platform.js';
 import { registerWorkbenchContribution2, WorkbenchPhase } from '../common/contributions.js';
 import { IViewDescriptorService, ViewContainerLocation } from '../common/views.js';
 import { IExtensionService } from '../services/extensions/common/extensions.js';
@@ -23,6 +26,7 @@ interface WorkbenchAction {
 	primary?: boolean;
 	compact?: boolean;
 	pressed?: () => boolean;
+	open?: () => Promise<void>;
 }
 
 const shellStyles = ''; // ROCKETBRAIN WORKBENCH CSS
@@ -37,6 +41,69 @@ const stateKeys = new Set([
 	'rocketbrain.sqlToolbarRunnable', 'rocketbrain.sqlToolbarPendingTransaction',
 ]);
 
+// Desktop exposes project, editor and database tools. Keep Code OSS engines available
+// to their callers while dropping product-specific commands from native user routes.
+const desktopExcludedCommands = new Set([
+	'workbench.action.showcommands', 'workbench.action.openview', 'workbench.action.quickopenview',
+	'workbench.view.extensions', 'workbench.extensions.installwasm',
+	'workbench.action.openaccountsmenu', 'workbench.action.manageaccountpreferences',
+	'workbench.action.managetrustedextensionsforaccount', 'workbench.action.configuretrustedextensionauthaccess',
+	'workbench.action.configurelayout', 'workbench.action.customizelayout', 'workbench.action.togglecommandcenter',
+	'workbench.action.openwalkthrough', 'workbench.action.showwelcomepage', 'workbench.action.openwelcomepage',
+	'workbench.action.showreleasenotes', 'workbench.action.openreleasenotes',
+	'workbench.action.keybindingsreference', 'workbench.action.openvideotutorialsurl',
+	'workbench.action.opentipsandtricksurl', 'workbench.action.opendocumentationurl',
+	'workbench.action.opennewslettersignupurl', 'workbench.action.openyoutubeurl', 'workbench.action.askvscode',
+	'workbench.action.openrequestfeatureurl', 'workbench.action.openissuereporter',
+	'workbench.action.toggledevtools', 'workbench.action.openprocessexplorer',
+	'workbench.action.openagentwindow', 'workbench.action.openagentswindow',
+]);
+const desktopExcludedCommandPrefixes = [
+	'extensions.', 'workbench.extensions.', 'workbench.action.extensions.',
+	'chat.', 'inlinechat.', 'terminalchat.', 'workbench.action.chat.', 'workbench.action.inlinechat.',
+	'workbench.action.edits.', 'workbench.view.chat', 'workbench.panel.chat', 'workbench.views.chat',
+	'github.copilot.', 'copilot.', 'workbench.action.copilot',
+	'workbench.action.agentsessions.', 'workbench.action.agenthost.', 'workbench.action.agents.',
+	'workbench.action.remote.', 'workbench.action.remotetunnel', 'workbench.action.remoteexplorer.',
+	'workbench.view.remote', 'workbench.panel.remote', '~remote.',
+	'workbench.remote.', 'workbench.remotetunnel.', 'remote-explorer.', 'remote-tunnels.', 'remote-ssh.',
+	'workbench.action.ports.', 'tunnel.', 'workbench.action.tunnel',
+	'workbench.userdatasync.', 'workbench.action.sync', 'workbench.action.settingssync.',
+	'workbench.action.profiles.', 'workbench.profiles.', 'workbench.action.accounts.',
+	'mcp.', 'mcpserver.', 'workbench.mcp.', 'workbench.action.mcp.', 'workbench.views.mcp.',
+	'welcome.', 'workbench.action.welcomepage.',
+	'simplebrowser.', 'workbench.action.browser.',
+];
+const desktopExcludedSubmenus = new Set([
+	'MenubarHomeMenu', 'MenubarShare', 'ExplorerContextShare', 'OpenEditorsContextShare',
+	'EditorContextShare', 'EditorTitleContextShare', 'SCMResourceContextShare', 'SCMResourceFolderContextShare',
+	'LayoutControlMenu', 'LayoutControlMenuSubmenu', 'ActivityBarPositionMenu',
+]);
+
+function desktopCommandAvailable(id: string): boolean {
+	const command = id.toLowerCase();
+	return !desktopExcludedCommands.has(command) && !desktopExcludedCommandPrefixes.some(prefix => command.startsWith(prefix));
+}
+
+const nativeMenuItems = MenuRegistry.getMenuItems.bind(MenuRegistry);
+MenuRegistry.getMenuItems = menu => nativeMenuItems(menu)
+	.filter(item => 'submenu' in item ? !desktopExcludedSubmenus.has(item.submenu.id) : desktopCommandAvailable(item.command.id))
+	.map(item => 'command' in item && item.alt && !desktopCommandAvailable(item.alt.id) ? { ...item, alt: undefined } : item);
+
+// File quick search remains available, including ordinary editor navigation providers.
+// Resolve the typed prefix itself so a prefix entered into the file picker cannot
+// restore disabled native command, view, marketplace or MCP access.
+const desktopExcludedQuickAccess = new Set(['>', 'view ', 'ext ', 'ext install ', 'mcpr ', '?']);
+const quickAccess = Registry.as<IQuickAccessRegistry>(QuickAccessExtensions.Quickaccess);
+const nativeQuickAccess = quickAccess.getQuickAccessProvider.bind(quickAccess);
+const nativeQuickAccessList = quickAccess.getQuickAccessProviders.bind(quickAccess);
+quickAccess.getQuickAccessProvider = (value, context) => {
+	const provider = nativeQuickAccess(value, context);
+	return provider && desktopExcludedQuickAccess.has(provider.prefix) ? nativeQuickAccess('', context) : provider;
+};
+quickAccess.getQuickAccessProviders = context => nativeQuickAccessList(context)
+	.filter(provider => !desktopExcludedQuickAccess.has(provider.prefix));
+
 MenuRegistry.appendMenuItems([
 	{ id: MenuId.MenubarFileMenu, item: { group: '5_autosave', order: 5, command: { id: 'rocketbrain.java.setup', title: 'Java Setup…' } } },
 	{ id: MenuId.MenubarHelpMenu, item: { group: '6_updates', order: 1, command: { id: 'rocketbrain.desktop.checkForUpdates', title: 'Check for Rocketbrain Updates…' } } }
@@ -46,7 +113,6 @@ class RocketbrainWorkbench {
 	private readonly disposables = new DisposableStore();
 	private readonly root: HTMLElement;
 	private readonly titleBar: HTMLElement | undefined;
-	private readonly editorPart: HTMLElement | undefined;
 	private readonly commonActions: WorkbenchAction[];
 	private readonly javaActions: WorkbenchAction[];
 	private readonly databaseActions: WorkbenchAction[];
@@ -54,11 +120,11 @@ class RocketbrainWorkbench {
 	private readonly databaseMode: HTMLButtonElement;
 	private readonly javaTools: HTMLElement;
 	private readonly databaseTools: HTMLElement;
+	private readonly javaToolActions: WorkbenchAction[];
+	private readonly databaseToolActions: WorkbenchAction[];
 	private readonly toolActions: WorkbenchAction[];
 	private readonly javaNavigation: HTMLElement;
 	private readonly databaseNavigation: HTMLElement;
-	private readonly javaHome: HTMLElement;
-	private readonly databaseHome: HTMLElement;
 	private appliedMode: WorkspaceMode | undefined;
 	private restoreStructure = false;
 	private pending = Promise.resolve();
@@ -72,12 +138,18 @@ class RocketbrainWorkbench {
 		@IViewsService private readonly views: IViewsService,
 		@IExtensionService private readonly extensions: IExtensionService,
 		@INotificationService private readonly notifications: INotificationService,
+		@IQuickInputService private readonly quickInput: IQuickInputService,
 	) {
 		this.root = layout.mainContainer;
 		const window = this.root.ownerDocument.defaultView!;
 		this.titleBar = layout.getContainer(window, Parts.TITLEBAR_PART)?.querySelector<HTMLElement>('.titlebar-container') ?? undefined;
-		this.editorPart = layout.getContainer(window, Parts.EDITOR_PART);
 		const activityBar = layout.getContainer(window, Parts.ACTIVITYBAR_PART);
+		const execute = commands.executeCommand;
+		const executeNative = execute.bind(commands);
+		commands.executeCommand = <R = unknown>(id: string, ...args: unknown[]): Promise<R | undefined> => desktopCommandAvailable(id)
+			? executeNative<R>(id, ...args)
+			: Promise.reject(new Error('This action is unavailable in the desktop workbench.'));
+		this.disposables.add({ dispose: () => { commands.executeCommand = execute; } });
 
 		const trusted = () => this.context.getContextKeyValue('isWorkspaceTrusted') === true;
 		const project = () => trusted() && Number(this.context.getContextKeyValue('workspaceFolderCount')) > 0;
@@ -126,7 +198,7 @@ class RocketbrainWorkbench {
 
 		const rail = this.element('nav', 'rb-workbench-tool-rail');
 		rail.setAttribute('aria-label', 'Tool windows');
-		const javaTools = [
+		this.javaToolActions = [
 			this.toolWindow('Project', 'files', projectContainer, Parts.SIDEBAR_PART, 'container'),
 			this.toolWindow('Structure', 'symbol-method', 'outline', Parts.AUXILIARYBAR_PART),
 			this.toolWindow('Version Control', 'source-control', sourceControlContainer, Parts.SIDEBAR_PART, 'container'),
@@ -136,48 +208,29 @@ class RocketbrainWorkbench {
 			this.toolWindow('Problems', 'warning', 'workbench.panel.markers.view', Parts.PANEL_PART),
 			this.toolWindow('Terminal', 'terminal', 'terminal', Parts.PANEL_PART),
 		];
-		const databaseTools = [
+		this.databaseToolActions = [
 			this.toolWindow('Database Explorer', 'database', projectContainer, Parts.SIDEBAR_PART, 'container'),
 			this.toolWindow('Query Results', 'table', resultsContainer, Parts.PANEL_PART, 'container'),
 			this.toolWindow('Files', 'folder', filesContainer, Parts.AUXILIARYBAR_PART, 'container'),
 		];
-		this.toolActions = [...javaTools, ...databaseTools];
+		this.toolActions = [...this.javaToolActions, ...this.databaseToolActions];
 		this.javaTools = this.group('Java tool windows', 'rb-workbench-tool-group');
-		this.javaTools.append(...javaTools.map(action => this.button(action)));
+		this.javaTools.append(...this.javaToolActions.map(action => this.button(action)));
 		this.databaseTools = this.group('Database tool windows', 'rb-workbench-tool-group');
-		this.databaseTools.append(...databaseTools.map(action => this.button(action)));
+		this.databaseTools.append(...this.databaseToolActions.map(action => this.button(action)));
 		rail.append(this.javaTools, this.databaseTools,
-			this.button({ label: 'More Tools', icon: 'ellipsis', command: 'workbench.action.openView', compact: true }));
-
-		const home = this.element('section', 'rb-workbench-home');
-		home.setAttribute('aria-label', 'Workspace actions');
-		this.javaHome = this.launcher('Java workspace', [
-			{ label: 'Open Project', icon: 'folder-opened', command: 'workbench.action.files.openFolder', primary: true },
-			{ label: 'Open Recent', icon: 'history', command: 'workbench.action.openRecent' },
-			{ label: 'Java Setup', icon: 'gear', command: 'rocketbrain.java.setup' },
-		]);
-		this.databaseHome = this.launcher('Database workspace', [
-			{ label: 'Open SQL Console', icon: 'terminal', command: 'rocketbrain.openConsole', primary: true },
-			{ label: 'New Connection', icon: 'plug', command: 'rocketbrain.connections.add', enabled: trusted },
-			{ label: 'Open SQL Folder', icon: 'folder-opened', command: 'workbench.action.files.openFolder' },
-		]);
-		home.append(this.javaHome, this.databaseHome);
+			this.button({ label: 'More Tools', icon: 'ellipsis', run: () => this.openMoreTools(), compact: true }));
 
 		const style = this.element('style', 'rb-workbench-style');
 		style.textContent = shellStyles;
 		this.root.append(style);
-		const titleLeft = this.titleBar?.querySelector('.titlebar-left');
-		const wordmark = this.element('span', 'rb-workbench-wordmark');
-		wordmark.textContent = 'Rocketbrain';
-		titleLeft?.prepend(wordmark);
 		this.titleBar?.append(header);
 		activityBar?.append(rail);
-		this.editorPart?.append(home);
 		this.root.classList.toggle('rb-workbench', this.titleBar !== undefined);
 		this.disposables.add({ dispose: () => {
 			this.disposed = true;
 			this.root.classList.remove('rb-workbench');
-			for (const element of [style, header, wordmark, home, rail]) {
+			for (const element of [style, header, rail]) {
 				element.remove();
 			}
 		} });
@@ -232,16 +285,6 @@ class RocketbrainWorkbench {
 		return button;
 	}
 
-	private launcher(label: string, actions: WorkbenchAction[]): HTMLElement {
-		const launcher = this.element('div', 'rb-workbench-launcher');
-		const heading = this.element('h1', 'rb-workbench-launcher-title');
-		heading.textContent = label;
-		const links = this.group(label + ' shortcuts', 'rb-workbench-launcher-actions');
-		links.append(...actions.map(action => this.button(action)));
-		launcher.append(heading, links);
-		return launcher;
-	}
-
 	private currentMode(): WorkspaceMode {
 		return this.context.getContextKeyValue(modeKey) === 'datagrip' ? 'database' : 'java';
 	}
@@ -251,10 +294,10 @@ class RocketbrainWorkbench {
 		this.root.dataset.rocketbrainMode = database ? 'database' : 'java';
 		this.javaMode.setAttribute('aria-pressed', String(!database));
 		this.databaseMode.setAttribute('aria-pressed', String(database));
-		for (const element of [this.javaNavigation, this.javaTools, this.javaHome]) {
+		for (const element of [this.javaNavigation, this.javaTools]) {
 			element.hidden = database;
 		}
-		for (const element of [this.databaseNavigation, this.databaseTools, this.databaseHome]) {
+		for (const element of [this.databaseNavigation, this.databaseTools]) {
 			element.hidden = !database;
 		}
 		for (const action of [...this.commonActions, ...this.javaActions, ...this.databaseActions]) {
@@ -288,6 +331,10 @@ class RocketbrainWorkbench {
 
 	private async arrange(mode: WorkspaceMode): Promise<void> {
 		const database = mode === 'database';
+		const auxiliaryContainer = this.views.getVisibleViewContainer(ViewContainerLocation.AuxiliaryBar);
+		const panelContainer = this.views.getVisibleViewContainer(ViewContainerLocation.Panel);
+		const auxiliaryUnavailable = auxiliaryContainer && !desktopCommandAvailable(auxiliaryContainer.id);
+		const panelUnavailable = panelContainer && !desktopCommandAvailable(panelContainer.id);
 		const auxiliaryBarVisible = this.layout.isVisible(Parts.AUXILIARYBAR_PART);
 		const outlineLocation = this.descriptors.getViewLocationById('outline');
 		const structureVisible = auxiliaryBarVisible && outlineLocation === ViewContainerLocation.AuxiliaryBar && this.views.isViewVisible('outline');
@@ -319,12 +366,12 @@ class RocketbrainWorkbench {
 			await this.views.openViewContainer(filesContainer);
 			await this.views.openViewContainer(resultsContainer);
 		} else {
-			if (this.views.isViewContainerVisible(resultsContainer)) {
+			if (panelUnavailable || this.views.isViewContainerVisible(resultsContainer)) {
 				this.layout.setPartHidden(true, Parts.PANEL_PART);
 			}
 			if (this.restoreStructure) {
 				await this.views.openView('outline');
-			} else if (filesVisible || restoredEmptyStructure) {
+			} else if (auxiliaryUnavailable || filesVisible || restoredEmptyStructure) {
 				this.layout.setPartHidden(true, Parts.AUXILIARYBAR_PART);
 			}
 		}
@@ -333,6 +380,17 @@ class RocketbrainWorkbench {
 	private dockPanelAtBottom(): void {
 		if (this.layout.getPanelPosition() !== Position.BOTTOM) {
 			this.layout.setPanelPosition(Position.BOTTOM);
+		}
+	}
+
+	private async openMoreTools(): Promise<void> {
+		const mode = this.currentMode();
+		const actions = mode === 'java' ? this.javaToolActions : this.databaseToolActions;
+		const selected = await this.quickInput.pick(actions.map(action => ({ label: action.label, action })), {
+			placeHolder: 'Select a tool window',
+		});
+		if (!this.disposed && mode === this.currentMode()) {
+			await selected?.action.open?.();
 		}
 	}
 
@@ -351,19 +409,22 @@ class RocketbrainWorkbench {
 			}
 		};
 		const pressed = () => this.layout.isVisible(part()) && (container ? this.views.isViewContainerVisible(id) : this.views.isViewVisible(id));
+		const open = async () => {
+			if (part() === Parts.PANEL_PART) {
+				this.dockPanelAtBottom();
+			}
+			await (container ? this.views.openViewContainer(id, true) : this.views.openView(id, true));
+			this.updateToolButtons();
+		};
 		return {
-			label, icon, pressed, compact: true,
+			label, icon, pressed, open, compact: true,
 			run: async () => {
-				const target = part();
 				if (pressed()) {
-					this.layout.setPartHidden(true, target);
+					this.layout.setPartHidden(true, part());
+					this.updateToolButtons();
 				} else {
-					if (target === Parts.PANEL_PART) {
-						this.dockPanelAtBottom();
-					}
-					await (container ? this.views.openViewContainer(id, true) : this.views.openView(id, true));
+					await open();
 				}
-				this.updateToolButtons();
 			},
 		};
 	}

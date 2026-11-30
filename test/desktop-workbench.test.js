@@ -6,7 +6,7 @@ const test = require('node:test');
 const vm = require('node:vm');
 const { compiledRegistration } = require('../desktop/patch-workbench.cjs');
 
-function createWorkbench(initialMode = 'intellij', restoredOutline = false, workspaceFolderCount = 1) {
+function createWorkbench(initialMode = 'intellij', restoredOutline = false, workspaceFolderCount = 1, restoredNative = []) {
   const contextValues = new Map([
     ['rocketbrain.workspaceMode', initialMode],
     ['isWorkspaceTrusted', true],
@@ -18,12 +18,29 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     ['workbench.view.scm', 0], ['workbench.panel.output', 1], ['workbench.panel.repl.view', 1],
     ['workbench.panel.markers.view', 1], ['terminal', 1],
   ]);
-  const visible = new Map(restoredOutline ? [[2, 'outline']] : []);
+  const visible = new Map(restoredOutline ? [[2, 'outline']] : restoredNative);
   const locations = new Map([['workbench.parts.sidebar', 0], ['workbench.parts.panel', 1], ['workbench.parts.auxiliarybar', 2]]);
   let activityBarVisible = false;
   let panelPosition = 0;
   const events = [];
   const menus = [];
+  const nativeMenus = [
+    { command: { id: 'workbench.action.files.openFolder' }, alt: { id: 'workbench.action.openWalkthrough' } },
+    { command: { id: 'workbench.view.extensions' } },
+    { command: { id: 'workbench.action.chat.open' } },
+    { submenu: { id: 'MenubarHomeMenu' } },
+  ];
+  const providers = ['', '>', '?', 'view ', 'ext install ', 'mcpr ', '#', '@', ':'].map(prefix => ({ prefix }));
+  const quickAccess = {
+    getQuickAccessProvider(value) {
+      return providers.slice(1).find(provider => value.startsWith(provider.prefix)) ?? providers[0];
+    },
+    getQuickAccessProviders: () => providers,
+  };
+  const menuRegistry = {
+    appendMenuItems(items) { menus.push(...items); },
+    getMenuItems() { return nativeMenus; },
+  };
   let contextListener;
   let partListener;
   let viewListener;
@@ -63,7 +80,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   vm.runInNewContext(compiledRegistration(), {
     P: class { add() {} dispose() {} },
     F: { MenubarFileMenu: 'file', MenubarHelpMenu: 'help' },
-    De: { appendMenuItems(items) { menus.push(...items); } },
+    De: menuRegistry,
     st(id, type, phase) {
       assert.equal(id, 'rocketbrain.desktop.workbench');
       assert.equal(phase, 3);
@@ -71,12 +88,18 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     },
     rt: { AfterRestored: 3 },
     ye: decorate, ne: decorate, Ae: decorate, Co: decorate, Tt: decorate, Ed: decorate, hi: decorate,
+    tt: decorate, he: { as(key) { assert.equal(key, 'workbench.contributions.quickaccess'); return quickAccess; } },
+    lm: { Quickaccess: 'workbench.contributions.quickaccess' },
   });
 
   const updateContext = (key, value) => {
     contextValues.set(key, value);
     contextListener({ affectsSome: keys => keys.has(key) });
   };
+  const commands = { async executeCommand(id) {
+    events.push(['command', id]);
+    if (id.startsWith('rocketbrain.mode.')) updateContext('rocketbrain.workspaceMode', id.split('.').at(-1));
+  } };
   new Workbench(
     {
       mainContainer: root,
@@ -95,10 +118,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
         events.push(['panel-position', position]);
       },
     },
-    { async executeCommand(id) {
-      events.push(['command', id]);
-      if (id.startsWith('rocketbrain.mode.')) updateContext('rocketbrain.workspaceMode', id.split('.').at(-1));
-    } },
+    commands,
     {
       getContextKeyValue: key => contextValues.get(key),
       onDidChangeContext(fn) { contextListener = fn; },
@@ -126,9 +146,17 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       },
       isViewVisible: id => visible.get(kinds.get(id)) === id,
       isViewContainerVisible: id => visible.get(kinds.get(id)) === id,
+      getVisibleViewContainer(location) {
+        const id = visible.get(location);
+        return id ? { id } : null;
+      },
     },
     { async whenInstalledExtensionsRegistered() {} },
     { error: assert.fail },
+    { async pick(items, options) {
+      events.push(['pick', options.placeHolder, Array.from(items, item => item.label)]);
+      return items.find(item => item.label === 'Terminal');
+    } },
   );
 
   const header = title.querySelector('.rb-workbench-header');
@@ -136,7 +164,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   const [javaTools, databaseTools, more] = rail.children;
   const button = label => [...header.children.flatMap(group => group.children), ...javaTools.children, ...databaseTools.children, more]
     .find(element => element.attributes.get('aria-label') === label);
-  return { button, events, menus, kinds, root, updateContext, rail, javaTools, databaseTools, statusItems };
+  return { button, events, menus, kinds, root, updateContext, rail, javaTools, databaseTools, statusItems, commands, menuRegistry, quickAccess };
 }
 
 test('the native shell docks Java and database tools around the editor and restores each mode', async () => {
@@ -200,6 +228,16 @@ test('the native shell preserves Structure restored in an opened project', async
   assert.equal(events.some(event => event[0] === 'open-view' || event[2] === 'workbench.parts.auxiliarybar'), false);
 });
 
+test('desktop closes previously restored exclusive native panels', async () => {
+  const { events } = createWorkbench('intellij', false, 1, [
+    [1, '~remote.forwardedPorts'], [2, 'workbench.panel.chatSidebar'],
+  ]);
+  await flush();
+  assert.deepEqual(events.slice(-2), [
+    ['hidden', true, 'workbench.parts.panel'], ['hidden', true, 'workbench.parts.auxiliarybar'],
+  ]);
+});
+
 test('the side rail connects each tool button directly to its native view or command', async () => {
   const { button, events, rail, javaTools, databaseTools, statusItems } = createWorkbench();
   const click = async label => {
@@ -240,7 +278,9 @@ test('the side rail connects each tool button directly to its native view or com
   }
 
   await click('More Tools');
-  assert.deepEqual(events.at(-1), ['command', 'workbench.action.openView']);
+  assert.deepEqual(events.at(-2), ['pick', 'Select a tool window',
+    ['Project', 'Structure', 'Version Control', 'Output', 'Run', 'Debug', 'Problems', 'Terminal']]);
+  assert.deepEqual(events.at(-1), ['open-view', 'terminal']);
   await click('Database Mode');
   assert.equal(javaTools.hidden, true);
   assert.equal(databaseTools.hidden, false);
@@ -253,6 +293,39 @@ test('the side rail connects each tool button directly to its native view or com
   assert.deepEqual(events.at(-1), ['hidden', true, panel]);
   await click('Files');
   assert.deepEqual(events.at(-1), ['hidden', true, 'workbench.parts.auxiliarybar']);
+  await click('More Tools');
+  assert.deepEqual(events.at(-1), ['pick', 'Select a tool window', ['Database Explorer', 'Query Results', 'Files']]);
+});
+
+test('desktop drops exclusive native menus, commands and typed quick access prefixes', async () => {
+  const { commands, events, menuRegistry, quickAccess } = createWorkbench();
+  await flush();
+  const menu = menuRegistry.getMenuItems('any');
+  assert.equal(menu.length, 1);
+  assert.equal(menu[0].command.id, 'workbench.action.files.openFolder');
+  assert.equal(menu[0].alt, undefined);
+  for (const command of [
+    'workbench.action.showCommands', 'workbench.action.openView', 'workbench.view.extensions', 'workbench.extensions.installExtension',
+    'workbench.action.chat.open', 'inlineChat.start', 'workbench.action.openWalkthrough',
+    'workbench.action.remote.showMenu', 'workbench.userDataSync.actions.turnOn', 'workbench.mcp.listServer',
+  ]) {
+    await assert.rejects(commands.executeCommand(command), /unavailable in the desktop workbench/);
+    assert.equal(events.some(event => event[1] === command), false);
+  }
+  for (const command of [
+    'workbench.action.quickOpen', 'workbench.action.files.openFolder', 'workbench.action.openSettings',
+    'workbench.action.terminal.toggleTerminal', 'rocketbrain.searchEverywhere', 'rocketbrain.desktop.checkForUpdates',
+  ]) {
+    await commands.executeCommand(command);
+    assert.deepEqual(events.at(-1), ['command', command]);
+  }
+  for (const value of ['>show commands', 'view Terminal', 'ext install Java', 'mcpr resource', '?']) {
+    assert.equal(quickAccess.getQuickAccessProvider(value).prefix, '');
+  }
+  for (const value of ['#workspace symbol', '@reference', ':42']) {
+    assert.equal(quickAccess.getQuickAccessProvider(value).prefix, value[0]);
+  }
+  assert.deepEqual(Array.from(quickAccess.getQuickAccessProviders(), item => item.prefix), ['', '#', '@', ':']);
 });
 
 test('the native shell uses real actions and observes workspace and SQL context enablement', async () => {

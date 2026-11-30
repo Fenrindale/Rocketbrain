@@ -1,20 +1,21 @@
 'use strict';
-const vscode = require('vscode');
+const vscodeApi = require('vscode');
 const { registerNavigation } = require('./navigation');
 const { registerJavaFeatures } = require('./java');
+const { createDesktopExtensionProfile } = require('./desktop-extension-profile');
 
 class ProjectTree {
-  constructor() { this.events = new vscode.EventEmitter(); this.onDidChangeTreeData = this.events.event; }
+  constructor() { this.events = new vscodeApi.EventEmitter(); this.onDidChangeTreeData = this.events.event; }
   getTreeItem(item) { return item; }
   async getChildren(parent) {
-    if (!parent) return (vscode.workspace.workspaceFolders || []).map(f => { const item = this.item(f.uri, true, f.name); item.collapsibleState = vscode.TreeItemCollapsibleState.Expanded; return item; });
+    if (!parent) return (vscodeApi.workspace.workspaceFolders || []).map(f => { const item = this.item(f.uri, true, f.name); item.collapsibleState = vscodeApi.TreeItemCollapsibleState.Expanded; return item; });
     try {
       const hidden = new Set(['.git', '.idea', 'node_modules', 'dist', 'target', '.vscode-test']);
-      return (await vscode.workspace.fs.readDirectory(parent.resourceUri)).filter(([name]) => !hidden.has(name)).sort((a, b) => Number(b[1] === vscode.FileType.Directory) - Number(a[1] === vscode.FileType.Directory) || a[0].localeCompare(b[0])).map(([name, kind]) => this.item(vscode.Uri.joinPath(parent.resourceUri, name), kind === vscode.FileType.Directory, name));
+      return (await vscodeApi.workspace.fs.readDirectory(parent.resourceUri)).filter(([name]) => !hidden.has(name)).sort((a, b) => Number(b[1] === vscodeApi.FileType.Directory) - Number(a[1] === vscodeApi.FileType.Directory) || a[0].localeCompare(b[0])).map(([name, kind]) => this.item(vscodeApi.Uri.joinPath(parent.resourceUri, name), kind === vscodeApi.FileType.Directory, name));
     } catch { return []; }
   }
   item(uri, directory, label) {
-    const item = new vscode.TreeItem(label, directory ? vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.None);
+    const item = new vscodeApi.TreeItem(label, directory ? vscodeApi.TreeItemCollapsibleState.Collapsed : vscodeApi.TreeItemCollapsibleState.None);
     item.id = uri.toString(); item.resourceUri = uri;
     if (directory) item.contextValue = 'rocketbrain.project.directory';
     if (!directory) item.command = { command: 'vscode.open', title: 'Open File', arguments: [uri] };
@@ -24,27 +25,28 @@ class ProjectTree {
   dispose() { this.events.dispose(); }
 }
 class SchemaTree {
-  constructor(state) { this.state = state; this.events = new vscode.EventEmitter(); this.onDidChangeTreeData = this.events.event; }
+  constructor(state) { this.state = state; this.events = new vscodeApi.EventEmitter(); this.onDidChangeTreeData = this.events.event; }
   getTreeItem(item) { return item; }
   getChildren(parent) {
     if (!parent) {
-      const root = new vscode.TreeItem(this.state.label, vscode.TreeItemCollapsibleState.Expanded);
-      root.kind = 'database'; root.iconPath = new vscode.ThemeIcon('database'); root.description = this.state.mysql ? 'MySQL / MariaDB · console sessions' : 'SQLite · sample data'; return [root];
+      if (!this.state.mysql && !this.state.sampleData) return [];
+      const root = new vscodeApi.TreeItem(this.state.label, vscodeApi.TreeItemCollapsibleState.Expanded);
+      root.kind = 'database'; root.iconPath = new vscodeApi.ThemeIcon('database'); root.description = this.state.mysql ? 'MySQL / MariaDB · console sessions' : 'SQLite · sample data'; return [root];
     }
     if (parent.kind === 'database') {
       const stale = new Map((this.state.metadata?.refresh?.staleObjects ?? []).map(item => [item.name, item.reason]));
       return this.state.schema.map(table => {
-        const item = new vscode.TreeItem(table.name, vscode.TreeItemCollapsibleState.Collapsed);
-        item.kind = 'table'; item.contextValue='rocketbrain.table'; item.table = table; item.iconPath = new vscode.ThemeIcon('table');
+        const item = new vscodeApi.TreeItem(table.name, vscodeApi.TreeItemCollapsibleState.Collapsed);
+        item.kind = 'table'; item.contextValue='rocketbrain.table'; item.table = table; item.iconPath = new vscodeApi.ThemeIcon('table');
         item.description = `${table.columns.length} columns` + (stale.has(table.name) ? ' · last known' : '');
         if (stale.has(table.name)) item.tooltip = stale.get(table.name);
         item.command = { command: 'rocketbrain.openTable', title: 'Preview Table', arguments: [table.name] }; return item;
       });
     }
     return (parent.table?.columns || []).map(col => {
-      const item = new vscode.TreeItem(col.name);
+      const item = new vscodeApi.TreeItem(col.name);
       item.description = col.type + (col.primaryKey ? ' · PK' : '');
-      item.iconPath = new vscode.ThemeIcon(col.primaryKey ? 'key' : 'symbol-field');
+      item.iconPath = new vscodeApi.ThemeIcon(col.primaryKey ? 'key' : 'symbol-field');
       item.contextValue = 'rocketbrain.tableColumn';
       item.table = parent.table;
       item.column = col;
@@ -56,9 +58,11 @@ class SchemaTree {
 }
 let activeJava,activeJavaTesting,activeJavaUtilities,activeJavaNavigation,activeJavaInspections,activeJavaSourceAnalysis,activeJvmDiagnostics,activeSchemaRename,activeSqlScripts,activeSchemaComparison,activeStreamImports,activeTableTransfer,activeSchemaPrograms,activeSchemaCoordinator,activeSchemaDiagrams,activeSchemaDdlExport,activeDatabase,activeDbConnections,activeDbAuthoring,activeDbSessionTools,activeSpringProjects;
 async function activate(context) {
+  const { vscode, allows } = createDesktopExtensionProfile(vscodeApi, context);
   let sqlAnalysis;
   const database = await require("./database-workbench").registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTree,
-    document=>sqlAnalysis?.virtualActive(document),document=>sqlAnalysis?.analysisOnly(document));
+    document=>sqlAnalysis?.virtualActive(document),document=>sqlAnalysis?.analysisOnly(document),
+    { sampleData: allows('sampleData'), datasetWorkflows: allows('datasetWorkflows') });
   activeDatabase=database;
   const duckdb = require('./db/duckdb-vscode').registerDuckDb(context, vscode);
   const sqlite = require('./db/sqlite-file-vscode').registerSqliteFile(context, vscode, database);
@@ -83,9 +87,12 @@ async function activate(context) {
   const schemaCatalog = require('./db/schema-catalog-vscode').registerSchemaCatalog(context, vscode, { database, objectSources });
   const databaseSearch = require('./db/unified-search-vscode').registerUnifiedSearch(context, vscode, { database, objectSources, schemaCatalog });
   const explainPlans=require('./db/explain-plan-vscode').registerExplainPlans(context,vscode,{database});
-  const localSqlAssistant = require('./db/local-sql-assistant-vscode').registerLocalSqlAssistant(context, vscode, database);
-  localSqlAssistant.grounded = require('./db/local-sql-grounding-vscode').registerGroundedSqlAssistant(context, vscode, database);
-  const sqlProposalReview = require('./db/sql-proposal-review-vscode').registerSqlProposalReview(context, vscode, database);
+  let localSqlAssistant, sqlProposalReview;
+  if (allows('sqlAssistant')) {
+    localSqlAssistant = require('./db/local-sql-assistant-vscode').registerLocalSqlAssistant(context, vscode, database);
+    localSqlAssistant.grounded = require('./db/local-sql-grounding-vscode').registerGroundedSqlAssistant(context, vscode, database);
+    sqlProposalReview = require('./db/sql-proposal-review-vscode').registerSqlProposalReview(context, vscode, database);
+  }
   context.subscriptions.push(lazyCatalog,objectSources,schemaCatalog,explainPlans);
   const tableTransfer=require('./db/table-transfer-vscode').registerTableTransfer(context,vscode,{database});
   activeTableTransfer=tableTransfer;
@@ -102,13 +109,16 @@ async function activate(context) {
   context.subscriptions.push(changelists);
   const codeReview = require('./vcs/code-review-vscode').registerCodeReview(context,vscode);
   context.subscriptions.push(codeReview);
-  const codeModel = require('./ai/editor-model-vscode').registerEditorModel(vscode);
+  const codeModel = allows('codeModel') ? require('./ai/editor-model-vscode').registerEditorModel(vscode) : undefined;
   const sshWorkspace = require('./remote/ssh-workspace-vscode').registerSshWorkspace(context, vscode, { getLocalJava: () => java });
-  const acpReview = require('./ai/acp-vscode').registerAcpReview(context,vscode);
-  acpReview.database = require('./db/acp-database-vscode').registerDatabaseAcp(context,vscode,database);
-  acpReview.workspaceEdits = require('./ai/acp-workspace-edit-vscode').registerWorkspaceAcpEdits(context,vscode);
-  acpReview.savedSessions = require('./ai/acp-recovery-vscode').registerAcpRecovery(context,vscode);
-  context.subscriptions.push(codeModel);
+  let acpReview;
+  if (allows('acp')) {
+    acpReview = require('./ai/acp-vscode').registerAcpReview(context,vscode);
+    acpReview.database = require('./db/acp-database-vscode').registerDatabaseAcp(context,vscode,database);
+    acpReview.workspaceEdits = require('./ai/acp-workspace-edit-vscode').registerWorkspaceAcpEdits(context,vscode);
+    acpReview.savedSessions = require('./ai/acp-recovery-vscode').registerAcpRecovery(context,vscode);
+  }
+  if (codeModel) context.subscriptions.push(codeModel);
   const docker = require('./docker/vscode').registerDockerWorkbench(vscode);
   context.subscriptions.push(docker);
   const kubernetes = require('./infra/kubernetes-vscode').registerKubernetesExplorer(context, vscode);
@@ -177,8 +187,8 @@ async function activate(context) {
   activeSchemaRename=schemaRename;context.subscriptions.push(schemaRename);
   const sqlScripts=require('./db/sql-script-vscode').registerSqlScripts(context,vscode,{database,analysisOnly:sqlAnalysis.analysisOnly});
   activeSqlScripts=sqlScripts;context.subscriptions.push(sqlScripts);
-  const sqlNotebook = require('./db/sql-notebook-vscode').registerSqlNotebook(vscode, { database });
-  context.subscriptions.push(sqlNotebook);
+  const sqlNotebook = allows('sqlNotebook') ? require('./db/sql-notebook-vscode').registerSqlNotebook(vscode, { database }) : undefined;
+  if (sqlNotebook) context.subscriptions.push(sqlNotebook);
   const jupyter = require('./python/jupyter-vscode').registerJupyter(vscode);
   context.subscriptions.push(jupyter);
   const python = require('./python/python-vscode').registerPython(vscode);
@@ -202,8 +212,9 @@ async function activate(context) {
   activeSchemaComparison=schemaComparison;context.subscriptions.push(schemaComparison);
   const schemaPrograms=require('./db/schema-programs-vscode').registerSchemaPrograms(context,vscode,{list:()=>database.listSchemaPrograms(),analyze:request=>database.analyzeSchemaPrograms(request),onDidChangeDatabase:database.onDidChangeDatabase});
   activeSchemaPrograms=schemaPrograms;context.subscriptions.push(schemaPrograms);
-  const schemaCoordinator=require('./db/schema-coordinator-vscode').registerSchemaCoordinator(context,vscode,{withExclusiveSchemaWork:database.withExclusiveSchemaWork,activityLog:database.activityLog});
-  activeSchemaCoordinator=schemaCoordinator;context.subscriptions.push(schemaCoordinator);
+  const schemaCoordinator = allows('distributedSchema') ? require('./db/schema-coordinator-vscode').registerSchemaCoordinator(context,vscode,{withExclusiveSchemaWork:database.withExclusiveSchemaWork,activityLog:database.activityLog}) : undefined;
+  activeSchemaCoordinator = schemaCoordinator;
+  if (schemaCoordinator) context.subscriptions.push(schemaCoordinator);
   const streamImports=require('./db/import-stream-vscode').registerStreamImports(context,vscode,{
     inspect:request=>database.inspectStreamImport(request),prepare:request=>database.prepareStreamImport(request),
     run:request=>database.runStreamImport(request),commit:request=>database.commitStreamImport(request),
@@ -216,11 +227,12 @@ async function activate(context) {
   context.subscriptions.push(wsl);
   wsl.javaDebug = require('./remote/wsl-java-debug-vscode').registerWslJavaDebug(vscode, wsl, () => java);
   context.subscriptions.push(wsl.javaDebug);
-  const contextActions = require('./context-actions').registerContextActions(vscode, context, { database, java });
-  const keyboardProfile = require('./keyboard-profile-vscode').registerKeyboardProfile(vscode,context);
+  const contextActions = allows('contextActions') ? require('./context-actions').registerContextActions(vscode, context, { database, java }) : undefined;
+  const keyboardProfile = allows('keyboardProfile') ? require('./keyboard-profile-vscode').registerKeyboardProfile(vscode,context) : undefined;
   await require('./desktop-updater-vscode').registerDesktopUpdater(context, vscode);
-  await require('./workspace-mode').registerWorkspaceMode(context, vscode, java.setWorkspaceMode);
-  context.subscriptions.push(contextActions, keyboardProfile);
+  await require('./workspace-mode').registerWorkspaceMode(context, vscode, java.setWorkspaceMode, { showAllTools: allows('allTools') });
+  if (contextActions) context.subscriptions.push(contextActions);
+  if (keyboardProfile) context.subscriptions.push(keyboardProfile);
   return { ...database, navigation, contextActions, keyboardProfile, duckdb, sqlite, mongoDb, jdbc, java, javaTesting, javaUtilities, javaNavigation, javaEditing, javaInspections, javaSourceAnalysis, jvmDiagnostics, httpTools, webdav, sftpDeployment, ftpsDeployment, deploymentChanges, openApi, jpa, jpaScaffold, analysis, sqlAnalysis, sqlCollations, sqlEditing, embeddedLanguage, schemaRename, sqlScripts, sqlNotebook, jupyter, python, vue, react, angular, devContainers, schemaComparison, streamImports, tableTransfer, schemaPrograms, schemaCoordinator, schemaDiagrams, schemaDdlExport, dbConnections, dbAuthoring, dbSessionTools, dbAdmin, lazyCatalog, objectSources, routineCalls, schemaCatalog, databaseSearch, explainPlans, localSqlAssistant, sqlProposalReview, springProjects, springRegistration, gitWorktrees, changelists, codeReview, codeModel, sshWorkspace, acpReview, docker, kubernetes, federation, wsl };
 }
 async function deactivate() {

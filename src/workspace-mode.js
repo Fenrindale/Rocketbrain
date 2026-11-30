@@ -9,11 +9,12 @@ const modes = {
 
 const isRocketbrainDesktop = vscode => ['Rocketbrain', 'Rocketbrain Desktop'].includes(vscode.env?.appName);
 
-async function registerWorkspaceMode(context, vscode, onModeChanged = () => {}) {
+async function registerWorkspaceMode(context, vscode, onModeChanged = () => {}, { showAllTools = true } = {}) {
   const desktop = isRocketbrainDesktop(vscode);
   const saved = context.workspaceState.get(modeKey);
-  const defaultMode = desktop ? 'intellij' : 'all';
-  let current = typeof saved === 'string' && Object.hasOwn(modes, saved) ? saved : defaultMode;
+  const defaultMode = desktop || !showAllTools ? 'intellij' : 'all';
+  const restoreSaved = typeof saved === 'string' && Object.hasOwn(modes, saved) && (showAllTools || saved !== 'all');
+  let current = restoreSaved ? saved : defaultMode;
   let pending = Promise.resolve();
   const items = new Map();
 
@@ -28,6 +29,7 @@ async function registerWorkspaceMode(context, vscode, onModeChanged = () => {}) 
   }
 
   for (const [mode, { label, view }] of Object.entries(modes)) {
+    if (mode === 'all' && !showAllTools) continue;
     const command = `rocketbrain.mode.${mode}`;
     context.subscriptions.push(vscode.commands.registerCommand(command, () => {
       // Keep rapid clicks ordered across the asynchronous workspace write and view reveal.

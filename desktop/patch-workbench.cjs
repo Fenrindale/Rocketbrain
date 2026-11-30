@@ -4,6 +4,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { transformSync } = require('esbuild');
+const { sourcePath: keyboardService, sourceSha256: keyboardServiceSha256, patchKeyboardDefaults } = require('./keyboard-defaults.cjs');
 
 const sourceEntry = 'src/vs/workbench/workbench.desktop.main.ts';
 const compiledEntry = 'out/vs/workbench/workbench.desktop.main.js';
@@ -55,16 +56,21 @@ function installSourcePatch(checkout) {
   const patched = insertBefore(original, "import './electron-browser/parts/dialogs/dialog.contribution.js';", "import './browser/rocketbrainTitlebar.js';\n");
   const browserFile = path.join(checkout, browserTitlebar);
   const nativeFile = path.join(checkout, nativeTitlebar);
+  const keyboardFile = path.join(checkout, keyboardService);
   const browser = fs.readFileSync(browserFile, 'utf8').replaceAll('\r\n', '\n');
   const native = fs.readFileSync(nativeFile, 'utf8').replaceAll('\r\n', '\n');
+  const keyboard = fs.readFileSync(keyboardFile, 'utf8').replaceAll('\r\n', '\n');
   verify(browserTitlebar, digest(browser), base.browserTitlebarSha256);
   verify(nativeTitlebar, digest(native), base.nativeTitlebarSha256);
+  verify(keyboardService, digest(keyboard), keyboardServiceSha256);
   const browserPatched = insertBefore(browser, '\t\treturn value / (this.preventZoom', `\t\tif (isNative && !isMacintosh && !this.isAuxiliary) { value = ${titlebarHeight}; }\n`);
   const nativePatched = replaceOriginal(native, 'Math.round(height * getZoomFactor(getWindow(this.element)))',
     `Math.round((this.getId() === Parts.TITLEBAR_PART ? Math.min(height, ${windowControlsHeight}) : height) * getZoomFactor(getWindow(this.element)))`);
+  const keyboardPatched = patchKeyboardDefaults(keyboard);
   fs.writeFileSync(path.join(path.dirname(entry), titlebarModule), withStyles(fs.readFileSync(moduleSource, 'utf8')), { flag: 'wx' });
   fs.writeFileSync(browserFile, browserPatched);
   fs.writeFileSync(nativeFile, nativePatched);
+  fs.writeFileSync(keyboardFile, keyboardPatched);
   fs.writeFileSync(entry, patched);
   return { checkout, upstreamCommit: base.codeOssCommit, sourceSha256: digest(patched) };
 }
@@ -78,7 +84,7 @@ function compiledRegistration(source = fs.readFileSync(moduleSource, 'utf8')) {
     tsconfigRaw: { compilerOptions: { experimentalDecorators: true } },
   }).code;
   // These names identify the contribution services in the exact digest verified below.
-  return `;((DisposableStore,MenuId,MenuRegistry,ICommandService,IContextKeyService,INotificationService,registerWorkbenchContribution2,WorkbenchPhase,IViewDescriptorService,IExtensionService,IWorkbenchLayoutService,IViewsService,ViewContainerLocation,Parts,Position)=>{\n${registration}})(P,F,De,ye,ne,Ae,st,rt,Co,Tt,Ed,hi,{Sidebar:0,Panel:1,AuxiliaryBar:2},{TITLEBAR_PART:"workbench.parts.titlebar",EDITOR_PART:"workbench.parts.editor",STATUSBAR_PART:"workbench.parts.statusbar",ACTIVITYBAR_PART:"workbench.parts.activitybar",SIDEBAR_PART:"workbench.parts.sidebar",AUXILIARYBAR_PART:"workbench.parts.auxiliarybar",PANEL_PART:"workbench.parts.panel"},{BOTTOM:2});\n`;
+  return `;((DisposableStore,MenuId,MenuRegistry,ICommandService,IContextKeyService,INotificationService,registerWorkbenchContribution2,WorkbenchPhase,IViewDescriptorService,IExtensionService,IWorkbenchLayoutService,IViewsService,ViewContainerLocation,Parts,Position,IQuickInputService,Registry,QuickAccessExtensions)=>{\n${registration}})(P,F,De,ye,ne,Ae,st,rt,Co,Tt,Ed,hi,{Sidebar:0,Panel:1,AuxiliaryBar:2},{TITLEBAR_PART:"workbench.parts.titlebar",EDITOR_PART:"workbench.parts.editor",STATUSBAR_PART:"workbench.parts.statusbar",ACTIVITYBAR_PART:"workbench.parts.activitybar",SIDEBAR_PART:"workbench.parts.sidebar",AUXILIARYBAR_PART:"workbench.parts.auxiliarybar",PANEL_PART:"workbench.parts.panel"},{BOTTOM:2},tt,he,lm);\n`;
 }
 
 function patchCompiledWorkbench(appRoot) {
@@ -88,8 +94,9 @@ function patchCompiledWorkbench(appRoot) {
   const registration = insertBefore(original, 'var MDo="0_leading",jL=class extends j{', compiledRegistration());
   const browserPatched = replaceOriginal(registration, 'return e&&(t=Math.max(t,j$o(xe(this.element))?.height??0)),t/(this.preventZoom',
     `return e&&(t=Math.max(t,j$o(xe(this.element))?.height??0)),this.isAuxiliary||(t=${titlebarHeight}),t/(this.preventZoom`);
-  const patched = replaceOriginal(browserPatched, 'let i=Math.round(t*nf(xe(this.element)));i!==this.cachedWindowControlHeight',
+  const titlebarPatched = replaceOriginal(browserPatched, 'let i=Math.round(t*nf(xe(this.element)));i!==this.cachedWindowControlHeight',
     `let i=Math.round((this.getId()==="workbench.parts.titlebar"?Math.min(t,${windowControlsHeight}):t)*nf(xe(this.element)));i!==this.cachedWindowControlHeight`);
+  const patched = patchKeyboardDefaults(titlebarPatched, { compiled: true });
   fs.writeFileSync(entry, patched);
   return {
     entry: compiledEntry,

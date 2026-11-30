@@ -1,6 +1,6 @@
 # Rocketbrain Desktop 작업창과 업데이트
 
-Rocketbrain Desktop 0.2.0-preview.2는 Windows x64 시제품이다. 내장 확장은 0.180.1이다. 앱의 작업창에서 Java와 Database 모드를 선택하면 왼쪽 도구 버튼과 도킹 구성이 바뀐다.
+Rocketbrain Desktop 0.2.0-preview.3은 Windows x64 시제품이다. 내장 확장은 0.180.2이다. 앱에서 Java와 Database 모드를 선택하면 왼쪽 도구 버튼과 도킹 구성이 바뀐다. [Desktop 작업 범위](desktop-profile.md)
 
 | 영역 | Java 모드 | Database 모드 |
 | --- | --- | --- |
@@ -10,7 +10,7 @@ Rocketbrain Desktop 0.2.0-preview.2는 Windows x64 시제품이다. 내장 확�
 | 오른쪽 | 파일 구조 | 작업 파일 탐색 |
 | 하단 | 실행, 디버그, 오류, 터미널 도구 | 쿼리 결과와 편집 |
 
-모드 도구창은 왼쪽 버튼으로 열고 닫을 수 있다. **More Tools**에서 기존 도구창을 검색한다. Java 빌드는 상단 **Build**에서 시작하며 Maven·Gradle 작업 로그는 **Terminal**에서 확인한다. **Output**은 기존 출력 채널을 연다. [왼쪽 도구창 관찰 및 확인 기준](desktop-left-tool-windows.md)
+모드 도구창은 왼쪽 버튼으로 열고 닫을 수 있다. **More Tools**에서 현재 모드의 도구창을 고른다. Java 빌드는 상단 **Build**에서 시작하며 Maven·Gradle 작업 로그는 **Terminal**에서 확인한다. **Output**은 기존 출력 채널을 연다. [왼쪽 도구창 관찰 및 확인 기준](desktop-left-tool-windows.md)
 
 ## 작업 시작 흐름
 

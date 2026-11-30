@@ -19,7 +19,8 @@ const { sqlEditorForAction } = require('./db/sql-editor-target');
 const { qualifiedSqlName } = require('./db/object-reference');
 const demoHistoryKey = require('node:crypto').createHash('sha256').update('rocketbrain:sqlite-demo').digest('hex');
 
-async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTree, isVirtualSqlPreview = () => false, analysisOnlySql = () => false) {
+async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTree, isVirtualSqlPreview = () => false,
+  analysisOnlySql = () => false, { sampleData = true, datasetWorkflows = true } = {}) {
   const { isProfileConsole: isVirtualProfileConsole, registerProfileConsoleFiles } = require('./db/profile-console-files');
   const profileFiles = registerProfileConsoleFiles(vscode, context);
   const fileProfiles = require('./db/sql-file-profiles').createSqlFileProfiles(context.workspaceState);
@@ -31,7 +32,10 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     canTrack: document => document.languageId === 'sql' && !document.isClosed && !isVirtualSqlPreview(document) &&
       (isVirtualProfileConsole(document) && profileBindings.has(document.uri.toString()) ||
         document.uri.scheme === 'untitled' && bindings.has(document.uri.toString())) });
-  const state = { db: new DatabaseService(), schema: [], metadata:null, profile:null, tableLayoutConnection:undefined, label: 'Offline demo', mysql: false, running: new Set(), connecting: new Set(), switching: false, disposed: false, candidates: new Set(), epoch: 0 };
+  const newDisconnectedDatabase = () => sampleData ? new DatabaseService() : { schema: async () => [], dispose: async () => {} };
+  const disconnectedLabel = sampleData ? 'Offline demo' : 'No data source';
+  const state = { db: newDisconnectedDatabase(), schema: [], metadata:null, profile:null, tableLayoutConnection:undefined,
+    label: disconnectedLabel, mysql: false, sampleData, running: new Set(), connecting: new Set(), switching: false, disposed: false, candidates: new Set(), epoch: 0 };
   const metadataCache = createMetadataCache(context.workspaceState, { isTrusted: () => vscode.workspace.isTrusted && !state.disposed });
   let catalogFingerprints = new Map();
   const cacheScheme = 'rocketbrain-offline-db-metadata';
@@ -153,7 +157,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     const binding = existingBinding(document);
     const session = (state.mysql || dedicated) && binding ? consoleDatabase(binding.id).getSessionState(binding.id) : null;
     const shared = session && linkedEditors(binding.id).length > 1;
-    const mode = sqlDrafts.isRecovered(document) ? 'offline SQL draft' : streamTransactions.size ? 'import waiting for Commit or Roll Back' : session ? session.needsReconnect ? (session.lifecycle?.disconnectedByIdleTimeout ? 'idle timeout · reconnect required' : 'disconnected · reconnect required') : `${session.readOnly ? 'read only' : session.autocommit ? 'writes · auto commit' : 'writes · manual commit'}${session.inTransaction ? ' · transaction active' : ''}${session.transactionIsolation ? ' · ' + session.transactionIsolation.toLowerCase() : ''}` : dedicated ? 'profile session closed' : state.mysql ? 'new console · read only' : 'SQLite demo';
+    const disconnectedMode = sampleData ? 'SQLite demo' : 'disconnected';
+    const mode = sqlDrafts.isRecovered(document) ? 'offline SQL draft' : streamTransactions.size ? 'import waiting for Commit or Roll Back' : session ? session.needsReconnect ? (session.lifecycle?.disconnectedByIdleTimeout ? 'idle timeout · reconnect required' : 'disconnected · reconnect required') : `${session.readOnly ? 'read only' : session.autocommit ? 'writes · auto commit' : 'writes · manual commit'}${session.inTransaction ? ' · transaction active' : ''}${session.transactionIsolation ? ' · ' + session.transactionIsolation.toLowerCase() : ''}` : dedicated ? 'profile session closed' : state.mysql ? 'new console · read only' : disconnectedMode;
     const cached = !dedicated && state.offlineMetadata?.provenance;
     const label = sqlDrafts.isRecovered(document) ? 'Recovered draft' : dedicated && !binding ?
       fileProfiles.get(document?.uri)?.label || 'Dedicated profile' : consoleLabel(binding?.id);
@@ -162,6 +167,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     status.command=streamTransactions.size?'rocketbrain.import.stream':cached?'rocketbrain.db.openCachedMetadata':'rocketbrain.sessionStatus';
     status.tooltip = cached ? 'Offline analysis · captured ' + cached.capturedAt + '\nConnect to use live SQL.' :
       `${label}\n${mode}\n${streamTransactions.size ? 'Click to Commit or Roll Back the pending streamed import.' : shared ? 'All linked editors use this session and its transaction. Click for session details.' : 'Click for session details.'}`;
+    if (sampleData || state.mysql || dedicated || cached || sqlDrafts.isRecovered(document)) status.show();
+    else status.hide();
     void vscode.commands.executeCommand('setContext', 'rocketbrain.mysqlConnected', state.mysql);
     void vscode.commands.executeCommand('setContext', 'rocketbrain.offlineMetadataActive', Boolean(state.offlineMetadata));
     void vscode.commands.executeCommand('setContext', 'rocketbrain.profileConsole', dedicated);
@@ -192,7 +199,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   const gridReviewRecovery=require('./db/table-edit-recovery').registerGridReviewRecovery(context,vscode,tableEditor,results,command);
   const dataExtractors = require('./db/data-extractor-vscode').registerDataExtractors(context, vscode, command, results);
   let datasetProfileSource;
-  const datasetWorkflows = require('./db/dataset-workflow-vscode').registerDatasetWorkflows(context, vscode, command, {
+  const datasetWorkflowActions = datasetWorkflows ? require('./db/dataset-workflow-vscode').registerDatasetWorkflows(context, vscode, command, {
     profileSource: () => datasetProfileSource,
     tableNames: () => { assertExclusiveReady(); return state.schema.filter(item => item.kind === 'table').map(item => item.name); },
     async withConnection(action) {
@@ -224,7 +231,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         editMessage: 'The selected destination operations are staged from the saved comparison. Review SQL, Apply, then Commit or Roll Back.' });
       await results.show();
     }
-  });
+  }) : undefined;
   async function verifySavedMetadata(db, id, catalog, current) {
     try {
       if (!id || !current() || !metadataCache.has(id)) return;
@@ -837,7 +844,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     if (chosen) return openRelatedRows(id, selection, chosen.key);
   }
   function savedQueryTarget() {
-    return { connectionEpoch:state.epoch, label:state.label, key:state.mysql?state.tableLayoutConnection:demoHistoryKey,
+    return { connectionEpoch:state.epoch, label:state.label, key:state.mysql?state.tableLayoutConnection:sampleData?demoHistoryKey:null,
       profile:state.profile?{id:state.profile.id,database:state.profile.database}:null };
   }
   async function runSql(sql, document = currentDocument(), { connectionEpoch, connectionKey, saved = false, userQuery = false, beforeRun } = {}) {
@@ -848,7 +855,9 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       throw Error('Use Run Selected SQL in a profile console.');
     }
     if (userQuery && require('./db/federated-select').isFederatedDocument(document)) throw Error('Use Run Federated SELECT to choose both source profiles.');
-    if (!dedicated && state.offlineMetadata) throw Error('Connect to run SQL, or close cached metadata to use the SQLite demo.');
+    if (!dedicated && (state.offlineMetadata || !state.mysql && !sampleData)) {
+      throw Error('Connect to a data source to run SQL.');
+    }
     const documentVersion = document?.version;
     if ((state.mysql || dedicated) && !vscode.workspace.isTrusted) throw new Error('Trust this workspace before using a database.');
     if (connectionEpoch !== undefined && (connectionEpoch !== state.epoch ||
@@ -944,8 +953,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       !require('./db/federated-select').isFederatedDocument(document);
     const live = operational && !dedicated && state.mysql && !state.offlineMetadata && vscode.workspace.isTrusted;
     const run = operational && (dedicated ? vscode.workspace.isTrusted && (Boolean(route) || consoleOpen) :
-      !state.offlineMetadata && (vscode.workspace.isTrusted || !state.mysql));
-    return { run, edit, live, offlineDemo: !dedicated && !state.mysql && !state.offlineMetadata,
+      !state.offlineMetadata && (state.mysql || sampleData) && (vscode.workspace.isTrusted || !state.mysql));
+    return { run, edit, live, offlineDemo: sampleData && !dedicated && !state.mysql && !state.offlineMetadata,
       epoch: state.epoch, binding: binding?.id, profile: route?.id, profileRevision: route?.key,
       session: session && { connection: session.connectionId, schema: session.database, readOnly: session.readOnly,
         autocommit: session.autocommit, inTransaction: session.inTransaction, outcomeUnknown: session.outcomeUnknown,
@@ -955,6 +964,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     if (state.offlineMetadata) {
       return openSql('-- Offline SQL editing · ' + state.offlineMetadata.provenance.database + '\n-- Connect to run SQL.\n');
     }
+    if (!state.mysql && !sampleData) return vscode.commands.executeCommand('rocketbrain.connections.add');
     await refreshSchema();
     const name = state.schema[0]?.name;
     const sql = state.mysql ? `-- ${state.label}\n-- This editor owns an independent read-only session.\n-- Use Change Console Mode to enable writes; transactions are explicit.\n${name ? `SELECT * FROM \`${name.replace(/`/g, '``')}\` LIMIT 100;` : 'SELECT VERSION() AS server_version;'}` : '-- Offline sample · SQLite\nSELECT * FROM projects;\n\n-- Select SQL or place the cursor in a statement, then press Ctrl+Enter.\n';
@@ -1063,13 +1073,14 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     }
     return describeRefresh(await refreshLiveObjects(names));
   });
-  const useDemo = async () => {
-    const next = new DatabaseService(); state.candidates.add(next);
-    try { await switchDatabase(next, 'Offline demo', false); }
+  const disconnect = async () => {
+    const next = newDisconnectedDatabase(); state.candidates.add(next);
+    try { await switchDatabase(next, disconnectedLabel, false); }
     catch (error) { if (state.db !== next) await next.dispose(); throw error; }
     finally { state.candidates.delete(next); }
   };
-  command('rocketbrain.useDemo', useDemo); command('rocketbrain.disconnect', useDemo);
+  if (sampleData) command('rocketbrain.useDemo', disconnect);
+  command('rocketbrain.disconnect', disconnect);
   command('rocketbrain.beginTransaction', resource => sessionAction((id, db) => db.begin({ sessionId: id }), resource));
   command('rocketbrain.commit', resource => sessionAction((id, db) => db.commit({ sessionId: id }), resource));
   command('rocketbrain.rollback', resource => sessionAction((id, db) => db.rollback({ sessionId: id }), resource));
@@ -1092,7 +1103,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     }
     const binding = existingBinding(document);
     const session = binding ? consoleSessions().find(item => item.id === binding.id) : null;
-    output.appendLine(JSON.stringify({ source: consoleLabel(binding?.id), console: binding?.id, ...(session || { readOnly: true, engine: state.mysql || isProfileConsole(document) ? 'MySQL/MariaDB — open a console' : 'SQLite demo' }) }, null, 2));
+    const engine = state.mysql || isProfileConsole(document) ? 'MySQL/MariaDB — open a console' : sampleData ? 'SQLite demo' : disconnectedLabel;
+    output.appendLine(JSON.stringify({ source: consoleLabel(binding?.id), console: binding?.id, ...(session || { readOnly: true, engine }) }, null, 2));
     output.show(true);
   });
   command('rocketbrain.manageSessions', async () => {
@@ -1221,7 +1233,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
 
   const api = {
     ...require('./db/authoring-facade').authoringFacade({state,assertReady:assertExclusiveReady,pendingDraft:pendingTableDraft,isTrusted:()=>vscode.workspace.isTrusted,sessions:()=>[...bindings.values()].map(binding=>state.db.getSessionState(binding.id)),updateStatus,refresh:refreshAfterSchemaAttempt}),
-    dispose:disposeDatabase,disconnectMysql:useDemo,activityLog,activeConnectionProfile:()=>state.profile?structuredClone(state.profile):null,
+    dispose:disposeDatabase,disconnectMysql:disconnect,activityLog,activeConnectionProfile:()=>state.profile?structuredClone(state.profile):null,
     openProfileConsole,sqlDrafts,
     profileSessionList, revealProfileSession, inspectProfileSessionCatalog, closeProfileSession,
     isProfileSql: document => isProfileConsole(document) || fileProfiles.busy(document?.uri),
@@ -1243,7 +1255,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       close: closeOfflineMetadata, remove: removeOfflineMetadata
     },
     nativeDumps,
-    queryDemo: sql => state.mysql ? Promise.reject(new Error('Demo checks require the demo connection.')) : state.db.query(sql),
+    queryDemo: sql => state.mysql || !sampleData ? Promise.reject(new Error('Demo checks require the demo connection.')) : state.db.query(sql),
     source: () => state.label, results: () => structuredClone(results.history), connectMysql,
     sqlActionContext, resultActionContext: () => results.actionContext(),
     exportResult: (id, format, destination) => results.exportSnapshot(id, format, destination), resultSnapshots, gridReviewRecovery,
@@ -1252,7 +1264,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     mapResult: (id, column, revision) => structuredClone(results.mapSnapshot(id, column, revision)),
     compareDatasets: (targetId, sourceId, mapping) => results.compareDatasets(targetId,sourceId,mapping),
     stageDatasetComparison: (id, input) => results.stageDatasetComparison(id,input),
-    datasetWorkflows,
+    datasetWorkflows: datasetWorkflowActions,
     savedResultLayout: id => results.savedLayout(id),
     saveResultLayout: (id, modelId, columns) => results.saveLayout(id, modelId, columns),
     inspectRelatedRows, openRelatedRows, returnToRelatedSource,

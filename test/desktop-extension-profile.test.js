@@ -1,0 +1,118 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const manifest = require('../package.json');
+const { applyDesktopExtensionProfile } = require('../desktop/extension-profile.cjs');
+const { createDesktopExtensionProfile, isDesktopExcludedContribution } = require('../src/desktop-extension-profile');
+
+const excluded = [
+  'rocketbrain.acp.reviewWorkspaceEdit', 'rocketbrain.localCodeModel.enableInline',
+  'rocketbrain.localSqlAssistant.compareProposals', 'rocketbrain.keyboardProfile',
+  'rocketbrain.contextActions.results', 'rocketbrain.mode.all', 'rocketbrain.useDemo',
+  'rocketbrain.sqlNotebook.create',
+  'rocketbrain.createDatasetWorkflow', 'rocketbrain.replayDatasetWorkflow', 'rocketbrain.stageDatasetWorkflow',
+  'rocketbrain.removeDatasetWorkflow', 'rocketbrain.createDatasetBatch', 'rocketbrain.replayDatasetBatch',
+  'rocketbrain.removeDatasetBatch', 'rocketbrain.schema.ddlCapabilities', 'rocketbrain.schema.reviewDistributed',
+  'rocketbrain.schema.applyDistributed', 'rocketbrain.schema.recoverDistributed',
+];
+
+test('Desktop projection removes exclusive extension contributions and leaves ordinary VSIX unchanged', () => {
+  const original = structuredClone(manifest);
+  const desktop = applyDesktopExtensionProfile(manifest);
+  const contributions = desktop.contributes;
+  const commands = new Set(contributions.commands.map(entry => entry.command));
+  const menuCommands = Object.values(contributions.menus).flat().flatMap(entry => [entry.command, entry.alt]);
+  for (const command of excluded) {
+    assert.ok(!commands.has(command), command);
+    assert.ok(!menuCommands.includes(command), command);
+  }
+  for (const settings of ['rocketbrain.acp.agents', 'rocketbrain.localSqlAssistant.endpoint', 'rocketbrain.localCodeModel.model']) {
+    assert.ok(!Object.hasOwn(contributions.configuration.properties, settings), settings);
+  }
+  assert.ok(contributions.notebooks.some(entry => entry.type === 'rocketbrain-jupyter'));
+  assert.ok(!contributions.notebooks.some(entry => entry.type === 'rocketbrain-sql-notebook'));
+  assert.ok(!desktop.activationEvents.includes('onNotebook:rocketbrain-sql-notebook'));
+  assert.ok(!contributions.themes);
+  assert.ok(!desktop.categories.includes('Themes'));
+  assert.ok(contributions.viewsWelcome.some(entry =>
+    entry.view === 'rocketbrain.databases' && entry.contents.includes('command:rocketbrain.connections.add')));
+  assert.equal(contributions.configurationDefaults['workbench.startupEditor'], 'none');
+  assert.equal(contributions.configurationDefaults['window.commandCenter'], false);
+  assert.equal(contributions.configurationDefaults['workbench.layoutControl.enabled'], false);
+  assert.equal(contributions.configurationDefaults['chat.disableAIFeatures'], true);
+  assert.equal(contributions.configurationDefaults['extensions.ignoreRecommendations'], true);
+  assert.equal(contributions.configurationDefaults['extensions.autoCheckUpdates'], false);
+  assert.deepEqual(applyDesktopExtensionProfile(desktop), desktop);
+  assert.deepEqual(manifest, original);
+});
+
+test('Desktop projection preserves Java, database, navigation, settings and updater actions', () => {
+  const { contributes } = applyDesktopExtensionProfile(manifest);
+  const commands = new Set(contributes.commands.map(entry => entry.command));
+  for (const command of [
+    'rocketbrain.java.setup', 'rocketbrain.java.workbench.build', 'rocketbrain.java.workbench.debug',
+    'rocketbrain.spring.beans', 'rocketbrain.jpa.console.run', 'rocketbrain.java.findUsages',
+    'rocketbrain.connections.add', 'rocketbrain.openConsole', 'rocketbrain.runQuery', 'rocketbrain.commit',
+    'rocketbrain.disconnect', 'rocketbrain.showQueryResults', 'rocketbrain.db.runFederatedSelect',
+    'rocketbrain.schema.compareSnapshot', 'rocketbrain.schema.applyMigration',
+    'rocketbrain.searchEverywhere', 'rocketbrain.desktop.checkForUpdates',
+    'rocketbrain.mode.intellij', 'rocketbrain.mode.datagrip',
+  ]) {
+    assert.ok(commands.has(command), command);
+  }
+  assert.deepEqual(contributes.views, manifest.contributes.views);
+  assert.deepEqual(contributes.debuggers, manifest.contributes.debuggers);
+  assert.deepEqual(contributes.languages, manifest.contributes.languages);
+  assert.deepEqual(contributes.grammars, manifest.contributes.grammars);
+  assert.deepEqual(contributes.breakpoints, manifest.contributes.breakpoints);
+  const shortcuts = contributes.keybindings.map(({ key, command }) => [key, command]);
+  assert.ok(shortcuts.some(([key, command]) => key === 'ctrl+enter' && command === 'rocketbrain.runQuery'));
+  assert.ok(shortcuts.some(([key, command]) => key === 'shift+f6' && command === 'editor.action.rename'));
+  assert.ok(shortcuts.some(([key, command]) => key === 'alt+enter' && command === 'editor.action.quickFix'));
+  assert.ok(contributes.keybindings.every(rule =>
+    !rule.when?.includes('rocketbrain.keyboardProfile.enabled') && !rule.key.startsWith('ctrl+k ')));
+});
+
+test('removed commands cannot be reached by a stale user binding or an extension API call on Desktop', async () => {
+  const handlers = new Map();
+  class Disposable {
+    constructor(dispose) { this.dispose = dispose; }
+  }
+  const register = (id, handler) => {
+    handlers.set(id, handler);
+    return new Disposable(() => handlers.delete(id));
+  };
+  const host = { Disposable, commands: {
+    registerCommand: register,
+    registerTextEditorCommand: register,
+    async getCommands() { return [...handlers.keys()]; },
+    async executeCommand(id, ...args) {
+      if (!handlers.has(id)) throw new Error('command not found: ' + id);
+      return handlers.get(id)(...args);
+    },
+  } };
+  const context = { extension: { packageJSON: applyDesktopExtensionProfile(manifest) } };
+  const desktop = createDesktopExtensionProfile(host, context);
+  assert.equal(createDesktopExtensionProfile(host, {}).vscode, host);
+  assert.equal(createDesktopExtensionProfile(host, {}).allows('codeModel'), true);
+  assert.equal(desktop.allows('codeModel'), false);
+  assert.equal(desktop.allows('sqlNotebook'), false);
+  assert.equal(desktop.allows('sampleData'), false);
+  assert.equal(desktop.allows('datasetWorkflows'), false);
+  assert.equal(desktop.allows('distributedSchema'), false);
+  assert.equal(desktop.allows('java'), true);
+  for (const id of [...excluded, 'rocketbrain.acp.futureCommand']) {
+    const disposable = desktop.vscode.commands.registerCommand(id, () => assert.fail('Removed handler ran.'));
+    assert.ok(isDesktopExcludedContribution(id));
+    assert.ok(!(await desktop.vscode.commands.getCommands()).includes(id));
+    await assert.rejects(desktop.vscode.commands.executeCommand(id), /command not found/);
+    disposable.dispose();
+  }
+  desktop.vscode.commands.registerTextEditorCommand('rocketbrain.localCodeModel.edit', () => assert.fail('Removed editor handler ran.'));
+  await assert.rejects(desktop.vscode.commands.executeCommand('rocketbrain.localCodeModel.edit'), /command not found/);
+  const subscription = desktop.vscode.commands.registerCommand('rocketbrain.runQuery', value => value);
+  assert.equal(await desktop.vscode.commands.executeCommand('rocketbrain.runQuery', 42), 42);
+  subscription.dispose();
+  assert.deepEqual(await desktop.vscode.commands.getCommands(), []);
+});

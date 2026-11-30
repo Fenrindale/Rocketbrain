@@ -1,0 +1,46 @@
+'use strict';
+
+const desktopProfileVersion = 1;
+const featureGroups = {
+  codeModel: ['rocketbrain.localCodeModel'],
+  acp: ['rocketbrain.acp'],
+  sqlAssistant: ['rocketbrain.localSqlAssistant'],
+  keyboardProfile: ['rocketbrain.keyboardProfile'],
+  contextActions: ['rocketbrain.contextActions'],
+  allTools: ['rocketbrain.mode.all'],
+  sampleData: ['rocketbrain.useDemo'],
+  sqlNotebook: ['rocketbrain.sqlNotebook', 'rocketbrain-sql-notebook'],
+  datasetWorkflows: [
+    'rocketbrain.createDatasetWorkflow', 'rocketbrain.replayDatasetWorkflow',
+    'rocketbrain.stageDatasetWorkflow', 'rocketbrain.removeDatasetWorkflow',
+    'rocketbrain.createDatasetBatch', 'rocketbrain.replayDatasetBatch', 'rocketbrain.removeDatasetBatch',
+  ],
+  distributedSchema: [
+    'rocketbrain.schema.ddlCapabilities', 'rocketbrain.schema.reviewDistributed',
+    'rocketbrain.schema.applyDistributed', 'rocketbrain.schema.recoverDistributed',
+    'rocketbrain.schemaCoordinator',
+  ],
+};
+const removedFamilies = Object.values(featureGroups).flat();
+
+function isDesktopExcludedContribution(id) {
+  return typeof id === 'string' && removedFamilies.some(family => id === family || id.startsWith(family + '.'));
+}
+
+function createDesktopExtensionProfile(vscode, context) {
+  if (context?.extension?.packageJSON?.rocketbrainDesktopProfile?.version !== desktopProfileVersion) {
+    return { vscode, allows: () => true };
+  }
+  // Map the built-in extension's registration calls only. Other extensions and
+  // core commands keep using the original VS Code API object.
+  const commands = { ...vscode.commands };
+  for (const method of ['registerCommand', 'registerTextEditorCommand']) {
+    commands[method] = (id, ...args) => {
+      if (isDesktopExcludedContribution(id)) return new vscode.Disposable(() => {});
+      return vscode.commands[method](id, ...args);
+    };
+  }
+  return { vscode: { ...vscode, commands }, allows: feature => !Object.hasOwn(featureGroups, feature) };
+}
+
+module.exports = { createDesktopExtensionProfile, desktopProfileVersion, isDesktopExcludedContribution };

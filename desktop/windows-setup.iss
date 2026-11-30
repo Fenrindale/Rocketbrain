@@ -28,6 +28,11 @@ WizardStyle=modern
 [Files]
 Source: "{#PayloadPath}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
+[InstallDelete]
+Type: files; Name: "{app}\resources\app\extensions\rocketbrain\dist\ide-mcp-server.js"
+Type: files; Name: "{app}\resources\app\extensions\rocketbrain\themes\rocketbrain-dark.json"
+Type: files; Name: "{app}\resources\app\extensions\extension-editing\package.json"
+
 [Icons]
 Name: "{group}\Rocketbrain Desktop"; Filename: "{app}\Rocketbrain.exe"; WorkingDir: "{app}"; AppUserModelID: "Rocketbrain.Desktop"; Check: UseShellIntegration
 
