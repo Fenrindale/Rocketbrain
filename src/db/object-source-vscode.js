@@ -75,10 +75,12 @@ function registerObjectSources(vscode, { database, captureFileUsages }) {
 
   function captureNavigationTarget(document) {
     const key = document?.uri.toString(), retained = documents.get(key), frame = generation;
-    if (retained?.presentation !== 'source' || document.isClosed || retained.source !== document.getText()) return;
+    const original = retained?.source.replaceAll('\r\n', '\n');
+    const matches = () => !document.isClosed && document.getText().replaceAll('\r\n', '\n') === original;
+    if (retained?.presentation !== 'source' || !matches()) return;
     return { object: { ...retained.object }, assertCurrent() {
       check(frame);
-      if (document.isClosed || documents.get(key) !== retained || retained.source !== document.getText()) {
+      if (documents.get(key) !== retained || retained.source.replaceAll('\r\n', '\n') !== original || !matches()) {
         throw Error('The displayed database definition changed. Open Select In again.');
       }
     } };
@@ -89,7 +91,7 @@ function registerObjectSources(vscode, { database, captureFileUsages }) {
     const captured = captureNavigationTarget(document);
     if (!captured) return;
     const retained = documents.get(document.uri.toString());
-    const target = ddlUsageTargetAt(retained, document.offsetAt(position), retained.sqlMode);
+    const target = ddlUsageTargetAt({ ...retained, source: document.getText() }, document.offsetAt(position), retained.sqlMode);
     if (!target) return;
     const { observedObjectReference } = require('./sql-copy-reference');
     const text = observedObjectReference({ object: captured.object, observed: true,

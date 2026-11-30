@@ -190,8 +190,12 @@ CommandsRegistry.registerCommand('rocketbrain.desktop.copySelectedFilePath', asy
 });
 
 CommandsRegistry.registerCommand('rocketbrain.desktop.copySelectedFileReference', accessor => {
+	const control = accessor.get(IEditorService).activeTextEditorControl as ICodeEditor | undefined;
+	const resource = control?.getModel?.()?.uri.toString();
+	const line = control?.getPosition?.()?.lineNumber;
 	const selected = accessor.get(IExplorerService).getContext(true, true)
-		.map(item => ({ resource: item.resource, isDirectory: item.isDirectory }));
+		.map(item => ({ resource: item.resource, isDirectory: item.isDirectory,
+			...(line && resource === item.resource.toString() ? { line: line - 1 } : {}) }));
 	return accessor.get(ICommandService).executeCommand('rocketbrain.sql.copyFileReferences', selected);
 });
 

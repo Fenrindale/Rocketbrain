@@ -52,6 +52,8 @@ test('Files copy exact selected references and use the matching editor caret or 
   ]);
   assert.deepEqual(copies, ['opened.sql:5\nclosed.sql:1\nsources']);
   assert.deepEqual(clipboardHistory(vscode.env.clipboard).snapshot(), copies);
+  await copyFileTreeReferences(vscode, [{ resource: editor.document.uri, isDirectory: false, line: 6 }]);
+  assert.equal(copies.at(-1), 'opened.sql:7');
 });
 
 test('SQL Copy Reference prefers a verified declaration or live target, retains file and line, and ignores stale editor selection', async () => {

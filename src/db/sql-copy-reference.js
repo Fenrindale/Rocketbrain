@@ -18,8 +18,9 @@ async function copyFileTreeReferences(vscode, selected) {
   const editors = [vscode.window.activeTextEditor, ...(vscode.window.visibleTextEditors || [])].filter(Boolean);
   const items = selected.filter(item => item?.resource?.scheme === 'file' && typeof item.resource.fsPath === 'string');
   if (!items.length) return false;
-  const references = items.map(({ resource, isDirectory }) => {
+  const references = items.map(({ resource, isDirectory, line }) => {
     if (isDirectory === true) return vscode.workspace.asRelativePath(resource) || resource.fsPath;
+    if (Number.isSafeInteger(line) && line >= 0) return fileReference(vscode, { uri: resource }, line);
     const editor = editors.find(editor => !editor.document.isClosed && editor.document.uri.toString() === resource.toString());
     return fileReference(vscode, { uri: resource }, editor?.selection.active.line ?? 0);
   });
