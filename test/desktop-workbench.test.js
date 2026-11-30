@@ -376,6 +376,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     const command = commandRegistry.getCommand(id);
     if (!command) throw Error(`command '${id}' not found`);
     events.push(['command', id, ...args]);
+    if (id === 'rocketbrain.desktop.listRecentWorkingTreeChanges') return settings.externalChanges;
     if (id.startsWith('rocketbrain.mode.')) updateContext('rocketbrain.workspaceMode', id.split('.').at(-1));
     const accessor = { get(service) {
       if (service === decorate) return commands;
@@ -723,4 +724,18 @@ test('the native shell uses real actions and observes workspace and SQL context 
   ]);
   assert.ok(events.some(event => event[1] === 'rocketbrain.desktop.checkForUpdates'));
   assert.ok(events.some(event => event[1] === 'rocketbrain.java.setup'));
+});
+
+test('recent changes delivers a tracked working-tree pick as its own immutable comparison request', async () => {
+  const workbench = createWorkbench('intellij', false, 1, [], {
+    externalChanges: [{ id: 'captured-working-tree-choice', label: 'Unopened.java', detail: 'src/Unopened.java' }],
+    history: { async getAll() { return []; } }
+  });
+  await flush();
+  await workbench.commands.executeCommand('rocketbrain.desktop.recentChanges');
+  const picked = workbench.picker.items[0];
+  assert.deepEqual([picked.label, picked.description, picked.detail], ['Unopened.java', 'Git Working Tree', 'src/Unopened.java']);
+  workbench.picker.selectedItems = [picked];
+  workbench.picker.accept();
+  assert.deepEqual(workbench.events.at(-1), ['command', 'rocketbrain.desktop.compareRecentWorkingTreeChange', 'captured-working-tree-choice']);
 });

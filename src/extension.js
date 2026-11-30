@@ -108,6 +108,7 @@ async function activate(context) {
   if (desktop) require('./desktop-editor-shortcuts').registerDesktopEditorShortcuts(vscode, context,
     { getSqlOptions: () => sqlAnalysis?.snapshot(), inspectJavaSurround: async options => activeJavaSourceAnalysis?.inspectSurround(options) });
   context.subscriptions.push(navigation);
+  if (desktop) context.subscriptions.push(require('./desktop-recent-working-tree').registerRecentWorkingTreeChanges(vscode));
   if (desktop) context.subscriptions.push(require('./bookmarks-vscode').registerBookmarks(vscode, context));
   const changelists = require('./vcs/changelists-vscode').registerChangelists(context, vscode);
   context.subscriptions.push(changelists);

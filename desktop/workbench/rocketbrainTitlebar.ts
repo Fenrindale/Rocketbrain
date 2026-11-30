@@ -623,7 +623,8 @@ class RocketbrainWorkbench {
 	}
 
 	private async recentChanges(history: IWorkingCopyHistoryService): Promise<void> {
-		type Choice = IQuickPickItem & ({ entry: IWorkingCopyHistoryEntry } | { editor: EditorInput; resource: URI });
+		type WorkingTreeChange = { id: string; label: string; detail: string };
+		type Choice = IQuickPickItem & ({ entry: IWorkingCopyHistoryEntry } | { editor: EditorInput; resource: URI } | { externalId: string });
 		const picker = this.quickInput.createQuickPick<Choice>();
 		const lifetime = new DisposableStore();
 		const cancellation = lifetime.add(new CancellationTokenSource());
@@ -655,6 +656,9 @@ class RocketbrainWorkbench {
 				void this.commands.executeCommand('workbench.action.localHistory.compareWithPrevious', {
 					handle: entry.id, uri: entry.workingCopy.resource
 				}).catch(error => this.notifications.error(error));
+			} else if (choice && 'externalId' in choice) {
+				void this.commands.executeCommand('rocketbrain.desktop.compareRecentWorkingTreeChange', choice.externalId)
+					.catch(error => this.notifications.error(error));
 			} else if (choice?.editor.isDirty() && inScope(choice.resource)) {
 				void this.commands.executeCommand('workbench.files.action.compareWithSaved', choice.resource)
 					.catch(error => this.notifications.error(error));
@@ -668,6 +672,10 @@ class RocketbrainWorkbench {
 		this.disposables.add(lifetime);
 		picker.show();
 		try {
+			const external = workspaceOpen
+				? this.commands.executeCommand<WorkingTreeChange[]>('rocketbrain.desktop.listRecentWorkingTreeChanges')
+					.then(items => items ?? [], () => [])
+				: Promise.resolve([]);
 			const resources = (await history.getAll(token)).filter(inScope);
 			const entries: IWorkingCopyHistoryEntry[] = [];
 			for (let index = 0; index < resources.length && !token.isCancellationRequested; index += 12) {
@@ -676,8 +684,11 @@ class RocketbrainWorkbench {
 				entries.sort((left, right) => right.timestamp - left.timestamp);
 				entries.length = Math.min(entries.length, 250);
 			}
+			const workingTree = await external;
 			if (!token.isCancellationRequested) {
-				picker.items = [...dirty.values(), ...entries.map(entry => ({
+				picker.items = [...dirty.values(), ...workingTree.map(item => ({
+					label: item.label, description: 'Git Working Tree', detail: item.detail, externalId: item.id
+				})), ...entries.map(entry => ({
 					label: entry.workingCopy.name,
 					description: date.format(entry.timestamp),
 					detail: entry.workingCopy.resource.path,

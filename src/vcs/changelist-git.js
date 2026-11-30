@@ -54,11 +54,15 @@ function parseStatus(bytes) {
   return { changes: [...byPath.values()], omitted };
 }
 
-function invokeGit(cwd, args, input) {
+function invokeGit(cwd, args, input, { localOnly = false } = {}) {
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^GIT_/i.test(name)));
   env.GIT_OPTIONAL_LOCKS = '0';
   env.GIT_TERMINAL_PROMPT = '0';
   env.LC_ALL = 'C';
+  if (localOnly) {
+    env.GIT_NO_LAZY_FETCH = '1';
+    env.GIT_ALLOW_PROTOCOL = '';
+  }
   const platform = process.platform === 'win32' ? ['-c', 'core.longpaths=true'] : [];
   const processRun = run('git', ['--no-optional-locks', '--literal-pathspecs', '-c', 'core.fsmonitor=false',
     '-c', 'core.untrackedCache=false', ...platform, ...args],
@@ -70,9 +74,9 @@ function invokeGit(cwd, args, input) {
   return processRun;
 }
 
-async function gitRead(cwd, args) {
+async function gitRead(cwd, args, options) {
   try {
-    const { stdout } = await invokeGit(cwd,args);
+    const { stdout } = await invokeGit(cwd, args, undefined, options);
     return stdout;
   } catch (error) {
     if (error.code === 'ENOENT') throw Error('Install Git on the extension host PATH to use changelists.');
@@ -97,8 +101,10 @@ async function inspectRepository(directory, workspaceRoot) {
   return { root, key };
 }
 
-async function observeChanges(repo) {
-  return parseStatus(await gitRead(repo.root, ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignore-submodules=all', '--renames']));
+async function observeChanges(repo, { trackedOnly = false, localOnly = false } = {}) {
+  return parseStatus(await gitRead(repo.root, ['status', '--porcelain=v1', '-z',
+    trackedOnly ? '--untracked-files=no' : '--untracked-files=all', '--ignore-submodules=all', trackedOnly ? '--no-renames' : '--renames'],
+  { localOnly }));
 }
 
 module.exports = { gitRead, invokeGit, inspectRepository, observeChanges, parseStatus, supportedPath, inside, maxChanges };
