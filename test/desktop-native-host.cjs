@@ -41,7 +41,12 @@ const keyScope014 = process.env.RB_DESKTOP_SMOKE_TARGET_014;
 const keyScope015 = process.env.RB_DESKTOP_SMOKE_TARGET_015;
 const keyScope016 = process.env.RB_DESKTOP_SMOKE_TARGET_016;
 const keyScope017 = process.env.RB_DESKTOP_SMOKE_TARGET_017;
-const keyScope = keyScope017 || keyScope016 || keyScope015 || keyScope014 || keyScope013 || keyScope012 || keyScope011;
+const keyScope018 = process.env.RB_DESKTOP_SMOKE_TARGET_018;
+const keyScope = keyScope018 || keyScope017 || keyScope016 || keyScope015 || keyScope014 || keyScope013 || keyScope012 || keyScope011;
+const clipboard018 = keyScope018 === 'clipboard-history' ? require('./desktop-native-clipboard-history-018.cjs') : undefined;
+const sqlSurround018 = keyScope018 === 'sql-surround' ? require('./desktop-native-sql-surround-018.cjs') : undefined;
+const inspections018 = keyScope018 === 'inspections' ? require('./desktop-native-inspections-018.cjs') : undefined;
+const javaLaunch018 = keyScope018 === 'java-launch-debug' ? require('./desktop-native-java-launch-debug-018.cjs') : undefined;
 const generate017 = keyScope017 === 'database-generate' ? require('./desktop-native-database-generate-017.cjs') : undefined;
 const recent017 = keyScope017 === 'recent-changes' ? require('./desktop-native-recent-changes-017.cjs') : undefined;
 const navigation017 = keyScope017 === 'workspace-navigation' ? require('./desktop-native-workspace-nav-017.cjs') : undefined;
@@ -195,6 +200,12 @@ function createInstalledRun(db) {
   generate017?.seedDatabaseGenerate(project);
   recent017?.seedRecentChanges(project);
   navigation017?.seedWorkspaceNavigation(project);
+  clipboard018?.seedClipboardHistory(project);
+  sqlSurround018?.seedSqlSurround018(project);
+  if (inspections018) {
+    if (databaseOnly) inspections018.seedSqlWorkspaceInspection(project);
+    else inspections018.seedJavaWorkspaceInspection(project);
+  }
   if (background017) {
     backgroundProbe017 = databaseOnly ? background017.seedNativeBackgroundImportProject(project, db.nativeBackgroundImport) :
       background017.seedSpringBackgroundProbe(project, { springProject: process.env.RB_DESKTOP_SPRING_PROJECT,
@@ -1072,7 +1083,18 @@ async function run(db) {
         workbenchOnly ? (databaseOnly ? 'workbench-database' : 'workbench-java') :
         javaOnly ? 'java' : databaseOnly ? 'database' : 'java-and-database'
     };
-    if (keyScope017) {
+    if (keyScope018) {
+      const mode = databaseOnly ? 'Database' : 'Java';
+      const project = path.join(output, 'maven');
+      await action(titlebar(page), mode + ' Mode').click({ timeout: 12000 });
+      await header(page, databaseOnly ? 'Database' : 'Project').waitFor({ timeout: 10000 });
+      if (clipboard018) await clipboard018.exerciseClipboardHistory(page, mode, step);
+      else if (sqlSurround018 && databaseOnly) await sqlSurround018.exerciseSqlSurround018(page, step);
+      else if (inspections018 && databaseOnly) await inspections018.exerciseSqlWorkspaceInspection(page, step, project);
+      else if (inspections018) await inspections018.exerciseJavaWorkspaceInspection(page, step, project);
+      else if (javaLaunch018 && !databaseOnly) await javaLaunch018.exerciseLaunchDebug(page, step, recorded);
+      else throw Error('Choose a supported 0.18 keymap verification scope.');
+    } else if (keyScope017) {
       const mode = databaseOnly ? 'Database' : 'Java';
       const project = path.join(output, 'maven');
       await action(titlebar(page), mode + ' Mode').click({ timeout: 12000 });
