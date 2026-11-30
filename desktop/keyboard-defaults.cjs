@@ -163,7 +163,7 @@ const newBindings = [
   ['ctrl+alt+shift+insert', 'rocketbrain.editor.scratchFile', workspace + ' && !inQuickInput'],
   ['ctrl+alt+insert', 'rocketbrain.editor.newNearbyFile', editor + ' && resourceScheme == file && isWorkspaceTrusted && workspaceFolderCount > 0'],
   ['ctrl+alt+insert', 'rocketbrain.project.newInSelectedDirectory', javaWorkspace + ' && !inQuickInput && listFocus && !editorTextFocus && focusedView == rocketbrain.project'],
-  ['ctrl+alt+t', 'rocketbrain.editor.surroundSelection', editable + ' && editorHasSelection && !editorHasMultipleSelections && (editorLangId == java || editorLangId == sql)'],
+  ['ctrl+alt+t', 'rocketbrain.editor.surroundSelection', editable + ' && !editorHasMultipleSelections && (editorLangId == java || editorLangId == sql)'],
   ['shift+f4', 'workbench.action.copyEditorToNewWindow', editor],
   ['f11', 'rocketbrain.bookmarks.toggle', editor],
   ['ctrl+f11', 'rocketbrain.bookmarks.assign', editor],

@@ -4,6 +4,7 @@ const { randomUUID } = require('node:crypto');
 const { clipboardHistory } = require('./desktop-clipboard-history');
 const { newInDirectory } = require('./desktop-new-resource');
 const { sqlBlockDestination } = require('./db/sql-format-script');
+const { registerDesktopSurround } = require('./desktop-surround-selection');
 
 const scratchLanguages = [
   { label: 'Java', suffix: 'java' },
@@ -14,6 +15,7 @@ const scratchLanguages = [
 
 function registerDesktopEditorShortcuts(vscode, context, { getSqlOptions = () => undefined } = {}) {
   const history = clipboardHistory(vscode.env.clipboard);
+  const surroundSelection = registerDesktopSurround(vscode, context.subscriptions, getSqlOptions);
   const command = (id, action) => vscode.commands.registerCommand('rocketbrain.editor.' + id, action);
   const execute = (id, ...args) => vscode.commands.executeCommand(id, ...args);
   const usageDecoration = vscode.window.createTextEditorDecorationType({
@@ -122,32 +124,6 @@ function registerDesktopEditorShortcuts(vscode, context, { getSqlOptions = () =>
     if (source?.scheme === 'file') {
       return newInDirectory(vscode, vscode.Uri.joinPath(source, '..'), () => vscode.window.activeTextEditor === editor);
     }
-  }
-
-  async function surroundSelection() {
-    const editor = vscode.window.activeTextEditor;
-    if (!editor || editor.selection.isEmpty || editor.selections.length !== 1) return;
-    const { document, selection } = editor;
-    if (!['java', 'sql'].includes(document.languageId)) return;
-    const version = document.version;
-    const items = document.languageId === 'java'
-      ? [{ label: 'if', prefix: 'if (', placeholder: 'condition', middle: ') {' },
-        { label: 'while', prefix: 'while (', placeholder: 'condition', middle: ') {' },
-        { label: 'Synchronized block', prefix: 'synchronized (', placeholder: 'lock', middle: ') {' }]
-      : [{ label: 'Parentheses', prefix: '(', close: ')' }, { label: 'BEGIN … END', prefix: 'BEGIN', middle: '', close: 'END' }];
-    const choice = await vscode.window.showQuickPick(items, { title: 'Surround With' });
-    if (!choice || vscode.window.activeTextEditor !== editor || document.version !== version || !editor.selection.isEqual(selection)) return;
-    const snippet = new vscode.SnippetString();
-    snippet.appendText(choice.prefix);
-    if (choice.placeholder) snippet.appendPlaceholder(choice.placeholder);
-    const selected = document.getText(selection);
-    if (choice.middle !== undefined) {
-      const unit = editor.options.insertSpaces ? ' '.repeat(Number(editor.options.tabSize) || 4) : '\t';
-      snippet.appendText(choice.middle + '\n' + selected.split(/\r?\n/u).map(line => unit + line).join('\n') + '\n' + (choice.close || '}'));
-    } else {
-      snippet.appendText(selected + choice.close);
-    }
-    await editor.insertSnippet(snippet, selection);
   }
 
   async function pushChanges() {

@@ -92,6 +92,7 @@ test('desktop commands move or extend from the original anchor and retain bracke
   };
   const vscode = {
     env: { clipboard: {} }, ThemeColor: class {}, Selection,
+    CodeActionKind: { RefactorRewrite: {} }, languages: { registerCodeActionsProvider: () => disposable },
     window: { activeTextEditor: editor, createTextEditorDecorationType: () => disposable, onDidChangeActiveTextEditor: () => disposable },
     workspace: { onDidChangeTextDocument: () => disposable },
     commands: {
