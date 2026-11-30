@@ -16,6 +16,21 @@ async function exerciseOracleExtended(page, step, { fixture, wait, frame, select
     await wait(event => event.terminated, 'The installed Oracle debug session did not end.');
   };
 
+  await select(page, 'RB_PROBE_CALCULATE', calcLine);
+  await page.keyboard.press('Control+Alt+F5');
+  await page.getByRole('button', { name: 'Start Target for Attachment', exact: true }).first().click({ timeout: 12000 });
+  await approveTarget(page, fixture, 'Start Target');
+  await page.getByText(/Oracle target is waiting\./u).first().waitFor({ timeout: 45000 });
+  await select(page, 'RB_PROBE_CALCULATE', calcLine);
+  await page.keyboard.press('Control+Alt+F5');
+  await picker(page).getByText('Attach to Process', { exact: true }).first().waitFor({ timeout: 12000 });
+  await picker(page).getByText('RB_PROBE_TEST.RB_PROBE_CALCULATE', { exact: true }).first().click({ timeout: 12000 });
+  await wait(event => event.stop === 'entry', 'The waiting owned Oracle target did not attach.');
+  await resumeOracle(page);
+  await frame('RB_PROBE_CALCULATE', 7);
+  step(proofLabels.D013, 'Started the approved Oracle target, attached to the waiting process, and stopped at the ordinary source breakpoint.');
+  await stop();
+
   await select(page, 'RB_PROBE_NESTED', nestedCall);
   await launch(page, fixture, false);
   await wait(event => event.stop === 'entry', 'The forced-step Oracle run did not start.');
@@ -57,20 +72,6 @@ async function exerciseOracleExtended(page, step, { fixture, wait, frame, select
   step(proofLabels.D152, 'Selected the second of two calls on one Oracle source line and entered its runtime frame.');
   await stop();
 
-  await select(page, 'RB_PROBE_CALCULATE', calcLine);
-  await page.keyboard.press('Control+Alt+F5');
-  await page.getByRole('button', { name: 'Start Target for Attachment', exact: true }).first().click({ timeout: 12000 });
-  await approveTarget(page, fixture, 'Start Target');
-  await page.getByText(/Oracle target is waiting\./u).first().waitFor({ timeout: 45000 });
-  await select(page, 'RB_PROBE_CALCULATE', calcLine);
-  await page.keyboard.press('Control+Alt+F5');
-  await picker(page).getByText('Attach to Process', { exact: true }).first().waitFor({ timeout: 12000 });
-  await picker(page).getByText('RB_PROBE_TEST.RB_PROBE_CALCULATE', { exact: true }).first().click({ timeout: 12000 });
-  await wait(event => event.stop === 'entry', 'The waiting owned Oracle target did not attach.');
-  await resumeOracle(page);
-  await frame('RB_PROBE_CALCULATE', 7);
-  step(proofLabels.D013, 'Started the approved Oracle target, attached to the waiting process, and stopped at the ordinary source breakpoint.');
-  await stop();
 }
 
 module.exports = { exerciseOracleExtended, proofLabels };
