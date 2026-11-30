@@ -238,7 +238,8 @@ test('DB tree and text editor shortcuts have disjoint scope and preserve results
   expect('rocketbrain.goToDeclarationOrUsages', 'ctrl+b', ...text, '!codeActionMenuVisible',
     '(editorLangId == java || editorLangId == sql)', '(editorHasDefinitionProvider || editorHasReferenceProvider)');
   expect('rocketbrain.sql.revealObjectInDatabaseExplorer', 'alt+shift+b', ...text, 'editorLangId == sql',
-    'rocketbrain.workspaceMode == datagrip', 'rocketbrain.sqlToolbarActiveCatalog');
+    'rocketbrain.workspaceMode == datagrip', 'isWorkspaceTrusted');
+  assert.doesNotMatch(rules.get('rocketbrain.sql.revealObjectInDatabaseExplorer').context, /sqlToolbarActiveCatalog|resourceScheme/);
   expect('rocketbrain.runQuery', 'ctrl+enter', ...text, '!suggestWidgetVisible', '!renameInputVisible',
     '!codeActionMenuVisible', 'isWorkspaceTrusted', 'editorLangId == sql', 'rocketbrain.sqlToolbarRunnable');
   assert.ok(!rules.get('rocketbrain.runQuery').context.includes('datagrip'));
