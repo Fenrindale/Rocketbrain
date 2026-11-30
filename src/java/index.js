@@ -15,7 +15,7 @@ const { hash, indexScope, indexStorage, readGeneration } = require('./workspace-
 const { registerWorkspaceIndex } = require('./workspace-index-vscode');
 const { registerJavaAutostart, registerJavaDefinitionStartup, createDefinitionReadiness } = require('./startup');
 
-function registerJavaFeatures(context, vscode) {
+function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
   const output = vscode.window.createOutputChannel('Rocketbrain Java', { log: true });
   const status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 29);
   const desktop = isRocketbrainDesktop(vscode) && !vscode.env?.remoteName;
@@ -374,7 +374,7 @@ function registerJavaFeatures(context, vscode) {
   api.changeSignature=require('./change-signature').registerJavaChangeSignature(context,vscode,{request:refactoringRequest,refactoring:api.refactoring,getJavaHome:()=>api.getState().javaHome});
   api.safeDelete=require('./safe-delete').registerJavaSafeDelete(context,vscode,{request:refactoringRequest,refactoring:api.refactoring,runtime:refactoringRuntime});
   subscriptions.push(api.move,api.memberMove,api.changeSignature,api.safeDelete);
-  api.workbench=require('./workbench').registerJavaWorkbench(context,vscode,api,output);
+  api.workbench=require('./workbench').registerJavaWorkbench(context,vscode,api,output,{backgroundTasks});
   subscriptions.push(api.workbench);
   api.workspaceIndex = registerWorkspaceIndex(vscode, {
     extension: context, serial, current: currentIndex,

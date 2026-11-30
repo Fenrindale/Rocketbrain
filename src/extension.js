@@ -44,10 +44,14 @@ class SchemaTree {
 let activeJava,activeJavaTesting,activeJavaUtilities,activeJavaNavigation,activeJavaInspections,activeJavaSourceAnalysis,activeJvmDiagnostics,activeSchemaRename,activeSqlScripts,activeSchemaComparison,activeStreamImports,activeTableTransfer,activeSchemaPrograms,activeSchemaCoordinator,activeSchemaDiagrams,activeSchemaDdlExport,activeDatabase,activeDbConnections,activeDbAuthoring,activeDbSessionTools,activeSpringProjects;
 async function activate(context) {
   const { vscode, allows, desktop } = createDesktopExtensionProfile(vscodeApi, context);
+  let workspaceMode;
+  const backgroundTasks = desktop && require('./desktop-background-tasks').registerDesktopBackgroundTasks(vscode,
+    { getMode: () => workspaceMode });
+  if (backgroundTasks) context.subscriptions.push(backgroundTasks);
   let sqlAnalysis;
   const database = await require("./database-workbench").registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTree,
     document=>sqlAnalysis?.virtualActive(document),document=>sqlAnalysis?.analysisOnly(document),
-    { sampleData: allows('sampleData'), datasetWorkflows: allows('datasetWorkflows'), desktop });
+    { sampleData: allows('sampleData'), datasetWorkflows: allows('datasetWorkflows'), desktop, backgroundTasks });
   activeDatabase=database;
   const duckdb = require('./db/duckdb-vscode').registerDuckDb(context, vscode);
   const sqlite = require('./db/sqlite-file-vscode').registerSqliteFile(context, vscode, database);
@@ -113,7 +117,7 @@ async function activate(context) {
   const docker = require('./docker/vscode').registerDockerWorkbench(vscode);
   context.subscriptions.push(docker);
   const kubernetes = require('./infra/kubernetes-vscode').registerKubernetesExplorer(context, vscode);
-  const java = registerJavaFeatures(context, vscode);
+  const java = registerJavaFeatures(context, vscode, { backgroundTasks });
   const gitWorktrees=require('./vcs/worktree-context-vscode').registerWorktreeContexts(context,vscode,{java,dbConnections});
   context.subscriptions.push(gitWorktrees);
   const javaFx = require('./java/javafx-vscode').registerJavaFx(vscode, { java, context });
@@ -225,7 +229,10 @@ async function activate(context) {
   const contextActions = allows('contextActions') ? require('./context-actions').registerContextActions(vscode, context, { database, java }) : undefined;
   const keyboardProfile = allows('keyboardProfile') ? require('./keyboard-profile-vscode').registerKeyboardProfile(vscode,context) : undefined;
   await require('./desktop-updater-vscode').registerDesktopUpdater(context, vscode);
-  await require('./workspace-mode').registerWorkspaceMode(context, vscode, java.setWorkspaceMode, { showAllTools: allows('allTools') });
+  await require('./workspace-mode').registerWorkspaceMode(context, vscode, mode => {
+    workspaceMode = mode;
+    java.setWorkspaceMode(mode);
+  }, { showAllTools: allows('allTools') });
   if (contextActions) context.subscriptions.push(contextActions);
   if (keyboardProfile) context.subscriptions.push(keyboardProfile);
   return { ...database, navigation, contextActions, keyboardProfile, duckdb, sqlite, mongoDb, jdbc, java, javaTesting, javaUtilities, javaNavigation, javaEditing, javaInspections, javaSourceAnalysis, jvmDiagnostics, httpTools, webdav, sftpDeployment, ftpsDeployment, deploymentChanges, openApi, jpa, jpaScaffold, analysis, sqlAnalysis, sqlCollations, sqlEditing, embeddedLanguage, schemaRename, sqlScripts, sqlNotebook, jupyter, python, vue, react, angular, devContainers, schemaComparison, streamImports, tableTransfer, schemaPrograms, schemaCoordinator, schemaDiagrams, schemaDdlExport, dbConnections, dbAuthoring, dbSessionTools, dbAdmin, lazyCatalog, objectSources, routineCalls, schemaCatalog, databaseSearch, explainPlans, localSqlAssistant, sqlProposalReview, springProjects, springRegistration, gitWorktrees, changelists, codeReview, codeModel, sshWorkspace, acpReview, docker, kubernetes, federation, wsl };

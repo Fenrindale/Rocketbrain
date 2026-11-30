@@ -107,6 +107,7 @@ const newBindings = [
   ['ctrl ctrl', 'rocketbrain.sql.runAnything', databaseWorkspace + ' && !inDebugMode'],
   ['shift+enter', 'rocketbrain.java.workbench.runAnythingDebug', 'inQuickInput && rocketbrain.java.runAnythingVisible && rocketbrain.workspaceMode == intellij && isWorkspaceTrusted'],
   ['ctrl+shift+a', 'rocketbrain.findAction', workspace],
+  ['ctrl+shift+f2', 'rocketbrain.desktop.stopBackgroundProcesses', workspace + ' && isWorkspaceTrusted'],
   ['ctrl+shift+n', 'workbench.action.quickOpen', workspace],
   ['ctrl+e', 'rocketbrain.recentFiles', workspace + ' && !inQuickInput'],
   ['ctrl+tab', 'rocketbrain.desktop.switchEditorOrTool', workspace + ' && !inQuickInput'],

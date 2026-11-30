@@ -21,7 +21,7 @@ const { SELECT_IN, selectInProject } = require('./project-tree');
 const demoHistoryKey = require('node:crypto').createHash('sha256').update('rocketbrain:sqlite-demo').digest('hex');
 
 async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTree, isVirtualSqlPreview = () => false,
-  analysisOnlySql = () => false, { sampleData = true, datasetWorkflows = true, desktop = false } = {}) {
+  analysisOnlySql = () => false, { sampleData = true, datasetWorkflows = true, desktop = false, backgroundTasks } = {}) {
   const { isProfileConsole: isVirtualProfileConsole, registerProfileConsoleFiles } = require('./db/profile-console-files');
   const profileFiles = registerProfileConsoleFiles(vscode, context);
   const fileProfiles = require('./db/sql-file-profiles').createSqlFileProfiles(context.workspaceState);
@@ -932,8 +932,17 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
           viewColumn: editor?.document === document ? editor.viewColumn : undefined,
           ...(dedicated && { profileSessionId: binding.id }) } }) });
       let result;
+      const backgroundQuery = session && backgroundTasks?.track('database', {
+        label: 'Running SQL query', description: source,
+        isCurrent: () => state.running.has(binding.id) && !state.disposed && !state.switching &&
+          consoleDatabase(binding.id) === db,
+        cancel: () => cancelBoundQuery(binding, db) ?? false
+      });
       try { result = await db.query(sql, { sessionId: binding.id, maxRows: 500, timeoutMs: 5000, allowUnboundedDml }); }
-      finally { results.endQueryCancellation(id); }
+      finally {
+        backgroundQuery?.dispose();
+        results.endQueryCancellation(id);
+      }
       if (historyTarget && session?.readOnly && document && !document.isClosed && document.version === documentVersion) {
         let sqlSource;
         try { sqlSource = await db.captureSqlRowSource(sql, result, binding.id); }
