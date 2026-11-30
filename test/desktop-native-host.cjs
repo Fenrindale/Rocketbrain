@@ -40,7 +40,13 @@ const keyScope013 = process.env.RB_DESKTOP_SMOKE_TARGET_013;
 const keyScope014 = process.env.RB_DESKTOP_SMOKE_TARGET_014;
 const keyScope015 = process.env.RB_DESKTOP_SMOKE_TARGET_015;
 const keyScope016 = process.env.RB_DESKTOP_SMOKE_TARGET_016;
-const keyScope = keyScope016 || keyScope015 || keyScope014 || keyScope013 || keyScope012 || keyScope011;
+const keyScope017 = process.env.RB_DESKTOP_SMOKE_TARGET_017;
+const keyScope = keyScope017 || keyScope016 || keyScope015 || keyScope014 || keyScope013 || keyScope012 || keyScope011;
+const generate017 = keyScope017 === 'database-generate' ? require('./desktop-native-database-generate-017.cjs') : undefined;
+const recent017 = keyScope017 === 'recent-changes' ? require('./desktop-native-recent-changes-017.cjs') : undefined;
+const navigation017 = keyScope017 === 'workspace-navigation' ? require('./desktop-native-workspace-nav-017.cjs') : undefined;
+const background017 = keyScope017 === 'background-tasks' ? require('./desktop-native-background-017.cjs') : undefined;
+let backgroundProbe017;
 const sqlCopyReference016 = keyScope016 === 'sql-reference' ? require('./desktop-native-sql-copy-reference-015.cjs') : undefined;
 const sqlTypedRefactor016 = keyScope016 === 'sql-typed-refactor' ? require('./desktop-native-sql-typed-refactor-016.cjs') : undefined;
 const sqlElementMove016 = keyScope016 === 'sql-element-move' ? require('./desktop-native-sql-element-move-016.cjs') : undefined;
@@ -184,6 +190,14 @@ function createInstalledRun(db) {
   sqlTypedRefactor016?.seedTypedRoutineRefactor(project);
   sqlElementMove016?.seedSqlElementMove(project);
   sharedInteraction016?.seedSharedInteraction(project);
+  generate017?.seedDatabaseGenerate(project);
+  recent017?.seedRecentChanges(project);
+  navigation017?.seedWorkspaceNavigation(project);
+  if (background017) {
+    backgroundProbe017 = databaseOnly ? background017.seedNativeBackgroundImportProject(project, db.nativeBackgroundImport) :
+      background017.seedSpringBackgroundProbe(project, { springProject: process.env.RB_DESKTOP_SPRING_PROJECT,
+        runtimePath: process.env.RB_DESKTOP_BACKGROUND_JAVA_RUNTIME });
+  }
   const agentSettings = agentSessions015?.seedAgentSessionsFixture(project);
   const scmSettings = scm016?.seedNativeScmFixture(project);
   sqlRefactorings?.seedSqlRefactorings(project);
@@ -198,6 +212,7 @@ function createInstalledRun(db) {
     ...(sharedEditor014 && { 'files.autoSave': 'off', 'editor.formatOnSave': false }),
     ...agentSettings,
     ...scmSettings,
+    ...backgroundProbe017?.settings,
     'workbench.secondarySideBar.defaultVisibility': 'hidden',
     'telemetry.telemetryLevel': 'off',
     'update.mode': 'none',
@@ -1055,7 +1070,18 @@ async function run(db) {
         workbenchOnly ? (databaseOnly ? 'workbench-database' : 'workbench-java') :
         javaOnly ? 'java' : databaseOnly ? 'database' : 'java-and-database'
     };
-    if (keyScope016) {
+    if (keyScope017) {
+      const mode = databaseOnly ? 'Database' : 'Java';
+      const project = path.join(output, 'maven');
+      await action(titlebar(page), mode + ' Mode').click({ timeout: 12000 });
+      await header(page, databaseOnly ? 'Database' : 'Project').waitFor({ timeout: 10000 });
+      if (generate017 && databaseOnly) await generate017.exerciseDatabaseGenerate(page, step, project, db.config.database);
+      else if (recent017) await recent017.exerciseRecentChanges(page, mode, step, project);
+      else if (navigation017) await navigation017.exerciseWorkspaceNavigation(page, mode, step);
+      else if (background017 && databaseOnly) await background017.exerciseNativeImportBackgroundPicker(page, step, backgroundProbe017);
+      else if (background017) await background017.exerciseNativeSpringBackgroundPicker(page, step, backgroundProbe017);
+      else throw Error('Choose a supported 0.17 keymap verification scope.');
+    } else if (keyScope016) {
       const mode = databaseOnly ? 'Database' : 'Java';
       await action(titlebar(page), mode + ' Mode').click({ timeout: 12000 });
       await header(page, databaseOnly ? 'Database' : 'Project').waitFor({ timeout: 10000 });
@@ -1218,6 +1244,7 @@ async function main() {
   const db = await (engine === 'mysql' ? startMysqlFixture() : startFixture());
   let result, failure;
   try {
+    if (background017 && databaseOnly) db.nativeBackgroundImport = await background017.seedNativeBackgroundImportDatabase(db.configPath);
     if (sqlSecond014) {
       const connection = await mysql.createConnection(db.config);
       try { await sqlSecond014.seedSqlSecondCompletionDatabase(connection); }

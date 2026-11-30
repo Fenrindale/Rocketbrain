@@ -136,11 +136,12 @@ async function toolWindows(page, mode, record) {
   const shortcut = mode === 'Java' ? 'Alt+1' : 'Alt+4';
   await focus(page);
   await page.keyboard.press(shortcut);
-  await page.waitForFunction(title => {
+  await page.waitForFunction(mode => {
     const node = document.activeElement;
     const region = node?.closest('[id="workbench.parts.sidebar"], [id="workbench.parts.auxiliarybar"]');
-    return Boolean(region?.innerText?.toLowerCase().includes(title.toLowerCase()));
-  }, label, { timeout });
+    if (mode === 'Java') return region?.id === 'workbench.parts.sidebar' && /\bProject\b/i.test(region.innerText);
+    return region?.id === 'workbench.parts.auxiliarybar' && /\bExplorer\b/i.test(region.innerText);
+  }, mode, { timeout });
   record(shortcut, `Focused the ${label} tool from the editor and verified focus inside its dock.`);
 }
 
