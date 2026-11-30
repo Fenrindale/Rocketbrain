@@ -1,0 +1,67 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { test } = require('node:test');
+const { ProjectTree, selectInProject } = require('../src/project-tree');
+
+const uri = fsPath => ({ scheme: 'file', fsPath, toString: () => pathToFileURL(fsPath).href });
+const root = uri(path.resolve('project-fixture'));
+const file = uri(path.join(root.fsPath, 'source', 'Same.java'));
+const another = uri(path.join(root.fsPath, 'alternate', 'Same.java'));
+const hidden = uri(path.join(root.fsPath, 'target', 'Same.java'));
+
+function fixture() {
+  const rows = new Map([
+    [root.fsPath, [['source', 2], ['alternate', 2], ['target', 2]]],
+    [path.dirname(file.fsPath), [['Same.java', 1]]],
+    [path.dirname(another.fsPath), [['Same.java', 1]]],
+    [path.dirname(hidden.fsPath), [['Same.java', 1]]]
+  ]);
+  const folder = { uri: root, name: 'Fixture' };
+  const messages = [];
+  const vscode = {
+    FileType: { File: 1, Directory: 2 },
+    TreeItemCollapsibleState: { None: 0, Collapsed: 1, Expanded: 2 },
+    TreeItem: class { constructor(label, collapsibleState) { this.label = label; this.collapsibleState = collapsibleState; } },
+    EventEmitter: class { dispose() {} },
+    Uri: { joinPath: (owner, name) => uri(path.join(owner.fsPath, name)) },
+    window: { activeTextEditor: { document: { uri: file } }, showInformationMessage: message => messages.push(message) },
+    workspace: {
+      workspaceFolders: [folder],
+      getWorkspaceFolder: item => rows.has(path.dirname(item.fsPath)) ? folder : undefined,
+      fs: { readDirectory: async item => rows.get(item.fsPath) }
+    },
+    commands: { getCommands: async () => [] }
+  };
+  return { vscode, messages, tree: new ProjectTree(vscode) };
+}
+
+test('Project locates the exact duplicate-named file and retains its real parents', async () => {
+  const { tree } = fixture();
+  const result = await tree.findFile(file);
+  assert.ok(result);
+  assert.equal(result.id, file.toString());
+  assert.equal(tree.getParent(result).label, 'source');
+  assert.equal(tree.getParent(tree.getParent(result)).label, 'Fixture');
+  assert.equal(tree.getParent(tree.getParent(tree.getParent(result))), undefined);
+  assert.equal(await tree.findFile(hidden), undefined);
+  assert.equal(await tree.findFile({ ...file, scheme: 'jdt' }), undefined);
+});
+
+test('Select In reveals and focuses the current Project file and ignores stale picker choices', async () => {
+  const { vscode, tree } = fixture();
+  const observed = [];
+  const selectIn = selectInProject(vscode, tree, { reveal: async (...args) => observed.push(args) });
+  vscode.window.showQuickPick = async choices => choices.find(choice => choice.label === 'Project');
+  await selectIn();
+  assert.equal(observed[0][0].id, file.toString());
+  assert.deepEqual(observed[0][1], { select: true, focus: true });
+  vscode.window.showQuickPick = async choices => {
+    vscode.window.activeTextEditor = { document: { uri: another } };
+    return choices.find(choice => choice.label === 'Project');
+  };
+  await selectIn();
+  assert.equal(observed.length, 1);
+});

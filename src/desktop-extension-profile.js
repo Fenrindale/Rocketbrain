@@ -1,5 +1,7 @@
 'use strict';
 
+const { instrumentClipboard } = require('./desktop-clipboard-history');
+
 const desktopProfileVersion = 1;
 const featureGroups = {
   codeModel: ['rocketbrain.localCodeModel'],
@@ -40,7 +42,8 @@ function createDesktopExtensionProfile(vscode, context) {
       return vscode.commands[method](id, ...args);
     };
   }
-  return { vscode: { ...vscode, commands }, desktop: true, allows: feature => !Object.hasOwn(featureGroups, feature) };
+  const env = vscode.env?.clipboard ? { ...vscode.env, clipboard: instrumentClipboard(vscode.env.clipboard) } : vscode.env;
+  return { vscode: { ...vscode, commands, env }, desktop: true, allows: feature => !Object.hasOwn(featureGroups, feature) };
 }
 
 module.exports = { createDesktopExtensionProfile, desktopProfileVersion, isDesktopExcludedContribution };

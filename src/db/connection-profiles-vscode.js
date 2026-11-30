@@ -376,12 +376,35 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,creat
  });
  if(database.onDidChangeProfileSessions)subscriptions.push(database.onDidChangeProfileSessions(()=>events.fire()));
  subscriptions.push(manager.onDidChange(publishProfiles),database.onDidChangeDatabase(()=>events.fire()));
+ let captureSource, revealSource;
  if (desktop) {
   const view = vscode.window.createTreeView('rocketbrain.connections', { treeDataProvider: tree });
   function selectedSource() {
    const node = view.activeItem;
    return view.visible && node?.kind === 'profile' ? node.profileId : undefined;
   }
+  captureSource = () => {
+   const item = view.visible && view.activeItem;
+   const profileId = item?.profileId;
+   const row = manager.list().find(entry => entry.id === profileId);
+   if (!row) return;
+   return { profileId, schema: row.profile.database, assertCurrent() {
+    trusted();
+    if (!view.visible || view.activeItem?.id !== item.id ||
+        manager.list().find(entry => entry.id === profileId)?.revision !== row.revision) {
+     throw Error('The focused connection changed. Open Generate again.');
+    }
+   } };
+  };
+  revealSource = async (profileId, sessionId, assertSource) => {
+   trusted();
+   assertSource();
+   const profile = tree.getChildren().flatMap(group => tree.getChildren(group)).find(node => node.profileId === profileId);
+   const target = sessionId ? profile && tree.getChildren(profile).find(node => node.sessionId === sessionId) : profile;
+   if (!target) throw Error('This saved connection or query console is unavailable.');
+   assertSource();
+   await view.reveal(target, { select: true, focus: true });
+  };
   function publishSelection() {
    void vscode.commands.executeCommand('setContext', 'rocketbrain.connections.sourceSelected', Boolean(selectedSource()));
   }
@@ -434,6 +457,6 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,creat
   subscriptions.push(vscode.window.registerTreeDataProvider('rocketbrain.connections', tree));
  }
  publishProfiles();
- const api={...manager,openEditor,handle,chooseSchemaComparisonOrigin,closeEditor(id){editors.get(id)?.panel.dispose();},editors:()=>[...editors.keys()],tree,async dispose(){if(closed)return;closed=true;for(const {panel}of editors.values())panel.dispose();editors.clear();await manager.dispose();for(const s of subscriptions)s.dispose();events.dispose();}};context.subscriptions.push(api);return api;
+ const api={...manager,openEditor,handle,chooseSchemaComparisonOrigin,captureSource,revealSource,closeEditor(id){editors.get(id)?.panel.dispose();},editors:()=>[...editors.keys()],tree,async dispose(){if(closed)return;closed=true;for(const {panel}of editors.values())panel.dispose();editors.clear();await manager.dispose();for(const s of subscriptions)s.dispose();events.dispose();}};context.subscriptions.push(api);return api;
 }
 module.exports={connectionHtml,registerConnectionProfiles,promptProfileCredentials,reviewAzureMysqlProfile};

@@ -121,6 +121,12 @@ async function runJavaInspectionsChecks(api,vscode,checks) {
       group.occurrences.some(location => location.method === 'Alpha.count'));
     assert.deepEqual(normalizedGroup?.occurrences.map(location => location.method),['Alpha.count','Bravo.count','Literal.count']);
     assert.equal(ownDiagnostics('Alpha').length,3);
+    const named = await service.scan({ ruleId:'emptyFinally',folderUri:folder.uri,fileUri:source('Alpha').uri });
+    assert.equal(named.scannedFiles,1);
+    assert.deepEqual(named.scope,['Alpha.java']);
+    assert.deepEqual(named.findings.map(finding => finding.id),['emptyFinally']);
+    assert.equal(ownDiagnostics('Alpha').length,4);
+    assert.equal(ownDiagnostics('Bravo').length,0);
     await makeDirty('Bravo');
     await assert.rejects(service.reveal(exact,chosen),/changed after inspection/);
     await makeDirty('Alpha');

@@ -43,14 +43,14 @@ async function localEvidence(vscode, uri) {
     buffer:open?.isDirty ? hash(open.getText()) : undefined, relative};
 }
 
-async function requestLocations(vscode, request, cancellation) {
+async function requestLocations(vscode, request, cancellation, timeout = 40000) {
   if (cancellation?.isCancellationRequested) throw Error('Code navigation was cancelled.');
   const source = new vscode.CancellationTokenSource();
   let timer, subscription;
   try {
     const interrupt = new Promise((_,reject) => {
       const fail = message => { source.cancel(); reject(Error(message)); };
-      timer = setTimeout(() => fail('The code navigation provider timed out. Try again after the project is imported.'),40000);
+      timer = setTimeout(() => fail('The code navigation provider timed out. Try again after the project is imported.'),timeout);
       subscription = cancellation?.onCancellationRequested?.(() => fail('Code navigation was cancelled.'));
       if (cancellation?.isCancellationRequested) fail('Code navigation was cancelled.');
     });

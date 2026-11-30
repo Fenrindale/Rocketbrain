@@ -18,10 +18,14 @@ const databaseOnly = process.env.RB_DESKTOP_SMOKE_DB_ONLY === '1';
 const javaOnly = process.env.RB_DESKTOP_SMOKE_JAVA_ONLY === '1';
 assert.ok(!(databaseOnly && javaOnly), 'Choose one installed smoke scope.');
 const currentKeys = process.env.RB_DESKTOP_SMOKE_KEYMAP_090 === '1';
+const nextKeys = process.env.RB_DESKTOP_SMOKE_KEYMAP_0100 === '1';
+const nextJavaNavigationKeys = nextKeys && !databaseOnly ? require('./desktop-native-java-navigation-next.cjs') : undefined;
+const nextJavaBreakpointKeys = nextKeys && !databaseOnly ? require('./desktop-native-java-breakpoint-shortcuts.cjs') : undefined;
+const nextDatabaseKeys = nextKeys && !javaOnly ? require('./desktop-native-db-workbench-keys-next.cjs') : undefined;
 const pointerKeys = currentKeys ? require('./desktop-native-editor-input.cjs') : undefined;
 const javaStatements = currentKeys && !databaseOnly ? require('./desktop-native-java-statements.cjs') : undefined;
 const sqlStatements = currentKeys && !javaOnly ? require('./desktop-native-sql-keymap-090.cjs') : undefined;
-const essentialKeys = currentKeys || process.env.RB_DESKTOP_SMOKE_KEYMAP_080 === '1' ? require('./desktop-native-essential-keymap.cjs') : undefined;
+const essentialKeys = currentKeys || nextKeys || process.env.RB_DESKTOP_SMOKE_KEYMAP_080 === '1' ? require('./desktop-native-essential-keymap.cjs') : undefined;
 const newKeymap = Boolean(essentialKeys) || process.env.RB_DESKTOP_SMOKE_KEYMAP_070 === '1';
 const contextKeys = newKeymap || process.env.RB_DESKTOP_SMOKE_KEYMAP_060 === '1';
 const reviewKeys = contextKeys || process.env.RB_DESKTOP_SMOKE_KEYMAP_050 === '1';
@@ -98,6 +102,8 @@ function createInstalledRun(db) {
   pointerKeys?.seedEditorInput(project);
   javaStatements?.seedJavaStatementsFixture(project);
   sqlStatements?.seedSqlKeymap090(project);
+  nextJavaNavigationKeys?.seedJavaNavigationFixture(project);
+  nextDatabaseKeys?.seedDbWorkbenchKeys(project);
   const settings = {
     'rocketbrain.java.enabled': !databaseOnly,
     'editor.multiCursorModifier': 'alt',
@@ -355,10 +361,12 @@ async function exerciseJava(page) {
   if (reviewKeys) step('Run Anything → Shift+Enter', 'Started the selected Java configuration under the debugger and reached its source breakpoint');
   await panel(page).getByText('Run and Debug', { exact: true }).first().waitFor({ state: 'visible', timeout: 10000 });
   await page.locator('.debug-toolbar').getByRole('button', { name: /^Continue\b/ }).waitFor({ timeout: 10000 });
+  await nextJavaBreakpointKeys?.exerciseEditBreakpoint(page, step);
   if (essentialKeys) await javaKeys.exerciseJavaQuickDebug(page, step);
   if (javaKeys) await javaKeys.exerciseJavaEvaluate(page, step);
   if (minorKeys) await javaKeys.exerciseJavaSmartStep(page, step);
   if (toolKeys) await javaKeys.exerciseJavaForceStep(page, step);
+  await nextJavaBreakpointKeys?.exerciseTemporaryBreakpoint(page, step);
   await page.keyboard.press('F9');
   assert.equal((await recorded('debug-ended')).terminated, true);
   step('Window toolbar → Debug Java', 'Owned Java debug session stopped at breakpoint, resumed and exited');
@@ -366,6 +374,7 @@ async function exerciseJava(page) {
   await essentialKeys?.exerciseJavaEssentialKeys(page, step);
   await pointerKeys?.exerciseEditorInput(page, 'Java', step);
   await javaStatements?.exerciseJavaStatements(page, step);
+  await nextJavaNavigationKeys?.exerciseJavaNavigationNext(page, step);
 }
 
 async function gridFor(page, contents) {
@@ -756,6 +765,7 @@ async function exerciseDatabase(page, config) {
   }
   await pointerKeys?.exerciseEditorInput(page, 'Database', step);
   await sqlStatements?.exerciseSqlKeymap090(page, step);
+  await nextDatabaseKeys?.exerciseDbWorkbenchKeys(page, step);
 
   const selectedDatabase = action(toolRail(page), 'Database Explorer');
   if (!await header(page, 'Database').isVisible()) await selectedDatabase.click({ timeout: 10000 });

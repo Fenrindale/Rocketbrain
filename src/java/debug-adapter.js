@@ -2,6 +2,7 @@
 const net = require('node:net');
 const path = require('node:path');
 const { fileURLToPath } = require('node:url');
+const { TemporarySourceBreakpoints } = require('./debug-temporary-breakpoints');
 
 function sameSource(raw, file) {
   if (typeof raw!=='string') return false;
@@ -13,7 +14,7 @@ function sameSource(raw, file) {
 
 // Own DAP transport: the public Java engine still owns Java/JDI semantics.
 class JavaDebugAdapter {
-  constructor(vscode, port, observe = () => {}, output, observeRequest = () => {}, sourceLines, verifiedFieldPort, sourceLinePort) {
+  constructor(vscode, port, observe = () => {}, output, observeRequest = () => {}, sourceLines, verifiedFieldPort, sourceLinePort, onTemporaryChange = () => {}) {
     this.emitter = new vscode.EventEmitter(); this.onDidSendMessage = this.emitter.event;
     this.buffer = Buffer.alloc(0); this.mutations = new Set(); this.disposed = false; this.observe = observe; this.output = output;
     this.observeRequest = observeRequest;
@@ -21,6 +22,9 @@ class JavaDebugAdapter {
     this.sourceLinePort=sourceLinePort;
     this.verifiedFieldPort=verifiedFieldPort;
     this.vscode=vscode;
+    this.temporaryBreakpoints = new TemporarySourceBreakpoints({
+      write: message => this.write(message), publish: message => this.send(message), onChange: onTemporaryChange
+    });
     this.socket = net.connect({ host: '127.0.0.1', port });
     this.socket.on('data', chunk => this.read(chunk));
     this.socket.on('error', error => this.fail(error));
@@ -52,7 +56,8 @@ class JavaDebugAdapter {
         message = { ...message, command: 'setExpression', body: message.success ? { value: message.body?.result, type: message.body?.type, variablesReference: message.body?.variablesReference || 0, namedVariables: message.body?.namedVariables, indexedVariables: message.body?.indexedVariables } : message.body };
       }
       if (message.type === 'event' && message.event === 'terminated') this.terminated = true;
-      this.send(message);
+      const visible = this.temporaryBreakpoints.transform(message);
+      if (visible) this.send(visible);
     }
   }
   handleMessage(message) {
@@ -94,9 +99,20 @@ class JavaDebugAdapter {
       this.mutations.add(message.seq);
       outgoing = { ...message, command: 'evaluate', arguments: { expression: `${args.expression} = (${args.value})`, frameId: args.frameId, context: 'repl', format: args.format } };
     }
-    this.observeRequest(outgoing);
-    const body = Buffer.from(JSON.stringify(outgoing)); this.socket.write(Buffer.concat([Buffer.from(`Content-Length: ${body.length}\r\n\r\n`), body]));
+    if (!this.temporaryBreakpoints.request(outgoing)) this.write(outgoing);
   }
-  dispose() { if (this.disposed) return; this.disposed = true; this.mutations.clear(); this.socket.destroy(); this.emitter.dispose(); }
+  write(message) {
+    this.observeRequest(message);
+    const body = Buffer.from(JSON.stringify(message));
+    this.socket.write(Buffer.concat([Buffer.from(`Content-Length: ${body.length}\r\n\r\n`), body]));
+  }
+  dispose() {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.mutations.clear();
+    this.temporaryBreakpoints.dispose();
+    this.socket.destroy();
+    this.emitter.dispose();
+  }
 }
 module.exports = { JavaDebugAdapter };

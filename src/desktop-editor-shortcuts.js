@@ -1,9 +1,9 @@
 'use strict';
 
 const { randomUUID } = require('node:crypto');
+const { clipboardHistory } = require('./desktop-clipboard-history');
+const { newInDirectory } = require('./desktop-new-resource');
 
-const maximumHistory = 20;
-const maximumClipboardText = 64 * 1024;
 const scratchLanguages = [
   { label: 'Java', suffix: 'java' },
   { label: 'SQL', suffix: 'sql' },
@@ -12,7 +12,7 @@ const scratchLanguages = [
 ];
 
 function registerDesktopEditorShortcuts(vscode, context) {
-  const history = [];
+  const history = clipboardHistory(vscode.env.clipboard);
   const command = (id, action) => vscode.commands.registerCommand('rocketbrain.editor.' + id, action);
   const execute = (id, ...args) => vscode.commands.executeCommand(id, ...args);
   const usageDecoration = vscode.window.createTextEditorDecorationType({
@@ -44,33 +44,36 @@ function registerDesktopEditorShortcuts(vscode, context) {
     const selected = editor?.selections.some(selection => !selection.isEmpty);
     const copyLine = editor && vscode.workspace.getConfiguration('editor', editor.document.uri).get('emptySelectionClipboard', true);
     await execute(cut ? 'editor.action.clipboardCutAction' : 'editor.action.clipboardCopyAction');
-    if (!selected && !copyLine) return;
-    const text = await vscode.env.clipboard.readText().catch(() => undefined);
-    if (!text || text.length > maximumClipboardText) return;
-    const existing = history.indexOf(text);
-    if (existing >= 0) history.splice(existing, 1);
-    history.unshift(text);
-    if (history.length > maximumHistory) history.pop();
+    if (selected || copyLine) await history.captureCurrent();
   }
 
   async function pasteFromHistory() {
     const editor = vscode.window.activeTextEditor;
     if (!editor) return;
-    if (!history.length) {
-      await vscode.window.showInformationMessage('Copy or cut text in the editor to add it to clipboard history.');
-      return;
-    }
     const selections = editor.selections;
     const version = editor.document.version;
-    const choice = await vscode.window.showQuickPick(history.map(text => ({
+    const current = () => editor === vscode.window.activeTextEditor && editor.document.version === version &&
+      editor.selections.length === selections.length && editor.selections.every((item, index) => item.isEqual(selections[index]));
+    await history.captureCurrent();
+    if (!current()) return;
+    const entries = history.snapshot();
+    if (!entries.length) {
+      await vscode.window.showInformationMessage('Clipboard history is empty.');
+      return;
+    }
+    const choice = await vscode.window.showQuickPick(entries.map(text => ({
       label: text.trim().replace(/\s+/gu, ' ').slice(0, 100) || 'Whitespace',
       description: text.length + ' characters', text
     })), { title: 'Paste from History' });
-    if (!choice || editor !== vscode.window.activeTextEditor || editor.document.version !== version ||
-        editor.selections.length !== selections.length || editor.selections.some((item, index) => !item.isEqual(selections[index]))) return;
+    if (!choice || !current()) return;
     await editor.edit(edit => {
       for (const selection of selections) edit.replace(selection, choice.text);
     });
+  }
+
+  async function copyPathWithHistory() {
+    await execute('copyFilePath');
+    await history.captureCurrent();
   }
 
   async function toggleCase() {
@@ -101,21 +104,12 @@ function registerDesktopEditorShortcuts(vscode, context) {
     await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(filename), { preview: false });
   }
 
-  async function newNearbyFile() {
+  function newNearbyFile() {
     const editor = vscode.window.activeTextEditor;
     const source = editor?.document.uri;
-    if (source?.scheme !== 'file' || !vscode.workspace.isTrusted || !vscode.workspace.getWorkspaceFolder(source)) return;
-    const name = await vscode.window.showInputBox({
-      title: 'New File in Current Directory',
-      prompt: 'Enter a file name',
-      validateInput: value => !value || value.length > 120 || /[<>:"/\\|?*\x00-\x1f]|[ .]$/.test(value)
-        ? 'Enter a valid file name in the current directory.' : undefined
-    });
-    if (!name || vscode.window.activeTextEditor !== editor || !vscode.workspace.isTrusted || !vscode.workspace.getWorkspaceFolder(source)) return;
-    const uri = vscode.Uri.joinPath(source, '..', name);
-    const edit = new vscode.WorkspaceEdit();
-    edit.createFile(uri, { overwrite: false, ignoreIfExists: false });
-    if (await vscode.workspace.applyEdit(edit)) await vscode.window.showTextDocument(uri, { preview: false });
+    if (source?.scheme === 'file') {
+      return newInDirectory(vscode, vscode.Uri.joinPath(source, '..'), () => vscode.window.activeTextEditor === editor);
+    }
   }
 
   async function surroundSelection() {
@@ -186,6 +180,7 @@ function registerDesktopEditorShortcuts(vscode, context) {
     }),
     command('copyWithHistory', () => copyWithHistory(false)),
     command('cutWithHistory', () => copyWithHistory(true)),
+    command('copyPathWithHistory', copyPathWithHistory),
     command('pasteFromHistory', pasteFromHistory),
     command('toggleCase', toggleCase),
     command('scratchFile', scratchFile),

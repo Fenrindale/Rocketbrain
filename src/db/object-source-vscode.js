@@ -105,12 +105,19 @@ function registerObjectSources(vscode, { database, captureFileUsages }) {
     return { ...value, documentUri: document.uri.toString() };
   }
 
-  async function definition({ object, member, sqlMode }, assertActive = () => {}) {
+  async function definition({ object, member, sqlMode }, assertActive = () => {}, reportStage = () => {}) {
     const frame = generation;
-    const { value, epoch } = await inspect((query, context) => loadSource(query, context, object), frame, assertActive);
+    reportStage('acquire-live-catalog');
+    const { value, epoch } = await inspect((query, context) => {
+      reportStage('read-live-object-source');
+      return loadSource(query, context, object);
+    }, frame, assertActive);
+    reportStage('find-definition-anchor');
     const anchor = ddlDefinitionLocation(value, member, sqlMode);
     if (!anchor) return undefined;
+    reportStage('open-read-only-source-editor');
     const document = await retainDocument(value, epoch, frame, true, assertActive, 'source', sqlMode);
+    reportStage('confirm-exact-source-text');
     if (document.getText() !== value.source) throw Error('The database definition changed. Resolve it again.');
     return new vscode.Location(document.uri, new vscode.Range(document.positionAt(anchor.start), document.positionAt(anchor.end)));
   }
@@ -321,6 +328,16 @@ function registerObjectSources(vscode, { database, captureFileUsages }) {
     listSchemas: options => list({ ...options, kind: 'schema' }),
     listObjects: options => list(options),
     open,
+    captureNavigationTarget(document) {
+      const key = document?.uri.toString(), retained = documents.get(key), frame = generation;
+      if (retained?.presentation !== 'source' || document.isClosed || retained.source !== document.getText()) return;
+      return { object: { ...retained.object }, assertCurrent() {
+        check(frame);
+        if (document.isClosed || documents.get(key) !== retained || retained.source !== document.getText()) {
+          throw Error('The displayed database definition changed. Open Select In again.');
+        }
+      } };
+    },
     viewImpact: { inspect: viewImpact.inspect, open: viewImpact.open },
     catalogUsages: { inspect: catalogUsages.capture, open: catalogUsages.open },
     definition,

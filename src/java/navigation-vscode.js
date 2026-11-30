@@ -7,6 +7,7 @@ const { workspaceDependencyGraph, verifyDependencyLink, localUri, check } = requ
 const { createSymbolNavigation } = require('./navigation-symbols');
 const { createUsageSearch } = require('./usage-vscode');
 const { createTestNavigation } = require('./test-navigation');
+const { COMMAND: copyReference, createCopyReference } = require('./copy-reference');
 
 const COMMANDS = Object.freeze({
   graph: 'rocketbrain.java.dependencyGraph',
@@ -15,7 +16,8 @@ const COMMANDS = Object.freeze({
   symbols: 'rocketbrain.java.navigateSymbol',
   super: 'rocketbrain.java.goToSuperMethod',
   test: 'rocketbrain.java.goToTest',
-  usages: 'rocketbrain.java.findUsages'
+  usages: 'rocketbrain.java.findUsages',
+  reference: copyReference
 });
 const HIERARCHY = {
   call: {
@@ -333,11 +335,11 @@ function registerJavaNavigation(context, vscode, { java }) {
     return report;
   }
 
-  function register(name, operation) {
+  function register(name, operation, trusted = true) {
     return vscode.commands.registerCommand(name, async () => {
       try {
         if (disposed) return;
-        check(vscode);
+        if (trusted) check(vscode);
         return await operation();
       } catch (error) {
         void vscode.window.showErrorMessage('Rocketbrain Java: ' + error.message);
@@ -354,7 +356,8 @@ function registerJavaNavigation(context, vscode, { java }) {
     register(COMMANDS.symbols, () => symbols.choose()),
     register(COMMANDS.super, () => symbols.choose('super')),
     register(COMMANDS.test, createTestNavigation(vscode, java)),
-    register(COMMANDS.usages, () => usages.choose())
+    register(COMMANDS.usages, () => usages.choose()),
+    register(COMMANDS.reference, createCopyReference(vscode, java), false)
   ];
   return {
     analyzeDependencies,revealDependency,inspectHierarchy: inspect, openSource, showHierarchyTree,
