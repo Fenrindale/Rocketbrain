@@ -281,3 +281,27 @@ test('An Oracle target that expires before attachment releases the only opened l
       await assert.rejects(session.attachStartedTarget(), { code: 'invalid-phase' });
       return false;
     } }));
+
+test('Oracle evaluates bounded typed scalar expressions in the owned breakpoint frame without changing it', live,
+  () => withProbe(program('RB_PROBE_EXPRESSIONS'), async (session, here) => {
+    await breakAt(session, here(8));
+    const number = value => ({ kind: 'value', type: 'NUMBER', value });
+    const string = value => ({ kind: 'value', type: 'VARCHAR2', value });
+    const bool = value => ({ kind: 'value', type: 'BOOLEAN', value });
+    assert.equal(await readNumber(session, 'V_AMOUNT'), 1.25);
+    assert.deepEqual(await session.evaluateScalarExpression('(v_amount + 0.25) * p_seed'), number('7.5'));
+    assert.deepEqual(await session.evaluateScalarExpression('9007199254740993 + 1'), number('9007199254740994'));
+    assert.deepEqual(await session.evaluateScalarExpression("v_text || ':' || v_empty || 'end'"), string('007 :end'));
+    assert.deepEqual(await session.evaluateScalarExpression("'x' = 'x ' AND v_amount >= 1"), bool('TRUE'));
+    assert.deepEqual(await session.evaluateScalarExpression("v_empty = 'x'"), { kind: 'null', type: 'BOOLEAN' });
+    assert.deepEqual(await session.evaluateScalarExpression('v_empty IS NULL'), bool('TRUE'));
+    assert.deepEqual(await session.evaluateScalarExpression(
+      'CASE WHEN v_amount < 0 THEN 1 / 0 WHEN v_amount = 1.25 THEN p_seed + v_amount ELSE 1 / 0 END'), number('6.25'));
+    await assert.rejects(session.evaluateScalarExpression('v_amount / 0'), { code: 'invalid-expression' });
+    await assert.rejects(session.evaluateScalarExpression('v_text + 1'), { code: 'invalid-expression' });
+    await assert.rejects(session.evaluateScalarExpression('v_amount + OTHER_ROUTINE(1)'), { code: 'invalid-expression' });
+    await assert.rejects(session.evaluateScalarExpression('v_amount + 1', 1), { code: 'invalid-frame' });
+    assert.equal(session.phase, 'paused');
+    assert.equal(await readNumber(session, 'V_AMOUNT'), 1.25);
+    await finish(session, 2.25);
+  }));

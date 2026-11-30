@@ -1,0 +1,151 @@
+'use strict';
+
+const { identifier, OracleProbeError } = require('./probe-transport');
+const { oracleSourceTokens } = require('./probe-step-targets');
+
+const lexical = /\s+|'(?:[^']|'')*'|(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:e[+-]?[0-9]{1,3})?|[a-z][a-z0-9_$#]*|\|\||<=|>=|<>|!=|[()+*/=<>-]/iy;
+const numeric = /^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:e[+-]?[0-9]{1,3})?$/i;
+const binary = new Map([
+  ['OR', [1, 'OR']], ['AND', [2, 'AND']], ['IS', [4, 'IS']],
+  ['=', [4, 'EQ']], ['!=', [4, 'NE']], ['<>', [4, 'NE']], ['<', [4, 'LT']],
+  ['<=', [4, 'LE']], ['>', [4, 'GT']], ['>=', [4, 'GE']],
+  ['+', [5, 'ADD']], ['-', [5, 'SUB']], ['||', [5, 'CONCAT']], ['*', [6, 'MUL']], ['/', [6, 'DIV']]
+]);
+const reserved = new Set(['CASE', 'WHEN', 'THEN', 'ELSE', 'END', 'IS', 'NOT', 'AND', 'OR', 'NULL', 'TRUE', 'FALSE']);
+const declarationKeywords = new Set(['TYPE', 'SUBTYPE', 'CURSOR', 'PRAGMA', 'FUNCTION', 'PROCEDURE', 'BEGIN']);
+
+const invalid = (message = 'Choose a bounded Oracle scalar expression with literals, declared variables and supported operators.') =>
+  new OracleProbeError('invalid-expression', message);
+
+function parseExpression(text) {
+  if (typeof text !== 'string' || !text.trim() || Buffer.byteLength(text, 'utf8') > 1024 || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(text)) {
+    throw invalid();
+  }
+  const scanner = new RegExp(lexical);
+  const tokens = [];
+  while (scanner.lastIndex < text.length) {
+    const next = scanner.exec(text)?.[0];
+    if (!next) throw invalid();
+    if (!/^\s/.test(next)) tokens.push(next[0] === "'" ? next : next.toUpperCase());
+    if (tokens.length > 98) throw invalid();
+  }
+  let at = 0;
+  const operations = [];
+  const take = token => {
+    if (tokens[at] !== token) return false;
+    at++;
+    return true;
+  };
+  const expect = token => { if (!take(token)) throw invalid(); };
+  const emit = (opcode, value = null) => {
+    if (operations.length >= 48) throw invalid();
+    operations.push([opcode, value]);
+  };
+
+  function prefix(depth) {
+    const token = tokens[at++];
+    if (token === '(') {
+      expression(1, depth + 1);
+      expect(')');
+    } else if (token === '+' || token === '-' || token === 'NOT') {
+      expression(token === 'NOT' ? 3 : 7, depth + 1);
+      emit(token === '+' ? 'POS' : token === '-' ? 'NEG' : 'NOT');
+    } else if (token === 'CASE') {
+      let branches = 0;
+      do {
+        expect('WHEN');
+        expression(1, depth + 1);
+        expect('THEN');
+        expression(1, depth + 1);
+        branches++;
+      } while (tokens[at] === 'WHEN');
+      if (take('ELSE')) expression(1, depth + 1);
+      else emit('NULL');
+      expect('END');
+      for (let i = 0; i < branches; i++) emit('CASE');
+    } else if (['NULL', 'TRUE', 'FALSE'].includes(token)) emit(token);
+    else if (token?.startsWith("'")) emit('CHAR', token.slice(1, -1).replaceAll("''", "'"));
+    else if (token && token.length <= 128 && numeric.test(token)) emit('NUMBER', token);
+    else if (token && identifier.test(token) && !reserved.has(token)) emit('VARIABLE', token);
+    else throw invalid();
+  }
+
+  function expression(minimum, depth) {
+    if (depth > 12) throw invalid();
+    prefix(depth);
+    for (let pair; (pair = binary.get(tokens[at])) && pair[0] >= minimum;) {
+      at++;
+      const [precedence, operation] = pair;
+      if (operation === 'IS') {
+        const negate = take('NOT');
+        expect('NULL');
+        emit(negate ? 'IS_NOT_NULL' : 'IS_NULL');
+      } else {
+        expression(precedence + 1, depth + 1);
+        emit(operation);
+      }
+    }
+  }
+
+  expression(1, 0);
+  if (at !== tokens.length) throw invalid();
+  return operations;
+}
+
+function declaredScalars(source) {
+  const declarations = new Map();
+  const tokens = oracleSourceTokens(source).map(token => token.text);
+  if (!['FUNCTION', 'PROCEDURE'].includes(tokens[0]) || tokens.includes('DECLARE')) return declarations;
+  const firstBegin = tokens.indexOf('BEGIN');
+  if (firstBegin === -1 || tokens.slice(2, firstBegin).some(token => ['FUNCTION', 'PROCEDURE'].includes(token))) return declarations;
+
+  function addDeclaration(start, end, parameter) {
+    const name = tokens[start];
+    if (start >= end || !identifier.test(name || '') || declarationKeywords.has(name)) return;
+    let type = start + 1;
+    if (parameter && tokens[type] === 'IN') type++;
+    if (parameter && tokens[type] === 'OUT') type++;
+    if (!parameter && tokens[type] === 'CONSTANT') type++;
+    if (['NUMBER', 'VARCHAR2'].includes(tokens[type]) && !['%', '.'].includes(tokens[type + 1])) {
+      declarations.set(name, tokens[type]);
+    }
+  }
+
+  let afterHeader = 2;
+  if (tokens[2] === '(') {
+    let depth = 0, start = 3;
+    for (let i = 3; i < firstBegin; i++) {
+      if (depth === 0 && [',', ')'].includes(tokens[i])) {
+        addDeclaration(start, i, true);
+        start = i + 1;
+        if (tokens[i] === ')') { afterHeader = start; break; }
+      } else if (tokens[i] === '(') depth++;
+      else if (tokens[i] === ')') depth--;
+    }
+  }
+  const body = tokens.slice(afterHeader, firstBegin).findIndex(token => token === 'IS' || token === 'AS');
+  if (body < 0) return new Map();
+  let start = afterHeader + body + 1;
+  for (let i = start; i < firstBegin; i++) {
+    if (tokens[i] !== ';') continue;
+    addDeclaration(start, i, false);
+    start = i + 1;
+  }
+  // A numeric/cursor loop may introduce a different declaration with the same name.
+  for (let i = firstBegin; i + 2 < tokens.length; i++) {
+    if (tokens[i] === 'FOR' && tokens[i + 2] === 'IN') declarations.delete(tokens[i + 1]);
+  }
+  return declarations;
+}
+
+function scalarOperand(type, value) {
+  const normalized = type === 'NUMBER' && typeof value === 'string' ? value.trim() : value;
+  if (normalized !== null && (type === 'NUMBER'
+    ? normalized.length > 128 || !numeric.test(normalized)
+    : Buffer.byteLength(normalized, 'utf8') > 4000 || normalized.includes('\0'))) {
+    throw invalid('The current Oracle scalar value cannot be represented by a supported typed bind.');
+  }
+  return [type, normalized];
+}
+
+module.exports = { declaredScalars, parseExpression, scalarOperand };
