@@ -1,0 +1,55 @@
+name: Oracle Free Probe runtime
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['verify-oracle-probe-*']
+    paths:
+      - '.github/workflows/oracle-probe-runtime.yml'
+      - 'runtime/oracle-probe/**'
+      - 'runtime/jdbc/DriverWorker.java'
+      - 'scripts/verify-oracle-probe.sh'
+      - 'scripts/build.js'
+      - 'src/db/oracle-debug/**'
+      - 'test/fixtures/oracle-probe*'
+      - 'test/fixtures/oracle-probe*/**'
+      - 'test/oracle-probe-*.test.js'
+
+permissions:
+  contents: read
+
+jobs:
+  oracle-probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 32
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@41ff72655975bd51cab0327fa583b6e92b6d3061
+        with:
+          version: 10.29.3
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24.22.3
+          cache: pnpm
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00
+        with:
+          distribution: temurin
+          java-version: '25'
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Check the embedded worker and transport
+        run: |
+          node scripts/build.js
+          git diff --exit-code -- src/db/oracle-debug/probe-worker-source.json
+          ROCKETBRAIN_ORACLE_PROBE_JAVA_HOME="$JAVA_HOME" node --test test/oracle-probe-session.test.js test/oracle-probe-jdbc.test.js
+      - name: Launch the owned Oracle Free fixture and exercise Probe
+        env:
+          ROCKETBRAIN_ORACLE_PROBE_REPORT: ${{ runner.temp }}/rocketbrain-oracle-probe.json
+        run: bash scripts/verify-oracle-probe.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: oracle-probe-runtime
+          path: ${{ runner.temp }}/rocketbrain-oracle-probe.json
+          if-no-files-found: error
+          retention-days: 7

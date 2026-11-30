@@ -10,6 +10,7 @@ const { promisify } = require('node:util');
 const { createHash } = require('node:crypto');
 const { createOracleProbeJdbcTransport } = require('../src/db/oracle-debug/probe-jdbc');
 const { OracleProbeSession } = require('../src/db/oracle-debug/probe-session');
+const embedded = require('../src/db/oracle-debug/probe-worker-source.json');
 
 const run = promisify(execFile);
 const profile = { id: 'fixture', revision: 'revision-1', service: 'freepdb1', host: '127.0.0.1', port: 15210, user: 'APP',
@@ -109,11 +110,17 @@ test('the JDBC bridge rejects stale profiles, foreign endpoints, and invalid ses
 });
 
 const javaHome = process.env.ROCKETBRAIN_ORACLE_PROBE_JAVA_HOME;
+const javaSource = path.resolve(__dirname, '../runtime/oracle-probe/ProbeWorker.java');
+test('the embedded Oracle Probe worker matches its authoring source', async () => {
+  const normalize = text => text.replaceAll('\r\n', '\n');
+  assert.equal(normalize(embedded), normalize(await fs.readFile(javaSource, 'utf8')));
+});
+
 test('the Oracle Probe source compiles with the application JDBC driver loader on JDK 25', { skip: !javaHome, timeout: 30000 }, async () => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-probe-classes-'));
   try {
     const javac = path.join(javaHome, 'bin', process.platform === 'win32' ? 'javac.exe' : 'javac');
-    await run(javac, ['--release', '25', '-d', directory, path.resolve(__dirname, '../src/db/oracle-debug/ProbeWorker.java'),
+    await run(javac, ['--release', '25', '-d', directory, javaSource,
       path.resolve(__dirname, '../runtime/jdbc/DriverWorker.java')], { windowsHide: true });
     assert.ok((await fs.stat(path.join(directory, 'ProbeWorker.class'))).isFile());
   } finally { await fs.rm(directory, { recursive: true, force: true }); }
