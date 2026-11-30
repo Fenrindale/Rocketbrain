@@ -8,6 +8,26 @@ const proofLabels = {
   D156: 'Paused Oracle routine → Ctrl+Alt+F9'
 };
 
+async function exerciseOracleSmartStep(page, step, { fixture, wait, frame, select, launch, picker, resumeOracle }) {
+  await select(page, 'RB_PROBE_SMART', 'RB_PROBE_TEST.RB_PROBE_SECOND(v_number)');
+  await page.keyboard.press('Control+F8');
+  await select(page, 'RB_PROBE_SMART', 'RETURN v_number;');
+  await page.keyboard.press('Control+F8');
+  await launch(page, fixture, false);
+  await wait(event => event.stop === 'entry', 'The Oracle Smart Step Into run did not start.');
+  await resumeOracle(page);
+  await frame('RB_PROBE_SMART', 6);
+  await page.keyboard.press('Shift+F7');
+  await picker(page).getByText('Smart Step Into', { exact: true }).first().waitFor({ timeout: 12000 });
+  await picker(page).getByText('RB_PROBE_SECOND', { exact: true }).first().click({ timeout: 12000 });
+  await wait(event => event.frame === 'RB_PROBE_SECOND', 'Smart Step Into did not enter the selected Oracle callee.');
+  await resumeOracle(page);
+  await frame('RB_PROBE_SMART', 7);
+  await page.keyboard.press('Control+F2');
+  await wait(event => event.terminated, 'The installed Oracle Smart Step Into session did not end.');
+  step(proofLabels.D152, 'Entered the selected second call with its caller breakpoint installed, then reached the separate ordinary breakpoint.');
+}
+
 async function exerciseOracleExtended(page, step, { fixture, wait, frame, select, launch, approveTarget, currentLine, picker, resumeOracle }) {
   const nestedCall = 'v_total := RB_PROBE_TEST.RB_PROBE_HELPER(v_total);';
   const calcLine = 'v_total := v_total * 3;';
@@ -64,14 +84,7 @@ async function exerciseOracleExtended(page, step, { fixture, wait, frame, select
   step(proofLabels.D153, 'Entered the exact callee configured in the ordinary step skip list.');
   await stop();
 
-  await pausedAtCall('RB_PROBE_SMART', 'RB_PROBE_TEST.RB_PROBE_SECOND(v_number)');
-  await page.keyboard.press('Shift+F7');
-  await picker(page).getByText('Smart Step Into', { exact: true }).first().waitFor({ timeout: 12000 });
-  await picker(page).getByText('RB_PROBE_SECOND', { exact: true }).first().click({ timeout: 12000 });
-  await wait(event => event.frame === 'RB_PROBE_SECOND', 'Smart Step Into did not enter the selected Oracle callee.');
-  step(proofLabels.D152, 'Selected the second of two calls on one Oracle source line and entered its runtime frame.');
-  await stop();
-
+  await exerciseOracleSmartStep(page, step, { fixture, wait, frame, select, launch, picker, resumeOracle });
 }
 
-module.exports = { exerciseOracleExtended, proofLabels };
+module.exports = { exerciseOracleExtended, exerciseOracleSmartStep, proofLabels };

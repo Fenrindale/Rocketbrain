@@ -59,9 +59,24 @@ async function prepareOracleDriver(context, api) {
   assert.equal(draft.sha256, '2ba32dbf0a3a51f5690416c1225f26a5f9c190589bf9a23c8c1b54b9aaef167e');
   await api.jdbc.save(draft.id, true);
   const record = value => fs.appendFileSync(path.join(root, 'oracle-debug-events.jsonl'), JSON.stringify(value) + '\n');
+  const oracleSelection = process.env.RB_DESKTOP_SMOKE_ORACLE_FOCUS === 'selection' ?
+    'v_total * 3' : undefined;
+  if (oracleSelection) context.subscriptions.push(vscode.window.onDidChangeTextEditorSelection(event => {
+    if (path.basename(event.textEditor.document.uri.fsPath) === 'RB_PROBE_CALCULATE.sql' &&
+        event.selections.length === 1 && event.textEditor.document.getText(event.selections[0]) === oracleSelection) {
+      record({ oracleSelectedExpression: true });
+    }
+  }));
   context.subscriptions.push(vscode.debug.registerDebugAdapterTrackerFactory('rocketbrain-oracle-probe', {
     createDebugAdapterTracker() {
-      return { onDidSendMessage(message) {
+      const selections = new Set();
+      return { onWillReceiveMessage(message) {
+        if (oracleSelection && message.type === 'request' && message.command === 'evaluate' &&
+            message.arguments?.context === 'hover' && message.arguments?.expression === oracleSelection) selections.add(message.seq);
+      }, onDidSendMessage(message) {
+        if (message.type === 'response' && selections.delete(message.request_seq)) {
+          record({ oracleQuickEvaluate: message.success === true && message.body?.result === '21' });
+        }
         if (message.type === 'response' && message.command === 'stackTrace' && message.success) {
           const frame = message.body?.stackFrames?.[0];
           if (frame) record({ frame: frame.name.split('.').at(-1), line: frame.line });

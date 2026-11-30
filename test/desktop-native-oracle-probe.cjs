@@ -101,6 +101,25 @@ function stoppedReader(output) {
 async function exerciseOracleProbe(page, step, project, fixture) {
   const wait = stoppedReader(path.dirname(project));
   const frame = (name, line) => wait(event => event.frame === name && event.line === line, 'Oracle did not pause at ' + name + ':' + line);
+  const focus = process.env.RB_DESKTOP_SMOKE_ORACLE_FOCUS;
+  if (focus === 'smart-step') {
+    return require('./desktop-native-oracle-extended-016.cjs').exerciseOracleSmartStep(page, step, {
+      fixture, wait, frame, select, launch, picker, resumeOracle
+    });
+  }
+  if (focus === 'selection') {
+    await select(page, 'RB_PROBE_CALCULATE', 'v_total := v_total * 3;');
+    await page.keyboard.press('Control+F8');
+    await launch(page, fixture, false);
+    await wait(event => event.stop === 'entry', 'The Oracle selection run did not start.');
+    await resumeOracle(page);
+    await frame('RB_PROBE_CALCULATE', 7);
+    await require('./desktop-native-oracle-expressions-018.cjs').exerciseOracleSelectedExpression(page, step, fixture, wait);
+    await page.keyboard.press('Control+F2');
+    await wait(event => event.terminated, 'The Oracle selection run did not end.');
+    return;
+  }
+  if (focus) throw Error('Choose the Oracle native focus selection or smart-step.');
   const row = await select(page, 'RB_PROBE_CALCULATE', 'v_total := v_total * 3;');
   await page.keyboard.press('Control+F8');
   await page.keyboard.press('Alt+5');
@@ -132,7 +151,7 @@ async function exerciseOracleProbe(page, step, project, fixture) {
   await page.getByText(/v_total\s*=\s*7\s*$/iu).last().waitFor({ timeout: 10000 });
   step('Paused Oracle editor → Ctrl+Alt+F8', 'Read the scalar under the editor caret from the same suspended Oracle frame.');
   if (extended) {
-    try { await require('./desktop-native-oracle-expressions-018.cjs').exerciseOracleExpressionShortcuts(page, step); }
+    try { await require('./desktop-native-oracle-expressions-018.cjs').exerciseOracleExpressionShortcuts(page, step, fixture); }
     catch (error) { expressionFailure = error; }
   }
   await page.keyboard.press('F8');
