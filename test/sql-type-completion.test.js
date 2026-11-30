@@ -125,7 +125,10 @@ test('INSERT SELECT retains visible destination order and keeps uncertain slots 
   for (const fragment of [
     'SELECT d.*, d.| FROM departments d;', 'SELECT *, d.| FROM departments d;',
     'SELECT d.id, d.event_day, d.| FROM departments d;',
-    'SELECT d.id, d.| FROM departments d UNION ALL SELECT id, event_day FROM departments;',
+    'SELECT d.id, d.| FROM departments d UNION ALL SELECT id FROM departments;',
+    'SELECT d.id, d.| FROM departments d UNION SELECT * FROM departments;',
+    'SELECT d.id, d.| FROM departments d UNION ALL SELECT d.id, departments.* FROM departments d;',
+    'SELECT d.id, d.| FROM departments d UNION ALL (SELECT id, event_day FROM departments);',
     'SELECT d.id, d.event_day AS ali| FROM departments d;',
     'SELECT d.id, d.| FROM hidden d;', 'SELECT d.id, d.event_day FROM departments d ORDER BY d.|;',
     'SELECT d.id, d.event_day FROM departments d ON DUPLICATE KEY UPDATE event_date=d.|;',
@@ -145,6 +148,22 @@ test('INSERT SELECT retains visible destination order and keeps uncertain slots 
     ['CURRENT_DATE']);
   implicit.tables[1].columns[2].extra = 'VIRTUAL GENERATED';
   assert.equal(markedCompletion('INSERT INTO people SELECT d.id, d.| FROM departments d;', implicit), undefined);
+});
+
+test('INSERT SELECT types an explicit projection in each directly bound UNION arm', () => {
+  const target = 'INSERT INTO people (id, event_date) ';
+  assert.deepEqual(insertion(target +
+    'SELECT d.id, d.| FROM departments d UNION ALL SELECT id, event_day FROM departments;'), ['`event_day`']);
+  assert.deepEqual(insertion(target + 'WITH q AS (SELECT id, event_day, event_time FROM departments) ' +
+    'SELECT p.id, p.event_date FROM people p UNION SELECT d.id, d.ev| AS day_value FROM q d ORDER BY 1;'),
+    ['`event_day`']);
+  assert.deepEqual(insertion(target +
+    'SELECT d.id, d.event_day FROM departments d UNION ALL SELECT p.id, | FROM people p;'),
+    ['`p`.`event_date`', 'CURRENT_DATE']);
+  assert.equal(insertion(target +
+    'SELECT d.id, d.| FROM departments d UNION ALL SELECT id, FROM departments;'), undefined);
+  assert.equal(insertion(target +
+    'SELECT d.id, d.event_day FROM departments d UNION ALL SELECT p.id, p.event_date FROM people p ORDER BY |;'), undefined);
 });
 
 test('later IN operands, either comparison side and BETWEEN endpoints use the same local types', () => {

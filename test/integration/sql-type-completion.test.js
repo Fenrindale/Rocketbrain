@@ -75,11 +75,18 @@ test('live SQL type completion uses writable contexts, later operands and native
     const implicitCte = await fill('INSERT INTO rb_typed_sink WITH incoming AS (SELECT id,source_name,source_day,source_clock FROM rb_typed_origin) ' +
       'SELECT s.id+10, s.source_name, s.source_| FROM incoming s WHERE s.id=2;',
       'source_day', ['source_day'], ['source_clock', 'source_name', 'id'], /^date$/);
+    const union = await fill('INSERT INTO rb_typed_sink (id,label,scheduled) ' +
+      'WITH incoming AS (SELECT id,source_name,source_day,source_clock FROM rb_typed_origin) ' +
+      'SELECT a.id+20, a.source_name, a.source_day FROM incoming a WHERE a.id=1 UNION ALL ' +
+      'SELECT b.id+20, b.source_name, b.source_| FROM incoming b WHERE b.id=2 ORDER BY 1;',
+      'source_day', ['source_day'], ['source_clock', 'source_name', 'id'], /^date$/);
     await connection.query(explicit);
     await connection.query(implicitCte);
+    await connection.query(union);
     assert.deepEqual((await query("SELECT id,label,DATE_FORMAT(scheduled,'%Y-%m-%d'),secret FROM rb_typed_sink ORDER BY id")).rows,
-      [[1, 'alpha', '2026-01-02', 'hidden'], [12, 'beta', '2026-06-07', 'hidden']]);
-    t.diagnostic(context.dialect + ' ' + context.version + ' explained the existing contexts and inserted matching DATE values through explicit and CTE source projections.');
+      [[1, 'alpha', '2026-01-02', 'hidden'], [12, 'beta', '2026-06-07', 'hidden'],
+        [21, 'alpha', '2026-01-02', 'hidden'], [22, 'beta', '2026-06-07', 'hidden']]);
+    t.diagnostic(context.dialect + ' ' + context.version + ' explained and inserted matching DATE values through explicit, CTE and UNION source projections.');
   } catch (error) {
     if (error instanceof assert.AssertionError) throw error;
     throw Error(error.code ? 'SQL fixture rejected a completion (' + error.code + '): ' + error.message : error.message);

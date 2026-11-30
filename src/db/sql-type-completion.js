@@ -253,24 +253,36 @@ function insertValue(slot, target, options) {
   }
 }
 
-function selectProjection(slot, select, end, columns) {
-  const { tokens, operand, after } = slot;
+function projectionRanges(tokens, select, end) {
+  if (!word(tokens[select], 'SELECT')) return;
   let first = select + 1;
   while (selectModifiers.has(tokens[first]?.upper)) first++;
   const limit = topIndexes(tokens, first, end, token => projectionEnd.has(token.upper))[0] ?? end;
-  if (operand < first || after > limit) return;
   const cuts = [first - 1, ...topIndexes(tokens, first, limit, token => symbol(token, ',')), limit];
-  if (cuts.length - 1 > columns.length) return;
-  let destination;
-  for (let index = 0; index + 1 < cuts.length; index++) {
-    const start = cuts[index] + 1, last = cuts[index + 1];
-    const wildcard = start + 1 === last && symbol(tokens[start], '*') ||
-      start + 3 === last && names(tokens[start]) && symbol(tokens[start + 1], '.') && symbol(tokens[start + 2], '*');
-    if (wildcard) return;
-    const alias = after + 2 === last && word(tokens[after], 'AS') && names(tokens[after + 1]);
-    if (start === operand && (after === last || alias)) destination = columns[index];
-  }
-  return destination;
+  const parts = cuts.slice(1).map((stop, index) => [cuts[index] + 1, stop]);
+  if (parts.some(([start, stop]) => start + 1 === stop && symbol(tokens[start], '*') ||
+    stop > start + 2 && symbol(tokens[stop - 2], '.') && symbol(tokens[stop - 1], '*'))) return;
+  return parts;
+}
+
+function selectProjection(slot, from, end, columns, scope, startOffset) {
+  const { tokens, operand, after } = slot;
+  const first = topIndexes(tokens, from, end, token => word(token, 'SELECT'))[0];
+  if (first === undefined) return;
+  const sets = topIndexes(tokens, first, end, token => setOperators.has(token.upper));
+  if (sets.some(index => !word(tokens[index], 'UNION'))) return;
+  const starts = [first, ...sets.map(index => index + (
+    ['ALL', 'DISTINCT'].some(keyword => word(tokens[index + 1], keyword)) ? 2 : 1))];
+  const arms = starts.map((start, index) => projectionRanges(tokens, start, sets[index] ?? end));
+  if (arms.some(parts => !parts || parts.length > columns.length)) return;
+  const active = starts.findIndex(index => tokens[index].start - startOffset === scope.start);
+  if (active < 0) return;
+  const column = arms[active].findIndex(([start, stop]) => start === operand &&
+    (after === stop || after + 2 === stop && word(tokens[after], 'AS') && names(tokens[after + 1])));
+  if (column < 0) return;
+  if (sets.length && arms.some((parts, arm) => parts.length !== columns.length ||
+    parts.some(([start, stop], position) => start === stop && !(arm === active && position === column)))) return;
+  return columns[column];
 }
 
 function insertSelect(text, slot, target, options, catalog) {
@@ -290,10 +302,7 @@ function insertSelect(text, slot, target, options, catalog) {
   if (model.state === 'invalid') return;
   const scope = scopeAt(model, expressionStart - startOffset + 1);
   if (!scope) return;
-  const select = topIndexes(tokens, from, end, token => word(token, 'SELECT'))[0];
-  const hasSet = topIndexes(tokens, from, end, token => setOperators.has(token.upper)).length > 0;
-  const column = !hasSet && select !== undefined && scope.start === tokens[select].start - startOffset
-    ? selectProjection(slot, select, end, target.columns) : undefined;
+  const column = selectProjection(slot, from, end, target.columns, scope, startOffset);
   return { scope, column };
 }
 
