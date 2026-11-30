@@ -401,6 +401,46 @@ function describeRoutineSignature(source, offset, options) {
   return { name: program.name, schema: program.schema, type: program.type };
 }
 
+function queryRoutineReferences(source, options) {
+  const model = analyzeSql(source, options.catalog, { ...options, sourceNavigation: true });
+  const scopes = new Set(model.scopes.filter(scope => !scope.partial).map(scope => scope.id));
+  const functions = model.state === 'invalid' ? [] : model.references.filter(ref =>
+    ref.physicalRoutine?.kind === 'function' && scopes.has(ref.scopeId));
+  return { functions, cteNames: new Set(model.references.filter(ref => ref.kind === 'cte-definition').map(ref => ref.start)) };
+}
+
+function describeRoutineInvocation(source, offset, options) {
+  routineOptions(options);
+  const { statements } = splitFormatScript(source, options);
+  const part = statements.find(item => item.delimiter === ';' && item.start <= offset && offset < item.end);
+  if (!part) return;
+  const statement = source.slice(part.start, part.end), tokens = sourceTokens(statement, options);
+  const at = offset - part.start;
+  const selected = token => token && token.start <= at && at <= token.end;
+  let kind, schema, name, start;
+  const call = standaloneProcedureCall(tokens);
+  if (call?.schema && (selected(tokens[1]) || call.start <= at && at <= call.end)) {
+    ({ schema, name, start } = call);
+    kind = 'PROCEDURE';
+  } else if (['SELECT', 'WITH'].includes(word(tokens[0]))) {
+    const { functions } = queryRoutineReferences(statement, options);
+    const reference = functions.find(ref => {
+      const index = tokens.findIndex(token => token.start === ref.start);
+      return symbol(tokens[index - 1], '.') && !symbol(tokens[index - 3], '.') &&
+        (selected(tokens[index]) || selected(tokens[index - 2]));
+    });
+    if (reference) {
+      ({ schema, name } = reference.physicalRoutine);
+      start = reference.start;
+      kind = 'FUNCTION';
+    }
+  }
+  if (!kind || !/^[A-Za-z0-9_$]+$/u.test(name)) return;
+  const opening = tokens.findIndex(token => token.start === start) + 1, open = tokens[opening];
+  if (!symbol(open, '(') || !Number.isInteger(open.close)) return;
+  return { kind, schema, name, open: part.start + open.end, close: part.start + tokens[open.close].start };
+}
+
 function signatureChanges(program, declaration, calls, options, inputFor) {
   const fn = program.type === 'FUNCTION';
   const invocation = fn ? 'function invocation' : 'CALL';
@@ -597,14 +637,10 @@ function workspaceFunctionSources(document, declaration, program, options) {
         exact: identifier(qualifier) && qualifier.value === program.schema && !nestedPath });
     }
     if (!candidates.length) continue;
-    const model = query && contextKnown && part.delimiter === ';'
-      ? analyzeSql(statement, options.catalog, { ...options, sourceNavigation: true }) : null;
-    const proven = new Set(model && model.state !== 'invalid' ? model.references.filter(ref =>
-      ref.physicalRoutine?.kind === 'function' && ref.physicalRoutine.schema === program.schema &&
-      model.scopes.some(scope => scope.id === ref.scopeId && !scope.partial)).map(ref => ref.start) : []);
-    const cteNames = new Set(model?.references.filter(ref => ref.kind === 'cte-definition').map(ref => ref.start));
+    const bound = query && contextKnown && part.delimiter === ';' ? queryRoutineReferences(statement, options) : undefined;
+    const proven = new Set(bound?.functions.filter(ref => ref.physicalRoutine.schema === program.schema).map(ref => ref.start));
     for (const { token, opening, exact } of candidates) {
-      if (cteNames.has(token.start)) continue;
+      if (bound?.cteNames.has(token.start)) continue;
       if (!exact || !proven.has(token.start)) {
         unresolved.push({ key, start: part.start + token.start, reason: 'The function target or expression scope could not be proven.' });
         continue;
@@ -615,18 +651,21 @@ function workspaceFunctionSources(document, declaration, program, options) {
   return { calls, unresolved };
 }
 
-function workspaceSignatureChanges(declaration, program, options, documents, inputFor) {
+function workspaceSignatureChanges(declaration, program, options, documents, inputFor, selected) {
   if (!program.schema || !/^[A-Za-z0-9_$]+$/u.test(program.name)) {
     throw Error('Use an explicitly schema-qualified routine declaration with a simple routine name.');
   }
   const fn = program.type === 'FUNCTION';
-  if (fn || inputFor) verifyRoutineNamespace(program, options);
+  if (fn || inputFor || selected) verifyRoutineNamespace(program, options);
   const calls = [], unresolved = [];
   const review = fn ? workspaceFunctionSources : workspaceCallSources;
   for (const document of [declaration, ...documents]) {
-    const observed = review(document, declaration, program, options, Boolean(inputFor));
+    const observed = review(document, declaration, program, options, Boolean(inputFor || selected));
     calls.push(...observed.calls);
     unresolved.push(...observed.unresolved);
+  }
+  if (selected && !calls.some(({ key, call }) => key === selected.key && call.open === selected.open && call.close === selected.close)) {
+    throw Error('The selected invocation is ambiguous in its current SQL script context.');
   }
   if (!calls.length) throw Error(fn
     ? 'No exact schema-qualified function invocations were found in workspace SELECT statements.'
@@ -638,6 +677,29 @@ function workspaceSignatureChanges(declaration, program, options, documents, inp
 function prepareWorkspaceRoutineSignature(declaration, offset, options, documents) {
   const { program } = signatureDeclaration(declaration.source, offset, options);
   return workspaceSignatureChanges(declaration, program, options, documents);
+}
+
+function prepareWorkspaceRoutineSignatureFromInvocation(caller, offset, options, documents) {
+  const invocation = describeRoutineInvocation(caller.source, offset, options);
+  if (!invocation) throw Error('Place the caret on a schema-qualified procedure or function invocation.');
+  const inventory = [caller, ...documents];
+  const definitions = [];
+  for (const file of inventory) {
+    for (const part of splitFormatScript(file.source, options).statements) {
+      const tokens = sourceTokens(file.source.slice(part.start, part.end), options);
+      const [create, kind, schema, separator, name] = tokens;
+      if (word(create) === 'CREATE' && word(kind) === invocation.kind && identifier(schema) && schema.value === invocation.schema &&
+          symbol(separator, '.') && identifier(name) && normalized(name) === invocation.name.toLowerCase()) {
+        definitions.push({ file, offset: part.start + name.start });
+      }
+    }
+  }
+  if (definitions.length > 1) throw Error('Multiple workspace definitions may declare ' + invocation.schema + '.' + invocation.name + '.');
+  if (!definitions.length) throw Error('Open the matching editable routine declaration in this workspace.');
+  const [{ file, offset: declarationOffset }] = definitions;
+  const { program } = signatureDeclaration(file.source, declarationOffset, options);
+  return workspaceSignatureChanges(file, program, options, inventory.filter(doc => doc !== file), undefined,
+    { key: caller.key, open: invocation.open, close: invocation.close });
 }
 
 function prepareWorkspaceRoutineParameter(declaration, range, options, documents) {
@@ -653,5 +715,5 @@ function prepareWorkspaceRoutineParameter(declaration, range, options, documents
     } };
 }
 
-module.exports = { prepareRoutineRefactor, prepareRoutineSignature, describeRoutineSignature, describeRoutineParameter,
-  prepareWorkspaceRoutineSignature, prepareWorkspaceRoutineParameter };
+module.exports = { prepareRoutineRefactor, prepareRoutineSignature, describeRoutineSignature, describeRoutineInvocation, describeRoutineParameter,
+  prepareWorkspaceRoutineSignature, prepareWorkspaceRoutineSignatureFromInvocation, prepareWorkspaceRoutineParameter };

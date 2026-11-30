@@ -1,6 +1,7 @@
 'use strict';
 
-const { prepareRoutineRefactor, prepareRoutineSignature, describeRoutineSignature, describeRoutineParameter } = require('./sql-routine-refactoring');
+const { prepareRoutineRefactor, prepareRoutineSignature, describeRoutineSignature, describeRoutineInvocation,
+  describeRoutineParameter } = require('./sql-routine-refactoring');
 const { registerWorkspaceRoutineSignature } = require('./sql-routine-workspace-vscode');
 
 function registerSqlRefactorings(vscode, { database, sqlAnalysis }) {
@@ -45,8 +46,15 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis }) {
 
   function signature(source) {
     const text = source.document.getText(), offset = source.document.offsetAt(source.selection.active);
-    return workspacePlan(source, () => prepareRoutineSignature(text, offset, source.options),
-      () => describeRoutineSignature(text, offset, source.options));
+    try {
+      return workspacePlan(source, () => prepareRoutineSignature(text, offset, source.options),
+        () => describeRoutineSignature(text, offset, source.options));
+    } catch (error) {
+      if (!workspaceSignature.folderFor(source.document)) throw error;
+      const invocation = describeRoutineInvocation(text, offset, { ...source.options, catalog: database.liveCatalogSnapshot?.() });
+      if (!invocation) throw error;
+      return { name: invocation.name, requiresWorkspace: true, fromInvocation: true };
+    }
   }
 
   function workspacePlan(source, prepare, describe) {
@@ -123,7 +131,9 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis }) {
 
   async function changeSignature(source, plan) {
     source.assertEditor();
-    if (plan.requiresWorkspace) return changeSignature(source, await workspaceSignature.capture(source));
+    if (plan.requiresWorkspace) {
+      return changeSignature(source, await workspaceSignature.capture(source, plan.fromInvocation ? 'invocation' : 'signature'));
+    }
     const entries = plan.parameters.map((parameter, index) => ({ label: parameter.name,
       description: `${parameter.mode} ${parameter.type}`, index, unused: parameter.unused }));
     const unused = entries.filter(item => item.unused);

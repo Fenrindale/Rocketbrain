@@ -8,6 +8,7 @@ const path = require('node:path');
 const { randomBytes } = require('node:crypto');
 const { pathToFileURL } = require('node:url');
 const { prepareRoutineRefactor, prepareRoutineSignature, prepareWorkspaceRoutineSignature,
+  prepareWorkspaceRoutineSignatureFromInvocation, describeRoutineInvocation,
   prepareWorkspaceRoutineParameter } = require('../src/db/sql-routine-refactoring');
 const { splitFormatScript } = require('../src/db/sql-format-script');
 const { registerSqlRefactorings } = require('../src/db/sql-refactoring-vscode');
@@ -401,6 +402,31 @@ test('workspace Change Signature binds exact function invocations without rewrit
   assert.match(apply(compact, compactPlan.plan(1, 0)), /\(price BIGINT, units INT, spare DATE\).*\nRETURN units \* 100 \+ price;/);
 });
 
+test('a selected invocation finds its unique same-kind declaration and exact workspace call span', () => {
+  const name = 'rocketbrain_fixture.same_name';
+  const procedure = { key: 'procedure.sql', source: signatureSource(name, '') };
+  const fn = { key: 'function.sql', source: scalarSignatureSource(name, true) };
+  const procedureCaller = { key: 'call.sql', source: `CALL ${name}(8, @out, 15);\n` };
+  const functionCaller = { key: 'select.sql',
+    source: `WITH c AS (SELECT COALESCE(${name}(6, 12, NULL), 0) AS amount) SELECT amount FROM c;\n` };
+  const files = [procedure, fn, procedureCaller, functionCaller];
+  const offset = caller => caller.source.indexOf('same_name') + 2;
+  const plan = (caller, sourceFiles = files) => prepareWorkspaceRoutineSignatureFromInvocation(caller, offset(caller), options,
+    sourceFiles.filter(file => file !== caller));
+  assert.equal(describeRoutineInvocation(procedureCaller.source, offset(procedureCaller), options).kind, 'PROCEDURE');
+  assert.equal(describeRoutineInvocation(functionCaller.source, offset(functionCaller), options).kind, 'FUNCTION');
+  assert.equal(plan(procedureCaller).callCount, 1);
+  assert.deepEqual(new Set(plan(procedureCaller).plan(2, 0).map(change => change.key)), new Set([procedure.key, procedureCaller.key]));
+  assert.equal(plan(functionCaller).callCount, 1);
+  assert.deepEqual(new Set(plan(functionCaller).plan(1, 0).map(change => change.key)), new Set([fn.key, functionCaller.key]));
+  assert.throws(() => plan(procedureCaller, files.filter(file => file !== procedure)), /matching editable routine declaration/);
+  assert.throws(() => plan(functionCaller, [...files, { ...fn, key: 'duplicate.sql' }]), /Multiple workspace definitions/);
+  const unqualified = { ...procedureCaller, source: procedureCaller.source.replace('rocketbrain_fixture.', '') };
+  assert.equal(describeRoutineInvocation(unqualified.source, offset(unqualified), options), undefined);
+  const uncertain = { ...functionCaller, source: "SET SESSION sql_mode='ANSI_QUOTES';\n" + functionCaller.source };
+  assert.throws(() => plan(uncertain, [fn, procedure, functionCaller]), /selected invocation is ambiguous/);
+});
+
 test('Introduce Variable and Parameter preserve exact typed scalar literals and same-type local values', () => {
   const string = "'a''b, /* text */'";
   const draft = [
@@ -557,12 +583,12 @@ test('workspace routine commands compare exact file edits and reject a changed c
   fs.writeFileSync(ambiguousUri.fsPath, ambiguous);
   const bulkUpdates = [], compared = [];
 
-  function mount(stale, operation = 'Signature') {
-    return editorHarness(source, operation === 'Signature' ? name : computed, ({ vscode, app, document }) => {
+  function mount(stale, operation = 'Signature', fromCaller = false) {
+    return editorHarness(fromCaller ? caller : source, operation === 'Signature' ? name : computed, ({ vscode, app, document }) => {
       let provider, sawDiff = false;
-      document.uri = declarationUri;
+      document.uri = fromCaller ? callerUri : declarationUri;
       const open = file => ({ uri: file, languageId: 'sql', isClosed: false, version: 1,
-        getText: () => file === callerUri ? caller : ambiguous, positionAt: offset => offset });
+        getText: () => file === callerUri ? caller : file === declarationUri ? source : ambiguous, positionAt: offset => offset });
       vscode.RelativePattern = class {};
       vscode.Uri = { from: uri => uri };
       vscode.WorkspaceEdit = class {
@@ -628,11 +654,19 @@ test('workspace routine commands compare exact file edits and reject a changed c
     assert.match(updated, /IN `computed_input` BIGINT/u);
     assert.match(updated, /SET answer = `computed_input`;/u);
   } finally { parameter.close(); }
+  const invocation = mount(false, 'Signature', true);
+  try {
+    assert.equal(await invocation.run('rocketbrain.sql.changeRoutineSignature'), true);
+    assert.deepEqual(compared[2], [caller, `CALL ${name}(15, 8, @reviewed);\n`]);
+    assert.equal(bulkUpdates.length, 3);
+    const updated = edits(source, bulkUpdates[2].filter(change => change.key === declarationUri.toString()));
+    assert.match(updated, /IN price BIGINT, IN units INT, OUT answer BIGINT/);
+  } finally { invocation.close(); }
   const stale = mount(true);
   try {
     await stale.run('rocketbrain.sql.changeRoutineSignature');
     assert.match(stale.notes[0], /changed on disk/);
-    assert.equal(bulkUpdates.length, 2);
+    assert.equal(bulkUpdates.length, 3);
   } finally { stale.close(); }
 });
 
@@ -660,6 +694,9 @@ test('owned server preserves same-named procedure and function results after a w
     const second = { key: 'queries/cte.sql', source:
       `WITH values_cte AS (SELECT ${name}(6, 12, NULL) AS result) SELECT result FROM values_cte;\n` };
     const procedure = { key: 'queries/procedure.sql', source: `CALL ${name}(7, @distinct_procedure);\n` };
+    const procedureDeclaration = { key: 'routines/procedure.sql',
+      source: ['DELIMITER //', `CREATE PROCEDURE ${name}(IN amount INT, OUT result INT)`, 'BEGIN',
+        '  SET result = amount + 1000;', 'END//', 'DELIMITER ;', ''].join('\n') };
     const install = async source => {
       const [part] = splitFormatScript(source, observed).statements;
       await connection.query(source.slice(part.start, part.end));
@@ -671,7 +708,7 @@ test('owned server preserves same-named procedure and function results after a w
       const [[{ result }]] = await connection.query('SELECT @distinct_procedure AS result');
       return [firstRow.result, secondRow.result, result].map(String);
     };
-    await connection.query(`CREATE PROCEDURE ${name}(IN amount INT, OUT result INT) SET result = amount + 1000`);
+    await install(procedureDeclaration.source);
     try {
       let files = [declaration, first, second, procedure];
       await install(declaration.source);
@@ -679,7 +716,9 @@ test('owned server preserves same-named procedure and function results after a w
       for (const transform of [plan => plan.plan(1, 0), plan => plan.remove(2),
         plan => plan.add({ name: 'rounding_value', type: 'DECIMAL(8,2)', mode: 'IN', value: '2.75' })]) {
         const [body, ...callers] = files;
-        const plan = prepareWorkspaceRoutineSignature(body, body.source.indexOf(name), observed, callers);
+        const [selected, ...others] = callers;
+        const plan = prepareWorkspaceRoutineSignatureFromInvocation(selected, selected.source.indexOf(name) + config.database.length + 1,
+          observed, [body, procedureDeclaration, ...others]);
         assert.equal(plan.callCount, 2);
         assert.deepEqual(plan.unresolved, []);
         const changes = transform(plan);
@@ -689,6 +728,16 @@ test('owned server preserves same-named procedure and function results after a w
         await install(files[0].source);
         assert.deepEqual(await values(files), ['815', '612', '1007']);
       }
+      const procedurePlan = prepareWorkspaceRoutineSignatureFromInvocation(procedure, procedure.source.indexOf(local), observed,
+        [procedureDeclaration, ...files.filter(file => file !== files[3])]);
+      assert.equal(procedurePlan.type, 'PROCEDURE');
+      assert.equal(procedurePlan.callCount, 1);
+      const reorderedProcedure = procedurePlan.plan(1, 0);
+      assert.deepEqual(new Set(reorderedProcedure.map(edit => edit.key)), new Set([procedureDeclaration.key, procedure.key]));
+      const update = file => ({ ...file, source: edits(file.source, reorderedProcedure.filter(edit => edit.key === file.key)) });
+      await connection.query(`DROP PROCEDURE ${name}`);
+      await install(update(procedureDeclaration).source);
+      assert.deepEqual(await values([...files.slice(0, 3), update(procedure)]), ['815', '612', '1007']);
       t.diagnostic(observed.dialect + ' ' + server.version + ' preserved both typed function results and its separate same-named procedure.');
     } finally {
       await connection.query(`DROP FUNCTION IF EXISTS ${name}`);

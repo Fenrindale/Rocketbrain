@@ -3,7 +3,8 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
-const { prepareWorkspaceRoutineSignature, prepareWorkspaceRoutineParameter } = require('./sql-routine-refactoring');
+const { prepareWorkspaceRoutineSignature, prepareWorkspaceRoutineSignatureFromInvocation,
+  prepareWorkspaceRoutineParameter } = require('./sql-routine-refactoring');
 
 const scheme = 'rocketbrain-routine-signature-review';
 const exclude = '**/{.git,node_modules,.vscode-test,test-output,build,target,dist,out}/**';
@@ -88,12 +89,14 @@ function registerWorkspaceRoutineSignature(vscode, database, sqlAnalysis) {
       records.set(key, { key, name: path.relative(root, disk.real), document: file, uri, disk, scope: scope(file),
         source: text, version: file.version });
     }
-    const declaration = records.get(document.uri.toString());
-    if (!declaration.scope.editable) throw Error('Review a routine source file without a dedicated database profile or virtual schema.');
-    const others = [...records.values()].filter(record => record !== declaration && record.scope.editable);
+    const anchor = records.get(document.uri.toString());
+    if (!anchor.scope.editable) throw Error('Review a SQL source file without a dedicated database profile or virtual schema.');
+    const others = [...records.values()].filter(record => record !== anchor && record.scope.editable);
     const catalog = database.liveCatalogSnapshot?.();
-    const plan = mode === 'parameter' ? prepareWorkspaceRoutineParameter(declaration, source.range, { ...options, catalog }, others) :
-      prepareWorkspaceRoutineSignature(declaration, offset, { ...options, catalog }, others);
+    const observed = { ...options, catalog };
+    const plan = mode === 'parameter' ? prepareWorkspaceRoutineParameter(anchor, source.range, observed, others) :
+      mode === 'invocation' ? prepareWorkspaceRoutineSignatureFromInvocation(anchor, offset, observed, others) :
+        prepareWorkspaceRoutineSignature(anchor, offset, observed, others);
     for (const record of records.values()) {
       if (record.scope.editable) continue;
       if (plan.callerSpecific) throw Error('Review this calculation in a workspace scope where every SQL caller can be checked.');
@@ -112,7 +115,7 @@ function registerWorkspaceRoutineSignature(vscode, database, sqlAnalysis) {
         }
       }
       source.assertSource();
-      if ((plan.type === 'FUNCTION' || plan.callerSpecific) && options.dialect === 'mariadb' &&
+      if ((plan.type === 'FUNCTION' || plan.callerSpecific || mode === 'invocation') && options.dialect === 'mariadb' &&
           database.liveCatalogSnapshot?.()?.loadedAt !== catalog?.loadedAt) {
         throw Error('The MariaDB routine catalog changed. Review the signature again.');
       }
