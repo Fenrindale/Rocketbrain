@@ -137,10 +137,13 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis }) {
     const entries = plan.parameters.map((parameter, index) => ({ label: parameter.name,
       description: `${parameter.mode} ${parameter.type}`, index, unused: parameter.unused }));
     const unused = entries.filter(item => item.unused);
+    const renameable = entries.filter(item => plan.renameable.includes(item.index));
     const add = { label: 'Add Parameter…' }, remove = { label: 'Remove Unused Parameter…' };
+    const rename = { label: 'Rename IN Parameter…' };
     const workspace = { label: 'Review Workspace CALLs…' };
     const invocation = plan.type === 'FUNCTION' ? 'function invocation' : 'direct CALL';
     const choices = [...(entries.length > 1 ? entries : []), add, ...(unused.length ? [remove] : []),
+      ...(renameable.length ? [rename] : []),
       ...(plan.workspaceAvailable ? [workspace] : [])];
     const choice = await vscode.window.showQuickPick(choices, { title: 'Change Signature · ' + plan.name,
       placeHolder: plan.review ? `Review updates to ${plan.callCount} ${invocation}(s) in the workspace folder.` :
@@ -149,6 +152,15 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis }) {
     source.assertEditor();
     if (choice === workspace) return changeSignature(source, await workspaceSignature.capture(source));
     if (choice === add) return addParameter(source, plan);
+    if (choice === rename) {
+      const selected = await vscode.window.showQuickPick(renameable, { title: 'Rename IN Parameter' });
+      if (!renameable.includes(selected)) return;
+      source.assertEditor();
+      const name = await vscode.window.showInputBox({ title: 'Parameter Name', value: selected.label,
+        validateInput: validateInput(value => plan.rename(selected.index, value)) });
+      if (name !== undefined) return applyRoutineChanges(source, plan, plan.rename(selected.index, name));
+      return;
+    }
     if (choice === remove) {
       const selected = await vscode.window.showQuickPick(unused, { title: 'Remove Unused Parameter',
         placeHolder: 'Removes the declaration and its argument from every matched ' + invocation });

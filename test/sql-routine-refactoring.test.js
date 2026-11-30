@@ -427,6 +427,27 @@ test('a selected invocation finds its unique same-kind declaration and exact wor
   assert.throws(() => plan(uncertain, [fn, procedure, functionCaller]), /selected invocation is ambiguous/);
 });
 
+test('Change Signature renames bound IN declarations, reads and writes while keeping positional calls unchanged', () => {
+  const name = 'rocketbrain_fixture.rename_inputs';
+  const source = signatureSource(name).replace('  SET answer = units * 100 + price;',
+    "  DECLARE base INT DEFAULT units;\n  DECLARE memo VARCHAR(12) DEFAULT 'units';\n" +
+    '  SET units = units + 1;\n  SET answer = base * 100 + price + units;');
+  const plan = prepareRoutineSignature(source, source.indexOf(name), options);
+  assert.deepEqual(plan.renameable, [0, 2]);
+  const changed = edits(source, plan.rename(0, 'new_units'));
+  assert.equal(changed, source.replace('IN units INT', 'IN `new_units` INT').replace('DEFAULT units;', 'DEFAULT `new_units`;')
+    .replace('SET units = units + 1;', 'SET `new_units` = `new_units` + 1;').replace('price + units;', 'price + `new_units`;'));
+  assert.throws(() => plan.rename(1, 'different_out'), /known scalar routine references/);
+  assert.throws(() => plan.rename(0, 'BASE'), /unused routine identifier/);
+  const ambiguous = source.replace('SET answer = base * 100 + price + units;', 'SELECT units FROM transaction_probe;');
+  assert.deepEqual(prepareRoutineSignature(ambiguous, ambiguous.indexOf(name), options).renameable, []);
+  const keyword = source.replace('IN units INT', 'IN `NULL` INT').replaceAll('DEFAULT units;', 'DEFAULT NULL;')
+    .replace('SET units = units + 1;', 'SET price = 1;').replace('price + units;', 'price + `NULL`;');
+  const keywordPlan = prepareRoutineSignature(keyword, keyword.indexOf(name), options);
+  assert.match(edits(keyword, keywordPlan.rename(0, 'renamed_null')), /DECLARE base INT DEFAULT NULL;/);
+  assert.match(edits(keyword, keywordPlan.rename(0, 'renamed_null')), /price \+ `renamed_null`;/);
+});
+
 test('Introduce Variable and Parameter preserve exact typed scalar literals and same-type local values', () => {
   const string = "'a''b, /* text */'";
   const draft = [
@@ -558,6 +579,21 @@ test('Change Signature walks the typed addition and unused removal commands with
     assert.match(removed.document.getText(), /CALL typed_ui\('Hi', @reported, @running\);/);
     assert.doesNotMatch(removed.document.getText(), /IN spare DATE/);
   } finally { removed.close(); }
+  const name = 'rename_by_key';
+  const renamed = editorHarness(signatureSource(name), name);
+  try {
+    renamed.app.choose = (items, options) => items.find(item => item.label ===
+      (options.title === 'Rename IN Parameter' ? 'units' : 'Rename IN Parameter…'));
+    renamed.app.input = options => {
+      assert.equal(options.title, 'Parameter Name');
+      assert.equal(options.validateInput('quantity'), undefined);
+      return 'quantity';
+    };
+    assert.equal(await renamed.run('rocketbrain.sql.changeRoutineSignature'), true);
+    assert.match(renamed.document.getText(), /IN `quantity` INT/);
+    assert.match(renamed.document.getText(), /SET answer = `quantity` \* 100 \+ price;/);
+    assert.match(renamed.document.getText(), /CALL rename_by_key\(8, @reordered, 15\);/);
+  } finally { renamed.close(); }
 });
 
 test('workspace routine commands compare exact file edits and reject a changed caller before bulk update', async t => {
@@ -696,7 +732,8 @@ test('owned server preserves same-named procedure and function results after a w
     const procedure = { key: 'queries/procedure.sql', source: `CALL ${name}(7, @distinct_procedure);\n` };
     const procedureDeclaration = { key: 'routines/procedure.sql',
       source: ['DELIMITER //', `CREATE PROCEDURE ${name}(IN amount INT, OUT result INT)`, 'BEGIN',
-        '  SET result = amount + 1000;', 'END//', 'DELIMITER ;', ''].join('\n') };
+        '  DECLARE original INT DEFAULT amount;', '  SET amount = amount + 1;',
+        '  SET result = original + amount - original + 999;', 'END//', 'DELIMITER ;', ''].join('\n') };
     const install = async source => {
       const [part] = splitFormatScript(source, observed).statements;
       await connection.query(source.slice(part.start, part.end));
@@ -736,8 +773,27 @@ test('owned server preserves same-named procedure and function results after a w
       assert.deepEqual(new Set(reorderedProcedure.map(edit => edit.key)), new Set([procedureDeclaration.key, procedure.key]));
       const update = file => ({ ...file, source: edits(file.source, reorderedProcedure.filter(edit => edit.key === file.key)) });
       await connection.query(`DROP PROCEDURE ${name}`);
-      await install(update(procedureDeclaration).source);
-      assert.deepEqual(await values([...files.slice(0, 3), update(procedure)]), ['815', '612', '1007']);
+      let reorderedDeclaration = update(procedureDeclaration), reorderedCaller = update(procedure);
+      await install(reorderedDeclaration.source);
+      assert.deepEqual(await values([...files.slice(0, 3), reorderedCaller]), ['815', '612', '1007']);
+      const renamePlan = prepareWorkspaceRoutineSignatureFromInvocation(reorderedCaller, reorderedCaller.source.indexOf(local),
+        observed, [reorderedDeclaration, ...files.slice(0, 3)]);
+      const rename = renamePlan.rename(1, 'requested_amount');
+      assert.ok(rename.every(edit => edit.key === reorderedDeclaration.key));
+      assert.equal(rename.length, 5);
+      reorderedDeclaration = { ...reorderedDeclaration, source: edits(reorderedDeclaration.source, rename) };
+      await connection.query(`DROP PROCEDURE ${name}`);
+      await install(reorderedDeclaration.source);
+      assert.deepEqual(await values([...files.slice(0, 3), reorderedCaller]), ['815', '612', '1007']);
+      const [functionBody, functionCaller, cteCaller] = files;
+      const functionPlan = prepareWorkspaceRoutineSignatureFromInvocation(functionCaller, functionCaller.source.indexOf(local),
+        observed, [functionBody, cteCaller, reorderedDeclaration, reorderedCaller]);
+      const renameUnits = functionPlan.rename(functionPlan.parameters.findIndex(item => item.name === 'units'), 'requested_units');
+      assert.ok(renameUnits.every(edit => edit.key === functionBody.key));
+      await connection.query(`DROP FUNCTION ${name}`);
+      await install(edits(functionBody.source, renameUnits));
+      assert.deepEqual(await values([...files.slice(0, 3), reorderedCaller]), ['815', '612', '1007']);
+      t.diagnostic(observed.dialect + ' preserved same-named procedure and function results after IN name changes.');
       t.diagnostic(observed.dialect + ' ' + server.version + ' preserved both typed function results and its separate same-named procedure.');
     } finally {
       await connection.query(`DROP FUNCTION IF EXISTS ${name}`);

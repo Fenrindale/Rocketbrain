@@ -56,7 +56,8 @@ function routine(source, part, options, allowFunctionReturn = false) {
     }
     argumentsByName.set(normalized(param[0]), declared);
     return { name: param[0].value, mode: explicit ? word(original[0]) : 'IN', type: declared,
-      start: part.start + original[0].start, end: part.start + original.at(-1).end };
+      start: part.start + original[0].start, end: part.start + original.at(-1).end,
+      nameStart: part.start + param[0].start, nameEnd: part.start + param[0].end };
   });
   const header = open.close + 1;
   const bodyHead = simple ? 'RETURN' : 'BEGIN';
@@ -441,6 +442,43 @@ function describeRoutineInvocation(source, offset, options) {
   return { kind, schema, name, open: part.start + open.end, close: part.start + tokens[open.close].start };
 }
 
+function scalarRoutineBindings(program) {
+  const keywords = new Set(['NULL', 'TRUE', 'FALSE', 'DEFAULT', 'CURRENT_USER', 'CURRENT_ROLE', 'CURRENT_DATE',
+    'CURRENT_TIME', 'CURRENT_TIMESTAMP', 'LOCALTIME', 'LOCALTIMESTAMP', 'UTC_DATE', 'UTC_TIME', 'UTC_TIMESTAMP']);
+  const fields = new Map(program.argumentsByName);
+  const refs = new Map(program.parameters.map(parameter => [parameter.name.toLowerCase(), []]));
+  const bind = token => refs.get(normalized(token))?.push(token);
+  let declarations = true;
+  for (const statement of program.body) {
+    const [command, target] = statement;
+    let expression;
+    if (declarations && word(command) === 'DECLARE') {
+      const at = statement.findIndex((token, index) => index > 1 && word(token) === 'DEFAULT');
+      const type = routineScalarType(statement.slice(2, at < 0 ? undefined : at));
+      if (!identifier(target) || !type || fields.has(normalized(target))) return;
+      expression = at < 0 ? [] : statement.slice(at + 1);
+      if (expression.some(token => identifier(token) && normalized(token) === normalized(target))) return;
+      fields.set(normalized(target), type);
+    } else {
+      declarations = false;
+      if (word(command) === 'SET' && identifier(target) && fields.has(normalized(target)) && symbol(statement[2], '=')) {
+        bind(target);
+        expression = statement.slice(3);
+      } else if (word(command) === 'RETURN' && program.type === 'FUNCTION') {
+        expression = statement.slice(1);
+      } else return;
+      if (!expression.length) return;
+    }
+    const known = expression.filter(token => identifier(token) && !keywords.has(word(token)) && fields.has(normalized(token)));
+    if (!known.length) continue;
+    if (expression.length !== 1) {
+      try { decimalExpression(expression, fields); } catch { return; }
+    }
+    for (const token of known) bind(token);
+  }
+  return refs;
+}
+
 function signatureChanges(program, declaration, calls, options, inputFor) {
   const fn = program.type === 'FUNCTION';
   const invocation = fn ? 'function invocation' : 'CALL';
@@ -463,13 +501,26 @@ function signatureChanges(program, declaration, calls, options, inputFor) {
   const slots = [{ ...declaration, open: program.parameterOpen, spans: program.parameters }, ...checked];
   const count = program.parameters.length;
   const workspace = declaration.key !== undefined;
+  const references = scalarRoutineBindings(program);
   const parameters = program.parameters.map(parameter => ({ name: parameter.name, mode: parameter.mode, type: parameter.type.sql,
     unused: (!workspace || parameter.mode === 'IN') &&
       !program.body.some(statement => statement.some(token => identifier(token) && normalized(token) === parameter.name.toLowerCase())) }));
   const validSlot = index => Number.isInteger(index) && index >= 0 && index < count;
   return { name: program.name, schema: program.schema, type: program.type, parameters, callCount: calls.length,
+    renameable: references ? parameters.flatMap((parameter, index) => parameter.mode === 'IN' ? [index] : []) : [],
     checkName: name => requireNewName(program, name),
     checkType: value => validateType(value, options),
+    rename(index, name) {
+      if (!references || !validSlot(index) || parameters[index].mode !== 'IN') {
+        throw Error('Choose an IN parameter with known scalar routine references.');
+      }
+      const parameter = program.parameters[index];
+      const replacement = requireNewName(program, name);
+      return [{ key: declaration.key, start: parameter.nameStart, end: parameter.nameEnd, text: replacement },
+        ...references.get(parameter.name.toLowerCase()).map(token => ({
+          key: declaration.key, start: program.part.start + token.start, end: program.part.start + token.end, text: replacement
+        }))];
+    },
     plan(from, to) {
       if (![from, to].every(validSlot)) throw Error('Choose two valid parameter positions.');
       const order = parameters.map((_, index) => index);
@@ -515,7 +566,8 @@ function prepareRoutineSignature(source, offset, options) {
   const changes = signatureChanges(program, { source }, calls, options);
   const local = edits => edits.map(({ key, ...edit }) => edit);
   return { ...changes, plan: (...args) => local(changes.plan(...args)),
-    add: args => local(changes.add(args)), remove: index => local(changes.remove(index)) };
+    add: args => local(changes.add(args)), remove: index => local(changes.remove(index)),
+    rename: (index, name) => local(changes.rename(index, name)) };
 }
 
 function workspaceCallSources(document, declaration, program, options, callerSpecific) {
