@@ -37,6 +37,17 @@ async function searchLocal(page, text, prefix, step) {
   step(prefix + ' editor → Ctrl+F', 'Opened Find in the active text editor and found the exact fixture text.');
 }
 
+async function searchWorkspace(page, text, filename, prefix, step) {
+  await placeCursor(page, text, 0);
+  await page.keyboard.press('Control+Shift+f');
+  const search = page.locator('.search-view:visible').first();
+  const input = search.locator('.search-widget textarea:visible, .search-widget input[type="text"]:visible').first();
+  await input.fill(text, { timeout: 10000 });
+  await page.keyboard.press('Enter');
+  await search.getByText(filename, { exact: true }).first().waitFor({ timeout: 15000 });
+  step(prefix + ' workspace → Ctrl+Shift+F', 'Opened workspace Find and found the exact fixture file by its contents.');
+}
+
 async function openFile(page, name) {
   const current = lines(page).first();
   if (await current.isVisible()) await current.click({ timeout: 10000 });
@@ -85,6 +96,7 @@ async function exerciseJavaEssentialKeys(page, step) {
   await page.keyboard.press('Control+NumpadAdd');
   await lines(page).filter({ hasText: 'private static int renameCandidate' }).first().waitFor({ timeout: 10000 });
   step('Java editor → Ctrl+NumPad -/+', 'Collapsed and expanded the same Java class using physical numpad keys.');
+  await searchWorkspace(page, 'keymapcase', javaFile, 'Java', step);
   await code(page).getByRole('tab', { name: /\bApp\.java\b/ }).first().click({ timeout: 10000 });
 }
 
@@ -115,6 +127,8 @@ async function exerciseSqlEssentialKeys(page, step) {
   await page.keyboard.press('Shift+F2');
   await status(page).getByText(/^Ln 3, Col /).first().waitFor({ timeout: 10000 });
   step('SQL editor → F2 and Shift+F2', 'Moved across the two SQL diagnostics in the current file and back to the first.');
+  await page.keyboard.press('Escape');
+  await searchWorkspace(page, 'missing_left', sqlFile, 'Database', step);
 }
 
 module.exports = { seedEssentialKeys, exerciseJavaEssentialKeys, exerciseSqlEssentialKeys };
