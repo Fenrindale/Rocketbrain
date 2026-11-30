@@ -201,6 +201,7 @@ test('Oracle Free uses package-body PL/Scope call signatures to step to the sele
     assert.deepEqual(await session.resolveStepTargets([]), []);
     await assert.rejects(session.stepIntoTarget('RB_PROBE_SIBLINGS.FIRST_STEP'), { code: 'invalid-step-target' });
     assert.equal(session.phase, 'paused');
+    assert.equal(await session.removeBreakpoint(line), true);
     assert.deepEqual(await session.step('resume'), { kind: 'finished', value: null, cleanup: { complete: true, issues: [] } });
   }, undefined, { contextBlock: 'BEGIN RB_PROBE_TEST.RB_PROBE_SIBLINGS.RUN_REPEAT(5); END;' });
 });
