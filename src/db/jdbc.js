@@ -311,4 +311,4 @@ async function runJdbc({ javaHome, profile, credential, operation, sql = '', obj
   });
 }
 
-module.exports = { examineJdbcDriver, runJdbc, credentials, classpathFingerprint, maxLibraries, javaExecutable };
+module.exports = { examineJdbcDriver, runJdbc, credentials, classpathFingerprint, maxLibraries, javaExecutable, copyJdbcDriverArtifact: driverCopy };
