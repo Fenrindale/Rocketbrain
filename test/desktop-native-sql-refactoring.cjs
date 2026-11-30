@@ -67,10 +67,10 @@ async function exerciseSqlRefactorings(page, step) {
   await placeCursor(page, 'rb_refactor_order', 1);
   await page.keyboard.press('Control+F6');
   await picker(page).getByText('price', { exact: true }).first().click({ timeout: 10000 });
-  await picker(page).getByText('Input position 1', { exact: true }).first().click({ timeout: 10000 });
-  await visibleText(page, 'CREATE PROCEDURE rb_refactor_order(IN price BIGINT, OUT answer BIGINT, IN units INT)');
-  await visibleText(page, 'CALL rb_refactor_order(15, @result, 8);');
-  step('Database SQL editor → Ctrl+F6', 'Reordered the selected procedure input and its direct CALL arguments, preserving the OUT slot.');
+  await picker(page).getByText('Position 1', { exact: true }).first().click({ timeout: 10000 });
+  await visibleText(page, 'CREATE PROCEDURE rb_refactor_order(IN price BIGINT, IN units INT, OUT answer BIGINT)');
+  await visibleText(page, 'CALL rb_refactor_order(15, 8, @result);');
+  step('Database SQL editor → Ctrl+F6', 'Moved the chosen declaration to its new position and moved the matching arguments, including the same OUT variable.');
 
   await openSqlFixture(page, parameterFile);
   await selectAssignment(page, inputExpression);

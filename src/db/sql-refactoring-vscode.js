@@ -53,26 +53,59 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis }) {
     source.assertEditor();
     const variable = plan.mode === 'variable';
     const name = await vscode.window.showInputBox({ title: variable ? 'Introduce Variable' : 'Introduce Parameter', value: plan.suggested,
-      prompt: variable ? 'Name the BIGINT local in ' + plan.name :
-        `Name the BIGINT input in ${plan.name}. Updates ${plan.callCount} direct CALL(s) in this file. Review external callers before deployment.`,
+      prompt: variable ? `Name the ${plan.type} local in ${plan.name}` :
+        `Name the ${plan.type} input in ${plan.name}. Updates ${plan.callCount} direct CALL(s) in this file. Review external callers before deployment.`,
       validateInput(value) { try { plan.plan(value); } catch (error) { return error.message; } } });
     if (name === undefined) return;
     return apply(source, plan.plan(name));
   }
 
+  function validateInput(check) {
+    return value => { try { check(value); } catch (error) { return error.message; } };
+  }
+
+  async function addParameter(source, plan) {
+    const modes = [{ label: 'IN', description: 'Input value' }, { label: 'OUT', description: 'Output variable' },
+      { label: 'INOUT', description: 'Input and output variable' }];
+    const mode = await vscode.window.showQuickPick(modes, { title: 'Parameter Mode' });
+    if (!modes.includes(mode)) return;
+    source.assertEditor();
+    const name = await vscode.window.showInputBox({ title: 'Parameter Name', validateInput: validateInput(plan.checkName) });
+    if (name === undefined) return;
+    source.assertEditor();
+    const type = await vscode.window.showInputBox({ title: 'Parameter Type', value: 'BIGINT', validateInput: validateInput(plan.checkType) });
+    if (type === undefined) return;
+    source.assertEditor();
+    const argumentsFor = value => ({ name, mode: mode.label, type, value });
+    const value = await vscode.window.showInputBox({ title: 'New CALL Argument',
+      prompt: mode.label === 'IN' ? 'Enter a literal for all matching CALLs' : 'Enter a writable @variable for all matching CALLs',
+      value: mode.label === 'IN' ? 'NULL' : '', validateInput: validateInput(value => plan.add(argumentsFor(value))) });
+    if (value !== undefined) return apply(source, plan.add(argumentsFor(value)));
+  }
+
   async function changeSignature(source, plan) {
     source.assertEditor();
-    const choices = plan.inputs.map((label, index) => ({ label, index }));
-    const moved = await vscode.window.showQuickPick(choices, { title: 'Change Signature · ' + plan.name, placeHolder: 'Choose the input parameter to move' });
-    if (!moved) return;
-    source.assertEditor();
-    const positions = choices.filter(item => item.index !== moved.index).map(item => ({
-      label: `Input position ${item.index + 1}`, description: `Currently ${item.label}`, index: item.index
-    }));
-    const target = await vscode.window.showQuickPick(positions, { title: 'Move ' + moved.label,
+    const entries = plan.parameters.map((parameter, index) => ({ label: parameter.name,
+      description: `${parameter.mode} ${parameter.type}`, index, unused: parameter.unused }));
+    const unused = entries.filter(item => item.unused);
+    const add = { label: 'Add Parameter…' }, remove = { label: 'Remove Unused Parameter…' };
+    const choices = [...(entries.length > 1 ? entries : []), add, ...(unused.length ? [remove] : [])];
+    const choice = await vscode.window.showQuickPick(choices, { title: 'Change Signature · ' + plan.name,
       placeHolder: `Updates ${plan.callCount} direct CALL(s) in this file. Review external callers before deployment.` });
-    if (!target) return;
-    return apply(source, plan.plan(moved.index, target.index));
+    if (!choices.includes(choice)) return;
+    source.assertEditor();
+    if (choice === add) return addParameter(source, plan);
+    if (choice === remove) {
+      const selected = await vscode.window.showQuickPick(unused, { title: 'Remove Unused Parameter',
+        placeHolder: 'Removes the declaration and its argument from every matched CALL' });
+      if (unused.includes(selected)) return apply(source, plan.remove(selected.index));
+      return;
+    }
+    const positions = entries.filter(item => item.index !== choice.index).map(item => ({
+      label: `Position ${item.index + 1}`, description: `Currently ${item.label}`, index: item.index
+    }));
+    const target = await vscode.window.showQuickPick(positions, { title: 'Move ' + choice.label });
+    if (positions.includes(target)) return apply(source, plan.plan(choice.index, target.index));
   }
 
   async function refactorThis() {

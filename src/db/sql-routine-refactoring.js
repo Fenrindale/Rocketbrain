@@ -3,12 +3,14 @@
 const { sourceTokens, sourceLayout } = require('./sql-analysis');
 const { compoundCreation, splitFormatScript } = require('./sql-format-script');
 const { standaloneProcedureCall } = require('./sql-routine-references');
+const { integerFits, routineScalarType, supportedScalarLiteral } = require('./sql-routine-scalar-types');
 
 const word = token => token?.kind === 'word' ? token.upper : '';
 const symbol = (token, value) => token?.kind === 'symbol' && token.value === value;
 const identifier = token => token && ['identifier', 'word'].includes(token.kind);
 const normalized = token => token.value.toLowerCase();
-const integers = new Set(['TINYINT', 'SMALLINT', 'MEDIUMINT', 'INT', 'INTEGER', 'BIGINT']);
+const modes = new Set(['IN', 'OUT', 'INOUT']);
+const characteristics = new Set(['DETERMINISTIC', 'NOT', 'LANGUAGE', 'CONTAINS', 'NO', 'READS', 'MODIFIES', 'SQL', 'COMMENT']);
 const maximum = 9223372036854775807n;
 const minimum = -9223372036854775808n;
 
@@ -40,13 +42,15 @@ function routine(source, part, options) {
   const groups = split(tokens, opening + 1, open.close, ',');
   const argumentsByName = new Map();
   const parameters = groups.map(original => {
-    const explicit = ['IN', 'OUT', 'INOUT'].includes(word(original[0]));
+    const explicit = modes.has(word(original[0]));
     const param = explicit ? original.slice(1) : original;
-    if (param.length !== 2 || !identifier(param[0]) || !integers.has(word(param[1])) || argumentsByName.has(normalized(param[0]))) {
-      throw Error('This refactoring supports parameters declared with signed integer types.');
+    const declared = routineScalarType(param.slice(1));
+    if (!identifier(param[0]) || !declared || argumentsByName.has(normalized(param[0])) || type === 'FUNCTION' && explicit) {
+      throw Error('Use distinct parameters with supported MySQL and MariaDB scalar types.');
     }
-    argumentsByName.set(normalized(param[0]), word(param[1]));
-    return { name: param[0].value, mode: explicit ? word(original[0]) : 'IN', start: part.start + original[0].start, end: part.start + original.at(-1).end };
+    argumentsByName.set(normalized(param[0]), declared);
+    return { name: param[0].value, mode: explicit ? word(original[0]) : 'IN', type: declared,
+      start: part.start + original[0].start, end: part.start + original.at(-1).end };
   });
   const header = open.close + 1;
   const start = tokens.findIndex((token, index) => index >= header && word(token) === 'BEGIN');
@@ -54,28 +58,33 @@ function routine(source, part, options) {
   if (word(tokens[end]) !== 'END' || symbol(tokens[start - 1], ':') || !symbol(tokens[end - 1], ';')) {
     throw Error('Use a complete, unlabelled BEGIN … END routine body.');
   }
-  const returnType = type === 'FUNCTION' && word(tokens[header]) === 'RETURNS' ? word(tokens[header + 1]) : '';
-  if (type === 'FUNCTION' && (!integers.has(returnType) || symbol(tokens[header + 2], '(') || ['UNSIGNED', 'ZEROFILL'].includes(word(tokens[header + 2])))) {
-    throw Error('Use a routine whose function return type is a signed integer.');
+  let returnType;
+  if (type === 'FUNCTION') {
+    const tail = tokens.slice(header + 1, start);
+    const last = tail.findIndex(token => characteristics.has(word(token)));
+    if (word(tokens[header]) === 'RETURNS') returnType = routineScalarType(last < 0 ? tail : tail.slice(0, last));
+    if (!returnType) throw Error('Use a function with a supported scalar return type.');
   }
-  return { name: name.value, schema: schema?.value, tokens, type, part, parameters,
-    nameStart: part.start + (schema ?? name).start, parameterClose: part.start + tokens[open.close].start,
+  return { name: name.value, schema: schema?.value, tokens, type, part, parameters, returnType,
+    nameStart: part.start + (schema ?? name).start, parameterOpen: part.start + open.end, parameterClose: part.start + tokens[open.close].start,
     argumentsByName, body: split(tokens, start + 1, end, ';') };
 }
 
 function selectedExpression(program, selection) {
   const { body, argumentsByName, tokens, part } = program;
   const fields = new Map(argumentsByName);
-  let compatible;
   let found;
   let declarationsOpen = true;
   for (const statement of body) {
     const [command, target, type] = statement;
     if (!command) throw Error('Complete each routine statement before refactoring.');
-    if (declarationsOpen && word(command) === 'DECLARE' && identifier(target) && integers.has(word(type)) &&
-        (statement.length === 3 || word(statement[3]) === 'DEFAULT') && !fields.has(normalized(target))) {
-      fields.set(normalized(target), word(type));
-      continue;
+    if (declarationsOpen && word(command) === 'DECLARE' && identifier(target) && !fields.has(normalized(target))) {
+      const defaultAt = statement.findIndex((token, index) => index > 1 && word(token) === 'DEFAULT');
+      const declaration = routineScalarType(statement.slice(2, defaultAt < 0 ? undefined : defaultAt));
+      if (declaration) {
+        fields.set(normalized(target), declaration);
+        continue;
+      }
     }
     declarationsOpen = false;
     const assignment = word(command) === 'SET' && identifier(target) && fields.has(normalized(target)) && symbol(type, '=');
@@ -85,13 +94,13 @@ function selectedExpression(program, selection) {
     if (!expression.length) throw Error('Complete each routine assignment or return expression.');
     const start = part.start + expression[0].start, end = part.start + expression.at(-1).end;
     if (selection.start === start && selection.end === end) {
-      compatible = new Set(fields.keys());
-      found = { start, end, statementAt: part.start + command.start, declarationAt: part.start + body[0][0].start, expression };
+      found = { start, end, statementAt: part.start + command.start, declarationAt: part.start + body[0][0].start, expression,
+        type: assignment ? fields.get(normalized(target)) : program.returnType, fields: new Map(fields) };
     }
   }
   if (!found) throw Error('Select the entire right-hand expression of a routine SET or RETURN.');
   if (tokens.some(token => token.kind === 'parameter')) throw Error('Use formal parameters and local variables in the routine body.');
-  return { ...found, compatible };
+  return found;
 }
 
 function integerExpression(tokens, fields) {
@@ -152,7 +161,7 @@ function matchingCalls(source, parts, program, options) {
     if (groups.length !== program.parameters.length || groups.some(group => !group.length)) {
       throw Error('Use explicit parentheses and the current argument count in every CALL.');
     }
-    calls.push({ start: part.start, arguments: groups, close: part.start + close.start });
+    calls.push({ start: part.start, arguments: groups, open: part.start + tokens[close.open].end, close: part.start + close.start });
   }
   if (!calls.length) throw Error('Include a matching direct CALL after the procedure definition.');
   return calls;
@@ -162,11 +171,44 @@ function routineOptions(options) {
   if (!['mysql', 'mariadb'].includes(options.dialect) || options.sqlMode?.includes('ORACLE')) throw Error('Open a MySQL or MariaDB routine draft.');
 }
 
+function hasComments(text, options) {
+  return sourceLayout(text, options).nonCode.some(({ start }) =>
+    text[start] === '#' || text.startsWith('--', start) || text.startsWith('/*', start));
+}
+
+function requireNewName(program, name) {
+  if (typeof name !== 'string' || !/^[A-Za-z_][A-Za-z0-9_]{0,63}$/.test(name) ||
+      program.tokens.some(token => identifier(token) && normalized(token) === name.toLowerCase())) {
+    throw Error('Enter an unused routine identifier of up to 64 letters, digits, or underscores.');
+  }
+  return '`' + name + '`';
+}
+
+function extractionType(selected, expression, mode) {
+  const { type, fields } = selected;
+  let numericError;
+  if (type.family === 'integer' && !type.unsigned) {
+    const numeric = mode === 'variable'
+      ? new Set([...fields].filter(([, type]) => type.family === 'integer' && !type.unsigned).map(([name]) => name))
+      : new Set();
+    try {
+      const constant = integerExpression(selected.expression, numeric);
+      return { type: 'BIGINT', argument: constant?.toString() };
+    } catch (error) { numericError = error; }
+  }
+  if (supportedScalarLiteral(selected.expression, type)) return { type: type.sql, argument: expression };
+  const [field] = selected.expression;
+  if (mode === 'variable' && selected.expression.length === 1 && identifier(field) && fields.get(normalized(field))?.sql === type.sql) {
+    return { type: type.sql };
+  }
+  throw numericError ?? Error('Select a literal that fits the target type or a same-type local value.');
+}
+
 function prepareRoutineRefactor(source, { start, end }, options, mode) {
   routineOptions(options);
   if (!['variable', 'parameter'].includes(mode)) throw Error('Choose a routine refactoring.');
   if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || end > source.length || start >= end) {
-    throw Error('Select a complete integer expression in a stored routine.');
+    throw Error('Select a complete scalar expression in a stored routine.');
   }
   const text = source.slice(start, end);
   const first = start + text.length - text.trimStart().length, last = start + text.trimEnd().length;
@@ -176,21 +218,18 @@ function prepareRoutineRefactor(source, { start, end }, options, mode) {
   const program = routine(source, part, options);
   const selected = selectedExpression(program, { start: first, end: last });
   const expression = source.slice(first, last);
-  if (sourceLayout(expression, options).nonCode.length) throw Error('Select an integer expression without comments.');
-  const constant = integerExpression(selected.expression, mode === 'variable' ? selected.compatible : new Set());
+  if (hasComments(expression, options)) throw Error('Select a routine expression without comments.');
+  const extracted = extractionType(selected, expression, mode);
   let calls;
   if (mode === 'parameter') {
     if (program.type !== 'PROCEDURE') throw Error('Parameter introduction supports standalone procedure drafts with direct CALLs.');
     calls = matchingCalls(source, statements, program, options);
   }
   return {
-    mode, name: program.name, callCount: calls?.length ?? 0, suggested: mode === 'variable' ? 'extracted_value' : 'input_value',
+    mode, name: program.name, type: extracted.type, callCount: calls?.length ?? 0,
+    suggested: mode === 'variable' ? 'extracted_value' : 'input_value',
     plan(name) {
-      if (typeof name !== 'string' || !/^[A-Za-z_][A-Za-z0-9_]{0,63}$/.test(name) ||
-          program.tokens.some(token => identifier(token) && normalized(token) === name.toLowerCase())) {
-        throw Error('Enter an unused routine identifier of up to 64 letters, digits, or underscores.');
-      }
-      const quoted = '`' + name + '`';
+      const quoted = requireNewName(program, name);
       const changes = [{ start: first, end: last, text: quoted }];
       const eol = source.includes('\r\n') ? '\r\n' : '\n';
       const padding = at => {
@@ -204,15 +243,59 @@ function prepareRoutineRefactor(source, { start, end }, options, mode) {
       };
       if (mode === 'parameter') {
         const separator = program.parameters.length ? ', ' : '';
-        insert(program.parameterClose, separator + 'IN ' + quoted + ' BIGINT');
-        for (const call of calls) insert(call.close, separator + constant);
+        insert(program.parameterClose, separator + 'IN ' + quoted + ' ' + extracted.type);
+        for (const call of calls) insert(call.close, separator + extracted.argument);
       } else {
-        insert(selected.declarationAt, 'DECLARE ' + quoted + ' BIGINT;' + padding(selected.declarationAt));
+        insert(selected.declarationAt, 'DECLARE ' + quoted + ' ' + extracted.type + ';' + padding(selected.declarationAt));
         insert(selected.statementAt, 'SET ' + quoted + ' = ' + expression + ';' + padding(selected.statementAt));
       }
       return changes;
     }
   };
+}
+
+function callSlots(call) {
+  return { open: call.open, spans: call.arguments.map(tokens => ({
+    start: call.start + tokens[0].start, end: call.start + tokens.at(-1).end
+  })) };
+}
+
+function appendSlot({ open, spans }, text) {
+  const at = spans.at(-1)?.end ?? open;
+  return { start: at, end: at, text: (spans.length ? ', ' : '') + text };
+}
+
+function removeSlot({ spans }, slot) {
+  const current = spans[slot];
+  const previous = spans[slot - 1], following = spans[slot + 1];
+  return { start: previous?.end ?? current.start, end: previous ? current.end : following?.start ?? current.end, text: '' };
+}
+
+function validateInputArgument(tokens, parameter) {
+  if (supportedScalarLiteral(tokens, parameter.type)) return;
+  if (parameter.type.family === 'integer' && !parameter.type.unsigned &&
+      integerFits(integerExpression(tokens, new Set()), parameter.type)) return;
+  throw Error('Choose a side-effect-free literal that fits ' + parameter.type.sql + ' for ' + parameter.name + '.');
+}
+
+function outputVariable(tokens) {
+  if (tokens.length === 1 && tokens[0].kind === 'parameter' && /^@[A-Za-z_][A-Za-z0-9_]{0,63}$/.test(tokens[0].value)) {
+    return tokens[0].value.toLowerCase();
+  }
+  throw Error('Use an explicit writable @variable for every OUT or INOUT argument.');
+}
+
+function parseInputText(value, options, description) {
+  if (typeof value !== 'string' || !value.trim() || Buffer.byteLength(value) > 4096 || hasComments(value, options)) {
+    throw Error('Enter ' + description + ' without comments.');
+  }
+  return sourceTokens(value, options);
+}
+
+function validateType(value, options) {
+  const type = routineScalarType(parseInputText(value, options, 'a supported scalar data type'));
+  if (!type) throw Error('Use a supported type such as BIGINT, DECIMAL(12,2), VARCHAR(80), or DATE.');
+  return type;
 }
 
 function prepareRoutineSignature(source, offset, options) {
@@ -225,31 +308,60 @@ function prepareRoutineSignature(source, offset, options) {
       program.body.flat().some(token => ['CALL', 'PREPARE', 'EXECUTE'].includes(word(token)))) {
     throw Error('Place the caret on a standalone procedure signature without indirect callers in its body.');
   }
-  const inputs = program.parameters.flatMap((parameter, index) => parameter.mode === 'IN' ? [index] : []);
-  if (inputs.length < 2) throw Error('Use a procedure with at least two signed integer IN parameters.');
-  const parameterText = source.slice(program.parameters[0].start, program.parameterClose);
-  if (sourceLayout(parameterText, options).nonCode.length) throw Error('Move signature comments out of parameter ranges before reordering.');
+  const parameterText = source.slice(program.parameterOpen, program.parameterClose);
+  if (hasComments(parameterText, options)) throw Error('Move signature comments out of the parameter list before refactoring.');
   const calls = matchingCalls(source, statements, program, options);
-  const locations = calls.map(call => {
-    const spans = call.arguments.map(tokens => ({ start: call.start + tokens[0].start, end: call.start + tokens.at(-1).end }));
-    if (sourceLayout(source.slice(spans[0].start, call.close), options).nonCode.length) throw Error('Move argument comments outside the matching CALL before reordering.');
-    for (const slot of inputs) {
-      const tokens = call.arguments[slot];
-      if (tokens.length !== 1 || word(tokens[0]) !== 'NULL') integerExpression(tokens, new Set());
+  const checked = calls.map(call => {
+    if (hasComments(source.slice(call.open, call.close), options)) throw Error('Move argument comments outside the matching CALL before refactoring.');
+    const writable = new Set();
+    for (const [index, parameter] of program.parameters.entries()) {
+      const tokens = call.arguments[index];
+      if (parameter.mode === 'IN') validateInputArgument(tokens, parameter);
+      else {
+        const variable = outputVariable(tokens);
+        if (writable.has(variable)) throw Error('Use distinct OUT and INOUT variables in each matching CALL.');
+        writable.add(variable);
+      }
     }
-    return spans;
+    return { ...callSlots(call), writable };
   });
-  return { name: program.name, inputs: inputs.map(slot => program.parameters[slot].name), callCount: calls.length,
+  const slots = [{ open: program.parameterOpen, spans: program.parameters }, ...checked];
+  const count = program.parameters.length;
+  const parameters = program.parameters.map(parameter => ({ name: parameter.name, mode: parameter.mode, type: parameter.type.sql,
+    unused: !program.body.some(statement => statement.some(token => identifier(token) && normalized(token) === parameter.name.toLowerCase())) }));
+  const validSlot = index => Number.isInteger(index) && index >= 0 && index < count;
+  return { name: program.name, parameters, callCount: calls.length,
+    checkName: name => requireNewName(program, name),
+    checkType: value => validateType(value, options),
     plan(from, to) {
-      if (![from, to].every(index => Number.isInteger(index) && index >= 0 && index < inputs.length)) throw Error('Choose two valid input positions.');
-      const order = [...inputs];
+      if (![from, to].every(validSlot)) throw Error('Choose two valid parameter positions.');
+      const order = parameters.map((_, index) => index);
       order.splice(to, 0, ...order.splice(from, 1));
-      return [program.parameters, ...locations].flatMap(spans => inputs.flatMap((slot, index) => {
-        const move = order[index];
-        if (slot === move) return [];
-        return [{ start: spans[slot].start, end: spans[slot].end, text: source.slice(spans[move].start, spans[move].end) }];
+      return slots.flatMap(({ spans }) => order.flatMap((moved, index) => {
+        if (index === moved) return [];
+        return [{ start: spans[index].start, end: spans[index].end, text: source.slice(spans[moved].start, spans[moved].end) }];
       }));
-    } };
+    },
+    remove(index) {
+      if (!validSlot(index) || !parameters[index].unused) throw Error('Choose a parameter with no references in the procedure body.');
+      return slots.map(location => removeSlot(location, index));
+    },
+    add({ name, mode, type, value }) {
+      if (!modes.has(mode)) throw Error('Choose IN, OUT or INOUT.');
+      const quoted = requireNewName(program, name);
+      const declared = validateType(type, options);
+      const tokens = parseInputText(value, options, 'a CALL argument');
+      if (mode === 'IN') validateInputArgument(tokens, { name, type: declared });
+      else {
+        const variable = outputVariable(tokens);
+        if (checked.some(location => location.writable.has(variable))) {
+          throw Error('Use a new writable @variable for the added OUT or INOUT argument.');
+        }
+      }
+      return [appendSlot(slots[0], mode + ' ' + quoted + ' ' + declared.sql),
+        ...checked.map(location => appendSlot(location, value.trim()))];
+    }
+  };
 }
 
 module.exports = { prepareRoutineRefactor, prepareRoutineSignature };

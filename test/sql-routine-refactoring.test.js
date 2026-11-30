@@ -69,19 +69,82 @@ test('SQL routine extraction rejects invalid selections, side effects, unresolve
   assert.throws(() => prepareRoutineRefactor(dependencies, selection(dependencies, expression), options, 'parameter'), /integer literals/);
 });
 
-test('Change Signature permutes signed IN declarations and caller inputs while leaving OUT positions fixed', () => {
+test('Change Signature moves each declaration with its matching CALL argument across modes', () => {
   const source = signatureSource('reorder_proc');
   const prepared = prepareRoutineSignature(source, source.indexOf('reorder_proc'), options);
-  assert.deepEqual(prepared.inputs, ['units', 'price']);
+  assert.deepEqual(prepared.parameters, [
+    { name: 'units', mode: 'IN', type: 'INT', unused: false },
+    { name: 'answer', mode: 'OUT', type: 'BIGINT', unused: false },
+    { name: 'price', mode: 'IN', type: 'BIGINT', unused: false }
+  ]);
   assert.deepEqual(prepared.plan(1, 1), []);
-  const result = edits(source, prepared.plan(0, 1));
-  assert.match(result, /reorder_proc\(IN price BIGINT, OUT answer BIGINT, IN units INT\)/);
-  assert.match(result, /CALL reorder_proc\(15, @reordered, 8\);/);
+  const result = edits(source, prepared.plan(2, 0));
+  assert.match(result, /reorder_proc\(IN price BIGINT, IN units INT, OUT answer BIGINT\)/);
+  assert.match(result, /CALL reorder_proc\(15, 8, @reordered\);/);
   assert.match(result, /SET answer = units \* 100 \+ price;/);
   const dependent = signatureSource('reorder_proc', 'CALL reorder_proc(@other, @reordered, 15);');
   assert.throws(() => prepareRoutineSignature(dependent, dependent.indexOf('reorder_proc'), options), /integer literals/);
   const comment = signatureSource('reorder_proc', 'CALL reorder_proc(8, @reordered, /* annotation */ 15);');
   assert.throws(() => prepareRoutineSignature(comment, comment.indexOf('reorder_proc'), options), /comments/);
+});
+
+const typedSource = (name, args = "'Hi', @reported, @running, '2026-06-01'") => [
+  'DELIMITER //', `CREATE PROCEDURE ${name}(IN label_text VARCHAR(40), OUT reported DECIMAL(12,2), INOUT running DECIMAL(12,2), IN spare DATE)`,
+  'BEGIN', '  SET running = running + 1.25;', '  SET reported = running + CHAR_LENGTH(label_text);', 'END//', 'DELIMITER ;',
+  `CALL ${name}(${args});`, ''
+].join('\n');
+
+test('Change Signature can add typed IN, OUT and INOUT slots and remove unused parameters with exact caller edits', () => {
+  const name = 'rocketbrain_fixture.typed_proc';
+  const source = typedSource(name);
+  const plan = prepareRoutineSignature(source, source.indexOf(name), options);
+  const moved = edits(source, plan.plan(2, 0));
+  assert.match(moved, /\(INOUT running DECIMAL\(12,2\), IN label_text VARCHAR\(40\), OUT reported DECIMAL\(12,2\), IN spare DATE\)/);
+  assert.match(moved, /typed_proc\(@running, 'Hi', @reported, '2026-06-01'\);/);
+  assert.match(edits(source, plan.remove(3)), /typed_proc\('Hi', @reported, @running\);/);
+  assert.throws(() => plan.remove(2), /no references/);
+  for (const [mode, type, value] of [['IN', 'VARCHAR(20)', "'a''b'"], ['OUT', 'DECIMAL(10,2)', '@extra_report'],
+      ['INOUT', 'INT UNSIGNED', '@extra_counter']]) {
+    const result = edits(source, plan.add({ name: 'extra', mode, type, value }));
+    assert.ok(result.includes(', ' + mode + ' `extra` ' + type + ')'));
+    assert.ok(result.includes("'2026-06-01', " + value + ');'));
+  }
+  assert.throws(() => plan.add({ name: 'extra', mode: 'OUT', type: 'INT', value: '@RUNNING' }), /new writable/);
+  assert.throws(() => plan.add({ name: 'extra', mode: 'INOUT', type: 'INT', value: '12' }), /writable @variable/);
+  assert.throws(() => plan.add({ name: 'extra', mode: 'IN', type: 'DECIMAL(4,2)', value: '1.234' }), /fits DECIMAL/);
+  assert.throws(() => plan.add({ name: 'extra', mode: 'IN', type: 'DATE', value: "'2026-02-30'" }), /fits DATE/);
+  const alias = typedSource(name, "'Hi', @same, @SAME, '2026-06-01'");
+  assert.throws(() => prepareRoutineSignature(alias, alias.indexOf(name), options), /distinct OUT and INOUT/);
+  const wrongSchema = source.replace('CALL ' + name, 'CALL alternate.typed_proc');
+  assert.throws(() => prepareRoutineSignature(wrongSchema, wrongSchema.indexOf(name), options), /direct CALLs to that routine/);
+  const empty = 'DELIMITER //\nCREATE PROCEDURE empty_p() BEGIN SELECT 1; END//\nDELIMITER ;\nCALL empty_p();';
+  const emptyPlan = prepareRoutineSignature(empty, empty.indexOf('empty_p'), options);
+  const adjusted = edits(empty, emptyPlan.add({ name: 'label_value', mode: 'IN', type: 'VARCHAR(4)', value: "'tag'" }));
+  assert.match(adjusted, /empty_p\(IN `label_value` VARCHAR\(4\)\)/);
+  assert.match(adjusted, /CALL empty_p\('tag'\);/);
+});
+
+test('Introduce Variable and Parameter preserve exact typed scalar literals and same-type local values', () => {
+  const string = "'a''b, /* text */'";
+  const draft = [
+    'DELIMITER //', 'CREATE PROCEDURE messages(OUT reported VARCHAR(24))', 'BEGIN', `  SET reported = ${string};`, 'END//',
+    'DELIMITER ;', 'CALL messages(@reported);', ''
+  ].join('\n');
+  const introduced = prepareRoutineRefactor(draft, selection(draft, string), options, 'parameter');
+  assert.equal(introduced.type, 'VARCHAR(24)');
+  const parameter = edits(draft, introduced.plan('message_value'));
+  assert.match(parameter, /IN `message_value` VARCHAR\(24\)/);
+  assert.ok(parameter.includes(`CALL messages(@reported, ${string});`));
+  const decimal = '12.50';
+  const numeric = functionSource('amount_fn', decimal).replace('RETURNS BIGINT', 'RETURNS DECIMAL(8,2)');
+  const local = prepareRoutineRefactor(numeric, selection(numeric, decimal), options, 'variable');
+  assert.equal(local.type, 'DECIMAL(8,2)');
+  assert.match(edits(numeric, local.plan('amount_value')), /DECLARE `amount_value` DECIMAL\(8,2\);\n  SET `amount_value` = 12\.50;/);
+  const field = draft.replace('OUT reported VARCHAR(24)', 'IN source_text VARCHAR(24), OUT reported VARCHAR(24)')
+    .replace(string, 'source_text').replace('(@reported)', "('hello', @reported)");
+  const rhs = field.indexOf(' = source_text') + 3;
+  assert.equal(prepareRoutineRefactor(field, { start: rhs, end: rhs + 'source_text'.length }, options, 'variable').type, 'VARCHAR(24)');
+  assert.throws(() => prepareRoutineRefactor(field, { start: rhs, end: rhs + 'source_text'.length }, options, 'parameter'), /literal/);
 });
 
 function editorHarness(text, selected) {
@@ -154,23 +217,49 @@ test('local rename route and pending source edits are rechecked before any chang
   } finally { query.close(); }
 });
 
-test('Change Signature command picks a named input and a new position before applying', async () => {
+test('Change Signature command picks a named parameter and a new position before applying', async () => {
   const source = signatureSource('reorder_proc');
   const host = editorHarness(source, 'reorder_proc');
   try {
     host.app.choose = (items, options) => {
       if (options.title === 'Change Signature · reorder_proc') return items.find(item => item.label === 'price');
       assert.equal(options.title, 'Move price');
-      return items.find(item => item.label === 'Input position 1');
+      return items.find(item => item.label === 'Position 1');
     };
     assert.equal(await host.run('rocketbrain.sql.changeRoutineSignature'), true);
-    assert.match(host.document.getText(), /CALL reorder_proc\(15, @reordered, 8\);/);
+    assert.match(host.document.getText(), /CALL reorder_proc\(15, 8, @reordered\);/);
   } finally { host.close(); }
+});
+
+test('Change Signature walks the typed addition and unused removal commands with reviewed matching CALLs', async () => {
+  const src = typedSource('typed_ui');
+  const added = editorHarness(src, 'typed_ui');
+  try {
+    added.app.choose = (items, options) => items.find(item => item.label ===
+      (options.title === 'Parameter Mode' ? 'OUT' : 'Add Parameter…'));
+    const values = { 'Parameter Name': 'new_report', 'Parameter Type': 'VARCHAR(20)', 'New CALL Argument': '@extra' };
+    added.app.input = options => {
+      assert.equal(options.validateInput(values[options.title]), undefined);
+      return values[options.title];
+    };
+    assert.equal(await added.run('rocketbrain.sql.changeRoutineSignature'), true);
+    assert.match(added.document.getText(), /OUT `new_report` VARCHAR\(20\)/);
+    assert.match(added.document.getText(), /CALL typed_ui\('Hi', @reported, @running, '2026-06-01', @extra\);/);
+  } finally { added.close(); }
+  const removed = editorHarness(src, 'typed_ui');
+  try {
+    removed.app.choose = (items, options) => items.find(item => item.label ===
+      (options.title === 'Remove Unused Parameter' ? 'spare' : 'Remove Unused Parameter…'));
+    assert.equal(await removed.run('rocketbrain.sql.changeRoutineSignature'), true);
+    assert.match(removed.document.getText(), /CALL typed_ui\('Hi', @reported, @running\);/);
+    assert.doesNotMatch(removed.document.getText(), /IN spare DATE/);
+  } finally { removed.close(); }
 });
 
 const configPath = process.env.ROCKETBRAIN_TEST_MYSQL_CONFIG;
 test('owned engine runs the original and rewritten procedure/function drafts with equivalent results', { skip: !configPath, timeout: 30000 }, async () => {
   const owner = JSON.parse(fs.readFileSync(path.join(path.dirname(configPath), 'owner.json'), 'utf8'));
+  assert.equal(owner.id, path.basename(path.dirname(configPath)));
   assert.ok(['RocketbrainDisposableMariaDbFixture-v1', 'RocketbrainDisposableOracleMysqlFixture-v1'].includes(owner.kind));
   const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
   assert.equal(config.host, '127.0.0.1');
@@ -187,6 +276,10 @@ test('owned engine runs the original and rewritten procedure/function drafts wit
     return row.answer === null ? null : String(row.answer);
   };
   try {
+    const [[server]] = await db.query('SELECT VERSION() AS version, @@SESSION.sql_mode AS mode, @@datadir AS datadir, @@port AS port');
+    assert.equal(Number(server.port), config.port);
+    assert.equal(fs.realpathSync(server.datadir).toLowerCase(), fs.realpathSync(path.join(path.dirname(configPath), 'data')).toLowerCase());
+    observedOptions.sqlMode = String(server.mode).split(',').filter(Boolean);
     const procedure = 'rb_ref_proc_' + id;
     const source = procedureSource(procedure, expression, [`CALL ${procedure}(6, @baseline);`]);
     await runScript(source);
@@ -222,9 +315,50 @@ test('owned engine runs the original and rewritten procedure/function drafts wit
     const ordered = signatureSource(signature);
     await runScript(ordered);
     const matched = prepareRoutineSignature(ordered, ordered.indexOf(signature), observedOptions);
-    const rearranged = edits(ordered, matched.plan(1, 0)).replaceAll(signature, signature + '_changed').replace('@reordered', '@changed_order');
+    const rearranged = edits(ordered, matched.plan(2, 0)).replaceAll(signature, signature + '_changed').replace('@reordered', '@changed_order');
     await runScript(rearranged);
     assert.equal(await evaluate('@reordered'), '815');
     assert.equal(await evaluate('@changed_order'), '815');
+
+    const typed = 'rb_typed_' + id;
+    const typedDraft = typedSource(typed);
+    await db.query('SET @running=4.00');
+    await runScript(typedDraft);
+    const prepare = source => prepareRoutineSignature(source, source.indexOf(typed), observedOptions);
+    let typedEdit = edits(typedDraft, prepare(typedDraft).plan(2, 0));
+    typedEdit = edits(typedEdit, prepare(typedEdit).remove(3));
+    for (const added of [{ name: 'new_input', mode: 'IN', type: 'DECIMAL(8,2)', value: '10.50' },
+      { name: 'new_output', mode: 'OUT', type: 'VARCHAR(20)', value: '@extra_output' },
+      { name: 'new_state', mode: 'INOUT', type: 'INT UNSIGNED', value: '@extra_state' }]) {
+      typedEdit = edits(typedEdit, prepare(typedEdit).add(added));
+    }
+    await db.query('SET @running_next=4.00, @extra_output=\'sentinel\', @extra_state=55');
+    await runScript(typedEdit.replaceAll(typed, typed + '_changed').replace('@reported', '@reported_next').replace('@running', '@running_next'));
+    for (const output of ['@reported', '@reported_next']) assert.equal(await evaluate(`CAST(${output} AS DECIMAL(12,2))`), '7.25');
+    for (const output of ['@running', '@running_next']) assert.equal(await evaluate(`CAST(${output} AS DECIMAL(12,2))`), '5.25');
+    assert.equal(await evaluate('@extra_state'), '55');
+    assert.equal(await evaluate('@extra_output'), null);
+
+    const stringProc = 'rb_typed_text_' + id;
+    const literal = "'a''b, /* text */'";
+    const textSource = [
+      'DELIMITER //', `CREATE PROCEDURE ${stringProc}(OUT answer VARCHAR(24))`, 'BEGIN', `  SET answer = ${literal};`,
+      'END//', 'DELIMITER ;', `CALL ${stringProc}(@typed_text);`
+    ].join('\n');
+    await runScript(textSource);
+    const typedParameter = edits(textSource, prepareRoutineRefactor(textSource, selection(textSource, literal), observedOptions, 'parameter')
+      .plan('checked_text')).replaceAll(stringProc, stringProc + '_changed').replace('@typed_text', '@typed_text_changed');
+    await runScript(typedParameter);
+    assert.equal(await evaluate('@typed_text'), "a'b, /* text */");
+    assert.equal(await evaluate('@typed_text_changed'), "a'b, /* text */");
+
+    const decimalFn = 'rb_typed_decimal_' + id;
+    const decimalSource = functionSource(decimalFn, '12.50').replace('RETURNS BIGINT', 'RETURNS DECIMAL(8,2)');
+    await runScript(decimalSource);
+    const typedLocal = edits(decimalSource, prepareRoutineRefactor(decimalSource, selection(decimalSource, '12.50'), observedOptions, 'variable')
+      .plan('held_amount')).replaceAll(decimalFn, decimalFn + '_changed');
+    await runScript(typedLocal);
+    assert.equal(await evaluate(`${decimalFn}(1)`), '12.50');
+    assert.equal(await evaluate(`${decimalFn}_changed(1)`), '12.50');
   } finally { await db.end(); }
 });
