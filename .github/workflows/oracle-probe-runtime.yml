@@ -10,6 +10,7 @@ on:
       - 'runtime/jdbc/DriverWorker.java'
       - 'scripts/verify-oracle-probe.sh'
       - 'scripts/build.js'
+      - 'scripts/publication-audit.js'
       - 'src/db/oracle-debug/**'
       - 'test/fixtures/oracle-probe*'
       - 'test/fixtures/oracle-probe*/**'

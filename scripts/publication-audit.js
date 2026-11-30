@@ -48,6 +48,7 @@ function publicPath(name) {
   if (/^test\/fixtures\/java\/groovy-spock\/(?:scripts|src\/(?:main|test)\/groovy\/groovyfixture)\/[A-Za-z]+\.groovy$/.test(name)) return true;
   if (/^test\/.+\.(?:js|cjs|java|kt|json|xml|properties|sql|gradle|txt|css|ya?ml)$/.test(name)) return true;
   if (/^test\/fixtures\/[^\0]+\/src\/(?:main|test)\/resources\/META-INF\/services\/[A-Za-z_$][\w.$]*$/.test(name)) return true;
+  if (name === 'scripts/verify-oracle-probe.sh') return true;
   if (/^scripts\/[^/]+\.(?:js|ps1)$/.test(name) && !/^scripts\/(?:record-v|observe-reference\.)/.test(name)) return true;
   if (/^docs\/.+\.(?:md|json)$/.test(name)) return true;
   if (/^desktop\/(?:[^/]+|workbench\/[^/]+)\.(?:cjs|js|ts|json|css|patch|iss|md)$/.test(name)) return true;
