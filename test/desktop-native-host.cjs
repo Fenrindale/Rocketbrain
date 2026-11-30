@@ -36,6 +36,12 @@ const databaseRunConfigurations = process.env.RB_DESKTOP_SMOKE_DB_RUN_CONFIGURAT
   require('./desktop-native-db-run-configurations.cjs') : undefined;
 const keyScope011 = process.env.RB_DESKTOP_SMOKE_TARGET_011;
 const keyScope012 = process.env.RB_DESKTOP_SMOKE_TARGET_012;
+const keyScope013 = process.env.RB_DESKTOP_SMOKE_TARGET_013;
+const keyScope = keyScope013 || keyScope012 || keyScope011;
+const searchKeys013 = keyScope013 === 'search-navigation' ? require('./desktop-native-search-navigation-013.cjs') : undefined;
+const contextKeys013 = keyScope013 === 'java-context' ? require('./desktop-native-java-context-launch.cjs') : undefined;
+const moveKeys013 = keyScope013 === 'sql-file-move' ? require('./desktop-native-sql-file-move-013.cjs') : undefined;
+const symbolKeys013 = keyScope013 === 'sql-symbol' ? require('./desktop-native-sql-symbol-013.cjs') : undefined;
 const commonKeys012 = keyScope012 === 'common' ? require('./desktop-native-common-editor-012.cjs') : undefined;
 const javaEditorKeys012 = keyScope012 === 'java-editor' ? require('./desktop-native-java-editor-proofs.cjs') : undefined;
 const sqlTypeKeys012 = keyScope012 === 'sql-type' ? require('./desktop-native-sql-type-completion.cjs') : undefined;
@@ -139,12 +145,16 @@ function createInstalledRun(db) {
   javaEditorKeys012?.seedJavaEditorKeyProofs(project);
   sqlTypeKeys012?.seedSqlTypeShortcut(project);
   forceKeys012?.seedNativeForceExecution(project);
+  searchKeys013?.seedSearchNavigation(project);
+  contextKeys013?.seedJavaContextLaunch(project);
+  moveKeys013?.seedSqlFileMove(project);
+  symbolKeys013?.seedSqlSymbol(project);
   sqlRefactorings?.seedSqlRefactorings(project);
   const settings = {
     'rocketbrain.java.enabled': !databaseOnly,
     'editor.multiCursorModifier': 'alt',
-    ...((currentKeys || nextKeys || keyScope011 || keyScope012) && { 'window.customMenuBarAltFocus': false }),
-    ...((keyScope011 || keyScope012) && { 'editor.inlayHints.enabled': 'off' }),
+    ...((currentKeys || nextKeys || keyScope) && { 'window.customMenuBarAltFocus': false }),
+    ...(keyScope && { 'editor.inlayHints.enabled': 'off' }),
     'workbench.startupEditor': 'none',
     'window.dialogStyle': 'custom',
     'workbench.secondarySideBar.defaultVisibility': 'hidden',
@@ -994,13 +1004,24 @@ async function run(db) {
       build: product.rocketbrainDesktop.version, codeOssCommit: product.rocketbrainDesktop.codeOssCommit,
       extension: ready.extension, bundledVsixSha256: product.rocketbrainDesktop.extensionVsixSha256,
       builtInExtension: ready.bundled, database: db.server.version,
-      scope: keyScope012 || keyScope011 ? (keyScope012 || keyScope011) + (databaseOnly ? '-database' : '-java') :
+      scope: keyScope ? keyScope + (databaseOnly ? '-database' : '-java') :
         nextDbOnly ? 'database-next' : nextJavaNavigationOnly ? 'java-navigation-next' : nextJavaDebugOnly ? 'java-debug-next' :
         statementsOnly ? 'statements-java' : pointerOnly ? 'pointer-java' :
         workbenchOnly ? (databaseOnly ? 'workbench-database' : 'workbench-java') :
         javaOnly ? 'java' : databaseOnly ? 'database' : 'java-and-database'
     };
-    if (keyScope012) {
+    if (keyScope013) {
+      const mode = databaseOnly ? 'Database' : 'Java';
+      const project = path.join(output, 'maven');
+      await action(titlebar(page), mode + ' Mode').click({ timeout: 12000 });
+      await header(page, databaseOnly ? 'Database' : 'Project').waitFor({ timeout: 10000 });
+      if (databaseOnly) await assertSideLayout(page, 'Explorer');
+      if (searchKeys013) await searchKeys013.exerciseSearchNavigation(page, mode, step);
+      else if (contextKeys013 && !databaseOnly) await contextKeys013.exerciseJavaContextLaunch(page, step);
+      else if (moveKeys013 && databaseOnly) await moveKeys013.exerciseSqlFileMove(page, step, project);
+      else if (symbolKeys013 && databaseOnly) await symbolKeys013.exerciseSqlSymbol(page, step, db.config.database);
+      else throw Error('Choose a supported 0.13 keymap verification scope.');
+    } else if (keyScope012) {
       const mode = databaseOnly ? 'Database' : 'Java';
       await action(titlebar(page), mode + ' Mode').click({ timeout: 12000 });
       await header(page, databaseOnly ? 'Database' : 'Project').waitFor({ timeout: 10000 });
@@ -1071,7 +1092,7 @@ async function run(db) {
       await exerciseJava(page, manifest);
       if (!separateWorkbench) await exerciseWorkbenchKeys(page, 'Java');
     }
-    if (!keyScope012 && !keyScope011 && !workbenchOnly && !statementsOnly && !pointerOnly && !javaOnly && !nextDbOnly) {
+    if (!keyScope && !workbenchOnly && !statementsOnly && !pointerOnly && !javaOnly && !nextDbOnly) {
       await exerciseDatabase(page, db.config);
       if (!separateWorkbench) await exerciseWorkbenchKeys(page, 'Database');
       await page.screenshot({ path: path.join(output, 'desktop-db-after-commit.png') });
@@ -1131,7 +1152,7 @@ async function main() {
     failure = error;
   } finally { await db.stop(); }
   if (failure) {
-    if (keyScope012 && verifiedInstalledBuild && steps.length) {
+    if ((keyScope012 || keyScope013) && verifiedInstalledBuild && steps.length) {
       const evidence = path.join(output, 'desktop-native-partial-receipt.json');
       fs.writeFileSync(evidence, JSON.stringify({ ...verifiedInstalledBuild, steps, status: 'partial', ownedFixtureStopped: true }, null, 2), { flag: 'wx' });
       console.log('Completed key observations: ' + evidence);

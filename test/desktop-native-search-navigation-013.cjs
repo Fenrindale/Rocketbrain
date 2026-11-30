@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { placeCursor } = require('./desktop-native-declaration-usage.cjs');
+const { openSqlFixture, placeCursor } = require('./desktop-native-declaration-usage.cjs');
 
 const keymapRows = {
   Java: {
@@ -42,11 +42,7 @@ function seedSearchNavigation(project) {
 }
 
 async function openFile(page, name) {
-  await page.keyboard.press('Control+Shift+n');
-  await picker(page).locator('input').first().fill(name, { timeout: 10000 });
-  await picker(page).getByText(name, { exact: true }).first().click({ timeout: 10000 });
-  await hidden(picker(page));
-  await visible(tab(page, name, true));
+  await openSqlFixture(page, name);
   // Keep the preview open while adding the adjacent file.
   const opened = tab(page, name, true);
   if (await opened.evaluate(node => node.classList.contains('preview'))) await opened.dblclick();

@@ -63,7 +63,6 @@ async function exerciseJavaContextLaunch(page,step) {
   step(labels.I151,'Launched the unsaved-profile main from the focused Java source, checked its unique JVM output, and saw it finish without opening the chooser for the unrelated saved App.');
 
   await source.first().click({timeout:10000});
-  await page.keyboard.press('Control+F8');
   await page.keyboard.press('Shift+F9');
   await waitFor(page,async target=>{
     if (await picker(target).isVisible()) throw Error('Context debug opened a chooser instead of launching the active Java class.');

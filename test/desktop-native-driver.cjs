@@ -137,6 +137,14 @@ async function exercise(context) {
   assert(offsets.every(offset => offset >= 0), 'The owned Java breakpoint fixture is missing a marker.');
   const breakpoints = offsets.map(offset => new vscode.SourceBreakpoint(new vscode.Location(app,
     new vscode.Position(document.positionAt(offset).line, 0)), true));
+  if (process.env.RB_DESKTOP_SMOKE_TARGET_013 === 'java-context') {
+    const target = vscode.Uri.joinPath(workspace, 'src/main/java/dev/rocketbrain/ContextRun.java');
+    const source = await vscode.workspace.openTextDocument(target);
+    const offset = source.getText().indexOf('System.out.println(message)');
+    assert.ok(offset >= 0, 'The owned Java context fixture is missing its breakpoint line.');
+    breakpoints.push(new vscode.SourceBreakpoint(new vscode.Location(target,
+      new vscode.Position(source.positionAt(offset).line, 0)), true));
+  }
   vscode.debug.addBreakpoints(breakpoints);
   await connectFixture(api);
   await vscode.window.showTextDocument(document, { preview: false });
