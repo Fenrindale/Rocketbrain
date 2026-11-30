@@ -196,10 +196,59 @@ test('moves INSERT and REPLACE columns with every matching tuple and preserves t
   for (const unsafe of [
     "INSERT INTO records (name, id) VALUES ('A', 1), ('B');",
     "INSERT INTO records (name, id) VALUES ('A', /* related */ 1), ('B', 2);",
-    "INSERT INTO records (name, id) VALUES (?, 1);",
-    "INSERT INTO records (name, id) SELECT label, id FROM source;",
-    "INSERT INTO records (name, id) VALUES ('A', 1) ON DUPLICATE KEY UPDATE id = VALUES(id);"
+    "INSERT INTO records (name, id) VALUES (?, 1);"
   ]) assert.equal(moveElement(unsafe, cursor(unsafe, 'name'), 1, options), undefined);
+});
+
+test('moves explicit INSERT and REPLACE destination columns with each SELECT projection across CTEs and UNION arms', () => {
+  const prefix = 'INSERT INTO app.records (name, id)\r\n' +
+    'WITH input_rows AS (SELECT raw_name, raw_id FROM originals)\r\n';
+  const query = "SELECT CONCAT(a.raw_name, '!') AS changed_name, a.raw_id AS changed_id FROM input_rows a\r\n" +
+    "UNION ALL SELECT NULL AS missing_name, b.raw_id + 5 FROM input_rows b\r\nORDER BY changed_id;";
+  const source = prefix + query;
+  const changed = prefix.replace('(name, id)', '(id, name)') + query
+    .replace("CONCAT(a.raw_name, '!') AS changed_name, a.raw_id AS changed_id",
+      "a.raw_id AS changed_id, CONCAT(a.raw_name, '!') AS changed_name")
+    .replace('NULL AS missing_name, b.raw_id + 5', 'b.raw_id + 5, NULL AS missing_name');
+  const forward = moveElement(source, cursor(source, 'name, id', 2), 1, options);
+  assert.equal(apply(source, forward), changed);
+  assert.equal(forward.active, changed.indexOf('name)') + 2);
+  const back = moveElement(changed, cursor(changed, 'missing_name', 4), -1, options);
+  assert.equal(apply(changed, back), source);
+  assert.equal(back.active, source.indexOf('missing_name') + 4);
+  const replace = 'REPLACE INTO records (name, id) SELECT label, id FROM source;';
+  assert.equal(apply(replace, moveElement(replace, cursor(replace, 'name'), 1, options)),
+    'REPLACE INTO records (id, name) SELECT id, label FROM source;');
+
+  for (const unsupported of [
+    'SELECT *, id FROM source',
+    'SELECT s.*, id FROM source s',
+    'SELECT label, id FROM source ORDER BY 1',
+    'SELECT col, COUNT(*) FROM source GROUP BY (1)',
+    'SELECT label, id FROM source UNION SELECT label FROM other',
+    'SELECT label, id FROM source UNION (SELECT label, id FROM other)',
+    'SELECT label, /* keep with ID */ id FROM source',
+    'SELECT label, id FROM source UNION SELECT label, ? FROM other'
+  ]) {
+    const statement = 'INSERT INTO records (name, id) ' + unsupported + ';';
+    assert.equal(moveElement(statement, cursor(statement, 'name'), 1, options), undefined, statement);
+  }
+  const duplicate = 'INSERT INTO records (name, NAME) SELECT label, id FROM source;';
+  assert.equal(moveElement(duplicate, cursor(duplicate, 'name'), 1, options), undefined);
+});
+
+test('moves VALUES ROW pairs and preserves positional-independent duplicate-update or RETURNING tails', () => {
+  const row = "INSERT INTO records (name, id) VALUES ROW('A', 1), ROW('B', 2) ON DUPLICATE KEY UPDATE id = VALUES(id);";
+  assert.equal(apply(row, moveElement(row, cursor(row, 'name'), 1, options)),
+    "INSERT INTO records (id, name) VALUES ROW(1, 'A'), ROW(2, 'B') ON DUPLICATE KEY UPDATE id = VALUES(id);");
+  assert.equal(moveElement(row, cursor(row, 'name'), 1, { ...options, dialect: 'mariadb' }), undefined);
+  const insert = row.replaceAll('ROW(', '(');
+  assert.equal(apply(insert, moveElement(insert, cursor(insert, 'name'), 1, options)),
+    "INSERT INTO records (id, name) VALUES (1, 'A'), (2, 'B') ON DUPLICATE KEY UPDATE id = VALUES(id);");
+  const returning = 'INSERT INTO records (name, id) SELECT source.label, source.id FROM source RETURNING id, name;';
+  assert.equal(apply(returning, moveElement(returning, cursor(returning, 'name'), 1, { ...options, dialect: 'mariadb' })),
+    'INSERT INTO records (id, name) SELECT source.id, source.label FROM source RETURNING id, name;');
+  assert.equal(moveElement(insert, cursor(insert, 'UPDATE id'), 1, options), undefined);
 });
 
 test('moves adjacent UPDATE assignments and nested arguments without moving WHERE or ORDER BY', () => {

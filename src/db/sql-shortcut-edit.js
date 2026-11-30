@@ -356,7 +356,54 @@ function commaLists(tokens) {
   return lists;
 }
 
-function pairedInsertLists(tokens) {
+function insertSourceTokens(tokens, start) {
+  const root = [];
+  for (let index = start; index < tokens.length; index++) {
+    const head = word(tokens[index]);
+    const duplicate = head === 'ON' && ['DUPLICATE', 'KEY', 'UPDATE']
+      .every((key, offset) => word(tokens[index + offset + 1]) === key);
+    if (head === 'RETURNING' || duplicate) {
+      if (index + (duplicate ? 4 : 1) >= tokens.length) return;
+      return { root, end: index };
+    }
+    root.push(index);
+    if (symbol(tokens[index], '(')) index = tokens[index].close;
+  }
+  return { root, end: tokens.length };
+}
+
+function selectInsertLists(tokens, start, root, end, count) {
+  const first = root.find(index => word(tokens[index]) === 'SELECT');
+  if (!Number.isInteger(first) || first !== start && word(tokens[start]) !== 'WITH') return;
+  const query = root.filter(index => index >= first);
+  if (query.some(index => ['INTERSECT', 'EXCEPT', 'INTO'].includes(word(tokens[index])))) return;
+  for (const index of query) {
+    if (!['ORDER', 'GROUP'].includes(word(tokens[index])) || word(tokens[index + 1]) !== 'BY') continue;
+    const limit = query.find(at => at > index + 1 && listBoundary.has(word(tokens[at]))) ?? end;
+    // Positional ordering/grouping can bind a different projection after a swap.
+    if (tokens.slice(index + 2, limit).some(token => token.kind === 'number')) return;
+  }
+  const unions = query.filter(index => word(tokens[index]) === 'UNION');
+  const arms = [first, ...unions.map(index => index + (['ALL', 'DISTINCT'].includes(word(tokens[index + 1])) ? 2 : 1))];
+  const tokenAt = new Map(tokens.map((token, index) => [token.start, index]));
+  const result = [];
+  for (const [index, select] of arms.entries()) {
+    if (word(tokens[select]) !== 'SELECT') return;
+    let first = select + 1;
+    while (selectModifiers.has(word(tokens[first]))) first++;
+    const limit = query.find(at => at >= first && listBoundary.has(word(tokens[at]))) ?? unions[index] ?? end;
+    const elements = commaList(tokens, first, limit);
+    if (elements?.length !== count) return;
+    for (const { start } of elements) {
+      const at = tokenAt.get(start);
+      if (symbol(tokens[at], '*') || isName(tokens[at]) && symbol(tokens[at + 1], '.') && symbol(tokens[at + 2], '*')) return;
+    }
+    result.push(elements);
+  }
+  return result;
+}
+
+function pairedInsertLists(tokens, options) {
   let target = 1;
   while (insertModifiers.has(word(tokens[target]))) target++;
   if (word(tokens[target]) === 'INTO') target++;
@@ -365,20 +412,36 @@ function pairedInsertLists(tokens) {
   if (symbol(tokens[open], '.') && isName(tokens[open + 1])) open += 2;
   if (!symbol(tokens[open], '(') || tokens.some(token => token.kind === 'parameter')) return;
   const close = tokens[open].close;
-  if (!['VALUES','VALUE'].includes(word(tokens[close + 1]))) return;
   const columns = commaList(tokens, open + 1, close);
   if (!columns || columns.length < 2) return;
   const names = tokens.slice(open + 1, close).filter(token => !symbol(token, ','));
-  if (names.length !== columns.length || !names.every(isName)) return;
+  if (names.length !== columns.length || !names.every(isName) ||
+      new Set(names.map(token => token.value.toLowerCase())).size !== names.length) return;
+  const start = close + 1;
+  const body = insertSourceTokens(tokens, start);
+  if (!body) return;
+  const { root, end } = body;
+  if (['SELECT', 'WITH'].includes(word(tokens[start]))) {
+    const projections = selectInsertLists(tokens, start, root, end, columns.length);
+    if (projections) return [columns, ...projections];
+    return;
+  }
+  if (!['VALUES', 'VALUE'].includes(word(tokens[start]))) return;
   const groups = [columns];
-  for (let index = close + 2; index < tokens.length;) {
+  const qualifiedRows = word(tokens[start + 1]) === 'ROW';
+  if (qualifiedRows && (options?.dialect !== 'mysql' || word(tokens[0]) !== 'INSERT')) return;
+  for (let index = start + 1; index < end;) {
+    if (qualifiedRows) {
+      if (word(tokens[index]) !== 'ROW') return;
+      index++;
+    }
     const tuple = tokens[index];
     if (!symbol(tuple, '(')) return;
     const values = commaList(tokens, index + 1, tuple.close);
     if (values?.length !== columns.length) return;
     groups.push(values);
     index = tuple.close + 1;
-    if (index === tokens.length) return groups;
+    if (index === end) return groups;
     if (!symbol(tokens[index++], ',')) return;
   }
 }
@@ -392,6 +455,7 @@ function movePair(source, elements, index, direction, selection) {
 }
 
 function moveElement(source, selection, direction, options) {
+  if (direction !== -1 && direction !== 1) return;
   try {
     const statements = scriptStatements(source, options);
     const span = statements[selectedSpan(statements, selection, statement => statement.codeEnd)];
@@ -399,7 +463,7 @@ function moveElement(source, selection, direction, options) {
     const head = word(span.tokens[0]);
     const insertion = head === 'INSERT' || head === 'REPLACE';
     if (!insertion && !['SELECT', 'WITH', 'CALL', 'UPDATE', 'DELETE'].includes(head)) return;
-    const groups = insertion ? pairedInsertLists(span.tokens) : commaLists(span.tokens);
+    const groups = insertion ? pairedInsertLists(span.tokens, options) : commaLists(span.tokens);
     const lists = groups?.map(elements => elements.map(item => ({
       codeStart: span.start + item.start, codeEnd: span.start + item.end
     })));
@@ -420,7 +484,7 @@ function moveElement(source, selection, direction, options) {
       if (!other) return;
       edits.push(...other.edits);
     }
-  return { ...primary, edits: edits.sort((a, b) => a.start - b.start) };
+    return { ...primary, edits: edits.sort((a, b) => a.start - b.start) };
   } catch { return undefined; }
 }
 

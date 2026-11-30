@@ -99,6 +99,61 @@ test('live INSERT and REPLACE keep column bindings when SQL elements move in eit
   t.diagnostic(version + ' returned identical values after the multi-row column swaps and independent UPDATE reordering.');
 });
 
+test('live paired INSERT SELECT projections keep typed rows through CTEs, UNION arms and write tails', {
+  skip: !configFile, timeout: 15000
+}, async t => {
+  const { connection, options, version } = await openOwnedFixture(t);
+  await connection.query('CREATE TABLE rb_projection_origin (id INT PRIMARY KEY, label VARCHAR(30), amount DECIMAL(8,2), scheduled DATE)');
+  await connection.query('CREATE TABLE rb_projection_target LIKE rb_projection_origin');
+  await connection.query("INSERT INTO rb_projection_origin VALUES (1,'alpha',5.25,'2026-01-02'),(2,'beta',6.75,'2026-06-07')");
+  const insert = [
+    'INSERT INTO rb_projection_target (label, id, amount, scheduled)',
+    'WITH incoming AS (SELECT id,label,amount,scheduled FROM rb_projection_origin)',
+    "SELECT CONCAT(a.label, '!') AS chosen_label, a.id AS chosen_id, a.amount, a.scheduled FROM incoming a WHERE a.id = 1",
+    "UNION ALL SELECT CONCAT('second,', b.label), b.id, b.amount, b.scheduled FROM incoming b WHERE b.id = 2",
+    'ORDER BY chosen_id;'
+  ].join('\r\n');
+  const replace = "REPLACE INTO rb_projection_target (label, id, amount, scheduled) " +
+    "SELECT CONCAT('replacement,', s.label), s.id, s.amount + 2.00, s.scheduled FROM rb_projection_origin s WHERE s.id = 2" +
+    (options.dialect === 'mariadb' ? ' RETURNING id, label;' : ';');
+  const row = options.dialect === 'mysql' ? 'ROW' : '';
+  const upsert = "INSERT INTO rb_projection_target (label, id, amount, scheduled) VALUES " +
+    row + "('upsert', 1, 9.50, '2026-07-01') ON DUPLICATE KEY UPDATE label = VALUES(label), amount = VALUES(amount);";
+  const move = (source, fragment, direction) => {
+    const at = source.indexOf(fragment);
+    assert.ok(at >= 0);
+    return moveElement(source, { anchor: at, active: at }, direction, options);
+  };
+
+  const moved = apply(insert, move(insert, 'label, id', 1));
+  assert.match(moved, /\(id, label, amount, scheduled\)/u);
+  assert.match(moved, /SELECT a\.id AS chosen_id, CONCAT\(a\.label, '!'\) AS chosen_label/u);
+  assert.match(moved, /UNION ALL SELECT b\.id, CONCAT\('second,', b\.label\)/u);
+  assert.equal(apply(moved, move(moved, "CONCAT('second,'", -1)), insert);
+  const movedReplace = apply(replace, move(replace, 's.id', -1));
+  const movedUpsert = apply(upsert, move(upsert, "'upsert'", 1));
+  assert.match(movedReplace, /SELECT s\.id, CONCAT\('replacement,', s\.label\)/u);
+  assert.equal(movedUpsert.split('ON DUPLICATE')[1], upsert.split('ON DUPLICATE')[1]);
+
+  async function snapshot(commands) {
+    for (const command of commands) {
+      const [result] = await connection.query(command);
+      if (command.includes('RETURNING')) assert.deepEqual(result, [{ id: 2, label: 'replacement,beta' }]);
+    }
+    const [rows] = await connection.query('SELECT id,label,CAST(amount AS CHAR) AS amount,' +
+      "DATE_FORMAT(scheduled,'%Y-%m-%d') AS scheduled FROM rb_projection_target ORDER BY id");
+    return rows;
+  }
+  const baseline = await snapshot([insert, replace, upsert]);
+  await connection.query('DELETE FROM rb_projection_target');
+  assert.deepEqual(await snapshot([moved, movedReplace, movedUpsert]), baseline);
+  assert.deepEqual(baseline, [
+    { id: 1, label: 'upsert', amount: '9.50', scheduled: '2026-01-02' },
+    { id: 2, label: 'replacement,beta', amount: '8.75', scheduled: '2026-06-07' }
+  ]);
+  t.diagnostic(version + ' preserved VARCHAR, DECIMAL and DATE values through reordered projections and native write tails.');
+});
+
 test('live SQL surrounds keep derived results and execute the selected scalar function and compound blocks', {
   skip: !configFile, timeout: 15000
 }, async t => {
