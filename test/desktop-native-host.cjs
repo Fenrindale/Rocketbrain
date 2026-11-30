@@ -75,14 +75,16 @@ const sqlUnion021 = keyScope019 === 'sql-insert-union' && databaseOnly
   ? require('./desktop-native-sql-insert-union-type-021.cjs') : undefined;
 const sqlRoutineTypes021 = keyScope019 === 'sql-routine-types' && databaseOnly
   ? require('./desktop-native-sql-routine-type-021.cjs') : undefined;
-const sqlExtraction022 = !databaseOnly ? undefined : {
-  'sql-nested-variable': './desktop-native-sql-nested-variable-022.cjs',
-  'sql-scalar-parameter': './desktop-native-sql-scalar-parameter-022.cjs',
-  'sql-dependent-parameter': './desktop-native-sql-dependent-parameter-022.cjs'
-}[keyScope019];
-const sqlNestedProof022 = keyScope019 === 'sql-nested-variable' && sqlExtraction022 ? require(sqlExtraction022) : undefined;
-const sqlScalarProof022 = keyScope019 === 'sql-scalar-parameter' && sqlExtraction022 ? require(sqlExtraction022) : undefined;
-const sqlDependentProof022 = keyScope019 === 'sql-dependent-parameter' && sqlExtraction022 ? require(sqlExtraction022) : undefined;
+const sqlNestedProof022 = keyScope019 === 'sql-nested-variable' && databaseOnly
+  ? require('./desktop-native-sql-nested-variable-022.cjs') : undefined;
+const sqlScalarProof022 = keyScope019 === 'sql-scalar-parameter' && databaseOnly
+  ? require('./desktop-native-sql-scalar-parameter-022.cjs') : undefined;
+const sqlDependentProof022 = keyScope019 === 'sql-dependent-parameter' && databaseOnly
+  ? require('./desktop-native-sql-dependent-parameter-022.cjs') : undefined;
+const sqlSignatureAtCall022 = keyScope019 === 'sql-signature-at-call' && databaseOnly
+  ? require('./desktop-native-sql-signature-at-call-022.cjs') : undefined;
+const sqlFormalRename022 = keyScope019 === 'sql-formal-rename' && databaseOnly
+  ? require('./desktop-native-sql-formal-rename-022.cjs') : undefined;
 const sqlFunctionSignature021 = keyScope019 === 'sql-function-signature' && databaseOnly
   ? require('./desktop-native-sql-function-signature-021.cjs') : undefined;
 const expandedJavaCompletion019 = keyScope019 === 'java-expanded-completion' && !databaseOnly
@@ -293,6 +295,8 @@ function createInstalledRun(db) {
   sqlUnion021?.seedSqlInsertUnionCompletion(project);
   sqlRoutineTypes021?.seedSqlRoutineArgumentCompletion(project);
   sqlFunctionSignature021?.seedWorkspaceFunctionSignature(project);
+  sqlSignatureAtCall022?.seedSqlSignatureAtCall(project);
+  sqlFormalRename022?.seedSqlFormalRename(project);
   sqlNestedProof022?.seedSqlNestedVariable(project);
   sqlScalarProof022?.seedSqlScalarParameter(project);
   sqlDependentProof022?.seedSqlDependentParameter(project);
@@ -1196,6 +1200,8 @@ async function run(db) {
       else if (sqlUnion021) await sqlUnion021.exerciseSqlInsertUnionCompletion(page, step);
       else if (sqlRoutineTypes021) await sqlRoutineTypes021.exerciseSqlRoutineArgumentCompletion(page, step);
       else if (sqlFunctionSignature021) await sqlFunctionSignature021.exerciseWorkspaceFunctionSignature(page, step);
+      else if (sqlSignatureAtCall022) await sqlSignatureAtCall022.exerciseSqlSignatureAtCall(page, step);
+      else if (sqlFormalRename022) await sqlFormalRename022.exerciseSqlFormalRename(page, step);
       else if (sqlNestedProof022) await sqlNestedProof022.exerciseSqlNestedVariable(page, step);
       else if (sqlScalarProof022) await sqlScalarProof022.exerciseSqlScalarParameter(page, step);
       else if (sqlDependentProof022) await sqlDependentProof022.exerciseSqlDependentParameter(page, step);
