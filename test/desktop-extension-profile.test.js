@@ -7,7 +7,8 @@ const { applyDesktopExtensionProfile } = require('../desktop/extension-profile.c
 const { createDesktopExtensionProfile, isDesktopExcludedContribution } = require('../src/desktop-extension-profile');
 
 const excluded = [
-  'rocketbrain.acp.reviewWorkspaceEdit', 'rocketbrain.localCodeModel.enableInline',
+  'rocketbrain.acp.reviewWorkspaceEdit', 'rocketbrain.acp.compare', 'rocketbrain.acp.reviewDatabase',
+  'rocketbrain.acp.savedSession', 'rocketbrain.localCodeModel.enableInline',
   'rocketbrain.localSqlAssistant.compareProposals', 'rocketbrain.keyboardProfile',
   'rocketbrain.contextActions.results', 'rocketbrain.mode.all', 'rocketbrain.useDemo',
   'rocketbrain.sqlNotebook.create',
@@ -44,6 +45,17 @@ test('Desktop projection removes exclusive extension contributions and leaves or
     assert.equal(contributions.views[id][0].type, 'webview');
     assert.equal(original.contributes.views[id], undefined);
   }
+  const sessions = 'rocketbrain-agent-sessions';
+  assert.ok(contributions.viewsContainers.panel.some(item => item.id === sessions && item.title === 'Agent Sessions'));
+  assert.deepEqual(contributions.views[sessions], [{ id: 'rocketbrain.agentSessions.view', name: 'Agent Sessions',
+    when: 'rocketbrain.workspaceMode == datagrip' }]);
+  assert.equal(original.contributes.views[sessions], undefined);
+  assert.equal(contributions.configuration.properties['rocketbrain.agentSessions.profiles'].scope, 'application');
+  for (const action of ['start', 'configure', 'open', 'continue', 'cancel']) {
+    const id = 'rocketbrain.agentSessions.' + action;
+    assert.ok(commands.has(id));
+    assert.ok(!original.contributes.commands.some(command => command.command === id));
+  }
   assert.equal(contributions.configurationDefaults['workbench.startupEditor'], 'none');
   assert.equal(contributions.configurationDefaults['window.commandCenter'], false);
   assert.equal(contributions.configurationDefaults['workbench.layoutControl.enabled'], false);
@@ -70,8 +82,9 @@ test('Desktop projection preserves Java, database, navigation, settings and upda
   }
   const expectedViews = structuredClone(manifest.contributes.views);
   expectedViews['rocketbrain-query-panel'].find(view => view.id === 'rocketbrain.results').name = 'Database Output';
-  const { 'rocketbrain-java-run': run, 'rocketbrain-java-services': services, ...sharedViews } = contributes.views;
-  assert.ok(run && services);
+  const { 'rocketbrain-java-run': run, 'rocketbrain-java-services': services,
+    'rocketbrain-agent-sessions': agentSessions, ...sharedViews } = contributes.views;
+  assert.ok(run && services && agentSessions);
   assert.deepEqual(sharedViews, expectedViews);
   assert.equal(contributes.viewsContainers.panel.find(container => container.id === 'rocketbrain-query-panel').title, 'Database Output');
   assert.deepEqual(contributes.debuggers, manifest.contributes.debuggers);

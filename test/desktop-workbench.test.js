@@ -196,7 +196,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     ['workbench.view.extension.rocketbrain', 0], ['workbench.view.explorer', 0],
     ['workbench.view.debug', 0], ['workbench.view.extension.rocketbrain-query-panel', 1], ['outline', restoredOutline ? 2 : 0],
     ['workbench.view.scm', 0], ['workbench.panel.output', 1], ['rocketbrain.java.runTool', 1], ['rocketbrain.bookmarks.view', 0],
-    ['rocketbrain.java.servicesTool', 1],
+    ['rocketbrain.java.servicesTool', 1], ['rocketbrain.agentSessions.view', 1],
     ['workbench.panel.markers.view', 1], ['terminal', 1],
   ]);
   const visible = new Map(restoredOutline ? [[2, 'outline']] : restoredNative);
@@ -613,7 +613,12 @@ test('the side rail connects each tool button directly to its native view or com
   await click('Files');
   assert.deepEqual(events.at(-1), ['hidden', true, 'workbench.parts.auxiliarybar']);
   await click('More Tools');
-  assert.deepEqual(events.at(-1), ['pick', 'Select a tool window', ['Database Explorer', 'Database Output', 'Files']]);
+  assert.deepEqual(events.at(-1), ['pick', 'Select a tool window', ['Database Explorer', 'Database Output', 'Files', 'Agent Sessions']]);
+  await click('Agent Sessions');
+  assert.deepEqual(events.at(-1), ['open-view', 'rocketbrain.agentSessions.view']);
+  assert.equal(pressed('Agent Sessions'), 'true');
+  await click('Agent Sessions');
+  assert.deepEqual(events.at(-1), ['hidden', true, panel]);
 });
 
 test('desktop filters native commands at startup and blocks their menus and quick access prefixes', async () => {

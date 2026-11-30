@@ -23,13 +23,13 @@ async function agentProgram(profile) {
   return { label: profile.label.trim(), executable, args: [...args] };
 }
 
-async function runAgent(profile, { cwd, text, signal, onUpdate, promptTimeout = 90000, env, recovery }) {
+async function runAgent(profile, { cwd, text, signal, onUpdate, promptTimeout = 90000, env, recovery, agentSession }) {
   const { label, executable, args } = await agentProgram(profile);
   if (!path.isAbsolute(cwd) || !(await fs.stat(cwd)).isDirectory()) throw Error('Open a local workspace folder.');
   if (typeof text !== 'string' || !text.trim() || Buffer.byteLength(text) > 16 * 1024) {
     throw Error('Enter a request of up to 16 KiB.');
   }
-  const resumed = recovery?.sessionId;
+  const resumed = recovery ? recovery.sessionId : agentSession?.sessionId;
   if (resumed !== undefined && (typeof resumed !== 'string' || !resumed || Buffer.byteLength(resumed) > 256 || /[\x00-\x1f]/.test(resumed))) {
     throw Error('Choose a verified saved ACP session.');
   }
@@ -97,6 +97,7 @@ async function runAgent(profile, { cwd, text, signal, onUpdate, promptTimeout = 
       const role = update?.sessionUpdate === 'agent_message_chunk' ? 'agent' : update?.sessionUpdate === 'user_message_chunk' ? 'user' : undefined;
       if (role && update.content?.type === 'text' && typeof update.content.text === 'string' && update.content.text) {
         if (loading) {
+          if (!recovery) return;
           replayBytes += Buffer.byteLength(update.content.text);
           if (replayBytes > maxReview) throw Error('The saved ACP history exceeded its review limit.');
           const prior = replay.at(-1);
@@ -154,7 +155,8 @@ async function runAgent(profile, { cwd, text, signal, onUpdate, promptTimeout = 
     const support = await request('initialize',{ protocolVersion:1,
       clientInfo:{ name:'rocketbrain',version:'1.0.0' },clientCapabilities:{ fs:{ readTextFile:false,writeTextFile:false },terminal:false } });
     if (support?.protocolVersion !== 1) throw Error('Choose a peer supporting stable ACP version 1.');
-    if (recovery && support.agentCapabilities?.loadSession !== true) throw Error('This ACP peer does not advertise recoverable sessions.');
+    const canLoad = support.agentCapabilities?.loadSession === true;
+    if ((recovery || resumed) && !canLoad) throw Error('This ACP peer does not advertise recoverable sessions.');
     const session = resumed ? { sessionId: resumed } : await request('session/new',{ cwd,mcpServers:[] });
     if (typeof session?.sessionId !== 'string' || !session.sessionId || Buffer.byteLength(session.sessionId) > 256 || /[\x00-\x1f]/.test(session.sessionId)) {
       throw Error('The ACP peer returned an invalid session ID.');
@@ -165,6 +167,7 @@ async function runAgent(profile, { cwd, text, signal, onUpdate, promptTimeout = 
       await request('session/load', { cwd, sessionId, mcpServers: [] });
       loading = false;
     }
+    agentSession?.onReady?.({ sessionId, canLoad });
     const reply = await request('session/prompt',{ sessionId,prompt:[{ type:'text',text }] },promptTimeout);
     if (typeof reply?.stopReason !== 'string' || !/^[a-z_]{1,40}$/.test(reply.stopReason)) {
       throw Error('The ACP peer returned an invalid stop reason.');

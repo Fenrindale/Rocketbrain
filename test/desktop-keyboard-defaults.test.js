@@ -146,6 +146,10 @@ test('Desktop source and bundled resolvers select the same familiar defaults', (
   assert.match(source.find(row => row[1] === 'rocketbrain.schemaCatalog.refresh')[2], /isWorkspaceTrusted.*mysqlConnected.*focusedView/);
   assert.deepEqual(keys('workbench.view.explorer'), ['alt+4']);
   assert.match(source.find(row => row[1] === 'workbench.view.explorer')[2], /rocketbrain.workspaceMode == datagrip/);
+  assert.deepEqual(keys('rocketbrain.agentSessions.view.focus'), ['alt+2']);
+  assert.match(source.find(row => row[1] === 'rocketbrain.agentSessions.view.focus')[2], /rocketbrain.workspaceMode == datagrip/);
+  assert.deepEqual(keys('rocketbrain.bookmarks.view.focus'), ['alt+2']);
+  assert.match(source.find(row => row[1] === 'rocketbrain.bookmarks.view.focus')[2], /rocketbrain.workspaceMode == intellij/);
   assert.deepEqual(keys('rocketbrain.databases.focus'), []);
   for (const [command, focus] of [['closeSidebar', 'sideBarFocus'], ['closePanel', 'panelFocus'], ['closeAuxiliaryBar', 'auxiliaryBarFocus']]) {
     const id = 'workbench.action.' + command;

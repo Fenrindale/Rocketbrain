@@ -42,9 +42,14 @@ class SchemaTree {
   dispose() { this.events.dispose(); }
 }
 let activeJava,activeJavaTesting,activeJavaUtilities,activeJavaNavigation,activeJavaInspections,activeJavaSourceAnalysis,activeJvmDiagnostics,activeSchemaRename,activeSqlScripts,activeSchemaComparison,activeStreamImports,activeTableTransfer,activeSchemaPrograms,activeSchemaCoordinator,activeSchemaDiagrams,activeSchemaDdlExport,activeDatabase,activeDbConnections,activeDbAuthoring,activeDbSessionTools,activeSpringProjects;
+let activeAgentSessions;
 async function activate(context) {
   const { vscode, allows, desktop } = createDesktopExtensionProfile(vscodeApi, context);
   let workspaceMode;
+  const agentSessions = desktop && require('./ai/agent-sessions-vscode').registerAgentSessions(context, vscode,
+    { getMode: () => workspaceMode });
+  activeAgentSessions = agentSessions;
+  if (agentSessions) context.subscriptions.push(agentSessions);
   const backgroundTasks = desktop && require('./desktop-background-tasks').registerDesktopBackgroundTasks(vscode,
     { getMode: () => workspaceMode });
   if (backgroundTasks) context.subscriptions.push(backgroundTasks);
@@ -248,6 +253,7 @@ async function activate(context) {
   await require('./desktop-updater-vscode').registerDesktopUpdater(context, vscode);
   await require('./workspace-mode').registerWorkspaceMode(context, vscode, mode => {
     workspaceMode = mode;
+    agentSessions?.refresh();
     java.setWorkspaceMode(mode);
     javaRunTools?.refresh();
     void oracleDebugger?.refresh();
@@ -257,6 +263,9 @@ async function activate(context) {
   return { ...database, navigation, contextActions, keyboardProfile, duckdb, sqlite, mongoDb, jdbc, java, javaTesting, javaUtilities, javaNavigation, javaEditing, javaInspections, javaSourceAnalysis, jvmDiagnostics, httpTools, webdav, sftpDeployment, ftpsDeployment, deploymentChanges, openApi, jpa, jpaScaffold, analysis, sqlAnalysis, sqlCollations, sqlEditing, embeddedLanguage, schemaRename, sqlScripts, sqlNotebook, jupyter, python, vue, react, angular, devContainers, schemaComparison, streamImports, tableTransfer, schemaPrograms, schemaCoordinator, schemaDiagrams, schemaDdlExport, dbConnections, dbAuthoring, dbSessionTools, dbAdmin, lazyCatalog, objectSources, routineCalls, schemaCatalog, databaseSearch, explainPlans, localSqlAssistant, sqlProposalReview, springProjects, springRegistration, gitWorktrees, changelists, codeReview, codeModel, sshWorkspace, acpReview, docker, kubernetes, federation, wsl };
 }
 async function deactivate() {
+  const sessions = activeAgentSessions;
+  activeAgentSessions = undefined;
+  if (sessions) await sessions.dispose();
   const sourceAnalysis=activeJavaSourceAnalysis;
   activeJavaSourceAnalysis=undefined;
   if(sourceAnalysis)await sourceAnalysis.dispose();

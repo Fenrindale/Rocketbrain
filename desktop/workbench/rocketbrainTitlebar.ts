@@ -274,6 +274,7 @@ class RocketbrainWorkbench {
 			this.toolWindow('Database Explorer', 'database', projectContainer, Parts.SIDEBAR_PART, 'container'),
 			this.toolWindow('Database Output', 'output', resultsContainer, Parts.PANEL_PART, 'container'),
 			this.toolWindow('Files', 'folder', filesContainer, Parts.AUXILIARYBAR_PART, 'container'),
+			this.toolWindow('Agent Sessions', 'comment-discussion', 'rocketbrain.agentSessions.view', Parts.PANEL_PART),
 		];
 		this.toolActions = [...this.javaToolActions, ...this.databaseToolActions];
 		this.javaTools = this.group('Java tool windows', 'rb-workbench-tool-group');
