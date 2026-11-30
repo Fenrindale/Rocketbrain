@@ -1949,7 +1949,7 @@
           "코드 작성 지원"
         ],
         "connection": "partial",
-        "note": "입력 두 경로에서 정적·한정 JDT 후보를 넓혔다. 상속 및 해석에 실패한 후보에 대한 확대가 남아 있다.",
+        "note": "Ctrl+Alt+Space와 Ctrl+Space 반복 입력에서 JDT가 확인한 접근 제한 멤버, 로컬 소스의 보호·패키지 범위 상위 멤버, 가져오지 않은 정적 메서드를 찾는다. 바이너리·생성 코드와 해석되지 않은 상속 및 멤버 범위의 확대가 남아 있다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
           "src/java/second-basic-completion.js"

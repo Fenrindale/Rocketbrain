@@ -8,7 +8,7 @@ const { fileURLToPath,pathToFileURL } = require('node:url');
 const { test } = require('node:test');
 const { BASIC_COMMAND, COMMAND, memberCompletionContext, observedInstanceReceiver, observedPackagePrivateType,
   observedPrivateMembers, observedPrivateNestedType, registerBasicCompletionCycle, registerSecondBasicCompletion,
-  typeCompletionContext } = require('../src/java/second-basic-completion');
+  typeCompletionContext, staticMethodContext, observedUnimportedMethod } = require('../src/java/second-basic-completion');
 const { resolveLaunch,serverSettings } = require('../src/java/runtime');
 const { StdioLsp,positionOf,until } = require('./helpers/stdio-lsp');
 const { runJavaFixture } = require('./helpers/instance-inline-fixture');
@@ -129,6 +129,29 @@ test('expanded Java members distinguish a type receiver from an instance and hon
   assert.deepEqual(rows({receiverType:'editor.hidden.AnotherType'}),[]);
   assert.deepEqual(rows({receiverKind:'instance'}),[['layerSecondSecret','Private instance method'],
     ['layerSecondField','Private instance field'],['layerSecondLocal','Package-private instance field']]);
+});
+
+test('unimported static methods require an exact source declaration and an accessible top-level owner', () => {
+  const caller='package editor.client;\nclass Caller { int read() { return prefixLa(3); } }';
+  const contextFor=text=>staticMethodContext(text,text.indexOf('prefixLa')+'prefixLa'.length);
+  const utility='package editor.util;\npublic class Tools { public static int prefixLargest(int value) { return value; } }';
+  const indexed=index(utility,'prefixLargest','editor.util.Tools',6);
+  const context=contextFor(caller);
+  assert.equal(observedUnimportedMethod(utility,indexed,context)?.insert,'editor.util.Tools.prefixLargest');
+  for (const source of [
+    caller.replace('class Caller','import static editor.util.Tools.*;\nclass Caller'),
+    caller.replace('class Caller','import static editor.util.Tools.prefixLargest;\nclass Caller'),
+    caller.replace('return prefixLa','int editor = 3; return prefixLa')
+  ]) {
+    const point=source.lastIndexOf('prefixLa')+'prefixLa'.length;
+    assert.equal(observedUnimportedMethod(utility,indexed,staticMethodContext(source,point)),undefined);
+  }
+  const packagePrivate=utility.replace('public class','class');
+  assert.equal(observedUnimportedMethod(packagePrivate,index(packagePrivate,'prefixLargest','editor.util.Tools',6),context),undefined);
+  const privateMethod=utility.replace('public static','private static');
+  assert.equal(observedUnimportedMethod(privateMethod,index(privateMethod,'prefixLargest','editor.util.Tools',6),context),undefined);
+  assert.equal(observedUnimportedMethod(utility,{...indexed,containerName:'editor.util.Other'},context),undefined);
+  assert.equal(contextFor(caller.replace('return prefixLa(3);','return helper.prefixLa(3);')),undefined);
 });
 
 test('repeat Ctrl+Space expands only a previous explicit completion at the same visible Java caret', async () => {
@@ -323,7 +346,7 @@ test('real Eclipse JDT LS supplies additional package-private types, nested type
   assert.ok(declarations.some(type => type.children?.some(child => child.name.startsWith('layerSecondSecret'))));
 });
 
-test('actual Spring Maven JDT expands a qualified instance field and a static member without changing access', {
+test('actual Spring Maven JDT expands direct members, inaccessible inherited members and unimported static calls', {
   skip:!config,timeout:120000
 },async t=>{
   const {javaHome,serverPath}=await javaRuntime();
@@ -332,6 +355,8 @@ test('actual Spring Maven JDT expands a qualified instance field and a static me
   const project=path.join(root,'project'),sourceRoot=path.join(project,'src','main','java');
   const consumer=path.join(sourceRoot,'fixture','app','CompletionConsumer.java');
   const facade=path.join(sourceRoot,'fixture','repo','CompletionFacade.java');
+  const ancestor=path.join(sourceRoot,'fixture','repo','CompletionAncestor.java');
+  const utility=path.join(sourceRoot,'fixture','utilities','CompletionTools.java');
   const store=path.join(sourceRoot,'fixture','repo','CompletionStore.java');
   const initial=[
     'package fixture.app;',
@@ -342,17 +367,20 @@ test('actual Spring Maven JDT expands a qualified instance field and a static me
     '    private final CompletionFacade facade = new CompletionFacade();',
     '    int read() { return this.facade.delegate.layerEx(7); }',
     '    int staticRead() { return CompletionStore.staticEx(5); }',
+    '    int inheritedRead() { return facade.delegate.layerInh(3); }',
+    '    int globalRead() { return globalEx(2); }',
+    '    int globalExpandedLocal(int value) { return value; }',
     '    public static void main(String[] args) {',
     '        try (var context = new AnnotationConfigApplicationContext(CompletionConsumer.class)) {',
     '            var bean = context.getBean(CompletionConsumer.class);',
-    '            System.out.print(bean.read() + ":" + bean.staticRead());',
+    '            System.out.print(bean.read() + ":" + bean.staticRead() + ":" + bean.inheritedRead() + ":" + bean.globalRead());',
     '        }',
     '    }',
     '}', ''
   ].join('\n');
   const accessSource=[
     'package fixture.repo;',
-    'public class CompletionStore {',
+    'public class CompletionStore extends CompletionAncestor {',
     '    public int layerExpandedVisible(int value) { return value; }',
     '    int layerExpandedPackage(int value) { return value * 2; }',
     '    public static int staticExpandedVisible(int value) { return value; }',
@@ -360,7 +388,15 @@ test('actual Spring Maven JDT expands a qualified instance field and a static me
     '}', ''
   ].join('\n');
   const files=new Map([[consumer,initial],[store,accessSource],[facade,
-    'package fixture.repo;\npublic class CompletionFacade {\n public final CompletionStore delegate = new CompletionStore();\n}\n']]);
+    'package fixture.repo;\npublic class CompletionFacade {\n public final CompletionStore delegate = new CompletionStore();\n}\n'],
+    [ancestor,'package fixture.repo;\npublic class CompletionAncestor {\n' +
+      ' public int layerInheritedVisible(int value) { return value; }\n' +
+      ' protected int layerInheritedProtected(int value) { return value * 4; }\n' +
+      ' private int layerInheritedPrivate(int value) { return value * 5; }\n}\n'],
+    [utility,'package fixture.utilities;\npublic class CompletionTools {\n' +
+      ' public static int globalExpandedTool(int value) { return value * 5; }\n' +
+      ' public int globalExpandedInstance(int value) { return value * 6; }\n' +
+      ' private static int globalExpandedPrivate(int value) { return value * 7; }\n}\n']]);
   for (const [file,text] of files) {
     await fs.mkdir(path.dirname(file),{recursive:true});
     await fs.writeFile(file,text,{flag:'wx'});
@@ -380,7 +416,7 @@ test('actual Spring Maven JDT expands a qualified instance field and a static me
     await fs.rm(owned,{recursive:true,force:true,maxRetries:8,retryDelay:180});
   });
   const projectUri=pathToFileURL(project).href,uri=pathToFileURL(consumer).href;
-  const settings=serverSettings([{name:'JavaSE-25',path:javaHome,default:true}]);
+  const settings=serverSettings([{name:'JavaSE-25',path:javaHome,default:true}],{includeSourceMethodDeclarations:true});
   await lsp.request('initialize',{
     processId:process.pid,rootUri:projectUri,workspaceFolders:[{uri:projectUri,name:'spring-second-completion'}],
     capabilities:{workspace:{configuration:true,workspaceFolders:true}},
@@ -407,17 +443,21 @@ test('actual Spring Maven JDT expands a qualified instance field and a static me
   };
   await normal('layerEx','layerExpandedVisible','layerExpandedPackage');
   await normal('staticEx','staticExpandedVisible','staticExpandedHidden');
+  await normal('layerInh','layerInheritedVisible','layerInheritedProtected');
+  await normal('globalEx','globalExpandedLocal','globalExpandedTool');
 
   const sourceUri=file=>({scheme:'file',fsPath:file,path:pathToFileURL(file).pathname,toString:()=>pathToFileURL(file).href});
-  const snapshots=new Map([...files].map(([file,text])=>[file,{uri:sourceUri(file),version:1,languageId:'java',getText:()=>text}]));
+  const positionAt=(text,offset)=>{
+    const lines=text.slice(0,offset).split('\n');
+    return {line:lines.length-1,character:lines.at(-1).length,offset};
+  };
+  const snapshots=new Map([...files].map(([file,text])=>[file,{uri:sourceUri(file),version:1,languageId:'java',getText:()=>text,
+    positionAt:offset=>positionAt(text,offset)}]));
   const document=snapshots.get(consumer);
   let buffer=initial, handler, nextChoice;
   document.getText=()=>buffer;
   document.offsetAt=point=>point.offset;
-  document.positionAt=offset=>{
-    const lines=buffer.slice(0,offset).split('\n');
-    return {line:lines.length-1,character:lines.at(-1).length,offset};
-  };
+  document.positionAt=offset=>positionAt(buffer,offset);
   class Range {constructor(start,end){this.start=start;this.end=end;}}
   class Selection {constructor(anchor,active){this.anchor=anchor;this.active=active;this.isEmpty=anchor.offset===active.offset;}}
   const editor={document,selections:[{}],async edit(change){
@@ -434,7 +474,7 @@ test('actual Spring Maven JDT expands a qualified instance field and a static me
       withProgress:async (_opts,run)=>run(null,{isCancellationRequested:false}),
       showQuickPick:async items=>{
         assert.deepEqual(items.map(item=>item.label),[nextChoice]);
-        assert.match(items[0].detail,/access must be changed separately/u);
+        assert.match(items[0].detail,nextChoice==='globalExpandedTool' ? /insert qualified name/u : /access must be changed separately/u);
         return items[0];
       },showInformationMessage:message=>assert.fail(message),showErrorMessage:message=>assert.fail(message)
     },workspace:{isTrusted:true,getWorkspaceFolder:()=>({uri:sourceUri(project)}),
@@ -446,8 +486,10 @@ test('actual Spring Maven JDT expands a qualified instance field and a static me
     workbench:{getSnapshot:()=>({projects:[{name:'spring-second-completion',sourceRoots:[{path:sourceRoot}]}]})},
     navigationLocations:(relation,params)=>lsp.request(relation==='declaration'?'textDocument/definition':'textDocument/typeDefinition',params,25000)
   };
-  registerSecondBasicCompletion(vscode,{java,searchSymbols:async()=>assert.fail('Member lookups use the JDT receiver binding.')});
-  for (const [prefix,choice] of [['layerEx','layerExpandedPackage'],['staticEx','staticExpandedHidden']]) {
+  registerSecondBasicCompletion(vscode,{java,searchSymbols:params=>lsp.request('java/searchSymbols',params,25000),
+    requestHierarchy:(method,params)=>lsp.request(method,params,25000)});
+  for (const [prefix,choice] of [['layerEx','layerExpandedPackage'],['staticEx','staticExpandedHidden'],
+    ['layerInh','layerInheritedProtected'],['globalEx','globalExpandedTool']]) {
     nextChoice=choice;
     const point=document.positionAt(buffer.indexOf(prefix)+prefix.length);
     editor.selection=new Selection(point,point);
@@ -456,10 +498,12 @@ test('actual Spring Maven JDT expands a qualified instance field and a static me
     assert.equal(editor.selection.active.offset,buffer.indexOf(choice)+choice.length);
   }
   assert.equal(await fs.readFile(store,'utf8'),accessSource);
+  assert.ok(buffer.includes('fixture.utilities.CompletionTools.globalExpandedTool(2)'));
   lsp.notify('textDocument/didClose',{textDocument:{uri}});
   await fs.writeFile(consumer,buffer);
   await fs.writeFile(store,accessSource.replace('    int layerExpandedPackage','    public int layerExpandedPackage')
     .replace('    private static int staticExpandedHidden','    public static int staticExpandedHidden'));
+  await fs.writeFile(ancestor,files.get(ancestor).replace(' protected int layerInheritedProtected',' public int layerInheritedProtected'));
   assert.deepEqual(await runJavaFixture({javaHome,file:consumer,files:[...files.keys()],binaryDirectory:path.join(root,'classes'),
-    className:'fixture.app.CompletionConsumer',classpath}),{output:'14:15'});
+    className:'fixture.app.CompletionConsumer',classpath}),{output:'14:15:12:10'});
 });

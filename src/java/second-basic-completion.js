@@ -11,8 +11,10 @@ const TYPE_KEYWORDS = new Set(['class','enum','interface','record']);
 const TYPE_CONTEXTS = new Set(['extends','implements','instanceof','new']);
 const NON_RECEIVERS = new Set(['this','super','new','null','true','false','class','interface','record','enum']);
 const DECLARATION_ENDS = new Set(['=', ';', ',', ')', '[']);
+const METHOD_EXPRESSION_HEADS = new Set(['return','throw','=', '(', ',', '?', ':', '+', '-', '*', '/', '!', '~', '>', '<', '&', '|']);
 const MAX_SOURCE = 2 * 1024 * 1024;
 const MAX_RESULTS = 80;
+const MAX_ANCESTORS = 12;
 const IDENTIFIER = /^[$_\p{ID_Start}][$\p{ID_Continue}]*$/u;
 const PACKAGE = /^[$_\p{ID_Start}][$\p{ID_Continue}]*(?:\.[$_\p{ID_Start}][$\p{ID_Continue}]*)*$/u;
 const local = uri => uri?.scheme === 'file' && !uri.authority && !uri.query && !uri.fragment && path.isAbsolute(uri.fsPath);
@@ -53,6 +55,36 @@ function memberCompletionContext(text, offset) {
   if (packageName === undefined) return;
   return { start:item.start,end:item.end,prefix:text.slice(item.start,offset),kind:'member',packageName,
     receiver:receiver.text,receiverStart:receiver.start,hasArguments:tokens[index+1]?.text === '(' };
+}
+
+function staticMethodContext(text, offset) {
+  if (typeof text !== 'string' || text.length > MAX_SOURCE || !Number.isSafeInteger(offset) || offset < 0 || offset > text.length) return;
+  const {tokens,issues} = lexJava(text);
+  if (issues.length) return;
+  const index = tokens.findIndex(token => token.kind === 'id' && offset > token.start && offset <= token.end);
+  const token = tokens[index];
+  if (!token || !IDENTIFIER.test(token.text) || tokens[index+1]?.text !== '(' ||
+      !METHOD_EXPRESSION_HEADS.has(tokens[index-1]?.text)) return;
+  const prefix = text.slice(token.start,offset);
+  if (prefix.length < 3) return;
+  const packageName = packageOf(tokens);
+  if (packageName === undefined) return;
+  const imports = new Set();
+  let header = 0;
+  for (let at = 0; at < index; at = header) {
+    const kind = tokens[at].text;
+    if (kind !== 'package' && kind !== 'import') break;
+    const end = tokens.findIndex((item,i) => i > at && item.text === ';');
+    if (end === -1) return;
+    if (kind === 'import' && tokens[at+1]?.text === 'static') {
+      imports.add(tokens.slice(at+2,end).map(item => item.text).join(''));
+    }
+    header = end + 1;
+  }
+  // A local variable or type can shadow the first segment of a qualified Java name.
+  // Treat any such identifier after the header as uncertain.
+  const identifiers = new Set(tokens.slice(header).filter(item => item.kind === 'id').map(item => item.text));
+  return {kind:'staticMethod',start:token.start,end:token.end,prefix,packageName,imports,identifiers};
 }
 
 function inside(root, file) {
@@ -201,22 +233,28 @@ function observedInstanceReceiver(text, declaration, context) {
   return observedReceiver(text,declaration,context,true)?.kind === 'instance';
 }
 
-function observedPrivateMembers(text, target, context) {
+function observedMemberOwner(text, target) {
   const span = locatedSpan(text,target);
   const source = knownSourceTypes(text);
-  if (!span || !source) return [];
+  if (!span || !source) return;
   const matching = source.types.filter(({type}) => span.start <= type.start && span.end >= type.end);
-  if (matching.length !== 1) return [];
-  const {type} = matching[0];
-  if (context.receiverKind === 'static' && context.receiverType !== type.fqn) return [];
+  if (matching.length === 1) return {source,...matching[0]};
+}
+
+function observedPrivateMembers(text, target, context) {
+  const owner = observedMemberOwner(text,target);
+  if (!owner) return [];
+  const {source,type} = owner;
+  if (!context.inherited && context.receiverKind === 'static' && context.receiverType !== type.fqn) return [];
   const receiverKind = context.receiverKind || 'instance';
   function visibility(member) {
     const flags = member.modifiers;
     if (flags.includes('static') !== (receiverKind === 'static') || !IDENTIFIER.test(member.name) ||
         !member.name.toLowerCase().startsWith(context.prefix.toLowerCase())) return;
-    if (flags.includes('private')) return 'Private';
-    if (!flags.includes('public') && !flags.includes('protected') && type.kind !== 'interface' &&
-        context.packageName !== undefined && source.packageName !== context.packageName) return 'Package-private';
+    if (flags.includes('private')) return context.inherited ? undefined : 'Private';
+    if (flags.includes('protected')) return context.inherited && context.protectedInaccessible ? 'Protected inherited' : undefined;
+    if (!flags.includes('public') && type.kind !== 'interface' && context.packageName !== undefined &&
+        source.packageName !== context.packageName) return context.inherited ? 'Package-private ancestor' : 'Package-private';
   }
   const results = new Map();
   for (const method of type.methods) {
@@ -239,6 +277,141 @@ function observedPrivateMembers(text, target, context) {
   return [...results.values()];
 }
 
+function declaredNames(type) {
+  return new Set([
+    ...type.methods.filter(method => !method.constructor).map(method => 'method:' + method.name),
+    ...type.fields.map(field => 'field:' + field.name)
+  ]);
+}
+
+function hierarchyName(item) {
+  if (!TYPE_SYMBOLS.has(item?.kind) || !IDENTIFIER.test(item.name || '') || typeof item.data?.element !== 'string') return;
+  if (!item.detail) return item.name;
+  if (PACKAGE.test(item.detail)) return item.detail + '.' + item.name;
+}
+
+async function exactAncestors(vscode, request, origin, type, cancellation) {
+  const point = origin.positionAt(type.start);
+  const uri = origin.uri.toString();
+  const ask = (method, params) => requestLocations(vscode, token => request(method,params,token),cancellation,6000);
+  const prepared = await ask('textDocument/prepareTypeHierarchy',{textDocument:{uri},
+    position:{line:point.line,character:point.character}});
+  if (!Array.isArray(prepared) || prepared.length !== 1) return;
+  const root = prepared[0];
+  const anchor = destination(vscode,{uri:root.uri,range:root.selectionRange},false);
+  if (hierarchyName(root) !== type.fqn || !anchor || path.relative(origin.uri.fsPath,anchor.uri.fsPath) ||
+      !samePoint(anchor.range.start,point)) return;
+  const ancestors = new Map();
+  const seen = new Set([type.fqn]);
+  let wave = [root];
+  let complete = true;
+  while (wave.length) {
+    const next = [];
+    const results = await Promise.all(wave.map(item => ask('typeHierarchy/supertypes',{item})));
+    for (const parents of results) {
+      if (!Array.isArray(parents)) return;
+      for (const item of parents) {
+        const name = hierarchyName(item);
+        if (!name) { complete = false; continue; }
+        if (seen.has(name)) continue;
+        seen.add(name);
+        if (ancestors.size >= MAX_ANCESTORS) return {ancestors,complete:false};
+        ancestors.set(name,item);
+        if (name !== 'java.lang.Object') next.push(item);
+      }
+    }
+    wave = next;
+  }
+  return {ancestors,complete};
+}
+
+async function inheritedCandidates(vscode, request, project, document, text, target, targetRange, context, cancellation) {
+  if (!request) return [];
+  const targetVersion = target.version;
+  const receiver = observedMemberOwner(target.getText(),targetRange);
+  const source = knownSourceTypes(text);
+  if (!receiver || !source || source.types.length !== 1) return [];
+  const caller = source.types[0].type;
+  const receiverTree = await exactAncestors(vscode,request,target,receiver.type,cancellation);
+  if (!receiverTree) return [];
+  const callerTree = caller.fqn === receiver.type.fqn ? receiverTree :
+    await exactAncestors(vscode,request,document,caller,cancellation);
+  const hidden = declaredNames(receiver.type);
+  const evidence = [{document:target,version:targetVersion}];
+  const results = [];
+  for (const [name,item] of receiverTree.ancestors) {
+    if (cancellation.isCancellationRequested) return [];
+    if (typeof item.uri !== 'string' || !item.uri.startsWith('file:')) continue;
+    const location = destination(vscode,{uri:item.uri,range:item.selectionRange},false);
+    const parent = location && await projectSource(vscode,project,location.uri);
+    if (!parent) continue;
+    const parentText = parent.getText();
+    const owner = observedMemberOwner(parentText,location.range);
+    if (!owner || owner.type.fqn !== name) continue;
+    evidence.push({document:parent,version:parent.version});
+    const callerIsSubclass = caller.fqn === name || callerTree?.ancestors.has(name);
+    const receiverQualifies = caller.fqn === receiver.type.fqn || receiverTree.ancestors.has(caller.fqn);
+    const protectedInaccessible = owner.source.packageName !== context.packageName &&
+      (callerTree?.complete && !callerIsSubclass || callerIsSubclass && context.receiverKind !== 'static' &&
+        !receiverQualifies && receiverTree.complete);
+    const matches = observedPrivateMembers(parentText,location.range,{...context,inherited:true,protectedInaccessible});
+    results.push(...matches.filter(member => !hidden.has(member.kind + ':' + member.name))
+      .map(member => ({...member,target:parent,version:parent.version,evidence})));
+    for (const member of declaredNames(owner.type)) hidden.add(member);
+  }
+  return results;
+}
+
+function observedUnimportedMethod(text, indexed, context) {
+  if (indexed?.kind !== 6 || !IDENTIFIER.test(indexed.name || '') ||
+      !indexed.name.toLowerCase().startsWith(context.prefix.toLowerCase())) return;
+  const span = locatedSpan(text,indexed.location?.range);
+  const source = knownSourceTypes(text);
+  if (!span || !source?.packageName || context.identifiers.has(source.packageName.split('.')[0])) return;
+  const entry = source.types.find(({type,owners}) => !owners.length && type.fqn === indexed.containerName);
+  if (!entry) return;
+  const {type} = entry;
+  const methods = type.methods.filter(method => !method.constructor && method.name === indexed.name &&
+    method.start >= span.start && method.end <= span.end);
+  if (methods.length !== 1) return;
+  const ownerModifiers = typeModifiers(source.tokens,type);
+  const memberModifiers = methods[0].modifiers;
+  const samePackage = source.packageName === context.packageName;
+  if (!ownerModifiers || !memberModifiers.includes('static') || memberModifiers.includes('private') ||
+      (!samePackage && (!ownerModifiers.has('public') ||
+        !(memberModifiers.includes('public') || type.kind === 'interface' && !memberModifiers.includes('protected'))))) return;
+  const qualified = type.fqn + '.' + indexed.name;
+  if (context.imports.has(qualified) || context.imports.has(type.fqn + '.*')) return;
+  return {name:indexed.name,fqn:qualified,insert:qualified,cursorOffset:qualified.length,
+    kind:'method',visibility:'Unimported static method',unimported:true};
+}
+
+const testSource = file => /(?:^|[\\/])src[\\/](?:test|testFixtures|integrationTest)[\\/]/i.test(file);
+
+async function unimportedStaticCandidates(vscode, searchSymbols, project, document, context, cancellation) {
+  const symbols = await requestLocations(vscode,token => searchSymbols({
+    query:context.prefix + '*',projectName:project.name,sourceOnly:true,maxResults:MAX_RESULTS
+  },token),cancellation);
+  if (!Array.isArray(symbols)) return [];
+  const names = new Map();
+  const ambiguous = new Set();
+  const isTest = testSource(document.uri.fsPath);
+  for (const symbol of symbols.slice(0,MAX_RESULTS)) {
+    if (cancellation.isCancellationRequested) return [];
+    if (symbol.kind !== 6 || typeof symbol.location?.uri !== 'string') continue;
+    const uri = vscode.Uri.parse(symbol.location.uri);
+    if (!local(uri) || !path.relative(document.uri.fsPath,uri.fsPath) || !isTest && testSource(uri.fsPath)) continue;
+    const target = await projectSource(vscode,project,uri);
+    if (!target) continue;
+    const candidate = observedUnimportedMethod(target.getText(),symbol,context);
+    if (!candidate) continue;
+    const previous = names.get(candidate.fqn);
+    if (previous && path.relative(previous.target.uri.fsPath,target.uri.fsPath)) ambiguous.add(candidate.fqn);
+    else names.set(candidate.fqn,{...candidate,target,version:target.version});
+  }
+  return [...names.values()].filter(item => !ambiguous.has(item.fqn));
+}
+
 async function projectSource(vscode, project, uri) {
   if (!local(uri) || !/\.java$/i.test(uri.fsPath) || !vscode.workspace.getWorkspaceFolder(uri) ||
       !project.sourceRoots.some(root => root.path && !root.unavailable && inside(root.path,uri.fsPath))) return;
@@ -258,7 +431,7 @@ function singleLocation(vscode, reply) {
   if (locations.size === 1) return locations.values().next().value;
 }
 
-async function privateMemberCandidates(vscode, java, project, document, text, context, cancellation) {
+async function privateMemberCandidates(vscode, java, requestHierarchy, project, document, text, context, cancellation) {
   const point = document.positionAt(context.receiverStart);
   const params = {textDocument:{uri:document.uri.toString()},position:{line:point.line,character:point.character}};
   const [declarationReply,typeReply] = await Promise.all(['declaration','type'].map(relation =>
@@ -272,10 +445,18 @@ async function privateMemberCandidates(vscode, java, project, document, text, co
     projectSource(vscode,project,targetType.uri),sameDocument ? document : projectSource(vscode,project,declaration.uri)
   ]);
   if (!target || !receiverSource || cancellation.isCancellationRequested) return [];
+  const receiverVersion = receiverSource.version;
   const receiver = observedReceiver(sameDocument ? text : receiverSource.getText(),declaration.range,context,sameDocument);
   if (!receiver) return [];
-  return observedPrivateMembers(target.getText(),targetType.range,{...context,receiverKind:receiver.kind,receiverType:receiver.fqn})
-    .map(member => ({...member,target,version:target.version,receiverSource,receiverVersion:receiverSource.version}));
+  const memberContext = {...context,receiverKind:receiver.kind,receiverType:receiver.fqn};
+  const direct = observedPrivateMembers(target.getText(),targetType.range,memberContext)
+    .map(member => ({...member,target,version:target.version}));
+  const inherited = await inheritedCandidates(vscode,requestHierarchy,project,document,text,
+    target,targetType.range,memberContext,cancellation).catch(error => {
+    if (cancellation.isCancellationRequested) throw error;
+    return [];
+  });
+  return [...direct,...inherited].map(member => ({...member,receiverSource,receiverVersion}));
 }
 
 async function privateTypeCandidates(vscode, searchSymbols, project, document, context, cancellation) {
@@ -301,7 +482,7 @@ async function privateTypeCandidates(vscode, searchSymbols, project, document, c
   return [...hits.values()].filter(item => !ambiguous.has(item.fqn));
 }
 
-function registerSecondBasicCompletion(vscode, { java, searchSymbols }) {
+function registerSecondBasicCompletion(vscode, { java, searchSymbols, requestHierarchy }) {
   if (typeof searchSymbols !== 'function') throw Error('A JDT language-server symbol request is required.');
 
   async function run() {
@@ -313,12 +494,12 @@ function registerSecondBasicCompletion(vscode, { java, searchSymbols }) {
     const version = document.version;
     const text = document.getText();
     const offset = document.offsetAt(position);
-    const context = typeCompletionContext(text,offset) || memberCompletionContext(text,offset);
+    const context = typeCompletionContext(text,offset) || memberCompletionContext(text,offset) || staticMethodContext(text,offset);
     if (!context) {
-      void vscode.window.showInformationMessage('Type a Java type-name prefix or a member prefix on a Java receiver.');
+      void vscode.window.showInformationMessage('Type a Java type name, a qualified member or a static method call prefix.');
       return;
     }
-    const member = context.kind === 'member';
+    const member = context.kind === 'member', staticMethod = context.kind === 'staticMethod';
     await vscode.commands.executeCommand('hideSuggestWidget');
     const runtime = await java.start();
     if (runtime.state !== 'running') throw Error('Start the independent Java language server before expanding completion.');
@@ -327,7 +508,7 @@ function registerSecondBasicCompletion(vscode, { java, searchSymbols }) {
       samePoint(position,editor.selection.active) && runtime.runtimeIdentity === java.getState().runtimeIdentity;
     if (!unchanged()) return;
     return vscode.window.withProgress({
-      title:member ? 'Find Additional Java Members' : 'Find Additional Java Types',
+      title:staticMethod ? 'Find Unimported Java Static Methods' : member ? 'Find Additional Java Members' : 'Find Additional Java Types',
       location:vscode.ProgressLocation.Notification,cancellable:true
     }, async (_progress,cancellation) => {
       let project = findProject(java,document);
@@ -337,23 +518,29 @@ function registerSecondBasicCompletion(vscode, { java, searchSymbols }) {
         project = findProject(java,document);
       }
       if (!project) throw Error('Open an imported Java project before expanding completion.');
-      const matching = await (member ? privateMemberCandidates(vscode,java,project,document,text,context,cancellation) :
-        privateTypeCandidates(vscode,searchSymbols,project,document,context,cancellation)).catch(error => {
+      const candidates = staticMethod ? unimportedStaticCandidates(vscode,searchSymbols,project,document,context,cancellation) :
+        member ? privateMemberCandidates(vscode,java,requestHierarchy,project,document,text,context,cancellation) :
+          privateTypeCandidates(vscode,searchSymbols,project,document,context,cancellation);
+      const matching = await candidates.catch(error => {
         if (!cancellation.isCancellationRequested) throw error;
       });
       if (!unchanged() || cancellation.isCancellationRequested) return;
       if (!matching.length) {
-        void vscode.window.showInformationMessage(member ? 'No additional inaccessible Java member matches that prefix.' :
-          'No additional inaccessible Java type matches that prefix in the imported project.');
+        void vscode.window.showInformationMessage(staticMethod ? 'No accessible unimported static method matches that prefix in this project.' :
+          member ? 'No additional inaccessible Java member matches that prefix.' :
+            'No additional inaccessible Java type matches that prefix in the imported project.');
         return;
       }
       matching.sort((a,b) => a.fqn.localeCompare(b.fqn));
       const choice = await vscode.window.showQuickPick(matching.map(item => ({
-        label:item.name,description:item.fqn,detail:item.visibility + ' · access must be changed separately',item
-      })), {title:member ? 'Expanded Java Members' : 'Expanded Java Types',matchOnDescription:true},cancellation);
+        label:item.name,description:item.fqn,
+        detail:item.visibility + (item.unimported ? ' · insert qualified name' : ' · access must be changed separately'),item
+      })), {title:staticMethod ? 'Unimported Java Static Methods' : member ? 'Expanded Java Members' : 'Expanded Java Types',
+        matchOnDescription:true},cancellation);
       const selected = choice?.item;
       if (!selected || !unchanged() || cancellation.isCancellationRequested || selected.target.isClosed ||
-          selected.target.version !== selected.version || selected.receiverSource &&
+          selected.target.version !== selected.version ||
+          selected.evidence?.some(item => item.document.isClosed || item.document.version !== item.version) || selected.receiverSource &&
           (selected.receiverSource.isClosed || selected.receiverSource.version !== selected.receiverVersion)) return;
       const range = new vscode.Range(document.positionAt(context.start),document.positionAt(context.end));
       const expected = text.slice(0,context.start) + selected.insert + text.slice(context.end);
@@ -391,4 +578,5 @@ function registerBasicCompletionCycle(vscode) {
 }
 
 module.exports = { BASIC_COMMAND, COMMAND, memberCompletionContext, observedInstanceReceiver, observedPackagePrivateType,
-  observedPrivateMembers, observedPrivateNestedType, registerBasicCompletionCycle, registerSecondBasicCompletion, typeCompletionContext };
+  observedPrivateMembers, observedPrivateNestedType, registerBasicCompletionCycle, registerSecondBasicCompletion, typeCompletionContext,
+  exactAncestors, inheritedCandidates, staticMethodContext, observedUnimportedMethod };

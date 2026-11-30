@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { placeCursor } = require('./desktop-native-declaration-usage.cjs');
+const { openSqlFixture,placeCursor } = require('./desktop-native-declaration-usage.cjs');
 
 const file = 'SecondCompletionShortcut.java';
 const publicType = 'LayerSecondVisible';
@@ -70,7 +70,8 @@ async function openShortcutFixture(page) {
   await picker(page).waitFor({state:'hidden',timeout:10000});
 }
 
-async function pickExpandedCompletion(page,ordinaryOption,expandedOption,label,repeatBasic=false) {
+async function pickExpandedCompletion(page,ordinaryOption,expandedOption,label,repeatBasic=false,
+  { detail=/access must be changed separately/, requireOrdinary=false, exactOwner, absent=[] }={}) {
   const ordinary = workbench(page).locator('.monaco-editor .suggest-widget.visible:visible').first();
   if (repeatBasic && await ordinary.isVisible()) {
     await page.keyboard.press('Escape');
@@ -78,7 +79,7 @@ async function pickExpandedCompletion(page,ordinaryOption,expandedOption,label,r
   }
   if (repeatBasic || !await ordinary.isVisible()) await page.keyboard.press('Control+Space');
   const ordinaryCandidate = ordinary.locator('.monaco-list-row').filter({hasText:ordinaryOption}).first();
-  if (repeatBasic) {
+  if (repeatBasic || requireOrdinary) {
     await ordinaryCandidate.waitFor({timeout:12000});
     assert.equal(await ordinary.locator('.monaco-list-row').filter({hasText:expandedOption}).count(),0);
   } else if (await ordinaryCandidate.waitFor({timeout:2500}).then(() => true, () => false)) {
@@ -87,7 +88,9 @@ async function pickExpandedCompletion(page,ordinaryOption,expandedOption,label,r
   await page.keyboard.press(repeatBasic ? 'Control+Space' : 'Control+Alt+Space');
   await ordinary.waitFor({state:'hidden',timeout:10000});
   await picker(page).getByText(label,{exact:true}).first().waitFor({timeout:25000});
-  await picker(page).getByText(/access must be changed separately/).first().waitFor({timeout:10000});
+  await picker(page).getByText(detail).first().waitFor({timeout:10000});
+  if (exactOwner) await picker(page).getByText(exactOwner,{exact:true}).first().waitFor({timeout:10000});
+  for (const name of absent) assert.equal(await picker(page).getByText(name,{exact:true}).count(),0);
   await picker(page).getByText(expandedOption,{exact:true}).first().click({timeout:10000});
 }
 
@@ -132,4 +135,84 @@ async function exercisePrivateSecondCompletionShortcut(page,step) {
   step('Java qualified member → Ctrl+Alt+Space','Followed the field declaration to its instance type and inserted a package-private method. The argument was preserved.');
 }
 
-module.exports = { seedSecondCompletionShortcut,exerciseSecondCompletionShortcut,exercisePrivateSecondCompletionShortcut };
+const inheritedFixture = 'ExpandedInheritedShortcut.java';
+const expandedPackage = 'dev.rocketbrain.expandedkeys';
+const inheritedType = 'ExpandedChild';
+const inherited = 'keymapInheritedProtected';
+const unimported = 'keymapUnimportedTool';
+const inheritedCall = 'receiver.keymapInh(7)';
+const unimportedCall = 'keymapUnim(4)';
+const completedStatic = expandedPackage + '.ExpandedUtilities.' + unimported + '(4)';
+const expandedProofLabels = {
+  inherited: 'Java inherited member → Ctrl+Alt+Space',
+  static: 'Java unimported static method → Ctrl+Space twice'
+};
+
+function seedInheritedSecondCompletionShortcut(project) {
+  const root = path.join(project,'src','main','java','dev','rocketbrain');
+  const types = path.join(root,'expandedkeys');
+  fs.mkdirSync(types,{recursive:true});
+  fs.writeFileSync(path.join(root,inheritedFixture),[
+    'package dev.rocketbrain;',
+    'import ' + expandedPackage + '.' + inheritedType + ';',
+    'final class ExpandedInheritedShortcut {',
+    '    int inherited(' + inheritedType + ' receiver) { return ' + inheritedCall + '; }',
+    '    int qualified() { return ' + unimportedCall + '; }',
+    '    int keymapUnimportedLocal(int value) { return value; }',
+    '}', ''
+  ].join('\n'),{flag:'wx'});
+  fs.writeFileSync(path.join(types,'ExpandedParent.java'),[
+    'package ' + expandedPackage + ';','public class ExpandedParent {',
+    '    public int keymapInheritedVisible(int value) { return value; }',
+    '    protected int ' + inherited + '(int value) { return value * 2; }',
+    '    private int keymapInheritedPrivate(int value) { return value * 4; }',
+    '}', ''
+  ].join('\n'),{flag:'wx'});
+  fs.writeFileSync(path.join(types,inheritedType + '.java'),
+    'package ' + expandedPackage + ';\npublic final class ' + inheritedType + ' extends ExpandedParent {}\n',{flag:'wx'});
+  fs.writeFileSync(path.join(types,'ExpandedUtilities.java'),[
+    'package ' + expandedPackage + ';','public final class ExpandedUtilities {',
+    '    public static int ' + unimported + '(int value) { return value * 3; }',
+    '    public int keymapUnimportedInstance(int value) { return value * 4; }',
+    '    private static int keymapUnimportedPrivate(int value) { return value * 5; }',
+    '}', ''
+  ].join('\n'),{flag:'wx'});
+}
+
+async function exerciseInheritedSecondCompletionShortcut(page,step,selection=Object.keys(expandedProofLabels)) {
+  const failures = [];
+  for (const id of selection) {
+    assert.ok(Object.hasOwn(expandedProofLabels,id));
+    try {
+      await openSqlFixture(page,inheritedFixture);
+      if (id === 'inherited') {
+        await placeCursor(page,inheritedCall,inheritedCall.indexOf('(')-1);
+        await pickExpandedCompletion(page,'keymapInheritedVisible',inherited,'Expanded Java Members',false,
+          { detail:/Protected inherited instance method.*access must be changed separately/u,
+            requireOrdinary:true,exactOwner:expandedPackage + '.ExpandedParent#' + inherited,
+            absent:['keymapInheritedPrivate'] });
+        await viewLines(page).filter({hasText:'receiver.' + inherited + '(7)'}).first().waitFor({timeout:15000});
+        await restoreShortcutFixture(page);
+        await viewLines(page).filter({hasText:inheritedCall}).first().waitFor({timeout:10000});
+        step(expandedProofLabels[id],'Matched the actual protected parent method absent from ordinary completion, kept the receiver and argument, and undid the edit.');
+      } else {
+        await placeCursor(page,unimportedCall,unimportedCall.indexOf('(')-1);
+        await pickExpandedCompletion(page,'keymapUnimportedLocal',unimported,'Unimported Java Static Methods',true,
+          { detail:/Unimported static method.*insert qualified name/u,
+            exactOwner:expandedPackage + '.ExpandedUtilities.' + unimported,
+            absent:['keymapUnimportedPrivate','keymapUnimportedInstance'] });
+        await viewLines(page).filter({hasText:completedStatic}).first().waitFor({timeout:15000});
+        await restoreShortcutFixture(page);
+        await viewLines(page).filter({hasText:unimportedCall}).first().waitFor({timeout:10000});
+        step(expandedProofLabels[id],'Expanded an ordinary Java suggestion list with the unimported static source method and inserted its qualified call while preserving the argument.');
+      }
+    } catch (error) {
+      failures.push(new Error(id + ': ' + error.message.split('\n')[0],{cause:error}));
+      if (await picker(page).isVisible()) await page.keyboard.press('Escape');
+    }
+  }
+  if (failures.length) throw new AggregateError(failures,failures.map(error=>error.message).join(' | '));
+}
+
+module.exports = { seedSecondCompletionShortcut,exerciseSecondCompletionShortcut,exercisePrivateSecondCompletionShortcut,
+  seedInheritedSecondCompletionShortcut,exerciseInheritedSecondCompletionShortcut,expandedProofLabels };

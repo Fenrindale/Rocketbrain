@@ -114,6 +114,7 @@ function serverSettings(projectJdks = [], options = {}) {
       import: { maven: { enabled: true }, gradle },
       autobuild: { enabled: true },
       completion: { enabled: true, ...(favorites!==undefined?{favoriteStaticMembers:[...new Set(favorites)]}:{}) },
+      ...(options.includeSourceMethodDeclarations === true && { symbols: { includeSourceMethodDeclarations: true } }),
       signatureHelp: { enabled: true },
       inlayHints: { parameterNames: { enabled: 'all' }, variableTypes: { enabled: true }, parameterTypes: { enabled: true } },
       compile: { nullAnalysis },
