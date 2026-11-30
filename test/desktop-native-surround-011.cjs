@@ -2,7 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { placeCursor } = require('./desktop-native-declaration-usage.cjs');
+const { placeCursor, openSqlFixture } = require('./desktop-native-declaration-usage.cjs');
 
 const fixtures = {
   Java: {
@@ -18,7 +18,6 @@ const fixtures = {
     intention: ['Surround with Common table expression (CTE)', 'WITH cte AS (\n  SELECT 47 AS rb_sql_surround_011\n)\nSELECT * FROM cte;']
   }
 };
-const editor = page => page.locator('[id="workbench.parts.editor"]');
 const picker = page => page.locator('.quick-input-widget:visible').first();
 
 function seedSurroundFixture(project) {
@@ -31,19 +30,14 @@ async function visibleSource(page, source) {
   await page.waitForFunction(expected => {
     const lines = [...document.querySelectorAll('[id="workbench.parts.editor"] .monaco-editor .view-lines .view-line')]
       .filter(line => line.getBoundingClientRect().height > 0)
-      .map(line => line.textContent.replaceAll('\u00a0', ' ').trimStart());
-    return lines.join('\n').includes(expected);
-  }, source.split('\n').map(line => line.trimStart()).join('\n'), { timeout: 10000 });
+      .map(line => line.textContent.replace(/\s+/g, ' ').trim());
+    return lines.some((_line, index) => expected.every((line, offset) => lines[index + offset]?.includes(line)));
+  }, source.split('\n').map(line => line.replace(/\s+/g, ' ').trim()), { timeout: 10000 });
 }
 
 async function exerciseDesktopSurround(page, mode, step) {
   const { name, marker, lines, surround, intention } = fixtures[mode];
-  await page.keyboard.press('Control+Shift+n');
-  await picker(page).locator('input').first().waitFor({ timeout: 10000 });
-  await page.keyboard.insertText(name);
-  await picker(page).getByText(name, { exact: true }).first().click({ timeout: 10000 });
-  await editor(page).getByRole('tab', { selected: true, name: new RegExp(name.replace('.', '\\.')) })
-    .first().waitFor({ timeout: 10000 });
+  await openSqlFixture(page, name);
 
   await placeCursor(page, marker, 0);
   await page.keyboard.press('Control+Alt+t');

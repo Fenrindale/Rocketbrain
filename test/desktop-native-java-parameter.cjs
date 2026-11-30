@@ -31,7 +31,7 @@ async function exerciseIntroduceParameterShortcut(page,step) {
   await picker(page).locator('input').first().fill(file,{timeout:10000});
   await picker(page).getByText(file,{exact:true}).first().click({timeout:15000});
   await picker(page).waitFor({state:'hidden',timeout:10000});
-  await lines(page).filter({hasText:'return 73;'}).first().click({timeout:10000});
+  await lines(page).filter({hasText:/return\s+73;/}).first().click({timeout:10000});
   await page.keyboard.press('Control+g');
   await picker(page).locator('input').first().waitFor({timeout:10000});
   await page.keyboard.insertText('6:17');
@@ -49,11 +49,11 @@ async function exerciseIntroduceParameterShortcut(page,step) {
   await apply.click({timeout:10000});
   await modal(page).waitFor({state:'hidden',timeout:10000});
   await editor(page).getByRole('tab',{name:/^IntroduceParameterShortcut\.java\b/}).first().click({timeout:10000});
-  await lines(page).filter({hasText:/private static int score\(int seed, int answer\)/}).first().waitFor({timeout:12000});
+  await lines(page).filter({hasText:/private\s+static\s+int\s+score\(int\s+seed,\s+int\s+answer\)/}).first().waitFor({timeout:12000});
   await lines(page).filter({hasText:/return\s+score\(.*73/}).first().waitFor({timeout:10000});
-  await lines(page).filter({hasText:'return answer;'}).first().click({timeout:10000});
+  await lines(page).filter({hasText:/return\s+answer;/}).first().click({timeout:10000});
   await page.keyboard.press('Control+z');
-  await lines(page).filter({hasText:'return 73;'}).first().waitFor({timeout:10000});
+  await lines(page).filter({hasText:/return\s+73;/}).first().waitFor({timeout:10000});
   step('Java editor → Ctrl+Alt+P','Introduced a trailing parameter from a scalar return, verified the retained forwarding signature in the review, and restored the original method with one Undo.');
 }
 

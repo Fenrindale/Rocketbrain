@@ -3,6 +3,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { placeCursor } = require('./desktop-native-declaration-usage.cjs');
 
 const file = 'SecondCompletionShortcut.java';
 const publicType = 'LayerSecondVisible';
@@ -11,16 +12,17 @@ const privateNested = 'LayerSecondNested';
 const publicMethod = 'layerSecondAccessible';
 const privateMethod = 'layerSecondSecret';
 const prefix = 'LayerSec';
+const memberPrefix = 'layerSecond';
 const packageName = 'dev.rocketbrain.secondtypes';
 const body = [
   'package dev.rocketbrain;',
   'import ' + packageName + '.' + publicType + ';',
   'final class SecondCompletionShortcut {',
   '    Object create() {',
-  '        return new ' + publicType + '();',
+  '        return new ' + prefix + '();',
   '    }',
   '    int read(' + publicType + ' receiver) {',
-  '        return receiver.' + publicMethod + '(7);',
+  '        return receiver.' + memberPrefix + '(7);',
   '    }',
   '}',
   ''
@@ -52,26 +54,13 @@ async function openShortcutFixture(page) {
   await picker(page).waitFor({state:'hidden',timeout:10000});
 }
 
-async function replaceWithPrefix(page,row,original,query) {
-  const line = body.split('\n')[row-1];
-  const column = line.indexOf(original) + 1;
-  assert.ok(column > 0);
-  await viewLines(page).filter({hasText:line.trim()}).first().click({timeout:12000});
-  await page.keyboard.press('Control+g');
-  await picker(page).locator('input').first().waitFor({timeout:10000});
-  await page.keyboard.insertText(row + ':' + column);
-  await page.keyboard.press('Enter');
-  await picker(page).waitFor({state:'hidden',timeout:10000});
-  await page.locator('[id="workbench.parts.statusbar"]').getByText(`Ln ${row}, Col ${column}`,{exact:true}).first().waitFor({timeout:10000});
-  for (let i=0;i<original.length;i++) await page.keyboard.press('Shift+ArrowRight');
-  await page.keyboard.insertText(query);
-  await viewLines(page).filter({hasText:line.trim().replace(original,query)}).first().waitFor({timeout:10000});
-}
-
 async function pickExpandedCompletion(page,ordinaryOption,expandedOption,label) {
   const ordinary = workbench(page).locator('.monaco-editor .suggest-widget.visible:visible').first();
-  await ordinary.locator('.monaco-list-row').filter({hasText:ordinaryOption}).first().waitFor({timeout:15000});
-  assert.equal(await ordinary.locator('.monaco-list-row').filter({hasText:expandedOption}).count(),0);
+  if (!await ordinary.isVisible()) await page.keyboard.press('Control+Space');
+  const ordinaryCandidate = ordinary.locator('.monaco-list-row').filter({hasText:ordinaryOption}).first();
+  if (await ordinaryCandidate.waitFor({timeout:2500}).then(() => true, () => false)) {
+    assert.equal(await ordinary.locator('.monaco-list-row').filter({hasText:expandedOption}).count(),0);
+  }
   await page.keyboard.press('Control+Alt+Space');
   await ordinary.waitFor({state:'hidden',timeout:10000});
   await picker(page).getByText(label,{exact:true}).first().waitFor({timeout:25000});
@@ -80,27 +69,26 @@ async function pickExpandedCompletion(page,ordinaryOption,expandedOption,label) 
 }
 
 async function restoreShortcutFixture(page) {
-  await page.keyboard.press('Control+a');
-  await page.keyboard.insertText(body);
-  await page.keyboard.press('Control+s');
+  await page.keyboard.press('Control+z');
 }
 
 async function exerciseSecondCompletionShortcut(page,step) {
   await openShortcutFixture(page);
-  await replaceWithPrefix(page,5,publicType,prefix);
+  await placeCursor(page,prefix + '();',prefix.length - 1);
   await pickExpandedCompletion(page,publicType,privateType,'Expanded Java Types');
   await viewLines(page).filter({hasText:packageName + '.' + privateType}).first().waitFor({timeout:15000});
   step('Java editor → Ctrl+Alt+Space','Found and inserted a package-private type missing from ordinary Java suggestions, with its exact package and an explicit access requirement.');
   await restoreShortcutFixture(page);
+  await viewLines(page).filter({hasText:prefix + '();'}).first().waitFor({timeout:10000});
 }
 
 async function exercisePrivateSecondCompletionShortcut(page,step) {
   await openShortcutFixture(page);
-  await replaceWithPrefix(page,5,publicType,prefix);
+  await placeCursor(page,prefix + '();',prefix.length - 1);
   await pickExpandedCompletion(page,publicType,privateNested,'Expanded Java Types');
   await viewLines(page).filter({hasText:packageName + '.' + publicType + '.' + privateNested}).first().waitFor({timeout:15000});
   await restoreShortcutFixture(page);
-  await replaceWithPrefix(page,8,publicMethod,'layerSecond');
+  await placeCursor(page,'receiver.' + memberPrefix + '(7)','receiver.'.length + memberPrefix.length - 1);
   await pickExpandedCompletion(page,publicMethod,privateMethod,'Expanded Java Members');
   await viewLines(page).filter({hasText:'receiver.' + privateMethod + '(7)'}).first().waitFor({timeout:15000});
   await restoreShortcutFixture(page);

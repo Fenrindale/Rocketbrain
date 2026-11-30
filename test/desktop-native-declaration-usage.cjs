@@ -119,17 +119,21 @@ async function exerciseJavaDeclarationUsages(page, step) {
 }
 
 async function openSqlFixture(page, filename) {
-  const row = page.locator('[id="workbench.parts.auxiliarybar"]').getByText(filename, { exact: true }).first();
+  const row = page.locator('[id="workbench.parts.auxiliarybar"], [id="workbench.parts.sidebar"]')
+    .locator('.monaco-list-row:visible').getByText(filename, { exact: true }).first();
   if (await row.isVisible()) {
     await row.dblclick({ timeout: 10000 });
-    return;
+  } else {
+    const line = lines(page).first();
+    if (await line.isVisible()) await line.click({ timeout: 10000 });
+    await page.keyboard.press('Control+Shift+n');
+    const picker = page.locator('.quick-input-widget:visible').first();
+    await picker.locator('input').waitFor({ timeout: 10000 });
+    await page.keyboard.insertText(filename);
+    await picker.getByText(filename, { exact: true }).first().click({ timeout: 12000 });
+    await picker.waitFor({ state: 'hidden', timeout: 10000 });
   }
-  await page.keyboard.press('Control+Shift+n');
-  const picker = page.locator('.quick-input-widget:visible').first();
-  await picker.locator('input').waitFor({ timeout: 10000 });
-  await page.keyboard.insertText(filename);
-  await picker.getByText(filename, { exact: true }).first().click({ timeout: 12000 });
-  await picker.waitFor({ state: 'hidden', timeout: 10000 });
+  await activeTab(page, filename).waitFor({ timeout: 10000 });
 }
 
 async function exerciseSqlDeclarationUsages(page, step) {
@@ -174,4 +178,4 @@ async function exerciseSqlRoutineUsages(page, step, { functionOnly = false } = {
 }
 
 module.exports = { seedDeclarationUsageFixture, seedRoutineUsageFixture, seedRoutineDatabase, exerciseJavaDeclarationUsages,
-  exerciseSqlDeclarationUsages, exerciseSqlRoutineUsages, placeCursor };
+  exerciseSqlDeclarationUsages, exerciseSqlRoutineUsages, placeCursor, openSqlFixture };
