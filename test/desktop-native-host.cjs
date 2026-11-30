@@ -1220,8 +1220,8 @@ async function run(db) {
       else if (sqlFunctionSignature021) await sqlFunctionSignature021.exerciseWorkspaceFunctionSignature(page, step);
       else if (sqlSignatureAtCall022) await sqlSignatureAtCall022.exerciseSqlSignatureAtCall(page, step);
       else if (sqlFormalRename022) await sqlFormalRename022.exerciseSqlFormalRename(page, step);
-      else if (sqlNestedProof022) await sqlNestedProof022.exerciseSqlNestedVariable(page, step);
-      else if (sqlLoopProof022) await sqlLoopProof022.exerciseSqlLoopVariable(page, step);
+      else if (sqlNestedProof022) await sqlNestedProof022.exerciseSqlNestedVariable(page, step, project);
+      else if (sqlLoopProof022) await sqlLoopProof022.exerciseSqlLoopVariable(page, step, project);
       else if (sqlRepeatCase023) await sqlRepeatCase023.exerciseSqlRepeatCaseVariable(page, step);
       else if (sqlNullPredicate023) await sqlNullPredicate023.exerciseSqlNullPredicateVariable(page, step);
       else if (sqlScalarProof022) await sqlScalarProof022.exerciseSqlScalarParameter(page, step);

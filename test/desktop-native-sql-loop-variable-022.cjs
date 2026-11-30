@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { openSqlFixture } = require('./desktop-native-declaration-usage.cjs');
-const { selectSqlFixtureExpression } = require('./desktop-native-sql-fixture-selection.cjs');
+const { selectSqlFixtureExpression, verifySavedSqlFixture } = require('./desktop-native-sql-fixture-selection.cjs');
 
 const file = 'sql-loop-variable-022.sql';
 const expression = '(amount * 1.25)';
@@ -19,7 +19,7 @@ function seedSqlLoopVariable(project) {
   fs.writeFileSync(path.join(project, file), lines.join('\n') + '\n', { flag: 'wx' });
 }
 
-async function exerciseSqlLoopVariable(page, step) {
+async function exerciseSqlLoopVariable(page, step, project) {
   const picker = page.locator('.quick-input-widget:visible').first();
   await openSqlFixture(page, file);
   await selectSqlFixtureExpression(page, lines, expression);
@@ -27,15 +27,10 @@ async function exerciseSqlLoopVariable(page, step) {
   await picker.getByText('Introduce Variable', { exact: true }).waitFor({ timeout: 15000 });
   await picker.locator('input').first().fill('held_loop');
   await page.keyboard.press('Enter');
-  await page.waitForFunction(expected => {
-    const source = [...document.querySelectorAll('[id="workbench.parts.editor"] .monaco-editor .view-line')]
-      .filter(line => line.getBoundingClientRect().height > 0)
-      .map(line => line.textContent.replaceAll('\u00a0', ' ').trim()).join('\n');
-    return expected.every(part => source.includes(part));
-  }, [
+  await verifySavedSqlFixture(page,project,file,[
     'WHILE idx < steps DO\nBEGIN\nDECLARE `held_loop` DECIMAL(12,4);\nDECLARE amount DECIMAL(9,2) DEFAULT base;',
     'SET amount = amount + idx * 0.25;\nSET `held_loop` = ' + expression + ';\nSET total = total + `held_loop`;\nEND;'
-  ], { timeout: 10000 });
+  ]);
   step(proofLabel, 'Kept the typed declaration in the inner BEGIN and added its assignment inside WHILE after the local write.');
 }
 
