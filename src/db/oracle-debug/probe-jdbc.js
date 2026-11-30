@@ -6,6 +6,7 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { javaExecutable, copyJdbcDriverArtifact } = require('../jdbc');
 const jdbcWorkerSource = require('../jdbc-worker-source.json');
+const probeWorkerSource = require('./probe-worker-source.json');
 const { OracleProbeError, approvedOrigin, ownedRoutine, scalarBind, identifier, plainString, validateIdentity } = require('./probe-transport');
 
 const protocol = 'RBPROBE1';
@@ -49,7 +50,7 @@ async function launchWorker(profile, deadline) {
   try {
     const copied = await copyJdbcDriverArtifact(profile.driver.jar, path.join(directory, files[0]), deadline.signal);
     if (copied.sha256 !== profile.driver.sha256) throw error('driver', 'The Oracle JDBC driver bytes changed after approval.');
-    await fs.copyFile(path.join(__dirname, files[1]), path.join(directory, files[1]));
+    await fs.writeFile(path.join(directory, files[1]), probeWorkerSource, { flag: 'wx', mode: 0o600 });
     await fs.writeFile(path.join(directory, files[2]), jdbcWorkerSource, { flag: 'wx', mode: 0o600 });
     deadline.signal.throwIfAborted();
     const allowed = new Set(['SYSTEMROOT', 'WINDIR', 'TEMP', 'TMP', 'TMPDIR', 'LANG', 'LC_ALL']);
