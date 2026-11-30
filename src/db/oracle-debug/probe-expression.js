@@ -3,7 +3,7 @@
 const { identifier, OracleProbeError } = require('./probe-transport');
 const { oracleSourceTokens } = require('./probe-step-targets');
 
-const lexical = /\s+|'(?:[^']|'')*'|(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:e[+-]?[0-9]{1,3})?|[a-z][a-z0-9_$#]*|\|\||<=|>=|<>|!=|[()+*/=<>-]/iy;
+const lexical = /\s+|'(?:[^']|'')*'|(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:e[+-]?[0-9]{1,3})?|[a-z][a-z0-9_$#]*|\|\||<=|>=|<>|!=|[(),+*/=<>-]/iy;
 const numeric = /^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:e[+-]?[0-9]{1,3})?$/i;
 const binary = new Map([
   ['OR', [1, 'OR']], ['AND', [2, 'AND']], ['IS', [4, 'IS']],
@@ -13,6 +13,11 @@ const binary = new Map([
 ]);
 const reserved = new Set(['CASE', 'WHEN', 'THEN', 'ELSE', 'END', 'IS', 'NOT', 'AND', 'OR', 'NULL', 'TRUE', 'FALSE']);
 const declarationKeywords = new Set(['TYPE', 'SUBTYPE', 'CURSOR', 'PRAGMA', 'FUNCTION', 'PROCEDURE', 'BEGIN']);
+const builtinArity = new Map([
+  ['ABS', [1]], ['CEIL', [1]], ['FLOOR', [1]], ['MOD', [2]], ['ROUND', [1, 2]], ['SIGN', [1]], ['TRUNC', [1, 2]],
+  ['LENGTH', [1]], ['LOWER', [1]], ['UPPER', [1]], ['TRIM', [1]], ['REPLACE', [2, 3]], ['SUBSTR', [2, 3]],
+  ['NVL', [2]], ['COALESCE', [2, 3]]
+]);
 
 const invalid = (message = 'Choose a bounded Oracle scalar expression with literals, declared variables and supported operators.') =>
   new OracleProbeError('invalid-expression', message);
@@ -66,7 +71,19 @@ function parseExpression(text) {
     } else if (['NULL', 'TRUE', 'FALSE'].includes(token)) emit(token);
     else if (token?.startsWith("'")) emit('CHAR', token.slice(1, -1).replaceAll("''", "'"));
     else if (token && token.length <= 128 && numeric.test(token)) emit('NUMBER', token);
-    else if (token && identifier.test(token) && !reserved.has(token)) emit('VARIABLE', token);
+    else if (token && identifier.test(token) && !reserved.has(token)) {
+      if (!take('(')) { emit('VARIABLE', token); return; }
+      const allowed = builtinArity.get(token);
+      if (!allowed) throw invalid('Choose a supported Oracle scalar function.');
+      let argumentsSeen = 0;
+      do {
+        if (++argumentsSeen > allowed.at(-1)) throw invalid();
+        expression(1, depth + 1);
+      } while (take(','));
+      expect(')');
+      if (!allowed.includes(argumentsSeen)) throw invalid();
+      emit(token + '_' + argumentsSeen);
+    }
     else throw invalid();
   }
 

@@ -346,11 +346,50 @@ final class ProbeWorker {
         return new Expression(type, column);
     }
 
+    private static Expression typedCall(String name, ArrayDeque<Expression> values,
+        ExpressionType result, ExpressionType... inputs) throws Rejected {
+        var arguments = new String[inputs.length];
+        for (int index = inputs.length - 1; index >= 0; index--) {
+            var operand = pop(values);
+            require(operand, inputs[index]);
+            arguments[index] = operand.sql;
+        }
+        return new Expression(result, name + "(" + String.join(", ", arguments) + ")");
+    }
+
+    private static Expression nullFallback(String name, ArrayDeque<Expression> values, int count) throws Rejected {
+        var arguments = new String[count];
+        var common = new Expression(ExpressionType.NULL, "NULL");
+        for (int index = count - 1; index >= 0; index--) {
+            var operand = pop(values);
+            common = new Expression(compatible(common, operand), "NULL");
+            arguments[index] = operand.sql;
+        }
+        return common.type == ExpressionType.NULL ? common :
+            new Expression(common.type, name + "(" + String.join(", ", arguments) + ")");
+    }
+
     private static Expression expressionOperation(String operation, ArrayDeque<Expression> values) throws Rejected {
+        var number = ExpressionType.NUMBER;
+        var text = ExpressionType.VARCHAR2;
         switch (operation) {
             case "NULL": return new Expression(ExpressionType.NULL, "NULL");
             case "TRUE": return new Expression(ExpressionType.BOOLEAN, "(1 = 1)");
             case "FALSE": return new Expression(ExpressionType.BOOLEAN, "(1 = 0)");
+            case "ABS_1", "CEIL_1", "FLOOR_1", "ROUND_1", "SIGN_1", "TRUNC_1":
+                return typedCall(operation.substring(0, operation.length() - 2), values, number, number);
+            case "MOD_2", "ROUND_2", "TRUNC_2":
+                return typedCall(operation.substring(0, operation.length() - 2), values, number, number, number);
+            case "LENGTH_1": return typedCall("LENGTH", values, number, text);
+            case "LOWER_1", "UPPER_1", "TRIM_1":
+                return typedCall(operation.substring(0, operation.length() - 2), values, text, text);
+            case "REPLACE_2": return typedCall("REPLACE", values, text, text, text);
+            case "REPLACE_3": return typedCall("REPLACE", values, text, text, text, text);
+            case "SUBSTR_2": return typedCall("SUBSTR", values, text, text, number);
+            case "SUBSTR_3": return typedCall("SUBSTR", values, text, text, number, number);
+            case "NVL_2": return nullFallback("NVL", values, 2);
+            case "COALESCE_2": return nullFallback("COALESCE", values, 2);
+            case "COALESCE_3": return nullFallback("COALESCE", values, 3);
             case "CASE": {
                 var fallback = pop(values);
                 var selected = pop(values);

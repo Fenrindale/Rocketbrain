@@ -314,8 +314,20 @@ test('Oracle evaluates bounded typed scalar expressions in the owned breakpoint 
     assert.deepEqual(await session.evaluateScalarExpression('TRUE OR 1 / 0 = 0'), bool('TRUE'));
     assert.deepEqual(await session.evaluateScalarExpression(
       'CASE WHEN v_amount < 0 THEN 1 / 0 WHEN v_amount = 1.25 THEN p_seed + v_amount ELSE 1 / 0 END'), number('6.25'));
+    assert.deepEqual(await session.evaluateScalarExpression('round(abs(-v_amount) + 0.255, 2)'), number('1.51'));
+    assert.deepEqual(await session.evaluateScalarExpression('trunc(v_amount, 1) + mod(p_seed, 2)'), number('2.2'));
+    assert.deepEqual(await session.evaluateScalarExpression('ceil(v_amount) + floor(v_amount) + sign(-v_amount)'), number('2'));
+    assert.deepEqual(await session.evaluateScalarExpression("upper(substr(trim(v_text) || 'de', 3, 3))"), string('7DE'));
+    assert.deepEqual(await session.evaluateScalarExpression("length(replace(lower(' A-a '), '-', ''))"), number('4'));
+    assert.deepEqual(await session.evaluateScalarExpression("nvl(v_empty, 'retained')"), string('retained'));
+    assert.deepEqual(await session.evaluateScalarExpression('coalesce(NULL, v_amount, 1 / 0)'), number('1.25'));
+    assert.deepEqual(await session.evaluateScalarExpression('round(NULL)'), { kind: 'null', type: 'NUMBER' });
     await assert.rejects(session.evaluateScalarExpression('v_amount / 0'), { code: 'invalid-expression' });
     await assert.rejects(session.evaluateScalarExpression('v_text + 1'), { code: 'invalid-expression' });
+    await assert.rejects(session.evaluateScalarExpression('ABS(v_text)'), { code: 'invalid-expression' });
+    await assert.rejects(session.evaluateScalarExpression('SUBSTR(v_text, 1, 2, 3)'), { code: 'invalid-expression' });
+    await assert.rejects(session.evaluateScalarExpression('NVL(v_text, p_seed)'), { code: 'invalid-expression' });
+    await assert.rejects(session.evaluateScalarExpression('UTL_RAW.CAST_TO_RAW(v_text)'), { code: 'invalid-expression' });
     await assert.rejects(session.evaluateScalarExpression('v_amount + OTHER_ROUTINE(1)'), { code: 'invalid-expression' });
     await assert.rejects(session.evaluateScalarExpression('v_amount + 1', 1), { code: 'invalid-frame' });
     assert.equal(session.phase, 'paused');
