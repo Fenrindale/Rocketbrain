@@ -1,0 +1,594 @@
+{
+  "package": {
+    "desktopVersion": "0.15.0",
+    "platform": "win32-x64",
+    "baseArchiveSha256": "a1090868af8ac0ac04c22d79fdd02246fa115a78daf38a741d8db06df1753c1d",
+    "codeOssCommit": "e646868227c3e3a9e3f24277c8c7220be42c0be7",
+    "workbenchSha256": "7e5d367f3e34d5f16fdb46d500ece44e4f95d8853ab716548a0af1de3f8cf782",
+    "extensionVersion": "0.180.16",
+    "extensionVsixSha256": "3aa5a84b60ad1aded7e05ebdcb94e84ff224ca196f0fe0be699613ef119ff496",
+    "desktopManifestSha256": "628ac1391acdf52e2553dbad4596cf961576f0008d1115d9e53625e639c12697",
+    "installerFile": "RocketbrainDesktop-0.15.0-win32-x64-setup.exe",
+    "installerSha256": "b6d7dcb2784996cd95e1b16ee2b664f15b21f168d8e60235b904c4da31fc1ab3",
+    "installerBytes": 218133897
+  },
+  "buildSource": "d601f3b2b133a470a6219fa609fb54585034786d",
+  "ci": {
+    "head": "d601f3b2b133a470a6219fa609fb54585034786d",
+    "run": 46414209473,
+    "url": "https://github.com/Fenrindale/Rocketbrain/actions/runs/46414209473",
+    "conclusion": "success",
+    "vsixSha256": "3aa5a84b60ad1aded7e05ebdcb94e84ff224ca196f0fe0be699613ef119ff496",
+    "matchingVsixPayloads": 40
+  },
+  "setupUpgrade": {
+    "from": "0.14.0",
+    "to": "0.15.0",
+    "installerExit": 0,
+    "updateChannel": "development",
+    "windowsProductVersion": "0.15.0",
+    "windowsFileVersion": "0.15.0",
+    "installedExtensionSha256": "aa9b37ca0b9cabd9eee30f8a378430d8304c8bd66d705e9635355b75f40081eb",
+    "workbenchSha256": "7e5d367f3e34d5f16fdb46d500ece44e4f95d8853ab716548a0af1de3f8cf782",
+    "manifestSha256": "628ac1391acdf52e2553dbad4596cf961576f0008d1115d9e53625e639c12697"
+  },
+  "oracleEngineVerification": {
+    "run": 46414477154,
+    "url": "https://github.com/Fenrindale/Rocketbrain/actions/runs/46414477154",
+    "conclusion": "success",
+    "proof": {
+      "image": "container-registry.oracle.com/database/free@sha256:0f2792015eec52d167244eddfba8ab2e333bbf76a824a5615d2095f84a2b1740",
+      "driverSha256": "2ba32dbf0a3a51f5690416c1225f26a5f9c190589bf9a23c8c1b54b9aaef167e",
+      "commit": "d601f3b2b133a470a6219fa609fb54585034786d",
+      "breakpoint": 7,
+      "stepOver": 8,
+      "scalarBefore": 7,
+      "scalarAfter": 21,
+      "returnValue": 21,
+      "remainingRows": 0,
+      "stepInto": {
+        "plainLine": 7,
+        "nestedRoutine": "RB_PROBE_HELPER"
+      },
+      "forcedStepOver": {
+        "independentNestedBreakpoint": 7,
+        "stoppedAtCallerLine": 8,
+        "restoredBreakpoint": 10
+      },
+      "forcedRunToCursor": {
+        "privateTarget": 8,
+        "retainedTarget": 9,
+        "restoredBreakpoint": 10
+      },
+      "userOneShotBreakpoint": {
+        "consumedLine": 7,
+        "survivingParallelLine": 7,
+        "survivingOrdinaryLine": 10,
+        "removedBeforeHit": 8
+      },
+      "runToCursor": {
+        "interruptedAt": 7,
+        "clearedPrivateTarget": 8,
+        "retainedBreakpoint": 10
+      },
+      "smartStepInto": {
+        "callerLine": 6,
+        "choices": [
+          "RB_PROBE_FIRST",
+          "RB_PROBE_SECOND"
+        ],
+        "selectedDirectCallee": "RB_PROBE_SECOND"
+      },
+      "forceStepInto": {
+        "callerLine": 6,
+        "regularFilteredStop": 7,
+        "forcedDirectCallee": "RB_PROBE_FIRST"
+      }
+    }
+  },
+  "oracleDesktop": {
+    "driverSha256": "2ba32dbf0a3a51f5690416c1225f26a5f9c190589bf9a23c8c1b54b9aaef167e",
+    "status": "verified-on-real-oracle",
+    "database": "Oracle Database Free 26ai",
+    "environment": "Windows installed app against a separate disposable Oracle guest",
+    "scope": "Approved the original signed JDBC archive, authenticated, and exercised the installed debugger against Oracle with the shortcuts recorded below."
+  },
+  "craftAnything": {
+    "version": "0.6.1",
+    "inspected": 40,
+    "evidenceId": "ev_05d678b5dbf45de20b1e895738851e7973404afb86c335acbfcd477faa0ee78a",
+    "bundleSha256": "aa9b37ca0b9cabd9eee30f8a378430d8304c8bd66d705e9635355b75f40081eb",
+    "installedComparison": "ev_4508e189999c76bad9a2945a5043d89d47ad9b76c10e7eef60fc1dd916addc66",
+    "unchangedAppEntries": 7133,
+    "inactiveLegacyAndCacheEntries": 201
+  },
+  "keymap": {
+    "baseline": "jetbrains-windows-2026.3-2026-11-30",
+    "auditItems": 400,
+    "linked": 364,
+    "partial": 35,
+    "missing": 1,
+    "unconfirmed": 0,
+    "deferred": 0,
+    "connectionPercent": 91,
+    "windowsVerified": 252,
+    "windowsVerificationPercent": 63,
+    "linkedPendingWindowsVerification": 112,
+    "remainingConnection": 36,
+    "updatedRows": [
+      "D153",
+      "D155",
+      "D161",
+      "D193",
+      "D152",
+      "D162",
+      "I026",
+      "I097",
+      "I098",
+      "I101",
+      "I102"
+    ],
+    "newlyWindowsVerified": [
+      "D011",
+      "D012",
+      "D147",
+      "D149",
+      "D151",
+      "D154",
+      "D155",
+      "D157",
+      "D160",
+      "D163",
+      "D161",
+      "D193",
+      "I052",
+      "I053",
+      "I054",
+      "I055",
+      "I069",
+      "I070",
+      "I071",
+      "I072",
+      "I075",
+      "I076",
+      "I079",
+      "I080",
+      "I081",
+      "I082",
+      "I083",
+      "D049",
+      "D050",
+      "D051",
+      "D052",
+      "D066",
+      "D067",
+      "D068",
+      "D069",
+      "D072",
+      "D073",
+      "D074",
+      "D075",
+      "D076",
+      "D077",
+      "D078",
+      "D079",
+      "D080"
+    ],
+    "partialInputsVerified": [
+      "D145",
+      "D146",
+      "D158",
+      "D159",
+      "D162",
+      "I026",
+      "I096",
+      "I097"
+    ],
+    "supplementalWindowsVerified": 33
+  },
+  "windowsRuntime": [
+    {
+      "name": "agent-sessions-mysql",
+      "installedExtensionSha256": "aa9b37ca0b9cabd9eee30f8a378430d8304c8bd66d705e9635355b75f40081eb",
+      "database": "8.4.13",
+      "scope": "agent-sessions-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Database tool windows → Alt+2",
+          "result": "Opened the Agent Sessions tool window, ran a configured local ACP peer, viewed its exact replies, continued the same session, and cancelled a separate prompt."
+        }
+      ]
+    },
+    {
+      "name": "agent-sessions-mariadb",
+      "installedExtensionSha256": "aa9b37ca0b9cabd9eee30f8a378430d8304c8bd66d705e9635355b75f40081eb",
+      "database": "11.4.8-MariaDB",
+      "scope": "agent-sessions-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Database tool windows → Alt+2",
+          "result": "Opened the Agent Sessions tool window, ran a configured local ACP peer, viewed its exact replies, continued the same session, and cancelled a separate prompt."
+        }
+      ]
+    },
+    {
+      "name": "viewport-folding-mysql",
+      "installedExtensionSha256": "aa9b37ca0b9cabd9eee30f8a378430d8304c8bd66d705e9635355b75f40081eb",
+      "database": "8.4.13",
+      "scope": "viewport-folding-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Database viewport and folding → Page Up",
+          "result": "Moved the caret in the requested viewport direction without a selection."
+        },
+        {
+          "action": "Database viewport and folding → Page Down",
+          "result": "Moved the caret in the requested viewport direction without a selection."
+        },
+        {
+          "action": "Database viewport and folding → Ctrl+Page Up",
+          "result": "Moved the caret in the requested viewport direction without a selection."
+        },
+        {
+          "action": "Database viewport and folding → Ctrl+Page Down",
+          "result": "Moved the caret in the requested viewport direction without a selection."
+        },
+        {
+          "action": "Database viewport and folding → Shift+Page Up",
+          "result": "Moved the selection through the expected viewport direction and verified the exact selected character count."
+        },
+        {
+          "action": "Database viewport and folding → Shift+Page Down",
+          "result": "Moved the selection through the expected viewport direction and verified the exact selected character count."
+        },
+        {
+          "action": "Database viewport and folding → Ctrl+Shift+Page Up",
+          "result": "Moved the selection through the expected viewport direction and verified the exact selected character count."
+        },
+        {
+          "action": "Database viewport and folding → Ctrl+Shift+Page Down",
+          "result": "Moved the selection through the expected viewport direction and verified the exact selected character count."
+        },
+        {
+          "action": "Database viewport and folding → Ctrl+W",
+          "result": "Expanded a caret inside the fixture token into a selection."
+        },
+        {
+          "action": "Database viewport and folding → Ctrl+Shift+W",
+          "result": "Reduced the expanded selection back to the original caret."
+        },
+        {
+          "action": "Database viewport and folding → Ctrl+NumPad -",
+          "result": "Collapsed the inner region while the parent body stayed visible."
+        },
+        {
+          "action": "Database viewport and folding → Ctrl+NumPad +",
+          "result": "Expanded the exact inner region again."
+        },
+        {
+          "action": "Database viewport and folding → Ctrl+Alt+NumPad -",
+          "result": "Collapsed a parent and its nested region. Reopening the parent alone left the nested region collapsed."
+        },
+        {
+          "action": "Database viewport and folding → Ctrl+Alt+NumPad +",
+          "result": "Expanded both the parent and its collapsed nested region."
+        },
+        {
+          "action": "Database viewport and folding → Ctrl+Shift+NumPad -",
+          "result": "Collapsed all foldable body regions in the file."
+        },
+        {
+          "action": "Database viewport and folding → Ctrl+Shift+NumPad +",
+          "result": "Expanded all previously collapsed body regions."
+        },
+        {
+          "action": "Database viewport and folding → Ctrl+.",
+          "result": "Created a fold from the exact selected lines in a plain-text fixture."
+        }
+      ]
+    },
+    {
+      "name": "viewport-folding-mariadb",
+      "installedExtensionSha256": "aa9b37ca0b9cabd9eee30f8a378430d8304c8bd66d705e9635355b75f40081eb",
+      "database": "11.4.8-MariaDB",
+      "scope": "viewport-folding-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Database viewport and folding → Page Up",
+          "result": "Moved the caret in the requested viewport direction without a selection."
+        },
+        {
+          "action": "Database viewport and folding → Page Down",
+          "result": "Moved the caret in the requested viewport direction without a selection."
+        },
+        {
+          "action": "Database viewport and folding → Ctrl+Page Up",
+          "result": "Moved the caret in the requested viewport direction without a selection."
+        },
+        {
+          "action": "Database viewport and folding → Ctrl+Page Down",
+          "result": "Moved the caret in the requested viewport direction without a selection."
+        },
+        {
+          "action": "Database viewport and folding → Shift+Page Up",
+          "result": "Moved the selection through the expected viewport direction and verified the exact selected character count."
+        },
+        {
+          "action": "Database viewport and folding → Shift+Page Down",
+          "result": "Moved the selection through the expected viewport direction and verified the exact selected character count."
+        },
+        {
+          "action": "Database viewport and folding → Ctrl+Shift+Page Up",
+          "result": "Moved the selection through the expected viewport direction and verified the exact selected character count."
+        },
+        {
+          "action": "Database viewport and folding → Ctrl+Shift+Page Down",
+          "result": "Moved the selection through the expected viewport direction and verified the exact selected character count."
+        },
+        {
+          "action": "Database viewport and folding → Ctrl+W",
+          "result": "Expanded a caret inside the fixture token into a selection."
+        },
+        {
+          "action": "Database viewport and folding → Ctrl+Shift+W",
+          "result": "Reduced the expanded selection back to the original caret."
+        },
+        {
+          "action": "Database viewport and folding → Ctrl+NumPad -",
+          "result": "Collapsed the inner region while the parent body stayed visible."
+        },
+        {
+          "action": "Database viewport and folding → Ctrl+NumPad +",
+          "result": "Expanded the exact inner region again."
+        },
+        {
+          "action": "Database viewport and folding → Ctrl+Alt+NumPad -",
+          "result": "Collapsed a parent and its nested region. Reopening the parent alone left the nested region collapsed."
+        },
+        {
+          "action": "Database viewport and folding → Ctrl+Alt+NumPad +",
+          "result": "Expanded both the parent and its collapsed nested region."
+        },
+        {
+          "action": "Database viewport and folding → Ctrl+Shift+NumPad -",
+          "result": "Collapsed all foldable body regions in the file."
+        },
+        {
+          "action": "Database viewport and folding → Ctrl+Shift+NumPad +",
+          "result": "Expanded all previously collapsed body regions."
+        },
+        {
+          "action": "Database viewport and folding → Ctrl+.",
+          "result": "Created a fold from the exact selected lines in a plain-text fixture."
+        }
+      ]
+    },
+    {
+      "name": "oracle-debug-oracle",
+      "installedExtensionSha256": "aa9b37ca0b9cabd9eee30f8a378430d8304c8bd66d705e9635355b75f40081eb",
+      "database": "Oracle Database Free 26ai",
+      "scope": "oracle-debug-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Oracle editor → Alt+5",
+          "result": "Opened the Debug tool with its Breakpoints view from the deployed routine."
+        },
+        {
+          "action": "Oracle editor → Ctrl+Shift+F8",
+          "result": "Focused the Breakpoints tool for the deployed Oracle routine."
+        },
+        {
+          "action": "Oracle editor → Alt+Shift+F9",
+          "result": "Selected the approved Oracle Free profile, authenticated, and opened the live Probe session."
+        },
+        {
+          "action": "Paused Oracle → F9",
+          "result": "Resumed past entry and reached the preselected executable line in the real Oracle routine."
+        },
+        {
+          "action": "Oracle editor → Ctrl+F8",
+          "result": "A breakpoint created with the shortcut before launch stopped the actual Oracle routine at its exact line."
+        },
+        {
+          "action": "Paused Oracle → Alt+F8",
+          "result": "Read V_TOTAL = 7 from the suspended Oracle frame."
+        },
+        {
+          "action": "Paused Oracle editor → Ctrl+Alt+F8",
+          "result": "Read the scalar under the editor caret from the same suspended Oracle frame."
+        },
+        {
+          "action": "Paused Oracle → F8",
+          "result": "Stepped over the multiplication in real Oracle and stopped at the next executable line."
+        },
+        {
+          "action": "Paused Oracle editor → Alt+F9",
+          "result": "The ordinary cursor key stopped at the exact return line in the real Oracle routine."
+        },
+        {
+          "action": "Paused Oracle → Ctrl+F2",
+          "result": "Terminated the current Oracle debugger and its paired private sessions."
+        },
+        {
+          "action": "Oracle editor → Shift+F9",
+          "result": "Launched the focused deployed Oracle routine with its approved configuration."
+        },
+        {
+          "action": "Paused Oracle → Alt+F10",
+          "result": "Returned from another open SQL file to the stopped Oracle routine."
+        },
+        {
+          "action": "Paused Oracle → F7",
+          "result": "Stepped into the exact helper called by the suspended Oracle routine."
+        },
+        {
+          "action": "Paused Oracle → Shift+F8",
+          "result": "Returned from the helper to its caller frame in the actual Oracle debugger."
+        }
+      ]
+    },
+    {
+      "name": "oracle-breakpoints-mariadb",
+      "installedExtensionSha256": "aa9b37ca0b9cabd9eee30f8a378430d8304c8bd66d705e9635355b75f40081eb",
+      "database": "11.4.8-MariaDB",
+      "scope": "oracle-breakpoints-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Saved Oracle procedure before launch → Ctrl+Alt+Shift+F8",
+          "result": "Reserved an exact line, toggled it off, then reserved it again without connecting to Oracle."
+        },
+        {
+          "action": "Reserved Oracle breakpoint → Ctrl+Shift+F8",
+          "result": "Disabled, re-enabled and removed the same line reservation through the installed editor."
+        }
+      ]
+    },
+    {
+      "name": "java-reference-java",
+      "installedExtensionSha256": "aa9b37ca0b9cabd9eee30f8a378430d8304c8bd66d705e9635355b75f40081eb",
+      "database": "11.4.8-MariaDB",
+      "scope": "java-reference-java",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Java reference → Ctrl+Alt+Shift+C",
+          "result": "In-app clipboard history contained the String overload at the call and the int overload at its declaration."
+        },
+        {
+          "action": "Java file location → Ctrl+Alt+Shift+C",
+          "result": "In-app clipboard history contained the exact one-based file and line from the source comment."
+        },
+        {
+          "action": "Project file reference → Ctrl+Alt+Shift+C",
+          "result": "In-app clipboard history contained the selected Project tree file path relative to the workspace."
+        }
+      ]
+    },
+    {
+      "name": "java-statements-java",
+      "installedExtensionSha256": "aa9b37ca0b9cabd9eee30f8a378430d8304c8bd66d705e9635355b75f40081eb",
+      "database": "11.4.8-MariaDB",
+      "scope": "statements-java",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Java editor → Ctrl+Shift+Space",
+          "result": "Replaced the open basic suggestions with the expected-type picker and inserted the Javac-verified local String."
+        }
+      ],
+      "status": "partial"
+    },
+    {
+      "name": "java-second-completion-java",
+      "installedExtensionSha256": "aa9b37ca0b9cabd9eee30f8a378430d8304c8bd66d705e9635355b75f40081eb",
+      "database": "11.4.8-MariaDB",
+      "scope": "completion-java",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Java editor → Ctrl+Alt+Space",
+          "result": "Found and inserted a package-private type missing from ordinary Java suggestions, with its exact package and an explicit access requirement."
+        },
+        {
+          "action": "Java editor → Ctrl+Alt+Space",
+          "result": "Found a private static nested type and a private instance method that ordinary Java suggestions excluded. The existing call argument was preserved."
+        },
+        {
+          "action": "Java editor → Ctrl+Space twice",
+          "result": "Opened ordinary completion on the first press and inserted a private static method from the second press. The argument was preserved."
+        },
+        {
+          "action": "Java qualified member → Ctrl+Alt+Space",
+          "result": "Followed the field declaration to its instance type and inserted a package-private method. The argument was preserved."
+        }
+      ]
+    },
+    {
+      "name": "viewport-folding-java",
+      "installedExtensionSha256": "aa9b37ca0b9cabd9eee30f8a378430d8304c8bd66d705e9635355b75f40081eb",
+      "database": "11.4.8-MariaDB",
+      "scope": "viewport-folding-java",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Java viewport and folding → Page Up",
+          "result": "Moved the caret in the requested viewport direction without a selection."
+        },
+        {
+          "action": "Java viewport and folding → Page Down",
+          "result": "Moved the caret in the requested viewport direction without a selection."
+        },
+        {
+          "action": "Java viewport and folding → Ctrl+Page Up",
+          "result": "Moved the caret in the requested viewport direction without a selection."
+        },
+        {
+          "action": "Java viewport and folding → Ctrl+Page Down",
+          "result": "Moved the caret in the requested viewport direction without a selection."
+        },
+        {
+          "action": "Java viewport and folding → Shift+Page Up",
+          "result": "Moved the selection through the expected viewport direction and verified the exact selected character count."
+        },
+        {
+          "action": "Java viewport and folding → Shift+Page Down",
+          "result": "Moved the selection through the expected viewport direction and verified the exact selected character count."
+        },
+        {
+          "action": "Java viewport and folding → Ctrl+Shift+Page Up",
+          "result": "Moved the selection through the expected viewport direction and verified the exact selected character count."
+        },
+        {
+          "action": "Java viewport and folding → Ctrl+Shift+Page Down",
+          "result": "Moved the selection through the expected viewport direction and verified the exact selected character count."
+        },
+        {
+          "action": "Java viewport and folding → Ctrl+W",
+          "result": "Expanded a caret inside the fixture token into a selection."
+        },
+        {
+          "action": "Java viewport and folding → Ctrl+Shift+W",
+          "result": "Reduced the expanded selection back to the original caret."
+        },
+        {
+          "action": "Java viewport and folding → Ctrl+Alt+NumPad -",
+          "result": "Collapsed a parent and its nested region. Reopening the parent alone left the nested region collapsed."
+        },
+        {
+          "action": "Java viewport and folding → Ctrl+Alt+NumPad +",
+          "result": "Expanded both the parent and its collapsed nested region."
+        },
+        {
+          "action": "Java viewport and folding → Ctrl+Shift+NumPad -",
+          "result": "Collapsed all foldable body regions in the file."
+        },
+        {
+          "action": "Java viewport and folding → Ctrl+Shift+NumPad +",
+          "result": "Expanded all previously collapsed body regions."
+        },
+        {
+          "action": "Java viewport and folding → Ctrl+.",
+          "result": "Created a fold from the exact selected lines in a plain-text fixture."
+        }
+      ]
+    }
+  ],
+  "assets": [
+    {
+      "digest": "sha256:b6d7dcb2784996cd95e1b16ee2b664f15b21f168d8e60235b904c4da31fc1ab3",
+      "name": "RocketbrainDesktop-0.15.0-win32-x64-setup.exe",
+      "size": 218133897
+    },
+    {
+      "digest": "sha256:c4e7431d33fb589b0d4f6b0fed29069e73828d743ba627eae4c4c9dde1b35113",
+      "name": "RocketbrainDesktop-0.15.0-win32-x64-update.json",
+      "size": 352
+    }
+  ]
+}

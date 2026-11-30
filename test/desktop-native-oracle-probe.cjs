@@ -8,9 +8,8 @@ const { openSqlFixture, placeCursor } = require('./desktop-native-declaration-us
 
 const driverName = 'Owned Oracle Probe JDBC';
 const profileName = 'Owned Oracle Free';
-const routines = ['RB_PROBE_CALCULATE', 'RB_PROBE_NESTED', 'RB_PROBE_RECURSE'];
+const routines = ['RB_PROBE_CALCULATE', 'RB_PROBE_NESTED', 'RB_PROBE_RECURSE', 'RB_PROBE_SMART', 'RB_PROBE_FILTER'];
 const picker = page => page.locator('.quick-input-widget:visible').first();
-const debugView = page => page.locator('.debug-pane:visible');
 const editor = page => page.locator('[id="workbench.parts.editor"]');
 const currentLine = page => editor(page).locator('.monaco-editor .view-line:visible');
 
@@ -27,7 +26,7 @@ function oracleFixture() {
   return {
     file, jdbc, sha,
     profile: { name: profileName, driver: driverName, port: 39621, service, container, database,
-      login: 'RB_PROBE_TEST', variables: ['V_TOTAL'] }
+      login: 'RB_PROBE_TEST', variables: ['V_TOTAL', 'V_NUMBER'], skipStepInto: ['RB_PROBE_FIRST'] }
   };
 }
 
@@ -93,11 +92,12 @@ async function exerciseOracleProbe(page, step, project, fixture) {
   const row = await select(page, 'RB_PROBE_CALCULATE', 'v_total := v_total * 3;');
   await page.keyboard.press('Control+F8');
   await page.keyboard.press('Alt+5');
-  await debugView(page).getByText('Breakpoints', { exact: true }).first().waitFor({ timeout: 12000 });
+  await page.getByText('Breakpoints', { exact: true }).first().waitFor({ timeout: 12000 });
   step('Oracle editor → Alt+5', 'Opened the Debug tool with its Breakpoints view from the deployed routine.');
-  await row.click();
+  await currentLine(page).filter({ hasText: 'v_total := p_seed + 2;' }).first().click();
   await page.keyboard.press('Control+Shift+F8');
-  await page.waitForFunction(() => Boolean(document.activeElement?.closest('.debug-pane')), undefined, { timeout: 12000 });
+  await page.waitForFunction(() => Boolean(document.activeElement?.closest('.debug-pane, .debug-view-content, .breakpoints')),
+    undefined, { timeout: 12000 });
   step('Oracle editor → Ctrl+Shift+F8', 'Focused the Breakpoints tool for the deployed Oracle routine.');
   await row.click();
   await launch(page, fixture, true);
@@ -120,9 +120,34 @@ async function exerciseOracleProbe(page, step, project, fixture) {
   await page.keyboard.press('F8');
   await frame('RB_PROBE_CALCULATE', 8);
   step('Paused Oracle → F8', 'Stepped over the multiplication in real Oracle and stopped at the next executable line.');
+  await currentLine(page).filter({ hasText: 'RETURN v_total;' }).first().click();
+  await page.keyboard.press('Alt+F9');
+  await frame('RB_PROBE_CALCULATE', 10);
+  step('Paused Oracle editor → Alt+F9', 'The ordinary cursor key stopped at the exact return line in the real Oracle routine.');
   await page.keyboard.press('Control+F2');
   await wait(event => event.terminated, 'The private Probe session did not end.');
   step('Paused Oracle → Ctrl+F2', 'Terminated the current Oracle debugger and its paired private sessions.');
+
+  const nested = await select(page, 'RB_PROBE_NESTED', 'v_total := RB_PROBE_TEST.RB_PROBE_HELPER(v_total);');
+  await page.keyboard.press('Control+F8');
+  await launch(page, fixture, false);
+  await wait(event => event.stop === 'entry', 'Oracle did not start the current nested routine.');
+  step('Oracle editor → Shift+F9', 'Launched the focused deployed Oracle routine with its approved configuration.');
+  await page.keyboard.press('F9');
+  await frame('RB_PROBE_NESTED', 7);
+  await nested.click();
+  await openSqlFixture(page, 'RB_PROBE_RECURSE.sql');
+  await page.keyboard.press('Alt+F10');
+  await editor(page).getByRole('tab', { name: /RB_PROBE_NESTED\.sql/, selected: true }).first().waitFor({ timeout: 12000 });
+  step('Paused Oracle → Alt+F10', 'Returned from another open SQL file to the stopped Oracle routine.');
+  await page.keyboard.press('F7');
+  await wait(event => event.frame === 'RB_PROBE_HELPER', 'Oracle did not step into the called function.');
+  step('Paused Oracle → F7', 'Stepped into the exact helper called by the suspended Oracle routine.');
+  await page.keyboard.press('Shift+F8');
+  await wait(event => event.frame === 'RB_PROBE_NESTED' && [7, 8].includes(event.line), 'Oracle did not return to the caller frame.');
+  step('Paused Oracle → Shift+F8', 'Returned from the helper to its caller frame in the actual Oracle debugger.');
+  await page.keyboard.press('Control+F2');
+  await wait(event => event.terminated, 'The second private Probe session did not end.');
 }
 
 module.exports = { driverName, oracleFixture, seedOracleProbe, exerciseOracleProbe, routines };
