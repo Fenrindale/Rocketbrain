@@ -4,10 +4,12 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const {setTimeout:delay} = require('node:timers/promises');
+const {openSqlFixture} = require('./desktop-native-declaration-usage.cjs');
 
 const labels = Object.freeze({
   I158:'Paused Java editor → Alt+Shift+F8',
-  I164:'Paused Java editor → Ctrl+Alt+F9'
+  I164:'Paused Java editor → Ctrl+Alt+F9',
+  I164Cold:'Unloaded Java class → Ctrl+Alt+F9'
 });
 
 const area = page => page.locator('[id="workbench.parts.editor"]');
@@ -33,10 +35,24 @@ function seedNativeForceExecution(project) {
     '        probe += forceCall(2); // FORCE_SKIP_IN_RUN',
     '        probe *= 2; // FORCE_CURSOR_DESTINATION',
     '        probe += forceCall(3); // FORCE_RESUME_CONTROL',
+    '        probe += args.length; // FORCE_COLD_ORIGIN',
+    '        probe += new ColdCursorTarget().finish(probe);',
     '        if (probe < 0) throw new AssertionError();',
     bodyAnchor
   ].join('\n');
   fs.writeFileSync(file,(original.slice(0,classEnd)+method+original.slice(classEnd)).replace(bodyAnchor,commands));
+  const cold = [
+    'package dev.rocketbrain;',
+    '',
+    'final class ColdCursorTarget {',
+    '    int finish(int value) {',
+    '        int result = value + 5; // FORCE_COLD_TARGET',
+    '        return result;',
+    '    }',
+    '}',
+    ''
+  ].join('\n');
+  fs.writeFileSync(path.join(path.dirname(file),'ColdCursorTarget.java'),cold,{flag:'wx'});
 }
 
 async function focusLine(page, text) {
@@ -63,7 +79,7 @@ async function pausedAt(page, marker) {
   throw Error('The Java debugger did not pause at ' + marker + '.');
 }
 
-async function exerciseNativeForceExecution(page, step) {
+async function exerciseNativeForceExecution(page, step, recorded) {
   await area(page).getByRole('tab',{name:/\bApp\.java\b/,selected:true}).first().waitFor({timeout:10000});
   await page.keyboard.press('Alt+Shift+F9');
   const picker = page.locator('.quick-input-widget:visible').first();
@@ -79,9 +95,19 @@ async function exerciseNativeForceExecution(page, step) {
   await focusLine(page,'FORCE_CURSOR_DESTINATION');
   await page.keyboard.press('Control+Alt+F9');
   await pausedAt(page,'FORCE_CURSOR_DESTINATION');
+  assert.equal((await recorded('force-cursor-loaded')).pending, false);
   await page.keyboard.press('F9');
   await pausedAt(page,'FORCE_METHOD_BREAKPOINT');
   step(labels.I164,'Skipped the existing method breakpoint on the way to the cursor, stopped at the selected line, and hit the same method breakpoint after ordinary Resume.');
+
+  await page.keyboard.press('F9');
+  await pausedAt(page,'FORCE_COLD_ORIGIN');
+  await openSqlFixture(page,'ColdCursorTarget.java');
+  await focusLine(page,'FORCE_COLD_TARGET');
+  await page.keyboard.press('Control+Alt+F9');
+  await pausedAt(page,'FORCE_COLD_TARGET');
+  assert.equal((await recorded('force-cursor-pending')).pending, true);
+  step(labels.I164Cold,'The adapter armed class preparation after the keypress and paused at the exact selected line in ColdCursorTarget.java.');
   await page.keyboard.press('Control+F2');
   await area(page).locator('.debug-top-stack-frame-line').first().waitFor({state:'hidden',timeout:12000});
 }

@@ -113,6 +113,11 @@ async function exercise(context) {
       if (session.name !== configurationName) return;
       return {
         onDidSendMessage(message) {
+          if (process.env.RB_DESKTOP_SMOKE_TARGET_012 === 'java-force' && message.type === 'response' &&
+              message.command === 'rocketbrain/forceRunToCursor' && message.success) {
+            const pending = message.body?.pendingClassPreparation;
+            if (typeof pending === 'boolean') write('force-cursor-' + (pending ? 'pending' : 'loaded') + '.json', { pending });
+          }
           if (message.type !== 'event') return;
           const mode = session.configuration.noDebug ? 'run' : 'debug';
           if (mode === 'run' && message.event === 'output' && /Hello Rocketbrain/.test(message.body?.output || '')) {
@@ -132,7 +137,7 @@ async function exercise(context) {
   }));
 
   const forceExecution = process.env.RB_DESKTOP_SMOKE_TARGET_012 === 'java-force';
-  const offsets = forceExecution ? ['FORCE_STEP_ORIGIN','FORCE_METHOD_BREAKPOINT','FORCE_CURSOR_DESTINATION']
+  const offsets = forceExecution ? ['FORCE_STEP_ORIGIN','FORCE_METHOD_BREAKPOINT','FORCE_CURSOR_DESTINATION','FORCE_COLD_ORIGIN']
     .map(marker => document.getText().indexOf(marker)) : [call];
   assert(offsets.every(offset => offset >= 0), 'The owned Java breakpoint fixture is missing a marker.');
   const breakpoints = offsets.map(offset => new vscode.SourceBreakpoint(new vscode.Location(app,

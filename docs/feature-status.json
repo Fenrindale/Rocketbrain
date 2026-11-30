@@ -1,5 +1,5 @@
 {
-  "version": "0.180.13",
+  "version": "0.180.14",
   "asOf": "2026-11-30",
   "total": 216,
   "fullProductParityVerified": false,
@@ -44,14 +44,14 @@
   },
   "changedFeatures": [
     "IDEA-004",
+    "IDEA-073",
     "IDEA-076",
-    "DG-034",
     "DG-096"
   ],
   "expandedFeatures": [
     "IDEA-004",
+    "IDEA-073",
     "IDEA-076",
-    "DG-034",
     "DG-096"
   ],
   "boundsReaffirmedFeatures": [],
@@ -190,9 +190,9 @@
         "originalProductParityVerified": false
       },
       "desktopProfile": {
-        "version": "0.12.0",
-        "scope": "Alt+4와 Alt+8로 실행 출력과 Java 서비스 작업창을 연다.",
-        "evidence": "docs/desktop-keymap-0120-verification.json"
+        "version": "0.13.0",
+        "scope": "최근 파일·탭 이동과 검색 결과 탐색, 찾기·바꾸기를 설치본에서 직접 점검한다.",
+        "evidence": "docs/desktop-keymap-0130-verification.json"
       }
     },
     {
@@ -2325,9 +2325,9 @@
         "evidence": "docs/desktop-keymap-050-verification.json"
       },
       "desktopProfile": {
-        "version": "0.11.0",
-        "scope": "활성 Maven·Gradle 빌드를 백그라운드 작업 목록에서 골라 중지한다.",
-        "evidence": "docs/desktop-keymap-0110-verification.json"
+        "version": "0.13.0",
+        "scope": "현재 Java main이나 정확히 해석한 테스트와 기존 저장 구성을 구분해 실행하거나 디버깅한다.",
+        "evidence": "docs/desktop-keymap-0130-verification.json"
       }
     },
     {
@@ -2423,9 +2423,9 @@
         "originalProductParityVerified": false
       },
       "desktopProfile": {
-        "version": "0.12.0",
-        "scope": "Java 강제 스텝과 커서까지 실행은 선택한 세션의 기존 중단점 조건과 적중 횟수를 유지한다.",
-        "evidence": "docs/desktop-keymap-0120-verification.json"
+        "version": "0.13.0",
+        "scope": "아직 로드되지 않은 Java 타입도 준비될 때 커서 목적지를 설정하고 선택한 JVM만 강제로 진행한다.",
+        "evidence": "docs/desktop-keymap-0130-verification.json"
       }
     },
     {
@@ -6798,9 +6798,9 @@
         "evidence": "docs/desktop-keymap-060-verification.json"
       },
       "desktopProfile": {
-        "version": "0.12.0",
-        "scope": "SQL 타입 완성, 이름으로 검사 실행과 저장 루틴 리팩터링 키를 추가한다.",
-        "evidence": "docs/desktop-keymap-0120-verification.json"
+        "version": "0.13.0",
+        "scope": "연결된 SQL 카탈로그 심벌 검색, SQL 파일 이동, Oracle 루틴 디버거 기본 키를 추가한다.",
+        "evidence": "docs/desktop-keymap-0130-verification.json"
       }
     }
   ],
@@ -6840,7 +6840,7 @@
     "comparisonWeightsChanged": false
   },
   "desktopProfile": {
-    "version": "0.12.0",
+    "version": "0.13.0",
     "deferredFeatures": [
       "IDEA-115",
       "IDEA-116",
@@ -6854,44 +6854,44 @@
       "dataset": "docs/windows-keymap-audit.json",
       "baseline": "jetbrains-windows-2026.3-2026-11-30",
       "capturedOn": "2026-11-30",
-      "verification": "docs/desktop-keymap-0120-verification.json",
+      "verification": "docs/desktop-keymap-0130-verification.json",
       "auditItems": 400,
-      "linked": 339,
+      "linked": 352,
       "partial": 38,
-      "missing": 22,
+      "missing": 9,
       "unconfirmed": 0,
       "deferred": 1,
-      "connectionPercent": 84.8,
-      "windowsVerified": 136,
-      "windowsVerificationPercent": 34,
-      "linkedPendingWindowsVerification": 203,
-      "remainingConnection": 61,
+      "connectionPercent": 88,
+      "windowsVerified": 160,
+      "windowsVerificationPercent": 40,
+      "linkedPendingWindowsVerification": 192,
+      "remainingConnection": 48,
       "products": {
         "idea": {
           "auditItems": 206,
-          "linked": 186,
-          "partial": 20,
+          "linked": 189,
+          "partial": 17,
           "missing": 0,
           "unconfirmed": 0,
           "deferred": 0,
-          "connectionPercent": 90.3,
-          "windowsVerified": 81,
-          "windowsVerificationPercent": 39.3,
-          "linkedPendingWindowsVerification": 105,
-          "remainingConnection": 20
+          "connectionPercent": 91.7,
+          "windowsVerified": 94,
+          "windowsVerificationPercent": 45.6,
+          "linkedPendingWindowsVerification": 95,
+          "remainingConnection": 17
         },
         "datagrip": {
           "auditItems": 194,
-          "linked": 153,
-          "partial": 18,
-          "missing": 22,
+          "linked": 163,
+          "partial": 21,
+          "missing": 9,
           "unconfirmed": 0,
           "deferred": 1,
-          "connectionPercent": 78.9,
-          "windowsVerified": 55,
-          "windowsVerificationPercent": 28.4,
-          "linkedPendingWindowsVerification": 98,
-          "remainingConnection": 41
+          "connectionPercent": 84,
+          "windowsVerified": 66,
+          "windowsVerificationPercent": 34,
+          "linkedPendingWindowsVerification": 97,
+          "remainingConnection": 31
         }
       },
       "supplementalWindowsVerified": 33,

@@ -1,12 +1,12 @@
 # 기능별 현재 상태
 
-Rocketbrain 0.180.13과 Desktop 0.12.0 기준. IntelliJ IDEA 120개와 DataGrip 96개, 총 216개 항목을 유지한다.
+Rocketbrain 0.180.14와 Desktop 0.13.0 기준. IntelliJ IDEA 120개와 DataGrip 96개, 총 216개 항목을 유지한다.
 
 각 판정은 기재한 지원 범위의 판정이다. 전체 원본 제품과의 동등성을 검증했다는 뜻은 아니다. 지원 범위·남은 범위·검증 범위와 공개 소스 경로는 [전체 판정 데이터](feature-status.json)에 있다.
 
-미변경 행의 수치와 인용된 최종 VSIX 표현은 이전 검증 이력을 보존한다. [확장 검증](verification.json)과 [Desktop 0.12.0 Windows 실행 검증](desktop-keymap-0120-verification.json)에 릴리스별 집계와 실행 근거가 있다.
+미변경 행의 수치와 인용된 최종 VSIX 표현은 이전 검증 이력을 보존한다. [확장 검증](verification.json)과 [Desktop 0.13.0 Windows 실행 검증](desktop-keymap-0130-verification.json)에 릴리스별 집계와 실행 근거가 있다.
 
-Desktop Windows 키맵은 JetBrains 2026.3 공식 기본 표 400개를 기준으로 추적한다. 소스에서 **339/400 (84.8%)**를 연결했고, Windows 설치본의 직접 입력과 동작은 **136/400 (34.0%)**를 확인했다. 이전의 72개 우선 목록은 릴리스 이력에 보존한다. [키맵 진행률과 다음 순서](desktop-keymap.md) · [400개 키의 판정과 근거](windows-keymap-audit.json)
+Desktop Windows 키맵은 JetBrains 2026.3 공식 기본 표 400개를 기준으로 추적한다. 소스에서 **352/400 (88.0%)**를 연결했고, Windows 설치본의 직접 입력과 동작은 **160/400 (40.0%)**를 확인했다. 이전의 72개 우선 목록은 릴리스 이력에 보존한다. [키맵 진행률과 다음 순서](desktop-keymap.md) · [400개 키의 판정과 근거](windows-keymap-audit.json)
 
 | 판정 | 항목 수 |
 | --- | ---: |
@@ -62,6 +62,8 @@ Desktop 0.10.0은 현재 파일·개체 찾기, 이름으로 Java 검사 실행,
 Desktop 0.11.0은 Java 확장 자동완성·매개변수 도입, SQL 실행 구성, 블록 탐색과 진행 중인 작업 취소를 추가했다. [설치 검증](desktop-keymap-0110-verification.json)
 
 Desktop 0.12.0은 Java 강제 스텝과 Run·Services, SQL 타입 완성, 이름으로 검사 실행, 저장 루틴 리팩터링 키를 추가했다. [설치 검증](desktop-keymap-0120-verification.json)
+
+Desktop 0.13.0은 현재 Java 실행·디버깅, Java 강제 커서 실행, SQL 파일 이동과 Oracle 기본 디버거 키를 추가했다. [설치 검증](desktop-keymap-0130-verification.json)
 
 | ID | 제품 | 기능 | 현재 판정 |
 | --- | --- | --- | --- |

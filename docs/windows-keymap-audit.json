@@ -26,9 +26,9 @@
     }
   },
   "desktop": {
-    "version": "0.12.0",
+    "version": "0.13.0",
     "codeOssCommit": "e646868227c3e3a9e3f24277c8c7220be42c0be7",
-    "installationRecord": "docs/desktop-keymap-0120-verification.json",
+    "installationRecord": "docs/desktop-keymap-0130-verification.json",
     "sqlFixtures": [
       "MySQL 8.4.13",
       "MariaDB 11.4.8"
@@ -44,43 +44,43 @@
   "summary": {
     "total": {
       "auditItems": 400,
-      "linked": 339,
+      "linked": 352,
       "partial": 38,
-      "missing": 22,
+      "missing": 9,
       "unconfirmed": 0,
       "deferred": 1,
-      "connectionPercent": 84.8,
-      "windowsVerified": 136,
-      "windowsVerificationPercent": 34,
-      "linkedPendingWindowsVerification": 203,
-      "remainingConnection": 61
+      "connectionPercent": 88,
+      "windowsVerified": 160,
+      "windowsVerificationPercent": 40,
+      "linkedPendingWindowsVerification": 192,
+      "remainingConnection": 48
     },
     "products": {
       "idea": {
         "auditItems": 206,
-        "linked": 186,
-        "partial": 20,
+        "linked": 189,
+        "partial": 17,
         "missing": 0,
         "unconfirmed": 0,
         "deferred": 0,
-        "connectionPercent": 90.3,
-        "windowsVerified": 81,
-        "windowsVerificationPercent": 39.3,
-        "linkedPendingWindowsVerification": 105,
-        "remainingConnection": 20
+        "connectionPercent": 91.7,
+        "windowsVerified": 94,
+        "windowsVerificationPercent": 45.6,
+        "linkedPendingWindowsVerification": 95,
+        "remainingConnection": 17
       },
       "datagrip": {
         "auditItems": 194,
-        "linked": 153,
-        "partial": 18,
-        "missing": 22,
+        "linked": 163,
+        "partial": 21,
+        "missing": 9,
         "unconfirmed": 0,
         "deferred": 1,
-        "connectionPercent": 78.9,
-        "windowsVerified": 55,
-        "windowsVerificationPercent": 28.4,
-        "linkedPendingWindowsVerification": 98,
-        "remainingConnection": 41
+        "connectionPercent": 84,
+        "windowsVerified": 66,
+        "windowsVerificationPercent": 34,
+        "linkedPendingWindowsVerification": 97,
+        "remainingConnection": 31
       }
     }
   },
@@ -192,7 +192,11 @@
           "desktop/keyboard-defaults.cjs",
           "src/navigation.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0130-verification.json",
+          "step": "Java editor → Ctrl+E"
+        }
       },
       {
         "id": "I007",
@@ -514,7 +518,7 @@
           "편집 기본"
         ],
         "connection": "partial",
-        "note": "파일 경로 복사 키는 연결돼 있다. 0.12.0 Windows 설치본의 Java 편집기에서는 현재 파일의 절대 경로를 클립보드에서 확인하지 못했다.",
+        "note": "편집기의 명령은 열린 파일 경로를 직접 복사한다. 0.13.0의 Windows 키 입력 검사에서 시스템 클립보드 경로가 확인되지 않았다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
           "src/desktop-editor-shortcuts.js"
@@ -2072,7 +2076,11 @@
         "source": [
           "desktop/keyboard-defaults.cjs:141"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0130-verification.json",
+          "step": "Java editor tabs → Alt+Right"
+        }
       },
       {
         "id": "I117",
@@ -2086,7 +2094,11 @@
         "source": [
           "desktop/keyboard-defaults.cjs:140"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0130-verification.json",
+          "step": "Java editor tabs → Alt+Left"
+        }
       },
       {
         "id": "I118",
@@ -2256,8 +2268,12 @@
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/workbench/contrib/search/browser/searchActionsNav.ts",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/contrib/gotoSymbol/browser/peek/referencesController.ts"
         ],
-        "windowsVerified": false,
-        "command": "search.action.focusNextSearchResult / goToNextReference"
+        "windowsVerified": true,
+        "command": "search.action.focusNextSearchResult / goToNextReference",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0130-verification.json",
+          "step": "Java Search results → Ctrl+Alt+Down"
+        }
       },
       {
         "id": "I128",
@@ -2273,8 +2289,12 @@
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/workbench/contrib/search/browser/searchActionsNav.ts",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/contrib/gotoSymbol/browser/peek/referencesController.ts"
         ],
-        "windowsVerified": false,
-        "command": "search.action.focusPreviousSearchResult / goToPreviousReference"
+        "windowsVerified": true,
+        "command": "search.action.focusPreviousSearchResult / goToPreviousReference",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0130-verification.json",
+          "step": "Java Search results → Ctrl+Alt+Up"
+        }
       },
       {
         "id": "I129",
@@ -2307,7 +2327,11 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/contrib/find/browser/findController.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0130-verification.json",
+          "step": "Java editor Find → F3"
+        }
       },
       {
         "id": "I131",
@@ -2322,7 +2346,11 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/contrib/find/browser/findController.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0130-verification.json",
+          "step": "Java editor Find → Shift+F3"
+        }
       },
       {
         "id": "I132",
@@ -2337,7 +2365,11 @@
         "source": [
           "desktop/keyboard-defaults.cjs:99"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0130-verification.json",
+          "step": "Java editor → Ctrl+R"
+        }
       },
       {
         "id": "I133",
@@ -2657,14 +2689,18 @@
         "sections": [
           "실행과 디버깅"
         ],
-        "connection": "partial",
-        "command": "rocketbrain.java.workbench.run",
-        "note": "저장된 구성 선택 또는 신규 구성 만들기. 현재 소스·테스트 문맥으로 즉시 실행하는 경로 미연결.",
+        "connection": "linked",
+        "command": "rocketbrain.java.runContextConfiguration",
+        "note": "편집기의 Java main 또는 테스트 맥락을 찾아 해당 대상을 시작한다. 사용 가능한 기존 구성도 정확한 대상에 한해 재사용한다.",
         "source": [
-          "desktop/keyboard-defaults.cjs:176",
-          "src/java/workbench.js:315"
+          "desktop/keyboard-defaults.cjs",
+          "src/java/context-launch-vscode.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0130-verification.json",
+          "step": "Active Java main → Shift+F10"
+        }
       },
       {
         "id": "I152",
@@ -2689,14 +2725,18 @@
         "sections": [
           "실행과 디버깅"
         ],
-        "connection": "partial",
-        "command": "rocketbrain.java.workbench.debug",
-        "note": "저장된 구성 선택 또는 신규 구성 만들기. 현재 소스·테스트 문맥으로 즉시 디버그하는 경로 미연결.",
+        "connection": "linked",
+        "command": "rocketbrain.java.debugContextConfiguration",
+        "note": "편집기의 Java main 또는 테스트 맥락을 찾아 해당 대상을 시작한다. 사용 가능한 기존 구성도 정확한 대상에 한해 재사용한다.",
         "source": [
-          "desktop/keyboard-defaults.cjs:177",
-          "src/java/workbench.js:315"
+          "desktop/keyboard-defaults.cjs",
+          "src/java/context-launch-vscode.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0130-verification.json",
+          "step": "Active Java main → Shift+F9"
+        }
       },
       {
         "id": "I154",
@@ -2889,20 +2929,27 @@
         "sections": [
           "실행과 디버깅"
         ],
-        "connection": "partial",
-        "note": "로드된 타입의 실행 가능한 저장된 줄까지 현재 Java 스레드를 강제로 실행한다. 아직 로드되지 않은 타입의 줄은 남아 있다.",
+        "connection": "linked",
+        "note": "로드된 타입과 아직 로드되지 않은 타입의 실행 가능한 저장 줄까지 선택한 JVM을 강제로 실행한다. 일반 중단점 조건과 적중 상태를 유지한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "src/java/debug-step.js"
+          "runtime/java-debug/ForcedExecution.java"
         ],
-        "windowsVerified": false,
+        "windowsVerified": true,
         "command": "rocketbrain.java.forceRunToCursor",
         "partialWindowsEvidence": [
           {
             "record": "docs/desktop-keymap-0120-verification.json",
             "step": "Paused Java editor → Ctrl+Alt+F9"
           }
-        ]
+        ],
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0130-verification.json",
+          "step": "Paused Java editor → Ctrl+Alt+F9",
+          "additionalSteps": [
+            "Unloaded Java class → Ctrl+Alt+F9"
+          ]
+        }
       },
       {
         "id": "I165",
@@ -3561,7 +3608,11 @@
         "source": [
           "desktop/keyboard-defaults.cjs:154"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0130-verification.json",
+          "step": "Java Search tool window → Shift+Escape"
+        }
       },
       {
         "id": "I200",
@@ -3694,7 +3745,11 @@
         "source": [
           "desktop/keyboard-defaults.cjs:152"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0130-verification.json",
+          "step": "Java tool windows → Alt+F12"
+        }
       }
     ],
     "datagrip": [
@@ -3785,7 +3840,11 @@
           "desktop/keyboard-defaults.cjs",
           "src/navigation.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0130-verification.json",
+          "step": "Database editor → Ctrl+E"
+        }
       },
       {
         "id": "D006",
@@ -3892,13 +3951,14 @@
           "주요 작업",
           "실행과 디버깅"
         ],
-        "connection": "missing",
-        "note": "No matching default action and focused context in the published desktop profile.",
+        "connection": "linked",
+        "note": "현재 배포된 Oracle 루틴에 적용할 승인된 디버그 구성을 선택한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "desktop/extension-profile.cjs"
+          "src/db/oracle-debug/probe-workbench.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": false,
+        "command": "rocketbrain.oracle.chooseDebugConfiguration"
       },
       {
         "id": "D012",
@@ -3908,11 +3968,12 @@
           "주요 작업",
           "실행과 디버깅"
         ],
-        "connection": "missing",
+        "connection": "linked",
         "command": "workbench.debug.action.focusBreakpointsView",
-        "note": "Bound in Java mode only.",
+        "note": "Oracle 루틴 편집기 또는 해당 디버그 세션에서 브레이크포인트 보기를 연다.",
         "source": [
-          "desktop/keyboard-defaults.cjs"
+          "desktop/keyboard-defaults.cjs",
+          "src/db/oracle-debug/probe-workbench.js"
         ],
         "windowsVerified": false
       },
@@ -5660,7 +5721,11 @@
         "source": [
           "desktop/keyboard-defaults.cjs"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0130-verification.json",
+          "step": "Database editor tabs → Alt+Right"
+        }
       },
       {
         "id": "D114",
@@ -5675,7 +5740,11 @@
         "source": [
           "desktop/keyboard-defaults.cjs"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0130-verification.json",
+          "step": "Database editor tabs → Alt+Left"
+        }
       },
       {
         "id": "D115",
@@ -5853,8 +5922,12 @@
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/workbench/contrib/search/browser/searchActionsNav.ts",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/contrib/gotoSymbol/browser/peek/referencesController.ts"
         ],
-        "windowsVerified": false,
-        "command": "search.action.focusNextSearchResult / goToNextReference"
+        "windowsVerified": true,
+        "command": "search.action.focusNextSearchResult / goToNextReference",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0130-verification.json",
+          "step": "Database Search results → Ctrl+Alt+Down"
+        }
       },
       {
         "id": "D124",
@@ -5870,8 +5943,12 @@
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/workbench/contrib/search/browser/searchActionsNav.ts",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/contrib/gotoSymbol/browser/peek/referencesController.ts"
         ],
-        "windowsVerified": false,
-        "command": "search.action.focusPreviousSearchResult / goToPreviousReference"
+        "windowsVerified": true,
+        "command": "search.action.focusPreviousSearchResult / goToPreviousReference",
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0130-verification.json",
+          "step": "Database Search results → Ctrl+Alt+Up"
+        }
       },
       {
         "id": "D125",
@@ -5906,7 +5983,11 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/contrib/find/browser/findController.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0130-verification.json",
+          "step": "Database editor Find → F3"
+        }
       },
       {
         "id": "D127",
@@ -5922,7 +6003,11 @@
           "desktop/keyboard-defaults.cjs",
           "https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/editor/contrib/find/browser/findController.ts"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0130-verification.json",
+          "step": "Database editor Find → Shift+F3"
+        }
       },
       {
         "id": "D128",
@@ -5937,7 +6022,11 @@
         "source": [
           "desktop/keyboard-defaults.cjs"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0130-verification.json",
+          "step": "Database editor → Ctrl+R"
+        }
       },
       {
         "id": "D129",
@@ -6031,15 +6120,18 @@
         "sections": [
           "검색"
         ],
-        "connection": "partial",
-        "command": "workbench.action.showAllSymbols",
-        "note": "Opens the workspace symbol picker. There is no SQL workspace-symbol provider covering database objects.",
+        "connection": "linked",
+        "command": "rocketbrain.sql.goToSymbol",
+        "note": "연결된 MySQL·MariaDB에서 계정에 보이는 선택 스키마의 테이블·열·루틴 등 개체를 이름으로 찾아 해당 정의를 연다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "src/db/sql-vscode.js",
-          "src/spring/vscode.js"
+          "src/db/unified-search-vscode.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0130-verification.json",
+          "step": "Database SQL editor → Ctrl+Alt+Shift+N"
+        }
       },
       {
         "id": "D135",
@@ -6255,11 +6347,12 @@
         "sections": [
           "실행과 디버깅"
         ],
-        "connection": "missing",
-        "command": "rocketbrain.java.workbench.debug",
-        "note": "Bound in Java mode only. Database routine debugging has no corresponding default route.",
+        "connection": "partial",
+        "command": "rocketbrain.oracle.debugRoutine",
+        "note": "저장된 단독 Oracle 프로시저와 함수의 소스가 서버와 일치할 때 현재 루틴을 디버깅한다. 익명 블록·패키지·트리거는 남아 있다.",
         "source": [
-          "desktop/keyboard-defaults.cjs"
+          "desktop/keyboard-defaults.cjs",
+          "src/db/oracle-debug/probe-workbench.js"
         ],
         "windowsVerified": false
       },
@@ -6271,11 +6364,11 @@
           "실행과 디버깅"
         ],
         "connection": "partial",
-        "command": "rocketbrain.connections.disconnectSelectedSource / rocketbrain.cancelQuery",
-        "note": "Stops SQL execution or disconnects the selected data source according to focus. No database routine debugger stop route.",
+        "command": "workbench.action.debug.stop / rocketbrain.connections.disconnectSelectedSource / rocketbrain.cancelQuery",
+        "note": "Oracle 루틴 디버깅을 끝내고 전용 세션을 정리한다. SQL 취소와 선택 연결 해제는 각 화면의 초점을 유지한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "src/database-workbench.js"
+          "src/db/oracle-debug/probe-workbench.js"
         ],
         "windowsVerified": false
       },
@@ -6286,11 +6379,12 @@
         "sections": [
           "실행과 디버깅"
         ],
-        "connection": "missing",
+        "connection": "linked",
         "command": "workbench.action.debug.continue",
-        "note": "Requires a stopped debug session. No owned SQL routine debug session route evidenced.",
+        "note": "정지한 Oracle 루틴을 재개한다.",
         "source": [
-          "desktop/keyboard-defaults.cjs"
+          "desktop/keyboard-defaults.cjs",
+          "src/db/oracle-debug/probe-debug-adapter.js"
         ],
         "windowsVerified": false
       },
@@ -6323,11 +6417,12 @@
         "sections": [
           "실행과 디버깅"
         ],
-        "connection": "missing",
+        "connection": "linked",
         "command": "workbench.action.debug.stepOver",
-        "note": "Requires a stopped debug session. No owned SQL routine debug session route evidenced.",
+        "note": "정지한 Oracle 루틴에서 호출을 건너 다음 실행 위치로 진행한다.",
         "source": [
-          "desktop/keyboard-defaults.cjs"
+          "desktop/keyboard-defaults.cjs",
+          "src/db/oracle-debug/probe-debug-adapter.js"
         ],
         "windowsVerified": false
       },
@@ -6353,11 +6448,12 @@
         "sections": [
           "실행과 디버깅"
         ],
-        "connection": "missing",
+        "connection": "linked",
         "command": "workbench.action.debug.stepInto",
-        "note": "Requires a stopped debug session. No owned SQL routine debug session route evidenced.",
+        "note": "다음 Oracle 문장으로 진행하고 호출이 있으면 해당 루틴으로 들어간다.",
         "source": [
-          "desktop/keyboard-defaults.cjs"
+          "desktop/keyboard-defaults.cjs",
+          "src/db/oracle-debug/probe-debug-adapter.js"
         ],
         "windowsVerified": false
       },
@@ -6398,11 +6494,12 @@
         "sections": [
           "실행과 디버깅"
         ],
-        "connection": "missing",
+        "connection": "linked",
         "command": "workbench.action.debug.stepOut",
-        "note": "Requires a stopped debug session. No owned SQL routine debug session route evidenced.",
+        "note": "현재 Oracle 루틴에서 호출한 프레임으로 돌아간다.",
         "source": [
-          "desktop/keyboard-defaults.cjs"
+          "desktop/keyboard-defaults.cjs",
+          "src/db/oracle-debug/probe-debug-adapter.js"
         ],
         "windowsVerified": false
       },
@@ -6443,13 +6540,14 @@
         "sections": [
           "실행과 디버깅"
         ],
-        "connection": "missing",
-        "note": "No matching default action and focused context in the published desktop profile.",
+        "connection": "linked",
+        "note": "현재 Oracle 프레임의 소스 줄로 이동한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "desktop/extension-profile.cjs"
+          "src/db/oracle-debug/probe-debug-adapter.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": false,
+        "command": "workbench.action.debug.callStackTop"
       },
       {
         "id": "D158",
@@ -6458,11 +6556,12 @@
         "sections": [
           "실행과 디버깅"
         ],
-        "connection": "missing",
-        "command": "rocketbrain.java.evaluateExpression",
-        "note": "Bound in a paused Java debug session in Java mode only.",
+        "connection": "partial",
+        "command": "rocketbrain.oracle.evaluateScalar",
+        "note": "정지한 Oracle 프레임의 명명된 스칼라 변수를 읽는다. 복합 표현식 평가는 남아 있다.",
         "source": [
-          "desktop/keyboard-defaults.cjs"
+          "desktop/keyboard-defaults.cjs",
+          "src/db/oracle-debug/probe-workbench.js"
         ],
         "windowsVerified": false
       },
@@ -6473,13 +6572,14 @@
         "sections": [
           "실행과 디버깅"
         ],
-        "connection": "missing",
-        "note": "No matching default action and focused context in the published desktop profile.",
+        "connection": "partial",
+        "note": "커서나 선택 영역의 스칼라 변수를 현재 Oracle 프레임에서 읽는다. 복합 표현식 평가는 남아 있다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "desktop/extension-profile.cjs"
+          "src/db/oracle-debug/probe-workbench.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": false,
+        "command": "rocketbrain.oracle.quickEvaluateScalar"
       },
       {
         "id": "D160",
@@ -6488,11 +6588,12 @@
         "sections": [
           "실행과 디버깅"
         ],
-        "connection": "missing",
+        "connection": "linked",
         "command": "editor.debug.action.toggleBreakpoint",
-        "note": "Requires a debugger provider. No owned SQL routine debug session route evidenced.",
+        "note": "SQL 소스의 줄 중단점을 전환하고 유효한 실행 줄을 실제 Oracle 세션에 설치한다.",
         "source": [
-          "desktop/keyboard-defaults.cjs"
+          "desktop/keyboard-defaults.cjs",
+          "src/db/oracle-debug/probe-debug-adapter.js"
         ],
         "windowsVerified": false
       },
@@ -6534,11 +6635,12 @@
           "실행과 디버깅",
           "도구창"
         ],
-        "connection": "missing",
+        "connection": "linked",
         "command": "workbench.view.debug",
-        "note": "Bound in Java mode only.",
+        "note": "Oracle 루틴 편집기와 디버그 세션에서 Debug 도구창을 연다.",
         "source": [
-          "desktop/keyboard-defaults.cjs"
+          "desktop/keyboard-defaults.cjs",
+          "src/db/oracle-debug/probe-workbench.js"
         ],
         "windowsVerified": false
       },
@@ -6610,13 +6712,20 @@
         "sections": [
           "리팩터링"
         ],
-        "connection": "missing",
-        "note": "No matching default action and focused context in the published desktop profile.",
+        "connection": "partial",
+        "note": "편집기에서 저장된 SQL 파일을 이동하고 그 파일을 가리키는 DB 실행 구성을 함께 갱신한다. Windows 설치본의 Files 행에서는 입력이 이어지지 않았다. 다른 파일 유형과 임의 스크립트 참조도 남아 있다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "desktop/extension-profile.cjs"
+          "src/db/sql-file-move.js"
         ],
-        "windowsVerified": false
+        "windowsVerified": false,
+        "command": "rocketbrain.sql.moveFile / rocketbrain.desktop.moveSelectedSqlFile",
+        "partialWindowsEvidence": [
+          {
+            "record": "docs/desktop-keymap-0130-verification.json",
+            "step": "Database SQL editor → F6"
+          }
+        ]
       },
       {
         "id": "D168",
@@ -6949,7 +7058,11 @@
         "source": [
           "desktop/keyboard-defaults.cjs"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0130-verification.json",
+          "step": "Database Search tool window → Shift+Escape"
+        }
       },
       {
         "id": "D187",
@@ -7100,7 +7213,11 @@
         "source": [
           "desktop/keyboard-defaults.cjs"
         ],
-        "windowsVerified": false
+        "windowsVerified": true,
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0130-verification.json",
+          "step": "Database tool windows → Alt+F12"
+        }
       }
     ]
   },

@@ -81,7 +81,7 @@ async function exerciseTabs(page, record) {
 async function exerciseDocumentFind(page, record) {
   await placeCursor(page, mainHeader, 0);
   await page.keyboard.press('Control+f');
-  const widget = editor(page).locator('.find-widget:visible').first();
+  const widget = editor(page).locator('.find-widget[aria-hidden="false"]:visible').first();
   const findInput = widget.locator('.monaco-findInput input, .monaco-findInput textarea').first();
   await findInput.fill(findTerm, { timeout: 10000 });
   await visible(widget.getByText(/^[?1-3] of 3$/));
