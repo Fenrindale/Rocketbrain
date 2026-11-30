@@ -27,6 +27,12 @@ const recordProofLabels = {
   D158: 'Paused Oracle local record expression → Alt+F8',
   D159: 'Oracle local record field at caret → Ctrl+Alt+F8'
 };
+const typedFile = 'OracleTypedScalars022.sql';
+const typedCall = 'RB_PROBE_TEST.RB_PROBE_TYPED(5)';
+const typedScalarProofLabels = {
+  D158: 'Paused Oracle BOOLEAN and DATE expression → Alt+F8',
+  D159: 'Oracle DATE local at caret → Ctrl+Alt+F8'
+};
 
 async function resumeOracle(page) {
   await page.waitForFunction(() => [...document.querySelectorAll('.debug-toolbar .action-label')]
@@ -67,6 +73,9 @@ function seedOracleProbe(project, fixture) {
   }
   if (process.env.RB_DESKTOP_SMOKE_ORACLE_FOCUS === 'record-field') {
     fs.writeFileSync(path.join(project, recordFile), 'BEGIN\n  ' + recordCall + ';\nEND;\n/\n', { flag: 'wx' });
+  }
+  if (process.env.RB_DESKTOP_SMOKE_ORACLE_FOCUS === 'typed-scalars') {
+    fs.writeFileSync(path.join(project, typedFile), 'BEGIN\n  ' + typedCall + ';\nEND;\n/\n', { flag: 'wx' });
   }
 }
 
@@ -126,35 +135,40 @@ async function exerciseOracleProbe(page, step, project, fixture) {
   const wait = stoppedReader(path.dirname(project));
   const frame = (name, line) => wait(event => event.frame === name && event.line === line, 'Oracle did not pause at ' + name + ':' + line);
   const focus = process.env.RB_DESKTOP_SMOKE_ORACLE_FOCUS;
-  if (focus === 'record-field') {
-    await openSqlFixture(page, recordFile);
-    await placeCursor(page, recordCall, 12);
+  if (focus === 'record-field' || focus === 'typed-scalars') {
+    const typed = focus === 'typed-scalars';
+    const routine = typed ? 'RB_PROBE_TYPED' : 'RB_PROBE_RECORD';
+    await openSqlFixture(page, typed ? typedFile : recordFile);
+    await placeCursor(page, typed ? typedCall : recordCall, 12);
     await page.keyboard.press('Shift+F9');
     const password = fs.readFileSync(fixture.file('fixture-password.txt'), 'utf8').trim();
     assert.match(password, /^Rf_[A-F0-9]{32}_F9$/u);
     await showValue(page, 'Oracle password', password);
     await page.locator('.monaco-dialog-box:visible').getByRole('button', { name: 'Debug Routine', exact: true })
       .click({ timeout: 12000 });
-    await wait(event => event.stop === 'entry', 'The owned local-record routine did not start.');
-    const target = event => event.frame === 'RB_PROBE_RECORD' && event.line > 0;
+    await wait(event => event.stop === 'entry', 'The owned Oracle scalar fixture did not start.');
+    const target = event => event.frame === routine && event.line > 0;
     await page.keyboard.press('F7');
-    const recordLine = 7;
-    let place = await wait(target, 'Oracle did not enter the local-record routine.');
-    for (let attempt = 0; attempt < recordLine && place.line < recordLine; attempt++) {
+    const executionLine = typed ? 12 : 7;
+    let place = await wait(target, 'Oracle did not enter the expected scalar fixture routine.');
+    for (let attempt = 0; attempt < executionLine && place.line < executionLine; attempt++) {
       await page.keyboard.press('F8');
       place = await wait(target, 'Oracle did not pause at the next record fixture line.');
     }
-    assert.equal(place.line, recordLine);
-    await currentLine(page).filter({ hasText: 'VALUES(v_state.amount + LENGTH(v_state.label))' }).first().waitFor({ timeout: 12000 });
+    assert.equal(place.line, executionLine);
+    await currentLine(page).filter({ hasText: 'INSERT INTO RB_PROBE_TEST.RB_PROBE_EVENTS' }).first().waitFor({ timeout: 12000 });
     await page.keyboard.press('Alt+F8');
-    const expression = 'v_state.amount * 2 + length(v_state.label)';
+    const expression = typed ? 'v_ready AND v_status.due - v_start = 0.5' : 'v_state.amount * 2 + length(v_state.label)';
     await showValue(page, 'Evaluate Expression', expression);
-    await page.getByText(expression + ' = 22', { exact: true }).first().waitFor({ timeout: 12000 });
-    step(recordProofLabels.D158, 'Evaluated an entered expression with two different typed fields from the paused Oracle RECORD.');
-    await placeCursor(page, 'VALUES(v_state.amount + LENGTH(v_state.label))', 17);
+    await page.getByText(expression + ' = ' + (typed ? 'TRUE' : '22'), { exact: true }).first().waitFor({ timeout: 12000 });
+    if (typed) step(typedScalarProofLabels.D158, 'Evaluated the actual Boolean condition and half-day difference returned by an Oracle DATE record field.');
+    else step(recordProofLabels.D158, 'Evaluated an entered expression with two different typed fields from the paused Oracle RECORD.');
+    if (typed) await placeCursor(page, 'OR v_start <> DATE', 5);
+    else await placeCursor(page, 'VALUES(v_state.amount + LENGTH(v_state.label))', 17);
     await page.keyboard.press('Control+Alt+F8');
-    await page.getByText('v_state.amount = 7', { exact: true }).first().waitFor({ timeout: 12000 });
-    step(recordProofLabels.D159, 'Quick evaluation used the complete Oracle record field at the caret without a selection.');
+    await page.getByText(typed ? 'v_start = 2026-11-30T14:15:16' : 'v_state.amount = 7', { exact: true }).first().waitFor({ timeout: 12000 });
+    if (typed) step(typedScalarProofLabels.D159, 'Quick evaluation showed the Oracle DATE local with its original time to the second.');
+    else step(recordProofLabels.D159, 'Quick evaluation used the complete Oracle record field at the caret without a selection.');
     await page.keyboard.press('Control+F2');
     await wait(event => event.terminated, 'The local Oracle record debug session did not stop.');
     return;
@@ -244,7 +258,7 @@ async function exerciseOracleProbe(page, step, project, fixture) {
     await wait(event => event.terminated, 'The Oracle selection run did not end.');
     return;
   }
-  if (focus) throw Error('Choose the Oracle native focus selection, smart-step, context-call, package-context or record-field.');
+  if (focus) throw Error('Choose the Oracle native focus selection, smart-step, context-call, package-context, record-field or typed-scalars.');
   const row = await select(page, 'RB_PROBE_CALCULATE', 'v_total := v_total * 3;');
   await page.keyboard.press('Control+F8');
   await page.keyboard.press('Alt+5');
