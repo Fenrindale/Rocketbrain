@@ -138,7 +138,7 @@ function packageMemberTokens(tokens, activeLine) {
     if (tokens[start].line>activeLine || tokens[limit-1].line<activeLine) continue;
     const member=tokens.slice(start,limit);
     const begin=member.findIndex(token=>token.text==='BEGIN');
-    if (begin<0 || member[begin].line>activeLine) continue;
+    if (begin<0) continue;
     const end=[];
     for (let at=begin+1;at+2<member.length;at++) {
       if (member[at].text==='END' && member[at+1].text===name && member[at+2].text===';' &&
