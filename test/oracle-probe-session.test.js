@@ -47,6 +47,7 @@ function fixture(overrides = {}) {
     inspectSource: effects('controller.inspectSource', () => ({ sourceHash: routine.sourceHash, debuggable: true })),
     configureTimeout: effects('controller.configureTimeout'),
     attach: effects('controller.attach'),
+    targetRunning: effects('controller.targetRunning', () => true),
     synchronize: effects('controller.synchronize', () => {
       synchronized.resolve();
       return event('reason_interpreter_starting');
@@ -143,6 +144,35 @@ test('forced step over switches only its ordinary breakpoint ids and restores th
     ]);
     assert.equal(await session.setBreakpoint(8), b);
   } finally { await session.stop(); }
+});
+
+test('Oracle attachment claims only the same already invoked target and checks Oracle liveness', async () => {
+  const { session, calls } = fixture();
+  const pending = await session.startForAttach(routine, [numeric('17')]);
+  assert.equal(session.phase, 'awaiting-attach');
+  assert.ok(pending.expiresAt > Date.now());
+  assert.deepEqual(calls.map(([action]) => action), [
+    'transport.openTarget', 'target.prepareRoutine', 'target.initialize', 'target.configureTimeout', 'target.arm', 'target.callRoutine'
+  ]);
+  const stopped = await session.attachStartedTarget();
+  assert.equal(stopped.reason, 'reason_interpreter_starting');
+  assert.deepEqual(calls.slice(-4).map(([action]) => action), [
+    'controller.configureTimeout', 'controller.attach', 'controller.targetRunning', 'controller.synchronize'
+  ]);
+  await assert.rejects(session.attachStartedTarget(), { code: 'invalid-phase' });
+  await session.stop();
+  await pending.targetFinished;
+});
+
+test('a dead Oracle attachment never synchronizes and cleans up both owned leases', async () => {
+  const { session, controller, calls, effects } = fixture();
+  controller.targetRunning = effects('controller.targetRunning', () => false);
+  await session.startForAttach(routine);
+  await assert.rejects(session.attachStartedTarget(), { code: 'target-ended' });
+  assert.equal(session.phase, 'closed');
+  assert.ok(!calls.some(([action]) => action === 'controller.synchronize'));
+  assert.ok(calls.some(([action]) => action === 'target.close'));
+  assert.ok(calls.some(([action]) => action === 'controller.close'));
 });
 
 test('one-shot ignores stale IDs and forced skips, then deletes only the exact first hit', async () => {

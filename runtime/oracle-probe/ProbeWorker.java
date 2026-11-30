@@ -294,6 +294,17 @@ final class ProbeWorker {
         }
     }
 
+    private String[] targetRunning(Request request) throws Exception {
+        fields(request, 0);
+        String sql = "DECLARE running BOOLEAN; BEGIN running := " + PACKAGE + "TARGET_PROGRAM_RUNNING; "
+            + "? := CASE WHEN running THEN 'true' ELSE 'false' END; END;";
+        try (var statement = call(sql, request.seconds)) {
+            statement.registerOutParameter(1, Types.VARCHAR);
+            statement.execute();
+            return new String[] {statement.getString(1)};
+        }
+    }
+
     private String[] event(Request request, boolean continuing) throws Exception {
         fields(request, continuing ? 1 : 0);
         String flags = continuing ? request.values[0] : "none";
@@ -409,10 +420,10 @@ final class ProbeWorker {
         if (operation.equals("open")) return open(request);
         if (connection == null || closed || aborted && !operation.equals("close")) throw new Rejected("closed");
         if (List.of("prepare", "initialize", "arm", "invoke", "cancel").contains(operation) && !target
-            || List.of("inspect", "attach", "synchronize", "advance", "line-map", "set-breakpoint", "delete-breakpoint", "toggle-breakpoint", "get-value", "detach").contains(operation) && target) {
+            || List.of("inspect", "attach", "target-running", "synchronize", "advance", "line-map", "set-breakpoint", "delete-breakpoint", "toggle-breakpoint", "get-value", "detach").contains(operation) && target) {
             throw new Rejected("role");
         }
-        if (List.of("synchronize", "advance", "line-map", "set-breakpoint", "delete-breakpoint", "toggle-breakpoint", "get-value", "detach").contains(operation) && !attached) {
+        if (List.of("target-running", "synchronize", "advance", "line-map", "set-breakpoint", "delete-breakpoint", "toggle-breakpoint", "get-value", "detach").contains(operation) && !attached) {
             throw new Rejected("phase");
         }
         return switch (operation) {
@@ -433,6 +444,7 @@ final class ProbeWorker {
                 attached = true;
                 yield reply;
             }
+            case "target-running" -> targetRunning(request);
             case "synchronize" -> event(request, false);
             case "advance" -> event(request, true);
             case "line-map" -> lineMap(request);

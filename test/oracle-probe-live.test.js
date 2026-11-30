@@ -3,6 +3,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const test = require('node:test');
+const { setTimeout: delay } = require('node:timers/promises');
 const { createOracleProbeJdbcTransport } = require('../src/db/oracle-debug/probe-jdbc');
 const { OracleProbeSession } = require('../src/db/oracle-debug/probe-session');
 const { stepTargets } = require('../src/db/oracle-debug/probe-step-targets');
@@ -36,18 +37,36 @@ async function withProbe(program, exercise, duringSuppression, options = {}) {
   }
   assert.match(source?.sourceHash, /^[a-f\d]{64}$/);
   assert.equal(source.debuggable, true);
-  const transport = duringSuppression ? { ...jdbc, async openController(...args) {
+  const { beforeAttach, ...sessionOptions } = options;
+  let invoked = false;
+  const transport = { async openTarget(...args) {
+    const target = await jdbc.openTarget(...args);
+    return { ...target, async callRoutine(...call) {
+      invoked = true;
+      return target.callRoutine(...call);
+    } };
+  }, async openController(...args) {
+    if (beforeAttach) assert.equal(invoked, true, 'The target invocation must precede opening its debugger.');
     const lease = await jdbc.openController(...args);
+    if (!duringSuppression) return lease;
     return { ...lease, async setBreakpointEnabled(id, enabled, commandDeadline) {
       const result = await lease.setBreakpointEnabled(id, enabled, commandDeadline);
       if (!enabled && result.status === 'success') await duringSuppression();
       return result;
     } };
-  } } : jdbc;
+  } };
   const session = new OracleProbeSession(transport, fixture.origin, { commandTimeoutMs: 15_000, runTimeoutMs: 90_000,
-    cleanupTimeoutMs: 5_000, serverTimeoutSeconds: 30, ...options });
+    cleanupTimeoutMs: 5_000, serverTimeoutSeconds: 30, ...sessionOptions });
   try {
-    const starting = await session.start({ ...program, sourceHash: source.sourceHash }, [{ type: 'NUMBER', value: '5' }]);
+    const routine = { ...program, sourceHash: source.sourceHash }, bindings = [{ type: 'NUMBER', value: '5' }];
+    let starting;
+    if (beforeAttach) {
+      const pending = await session.startForAttach(routine, bindings);
+      assert.equal(invoked, true);
+      assert.equal(session.phase, 'awaiting-attach');
+      if (await beforeAttach(session, pending) === false) return;
+      starting = await session.attachStartedTarget();
+    } else starting = await session.start(routine, bindings);
     assert.equal(starting.kind, 'paused');
     assert.equal(starting.reason, 'reason_interpreter_starting');
     await exercise(session, line => ({ ...program, line }), source.source);
@@ -224,3 +243,25 @@ test('Oracle Force Step Into bypasses the same owned routine filter respected by
     await finish(session, 15);
   }, undefined, options);
 });
+
+test('Oracle attaches to a previously invoked and still-live owned Probe target, then breaks and rolls back', live,
+  () => withProbe(program('RB_PROBE_CALCULATE'), async (session, here) => {
+    await breakAt(session, here(7));
+    assert.equal(await readNumber(session, 'V_TOTAL'), 7);
+    await finish(session, 21);
+  }, undefined, { async beforeAttach(session) {
+    await delay(175);
+    assert.equal(session.phase, 'awaiting-attach');
+    assert.equal(session.outcome, undefined);
+  } }));
+
+test('An Oracle target that expires before attachment releases the only opened lease', live,
+  () => withProbe(program('RB_PROBE_CALCULATE'), () => assert.fail('The abandoned target must never attach.'), undefined,
+    { attachTimeoutMs: 250, async beforeAttach(session, pending) {
+      await pending.targetFinished;
+      const cleanup = await session.stop();
+      assert.deepEqual(cleanup, { complete: true, issues: [] });
+      assert.equal(session.phase, 'closed');
+      await assert.rejects(session.attachStartedTarget(), { code: 'invalid-phase' });
+      return false;
+    } }));
