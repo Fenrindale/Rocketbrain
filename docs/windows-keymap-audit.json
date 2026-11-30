@@ -26,9 +26,9 @@
     }
   },
   "desktop": {
-    "version": "0.21.0",
+    "version": "0.22.0",
     "codeOssCommit": "e646868227c3e3a9e3f24277c8c7220be42c0be7",
-    "installationRecord": "docs/desktop-keymap-0210-verification.json",
+    "installationRecord": "docs/desktop-keymap-0220-verification.json",
     "sqlFixtures": [
       "MySQL 8.4.13",
       "MariaDB 11.4.8"
@@ -44,43 +44,43 @@
   "summary": {
     "total": {
       "auditItems": 400,
-      "linked": 389,
-      "partial": 11,
+      "linked": 396,
+      "partial": 4,
       "missing": 0,
       "unconfirmed": 0,
       "deferred": 0,
-      "connectionPercent": 97.3,
-      "windowsVerified": 389,
-      "windowsVerificationPercent": 97.3,
+      "connectionPercent": 99,
+      "windowsVerified": 396,
+      "windowsVerificationPercent": 99,
       "linkedPendingWindowsVerification": 0,
-      "remainingConnection": 11
+      "remainingConnection": 4
     },
     "products": {
       "idea": {
         "auditItems": 206,
-        "linked": 202,
-        "partial": 4,
+        "linked": 205,
+        "partial": 1,
         "missing": 0,
         "unconfirmed": 0,
         "deferred": 0,
-        "connectionPercent": 98.1,
-        "windowsVerified": 202,
-        "windowsVerificationPercent": 98.1,
+        "connectionPercent": 99.5,
+        "windowsVerified": 205,
+        "windowsVerificationPercent": 99.5,
         "linkedPendingWindowsVerification": 0,
-        "remainingConnection": 4
+        "remainingConnection": 1
       },
       "datagrip": {
         "auditItems": 194,
-        "linked": 187,
-        "partial": 7,
+        "linked": 191,
+        "partial": 3,
         "missing": 0,
         "unconfirmed": 0,
         "deferred": 0,
-        "connectionPercent": 96.4,
-        "windowsVerified": 187,
-        "windowsVerificationPercent": 96.4,
+        "connectionPercent": 98.5,
+        "windowsVerified": 191,
+        "windowsVerificationPercent": 98.5,
         "linkedPendingWindowsVerification": 0,
-        "remainingConnection": 7
+        "remainingConnection": 3
       }
     }
   },
@@ -1995,7 +1995,7 @@
           "코드 작성 지원"
         ],
         "connection": "partial",
-        "note": "지역 값, 생성자, 연쇄 호출, 삼항식과 스위치 결과 문맥의 기대 타입을 사용한다. 두 번 입력하면 호환 배열·리스트·세트 변환과 정적 멤버를 제안한다. 복합 와일드카드와 외부 인덱스 범위가 남아 있다.",
+        "note": "기대 타입에 일치하는 인스턴스 필드와 인수 없는 메서드, 와일드카드 컬렉션 변환과 인수를 사용하는 정적 메서드를 제공한다. 기존 인수가 있는 완성 단계가 남아 있다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
           "src/java/expected-completion-vscode.js"
@@ -2028,6 +2028,21 @@
             "additionalSteps": [
               "Java conditional result → Ctrl+Shift+Space"
             ]
+          },
+          {
+            "record": "docs/desktop-keymap-0220-verification.json",
+            "step": "Java expected static argument → Ctrl+Shift+Space twice"
+          },
+          {
+            "record": "docs/desktop-keymap-0220-verification.json",
+            "step": "Java expected instance field → Ctrl+Shift+Space",
+            "additionalSteps": [
+              "Java expected unqualified getter → Ctrl+Shift+Space"
+            ]
+          },
+          {
+            "record": "docs/desktop-keymap-0220-verification.json",
+            "step": "Java expected wildcard collection → Ctrl+Shift+Space twice"
           }
         ]
       },
@@ -2082,13 +2097,13 @@
         "sections": [
           "코드 작성 지원"
         ],
-        "connection": "partial",
-        "note": "여러 줄 메서드·생성자 선언, 제어문 헤더, 람다, 스위치, 모듈 지시어를 완성한다. 기존 본문과 주석을 보존하며 빈 조건의 입력 위치로 이동한다. 기존 식을 호출 인수로 감싸는 작업이 남아 있다.",
+        "connection": "linked",
+        "note": "메서드 선언과 제어문 구두점, 람다와 모듈 지시어를 완성한다. 바인딩을 확인한 단일 호출에 기존 식을 하나의 인수로 감싼다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
           "runtime/java-signature/src/rocketbrain/signature/EditorStatements.java"
         ],
-        "windowsVerified": false,
+        "windowsVerified": true,
         "command": "rocketbrain.java.completeStatement",
         "partialWindowsEvidence": [
           {
@@ -2103,7 +2118,11 @@
               "Java existing if and else bodies → Ctrl+Shift+Enter"
             ]
           }
-        ]
+        ],
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0220-verification.json",
+          "step": "Java existing call operand → Ctrl+Shift+Enter"
+        }
       },
       {
         "id": "I099",
@@ -3660,14 +3679,14 @@
         "sections": [
           "리팩터링"
         ],
-        "connection": "partial",
+        "connection": "linked",
         "command": "rocketbrain.java.inlineMethod",
-        "note": "선택한 변수 읽기, 호출 대상이 확정된 메서드와 고정 생성자 위임을 인라인한다. 인수 평가 순서와 원래 오버로드를 유지한다. 다른 클래스와 동적 메서드 분석 범위를 넓히고 있다.",
+        "note": "변수 읽기, 고정 생성자 위임, 같은 파일과 다른 소스 파일의 확정된 인스턴스 메서드 호출을 인라인한다. 평가 순서와 오버로드를 유지한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
           "runtime/java-signature/src/rocketbrain/signature/InlineMethodInspector.java"
         ],
-        "windowsVerified": false,
+        "windowsVerified": true,
         "partialWindowsEvidence": [
           {
             "record": "docs/desktop-keymap-080-verification.json",
@@ -3692,7 +3711,11 @@
             "record": "docs/desktop-keymap-0210-verification.json",
             "step": "Java delegated constructor → Ctrl+Alt+N"
           }
-        ]
+        ],
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0220-verification.json",
+          "step": "Java cross-file instance method → Ctrl+Alt+N"
+        }
       },
       {
         "id": "I177",
@@ -3766,13 +3789,13 @@
         "sections": [
           "리팩터링"
         ],
-        "connection": "partial",
-        "note": "static 메서드와 private 인스턴스 메서드에서 순수 스칼라 식을 매개변수로 이동한다. 수신 객체의 평가와 null 확인 순서를 유지하고, 정확한 호출만 갱신한다.",
+        "connection": "linked",
+        "note": "정적·private 메서드와 final 클래스의 공개 메서드에 매개변수를 도입한다. 상속 가능한 클래스의 단일 반환 식은 비공개 오버로드로 옮기고 기존 가상 호출을 보존한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
           "src/java/introduce-parameter.js"
         ],
-        "windowsVerified": false,
+        "windowsVerified": true,
         "command": "rocketbrain.java.introduceParameter",
         "partialWindowsEvidence": [
           {
@@ -3791,7 +3814,14 @@
             "record": "docs/desktop-keymap-0210-verification.json",
             "step": "Java private instance parameter → Ctrl+Alt+P"
           }
-        ]
+        ],
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0220-verification.json",
+          "step": "Java final class public method → Ctrl+Alt+P",
+          "additionalSteps": [
+            "Java open class private delegate → Ctrl+Alt+P"
+          ]
+        }
       },
       {
         "id": "I181",
@@ -6218,7 +6248,7 @@
           "코드 작성 지원"
         ],
         "connection": "partial",
-        "note": "대입·비교, INSERT VALUES와 CTE·UNION을 포함한 INSERT SELECT 각 출력 위치에서 호환 타입을 제안한다. 직접 CALL의 타입 제안은 설치본에서 차단되는 경로를 찾았고 다음 릴리스에서 수정한다.",
+        "note": "작업공간 SQL의 대입, 비교, CTE·UNION 투영과 라이브 저장 루틴의 IN 인수 타입을 제안한다. 전용 데이터 소스 콘솔은 연결 범위에 남아 있다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
           "src/db/sql-type-completion.js"
@@ -6241,6 +6271,10 @@
           {
             "record": "docs/desktop-keymap-0210-verification.json",
             "step": "Database INSERT SELECT UNION projections → Ctrl+Shift+Space"
+          },
+          {
+            "record": "docs/desktop-keymap-0220-verification.json",
+            "step": "Database declared routine IN arguments → Ctrl+Shift+Space"
           }
         ]
       },
@@ -7349,14 +7383,14 @@
         "sections": [
           "실행과 디버깅"
         ],
-        "connection": "partial",
+        "connection": "linked",
         "command": "rocketbrain.oracle.debugRoutine",
-        "note": "저장한 단독 루틴과 이름이 확정된 Oracle 프로시저 호출에서 배포 소스와 중단점을 읽는다. 명시된 소유자의 패키지 공개 프로시저와 스칼라 입력도 지원한다.",
+        "note": "저장 Oracle 루틴과 같은 소유자·패키지의 직접 스칼라 프로시저 호출을 디버그한다. 한 블록의 제한된 호출 목록을 하나의 세션에서 순서대로 실행한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
           "src/db/oracle-debug/probe-anonymous-call.js"
         ],
-        "windowsVerified": false,
+        "windowsVerified": true,
         "partialWindowsEvidence": [
           {
             "record": "docs/desktop-keymap-0150-verification.json",
@@ -7374,7 +7408,11 @@
             "record": "docs/desktop-keymap-0210-verification.json",
             "step": "Oracle public package procedure call → Shift+F9"
           }
-        ]
+        ],
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0220-verification.json",
+          "step": "Oracle public package procedure call → Shift+F9"
+        }
       },
       {
         "id": "D146",
@@ -7515,14 +7553,14 @@
         "sections": [
           "실행과 디버깅"
         ],
-        "connection": "partial",
+        "connection": "linked",
         "command": "rocketbrain.oracle.smartStepInto",
-        "note": "정지한 단독·패키지 루틴의 현재 줄에 있는 직접 호출 중 선택한 대상으로 이동한다. 다른 줄의 중단점은 그대로 동작한다.",
+        "note": "현재 줄의 독립 호출과 Oracle PL/Scope로 바인딩을 확인한 패키지 형제 호출을 선택해 진입한다. 같은 줄의 구분 불가능한 호출은 선택에서 제외한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
-          "src/db/oracle-debug/probe-debug-adapter.js"
+          "src/db/oracle-debug/probe-step-targets.js"
         ],
-        "windowsVerified": false,
+        "windowsVerified": true,
         "partialWindowsEvidence": [
           {
             "record": "docs/desktop-keymap-0190-verification.json",
@@ -7532,7 +7570,11 @@
             "record": "docs/desktop-keymap-0210-verification.json",
             "step": "Paused Oracle package caller → Shift+F7"
           }
-        ]
+        ],
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0220-verification.json",
+          "step": "Oracle package siblings on one line → Shift+F7"
+        }
       },
       {
         "id": "D153",
@@ -7643,7 +7685,7 @@
         ],
         "connection": "partial",
         "command": "rocketbrain.oracle.evaluateScalar",
-        "note": "중단된 Oracle 프레임에서 숫자·문자 변수, 로컬 RECORD 필드와 CASE·내장 함수 식을 평가한다. 사용자 함수와 추가 타입의 검증이 이어진다.",
+        "note": "중단된 Oracle 프레임에서 NUMBER·문자열·BOOLEAN·DATE와 선언이 확인된 로컬 RECORD 필드를 읽는다. 레코드 전체 펼치기와 사용자 호출은 추가 범위다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
           "src/db/oracle-debug/probe-expression.js"
@@ -7665,6 +7707,10 @@
           {
             "record": "docs/desktop-keymap-0210-verification.json",
             "step": "Paused Oracle local record expression → Alt+F8"
+          },
+          {
+            "record": "docs/desktop-keymap-0220-verification.json",
+            "step": "Paused Oracle BOOLEAN and DATE expression → Alt+F8"
           }
         ]
       },
@@ -7676,7 +7722,7 @@
           "실행과 디버깅"
         ],
         "connection": "partial",
-        "note": "중단된 Oracle 프레임에서 숫자·문자 변수, 로컬 RECORD 필드와 CASE·내장 함수 식을 평가한다. 사용자 함수와 추가 타입의 검증이 이어진다.",
+        "note": "중단된 Oracle 프레임에서 NUMBER·문자열·BOOLEAN·DATE와 선언이 확인된 로컬 RECORD 필드를 읽는다. 레코드 전체 펼치기와 사용자 호출은 추가 범위다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
           "src/db/oracle-debug/probe-expression.js"
@@ -7695,6 +7741,10 @@
           {
             "record": "docs/desktop-keymap-0210-verification.json",
             "step": "Oracle local record field at caret → Ctrl+Alt+F8"
+          },
+          {
+            "record": "docs/desktop-keymap-0220-verification.json",
+            "step": "Oracle DATE local at caret → Ctrl+Alt+F8"
           }
         ]
       },
@@ -7899,13 +7949,13 @@
         "sections": [
           "리팩터링"
         ],
-        "connection": "partial",
-        "note": "정확하게 계산 가능한 DECIMAL 상수식을 새 매개변수로 꺼내고 검토한 다른 파일의 스키마 명시 CALL을 함께 수정한다.",
+        "connection": "linked",
+        "note": "정확한 수치·날짜·문자 스칼라와 확인된 IN 값에 의존하는 식을 매개변수로 도입한다. 검토한 호출마다 동일한 타입의 인수를 구성한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
           "src/db/sql-routine-workspace-vscode.js"
         ],
-        "windowsVerified": false,
+        "windowsVerified": true,
         "command": "rocketbrain.sql.introduceRoutineParameter",
         "partialWindowsEvidence": [
           {
@@ -7920,7 +7970,14 @@
             "record": "docs/desktop-keymap-0200-verification.json",
             "step": "Database computed workspace parameter → Ctrl+Alt+P"
           }
-        ]
+        ],
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0220-verification.json",
+          "step": "Database caller-specific SQL parameter → Ctrl+Alt+P",
+          "additionalSteps": [
+            "Database computed DATE parameter → Ctrl+Alt+P"
+          ]
+        }
       },
       {
         "id": "D169",
@@ -7929,13 +7986,13 @@
         "sections": [
           "리팩터링"
         ],
-        "connection": "partial",
-        "note": "직접 대입이나 RETURN 전체의 선언된 DECIMAL 산술식을 지역 변수에 저장한다. 원래 평가 시점과 타입을 유지한다.",
+        "connection": "linked",
+        "note": "정수·DECIMAL 부분식을 분기, 중첩 블록, WHILE과 LOOP 안에서 추출한다. 원래 제어 흐름과 반복별 계산 위치를 유지한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
           "src/db/sql-routine-arithmetic.js"
         ],
-        "windowsVerified": false,
+        "windowsVerified": true,
         "command": "rocketbrain.sql.introduceRoutineVariable",
         "partialWindowsEvidence": [
           {
@@ -7950,7 +8007,14 @@
             "record": "docs/desktop-keymap-0200-verification.json",
             "step": "Database computed DECIMAL variable → Ctrl+Alt+V"
           }
-        ]
+        ],
+        "windowsEvidence": {
+          "record": "docs/desktop-keymap-0220-verification.json",
+          "step": "Database nested branch variable → Ctrl+Alt+V",
+          "additionalSteps": [
+            "Database loop-body variable → Ctrl+Alt+V"
+          ]
+        }
       },
       {
         "id": "D170",
