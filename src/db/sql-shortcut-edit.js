@@ -124,7 +124,7 @@ function completeStatement(source, selection, options) {
     const sameLineCode = following && (newline < 0 || following.codeStart < newline);
     const firstLineStart = source.lastIndexOf('\n', span.codeStart - 1) + 1;
     const indent = /^[ \t]*/.exec(source.slice(firstLineStart, span.codeStart))[0];
-    const lineEnding = source.includes('\r\n') ? '\r\n' : '\n';
+    const lineEnding = options.eol ?? (source.includes('\r\n') ? '\r\n' : '\n');
     const oldText = source.slice(span.codeStart, end);
     let completed = oldText + punctuation;
     try {

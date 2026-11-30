@@ -21,7 +21,8 @@ function registerSqlEditing(context,vscode,{database,sqlAnalysis,openDesigner}) 
     const settings=vscode.workspace.getConfiguration('rocketbrain.sql',document.uri);
     const style=settings.get('formatting.style','expanded');
     const keywordCase=settings.get('formatting.keywordCase','preserve');
-    return {dialect:catalog?.dialect||'mysql',sqlMode:catalog?.sqlMode,indent,style,keywordCase};
+    const eol = document.eol === vscode.EndOfLine.CRLF ? '\r\n' : '\n';
+    return {dialect:catalog?.dialect||'mysql',sqlMode:catalog?.sqlMode,indent,style,keywordCase,eol};
   }
   function format(document,range,options={}) {
     const profile = formattingOptions(document, options);

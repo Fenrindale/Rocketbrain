@@ -39,6 +39,18 @@ test('SQL statement completion moves past an existing terminator without adding 
   assert.equal(visit.active, lines.indexOf('SELECT 2'));
 });
 
+test('SQL completion uses the editor line ending for one-line source and places the cursor after it', () => {
+  const source = 'SELECT ABS(17';
+  const active = { anchor: source.length, active: source.length };
+  for (const eol of ['\n', '\r\n']) {
+    const plan = completeStatement(source, active, { ...options, eol });
+    const result = apply(source, plan);
+    assert.equal(result, 'SELECT ABS(17);' + eol);
+    assert.equal(plan.anchor, result.length);
+    assert.equal(plan.active, result.length);
+  }
+});
+
 test('SQL completion closes CREATE TABLE and formats only the active statement with the document line endings', () => {
   const table = 'create table audit_example(id INT, label VARCHAR(40)';
   const selected = { anchor: table.length, active: table.length };
