@@ -1,0 +1,796 @@
+{
+  "package": {
+    "desktopVersion": "0.16.0",
+    "platform": "win32-x64",
+    "baseArchiveSha256": "a1090868af8ac0ac04c22d79fdd02246fa115a78daf38a741d8db06df1753c1d",
+    "codeOssCommit": "e646868227c3e3a9e3f24277c8c7220be42c0be7",
+    "workbenchSha256": "baaef9123cbad11f7686d63833d159ae3a0d4ff95b4dcae8feffc929bb5c358a",
+    "extensionVersion": "0.180.17",
+    "extensionVsixSha256": "809f5b93806bbc871a4dbddef882bdcc8c649efe1432618eb6a987b0390b5050",
+    "desktopManifestSha256": "0e1fee8998a2871e3bdde3e128b589e659c355733379b99ca99b9b3d7c907ddc",
+    "installerFile": "RocketbrainDesktop-0.16.0-win32-x64-setup.exe",
+    "installerSha256": "3a04a7dceb5086c7f522847c3689a1f7d017b94d3dd3ccd71900abdc71743c01",
+    "installerBytes": 218150907
+  },
+  "buildSource": "ecb9565809f7b7bcb09f778158bc96cca853a337",
+  "ci": {
+    "head": "ecb9565809f7b7bcb09f778158bc96cca853a337",
+    "run": 46418546282,
+    "url": "https://github.com/Fenrindale/Rocketbrain/actions/runs/46418546282",
+    "conclusion": "success",
+    "vsixSha256": "809f5b93806bbc871a4dbddef882bdcc8c649efe1432618eb6a987b0390b5050",
+    "matchingVsixPayloads": 40
+  },
+  "setupUpgrade": {
+    "from": "0.15.0",
+    "to": "0.16.0",
+    "installerExit": 0,
+    "updateChannel": "development",
+    "windowsProductVersion": "0.16.0",
+    "windowsFileVersion": "0.16.0",
+    "installedExtensionSha256": "6bee3c56db15454a31f5488eb3da55fd46bcaef088ef119bcd3927ce7a5c2385",
+    "workbenchSha256": "baaef9123cbad11f7686d63833d159ae3a0d4ff95b4dcae8feffc929bb5c358a",
+    "manifestSha256": "0e1fee8998a2871e3bdde3e128b589e659c355733379b99ca99b9b3d7c907ddc"
+  },
+  "oracleEngineVerification": {
+    "run": 46418582552,
+    "url": "https://github.com/Fenrindale/Rocketbrain/actions/runs/46418582552",
+    "conclusion": "success",
+    "proof": {
+      "image": "container-registry.oracle.com/database/free@sha256:0f2792015eec52d167244eddfba8ab2e333bbf76a824a5615d2095f84a2b1740",
+      "driverSha256": "2ba32dbf0a3a51f5690416c1225f26a5f9c190589bf9a23c8c1b54b9aaef167e",
+      "commit": "ecb9565809f7b7bcb09f778158bc96cca853a337",
+      "breakpoint": 7,
+      "stepOver": 8,
+      "scalarBefore": 7,
+      "scalarAfter": 21,
+      "returnValue": 21,
+      "remainingRows": 0,
+      "stepInto": {
+        "plainLine": 7,
+        "nestedRoutine": "RB_PROBE_HELPER"
+      },
+      "forcedStepOver": {
+        "independentNestedBreakpoint": 7,
+        "stoppedAtCallerLine": 8,
+        "restoredBreakpoint": 10
+      },
+      "forcedRunToCursor": {
+        "privateTarget": 8,
+        "retainedTarget": 9,
+        "restoredBreakpoint": 10
+      },
+      "userOneShotBreakpoint": {
+        "consumedLine": 7,
+        "survivingParallelLine": 7,
+        "survivingOrdinaryLine": 10,
+        "removedBeforeHit": 8
+      },
+      "runToCursor": {
+        "interruptedAt": 7,
+        "clearedPrivateTarget": 8,
+        "retainedBreakpoint": 10
+      },
+      "smartStepInto": {
+        "callerLine": 6,
+        "choices": [
+          "RB_PROBE_FIRST",
+          "RB_PROBE_SECOND"
+        ],
+        "selectedDirectCallee": "RB_PROBE_SECOND"
+      },
+      "forceStepInto": {
+        "callerLine": 6,
+        "regularFilteredStop": 7,
+        "forcedDirectCallee": "RB_PROBE_FIRST"
+      },
+      "lateAttach": {
+        "invokedBeforeController": true,
+        "nativeTargetRunning": true,
+        "breakpoint": 7,
+        "expiredTargetClosed": true
+      },
+      "scalarExpressions": {
+        "breakpoint": 8,
+        "arithmetic": "7.5",
+        "exactInteger": "9007199254740994",
+        "concatenation": "007 :end",
+        "comparison": "TRUE",
+        "nullComparison": true,
+        "shortCircuitCase": "6.25",
+        "fixtureValueUnchanged": "1.25"
+      }
+    }
+  },
+  "oracleDesktop": {
+    "driverSha256": "2ba32dbf0a3a51f5690416c1225f26a5f9c190589bf9a23c8c1b54b9aaef167e",
+    "status": "verified-on-real-oracle",
+    "database": "Oracle Database Free 26ai",
+    "environment": "Windows installed app against a separate disposable Oracle guest",
+    "scope": "Approved the original signed JDBC archive, authenticated, and exercised the installed debugger against Oracle with the shortcuts recorded below."
+  },
+  "craftAnything": {
+    "version": "0.6.1",
+    "inspected": 40,
+    "evidenceId": "ev_1b410a266d1a7e4d18a6800d7b70b9a2b8674130017d48aaedccfd04c4c235cc",
+    "bundleSha256": "6bee3c56db15454a31f5488eb3da55fd46bcaef088ef119bcd3927ce7a5c2385",
+    "installedComparison": "ev_205fb637d4cdf61b09977df58c6b75df7506aaf3c77cb7cddbc9572a5b9c5422",
+    "unchangedAppEntries": 7133,
+    "inactiveLegacyAndCacheEntries": 201
+  },
+  "keymap": {
+    "baseline": "jetbrains-windows-2026.3-2026-11-30",
+    "auditItems": 400,
+    "linked": 366,
+    "partial": 34,
+    "missing": 0,
+    "unconfirmed": 0,
+    "deferred": 0,
+    "connectionPercent": 91.5,
+    "windowsVerified": 306,
+    "windowsVerificationPercent": 76.5,
+    "linkedPendingWindowsVerification": 60,
+    "remainingConnection": 34,
+    "updatedRows": [
+      "D013",
+      "D023",
+      "D100",
+      "D101",
+      "D146",
+      "D158",
+      "D159",
+      "D166",
+      "D168",
+      "D169"
+    ],
+    "newlyWindowsVerified": [
+      "D013",
+      "D150",
+      "D153",
+      "D156",
+      "D146",
+      "I005",
+      "I003",
+      "I009",
+      "I039",
+      "I041",
+      "I042",
+      "I085",
+      "I088",
+      "I089",
+      "I090",
+      "I091",
+      "I113",
+      "I134",
+      "I135",
+      "D008",
+      "D036",
+      "D038",
+      "D039",
+      "D082",
+      "D085",
+      "D086",
+      "D087",
+      "D088",
+      "D110",
+      "D130",
+      "D131",
+      "D132",
+      "I189",
+      "I015",
+      "I184",
+      "I183",
+      "I186",
+      "I185",
+      "I187",
+      "I188",
+      "I192",
+      "D176",
+      "D177",
+      "D014",
+      "D171",
+      "D170",
+      "D173",
+      "D172",
+      "D174",
+      "D175",
+      "D179",
+      "D180",
+      "D181",
+      "D184"
+    ],
+    "partialInputsVerified": [
+      "D158",
+      "D023",
+      "I180",
+      "D100",
+      "D101",
+      "D166",
+      "D168",
+      "D169"
+    ],
+    "supplementalWindowsVerified": 33
+  },
+  "windowsRuntime": [
+    {
+      "name": "shared-interaction-mysql",
+      "installedExtensionSha256": "6bee3c56db15454a31f5488eb3da55fd46bcaef088ef119bcd3927ce7a5c2385",
+      "database": "8.4.13",
+      "scope": "shared-interaction-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Database installed editor and tools → Alt+J",
+          "result": "Selected the word at the caret and then increased the selection count across the next two matches."
+        },
+        {
+          "action": "Database installed editor and tools → Alt+Shift+J",
+          "result": "Removed only the last of three simultaneous occurrence selections."
+        },
+        {
+          "action": "Database installed editor and tools → Ctrl+Alt+Shift+J",
+          "result": "Selected all three occurrences in the fixture from the caret inside its first occurrence."
+        },
+        {
+          "action": "Database installed editor and tools → Alt+Shift+G",
+          "result": "Inserted text at the exact end of each of the two selected rows and left the third row unchanged."
+        },
+        {
+          "action": "Database installed editor and tools → Alt+Shift+Insert",
+          "result": "Enabled and disabled column selection, confirmed by the working status indicator."
+        },
+        {
+          "action": "Database installed editor and tools → Alt+Shift+.",
+          "result": "Increased the measured font size of text in the active editor."
+        },
+        {
+          "action": "Database installed editor and tools → Alt+Shift+Comma",
+          "result": "Returned the active editor text to its original measured font size."
+        },
+        {
+          "action": "Database installed editor and tools → Ctrl+F3",
+          "result": "Moved from the word under the caret to its next occurrence and selected its exact length."
+        },
+        {
+          "action": "Database installed editor and tools → Ctrl+Shift+Backspace",
+          "result": "Returned from another file to the exact line of the most recent unsaved edit and restored the fixture."
+        },
+        {
+          "action": "Database installed editor and tools → Ctrl+Alt+S",
+          "result": "Opened the settings editor and verified that its search control was visible."
+        },
+        {
+          "action": "Database installed editor and tools → Ctrl+Shift+R",
+          "result": "Opened the workspace search tool with the replace input expanded."
+        },
+        {
+          "action": "Database installed editor and tools → Ctrl+Alt+Shift+Insert",
+          "result": "Created a new scratch editor through the shortcut and selected Plain Text."
+        },
+        {
+          "action": "Database installed editor and tools → Ctrl+Shift+N",
+          "result": "Searched by the target file name and opened the matched workspace file."
+        }
+      ],
+      "status": "partial"
+    },
+    {
+      "name": "shared-interaction-mariadb",
+      "installedExtensionSha256": "6bee3c56db15454a31f5488eb3da55fd46bcaef088ef119bcd3927ce7a5c2385",
+      "database": "11.4.8-MariaDB",
+      "scope": "shared-interaction-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Database installed editor and tools → Alt+J",
+          "result": "Selected the word at the caret and then increased the selection count across the next two matches."
+        },
+        {
+          "action": "Database installed editor and tools → Alt+Shift+J",
+          "result": "Removed only the last of three simultaneous occurrence selections."
+        },
+        {
+          "action": "Database installed editor and tools → Ctrl+Alt+Shift+J",
+          "result": "Selected all three occurrences in the fixture from the caret inside its first occurrence."
+        },
+        {
+          "action": "Database installed editor and tools → Alt+Shift+G",
+          "result": "Inserted text at the exact end of each of the two selected rows and left the third row unchanged."
+        },
+        {
+          "action": "Database installed editor and tools → Alt+Shift+Insert",
+          "result": "Enabled and disabled column selection, confirmed by the working status indicator."
+        },
+        {
+          "action": "Database installed editor and tools → Alt+Shift+.",
+          "result": "Increased the measured font size of text in the active editor."
+        },
+        {
+          "action": "Database installed editor and tools → Alt+Shift+Comma",
+          "result": "Returned the active editor text to its original measured font size."
+        },
+        {
+          "action": "Database installed editor and tools → Ctrl+F3",
+          "result": "Moved from the word under the caret to its next occurrence and selected its exact length."
+        },
+        {
+          "action": "Database installed editor and tools → Ctrl+Shift+Backspace",
+          "result": "Returned from another file to the exact line of the most recent unsaved edit and restored the fixture."
+        },
+        {
+          "action": "Database installed editor and tools → Ctrl+Alt+S",
+          "result": "Opened the settings editor and verified that its search control was visible."
+        },
+        {
+          "action": "Database installed editor and tools → Ctrl+Shift+R",
+          "result": "Opened the workspace search tool with the replace input expanded."
+        },
+        {
+          "action": "Database installed editor and tools → Ctrl+Alt+Shift+Insert",
+          "result": "Created a new scratch editor through the shortcut and selected Plain Text."
+        },
+        {
+          "action": "Database installed editor and tools → Ctrl+Shift+N",
+          "result": "Searched by the target file name and opened the matched workspace file."
+        }
+      ],
+      "status": "partial"
+    },
+    {
+      "name": "scm-mysql",
+      "installedExtensionSha256": "6bee3c56db15454a31f5488eb3da55fd46bcaef088ef119bcd3927ce7a5c2385",
+      "database": "8.4.13",
+      "scope": "scm-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Database SCM tool window → Alt+9",
+          "result": "Opened the Git tool window and showed the owned working-tree change."
+        },
+        {
+          "action": "Database Commit tool window → Alt+0",
+          "result": "Opened the Git change list with its commit message editor."
+        },
+        {
+          "action": "Database SCM actions → Alt+Backquote",
+          "result": "Opened the Git actions picker and successfully used its Source Control action."
+        },
+        {
+          "action": "Database SCM pull → Ctrl+T",
+          "result": "Fast-forwarded to the exact commit from the isolated local Git peer and updated its tracked file."
+        }
+      ],
+      "status": "partial"
+    },
+    {
+      "name": "scm-mariadb",
+      "installedExtensionSha256": "6bee3c56db15454a31f5488eb3da55fd46bcaef088ef119bcd3927ce7a5c2385",
+      "database": "11.4.8-MariaDB",
+      "scope": "scm-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Database SCM tool window → Alt+9",
+          "result": "Opened the Git tool window and showed the owned working-tree change."
+        },
+        {
+          "action": "Database Commit tool window → Alt+0",
+          "result": "Opened the Git change list with its commit message editor."
+        },
+        {
+          "action": "Database SCM actions → Alt+Backquote",
+          "result": "Opened the Git actions picker and successfully used its Source Control action."
+        },
+        {
+          "action": "Database SCM pull → Ctrl+T",
+          "result": "Fast-forwarded to the exact commit from the isolated local Git peer and updated its tracked file."
+        },
+        {
+          "action": "Database SCM commit → Ctrl+K",
+          "result": "Created a local commit with the entered message and exactly one staged fixture file."
+        },
+        {
+          "action": "Database SCM push → Ctrl+Shift+K",
+          "result": "Requested confirmation and pushed the exact commit to the owned local bare repository."
+        },
+        {
+          "action": "Database SCM rollback → Ctrl+Alt+Z",
+          "result": "Confirmed the named tracked file, restored its original content and preserved another pending change."
+        },
+        {
+          "action": "Database working tree editor → Ctrl+Alt+Shift+Down",
+          "result": "Moved the caret forward to both expected Git changes in the working-tree editor."
+        },
+        {
+          "action": "Database working tree editor → Ctrl+Alt+Shift+Up",
+          "result": "Moved the working-tree caret from the second Git change back to the first."
+        },
+        {
+          "action": "Database Files comparison → Ctrl+D",
+          "result": "Compared the two selected local files and showed their distinct contents in the original and modified panes."
+        },
+        {
+          "action": "Database diff editor → F7",
+          "result": "Moved to each of the two nonadjacent changes in the active comparison."
+        },
+        {
+          "action": "Database diff editor → Shift+F7",
+          "result": "Moved back to the first change in the active comparison."
+        },
+        {
+          "action": "Database diff editor → Ctrl+Shift+Tab",
+          "result": "Moved keyboard focus to the other side of the same comparison and back."
+        }
+      ]
+    },
+    {
+      "name": "sql-element-move-mysql",
+      "installedExtensionSha256": "6bee3c56db15454a31f5488eb3da55fd46bcaef088ef119bcd3927ce7a5c2385",
+      "database": "8.4.13",
+      "scope": "sql-element-move-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Database SQL column and value pairs → Ctrl+Alt+Shift+Right",
+          "result": "Moved the explicit column with its value in both INSERT rows, then moved an UPDATE assignment while preserving WHERE."
+        },
+        {
+          "action": "Database SQL column and value pairs → Ctrl+Alt+Shift+Left",
+          "result": "Moved a selected nested value left with the corresponding column and every row, then restored the original assignment order."
+        }
+      ]
+    },
+    {
+      "name": "sql-element-move-mariadb",
+      "installedExtensionSha256": "6bee3c56db15454a31f5488eb3da55fd46bcaef088ef119bcd3927ce7a5c2385",
+      "database": "11.4.8-MariaDB",
+      "scope": "sql-element-move-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Database SQL column and value pairs → Ctrl+Alt+Shift+Right",
+          "result": "Moved the explicit column with its value in both INSERT rows, then moved an UPDATE assignment while preserving WHERE."
+        },
+        {
+          "action": "Database SQL column and value pairs → Ctrl+Alt+Shift+Left",
+          "result": "Moved a selected nested value left with the corresponding column and every row, then restored the original assignment order."
+        }
+      ]
+    },
+    {
+      "name": "sql-reference-mysql",
+      "installedExtensionSha256": "6bee3c56db15454a31f5488eb3da55fd46bcaef088ef119bcd3927ce7a5c2385",
+      "database": "8.4.13",
+      "scope": "sql-reference-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Bound SQL column → Ctrl+Alt+Shift+C",
+          "result": "Copied the live qualified column and pasted it into the check file through the app history."
+        },
+        {
+          "action": "Unresolved SQL location → Ctrl+Alt+Shift+C",
+          "result": "Copied and pasted the precise relative file and source line as the fallback reference."
+        }
+      ],
+      "status": "partial"
+    },
+    {
+      "name": "sql-reference-mariadb",
+      "installedExtensionSha256": "6bee3c56db15454a31f5488eb3da55fd46bcaef088ef119bcd3927ce7a5c2385",
+      "database": "11.4.8-MariaDB",
+      "scope": "sql-reference-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Bound SQL column → Ctrl+Alt+Shift+C",
+          "result": "Copied the live qualified column and pasted it into the check file through the app history."
+        },
+        {
+          "action": "Unresolved SQL location → Ctrl+Alt+Shift+C",
+          "result": "Copied and pasted the precise relative file and source line as the fallback reference."
+        },
+        {
+          "action": "Database Files selection → Ctrl+Alt+Shift+C",
+          "result": "Copied the focused file with its exact in-editor line and pasted the text through the app history."
+        },
+        {
+          "action": "Database object → Ctrl+Alt+Shift+C",
+          "result": "Copied the focused database object identifier and pasted its fully qualified text."
+        }
+      ],
+      "status": "partial"
+    },
+    {
+      "name": "sql-typed-refactor-mysql",
+      "installedExtensionSha256": "6bee3c56db15454a31f5488eb3da55fd46bcaef088ef119bcd3927ce7a5c2385",
+      "database": "8.4.13",
+      "scope": "sql-typed-refactor-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Database SQL typed routine → Ctrl+F6",
+          "result": "Moved a typed INOUT parameter, added an OUT VARCHAR parameter, removed an unused DATE parameter, and verified each exact direct CALL rewrite."
+        },
+        {
+          "action": "Database SQL typed routine → Ctrl+Alt+P",
+          "result": "Introduced a VARCHAR parameter from the exact quoted string and updated its direct CALL."
+        },
+        {
+          "action": "Database SQL typed routine → Ctrl+Alt+V",
+          "result": "Introduced a DECIMAL local and preserved evaluation immediately before RETURN."
+        }
+      ]
+    },
+    {
+      "name": "sql-typed-refactor-mariadb",
+      "installedExtensionSha256": "6bee3c56db15454a31f5488eb3da55fd46bcaef088ef119bcd3927ce7a5c2385",
+      "database": "11.4.8-MariaDB",
+      "scope": "sql-typed-refactor-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Database SQL typed routine → Ctrl+F6",
+          "result": "Moved a typed INOUT parameter, added an OUT VARCHAR parameter, removed an unused DATE parameter, and verified each exact direct CALL rewrite."
+        },
+        {
+          "action": "Database SQL typed routine → Ctrl+Alt+P",
+          "result": "Introduced a VARCHAR parameter from the exact quoted string and updated its direct CALL."
+        },
+        {
+          "action": "Database SQL typed routine → Ctrl+Alt+V",
+          "result": "Introduced a DECIMAL local and preserved evaluation immediately before RETURN."
+        }
+      ]
+    },
+    {
+      "name": "oracle-debug-oracle",
+      "installedExtensionSha256": "6bee3c56db15454a31f5488eb3da55fd46bcaef088ef119bcd3927ce7a5c2385",
+      "database": "Oracle Database Free 26ai",
+      "scope": "oracle-debug-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Oracle editor → Alt+5",
+          "result": "Opened the Debug tool with its Breakpoints view from the deployed routine."
+        },
+        {
+          "action": "Oracle editor → Ctrl+Shift+F8",
+          "result": "Focused the Breakpoints tool for the deployed Oracle routine."
+        },
+        {
+          "action": "Oracle editor → Alt+Shift+F9",
+          "result": "Selected the approved Oracle Free profile, authenticated, and opened the live Probe session."
+        },
+        {
+          "action": "Paused Oracle → F9",
+          "result": "Resumed past entry and reached the preselected executable line in the real Oracle routine."
+        },
+        {
+          "action": "Oracle editor → Ctrl+F8",
+          "result": "A breakpoint created with the shortcut before launch stopped the actual Oracle routine at its exact line."
+        },
+        {
+          "action": "Paused Oracle → Alt+F8",
+          "result": "Read V_TOTAL = 7 from the suspended Oracle frame."
+        },
+        {
+          "action": "Paused Oracle editor → Ctrl+Alt+F8",
+          "result": "Read the scalar under the editor caret from the same suspended Oracle frame."
+        },
+        {
+          "action": "Paused Oracle frame → Alt+F8",
+          "result": "Evaluated the entered arithmetic expression using the real paused Oracle value."
+        },
+        {
+          "action": "Paused Oracle → F8",
+          "result": "Stepped over the multiplication in real Oracle and stopped at the next executable line."
+        },
+        {
+          "action": "Paused Oracle editor → Alt+F9",
+          "result": "The ordinary cursor key stopped at the exact return line in the real Oracle routine."
+        },
+        {
+          "action": "Paused Oracle → Ctrl+F2",
+          "result": "Terminated the current Oracle debugger and its paired private sessions."
+        },
+        {
+          "action": "Oracle editor → Shift+F9",
+          "result": "Launched the focused deployed Oracle routine with its approved configuration."
+        },
+        {
+          "action": "Paused Oracle → Alt+F10",
+          "result": "Returned from another open SQL file to the stopped Oracle routine."
+        },
+        {
+          "action": "Paused Oracle → F7",
+          "result": "Stepped into the exact helper called by the suspended Oracle routine."
+        },
+        {
+          "action": "Paused Oracle → Shift+F8",
+          "result": "Returned from the helper to its caller frame in the actual Oracle debugger."
+        },
+        {
+          "action": "Live waiting Oracle target → Ctrl+Alt+F5",
+          "result": "Started the approved Oracle target, attached to the waiting process, and stopped at the ordinary source breakpoint."
+        },
+        {
+          "action": "Paused Oracle routine → Alt+Shift+F8",
+          "result": "Skipped the callee and stopped on the next executable line of the caller routine."
+        },
+        {
+          "action": "Paused Oracle routine → Ctrl+Alt+F9",
+          "result": "Bypassed the ordinary breakpoint on line 7 and stopped on the requested return line."
+        },
+        {
+          "action": "Paused filtered Oracle routine → Alt+Shift+F7",
+          "result": "Entered the exact callee configured in the ordinary step skip list."
+        }
+      ],
+      "status": "partial"
+    },
+    {
+      "name": "java-intention-java",
+      "installedExtensionSha256": "6bee3c56db15454a31f5488eb3da55fd46bcaef088ef119bcd3927ce7a5c2385",
+      "database": "11.4.8-MariaDB",
+      "scope": "java-intention-java",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Java quick fix → Alt+Enter",
+          "result": "Opened the two JDT imports from the unresolved Java type, applied java.sql.Date, and checked the saved edit and cleared error."
+        }
+      ]
+    },
+    {
+      "name": "java-statements-java",
+      "installedExtensionSha256": "6bee3c56db15454a31f5488eb3da55fd46bcaef088ef119bcd3927ce7a5c2385",
+      "database": "11.4.8-MariaDB",
+      "scope": "statements-java",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Java editor → Ctrl+Shift+Space",
+          "result": "Replaced the open basic suggestions with the expected-type picker and inserted the Javac-verified local String."
+        }
+      ],
+      "status": "partial"
+    },
+    {
+      "name": "shared-interaction-java",
+      "installedExtensionSha256": "6bee3c56db15454a31f5488eb3da55fd46bcaef088ef119bcd3927ce7a5c2385",
+      "database": "11.4.8-MariaDB",
+      "scope": "shared-interaction-java",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Java installed editor and tools → Alt+J",
+          "result": "Selected the word at the caret and then increased the selection count across the next two matches."
+        },
+        {
+          "action": "Java installed editor and tools → Alt+Shift+J",
+          "result": "Removed only the last of three simultaneous occurrence selections."
+        },
+        {
+          "action": "Java installed editor and tools → Ctrl+Alt+Shift+J",
+          "result": "Selected all three occurrences in the fixture from the caret inside its first occurrence."
+        },
+        {
+          "action": "Java installed editor and tools → Alt+Shift+G",
+          "result": "Inserted text at the exact end of each of the two selected rows and left the third row unchanged."
+        },
+        {
+          "action": "Java installed editor and tools → Alt+Shift+Insert",
+          "result": "Enabled and disabled column selection, confirmed by the working status indicator."
+        },
+        {
+          "action": "Java installed editor and tools → Alt+Shift+.",
+          "result": "Increased the measured font size of text in the active editor."
+        },
+        {
+          "action": "Java installed editor and tools → Alt+Shift+Comma",
+          "result": "Returned the active editor text to its original measured font size."
+        },
+        {
+          "action": "Java installed editor and tools → Ctrl+F3",
+          "result": "Moved from the word under the caret to its next occurrence and selected its exact length."
+        },
+        {
+          "action": "Java installed editor and tools → Ctrl+Shift+Backspace",
+          "result": "Returned from another file to the exact line of the most recent unsaved edit and restored the fixture."
+        },
+        {
+          "action": "Java installed editor and tools → Alt+1",
+          "result": "Focused the Project tool from the editor and verified focus inside its dock."
+        },
+        {
+          "action": "Java installed editor and tools → Ctrl+Alt+S",
+          "result": "Opened the settings editor and verified that its search control was visible."
+        },
+        {
+          "action": "Java installed editor and tools → Ctrl+Shift+R",
+          "result": "Opened the workspace search tool with the replace input expanded."
+        },
+        {
+          "action": "Java installed editor and tools → Ctrl+Alt+Shift+Insert",
+          "result": "Created a new scratch editor through the shortcut and selected Plain Text."
+        }
+      ]
+    },
+    {
+      "name": "parameter-java",
+      "installedExtensionSha256": "6bee3c56db15454a31f5488eb3da55fd46bcaef088ef119bcd3927ce7a5c2385",
+      "database": "11.4.8-MariaDB",
+      "scope": "parameter-java",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Java editor → Ctrl+Alt+P",
+          "result": "Introduced a trailing parameter from a scalar return, verified the retained forwarding signature in the review, and restored the original method with one Undo."
+        },
+        {
+          "action": "Java expression and callers → Ctrl+Alt+P",
+          "result": "Moved a selected compile-time expression into a new parameter, applied the review, and verified the direct call in another Java file."
+        }
+      ]
+    },
+    {
+      "name": "scm-java",
+      "installedExtensionSha256": "6bee3c56db15454a31f5488eb3da55fd46bcaef088ef119bcd3927ce7a5c2385",
+      "database": "11.4.8-MariaDB",
+      "scope": "scm-java",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Java SCM tool window → Alt+9",
+          "result": "Opened the Git tool window and showed the owned working-tree change."
+        },
+        {
+          "action": "Java SCM actions → Alt+Backquote",
+          "result": "Opened the Git actions picker and successfully used its Source Control action."
+        },
+        {
+          "action": "Java SCM pull → Ctrl+T",
+          "result": "Fast-forwarded to the exact commit from the isolated local Git peer and updated its tracked file."
+        },
+        {
+          "action": "Java SCM commit → Ctrl+K",
+          "result": "Created a local commit with the entered message and exactly one staged fixture file."
+        },
+        {
+          "action": "Java SCM push → Ctrl+Shift+K",
+          "result": "Requested confirmation and pushed the exact commit to the owned local bare repository."
+        },
+        {
+          "action": "Java SCM rollback → Ctrl+Alt+Z",
+          "result": "Confirmed the named tracked file, restored its original content and preserved another pending change."
+        },
+        {
+          "action": "Java working tree editor → Ctrl+Alt+Shift+Down",
+          "result": "Moved the caret forward to both expected Git changes in the working-tree editor."
+        },
+        {
+          "action": "Java working tree editor → Ctrl+Alt+Shift+Up",
+          "result": "Moved the working-tree caret from the second Git change back to the first."
+        },
+        {
+          "action": "Java Files comparison → Ctrl+D",
+          "result": "Compared the two selected local files and showed their distinct contents in the original and modified panes."
+        }
+      ],
+      "status": "partial"
+    }
+  ],
+  "assets": [
+    {
+      "digest": "sha256:3a04a7dceb5086c7f522847c3689a1f7d017b94d3dd3ccd71900abdc71743c01",
+      "name": "RocketbrainDesktop-0.16.0-win32-x64-setup.exe",
+      "size": 218150907
+    },
+    {
+      "digest": "sha256:c43cd08bbfcf2ca322d497927e985cde07988a84eca28b0bc1ba0a4c649a416c",
+      "name": "RocketbrainDesktop-0.16.0-win32-x64-update.json",
+      "size": 352
+    }
+  ]
+}
