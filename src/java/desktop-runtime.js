@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { JDT_VERSION, inspectJavaHome, inspectServerPath } = require('./runtime');
-const { FORCE_EXECUTION_BUILD, FORCE_EXECUTION_FILE, resolveDebugBundle } = require('./debug-runtime');
+const { FORCE_CURSOR_COLD_BUILD, FORCE_CURSOR_COLD_FILE, resolveDebugBundle } = require('./debug-runtime');
 
 function desktopJavaHome(value, platform = process.platform) {
   const jdk = inspectJavaHome(value, platform);
@@ -75,11 +75,11 @@ async function updateManagedDebugger(target, { javaHome, serverPath, debugBundle
   const folder = path.join(target, 'java-debug');
   if (!fs.existsSync(folder)) return debugBundlePath;
   const selected = resolveDebugBundle(debugBundlePath, serverPath);
-  if (!selected || selected.build === FORCE_EXECUTION_BUILD || path.dirname(selected.path) !== fs.realpathSync(folder)) {
+  if (!selected || selected.build === FORCE_CURSOR_COLD_BUILD || path.dirname(selected.path) !== fs.realpathSync(folder)) {
     return debugBundlePath;
   }
   try {
-    const latest = path.join(folder, FORCE_EXECUTION_FILE);
+    const latest = path.join(folder, FORCE_CURSOR_COLD_FILE);
     if (fs.existsSync(latest)) return resolveDebugBundle(latest).path;
     const { provisionDebugger } = require('../../scripts/java-debug-provision');
     return (await provisionDebugger(folder, log, { javaHome, serverPath })).debugBundlePath;

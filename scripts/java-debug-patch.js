@@ -63,7 +63,8 @@ const CORE_PATCH_TO = '                try {\n                    Path fullpath 
 const PATCH_FROM = 'this.serverSocket = new ServerSocket(0, 1);';
 const PATCH_TO = 'this.serverSocket = new ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1"));';
 const PATCH_NOTICE = [
-  'Rocketbrain Java debug server patches v17',
+  'Rocketbrain Java debug server patches v18',
+  'Patch 18: arm an exact Java source cursor target when its class is prepared later by the debuggee.',
   'Patch 17: Force Step Over and Force Run to Cursor suppress user breakpoint events in their own VM, before conditions, logpoints and adapter hit counters.',
   ...FORCE_EXECUTION_UPSTREAM.map(site=>site.sourceUrl+' SHA-256 '+site.sha256),
   'Patch 16 source: ' + STEP_SOURCE_URL,
@@ -271,7 +272,8 @@ async function buildPatchedBundle({ target, javaHome, serverPath, upstreamJar, s
       'adapter/JvmStringPages.class', 'adapter/JvmStringPages$Storage.class', 'adapter/JvmStringPages$Inspection.class',
       'adapter/handler/StepRequestHandler.class', 'adapter/handler/StepRequestHandler$ThreadState.class',
       'adapter/handler/StepRequestHandler$ForceStepIntoArguments.class','adapter/handler/StepRequestHandler$ForceStepOverArguments.class',
-      'EventHub.class','MethodBreakpoint.class','Watchpoint.class','ForcedExecution.class','ForcedExecution$CursorArguments.class','ForcedExecution$Operation.class',
+      'EventHub.class','MethodBreakpoint.class','Watchpoint.class','ForcedExecution.class','ForcedExecution$CursorArguments.class',
+      'ForcedExecution$Operation.class','ForcedExecution$CursorOperation.class',
       'Breakpoint.class','adapter/handler/SetBreakpointsRequestHandler.class','adapter/handler/StackTraceRequestHandler.class',
       'adapter/handler/StackTraceRequestHandler$StackFrameInfo.class','KotlinLineBreakpoints.class',
       'KotlinLineBreakpoints$Site.class','KotlinLineBreakpoints$Source.class','KotlinLineBreakpoints$Session.class']) {
@@ -307,7 +309,7 @@ async function buildPatchedBundle({ target, javaHome, serverPath, upstreamJar, s
     const meta = path.join(stage, 'META-INF');
     for (const name of fs.readdirSync(meta)) if (/\.(?:SF|RSA|DSA|EC)$|^SIG-/i.test(name)) await fs.promises.rm(path.join(meta, name));
     const manifestPath = path.join(meta, 'MANIFEST.MF');
-    const main = fs.readFileSync(manifestPath, 'utf8').split(/\r?\n\r?\n/)[0].replace(/Bundle-Version: 0\.53\.1\b/, 'Bundle-Version: 0.53.1.rocketbrain17');
+    const main = fs.readFileSync(manifestPath, 'utf8').split(/\r?\n\r?\n/)[0].replace(/Bundle-Version: 0\.53\.1\b/, 'Bundle-Version: 0.53.1.rocketbrain18');
     await fs.promises.writeFile(manifestPath, main.replace(/\r?\n/g, '\r\n') + '\r\n\r\n');
     const sourcesDir = path.join(meta, 'rocketbrain-sources'); await fs.promises.mkdir(sourcesDir);
     await fs.promises.writeFile(path.join(sourcesDir, 'JavaDebugServer.java'), patchedSource);

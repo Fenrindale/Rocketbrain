@@ -7,7 +7,7 @@ const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {test} = require('node:test');
 const {createSmartStep,FORCE_OVER_REQUEST,FORCE_CURSOR_REQUEST} = require('../src/java/debug-step');
-const {FORCE_STEP_BUILD,FORCE_EXECUTION_BUILD,resolveDebugBundle} = require('../src/java/debug-runtime');
+const {FORCE_STEP_BUILD,FORCE_EXECUTION_BUILD,FORCE_EXECUTION_BUILDS,FORCE_CURSOR_COLD_BUILD,resolveDebugBundle} = require('../src/java/debug-runtime');
 const {resolveLaunch,serverSettings} = require('../src/java/runtime');
 const {DapClient} = require('./java-debug-dap');
 const {StdioLsp,until} = require('./helpers/stdio-lsp');
@@ -55,7 +55,8 @@ const java = [
   '    total += counted(5); // KEEP_COUNT_BELOW_LIMIT',
   '    total += counted(6); // KEEP_COUNT_REACH_LIMIT',
   '    total += stepping(7); // KEEP_CONDITION',
-  '    System.out.println(total);',
+  '    total += 1; // COLD_ORIGIN',
+  '    System.out.println(new ColdCursorTarget().finish(total));',
   '  }',
   '  private static int counted(int value) {',
   '    return value + 2; // COUNT_BREAKPOINT',
@@ -72,6 +73,16 @@ const java = [
   ''
 ];
 
+const coldSource = [
+  'package fixture;',
+  'class ColdCursorTarget {',
+  '  int finish(int total) {',
+  '    return total + 10;',
+  '  }',
+  '}',
+  ''
+].join('\n');
+
 function line(tag) {
   const row = java.indexOf(java.find(text=>text.endsWith('// '+tag)))+1;
   assert.ok(row > 0,tag);
@@ -82,9 +93,11 @@ test('two real JDT/JDI Java sessions isolate forced steps and preserve condition
   skip:!runtimeConfig && 'Provision the independent Java debugger.',timeout:180000
 }, async t => {
   const {javaHome,serverPath,debugBundlePath} = JSON.parse(await fs.readFile(runtimeConfig,'utf8'));
-  if (resolveDebugBundle(debugBundlePath,serverPath)?.build !== FORCE_EXECUTION_BUILD) {
+  const build = resolveDebugBundle(debugBundlePath,serverPath)?.build;
+  if (!FORCE_EXECUTION_BUILDS.includes(build)) {
     return t.skip('The independent Java debugger needs the managed force-execution build.');
   }
+  const coldBuild = build === FORCE_CURSOR_COLD_BUILD;
   const temp = await fs.realpath(os.tmpdir());
   const root = await fs.mkdtemp(path.join(temp,'rb-java-force-execution-'));
   t.after(async () => {
@@ -97,9 +110,11 @@ test('two real JDT/JDI Java sessions isolate forced steps and preserve condition
   const file = path.join(project,'src','main','java','fixture','ForceExecutionFixture.java');
   const source = {name:path.basename(file),path:file};
   const sourceUri = pathToFileURL(file).href;
+  const coldFile = path.join(path.dirname(file),'ColdCursorTarget.java');
   const rootUri = pathToFileURL(project).href;
   await fs.mkdir(path.dirname(file),{recursive:true});
   await fs.writeFile(file,java.join('\n'),{flag:'wx'});
+  await fs.writeFile(coldFile,coldSource,{flag:'wx'});
   await fs.copyFile(path.join(__dirname,'fixtures','java','debugger','pom.xml'),path.join(project,'pom.xml'));
   const settings = serverSettings([{name:'JavaSE-25',path:javaHome,default:true}]);
   const launch = resolveLaunch({javaHome,serverPath,debugBundlePath,storagePath:path.join(root,'jdt')});
@@ -129,9 +144,10 @@ test('two real JDT/JDI Java sessions isolate forced steps and preserve condition
       await client.event('initialized');
       const {breakpoints} = await client.request('setBreakpoints',{source,breakpoints:[
         {line:line('STEP_ORIGIN')},{line:line('COUNT_BREAKPOINT'),hitCondition:'3'},
-        {line:line('CONDITIONAL_BREAKPOINT'),condition:'recordCondition()'},{line:line('CURSOR')}
+        {line:line('CONDITIONAL_BREAKPOINT'),condition:'recordCondition()'},{line:line('CURSOR')},
+        ...(coldBuild ? [{line:line('COLD_ORIGIN')}] : [])
       ]});
-      assert.equal(breakpoints.length,4);
+      assert.equal(breakpoints.length,coldBuild ? 5 : 4);
       assert.ok(breakpoints.every(item=>item.verified));
       await client.request('configurationDone');
       await started;
@@ -181,6 +197,18 @@ test('two real JDT/JDI Java sessions isolate forced steps and preserve condition
     stop = await proceed(forced,stop,'continue');
     assert.equal((await frame(forced,stop)).line,line('CONDITIONAL_BREAKPOINT'));
     assert.equal(await evaluate(forced,stop,'conditions'),'1');
+    if (coldBuild) {
+      stop = await proceed(forced,stop,'continue');
+      assert.equal((await frame(forced,stop)).line,line('COLD_ORIGIN'));
+      const start = forced.events.length;
+      const reply = await forced.request(FORCE_CURSOR_REQUEST,{threadId:stop.threadId,uri:pathToFileURL(coldFile).href,line:4});
+      assert.equal(reply.pendingClassPreparation,true,'The JVM must load the fixture target after the request.');
+      stop = await forced.event('stopped',start,18000);
+      const current = await frame(forced,stop);
+      assert.equal(stop.reason,'goto');
+      assert.equal(current.line,4);
+      assert.match(current.source.path,/ColdCursorTarget\.java$/u);
+    }
     const end = forced.events.length;
     await forced.request('continue',{threadId:stop.threadId});
     await forced.event('terminated',end,18000);

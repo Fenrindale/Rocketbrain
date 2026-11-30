@@ -1,7 +1,7 @@
 'use strict';
 
 const { classFilter } = require('./debug-exceptions');
-const { FORCE_STEP_BUILDS, FORCE_EXECUTION_BUILD } = require('./debug-runtime');
+const { FORCE_STEP_BUILDS, FORCE_EXECUTION_BUILDS } = require('./debug-runtime');
 const { localUri } = require('./dependency-workspace');
 
 const FORCE_STEP_REQUEST = 'rocketbrain/forceStepInto';
@@ -156,7 +156,7 @@ function createSmartStep(vscode, { getState, ensureTrusted }) {
   async function forceRequest(command, action, label, session, args) {
     const state = paused(session,action);
     const supported = command === FORCE_STEP_REQUEST ? FORCE_STEP_BUILDS.includes(state.debugBuild) :
-      state.debugBuild === FORCE_EXECUTION_BUILD;
+      FORCE_EXECUTION_BUILDS.includes(state.debugBuild);
     if (!supported) {
       throw Error('Update the managed Java engine in Java Setup, then restart the debug session to use ' + label + '.');
     }
