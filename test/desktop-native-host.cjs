@@ -1197,10 +1197,8 @@ async function run(db) {
           },8000,'The isolated system clipboard did not contain the expected reference.');
         },
         async openBoundConsole(page) {
-          const source = sidebar(page).getByText('Desktop keyboard fixture',{exact:true}).first();
-          await source.click({timeout:15000});
-          await page.keyboard.press('Control+Shift+q');
-          await editor(page).locator('.monaco-editor.focused:visible').first().waitFor({timeout:20000});
+          await openSourceConsole(page, ideSource);
+          await lines(page).filter({ hasText: 'Dedicated profile: ' + ideSource }).first().click({ timeout: 15000 });
         }
       });
       else if (constructorInline019) await constructorInline019.exerciseConstructorInline(page, step, project);

@@ -67,7 +67,7 @@ jobs:
           $env:RB_DESKTOP_SMOKE_KEYMAP_0100 = '1'
           $env:RB_DESKTOP_SMOKE_JAVA_ONLY = if ($env:RB_REFERENCE_SCOPE -eq 'java') {'1'} else {'0'}
           $env:RB_DESKTOP_SMOKE_DB_ONLY = if ($env:RB_REFERENCE_SCOPE -eq 'java') {'0'} else {'1'}
-          $db = if ($env:RB_REFERENCE_SCOPE -eq 'mysql') {'mysql'} else {'mariadb'}
+          $db = if ($env:RB_REFERENCE_SCOPE -eq 'mariadb') {'mariadb'} else {'mysql'}
           if ($env:RB_REFERENCE_SCOPE -eq 'java') {
             $engine = Get-Content -LiteralPath "$base/engine/rocketbrain-java-runtime.json" -Raw | ConvertFrom-Json
             $env:RB_DESKTOP_JAVA_HOME = $engine.javaHome

@@ -87,8 +87,8 @@ async function ensureMariaDbRuntime(version = VERSION) {
     const server = path.join(home, 'bin', 'mariadbd.exe');
     if (!fs.existsSync(server)) {
       // The checksum-verified official ZIP is extracted only into this cache.
-      const quote = value => `'${value.replace(/'/g, "''")}'`;
-      await runProcess('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `Expand-Archive -LiteralPath ${quote(archive)} -DestinationPath ${quote(extracted)} -Force`]);
+      await fsp.mkdir(extracted, { recursive: true });
+      await runProcess('tar.exe', ['-xf', archive, '-C', extracted]);
     }
     const initializer = path.join(home, 'bin', 'mariadb-install-db.exe');
     if (!fs.existsSync(server) || !fs.existsSync(initializer)) throw new Error('Portable MariaDB server files are missing.');
