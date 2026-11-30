@@ -12,6 +12,9 @@ const routines = ['RB_PROBE_CALCULATE', 'RB_PROBE_NESTED', 'RB_PROBE_RECURSE', '
 const picker = page => page.locator('.quick-input-widget:visible').first();
 const editor = page => page.locator('[id="workbench.parts.editor"]');
 const currentLine = page => editor(page).locator('.monaco-editor .view-line:visible');
+const contextualFile = 'OracleContextCall020.sql';
+const contextualCall = "RB_PROBE_TEST.RB_PROBE_CONTEXT_CALL(7, 'O''Brien; END;')";
+const contextualProofLabel = 'Oracle anonymous procedure call → Shift+F9';
 
 async function resumeOracle(page) {
   await page.waitForFunction(() => [...document.querySelectorAll('.debug-toolbar .action-label')]
@@ -43,6 +46,9 @@ function seedOracleProbe(project, fixture) {
     const source = fs.readFileSync(fixture.file(routine + '.sql'), 'utf8');
     assert.match(source, new RegExp('^FUNCTION\\s+' + routine + '\\(', 'iu'));
     fs.writeFileSync(path.join(project, routine + '.sql'), source, { flag: 'wx' });
+  }
+  if (process.env.RB_DESKTOP_SMOKE_ORACLE_FOCUS === 'context-call') {
+    fs.writeFileSync(path.join(project,contextualFile),'BEGIN\n  ' + contextualCall + ';\nEND;\n/\n',{flag:'wx'});
   }
 }
 
@@ -102,6 +108,32 @@ async function exerciseOracleProbe(page, step, project, fixture) {
   const wait = stoppedReader(path.dirname(project));
   const frame = (name, line) => wait(event => event.frame === name && event.line === line, 'Oracle did not pause at ' + name + ':' + line);
   const focus = process.env.RB_DESKTOP_SMOKE_ORACLE_FOCUS;
+  if (focus === 'context-call') {
+    await openSqlFixture(page,contextualFile);
+    await placeCursor(page,contextualCall,12);
+    await page.keyboard.press('Shift+F9');
+    const password = fs.readFileSync(fixture.file('fixture-password.txt'),'utf8').trim();
+    assert.match(password,/^Rf_[A-F0-9]{32}_F9$/u);
+    await showValue(page,'Oracle password',password);
+    await page.locator('.monaco-dialog-box:visible').getByRole('button',{name:'Debug Routine',exact:true}).click({timeout:12000});
+    await wait(event => event.stop === 'entry','The contextual Oracle procedure did not start.');
+    const target = event => event.frame === 'RB_PROBE_CONTEXT_CALL' && event.line > 0;
+    await page.keyboard.press('F7');
+    let place = await wait(target,'Oracle did not enter the deployed procedure from the block.');
+    for (let attempt = 0; attempt < 4 && place.line < 6; attempt++) {
+      await page.keyboard.press('F8');
+      place = await wait(target,'Oracle did not step in the observed deployed source.');
+    }
+    assert.equal(place.line,6);
+    await currentLine(page).filter({hasText:'INSERT INTO RB_PROBE_TEST.RB_PROBE_EVENTS'}).first().waitFor({timeout:12000});
+    await page.keyboard.press('Alt+F8');
+    await showValue(page,'Evaluate Expression','V_TOTAL');
+    await page.getByText(/V_TOTAL\s*=\s*20\s*$/u).first().waitFor({timeout:12000});
+    await page.keyboard.press('Control+F2');
+    await wait(event => event.terminated,'The contextual Oracle session did not stop.');
+    step(contextualProofLabel,'Parsed the saved call, opened the deployed procedure, paused at its exact line and observed the live value 20 from the typed inputs.');
+    return;
+  }
   if (focus === 'smart-step') {
     return require('./desktop-native-oracle-extended-016.cjs').exerciseOracleSmartStep(page, step, {
       fixture, wait, frame, select, launch, picker, resumeOracle
@@ -119,7 +151,7 @@ async function exerciseOracleProbe(page, step, project, fixture) {
     await wait(event => event.terminated, 'The Oracle selection run did not end.');
     return;
   }
-  if (focus) throw Error('Choose the Oracle native focus selection or smart-step.');
+  if (focus) throw Error('Choose the Oracle native focus selection, smart-step or context-call.');
   const row = await select(page, 'RB_PROBE_CALCULATE', 'v_total := v_total * 3;');
   await page.keyboard.press('Control+F8');
   await page.keyboard.press('Alt+5');

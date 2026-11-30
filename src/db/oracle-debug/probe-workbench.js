@@ -6,6 +6,7 @@ const { OracleProbeSession } = require('./probe-session');
 const { createOracleProbeJdbcTransport } = require('./probe-jdbc');
 const { makeOracleProbeAdapter } = require('./probe-debug-adapter');
 const { breakpointProperties } = require('./probe-breakpoint-properties');
+const { anonymousProcedureCall, targetForAnonymousCall, captureAnonymousProcedure } = require('./probe-anonymous-call');
 
 const DEBUG_TYPE = 'rocketbrain-oracle-probe';
 const selected = 'rocketbrain.oracleSourceReady';
@@ -17,14 +18,28 @@ const breakpointFields = [
   { field: 'logMessage', label: 'Log Message', prompt: 'Log without suspending. Use {scalar expression} to include a value. Clear to stop normally.' }
 ];
 
-function routineSource(document) {
+function savedSql(document) {
   if (!document || document.isClosed || document.isDirty || !local(document.uri) ||
       !['sql', 'rocketbrain-jdbc'].includes(document.languageId)) return;
   const text = document.getText().replace(/\r\n/g, '\n');
   if (Buffer.byteLength(text) > 256 * 1024 || /\r|\0/.test(text)) return;
+  return text;
+}
+
+function routineSource(document) {
+  const text = savedSql(document);
+  if (text === undefined) return;
   const match = /^\s*(PROCEDURE|FUNCTION)\s+([A-Z][A-Z0-9_$#]*)(?=\s|\()/iu.exec(text);
   if (!match || !identifier.test(match[2].toUpperCase())) return;
   return { type: match[1].toUpperCase(), name: match[2].toUpperCase(), text, sourceHash: sha(text) };
+}
+
+function contextualSource(document) {
+  const routine = routineSource(document);
+  if (routine) return routine;
+  const text = savedSql(document);
+  const call = anonymousProcedureCall(text);
+  if (call) return { call, text, sourceHash: sha(text) };
 }
 
 function endpoint(value) {
@@ -42,8 +57,8 @@ function endpoint(value) {
     skipStepInto: Object.freeze(skipStepInto.map(item => item.toUpperCase())) });
 }
 
-function registerOracleProbeWorkbench(vscode, { jdbc, getMode, createSession = (transport, origin, options) =>
-  new OracleProbeSession(transport, origin, options) }) {
+function registerOracleProbeWorkbench(vscode, { jdbc, getMode, createTransport = createOracleProbeJdbcTransport,
+  createSession = (transport, origin, options) => new OracleProbeSession(transport, origin, options) }) {
   const sessions = new Map();
   const pending = new Map();
   const reservations = new Map();
@@ -88,7 +103,7 @@ function registerOracleProbeWorkbench(vscode, { jdbc, getMode, createSession = (
     if (staged && !staged.isCurrent()) void discardStaged(staged);
     renderBreakpoints();
     return vscode.commands.executeCommand('setContext', selected, Boolean(trusted() &&
-      routineSource(vscode.window.activeTextEditor?.document)));
+      contextualSource(vscode.window.activeTextEditor?.document)));
   }
 
   async function discardStaged(plan) {
@@ -200,9 +215,11 @@ function registerOracleProbeWorkbench(vscode, { jdbc, getMode, createSession = (
     if (!trusted() || picking || sessions.size || pending.size || vscode.debug.activeDebugSession) return;
     if (staged) throw Error('Attach to or cancel the waiting Oracle target first.');
     const document = vscode.window.activeTextEditor?.document;
-    const source = routineSource(document);
+    const readSource = waitForAttach ? routineSource : contextualSource;
+    const source = readSource(document);
     if (!source || !vscode.workspace.getWorkspaceFolder(document.uri)) {
-      throw Error('Open a saved SQL file containing the deployed standalone Oracle routine source.');
+      throw Error(waitForAttach ? 'Open a saved SQL file containing the deployed standalone Oracle routine source.' :
+        'Open a saved Oracle routine source or a block with one direct procedure call and scalar literals.');
     }
     picking = true;
     try {
@@ -215,38 +232,43 @@ function registerOracleProbeWorkbench(vscode, { jdbc, getMode, createSession = (
         id: profile.id, revision: version.id, service: recipe.service, container: recipe.container,
         database: recipe.database, owner: recipe.owner
       });
-      const routine = ownedRoutine({ ...source, owner: origin.owner }, origin.owner);
+      const target = source.call ? targetForAnonymousCall(source.call, origin.owner) :
+        ownedRoutine({ ...source, owner: origin.owner }, origin.owner);
       const isCurrent = () => trusted() && !document.isClosed && !document.isDirty &&
         Boolean(vscode.workspace.getWorkspaceFolder(document.uri)) &&
-        routineSource(document)?.sourceHash === source.sourceHash &&
+        readSource(document)?.sourceHash === source.sourceHash &&
         configured().some(item => JSON.stringify(item) === JSON.stringify(recipe)) &&
         approvedDrivers().some(item => item.profile.id === origin.id && item.version.id === origin.revision &&
           item.version.sha256 === version.sha256 && item.version.jar === version.jar);
 
-      const input = await vscode.window.showInputBox({
-        title: 'Oracle routine arguments', value: '[]', placeHolder: '[{"type":"NUMBER","value":"7"}]',
-        ignoreFocusOut: true, password: true,
-        validateInput(raw) {
-          try {
-            if (Buffer.byteLength(raw) > 256 * 1024) throw Error();
-            const args = JSON.parse(raw);
-            if (!Array.isArray(args) || args.length > 64) throw Error();
-            args.forEach(scalarBind);
-          } catch { return 'Enter an array of up to 64 typed NUMBER or VARCHAR2 arguments.'; }
-        }
-      });
-      if (input === undefined || !isCurrent()) return;
-      const args = JSON.parse(input).map(scalarBind);
+      let args = source.call?.args;
+      if (!args) {
+        const input = await vscode.window.showInputBox({
+          title: 'Oracle routine arguments', value: '[]', placeHolder: '[{"type":"NUMBER","value":"7"}]',
+          ignoreFocusOut: true, password: true,
+          validateInput(raw) {
+            try {
+              if (Buffer.byteLength(raw) > 256 * 1024) throw Error();
+              const args = JSON.parse(raw);
+              if (!Array.isArray(args) || args.length > 64) throw Error();
+              args.forEach(scalarBind);
+            } catch { return 'Enter an array of up to 64 typed NUMBER or VARCHAR2 arguments.'; }
+          }
+        });
+        if (input === undefined || !isCurrent()) return;
+        args = JSON.parse(input).map(scalarBind);
+      }
       let password = await vscode.window.showInputBox({ title: 'Oracle password', password: true, ignoreFocusOut: true });
       if (!password || !isCurrent()) return;
 
       const start = waitForAttach ? 'Start Target' : 'Debug Routine';
       const approval = waitForAttach ? 'Start this Oracle routine and wait for a debugger to attach?' : 'Run the deployed Oracle routine under the debugger?';
       if (await vscode.window.showWarningMessage(approval,
-        { modal: true, detail: [routine.owner + '.' + routine.name, recipe.service + ' / ' + recipe.container,
+        { modal: true, detail: [target.owner + '.' + target.name, recipe.service + ' / ' + recipe.container,
+          ...(source.call ? ['Call arguments come from the saved Oracle block. The debugger opens the deployed procedure source.'] : []),
           'Calls use a private Oracle session. Changes explicitly committed by the routine can persist.'].join('\n') }, start) !== start ||
           !isCurrent()) return;
-      const transport = createOracleProbeJdbcTransport({ async resolveProfile(id, revision, signal) {
+      const transport = createTransport({ async resolveProfile(id, revision, signal) {
         signal.throwIfAborted();
         if (!isCurrent() || id !== origin.id || revision !== origin.revision || !password) {
           throw Error('The approved Oracle source or configuration changed.');
@@ -254,6 +276,10 @@ function registerOracleProbeWorkbench(vscode, { jdbc, getMode, createSession = (
         return { id, revision, service: origin.service, user: origin.owner, host: '127.0.0.1',
           port: recipe.port, javaHome, driver: { jar: version.jar, sha256: version.sha256 }, password };
       } });
+      const captured = source.call ? await captureAnonymousProcedure(transport, origin, source.call) :
+        { routine: target, text: source.text };
+      if (!isCurrent()) return;
+      const { routine } = captured;
       const probe = createSession(transport, origin, { skipStepInto: recipe.skipStepInto });
       const request = waitForAttach ? 'attach' : 'launch';
       const plan = {
@@ -262,12 +288,14 @@ function registerOracleProbeWorkbench(vscode, { jdbc, getMode, createSession = (
         clearPassword: () => { password = undefined; },
         create: () => {
           const adapter = makeOracleProbeAdapter(vscode, probe, {
-            request, routine, source: source.text, sourcePath: document.uri.fsPath,
+            request, routine, source: captured.text, ...(!source.call && { sourcePath: document.uri.fsPath }),
             variables: recipe.variables, arguments: args,
-            temporaryLines: () => availableReservations(document.uri.fsPath, source.sourceHash),
-            onTemporaryRetired: line => forgetReservation(document.uri.fsPath, source.sourceHash, line)
+            ...(!source.call && {
+              temporaryLines: () => availableReservations(document.uri.fsPath, source.sourceHash),
+              onTemporaryRetired: line => forgetReservation(document.uri.fsPath, source.sourceHash, line)
+            })
           });
-          return { adapter, document, sourceHash: source.sourceHash, clearPassword: plan.clearPassword };
+          return { adapter, document, sourceHash: source.sourceHash, isCurrent, clearPassword: plan.clearPassword };
         }
       };
       if (!waitForAttach) return await startDebug(plan);
@@ -340,7 +368,7 @@ function registerOracleProbeWorkbench(vscode, { jdbc, getMode, createSession = (
   async function smartStep() {
     const active = vscode.debug.activeDebugSession;
     const owned = sessions.get(active?.id);
-    if (!trusted() || !owned || routineSource(owned.document)?.sourceHash !== owned.sourceHash) return;
+    if (!trusted() || !owned?.isCurrent()) return;
     const { suspension, targets } = await active.customRequest('rocketbrain/stepTargets');
     if (!targets.length) {
       await vscode.window.showInformationMessage('No unambiguous, explicitly qualified Oracle routine call is available on the paused line.');
@@ -352,7 +380,7 @@ function registerOracleProbeWorkbench(vscode, { jdbc, getMode, createSession = (
     const selected = choices.length === 1 ? choices[0] :
       await vscode.window.showQuickPick(choices, { title: 'Smart Step Into' });
     if (!selected || !trusted() || vscode.debug.activeDebugSession !== active || sessions.get(active.id) !== owned ||
-        routineSource(owned.document)?.sourceHash !== owned.sourceHash) return;
+        !owned.isCurrent()) return;
     return active.customRequest('rocketbrain/smartStepInto', { name: selected.label, suspension });
   }
 
@@ -524,4 +552,4 @@ function registerOracleProbeWorkbench(vscode, { jdbc, getMode, createSession = (
   };
 }
 
-module.exports = { DEBUG_TYPE, endpoint, registerOracleProbeWorkbench, routineSource };
+module.exports = { DEBUG_TYPE, endpoint, registerOracleProbeWorkbench, routineSource, contextualSource };

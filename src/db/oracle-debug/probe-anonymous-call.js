@@ -1,0 +1,90 @@
+'use strict';
+
+const { createHash } = require('node:crypto');
+const { identifier, ownedRoutine, scalarBind, OracleProbeError } = require('./probe-transport');
+
+const tokenPattern = /\s+|--[^\r\n]*|\/\*[\s\S]*?\*\/|'(?:[^'\r\n]|'')*'|[A-Za-z][A-Za-z0-9_$#]*|[+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|[().,;/]/y;
+const limit = 256 * 1024;
+const sha = text => createHash('sha256').update(text).digest('hex');
+
+function anonymousProcedureCall(text) {
+  if (typeof text !== 'string' || Buffer.byteLength(text) > limit || /[\r\0]/u.test(text)) return;
+  const tokens = [];
+  const lexer = new RegExp(tokenPattern);
+  for (let index = 0; index < text.length;) {
+    const token = lexer.exec(text);
+    if (!token || tokens.length > 150) return;
+    index = lexer.lastIndex;
+    if (/^(?:\s|--|\/\*)/u.test(token[0])) continue;
+    tokens.push({ text: token[0], index: token.index });
+  }
+  let at = 0;
+  function consume(word) {
+    if (tokens[at]?.text.toUpperCase() !== word) return false;
+    at++;
+    return true;
+  }
+  function name() {
+    const value = tokens[at]?.text.toUpperCase();
+    if (!value || !identifier.test(value)) return;
+    at++;
+    return value;
+  }
+  if (!consume('BEGIN')) return;
+  const first = name();
+  if (!first) return;
+  const owner = consume('.') ? first : undefined;
+  const routine = owner ? name() : first;
+  if (!routine || !consume('(')) return;
+  const args = [];
+  try {
+    while (!consume(')')) {
+      const value = tokens[at++]?.text;
+      if (!value || args.length >= 64) return;
+      args.push(scalarBind(value.startsWith("'")
+        ? { type: 'VARCHAR2', value: value.slice(1, -1).replaceAll("''", "'") }
+        : { type: 'NUMBER', value }));
+      if (consume(')')) break;
+      if (!consume(',') || tokens[at]?.text === ')') return;
+    }
+  } catch { return; }
+  if (!consume(';') || !consume('END') || !consume(';')) return;
+  const slash = tokens[at];
+  if (slash && consume('/')) {
+    const start = text.lastIndexOf('\n', slash.index - 1) + 1;
+    const next = text.indexOf('\n', slash.index);
+    const end = next < 0 ? text.length : next;
+    if (text.slice(start, end).trim() !== '/') return;
+  }
+  if (at === tokens.length) return Object.freeze({ owner, name: routine, args: Object.freeze(args) });
+}
+
+function targetForAnonymousCall(call, owner) {
+  if (!call || !identifier.test(owner) || call.owner && call.owner !== owner || !identifier.test(call.name)) {
+    throw new OracleProbeError('invalid-routine', 'Choose a direct procedure call owned by the approved Oracle login.');
+  }
+  return Object.freeze({ owner, name: call.name, type: 'PROCEDURE' });
+}
+
+async function captureAnonymousProcedure(transport, origin, call) {
+  const target = targetForAnonymousCall(call, origin.owner);
+  const deadline = timeoutMs => ({ timeoutMs, signal: AbortSignal.timeout(timeoutMs) });
+  const observer = await transport.openController(origin, deadline(15000));
+  let deployed;
+  try {
+    deployed = await observer.inspectCallee(target, deadline(15000));
+  } finally {
+    try { await observer.rollback(deadline(5000)); }
+    catch { await observer.abort(deadline(5000)); }
+    finally { await observer.close(deadline(5000)); }
+  }
+  const text = deployed?.source;
+  if (!text || typeof text !== 'string' || Buffer.byteLength(text) > limit ||
+      deployed.debuggable !== true || sha(text) !== deployed.sourceHash) {
+    throw new OracleProbeError('stale-source', 'The called Oracle procedure needs an available, exact deployed source compiled with debugging information.');
+  }
+  const routine = ownedRoutine({ ...target, sourceHash: deployed.sourceHash }, origin.owner);
+  return Object.freeze({ routine, text });
+}
+
+module.exports = { anonymousProcedureCall, targetForAnonymousCall, captureAnonymousProcedure };

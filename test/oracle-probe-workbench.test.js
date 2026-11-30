@@ -2,7 +2,8 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { endpoint, registerOracleProbeWorkbench, routineSource } = require('../src/db/oracle-debug/probe-workbench');
+const { createHash } = require('node:crypto');
+const { endpoint, registerOracleProbeWorkbench, routineSource, contextualSource } = require('../src/db/oracle-debug/probe-workbench');
 
 const recipe = { name: 'Loopback Oracle', driver: 'Approved Thin', port: 1529, service: 'FREEPDB1',
   container: 'FREEPDB1', database: 'FREE', login: 'FIXTURE', variables: ['v_total'] };
@@ -21,6 +22,9 @@ test('Oracle debugger accepts exact saved standalone source and validated loopba
   assert(!source.text.includes('\r'));
   assert.equal(routineSource({ ...document, isDirty: true }), undefined);
   assert.equal(routineSource({ ...document, getText: () => 'CREATE OR REPLACE PROCEDURE TEST_# IS' }), undefined);
+  const block = { ...document, getText: () => "BEGIN fixture.owned_call(7, 'note'); END;\r\n/\r\n" };
+  assert.equal(contextualSource(block)?.call.name,'OWNED_CALL');
+  assert.equal(contextualSource({ ...block, isDirty:true }),undefined);
   assert.deepEqual(endpoint(recipe).variables, ['V_TOTAL']);
   assert.deepEqual(endpoint({ ...recipe, skipStepInto: ['LOCAL_Callee'] }).skipStepInto, ['LOCAL_CALLEE']);
   assert.equal(endpoint({ ...recipe, skipStepInto: ['OTHER.*'] }), undefined);
@@ -30,11 +34,12 @@ test('Oracle debugger accepts exact saved standalone source and validated loopba
 
 test('Oracle workbench starts only from a one-use approved configuration and keeps credentials out of DAP configuration', async () => {
   const document = fixture(), commands = new Map(), prompts = [], debugRequests = [], information = [];
-  let factory, firstLaunch, editPrompt, terminate, propertyChoice, propertyInput, moveWhileEditing;
+  let factory, firstLaunch, editPrompt, terminate, propertyChoice, propertyInput, moveWhileEditing, adapter, approve = true;
+  const outgoing = [], observed = [];
   const decorations = new Map();
   const noop = () => ({ dispose() {} });
   const vscode = {
-    EventEmitter: class { event() {} dispose() {} },
+    EventEmitter: class { event() {} fire(message) { outgoing.push(message); } dispose() {} },
     ThemeColor: class { constructor(id) { this.id = id; } },
     SourceBreakpoint: class {
       constructor(location, enabled, condition, hitCondition, logMessage, mode) {
@@ -68,7 +73,7 @@ test('Oracle workbench starts only from a one-use approved configuration and kee
         if (propertyChoice) return choices.find(item => item.label === propertyChoice);
         return choices[0];
       },
-      async showWarningMessage(_message, _options, action) { return action; },
+      async showWarningMessage(_message, _options, action) { return approve ? action : undefined; },
       async showInformationMessage(message) { information.push(message); },
       async showErrorMessage(message) { assert.fail(message); }
     },
@@ -94,6 +99,7 @@ test('Oracle workbench starts only from a one-use approved configuration and kee
           assert.throws(() => factory.createDebugAdapterDescriptor(mismatched), /approved Oracle/);
         }
         const descriptor = factory.createDebugAdapterDescriptor(session);
+        adapter = descriptor.adapter;
         assert.equal(typeof descriptor.adapter.handleMessage, 'function');
         assert.throws(() => factory.createDebugAdapterDescriptor(session), /approved Oracle/);
         this.activeDebugSession = session;
@@ -103,9 +109,28 @@ test('Oracle workbench starts only from a one-use approved configuration and kee
   };
   const version = { id: 'revision', driverClass: 'oracle.jdbc.OracleDriver', libraries: [], sha256: 'a'.repeat(64), jar: '/owned/ojdbc.jar' };
   const jdbc = { list: () => [{ id: 'profile', name: 'Approved Thin', selectedVersion: version.id, versions: [version] }] };
-  let startedTarget;
+  let startedTarget, startedLaunch;
+  const deployed = 'PROCEDURE OWNED_CALL(p_seed IN NUMBER, p_label IN VARCHAR2) IS\nBEGIN\n  NULL;\nEND;\n';
+  const deployedHash = createHash('sha256').update(deployed).digest('hex');
+  const createTransport = () => ({
+    async openController(origin) {
+      assert.equal(origin.owner,'FIXTURE');
+      return {
+        async inspectCallee(program) {
+          observed.push(program);
+          return { source:deployed, sourceHash:deployedHash, debuggable:true };
+        },
+        async rollback() {},
+        async close() {}
+      };
+    }
+  });
   const createSession = () => ({
     phase: 'idle',
+    async start(routine,args) {
+      startedLaunch = {routine,args};
+      return {kind:'paused',reason:'reason_interpreter_starting'};
+    },
     async startForAttach(routine, args) {
       startedTarget = { routine, args };
       this.phase = 'awaiting-attach';
@@ -117,7 +142,7 @@ test('Oracle workbench starts only from a one-use approved configuration and kee
       this.finish?.();
     }
   });
-  const workbench = registerOracleProbeWorkbench(vscode, { jdbc, getMode: () => 'datagrip', createSession });
+  const workbench = registerOracleProbeWorkbench(vscode, { jdbc, getMode: () => 'datagrip', createSession, createTransport });
   try {
     await commands.get('rocketbrain.oracle.toggleTemporaryBreakpoint')();
     assert.deepEqual(decorations.get('One-shot breakpoint'), [document.lineAt(2).range]);
@@ -191,5 +216,33 @@ test('Oracle workbench starts only from a one-use approved configuration and kee
     assert.equal(editPrompt.title, 'Attach to Process');
     assert.equal(firstLaunch.request, 'attach');
     assert(!JSON.stringify(firstLaunch).includes('owned-fixture-secret'));
+
+    terminate(vscode.debug.activeDebugSession);
+    vscode.debug.activeDebugSession = undefined;
+    const block = { ...document, getText: () => "BEGIN FIXTURE.OWNED_CALL(7, 'two'); END;" };
+    vscode.window.activeTextEditor.document = block;
+    approve = false;
+    assert.equal(await commands.get('rocketbrain.oracle.debugRoutine')(),undefined);
+    assert.deepEqual(observed,[]);
+    prompts.length = 0;
+    approve = true;
+    assert.equal(await commands.get('rocketbrain.oracle.debugRoutine')(),true);
+    assert.deepEqual(prompts,['Oracle password']);
+    const target = { owner:'FIXTURE',name:'OWNED_CALL',type:'PROCEDURE' };
+    assert.deepEqual(observed,[target]);
+    assert.equal(firstLaunch.request,'launch');
+    assert(!JSON.stringify(firstLaunch).includes('OWNED_CALL(7'));
+    assert(!JSON.stringify(firstLaunch).includes('owned-fixture-secret'));
+    function request(seq,command,args) { adapter.handleMessage({type:'request',seq,command,arguments:args}); }
+    request(1,'initialize');
+    request(2,'launch');
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(startedLaunch,{routine:{...target,sourceHash:deployedHash},
+      args:[{type:'NUMBER',value:'7'},{type:'VARCHAR2',value:'two'}]});
+    request(3,'loadedSources');
+    request(4,'source',{sourceReference:1});
+    assert.deepEqual(outgoing.find(message => message.request_seq===3)?.body?.sources,
+      [{name:'OWNED_CALL.sql',sourceReference:1}]);
+    assert.equal(outgoing.find(message => message.request_seq===4)?.body?.content,deployed);
   } finally { workbench.dispose(); }
 });

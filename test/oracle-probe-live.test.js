@@ -8,6 +8,7 @@ const { createOracleProbeJdbcTransport } = require('../src/db/oracle-debug/probe
 const { OracleProbeSession } = require('../src/db/oracle-debug/probe-session');
 const { stepTargets } = require('../src/db/oracle-debug/probe-step-targets');
 const { makeOracleProbeAdapter } = require('../src/db/oracle-debug/probe-debug-adapter');
+const { anonymousProcedureCall, captureAnonymousProcedure } = require('../src/db/oracle-debug/probe-anonymous-call');
 
 const descriptor = process.env.ROCKETBRAIN_ORACLE_PROBE_FIXTURE;
 const deadline = () => ({ signal: AbortSignal.timeout(20_000), timeoutMs: 20_000 });
@@ -28,17 +29,25 @@ async function withProbe(program, exercise, duringSuppression, options = {}) {
     assert.equal(revision, fixture.origin.revision);
     return fixture.profile;
   } });
-  const observer = await jdbc.openController(fixture.origin, deadline());
   let source;
-  try { source = await observer.inspectCallee(program, deadline()); }
-  finally {
-    try { await observer.rollback(deadline()); }
-    catch { await observer.abort(deadline()); }
-    await observer.close(deadline());
+  const { contextBlock, beforeAttach, throughAdapter, onBreakpointToggle, ...sessionOptions } = options;
+  const call = contextBlock && anonymousProcedureCall(contextBlock);
+  if (contextBlock) {
+    assert.ok(call);
+    const captured = await captureAnonymousProcedure(jdbc, fixture.origin, call);
+    assert.deepEqual(captured.routine, { ...program, sourceHash: captured.routine.sourceHash });
+    source = { source: captured.text, sourceHash: captured.routine.sourceHash, debuggable: true };
+  } else {
+    const observer = await jdbc.openController(fixture.origin, deadline());
+    try { source = await observer.inspectCallee(program, deadline()); }
+    finally {
+      try { await observer.rollback(deadline()); }
+      catch { await observer.abort(deadline()); }
+      await observer.close(deadline());
+    }
   }
   assert.match(source?.sourceHash, /^[a-f\d]{64}$/);
   assert.equal(source.debuggable, true);
-  const { beforeAttach, throughAdapter, onBreakpointToggle, ...sessionOptions } = options;
   let invoked = false;
   const transport = { async openTarget(...args) {
     const target = await jdbc.openTarget(...args);
@@ -62,7 +71,7 @@ async function withProbe(program, exercise, duringSuppression, options = {}) {
   const session = new OracleProbeSession(transport, fixture.origin, { commandTimeoutMs: 15_000, runTimeoutMs: 90_000,
     cleanupTimeoutMs: 5_000, serverTimeoutSeconds: 30, ...sessionOptions });
   try {
-    const routine = { ...program, sourceHash: source.sourceHash }, bindings = [{ type: 'NUMBER', value: '5' }];
+    const routine = { ...program, sourceHash: source.sourceHash }, bindings = call?.args ?? [{ type: 'NUMBER', value: '5' }];
     if (throughAdapter) {
       await exercise(session, source.source, { routine, arguments: bindings });
       return;
@@ -104,6 +113,19 @@ async function finish(session, value) {
   assert.deepEqual(result.cleanup, { complete: true, issues: [] });
   assert.equal(session.phase, 'closed');
 }
+
+test('Oracle Free debug context binds one anonymous procedure call and pauses in its exact deployed source', live,
+  () => withProbe({ owner, name: 'RB_PROBE_CONTEXT_CALL', type: 'PROCEDURE' }, async (session, here, source) => {
+    const line = source.split('\n').findIndex(row => row.includes('INSERT INTO RB_PROBE_TEST.RB_PROBE_EVENTS')) + 1;
+    assert.ok(line > 1);
+    await breakAt(session, here(line));
+    assert.equal(await readNumber(session, 'V_TOTAL'), 20);
+    assert.equal((await session.readScalar('P_LABEL')).value, "O'Brien; END;");
+    const result = await session.step('resume');
+    assert.equal(result.kind, 'finished');
+    assert.equal(result.value, null);
+    assert.deepEqual(result.cleanup, { complete: true, issues: [] });
+  }, undefined, { contextBlock: "BEGIN RB_PROBE_TEST.RB_PROBE_CONTEXT_CALL(7, 'O''Brien; END;'); END;\n/\n" }));
 
 test('Oracle Database Free Probe breaks, reads a local scalar, steps and returns an owned function result', live,
   () => withProbe(program('RB_PROBE_CALCULATE'), async (session, here) => {
