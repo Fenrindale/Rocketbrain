@@ -33,7 +33,7 @@ function registerWorkspaceRoutineSignature(vscode, database, sqlAnalysis) {
     const { document, options, selection } = source;
     const operation = mode === 'parameter' ? 'Parameter' : 'Signature';
     const folder = folderFor(document);
-    if (!folder) throw Error('Open the procedure in a local workspace folder.');
+    if (!folder) throw Error('Open the routine in a local workspace folder.');
     const root = await fs.realpath(folder.uri.fsPath);
     const scope = document => {
       const context = database.sqlActionContext?.(document);
@@ -91,8 +91,9 @@ function registerWorkspaceRoutineSignature(vscode, database, sqlAnalysis) {
     const declaration = records.get(document.uri.toString());
     if (!declaration.scope.editable) throw Error('Review a routine source file without a dedicated database profile or virtual schema.');
     const others = [...records.values()].filter(record => record !== declaration && record.scope.editable);
+    const catalog = database.liveCatalogSnapshot?.();
     const plan = mode === 'parameter' ? prepareWorkspaceRoutineParameter(declaration, source.range, options, others) :
-      prepareWorkspaceRoutineSignature(declaration, offset, options, others);
+      prepareWorkspaceRoutineSignature(declaration, offset, { ...options, catalog }, others);
     for (const record of records.values()) {
       if (!record.scope.editable) plan.unresolved.push({ key: record.key, start: 0, reason: 'This file has a separate SQL editing context.' });
     }
@@ -109,6 +110,10 @@ function registerWorkspaceRoutineSignature(vscode, database, sqlAnalysis) {
         }
       }
       source.assertSource();
+      if (plan.type === 'FUNCTION' && options.dialect === 'mariadb' &&
+          database.liveCatalogSnapshot?.()?.loadedAt !== catalog?.loadedAt) {
+        throw Error('The MariaDB routine catalog changed. Review the signature again.');
+      }
       for (const record of records.values()) {
         if (record.document.version !== record.version || record.document.getText() !== record.source ||
             scope(record.document).identity !== record.scope.identity) throw Error('A SQL buffer or its database scope changed. Review the signature again.');
@@ -156,7 +161,8 @@ function registerWorkspaceRoutineSignature(vscode, database, sqlAnalysis) {
         while (true) {
           const choice = await vscode.window.showQuickPick([...compare, applyChoice], {
             title: 'Review ' + operation + ' · ' + plan.schema + '.' + plan.name,
-            placeHolder: plan.callCount + ' direct CALL(s). Select a file to compare its changes.'
+            placeHolder: plan.callCount + (plan.type === 'FUNCTION' ? ' function invocation(s).' : ' direct CALL(s).') +
+              ' Select a file to compare its changes.'
           });
           if (choice === applyChoice) return await apply(files);
           if (!compare.includes(choice)) return;

@@ -101,7 +101,8 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis }) {
   async function addParameter(source, plan) {
     const modes = [{ label: 'IN', description: 'Input value' }, { label: 'OUT', description: 'Output variable' },
       { label: 'INOUT', description: 'Input and output variable' }];
-    const mode = await vscode.window.showQuickPick(modes, { title: 'Parameter Mode' });
+    const fn = plan.type === 'FUNCTION';
+    const mode = fn ? modes[0] : await vscode.window.showQuickPick(modes, { title: 'Parameter Mode' });
     if (!modes.includes(mode)) return;
     source.assertEditor();
     const name = await vscode.window.showInputBox({ title: 'Parameter Name', validateInput: validateInput(plan.checkName) });
@@ -111,8 +112,9 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis }) {
     if (type === undefined) return;
     source.assertEditor();
     const argumentsFor = value => ({ name, mode: mode.label, type, value });
-    const value = await vscode.window.showInputBox({ title: 'New CALL Argument',
-      prompt: mode.label === 'IN' ? 'Enter a literal for all matching CALLs' : 'Enter a writable @variable for all matching CALLs',
+    const value = await vscode.window.showInputBox({ title: fn ? 'New Function Argument' : 'New CALL Argument',
+      prompt: mode.label === 'IN' ? 'Enter a literal for all matching ' + (fn ? 'function invocations' : 'CALLs') :
+        'Enter a writable @variable for all matching CALLs',
       value: mode.label === 'IN' ? 'NULL' : '', validateInput: validateInput(value => plan.add(argumentsFor(value))) });
     if (value !== undefined) return applyRoutineChanges(source, plan, plan.add(argumentsFor(value)));
   }
@@ -125,18 +127,19 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis }) {
     const unused = entries.filter(item => item.unused);
     const add = { label: 'Add Parameter…' }, remove = { label: 'Remove Unused Parameter…' };
     const workspace = { label: 'Review Workspace CALLs…' };
+    const invocation = plan.type === 'FUNCTION' ? 'function invocation' : 'direct CALL';
     const choices = [...(entries.length > 1 ? entries : []), add, ...(unused.length ? [remove] : []),
       ...(plan.workspaceAvailable ? [workspace] : [])];
     const choice = await vscode.window.showQuickPick(choices, { title: 'Change Signature · ' + plan.name,
-      placeHolder: plan.review ? `Review updates to ${plan.callCount} direct CALL(s) in the workspace folder.` :
-        `Updates ${plan.callCount} direct CALL(s) in this file. Review external callers before deployment.` });
+      placeHolder: plan.review ? `Review updates to ${plan.callCount} ${invocation}(s) in the workspace folder.` :
+        `Updates ${plan.callCount} ${invocation}(s) in this file. Review external callers before deployment.` });
     if (!choices.includes(choice)) return;
     source.assertEditor();
     if (choice === workspace) return changeSignature(source, await workspaceSignature.capture(source));
     if (choice === add) return addParameter(source, plan);
     if (choice === remove) {
       const selected = await vscode.window.showQuickPick(unused, { title: 'Remove Unused Parameter',
-        placeHolder: 'Removes the declaration and its argument from every matched CALL' });
+        placeHolder: 'Removes the declaration and its argument from every matched ' + invocation });
       if (unused.includes(selected)) return applyRoutineChanges(source, plan, plan.remove(selected.index));
       return;
     }

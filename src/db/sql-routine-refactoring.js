@@ -1,6 +1,6 @@
 'use strict';
 
-const { sourceTokens, sourceLayout } = require('./sql-analysis');
+const { analyzeSql, sourceTokens, sourceLayout } = require('./sql-analysis');
 const { compoundCreation, splitFormatScript } = require('./sql-format-script');
 const { standaloneProcedureCall } = require('./sql-routine-references');
 const { integerFits, routineScalarType, supportedScalarLiteral } = require('./sql-routine-scalar-types');
@@ -30,10 +30,14 @@ function split(tokens, start, end, separator) {
   return groups;
 }
 
-function routine(source, part, options) {
-  if (part.delimiter === ';') throw Error('Use a DELIMITER block for the stored routine source.');
+function routine(source, part, options, allowFunctionReturn = false) {
+  if (part.delimiter === ';' && !allowFunctionReturn) throw Error('Use a DELIMITER block for the stored routine source.');
   const text = source.slice(part.start, part.end);
-  const parsed = compoundCreation(text, options);
+  const compound = part.delimiter !== ';' ? compoundCreation(text, options) : undefined;
+  const flat = allowFunctionReturn && !compound ? sourceTokens(text, options) : [];
+  const simple = word(flat[0]) === 'CREATE' && word(flat[1]) === 'FUNCTION';
+  if (part.delimiter === ';' && !simple) throw Error('Use a DELIMITER block for the stored routine source.');
+  const parsed = compound || (simple && { type: 'FUNCTION', tokens: flat });
   if (!parsed || !['PROCEDURE', 'FUNCTION'].includes(parsed.type)) throw Error('Use a standalone CREATE PROCEDURE or CREATE FUNCTION draft.');
   const { type, tokens } = parsed;
   let name = tokens[2], schema, opening = 3;
@@ -54,10 +58,15 @@ function routine(source, part, options) {
       start: part.start + original[0].start, end: part.start + original.at(-1).end };
   });
   const header = open.close + 1;
-  const start = tokens.findIndex((token, index) => index >= header && word(token) === 'BEGIN');
+  const bodyHead = simple ? 'RETURN' : 'BEGIN';
+  const start = tokens.findIndex((token, index) => index >= header && word(token) === bodyHead);
   const end = tokens.length - (symbol(tokens.at(-1), ';') ? 2 : 1);
-  if (word(tokens[end]) !== 'END' || symbol(tokens[start - 1], ':') || !symbol(tokens[end - 1], ';')) {
+  if (start < 0 || !simple && (word(tokens[end]) !== 'END' ||
+      symbol(tokens[start - 1], ':') || !symbol(tokens[end - 1], ';'))) {
     throw Error('Use a complete, unlabelled BEGIN … END routine body.');
+  }
+  if (simple && (start >= end || tokens.slice(header, start).some(token => word(token) === 'BEGIN'))) {
+    throw Error('Use a complete scalar RETURN expression or an explicit DELIMITER block.');
   }
   let returnType;
   if (type === 'FUNCTION') {
@@ -68,7 +77,7 @@ function routine(source, part, options) {
   }
   return { name: name.value, schema: schema?.value, tokens, type, part, parameters, returnType,
     nameStart: part.start + (schema ?? name).start, parameterOpen: part.start + open.end, parameterClose: part.start + tokens[open.close].start,
-    argumentsByName, body: split(tokens, start + 1, end, ';') };
+    argumentsByName, body: simple ? [tokens.slice(start, end + 1)] : split(tokens, start + 1, end, ';') };
 }
 
 function selectedExpression(program, selection) {
@@ -107,11 +116,17 @@ function selectedExpression(program, selection) {
 function readCall(tokens, part, program) {
   const close = tokens.at(-1);
   if (!symbol(close, ')')) throw Error('Use explicit parentheses in every matching CALL.');
-  const groups = split(tokens, close.open + 1, tokens.length - 1, ',');
+  return readInvocation(tokens, part, program, close.open);
+}
+
+function readInvocation(tokens, part, program, opening) {
+  const close = tokens[opening].close;
+  const groups = split(tokens, opening + 1, close, ',');
   if (groups.length !== program.parameters.length || groups.some(group => !group.length)) {
-    throw Error('Use explicit parentheses and the current argument count in every CALL.');
+    const invocation = program.type === 'FUNCTION' ? 'function invocation' : 'CALL';
+    throw Error('Use explicit parentheses and the current argument count in every ' + invocation + '.');
   }
-  return { start: part.start, arguments: groups, open: part.start + tokens[close.open].end, close: part.start + close.start };
+  return { start: part.start, arguments: groups, open: part.start + tokens[opening].end, close: part.start + tokens[close].start };
 }
 
 function matchingCalls(source, parts, program, options) {
@@ -289,11 +304,15 @@ function signatureDeclaration(source, offset, options) {
   routineOptions(options);
   const { statements } = splitFormatScript(source, options);
   const part = statements.find(item => item.start <= offset && offset < item.end);
-  if (!part) throw Error('Place the caret on a stored procedure declaration.');
-  const program = routine(source, part, options);
-  if (program.type !== 'PROCEDURE' || offset < program.nameStart || offset > program.parameterClose ||
-      program.body.flat().some(token => ['CALL', 'PREPARE', 'EXECUTE'].includes(word(token)))) {
-    throw Error('Place the caret on a standalone procedure signature without indirect callers in its body.');
+  if (!part) throw Error('Place the caret on a stored routine declaration.');
+  const program = routine(source, part, options, true);
+  const recursive = program.type === 'FUNCTION' && program.body.some(statement =>
+    statement.some((token, index) => identifier(token) && normalized(token) === program.name.toLowerCase() &&
+      symbol(statement[index + 1], '(') && (!symbol(statement[index - 1], '.') ||
+        statement[index - 2]?.value === program.schema)));
+  if (offset < program.nameStart || offset > program.parameterClose ||
+      recursive || program.body.flat().some(token => ['CALL', 'PREPARE', 'EXECUTE'].includes(word(token)))) {
+    throw Error('Place the caret on a standalone routine signature without indirect invocations in its body.');
   }
   const parameterText = source.slice(program.parameterOpen, program.parameterClose);
   if (hasComments(parameterText, options)) throw Error('Move signature comments out of the parameter list before refactoring.');
@@ -302,12 +321,16 @@ function signatureDeclaration(source, offset, options) {
 
 function describeRoutineSignature(source, offset, options) {
   const { program } = signatureDeclaration(source, offset, options);
-  return { name: program.name, schema: program.schema };
+  return { name: program.name, schema: program.schema, type: program.type };
 }
 
 function signatureChanges(program, declaration, calls, options) {
+  const fn = program.type === 'FUNCTION';
+  const invocation = fn ? 'function invocation' : 'CALL';
   const checked = calls.map(({ call, source, key }) => {
-    if (hasComments(source.slice(call.open, call.close), options)) throw Error('Move argument comments outside the matching CALL before refactoring.');
+    if (hasComments(source.slice(call.open, call.close), options)) {
+      throw Error('Move argument comments outside the matching ' + invocation + ' before refactoring.');
+    }
     const writable = new Set();
     for (const [index, parameter] of program.parameters.entries()) {
       const tokens = call.arguments[index];
@@ -327,7 +350,7 @@ function signatureChanges(program, declaration, calls, options) {
     unused: (!workspace || parameter.mode === 'IN') &&
       !program.body.some(statement => statement.some(token => identifier(token) && normalized(token) === parameter.name.toLowerCase())) }));
   const validSlot = index => Number.isInteger(index) && index >= 0 && index < count;
-  return { name: program.name, schema: program.schema, parameters, callCount: calls.length,
+  return { name: program.name, schema: program.schema, type: program.type, parameters, callCount: calls.length,
     checkName: name => requireNewName(program, name),
     checkType: value => validateType(value, options),
     plan(from, to) {
@@ -343,14 +366,15 @@ function signatureChanges(program, declaration, calls, options) {
       if (workspace && validSlot(index) && parameters[index].mode !== 'IN') {
         throw Error('Only unused IN parameters can be removed across workspace files.');
       }
-      if (!validSlot(index) || !parameters[index].unused) throw Error('Choose a parameter with no references in the procedure body.');
+      if (!validSlot(index) || !parameters[index].unused) throw Error('Choose a parameter with no references in the routine body.');
       return slots.map(location => ({ key: location.key, ...removeSlot(location, index) }));
     },
     add({ name, mode, type, value }) {
+      if (fn && mode !== 'IN') throw Error('Choose an IN parameter for a standalone function.');
       if (!modes.has(mode)) throw Error('Choose IN, OUT or INOUT.');
       const quoted = requireNewName(program, name);
       const declared = validateType(type, options);
-      const tokens = parseInputText(value, options, 'a CALL argument');
+      const tokens = parseInputText(value, options, 'a ' + invocation + ' argument');
       if (mode === 'IN') validateInputArgument(tokens, { name, type: declared });
       else {
         const variable = outputVariable(tokens);
@@ -358,7 +382,8 @@ function signatureChanges(program, declaration, calls, options) {
           throw Error('Use a new writable @variable for the added OUT or INOUT argument.');
         }
       }
-      return [{ key: declaration.key, ...appendSlot(slots[0], mode + ' ' + quoted + ' ' + declared.sql) },
+      const parameter = (fn ? '' : mode + ' ') + quoted + ' ' + declared.sql;
+      return [{ key: declaration.key, ...appendSlot(slots[0], parameter) },
         ...checked.map(location => ({ key: location.key, ...appendSlot(location, value.trim()) }))];
     }
   };
@@ -366,6 +391,7 @@ function signatureChanges(program, declaration, calls, options) {
 
 function prepareRoutineSignature(source, offset, options) {
   const { program, statements } = signatureDeclaration(source, offset, options);
+  if (program.type === 'FUNCTION') throw Error('Review an explicitly schema-qualified function in a local workspace folder.');
   const calls = matchingCalls(source, statements, program, options).map(call => ({ call, source }));
   const changes = signatureChanges(program, { source }, calls, options);
   const local = edits => edits.map(({ key, ...edit }) => edit);
@@ -421,17 +447,95 @@ function workspaceCallSources(document, declaration, program, options) {
   return { calls, unresolved };
 }
 
+function workspaceFunctionSources(document, declaration, program, options) {
+  const { source, key } = document;
+  const { statements } = splitFormatScript(source, options);
+  const calls = [], unresolved = [];
+  const routineName = program.name.toLowerCase(), schemaName = program.schema.toLowerCase();
+  let contextKnown = true;
+  for (const part of statements) {
+    if (key === declaration.key && part.start === program.part.start) continue;
+    const statement = source.slice(part.start, part.end), tokens = sourceTokens(statement, options);
+    const first = word(tokens[0]);
+    const createKind = first === 'CREATE' ? tokens.findIndex(token => storedKinds.has(word(token)) || word(token) === 'PACKAGE') : -1;
+    let createName;
+    if (createKind >= 0) {
+      let head = createKind + 1;
+      if (word(tokens[createKind]) === 'PACKAGE' && word(tokens[head]) === 'BODY') head++;
+      if (['IF', 'NOT', 'EXISTS'].every((value, index) => word(tokens[head + index]) === value)) head += 3;
+      createName = symbol(tokens[head + 1], '.') ? head + 2 : head;
+      const namespace = createName === head ? undefined : tokens[head].value;
+      const name = tokens[createName]?.value.toLowerCase();
+      if (word(tokens[createKind]) === 'FUNCTION' && name === routineName &&
+          (!namespace || namespace.toLowerCase() === schemaName)) {
+        throw Error('Multiple workspace definitions may declare ' + program.schema + '.' + program.name + '.');
+      }
+      if (options.dialect === 'mariadb' && word(tokens[createKind]) === 'PACKAGE' && name === schemaName) {
+        throw Error('A workspace package makes the qualified MariaDB function reference ambiguous.');
+      }
+    }
+    const directProcedure = first === 'CALL' ? standaloneProcedureCall(tokens) : undefined;
+    const query = ['SELECT', 'WITH'].includes(first);
+    const dynamic = tokens.some(token => ['PREPARE', 'EXECUTE', 'SOURCE'].includes(word(token)));
+    if (dynamic) unresolved.push({ key, start: part.start, reason: 'Dynamic invocations require separate review.' });
+    const transaction = first === 'BEGIN' && (tokens.length === 1 || tokens.length === 2 && word(tokens[1]) === 'WORK');
+    if (['EXECUTE', 'SOURCE'].includes(first) || options.dialect === 'mariadb' && first === 'USE' ||
+        first === 'SET' && tokens.some(token => ['SQL_MODE', '@@SQL_MODE', '@@SESSION.SQL_MODE', '@@LOCAL.SQL_MODE', 'PATH']
+          .includes(token.value?.toUpperCase())) ||
+        part.delimiter === ';' && (createKind >= 0 || compoundHeads.has(first) && !transaction)) contextKnown = false;
+    const candidates = [];
+    for (const [index, token] of tokens.entries()) {
+      if (index === createName || token.start === directProcedure?.start || !identifier(token) ||
+          normalized(token) !== routineName || !symbol(tokens[index + 1], '(')) continue;
+      const qualifier = symbol(tokens[index - 1], '.') ? tokens[index - 2] : undefined;
+      const nestedPath = qualifier && symbol(tokens[index - 3], '.');
+      if (identifier(qualifier) && !nestedPath && normalized(qualifier) !== schemaName) continue;
+      candidates.push({ token, opening: index + 1,
+        exact: identifier(qualifier) && qualifier.value === program.schema && !nestedPath });
+    }
+    if (!candidates.length) continue;
+    const model = query && contextKnown && part.delimiter === ';'
+      ? analyzeSql(statement, options.catalog, { ...options, sourceNavigation: true }) : null;
+    const proven = new Set(model && model.state !== 'invalid' ? model.references.filter(ref =>
+      ref.physicalRoutine?.kind === 'function' && ref.physicalRoutine.schema === program.schema &&
+      model.scopes.some(scope => scope.id === ref.scopeId && !scope.partial)).map(ref => ref.start) : []);
+    const cteNames = new Set(model?.references.filter(ref => ref.kind === 'cte-definition').map(ref => ref.start));
+    for (const { token, opening, exact } of candidates) {
+      if (cteNames.has(token.start)) continue;
+      if (!exact || !proven.has(token.start)) {
+        unresolved.push({ key, start: part.start + token.start, reason: 'The function target or expression scope could not be proven.' });
+        continue;
+      }
+      calls.push({ key, source, call: readInvocation(tokens, part, program, opening) });
+    }
+  }
+  return { calls, unresolved };
+}
+
 function workspaceSignatureChanges(declaration, program, options, documents) {
   if (!program.schema || !/^[A-Za-z0-9_$]+$/u.test(program.name)) {
-    throw Error('Use an explicitly schema-qualified procedure declaration with a simple procedure name.');
+    throw Error('Use an explicitly schema-qualified routine declaration with a simple routine name.');
+  }
+  const fn = program.type === 'FUNCTION';
+  if (fn && options.dialect === 'mariadb') {
+    const catalog = options.catalog;
+    if (catalog?.database !== program.schema || catalog.coverage?.routines !== 'loaded' ||
+        !Array.isArray(catalog.routines)) throw Error('Inspect the current MariaDB routine catalog to review this function.');
+    if (catalog.routines.some(item => ['PACKAGE', 'PACKAGE BODY'].includes(item.type) &&
+        item.name.toLowerCase() === program.schema.toLowerCase())) {
+      throw Error('A MariaDB package makes the qualified function reference ambiguous.');
+    }
   }
   const calls = [], unresolved = [];
+  const review = fn ? workspaceFunctionSources : workspaceCallSources;
   for (const document of [declaration, ...documents]) {
-    const observed = workspaceCallSources(document, declaration, program, options);
+    const observed = review(document, declaration, program, options);
     calls.push(...observed.calls);
     unresolved.push(...observed.unresolved);
   }
-  if (!calls.length) throw Error('No exact schema-qualified direct CALLs were found in the workspace folder.');
+  if (!calls.length) throw Error(fn
+    ? 'No exact schema-qualified function invocations were found in workspace SELECT statements.'
+    : 'No exact schema-qualified direct CALLs were found in the workspace folder.');
   return { ...signatureChanges(program, declaration, calls, options), unresolved };
 }
 

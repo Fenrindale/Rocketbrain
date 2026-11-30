@@ -219,6 +219,59 @@ test('workspace Change Signature edits only checked explicit calls, retaining so
   assert.throws(() => prepareWorkspaceRoutineSignature(unusedOutput, offset, options, [callerA]).remove(1), /unused IN parameters/);
 });
 
+function scalarSignatureSource(name, compact = false) {
+  const head = `CREATE FUNCTION ${name}(units INT, price BIGINT, spare DATE) RETURNS BIGINT DETERMINISTIC NO SQL`;
+  if (compact) return head + '\nRETURN units * 100 + price;\n';
+  return ['DELIMITER //', head,
+    'BEGIN', '  RETURN units * 100 + price;', 'END//', 'DELIMITER ;', ''].join('\n');
+}
+
+test('workspace Change Signature binds exact function invocations without rewriting procedure or ambiguous references', () => {
+  const name = 'rocketbrain_fixture.typed_function';
+  const quoted = '`rocketbrain_fixture`.`typed_function`';
+  const declaration = { key: 'definition', source: scalarSignatureSource(name) };
+  const first = { key: 'queries/first.sql', source: `-- caller\r\nSELECT COALESCE(${quoted}(8, 15, '2026-06-01'), 0);\r\n` +
+    `CALL ${name}(7, @result);\r\nSELECT other.typed_function(1, 2, '2026-06-01');\r\n` };
+  const second = { key: 'queries/second.sql', source:
+    `WITH c AS (SELECT ${name}(6, 12, '2026-06-01') AS amount) SELECT amount FROM c;\n` +
+    `SELECT typed_function(1, 2, '2026-06-01');\n` +
+    `PREPARE dynamic_example FROM 'SELECT ${name}(3, 4, NULL)';\n` +
+    `UPDATE audit_probe SET action_name = ${name}(5, 9, '2026-06-01');\n` };
+  const offset = declaration.source.indexOf(name);
+  const plan = prepareWorkspaceRoutineSignature(declaration, offset, options, [first, second]);
+  assert.equal(plan.type, 'FUNCTION');
+  assert.equal(plan.callCount, 2);
+  assert.equal(plan.unresolved.length, 3);
+  assert.ok(plan.unresolved.every(item => item.key === second.key));
+  const apply = (doc, changes) => edits(doc.source, changes.filter(edit => edit.key === doc.key));
+  const moved = plan.plan(1, 0);
+  assert.match(apply(declaration, moved), /\(price BIGINT, units INT, spare DATE\)/);
+  assert.equal(apply(first, moved), first.source.replace(`${quoted}(8, 15`, `${quoted}(15, 8`));
+  assert.equal(apply(second, moved), second.source.replace(`${name}(6, 12`, `${name}(12, 6`));
+  assert.match(apply(second, plan.remove(2)), /typed_function\(6, 12\)/);
+  assert.throws(() => plan.remove(1), /no references/);
+  const added = plan.add({ name: 'extra', type: 'DECIMAL(8,2)', value: '12.75', mode: 'IN' });
+  assert.match(apply(declaration, added), /spare DATE, `extra` DECIMAL\(8,2\)/);
+  assert.match(apply(first, added), /\(8, 15, '2026-06-01', 12.75\)/);
+  assert.throws(() => plan.add({ name: 'extra', type: 'INT', value: '@out', mode: 'OUT' }), /standalone function/);
+  const computed = { ...first, source: first.source.replace('(8, 15', '(RAND(), 15') };
+  assert.throws(() => prepareWorkspaceRoutineSignature(declaration, offset, options, [computed]), /literal|integer/);
+  const onlyAmbiguous = { ...first, source: `SELECT typed_function(8, 15, '2026-06-01');\n` };
+  assert.throws(() => prepareWorkspaceRoutineSignature(declaration, offset, options, [onlyAmbiguous]), /No exact schema-qualified function/);
+  const duplicate = { key: 'duplicate', source: declaration.source };
+  assert.throws(() => prepareWorkspaceRoutineSignature(declaration, offset, options, [first, duplicate]), /Multiple workspace definitions/);
+  const priorMode = { ...first, source: "SET SESSION sql_mode='ANSI_QUOTES';\n" + first.source };
+  assert.throws(() => prepareWorkspaceRoutineSignature(declaration, offset, options, [priorMode]), /No exact schema-qualified function/);
+  const program = { ...first, source: `BEGIN NOT ATOMIC SELECT 1; SELECT ${name}(1,2,NULL); END;\n` };
+  assert.throws(() => prepareWorkspaceRoutineSignature(declaration, offset, options, [program]), /No exact schema-qualified function/);
+  const maria = { ...options, dialect: 'mariadb', catalog: { database: 'rocketbrain_fixture',
+    coverage: { routines: 'loaded' }, routines: [{ type: 'PACKAGE', name: 'rocketbrain_fixture' }] } };
+  assert.throws(() => prepareWorkspaceRoutineSignature(declaration, offset, maria, [first]), /package.*ambiguous/);
+  const compact = { ...declaration, source: scalarSignatureSource(name, true) };
+  const compactPlan = prepareWorkspaceRoutineSignature(compact, compact.source.indexOf(name), options, [first]);
+  assert.match(apply(compact, compactPlan.plan(1, 0)), /\(price BIGINT, units INT, spare DATE\).*\nRETURN units \* 100 \+ price;/);
+});
+
 test('Introduce Variable and Parameter preserve exact typed scalar literals and same-type local values', () => {
   const string = "'a''b, /* text */'";
   const draft = [
@@ -455,6 +508,65 @@ test('workspace routine commands compare exact file edits and reject a changed c
 });
 
 const configPath = process.env.ROCKETBRAIN_TEST_MYSQL_CONFIG;
+test('owned server preserves same-named procedure and function results after a workspace signature move, removal and addition',
+  { skip: !configPath, timeout: 30000 }, async t => {
+    const directory = path.dirname(configPath);
+    const owner = JSON.parse(fs.readFileSync(path.join(directory, 'owner.json'), 'utf8'));
+    assert.equal(owner.id, path.basename(directory));
+    assert.ok(['RocketbrainDisposableMariaDbFixture-v1', 'RocketbrainDisposableOracleMysqlFixture-v1'].includes(owner.kind));
+    const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+    assert.equal(config.host, '127.0.0.1');
+    assert.equal(config.database, 'rocketbrain_fixture');
+    const connection = await require('mysql2/promise').createConnection(config);
+    t.after(() => connection.end());
+    const [[server]] = await connection.query('SELECT VERSION() AS version, @@SESSION.sql_mode AS mode, @@datadir AS datadir, @@port AS port');
+    assert.equal(Number(server.port), config.port);
+    assert.equal(fs.realpathSync(server.datadir).toLowerCase(), fs.realpathSync(path.join(directory, 'data')).toLowerCase());
+    const query = async (sql, parameters) => ({ rows: (await connection.execute({ sql, rowsAsArray: true }, parameters))[0] });
+    const observed = { ...options, dialect: server.version.includes('MariaDB') ? 'mariadb' : 'mysql',
+      sqlMode: String(server.mode).split(',').filter(Boolean), catalog: await require('../src/db/metadata').readMetadata(query, config.database, 1) };
+    const local = 'rb_fn_signature_' + randomBytes(5).toString('hex'), name = config.database + '.' + local;
+    const declaration = { key: 'routines/fn.sql', source: scalarSignatureSource(name, true) };
+    const first = { key: 'queries/plain.sql', source: `SELECT COALESCE(${name}(8, 15, '2026-07-05'), 0) AS result;\r\n` };
+    const second = { key: 'queries/cte.sql', source:
+      `WITH values_cte AS (SELECT ${name}(6, 12, NULL) AS result) SELECT result FROM values_cte;\n` };
+    const procedure = { key: 'queries/procedure.sql', source: `CALL ${name}(7, @distinct_procedure);\n` };
+    const install = async source => {
+      const [part] = splitFormatScript(source, observed).statements;
+      await connection.query(source.slice(part.start, part.end));
+    };
+    const values = async ([, a, b, proc]) => {
+      const [[firstRow]] = await connection.query(a.source);
+      const [[secondRow]] = await connection.query(b.source);
+      await connection.query(proc.source);
+      const [[{ result }]] = await connection.query('SELECT @distinct_procedure AS result');
+      return [firstRow.result, secondRow.result, result].map(String);
+    };
+    await connection.query(`CREATE PROCEDURE ${name}(IN amount INT, OUT result INT) SET result = amount + 1000`);
+    try {
+      let files = [declaration, first, second, procedure];
+      await install(declaration.source);
+      assert.deepEqual(await values(files), ['815', '612', '1007']);
+      for (const transform of [plan => plan.plan(1, 0), plan => plan.remove(2),
+        plan => plan.add({ name: 'rounding_value', type: 'DECIMAL(8,2)', mode: 'IN', value: '2.75' })]) {
+        const [body, ...callers] = files;
+        const plan = prepareWorkspaceRoutineSignature(body, body.source.indexOf(name), observed, callers);
+        assert.equal(plan.callCount, 2);
+        assert.deepEqual(plan.unresolved, []);
+        const changes = transform(plan);
+        files = files.map(item => ({ ...item, source: edits(item.source, changes.filter(change => change.key === item.key)) }));
+        assert.equal(files[3].source, procedure.source);
+        await connection.query(`DROP FUNCTION ${name}`);
+        await install(files[0].source);
+        assert.deepEqual(await values(files), ['815', '612', '1007']);
+      }
+      t.diagnostic(observed.dialect + ' ' + server.version + ' preserved both typed function results and its separate same-named procedure.');
+    } finally {
+      await connection.query(`DROP FUNCTION IF EXISTS ${name}`);
+      await connection.query(`DROP PROCEDURE IF EXISTS ${name}`);
+    }
+  });
+
 test('owned engine runs the original and rewritten procedure/function drafts with equivalent results', { skip: !configPath, timeout: 30000 }, async t => {
   const owner = JSON.parse(fs.readFileSync(path.join(path.dirname(configPath), 'owner.json'), 'utf8'));
   assert.equal(owner.id, path.basename(path.dirname(configPath)));
