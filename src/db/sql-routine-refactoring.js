@@ -1,10 +1,10 @@
 'use strict';
 
 const { analyzeSql, sourceTokens, sourceLayout } = require('./sql-analysis');
-const { compoundCreation, splitFormatScript } = require('./sql-format-script');
+const { compoundCreation, splitFormatScript, programStatementGroups } = require('./sql-format-script');
 const { standaloneProcedureCall } = require('./sql-routine-references');
 const { integerFits, routineScalarType, supportedScalarLiteral } = require('./sql-routine-scalar-types');
-const { integerExpression, decimalExpression } = require('./sql-routine-arithmetic');
+const { integerExpression, decimalExpression, exactSubexpression } = require('./sql-routine-arithmetic');
 
 const word = token => token?.kind === 'word' ? token.upper : '';
 const symbol = (token, value) => token?.kind === 'symbol' && token.value === value;
@@ -113,6 +113,43 @@ function selectedExpression(program, selection) {
   return found;
 }
 
+function scopedArithmeticSelection(program, selection, source, options) {
+  const { part, tokens } = program;
+  const { groups } = programStatementGroups(source.slice(part.start, part.end), options) || {};
+  if (!groups?.[0]?.length || tokens.some(token => token.kind === 'parameter')) return;
+  const local = { start: selection.start - part.start, end: selection.end - part.start };
+  const containing = groups.flat().filter(statement => statement.codeStart <= local.start && local.end <= statement.codeEnd);
+  const target = containing.find(statement => ['SET', 'RETURN'].includes(statement.kind));
+  if (!target) return;
+  if (containing.some(statement => statement !== target && statement.kind !== 'IF')) {
+    throw Error('Select arithmetic in a SET or RETURN directly within an IF branch or the outer routine block.');
+  }
+  const fields = new Map(program.argumentsByName);
+  const starts = new Map(tokens.map((token, index) => [token.start, index]));
+  const ends = new Map(tokens.map((token, index) => [token.end, index]));
+  const statementTokens = statement => tokens.slice(starts.get(statement.codeStart), ends.get(statement.codeEnd) + 1);
+  for (const statement of groups[0]) {
+    if (statement.kind !== 'DECLARE') break;
+    const declared = statementTokens(statement);
+    const name = declared[1];
+    const defaultAt = declared.findIndex((token, index) => index > 1 && word(token) === 'DEFAULT');
+    const type = routineScalarType(declared.slice(2, defaultAt < 0 ? undefined : defaultAt));
+    if (!identifier(name) || !type || fields.has(normalized(name))) {
+      throw Error('Use distinct local variables with supported scalar types in the outer routine block.');
+    }
+    fields.set(normalized(name), type);
+  }
+  const statement = statementTokens(target);
+  const assignment = target.kind === 'SET' && identifier(statement[1]) && symbol(statement[2], '=');
+  const returned = target.kind === 'RETURN' && program.type === 'FUNCTION';
+  const type = assignment ? fields.get(normalized(statement[1])) : returned ? program.returnType : undefined;
+  if (!type || !['integer', 'decimal'].includes(type.family) || type.unsigned) return;
+  const expression = statement.slice(assignment ? 3 : 1);
+  if (!expression.length || expression[0].start > local.start || expression.at(-1).end < local.end) return;
+  const extracted = exactSubexpression(expression, fields, local);
+  return { statementAt: part.start + target.codeStart, declarationAt: part.start + groups[0][0].codeStart, extracted };
+}
+
 function readCall(tokens, part, program) {
   const close = tokens.at(-1);
   if (!symbol(close, ')')) throw Error('Use explicit parentheses in every matching CALL.');
@@ -206,10 +243,16 @@ function extractionSelection(source, { start, end }, options, mode) {
   const part = statements.find(item => item.start <= first && last <= item.end);
   if (!part) throw Error('Select one expression in a stored routine.');
   const program = routine(source, part, options);
-  const selected = selectedExpression(program, { start: first, end: last });
   const expression = source.slice(first, last);
   if (hasComments(expression, options)) throw Error('Select a routine expression without comments.');
-  const extracted = extractionType(selected, expression, mode, options);
+  const selection = { start: first, end: last };
+  let selected;
+  try { selected = selectedExpression(program, selection); }
+  catch (error) {
+    if (mode === 'variable') selected = scopedArithmeticSelection(program, selection, source, options);
+    if (!selected) throw error;
+  }
+  const extracted = selected.extracted || extractionType(selected, expression, mode, options);
   if (mode === 'parameter' && program.type !== 'PROCEDURE') {
     throw Error('Parameter introduction supports standalone procedure drafts with direct CALLs.');
   }

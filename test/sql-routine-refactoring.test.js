@@ -56,6 +56,16 @@ test('Introduce Parameter updates the exact procedure declaration and all proven
 
 const decimalConstant = '(12.50 + 2.50) * 1.25';
 const decimalComputation = '(subtotal * 1.25) + adjustment';
+const selectedBranchOperand = '(subtotal * 1.25)';
+
+function branchingDecimalFunction(name) {
+  return ['DELIMITER //', `CREATE FUNCTION ${name}(selector INT, base DECIMAL(9,2), adjustment DECIMAL(9,2))`,
+    'RETURNS DECIMAL(22,4) DETERMINISTIC NO SQL', 'BEGIN', '  DECLARE subtotal DECIMAL(9,2) DEFAULT base;',
+    '  IF selector > 0 THEN', '    SET subtotal = subtotal - 0.25;',
+    '    RETURN adjustment + ' + selectedBranchOperand + ';',
+    '  ELSEIF selector = 0 THEN', '    RETURN adjustment;',
+    '  ELSE', '    RETURN -1.0000;', '  END IF;', 'END//', 'DELIMITER ;', ''].join('\n');
+}
 
 function decimalProcedure(name, value, calls = []) {
   return ['DELIMITER //', `CREATE PROCEDURE ${name}(IN premium DECIMAL(12,2), OUT answer DECIMAL(12,2))`,
@@ -88,6 +98,32 @@ test('computed decimals preserve the declared type and only move exact constants
   }
 });
 
+test('Introduce Variable keeps an exact decimal subexpression after writes and within its original IF branch', () => {
+  const source = branchingDecimalFunction('branch_amount').replaceAll('\n', '\r\n');
+  const plan = prepareRoutineRefactor(source, selection(source, selectedBranchOperand), options, 'variable');
+  assert.equal(plan.type, 'DECIMAL(12,4)');
+  const changed = edits(source, plan.plan('held_partial'));
+  assert.match(changed, /BEGIN\r\n  DECLARE `held_partial` DECIMAL\(12,4\);\r\n  DECLARE subtotal/);
+  assert.match(changed, /THEN\r\n    SET subtotal = subtotal - 0\.25;\r\n    SET `held_partial` = \(subtotal \* 1\.25\);\r\n    RETURN adjustment \+ `held_partial`;/);
+  assert.equal(changed.slice(changed.indexOf('  ELSEIF')), source.slice(source.indexOf('  ELSEIF')));
+  const elseStart = source.indexOf('    RETURN -1.0000;') + '    RETURN '.length;
+  const inElse = prepareRoutineRefactor(source, { start: elseStart, end: elseStart + '-1.0000'.length }, options, 'variable');
+  assert.match(edits(source, inElse.plan('else_value')), /ELSE\r\n    SET `else_value` = -1\.0000;\r\n    RETURN `else_value`;/);
+  assert.throws(() => prepareRoutineRefactor(source, selection(source, selectedBranchOperand), options, 'parameter'));
+  const isolated = functionSource('signed_operand', '(factor * 0) + (4 + 6)');
+  const integer = prepareRoutineRefactor(isolated, selection(isolated, '(4 + 6)'), options, 'variable');
+  assert.equal(integer.type, 'BIGINT');
+  assert.match(edits(isolated, integer.plan('held_number')), /RETURN \(factor \* 0\) \+ `held_number`;/);
+  const inline = functionSource('precedence_scope', '(factor * 0) + 4 * 6');
+  assert.throws(() => prepareRoutineRefactor(inline, selection(inline, '+ 4'), options, 'variable'), /complete subexpression/);
+  const unsafeScale = functionSource('high_scale', '(0.000000000000000000000000000001 * 0.00001) + factor');
+  assert.throws(() => prepareRoutineRefactor(unsafeScale, selection(unsafeScale, '0.00001'), options, 'variable'),
+    /exact SQL range or precision/);
+  const unsafeConditional = functionSource('conditional_expr', 'CASE WHEN factor = 1 THEN (2 + 3) ELSE 0 END');
+  assert.throws(() => prepareRoutineRefactor(unsafeConditional, selection(unsafeConditional, '(2 + 3)'), options, 'variable'),
+    /exact decimal literals/);
+});
+
 test('workspace parameter extraction updates exact CALLs while preserving the unresolved source text', () => {
   const name = 'rocketbrain_fixture.decimal_multi';
   const declaration = { key: 'routine.sql', source: decimalProcedure(name, decimalConstant) };
@@ -116,9 +152,9 @@ test('SQL routine extraction rejects invalid selections, side effects, unresolve
     assert.throws(() => prepareRoutineRefactor(source, selection(source, selected), options, 'variable'));
   }
   const source = procedureSource('calculate', expression);
-  assert.throws(() => prepareRoutineRefactor(source, selection(source, '(4 + 6)'), options, 'variable'), /entire right-hand expression/);
+  assert.throws(() => prepareRoutineRefactor(source, selection(source, '(4 + 6)'), options, 'variable'), /exact SQL range/);
   const nested = source.replace('  SET answer', '  IF factor > 0 THEN\n    SET answer').replace('END//', '  END IF;\nEND//');
-  assert.throws(() => prepareRoutineRefactor(nested, selection(nested, expression), options, 'variable'), /straight-line/);
+  assert.throws(() => prepareRoutineRefactor(nested, selection(nested, expression), options, 'variable'), /exact SQL range/);
   for (const calls of [[], ['CALL other(2, @first);'], ['CALL alternate.calculate(2, @first);'], ['CALL calculate(2);'],
     ['CALL calculate(2, @first);', "EXECUTE IMMEDIATE 'CALL calculate(3, @other)';"]]) {
     const input = procedureSource('calculate', constant, calls);
@@ -610,6 +646,22 @@ test('owned engine runs the original and rewritten procedure/function drafts wit
       assert.equal(await evaluate(`${fn}(${input})`), value);
       assert.equal(await evaluate(`${fn}_local(${input})`), value);
     }
+
+    const branching = 'rb_branch_value_' + id;
+    const branchDraft = branchingDecimalFunction(branching);
+    const branchPlan = prepareRoutineRefactor(branchDraft, selection(branchDraft, selectedBranchOperand), observedOptions, 'variable');
+    assert.equal(branchPlan.type, 'DECIMAL(12,4)');
+    const extractedBranch = edits(branchDraft, branchPlan.plan('held_partial')).replaceAll(branching, branching + '_local');
+    await runScript(branchDraft);
+    await runScript(extractedBranch);
+    for (const [inputs, value] of [
+      ['1,12.50,0.75', '16.0625'], ['1,-2.50,1.00', '-2.4375'], ['1,NULL,0.75', null],
+      ['0,9999999.99,0.75', '0.7500'], ['-1,-9999999.99,2.00', '-1.0000'], ['NULL,NULL,NULL', '-1.0000']
+    ]) {
+      assert.equal(await evaluate(`${branching}(${inputs})`), value);
+      assert.equal(await evaluate(`${branching}_local(${inputs})`), value);
+    }
+    t.diagnostic(server.version + ' kept exact four-place results, NULLs and skipped IF branches after nested extraction.');
 
     const parameter = 'rb_ref_arg_' + id;
     const base = procedureSource(parameter, constant, [`CALL ${parameter}(2, @first);`, `CALL ${parameter}(3, @second);`]);

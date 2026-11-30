@@ -7,28 +7,32 @@ const identifier = token => token && ['identifier', 'word'].includes(token.kind)
 const integerSyntax = 'Use signed integer literals or known routine variables with +, - or *.';
 const decimalSyntax = 'Use exact decimal literals or known numeric routine variables with +, - or *.';
 
-function arithmetic(tokens, atom, combine, negate, syntax) {
+function arithmetic(tokens, atom, combine, negate, syntax, record = value => value) {
   if (!tokens.length || tokens.length > 64) throw Error('Select an arithmetic expression with at most 64 tokens.');
   let cursor = 0;
   function primary() {
+    const first = cursor;
     const token = tokens[cursor++];
     if (symbol(token, '(')) {
       const value = binary(1);
       if (!symbol(tokens[cursor++], ')')) throw Error('Complete the arithmetic expression before refactoring.');
-      return value;
+      return record(value, first, cursor);
     }
-    if (symbol(token, '+')) return primary();
-    if (symbol(token, '-')) return negate(primary());
-    return atom(token);
+    if (symbol(token, '+') || symbol(token, '-')) {
+      const value = primary();
+      return record(token.value === '-' ? negate(value) : value, first, cursor);
+    }
+    return record(atom(token), first, cursor);
   }
   function binary(precedence) {
+    const first = cursor;
     let value = primary();
     while (true) {
       const next = tokens[cursor];
       const strength = symbol(next, '*') ? 2 : symbol(next, '+') || symbol(next, '-') ? 1 : 0;
       if (strength < precedence) return value;
       cursor++;
-      value = combine(value, next.value, binary(strength + 1));
+      value = record(combine(value, next.value, binary(strength + 1)), first, cursor);
     }
   }
   const value = binary(1);
@@ -88,4 +92,74 @@ function decimalExpression(tokens, fields) {
   return sign + digits.slice(0, -result.scale) + '.' + digits.slice(-result.scale);
 }
 
-module.exports = { integerExpression, decimalExpression };
+const errorTotal = 'The arithmetic can exceed its exact SQL range or precision.';
+const abs = value => value < 0n ? -value : value;
+
+function exactInterval(lower, upper, scale, decimal, precision) {
+  const width = (abs(lower) > abs(upper) ? abs(lower) : abs(upper)).toString().length;
+  if (decimal ? scale > 30 || precision > 65 || width > precision : lower < minimum || upper > maximum) {
+    throw Error(errorTotal);
+  }
+  return { lower, upper, scale, decimal, precision };
+}
+
+function exactAtom(token, fields) {
+  if (token?.kind === 'number' && /^(?:\d{1,65}(?:\.\d{0,30})?|\.\d{1,30})$/u.test(token.value)) {
+    const [whole, fraction = ''] = token.value.split('.');
+    if (!token.value.includes('.') && whole.length > 19) throw Error(errorTotal);
+    const units = BigInt(whole + fraction);
+    return exactInterval(units, units, fraction.length, token.value.includes('.'), (whole + fraction).length);
+  }
+  const field = identifier(token) && fields.get(token.value.toLowerCase());
+  if (field?.bounds) return field.bounds;
+  if (field?.family === 'integer' && !field.unsigned) {
+    const magnitude = 1n << BigInt(field.bits - 1);
+    return exactInterval(-magnitude, magnitude - 1n, 0, false, magnitude.toString().length + 1);
+  }
+  if (field?.family === 'decimal') {
+    const limit = 10n ** BigInt(field.precision) - 1n;
+    return exactInterval(-limit, limit, field.scale, true, field.precision);
+  }
+  throw Error(decimalSyntax);
+}
+
+function exactCombine(left, operator, right) {
+  const decimal = left.decimal || right.decimal;
+  if (operator === '*') {
+    const values = [left.lower * right.lower, left.lower * right.upper, left.upper * right.lower, left.upper * right.upper];
+    values.sort((a, b) => a < b ? -1 : a > b ? 1 : 0);
+    return exactInterval(values[0], values.at(-1), left.scale + right.scale, decimal,
+      decimal ? left.precision + right.precision : 20);
+  }
+  const scale = Math.max(left.scale, right.scale);
+  const a = 10n ** BigInt(scale - left.scale), b = 10n ** BigInt(scale - right.scale);
+  const lower = operator === '+' ? left.lower * a + right.lower * b : left.lower * a - right.upper * b;
+  const upper = operator === '+' ? left.upper * a + right.upper * b : left.upper * a - right.lower * b;
+  const precision = decimal ? Math.max(left.precision - left.scale, right.precision - right.scale) + scale + 1 : 20;
+  return exactInterval(lower, upper, scale, decimal, precision);
+}
+
+function exactArithmetic(tokens, fields, record) {
+  return arithmetic(tokens, token => exactAtom(token, fields), exactCombine,
+    value => exactInterval(-value.upper, -value.lower, value.scale, value.decimal, value.precision), decimalSyntax, record);
+}
+
+function exactSubexpression(tokens, fields, { start, end }) {
+  let chosen;
+  const original = exactArithmetic(tokens, fields, (bounds, first, last) => {
+    if (tokens[first].start === start && tokens[last - 1].end === end) chosen = { bounds, first, last };
+    return bounds;
+  });
+  if (!chosen) throw Error('Select one complete subexpression with its original arithmetic grouping.');
+  const { bounds, first, last } = chosen;
+  const type = bounds.decimal ? 'DECIMAL(' + bounds.precision + ',' + bounds.scale + ')' : 'BIGINT';
+  const synthetic = 'bound local';
+  const variables = new Map(fields).set(synthetic, { bounds: bounds.decimal ? bounds : { ...bounds, precision: 20 } });
+  const replaced = exactArithmetic(
+    [...tokens.slice(0, first), { kind: 'identifier', value: synthetic }, ...tokens.slice(last)], variables);
+  if (original.lower !== replaced.lower || original.upper !== replaced.upper ||
+      original.scale !== replaced.scale || original.decimal !== replaced.decimal) throw Error(errorTotal);
+  return { type };
+}
+
+module.exports = { integerExpression, decimalExpression, exactSubexpression };
