@@ -155,6 +155,7 @@ async function exerciseOracleProbe(page, step, project, fixture) {
     await page.locator('.monaco-dialog-box:visible').getByRole('button', { name: 'Debug Routine', exact: true })
       .click({ timeout: 12000 });
     await wait(event => event.stop === 'entry', 'The package sibling fixture did not start.');
+    await waitForPausedOracle(page);
     const packageFrame = event => event.frame === 'RB_PROBE_SIBLINGS' && event.line > 0;
     await page.keyboard.press('F7');
     let place = await wait(packageFrame, 'Oracle did not enter the package caller.');

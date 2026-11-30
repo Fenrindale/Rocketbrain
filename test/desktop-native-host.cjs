@@ -77,6 +77,8 @@ const sqlRoutineTypes021 = keyScope019 === 'sql-routine-types' && databaseOnly
   ? require('./desktop-native-sql-routine-type-021.cjs') : undefined;
 const sqlNestedProof022 = keyScope019 === 'sql-nested-variable' && databaseOnly
   ? require('./desktop-native-sql-nested-variable-022.cjs') : undefined;
+const sqlLoopProof022 = keyScope019 === 'sql-loop-variable' && databaseOnly
+  ? require('./desktop-native-sql-loop-variable-022.cjs') : undefined;
 const sqlScalarProof022 = keyScope019 === 'sql-scalar-parameter' && databaseOnly
   ? require('./desktop-native-sql-scalar-parameter-022.cjs') : undefined;
 const sqlDependentProof022 = keyScope019 === 'sql-dependent-parameter' && databaseOnly
@@ -302,6 +304,7 @@ function createInstalledRun(db) {
   sqlSignatureAtCall022?.seedSqlSignatureAtCall(project);
   sqlFormalRename022?.seedSqlFormalRename(project);
   sqlNestedProof022?.seedSqlNestedVariable(project);
+  sqlLoopProof022?.seedSqlLoopVariable(project);
   sqlScalarProof022?.seedSqlScalarParameter(project);
   sqlDependentProof022?.seedSqlDependentParameter(project);
   expandedJavaCompletion019?.seedInheritedSecondCompletionShortcut(project);
@@ -1207,6 +1210,7 @@ async function run(db) {
       else if (sqlSignatureAtCall022) await sqlSignatureAtCall022.exerciseSqlSignatureAtCall(page, step);
       else if (sqlFormalRename022) await sqlFormalRename022.exerciseSqlFormalRename(page, step);
       else if (sqlNestedProof022) await sqlNestedProof022.exerciseSqlNestedVariable(page, step);
+      else if (sqlLoopProof022) await sqlLoopProof022.exerciseSqlLoopVariable(page, step);
       else if (sqlScalarProof022) await sqlScalarProof022.exerciseSqlScalarParameter(page, step);
       else if (sqlDependentProof022) await sqlDependentProof022.exerciseSqlDependentParameter(page, step);
       else if (expandedJavaCompletion019) await expandedJavaCompletion019.exerciseInheritedSecondCompletionShortcut(page, step);
