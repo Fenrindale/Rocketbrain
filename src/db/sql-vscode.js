@@ -8,7 +8,7 @@ const { callCompletions, callSignature } = require('./sql-call-completion');
 const { sqlEditorForAction } = require('./sql-editor-target');
 const overlaySourceScheme='rocketbrain-virtual-schema-source';
 
-function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChangeDatabase,output,joinCatalog,joinLogicalRelationships,objectDefinition,objectColumnOrigin,liveCatalogIdentity,
+function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChangeDatabase,output,joinCatalog,joinLogicalRelationships,objectDefinition,objectColumnOrigin,liveCatalogIdentity,desktop=false,
   openTableData,revealDatabaseObject,isProfileConsole=isVirtualProfileConsole,onDidChangeSqlFileProfile}={}) {
   const collection=vscode.languages.createDiagnosticCollection('rocketbrain-sql');
   const events=new vscode.EventEmitter(),subscriptions=[collection,events];
@@ -747,6 +747,18 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
         virtualActive(document) || scope.priorContextChange) return {};
     return options();
   }
+  if (desktop) subscriptions.push(require('./sql-type-completion').registerSqlTypeCompletion(vscode, (document, position) => {
+    const snapshot = metadata, generation = epoch, version = document.version;
+    const isCurrent = () => !disposed && !document.isClosed && document.version === version &&
+      snapshot === metadata && generation === epoch && vscode.workspace.isTrusted &&
+      config().get('enabled', true) && !isProfileConsole(document) && !virtualActive(document) &&
+      !require('./federated-select').isFederatedDocument(document) && snapshot?.semanticContextObserved &&
+      !snapshot.cachedMetadata && ['mysql','mariadb'].includes(snapshot.dialect) && Array.isArray(snapshot.sqlMode);
+    if (!isCurrent()) return;
+    const scope = locate(document, position);
+    if (!scope || scope.priorContextChange || scope.contextUncertain) return;
+    return { model: scope.model, start: scope.start, offset: scope.offset, options: options(), isCurrent };
+  }));
   subscriptions.push(vscode.languages.registerCompletionItemProvider({ language: 'sql' }, {
     provideCompletionItems(document, position, token) {
       const scope = locate(document, position);

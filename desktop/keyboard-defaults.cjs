@@ -191,6 +191,7 @@ const newBindings = [
   ['alt+down', 'rocketbrain.sql.nextRoutine', databaseSqlEditor],
   ['alt+up', 'rocketbrain.sql.previousRoutine', databaseSqlEditor],
   ['ctrl+shift+space', 'rocketbrain.java.completeExpectedValue', javaTypeCompletion],
+  ['ctrl+shift+space', 'rocketbrain.sql.completeMatchingType', sqlStatement + ' && isWorkspaceTrusted'],
   ['ctrl+alt+space', 'rocketbrain.java.secondBasicCompletion', javaTypeCompletion],
   ['ctrl+shift+enter', 'rocketbrain.java.completeStatement', javaStatement],
   ['ctrl+shift+enter', 'rocketbrain.sql.completeStatement', sqlStatement],
