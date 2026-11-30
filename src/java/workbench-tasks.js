@@ -91,12 +91,13 @@ class BuildTasks {
       ...(task.buildName && { buildName: task.buildName }),
       ...(includeJavafxImages === true && task.javafxImage && { javafxImage: structuredClone(task.javafxImage) })
     }));
-    this.catalog.set(project.id, { entries, guards });
+    this.catalog.set(project.id, { entries, guards, buildFingerprint: project.buildFingerprint });
     return structuredClone(entries);
   }
 
   list(project) {
-    return structuredClone(this.catalog.get(project.id)?.entries || []);
+    const catalog = this.catalog.get(project.id);
+    return catalog && catalog.buildFingerprint === project.buildFingerprint ? structuredClone(catalog.entries) : [];
   }
 
   async run(project, taskId, { allowProjectExecution = false, cancellation } = {}) {
@@ -107,6 +108,9 @@ class BuildTasks {
 
   prepareTasks(project, taskIds) {
     const catalog = this.catalog.get(project.id);
+    if (catalog && catalog.buildFingerprint !== project.buildFingerprint) {
+      throw M.fail('Build files changed after task discovery. Discover tasks and review the task again.');
+    }
     const tasks = taskIds.map(id => catalog?.entries.find(item => item.id === id));
     if (tasks.some(task => !task)) throw M.fail('Choose a current observed build task.');
     if (M.buildFingerprint(project.root) !== project.buildFingerprint) {

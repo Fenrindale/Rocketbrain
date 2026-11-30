@@ -59,6 +59,26 @@ live('LIVE GRID: manual apply remains uncommitted, refreshes generated values, r
   assert.throws(() => service.reviewChangeSet(change(result.result, { label: 'stale' })), { code: 'ROCKETBRAIN_GRID_STALE' });
 }));
 
+live('LIVE GRID: submit and commit persists the reviewed draft and earlier work in the same manual transaction', () => withGrid(async ({ service, observer, name }) => {
+  const select = 'SELECT label FROM ' + q(name) + ' ORDER BY id';
+  await service.setReadOnly(false);
+  let preview = await service.previewTable(name);
+  let review = service.reviewChangeSet(change(preview, { label: 'Auto mode refused' }));
+  await assert.rejects(service.applyChangeSet({ reviewId: review.reviewId, submitAndCommit: true }), { code: 'ROCKETBRAIN_GRID_TRANSACTION' });
+
+  await service.setAutocommit(false);
+  await service.query('UPDATE ' + q(name) + ' SET label=? WHERE id=1', { values: ['Already pending'] });
+  preview = await service.previewTable(name);
+  review = service.reviewChangeSet(change(preview, { label: 'Ready to commit' }, 1));
+  assert.deepEqual((await observer.query(select))[0].map(row => row.label), ['Alpha', 'Beta']);
+  const submitted = await service.applyChangeSet({ reviewId: review.reviewId, submitAndCommit: true });
+  assert.equal(submitted.committed, true);
+  assert.equal(submitted.pendingTransaction, false);
+  assert.equal(submitted.state.autocommit, false);
+  assert.deepEqual((await observer.query(select))[0].map(row => row.label), ['Already pending', 'Ready to commit']);
+  await assert.rejects(service.applyChangeSet({ reviewId: review.reviewId, submitAndCommit: true }), { code: 'ROCKETBRAIN_GRID_STALE' });
+}));
+
 live('LIVE GRID: typed NULL/JSON/blob/bigint/decimal updates and inserts survive actual MySQL/MariaDB conversion', () => withGrid(async ({ service, observer, name }) => {
   await service.setReadOnly(false);
   const preview = await service.previewTable(name);
@@ -99,9 +119,10 @@ live('LIVE GRID: later insert failure rolls back all updates from the apply and 
   await service.query('UPDATE transaction_probe SET value_text=? WHERE id=1', { values: ['preserved'] });
   const preview = await service.previewTable(name);
   const review = service.reviewChangeSet({ ...change(preview, { label: 'Must rollback' }), inserts: [{ values: { id: '1', label: 'Duplicate' } }] });
-  await assert.rejects(service.applyChangeSet({ reviewId: review.reviewId }), { code: 'ER_DUP_ENTRY' });
+  await assert.rejects(service.applyChangeSet({ reviewId: review.reviewId, submitAndCommit: true }), { code: 'ER_DUP_ENTRY' });
   assert.deepEqual((await service.query('SELECT label FROM ' + q(name) + ' WHERE id=1')).rows, [['Alpha']]);
   assert.deepEqual((await service.query('SELECT value_text FROM transaction_probe WHERE id=1')).rows, [['preserved']]);
+  assert.notEqual((await observer.query('SELECT value_text FROM transaction_probe WHERE id=1'))[0][0].value_text, 'preserved');
   assert.equal((await observer.query('SELECT label FROM ' + q(name) + ' WHERE id=1'))[0][0].label, 'Alpha');
   await service.rollback();
 }));

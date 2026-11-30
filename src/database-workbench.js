@@ -58,7 +58,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   const completedUserSql = new vscode.EventEmitter();
   context.subscriptions.push(completedUserSql, sqlFileProfileEvents);
   let sequence = 0;
-  let tableEditor, transferLease;
+  let tableEditor, transferLease, databaseTreeView;
   const relatedSources = new Map();
   const project = new ProjectTree(), schemaTree = new SchemaTree(state), results = new ResultsView(vscode, context, {
     editAction: (id, message) => tableEditor.handle(id, message),
@@ -996,6 +996,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   });
   command('rocketbrain.openSharedConsole', resource => openSharedConsole(sqlEditorForAction(vscode, resource)?.document));
   command('rocketbrain.focusQueryResults', () => results.focus());
+  command('rocketbrain.showDatabaseOutput', () => results.focusDatabaseOutput());
   command('rocketbrain.focusQueryEditor', () => results.returnToQuery());
   command('rocketbrain.showQueryResults', () => results.show());
   command('rocketbrain.results.returnToQuery', expected => results.returnToQuery(results.requireActionTarget(expected).id));
@@ -1053,6 +1054,63 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     } else await runSql(sql, editor.document);
   }
   command('rocketbrain.openTable', target => openTable(target));
+  command('rocketbrain.db.searchRows', async target => {
+    const { availableObjects, limits, validateTerm } = require('./db/row-search');
+    const { db, epoch, metadata: catalog } = state;
+    const current = databaseGuard(db, epoch);
+    const assertCurrent = () => {
+      if (!current() || state.metadata !== catalog || state.offlineMetadata) throw Error('The database catalog changed. Search again.');
+    };
+    if (!state.mysql || !catalog || !vscode.workspace.isTrusted) throw Error('Connect to MySQL or MariaDB in a trusted workspace to search rows.');
+    assertCurrent();
+    const objects = availableObjects(catalog);
+    if (!objects.length) throw Error('The current database has no searchable tables or views.');
+    const focused = target?.table ?? (databaseTreeView?.visible ? databaseTreeView.activeItem?.table : undefined);
+    const scope = await vscode.window.showQuickPick([
+      ...objects.filter(table => table === focused).map(table => ({ label: table.name, description: 'Focused table or view', tables: [table.name] })),
+      { label: 'Entire Current Database', description: catalog.database },
+      { label: 'Choose Tables and Views…', selectTables: true }
+    ], { title: 'Full-Text Search', placeHolder: 'Choose where to search row values' });
+    if (!scope) return;
+    assertCurrent();
+    let tables = scope.tables;
+    if (scope.selectTables) {
+      const chosen = await vscode.window.showQuickPick(objects.map(table => ({ label: table.name, description: table.kind })),
+        { title: 'Search Tables and Views', canPickMany: true, placeHolder: `Choose up to ${limits.tables} tables or views` });
+      if (!chosen?.length) return;
+      if (chosen.length > limits.tables) throw Error(`Choose up to ${limits.tables} tables or views.`);
+      tables = chosen.map(item => item.label);
+    }
+    assertCurrent();
+    const term = await vscode.window.showInputBox({ title: 'Search Database Rows', placeHolder: 'Text contained in a row value', validateInput: validateTerm });
+    if (term === undefined) return;
+    assertCurrent();
+    const work = 'database-row-search';
+    if (state.running.has(work) || exclusiveDatabaseWork()) throw Error('Wait for the current database operation.');
+    const id = results.begin('Database Search Results', state.label);
+    state.running.add(work);
+    updateStatus();
+    try {
+      const report = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification,
+        title: 'Searching database rows', cancellable: true }, (_progress, cancellation) =>
+        db.searchRows(catalog, { term, tables }, { assertCurrent, cancellation }));
+      assertCurrent();
+      results.finish(id, report);
+      results.setResultTab(id, { name: 'Database Search Results' });
+      await results.show();
+      await results.activateResult(id);
+      if (report.warningCount) {
+        void vscode.window.showWarningMessage(`Search coverage is limited. Checked ${report.coverage.searchedColumns} columns. ` +
+          `${report.coverage.unavailable} columns could not be searched. Narrow the search to specific tables for more coverage.`);
+      }
+      return { resultId: id, rowCount: report.rowCount, coverage: report.coverage };
+    } catch (error) {
+      results.finish(id, undefined, error.message);
+      if (error.code !== 'ROCKETBRAIN_CANCELLED') throw error;
+    } finally {
+      state.running.delete(work);
+    }
+  });
   async function openTableData(object, document, assertSource) {
     const { db, epoch } = state;
     const schema = state.metadata?.database;
@@ -1299,6 +1357,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   function disposeDatabase(){if(disposePromise)return disposePromise;state.disposed=true;state.epoch++;schemaMigrations.clear();schemaRebuilds.clear();streamReviews.clear();streamTransactions.clear();const databases=new Set([state.db,...state.candidates,...[...profileSessions.values()].map(item=>item.db)]);state.candidates.clear();bindings.clear();profileSessions.clear();profileBindings.clear();disposePromise=(async()=>{const settled=await Promise.allSettled([sqlDrafts.dispose(),...[...databases].map(closeDatabaseResources)]);await activityLog.dispose();const failure=settled.find(item=>item.status==='rejected');if(failure)throw failure.reason;})();return disposePromise;}
   if (desktop) {
     const view = vscode.window.createTreeView('rocketbrain.databases', { treeDataProvider: schemaTree });
+    databaseTreeView = view;
     function selectedTable() {
       const item = view.activeItem;
       if (view.visible && item?.kind === 'table' && state.mysql &&

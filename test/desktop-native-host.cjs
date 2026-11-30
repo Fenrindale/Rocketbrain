@@ -15,13 +15,15 @@ const mysql = require('mysql2/promise');
 
 const [executable, outputParent, engine = 'mariadb'] = process.argv.slice(2);
 const databaseOnly = process.env.RB_DESKTOP_SMOKE_DB_ONLY === '1';
-const toolKeys = process.env.RB_DESKTOP_SMOKE_KEYMAP_040 === '1';
+const reviewKeys = process.env.RB_DESKTOP_SMOKE_KEYMAP_050 === '1';
+const toolKeys = reviewKeys || process.env.RB_DESKTOP_SMOKE_KEYMAP_040 === '1';
 const minorKeys = toolKeys || process.env.RB_DESKTOP_SMOKE_KEYMAP_030 === '1';
 const expandedKeys = minorKeys || process.env.RB_DESKTOP_SMOKE_KEYMAP_V4 === '1';
 const ideKeys = expandedKeys || process.env.RB_DESKTOP_SMOKE_IDE_KEYS === '1';
 const javaKeys = expandedKeys && !databaseOnly ? require('./desktop-native-java-keymap.cjs') : undefined;
 const ideSource = 'Desktop keyboard fixture';
 const siblingSource = 'Sibling keyboard fixture';
+const databaseToolName = reviewKeys ? 'Database Output' : 'Query Results';
 assert.ok(executable && outputParent && ['mariadb', 'mysql'].includes(engine),
   'Usage: node test/desktop-native-host.cjs <installed Rocketbrain.exe> <output directory> [mariadb|mysql]');
 const exe = fs.realpathSync(executable);
@@ -159,7 +161,7 @@ const recorded = async name => waitFor(() => {
 }, 22000, `Did not observe ${name} from the installed app.`);
 
 async function assertResultsBelowEditor(page) {
-  await panel(page).getByText('Query Results', { exact: true }).first().waitFor({ state: 'visible', timeout: 10000 });
+  await panel(page).getByText(databaseToolName, { exact: true }).first().waitFor({ state: 'visible', timeout: 10000 });
   const [panelBounds, editorBounds] = await Promise.all([panel(page).boundingBox(), editor(page).boundingBox()]);
   assert.ok(panelBounds && editorBounds && panelBounds.y >= editorBounds.y + editorBounds.height - 3,
     'Query Results is not in the bottom workbench panel.');
@@ -193,6 +195,18 @@ async function exerciseToolWindows(page, mode, { left, right, bottom }) {
 async function selectRunConfiguration(page) {
   const picker = page.locator('.quick-input-widget');
   await picker.getByText('Desktop smoke · Java App', { exact: true }).first().click({ timeout: 10000 });
+}
+
+async function chooseRunAnything(page, debug = false) {
+  await lines(page).filter({ hasText: 'greeter.greet' }).first().click({ timeout: 10000 });
+  await page.keyboard.press('Control');
+  await page.keyboard.press('Control');
+  const picker = quickPicker(page);
+  await picker.locator('input').waitFor({ timeout: 10000 });
+  await picker.getByText('Run Anything', { exact: true }).first().waitFor({ timeout: 10000 });
+  await picker.locator('input').fill('Desktop smoke');
+  await picker.getByText('Desktop smoke · Java App', { exact: true }).first().waitFor({ timeout: 10000 });
+  await page.keyboard.press(debug ? 'Shift+Enter' : 'Enter');
 }
 
 async function invocationPoint(page) {
@@ -291,17 +305,25 @@ async function exerciseJava(page) {
     await javaKeys.exerciseTestNavigation(page, step);
     await javaKeys.exerciseJavaExistingKeys(page, step);
   }
-  await action(top, 'Run Java').click({ timeout: 10000 });
-  await selectRunConfiguration(page);
+  if (reviewKeys) await chooseRunAnything(page);
+  else {
+    await action(top, 'Run Java').click({ timeout: 10000 });
+    await selectRunConfiguration(page);
+  }
   assert.equal((await recorded('run-output')).greeting, true);
   assert.equal((await recorded('run-ended')).terminated, true);
   await panel(page).getByText('Debug Console', { exact: true }).first().waitFor({ state: 'visible', timeout: 10000 });
-  step('Window toolbar → Run Java', 'Fixture JVM printed its greeting and exited with console docked below the editor');
+  if (reviewKeys) step('Java workspace → Ctrl twice', 'Run Anything found the saved Java configuration and ran the real Maven fixture JVM to completion');
+  else step('Window toolbar → Run Java', 'Fixture JVM printed its greeting and exited with console docked below the editor');
   if (toolKeys) await exerciseToolWindows(page, 'Java workspace', { left: 'Java Projects', right: 'Outline', bottom: 'Debug Console' });
 
-  await action(top, 'Debug Java').click({ timeout: 10000 });
-  await selectRunConfiguration(page);
+  if (reviewKeys) await chooseRunAnything(page, true);
+  else {
+    await action(top, 'Debug Java').click({ timeout: 10000 });
+    await selectRunConfiguration(page);
+  }
   assert.equal((await recorded('debug-stopped')).reason, 'breakpoint');
+  if (reviewKeys) step('Run Anything → Shift+Enter', 'Started the selected Java configuration under the debugger and reached its source breakpoint');
   await panel(page).getByText('Run and Debug', { exact: true }).first().waitFor({ state: 'visible', timeout: 10000 });
   await page.locator('.debug-toolbar').getByRole('button', { name: /^Continue\b/ }).waitFor({ timeout: 10000 });
   if (javaKeys) await javaKeys.exerciseJavaEvaluate(page, step);
@@ -320,6 +342,56 @@ async function gridFor(page, contents) {
       if (await grid.isVisible().catch(() => false) && (await grid.textContent().catch(() => '') || '').includes(contents)) return frame;
     }
   }, 16000, `Query Results did not display the owned marker ${contents}.`);
+}
+
+async function databaseOutputFrame(page) {
+  return waitFor(async () => {
+    for (const candidate of page.frames()) {
+      if (candidate.url().startsWith('vscode-webview://') &&
+          await candidate.locator('#database-output').isVisible().catch(() => false)) return candidate;
+    }
+  }, 10000, 'Alt+8 did not display the Database Output log.');
+}
+
+async function databaseOutputByKey(page) {
+  await page.keyboard.press('Alt+8');
+  await assertResultsBelowEditor(page);
+  const frame = await databaseOutputFrame(page);
+  const log = frame.locator('#database-output-log');
+  await log.getByText(/desktop_native_probe/).first().waitFor({ timeout: 10000 });
+  assert.match(await log.textContent(), /1 row/i);
+  await frame.locator('#database-output-show-results').click();
+  await gridFor(page, '31807');
+
+  await lines(page).filter({ hasText: 'desktop_native_probe' }).first().click({ timeout: 10000 });
+  await page.keyboard.press('End');
+  await page.keyboard.insertText('\nSELECT rocketbrain_missing_output_column;');
+  await page.keyboard.press('Control+Enter');
+  await frame.locator('#message').filter({ hasText: /Unknown column/i }).waitFor({ timeout: 10000 });
+  await page.keyboard.press('Alt+8');
+  const errorOutput = (await databaseOutputFrame(page)).locator('#database-output-log [data-status="error"]');
+  const errorEntry = errorOutput.filter({ hasText: 'SELECT rocketbrain_missing_output_column' });
+  await errorEntry.waitFor({ timeout: 10000 });
+  assert.match(await errorEntry.textContent(), /Unknown column/i);
+  await frame.locator('#database-output-show-results').click();
+  step('Database workspace → Alt+8', 'Opened SQL output with the successful statement, its row count, and a separate real server error. Restored the result grid by its Results tab');
+}
+
+async function searchRowsByKey(page) {
+  await lines(page).filter({ hasText: 'desktop_native_probe' }).first().click({ timeout: 10000 });
+  await page.keyboard.press('Control+Alt+Shift+F');
+  const picker = quickPicker(page);
+  await picker.getByText('Full-Text Search', { exact: true }).waitFor({ timeout: 10000 });
+  await picker.getByText('Entire Current Database', { exact: true }).click({ timeout: 10000 });
+  await picker.getByText('Search Database Rows', { exact: true }).waitFor({ timeout: 10000 });
+  await picker.locator('input').fill('needle%_rocketbrain_050');
+  await page.keyboard.press('Enter');
+  const frame = await gridFor(page, 'needle%_rocketbrain_050');
+  const found = await frame.locator('#grid tbody').textContent();
+  assert.match(found, /transaction_probe/);
+  assert.match(found, /search_keymap_probe/);
+  assert.doesNotMatch(found, /needleXYZrocketbrain_050/);
+  step('Database workspace → Ctrl+Alt+Shift+F', 'Found a literal percent and underscore in rows across two tables on the live server');
 }
 
 const readValue = async config => {
@@ -546,7 +618,7 @@ async function exerciseDatabase(page, config) {
   await header(page, 'Database').waitFor({ state: 'visible', timeout: 10000 });
   await assertSideLayout(page, 'Explorer');
   await assertResultsBelowEditor(page);
-  step('Window toolbar → Database Mode', 'Database Explorer left, Files right, and Query Results below the editor');
+  step('Window toolbar → Database Mode', `Database Explorer left, Files right, and ${databaseToolName} below the editor`);
 
   if (ideKeys) await openSelectedDataSource(page);
   if (toolKeys) await disconnectDataSourceByKey(page, config);
@@ -562,8 +634,12 @@ async function exerciseDatabase(page, config) {
   await gridFor(page, '31807');
   await assertResultsBelowEditor(page);
   step('SQL console → Ctrl+Enter', 'Observed marker 31807 in the bottom panel after the statement terminator');
-  if (toolKeys) await exerciseToolWindows(page, 'Database workspace', { left: 'Database', right: 'Explorer', bottom: 'Query Results' });
+  if (toolKeys) await exerciseToolWindows(page, 'Database workspace', { left: 'Database', right: 'Explorer', bottom: databaseToolName });
   if (ideKeys) await readQueryHistoryByKey(page);
+  if (reviewKeys) {
+    await databaseOutputByKey(page);
+    await searchRowsByKey(page);
+  }
 
   const selectedDatabase = action(toolRail(page), 'Database Explorer');
   if (!await header(page, 'Database').isVisible()) await selectedDatabase.click({ timeout: 10000 });
@@ -635,9 +711,30 @@ async function exerciseDatabase(page, config) {
   await gridFor(page, newValue);
   assert.equal(await readValue(config), newValue);
   step('Database Explorer → bottom result grid edit', 'Staged cell, reviewed UPDATE, applied, committed and read back by separate SQL client');
-  if (minorKeys) await openReferencedTable(page, config, newValue);
+  const finalValue = reviewKeys ? await submitCommitByKey(page, frame, config, newValue) : newValue;
+  if (minorKeys) await openReferencedTable(page, config, finalValue);
   if (expandedKeys) await cancelQueryByKey(page, config);
   if (minorKeys) await cancelQueryByKey(page, config, true);
+}
+
+async function submitCommitByKey(page, frame, config, priorValue) {
+  const value = 'desktop-keyboard-submit-commit';
+  const cell = frame.locator('#grid [data-result-cell]').filter({ hasText: priorValue }).first();
+  await cell.focus();
+  await page.keyboard.press('Shift+Enter');
+  await frame.locator('#cell-value').fill(value);
+  await frame.getByRole('button', { name: 'Stage Cell', exact: true }).click();
+  await frame.locator('#grid [data-result-cell]').filter({ hasText: value }).focus();
+  await page.keyboard.press('Control+Alt+Shift+Enter');
+  await frame.locator('#review-sql').filter({ hasText: value }).waitFor({ timeout: 10000 });
+  assert.equal(await readValue(config), priorValue);
+  await waitFor(() => frame.locator('#review-panel').evaluate(section => section === document.activeElement),
+    6000, 'The staged SQL review did not receive keyboard focus.');
+  await page.keyboard.press('Control+Alt+Shift+Enter');
+  await frame.locator('#edit-status').filter({ hasText: 'Changes committed.' }).waitFor({ timeout: 10000 });
+  assert.equal(await readValue(config), value);
+  step('Result grid → Ctrl+Alt+Shift+Enter', 'Reviewed the exact UPDATE without writing, then submitted and committed by key. A separate SQL session saw the new value');
+  return value;
 }
 
 async function run(db) {
@@ -679,7 +776,7 @@ async function run(db) {
     }
     await panel(page).waitFor({ state: 'hidden', timeout: 10000 });
     step('Window toolbar → return to Java Mode', databaseOnly
-      ? 'Files and Query Results closed with Structure staying closed'
+      ? `Files and ${databaseToolName} closed with Structure staying closed`
       : 'Selected Structure restored and database results dock closed');
     return { executableSha256, ...hashes, product: product.nameShort, core: ready.vscode,
       build: product.rocketbrainDesktop.version, codeOssCommit: product.rocketbrainDesktop.codeOssCommit,
@@ -712,7 +809,18 @@ async function main() {
   console.log('Owned desktop smoke output: ' + output);
   const db = await (engine === 'mysql' ? startMysqlFixture() : startFixture());
   let result;
-  try { result = await run(db); }
+  try {
+    if (reviewKeys) {
+      const connection = await mysql.createConnection(db.config);
+      try {
+        await connection.query('ALTER TABLE transaction_probe ADD COLUMN keymap_search_probe VARCHAR(80)');
+        await connection.query('UPDATE transaction_probe SET keymap_search_probe=? WHERE id=1', ['needle%_rocketbrain_050']);
+        await connection.query('CREATE TABLE search_keymap_probe (id INT PRIMARY KEY, value_text VARCHAR(80)) ENGINE=InnoDB');
+        await connection.query('INSERT INTO search_keymap_probe VALUES (1, ?), (2, ?)', ['needle%_rocketbrain_050', 'needleXYZrocketbrain_050']);
+      } finally { await connection.end(); }
+    }
+    result = await run(db);
+  }
   finally { await db.stop(); }
   const evidence = path.join(output, 'desktop-native-receipt.json');
   fs.writeFileSync(evidence, JSON.stringify({ ...result, ownedFixtureStopped: true }, null, 2), { flag: 'wx' });

@@ -177,6 +177,8 @@ test('actual result Webview renders database values as text and routes history/c
     }
   } });
   const fakeView = {
+    visible: true,
+    show() {},
     webview: {
       cspSource: 'https://rocketbrain.test',
       asWebviewUri: uri => `https://rocketbrain.test/assets/${path.posix.basename(uri)}`,
@@ -228,6 +230,20 @@ test('actual result Webview renders database values as text and routes history/c
     assert.equal(await page.evaluate(() => window.__xss), undefined);
     assert.match(await page.locator('#status').textContent(), /1 rows.*limit reached.*2\.4 ms.*read only/);
     assert.equal(await page.locator('#copy').isDisabled(), false);
+  });
+
+  await t.test('Database Output renders captured SQL and execution details without changing the retained result', async () => {
+    await host.focusDatabaseOutput();
+    await page.locator('#database-output').waitFor();
+    assert.equal(await page.locator('#grid').isVisible(), false);
+    assert.equal(await page.locator('#database-output-log pre').textContent(), "SELECT '<payload>' AS test");
+    assert.match(await page.locator('#database-output-log').textContent(), /<b>MySQL source<\/b>.*1 row returned.*result limited.*2 ms/);
+    assert.equal(await page.locator('#database-output-log b').count(), 0);
+    await page.getByRole('button', { name: 'Clear Output', exact: true }).click();
+    await page.locator('#database-output-empty').waitFor();
+    await page.getByRole('button', { name: 'Results', exact: true }).click();
+    await page.locator('#grid').waitFor();
+    assert.equal(await page.locator('tbody td').nth(1).textContent(), attack);
   });
 
   await t.test('the result toolbar shows captured SQL as literal text without rerunning it', async () => {

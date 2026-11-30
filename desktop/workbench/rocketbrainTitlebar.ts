@@ -211,7 +211,7 @@ class RocketbrainWorkbench {
 		];
 		this.databaseToolActions = [
 			this.toolWindow('Database Explorer', 'database', projectContainer, Parts.SIDEBAR_PART, 'container'),
-			this.toolWindow('Query Results', 'table', resultsContainer, Parts.PANEL_PART, 'container'),
+			this.toolWindow('Database Output', 'output', resultsContainer, Parts.PANEL_PART, 'container'),
 			this.toolWindow('Files', 'folder', filesContainer, Parts.AUXILIARYBAR_PART, 'container'),
 		];
 		this.toolActions = [...this.javaToolActions, ...this.databaseToolActions];

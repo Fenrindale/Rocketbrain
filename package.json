@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.180.5",
+  "version": "0.180.6",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -98,6 +98,7 @@
       { "command": "rocketbrain.mode.datagrip", "title": "Switch to DataGrip Mode", "category": "Rocketbrain" },
       { "command": "rocketbrain.mode.all", "title": "Show All Tools", "category": "Rocketbrain" },
       { "command": "rocketbrain.showQueryResults", "title": "Show Query Results", "category": "Rocketbrain", "icon": "$(table)" },
+      { "command": "rocketbrain.showDatabaseOutput", "title": "Show Database Output", "category": "Rocketbrain", "icon": "$(output)" },
       { "command": "rocketbrain.java.copyAsyncTraceHelper", "title": "Copy Java Async Trace Helper", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted" },
       { "command": "rocketbrain.java.copyReactorAsyncTraceHelper", "title": "Copy Reactor Async Trace Helper", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted" },
       { "command": "rocketbrain.java.showAsyncTaskStack", "title": "Show Java Async Submission Stack", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && debugState == stopped" },
@@ -432,6 +433,7 @@
       { "command": "rocketbrain.sql.savedQueries", "title": "Saved SQL Queries", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted" },
       { "command": "rocketbrain.sql.queryHistory", "title": "Query History", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted", "icon": "$(history)" },
       { "command": "rocketbrain.db.searchSources", "title": "Search SQL Files, Database Objects and DDL", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted", "icon": "$(search)" },
+      { "command": "rocketbrain.db.searchRows", "title": "Full-Text Search…", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && rocketbrain.mysqlConnected", "icon": "$(search)" },
       { "command": "rocketbrain.schemaCatalog.select", "title": "Choose Catalog Schemas", "category": "Rocketbrain", "icon": "$(list-selection)", "enablement": "rocketbrain.mysqlConnected && isWorkspaceTrusted" },
       { "command": "rocketbrain.schemaCatalog.refresh", "title": "Refresh Schema Catalog", "category": "Rocketbrain", "icon": "$(refresh)", "enablement": "rocketbrain.mysqlConnected && isWorkspaceTrusted" },
       { "command": "rocketbrain.schemaCatalog.hide", "title": "Hide This Catalog Object", "category": "Rocketbrain", "enablement": "rocketbrain.mysqlConnected && isWorkspaceTrusted" },
@@ -1348,6 +1350,7 @@
         "category": "Rocketbrain",
         "icon": "$(play)"
       },
+      { "command": "rocketbrain.java.workbench.runAnything", "title": "Run Anything", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && workspaceFolderCount > 0 && !inDebugMode" },
       {
         "command": "rocketbrain.java.workbench.debug",
         "title": "Debug Java Configuration",
@@ -1753,6 +1756,7 @@
         { "command": "rocketbrain.java.configureNullChecks", "group": "project@3" }
       ],
       "rocketbrain.idea.run": [
+        { "command": "rocketbrain.java.workbench.runAnything", "group": "navigation" },
         { "command": "rocketbrain.java.workbench.configureRun", "group": "run@1" },
         { "command": "rocketbrain.java.workbench.configureSpringRun", "group": "run@2" },
         { "command": "rocketbrain.java.workbench.startRunGroup", "group": "run@3" },
@@ -1966,6 +1970,7 @@
         { "command": "rocketbrain.kubernetes.refresh", "when": "view == rocketbrain.kubernetes", "group": "navigation@2" },
         { "command": "rocketbrain.kubernetes.disconnect", "when": "view == rocketbrain.kubernetes", "group": "navigation@3" },
         { "command": "rocketbrain.db.searchSources", "when": "view == rocketbrain.databases && isWorkspaceTrusted", "group": "navigation@4" },
+        { "command": "rocketbrain.db.searchRows", "when": "view == rocketbrain.databases && isWorkspaceTrusted && rocketbrain.mysqlConnected", "group": "search@1" },
         {
           "command": "rocketbrain.schema.exportDdl",
           "when": "view == rocketbrain.databases && rocketbrain.mysqlConnected && isWorkspaceTrusted",
@@ -2043,6 +2048,7 @@
           "group": "connection"
         },
         { "command": "rocketbrain.schema.createTable", "when": "view == rocketbrain.databases && rocketbrain.mysqlConnected && isWorkspaceTrusted", "group": "schema@1" },
+        { "command": "rocketbrain.db.searchRows", "when": "view == rocketbrain.databases && rocketbrain.mysqlConnected && isWorkspaceTrusted", "group": "search@1" },
         {
           "command": "rocketbrain.schema.openObjectSource",
           "when": "view == rocketbrain.databases",

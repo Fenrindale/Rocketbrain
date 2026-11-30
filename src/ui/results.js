@@ -22,6 +22,41 @@
   const savedLayouts = new Map(vscode.getState?.()?.layouts || []);
   for (const [id, item] of vscode.getState?.()?.drafts || []) drafts.set(id, { ...item, updates: new Map(item.updates), deletes: new Set(item.deletes) });
   const $ = id => document.getElementById(id);
+  function showDatabaseOutput(show, focus = false) {
+    const opening = show && $('database-output').hidden;
+    for (const id of ['result-toolbar', 'tabs', 'result-content', 'status']) $(id).hidden = show;
+    $('database-output').hidden = !show;
+    $('database-output-show-results').setAttribute('aria-pressed', String(!show));
+    $('database-output-show-output').setAttribute('aria-pressed', String(show));
+    if (opening) $('database-output-log').scrollTop = $('database-output-log').scrollHeight;
+    if (show && focus) $('database-output').focus();
+  }
+  function renderDatabaseOutput(entries) {
+    const list = $('database-output-log');
+    const pinnedToEnd = list.scrollHeight - list.clientHeight - list.scrollTop < 24;
+    const items = document.createDocumentFragment();
+    for (const entry of entries) {
+      const item = document.createElement('li');
+      item.dataset.status = entry.status;
+      const source = document.createElement('div');
+      source.className = 'database-output-source';
+      source.textContent = `${new Date(entry.timestamp).toLocaleTimeString()} · ${entry.source}`;
+      const sql = document.createElement('pre');
+      sql.textContent = entry.sql;
+      const message = document.createElement('div');
+      message.className = 'database-output-message';
+      message.textContent = entry.message;
+      item.append(source, sql, message);
+      items.append(item);
+    }
+    list.replaceChildren(items);
+    if (pinnedToEnd) list.scrollTop = list.scrollHeight;
+    $('database-output-empty').hidden = entries.length > 0;
+    $('database-output-clear').disabled = entries.length === 0;
+  }
+  $('database-output-show-results').onclick = () => showDatabaseOutput(false);
+  $('database-output-show-output').onclick = () => showDatabaseOutput(true);
+  $('database-output-clear').onclick = () => vscode.postMessage({ type: 'clearDatabaseOutput' });
   function options(control, values, selected) {
     control.replaceChildren(...values.map(({ value, label }) => {
       const option = document.createElement('option');
@@ -533,6 +568,8 @@
     $('discard').disabled = !dirty || cellOpen || record.editBusy || Boolean(item.pendingRequestId);
     $('review').disabled = !enabled || !dirty || cellOpen;
     $('apply').disabled = !enabled || !record.review || cellOpen;
+    $('submit-commit').hidden = $('submit-commit-scope').hidden = session?.autocommit !== false;
+    $('submit-commit').disabled = $('apply').disabled || !dirty;
     $('commit').disabled = !enabled || dirty || !session?.inTransaction || cellOpen;
     $('rollback').disabled = !enabled || dirty || !session?.inTransaction || cellOpen;
     $('reload').disabled = blocked || dirty || cellOpen;
@@ -1744,7 +1781,7 @@
         const td = tr.insertCell();
         td.tabIndex = -1;
         td.dataset.resultCell = '';
-        td.setAttribute('aria-keyshortcuts', 'Shift+F10 Control+Enter Control+F12 Control+F Shift+Space');
+        td.setAttribute('aria-keyshortcuts', 'Shift+F10 Control+Enter Control+Alt+Shift+Enter Control+F12 Control+F Shift+Space');
         registerDataCell(td, active, row, index, 'grid');
         presentDataCell(td, active, row, index, enabled);
         pin(td, index);
@@ -1970,6 +2007,14 @@
     send('scrollTable', { direction, modelId: record.result.edit.modelId });
   }
   window.addEventListener('message', event => {
+    if (event.data?.type === 'databaseOutput') {
+      if (Array.isArray(event.data.entries)) renderDatabaseOutput(event.data.entries);
+      return;
+    }
+    if (event.data?.type === 'focusDatabaseOutput') {
+      showDatabaseOutput(true, true);
+      return;
+    }
     if (event.data?.type === 'resultQueryNoLongerCancellable') {
       const record = history.find(item => item.id === event.data.id);
       if (record) record.canCancelQuery = false;
@@ -1982,6 +2027,7 @@
       return;
     }
     if (event.data?.type === 'focusResults') {
+      showDatabaseOutput(false);
       if (editingCell && !$('cell-editor').hidden) focusCellEditor();
       else focusResultTab(resultTabs().find(button => button.getAttribute('aria-selected') === 'true'));
       return;
@@ -1990,6 +2036,7 @@
       const { id, rowId, modelId } = event.data;
       const record = history.find(item => item.id === id);
       if ((!editingCell || editingCell.id === id) && record) {
+        showDatabaseOutput(false);
         let row;
         const model = record.result?.edit || record.result?.relatedRows;
         if (rowId && model?.modelId === modelId) {
@@ -2035,6 +2082,7 @@
       return;
     }
     if (event.data?.type !== 'results' || !Array.isArray(event.data.history)) return;
+    if (event.data.showResults) showDatabaseOutput(false);
     const previous = history.at(-1)?.id, keepEditor = editingCell || current()?.result?.edit && !current().readOnly; history = event.data.history;
     let returnFocus;
     if (editingCell && history.find(record => record.id === editingCell.id)?.result?.edit?.modelId !== editingCell.modelId) {
@@ -2167,10 +2215,13 @@
   $('discard').onclick = () => { const record = current(), item = draft(record); item.updates.clear(); item.deletes.clear(); item.inserts = []; changed(record); };
   $('review').onclick = () => send('reviewChanges', { changes: changes(draft(current())) });
   $('apply').onclick = () => send('applyChanges', { reviewId: current()?.review?.reviewId });
+  $('submit-commit').onclick = () => send('submitCommitChanges', { reviewId: current()?.review?.reviewId });
   $('review-panel').onkeydown = event => {
-    if (event.key !== 'Enter' || !event.ctrlKey || event.altKey || event.shiftKey || event.metaKey || event.isComposing) return;
+    if (event.key !== 'Enter' || !event.ctrlKey || event.altKey !== event.shiftKey || event.metaKey || event.isComposing) return;
+    const button = $(event.altKey ? 'submit-commit' : 'apply');
+    if (button.hidden || button.disabled || $('review-panel').hidden) return;
     event.preventDefault(); event.stopPropagation();
-    if (!event.repeat && !$('review-panel').hidden) $('apply').click();
+    if (!event.repeat) button.click();
   };
   for (const [id, type] of [['enable-edit', 'enableEdit'], ['restore-browsing', 'restoreBrowsing'], ['commit', 'commitChanges'], ['rollback', 'rollbackChanges'], ['reload', 'reloadTable']]) $(id).onclick = () => send(type);
   $('copy').onclick = () => send('copy');
@@ -2419,7 +2470,18 @@
         !record?.result?.columns.length || resultLayout(record).mode !== 'grid') return false;
     const key = event.key.toLowerCase(), row = position ? cell.parentElement : undefined;
     let action;
-    if (event.ctrlKey && !event.shiftKey) {
+    if (event.ctrlKey && event.altKey && event.shiftKey && key === 'enter') {
+      const session = record.sessionState || record.result.state;
+      if (session?.autocommit === false && !$('edit-tools').hidden && !$('review').disabled) {
+        action = () => {
+          if (!$('review-panel').hidden) $('review-panel').focus();
+          else {
+            keyboardReview = { id: record.id, position };
+            $('review').click();
+          }
+        };
+      }
+    } else if (event.ctrlKey && !event.shiftKey) {
       if (event.altKey) {
         if (key === 'z') action = () => revertGridChange(record, position);
         else if (key === 'arrowup') action = () => { if (!$('browse-tools').hidden) $('page-previous').click(); };

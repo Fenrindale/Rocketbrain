@@ -1365,6 +1365,38 @@ class MysqlService {
       if (this._measurementSession === session) this._measurementSession = undefined;
     }
   }
+  async searchRows(catalog, request, { assertCurrent, cancellation } = {}) {
+    const { searchDatabaseRows } = require('./row-search');
+    this._assertOpen();
+    if (catalog?.database !== this._options.database || !this._catalogConnections.has(catalog)) {
+      throw Error('Refresh the live database catalog before searching rows.');
+    }
+    if (this._rowSearchSession) throw Error('A database row search is already running.');
+    const session = newSession('database-row-search', true, this._options.database);
+    this._rowSearchSession = session;
+    const cancelled = () => fail('ROCKETBRAIN_CANCELLED', 'The row search was cancelled.');
+    const check = () => {
+      if (cancellation?.isCancellationRequested) throw cancelled();
+      this._assertOpen();
+      assertCurrent?.();
+    };
+    let subscription;
+    try {
+      subscription = cancellation?.onCancellationRequested?.(() => this._lose(session, cancelled()));
+      check();
+      await this._ensureConnection(session);
+      check();
+      this._observe(session, await this._control(session, 'START TRANSACTION READ ONLY'));
+      const query = (sql, values, bound) => this._stream(session, sql, parameters(values), bound, false,
+        { category: 'metadata', operation: 'SELECT', database: catalog.database });
+      return await searchDatabaseRows(query, catalog, request, check);
+    } finally {
+      subscription?.dispose();
+      session.closed = true;
+      this._lose(session, fail('ROCKETBRAIN_CLOSED', 'The isolated row search session closed.'));
+      this._rowSearchSession = undefined;
+    }
+  }
   async schema() {
     const result = await this._metadataQuery('SELECT TABLE_NAME, COLUMN_NAME, COLUMN_TYPE, COLUMN_KEY FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ? ORDER BY TABLE_NAME, ORDINAL_POSITION', [this._options.database]);
     const tables = new Map();
@@ -1516,6 +1548,9 @@ class MysqlService {
     this._disposed = true;
     if (this._measurementSession) {
       this._lose(this._measurementSession, fail('ROCKETBRAIN_CLOSED', 'The isolated measurement session closed.'));
+    }
+    if (this._rowSearchSession) {
+      this._lose(this._rowSearchSession, fail('ROCKETBRAIN_CLOSED', 'The isolated row search session closed.'));
     }
     try{
     this._schemaRenamer.dispose();

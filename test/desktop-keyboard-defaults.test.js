@@ -194,8 +194,11 @@ test('IDE keys route by active editor, focused database object, and Java debug s
   expectRule('ctrl+f2', 'rocketbrain.cancelQuery', /datagrip.*sqlToolbarCanCancel.*editorTextFocus/);
   expectRule('ctrl+f2', 'rocketbrain.connections.disconnectSelectedSource', /datagrip.*isWorkspaceTrusted.*listFocus.*focusedView == rocketbrain.connections.*sourceSelected/);
   expectRule('ctrl+shift+f12', 'rocketbrain.desktop.toggleToolWindows', /^!inQuickOpen$/);
+  expectRule('alt+8', 'rocketbrain.showDatabaseOutput', /workspaceMode == datagrip$/);
   expectRule('ctrl+shift+f8', 'workbench.debug.action.focusBreakpointsView', /intellij/);
   expectRule('alt+f8', 'rocketbrain.java.evaluateExpression', /debugState == stopped.*intellij.*isWorkspaceTrusted/);
   expectRule('shift+f7', 'rocketbrain.java.smartStepInto', /debugState == stopped.*intellij.*isWorkspaceTrusted.*debugType == rocketbrain-java/);
   expectRule('alt+shift+f7', 'rocketbrain.java.forceStepInto', /debugState == stopped.*intellij.*isWorkspaceTrusted.*debugType == rocketbrain-java/);
+  expectRule('ctrl ctrl', 'rocketbrain.java.workbench.runAnything', /intellij.*isWorkspaceTrusted.*workspaceFolderCount > 0.*!inQuickInput.*!inDebugMode/);
+  expectRule('shift+enter', 'rocketbrain.java.workbench.runAnythingDebug', /inQuickInput.*runAnythingVisible.*intellij.*isWorkspaceTrusted/);
 });

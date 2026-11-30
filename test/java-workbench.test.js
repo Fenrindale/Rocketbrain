@@ -19,6 +19,90 @@ test('Run and Debug in an empty project open configuration choices without start
  assert.deepEqual(s.messages, []);
 });
 
+function runAnythingPicker(vscode) {
+ const shown = new vscode.EventEmitter(), context = new Map();
+ vscode.QuickPickItemKind = { Separator: -1 };
+ vscode.commands.executeCommand = async (command, key, value) => {
+  assert.equal(command, 'setContext');
+  context.set(key, value);
+ };
+ vscode.window.createQuickPick = () => {
+  const accepted = new vscode.EventEmitter(), hidden = new vscode.EventEmitter();
+  return {
+   activeItems: [], selectedItems: [],
+   onDidAccept: accepted.event, onDidHide: hidden.event,
+   show() { shown.fire(this); }, hide() { hidden.fire(); },
+   focus(label) { this.activeItems = this.items.filter(item => item.label === label); },
+   choose(label) { this.focus(label); this.selectedItems = this.activeItems; accepted.fire(); },
+   dispose() { accepted.dispose(); hidden.dispose(); }
+  };
+ };
+ const next = () => new Promise(resolve => {
+  const sub = shown.event(picker => { sub.dispose(); resolve(picker); });
+ });
+ return { next, context };
+}
+
+test('Run Anything selects saved Java runs, Shift dispatches debug, and Maven accepts known goals', async t => {
+ const f = F.fixture(t), s = F.fakeVscode(f), picker = runAnythingPicker(s.vscode);
+ const workbench = registerJavaWorkbench(s.context, s.vscode, s.java, s.output, { runner: s.runner });
+ t.after(() => workbench.dispose());
+ await workbench.refresh();
+ await workbench.saveRunConfiguration({projectUri: f.uri, name: 'Run fixture', mainClass: 'demo.Main'});
+ const show = s.commands.get('rocketbrain.java.workbench.runAnything');
+ const debug = s.commands.get('rocketbrain.java.workbench.runAnythingDebug');
+ let ready = picker.next(), result = show(), popup = await ready;
+ assert.equal(popup.title, 'Run Anything');
+ assert.equal(picker.context.get('rocketbrain.java.runAnythingVisible'), true);
+ popup.focus('mvn compile');
+ await debug();
+ assert.equal(s.starts.length + s.specs.length, 0);
+ popup.choose('Run fixture');
+ await result;
+ assert.equal(s.starts[0].configuration.noDebug, true);
+ await workbench.stop();
+
+ ready = picker.next(); result = show(); popup = await ready;
+ popup.focus('Run fixture');
+ await debug();
+ await result;
+ assert.equal(s.starts[1].configuration.noDebug, false);
+ await workbench.stop();
+
+ ready = picker.next(); result = show(); popup = await ready;
+ popup.choose('mvn compile');
+ assert.equal((await result).state, 'succeeded');
+ assert.equal(s.specs.at(-1).args.at(-1), 'compile');
+ assert.equal(picker.context.get('rocketbrain.java.runAnythingVisible'), false);
+});
+
+test('Run Anything discovers Gradle only after a selection, searches exact observed tasks, and cancels on folder changes', async t => {
+ const f = F.fixture(t, { tool: 'gradle' }), s = F.fakeVscode(f), picker = runAnythingPicker(s.vscode);
+ const workbench = registerJavaWorkbench(s.context, s.vscode, s.java, s.output, { runner: s.runner });
+ t.after(() => workbench.dispose());
+ await workbench.refresh();
+ const show = s.commands.get('rocketbrain.java.workbench.runAnything');
+ let ready = picker.next(), result = show(), popup = await ready;
+ assert.equal(s.specs.length, 0);
+ assert.equal(popup.items.some(item => item.label === 'gradle :probe'), false);
+ ready = picker.next();
+ popup.choose('Discover Gradle Tasks');
+ popup = await ready;
+ assert.equal(s.specs.length, 1);
+ popup.choose('gradle :probe');
+ assert.equal((await result).state, 'succeeded');
+ assert.equal(s.specs.at(-1).args.at(-1), ':probe');
+ fs.appendFileSync(path.join(f.root, 'build.gradle'), '\n// changed by the workspace');
+ await workbench.refresh();
+ ready = picker.next(); result = show(); popup = await ready;
+ assert.equal(popup.items.some(item => item.label === 'gradle :probe'), false);
+ assert.ok(popup.items.some(item => item.label === 'Discover Gradle Tasks'));
+ s.foldersChanged.fire([]);
+ await result;
+ assert.equal(picker.context.get('rocketbrain.java.runAnythingVisible'), false);
+ assert.equal(s.specs.length, 2);
+});
+
 test('a canonical late-build descriptor remains inside an aliased workspace root',t=>{
  const f=F.fixture(t),file=path.join(f.root,'pom.xml'),alias=path.join(f.parent,'WORKSP~1');
  const native=fs.realpathSync.native;

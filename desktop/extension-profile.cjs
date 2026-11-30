@@ -54,6 +54,12 @@ function applyDesktopExtensionProfile(manifest) {
   }
   contributions.notebooks = (contributions.notebooks || []).filter(entry => !isDesktopExcludedContribution(entry.type));
   contributions.commands = (contributions.commands || []).filter(entry => !isDesktopExcludedContribution(entry.command));
+  for (const container of contributions.viewsContainers?.panel || []) {
+    if (container.id === 'rocketbrain-query-panel') container.title = 'Database Output';
+  }
+  for (const view of contributions.views?.['rocketbrain-query-panel'] || []) {
+    if (view.id === 'rocketbrain.results') view.name = 'Database Output';
+  }
   contributions.keybindings = (contributions.keybindings || []).filter(binding =>
     desktopKeybinding(binding) && binding.command !== selectedConsoleBinding.command && binding.command !== selectedTableBinding.command);
   contributions.keybindings.push(selectedConsoleBinding, selectedTableBinding);

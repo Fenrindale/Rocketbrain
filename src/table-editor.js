@@ -242,7 +242,7 @@ class TableEditor {
         this.results.editState(id, { hasDraft: message.count > 0, draftCount: message.count, draftRevision: message.draftRevision, ...(!record.editBusy ? { review: undefined } : {}) }); return;
       }
       if (message.type === 'invalidateReview') { if (!record.editBusy) this.results.editState(id, { review: undefined }); return; }
-      if (!['enableEdit', 'reviewChanges', 'applyChanges', 'commitChanges', 'rollbackChanges', 'reloadTable', 'browseTable', 'restoreBrowsing','inspectBulk','inspectXlsx','inspectXlsxSheet','prepareBulk'].includes(message.type)) return;
+      if (!['enableEdit', 'reviewChanges', 'applyChanges', 'submitCommitChanges', 'commitChanges', 'rollbackChanges', 'reloadTable', 'browseTable', 'restoreBrowsing','inspectBulk','inspectXlsx','inspectXlsxSheet','prepareBulk'].includes(message.type)) return;
       if (context.relation && !['reloadTable', 'browseTable', 'restoreBrowsing'].includes(message.type)) {
         throw new Error('Related table previews are read-only.');
       }
@@ -333,11 +333,16 @@ class TableEditor {
           // No identifiers, source values or SQL supplied by the Webview are trusted.
           const review = await context.db.reviewChangeSet({ sessionId: context.sessionId, modelId: record.result.edit.modelId, updates: changes.updates, inserts: changes.inserts, deletes: changes.deletes });
           this.results.editState(id, { review: { ...review, draftRevision: message.draftRevision }, editMessage: 'Review the parameterized statements and values. Apply runs them; Commit persists the transaction.' });
-        } else if (message.type === 'applyChanges') {
+        } else if (message.type === 'applyChanges' || message.type === 'submitCommitChanges') {
           if (!record.review || record.review.reviewId !== message.reviewId || record.review.draftRevision !== message.draftRevision) throw new Error('Review the current changes before applying them.');
+          const submitAndCommit = message.type === 'submitCommitChanges';
+          if (submitAndCommit && (record.draftRevision !== message.draftRevision || !record.hasDraft)) {
+            throw new Error('The staged edits changed. Review them again before committing.');
+          }
           const reviewId = record.review.reviewId;
           this.results.editState(id, { review: undefined });
-          const applied = await context.db.applyChangeSet({ sessionId: context.sessionId, reviewId });
+          const applied = await context.db.applyChangeSet({ sessionId: context.sessionId, reviewId, submitAndCommit });
+          if (applied.committed) completed = 'Changes committed.';
           if (applied.result) { this._retain(context, applied.result); this.results.finish(id, applied.result); }
           else await this._load(id, context);
           const session = context.db.getSessionState(context.sessionId);

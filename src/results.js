@@ -8,6 +8,7 @@ const { createResultSorts, sortPresetName } = require('./db/result-sorts');
 const { analyzeResult, numericColumns } = require('./db/result-analysis');
 const { mapResult, mapColumns } = require('./db/result-map');
 const { compareDatasets: compareCaptures, selectDatasetChanges } = require('./db/dataset-comparison');
+const { createDatabaseOutput } = require('./db/database-output');
 const tabActions = new Set(['closeResult', 'renameResult', 'setResultPin']);
 const tsvField = value => spreadsheetText(value).replace(/[\t\r\n]/gu, ' ');
 function resultName(value) {
@@ -27,6 +28,7 @@ class ResultsView {
     this.focusQueryEditor = focusQueryEditor;
     this.canFocusQueryEditor = canFocusQueryEditor;
     this.selectedResultId = undefined;
+    this.databaseOutput = createDatabaseOutput();
     this.viewGeneration = 0;
     this.viewReady = false;
     this.focusRequested = false;
@@ -46,7 +48,9 @@ class ResultsView {
     const script = view.webview.asWebviewUri(v.Uri.joinPath(root, 'results.js'));
     const style = view.webview.asWebviewUri(v.Uri.joinPath(root, 'results.css'));
     view.webview.html = `<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${view.webview.cspSource}; script-src 'nonce-${nonce}';"><link rel="stylesheet" href="${style}"><title>Query Results</title></head><body>
-<header><div class="brand">QUERY RESULTS</div><div id="source">Offline demo · SQLite</div><span class="spacer"></span><label for="result-view">View</label><select id="result-view" disabled><option value="grid">Grid</option><option value="record">Record</option><option value="tree">Tree</option><option value="text">Text</option><option value="transpose">Transpose</option><option value="chart">Chart</option><option value="compare">Compare</option><option value="map" disabled>Map</option></select><button id="copy" disabled>Copy TSV</button><label for="export-format">Format</label><select id="export-format" disabled><option value="csv">CSV</option><option value="json">JSON</option><option value="xlsx">Excel XLSX</option><option value="insert">SQL INSERT</option><option value="extractor">Custom Extractor</option></select><button id="export" disabled>Export CSV</button><button id="pin-result" aria-pressed="false" disabled>Pin Result</button><button id="rename-result" disabled>Rename Result</button><button id="close-result">Close Result</button><button id="focus-query-editor" hidden>Focus Query Editor</button></header>
+<div id="database-output-tabs" role="group" aria-label="Database Output tabs"><button id="database-output-show-results" type="button" aria-controls="result-content" aria-pressed="true">Results</button><button id="database-output-show-output" type="button" aria-controls="database-output" aria-pressed="false" aria-keyshortcuts="Alt+8">Output</button></div>
+<section id="database-output" aria-label="Database execution output" tabindex="-1" hidden><div id="database-output-controls"><button id="database-output-clear" type="button" disabled>Clear Output</button></div><p id="database-output-empty">Run SQL to see its execution output here.</p><ol id="database-output-log" tabindex="0" aria-label="SQL execution log"></ol></section>
+<header id="result-toolbar"><div class="brand">QUERY RESULTS</div><div id="source">Offline demo · SQLite</div><span class="spacer"></span><label for="result-view">View</label><select id="result-view" disabled><option value="grid">Grid</option><option value="record">Record</option><option value="tree">Tree</option><option value="text">Text</option><option value="transpose">Transpose</option><option value="chart">Chart</option><option value="compare">Compare</option><option value="map" disabled>Map</option></select><button id="copy" disabled>Copy TSV</button><label for="export-format">Format</label><select id="export-format" disabled><option value="csv">CSV</option><option value="json">JSON</option><option value="xlsx">Excel XLSX</option><option value="insert">SQL INSERT</option><option value="extractor">Custom Extractor</option></select><button id="export" disabled>Export CSV</button><button id="pin-result" aria-pressed="false" disabled>Pin Result</button><button id="rename-result" disabled>Rename Result</button><button id="close-result">Close Result</button><button id="focus-query-editor" hidden>Focus Query Editor</button></header>
 <nav id="tabs" role="tablist" aria-label="Query result history" tabindex="-1"></nav><section id="result-content" role="tabpanel" tabindex="0">
 <div id="result-query-tools" hidden><button id="show-result-sql" type="button" aria-expanded="false" aria-controls="result-sql" disabled>Show Result SQL</button></div>
 <section id="result-sql" aria-label="Captured query SQL" hidden tabindex="0"><pre id="result-sql-text"></pre></section>
@@ -62,7 +66,7 @@ class ResultsView {
 <section id="browse-tools" aria-label="Server table browsing" hidden><div class="browse-navigation"><button id="page-previous">Previous Page</button><span id="page-label"></span><button id="page-next">Next Page</button><label id="continuous-scroll-choice" hidden><input id="continuous-scroll" type="checkbox"> Continuous scroll</label><label>Rows <select id="page-size" aria-label="Rows per page"><option>25</option><option>50</option><option>100</option><option selected>200</option><option>500</option></select></label><button id="browse-options" aria-expanded="false">Sort and Filter</button></div><form id="browse-form" hidden><div><strong>Sort columns</strong><div id="sort-rules"></div><button id="add-sort" type="button">Add Sort</button></div><div id="sort-presets" class="browse-actions" hidden><label>Saved sort <select id="saved-sort" aria-label="Saved sort"></select></label><button id="load-sort" type="button">Load Sort</button><button id="save-sort" type="button">Save Applied Sort</button><button id="remove-sort" type="button">Remove Saved Sort</button></div><div id="filter-presets" class="browse-actions" hidden><label>Saved filter <select id="saved-filter" aria-label="Saved filter"></select></label><button id="load-filter" type="button">Load Filter</button><button id="save-filter" type="button">Save Applied Filters</button><button id="remove-filter" type="button">Remove Saved Filter</button></div><div id="column-search" class="browse-rule"><label>Search column <select id="browse-search-column"></select></label><input id="browse-search-text" aria-label="Column search value" type="text" autocomplete="off" spellcheck="false"><button id="browse-search-add" type="button">Add Search Rule</button></div><div><strong>Filters (top-level conditions all match)</strong><div id="filter-rules"></div><div class="browse-actions"><button id="add-filter" type="button">Add Filter</button><button id="add-filter-group" type="button">Add Filter Group</button></div></div><div class="browse-actions"><button id="apply-browse" type="submit">Apply Sort and Filters</button><button id="clear-browse" type="button">Clear Sort and Filters</button></div></form><div id="browse-status" role="status"></div></section>
 <section id="edit-tools" aria-label="Table editing" hidden><button id="enable-edit">Enable Editing</button><button id="restore-browsing" title="Roll back this session and switch to read-only browsing. Commit first to keep applied changes." hidden>Roll Back and Browse</button><button id="add-row">Add Row</button><button id="paste-cells">Paste Cells</button><button id="import-text">Import CSV/TSV</button><button id="import-file">Choose CSV/TSV File</button><button id="import-xlsx">Choose XLSX File</button><button id="discard">Discard Draft</button><button id="review">Review SQL</button><button id="apply">Apply Reviewed Changes</button><button id="commit">Commit</button><button id="rollback">Roll Back</button><button id="reload">Reload</button><span id="draft-count"></span></section>
 <div id="edit-status" role="status" aria-live="polite" hidden></div>
-<section id="review-panel" aria-label="SQL change review" tabindex="-1" aria-keyshortcuts="Control+Enter" hidden><strong>Review SQL and bound values</strong><pre id="review-sql"></pre></section>
+<section id="review-panel" aria-label="SQL change review" tabindex="-1" aria-keyshortcuts="Control+Enter Control+Alt+Shift+Enter" hidden><strong>Review SQL and bound values</strong><pre id="review-sql"></pre><button id="submit-commit" aria-keyshortcuts="Control+Alt+Shift+Enter" aria-describedby="submit-commit-scope">Submit and Commit</button> <span id="submit-commit-scope">Commits all pending work in this table's session.</span></section>
 <form id="cell-editor" hidden><label id="cell-label" for="cell-value">Value</label><label id="cell-format-label">Format <select id="cell-format"></select></label><label><input id="cell-null" type="checkbox">SQL NULL</label><textarea id="cell-value" rows="5" autocomplete="off" spellcheck="false" aria-describedby="cell-hint cell-error"></textarea><div id="cell-hint"></div><div id="cell-error" role="alert" hidden></div><button type="submit">Stage Cell</button><button id="cancel-cell" type="button">Cancel</button></form>
 <dialog id="cell-value-dialog" aria-label="Value Editor"></dialog>
 <section id="bulk-panel" aria-label="Bulk table changes" hidden><form id="bulk-form"><strong id="bulk-title">Paste cells</strong><label id="bulk-format-label">Format <select id="bulk-delimiter"><option value="tab">TSV (tabs)</option><option value="comma">CSV (commas)</option></select></label><label id="bulk-header-label"><input type="checkbox" id="bulk-header" checked>First row contains column headers</label><div id="bulk-anchor"><label>Start row <select id="bulk-row"></select></label><label>Start column <select id="bulk-column"></select></label><label><input type="checkbox" id="bulk-across-pages">Continue into following server pages</label></div><div id="xlsx-options" hidden><label>Worksheet <select id="xlsx-sheet" aria-label="XLSX worksheet"></select></label><label>Formulas <select id="xlsx-formulas"><option value="reject">Reject formula cells</option><option value="cached">Use stored cached results (may be stale)</option></select></label><label>Absent or blank cells <select id="xlsx-blanks"><option value="empty">Empty text</option><option value="null">SQL NULL</option></select></label><p>Formulas are never evaluated. Only stored values are imported. Explicit empty strings stay text. Numeric XML values retain their stored precision; formatting is not imported. Date styles convert with the workbook date system; fractions truncate to microseconds and hidden nonzero time is retained.</p></div><label id="bulk-text-label" for="bulk-text">Text data</label><textarea id="bulk-text" rows="6" spellcheck="false" placeholder="Paste CSV or TSV text here"></textarea><label id="bulk-null-label"><input id="bulk-null-enabled" type="checkbox">Use an unquoted token for SQL NULL</label><input id="bulk-null-token" value="\\N" aria-label="SQL NULL token" maxlength="100"><div id="bulk-mapping"></div><div id="bulk-summary" role="status"></div><button id="bulk-inspect" type="button">Inspect Input and Map Columns</button><button id="bulk-stage" type="submit">Stage Bulk Changes</button><button id="bulk-cancel" type="button">Close</button></form></section>
@@ -76,8 +80,16 @@ class ResultsView {
       if (msg.type === 'ready') {
         if (this.view !== view) return;
         this.viewReady = true;
+        this.sendDatabaseOutput();
         this.send();
         await this.postFocus();
+        return;
+      }
+      if (msg.type === 'clearDatabaseOutput') {
+        if (this.view === view && this.viewReady && view.visible) {
+          this.databaseOutput.clear();
+          this.sendDatabaseOutput();
+        }
         return;
       }
       if (msg.type === 'focusQueryEditor') {
@@ -151,7 +163,7 @@ class ResultsView {
         const xlsx=msg.type==='chooseXlsxFile',sourceModel=record.result.edit.modelId,selected=await v.window.showOpenDialog({canSelectMany:false,filters:xlsx?{'Excel workbook':['xlsx']}:{'CSV or TSV text':['csv','tsv']},title:xlsx?'Choose an XLSX workbook to stage':'Choose a UTF-8 CSV or TSV file to stage'});
         if(selected?.length){if(record.result?.edit?.modelId!==sourceModel||record.hasDraft||record.review||record.closing)throw new Error('The table changed while choosing a file. Choose it again.');const uri=selected[0],fs=require('node:fs'),path=require('node:path');if(uri.scheme!=='file'||uri.authority)throw new Error('Choose a local import file.');const extension=path.extname(uri.fsPath).toLowerCase(),handle=fs.openSync(uri.fsPath,'r');let data;try{const stat=fs.fstatSync(handle),limit=xlsx?8*1024*1024:1024*1024;if(!stat.isFile()||stat.size>limit||!(xlsx?['.xlsx']:['.csv','.tsv']).includes(extension))throw new Error(xlsx?'Choose an ordinary XLSX file of at most 8 MiB. XLS and XLSM are not supported.':'Choose a CSV or TSV file of at most 1 MiB.');data=Buffer.alloc(limit+1);const size=fs.readSync(handle,data,0,data.length,0);if(size>limit)throw new Error('The import file exceeds its size limit.');data=data.subarray(0,size);}finally{fs.closeSync(handle);}await this.editAction?.(record.id,{type:xlsx?'inspectXlsx':'inspectBulk',modelId:sourceModel,...(xlsx?{buffer:data}:{text:new TextDecoder('utf-8',{fatal:true}).decode(data),delimiter:extension==='.tsv'?'\t':',',hasHeader:true}),label:path.basename(uri.fsPath),draftRevision:msg.draftRevision,requestId:msg.requestId});}
         else this.editState(record.id,{editResponseId:msg.requestId});
-      } else if (['enableEdit', 'reviewChanges', 'applyChanges', 'commitChanges', 'rollbackChanges', 'reloadTable', 'browseTable', 'setContinuousScroll', 'scrollTable', 'restoreBrowsing','inspectBulk','inspectXlsxSheet','prepareBulk', 'invalidateReview', 'draftChanged'].includes(msg.type)) {
+      } else if (['enableEdit', 'reviewChanges', 'applyChanges', 'submitCommitChanges', 'commitChanges', 'rollbackChanges', 'reloadTable', 'browseTable', 'setContinuousScroll', 'scrollTable', 'restoreBrowsing','inspectBulk','inspectXlsxSheet','prepareBulk', 'invalidateReview', 'draftChanged'].includes(msg.type)) {
         if (this.editAction) await this.editAction(record.id, msg);
       } else if (msg.type === 'saveLayout') {
         await this.saveLayout(record.id, msg.modelId, msg.columns);
@@ -220,14 +232,19 @@ class ResultsView {
   async show() { await this.vscode.commands.executeCommand('rocketbrain.results.focus'); this.view?.show(true); }
   async postFocus() {
     if (!this.focusRequested || !this.viewReady || !this.view) return;
+    const type = this.focusRequested;
     this.focusRequested = false;
-    await this.view.webview.postMessage({ type: 'focusResults' });
+    await this.view.webview.postMessage({ type });
   }
-  async focus() {
-    this.focusRequested = true;
+  async focus(type = 'focusResults') {
+    this.focusRequested = type;
     await this.vscode.commands.executeCommand('rocketbrain.results.focus');
     this.view?.show(false);
     await this.postFocus();
+  }
+  focusDatabaseOutput() { return this.focus('focusDatabaseOutput'); }
+  sendDatabaseOutput() {
+    if (this.viewReady) this.view?.webview.postMessage({ type: 'databaseOutput', entries: this.databaseOutput.snapshot() });
   }
   activeResult() {
     return this.history.find(record => record.id === this.selectedResultId && !record.closing)
@@ -291,7 +308,9 @@ class ResultsView {
     const active = this.activeResult();
     this.history.push(record);
     this.selectedResultId = active?.result?.edit && !active.readOnly ? active.id : record.id;
-    this.send();
+    this.databaseOutput.begin(record);
+    this.sendDatabaseOutput();
+    this.send(true);
     return record.id;
   }
   endQueryCancellation(id) {
@@ -446,6 +465,7 @@ class ResultsView {
       record.sessionState = sessionState || result?.state;
       record.chart = result?.columns?.length ? { revision: ++this.resultSequence, numeric: numericColumns(result) } : undefined;
       record.mapColumns = mapColumns(result);
+      if (this.databaseOutput.finish(id, result, error)) this.sendDatabaseOutput();
       this.send();
     }
   }
@@ -453,7 +473,7 @@ class ResultsView {
     const record = this.history.find(item => item.id === id);
     if (record) { Object.assign(record, patch); this.send(); }
   }
-  send() {
+  send(showResults = false) {
     if (!this.view) return;
     const history = this.history.map(record => {
       const { spatial, ...result } = record.result || {};
@@ -466,7 +486,7 @@ class ResultsView {
         ...(record.result.browse && { filterPresets: this.filters.list(key, record.result.edit.columns) }),
         ...(record.result.browse?.sortOptions && { sortPresets: this.sorts.list(key, record.result.edit.columns, record.result.browse.sortOptions) }) } : record;
     });
-    this.view.webview.postMessage({ type: 'results', history, selectedResultId: this.activeResult()?.id });
+    this.view.webview.postMessage({ type: 'results', history, selectedResultId: this.activeResult()?.id, ...(showResults && { showResults }) });
   }
 }
 module.exports = { ResultsView };

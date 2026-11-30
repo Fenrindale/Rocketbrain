@@ -194,7 +194,7 @@ async function exercise(page) {
   await hidden(button(rail(page), 'Project'));
   await hidden(page.getByText(/Offline demo|SQLite · sample data/i));
   await shown(sidebar.getByText('Connect a data source to browse tables.', { exact: true }));
-  await shown(panel.getByText('Query Results', { exact: true }));
+  await shown(panel.getByText(/^(?:Database Output|Query Results)$/));
   await shown(files);
   await page.keyboard.press('Control+Shift+F12');
   for (const pane of [sidebar, files, panel]) await hidden(pane);
@@ -202,10 +202,10 @@ async function exercise(page) {
   await page.keyboard.press('Control+Shift+F12');
   await shown(header(sidebar, 'Database'));
   await shown(files);
-  await shown(panel.getByText('Query Results', { exact: true }));
-  record('Ctrl+Shift+F12 in Database mode', 'Database Explorer, Files, and Query Results hide and reopen together');
+  await shown(panel.getByText(/^(?:Database Output|Query Results)$/));
+  record('Ctrl+Shift+F12 in Database mode', 'Database Explorer, Files, and Database Output hide and reopen together');
   await page.screenshot({ path: path.join(evidence, 'disconnected-db.png') });
-  record('Disconnected database', 'Database Explorer and Query Results open with no sample database');
+  record('Disconnected database', 'Database Explorer and Database Output open with no sample database');
 
   await toolbar.getByRole('button', { name: /^(New Connection|Add Data Source)$/ }).click({ timeout: 15000 });
   await shown(editor.getByRole('tab', { name: /New database connection/i }));

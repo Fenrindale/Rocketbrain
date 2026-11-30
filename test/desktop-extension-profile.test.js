@@ -55,14 +55,17 @@ test('Desktop projection preserves Java, database, navigation, settings and upda
     'rocketbrain.java.setup', 'rocketbrain.java.workbench.build', 'rocketbrain.java.workbench.debug',
     'rocketbrain.spring.beans', 'rocketbrain.jpa.console.run', 'rocketbrain.java.findUsages',
     'rocketbrain.connections.add', 'rocketbrain.openConsole', 'rocketbrain.runQuery', 'rocketbrain.commit',
-    'rocketbrain.disconnect', 'rocketbrain.showQueryResults', 'rocketbrain.db.runFederatedSelect',
+    'rocketbrain.disconnect', 'rocketbrain.showQueryResults', 'rocketbrain.showDatabaseOutput', 'rocketbrain.db.runFederatedSelect',
     'rocketbrain.schema.compareSnapshot', 'rocketbrain.schema.applyMigration',
     'rocketbrain.searchEverywhere', 'rocketbrain.desktop.checkForUpdates',
     'rocketbrain.mode.intellij', 'rocketbrain.mode.datagrip',
   ]) {
     assert.ok(commands.has(command), command);
   }
-  assert.deepEqual(contributes.views, manifest.contributes.views);
+  const expectedViews = structuredClone(manifest.contributes.views);
+  expectedViews['rocketbrain-query-panel'].find(view => view.id === 'rocketbrain.results').name = 'Database Output';
+  assert.deepEqual(contributes.views, expectedViews);
+  assert.equal(contributes.viewsContainers.panel.find(container => container.id === 'rocketbrain-query-panel').title, 'Database Output');
   assert.deepEqual(contributes.debuggers, manifest.contributes.debuggers);
   assert.deepEqual(contributes.languages, manifest.contributes.languages);
   assert.deepEqual(contributes.grammars, manifest.contributes.grammars);

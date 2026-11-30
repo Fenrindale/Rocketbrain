@@ -792,13 +792,16 @@ class TableEditor {
       return { ...changes, ...(exactDeletes.length && { exactDeletes }) };
     });
   }
-  applyChangeSet({ sessionId = 'default', reviewId } = {}) {
+  applyChangeSet({ sessionId = 'default', reviewId, submitAndCommit = false } = {}) {
     const session = this.db._session(sessionId);
     return this.db._enqueue(session, async () => {
       this._prune();
       const review = this.reviews.get(reviewId); this.reviews.delete(reviewId);
       if (!review || review.sessionId !== sessionId || !this.models.has(review.modelId) || review.model.connectionId !== session.connectionId) throw fail('ROCKETBRAIN_GRID_STALE', 'This reviewed change set expired, was already used or belongs to another session.');
       if (session.readOnly) throw fail('ROCKETBRAIN_READ_ONLY', 'Enable read/write mode explicitly before applying table changes.');
+      if (submitAndCommit && (session.autocommit || session.outcomeUnknown)) {
+        throw fail('ROCKETBRAIN_GRID_TRANSACTION', 'Submit and Commit requires a writable session in manual transaction mode.');
+      }
       const model = review.model;
       const restriction = tableProtection(this.db._writeProtection, this.db._options.database, model.definition.name);
       if (restriction) throw protectionError(restriction);
@@ -830,10 +833,15 @@ class TableEditor {
         }
         this.invalidate(sessionId);
         const result = await this._preview(session, definition.name, model.browseQuery || { maxRows: model.maxRows }, definition);
-        await this.db._control(session, 'RELEASE SAVEPOINT ' + savepoint);
-        let committed = false;
-        if (started && autoCommit) { this.db._observe(session, await this.db._control(session, 'COMMIT')); committed = true; }
-        else await this.db._refreshState(session);
+        const committed = submitAndCommit || (started && autoCommit);
+        if (committed) {
+          const receipt = await this.db._control(session, 'COMMIT', 5000, true);
+          try { this.db._observe(session, receipt); }
+          catch (error) { this.db._lose(session, error, true); throw error; }
+        } else {
+          await this.db._control(session, 'RELEASE SAVEPOINT ' + savepoint);
+          await this.db._refreshState(session);
+        }
         result.state = this.db._state(session);
         return { applied: review.operations.length, committed, pendingTransaction: !committed && session.inTransaction, result, state: this.db._state(session) };
       } catch (error) {

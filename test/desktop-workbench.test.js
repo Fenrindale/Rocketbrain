@@ -320,7 +320,7 @@ test('opening a specific tool after hiding the desktop resets the restore point'
   const toggle = () => commands.executeCommand('rocketbrain.desktop.toggleToolWindows');
   await flush();
   await toggle();
-  button('Query Results').listeners.get('click')();
+  button('Database Output').listeners.get('click')();
   await flush();
   await toggle();
   assert.equal(visible.size, 0);
@@ -389,12 +389,12 @@ test('the side rail connects each tool button directly to its native view or com
   assert.deepEqual(events.at(-1), ['hidden', true, 'workbench.parts.sidebar']);
   await click('Database Explorer');
   assert.equal(pressed('Database Explorer'), 'true');
-  await click('Query Results');
+  await click('Database Output');
   assert.deepEqual(events.at(-1), ['hidden', true, panel]);
   await click('Files');
   assert.deepEqual(events.at(-1), ['hidden', true, 'workbench.parts.auxiliarybar']);
   await click('More Tools');
-  assert.deepEqual(events.at(-1), ['pick', 'Select a tool window', ['Database Explorer', 'Query Results', 'Files']]);
+  assert.deepEqual(events.at(-1), ['pick', 'Select a tool window', ['Database Explorer', 'Database Output', 'Files']]);
 });
 
 test('desktop filters native commands at startup and blocks their menus and quick access prefixes', async () => {
