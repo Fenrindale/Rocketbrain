@@ -17,10 +17,12 @@ function proposalHole(text,offset) {
   const nameIndex=tokens.findIndex(token=>token.kind==='id'&&token.start<=offset&&token.end>=offset);
   const previous=nameIndex<0?tokens.findLastIndex(token=>token.end<=offset):nameIndex-1;
   const before=tokens[previous], name=tokens[nameIndex], next=tokens[previous+(name?2:1)];
-  if (!before || !['new','.'].includes(before.text) || name&&!validIdentifier(name.text) ||
+  const qualified=before?.text==='new'||before?.text==='.';
+  const typedCall=Boolean(name)&&next?.text==='('&&!qualified&&before?.text!=='::';
+  if (!before || (!qualified&&!typedCall) || name&&!validIdentifier(name.text) ||
       !name&&next&&next.start<offset) return;
   if (!name && text.slice(before.end,offset).trim()) return;
-  const kind=before.text==='new'?'new':'member';
+  const kind=before.text==='new'?'new':typedCall?'unqualified-call':'member';
   const start=name?.start ?? offset, end=name?.end ?? offset;
   let appendParens=false;
   if (kind==='new' && next?.text!=='(' && next?.text!=='<') {
@@ -37,7 +39,7 @@ function readProposalSite(hole,proof) {
   if (!proof || proof.kind!==hole.kind || ![proof.start,proof.end,proof.argumentCount].every(Number.isSafeInteger) ||
       proof.start<0 || proof.start>hole.start || proof.end<hole.markerEnd || proof.end>hole.normalized.length ||
       proof.end-hole.delta<hole.end || proof.end-proof.start>3500 || proof.argumentCount<-1) {
-    throw Error('Place the cursor after new or at the final member of a complete Java expression.');
+    throw Error('Place the cursor after new or on the member or method name in a complete Java expression.');
   }
   return {...proof,end:proof.end-hole.delta};
 }

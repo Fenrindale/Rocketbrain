@@ -40,9 +40,23 @@ const source = [
   '    BeanDefinition loadInherited() { return ancestorDefinition(); }',
   '    BeanDefinition makeSelfOnly() { return fieldName; }',
   '    static BeanDefinition staticSite() { return new RootBeanDefinition(Object.class); }',
+  '    private int sequence;',
+  '    private int nextNumber() { return ++sequence; }',
+  '    private String findName(int id) { return "I" + id; }',
+  '    private int findName(String id) { return -1; }',
+  '    private int findNumber(int id) { return id; }',
+  '    private String findNarrow(String id) { return id; }',
+  '    private Object findNode(int id) { return new Object(); }',
+  '    private String consume(String text) { return text; }',
+  '    private String consume(Object value) { return "wrong"; }',
+  '    String withTypedArguments() { return consume(findName(nextNumber() /* argument */)); }',
+  '    private static String formatValue(int number) { return "S" + number; }',
+  '    private static int formatVariant(int number) { return number; }',
+  '    static String withStaticArguments() { return formatValue(2); }',
   '    @Bean String evidence() {',
   '        return readField().getBeanClassName() + "|" + shadowed("decoy").getBeanClassName() + "|" +',
-  '            callGetter().getBeanClassName() + "|" + loadInherited().getBeanClassName();',
+  '            callGetter().getBeanClassName() + "|" + loadInherited().getBeanClassName() + "|" +',
+  '            withTypedArguments() + "|" + sequence + "|" + withStaticArguments();',
   '    }',
   '    public static void main(String[] arguments) {',
   '        try (var context = new AnnotationConfigApplicationContext(SpringMemberProbe.class)) {',
@@ -84,7 +98,7 @@ test('Spring Maven/JDT offers exact implicit fields and no-argument members, exc
   const settings=serverSettings([{name:'JavaSE-25',path:javaHome,default:true}]);
   await lsp.request('initialize',{
     processId:process.pid,rootUri:projectUri,workspaceFolders:[{uri:projectUri,name:'spring-expected-instance'}],
-    capabilities:{workspace:{configuration:true,workspaceFolders:true}},
+    capabilities:{workspace:{configuration:true,workspaceFolders:true},textDocument:{completion:{completionItem:{snippetSupport:true}}}},
     initializationOptions:{workspaceFolders:[projectUri],settings}
   },70000);
   lsp.notify('initialized',{});
@@ -123,7 +137,8 @@ test('Spring Maven/JDT offers exact implicit fields and no-argument members, exc
   const vscode={Position,Range,Selection,Uri:{parse:value=>({fsPath:fileURLToPath(value)})},
     workspace:{getWorkspaceFolder:()=>({})},window:{showTextDocument:async()=>editor}};
   const state={state:'running',javaHome,runtimeIdentity:'spring-member-probe',projects:[{uri:projectUri}]};
-  const java={getState:()=>state,completionProposals:params=>lsp.request('textDocument/completion',params,25000)};
+  const java={getState:()=>state,completionProposals:params=>
+    lsp.request('textDocument/completion',{...params,context:{triggerKind:1}},25000)};
   const stable=[{uri,text:source,sha:'owned-sample'}];
   const service=createExpectedCompletion(vscode,{
     java,assertReady(){},projects:async()=>state,findProject:()=>state.projects[0],
@@ -170,14 +185,31 @@ test('Spring Maven/JDT offers exact implicit fields and no-argument members, exc
     const result=await service.inspect({document,position:document.positionAt(start+prefix.length)});
     assert.deepEqual(result.candidates,[]);
   }
+  for (const [context,name,prefix,enclosing] of [
+    ['return consume(findName','findName','findN','fixture.SpringMemberProbe#consume(java.lang.String)'],
+    ['return formatValue','formatValue','formatV','']
+  ]) {
+    const start=source.indexOf(context)+context.indexOf(name);
+    assert.ok(start>0);
+    change(source.slice(0,start)+prefix+source.slice(start+name.length));
+    const report=await service.inspect({document,position:document.positionAt(start+prefix.length)});
+    assert.equal(report.completionKind,'unqualified-call');
+    assert.equal(report.expectedType,'java.lang.String');
+    assert.equal(report.call,enclosing);
+    assert.deepEqual(report.candidates.map(item=>[item.name,item.binding?.binding]),
+      [[name,'fixture.SpringMemberProbe#'+name+'(int)']]);
+    assert.equal((await service.apply(report,'method:'+name)).state,'applied');
+    assert.equal(buffer,source);
+  }
   assert.equal(await fs.readFile(file,'utf8'),source);
   const actual=await runJavaFixture({javaHome,file,binaryDirectory:path.join(root,'classes'),
     className:'fixture.SpringMemberProbe',classpath});
-  assert.deepEqual(actual,{output:'java.lang.String|java.lang.String|java.lang.Long|java.lang.Integer'});
+  assert.deepEqual(actual,{output:'java.lang.String|java.lang.String|java.lang.Long|java.lang.Integer|I1|1|S2'});
   if (process.env.ROCKETBRAIN_EXPECTED_INSTANCE_RECEIPT) {
     await fs.writeFile(process.env.ROCKETBRAIN_EXPECTED_INSTANCE_RECEIPT,JSON.stringify({
       project:'Spring Context 7.0.10 Maven',implicitField:true,shadowedFieldQualified:true,zeroArgumentGetter:true,
-      inheritedGenericReturn:true,referenceNavigationVerified:true,staticRecursiveAndUnsafeCandidatesExcluded:true,actual:actual.output
+      inheritedGenericReturn:true,referenceNavigationVerified:true,staticRecursiveAndUnsafeCandidatesExcluded:true,
+      unqualifiedArgumentsAndCommentPreserved:true,outerOverloadVerified:true,staticCallVerified:true,actual:actual.output
     },null,2)+'\n');
   }
 });

@@ -28,6 +28,14 @@ final class ExpectedCompletionSite {
                 return super.visitNewClass(node,unused);
             }
 
+            @Override public Void visitMethodInvocation(MethodInvocationTree node,Void unused) {
+                if (node.getMethodSelect() instanceof IdentifierTree name && start(name)==start && end(name)==end) {
+                    sites.add(object("kind","unqualified-call","start",start(node),"end",end(node),
+                        "argumentCount",node.getArguments().size()));
+                }
+                return super.visitMethodInvocation(node,unused);
+            }
+
             @Override public Void visitMemberSelect(MemberSelectTree node,Void unused) {
                 Tree parent=getCurrentPath().getParentPath().getLeaf();
                 if (end(node)==end && end-start==node.getIdentifier().length() && start>=end(node.getExpression()) &&

@@ -33,6 +33,10 @@ const source=[
   '    private int localLabelCount() { return priorityLabelCount; }',
   '    private String localLabelWithArguments(String value) { return value; }',
   '    String unqualifiedGetter() { return localLabel(); }',
+  '    private String findKey(int value) { return "key" + value; }',
+  '    private int findKey(String value) { return -1; }',
+  '    private int findKnown(int value) { return value; }',
+  '    String unqualifiedTypedCall() { return findKey(19 /* keep argument */); }',
   '    java.util.Set<? extends Number> bounded(java.util.List<Integer> boundValues, java.util.List<String> boundNames) {',
   '        return new java.util.LinkedHashSet<>(boundValues);',
   '    }',
@@ -153,5 +157,14 @@ async function exerciseExpectedWildcardBounds(page,step) {
     'Copied the visible List<Integer> into the requested upper-bounded Set and excluded a String list.');
 }
 
+async function exerciseExpectedTypedCall(page,step) {
+  await open(page);
+  const row=source.findIndex(line=>line.includes('return findKey(19'))+1;
+  await complete(page,{row,token:'findKey',prefix:'findK',expected:'java.lang.String',
+    choice:'findKey()',excluded:'findKnown()'});
+  step('Java expected unqualified typed call → Ctrl+Shift+Space',
+    'Completed the method from its prefix, retained the typed argument and its comment, and excluded the incompatible overload.');
+}
+
 module.exports={seedExpectedProposals,exerciseExpectedProposals,exerciseExpectedCollections,exerciseExpectedNested,exerciseExpectedStaticArguments,
-  exerciseExpectedVisibleMembers,exerciseExpectedWildcardBounds};
+  exerciseExpectedVisibleMembers,exerciseExpectedWildcardBounds,exerciseExpectedTypedCall};

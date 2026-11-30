@@ -513,8 +513,7 @@ final class ExpectedCompletion {
         if (element==null || !(element.getEnclosingElement() instanceof TypeElement owner) || owner.getQualifiedName().isEmpty()) return null;
         if (element instanceof ExecutableElement exec) {
             boolean constructor=site.getLeaf() instanceof NewClassTree && exec.getKind()==ElementKind.CONSTRUCTOR;
-            if (!constructor && !(site.getLeaf() instanceof MethodInvocationTree call && exec.getKind()==ElementKind.METHOD &&
-                (call.getMethodSelect() instanceof MemberSelectTree || !exec.getModifiers().contains(Modifier.STATIC)))) return null;
+            if (!constructor && !(site.getLeaf() instanceof MethodInvocationTree && exec.getKind()==ElementKind.METHOD)) return null;
             return object("kind",constructor?"constructor":"method","owner",owner.getQualifiedName().toString(),
                 "name",constructor?owner.getSimpleName().toString():exec.getSimpleName().toString(),
                 "binding",SignatureInspector.key(exec),"type",value.toString());

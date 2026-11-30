@@ -6,7 +6,7 @@ const os=require('node:os');
 const path=require('node:path');
 const {fileURLToPath,pathToFileURL}=require('node:url');
 const {test}=require('node:test');
-const {proposalHole,readProposalSite,jdtProposalCandidates,verifyProposal}=require('../src/java/expected-completion-proposals');
+const {proposalHole,readProposalSite,jdtProposalCandidates,proposalExpression,verifyProposal}=require('../src/java/expected-completion-proposals');
 const {collectionProposalCandidates}=require('../src/java/expected-collection-completion');
 const {createExpectedCompletion,probeExpectedType,PICKER_CONTEXT}=require('../src/java/expected-completion-vscode');
 const {analyzeJavaSources}=require('../src/java/signature-compiler');
@@ -15,7 +15,7 @@ const {StdioLsp,until}=require('./helpers/stdio-lsp');
 
 const config=process.env.ROCKETBRAIN_JAVA_TEST_CONFIG;
 
-test('advanced Java completion anchors only one terminal token and keeps constructor and member arguments',()=>{
+test('advanced Java completion anchors one terminal token and keeps constructor, member, and unqualified call arguments',()=>{
   const text='List<String> values = new ArrayL(7);';
   const hole=proposalHole(text,text.indexOf('ArrayL')+6);
   const site=readProposalSite(hole,{kind:'new',start:text.indexOf('new'),end:text.indexOf(';'),argumentCount:1});
@@ -33,6 +33,17 @@ test('advanced Java completion anchors only one terminal token and keeps constru
   assert.equal(readProposalSite(blank,{kind:'new',start:empty.indexOf('new'),
     end:blank.normalized.indexOf(';'),argumentCount:0}).end,empty.indexOf(';'));
   assert.throws(()=>readProposalSite(blank,{kind:'member',start:0,end:1,argumentCount:-1}),/complete Java expression/u);
+  const direct='String value = findNa(id /* keep */);';
+  const callStart=direct.indexOf('findNa'), callEnd=direct.indexOf(';');
+  const unqualified=proposalHole(direct,callStart+'findNa'.length);
+  const ownedCall=readProposalSite(unqualified,{kind:'unqualified-call',start:callStart,end:callEnd,argumentCount:1});
+  const method={label:'findName(int id)',kind:2,insertText:'findName',
+    textEdit:{range:{start:{character:callStart},end:{character:unqualified.end}},newText:'findName(${1:id})'}};
+  const [chosen]=jdtProposalCandidates([method],unqualified,ownedCall,offsetAt,unqualified.end);
+  assert.equal(proposalExpression(direct,ownedCall,unqualified,chosen),'findName(id /* keep */)');
+  const coveringArguments={...method,textEdit:{...method.textEdit,range:{
+    start:{character:callStart},end:{character:callEnd}}}};
+  assert.deepEqual(jdtProposalCandidates([coveringArguments],unqualified,ownedCall,offsetAt,unqualified.end),[]);
   const before={expectedType:'java.lang.String',context:'argument',call:'fixture.Probe#use(java.lang.String)'};
   const option={kind:'method',name:'name'};
   const selected={...option,type:'java.lang.String',owner:'fixture.Report',binding:'fixture.Report#name()'};

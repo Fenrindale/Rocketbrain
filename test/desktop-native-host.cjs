@@ -132,6 +132,7 @@ const expectedCollectionsKeys = keyScope013 === 'expected-collections' ? require
 const expectedStaticArgumentsKeys = keyScope013 === 'expected-static-arguments' ? require('./desktop-native-java-expected-proposals.cjs') : undefined;
 const expectedVisibleMembers022 = keyScope013 === 'expected-instance-members' ? require('./desktop-native-java-expected-proposals.cjs') : undefined;
 const expectedWildcardBounds022 = keyScope013 === 'expected-wildcard-bounds' ? require('./desktop-native-java-expected-proposals.cjs') : undefined;
+const expectedTypedCall023 = keyScope013 === 'expected-typed-call' ? require('./desktop-native-java-expected-proposals.cjs') : undefined;
 const expectedNestedKeys = keyScope013 === 'expected-nested' ? require('./desktop-native-java-expected-proposals.cjs') : undefined;
 const variableInlineKeys = keyScope013 === 'inline-advanced' ? require('./desktop-native-java-variable-inline.cjs') : undefined;
 const moveKeys013 = keyScope013 === 'sql-file-move' ? require('./desktop-native-sql-file-move-013.cjs') : undefined;
@@ -252,6 +253,7 @@ function createInstalledRun(db) {
   expectedStaticArgumentsKeys?.seedExpectedProposals(project);
   expectedVisibleMembers022?.seedExpectedProposals(project);
   expectedWildcardBounds022?.seedExpectedProposals(project);
+  expectedTypedCall023?.seedExpectedProposals(project);
   variableInlineKeys?.seedVariableInline(project);
   moveKeys013?.seedSqlFileMove(project);
   symbolKeys013?.seedSqlSymbol(project);
@@ -1329,6 +1331,7 @@ async function run(db) {
       else if (expectedStaticArgumentsKeys && !databaseOnly) await expectedStaticArgumentsKeys.exerciseExpectedStaticArguments(page, step);
       else if (expectedVisibleMembers022 && !databaseOnly) await expectedVisibleMembers022.exerciseExpectedVisibleMembers(page, step);
       else if (expectedWildcardBounds022 && !databaseOnly) await expectedWildcardBounds022.exerciseExpectedWildcardBounds(page, step);
+      else if (expectedTypedCall023 && !databaseOnly) await expectedTypedCall023.exerciseExpectedTypedCall(page, step);
       else if (expectedNestedKeys && !databaseOnly) await expectedNestedKeys.exerciseExpectedNested(page, step);
       else if (variableInlineKeys && !databaseOnly) await variableInlineKeys.exerciseVariableInline(page, step, project);
       else if (moveKeys013 && databaseOnly) await moveKeys013.exerciseSqlFileMove(page, step, project);
