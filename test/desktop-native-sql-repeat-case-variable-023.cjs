@@ -3,6 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { openSqlFixture } = require('./desktop-native-declaration-usage.cjs');
+const { selectSqlFixtureExpression } = require('./desktop-native-sql-fixture-selection.cjs');
 
 const file = 'sql-repeat-case-variable-023.sql';
 const expression = '(amount * 1.25)';
@@ -34,14 +35,7 @@ function seedSqlNullPredicateVariable(project) {
 async function introduceSelectedVariable(page, { file, lines, expression, name, expected }) {
   const picker = page.locator('.quick-input-widget:visible').first();
   await openSqlFixture(page, file);
-  const row = lines.findIndex(line => line.includes(expression));
-  const column = lines[row].indexOf(expression) + 1;
-  await page.keyboard.press('Control+g');
-  await picker.locator('input').first().waitFor({ timeout: 10000 });
-  await page.keyboard.insertText(String(row + 1) + ':' + column);
-  await page.keyboard.press('Enter');
-  await picker.waitFor({ state: 'hidden', timeout: 10000 });
-  for (let index = 0; index < expression.length; index++) await page.keyboard.press('Shift+ArrowRight');
+  await selectSqlFixtureExpression(page, lines, expression);
   await page.keyboard.press('Control+Alt+v');
   await picker.getByText('Introduce Variable', { exact: true }).waitFor({ timeout: 15000 });
   await picker.locator('input').first().fill(name);
