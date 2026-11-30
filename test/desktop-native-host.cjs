@@ -77,6 +77,8 @@ const expandedJavaCompletion019 = keyScope019 === 'java-expanded-completion' && 
   ? require('./desktop-native-java-second-completion.cjs') : undefined;
 const binaryJavaCompletion019 = keyScope019 === 'java-binary-completion' && !databaseOnly
   ? require('./desktop-native-java-second-completion.cjs') : undefined;
+const statementHeaders019 = keyScope019 === 'java-statement-headers' && !databaseOnly
+  ? require('./desktop-native-java-statement-headers.cjs') : undefined;
 const clipboard018 = keyScope018 === 'clipboard-history' ? require('./desktop-native-clipboard-history-018.cjs') : undefined;
 const sqlSurround018 = keyScope018 === 'sql-surround' ? require('./desktop-native-sql-surround-018.cjs') : undefined;
 const inspections018 = keyScope018 === 'inspections' ? require('./desktop-native-inspections-018.cjs') : undefined;
@@ -275,6 +277,7 @@ function createInstalledRun(db) {
   sqlRoutineTypes021?.seedSqlRoutineArgumentCompletion(project);
   sqlFunctionSignature021?.seedWorkspaceFunctionSignature(project);
   expandedJavaCompletion019?.seedInheritedSecondCompletionShortcut(project);
+  statementHeaders019?.seedStatementHeaderShortcuts(project);
   if (background017) {
     backgroundProbe017 = databaseOnly ? background017.seedNativeBackgroundImportProject(project, db.nativeBackgroundImport) :
       background017.seedSpringBackgroundProbe(project, { springProject: process.env.RB_DESKTOP_SPRING_PROJECT,
@@ -1175,6 +1178,7 @@ async function run(db) {
       else if (sqlFunctionSignature021) await sqlFunctionSignature021.exerciseWorkspaceFunctionSignature(page, step);
       else if (expandedJavaCompletion019) await expandedJavaCompletion019.exerciseInheritedSecondCompletionShortcut(page, step);
       else if (binaryJavaCompletion019) await binaryJavaCompletion019.exerciseBinarySecondCompletionShortcut(page, step);
+      else if (statementHeaders019) await statementHeaders019.exerciseStatementHeaderShortcuts(page, step);
       else if (namedJavaInspections019) await namedJavaInspections019.exerciseNamedInspectionMasks(page, step);
       else if (evaluatedInline019) await evaluatedInline019.exerciseEvaluatedInline(page, step, project);
       else if (instanceParameter021) await instanceParameter021.exerciseInstanceParameterShortcut(page, step);

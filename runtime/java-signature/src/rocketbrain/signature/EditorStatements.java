@@ -26,6 +26,9 @@ final class EditorStatements {
         Tree.Kind.TRY, Tree.Kind.CATCH);
     private static final Set<Tree.Kind> ABRUPT = Set.of(Tree.Kind.RETURN, Tree.Kind.THROW, Tree.Kind.BREAK,
         Tree.Kind.CONTINUE, Tree.Kind.YIELD);
+    private static final Map<String,String> EMPTY_CONTROL_PROBES = Map.of(
+        "if","true", "while","true", "for",";;", "switch","0", "synchronized","this"
+    );
     private static final Map<String,String> PUNCTUATION = Map.of(
         "';' expected", ";", "')' expected", ")", "']' expected", "]",
         "'{' or ';' expected", ";", "')' or ',' expected", ")", "'}' or ',' expected", "}"
@@ -46,6 +49,10 @@ final class EditorStatements {
     private record Move(int floor, Scope scope, List<Statement> statements, int from, int to, int peer) {}
     private record Trivia(int token, int firstComment, int lastCommentEnd, int firstLineComment) {}
     private record SourceToken(String text, int start, int end) {}
+    private record Delimiter(char opening, String preceding) {}
+    private record HeaderProbe(int position, String text) {
+        String apply(String source) { return source.substring(0,position)+text+source.substring(position); }
+    }
     private record ElementList(List<Owned> elements, boolean fixedLast) {}
 
     private final JavaCompiler compiler;
@@ -523,6 +530,7 @@ final class EditorStatements {
     }
 
     private Patch complete(String original,Parsed parsed,int caret,String indent) throws Exception {
+        if (!completionCodePosition(original,caret)) return null;
         String source=original;
         int active=caret;
         if (parsed.errors.isEmpty() && swallowedLambdaStatement(source,parsed,caret)) {
@@ -586,6 +594,25 @@ final class EditorStatements {
         return minimal(original,completed,at+line.length());
     }
 
+    private static boolean completionCodePosition(String source,int caret) {
+        for (int at=0;at<caret;) {
+            if (source.startsWith("//",at)) {
+                int end=lineEnd(source,at);
+                if (caret<=end) return false;
+                at=end+1;
+            } else if (source.startsWith("/*",at)) {
+                int close=source.indexOf("*/",at+2);
+                if (close<0 || caret<close+2) return false;
+                at=close+2;
+            } else if (source.charAt(at)=='"' || source.charAt(at)=='\'') {
+                var token=sourceToken(source,at,source.length());
+                if (caret<token.end) return false;
+                at=token.end;
+            } else at++;
+        }
+        return true;
+    }
+
     private static boolean swallowedLambdaStatement(String source,Parsed parsed,int caret) {
         boolean[] matched={false};
         int headerEnd=lineEnd(source,caret);
@@ -643,6 +670,8 @@ final class EditorStatements {
             String head=source.substring(start,stop).stripTrailing();
             int at=start+head.length();
             if (caret>at || head.isBlank()) continue;
+            var header=completeHeader(source,start,at,end,indent);
+            if (header!=null) return header;
             if (head.endsWith(")") || head.endsWith("->") || BODY_HEADER.matcher(head).find()) {
                 Patch patch=insertBody(source,at,end,indent,"","",false);
                 if (patch!=null) return patch;
@@ -659,6 +688,89 @@ final class EditorStatements {
             if (patch!=null) return patch;
         }
         return null;
+    }
+
+    private Patch completeHeader(String source,int start,int at,int end,String indent) throws Exception {
+        var tokens=new ArrayList<SourceToken>();
+        for (int index=start;index<at;) {
+            var token=sourceToken(source,index,at);
+            if (token==null) break;
+            tokens.add(token);
+            index=token.end;
+        }
+        if (tokens.isEmpty() || tokens.getLast().end!=at) return null;
+        var empty=completeEmptyControl(source,tokens,at,end,indent);
+        if (empty!=null) return empty;
+
+        var opener=unfinishedParenthesis(source,at);
+        if (opener==null) return null;
+        var next=sourceToken(source,end,source.length());
+        if (next!=null && next.text.equals(";")) return null;
+        if (next!=null && !next.text.equals("}")) {
+            var close=new Patch(at,at,")",at+1,at+1);
+            // Inserting a body could turn existing code into a sibling rather than preserve the attached statement.
+            if (parse(apply(source,close)).errors.isEmpty()) return close;
+        }
+        var body=insertBody(source,at,end,indent,")","",false);
+        if (body==null && opener.preceding.equals("switch")) {
+            body=insertBody(source,at,end,indent,")",";",false);
+        }
+        return body;
+    }
+
+    private static Delimiter unfinishedParenthesis(String source,int limit) {
+        var open=new ArrayDeque<Delimiter>();
+        String previous="";
+        for (int at=0;at<limit;) {
+            var token=sourceToken(source,at,limit);
+            if (token==null) break;
+            String text=token.text;
+            if (text.length()==1) {
+                char symbol=text.charAt(0);
+                if ("([{".indexOf(symbol)>=0) open.addLast(new Delimiter(symbol,previous));
+                int closing=")]}".indexOf(symbol);
+                if (closing>=0 && (open.isEmpty() || open.removeLast().opening!="([{".charAt(closing))) return null;
+            }
+            previous=text;
+            at=token.end;
+        }
+        var last=open.peekLast();
+        return last!=null && last.opening=='('?last:null;
+    }
+
+    private Patch completeEmptyControl(String source,List<SourceToken> tokens,int at,int end,String indent) throws Exception {
+        int first=tokens.getFirst().text.equals("}")?1:0;
+        if (first<tokens.size() && tokens.get(first).text.equals("else")) first++;
+        if (first>=tokens.size()) return null;
+        var remaining=tokens.subList(first,tokens.size());
+        String probe=EMPTY_CONTROL_PROBES.get(remaining.getFirst().text);
+        if (probe==null) return null;
+        String delimiters;
+        int condition;
+        if (remaining.size()==1) {
+            delimiters=" ()";
+            condition=at+2;
+        } else if (remaining.size()==2 && remaining.get(1).text.equals("(")) {
+            delimiters=")";
+            condition=at;
+        } else if (remaining.size()==3 && remaining.get(1).text.equals("(") && remaining.get(2).text.equals(")")) {
+            delimiters="";
+            condition=remaining.get(2).start;
+        } else return null;
+        var conditionProbe=new HeaderProbe(condition,probe);
+        var existing=new Patch(at,at,delimiters,condition,condition);
+        var next=sourceToken(source,end,source.length());
+        if (next!=null && !next.text.equals("}")) {
+            String headerIndent=leadingIndent(source,at), nextIndent=leadingIndent(source,next.start);
+            boolean explicitBody=Set.of("{",";").contains(next.text) ||
+                nextIndent.startsWith(headerIndent) && nextIndent.length()>headerIndent.length();
+            if (explicitBody && parse(conditionProbe.apply(apply(source,existing))).errors.isEmpty()) {
+                return delimiters.isEmpty()?null:existing;
+            }
+        }
+        var body=insertBody(source,at,end,indent,delimiters,"",false,conditionProbe);
+        if (body!=null || delimiters.isEmpty()) return body;
+        return parse(conditionProbe.apply(apply(source,existing))).errors.isEmpty()?existing:null;
     }
 
     private Patch insertLabel(String source,int at,int end,String indent) throws Exception {
@@ -694,16 +806,24 @@ final class EditorStatements {
 
     private Patch insertBody(String source,int at,int end,String indent,String beforeBrace,String terminator,
                              boolean switchRule) throws Exception {
-        String eol=newline(source,end), prefix=leadingIndent(source,at);
-        String trailing=source.substring(at,end);
-        String body=beforeBrace+" {"+trailing+eol+prefix+indent+eol+prefix+"}";
-        int cursor=at+beforeBrace.length()+2+trailing.length()+eol.length()+prefix.length()+indent.length();
-        int opening=at+beforeBrace.length()+1;
-        int close=at+body.length();
-        var patch=new Patch(at,end,body+terminator,cursor,cursor);
-        var checked=parse(apply(source,patch));
+        return insertBody(source,at,end,indent,beforeBrace,terminator,switchRule,null);
+    }
+
+    private Patch insertBody(String source,int at,int end,String indent,String beforeBrace,String terminator,
+                             boolean switchRule,HeaderProbe probe) throws Exception {
+        String prefix=leadingIndent(source,at);
+        var patch=bodyPatch(source,at,end,indent,beforeBrace,terminator,prefix,probe);
+        int probeLength=probe==null ? 0 : probe.text.length();
+        int opening=at+beforeBrace.length()+1+probeLength;
+        int close=at+patch.text.length()-terminator.length()+probeLength;
+        String candidate=apply(source,patch);
+        if (probe!=null) {
+            // Verify an empty condition's structure without writing a fabricated expression into the document.
+            candidate=probe.apply(candidate);
+        }
+        var checked=parse(candidate);
         if (!checked.errors.isEmpty()) return null;
-        boolean[] verified={false};
+        int[] ownerStart={-1};
         new TreePathScanner<Void,Void>() {
             @Override public Void visitBlock(BlockTree node,Void unused) {
                 var owner=getCurrentPath().getParentPath();
@@ -711,42 +831,61 @@ final class EditorStatements {
                 int nodeStart=checked.start(node);
                 if (checked.end(node)==close && nodeStart==opening) {
                     if (parent instanceof CaseTree rule && terminator.isEmpty() && rule.getCaseKind()==CaseTree.CaseKind.RULE &&
-                        rule.getBody()==node && sameCaseStyle(owner)) verified[0]=true;
-                    if (!switchRule && parent instanceof LambdaExpressionTree lambda && lambda.getBody()==node) verified[0]=true;
+                        rule.getBody()==node && sameCaseStyle(owner)) ownerStart[0]=checked.start(parent);
+                    if (!switchRule && parent instanceof LambdaExpressionTree lambda && lambda.getBody()==node) {
+                        ownerStart[0]=checked.start(parent);
+                    }
                 }
-                if (switchRule || verified[0]) return super.visitBlock(node,unused);
+                if (switchRule || ownerStart[0]>=0) return super.visitBlock(node,unused);
                 if (terminator.isEmpty() && checked.end(node)==close && nodeStart>=0) {
                     boolean staticBody=parent instanceof ClassTree && node.isStatic() && nodeStart<at &&
                         source.substring(nodeStart,at).strip().equals("static");
-                    verified[0]=staticBody || nodeStart==opening && BLOCK_HEADS.contains(parent.getKind());
+                    boolean compatible=nodeStart==opening && BLOCK_HEADS.contains(parent.getKind());
                     if (parent instanceof MethodTree method) {
                         var modifiers=method.getModifiers().getFlags();
                         var declaring=owner.getParentPath().getLeaf().getKind();
-                        verified[0]=!modifiers.contains(Modifier.ABSTRACT) && !modifiers.contains(Modifier.NATIVE) &&
+                        compatible=compatible && !modifiers.contains(Modifier.ABSTRACT) && !modifiers.contains(Modifier.NATIVE) &&
                             declaring!=Tree.Kind.ANNOTATION_TYPE && (declaring!=Tree.Kind.INTERFACE ||
                             modifiers.contains(Modifier.DEFAULT) || modifiers.contains(Modifier.STATIC) || modifiers.contains(Modifier.PRIVATE));
                     }
+                    if (staticBody) ownerStart[0]=nodeStart;
+                    if (compatible) ownerStart[0]=checked.start(parent);
                 }
                 return super.visitBlock(node,unused);
             }
 
             @Override public Void visitClass(ClassTree node,Void unused) {
                 if (!switchRule && terminator.isEmpty() && node.getSimpleName().length()>0 && checked.start(node)<at && checked.end(node)==close &&
-                        node.getMembers().stream().allMatch(member -> checked.end(member)<=at)) verified[0]=true;
+                        node.getMembers().stream().allMatch(member -> checked.end(member)<=at)) ownerStart[0]=checked.start(node);
                 return super.visitClass(node,unused);
             }
 
             @Override public Void visitSwitch(SwitchTree node,Void unused) {
-                if (!switchRule && terminator.isEmpty() && checked.start(node)<at && checked.end(node)==close && node.getCases().isEmpty()) verified[0]=true;
+                if (!switchRule && terminator.isEmpty() && checked.start(node)<at && checked.end(node)==close && node.getCases().isEmpty()) {
+                    ownerStart[0]=checked.start(node);
+                }
                 return super.visitSwitch(node,unused);
             }
 
             @Override public Void visitSwitchExpression(SwitchExpressionTree node,Void unused) {
-                if (!switchRule && checked.start(node)<at && checked.end(node)==close && node.getCases().isEmpty()) verified[0]=true;
+                if (!switchRule && checked.start(node)<at && checked.end(node)==close && node.getCases().isEmpty()) {
+                    ownerStart[0]=checked.start(node);
+                }
                 return super.visitSwitchExpression(node,unused);
             }
         }.scan(checked.unit,null);
-        return verified[0]?patch:null;
+        if (ownerStart[0]<0 || ownerStart[0]>=at) return null;
+        String ownerIndent=leadingIndent(source,ownerStart[0]);
+        return ownerIndent.equals(prefix)?patch:bodyPatch(source,at,end,indent,beforeBrace,terminator,ownerIndent,probe);
+    }
+
+    private static Patch bodyPatch(String source,int at,int end,String indent,String beforeBrace,String terminator,
+                                   String prefix,HeaderProbe probe) {
+        String eol=newline(source,end), trailing=source.substring(at,end);
+        String head=beforeBrace+" {"+trailing+eol+prefix+indent;
+        String body=head+eol+prefix+"}"+terminator;
+        int cursor=probe==null ? at+head.length() : probe.position;
+        return new Patch(at,end,body,cursor,cursor);
     }
 
     private static String apply(String source,Patch patch) {

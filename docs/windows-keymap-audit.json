@@ -2003,7 +2003,7 @@
           "코드 작성 지원"
         ],
         "connection": "partial",
-        "note": "선택한 Java 선언에서 빠진 종결 구문을 보완한다. 모든 선언과 식의 변형은 추가 범위다.",
+        "note": "Java 선언과 제어문에서 빠진 종결 구문을 보완한다. 메서드와 제어문 헤더를 닫고 빈 조건에 입력 위치를 제공한다. 자동완성 제안 선택과 연계한 호출 인수 감싸기 등은 추가 범위다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
           "src/java/editor-statements-vscode.js"
