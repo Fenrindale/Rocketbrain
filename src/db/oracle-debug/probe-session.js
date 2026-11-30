@@ -135,41 +135,109 @@ class OracleProbeSession {
 
   async step(action) {
     if (!stepFlags.has(action)) throw new OracleProbeError('invalid-step', 'Choose a supported Oracle Probe step operation.');
+    return this.#whilePaused(() => this.#advance(action));
+  }
+
+  forceStepOver() {
+    return this.#whilePaused(() => this.#withoutOrdinaryBreakpoints(undefined, () => this.#advance('stepOver')));
+  }
+
+  checkBreakpointLine(line) {
+    return this.#whilePaused(() => this.#requireExecutableLine(line));
+  }
+
+  forceRunToCursor(line) {
     return this.#whilePaused(async () => {
-      this.#phase = 'running';
-      this.#event = undefined;
-      return this.#nextEvent(this.#rpc('controller', 'advance', stepFlags.get(action)));
+      await this.#requireExecutableLine(line);
+      const current = this.#event.location;
+      if (current?.owner === this.#routine.owner && current.name === this.#routine.name && current.type === this.#routine.type && current.line === line) return this.#event;
+      const assigned = this.#breakpoints.get(line);
+      const cursor = assigned || await this.#createBreakpoint(line);
+      const result = await this.#withoutOrdinaryBreakpoints(cursor.id, () => this.#advance('resume', assigned ? undefined : cursor.id));
+      if (assigned || !this.#canChangeBreakpoints()) return result;
+
+      expectSuccess(await this.#rpc('controller', 'deleteBreakpoint', cursor.id));
+      if (result.breakpointId !== cursor.id) return result;
+      this.#event = Object.freeze({ ...result, reason: 'reason_line', breakpointId: null });
+      return this.#event;
     });
   }
 
   async setBreakpoint(line) {
     return this.#whilePaused(async () => {
-      if (!this.#lineMap) {
-        const map = await this.#rpc('controller', 'lineMap', this.#routine);
-        if (['error_no_debug_info', 'error_bad_handle'].includes(map?.status)) {
-          throw new OracleProbeError('breakpoint-rejected', 'Oracle Probe has no executable line map for this routine.');
-        }
-        expectSuccess(map);
-        if (!(map.bits instanceof Uint8Array) || map.bits.length === 0 || map.bits.length > 32767) {
-          throw new OracleProbeError('protocol', 'Oracle Probe returned an invalid executable line map.');
-        }
-        this.#lineMap = Uint8Array.from(map.bits);
-      }
-      if (!breakpointLine(line, this.#lineMap)) throw new OracleProbeError('invalid-line', 'The selected Oracle source line is not executable.');
+      await this.#requireExecutableLine(line);
       if (this.#breakpoints.has(line)) return this.#breakpoints.get(line);
-      if (this.#breakpoints.size >= 256) throw new OracleProbeError('breakpoint-rejected', 'The Oracle Probe session already has 256 breakpoints.');
-      const result = await this.#rpc('controller', 'setBreakpoint', this.#routine, line);
-      if (['error_illegal_line', 'error_bad_handle'].includes(result?.status)) {
-        throw new OracleProbeError('breakpoint-rejected', 'Oracle Probe rejected the exact source breakpoint.');
-      }
-      expectSuccess(result);
-      if (!Number.isInteger(result.id) || result.id <= 0 || [...this.#breakpoints.values()].some(item => item.id === result.id)) {
-        throw new OracleProbeError('protocol', 'Oracle Probe did not confirm a unique breakpoint identifier.');
-      }
-      const breakpoint = Object.freeze({ id: result.id, line });
+      const breakpoint = await this.#createBreakpoint(line);
       this.#breakpoints.set(line, breakpoint);
       return breakpoint;
     });
+  }
+
+  async #requireExecutableLine(line) {
+    if (!this.#lineMap) {
+      const map = await this.#rpc('controller', 'lineMap', this.#routine);
+      if (['error_no_debug_info', 'error_bad_handle'].includes(map?.status)) {
+        throw new OracleProbeError('breakpoint-rejected', 'Oracle Probe has no executable line map for this routine.');
+      }
+      expectSuccess(map);
+      if (!(map.bits instanceof Uint8Array) || map.bits.length === 0 || map.bits.length > 32767) {
+        throw new OracleProbeError('protocol', 'Oracle Probe returned an invalid executable line map.');
+      }
+      this.#lineMap = Uint8Array.from(map.bits);
+    }
+    if (!breakpointLine(line, this.#lineMap)) throw new OracleProbeError('invalid-line', 'The selected Oracle source line is not executable.');
+  }
+
+  async #createBreakpoint(line) {
+    if (this.#breakpoints.size >= 256) throw new OracleProbeError('breakpoint-rejected', 'The Oracle Probe session already has 256 breakpoints.');
+    const result = await this.#rpc('controller', 'setBreakpoint', this.#routine, line);
+    if (['error_illegal_line', 'error_bad_handle'].includes(result?.status)) {
+      throw new OracleProbeError('breakpoint-rejected', 'Oracle Probe rejected the exact source breakpoint.');
+    }
+    expectSuccess(result);
+    if (!Number.isInteger(result.id) || result.id <= 0 || [...this.#breakpoints.values()].some(item => item.id === result.id)) {
+      throw new OracleProbeError('protocol', 'Oracle Probe did not confirm a unique breakpoint identifier.');
+    }
+    return Object.freeze({ id: result.id, line });
+  }
+
+  #canChangeBreakpoints() {
+    return this.#phase === 'paused' && !this.#sessionAbort.signal.aborted && !this.#running.has('controller');
+  }
+
+  async #withoutOrdinaryBreakpoints(except, work) {
+    const muted = [];
+    let restore = true;
+    try {
+      for (const breakpoint of this.#breakpoints.values()) {
+        if (breakpoint.id === except) continue;
+        const result = await this.#rpc('controller', 'setBreakpointEnabled', breakpoint.id, false);
+        if (['error_no_such_breakpt', 'error_idle_breakpt'].includes(result?.status)) {
+          throw new OracleProbeError('breakpoint-toggle-rejected', 'Oracle Probe rejected temporary suppression of an owned breakpoint.');
+        }
+        expectSuccess(result);
+        muted.push(breakpoint.id);
+      }
+      return await work();
+    } catch (error) {
+      // An interrupted RPC may still be in progress on the JDBC worker.
+      restore = error?.code === 'breakpoint-toggle-rejected';
+      throw error;
+    } finally {
+      if (restore && this.#canChangeBreakpoints()) {
+        try {
+          for (const id of muted) expectSuccess(await this.#rpc('controller', 'setBreakpointEnabled', id, true));
+        } catch (cause) {
+          throw new OracleProbeError('breakpoint-restore', 'Oracle Probe could not restore the suspended breakpoints. The debug session will close.', { cause });
+        }
+      }
+    }
+  }
+
+  #advance(action, privateBreakpointId) {
+    this.#phase = 'running';
+    this.#event = undefined;
+    return this.#nextEvent(this.#rpc('controller', 'advance', stepFlags.get(action)), privateBreakpointId);
   }
 
   async removeBreakpoint(line) {
@@ -285,7 +353,7 @@ class OracleProbeSession {
     return this.#targetOutcome;
   }
 
-  async #nextEvent(controllerTask) {
+  async #nextEvent(controllerTask, privateBreakpointId) {
     const next = await Promise.race([controllerTask, this.#targetTask]);
     if (next === this.#targetOutcome) return this.#finish(next);
     expectSuccess(next);
@@ -297,7 +365,8 @@ class OracleProbeSession {
     if (this.#sessionAbort.signal.aborted) throw this.#sessionAbort.signal.reason;
     const location = eventLocation(next);
     const stackDepth = Number.isInteger(next.stackDepth) && next.stackDepth >= 0 ? next.stackDepth : null;
-    const breakpointId = [...this.#breakpoints.values()].find(item => item.id === next.breakpointId)?.id ?? null;
+    const breakpointId = next.breakpointId === privateBreakpointId && privateBreakpointId != null ? privateBreakpointId :
+      [...this.#breakpoints.values()].find(item => item.id === next.breakpointId)?.id ?? null;
     this.#event = Object.freeze({ kind: 'paused', reason: next.reason, location, stackDepth, breakpointId });
     this.#phase = 'paused';
     return this.#event;

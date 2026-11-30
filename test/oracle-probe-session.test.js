@@ -65,6 +65,7 @@ function fixture(overrides = {}) {
     lineMap: effects('controller.lineMap', () => ({ ...ok, bits: new Uint8Array([1 << 3, 1]) })),
     setBreakpoint: effects('controller.setBreakpoint', (_routine, line) => ({ ...ok, id: line === 8 ? 1 : 2 })),
     deleteBreakpoint: effects('controller.deleteBreakpoint', () => ok),
+    setBreakpointEnabled: effects('controller.setBreakpointEnabled', () => ok),
     getValue: effects('controller.getValue', name => {
       const status = { NOTHING: 'error_nullvalue', MISSING: 'error_no_such_object', ITEMS: 'error_indexed_table' }[name];
       return status ? { status } : { ...ok, value: '42' };
@@ -123,6 +124,78 @@ test('Oracle Probe pauses at synchronization, applies exact breakpoints, steps, 
   assert.deepEqual(calls.slice(-5), [
     ['target.rollback'], ['target.close'], ['controller.detach'], ['controller.rollback'], ['controller.close']
   ]);
+});
+
+test('forced step over switches only its ordinary breakpoint ids and restores them before reporting pause', async () => {
+  const { session, controller, calls, effects } = fixture();
+  const normalAdvance = controller.advance;
+  controller.advance = effects('controller.advance', (flag, deadline) => flag === 'break_next_line'
+    ? event('reason_line', { program: routine, line: 8 }) : normalAdvance(flag, deadline));
+  await session.start(routine);
+  try {
+    const a = await session.setBreakpoint(3);
+    const b = await session.setBreakpoint(8);
+    const stopped = await session.forceStepOver();
+    assert.equal(stopped.reason, 'reason_line');
+    assert.deepEqual(calls.slice(-5), [
+      ['controller.setBreakpointEnabled', a.id, false], ['controller.setBreakpointEnabled', b.id, false],
+      ['controller.advance', 'break_next_line'], ['controller.setBreakpointEnabled', a.id, true], ['controller.setBreakpointEnabled', b.id, true]
+    ]);
+    assert.equal(await session.setBreakpoint(8), b);
+  } finally { await session.stop(); }
+});
+
+test('forced cursor validates executable lines, removes only a private target, and preserves an existing cursor breakpoint', async () => {
+  const { session, controller, calls, effects } = fixture();
+  const normalAdvance = controller.advance;
+  let wanted = 5;
+  controller.lineMap = effects('controller.lineMap', () => ({ ...ok, bits: new Uint8Array([(1 << 3) | (1 << 5), 1]) }));
+  controller.setBreakpoint = effects('controller.setBreakpoint', (_program, line) => ({ ...ok, id: line }));
+  controller.advance = effects('controller.advance', (flag, deadline) => flag === 'none'
+    ? event('reason_breakpoint', { program: routine, line: wanted, breakpointId: wanted }) : normalAdvance(flag, deadline));
+  await session.start(routine);
+  try {
+    await assert.rejects(session.forceRunToCursor(4), { code: 'invalid-line' });
+    assert.equal(session.phase, 'paused');
+    await session.setBreakpoint(3);
+    const persistent = await session.setBreakpoint(8);
+    const temporary = await session.forceRunToCursor(5);
+    assert.equal(temporary.location.line, 5);
+    assert.equal(temporary.breakpointId, null);
+    assert.equal(temporary.reason, 'reason_line');
+    assert.deepEqual(calls.slice(-7), [
+      ['controller.setBreakpoint', routine, 5], ['controller.setBreakpointEnabled', 3, false], ['controller.setBreakpointEnabled', 8, false],
+      ['controller.advance', 'none'], ['controller.setBreakpointEnabled', 3, true], ['controller.setBreakpointEnabled', 8, true],
+      ['controller.deleteBreakpoint', 5]
+    ]);
+    const noOp = calls.length;
+    assert.equal(await session.forceRunToCursor(5), temporary);
+    assert.equal(calls.length, noOp);
+    wanted = 8;
+    const stopped = await session.forceRunToCursor(8);
+    assert.equal(stopped.breakpointId, persistent.id);
+    assert.deepEqual(calls.slice(-3), [
+      ['controller.setBreakpointEnabled', 3, false], ['controller.advance', 'none'], ['controller.setBreakpointEnabled', 3, true]
+    ]);
+    assert.equal(await session.setBreakpoint(8), persistent);
+  } finally { await session.stop(); }
+});
+
+test('failed breakpoint masking restores confirmed changes before closing, and failed restoration closes the owned leases', async t => {
+  for (const when of ['suppress', 'restore']) await t.test(when, async () => {
+    const { session, controller, calls, effects } = fixture();
+    controller.setBreakpointEnabled = effects('controller.setBreakpointEnabled', (id, enabled) =>
+      (when === 'suppress' && id === 1 && !enabled || when === 'restore' && enabled) ? { status: 'error_idle_breakpt' } : ok);
+    await session.start(routine);
+    await session.setBreakpoint(3);
+    await session.setBreakpoint(8);
+    await assert.rejects(session.forceStepOver(), { code: when === 'suppress' ? 'breakpoint-toggle-rejected' : 'breakpoint-restore' });
+    assert.equal(session.phase, 'closed');
+    assert.ok(calls.some(([name, id, enabled]) => name === 'controller.setBreakpointEnabled' && id === 2 && enabled));
+    assert.ok(calls.some(([name]) => name === 'target.close'));
+    assert.ok(calls.some(([name]) => name === 'controller.close'));
+    assert.equal(calls.some(([name, flag]) => name === 'controller.advance' && flag === 'break_next_line'), when === 'restore');
+  });
 });
 
 test('Oracle Probe requires matching owned JDBC identity, current debug source and safe bind shape before launch', async t => {

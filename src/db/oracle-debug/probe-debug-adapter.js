@@ -21,7 +21,7 @@ function makeOracleProbeAdapter(vscode, probe, launch) {
     events.dispose();
     throw Error('Invalid captured Oracle routine source.');
   }
-  const source = { name: routine.name + '.sql', sourceReference };
+  const source = { name: routine.name + '.sql', ...(launch.sourcePath ? { path: launch.sourcePath } : { sourceReference }) };
   const breakpoints = new Map();
   let sequence = 0, suspension = 0, current, phase = 'initial', pendingLaunch, disposed = false, terminal = false;
   let stopTask;
@@ -60,12 +60,12 @@ function makeOracleProbeAdapter(vscode, probe, launch) {
     stopTask ??= Promise.resolve().then(() => probe.stop()).finally(finish);
     return stopTask;
   }
-  function next(action) {
+  function next(action, advance = () => probe.step(action)) {
     requirePause();
     current = undefined;
     phase = 'running';
     event('continued', { threadId, allThreadsContinued: true });
-    void Promise.resolve().then(() => probe.step(action)).then(reportStop, async () => {
+    void Promise.resolve().then(advance).then(reportStop, async () => {
       if (!terminal) event('output', { category: 'stderr', output: 'Oracle debugging stopped before the requested step completed.\n' });
       await stop().catch(() => {});
     });
@@ -193,6 +193,25 @@ function makeOracleProbeAdapter(vscode, probe, launch) {
       }
       case 'evaluate':
         return response(request, { result: await evaluate(args.expression, args.frameId), variablesReference: 0 });
+      case 'rocketbrain/forceStepOver':
+        requirePause();
+        response(request);
+        next('stepOver', () => probe.forceStepOver());
+        return;
+      case 'rocketbrain/forceRunToCursor': {
+        requirePause();
+        if (!Number.isInteger(args.line) || args.line < 1 || !targetSource(args.source)) {
+          throw Error('Choose an executable line in the exact deployed Oracle routine source.');
+        }
+        if (ownLocation(current.location) && current.location.line === args.line) return response(request);
+        phase = 'checking-cursor';
+        try { await probe.checkBreakpointLine(args.line); }
+        finally { if (phase === 'checking-cursor') phase = 'paused'; }
+        requirePause();
+        response(request);
+        next('resume', () => probe.forceRunToCursor(args.line));
+        return;
+      }
       case 'next':
       case 'stepIn':
       case 'stepOut':
