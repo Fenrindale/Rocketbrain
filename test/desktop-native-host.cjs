@@ -1145,7 +1145,9 @@ async function run(db) {
       else if (javaLaunch018 && !databaseOnly) await javaLaunch018.exerciseLaunchDebug(page, step, recorded);
       else if (symbols018) await symbols018.exerciseNativeSymbolProofs(page, mode, step);
       else if (statements018 && !databaseOnly) await statements018.exerciseAdvancedStatements(page, step);
-      else if (build018 && !databaseOnly) await build018.exerciseMavenBuild(page, step, project);
+      else if (build018 && !databaseOnly) await build018.exerciseMavenBuild(page, step, project, {
+        witnessRoot: output, selection: process.env.RB_DESKTOP_MAVEN_BUILD_CASE
+      });
       else throw Error('Choose a supported 0.18 keymap verification scope.');
     } else if (keyScope017) {
       const mode = databaseOnly ? 'Database' : 'Java';
