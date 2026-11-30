@@ -35,6 +35,10 @@ const mariaFunctionOnly = currentKeys && engine === 'mariadb' && process.env.RB_
 const databaseRunConfigurations = process.env.RB_DESKTOP_SMOKE_DB_RUN_CONFIGURATION === '1' && !javaOnly ?
   require('./desktop-native-db-run-configurations.cjs') : undefined;
 const keyScope011 = process.env.RB_DESKTOP_SMOKE_TARGET_011;
+const keyScope012 = process.env.RB_DESKTOP_SMOKE_TARGET_012;
+const commonKeys012 = keyScope012 === 'common' ? require('./desktop-native-common-editor-012.cjs') : undefined;
+const javaEditorKeys012 = keyScope012 === 'java-editor' ? require('./desktop-native-java-editor-proofs.cjs') : undefined;
+const sqlTypeKeys012 = keyScope012 === 'sql-type' ? require('./desktop-native-sql-type-completion.cjs') : undefined;
 const blocks011 = keyScope011 === 'blocks' ? require('./desktop-native-block-navigation-011.cjs') : undefined;
 const parameters011 = keyScope011 === 'parameter' ? require('./desktop-native-java-parameter.cjs') : undefined;
 const completion011 = keyScope011 === 'completion' ? require('./desktop-native-java-second-completion.cjs') : undefined;
@@ -128,11 +132,14 @@ function createInstalledRun(db) {
   parameters011?.seedIntroduceParameterShortcut(project);
   completion011?.seedSecondCompletionShortcut(project);
   surround011?.seedSurroundFixture(project);
+  commonKeys012?.seedCommonEditorKeys(project);
+  javaEditorKeys012?.seedJavaEditorKeyProofs(project);
+  sqlTypeKeys012?.seedSqlTypeShortcut(project);
   sqlRefactorings?.seedSqlRefactorings(project);
   const settings = {
     'rocketbrain.java.enabled': !databaseOnly,
     'editor.multiCursorModifier': 'alt',
-    ...((currentKeys || nextKeys || keyScope011) && { 'window.customMenuBarAltFocus': false }),
+    ...((currentKeys || nextKeys || keyScope011 || keyScope012) && { 'window.customMenuBarAltFocus': false }),
     'workbench.startupEditor': 'none',
     'window.dialogStyle': 'custom',
     'workbench.secondarySideBar.defaultVisibility': 'hidden',
@@ -974,7 +981,17 @@ async function run(db) {
     assert.equal(ready.bundled, true);
     assert.equal(ready.extension, manifest.version);
     assert.deepEqual(fs.readdirSync(extensions).filter(name => name.startsWith('rocketbrain-local.rocketbrain')), []);
-    if (keyScope011) {
+    if (keyScope012) {
+      const mode = databaseOnly ? 'Database' : 'Java';
+      await action(titlebar(page), mode + ' Mode').click({ timeout: 12000 });
+      await header(page, databaseOnly ? 'Database' : 'Project').waitFor({ timeout: 10000 });
+      if (databaseOnly) await assertSideLayout(page, 'Explorer');
+      if (commonKeys012) await commonKeys012.exerciseCommonEditorKeys(page, mode, step);
+      else if (javaEditorKeys012 && !databaseOnly) await javaEditorKeys012.exerciseJavaEditorKeyProofs(page, step, path.join(output, 'maven'));
+      else if (keyScope012 === 'sql-refactor' && sqlRefactorings) await sqlRefactorings.exerciseSqlRefactorings(page, step);
+      else if (sqlTypeKeys012 && databaseOnly) await sqlTypeKeys012.exerciseSqlTypeShortcut(page, step);
+      else throw Error('Choose a supported 0.12 keymap verification scope.');
+    } else if (keyScope011) {
       const mode = databaseOnly ? 'Database' : 'Java';
       await action(titlebar(page), mode + ' Mode').click({ timeout: 12000 });
       await header(page, databaseOnly ? 'Database' : 'Project').waitFor({ timeout: 10000 });
@@ -1029,7 +1046,7 @@ async function run(db) {
       await exerciseJava(page);
       if (!separateWorkbench) await exerciseWorkbenchKeys(page, 'Java');
     }
-    if (!keyScope011 && !workbenchOnly && !statementsOnly && !pointerOnly && !javaOnly && !nextDbOnly) {
+    if (!keyScope012 && !keyScope011 && !workbenchOnly && !statementsOnly && !pointerOnly && !javaOnly && !nextDbOnly) {
       await exerciseDatabase(page, db.config);
       if (!separateWorkbench) await exerciseWorkbenchKeys(page, 'Database');
       await page.screenshot({ path: path.join(output, 'desktop-db-after-commit.png') });
@@ -1049,7 +1066,8 @@ async function run(db) {
       build: product.rocketbrainDesktop.version, codeOssCommit: product.rocketbrainDesktop.codeOssCommit,
       extension: ready.extension, bundledVsixSha256: product.rocketbrainDesktop.extensionVsixSha256,
       builtInExtension: ready.bundled, database: db.server.version,
-      scope: keyScope011 ? keyScope011 + (databaseOnly ? '-database' : '-java') : nextDbOnly ? 'database-next' : nextJavaNavigationOnly ? 'java-navigation-next' : nextJavaDebugOnly ? 'java-debug-next' :
+      scope: keyScope012 || keyScope011 ? (keyScope012 || keyScope011) + (databaseOnly ? '-database' : '-java') :
+        nextDbOnly ? 'database-next' : nextJavaNavigationOnly ? 'java-navigation-next' : nextJavaDebugOnly ? 'java-debug-next' :
         statementsOnly ? 'statements-java' : pointerOnly ? 'pointer-java' :
         workbenchOnly ? (databaseOnly ? 'workbench-database' : 'workbench-java') :
         javaOnly ? 'java' : databaseOnly ? 'database' : 'java-and-database', steps };
