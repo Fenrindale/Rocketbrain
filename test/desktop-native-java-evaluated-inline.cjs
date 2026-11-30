@@ -45,7 +45,7 @@ async function exerciseEvaluatedInline(page,step,project) {
   await lines(page).filter({hasText:'java.util.Objects.requireNonNull(rbInlineReceiver1);'}).first().click({timeout:20000});
   await page.waitForFunction(()=>{
     const view=document.querySelector('[id="workbench.parts.editor"] .monaco-editor.focused .view-lines');
-    const text=[...(view?.querySelectorAll('.view-line')||[])].map(line=>line.textContent).join('\n');
+    const text=[...(view?.querySelectorAll('.view-line')||[])].map(line=>line.textContent.replaceAll('\u00a0',' ')).join('\n');
     return /rbInlineReceiver1 = acquire\(empty\);[\s\S]*rbInlineArgument1 = step\(1\);[\s\S]*rbInlineArgument2 = step\(2\);[\s\S]*java\.util\.Objects\.requireNonNull\(rbInlineReceiver1\);[\s\S]*return \(int\)\(rbInlineReceiver1\.bias/u.test(text);
   },undefined,{timeout:20000});
   await page.keyboard.press('Control+z');
