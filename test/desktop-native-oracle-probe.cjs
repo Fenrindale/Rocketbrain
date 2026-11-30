@@ -17,6 +17,9 @@ const contextualCall = "RB_PROBE_TEST.RB_PROBE_CONTEXT_CALL(7, 'O''Brien; END;')
 const contextualProofLabel = 'Oracle anonymous procedure call → Shift+F9';
 const packageFile = 'OraclePackageCall020.sql';
 const packageCall = "RB_PROBE_TEST.RB_PROBE_PACKAGE.RUN_JOB(7, 'O''Brien; END;')";
+const siblingFile = 'OraclePackageSibling022.sql';
+const siblingCall = 'RB_PROBE_TEST.RB_PROBE_SIBLINGS.RUN_STAGE(5)';
+const siblingProofLabel = 'Oracle package siblings on one line → Shift+F7';
 const packageProofLabels = {
   D145: 'Oracle public package procedure call → Shift+F9',
   D152: 'Paused Oracle package caller → Shift+F7'
@@ -74,6 +77,9 @@ function seedOracleProbe(project, fixture) {
   }
   if (process.env.RB_DESKTOP_SMOKE_ORACLE_FOCUS === 'package-context') {
     fs.writeFileSync(path.join(project, packageFile), 'BEGIN\n  ' + packageCall + ';\nEND;\n/\n', { flag: 'wx' });
+  }
+  if (process.env.RB_DESKTOP_SMOKE_ORACLE_FOCUS === 'package-sibling') {
+    fs.writeFileSync(path.join(project, siblingFile), 'BEGIN\n  ' + siblingCall + ';\nEND;\n/\n', { flag: 'wx' });
   }
   if (process.env.RB_DESKTOP_SMOKE_ORACLE_FOCUS === 'record-field') {
     fs.writeFileSync(path.join(project, recordFile), 'BEGIN\n  ' + recordCall + ';\nEND;\n/\n', { flag: 'wx' });
@@ -139,6 +145,38 @@ async function exerciseOracleProbe(page, step, project, fixture) {
   const wait = stoppedReader(path.dirname(project));
   const frame = (name, line) => wait(event => event.frame === name && event.line === line, 'Oracle did not pause at ' + name + ':' + line);
   const focus = process.env.RB_DESKTOP_SMOKE_ORACLE_FOCUS;
+  if (focus === 'package-sibling') {
+    await openSqlFixture(page, siblingFile);
+    await placeCursor(page, siblingCall, 12);
+    await page.keyboard.press('Shift+F9');
+    const password = fs.readFileSync(fixture.file('fixture-password.txt'), 'utf8').trim();
+    assert.match(password, /^Rf_[A-F0-9]{32}_F9$/u);
+    await showValue(page, 'Oracle password', password);
+    await page.locator('.monaco-dialog-box:visible').getByRole('button', { name: 'Debug Routine', exact: true })
+      .click({ timeout: 12000 });
+    await wait(event => event.stop === 'entry', 'The package sibling fixture did not start.');
+    const packageFrame = event => event.frame === 'RB_PROBE_SIBLINGS' && event.line > 0;
+    await page.keyboard.press('F7');
+    let place = await wait(packageFrame, 'Oracle did not enter the package caller.');
+    for (let attempt = 0; attempt < 5 && place.line < 17; attempt++) {
+      await page.keyboard.press('F8');
+      place = await wait(packageFrame, 'Oracle did not step in the package caller.');
+    }
+    assert.equal(place.line, 17);
+    await currentLine(page).filter({ hasText: 'FIRST_STEP(v_total); v_total := SECOND_STEP(v_total)' }).first().waitFor({ timeout: 12000 });
+    await page.keyboard.press('Shift+F7');
+    await picker(page).getByText('Smart Step Into', { exact: true }).first().waitFor({ timeout: 12000 });
+    await picker(page).getByText('RB_PROBE_SIBLINGS.FIRST_STEP', { exact: true }).first().waitFor({ timeout: 12000 });
+    await picker(page).getByText('RB_PROBE_SIBLINGS.SECOND_STEP', { exact: true }).first().click({ timeout: 12000 });
+    await wait(event => packageFrame(event) && event.line >= 8 && event.line <= 13, 'Oracle did not enter the selected second package member.');
+    await page.keyboard.press('Alt+F8');
+    await showValue(page, 'Evaluate Expression', 'P_SEED');
+    await page.getByText(/P_SEED\s*=\s*15\s*$/u).first().waitFor({ timeout: 12000 });
+    await page.keyboard.press('Control+F2');
+    await wait(event => event.terminated, 'The package sibling fixture session did not stop.');
+    step(siblingProofLabel, 'Presented two compiler-resolved sibling calls and entered the selected second member with P_SEED=15.');
+    return;
+  }
   if (focus === 'record-field' || focus === 'typed-scalars') {
     const typed = focus === 'typed-scalars';
     const routine = typed ? 'RB_PROBE_TYPED' : 'RB_PROBE_RECORD';
@@ -264,7 +302,7 @@ async function exerciseOracleProbe(page, step, project, fixture) {
     await wait(event => event.terminated, 'The Oracle selection run did not end.');
     return;
   }
-  if (focus) throw Error('Choose the Oracle native focus selection, smart-step, context-call, package-context, record-field or typed-scalars.');
+  if (focus) throw Error('Choose the Oracle native focus selection, smart-step, context-call, package-context, package-sibling, record-field or typed-scalars.');
   const row = await select(page, 'RB_PROBE_CALCULATE', 'v_total := v_total * 3;');
   await page.keyboard.press('Control+F8');
   await page.keyboard.press('Alt+5');
