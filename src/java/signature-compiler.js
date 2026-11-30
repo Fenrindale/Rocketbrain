@@ -7,7 +7,69 @@ const hash=value=>crypto.createHash('sha256').update(value).digest('hex');
 const plugin=/^(?:META-INF\/versions\/[^/]+\/)?META-INF\/services\/com\.sun\.source\.util\.Plugin$/i;
 const crcTable=Array.from({length:256},(_,n)=>{for(let k=0;k<8;k++)n=n&1?0xedb88320^(n>>>1):n>>>1;return n>>>0;});
 function crc32(buffer){let crc=0xffffffff;for(const n of buffer)crc=crcTable[(crc^n)&255]^(crc>>>8);return (crc^0xffffffff)>>>0;}
-async function visitJar(file,visit){const open=Buffer.isBuffer(file)?yauzl.fromBuffer:yauzl.open;return new Promise((resolve,reject)=>open(file,{lazyEntries:true},(error,zip)=>{if(error)return reject(error);let done=false,seen=0,total=0;const names=new Set(),fail=error=>{if(!done){done=true;zip.close();reject(error);}};zip.on('error',fail);zip.on('entry',entry=>{const name=entry.fileName;if(++seen>100000||entry.uncompressedSize>64*1024*1024||(total+=entry.uncompressedSize)>512*1024*1024)return fail(Error('Compiler JAR exceeds its bounded metadata or uncompressed size limit.'));if(name.includes('\\')||name.startsWith('/')||/^[A-Za-z]:/.test(name)||name.split('/').some(part=>part==='..')||names.has(name.toLowerCase())||((entry.externalFileAttributes>>>16)&0xf000)===0xa000)return fail(Error('Compiler JAR contains duplicate, linked or unsafe entry paths.'));names.add(name.toLowerCase());if(plugin.test(name))return fail(Error('Compiler plugin providers are not allowed during signature inspection.'));const read=()=>new Promise((resolveRead,rejectRead)=>zip.openReadStream(entry,(error,stream)=>{if(error)return rejectRead(error);const chunks=[];let size=0;stream.on('error',rejectRead);stream.on('data',b=>{size+=b.length;if(size>entry.uncompressedSize||size>64*1024*1024){stream.destroy();rejectRead(Error('Compiler JAR entry exceeds its bounded size.'));}else chunks.push(b);});stream.on('end',()=>{const buffer=Buffer.concat(chunks);if(buffer.length!==entry.uncompressedSize||crc32(buffer)!==entry.crc32)return rejectRead(Error('Compiler JAR entry CRC or length is invalid.'));resolveRead(buffer);});}));Promise.resolve(visit(entry,read)).then(()=>{if(!done)zip.readEntry();},fail);});zip.on('end',()=>{if(!done){done=true;resolve();}});zip.readEntry();}));}
+const binaryClassEntry=/^(?:META-INF\/versions\/[1-9][0-9]*\/)?(?:[A-Za-z_$][A-Za-z0-9_$]*\/)*[A-Za-z_$][A-Za-z0-9_$]*\.class$/;
+const jarEntryLimit=64*1024*1024;
+function readJarEntry(zip,entry){
+ return new Promise((resolve,reject)=>zip.openReadStream(entry,(error,stream)=>{
+  if(error)return reject(error);
+  const chunks=[];
+  let size=0;
+  stream.on('error',reject);
+  stream.on('data',chunk=>{
+   size+=chunk.length;
+   if(size>entry.uncompressedSize||size>jarEntryLimit){
+    stream.destroy();
+    reject(Error('Compiler JAR entry exceeds its bounded size.'));
+   }else chunks.push(chunk);
+  });
+  stream.on('end',()=>{
+   const buffer=Buffer.concat(chunks);
+   if(buffer.length!==entry.uncompressedSize||crc32(buffer)!==entry.crc32)return reject(Error('Compiler JAR entry CRC or length is invalid.'));
+   resolve(buffer);
+  });
+ }));
+}
+
+async function visitJar(file,visit,{allowCaseDistinctClasses=false}={}){
+ const open=Buffer.isBuffer(file)?yauzl.fromBuffer:yauzl.open;
+ return new Promise((resolve,reject)=>open(file,{lazyEntries:true,strictFileNames:allowCaseDistinctClasses},(error,zip)=>{
+  if(error)return reject(error);
+  let done=false,seen=0,total=0;
+  const names=new Set(),normalized=new Map();
+  const fail=error=>{
+   if(done)return;
+   done=true;
+   zip.close();
+   reject(error);
+  };
+  zip.on('error',fail);
+  zip.on('entry',entry=>{
+   const name=entry.fileName;
+   if(++seen>100000||entry.uncompressedSize>jarEntryLimit||(total+=entry.uncompressedSize)>512*1024*1024){
+    return fail(Error('Compiler JAR exceeds its bounded metadata or uncompressed size limit.'));
+   }
+   // The JDBC loader reads fully qualified class names directly from JarFile.
+   // Compiler callers retain their case-folded entry identity for filesystem use.
+   const key=name.toLowerCase();
+   const binaryClass=allowCaseDistinctClasses&&binaryClassEntry.test(name);
+   const aliases=normalized.has(key)&&(!binaryClass||!normalized.get(key));
+   if(name.includes('\\')||name.startsWith('/')||/^[A-Za-z]:/.test(name)||name.split('/').some(part=>part==='..')||
+      names.has(name)||aliases||((entry.externalFileAttributes>>>16)&0xf000)===0xa000){
+    return fail(Error('Compiler JAR contains duplicate, linked or unsafe entry paths.'));
+   }
+   names.add(name);
+   normalized.set(key,binaryClass);
+   if(plugin.test(name))return fail(Error('Compiler plugin providers are not allowed during signature inspection.'));
+   Promise.resolve().then(()=>visit(entry,()=>readJarEntry(zip,entry))).then(()=>{if(!done)zip.readEntry();},fail);
+  });
+  zip.on('end',()=>{
+   if(done)return;
+   done=true;
+   resolve();
+  });
+  zip.readEntry();
+ }));
+}
 async function inspectCompilerJar(file,manifestLimit=65536){
  if(!Number.isSafeInteger(manifestLimit)||manifestLimit<65536||manifestLimit>256*1024)throw Error('Invalid compiler JAR manifest limit.');
  let sanitized=false;

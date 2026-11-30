@@ -75,7 +75,7 @@ async function inspect(file, destination, signal, knownClasses) {
     if (knownClasses.has(logicalClass)) throw fail('JAR', 'The selected JDBC JARs contain duplicate class definitions.');
     classes.add(logicalClass);
     if (knownClasses.size + classes.size > 60000) throw fail('JAR', 'The JDBC classpath exceeds 60,000 class definitions.');
-  }).catch(cause => {
+  }, { allowCaseDistinctClasses: true }).catch(cause => {
     if (cause.code?.startsWith('ROCKETBRAIN_JDBC_')) throw cause;
     throw fail('JAR', 'The selected JDBC artifact is not a supported regular JAR.');
   });

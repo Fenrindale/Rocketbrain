@@ -1,11 +1,38 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),{pathToFileURL}=require('node:url'),{spawnSync}=require('node:child_process');
 const {analyzeJavaSources,inspectCompilerJar,snapshotClasspath,sanitizeCompilerJar,crc32}=require('../src/java/signature-compiler');
+const {examineJdbcDriver}=require('../src/db/jdbc');
 const {inspectSemanticFamily,verifySemanticChange}=require('../src/java/change-signature');
 const base=path.resolve('test-output/'+(process.env.ROCKETBRAIN_TEST_REPORT_PREFIX||'v0.20')+'-signature-compiler-unit');fs.mkdirSync(base,{recursive:true});
 function folder(){return fs.mkdtempSync(path.join(base,'case-'));}
 function jar(file,entries){const locals=[],central=[];let position=0;for(const [name,value]of entries){const data=Buffer.isBuffer(value)?value:Buffer.from(value),encoded=Buffer.from(name),crc=crc32(data),local=Buffer.alloc(30),record=Buffer.alloc(46);local.writeUInt32LE(0x04034b50);local.writeUInt16LE(20,4);local.writeUInt16LE(0x800,6);local.writeUInt32LE(crc,14);local.writeUInt32LE(data.length,18);local.writeUInt32LE(data.length,22);local.writeUInt16LE(encoded.length,26);record.writeUInt32LE(0x02014b50);record.writeUInt16LE(20,4);record.writeUInt16LE(20,6);record.writeUInt16LE(0x800,8);record.writeUInt32LE(crc,16);record.writeUInt32LE(data.length,20);record.writeUInt32LE(data.length,24);record.writeUInt16LE(encoded.length,28);record.writeUInt32LE(position,42);locals.push(local,encoded,data);central.push(record,encoded);position+=30+encoded.length+data.length;}const records=Buffer.concat(central),end=Buffer.alloc(22);end.writeUInt32LE(0x06054b50);end.writeUInt16LE(entries.length,8);end.writeUInt16LE(entries.length,10);end.writeUInt32LE(records.length,12);end.writeUInt32LE(position,16);fs.writeFileSync(file,Buffer.concat([...locals,records,end]));}
 test('compiler JAR guards reject plugin services, duplicate names and path traversal',async()=>{for(const entries of [[['META-INF/services/com.sun.source.util.Plugin','Probe']],[['META-INF/versions/9/META-INF/services/com.sun.source.util.Plugin','Probe']],[['x.class','x'],['x.class','y']],[['../x.class','x']]]){const file=path.join(folder(),'bad.jar');jar(file,entries);await assert.rejects(inspectCompilerJar(file),/plugin|duplicate|unsafe|invalid/i);}});
+test('JDBC approval keeps exact case-sensitive Java classes and rejects unsafe archive aliases', async () => {
+ const file=path.join(folder(),'driver.jar');
+ const primary=['com/demo/Driver.class','driver'];
+ const classes=[['com/demo/Date.class','lower'],['com/demo/DATE.class','upper']];
+ jar(file,[primary,...classes,['META-INF/MANIFEST.MF','Manifest-Version: 1.0\r\nClass-Path: oraclepki.jar\r\n\r\n']]);
+ const approved=await examineJdbcDriver(file,'com.demo.Driver');
+ assert.equal(approved.driverClass,'com.demo.Driver');
+ assert.deepEqual(approved.libraries,[]);
+ await assert.rejects(inspectCompilerJar(file),/duplicate/);
+ for(const conflicts of [
+  [primary],
+  [['config/Example.properties','first'],['config/example.properties','second']],
+  [['com/demo/DATE.class','class'],['com/demo/Date.CLASS','ambiguous resource']],
+  [['../elsewhere.class','traversal']],
+  [['com\\demo\\Path.class','backslash']]
+ ]){
+  jar(file,[primary,...conflicts]);
+  await assert.rejects(examineJdbcDriver(file,'com.demo.Driver'),{code:'ROCKETBRAIN_JDBC_JAR'});
+ }
+ jar(file,[primary]);
+ const linked=fs.readFileSync(file);
+ const directory=linked.indexOf(Buffer.from([0x50,0x4b,0x01,0x02]));
+ linked.writeUInt32LE(0xa0000000,directory+38);
+ fs.writeFileSync(file,linked);
+ await assert.rejects(examineJdbcDriver(file,'com.demo.Driver'),{code:'ROCKETBRAIN_JDBC_JAR'});
+});
 test('compiler-only JAR sanitation removes indirect paths and preserves Multi-Release and CRC guards',async()=>{const root=folder(),file=path.join(root,'source.jar'),out=path.join(root,'compiler.jar');jar(file,[['META-INF/INDEX.LIST','JarIndex-Version: 1.0\n\nother.jar\nx\n'],['META-INF/MANIFEST.MF','Manifest-Version: 1.0\r\nMulti-Release: true\r\nClass-Path: other.jar\r\n continuation.jar\r\n\r\n'],['x.class',Buffer.from([1,2,3])]]);assert.equal((await inspectCompilerJar(file)).sanitized,true);await sanitizeCompilerJar(file,out);assert.equal((await inspectCompilerJar(out)).sanitized,false);assert.ok(fs.readFileSync(out).includes(Buffer.from('Multi-Release: true')));assert.ok(!fs.readFileSync(out).includes(Buffer.from('other.jar')));const bad=path.join(root,'crc.jar');jar(bad,[['x.class','abc']]);const bytes=fs.readFileSync(bad);bytes[37]^=1;fs.writeFileSync(bad,bytes);await assert.rejects(sanitizeCompilerJar(bad,path.join(root,'bad-copy.jar')),/CRC/);});
 const enabled=!!process.env.ROCKETBRAIN_JAVA_SIGNATURE_COMPILER_TEST;
 test('larger bounded framework manifests retain compiler classpath sanitization', async () => {
