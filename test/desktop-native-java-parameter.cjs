@@ -195,5 +195,66 @@ async function exerciseInstanceParameterShortcut(page,step) {
   step(instanceProof,'Introduced a parameter in a private instance method, preserving its receiver and the original overload for the effectful caller.');
 }
 
+const finalClassFile = 'FinalParameterShortcut.java';
+const finalCallerFile = 'FinalParameterConsumer.java';
+const finalExpression = 'value * 2 + 5';
+const finalClassProof = 'Java final class public method → Ctrl+Alt+P';
+
+function seedFinalClassParameterShortcut(project) {
+  const source = path.join(project,'src','main','java','dev','rocketbrain');
+  const files = {
+    [finalClassFile]:[
+      'package dev.rocketbrain;', 'public final class FinalParameterShortcut implements ParameterShortcutContract {',
+      '    @Override',
+      '    public int score(int value, int salt) {',
+      '        if (salt < 0) throw new IllegalArgumentException();',
+      '        return '+finalExpression+';',
+      '    }',
+      '    public int score(long value, int salt) { return -1; }',
+      '}', ''
+    ],
+    [finalCallerFile]:[
+      'package dev.rocketbrain;', 'final class FinalParameterConsumer {',
+      '    private int counter;',
+      '    private int next() { return ++counter; }',
+      '    int direct(FinalParameterShortcut rules) { return rules.score(7, next()); }',
+      '    int effectful(FinalParameterShortcut rules) { return rules.score(next(), next()); }',
+      '    int dispatch(ParameterShortcutContract rules) { return rules.score(7, next()); }',
+      '    int overload(FinalParameterShortcut rules) { return rules.score(7L, next()); }',
+      '}', ''
+    ],
+    'ParameterShortcutContract.java':[
+      'package dev.rocketbrain;', 'public interface ParameterShortcutContract { int score(int value, int salt); }', ''
+    ]
+  };
+  for (const [file,lines] of Object.entries(files)) fs.writeFileSync(path.join(source,file),lines.join('\n'),{flag:'wx'});
+}
+
+async function exerciseFinalClassParameterShortcut(page,step) {
+  await openSource(page,finalClassFile);
+  await page.locator('[id="workbench.parts.statusbar"]').getByText(/Rocketbrain Java[^\n]*Ready/i).first().waitFor({timeout:70000});
+  await placeCursor(page,finalExpression,6);
+  await page.keyboard.press('Control+Alt+p');
+  await picker(page).getByText('Introduce Java Parameter',{exact:true}).first().waitFor({timeout:10000});
+  await picker(page).locator('input').first().fill('prepared',{timeout:10000});
+  await page.keyboard.press('Enter');
+  await picker(page).getByText(/1 verified direct call.*1 keep the original signature/u).first().waitFor({timeout:65000});
+  await picker(page).getByText('Update Workspace Calls',{exact:true}).first().click({timeout:10000});
+  await modal(page).getByRole('button',{name:'Apply Refactoring',exact:true}).click({timeout:65000});
+  await modal(page).waitFor({state:'hidden',timeout:10000});
+  await openSource(page,finalClassFile);
+  for (const expected of [/@Override/u,/public int score\(int value, int salt\)/u,
+    /public int score\(int value, int salt, int prepared\)/u,/return prepared;/u]) {
+    await lines(page).filter({hasText:expected}).first().waitFor({timeout:15000});
+  }
+  await openSource(page,finalCallerFile);
+  for (const expected of [/rules\.score\(7, next\(\), .*?\(\(int\)\(7\)\)/u,
+    /rules\.score\(next\(\), next\(\)\);/u,/return rules\.score\(7, next\(\)\);/u,/rules\.score\(7L, next\(\)\);/u]) {
+    await lines(page).filter({hasText:expected}).first().waitFor({timeout:15000});
+  }
+  step(finalClassProof,'Applied the reviewed overload of an existing public final-class method, migrated its exact direct caller, and preserved the interface, sibling overload, and effectful call.');
+}
+
 module.exports = {seedIntroduceParameterShortcut,exerciseIntroduceParameterShortcut,seedDependentParameterShortcut,exerciseDependentParameterShortcut,
-  seedInstanceParameterShortcut,exerciseInstanceParameterShortcut,instanceProof};
+  seedInstanceParameterShortcut,exerciseInstanceParameterShortcut,instanceProof,
+  seedFinalClassParameterShortcut,exerciseFinalClassParameterShortcut,finalClassProof};

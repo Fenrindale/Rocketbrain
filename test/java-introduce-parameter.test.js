@@ -380,7 +380,8 @@ test('Spring Maven calls preserve order and overloads when introducing constant 
   assert.deepEqual(await run('instance-before'),instanceExpected);
   await fs.writeFile(ruleFile,changedInstance);
   assert.deepEqual(await run('instance-after'),instanceExpected);
-  const virtual = instanceRules.replace('private int score(int','public int score(int');
+  const virtual = instanceRules.replace('public final class PriceRules','public class PriceRules')
+    .replace('private int score(int','public int score(int');
   const virtualAt = virtual.indexOf(instanceExpression);
   const rejected = await compile([{uri:ruleUri,text:virtual},instanceSources[1]],{
     ...inspection,start:virtualAt,end:virtualAt+instanceExpression.length

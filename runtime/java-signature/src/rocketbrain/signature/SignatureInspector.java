@@ -734,10 +734,19 @@ public final class SignatureInspector {
                             "enclosingKey",current==null?"<initializer>":key(current.element),"ordinal",ordinal++,"constructor",constructor,
                             "resultType",trees.getTypeMirror(getCurrentPath()).toString(),
                             "safeArguments",arguments.stream().allMatch(v->safeArgument(getCurrentPath(),v,trees)));
-                        if (!constructor && report.get("methodKey").equals(introducePlan.get("key")) &&
-                            introducePlan.get("parameterReads") instanceof List<?> reads) {
-                            var values = IntroduceParameterInspector.callArguments(getCurrentPath(),arguments,reads,trees,positions);
-                            if (!values.isEmpty()) report.put("introduceArgumentSources",values);
+                        if (!constructor && report.get("methodKey").equals(introducePlan.get("key"))) {
+                            if (introducePlan.get("parameterReads") instanceof List<?> reads) {
+                                var values = IntroduceParameterInspector.callArguments(getCurrentPath(),arguments,reads,trees,positions);
+                                if (!values.isEmpty()) report.put("introduceArgumentSources",values);
+                            }
+                            if (Boolean.TRUE.equals(introducePlan.get("finalClassInstance")) && tree instanceof MethodInvocationTree invocation) {
+                                long selectEnd=positions.getEndPosition(unit,invocation.getMethodSelect());
+                                String name=executable.getSimpleName().toString();
+                                int nameAt=(int)selectEnd-name.length();
+                                if (nameAt>=start && selectEnd<=end && text.regionMatches(nameAt,name,0,name.length())) {
+                                    report.put("introduceNameStart",nameAt);
+                                }
+                            }
                         }
                         if (executable.isVarArgs() && trees.getPath(executable) != null) {
                             var varargs = VarargsCalls.inspect(getCurrentPath(), executable, arguments, trees, types, text);

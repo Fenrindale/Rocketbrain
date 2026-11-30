@@ -5,6 +5,7 @@ const { lexJava, parseJavaTokens, matching, rangeAt } = require('../spring/java'
 const { scalar, selectedMethod } = require('./change-signature');
 const { selectedExtraction } = require('./extraction-actions');
 const { validIdentifier } = require('./file-templates');
+const { destination, requestLocations } = require('./navigation-symbols');
 
 const COMMAND = 'rocketbrain.java.introduceParameter';
 const TITLE = 'Introduce Java Parameter';
@@ -91,6 +92,7 @@ function targetForExpression(text, proof) {
       !(0<=proof.from && proof.from<proof.returnTypeEnd && proof.returnTypeEnd<proof.bodyStart && proof.bodyStart<proof.start &&
         proof.start<proof.end && proof.end<proof.to && proof.to<=text.length) ||
       typeof proof.key!=='string' || !proof.key || typeof proof.owner!=='string' || !proof.owner || typeof proof.literal!=='boolean' ||
+      (proof.finalClassInstance !== undefined && proof.finalClassInstance !== true) ||
       !supportedTypes.has(proof.type) || !validIdentifier(proof.name) || !Array.isArray(proof.parameters) ||
       !proof.parameters.every(validIdentifier) || typeof proof.argument!=='string' || !proof.argument || proof.argument.length>16000 ||
       text[proof.bodyStart]!=='{' || text[proof.to-1]!=='}') throw Error('Javac did not identify the exact declaration and expression.');
@@ -103,6 +105,12 @@ function targetForExpression(text, proof) {
       proof.parts.map(part=>typeof part==='string'?part:proof.parameters[part]).join('')!==proof.argument)) {
     throw Error('Javac did not identify the argument reads needed by the introduced parameter.');
   }
+  if (proof.overrideAnnotation !== undefined) {
+    const annotation = proof.overrideAnnotation;
+    if (!proof.finalClassInstance || !Number.isSafeInteger(annotation?.start) || !Number.isSafeInteger(annotation?.end) ||
+        annotation.start<proof.from || annotation.end<=annotation.start || annotation.end>=proof.returnTypeEnd ||
+        text[annotation.start]!=='@') throw Error('Javac did not identify the exact source Override annotation.');
+  }
   const { tokens,issues }=lexJava(text.slice(proof.from,proof.bodyStart));
   const at=tokens.findIndex((token,index)=>proof.from+token.start>=proof.returnTypeEnd && token.text===proof.name && tokens[index+1]?.text==='(');
   const close=at>=0?matching(tokens,at+1):-1;
@@ -114,7 +122,8 @@ function targetForExpression(text, proof) {
       !/^[ \t\r]*$/u.test(text.slice(proof.to,lineEnd<0?text.length:lineEnd))) {
     throw Error('Use a Java method with recognizable declaration and body boundaries.');
   }
-  return {...proof,isLiteral:proof.literal,prefix,brace:proof.bodyStart,paramsEnd:proof.from+tokens[close].start,bodyTokens:body.tokens,
+  return {...proof,isLiteral:proof.literal,prefix,nameStart:proof.from+tokens[at].start,brace:proof.bodyStart,
+    paramsEnd:proof.from+tokens[close].start,bodyTokens:body.tokens,
     parameters:proof.parameters.map(name=>({name})),literal:{start:proof.start,end:proof.end,text:text.slice(proof.start,proof.end)}};
 }
 
@@ -132,7 +141,11 @@ function buildIntroduceParameter(text, uri, selection, name, indent, expression)
   const header = text.slice(target.from,target.brace);
   const forwarding = header + '{' + eol + base + indent + 'return ' + target.name + '(' + args.join(', ') + ');' +
     eol + base + '}';
-  const expanded = text.slice(target.from,target.paramsEnd) + (target.parameters.length ? ', ' : '') + target.type + ' ' + name +
+  const annotation = target.overrideAnnotation;
+  const overloadHeader = annotation ?
+    text.slice(target.from,annotation.start) + text.slice(annotation.end,target.paramsEnd).trimStart() :
+    text.slice(target.from,target.paramsEnd);
+  const expanded = overloadHeader + (target.parameters.length ? ', ' : '') + target.type + ' ' + name +
     text.slice(target.paramsEnd,target.literal.start) + name + text.slice(target.literal.end,target.to);
   const replacement = forwarding + eol + eol + base + expanded;
   return {
@@ -157,6 +170,40 @@ function selectedCallers(before,draft) {
   const calls=before.calls.filter(item=>item.methodKey===key&&!item.constructor);
   if (calls.some(item=>item.enclosingKey===key)) throw Error('Recursive Java calls require a separate Introduce Parameter review.');
   return draft.target.parameterReads ? calls.filter(call=>draft.target.parameterReads.every(index=>call.introduceArgumentSources?.[index])) : calls;
+}
+
+async function indexedDirectCallers(vscode,java,draft,sources,candidates,cancellation) {
+  if (!candidates.length || typeof java.navigationLocations!=='function') return [];
+  const sourceByUri = new Map(sources.map(source => [source.uri,source.text]));
+  const {nameStart,name} = draft.target;
+  const {start} = rangeAt(sourceByUri.get(draft.uri),nameStart,nameStart+name.length);
+  const response = await requestLocations(vscode,token => java.navigationLocations('references',{
+    textDocument:{uri:draft.uri},position:start,context:{includeDeclaration:false}
+  },token),cancellation).catch(error => {
+    if (cancellation?.isCancellationRequested) throw error;
+    return [];
+  });
+  if (!Array.isArray(response) || response.length>4096) return [];
+
+  const locationKey = (uri,range) => {
+    const file = process.platform === 'win32' ? uri.fsPath.toLowerCase() : uri.fsPath;
+    return JSON.stringify([file,range.start.line,range.start.character,range.end.line,range.end.character]);
+  };
+  const indexed = new Set();
+  for (const row of response) {
+    const site = destination(vscode,row,false);
+    if (site) indexed.add(locationKey(site.uri,site.range));
+  }
+  return candidates.filter(call => {
+    const text = sourceByUri.get(call.uri);
+    const start = call.introduceNameStart;
+    const end = start+name.length;
+    if (typeof text!=='string' || !Number.isSafeInteger(start) || start<call.start || end>=call.end ||
+        text.slice(start,end)!==name) return false;
+    const uri = vscode.Uri.parse(call.uri);
+    // JDT may report the name or the invocation starting at that same name.
+    return [end,call.end].some(offset=>indexed.has(locationKey(uri,rangeAt(text,start,offset))));
+  });
 }
 
 function callerArgument(target,call,source,close) {
@@ -238,6 +285,12 @@ function verifyIntroducedParameter(before,draft,after,updated=new Set()) {
       existing.some(original=>!same(contract(original),contract(proposed.find(method=>method.key===original.key))))) {
     throw Error('Javac could not verify the original signature and the new trailing parameter.');
   }
+  if (draft.target.finalClassInstance && (expanded.annotations?.length !== 0 ||
+      !Array.isArray(after.overrideEdges) || !Array.isArray(after.externalOverrides) ||
+      after.overrideEdges.some(edge => edge.from===expanded.key || edge.to===expanded.key) ||
+      after.externalOverrides.includes(expanded.key))) {
+    throw Error('The new Java overload would change inherited method dispatch.');
+  }
   const isOldBody = item => item.uri === draft.uri && item.enclosingKey === old.key;
   const delegate = after.calls.filter(isOldBody);
   if (delegate.length !== 1 || delegate[0].methodKey !== expanded.key || delegate[0].resultType !== old.returnType) {
@@ -288,7 +341,10 @@ function registerIntroduceParameter(vscode,{
     anchored(cancellation);
     const expression=before.introduceParameter || {error:'Javac did not return a verified Java expression.'};
     const draft = buildIntroduceParameter(text,current.uri,selection,name,indent,expression);
-    const direct=selectedCallers(before,draft);
+    const compatible=selectedCallers(before,draft);
+    const direct=draft.target.finalClassInstance ?
+      await indexedDirectCallers(vscode,java,draft,inputs,compatible,cancellation) : compatible;
+    anchored(cancellation);
     const retained=before.calls.filter(item=>item.methodKey===draft.target.key&&!item.constructor).length-direct.length;
     const decision = chooseScope && direct.length ? await chooseScope(direct,draft.target.isLiteral,retained) : 'delegate';
     if (decision===undefined) return;
@@ -306,7 +362,7 @@ function registerIntroduceParameter(vscode,{
       title:TITLE + ' · ' + name,kind:'refactor.extract.parameter',anchorDocument:document,cancellation,
       warnings:['The original declaration forwards the selected expression to the new overload.'+(updated.size?
         ' The '+updated.size+' reviewed direct workspace call(s) pass the new argument. Method references still use the original declaration.':''),
-        ...(retained ? ['The original signature also serves '+retained+' call(s) whose argument evaluation must stay in place.'] : [])],
+        ...(retained ? ['The original signature also serves '+retained+' call(s) that did not qualify for an update.'] : [])],
       validate:async token => {
         anchored(token);
         const live = await classSources(project,token);

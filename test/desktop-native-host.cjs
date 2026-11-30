@@ -59,6 +59,8 @@ const copyReferences021 = keyScope019 === 'hosted-copy-reference'
   ? require('./desktop-native-copy-reference-020.cjs') : undefined;
 const constructorInline019 = keyScope019 === 'java-constructor-inline' && !databaseOnly
   ? require('./desktop-native-java-evaluated-inline.cjs') : undefined;
+const finalClassParameter022 = keyScope019 === 'java-final-parameter' && !databaseOnly
+  ? require('./desktop-native-java-parameter.cjs') : undefined;
 const sqlWorkspaceSignature019 = keyScope019 === 'workspace-signature' && databaseOnly
   ? require('./desktop-native-sql-workspace-signature-020.cjs') : undefined;
 const sqlInsertSelect019 = keyScope019 === 'insert-select-completion' && databaseOnly
@@ -265,6 +267,7 @@ function createInstalledRun(db) {
   instanceParameter021?.seedInstanceParameterShortcut(project);
   copyReferences021?.seedOwnedClipboardProofs(project);
   constructorInline019?.seedConstructorInline(project);
+  finalClassParameter022?.seedFinalClassParameterShortcut(project);
   if (symbols018) {
     if (databaseOnly) symbols018.seedNativeSqlSymbolProofs(project);
     else symbols018.seedNativeJavaSymbolProofs(project);
@@ -1215,6 +1218,7 @@ async function run(db) {
         }
       });
       else if (constructorInline019) await constructorInline019.exerciseConstructorInline(page, step, project);
+      else if (finalClassParameter022) await finalClassParameter022.exerciseFinalClassParameterShortcut(page, step);
       else throw Error('Choose a supported 0.19 keymap verification scope.');
     } else if (keyScope018) {
       const mode = databaseOnly ? 'Database' : 'Java';

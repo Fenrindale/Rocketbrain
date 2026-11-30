@@ -74,6 +74,15 @@ final class IntroduceParameterInspector {
                     "from",start(method),"to",end(method),"bodyStart",start(method.getBody()),
                     "returnTypeEnd",end(method.getReturnType()),
                     "parameters",symbol.getParameters().stream().map(parameter -> parameter.getSimpleName().toString()).toList());
+                if (finalClassInstance(symbol)) {
+                    model.put("finalClassInstance",true);
+                    if (!symbol.getAnnotationMirrors().isEmpty()) {
+                        var annotations = method.getModifiers().getAnnotations();
+                        if (annotations.size()!=1) return super.visitReturn(returned,ignored);
+                        var annotation = annotations.getFirst();
+                        model.put("overrideAnnotation",object("start",start(annotation),"end",end(annotation)));
+                    }
+                }
                 if (!reads.isEmpty()) {
                     model.put("parts",parts);
                     model.put("parameterReads",reads.stream().toList());
@@ -85,15 +94,28 @@ final class IntroduceParameterInspector {
         }.scan(unit,null);
         return matches.stream()
             .min(Comparator.comparingInt(row -> (int)row.get("end") - (int)row.get("start")))
-            .orElseGet(() -> object("error","Choose one complete scalar expression in a direct return of an unannotated static or private Java method."));
+            .orElseGet(() -> object("error","Choose one complete scalar expression in a direct return of an unannotated static or private method, or an ordinary method of a final Java class."));
     }
 
     private static boolean eligible(ExecutableElement method) {
         var modifiers = method.getModifiers();
-        return (modifiers.contains(Modifier.STATIC) || modifiers.contains(Modifier.PRIVATE)) &&
+        return (modifiers.contains(Modifier.STATIC) || modifiers.contains(Modifier.PRIVATE) || finalClassInstance(method)) &&
             !modifiers.contains(Modifier.SYNCHRONIZED) &&
-            !method.isVarArgs() && method.getTypeParameters().isEmpty() && method.getAnnotationMirrors().isEmpty() &&
+            !method.isVarArgs() && method.getTypeParameters().isEmpty() && eligibleAnnotations(method) &&
             method.getEnclosingElement() instanceof TypeElement owner && !owner.getQualifiedName().isEmpty();
+    }
+
+    private static boolean eligibleAnnotations(ExecutableElement method) {
+        var annotations = method.getAnnotationMirrors();
+        return annotations.isEmpty() || finalClassInstance(method) && annotations.size()==1 &&
+            annotations.getFirst().getAnnotationType().toString().equals("java.lang.Override");
+    }
+
+    private static boolean finalClassInstance(ExecutableElement method) {
+        var modifiers = method.getModifiers();
+        return !modifiers.contains(Modifier.STATIC) && !modifiers.contains(Modifier.PRIVATE) &&
+            method.getEnclosingElement() instanceof TypeElement owner && owner.getKind() == ElementKind.CLASS &&
+            owner.getModifiers().contains(Modifier.FINAL);
     }
 
     private Set<Element> writes(TreePath scope) {
