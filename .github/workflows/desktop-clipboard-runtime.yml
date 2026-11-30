@@ -1,0 +1,55 @@
+name: Installed Windows clipboard
+on:
+  push:
+    branches: ['verify-desktop-clipboard-*']
+permissions:
+  contents: read
+jobs:
+  clipboard:
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Confirm run-owned clipboard access
+        shell: powershell
+        run: |
+          if ($env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or $env:GITHUB_ACTIONS -cne 'true') { throw 'This test requires a fresh GitHub-hosted Windows runner.' }
+          $value = 'rb-owned-window-station-' + [guid]::NewGuid().ToString('N')
+          Set-Clipboard -Value $value
+          if ((Get-Clipboard -Raw) -cne $value) { throw 'The owned Windows clipboard did not round-trip.' }
+          'Confirmed an operating-system clipboard round trip on an isolated Windows runner.'
+      - name: Install verified version
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $base = Join-Path $env:RUNNER_TEMP 'rb-clip'
+          [IO.Directory]::CreateDirectory($base) | Out-Null
+          gh release download desktop-v0.18.0 --repo Fenrindale/Rocketbrain --pattern 'RocketbrainDesktop-0.18.0-win32-x64-*' --dir $base
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $setup = Join-Path $base 'RocketbrainDesktop-0.18.0-win32-x64-setup.exe'
+          $expected = '37104b28ad08990b74fc528defa39f9d2b6f00544c3bd8f7f4f73991d9798b5c'
+          if ((Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant() -cne $expected) { throw 'Unexpected Rocketbrain installer.' }
+          $install = Join-Path $base 'installed'
+          $process = Start-Process -FilePath $setup -ArgumentList @('/RB_ISOLATED=1','/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/NOICONS',('/DIR=' + $install)) -PassThru -Wait -WindowStyle Hidden
+          if ($process.ExitCode -ne 0 -or !(Test-Path -LiteralPath (Join-Path $install '.rocketbrain-isolated'))) { throw 'The isolated Windows installation failed.' }
+      - name: Use real editor shortcut input
+        shell: pwsh
+        run: |
+          $base = Join-Path $env:RUNNER_TEMP 'rb-clip'
+          npm install --prefix "$base/browser" --ignore-scripts --no-audit --no-fund --save-exact playwright-core@1.58.2
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node test/desktop-hosted-clipboard.cjs $base
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: rocketbrain-installed-clipboard
+          path: ${{ runner.temp }}/rb-clip/receipt.json
+          if-no-files-found: ignore
+          retention-days: 7
