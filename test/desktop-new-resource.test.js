@@ -46,7 +46,7 @@ test('directory creation uses the selected workspace root and refuses an existin
 });
 
 test('query file creation enforces the SQL suffix and never replaces an owned existing file', async () => {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-query-resource-'));
+  const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-query-resource-')));
   const file = path.join(root, 'readings.sql');
   let opened, duplicate = false;
   const vscode = {
