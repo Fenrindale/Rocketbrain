@@ -22,15 +22,18 @@ function routineSource(document) {
 }
 
 function endpoint(value) {
-  const { name, driver, port, service, container, database, login, variables = [] } = value || {};
+  const { name, driver, port, service, container, database, login, variables = [], skipStepInto = [] } = value || {};
   if (typeof name !== 'string' || !name.trim() || name.length > 100 ||
       typeof driver !== 'string' || !driver.trim() || !Number.isInteger(port) || port < 1 || port > 65535 ||
       !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(service || '') ||
       ![container, database, login].every(item => typeof item === 'string' && identifier.test(item)) ||
       !Array.isArray(variables) || variables.length > 64 ||
-      !variables.every(item => typeof item === 'string' && identifier.test(item.toUpperCase()))) return;
+      !variables.every(item => typeof item === 'string' && identifier.test(item.toUpperCase())) ||
+      !Array.isArray(skipStepInto) || skipStepInto.length > 64 ||
+      !skipStepInto.every(item => typeof item === 'string' && identifier.test(item.toUpperCase()))) return;
   return Object.freeze({ name, driver, port, service, container, database, owner: login,
-    variables: Object.freeze(variables.map(item => item.toUpperCase())) });
+    variables: Object.freeze(variables.map(item => item.toUpperCase())),
+    skipStepInto: Object.freeze(skipStepInto.map(item => item.toUpperCase())) });
 }
 
 function registerOracleProbeWorkbench(vscode, { jdbc, getMode }) {
@@ -194,7 +197,7 @@ function registerOracleProbeWorkbench(vscode, { jdbc, getMode }) {
       } });
       pending.set(token, {
         isCurrent, document, create: () => {
-          const probe = new OracleProbeSession(transport, origin);
+          const probe = new OracleProbeSession(transport, origin, { skipStepInto: recipe.skipStepInto });
           const adapter = makeOracleProbeAdapter(vscode, probe, {
             routine, source: source.text, sourcePath: document.uri.fsPath,
             variables: recipe.variables, arguments: args,
@@ -239,7 +242,7 @@ function registerOracleProbeWorkbench(vscode, { jdbc, getMode }) {
     const active = vscode.debug.activeDebugSession;
     const owned = sessions.get(active?.id);
     if (!trusted() || !owned) return;
-    if (action === 'forceStepOver') return active.customRequest('rocketbrain/forceStepOver');
+    if (action === 'forceStepOver' || action === 'forceStepInto') return active.customRequest('rocketbrain/' + action);
 
     const editor = vscode.window.activeTextEditor;
     const document = editor?.document;
@@ -249,6 +252,25 @@ function registerOracleProbeWorkbench(vscode, { jdbc, getMode }) {
     return active.customRequest('rocketbrain/' + action, {
       source: { path: document.uri.fsPath }, line: editor.selection.active.line + 1
     });
+  }
+
+  async function smartStep() {
+    const active = vscode.debug.activeDebugSession;
+    const owned = sessions.get(active?.id);
+    if (!trusted() || !owned || routineSource(owned.document)?.sourceHash !== owned.sourceHash) return;
+    const { suspension, targets } = await active.customRequest('rocketbrain/stepTargets');
+    if (!targets.length) {
+      await vscode.window.showInformationMessage('No unambiguous, explicitly qualified Oracle routine call is available on the paused line.');
+      return;
+    }
+    const choices = targets.map(target => ({
+      label: target.name, description: target.type, detail: 'Line ' + target.line + ', column ' + target.column
+    }));
+    const selected = choices.length === 1 ? choices[0] :
+      await vscode.window.showQuickPick(choices, { title: 'Smart Step Into' });
+    if (!selected || !trusted() || vscode.debug.activeDebugSession !== active || sessions.get(active.id) !== owned ||
+        routineSource(owned.document)?.sourceHash !== owned.sourceHash) return;
+    return active.customRequest('rocketbrain/smartStepInto', { name: selected.label, suspension });
   }
 
   function breakpointTarget() {
@@ -331,6 +353,8 @@ function registerOracleProbeWorkbench(vscode, { jdbc, getMode }) {
     handle('rocketbrain.oracle.evaluateScalar', () => evaluate(false)),
     handle('rocketbrain.oracle.quickEvaluateScalar', () => evaluate(true)),
     handle('rocketbrain.oracle.forceStepOver', () => step('forceStepOver')),
+    handle('rocketbrain.oracle.smartStepInto', smartStep),
+    handle('rocketbrain.oracle.forceStepInto', () => step('forceStepInto')),
     handle('rocketbrain.oracle.forceRunToCursor', () => step('forceRunToCursor')),
     handle('rocketbrain.oracle.runToCursor', () => step('runToCursor')),
     handle('rocketbrain.oracle.toggleTemporaryBreakpoint', () => changeBreakpoint(false)),

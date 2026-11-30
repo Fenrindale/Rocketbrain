@@ -155,7 +155,16 @@ class OracleProbeSession {
   }
 
   forceStepInto() {
-    return this.#whilePaused(() => this.#advance('stepInto'));
+    return this.#whilePaused(async () => {
+      const result = await this.#advance('stepInto');
+      const entered = result.location;
+      if (entered?.owner !== this.#origin.owner || sameProgram(entered, this.#routine)) return result;
+      const observed = await this.#rpc('controller', 'inspectCallee', entered);
+      if (!observed?.debuggable || typeof observed.source !== 'string') return result;
+      const target = ownedRoutine({ ...entered, sourceHash: observed.sourceHash }, this.#origin.owner);
+      this.#event = Object.freeze({ ...result, callee: { target, source: observed.source } });
+      return this.#event;
+    });
   }
 
   async #filteredStepInto() {
@@ -165,7 +174,7 @@ class OracleProbeSession {
       if (!stepReasons.has(result.reason) || anchor.stackDepth == null || result.stackDepth <= anchor.stackDepth ||
           result.location?.owner !== this.#origin.owner || !this.#stepFilters.has(result.location.name)) break;
       result = await this.#advance('stepOut');
-      if (!stepReasons.has(result.reason) || !sameLine(result, anchor) || result.reason === 'reason_finish') break;
+      if (!stepReasons.has(result.reason) || !sameLine(result, anchor) || result.reason === 'reason_finish' || skipped === 15) break;
       result = await this.#advance('stepInto');
     }
     return result;
@@ -218,7 +227,7 @@ class OracleProbeSession {
       if (result.breakpointId !== point.id) return result;
       const direct = result.stackDepth === anchor.stackDepth + 1;
       this.#event = Object.freeze({ ...result, breakpointId: null, reason: 'reason_line',
-        ...(direct && { stepTarget: target, ...(typeof observed.source === 'string' && { stepTargetSource: observed.source }) }) });
+        ...(direct && { stepTarget: true, callee: { target, source: observed.source } }) });
       return this.#event;
     });
   }

@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createHash } = require('node:crypto');
 const { makeOracleProbeAdapter } = require('../src/db/oracle-debug/probe-debug-adapter');
+const { stepTargets } = require('../src/db/oracle-debug/probe-step-targets');
 
 const source = 'PROCEDURE OBSERVE IS\nBEGIN\n  NULL;\nEND;\n';
 const routine = { owner: 'FIXTURE', type: 'PROCEDURE', name: 'OBSERVE',
@@ -166,5 +167,56 @@ test('DAP arms source-pinned one-shot reservations after ordinary requests and r
     assert.deepEqual(affected, [['ordinary', 4], ['arm', 3], ['retire', 3]]);
     assert.equal(run.latestEvent('stopped').reason, 'breakpoint');
     assert.equal(run.latestEvent('stopped').hitBreakpointIds, undefined);
+  } finally { run.adapter.dispose(); }
+});
+
+test('Oracle smart candidates exclude duplicate occurrences, indirect names, and quoted or commented SQL', () => {
+  const multiline = "/* FIXTURE.DECOY(1)\nFIXTURE.EXTRA(1) */\n" +
+    "x := FIXTURE.FIRST(1) + FIXTURE.SECOND(1) + OTHER.FOREIGN(1) + UNSUPPORTED(1);\n" +
+    "x := FIRST(1) + FIXTURE.FIRST(2) + 'FIXTURE.QUOTE(1)' + nq'[FIXTURE.ALT('x')]' + FIXTURE.SECOND(1);\n" +
+    'x := OTHER.FIXTURE.FOREIGN(1) + "FIXTURE".QUOTED(1) -- FIXTURE.DECOY(1)';
+  assert.deepEqual(stepTargets(multiline, 'FIXTURE', 2), []);
+  assert.deepEqual(stepTargets(multiline, 'FIXTURE', 3), [{ name: 'FIRST', column: 14 }, { name: 'SECOND', column: 33 }]);
+  assert.deepEqual(stepTargets(multiline, 'FIXTURE', 4).map(item => item.name), ['SECOND']);
+  assert.deepEqual(stepTargets(multiline, 'FIXTURE', 5), []);
+});
+
+test('DAP presents exact candidates for the paused line and publishes the selected leased callee source', async () => {
+  const callerText = 'PROCEDURE OBSERVE IS\nBEGIN\n  FIXTURE.FIRST(); FIXTURE.SECOND();\nEND;\n';
+  const caller = { ...routine, sourceHash: createHash('sha256').update(callerText).digest('hex') };
+  const calleeText = 'PROCEDURE SECOND IS\nBEGIN\n  NULL;\nEND;\n';
+  const second = { ...routine, name: 'SECOND', sourceHash: createHash('sha256').update(calleeText).digest('hex') };
+  const first = { ...routine, name: 'FIRST' };
+  const calls = [];
+  const run = setup({
+    async resolveStepTargets(names) { calls.push(['resolve', ...names]); return [first, second]; },
+    async stepIntoTarget(name) {
+      calls.push(['select', name]);
+      return { ...stopped(second), stepTarget: true, callee: { target: second, source: calleeText } };
+    },
+    async forceStepInto() { calls.push(['force']); return stopped(); }
+  }, { source: callerText, routine: caller });
+  try {
+    await run.start();
+    run.send('configurationDone');
+    const pick = run.send('rocketbrain/stepTargets');
+    await run.settled();
+    const { targets, suspension } = run.answer(pick).body;
+    assert.deepEqual(targets.map(target => target.name), ['FIRST', 'SECOND']);
+    const stale = run.send('rocketbrain/smartStepInto', { name: 'SECOND', suspension: suspension - 1 });
+    const chosen = run.send('rocketbrain/smartStepInto', { name: 'SECOND', suspension });
+    await run.settled();
+    assert.equal(run.answer(stale).success, false);
+    assert.equal(run.answer(chosen).success, true);
+    const stack = run.send('stackTrace', { threadId: 1 });
+    await run.settled();
+    const [frame] = run.answer(stack).body.stackFrames;
+    assert.equal(frame.name, 'FIXTURE.SECOND');
+    assert.equal(frame.source.name, 'FIXTURE.SECOND.sql');
+    const loaded = run.send('source', { sourceReference: frame.source.sourceReference });
+    run.send('rocketbrain/forceStepInto');
+    await run.settled();
+    assert.equal(run.answer(loaded).body.content, calleeText);
+    assert.deepEqual(calls, [['resolve', 'FIRST', 'SECOND'], ['select', 'SECOND'], ['force']]);
   } finally { run.adapter.dispose(); }
 });
