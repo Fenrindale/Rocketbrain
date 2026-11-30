@@ -13,7 +13,7 @@ const pauseReasons = new Set([
   'reason_interpreter_starting', 'reason_breakpoint', 'reason_enter', 'reason_return', 'reason_finish',
   'reason_line', 'reason_interrupt', 'reason_exception', 'reason_handler'
 ]);
-const recoverable = new Set(['invalid-line', 'breakpoint-rejected', 'invalid-variable', 'invalid-frame', 'outside-owner']);
+const recoverable = new Set(['invalid-line', 'breakpoint-rejected', 'breakpoint-conflict', 'invalid-variable', 'invalid-frame', 'outside-owner']);
 
 function limit(value, fallback, min, max) {
   const checked = value ?? fallback;
@@ -81,6 +81,7 @@ class OracleProbeSession {
   #routine;
   #lineMap;
   #breakpoints = new Map();
+  #temporaryBreakpoints = new Map();
 
   /**
    * @param {import('./probe-transport').OracleProbeJdbcTransport} transport
@@ -139,7 +140,7 @@ class OracleProbeSession {
   }
 
   forceStepOver() {
-    return this.#whilePaused(() => this.#withoutOrdinaryBreakpoints(undefined, () => this.#advance('stepOver')));
+    return this.#whilePaused(() => this.#withoutSourceBreakpoints(undefined, () => this.#advance('stepOver')));
   }
 
   checkBreakpointLine(line) {
@@ -151,9 +152,9 @@ class OracleProbeSession {
       await this.#requireExecutableLine(line);
       const current = this.#event.location;
       if (current?.owner === this.#routine.owner && current.name === this.#routine.name && current.type === this.#routine.type && current.line === line) return this.#event;
-      const assigned = this.#breakpoints.get(line);
+      const assigned = this.#breakpoints.get(line) || this.#temporaryBreakpoints.get(line);
       const cursor = assigned || await this.#createBreakpoint(line);
-      const result = await this.#withoutOrdinaryBreakpoints(cursor.id, () => this.#advance('resume', assigned ? undefined : cursor.id));
+      const result = await this.#withoutSourceBreakpoints(cursor.id, () => this.#advance('resume', assigned ? undefined : cursor.id));
       if (assigned || !this.#canChangeBreakpoints()) return result;
 
       expectSuccess(await this.#rpc('controller', 'deleteBreakpoint', cursor.id));
@@ -167,10 +168,39 @@ class OracleProbeSession {
     return this.#whilePaused(async () => {
       await this.#requireExecutableLine(line);
       if (this.#breakpoints.has(line)) return this.#breakpoints.get(line);
-      const breakpoint = await this.#createBreakpoint(line);
+      const breakpoint = this.#temporaryBreakpoints.get(line) || await this.#createBreakpoint(line);
+      this.#temporaryBreakpoints.delete(line);
       this.#breakpoints.set(line, breakpoint);
       return breakpoint;
     });
+  }
+
+  setTemporaryBreakpoint(line) {
+    return this.#whilePaused(async () => {
+      await this.#requireExecutableLine(line);
+      if (this.#breakpoints.has(line)) {
+        throw new OracleProbeError('breakpoint-conflict', 'An ordinary Oracle breakpoint is already set on this line.');
+      }
+      if (this.#temporaryBreakpoints.has(line)) return this.#temporaryBreakpoints.get(line);
+      const breakpoint = await this.#createBreakpoint(line);
+      this.#temporaryBreakpoints.set(line, breakpoint);
+      return breakpoint;
+    });
+  }
+
+  removeTemporaryBreakpoint(line) {
+    return this.#whilePaused(async () => {
+      const breakpoint = this.#temporaryBreakpoints.get(line);
+      if (!breakpoint) return false;
+      expectSuccess(await this.#rpc('controller', 'deleteBreakpoint', breakpoint.id));
+      this.#temporaryBreakpoints.delete(line);
+      return true;
+    });
+  }
+
+  *#sourceBreakpoints() {
+    yield* this.#breakpoints.values();
+    yield* this.#temporaryBreakpoints.values();
   }
 
   async #requireExecutableLine(line) {
@@ -189,13 +219,15 @@ class OracleProbeSession {
   }
 
   async #createBreakpoint(line) {
-    if (this.#breakpoints.size >= 256) throw new OracleProbeError('breakpoint-rejected', 'The Oracle Probe session already has 256 breakpoints.');
+    if (this.#breakpoints.size + this.#temporaryBreakpoints.size >= 256) {
+      throw new OracleProbeError('breakpoint-rejected', 'The Oracle Probe session already has 256 breakpoints.');
+    }
     const result = await this.#rpc('controller', 'setBreakpoint', this.#routine, line);
     if (['error_illegal_line', 'error_bad_handle'].includes(result?.status)) {
       throw new OracleProbeError('breakpoint-rejected', 'Oracle Probe rejected the exact source breakpoint.');
     }
     expectSuccess(result);
-    if (!Number.isInteger(result.id) || result.id <= 0 || [...this.#breakpoints.values()].some(item => item.id === result.id)) {
+    if (!Number.isInteger(result.id) || result.id <= 0 || [...this.#sourceBreakpoints()].some(item => item.id === result.id)) {
       throw new OracleProbeError('protocol', 'Oracle Probe did not confirm a unique breakpoint identifier.');
     }
     return Object.freeze({ id: result.id, line });
@@ -205,11 +237,11 @@ class OracleProbeSession {
     return this.#phase === 'paused' && !this.#sessionAbort.signal.aborted && !this.#running.has('controller');
   }
 
-  async #withoutOrdinaryBreakpoints(except, work) {
+  async #withoutSourceBreakpoints(except, work) {
     const muted = [];
     let restore = true;
     try {
-      for (const breakpoint of this.#breakpoints.values()) {
+      for (const breakpoint of this.#sourceBreakpoints()) {
         if (breakpoint.id === except) continue;
         const result = await this.#rpc('controller', 'setBreakpointEnabled', breakpoint.id, false);
         if (['error_no_such_breakpt', 'error_idle_breakpt'].includes(result?.status)) {
@@ -364,10 +396,18 @@ class OracleProbeSession {
     if (this.#targetOutcome) return this.#finish(this.#targetOutcome);
     if (this.#sessionAbort.signal.aborted) throw this.#sessionAbort.signal.reason;
     const location = eventLocation(next);
+    const candidate = next.reason === 'reason_breakpoint' && location?.owner === this.#routine.owner &&
+      location.name === this.#routine.name && location.type === this.#routine.type ? this.#temporaryBreakpoints.get(location.line) : undefined;
+    const temporaryBreakpoint = candidate?.id === next.breakpointId ? candidate : undefined;
+    if (temporaryBreakpoint) {
+      expectSuccess(await this.#rpc('controller', 'deleteBreakpoint', temporaryBreakpoint.id));
+      this.#temporaryBreakpoints.delete(temporaryBreakpoint.line);
+    }
     const stackDepth = Number.isInteger(next.stackDepth) && next.stackDepth >= 0 ? next.stackDepth : null;
     const breakpointId = next.breakpointId === privateBreakpointId && privateBreakpointId != null ? privateBreakpointId :
       [...this.#breakpoints.values()].find(item => item.id === next.breakpointId)?.id ?? null;
-    this.#event = Object.freeze({ kind: 'paused', reason: next.reason, location, stackDepth, breakpointId });
+    this.#event = Object.freeze({ kind: 'paused', reason: next.reason, location, stackDepth, breakpointId,
+      ...(temporaryBreakpoint && { temporaryBreakpoint }) });
     this.#phase = 'paused';
     return this.#event;
   }
@@ -425,6 +465,7 @@ class OracleProbeSession {
       await release('controller', controller);
     }
     this.#breakpoints.clear();
+    this.#temporaryBreakpoints.clear();
     this.#phase = 'closed';
     return Object.freeze({ complete: issues.length === 0, issues: Object.freeze(issues) });
   }

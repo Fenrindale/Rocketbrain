@@ -139,3 +139,29 @@ test('Oracle forced cursor skips ordinary lines, removes its private point, and 
     await breakAt(session, here(10), retained);
     await finish(session, 21);
   }));
+
+test('Oracle user one-shot breakpoint is deleted on its first exact hit and preserves ordinary breakpoints', live,
+  () => withProbe(program('RB_PROBE_RECURSE'), async (parallel, here) => {
+    const parallelPoint = await parallel.setBreakpoint(7);
+    await withProbe(program('RB_PROBE_RECURSE'), async session => {
+      const oneShot = await session.setTemporaryBreakpoint(7);
+      const ordinary = await session.setBreakpoint(10);
+      await assert.rejects(session.setTemporaryBreakpoint(10), { code: 'breakpoint-conflict' });
+      const removedBeforeHit = await session.setTemporaryBreakpoint(8);
+      assert.equal(await session.removeTemporaryBreakpoint(removedBeforeHit.line), true);
+
+      const first = await session.step('resume');
+      assert.equal(first.reason, 'reason_breakpoint');
+      assert.deepEqual(first.location, here(7));
+      assert.deepEqual(first.temporaryBreakpoint, oneShot);
+      assert.equal(first.breakpointId, null);
+      assert.equal(await session.removeTemporaryBreakpoint(7), false);
+      await breakAt(parallel, here(7), parallelPoint);
+
+      const retained = await breakAt(session, here(10), ordinary);
+      assert.ok(retained.stackDepth > first.stackDepth);
+      assert.equal(retained.temporaryBreakpoint, undefined);
+      assert.equal(await session.removeBreakpoint(10), true);
+      await finish(session, 5);
+    });
+  }));
