@@ -220,8 +220,8 @@ async function exerciseOracleProbe(page, step, project, fixture) {
       const fieldPicker = picker(page);
       await fieldPicker.getByText('v_state · RECORD', { exact: true }).waitFor({ timeout: 12000 });
       const rows = fieldPicker.locator('.monaco-list-row');
-      await rows.filter({ hasText: /\bAMOUNT\b/u }).getByText('7', { exact: true }).first().waitFor({ timeout: 12000 });
-      await rows.filter({ hasText: /\bABSENT\b/u }).getByText('NULL', { exact: true }).first().waitFor({ timeout: 12000 });
+      await rows.filter({ hasText: /AMOUNT\s*7\s*NUMBER/u }).first().waitFor({ timeout: 12000 });
+      await rows.filter({ hasText: /ABSENT\s*NULL\s*NUMBER/u }).first().waitFor({ timeout: 12000 });
       step(expandRecordProofLabels.D158, 'Expanded the evaluated Oracle record and showed supported fields and the exact NULL value.');
       await page.keyboard.press('Escape');
       await fieldPicker.waitFor({ state: 'hidden', timeout: 12000 });
