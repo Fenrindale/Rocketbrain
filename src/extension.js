@@ -57,6 +57,9 @@ async function activate(context) {
   const sqlite = require('./db/sqlite-file-vscode').registerSqliteFile(context, vscode, database);
   const mongoDb = require('./db/mongodb-vscode').registerMongoDb(context, vscode);
   const jdbc = require('./db/jdbc-vscode').registerJdbc(vscode, context);
+  const oracleDebugger = desktop && require('./db/oracle-debug/probe-workbench').registerOracleProbeWorkbench(vscode,
+    { jdbc, getMode: () => workspaceMode });
+  if (oracleDebugger) context.subscriptions.push(oracleDebugger);
   const embeddedLanguage = require('./db/embedded-language-vscode').registerEmbeddedLanguage(vscode, { catalogSnapshot: database.catalogSnapshot });
   context.subscriptions.push(embeddedLanguage);
   const dbConnections=require('./db/connection-profiles-vscode').registerConnectionProfiles(context,vscode,{database,desktop});activeDbConnections=dbConnections;
@@ -240,6 +243,7 @@ async function activate(context) {
     workspaceMode = mode;
     java.setWorkspaceMode(mode);
     javaRunTools?.refresh();
+    void oracleDebugger?.refresh();
   }, { showAllTools: allows('allTools') });
   if (contextActions) context.subscriptions.push(contextActions);
   if (keyboardProfile) context.subscriptions.push(keyboardProfile);

@@ -1,0 +1,68 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { endpoint, registerOracleProbeWorkbench, routineSource } = require('../src/db/oracle-debug/probe-workbench');
+
+const recipe = { name: 'Loopback Oracle', driver: 'Approved Thin', port: 1529, service: 'FREEPDB1',
+  container: 'FREEPDB1', database: 'FREE', login: 'FIXTURE', variables: ['v_total'] };
+
+function fixture() {
+  return { languageId: 'sql', uri: { scheme: 'file', fsPath: '/isolated/workspace/source.sql' },
+    getText: () => 'PROCEDURE TEST_# IS\r\nBEGIN\r\n  NULL;\r\nEND;\r\n' };
+}
+
+test('Oracle debugger accepts exact saved standalone source and validated loopback recipe fields', () => {
+  const document = fixture();
+  const source = routineSource(document);
+  assert.equal(source.name, 'TEST_#');
+  assert.equal(source.type, 'PROCEDURE');
+  assert(!source.text.includes('\r'));
+  assert.equal(routineSource({ ...document, isDirty: true }), undefined);
+  assert.equal(routineSource({ ...document, getText: () => 'CREATE OR REPLACE PROCEDURE TEST_# IS' }), undefined);
+  assert.deepEqual(endpoint(recipe).variables, ['V_TOTAL']);
+  assert.equal(endpoint({ ...recipe, login: 'OTHER; CALL' }), undefined);
+  assert.equal(endpoint({ ...recipe, port: 65536 }), undefined);
+});
+
+test('Oracle workbench starts only from a one-use approved configuration and keeps credentials out of DAP configuration', async () => {
+  const document = fixture(), commands = new Map(), prompts = [];
+  let factory, firstLaunch;
+  const noop = () => ({ dispose() {} });
+  const vscode = {
+    EventEmitter: class { event() {} dispose() {} },
+    DebugAdapterInlineImplementation: class { constructor(adapter) { this.adapter = adapter; } },
+    commands: { async executeCommand() {}, registerCommand(id, handler) { commands.set(id, handler); return noop(); } },
+    workspace: {
+      isTrusted: true, getWorkspaceFolder() { return {}; }, onDidSaveTextDocument: noop, onDidChangeTextDocument: noop,
+      getConfiguration(section) { return { get() { return section === 'rocketbrain.oracle' ? [recipe] : '/managed/java'; } }; }
+    },
+    window: {
+      activeTextEditor: { document }, onDidChangeActiveTextEditor: noop,
+      async showInputBox(info) { prompts.push(info.title); return info.value ?? 'owned-fixture-secret'; },
+      async showWarningMessage(_message, _options, action) { return action; },
+      async showErrorMessage(message) { assert.fail(message); }
+    },
+    debug: {
+      registerDebugAdapterDescriptorFactory(type, runtime) { factory = runtime; assert.equal(type, 'rocketbrain-oracle-probe'); return noop(); },
+      onDidTerminateDebugSession: noop,
+      async startDebugging(_folder, config) {
+        firstLaunch = config;
+        const session = { configuration: config, id: 'fixture-session' };
+        const descriptor = factory.createDebugAdapterDescriptor(session);
+        assert.equal(typeof descriptor.adapter.handleMessage, 'function');
+        assert.throws(() => factory.createDebugAdapterDescriptor(session), /approved Oracle/);
+        return true;
+      }
+    }
+  };
+  const version = { id: 'revision', driverClass: 'oracle.jdbc.OracleDriver', libraries: [], sha256: 'a'.repeat(64), jar: '/owned/ojdbc.jar' };
+  const jdbc = { list: () => [{ id: 'profile', name: 'Approved Thin', selectedVersion: version.id, versions: [version] }] };
+  const workbench = registerOracleProbeWorkbench(vscode, { jdbc, getMode: () => 'datagrip' });
+  try {
+    assert.equal(await commands.get('rocketbrain.oracle.debugRoutine')(), true);
+    assert.deepEqual(prompts, ['Oracle routine arguments', 'Oracle password']);
+    assert(!JSON.stringify(firstLaunch).includes('owned-fixture-secret'));
+    assert.equal(firstLaunch.type, 'rocketbrain-oracle-probe');
+  } finally { workbench.dispose(); }
+});

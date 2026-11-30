@@ -80,6 +80,7 @@ const javaExtraction = javaRefactoring + ' && editorHasSelection';
 const stopped = workspace + ' && debugState == stopped';
 const databaseMode = 'rocketbrain.workspaceMode == datagrip';
 const databaseWorkspace = workspace + ' && !inQuickInput && ' + databaseMode + ' && isWorkspaceTrusted';
+const oracleDebug = databaseWorkspace + ' && debugType == rocketbrain-oracle-probe';
 const databaseTree = databaseWorkspace + ' && listFocus && !editorTextFocus && ' + outsideResults;
 const liveTable = databaseTree + ' && focusedView == rocketbrain.databases && rocketbrain.databaseTableSelected';
 const savedSource = databaseTree + ' && focusedView == rocketbrain.connections && rocketbrain.connections.sourceSelected';
@@ -247,6 +248,7 @@ const newBindings = [
   ['alt+4', 'rocketbrain.java.runTool.focus', workspace + ' && !inQuickInput && rocketbrain.workspaceMode == intellij'],
   ['alt+4', 'workbench.view.explorer', workspace + ' && rocketbrain.workspaceMode == datagrip'],
   ['alt+5', 'workbench.view.debug', workspace + ' && rocketbrain.workspaceMode == intellij'],
+  ['alt+5', 'workbench.view.debug', databaseWorkspace + ' && (rocketbrain.oracleSourceReady || debugType == rocketbrain-oracle-probe)'],
   ['alt+6', 'workbench.actions.view.problems', workspace],
   ['alt+7', 'outline.focus', workspace + ' && !inQuickInput'],
   ['alt+8', 'rocketbrain.java.servicesTool.focus', workspace + ' && !inQuickInput && rocketbrain.workspaceMode == intellij'],
@@ -294,13 +296,20 @@ const newBindings = [
   ['alt+shift+f9', 'rocketbrain.java.workbench.debug', javaWorkspace + ' && !inDebugMode'],
   ['ctrl+alt+f5', 'rocketbrain.java.attachProcess', javaWorkspace + ' && !inDebugMode'],
   ['ctrl+f2', 'workbench.action.debug.stop', workspace + ' && rocketbrain.workspaceMode == intellij && inDebugMode'],
+  ['ctrl+f2', 'workbench.action.debug.stop', oracleDebug + ' && inDebugMode && !rocketbrain.sqlToolbarCanCancel && !listFocus'],
+  ['shift+f9', 'rocketbrain.oracle.debugRoutine', databaseWorkspace + ' && !inDebugMode && rocketbrain.oracleSourceReady && ' + editorFocus],
+  ['alt+shift+f9', 'rocketbrain.oracle.chooseDebugConfiguration', databaseWorkspace + ' && !inDebugMode && rocketbrain.oracleSourceReady && ' + editorFocus],
   ['ctrl+f8', 'editor.debug.action.toggleBreakpoint', editor + ' && debuggersAvailable'],
   ['ctrl+shift+f8', 'workbench.debug.action.focusBreakpointsView', workspace + ' && rocketbrain.workspaceMode == intellij'],
+  ['ctrl+shift+f8', 'workbench.debug.action.focusBreakpointsView', databaseWorkspace + ' && (rocketbrain.oracleSourceReady || debugType == rocketbrain-oracle-probe)'],
   ['ctrl+shift+f8', 'editor.debug.action.editBreakpoint', editorJava + ' && editorLangId == java && debuggersAvailable'],
   ['ctrl+alt+shift+f8', 'rocketbrain.java.toggleTemporaryBreakpoint', editorJava + ' && editorLangId == java && isWorkspaceTrusted && inDebugMode && debugType == rocketbrain-java'],
   ['alt+f8', 'rocketbrain.java.evaluateExpression', stopped + ' && rocketbrain.workspaceMode == intellij && isWorkspaceTrusted'],
   ['alt+f10', 'workbench.action.debug.callStackTop', stopped + ' && rocketbrain.workspaceMode == intellij && isWorkspaceTrusted && debugType == rocketbrain-java'],
+  ['alt+f10', 'workbench.action.debug.callStackTop', stopped + ' && ' + oracleDebug],
+  ['alt+f8', 'rocketbrain.oracle.evaluateScalar', stopped + ' && ' + oracleDebug],
   ['ctrl+alt+f8', 'rocketbrain.java.quickEvaluateExpression', editor + ' && debugState == stopped && rocketbrain.workspaceMode == intellij && isWorkspaceTrusted && debugType == rocketbrain-java && editorLangId == java'],
+  ['ctrl+alt+f8', 'rocketbrain.oracle.quickEvaluateScalar', oracleDebug + ' && debugState == stopped && ' + editorFocus],
   ['shift+f7', 'rocketbrain.java.smartStepInto', stopped + ' && rocketbrain.workspaceMode == intellij && isWorkspaceTrusted && debugType == rocketbrain-java'],
   ['alt+shift+f7', 'rocketbrain.java.forceStepInto', stopped + ' && rocketbrain.workspaceMode == intellij && isWorkspaceTrusted && debugType == rocketbrain-java'],
   ['alt+shift+f8', 'rocketbrain.java.forceStepOver', stopped + ' && rocketbrain.workspaceMode == intellij && isWorkspaceTrusted && debugType == rocketbrain-java'],

@@ -1,0 +1,222 @@
+'use strict';
+
+const { createHash, randomUUID } = require('node:crypto');
+const { approvedOrigin, identifier, ownedRoutine, scalarBind } = require('./probe-transport');
+const { OracleProbeSession } = require('./probe-session');
+const { createOracleProbeJdbcTransport } = require('./probe-jdbc');
+const { makeOracleProbeAdapter } = require('./probe-debug-adapter');
+
+const DEBUG_TYPE = 'rocketbrain-oracle-probe';
+const selected = 'rocketbrain.oracleSourceReady';
+const local = uri => uri?.scheme === 'file' && !uri.authority;
+const sha = text => createHash('sha256').update(text).digest('hex');
+
+function routineSource(document) {
+  if (!document || document.isClosed || document.isDirty || !local(document.uri) ||
+      !['sql', 'rocketbrain-jdbc'].includes(document.languageId)) return;
+  const text = document.getText().replace(/\r\n/g, '\n');
+  if (Buffer.byteLength(text) > 256 * 1024 || /\r|\0/.test(text)) return;
+  const match = /^\s*(PROCEDURE|FUNCTION)\s+([A-Z][A-Z0-9_$#]*)(?=\s|\()/iu.exec(text);
+  if (!match || !identifier.test(match[2].toUpperCase())) return;
+  return { type: match[1].toUpperCase(), name: match[2].toUpperCase(), text, sourceHash: sha(text) };
+}
+
+function endpoint(value) {
+  const { name, driver, port, service, container, database, login, variables = [] } = value || {};
+  if (typeof name !== 'string' || !name.trim() || name.length > 100 ||
+      typeof driver !== 'string' || !driver.trim() || !Number.isInteger(port) || port < 1 || port > 65535 ||
+      !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(service || '') ||
+      ![container, database, login].every(item => typeof item === 'string' && identifier.test(item)) ||
+      !Array.isArray(variables) || variables.length > 64 ||
+      !variables.every(item => typeof item === 'string' && identifier.test(item.toUpperCase()))) return;
+  return Object.freeze({ name, driver, port, service, container, database, owner: login,
+    variables: Object.freeze(variables.map(item => item.toUpperCase())) });
+}
+
+function registerOracleProbeWorkbench(vscode, { jdbc, getMode }) {
+  const sessions = new Map();
+  const pending = new Map();
+  let disposed = false, picking = false;
+  const configuration = () => vscode.workspace.getConfiguration('rocketbrain.oracle');
+  const trusted = () => !disposed && vscode.workspace.isTrusted && getMode() === 'datagrip';
+  const configured = () => {
+    const values = configuration().get('probeProfiles', []);
+    return Array.isArray(values) && values.length <= 16 ? values.map(endpoint).filter(Boolean) : [];
+  };
+  const approvedDrivers = () => jdbc.list().flatMap(profile =>
+    profile.versions.filter(version => version.id === profile.selectedVersion &&
+      ['oracle.jdbc.OracleDriver', 'oracle.jdbc.driver.OracleDriver'].includes(version.driverClass) &&
+      !version.libraries.length).map(version => ({ profile, version })));
+
+  function refresh() {
+    return vscode.commands.executeCommand('setContext', selected, Boolean(trusted() &&
+      routineSource(vscode.window.activeTextEditor?.document)));
+  }
+
+  async function chooseRecipe(forcePicker) {
+    const drivers = approvedDrivers();
+    const choices = configured().flatMap(recipe => {
+      const matches = drivers.filter(driver => driver.profile.name === recipe.driver);
+      return matches.length === 1 ? [{ label: recipe.name, description: recipe.container, recipe, ...matches[0] }] : [];
+    });
+    if (!choices.length) {
+      const open = 'Open Settings';
+      if (await vscode.window.showInformationMessage('Choose an approved Oracle JDBC driver and add its Oracle Probe profile in Settings.', open) === open) {
+        await vscode.commands.executeCommand('workbench.action.openSettings', '@id:rocketbrain.oracle.probeProfiles');
+      }
+      return;
+    }
+    return !forcePicker && choices.length === 1 ? choices[0] :
+      vscode.window.showQuickPick(choices, { title: 'Oracle Debug Configurations' });
+  }
+
+  async function launch(forcePicker) {
+    if (!trusted() || picking || sessions.size || pending.size) return;
+    const document = vscode.window.activeTextEditor?.document;
+    const source = routineSource(document);
+    if (!source || !vscode.workspace.getWorkspaceFolder(document.uri)) {
+      throw Error('Open a saved SQL file containing the deployed standalone Oracle routine source.');
+    }
+    picking = true;
+    try {
+      const choice = await chooseRecipe(forcePicker);
+      if (!choice) return;
+      const { recipe, profile, version } = choice;
+      const javaHome = vscode.workspace.getConfiguration('rocketbrain.java').get('javaHome');
+      if (typeof javaHome !== 'string' || !javaHome) throw Error('Set the Rocketbrain JDK for Oracle debugging.');
+      const origin = approvedOrigin({
+        id: profile.id, revision: version.id, service: recipe.service, container: recipe.container,
+        database: recipe.database, owner: recipe.owner
+      });
+      const routine = ownedRoutine({ ...source, owner: origin.owner }, origin.owner);
+      const isCurrent = () => trusted() && !document.isClosed && !document.isDirty &&
+        routineSource(document)?.sourceHash === source.sourceHash &&
+        configured().some(item => JSON.stringify(item) === JSON.stringify(recipe)) &&
+        approvedDrivers().some(item => item.profile.id === origin.id && item.version.id === origin.revision &&
+          item.version.sha256 === version.sha256 && item.version.jar === version.jar);
+
+      const input = await vscode.window.showInputBox({
+        title: 'Oracle routine arguments', value: '[]', placeHolder: '[{"type":"NUMBER","value":"7"}]',
+        ignoreFocusOut: true, password: true,
+        validateInput(raw) {
+          try {
+            if (Buffer.byteLength(raw) > 256 * 1024) throw Error();
+            const args = JSON.parse(raw);
+            if (!Array.isArray(args) || args.length > 64) throw Error();
+            args.forEach(scalarBind);
+          } catch { return 'Enter an array of up to 64 typed NUMBER or VARCHAR2 arguments.'; }
+        }
+      });
+      if (input === undefined || !isCurrent()) return;
+      const args = JSON.parse(input).map(scalarBind);
+      let password = await vscode.window.showInputBox({ title: 'Oracle password', password: true, ignoreFocusOut: true });
+      if (!password || !isCurrent()) return;
+
+      const start = 'Debug Routine';
+      if (await vscode.window.showWarningMessage('Run the deployed Oracle routine under the debugger?',
+        { modal: true, detail: [routine.owner + '.' + routine.name, recipe.service + ' / ' + recipe.container,
+          'Calls use a private Oracle session. Changes explicitly committed by the routine can persist.'].join('\n') }, start) !== start ||
+          !isCurrent()) return;
+      const token = randomUUID();
+      const transport = createOracleProbeJdbcTransport({ async resolveProfile(id, revision, signal) {
+        signal.throwIfAborted();
+        if (!isCurrent() || id !== origin.id || revision !== origin.revision || !password) {
+          throw Error('The approved Oracle source or configuration changed.');
+        }
+        return { id, revision, service: origin.service, user: origin.owner, host: '127.0.0.1',
+          port: recipe.port, javaHome, driver: { jar: version.jar, sha256: version.sha256 }, password };
+      } });
+      pending.set(token, {
+        isCurrent, document, create: () => {
+          const probe = new OracleProbeSession(transport, origin);
+          const adapter = makeOracleProbeAdapter(vscode, probe, {
+            routine, source: source.text, sourcePath: document.uri.fsPath,
+            variables: recipe.variables, arguments: args
+          });
+          return { adapter, document, clearPassword: () => { password = undefined; } };
+        }
+      });
+      try {
+        return await vscode.debug.startDebugging(vscode.workspace.getWorkspaceFolder(document.uri), {
+          type: DEBUG_TYPE, request: 'launch', name: recipe.name + ' · ' + routine.name, rocketbrainLaunchToken: token
+        });
+      } finally {
+        if (pending.delete(token)) password = undefined;
+      }
+    } finally { picking = false; }
+  }
+
+  async function evaluate(fromEditor) {
+    const active = vscode.debug.activeDebugSession;
+    if (!trusted() || !sessions.has(active?.id)) return;
+    let expression;
+    if (fromEditor) {
+      const editor = vscode.window.activeTextEditor;
+      const selection = editor?.selection;
+      const range = selection?.isEmpty ? editor.document.getWordRangeAtPosition(selection.active, /[A-Za-z][A-Za-z0-9_$#]*/) : selection;
+      if (range) expression = editor.document.getText(range).trim();
+    } else expression = await vscode.window.showInputBox({
+      title: 'Evaluate Oracle Scalar', placeHolder: 'Scalar name in the current frame'
+    });
+    if (expression === undefined) return;
+    if (!identifier.test(expression.toUpperCase())) throw Error('Choose one scalar name in the current Oracle frame.');
+    if (!trusted() || vscode.debug.activeDebugSession !== active || !sessions.has(active.id)) return;
+    const result = await active.customRequest('evaluate', { expression, context: 'watch' });
+    if (!disposed && vscode.debug.activeDebugSession === active && typeof result?.result === 'string') {
+      await vscode.window.showInformationMessage(expression + ' = ' + result.result);
+    }
+  }
+
+  function handle(name, action) {
+    return vscode.commands.registerCommand(name, async () => {
+      try { return await action(); }
+      catch (error) { if (!disposed) await vscode.window.showErrorMessage('Oracle Debug: ' + error.message); }
+    });
+  }
+
+  const subscriptions = [
+    handle('rocketbrain.oracle.debugRoutine', () => launch(false)),
+    handle('rocketbrain.oracle.chooseDebugConfiguration', () => launch(true)),
+    handle('rocketbrain.oracle.evaluateScalar', () => evaluate(false)),
+    handle('rocketbrain.oracle.quickEvaluateScalar', () => evaluate(true)),
+    vscode.debug.registerDebugAdapterDescriptorFactory(DEBUG_TYPE, {
+      createDebugAdapterDescriptor(session) {
+        const token = session.configuration.rocketbrainLaunchToken;
+        const plan = pending.get(token);
+        if (!plan?.isCurrent() || !pending.delete(token)) throw Error('Choose an approved Oracle debugging configuration first.');
+        const active = plan.create();
+        sessions.set(session.id, { ...active, session });
+        return new vscode.DebugAdapterInlineImplementation(active.adapter);
+      }
+    }),
+    vscode.debug.onDidTerminateDebugSession(session => {
+      const current = sessions.get(session.id);
+      if (!current) return;
+      sessions.delete(session.id);
+      current.clearPassword();
+      current.adapter.dispose();
+    }),
+    vscode.window.onDidChangeActiveTextEditor(() => { void refresh(); }),
+    vscode.workspace.onDidSaveTextDocument(() => { void refresh(); }),
+    vscode.workspace.onDidChangeTextDocument(event => {
+      for (const entry of sessions.values()) if (entry.document === event.document) void vscode.debug.stopDebugging(entry.session);
+      void refresh();
+    })
+  ];
+
+  return {
+    refresh,
+    dispose() {
+      disposed = true;
+      pending.clear();
+      for (const entry of sessions.values()) {
+        entry.adapter.dispose();
+        entry.clearPassword();
+      }
+      sessions.clear();
+      for (const entry of subscriptions) entry.dispose();
+    }
+  };
+}
+
+module.exports = { DEBUG_TYPE, endpoint, registerOracleProbeWorkbench, routineSource };

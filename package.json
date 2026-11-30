@@ -362,6 +362,8 @@
       { "command": "rocketbrain.jdbc.addDriver", "title": "Add JDBC Driver", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted" },
       { "command": "rocketbrain.jdbc.profiles", "title": "Manage JDBC Profiles", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted" },
       { "command": "rocketbrain.jdbc.newQuery", "title": "New JDBC Query", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && rocketbrain.jdbcConnected" },
+      { "command": "rocketbrain.oracle.debugRoutine", "title": "Debug Oracle Routine", "category": "Oracle", "enablement": "rocketbrain.oracleSourceReady && isWorkspaceTrusted" },
+      { "command": "rocketbrain.oracle.chooseDebugConfiguration", "title": "Choose Oracle Debug Configuration", "category": "Oracle", "enablement": "rocketbrain.oracleSourceReady && isWorkspaceTrusted" },
       { "command": "rocketbrain.jdbc.run", "title": "Run JDBC Query", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && rocketbrain.jdbcConnected && editorLangId == rocketbrain-jdbc", "icon": "$(play)" },
       { "command": "rocketbrain.jdbc.estimatePostgreSqlPlan", "title": "Estimate PostgreSQL Query Plan", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && rocketbrain.postgreSqlPlans && editorLangId == rocketbrain-jdbc", "icon": "$(graph)" },
       { "command": "rocketbrain.jdbc.reviewPostgreSqlMeasurement", "title": "Review PostgreSQL Plan Measurement", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && rocketbrain.postgreSqlMeasurements && editorLangId == rocketbrain-jdbc", "icon": "$(graph)" },
@@ -2411,8 +2413,13 @@
         "when": "editorTextFocus && editorHasCodeActionsProvider"
       }
     ],
-    "breakpoints": [{ "language": "scala" }, { "language": "kotlin" }, { "language": "groovy" }],
+    "breakpoints": [{ "language": "scala" }, { "language": "kotlin" }, { "language": "groovy" }, { "language": "sql" }, { "language": "rocketbrain-jdbc" }],
     "debuggers": [
+      {
+        "type": "rocketbrain-oracle-probe",
+        "label": "Oracle Routine (Probe)",
+        "languages": ["sql", "rocketbrain-jdbc"]
+      },
       {
         "type": "rocketbrain-kotlin-js",
         "label": "Rocketbrain Kotlin/JS Node",
@@ -2904,6 +2911,31 @@
           "default": "",
           "scope": "machine",
           "description": "Absolute path to a standalone JDK 25 or later for the language server. Do not use an IDE's embedded runtime."
+        },
+        "rocketbrain.oracle.probeProfiles": {
+          "type": "array",
+          "default": [],
+          "scope": "machine",
+          "maxItems": 16,
+          "description": "Oracle routine debugging profiles for a local Oracle Thin connection.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "driver", "port", "service", "container", "database", "login"],
+            "properties": {
+              "name": { "type": "string", "description": "Display name for this debug configuration." },
+              "driver": { "type": "string", "description": "Name of the approved Oracle JDBC driver profile." },
+              "port": { "type": "integer", "minimum": 1, "maximum": 65535, "description": "Oracle Thin listener port on 127.0.0.1." },
+              "service": { "type": "string", "description": "Service reported by the Oracle session." },
+              "container": { "type": "string", "description": "Pluggable database name reported by the Oracle session." },
+              "database": { "type": "string", "description": "Database name reported by the Oracle session." },
+              "login": { "type": "string", "description": "Owner of the standalone routine." },
+              "variables": {
+                "type": "array", "maxItems": 64, "items": { "type": "string" },
+                "description": "Optional scalar names to show in Variables when the routine is paused."
+              }
+            }
+          }
         },
         "rocketbrain.editor.javaHints": {
           "type": "object", "scope": "resource", "default": { "parameters": "literals", "types": true },
