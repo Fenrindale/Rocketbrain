@@ -31,6 +31,8 @@ async function expectEditorLines(page, lines) {
 }
 
 async function choose(page, label) {
+  await page.locator('[id="workbench.parts.editor"] .monaco-editor.focused:visible').first().waitFor({ timeout: 10000 });
+  await page.mouse.move(1, 1);
   await page.keyboard.press('Control+Alt+t');
   await page.locator('.quick-input-widget:visible').getByText(label, { exact: true }).click({ timeout: 10000 });
 }
@@ -61,7 +63,7 @@ async function exerciseSqlSurround018(page, step) {
   step(proofLabels[1], 'Selected an unused CTE name and changed both occurrences together while retaining the original nested CTE.');
 
   await openSqlFixture(page, 'sql-surround-function-018.sql');
-  await placeCursor(page, '-17', 0);
+  await placeCursor(page, '-17', -1);
   for (let index = 0; index < 3; index++) await page.keyboard.press('Shift+ArrowRight');
   await choose(page, 'Function (expression)');
   await expectEditorLines(page, ['SELECT (-17) AS wrapped_function;']);

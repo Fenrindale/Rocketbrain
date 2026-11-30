@@ -30,7 +30,7 @@ async function waitForFile(file, validate, timeout = 45000) {
     catch (error) { if (error.code !== 'ENOENT' && error.code !== 'EBUSY') throw error; }
     await delay(150);
   }
-  throw Error('Maven did not produce the expected fresh Java class.');
+  throw Error('Maven did not produce fresh output at ' + path.basename(file) + '.');
 }
 
 async function exerciseMavenBuild(page, step, project) {
@@ -38,8 +38,10 @@ async function exerciseMavenBuild(page, step, project) {
   await placeCursor(page, 'greeter.greet', 1);
   const output = path.join(project, 'target', 'classes', 'dev', 'rocketbrain', 'App.class');
   const stale = path.join(project, 'target', 'rocketbrain-owned-stale-output.txt');
+  const compilerInputs = path.join(project, 'target', 'maven-status', 'maven-compiler-plugin', 'compile', 'default-compile', 'inputFiles.lst');
+  const hasSource = bytes => /[\\/]App[.]java(?:\r?\n|$)/u.test(bytes.toString('utf8'));
   const classFile = bytes => bytes.length > 16 && bytes.readUInt32BE(0) === 0xcafebabe;
-  assert.equal(fs.existsSync(output), false, 'The owned build project must start without compiled Maven output.');
+  assert.equal(fs.existsSync(compilerInputs), false, 'The project must start without a Maven compiler stamp.');
   async function chooseProject(shortcut) {
     await placeCursor(page, 'greeter.greet', 1);
     await page.keyboard.press(shortcut);
@@ -48,12 +50,14 @@ async function exerciseMavenBuild(page, step, project) {
     await picker(page).waitFor({ state: 'hidden', timeout: 10000 });
   }
   await chooseProject('Control+F9');
+  await waitForFile(compilerInputs, hasSource);
   await waitForFile(output, classFile);
   step(proofLabels.I019, 'Compiled the selected owned Maven project and verified the fresh JVM bytecode.');
   await delay(850);
   fs.writeFileSync(stale, 'owned output for the clean proof', { flag: 'wx' });
   await chooseProject('Control+Shift+F9');
-  await waitForFile(output, bytes => !fs.existsSync(stale) && classFile(bytes));
+  await waitForFile(compilerInputs, bytes => !fs.existsSync(stale) && hasSource(bytes));
+  await waitForFile(output, classFile);
   step(proofLabels.I004, 'Removed an owned target artifact with Maven clean and rebuilt valid Java bytecode from source.');
 }
 

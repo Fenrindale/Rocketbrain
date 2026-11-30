@@ -146,6 +146,19 @@ async function exercise(context) {
 
   const sessionModes = new Map();
   const ended = new Set();
+  if (process.env.RB_DESKTOP_SMOKE_TARGET_018 === 'java-launch-debug') {
+    const greeter = vscode.Uri.joinPath(workspace, 'src/main/java/dev/rocketbrain/Greeter.java');
+    const source = await vscode.workspace.openTextDocument(greeter);
+    const offset = source.getText().indexOf('return "Hello " + name');
+    assert.ok(offset >= 0, 'The owned Java breakpoint fixture is missing its executable return.');
+    const line = source.positionAt(offset).line;
+    const atReturn = item => item instanceof vscode.SourceBreakpoint &&
+      item.location.uri.toString() === greeter.toString() && item.location.range.start.line === line;
+    context.subscriptions.push(vscode.debug.onDidChangeBreakpoints(event => {
+      if (event.added.some(atReturn)) write('greeter-breakpoint-added.json', { line, enabled: true });
+      if (event.removed.some(atReturn)) write('greeter-breakpoint-removed.json', { line, enabled: false });
+    }));
+  }
   context.subscriptions.push(vscode.debug.onDidStartDebugSession(session => {
     if (session.type === 'rocketbrain-java' && session.name === configurationName) {
       sessionModes.set(session.id, session.configuration.noDebug ? 'run' : 'debug');

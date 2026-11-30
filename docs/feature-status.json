@@ -1,5 +1,5 @@
 {
-  "version": "0.180.18",
+  "version": "0.180.19",
   "asOf": "2026-11-30",
   "total": 216,
   "fullProductParityVerified": false,
@@ -43,13 +43,13 @@
     "meaning": "기능 개수에 따른 참고지표이며 실제 개발 공수나 원본 제품 동등성의 완료율이 아니다."
   },
   "changedFeatures": [
-    "IDEA-004",
     "IDEA-007",
+    "IDEA-027",
     "DG-096"
   ],
   "expandedFeatures": [
-    "IDEA-004",
     "IDEA-007",
+    "IDEA-027",
     "DG-096"
   ],
   "boundsReaffirmedFeatures": [],
@@ -282,9 +282,9 @@
         "originalProductParityVerified": false
       },
       "desktopProfile": {
-        "version": "0.17.0",
-        "scope": "Java 구문 감싸기와 SQL 타입에 맞는 완성 경로를 넓혔다.",
-        "evidence": "docs/desktop-keymap-0170-verification.json"
+        "version": "0.18.0",
+        "scope": "생성자·연쇄 호출·정적 멤버의 Java 기대 타입 완성을 넓혔다.",
+        "evidence": "docs/desktop-keymap-0180-verification.json"
       }
     },
     {
@@ -923,9 +923,9 @@
         "originalProductParityVerified": false
       },
       "desktopProfile": {
-        "version": "0.8.0",
-        "scope": "Ctrl+Alt+N으로 메서드와 컴파일러가 검토한 지역 변수를 인라인하고 Undo로 복원한다.",
-        "evidence": "docs/desktop-keymap-080-verification.json"
+        "version": "0.18.0",
+        "scope": "상수 필드와 패턴 변수의 사용자 검토 후 인라인을 추가했다.",
+        "evidence": "docs/desktop-keymap-0180-verification.json"
       }
     },
     {
@@ -6801,9 +6801,9 @@
         "evidence": "docs/desktop-keymap-060-verification.json"
       },
       "desktopProfile": {
-        "version": "0.17.0",
-        "scope": "Database 생성과 작업 중지 단축키를 보완하고 Files 도구창의 입력 초점을 수정했다.",
-        "evidence": "docs/desktop-keymap-0170-verification.json"
+        "version": "0.18.0",
+        "scope": "SQL 감싸기와 이름별 검사, Oracle 중단점 속성을 추가했다.",
+        "evidence": "docs/desktop-keymap-0180-verification.json"
       }
     }
   ],
@@ -6843,7 +6843,7 @@
     "comparisonWeightsChanged": false
   },
   "desktopProfile": {
-    "version": "0.17.0",
+    "version": "0.18.0",
     "deferredFeatures": [
       "IDEA-115",
       "IDEA-116",
@@ -6857,44 +6857,44 @@
       "dataset": "docs/windows-keymap-audit.json",
       "baseline": "jetbrains-windows-2026.3-2026-11-30",
       "capturedOn": "2026-11-30",
-      "verification": "docs/desktop-keymap-0170-verification.json",
+      "verification": "docs/desktop-keymap-0180-verification.json",
       "auditItems": 400,
-      "linked": 370,
-      "partial": 30,
+      "linked": 373,
+      "partial": 27,
       "missing": 0,
       "unconfirmed": 0,
       "deferred": 0,
-      "connectionPercent": 92.5,
-      "windowsVerified": 320,
-      "windowsVerificationPercent": 80,
-      "linkedPendingWindowsVerification": 50,
-      "remainingConnection": 30,
+      "connectionPercent": 93.3,
+      "windowsVerified": 346,
+      "windowsVerificationPercent": 86.5,
+      "linkedPendingWindowsVerification": 27,
+      "remainingConnection": 27,
       "products": {
         "idea": {
           "auditItems": 206,
-          "linked": 192,
+          "linked": 193,
+          "partial": 13,
+          "missing": 0,
+          "unconfirmed": 0,
+          "deferred": 0,
+          "connectionPercent": 93.7,
+          "windowsVerified": 174,
+          "windowsVerificationPercent": 84.5,
+          "linkedPendingWindowsVerification": 19,
+          "remainingConnection": 13
+        },
+        "datagrip": {
+          "auditItems": 194,
+          "linked": 180,
           "partial": 14,
           "missing": 0,
           "unconfirmed": 0,
           "deferred": 0,
-          "connectionPercent": 93.2,
-          "windowsVerified": 159,
-          "windowsVerificationPercent": 77.2,
-          "linkedPendingWindowsVerification": 33,
+          "connectionPercent": 92.8,
+          "windowsVerified": 172,
+          "windowsVerificationPercent": 88.7,
+          "linkedPendingWindowsVerification": 8,
           "remainingConnection": 14
-        },
-        "datagrip": {
-          "auditItems": 194,
-          "linked": 178,
-          "partial": 16,
-          "missing": 0,
-          "unconfirmed": 0,
-          "deferred": 0,
-          "connectionPercent": 91.8,
-          "windowsVerified": 161,
-          "windowsVerificationPercent": 83,
-          "linkedPendingWindowsVerification": 17,
-          "remainingConnection": 16
         }
       },
       "supplementalWindowsVerified": 33,

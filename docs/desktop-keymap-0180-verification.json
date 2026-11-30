@@ -1,0 +1,652 @@
+{
+  "package": {
+    "desktopVersion": "0.18.0",
+    "platform": "win32-x64",
+    "baseArchiveSha256": "a1090868af8ac0ac04c22d79fdd02246fa115a78daf38a741d8db06df1753c1d",
+    "codeOssCommit": "e646868227c3e3a9e3f24277c8c7220be42c0be7",
+    "workbenchSha256": "56c9b0d49c0a44f09cc9f504c15faec93cecb888213f1b567daaa1c6c4d43385",
+    "extensionVersion": "0.180.19",
+    "extensionVsixSha256": "c2ceb60c13f5768ee14eb131d0db224dc9a5abb8339de188adadee8516101d1f",
+    "desktopManifestSha256": "727c298e94fe564d695834f701cf06e1ce6a0195573e5a258eeb1d6c00c3d5c2",
+    "installerFile": "RocketbrainDesktop-0.18.0-win32-x64-setup.exe",
+    "installerSha256": "37104b28ad08990b74fc528defa39f9d2b6f00544c3bd8f7f4f73991d9798b5c",
+    "installerBytes": 218177991
+  },
+  "buildSource": "a9b96fba6750e2dba23930365b4fb0262fdc7bce",
+  "ci": {
+    "head": "a9b96fba6750e2dba23930365b4fb0262fdc7bce",
+    "run": 46427071747,
+    "url": "https://github.com/Fenrindale/Rocketbrain/actions/runs/46427071747",
+    "conclusion": "success",
+    "vsixSha256": "c2ceb60c13f5768ee14eb131d0db224dc9a5abb8339de188adadee8516101d1f",
+    "matchingVsixPayloads": 40
+  },
+  "setupUpgrade": {
+    "from": "0.17.0",
+    "to": "0.18.0",
+    "installerExit": 0,
+    "updateChannel": "development",
+    "windowsProductVersion": "0.18.0",
+    "windowsFileVersion": "0.18.0",
+    "installedExtensionSha256": "7f1b13f4e3a82e0a776ab8daadd69a719212e45275b58a86fb583961b30f6842",
+    "workbenchSha256": "56c9b0d49c0a44f09cc9f504c15faec93cecb888213f1b567daaa1c6c4d43385",
+    "manifestSha256": "727c298e94fe564d695834f701cf06e1ce6a0195573e5a258eeb1d6c00c3d5c2"
+  },
+  "craftAnything": {
+    "version": "0.6.1",
+    "inspected": 40,
+    "evidenceId": "ev_26d98c49c6c652dda94f742903ddd8acad594b73ef045808a52e3859693c7340",
+    "bundleSha256": "7f1b13f4e3a82e0a776ab8daadd69a719212e45275b58a86fb583961b30f6842",
+    "installedComparison": "ev_e289c13e47539eeb49e95f247b620c1cf1bca7218c154f8d6b78f96cfe393ec0",
+    "unchangedAppEntries": 7133,
+    "inactiveLegacyAndCacheEntries": 201
+  },
+  "oracleEngineVerification": {
+    "run": 46427071614,
+    "url": "https://github.com/Fenrindale/Rocketbrain/actions/runs/46427071614",
+    "conclusion": "success",
+    "proof": {
+      "image": "container-registry.oracle.com/database/free@sha256:0f2792015eec52d167244eddfba8ab2e333bbf76a824a5615d2095f84a2b1740",
+      "driverSha256": "2ba32dbf0a3a51f5690416c1225f26a5f9c190589bf9a23c8c1b54b9aaef167e",
+      "commit": "a9b96fba6750e2dba23930365b4fb0262fdc7bce",
+      "breakpoint": 7,
+      "stepOver": 8,
+      "scalarBefore": 7,
+      "scalarAfter": 21,
+      "returnValue": 21,
+      "remainingRows": 0,
+      "stepInto": {
+        "plainLine": 7,
+        "nestedRoutine": "RB_PROBE_HELPER"
+      },
+      "forcedStepOver": {
+        "independentNestedBreakpoint": 7,
+        "stoppedAtCallerLine": 8,
+        "restoredBreakpoint": 10
+      },
+      "forcedRunToCursor": {
+        "privateTarget": 8,
+        "retainedTarget": 9,
+        "restoredBreakpoint": 10
+      },
+      "userOneShotBreakpoint": {
+        "consumedLine": 7,
+        "survivingParallelLine": 7,
+        "survivingOrdinaryLine": 10,
+        "removedBeforeHit": 8
+      },
+      "runToCursor": {
+        "interruptedAt": 7,
+        "clearedPrivateTarget": 8,
+        "retainedBreakpoint": 10
+      },
+      "smartStepInto": {
+        "callerLine": 6,
+        "choices": [
+          "RB_PROBE_FIRST",
+          "RB_PROBE_SECOND"
+        ],
+        "selectedDirectCallee": "RB_PROBE_SECOND"
+      },
+      "forceStepInto": {
+        "callerLine": 6,
+        "regularFilteredStop": 7,
+        "forcedDirectCallee": "RB_PROBE_FIRST"
+      },
+      "lateAttach": {
+        "invokedBeforeController": true,
+        "nativeTargetRunning": true,
+        "breakpoint": 7,
+        "expiredTargetClosed": true
+      },
+      "scalarExpressions": {
+        "breakpoint": 8,
+        "arithmetic": "7.5",
+        "exactInteger": "9007199254740994",
+        "concatenation": "007 :end",
+        "comparison": "TRUE",
+        "nullComparison": true,
+        "shortCircuitCase": "6.25",
+        "fixtureValueUnchanged": "1.25"
+      },
+      "breakpointProperties": {
+        "condition": "v_index >= 2",
+        "passCount": 2,
+        "stoppedAtIterations": [
+          3,
+          5
+        ],
+        "logOnlyIterations": [
+          2,
+          4
+        ],
+        "ordinaryStop": 12,
+        "result": 20
+      }
+    }
+  },
+  "keymap": {
+    "baseline": "jetbrains-windows-2026.3-2026-11-30",
+    "auditItems": 400,
+    "linked": 373,
+    "partial": 27,
+    "missing": 0,
+    "unconfirmed": 0,
+    "deferred": 0,
+    "connectionPercent": 93.3,
+    "windowsVerified": 346,
+    "windowsVerificationPercent": 86.5,
+    "linkedPendingWindowsVerification": 27,
+    "remainingConnection": 27,
+    "updatedRows": [
+      "I024",
+      "D021",
+      "I025",
+      "D106",
+      "D162",
+      "I032",
+      "D029",
+      "I149",
+      "D141",
+      "D023"
+    ],
+    "newlyWindowsVerified": [
+      "D106",
+      "D162",
+      "I024",
+      "D021",
+      "I007",
+      "I095",
+      "I099",
+      "I100",
+      "I125",
+      "I138",
+      "I140",
+      "I141",
+      "I143",
+      "I145",
+      "I146",
+      "I147",
+      "I148",
+      "D001",
+      "D002",
+      "D006",
+      "D096",
+      "D097",
+      "D136",
+      "D137",
+      "D138",
+      "I019"
+    ],
+    "partialInputsVerified": [
+      "I096",
+      "I176",
+      "I180",
+      "D023",
+      "I149",
+      "D141"
+    ],
+    "supplementalWindowsVerified": 33
+  },
+  "windowsRuntime": [
+    {
+      "name": "clipboard-history-mysql",
+      "installedExtensionSha256": "7f1b13f4e3a82e0a776ab8daadd69a719212e45275b58a86fb583961b30f6842",
+      "database": "8.4.13",
+      "scope": "clipboard-history-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Database clipboard history → Ctrl+Shift+V",
+          "result": "Recorded two real editor copies and one cut, then pasted the older selected item into another file."
+        }
+      ]
+    },
+    {
+      "name": "clipboard-history-mariadb",
+      "installedExtensionSha256": "7f1b13f4e3a82e0a776ab8daadd69a719212e45275b58a86fb583961b30f6842",
+      "database": "11.4.8-MariaDB",
+      "scope": "clipboard-history-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Database clipboard history → Ctrl+Shift+V",
+          "result": "Recorded two real editor copies and one cut, then pasted the older selected item into another file."
+        }
+      ]
+    },
+    {
+      "name": "symbols-and-diagnostics-mysql",
+      "installedExtensionSha256": "7f1b13f4e3a82e0a776ab8daadd69a719212e45275b58a86fb583961b30f6842",
+      "database": "8.4.13",
+      "scope": "symbols-and-diagnostics-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Database workspace → Double Shift",
+          "result": "Opened the workspace search from the Database editor and found the exact owned SQL file."
+        },
+        {
+          "action": "Database workspace → Ctrl+Shift+A",
+          "result": "Opened the action search and found the installed Database streaming import command."
+        },
+        {
+          "action": "SQL usage search → Alt+F7",
+          "result": "Found the local CTE column references with Alt+F7 and opened the exact WHERE-clause use."
+        },
+        {
+          "action": "SQL parameter information → Ctrl+P",
+          "result": "Displayed the built-in SUBSTRING argument names on a live-catalog SQL editor."
+        },
+        {
+          "action": "SQL quick documentation → Ctrl+Q",
+          "result": "Displayed the queried catalog column’s actual VARCHAR(100) type."
+        },
+        {
+          "action": "SQL usages peek → Ctrl+Alt+F7",
+          "result": "Opened the native in-editor references peek and navigated to the CTE column’s SELECT usage."
+        },
+        {
+          "action": "SQL local usage highlights → Ctrl+Shift+F7",
+          "result": "Painted new local-reference decorations in the SELECT and WHERE clauses of the same CTE column."
+        },
+        {
+          "action": "SQL error description → Ctrl+F1",
+          "result": "Displayed the selected missing-column diagnostic from the actual connected database catalog."
+        }
+      ]
+    },
+    {
+      "name": "symbols-and-diagnostics-mariadb",
+      "installedExtensionSha256": "7f1b13f4e3a82e0a776ab8daadd69a719212e45275b58a86fb583961b30f6842",
+      "database": "11.4.8-MariaDB",
+      "scope": "symbols-and-diagnostics-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Database workspace → Double Shift",
+          "result": "Opened the workspace search from the Database editor and found the exact owned SQL file."
+        },
+        {
+          "action": "Database workspace → Ctrl+Shift+A",
+          "result": "Opened the action search and found the installed Database streaming import command."
+        },
+        {
+          "action": "SQL usage search → Alt+F7",
+          "result": "Found the local CTE column references with Alt+F7 and opened the exact WHERE-clause use."
+        },
+        {
+          "action": "SQL parameter information → Ctrl+P",
+          "result": "Displayed the built-in SUBSTRING argument names on a live-catalog SQL editor."
+        },
+        {
+          "action": "SQL quick documentation → Ctrl+Q",
+          "result": "Displayed the queried catalog column’s actual VARCHAR(100) type."
+        },
+        {
+          "action": "SQL usages peek → Ctrl+Alt+F7",
+          "result": "Opened the native in-editor references peek and navigated to the CTE column’s SELECT usage."
+        },
+        {
+          "action": "SQL local usage highlights → Ctrl+Shift+F7",
+          "result": "Painted new local-reference decorations in the SELECT and WHERE clauses of the same CTE column."
+        },
+        {
+          "action": "SQL error description → Ctrl+F1",
+          "result": "Displayed the selected missing-column diagnostic from the actual connected database catalog."
+        }
+      ]
+    },
+    {
+      "name": "sql-surround-mysql",
+      "installedExtensionSha256": "7f1b13f4e3a82e0a776ab8daadd69a719212e45275b58a86fb583961b30f6842",
+      "database": "8.4.13",
+      "scope": "sql-surround-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Database multiline derived table → Ctrl+Alt+T",
+          "result": "Wrapped the entire multiline query from its caret and verified its trailing comment, neighboring statement and Undo."
+        },
+        {
+          "action": "Database common table expression → Ctrl+Alt+T",
+          "result": "Selected an unused CTE name and changed both occurrences together while retaining the original nested CTE."
+        },
+        {
+          "action": "Database selected SQL expression and function name → Ctrl+Alt+T",
+          "result": "Typed ABS directly at the function-name stop and verified it precedes the unchanged expression and projection name."
+        }
+      ]
+    },
+    {
+      "name": "sql-surround-mariadb",
+      "installedExtensionSha256": "7f1b13f4e3a82e0a776ab8daadd69a719212e45275b58a86fb583961b30f6842",
+      "database": "11.4.8-MariaDB",
+      "scope": "sql-surround-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Database multiline derived table → Ctrl+Alt+T",
+          "result": "Wrapped the entire multiline query from its caret and verified its trailing comment, neighboring statement and Undo."
+        },
+        {
+          "action": "Database common table expression → Ctrl+Alt+T",
+          "result": "Selected an unused CTE name and changed both occurrences together while retaining the original nested CTE."
+        },
+        {
+          "action": "Database selected SQL expression and function name → Ctrl+Alt+T",
+          "result": "Typed ABS directly at the function-name stop and verified it precedes the unchanged expression and projection name."
+        }
+      ]
+    },
+    {
+      "name": "inspections-mysql",
+      "installedExtensionSha256": "7f1b13f4e3a82e0a776ab8daadd69a719212e45275b58a86fb583961b30f6842",
+      "database": "8.4.13",
+      "scope": "inspections-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Database workspace SQL inspection → Ctrl+Alt+Shift+I",
+          "result": "Ran the named alias inspection against the live catalog and opened the exact alias in an unopened workspace SQL file."
+        }
+      ]
+    },
+    {
+      "name": "inspections-mariadb",
+      "installedExtensionSha256": "7f1b13f4e3a82e0a776ab8daadd69a719212e45275b58a86fb583961b30f6842",
+      "database": "11.4.8-MariaDB",
+      "scope": "inspections-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Database workspace SQL inspection → Ctrl+Alt+Shift+I",
+          "result": "Ran the named alias inspection against the live catalog and opened the exact alias in an unopened workspace SQL file."
+        }
+      ]
+    },
+    {
+      "name": "sql-reference-mysql",
+      "installedExtensionSha256": "7f1b13f4e3a82e0a776ab8daadd69a719212e45275b58a86fb583961b30f6842",
+      "database": "8.4.13",
+      "scope": "sql-reference-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Bound SQL column → Ctrl+Alt+Shift+C",
+          "result": "Copied the live qualified column and pasted it into the check file through the app history."
+        },
+        {
+          "action": "Unresolved SQL location → Ctrl+Alt+Shift+C",
+          "result": "Copied and pasted the precise relative file and source line as the fallback reference."
+        }
+      ],
+      "status": "partial"
+    },
+    {
+      "name": "sql-reference-mariadb",
+      "installedExtensionSha256": "7f1b13f4e3a82e0a776ab8daadd69a719212e45275b58a86fb583961b30f6842",
+      "database": "11.4.8-MariaDB",
+      "scope": "sql-reference-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Bound SQL column → Ctrl+Alt+Shift+C",
+          "result": "Copied the live qualified column and pasted it into the check file through the app history."
+        },
+        {
+          "action": "Unresolved SQL location → Ctrl+Alt+Shift+C",
+          "result": "Copied and pasted the precise relative file and source line as the fallback reference."
+        }
+      ],
+      "status": "partial"
+    },
+    {
+      "name": "oracle-properties-oracle",
+      "installedExtensionSha256": "7f1b13f4e3a82e0a776ab8daadd69a719212e45275b58a86fb583961b30f6842",
+      "database": "Oracle Database Free 26ai",
+      "scope": "oracle-debug-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Oracle editor → Alt+5",
+          "result": "Opened the Debug tool with its Breakpoints view from the deployed routine."
+        },
+        {
+          "action": "Oracle editor → Ctrl+Shift+F8",
+          "result": "Focused the Breakpoints tool for the deployed Oracle routine."
+        },
+        {
+          "action": "Oracle editor → Alt+Shift+F9",
+          "result": "Selected the approved Oracle Free profile, authenticated, and opened the live Probe session."
+        },
+        {
+          "action": "Paused Oracle → F9",
+          "result": "Resumed past entry and reached the preselected executable line in the real Oracle routine."
+        },
+        {
+          "action": "Oracle editor → Ctrl+F8",
+          "result": "A breakpoint created with the shortcut before launch stopped the actual Oracle routine at its exact line."
+        },
+        {
+          "action": "Paused Oracle → Alt+F8",
+          "result": "Read V_TOTAL = 7 from the suspended Oracle frame."
+        },
+        {
+          "action": "Paused Oracle editor → Ctrl+Alt+F8",
+          "result": "Read the scalar under the editor caret from the same suspended Oracle frame."
+        },
+        {
+          "action": "Paused Oracle → F8",
+          "result": "Stepped over the multiplication in real Oracle and stopped at the next executable line."
+        },
+        {
+          "action": "Paused Oracle editor → Alt+F9",
+          "result": "The ordinary cursor key stopped at the exact return line in the real Oracle routine."
+        },
+        {
+          "action": "Paused Oracle → Ctrl+F2",
+          "result": "Terminated the current Oracle debugger and its paired private sessions."
+        },
+        {
+          "action": "Oracle editor → Shift+F9",
+          "result": "Launched the focused deployed Oracle routine with its approved configuration."
+        },
+        {
+          "action": "Paused Oracle → Alt+F10",
+          "result": "Returned from another open SQL file to the stopped Oracle routine."
+        },
+        {
+          "action": "Paused Oracle → F7",
+          "result": "Stepped into the exact helper called by the suspended Oracle routine."
+        },
+        {
+          "action": "Paused Oracle → Shift+F8",
+          "result": "Returned from the helper to its caller frame in the actual Oracle debugger."
+        },
+        {
+          "action": "Owned Oracle breakpoint properties → Ctrl+Shift+F8",
+          "result": "Saved the condition and pass count, logged the real scalar without stopping, and edited the ordinary paused breakpoint."
+        }
+      ]
+    },
+    {
+      "name": "clipboard-history-java",
+      "installedExtensionSha256": "7f1b13f4e3a82e0a776ab8daadd69a719212e45275b58a86fb583961b30f6842",
+      "database": "11.4.8-MariaDB",
+      "scope": "clipboard-history-java",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Java clipboard history → Ctrl+Shift+V",
+          "result": "Recorded two real editor copies and one cut, then pasted the older selected item into another file."
+        }
+      ]
+    },
+    {
+      "name": "java-build-java",
+      "installedExtensionSha256": "7f1b13f4e3a82e0a776ab8daadd69a719212e45275b58a86fb583961b30f6842",
+      "database": "11.4.8-MariaDB",
+      "scope": "java-build-java",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Java Maven build → Ctrl+F9",
+          "result": "Compiled the selected owned Maven project and verified the fresh JVM bytecode."
+        }
+      ],
+      "status": "partial"
+    },
+    {
+      "name": "symbols-and-diagnostics-java",
+      "installedExtensionSha256": "7f1b13f4e3a82e0a776ab8daadd69a719212e45275b58a86fb583961b30f6842",
+      "database": "11.4.8-MariaDB",
+      "scope": "symbols-and-diagnostics-java",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Java usage search → Alt+F7",
+          "result": "Selected Current File and opened the second exact JDT method call from the usage results."
+        },
+        {
+          "action": "Java basic completion → Ctrl+Space",
+          "result": "Opened the ordinary completion widget on a member prefix and found the exact method from the declared interface."
+        },
+        {
+          "action": "Java parameter information → Ctrl+P",
+          "result": "Displayed both JDT parameter names and types for the existing two-argument Java call."
+        },
+        {
+          "action": "Java quick documentation → Ctrl+Q",
+          "result": "Displayed the interface method’s source Javadoc at its call site."
+        },
+        {
+          "action": "Java Structure tool → Alt+7",
+          "result": "Focused the Structure tree and displayed both actual methods of the current Java file."
+        },
+        {
+          "action": "Java workspace symbols → Ctrl+Alt+Shift+N",
+          "result": "Found the JDT workspace class by symbol name and opened its declaration."
+        },
+        {
+          "action": "Java type declaration → Ctrl+Shift+B",
+          "result": "Moved from the service field reference to its interface type declaration."
+        },
+        {
+          "action": "Java usages peek → Ctrl+Alt+F7",
+          "result": "Opened the references peek for the bound JDT method and navigated to the second call."
+        },
+        {
+          "action": "Java implementation → Ctrl+Alt+B",
+          "result": "Moved from the interface method declaration to its only overriding implementation."
+        },
+        {
+          "action": "Java local usage highlights → Ctrl+Shift+F7",
+          "result": "Painted two new reference-provider decorations on the exact Java calls in the current file."
+        },
+        {
+          "action": "Java error description → Ctrl+F1",
+          "result": "Displayed the real JDT integer return-type error under the caret."
+        },
+        {
+          "action": "Java next diagnostic → F2",
+          "result": "Moved in order to two real JDT diagnostics and displayed each corresponding message."
+        },
+        {
+          "action": "Java previous diagnostic → Shift+F2",
+          "result": "Moved backward through both real JDT diagnostics and displayed the original message at each location."
+        }
+      ]
+    },
+    {
+      "name": "expected-proposals-java",
+      "installedExtensionSha256": "7f1b13f4e3a82e0a776ab8daadd69a719212e45275b58a86fb583961b30f6842",
+      "database": "11.4.8-MariaDB",
+      "scope": "expected-proposals-java",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Java expected constructor → Ctrl+Shift+Space",
+          "result": "Completed a compatible generic ArrayList constructor after new and retained the existing argument."
+        },
+        {
+          "action": "Java expected chain member → Ctrl+Shift+Space",
+          "result": "Completed the String-valued member of a method-result chain and excluded its Integer-valued sibling."
+        },
+        {
+          "action": "Java expected static member → Ctrl+Shift+Space twice",
+          "result": "Expanded the same expected-type picker and accepted a compiler-verified zero-argument static method."
+        }
+      ]
+    },
+    {
+      "name": "inline-advanced-java",
+      "installedExtensionSha256": "7f1b13f4e3a82e0a776ab8daadd69a719212e45275b58a86fb583961b30f6842",
+      "database": "11.4.8-MariaDB",
+      "scope": "inline-advanced-java",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Java constant reads → Ctrl+Alt+N",
+          "result": "Applied and undid both reviewed scopes: one selected constant read and all compatible constant reads in the file."
+        },
+        {
+          "action": "Java pattern variable → Ctrl+Alt+N",
+          "result": "Removed one instanceof binding, replaced both attributed reads with typed casts in the preview, and restored the original in one Undo."
+        }
+      ]
+    },
+    {
+      "name": "parameter-dependencies-java",
+      "installedExtensionSha256": "7f1b13f4e3a82e0a776ab8daadd69a719212e45275b58a86fb583961b30f6842",
+      "database": "11.4.8-MariaDB",
+      "scope": "parameter-dependencies-java",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Java parameter dependencies and safe callers → Ctrl+Alt+P",
+          "result": "Introduced a primitive parameter from a final alias of a formal input, updated the compatible call, and retained the effectful call and sibling overload."
+        }
+      ]
+    },
+    {
+      "name": "inspections-java",
+      "installedExtensionSha256": "7f1b13f4e3a82e0a776ab8daadd69a719212e45275b58a86fb583961b30f6842",
+      "database": "11.4.8-MariaDB",
+      "scope": "inspections-java",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Java workspace compiler inspection → Ctrl+Alt+Shift+I",
+          "result": "Ran Redundant cast on the imported Java project and opened the exact cast in an unopened source file."
+        }
+      ]
+    },
+    {
+      "name": "java-statements-java",
+      "installedExtensionSha256": "7f1b13f4e3a82e0a776ab8daadd69a719212e45275b58a86fb583961b30f6842",
+      "database": "11.4.8-MariaDB",
+      "scope": "statements-java",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Java editor → Ctrl+Shift+Space",
+          "result": "Replaced the open basic suggestions with the expected-type picker and inserted the Javac-verified local String."
+        }
+      ],
+      "status": "partial"
+    }
+  ],
+  "assets": [
+    {
+      "digest": "sha256:37104b28ad08990b74fc528defa39f9d2b6f00544c3bd8f7f4f73991d9798b5c",
+      "name": "RocketbrainDesktop-0.18.0-win32-x64-setup.exe",
+      "size": 218177991
+    },
+    {
+      "digest": "sha256:acaa4b0e443092db515acab0acae2e68d120a18dddac2ff1690b249c5c539bef",
+      "name": "RocketbrainDesktop-0.18.0-win32-x64-update.json",
+      "size": 352
+    }
+  ]
+}

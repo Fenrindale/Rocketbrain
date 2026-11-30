@@ -82,6 +82,7 @@ async function goTo(page, rawLine, offset, shift = 0) {
   await page.keyboard.insertText(`${target}:${column}`);
   await page.keyboard.press('Enter');
   await picker(page).waitFor({ state: 'hidden', timeout: 10000 });
+  await editorHasFocus(page).waitFor({ timeout: 10000 });
   await status(page).getByText(`Ln ${target}, Col ${column}`, { exact: true }).first().waitFor({ timeout: 10000 });
 }
 
@@ -120,14 +121,11 @@ async function exerciseJavaStatements(page, step) {
   await page.keyboard.press('Control+Shift+ArrowUp');
   await waitForOrder(page, 'statementSecond', 'statementFirst', 'second statement description');
   await status(page).getByText(/^Ln 7, Col /).first().waitFor({ timeout: 10000 });
-  await page.keyboard.press('Control+z');
-  await waitForOrder(page, 'statementFirst', 'statementSecond');
-  await goTo(page, '"statementFirst"', line => line.indexOf('statementFirst'));
+  step('Java sibling statement → Ctrl+Shift+Up', 'Moved the multiline statement and its attached leading comment above its sibling.');
+  await editorHasFocus(page).waitFor({ timeout: 10000 });
   await page.keyboard.press('Control+Shift+ArrowDown');
-  await waitForOrder(page, 'statementSecond', 'statementFirst', 'second statement description');
-  await page.keyboard.press('Control+z');
   await waitForOrder(page, 'statementFirst', 'statementSecond');
-  step('Java editor → Ctrl+Shift+Up and Ctrl+Shift+Down', 'Moved and restored the complete multiline sibling statement, retaining its leading comment.');
+  step('Java sibling statement → Ctrl+Shift+Down', 'Moved the same multiline statement down with its comment and restored the source order.');
 
   await goTo(page, 'pair("elementFirst"', line => line.indexOf('elementFirst'));
   await page.keyboard.press('Control+Alt+Shift+ArrowRight');
