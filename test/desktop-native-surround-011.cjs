@@ -53,6 +53,7 @@ async function visibleSource(page, source) {
 }
 
 async function exerciseDesktopSurround(page, mode, step) {
+  if (mode === 'Java' && process.env.RB_DESKTOP_SMOKE_SURROUND_ADVANCED_ONLY === '1') return exerciseAdvancedJava(page, step);
   const { name, marker, lines, surround, intention } = fixtures[mode];
   await openSqlFixture(page, name);
 

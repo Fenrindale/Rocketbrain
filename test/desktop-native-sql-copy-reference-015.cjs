@@ -72,11 +72,13 @@ async function exerciseSqlCopyReference(page, step, schema) {
   await placeCursor(page, column, 1);
   await page.keyboard.press('Control+Alt+Shift+c');
   await pasteHistoryProof(page, quote(schema, table, column));
+  step('Bound SQL column → Ctrl+Alt+Shift+C', 'Copied the live qualified column and pasted it into the check file through the app history.');
 
   await openSqlFixture(page, sourceFile);
   await placeCursor(page, fallback, 1);
   await page.keyboard.press('Control+Alt+Shift+c');
   await pasteHistoryProof(page, sourceFile + ':2');
+  step('Unresolved SQL location → Ctrl+Alt+Shift+C', 'Copied and pasted the precise relative file and source line as the fallback reference.');
 
   await openSqlFixture(page, sourceFile);
   await placeCursor(page, tableQuery, 0);
@@ -85,6 +87,7 @@ async function exerciseSqlCopyReference(page, step, schema) {
   await delay(180);
   await placeCursor(page, tableQuery, 0);
   await pasteHistoryProof(page, sourceFile + ':3');
+  step('Database Files selection → Ctrl+Alt+Shift+C', 'Copied the focused file with its exact in-editor line and pasted the text through the app history.');
 
   await openSqlFixture(page, sourceFile);
   await placeCursor(page, tableQuery, 'SELECT * FROM '.length);
@@ -93,6 +96,7 @@ async function exerciseSqlCopyReference(page, step, schema) {
   await delay(180);
   await placeCursor(page, tableQuery, 'SELECT * FROM '.length);
   await pasteHistoryProof(page, quote(schema, table));
+  step('Database object → Ctrl+Alt+Shift+C', 'Copied the focused database object identifier and pasted its fully qualified text.');
 
   await openSqlFixture(page, sourceFile);
   await placeCursor(page, tableQuery, 'SELECT * FROM '.length);

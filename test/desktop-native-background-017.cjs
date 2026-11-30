@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const { randomBytes } = require('node:crypto');
 const path = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
+const { openSqlFixture, placeCursor } = require('./desktop-native-declaration-usage.cjs');
 
 const probeName = 'BackgroundTaskCancellationProbe';
 const startedFile = 'spring-context-ready.txt';
@@ -168,6 +169,8 @@ async function exerciseNativeImportBackgroundPicker(page, step, { configPath, fi
     // Own the key temporarily so the second imported batch waits after the first 100 rows were inserted.
     await actor.beginTransaction();
     await actor.query('INSERT INTO ' + table + ' VALUES (101, \'test gate\')');
+    await openSqlFixture(page, path.basename(file));
+    await placeCursor(page, 'id,title', 1);
     await activateAction(page, 'Review and Stream a Large Data Import');
     const quickInput = page.locator('.quick-input-widget:visible').first();
     const pathInput = quickInput.locator('input:visible').first();

@@ -287,7 +287,7 @@ async function exerciseCommitPush(page, mode, step, project) {
 
   await focusDocument(page, fixtures.commit, commitContent);
   await openScm(page, 'Alt+Digit9', fixtures.commit);
-  await line(normal(page), commitContent).click({ timeout });
+  await focusDocument(page, fixtures.commit, commitContent);
   await page.keyboard.press('Control+k');
   const message = picker(page).getByPlaceholder('Message (commit on "main")', { exact: true });
   await message.waitFor({ timeout });
