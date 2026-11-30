@@ -173,11 +173,12 @@ async function exerciseNativeImportBackgroundPicker(page, step, { configPath, fi
     await placeCursor(page, 'id,title', 1);
     await activateAction(page, 'Review and Stream a Large Data Import');
     const quickInput = page.locator('.quick-input-widget:visible').first();
-    const pathInput = quickInput.locator('input:visible').first();
-    await pathInput.waitFor({ timeout: 10000 });
-    await page.keyboard.press('Control+a');
-    await page.keyboard.insertText(file);
-    await page.keyboard.press('Enter');
+    const fileDialog = quickInput.getByText('Choose a CSV, TSV or XLSX file for streaming import', { exact: true });
+    await fileDialog.waitFor({ timeout: 10000 });
+    await quickInput.getByText(path.basename(file), { exact: true }).first().click({ timeout: 10000 });
+    if (await fileDialog.isVisible()) {
+      await quickInput.getByRole('button', { name: 'OK', exact: true }).first().click({ timeout: 10000 });
+    }
     await pickItem(page, 'Target InnoDB table', table);
     await pickItem(page, 'Source header', 'First row contains headers');
     await quickInput.getByText('Unquoted SQL NULL token', { exact: true }).waitFor({ timeout: 10000 });
