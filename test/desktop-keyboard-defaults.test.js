@@ -113,6 +113,8 @@ test('Desktop source and bundled resolvers select the same familiar defaults', (
   assert.deepEqual(keys('rocketbrain.java.attachProcess'), ['ctrl+alt+f5']);
   assert.match(source.find(row => row[1] === 'rocketbrain.java.attachProcess')[2], /intellij.*isWorkspaceTrusted.*!inDebugMode/);
   assert.deepEqual(keys('editor.debug.action.runToCursor'), ['alt+f9']);
+  assert.deepEqual(keys('rocketbrain.java.toggleTemporaryBreakpoint'), ['ctrl+alt+shift+f8']);
+  assert.doesNotMatch(source.find(row => row[1] === 'rocketbrain.java.toggleTemporaryBreakpoint')[2], /inDebugMode|debugType/);
   assert.match(source.find(row => row[1] === 'editor.debug.action.runToCursor')[2], /editorTextFocus.*debugState == stopped/);
   assert.deepEqual(keys('rocketbrain.runQuery'), ['ctrl+enter']);
   assert.deepEqual(keys('editor.action.rename'), ['shift+f6']);

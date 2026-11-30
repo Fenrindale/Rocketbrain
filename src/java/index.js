@@ -323,7 +323,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
     if(client!==server||!vscode.workspace.isTrusted)throw Error('The Java language server changed during navigation.');
     return locations;
   };
-  debuggerController = registerJavaDebugger(vscode,api,output,refactoringRequest);
+  debuggerController = registerJavaDebugger(vscode,api,output,refactoringRequest,context.workspaceState);
   api.debug = debuggerController;
   api.debug.asyncTrace = require('./async-trace-vscode').registerJavaAsyncTrace(context, vscode, debuggerController);
   subscriptions.push(debuggerController, api.debug.asyncTrace);

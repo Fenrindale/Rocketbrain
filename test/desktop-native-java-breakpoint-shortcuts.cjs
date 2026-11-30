@@ -92,4 +92,52 @@ async function exerciseTemporaryBreakpoint(page, step) {
   throw Error('The one-shot line did not become the actual Java stack frame.');
 }
 
-module.exports = { exerciseEditBreakpoint, exerciseTemporaryBreakpoint };
+async function exerciseReservedTemporaryBreakpoint(page,step) {
+  const picker = page.locator('.quick-input-widget:visible').first();
+  await activeTab(page,/\bApp\.java\b/).waitFor({timeout:10000});
+  await sourceLines(page).first().click({timeout:10000});
+  await page.keyboard.press('Control+Shift+n');
+  await picker.locator('input').first().fill('Greeter.java');
+  await picker.getByText('Greeter.java',{exact:true}).first().click({timeout:10000});
+  await picker.waitFor({state:'hidden',timeout:10000});
+  await activeTab(page,/\bGreeter\.java\b/).waitFor({timeout:10000});
+  const returned = sourceLines(page).filter({hasText:/return\s+"Hello\s+"\s*\+\s*name/});
+  await returned.first().click({timeout:10000});
+  async function waitFor(observe,description) {
+    const deadline = Date.now() + 18000;
+    while (Date.now() < deadline) {
+      if (await observe()) return;
+      await delay(100);
+    }
+    throw Error(description);
+  }
+  const marked = () => returned.evaluateAll(nodes=>nodes.some(line=>[line,...line.querySelectorAll('span')].some(item=>
+    getComputedStyle(item,'::after').content.includes('One-shot breakpoint') ||
+    getComputedStyle(item,'::before').content.includes('One-shot breakpoint') ||
+    item.textContent.includes('One-shot breakpoint'))));
+  const paused = target => target.evaluateAll(nodes=>nodes.some(line=>{
+    const {top,bottom} = line.getBoundingClientRect();
+    const middle = (top+bottom)/2;
+    return [...line.closest('.monaco-editor').querySelectorAll('.debug-top-stack-frame-line')].some(marker=>{
+      const row = marker.getBoundingClientRect();
+      return middle >= row.top && middle < row.bottom;
+    });
+  }));
+
+  await page.keyboard.press('Control+Alt+Shift+F8');
+  await waitFor(marked,'The one-shot marker did not appear before a Java debug session was started.');
+  await page.keyboard.press('Alt+Shift+F9');
+  await picker.getByText('Desktop smoke · Java App',{exact:true}).first().click({timeout:12000});
+  await activeTab(page,/\bApp\.java\b/).waitFor({timeout:12000});
+  await waitFor(()=>paused(sourceLines(page).filter({hasText:'greeter.greet'})),
+    'The ordinary Java breakpoint in the caller did not pause.');
+  await page.keyboard.press('F9');
+  await activeTab(page,/\bGreeter\.java\b/).waitFor({timeout:12000});
+  await waitFor(()=>paused(returned),'The Java JVM did not pause at the pre-launch reservation.');
+  await waitFor(async()=>!await marked(),'The pre-launch reservation was not consumed while paused.');
+  step('Saved Java source → Ctrl+Alt+Shift+F8 before debugging',
+    'Reserved the Greeter return line before starting Java. The saved App hit its ordinary caller breakpoint, then Resume hit and consumed the Greeter reservation.');
+  await page.keyboard.press('Control+F2');
+}
+
+module.exports = {exerciseEditBreakpoint,exerciseTemporaryBreakpoint,exerciseReservedTemporaryBreakpoint};

@@ -32,7 +32,7 @@ function processAttachTarget(selection) {
   }}:{})};
 }
 
-function registerJavaDebugger(vscode, api, output, request) {
+function registerJavaDebugger(vscode, api, output, request, workspaceState) {
   const sessions = new Map(), pendingAttaches = new Map(), pendingKotlinLines = new Map(); let disposed = false;
   function record(session) {
     if (!sessions.has(session.id)) {
@@ -100,7 +100,8 @@ function registerJavaDebugger(vscode, api, output, request) {
     const editor = vscode.window.activeTextEditor;
     return {document:editor?.document,position:editor?.selection.active};
   };
-  const temporary = createTemporaryBreakpointTools(vscode, { sessions, ensureTrusted, output });
+  const temporary = createTemporaryBreakpointTools(vscode,{sessions,ensureTrusted,output,workspaceState,
+    getProjects:()=>api.workbench?.getSnapshot()?.projects || []});
   const breakpointCommand = (id,action) => vscode.commands.registerCommand(id,async () => {
     try { return await action(); }
     catch (error) { void vscode.window.showErrorMessage(`Rocketbrain Java: ${error.message}`); return undefined; }
@@ -222,6 +223,11 @@ function registerJavaDebugger(vscode, api, output, request) {
       session.configuration.hostName==='127.0.0.1' ? session.configuration.port : undefined,
       evidence ? owned.target.port : undefined, temporary.refresh);
     info.adapter = adapter;
+    try { await temporary.prepare(session,adapter.temporaryBreakpoints); }
+    catch (error) {
+      temporary.release(session);
+      output.appendLine(`Prepare one-shot Java breakpoints: ${error.message}`);
+    }
     return new vscode.DebugAdapterInlineImplementation(adapter);
   } };
   async function attachProcess(selection, { folder, projectName, sourcePaths, name } = {}) {
@@ -261,7 +267,7 @@ function registerJavaDebugger(vscode, api, output, request) {
     } catch (error) { info.lastHcrResult = { success: false, error: error.message }; throw error; }
     finally { info.reloading = false; }
   }
-  const disposables = [exceptions, localValues, evaluation, temporary, vscode.debug.registerDebugConfigurationProvider(DEBUG_TYPE, provider), vscode.debug.registerDebugAdapterDescriptorFactory(DEBUG_TYPE, factory), vscode.debug.onDidStartDebugSession(session => { if (session.type === DEBUG_TYPE) record(session); }), vscode.debug.onDidTerminateDebugSession(session => { sessions.delete(session.id); evaluation.refresh(); temporary.refresh(); }), vscode.commands.registerCommand('rocketbrain.java.hotCodeReplace', async sessionId => {
+  const disposables = [exceptions, localValues, evaluation, temporary, vscode.debug.registerDebugConfigurationProvider(DEBUG_TYPE, provider), vscode.debug.registerDebugAdapterDescriptorFactory(DEBUG_TYPE, factory), vscode.debug.onDidStartDebugSession(session => { if (session.type === DEBUG_TYPE) record(session); }), vscode.debug.onDidTerminateDebugSession(session => { sessions.delete(session.id); evaluation.refresh(); temporary.release(session); }), vscode.commands.registerCommand('rocketbrain.java.hotCodeReplace', async sessionId => {
     try { return await hotCodeReplace(typeof sessionId === 'string' ? sessionId : undefined); }
     catch (error) { output.appendLine(error.message); void vscode.window.showErrorMessage(`Rocketbrain Java: ${error.message}`); return { success: false, error: error.message }; }
   }), vscode.commands.registerCommand('rocketbrain.java.debug', async () => {

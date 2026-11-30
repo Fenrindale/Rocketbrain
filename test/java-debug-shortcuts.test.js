@@ -12,6 +12,7 @@ const { pathToFileURL } = require('node:url');
 const { patchDebugEditorActions } = require('../desktop/java-debug-shortcuts.cjs');
 const { JavaDebugAdapter } = require('../src/java/debug-adapter');
 const { TemporarySourceBreakpoints, TEMPORARY_BREAKPOINT_REQUEST } = require('../src/java/debug-temporary-breakpoints');
+const { BreakpointReservations,STORAGE_KEY } = require('../src/java/debug-breakpoint-reservations');
 const { resolveLaunch, serverSettings } = require('../src/java/runtime');
 const { StdioLsp, until } = require('./helpers/stdio-lsp');
 
@@ -110,6 +111,75 @@ test('the one-shot respects a regular breakpoint at the same line and a user edi
   assert.deepEqual(session.adapter.entries(), []);
 });
 
+function stateStorage() {
+  const data = new Map();
+  return {get:(key,fallback)=>data.has(key) ? structuredClone(data.get(key)) : fallback,
+    update:async (key,value)=>data.set(key,structuredClone(value))};
+}
+
+function launchSession(root,config = {}) {
+  return {type:'rocketbrain-java',workspaceFolder:{uri:{scheme:'file',fsPath:root}},
+    configuration:{request:'launch',cwd:root,...config}};
+}
+
+test('workspace reservations survive reload and an unhit launch, with exact source and project ownership', async t=>{
+  const parent = await fs.realpath(os.tmpdir());
+  const root = await fs.mkdtemp(path.join(parent,'rb-one-shot-reservation-'));
+  t.after(async()=>{
+    assert.equal(path.dirname(await fs.realpath(root)),parent);
+    assert.match(path.basename(root),/^rb-one-shot-reservation-/);
+    await fs.rm(root,{recursive:true,force:true,maxRetries:8,retryDelay:150});
+  });
+  const project = path.join(root,'app'), other = path.join(root,'other');
+  const out = path.join(project,'classes'), otherOut = path.join(other,'classes');
+  for (const folder of [out,otherOut]) await fs.mkdir(folder,{recursive:true});
+  const file = path.join(project,'App.java'), text = 'class App { int value = 1; }\n';
+  await fs.writeFile(file,text,{flag:'wx'});
+  const storage = stateStorage(), initial = new BreakpointReservations(storage);
+  assert.equal((await initial.toggle(file,root,1)).queued,true);
+  const pending = new BreakpointReservations(storage);
+  assert.equal(pending.entries(file).length,1);
+  const projects = [{root:project,sourceRoots:[{path:project}],outputRoots:[{path:out}]}];
+  assert.deepEqual(await pending.claim(launchSession(root,{request:'attach',classPaths:[out]}),projects),[]);
+  assert.deepEqual(await pending.claim(launchSession(root,{noDebug:true,classPaths:[out]}),projects),[]);
+  assert.deepEqual(await pending.claim(launchSession(root,{classPaths:[otherOut]}),projects),[]);
+  const owner = launchSession(root,{classPaths:[out]});
+  const sibling = launchSession(root,{classPaths:[out]});
+  const [lease] = await pending.claim(owner,projects);
+  assert.ok(lease);
+  assert.equal(pending.entries(file).length,0);
+  assert.deepEqual(await pending.claim(sibling,projects),[]);
+  pending.release(owner);
+  assert.equal(pending.entries(file).length,1);
+  const [later] = await pending.claim(sibling,projects);
+  assert.ok(later);
+  assert.equal(await pending.consume(lease),false);
+  await fs.writeFile(file,text.replace('1','2'));
+  assert.equal(await pending.consume(later),false);
+  pending.release(sibling);
+  assert.deepEqual(await pending.claim(owner,projects),[]);
+  assert.equal(storage.get(STORAGE_KEY,[]).length,1);
+  await pending.invalidate(file);
+  assert.deepEqual(storage.get(STORAGE_KEY,[]),[]);
+});
+
+test('startup reservations merge before configurationDone without replacing a regular same-line condition',()=>{
+  const session = fixtureTransport();
+  const source = {path:path.resolve('Reserved.java')};
+  const permanent = {line:4,condition:'current == 3',hitCondition:'2'};
+  session.request('setBreakpoints',{source,breakpoints:[permanent]});
+  session.reply(session.last());
+  const entries = [4,6].map(line=>({record:{file:source.path,line}}));
+  session.adapter.stage(entries,{current:()=>true,consume:async()=>true});
+  assert.equal(session.request('configurationDone',{}),true);
+  const arm = session.last();
+  assert.equal(arm.command,'setBreakpoints');
+  assert.deepEqual(arm.arguments.breakpoints,[permanent,{line:6,hitCondition:'1'}]);
+  assert.equal(session.reply(arm),undefined,'Internal breakpoint installs must not publish a frontend response.');
+  assert.equal(session.last().command,'configurationDone');
+  assert.deepEqual(session.adapter.entries(),[{path:source.path,line:6}]);
+});
+
 class AdapterClient {
   constructor(port) {
     this.events = [];
@@ -157,7 +227,7 @@ class AdapterClient {
 }
 
 const runtimeConfig = process.env.ROCKETBRAIN_JAVA_TEST_CONFIG;
-test('two real Java VMs keep independent one-shot and permanent breakpoint requests', {
+test('two real Java VMs preserve a reserved first hit and independent permanent breakpoints', {
   skip: !runtimeConfig && 'Provision the independent Java runtime.',
   timeout: 155000
 }, async t => {
@@ -184,6 +254,10 @@ test('two real Java VMs keep independent one-shot and permanent breakpoint reque
   await fs.mkdir(directory, { recursive: true });
   await fs.copyFile(path.join(__dirname, 'fixtures/java/maven/pom.xml'), path.join(project, 'pom.xml'));
   await fs.writeFile(file, text);
+  const storage = stateStorage();
+  await new BreakpointReservations(storage).toggle(file,project,6);
+  const reservations = new BreakpointReservations(storage);
+  assert.equal(reservations.entries(file).length,1,'The breakpoint must be stored before either JVM starts.');
   const rootUri = pathToFileURL(project).href, uri = pathToFileURL(file).href;
   const settings = serverSettings([{ name: 'JavaSE-25', path: javaHome, default: true }]);
   const lsp = new StdioLsp(resolveLaunch({ javaHome, serverPath, debugBundlePath, storagePath: path.join(root, 'jdt') }));
@@ -206,20 +280,25 @@ test('two real Java VMs keep independent one-shot and permanent breakpoint reque
     for (const name of ['one-shot owner', 'second session']) {
       const client = new AdapterClient(await command('vscode.java.startDebugSession'));
       clients.push(client);
+      client.owner = launchSession(project,{classPaths});
+      const leases = await reservations.claim(client.owner,[]);
+      client.adapter.temporaryBreakpoints.stage(leases,{current:lease=>reservations.current(lease),consume:lease=>reservations.consume(lease)});
       await client.request('initialize', { adapterID: 'rocketbrain-java', clientID: 'temporary-breakpoint-tests',
         linesStartAt1: true, columnsStartAt1: true, pathFormat: 'path', supportsRunInTerminalRequest: false });
       const launch = client.request('launch', { name, type: 'rocketbrain-java', mainClass, projectName, modulePaths, classPaths, javaExec,
         cwd: project, console: 'internalConsole', sourcePaths: [] });
       launch.catch(() => {});
       await client.event('initialized');
-      await client.request('setBreakpoints', { source, breakpoints: [{ line: 4 }, { line: 8 }] });
+      const normal = await client.request('setBreakpoints', { source, breakpoints: [{ line: 4 }, { line: 8,condition:'total == 3' }] });
+      assert.deepEqual(normal.breakpoints.map(point=>point.line),[4,8]);
       await client.request('configurationDone');
       await launch;
       client.stop = await client.event('stopped');
       assert.equal((await frame(client, client.stop)).line, 4);
     }
     const [owner, other] = clients;
-    assert.equal((await owner.request(TEMPORARY_BREAKPOINT_REQUEST, { source, line: 6 })).armed, true);
+    assert.deepEqual(owner.adapter.temporaryBreakpoints.entries(),[{path:file,line:6}]);
+    assert.deepEqual(other.adapter.temporaryBreakpoints.entries(),[]);
     const resume = async client => {
       const after = client.events.length;
       await client.request('continue', { threadId: client.stop.threadId });
@@ -233,9 +312,13 @@ test('two real Java VMs keep independent one-shot and permanent breakpoint reque
       request: (...args) => owner.request(...args)
     });
     assert.deepEqual(owner.adapter.temporaryBreakpoints.entries(), []);
+    assert.deepEqual(storage.get(STORAGE_KEY,[]),[]);
     assert.equal((await resume(owner)).line, 8, 'The next loop iterations pass while the original permanent breakpoint is preserved.');
   } finally {
-    for (const client of clients) await client.close();
+    for (const client of clients) {
+      await client.close();
+      reservations.release(client.owner);
+    }
     await lsp.close();
   }
 });

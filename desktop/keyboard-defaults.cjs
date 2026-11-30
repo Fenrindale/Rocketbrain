@@ -311,7 +311,7 @@ const newBindings = [
   ['ctrl+shift+f8', 'workbench.debug.action.focusBreakpointsView', workspace + ' && rocketbrain.workspaceMode == intellij'],
   ['ctrl+shift+f8', 'workbench.debug.action.focusBreakpointsView', databaseWorkspace + ' && (rocketbrain.oracleSourceReady || debugType == rocketbrain-oracle-probe)'],
   ['ctrl+shift+f8', 'editor.debug.action.editBreakpoint', editorJava + ' && editorLangId == java && debuggersAvailable'],
-  ['ctrl+alt+shift+f8', 'rocketbrain.java.toggleTemporaryBreakpoint', editorJava + ' && editorLangId == java && isWorkspaceTrusted && inDebugMode && debugType == rocketbrain-java'],
+  ['ctrl+alt+shift+f8', 'rocketbrain.java.toggleTemporaryBreakpoint', editorJava + ' && editorLangId == java && !editorReadonly && isWorkspaceTrusted'],
   ['alt+f8', 'rocketbrain.java.evaluateExpression', stopped + ' && rocketbrain.workspaceMode == intellij && isWorkspaceTrusted'],
   ['alt+f10', 'workbench.action.debug.callStackTop', stopped + ' && rocketbrain.workspaceMode == intellij && isWorkspaceTrusted && debugType == rocketbrain-java'],
   ['alt+f10', 'workbench.action.debug.callStackTop', stopped + ' && ' + oracleDebug],

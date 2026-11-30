@@ -106,6 +106,7 @@
       { "command": "rocketbrain.java.forceStepInto", "title": "Force Step Into", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && debugState == stopped && debugType == rocketbrain-java" },
       { "command": "rocketbrain.java.forceStepOver", "title": "Force Step Over", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && debugState == stopped && debugType == rocketbrain-java" },
       { "command": "rocketbrain.java.forceRunToCursor", "title": "Force Run to Cursor", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && debugState == stopped && debugType == rocketbrain-java && editorLangId == java" },
+      { "command": "rocketbrain.java.toggleTemporaryBreakpoint", "title": "Toggle Temporary Line Breakpoint", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && editorLangId == java && resourceScheme == file" },
       { "command": "rocketbrain.java.restartStackFrame", "title": "Restart Java Stack Frame", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && debugState == stopped" },
       { "command": "rocketbrain.java.rebuildWorkspaceIndex", "title": "Rebuild Java Workspace Index", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted" },
       { "command": "rocketbrain.java.inspectLocalValue", "title": "Inspect Java Local Value", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && debugState == stopped" },
