@@ -44,3 +44,43 @@ test('directory creation uses the selected workspace root and refuses an existin
     await fs.rmdir(root);
   }
 });
+
+test('query file creation enforces the SQL suffix and never replaces an owned existing file', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-query-resource-'));
+  const file = path.join(root, 'readings.sql');
+  let opened, duplicate = false;
+  const vscode = {
+    Uri: { file: uri, joinPath: (target, name) => uri(path.join(target.fsPath, name)) },
+    WorkspaceEdit: class {
+      createFile(target, options) { this.target = target; assert.deepEqual(options, { overwrite: false, ignoreIfExists: false }); }
+    },
+    workspace: {
+      isTrusted: true, getWorkspaceFolder: () => ({ uri: uri(root) }),
+      async applyEdit(edit) {
+        try { await fs.writeFile(edit.target.fsPath, '', { flag: 'wx' }); return true; }
+        catch (error) { if (error.code !== 'EEXIST') throw error; duplicate = true; return false; }
+      }
+    },
+    window: {
+      async showInputBox(options) {
+        assert.equal(options.value, 'query.sql');
+        for (const rejected of ['readings.txt', '../wrong.sql', 'COM1.sql']) assert.match(options.validateInput(rejected), /\.sql/);
+        assert.equal(options.validateInput('readings.sql'), undefined);
+        return 'readings.sql';
+      },
+      async showTextDocument(target) { opened = target.fsPath; }
+    }
+  };
+  try {
+    const create = () => newInDirectory(vscode, uri(root), () => true, undefined, { queryFile: true });
+    assert.equal((await create()).fsPath, file);
+    assert.equal(opened, file);
+    await fs.writeFile(file, 'SELECT 1;', 'utf8');
+    assert.equal(await create(), undefined);
+    assert(duplicate);
+    assert.equal(await fs.readFile(file, 'utf8'), 'SELECT 1;');
+  } finally {
+    await fs.unlink(file).catch(error => { if (error.code !== 'ENOENT') throw error; });
+    await fs.rmdir(root);
+  }
+});

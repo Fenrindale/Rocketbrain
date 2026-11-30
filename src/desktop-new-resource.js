@@ -7,12 +7,12 @@ const validResourceName = name => typeof name === 'string' && name.length > 0 &&
   !/[<>:"/\\|?*\x00-\x1f]|[ .]$/u.test(name) &&
   !/^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/iu.test(name);
 
-async function newInDirectory(vscode, folder, isCurrent, refresh) {
+async function newInDirectory(vscode, folder, isCurrent, refresh, { queryFile = false } = {}) {
   const workspace = folder?.scheme === 'file' && !folder.authority && vscode.workspace.getWorkspaceFolder(folder);
   const current = () => workspace && vscode.workspace.isTrusted && isCurrent() &&
     vscode.workspace.getWorkspaceFolder(folder)?.uri.toString() === workspace.uri.toString();
   if (!current()) return;
-  const type = await vscode.window.showQuickPick([
+  const type = queryFile ? { kind: 'file' } : await vscode.window.showQuickPick([
     { label: 'File', kind: 'file' },
     { label: 'Directory', kind: 'directory' },
     { label: 'Java File from Template', kind: 'template' }
@@ -26,12 +26,15 @@ async function newInDirectory(vscode, folder, isCurrent, refresh) {
       return await vscode.commands.executeCommand('rocketbrain.java.newFileFromTemplate',
         { resourceUri: folder, contextValue: 'rocketbrain.project.directory' });
     }
+    const validName = value => validResourceName(value) && (!queryFile || /\.sql$/iu.test(value));
     const name = await vscode.window.showInputBox({
-      title: type.kind === 'file' ? 'New File' : 'New Directory',
+      title: queryFile ? 'New SQL Query File' : type.kind === 'file' ? 'New File' : 'New Directory',
+      ...(queryFile && { value: 'query.sql' }),
       prompt: 'Enter a name in the selected directory',
-      validateInput: value => validResourceName(value) ? undefined : 'Enter a valid name for this directory.'
+      validateInput: value => validName(value) ? undefined : queryFile ? 'Enter a valid file name ending in .sql.' :
+        'Enter a valid name for this directory.'
     });
-    if (!validResourceName(name) || !current() || await fs.realpath(folder.fsPath) !== directory || !current()) return;
+    if (!validName(name) || !current() || await fs.realpath(folder.fsPath) !== directory || !current()) return;
     const parent = vscode.Uri.file(directory);
     const uri = vscode.Uri.joinPath(parent, name);
     if (type.kind === 'directory') {

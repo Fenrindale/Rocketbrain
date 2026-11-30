@@ -1,6 +1,7 @@
 'use strict';
 
 const { qualifiedSqlName } = require('./object-reference');
+const { newInDirectory } = require('../desktop-new-resource');
 
 const commandIds = {
   selectIn: 'rocketbrain.database.selectIn',
@@ -13,12 +14,30 @@ const draftDefinitions = [
   { label: 'View SQL Draft', prefix: 'CREATE VIEW ', name: 'new_view', suffix: ' AS\nSELECT 1 AS value;\n' },
   { label: 'Procedure SQL Draft', prefix: 'CREATE PROCEDURE ', name: 'new_procedure', suffix: '()\nSELECT 1;\n' },
   { label: 'Function SQL Draft', prefix: 'CREATE FUNCTION ', name: 'new_function', suffix: '() RETURNS INT DETERMINISTIC NO SQL\nRETURN 1;\n' },
-  { label: 'Database SQL Draft', prefix: 'CREATE DATABASE ', name: 'new_database', suffix: ';\n', database: true }
+  { label: 'Database SQL Draft', prefix: 'CREATE DATABASE ', name: 'new_database', suffix: ';\n', unqualified: true },
+  { label: 'Role SQL Draft', prefix: 'CREATE ROLE ', name: 'new_role', suffix: ';\n', unqualified: true },
+  { label: 'Event SQL Draft', prefix: 'CREATE EVENT ', name: 'new_event',
+    suffix: '\nON SCHEDULE EVERY 1 DAY\nDISABLE\nDO SET @event_marker = 1;\n' }
+];
+const tableDefinitions = [
+  { label: 'Trigger SQL Draft', prefix: 'CREATE TRIGGER ', name: 'new_trigger',
+    suffix: table => '\nBEFORE INSERT ON ' + table + '\nFOR EACH ROW SET NEW.`column_name` = NEW.`column_name`;\n' },
+  { label: 'Column SQL Draft', prefix: table => 'ALTER TABLE ' + table + '\n  ADD COLUMN ',
+    name: 'new_column', suffix: ' VARCHAR(255) NULL;\n', unqualified: true },
+  { label: 'Index SQL Draft', prefix: 'CREATE INDEX ', name: 'new_index', unqualified: true,
+    suffix: table => ' ON ' + table + ' (`column_name`);\n' },
+  { label: 'Primary Key SQL Draft', prefix: table => 'ALTER TABLE ' + table + '\n  ADD PRIMARY KEY (',
+    name: 'column_name', suffix: ');\n', unqualified: true },
+  { label: 'Foreign Key SQL Draft', prefix: table => 'ALTER TABLE ' + table + '\n  ADD CONSTRAINT ',
+    name: 'new_foreign_key', suffix: ' FOREIGN KEY (`column_name`) REFERENCES `parent_table` (`parent_column`);\n', unqualified: true }
 ];
 
-function draftDefinition({ prefix, name, suffix, database }, schema) {
-  const quoted = qualifiedSqlName('mysql', ...(!database && schema ? [schema, name] : [name]));
-  return { text: prefix + quoted + suffix, name, start: prefix.length + quoted.length - name.length - 1 };
+function draftDefinition({ prefix, name, suffix, unqualified }, { schema, table }) {
+  const reference = table && qualifiedSqlName('mysql', ...[schema, table].filter(Boolean));
+  const head = typeof prefix === 'function' ? prefix(reference) : prefix;
+  const tail = typeof suffix === 'function' ? suffix(reference) : suffix;
+  const quoted = qualifiedSqlName('mysql', ...(!unqualified && schema ? [schema, name] : [name]));
+  return { text: head + quoted + tail, name, start: head.length + quoted.length - name.length - 1 };
 }
 
 function registerDesktopDbKeymap(vscode, { database, objectSources, dbConnections, schemaCatalog, sqlAnalysis, dbAuthoring }) {
@@ -81,11 +100,32 @@ function registerDesktopDbKeymap(vscode, { database, objectSources, dbConnection
     const origin = database.captureSqlConsoleOrigin(frame.document);
     const retained = objectSources.captureNavigationTarget(frame.document);
     const profileSchema = origin?.profileId && dbConnections.list().find(row => row.id === origin.profileId)?.profile.database;
-    return { schema: origin?.schema ?? profileSchema ?? retained?.object.schema, activeCatalog: Boolean(origin?.revealCatalog), assertCurrent() {
+    const fileUri = frame.document.uri.scheme === 'file' ? frame.document.uri : undefined;
+    return { schema: retained?.object.schema ?? origin?.schema ?? profileSchema, fileUri,
+      table: retained?.object.kind === 'table' ? retained.object.name : undefined,
+      activeCatalog: Boolean(origin?.revealCatalog), assertCurrent() {
       frame.assertCurrent();
       origin?.assertCurrent();
       retained?.assertCurrent();
     } };
+  }
+
+  async function newQueryFile(target) {
+    const folders = (vscode.workspace.workspaceFolders ?? []).filter(entry => entry.uri?.scheme === 'file');
+    if (!folders.length) return;
+    let folder;
+    if (target?.fileUri && vscode.workspace.getWorkspaceFolder(target.fileUri)) {
+      folder = vscode.Uri.joinPath(target.fileUri, '..');
+    } else if (folders.length === 1) {
+      folder = folders[0].uri;
+    } else {
+      folder = (await vscode.window.showQuickPick(folders.map(entry => ({ label: entry.name, uri: entry.uri })),
+        { title: 'Choose the Workspace Folder' }))?.uri;
+    }
+    return newInDirectory(vscode, folder, () => {
+      try { trusted(); target?.assertCurrent(); return true; }
+      catch { return false; }
+    }, undefined, { queryFile: true });
   }
 
   async function generate(scope = 'editor') {
@@ -103,10 +143,19 @@ function registerDesktopDbKeymap(vscode, { database, objectSources, dbConnection
     }
     if (scope === 'connections' || scope === 'explorer') {
       items.push(commandChoice('Data Source', 'rocketbrain.connections.add'));
+      items.push(commandChoice('JDBC Driver', 'rocketbrain.jdbc.addDriver'));
+    }
+    if (vscode.workspace.workspaceFolders?.some(folder => folder.uri?.scheme === 'file')) {
+      items.push({ label: 'SQL Query File', createQueryFile: true });
     }
     if (target) {
       for (const definition of draftDefinitions) {
-        items.push({ label: definition.label, description: definition.database ? undefined : target.schema, definition });
+        items.push({ label: definition.label, description: definition.unqualified ? undefined : target.schema, definition });
+      }
+      if (target.table) {
+        for (const definition of tableDefinitions) {
+          items.push({ label: definition.label, description: target.table, definition });
+        }
       }
     }
     if (!items.length) return false;
@@ -126,7 +175,8 @@ function registerDesktopDbKeymap(vscode, { database, objectSources, dbConnection
       return dbAuthoring.openDesigner({ ...(picked.table && { table: picked.table }), assertSqlSourceCurrent });
     }
     if (picked.command) return vscode.commands.executeCommand(picked.command, ...picked.args);
-    const draft = draftDefinition(picked.definition, target.schema);
+    if (picked.createQueryFile) return newQueryFile(target);
+    const draft = draftDefinition(picked.definition, target);
     const document = await vscode.workspace.openTextDocument({ language: 'sql', content: draft.text });
     target.assertCurrent();
     const selection = new vscode.Range(document.positionAt(draft.start), document.positionAt(draft.start + draft.name.length));

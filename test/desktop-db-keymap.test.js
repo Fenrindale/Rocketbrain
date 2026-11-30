@@ -139,6 +139,34 @@ test('Generate opens a reviewed table designer or a database-specific draft with
   app.dispose();
 });
 
+test('Generate offers connection setup without a selected source and scoped entity templates from an exact table', async () => {
+  const h = harness();
+  const app = startActions(h, {
+    dbConnections: { captureSource: () => undefined },
+    database: { captureSqlConsoleOrigin: () => ({ schema: defaultCatalog.database, assertCurrent() {} }) },
+    objectSources: { captureNavigationTarget: () => ({
+      object: { schema: 'retained`schema', name: 'employee`log', kind: 'table' }, assertCurrent() {}
+    }) }
+  });
+  h.choose(items => {
+    assert.deepEqual(items.map(item => item.label), ['Data Source', 'JDBC Driver']);
+    return items[1];
+  });
+  await h.run('rocketbrain.database.generate', 'connections');
+  assert.deepEqual(h.calls[0], ['rocketbrain.jdbc.addDriver']);
+
+  h.choose(items => items.find(item => item.label === 'Trigger SQL Draft'));
+  await h.run('rocketbrain.database.generate', 'editor');
+  const trigger = h.calls[1];
+  assert.match(trigger.document.text, /^CREATE TRIGGER `retained``schema`\.`new_trigger`\nBEFORE INSERT ON `retained``schema`\.`employee``log`/);
+  assert.equal(trigger.document.text.slice(trigger.options.selection.start, trigger.options.selection.end), 'new_trigger');
+  h.choose(items => items.find(item => item.label === 'Foreign Key SQL Draft'));
+  await h.run('rocketbrain.database.generate', 'editor');
+  assert.match(h.calls[2].document.text, /^ALTER TABLE `retained``schema`\.`employee``log`\n  ADD CONSTRAINT `new_foreign_key`/);
+  assert.deepEqual(h.errors, []);
+  app.dispose();
+});
+
 test('Database Run Anything runs the chosen saved query read-only and refuses changed targets or editor selections', async () => {
   const h = harness(), values = new Map();
   let target = defaultDestination, sql = 'SELECT 24 AS current_probe';
