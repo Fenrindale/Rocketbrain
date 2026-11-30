@@ -34,7 +34,7 @@ test('Oracle debugger accepts exact saved standalone source and validated loopba
 
 test('Oracle workbench starts only from a one-use approved configuration and keeps credentials out of DAP configuration', async () => {
   const document = fixture(), commands = new Map(), prompts = [], debugRequests = [], information = [];
-  let factory, firstLaunch, editPrompt, terminate, propertyChoice, propertyInput, moveWhileEditing, adapter, approve = true;
+  let factory, firstLaunch, editPrompt, terminate, propertyChoice, propertyInput, moveWhileEditing, adapter, approvalDetail, approve = true;
   const outgoing = [], observed = [];
   const decorations = new Map();
   const noop = () => ({ dispose() {} });
@@ -73,7 +73,7 @@ test('Oracle workbench starts only from a one-use approved configuration and kee
         if (propertyChoice) return choices.find(item => item.label === propertyChoice);
         return choices[0];
       },
-      async showWarningMessage(_message, _options, action) { return approve ? action : undefined; },
+      async showWarningMessage(_message, options, action) { approvalDetail = options.detail; return approve ? action : undefined; },
       async showInformationMessage(message) { information.push(message); },
       async showErrorMessage(message) { assert.fail(message); }
     },
@@ -112,12 +112,16 @@ test('Oracle workbench starts only from a one-use approved configuration and kee
   let startedTarget, startedLaunch;
   const deployed = 'PROCEDURE OWNED_CALL(p_seed IN NUMBER, p_label IN VARCHAR2) IS\nBEGIN\n  NULL;\nEND;\n';
   const deployedHash = createHash('sha256').update(deployed).digest('hex');
+  const packageBody = 'PACKAGE BODY OWNED_PACKAGE AS\n  PROCEDURE FIRST_RUN IS BEGIN NULL; END;\nEND;\n';
+  const packageHash = createHash('sha256').update(packageBody).digest('hex');
+  const specHash = 'b'.repeat(64);
   const createTransport = () => ({
     async openController(origin) {
       assert.equal(origin.owner,'FIXTURE');
       return {
         async inspectCallee(program) {
           observed.push(program);
+          if (program.type === 'PACKAGE BODY') return { source: packageBody, sourceHash: packageHash, specHash, debuggable: true };
           return { source:deployed, sourceHash:deployedHash, debuggable:true };
         },
         async rollback() {},
@@ -248,5 +252,19 @@ test('Oracle workbench starts only from a one-use approved configuration and kee
     assert.deepEqual(outgoing.find(message => message.request_seq===3)?.body?.sources,
       [{name:'OWNED_CALL.sql',sourceReference:1}]);
     assert.equal(outgoing.find(message => message.request_seq===4)?.body?.content,deployed);
+
+    terminate(vscode.debug.activeDebugSession);
+    vscode.debug.activeDebugSession = undefined;
+    const sequence = [{ entry: 'FIRST_RUN', count: 1 }, { entry: 'SECOND_RUN', count: 1 }];
+    vscode.window.activeTextEditor.document = { ...document,
+      getText: () => "BEGIN FIXTURE.OWNED_PACKAGE.FIRST_RUN(7); FIXTURE.OWNED_PACKAGE.SECOND_RUN('two'); END;" };
+    assert.equal(await commands.get('rocketbrain.oracle.debugRoutine')(), true);
+    assert.deepEqual(approvalDetail.split('\n').slice(0, 2), ['FIXTURE.OWNED_PACKAGE.FIRST_RUN', 'FIXTURE.OWNED_PACKAGE.SECOND_RUN']);
+    request(5, 'initialize');
+    request(6, 'launch');
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(startedLaunch, { routine: { owner: 'FIXTURE', name: 'OWNED_PACKAGE', type: 'PACKAGE BODY',
+      entry: 'FIRST_RUN', sourceHash: packageHash, specHash, sequence },
+    args: [{ type: 'NUMBER', value: '7' }, { type: 'VARCHAR2', value: 'two' }] });
   } finally { workbench.dispose(); }
 });
