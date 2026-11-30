@@ -65,6 +65,38 @@ function registerObjectSources(vscode, { database, captureFileUsages }) {
     return value;
   }
 
+  async function confirmObjectReference(object, assertCurrent) {
+    if (!['procedure', 'function'].includes(object.kind)) return;
+    const { value } = await inspect((query, context) => listNames(query, context,
+      { schema: object.schema, kind: object.kind, prefix: object.name }), generation, assertCurrent);
+    const matching = value.items.filter(item => item.name.toLowerCase() === object.name.toLowerCase());
+    if (matching.length === 1) return { object: matching[0], observed: true };
+  }
+
+  function captureNavigationTarget(document) {
+    const key = document?.uri.toString(), retained = documents.get(key), frame = generation;
+    if (retained?.presentation !== 'source' || document.isClosed || retained.source !== document.getText()) return;
+    return { object: { ...retained.object }, assertCurrent() {
+      check(frame);
+      if (document.isClosed || documents.get(key) !== retained || retained.source !== document.getText()) {
+        throw Error('The displayed database definition changed. Open Select In again.');
+      }
+    } };
+  }
+
+  function captureDeclarationReference(document, position) {
+    if (!vscode.workspace.isTrusted) return;
+    const captured = captureNavigationTarget(document);
+    if (!captured) return;
+    const retained = documents.get(document.uri.toString());
+    const target = ddlUsageTargetAt(retained, document.offsetAt(position), retained.sqlMode);
+    if (!target) return;
+    const { observedObjectReference } = require('./sql-copy-reference');
+    const text = observedObjectReference({ object: captured.object, observed: true,
+      ...(target.column !== undefined && { member: { name: target.column } }) }, retained.dialect);
+    if (text) return { text, assertCurrent: captured.assertCurrent };
+  }
+
   function forget(key) {
     const previous = documents.get(key);
     if (!previous) return;
@@ -350,16 +382,9 @@ function registerObjectSources(vscode, { database, captureFileUsages }) {
       return value;
     },
     open,
-    captureNavigationTarget(document) {
-      const key = document?.uri.toString(), retained = documents.get(key), frame = generation;
-      if (retained?.presentation !== 'source' || document.isClosed || retained.source !== document.getText()) return;
-      return { object: { ...retained.object }, assertCurrent() {
-        check(frame);
-        if (document.isClosed || documents.get(key) !== retained || retained.source !== document.getText()) {
-          throw Error('The displayed database definition changed. Open Select In again.');
-        }
-      } };
-    },
+    captureNavigationTarget,
+    captureDeclarationReference,
+    confirmObjectReference,
     viewImpact: { inspect: viewImpact.inspect, open: viewImpact.open },
     catalogUsages: { inspect: catalogUsages.capture, open: catalogUsages.open },
     definition,

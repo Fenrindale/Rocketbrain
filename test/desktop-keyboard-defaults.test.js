@@ -153,6 +153,17 @@ test('Desktop source and bundled resolvers select the same familiar defaults', (
   assert.match(source.find(row => row[1] === 'rocketbrain.agentSessions.view.focus')[2], /rocketbrain.workspaceMode == datagrip/);
   assert.deepEqual(keys('rocketbrain.bookmarks.view.focus'), ['alt+2']);
   assert.match(source.find(row => row[1] === 'rocketbrain.bookmarks.view.focus')[2], /rocketbrain.workspaceMode == intellij/);
+  for (const [command, context] of [
+    ['rocketbrain.sql.copyReference', 'editorLangId == sql'],
+    ['rocketbrain.desktop.copySelectedFileReference', 'filesExplorerFocus'],
+    ['rocketbrain.db.copyObjectReference', 'focusedView == rocketbrain.databases'],
+    ['rocketbrain.schemaCatalog.copyReference', 'focusedView == rocketbrain.schemaCatalog'],
+    ['rocketbrain.connections.copyReference', 'focusedView == rocketbrain.connections']
+  ]) {
+    assert.deepEqual(keys(command), ['ctrl+alt+shift+c']);
+    const when = source.find(row => row[1] === command)[2];
+    assert.ok(when.includes('rocketbrain.workspaceMode == datagrip') && when.includes(context));
+  }
   assert.deepEqual(keys('rocketbrain.databases.focus'), []);
   for (const [command, focus] of [['closeSidebar', 'sideBarFocus'], ['closePanel', 'panelFocus'], ['closeAuxiliaryBar', 'auxiliaryBarFocus']]) {
     const id = 'workbench.action.' + command;

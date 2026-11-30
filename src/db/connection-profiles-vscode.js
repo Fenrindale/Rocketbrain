@@ -409,6 +409,12 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,creat
    void vscode.commands.executeCommand('setContext', 'rocketbrain.connections.sourceSelected', Boolean(selectedSource()));
   }
   subscriptions.push(view, view.onDidChangeActiveItem(publishSelection), view.onDidChangeVisibility(publishSelection));
+  command('rocketbrain.connections.copyReference', item => {
+   trusted();
+   const id = item === undefined ? selectedSource() : item?.kind === 'profile' ? item.profileId : undefined;
+   const row = manager.list().find(entry => entry.id === id);
+   if (row) return vscode.env.clipboard.writeText(row.profile.name);
+  });
   command('rocketbrain.connections.openSelectedConsole', () => {
    const profileId = selectedSource();
    if (profileId && vscode.workspace.isTrusted) {

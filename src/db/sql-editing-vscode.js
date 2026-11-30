@@ -7,8 +7,9 @@ const { sqlJoinFixes }=require('./sql-join-fixes');
 const { isProfileConsole: isVirtualProfileConsole }=require('./profile-console-files');
 const { sqlEditorForAction } = require('./sql-editor-target');
 const { completeStatement, moveStatement, moveElement } = require('./sql-shortcut-edit');
+const { fileReference, copyFileTreeReferences } = require('./sql-copy-reference');
 
-function registerSqlEditing(context,vscode,{database,sqlAnalysis,openDesigner}) {
+function registerSqlEditing(context,vscode,{database,sqlAnalysis,captureDeclarationReference,openDesigner}) {
   const isProfileConsole = database.isProfileSql ?? isVirtualProfileConsole;
   let disposed=false;
   function open(document) {
@@ -130,14 +131,20 @@ function registerSqlEditing(context,vscode,{database,sqlAnalysis,openDesigner}) 
     const editor = sqlEditorForAction(vscode, resource);
     const document = editor?.document;
     open(document);
-    const file = document.uri.scheme === 'file' ? vscode.workspace.asRelativePath(document.uri) : document.fileName;
-    await vscode.env.clipboard.writeText(file + ':' + (editor.selection.active.line + 1));
+    const selection = editor.selection, version = document.version;
+    const fallback = fileReference(vscode, document, selection.active.line);
+    const captured = captureDeclarationReference?.(document, selection.active) ?? await sqlAnalysis?.captureCopyReference?.(resource);
+    if (disposed || document.isClosed || document.version !== version || vscode.window.activeTextEditor !== editor ||
+        !editor.selection.isEqual(selection) || !editor.selection.active.isEqual(selection.active)) return false;
+    captured?.assertCurrent();
+    await vscode.env.clipboard.writeText(captured?.text ?? fallback);
     return true;
   }
   const subscriptions=[
     command('rocketbrain.sql.format',formatEditor),
     command('rocketbrain.sql.insertTemplate',chooseTemplate),
     command('rocketbrain.sql.copyReference',copyReference),
+    command('rocketbrain.sql.copyFileReferences', selected => copyFileTreeReferences(vscode, selected)),
     command('rocketbrain.sql.completeStatement', () => applyShortcut(completeStatement)),
     command('rocketbrain.sql.moveStatementUp', () => applyShortcut((source, selection, options) => moveStatement(source, selection, -1, options))),
     command('rocketbrain.sql.moveStatementDown', () => applyShortcut((source, selection, options) => moveStatement(source, selection, 1, options))),

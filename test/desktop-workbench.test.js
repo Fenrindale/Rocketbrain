@@ -33,6 +33,9 @@ test('compiled desktop file commands resolve native explorer and clipboard servi
   });
   await workbench.commands.executeCommand('rocketbrain.desktop.copyActiveFilePath');
   await workbench.commands.executeCommand('rocketbrain.desktop.copySelectedFilePath');
+  await workbench.commands.executeCommand('rocketbrain.desktop.copySelectedFileReference');
+  assert.deepEqual(JSON.parse(JSON.stringify(workbench.events.at(-1))), ['command', 'rocketbrain.sql.copyFileReferences',
+    [{ resource: selected, isDirectory: false }]]);
   await workbench.commands.executeCommand('rocketbrain.desktop.moveSelectedFile');
   assert.deepEqual(workbench.events.filter(event => event[0] === 'clipboard'), [
     ['clipboard', editor.fsPath], ['clipboard', selected.fsPath]

@@ -8,7 +8,7 @@ const { callCompletions, callSignature } = require('./sql-call-completion');
 const { sqlEditorForAction } = require('./sql-editor-target');
 const overlaySourceScheme='rocketbrain-virtual-schema-source';
 
-function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChangeDatabase,output,joinCatalog,joinLogicalRelationships,objectDefinition,objectColumnOrigin,liveCatalogIdentity,completeRelations,desktop=false,
+function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChangeDatabase,output,joinCatalog,joinLogicalRelationships,objectDefinition,objectColumnOrigin,liveCatalogIdentity,completeRelations,confirmObjectReference,desktop=false,
   openTableData,revealDatabaseObject,isProfileConsole=isVirtualProfileConsole,onDidChangeSqlFileProfile}={}) {
   const collection=vscode.languages.createDiagnosticCollection('rocketbrain-sql');
   const events=new vscode.EventEmitter(),subscriptions=[collection,events];
@@ -265,10 +265,11 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     }
     return liveDefinition(document,scope,token);
   }
-  async function resolveObjectAtCursor(resource) {
+  async function resolveObjectAtCursor(resource, { copying = false } = {}) {
     const editor = sqlEditorForAction(vscode, resource);
     const document = editor?.document;
     if (document?.languageId !== 'sql' || !['file', 'untitled'].includes(document.uri.scheme) || isProfileConsole(document)) {
+      if (copying) return;
       throw Error('Open a SQL editor on the active MySQL or MariaDB connection.');
     }
     const frame = liveCatalogIdentity?.();
@@ -276,21 +277,38 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     const snapshot = metadata, generation = epoch, version = document.version;
     const offset = document.offsetAt(editor.selection.active);
     if (!frame || frame.database !== snapshot?.database || !navigationReady(document, scope) || scope.contextUncertain) {
+      if (copying) return;
       throw Error('Open a trusted SQL editor with current server metadata.');
     }
     const assertCurrent = () => {
       const live = liveCatalogIdentity();
       if (!live || live.connection !== frame.connection || live.epoch !== frame.epoch || live.database !== frame.database ||
           generation !== epoch || snapshot !== metadata || document.version !== version ||
-          !navigationReady(document, scope) || isProfileConsole(document) || document.offsetAt(editor.selection.active) !== offset) {
+          !navigationReady(document, scope) || isProfileConsole(document) || document.offsetAt(editor.selection.active) !== offset ||
+          vscode.window.activeTextEditor !== editor) {
         throw Error('The SQL editor or connection changed. Choose the table again.');
       }
     };
-    if (localDefinitions(document, scope).length) throw Error('Place the cursor on a physical database object or column.');
-    const { target } = await resolveLiveTarget(scope, snapshot, options(), assertCurrent);
-    assertCurrent();
-    if (vscode.window.activeTextEditor !== editor) throw Error('Return to the SQL editor and choose the object again.');
-    return { target, editor, document, assertCurrent };
+    const local = localDefinitions(document, scope);
+    if (local.length) {
+      if (copying) return { position: local.length === 1 ? local[0].range.start : undefined, document, assertCurrent };
+      throw Error('Place the cursor on a physical database object or column.');
+    }
+    try {
+      let { target } = await resolveLiveTarget(scope, snapshot, options(), assertCurrent);
+      if (copying && Number.isInteger(target?.local?.start)) {
+        assertCurrent();
+        return { position: document.positionAt(scope.start + target.local.start), document, assertCurrent };
+      }
+      if (copying && target?.object && !target.observed && confirmObjectReference) {
+        target = await confirmObjectReference(target.object, assertCurrent);
+      }
+      assertCurrent();
+      return { target, editor, document, assertCurrent, dialect: snapshot.dialect };
+    } catch (error) {
+      if (!copying) throw error;
+      assertCurrent();
+    }
   }
   async function openTableAtCursor(resource) {
     const { target, document, assertCurrent } = await resolveObjectAtCursor(resource);
@@ -310,6 +328,14 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
   async function captureExplorerTarget(resource) {
     const { target, document, assertCurrent } = await resolveObjectAtCursor(resource);
     return target?.object && { object: target.object, column: target.member?.name, document, assertCurrent };
+  }
+  async function captureCopyReference(resource) {
+    const captured = await resolveObjectAtCursor(resource, { copying: true });
+    if (!captured) return;
+    const { target, position, document, assertCurrent, dialect } = captured;
+    const { observedObjectReference, fileReference } = require('./sql-copy-reference');
+    const text = position ? fileReference(vscode, document, position.line) : observedObjectReference(target, dialect);
+    if (text) return { text, assertCurrent };
   }
   async function resolveColumnOrigin(document,position,token){
     const scope=locate(document,position);
@@ -996,6 +1022,6 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     analyzeDocument(document);
   }));
   subscriptions.push(vscode.workspace.onDidChangeConfiguration(event=>{if(event.affectsConfiguration('rocketbrain.sql.project')){projectGeneration++;projectPlans.clear();lastProjectReport=null;}}));
-  return {analyzeDocument,refreshMetadata,useDdlPreview,clearDdlPreview,virtualActive,analysisOnly,scriptContextAt,virtualSchemas,resolveColumnOrigin,prepareRename,renameDocument,findCatalogReferences,captureCatalogFileUsages,catalogTargetAt,planCatalogRename,validateCatalogRename,catalogRenameEdit,captureExplorerTarget,projectSnapshot:()=>lastProjectReport?structuredClone(lastProjectReport):null,invalidate,onDidChange:events.event,snapshot:()=>metadata?{database:metadata.database,dialect:metadata.dialect,loadedAt:metadata.loadedAt,...(Array.isArray(metadata.sqlMode)&&{sqlMode:[...metadata.sqlMode]})}:null,dispose(){disposed=true;scopeCache.clear();ddlPreviews.clear();preparedRenames.clear();projectPlans.clear();invalidate();for(const sub of subscriptions)sub.dispose();}};
+  return {analyzeDocument,refreshMetadata,useDdlPreview,clearDdlPreview,virtualActive,analysisOnly,scriptContextAt,virtualSchemas,resolveColumnOrigin,prepareRename,renameDocument,findCatalogReferences,captureCatalogFileUsages,catalogTargetAt,planCatalogRename,validateCatalogRename,catalogRenameEdit,captureExplorerTarget,captureCopyReference,projectSnapshot:()=>lastProjectReport?structuredClone(lastProjectReport):null,invalidate,onDidChange:events.event,snapshot:()=>metadata?{database:metadata.database,dialect:metadata.dialect,loadedAt:metadata.loadedAt,...(Array.isArray(metadata.sqlMode)&&{sqlMode:[...metadata.sqlMode]})}:null,dispose(){disposed=true;scopeCache.clear();ddlPreviews.clear();preparedRenames.clear();projectPlans.clear();invalidate();for(const sub of subscriptions)sub.dispose();}};
 }
 module.exports={registerSQLAnalysis};

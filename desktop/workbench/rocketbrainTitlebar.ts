@@ -164,6 +164,12 @@ CommandsRegistry.registerCommand('rocketbrain.desktop.copySelectedFilePath', asy
 	await commands.executeCommand('rocketbrain.editor.rememberClipboardText', text);
 });
 
+CommandsRegistry.registerCommand('rocketbrain.desktop.copySelectedFileReference', accessor => {
+	const selected = accessor.get(IExplorerService).getContext(true, true)
+		.map(item => ({ resource: item.resource, isDirectory: item.isDirectory }));
+	return accessor.get(ICommandService).executeCommand('rocketbrain.sql.copyFileReferences', selected);
+});
+
 MenuRegistry.appendMenuItems([
 	{ id: MenuId.MenubarFileMenu, item: { group: '5_autosave', order: 5, command: { id: 'rocketbrain.java.setup', title: 'Java Setup…' } } },
 	{ id: MenuId.MenubarHelpMenu, item: { group: '6_updates', order: 1, command: { id: 'rocketbrain.desktop.checkForUpdates', title: 'Check for Rocketbrain Updates…' } } }

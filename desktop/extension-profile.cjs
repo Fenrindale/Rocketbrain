@@ -19,6 +19,33 @@ function desktopKeybinding(binding) {
     /^(?:ctrl|cmd)\+k\s/i.test(binding[platform] || ''));
 }
 
+function contributeCopyReference(contributions) {
+  const availability = 'rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted';
+  const contexts = [
+    ['rocketbrain.sql.copyReference', 'editor/context', 'editorLangId == sql'],
+    ['rocketbrain.desktop.copySelectedFileReference', 'explorer/context', 'resourceScheme == file'],
+    ['rocketbrain.db.copyObjectReference', 'view/item/context',
+      'view == rocketbrain.databases && rocketbrain.mysqlConnected && viewItem == rocketbrain.database'],
+    ['rocketbrain.connections.copyReference', 'view/item/context', 'view == rocketbrain.connections && viewItem == rocketbrain.connectionProfile']
+  ];
+  contributions.menus.commandPalette ??= [];
+  for (const [command, menu, when] of contexts) {
+    const existing = contributions.commands.find(candidate => candidate.command === command);
+    if (existing) existing.title = 'Copy Reference';
+    else {
+      contributions.commands.push({ command, title: 'Copy Reference', category: 'Database', enablement: availability });
+      contributions.menus.commandPalette.push({ command, when: 'false' });
+    }
+    contributions.menus[menu] ??= [];
+    const context = availability + ' && ' + when;
+    if (!contributions.menus[menu].some(entry => entry.command === command && entry.when === context)) {
+      contributions.menus[menu].push({ command, when: context, group: 'copy@2' });
+    }
+  }
+  const catalogCommand = contributions.commands.find(entry => entry.command === 'rocketbrain.schemaCatalog.copyReference');
+  if (catalogCommand) catalogCommand.title = 'Copy Reference';
+}
+
 function desktopConfiguration(configuration) {
   if (!configuration.properties) return configuration;
   const properties = Object.fromEntries(
@@ -109,6 +136,7 @@ function applyDesktopExtensionProfile(manifest) {
   contributions.menus = Object.fromEntries(Object.entries(contributions.menus || {})
     .map(([id, entries]) => [id, entries.flatMap(desktopMenuEntry)])
     .filter(([, entries]) => entries.length > 0));
+  contributeCopyReference(contributions);
   contributions.viewsWelcome = (contributions.viewsWelcome || [])
     .filter(entry => ![...entry.contents.matchAll(/\bcommand:([^?)\s]+)/g)]
       .some(([, id]) => isDesktopExcludedContribution(id)))
