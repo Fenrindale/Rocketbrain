@@ -636,6 +636,9 @@ function registerJavaSourceAnalysis(context,vscode,{java}) {
     java,assertReady,projects,findProject,classSources,classpaths,compile,assertUnchangedSourceSnapshots,operation
   });
   const statementCommands = createJavaStatementCommands(vscode, { java, assertReady, operation, storagePath });
+  const introduceParameter = require('./introduce-parameter').registerIntroduceParameter(vscode, {
+    java, assertReady, projects, findProject, classSources, classpaths, compile, assertUnchangedSourceSnapshots, operation
+  });
   const qualifierCompletion=registerQualifierCompletion(vscode,{
     java,projects,findProject,classSources,compile,assertUnchangedSourceSnapshots,managed
   });
@@ -706,6 +709,7 @@ function registerJavaSourceAnalysis(context,vscode,{java}) {
       streamTrace.dispose();
       constantPreparation.dispose();
       qualifierCompletion.dispose();
+      introduceParameter.dispose();
       inline.dispose();
       methodExtraction.dispose();
       typeImport.dispose();

@@ -1026,6 +1026,7 @@
       { "command": "rocketbrain.java.extractVariable", "title": "Extract Java Local Variable", "category": "Rocketbrain", "enablement": "editorLangId == java && editorHasSelection && isWorkspaceTrusted" },
       { "command": "rocketbrain.java.extractField", "title": "Extract Java Field", "category": "Rocketbrain", "enablement": "editorLangId == java && editorHasSelection && isWorkspaceTrusted" },
       { "command": "rocketbrain.java.inlineMethod", "title": "Inline Java Method Call", "category": "Rocketbrain", "enablement": "editorLangId == java && isWorkspaceTrusted" },
+      { "command": "rocketbrain.java.introduceParameter", "title": "Introduce Java Parameter", "category": "Rocketbrain", "enablement": "editorLangId == java && !editorReadonly && isWorkspaceTrusted" },
       { "command": "rocketbrain.java.extractMethod", "title": "Extract Java Method", "category": "Rocketbrain", "enablement": "editorLangId == java && isWorkspaceTrusted" },
       { "command": "rocketbrain.java.addTypeImport", "title": "Add Java Type Import", "category": "Rocketbrain", "enablement": "editorLangId == java && isWorkspaceTrusted" },
       { "command": "rocketbrain.java.addStaticMemberImport", "title": "Add Java Static Member Import", "category": "Rocketbrain", "enablement": "editorLangId == java && isWorkspaceTrusted" },

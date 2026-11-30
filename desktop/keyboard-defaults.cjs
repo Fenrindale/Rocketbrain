@@ -212,6 +212,7 @@ const newBindings = [
   ['ctrl+alt+v', 'rocketbrain.java.extractVariable', javaExtraction],
   ['ctrl+alt+f', 'rocketbrain.java.extractField', javaExtraction],
   ['ctrl+alt+n', 'rocketbrain.java.inlineMethod', javaRefactoring],
+  ['ctrl+alt+p', 'rocketbrain.java.introduceParameter', javaRefactoring],
   ['f6', 'rocketbrain.java.moveSelected', javaRefactoring],
   ['f6', 'rocketbrain.project.moveSelected', javaWorkspace + ' && !inQuickInput && listFocus && !editorTextFocus && focusedView == rocketbrain.project && rocketbrain.project.moveTargetSelected'],
   ['ctrl+u', 'rocketbrain.java.goToSuperMethod', editorJava + ' && editorLangId == java && isWorkspaceTrusted'],
