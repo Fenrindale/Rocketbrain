@@ -10,13 +10,24 @@ const condition='if (ready';
 const draftMethod='MethodHeaderShortcut.java';
 const draftLoop='LoopHeaderShortcut.java';
 const draftCondition='ConditionHeaderShortcut.java';
+const draftWrappedCall='WrappedCallShortcut.java';
+const callPrefix='System.out.printl';
 const proofLabels={
   method:'Java incomplete method header → Ctrl+Shift+Enter',
   loop:'Java for header → Ctrl+Shift+Enter',
-  condition:'Java existing if and else bodies → Ctrl+Shift+Enter'
+  condition:'Java existing if and else bodies → Ctrl+Shift+Enter',
+  wrappedCall:'Java existing call operand → Ctrl+Shift+Enter'
 };
 
 const source={
+  [draftWrappedCall]:[
+    'package dev.rocketbrain;',
+    'final class WrappedCallShortcut {',
+    '    void print(int quantity) {',
+    '        '+callPrefix+' quantity + 2  // keep the operand',
+    '    }',
+    '}', ''
+  ],
   [draftMethod]:[
     'package dev.rocketbrain;',
     'final class MethodHeaderShortcut {',
@@ -86,4 +97,11 @@ async function exerciseStatementHeaderShortcuts(page,step) {
   step(proofLabels.condition,'Closed the condition and kept both existing unbraced branches with their original if and else.');
 }
 
-module.exports={seedStatementHeaderShortcuts,exerciseStatementHeaderShortcuts,proofLabels,source};
+async function exerciseWrappedCall(page,step) {
+  await completeHeader(page,draftWrappedCall,callPrefix);
+  await show(page,/System\.out\.println\(quantity \+ 2\);\s*\/\/ keep the operand/u);
+  await position(page,4,42);
+  step(proofLabels.wrappedCall,'Completed the attributed print method, enclosed the existing operand, and preserved the trailing comment.');
+}
+
+module.exports={seedStatementHeaderShortcuts,exerciseStatementHeaderShortcuts,exerciseWrappedCall,proofLabels,source};

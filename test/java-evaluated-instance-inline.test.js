@@ -27,6 +27,9 @@ test('Spring inline calls preserve receiver, null timing, reference identity and
     'package fixture;',
     'final class ConstructorDefaults {',
     '  private final String value;',
+    '  final int bias = 5 + (int)System.currentTimeMillis() * 0;',
+    '  int withBias(int x) { return bias + x * 2; }',
+    '  static int externalStatic(int x) { return x * 2; }',
     '  ConstructorDefaults(int first, int last) { this(first, "default", last); }',
     '  ConstructorDefaults() { this(7, "empty", -1); }',
     '  ConstructorDefaults(int first, String label, int last) { value = first + ":" + label + ":" + last; }',
@@ -40,6 +43,8 @@ test('Spring inline calls preserve receiver, null timing, reference identity and
   const negative='receiver.read(3)';
   const defaults='new ConstructorDefaults(step(3), step(4))';
   const withoutArguments='new ConstructorDefaults()';
+  const crossFile='receiver.withBias(step(5))';
+  const externalStatic='ConstructorDefaults.externalStatic(step(6))';
   const reordered='new Reordered(step(1), step(2))';
   const original=[
     'package fixture;',
@@ -77,6 +82,8 @@ test('Spring inline calls preserve receiver, null timing, reference identity and
     '  static Reordered refuse() { return '+reordered+'; }',
     '  static ConstructorDefaults defaults() { return '+defaults+'; }',
     '  static ConstructorDefaults fallback() { return '+withoutArguments+'; }',
+    '  static int crossFile(ConstructorDefaults receiver) { return '+crossFile+'; }',
+    '  static int guardedStatic() { return '+externalStatic+'; }',
     '  public static void main(String[] args) {',
     '    try (var context = new AnnotationConfigApplicationContext(SpringReceiverInline.class)) {',
     '      current = context.getBean(SpringReceiverInline.class);',
@@ -91,6 +98,11 @@ test('Spring inline calls preserve receiver, null timing, reference identity and
     '      var value = defaults();',
     '      System.out.print(VirtualChoice.fresh() + ":" + VirtualChoice.unknown(new Override()) + "|" +',
     '        value.value() + ":" + trace + "|" + fallback().value());',
+    '      trace.setLength(0);',
+    '      System.out.print("|" + crossFile(value) + ":" + trace);',
+    '      trace.setLength(0);',
+    '      try { crossFile(null); throw new AssertionError("null receiver accepted"); }',
+    '      catch (NullPointerException expected) { System.out.print("|null:" + trace); }',
     '    }',
     '  }',
     '}', ''
@@ -144,10 +156,11 @@ test('Spring inline calls preserve receiver, null timing, reference identity and
     return inspect(source,start,start+marker.length);
   };
   let changed=original;
-  for (const [marker,kind] of [[numeric,'evaluated'],[reference,'evaluated'],[fresh,'new']]) {
+  for (const [marker,kind] of [[numeric,'evaluated'],[reference,'evaluated'],[fresh,'new'],[crossFile,'evaluated']]) {
     const proof=await select(changed,marker);
     assert.equal(proof.receiver?.kind,kind,proof.error);
-    const draft=buildInlineDraft(changed,proof);
+    if (marker===crossFile) assert.equal(path.relative(fileURLToPath(proof.bodyUri),seedFile),'');
+    const draft=buildInlineDraft(changed,proof,marker===crossFile?seedSource:changed);
     const checked=await inspect(draft.after,draft.start,draft.end,proof.arguments.length,kind);
     verifyInlineDraft(proof,draft,checked);
     if (marker===numeric) {
@@ -162,6 +175,7 @@ test('Spring inline calls preserve receiver, null timing, reference identity and
     if (marker===reference) assert.equal(proof.type,'org.springframework.beans.factory.config.BeanDefinition');
     changed=draft.after;
   }
+  assert.match((await select(changed,externalStatic)).error,/class initialization/u);
   const untrustedDispatch=await select(changed,negative);
   assert.match(untrustedDispatch.error,/dispatch to an override/u);
   const inspectConstructor=async(text,start,end,stage)=>{
@@ -184,7 +198,7 @@ test('Spring inline calls preserve receiver, null timing, reference identity and
   }
   const rejection=changed.indexOf(reordered);
   assert.match((await inspectConstructor(changed,rejection,rejection+reordered.length,'plan')).error,/original order/u);
-  const expected={output:'25:R12|NullPointerException:R12|true:RP|4:-3|3:default:4:34|7:empty:-1'};
+  const expected={output:'25:R12|NullPointerException:R12|true:RP|4:-3|3:default:4:34|7:empty:-1|15:5|null:5'};
   for (const [directory,source] of [['before',original],['after',changed]]) {
     await fs.writeFile(file,source);
     assert.deepEqual(await runJavaFixture({javaHome,file,files:[file,seedFile],binaryDirectory:path.join(root,directory),

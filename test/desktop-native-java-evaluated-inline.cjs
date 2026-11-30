@@ -19,6 +19,27 @@ const source=[
   '    }',
   '}', ''
 ].join('\n');
+const outsideCaller='CrossFileInlineCaller.java';
+const outsideOwner='CrossFileInlineOwner.java';
+const outsideInvocation='return receiver.calculate(mark());';
+const outsideSources={
+  [outsideCaller]:[
+    'package dev.rocketbrain;',
+    'final class CrossFileInlineCaller {',
+    '    static int mark() { return 8; }',
+    '    int read(CrossFileInlineOwner receiver) {',
+    '        '+outsideInvocation,
+    '    }',
+    '}', ''
+  ].join('\n'),
+  [outsideOwner]:[
+    'package dev.rocketbrain;',
+    'final class CrossFileInlineOwner {',
+    '    int offset = 7;',
+    '    int calculate(int number) { return offset + number * 3; }',
+    '}', ''
+  ].join('\n')
+};
 const constructorFile='ShortcutConstructorInline.java';
 const construction='return new Packet(next());';
 const constructorSource=[
@@ -101,4 +122,37 @@ async function exerciseConstructorInline(page,step,project) {
     'Reviewed the direct construction with its forwarded argument and exact default, kept the original overload, and restored the call with Undo.');
 }
 
-module.exports={seedEvaluatedInline,exerciseEvaluatedInline,seedConstructorInline,exerciseConstructorInline};
+function seedCrossFileInline(project) {
+  for (const [name,text] of Object.entries(outsideSources)) {
+    fs.writeFileSync(path.join(path.dirname(file(project)),name),text,{flag:'wx'});
+  }
+}
+
+async function exerciseCrossFileInline(page,step,project) {
+  await openSqlFixture(page,outsideCaller);
+  await page.locator('[id="workbench.parts.statusbar"]').getByText(/Rocketbrain Java[^\n]*Ready/i)
+    .first().waitFor({timeout:70000});
+  await placeCursor(page,outsideInvocation,outsideInvocation.indexOf('calculate'));
+  await page.keyboard.press('Control+Alt+n');
+  const dialog=page.locator('.monaco-dialog-box:visible');
+  const apply=dialog.getByRole('button',{name:'Apply Refactoring',exact:true});
+  await apply.waitFor({timeout:60000});
+  await editor(page).getByRole('tab',{name:/Inline Java Method Call.*calculate.*CrossFileInlineCaller\.java/})
+    .first().waitFor({timeout:12000});
+  const owner=path.join(path.dirname(file(project)),outsideOwner);
+  assert.equal(fs.readFileSync(owner,'utf8'),outsideSources[outsideOwner]);
+  await apply.click({timeout:10000});
+  await dialog.waitFor({state:'hidden',timeout:12000});
+  await editor(page).getByRole('tab',{name:/^CrossFileInlineCaller\.java\b/}).first().click({timeout:10000});
+  await lines(page).filter({hasText:'return (int)(rbInlineReceiver1.offset + rbInlineArgument1 * 3);'})
+    .first().click({timeout:18000});
+  await lines(page).filter({hasText:'java.util.Objects.requireNonNull(rbInlineReceiver1);'}).first().waitFor({timeout:10000});
+  await page.keyboard.press('Control+z');
+  await lines(page).filter({hasText:outsideInvocation}).first().waitFor({timeout:12000});
+  assert.equal(fs.readFileSync(owner,'utf8'),outsideSources[outsideOwner]);
+  step('Java cross-file instance method → Ctrl+Alt+N',
+    'Inlined the method from another source file with the exact field and receiver, reviewed the edit to the caller, and restored the call with Undo.');
+}
+
+module.exports={seedEvaluatedInline,exerciseEvaluatedInline,seedConstructorInline,exerciseConstructorInline,
+  seedCrossFileInline,exerciseCrossFileInline};

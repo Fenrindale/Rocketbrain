@@ -49,6 +49,8 @@ const javaAttach019 = keyScope019 === 'java-attach' ? require('./desktop-native-
 const editRefactor019 = keyScope019 === 'edit-refactor' ? require('./desktop-native-edit-refactor-019.cjs') : undefined;
 const namedJavaInspections019 = keyScope019 === 'java-numeric-inspections' && !databaseOnly
   ? require('./desktop-native-java-inspection-masks.cjs') : undefined;
+const crossFileInline022 = keyScope019 === 'java-cross-file-inline' && !databaseOnly
+  ? require('./desktop-native-java-evaluated-inline.cjs') : undefined;
 const evaluatedInline019 = keyScope019 === 'java-evaluated-inline' && !databaseOnly
   ? require('./desktop-native-java-evaluated-inline.cjs') : undefined;
 const instanceParameter021 = keyScope019 === 'java-instance-parameter' && !databaseOnly
@@ -77,7 +79,7 @@ const expandedJavaCompletion019 = keyScope019 === 'java-expanded-completion' && 
   ? require('./desktop-native-java-second-completion.cjs') : undefined;
 const binaryJavaCompletion019 = keyScope019 === 'java-binary-completion' && !databaseOnly
   ? require('./desktop-native-java-second-completion.cjs') : undefined;
-const statementHeaders019 = keyScope019 === 'java-statement-headers' && !databaseOnly
+const statementHeaders019 = ['java-statement-headers','java-wrap-argument'].includes(keyScope019) && !databaseOnly
   ? require('./desktop-native-java-statement-headers.cjs') : undefined;
 const clipboard018 = keyScope018 === 'clipboard-history' ? require('./desktop-native-clipboard-history-018.cjs') : undefined;
 const sqlSurround018 = keyScope018 === 'sql-surround' ? require('./desktop-native-sql-surround-018.cjs') : undefined;
@@ -259,6 +261,7 @@ function createInstalledRun(db) {
   }
   namedJavaInspections019?.seedNamedInspectionMasks(project);
   evaluatedInline019?.seedEvaluatedInline(project);
+  crossFileInline022?.seedCrossFileInline(project);
   instanceParameter021?.seedInstanceParameterShortcut(project);
   copyReferences021?.seedOwnedClipboardProofs(project);
   constructorInline019?.seedConstructorInline(project);
@@ -1180,9 +1183,13 @@ async function run(db) {
       else if (sqlFunctionSignature021) await sqlFunctionSignature021.exerciseWorkspaceFunctionSignature(page, step);
       else if (expandedJavaCompletion019) await expandedJavaCompletion019.exerciseInheritedSecondCompletionShortcut(page, step);
       else if (binaryJavaCompletion019) await binaryJavaCompletion019.exerciseBinarySecondCompletionShortcut(page, step);
-      else if (statementHeaders019) await statementHeaders019.exerciseStatementHeaderShortcuts(page, step);
+      else if (statementHeaders019) {
+        if (keyScope019 === 'java-wrap-argument') await statementHeaders019.exerciseWrappedCall(page, step);
+        else await statementHeaders019.exerciseStatementHeaderShortcuts(page, step);
+      }
       else if (namedJavaInspections019) await namedJavaInspections019.exerciseNamedInspectionMasks(page, step);
       else if (evaluatedInline019) await evaluatedInline019.exerciseEvaluatedInline(page, step, project);
+      else if (crossFileInline022) await crossFileInline022.exerciseCrossFileInline(page, step, project);
       else if (instanceParameter021) await instanceParameter021.exerciseInstanceParameterShortcut(page, step);
       else if (copyReferences021) await copyReferences021.exerciseOwnedClipboardProofs(page, mode, step, project, {
         async verifyClipboardIsolation() {

@@ -10,7 +10,10 @@ import com.sun.source.util.Trees;
 import java.io.StringWriter;
 import java.util.*;
 import java.util.regex.Pattern;
+import javax.lang.model.element.ExecutableElement;
 import javax.lang.model.element.Modifier;
+import javax.lang.model.element.TypeElement;
+import javax.lang.model.type.DeclaredType;
 import javax.tools.*;
 
 /** Plans one buffer edit using Java syntax and checks reordering with compiler diagnostics. */
@@ -53,6 +56,7 @@ final class EditorStatements {
     private record HeaderProbe(int position, String text) {
         String apply(String source) { return source.substring(0,position)+text+source.substring(position); }
     }
+    private record CallCompletion(boolean resolved, List<String> names) {}
     private record ElementList(List<Owned> elements, boolean fixedLast) {}
 
     private final JavaCompiler compiler;
@@ -529,8 +533,97 @@ final class EditorStatements {
         return !Collections.disjoint(declared,referenced);
     }
 
+    private CallCompletion wrappedCall(String candidate,int nameStart,int nameEnd,int argumentStart,
+                                       int argumentEnd,String prefix) throws Exception {
+        var diagnostics=new DiagnosticCollector<JavaFileObject>();
+        var task=(JavacTask)compiler.getTask(new StringWriter(),files,diagnostics,options,null,
+            List.of(new SignatureInspector.Source(uri,candidate)));
+        var root=task.parse().iterator().next();
+        if (diagnostics.getDiagnostics().stream().anyMatch(d -> d.getKind()==Diagnostic.Kind.ERROR)) return null;
+        var trees=Trees.instance(task);
+        var positions=trees.getSourcePositions();
+        task.analyze();
+        var paths=new ArrayList<TreePath>();
+        new TreePathScanner<Void,Void>() {
+            @Override public Void visitMethodInvocation(MethodInvocationTree call,Void unused) {
+                if (positions.getEndPosition(root,call.getMethodSelect())==nameEnd && call.getArguments().size()==1) {
+                    var argument=call.getArguments().getFirst();
+                    var parent=getCurrentPath().getParentPath();
+                    if (positions.getStartPosition(root,argument)==argumentStart &&
+                        positions.getEndPosition(root,argument)==argumentEnd &&
+                        parent.getLeaf() instanceof ExpressionStatementTree statement && statement.getExpression()==call &&
+                        parent.getParentPath().getLeaf() instanceof BlockTree) paths.add(getCurrentPath());
+                }
+                return super.visitMethodInvocation(call,unused);
+            }
+        }.scan(root,null);
+        if (paths.size()!=1) return null;
+        var path=paths.getFirst();
+        var call=(MethodInvocationTree)path.getLeaf();
+        long start=positions.getStartPosition(root,call);
+        if (trees.getElement(path) instanceof ExecutableElement &&
+            diagnostics.getDiagnostics().stream().noneMatch(d -> d.getKind()==Diagnostic.Kind.ERROR &&
+                d.getPosition()>=start && d.getPosition()<=argumentEnd+2)) return new CallCompletion(true,List.of());
+        if (!(call.getMethodSelect() instanceof MemberSelectTree select)) return null;
+        var receiver=trees.getTypeMirror(new TreePath(new TreePath(path,select),select.getExpression()));
+        if (!(receiver instanceof DeclaredType declared) || !(declared.asElement() instanceof TypeElement type) ||
+            nameStart>=nameEnd) return null;
+        var names=task.getElements().getAllMembers(type).stream().filter(ExecutableElement.class::isInstance)
+            .map(element -> element.getSimpleName().toString())
+            .filter(name -> !name.equals(prefix) && name.startsWith(prefix)).distinct().limit(13).toList();
+        return names.size()>12 ? null : new CallCompletion(false,names);
+    }
+
+    private Patch wrapCallArgument(String source,Parsed parsed,int caret) throws Exception {
+        int floor=lineStart(source,caret),limit=lineEnd(source,caret);
+        if (parsed.errors.isEmpty() || parsed.errors.stream().noneMatch(error ->
+                error.getPosition()>=floor && error.getPosition()<=limit)) return null;
+        int nameStart=caret;
+        while (nameStart>floor && Character.isJavaIdentifierPart(source.charAt(nameStart-1))) nameStart--;
+        if (nameStart==caret || !Character.isJavaIdentifierStart(source.charAt(nameStart))) return null;
+        String prefix=source.substring(nameStart,caret);
+        SourceToken first=sourceToken(source,caret,limit),last=first;
+        if (first==null || first.text.equals("(") || first.text.equals(";") || first.text.equals("{")) return null;
+        for (int at=first.end;at<limit;) {
+            var token=sourceToken(source,at,limit);
+            if (token==null) break;
+            last=token;
+            at=token.end;
+        }
+        boolean semicolon=last.text.equals(";");
+        int end=last.end,expressionEnd=semicolon ? last.start : end;
+        while (expressionEnd>first.start && Character.isWhitespace(source.charAt(expressionEnd-1))) expressionEnd--;
+        if (expressionEnd<=first.start ||
+            trivia(source,caret,first.start).firstComment>=0 ||
+            !TRAILING_COMMENT.matcher(source.substring(end,limit)).matches()) return null;
+        // An ordinary declaration/assignment missing only its terminator follows the original completion path.
+        if (!semicolon && parse(source.substring(0,end)+";"+source.substring(end)).errors.isEmpty()) return null;
+        String argument=source.substring(first.start,expressionEnd);
+        String suffix=source.substring(expressionEnd,semicolon ? end-1 : end);
+        String replacement=prefix+"("+argument+")"+suffix+";";
+        var patch=new Patch(nameStart,end,replacement,nameStart+replacement.length(),nameStart+replacement.length());
+        int argumentStart=caret+1;
+        var plan=wrappedCall(apply(source,patch),nameStart,caret,argumentStart,argumentStart+argument.length(),prefix);
+        if (plan==null) return null;
+        if (plan.resolved) return patch;
+        Patch winner=null;
+        for (String name : plan.names) {
+            replacement=name+"("+argument+")"+suffix+";";
+            var option=new Patch(nameStart,end,replacement,nameStart+replacement.length(),nameStart+replacement.length());
+            int nameEnd=nameStart+name.length();
+            var checked=wrappedCall(apply(source,option),nameStart,nameEnd,nameEnd+1,nameEnd+1+argument.length(),name);
+            if (checked!=null && checked.resolved) {
+                if (winner!=null) return null;
+                winner=option;
+            }
+        }
+        return winner;
+    }
+
     private Patch complete(String original,Parsed parsed,int caret,String indent) throws Exception {
         if (!completionCodePosition(original,caret)) return null;
+        var wrapped=wrapCallArgument(original,parsed,caret);
+        if (wrapped!=null) return wrapped;
         String source=original;
         int active=caret;
         if (parsed.errors.isEmpty() && swallowedLambdaStatement(source,parsed,caret)) {

@@ -12,12 +12,12 @@ function supportedType(type) {
   return PRIMITIVES.has(core) || core.split('.').every(validIdentifier);
 }
 
-function buildInlineDraft(before,proof) {
+function buildInlineDraft(before,proof,bodySource=before) {
   if (proof?.error) throw Error(proof.error);
   const {call,statement,body,arguments:args,references,usedNames,type,receiver} = proof || {};
-  const valid = range => Number.isSafeInteger(range?.start) && Number.isSafeInteger(range?.end) &&
-    range.start>=0 && range.end>range.start && range.end<=before.length;
-  if (![call,statement,body].every(valid) || call.start<statement.start || call.end>statement.end ||
+  const valid = (range, source=before) => Number.isSafeInteger(range?.start) && Number.isSafeInteger(range?.end) &&
+    range.start>=0 && range.end>range.start && range.end<=source.length;
+  if (typeof bodySource!=='string' || !valid(call) || !valid(statement) || !valid(body,bodySource) || call.start<statement.start || call.end>statement.end ||
       !supportedType(type) || !Array.isArray(args) || !Array.isArray(references) || !Array.isArray(usedNames) ||
       !['static','this','new','evaluated'].includes(receiver?.kind)) {
     throw Error('Javac did not provide an exact inline call and expression.');
@@ -61,11 +61,11 @@ function buildInlineDraft(before,proof) {
   for (const ref of [...references].sort((a,b)=>a.start-b.start)) {
     const field=receiver.kind!=='static' && typeof ref.field==='string' && validIdentifier(ref.name);
     const name=field ? (receiverName||'this')+'.'+ref.name : temporaryNames[ref.index];
-    if (!valid(ref) || ref.start<cursor || ref.end>body.end || !name) throw Error('An inline operand lies outside its attributed expression.');
-    chunks.push(before.slice(cursor,ref.start),name);
+    if (!valid(ref,bodySource) || ref.start<cursor || ref.end>body.end || !name) throw Error('An inline operand lies outside its attributed expression.');
+    chunks.push(bodySource.slice(cursor,ref.start),name);
     cursor = ref.end;
   }
-  const expression = chunks.join('')+before.slice(cursor,body.end);
+  const expression = chunks.join('')+bodySource.slice(cursor,body.end);
   const replacement = '('+type+')('+expression+')';
   const eol = before.includes('\r\n')?'\r\n':'\n';
   const lineStart = before.lastIndexOf('\n',statement.start-1)+1;

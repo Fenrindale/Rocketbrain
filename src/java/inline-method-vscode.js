@@ -71,7 +71,10 @@ function createMethodInline(vscode,{
       if (!choice) return null;
       if (choice==='selection') proof={...proof,uses:[proof.uses[proof.selectedIndex]]};
     }
-    const draft=construction ? buildConstructorInline(text,proof) : local ? buildVariableInline(text,proof) : buildInlineDraft(text,proof);
+    const declaration=proof?.bodyUri && sources.find(file=>vscode.Uri.parse(file.uri).toString()===vscode.Uri.parse(proof.bodyUri).toString());
+    if (proof?.bodyUri && !declaration) throw Error('The attributed declaration is outside the reviewed Java sources.');
+    const draft=construction ? buildConstructorInline(text,proof) : local ? buildVariableInline(text,proof) :
+      buildInlineDraft(text,proof,declaration?.uri===current.uri ? text : declaration?.text);
     checkAnchor(cancellation);
     const compiled=await analyze(draft.after,construction ? {kind:'constructorInline',stage:'verify',start:draft.start,end:draft.end} :
       local ? {kind:'localInline',mode:'verify',ranges:draft.ranges} :

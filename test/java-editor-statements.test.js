@@ -497,16 +497,39 @@ test('Javac reparses edited statements and structural element order in a running
   finished=(loop.next.slice(0,loop.active)+'int i = 0; i < headerCount(0); i++'+loop.next.slice(loop.active))
     .replace(/i\+\+\) \{\n {12}\n/u,'i++) {\n            value.append("I");\n');
 
+  const argumentDraft=finished.replace('        return value.toString();','        value.appen "J"\n        return value.toString();');
+  const wrapped=await analyze(argumentDraft,'complete',' "J"',0,{uri,classpath});
+  assert.match(wrapped?.next||'',/value\.append\("J"\);/u);
+  finished=wrapped.next;
+
   const clearedTurn=lsp.notifications.length;
   lsp.notify('textDocument/didChange',{textDocument:{uri,version:3},contentChanges:[{text:finished}]});
   await observedDiagnostics(clearedTurn,rows=>rows.every(item=>item.severity!==1));
   lsp.notify('textDocument/didClose',{textDocument:{uri}});
   await fs.promises.writeFile(file,finished);
-  assert.deepEqual(await run('headers'),{output:'ABDCFEGHI'});
+  assert.deepEqual(await run('headers'),{output:'ABDCFEGHIJ'});
   if (process.env.ROCKETBRAIN_STATEMENT_HEADER_RECEIPT) {
     await fs.promises.writeFile(process.env.ROCKETBRAIN_STATEMENT_HEADER_RECEIPT,JSON.stringify({
       project:'Spring Context 7.0.10 Maven',multilineMethodHeader:true,originalMethodComment:true,
-      typedLoopCondition:true,jdtSyntaxDiagnosticsCleared:true,actual:'ABDCFEGHI'
+      typedLoopCondition:true,wrappedCallArgument:true,jdtSyntaxDiagnosticsCleared:true,actual:'ABDCFEGHIJ'
     },null,2)+'\n');
   }
+});
+
+test('Javac wraps one existing expression in the exact or uniquely completed method invocation', options, async () => {
+  const source=tail => [
+    'class StatementShortcutFixture {',
+    '    void run(int count) {',
+    '        System.out.'+tail,
+    '    }',
+    '}', ''
+  ].join('\n');
+  const string=await analyze(source('println"hello"; // kept'),'complete','"hello"');
+  const scoped=await analyze(source('printl count + 6'),'complete',' count + 6');
+  assert.match(string?.next || '', /println\("hello"\); \/\/ kept/u);
+  assert.match(scoped?.next || '', /println\(count \+ 6\);/u);
+  assert.equal(scoped?.next[scoped.active-1], ';');
+  assert.equal(await analyze(source('prin "overloaded names"'),'complete',' "overloaded names"'),undefined);
+  assert.equal(await analyze(source('println "one", "two"'),'complete',' "one"'),undefined);
+  assert.equal(await analyze(source('missing "one"'),'complete',' "one"'),undefined);
 });
