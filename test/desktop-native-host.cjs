@@ -40,6 +40,7 @@ const commonKeys012 = keyScope012 === 'common' ? require('./desktop-native-commo
 const javaEditorKeys012 = keyScope012 === 'java-editor' ? require('./desktop-native-java-editor-proofs.cjs') : undefined;
 const sqlTypeKeys012 = keyScope012 === 'sql-type' ? require('./desktop-native-sql-type-completion.cjs') : undefined;
 const javaTools012 = keyScope012 === 'java-tools' ? require('./desktop-native-java-run-tools-012.cjs') : undefined;
+const forceKeys012 = keyScope012 === 'java-force' ? require('./desktop-native-java-force-execution.cjs') : undefined;
 const blocks011 = keyScope011 === 'blocks' ? require('./desktop-native-block-navigation-011.cjs') : undefined;
 const parameters011 = keyScope011 === 'parameter' ? require('./desktop-native-java-parameter.cjs') : undefined;
 const completion011 = keyScope011 === 'completion' ? require('./desktop-native-java-second-completion.cjs') : undefined;
@@ -136,6 +137,7 @@ function createInstalledRun(db) {
   commonKeys012?.seedCommonEditorKeys(project);
   javaEditorKeys012?.seedJavaEditorKeyProofs(project);
   sqlTypeKeys012?.seedSqlTypeShortcut(project);
+  forceKeys012?.seedNativeForceExecution(project);
   sqlRefactorings?.seedSqlRefactorings(project);
   const settings = {
     'rocketbrain.java.enabled': !databaseOnly,
@@ -1000,7 +1002,7 @@ async function run(db) {
         assert.equal((await recorded('run-output')).greeting, true);
         assert.equal((await recorded('run-ended')).terminated, true);
         await javaTools012.exerciseJavaRunToolKeys(page, step);
-      }
+      } else if (forceKeys012 && !databaseOnly) await forceKeys012.exerciseNativeForceExecution(page, step);
       else throw Error('Choose a supported 0.12 keymap verification scope.');
     } else if (keyScope011) {
       const mode = databaseOnly ? 'Database' : 'Java';
