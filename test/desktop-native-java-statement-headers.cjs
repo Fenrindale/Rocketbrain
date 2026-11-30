@@ -100,7 +100,7 @@ async function exerciseStatementHeaderShortcuts(page,step) {
 
 async function exerciseWrappedCall(page,step) {
   await completeHeader(page,draftWrappedCall,callPrefix);
-  await show(page,/System\.out\.println\(quantity \+ 2\);\s*\/\/ keep the operand/u);
+  await show(page,/System\.out\.println\(quantity\s+\+\s+2\);\s*\/\/\s*keep\s+the\s+operand/u);
   await position(page,4,42);
   step(proofLabels.wrappedCall,'Completed the attributed print method, enclosed the existing operand, and preserved the trailing comment.');
 }
