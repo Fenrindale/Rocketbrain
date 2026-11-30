@@ -759,6 +759,15 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     if (!scope || scope.priorContextChange || scope.contextUncertain) return;
     return { model: scope.model, start: scope.start, offset: scope.offset, options: options(), isCurrent };
   }));
+  if (desktop) subscriptions.push(require('./sql-inspection-shortcut').registerSqlInspectionShortcut(vscode, document => {
+    const snapshot = metadata, generation = epoch, version = document.version;
+    const isCurrent = () => !disposed && !document.isClosed && document.version === version && generation === epoch &&
+      metadata === snapshot && vscode.workspace.isTrusted && config().get('enabled', true) && !virtualActive(document) &&
+      !isProfileConsole(document) && !require('./federated-select').isFederatedDocument(document);
+    if (!isCurrent()) return;
+    analyzeDocument(document);
+    return { diagnostics: collection.get(document.uri) || [], isCurrent };
+  }));
   subscriptions.push(vscode.languages.registerCompletionItemProvider({ language: 'sql' }, {
     provideCompletionItems(document, position, token) {
       const scope = locate(document, position);

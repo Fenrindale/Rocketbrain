@@ -206,6 +206,7 @@ const newBindings = [
   ['ctrl+alt+shift+c', 'rocketbrain.sql.copyReference', databaseSqlEditor],
   ['ctrl+alt+shift+c', 'rocketbrain.java.copyReference', editor + javaModeFile],
   ['ctrl+alt+shift+i', 'rocketbrain.java.runInspectionByName', javaWorkspace + ' && !inQuickInput'],
+  ['ctrl+alt+shift+i', 'rocketbrain.sql.runInspectionByName', databaseWorkspace + ' && !inQuickInput && isWorkspaceTrusted'],
   ['alt+f1', 'rocketbrain.project.selectIn', editor + javaModeFile],
   ['alt+f1', 'rocketbrain.database.selectIn', editor + ' && ' + databaseMode + ' && isWorkspaceTrusted && (editorLangId == sql || resourceScheme == file)'],
   ['ctrl+alt+o', 'editor.action.organizeImports', editorJava + ' && !editorReadonly && isWorkspaceTrusted && editorHasCodeActionsProvider'],
