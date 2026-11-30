@@ -17,6 +17,8 @@ const source=[
   '        return copy(report).description();',
   '    }',
   '    Report copy(Report report) { return report; }',
+  '    private static final int emptyWrong = 0;',
+  '    java.util.Optional<String> optional() { return java.util.Optional.empty(); }',
   '}', ''
 ];
 const editor=page=>page.locator('[id="workbench.parts.editor"]');
@@ -39,7 +41,7 @@ async function open(page) {
   await status(page).getByText(/Rocketbrain Java[^\n]*Ready/i).first().waitFor({timeout:70000});
 }
 
-async function complete(page,{row,token,prefix,expected,choice,excluded}) {
+async function complete(page,{row,token,prefix,expected,choice,excluded,repeat=false}) {
   const original=source[row-1];
   const column=original.indexOf(token)+1;
   assert.ok(column>0);
@@ -54,6 +56,11 @@ async function complete(page,{row,token,prefix,expected,choice,excluded}) {
   await lines(page).filter({hasText:original.replace(token,prefix).trim()}).first().waitFor({timeout:10000});
   await page.keyboard.press('Control+Shift+Space');
   await picker(page).getByText('Complete '+expected,{exact:true}).first().waitFor({timeout:42000});
+  if (repeat) {
+    assert.equal(await picker(page).getByText(choice,{exact:true}).count(),0);
+    await page.keyboard.press('Control+Shift+Space');
+    await picker(page).getByText('Complete '+expected+' · Static members',{exact:true}).first().waitFor({timeout:42000});
+  }
   assert.equal(await picker(page).getByText(excluded,{exact:true}).count(),0);
   await picker(page).getByText(choice,{exact:true}).first().click({timeout:10000});
   await picker(page).waitFor({state:'hidden',timeout:18000});
@@ -70,6 +77,11 @@ async function exerciseExpectedProposals(page,step) {
     choice:'description()',excluded:'descriptionCount()'});
   step('Java expected chain member → Ctrl+Shift+Space',
     'Completed the String-valued member of a method-result chain and excluded its Integer-valued sibling.');
+  const row=source.findIndex(line=>line.includes('return java.util.Optional.empty()'))+1;
+  await complete(page,{row,token:'java.util.Optional.empty()',prefix:'emp',expected:'java.util.Optional<java.lang.String>',
+    choice:'Optional.empty()',excluded:'ExpectedProposalsShortcut.emptyWrong',repeat:true});
+  step('Java expected static member → Ctrl+Shift+Space twice',
+    'Expanded the same expected-type picker and accepted a compiler-verified zero-argument static method.');
 }
 
 module.exports={seedExpectedProposals,exerciseExpectedProposals};

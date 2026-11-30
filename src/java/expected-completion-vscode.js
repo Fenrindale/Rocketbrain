@@ -2,10 +2,12 @@
 
 const path = require('node:path');
 const { completionHole,substitute,readCompletion,verifyCompletion } = require('./expected-completion');
-const { proposalHole,readProposalSite,jdtProposalCandidates,proposalExpression,verifyProposal } = require('./expected-completion-proposals');
+const { proposalHole,readProposalSite,jdtProposalCandidates,proposalExpression,verifyProposal,staticProposalCandidates } = require('./expected-completion-proposals');
 const { lexJava } = require('../spring/java');
 
 const COMMAND = 'rocketbrain.java.completeExpectedValue';
+const REPEAT_COMMAND = 'rocketbrain.java.expandExpectedValue';
+const PICKER_CONTEXT = 'rocketbrain.java.expectedCompletionPicker';
 const TITLE = 'Complete Java Value by Expected Type';
 const PROBES = ['null','0','false','(byte)0','(short)0',"'\\0'"];
 const CALL_DIAGNOSTICS = new Set(['compiler.err.cant.apply.symbol','compiler.err.cant.apply.symbols']);
@@ -42,11 +44,33 @@ async function probeExpectedType(analyze,sourceUri,hole,checkAnchor,cancellation
 }
 
 function createExpectedCompletion(vscode,{
-  java,assertReady,projects,findProject,classSources,classpaths,compile,assertUnchangedSourceSnapshots,operation
+  java,assertReady,projects,findProject,classSources,classpaths,compile,assertUnchangedSourceSnapshots,operation,repeatPicker=false
 }) {
   const reports=new WeakMap();
+  let openPicker;
+  const canRepeat=repeatPicker&&typeof vscode.window.createQuickPick==='function';
   const valid=document=>document?.languageId==='java'&&!document.isClosed&&document.uri?.scheme==='file'&&
     !document.uri.authority&&!document.uri.query&&!document.uri.fragment&&vscode.workspace.getWorkspaceFolder(document.uri);
+
+  async function checkedProposals(report,analyzed,checkAnchor,analyze,available,expression,cancellation) {
+    const candidates=[];
+    for (let index=0;index<available.length;index+=3) {
+      const checked=await Promise.all(available.slice(index,index+3).map(async option=>{
+        checkAnchor(cancellation);
+        try {
+          const candidate=await analyze(expression(option),'derived',cancellation);
+          if (candidate.classpathFingerprint!==analyzed.classpathFingerprint) throw Error('The Java classpath changed during completion.');
+          const binding=verifyProposal(report,option,candidate.expectedCompletion);
+          return binding&&Object.freeze({...option,type:binding.type,binding:Object.freeze(binding)});
+        } catch (error) {
+          checkAnchor(cancellation);
+          if (!error.javaDiagnostics) throw error;
+        }
+      }));
+      candidates.push(...checked.filter(Boolean));
+    }
+    return candidates;
+  }
 
   async function inspect({document,position,cancellation}={}) {
     assertReady(cancellation);
@@ -79,7 +103,12 @@ function createExpectedCompletion(vscode,{
     const analyze=(name,stage,token)=>compile(state,project,sources.map(file=>file===anchor?{...file,text:substitute(text,hole,name)}:file),
       {kind:'expectedCompletion',uri:anchor.uri,start:hole.start,end:hole.start+name.length,stage},token,
       {draftUri:uri,errorTitle:stage==='plan'?'Complete the surrounding Java syntax first. Javac: ':'The selected Java completion does not compile: '});
-    const analyzed=await probeExpectedType(analyze,anchor.uri,hole,checkAnchor,cancellation,text);
+    let probe;
+    const analyzed=await probeExpectedType(async (value,stage,token)=>{
+      const result=await analyze(value,stage,token);
+      probe=value;
+      return result;
+    },anchor.uri,hole,checkAnchor,cancellation,text);
     checkAnchor(cancellation);
     const data=readCompletion(analyzed.expectedCompletion,hole);
     if (proposal) {
@@ -91,41 +120,44 @@ function createExpectedCompletion(vscode,{
         const requested=new vscode.Position(value.line,value.character), actual=document.validatePosition(requested);
         return actual.line===requested.line&&actual.character===requested.character?document.offsetAt(actual):NaN;
       };
-      const available=jdtProposalCandidates(response,proposal,site,offsetAt,cursor), candidates=[];
-      for (let index=0;index<available.length;index+=3) {
-        const checked=await Promise.all(available.slice(index,index+3).map(async option=>{
-          checkAnchor(cancellation);
-          try {
-            const candidate=await analyze(proposalExpression(text,site,proposal,option),'derived',cancellation);
-            if (candidate.classpathFingerprint!==analyzed.classpathFingerprint) throw Error('The Java classpath changed during completion.');
-            const binding=verifyProposal(data,option,candidate.expectedCompletion);
-            return binding&&{...option,type:binding.type,binding:Object.freeze(binding)};
-          } catch (error) {
-            checkAnchor(cancellation);
-            if (!error.javaDiagnostics) throw error;
-          }
-        }));
-        candidates.push(...checked.filter(Boolean));
-      }
-      data.candidates=candidates;
+      const available=jdtProposalCandidates(response,proposal,site,offsetAt,cursor);
+      data.candidates=await checkedProposals(data,analyzed,checkAnchor,analyze,available,
+        option=>proposalExpression(text,site,proposal,option),cancellation);
       data.completionKind=proposal.kind;
     }
     const report=Object.freeze({...data,candidates:Object.freeze(data.candidates.map(candidate=>Object.freeze({...candidate})))});
-    reports.set(report,{document,uri,text,hole,proposal,site,project,sources,originals,checkAnchor,analyze,analyzed});
+    reports.set(report,{document,uri,text,hole,proposal,site,project,sources,originals,checkAnchor,analyze,analyzed,probe});
     return report;
+  }
+
+  async function expand(report,{cancellation}={}) {
+    const record=reports.get(report);
+    if (!record||record.proposal) return [];
+    if (record.expanded) return record.expanded;
+    const {hole,checkAnchor,analyze,analyzed,probe}=record;
+    checkAnchor(cancellation);
+    const plan=await analyze(probe,'static-plan',cancellation);
+    const data=plan.expectedCompletion;
+    if (data?.error || !['expectedType','context','call'].every(key=>data?.[key]===report[key]) ||
+        plan.classpathFingerprint!==analyzed.classpathFingerprint) throw Error('The Java expected type changed during completion.');
+    const available=staticProposalCandidates(data.staticCandidates,hole.prefix);
+    const candidates=await checkedProposals(report,analyzed,checkAnchor,analyze,available,option=>option.insert,cancellation);
+    checkAnchor(cancellation);
+    return record.expanded=Object.freeze(candidates);
   }
 
   async function apply(report,name,{cancellation}={}) {
     assertReady(cancellation);
-    const record=reports.get(report), matching=record&&report.candidates.filter(item=>item.id?item.id===name:item.name===name);
+    const record=reports.get(report), matching=record&&[...report.candidates,...(record.expanded||[])]
+      .filter(item=>item.id?item.id===name:item.name===name);
     const choice=matching?.length===1?matching[0]:undefined;
     if (!choice) throw Error('Choose a type-compatible value from the current Java completion list.');
     const {document,uri,text,hole,proposal,site,project,sources,originals,checkAnchor,analyze,analyzed}=record;
     checkAnchor(cancellation);
-    const value=proposal?proposalExpression(text,site,proposal,choice):choice.name;
-    const proposed=await analyze(value,proposal?'derived':'verify',cancellation);
+    const value=proposal?proposalExpression(text,site,proposal,choice):choice.insert??choice.name;
+    const proposed=await analyze(value,choice.binding?'derived':'verify',cancellation);
     if (proposed.classpathFingerprint!==analyzed.classpathFingerprint) throw Error('The Java classpath changed during completion. Request it again.');
-    if (proposal) {
+    if (choice.binding) {
       const binding=verifyProposal(report,choice,proposed.expectedCompletion);
       if (!binding || JSON.stringify(binding)!==JSON.stringify(choice.binding)) {
         throw Error('The Java completion changed its selected member or constructor.');
@@ -155,6 +187,55 @@ function createExpectedCompletion(vscode,{
     return {state:'applied',choice,expectedType:report.expectedType};
   }
 
+  const pickerItems=items=>items.map(item=>({id:item.id||item.name,label:item.label||item.name,
+    description:item.type,detail:item.fqn}));
+
+  async function pickOrdinary(report,current) {
+    const picker=vscode.window.createQuickPick();
+    const session={picker,report,current,checking:false};
+    openPicker=session;
+    picker.title='Complete '+report.expectedType;
+    picker.placeholder='Press Ctrl+Shift+Space again for static Java values';
+    picker.items=pickerItems(report.candidates);
+    let chosen;
+    try {
+      await vscode.commands.executeCommand('setContext',PICKER_CONTEXT,true);
+      if (!current()) return;
+      return await new Promise(resolve=>{
+        picker.onDidHide(()=>resolve(chosen));
+        picker.onDidAccept(()=>{
+          if (session.checking||!picker.selectedItems[0]) return;
+          chosen=picker.selectedItems[0];
+          picker.hide();
+        });
+        picker.show();
+      });
+    } finally {
+      picker.dispose();
+      if (openPicker===session) {
+        openPicker=undefined;
+        await vscode.commands.executeCommand('setContext',PICKER_CONTEXT,false);
+      }
+    }
+  }
+
+  async function repeat() {
+    const session=openPicker;
+    if (!session||session.checking||!session.current()) return;
+    session.checking=true;
+    session.picker.busy=true;
+    try {
+      const choices=await operation('Find Type-Compatible Static Java Values',cancellation=>expand(session.report,{cancellation}));
+      if (openPicker!==session||!session.current()) return;
+      session.picker.title='Complete '+session.report.expectedType+' · Static members';
+      session.picker.items=pickerItems(choices);
+      session.picker.placeholder=choices.length?'Choose a static Java value':'No type-compatible static values match this prefix';
+    } finally {
+      session.checking=false;
+      if (openPicker===session) session.picker.busy=false;
+    }
+  }
+
   async function run() {
     const editor=vscode.window.activeTextEditor;
     const position=editor?.selection.active;
@@ -162,7 +243,7 @@ function createExpectedCompletion(vscode,{
     const report=await operation('Find Type-Compatible Java Values',cancellation=>inspect({
       document:editor?.document,position,cancellation
     }));
-    if (!report.candidates.length) {
+    if (!report.candidates.length && (report.completionKind || !canRepeat)) {
       const category=report.completionKind==='new'?'constructors':'members';
       void vscode.window.showInformationMessage(report.completionKind?'No compatible Java '+category+' match '+report.expectedType+'.':
         'No visible local values match '+report.expectedType+'.');
@@ -171,13 +252,14 @@ function createExpectedCompletion(vscode,{
     const current=()=>vscode.window.activeTextEditor===editor&&editor.selection.active.line===position.line&&
       editor.selection.active.character===position.character;
     if (!current()) return;
-    const choice=await vscode.window.showQuickPick(report.candidates.map(item=>({id:item.id||item.name,label:item.label||item.name,
-      description:item.type,detail:item.fqn})),{title:'Complete '+report.expectedType,
-      placeHolder:report.completionKind?'Choose a type-compatible Java proposal':'Choose a parameter or initialized local value'});
+    const choice=!report.completionKind&&canRepeat
+      ? await pickOrdinary(report,current)
+      : await vscode.window.showQuickPick(pickerItems(report.candidates),{title:'Complete '+report.expectedType,
+        placeHolder:report.completionKind?'Choose a type-compatible Java proposal':'Choose a parameter or initialized local value'});
     return choice&&current()&&operation('Verify Java Value Completion',cancellation=>apply(report,choice.id,{cancellation}));
   }
 
-  return {inspect,apply,run};
+  return {inspect,apply,run,expand,repeat,dispose:()=>openPicker?.picker.hide()};
 }
 
-module.exports={createExpectedCompletion,probeExpectedType,COMMAND,TITLE};
+module.exports={createExpectedCompletion,probeExpectedType,COMMAND,REPEAT_COMMAND,PICKER_CONTEXT,TITLE};

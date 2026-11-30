@@ -114,4 +114,15 @@ function verifyProposal(before,proposal,after) {
   return selected;
 }
 
-module.exports={proposalHole,readProposalSite,jdtProposalCandidates,proposalExpression,verifyProposal};
+function staticProposalCandidates(rows,prefix) {
+  if (!Array.isArray(rows)||rows.length>160) return [];
+  return rows.filter(item=>['method','field'].includes(item?.kind)&&validIdentifier(item.name)&&
+    item.name.startsWith(prefix)&&typeof item.owner==='string'&&item.owner.split('.').every(validIdentifier))
+    .slice(0,MAX_OPTIONS).map(item=>{
+      const member=item.name+(item.kind==='method'?'()':'');
+      return {id:'static:'+item.owner+'.'+member,name:item.name,label:item.owner.split('.').at(-1)+'.'+member,
+        kind:item.kind,fqn:item.owner,insert:item.owner+'.'+member};
+    });
+}
+
+module.exports={proposalHole,readProposalSite,jdtProposalCandidates,proposalExpression,verifyProposal,staticProposalCandidates};

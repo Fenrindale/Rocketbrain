@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -235,8 +236,55 @@ final class ExpectedCompletion {
         return result;
     }
 
+    private List<Map<String,Object>> staticCandidates(TreePath site,Target target) {
+        var scope=trees.getScope(site);
+        var owners=new LinkedHashSet<TypeElement>();
+        for (var type:target.types()) {
+            if (type instanceof DeclaredType declared && declared.asElement() instanceof TypeElement owner) owners.add(owner);
+        }
+        for (Scope layer=scope;layer!=null;layer=layer.getEnclosingScope()) {
+            if (layer.getEnclosingClass()!=null) owners.add(layer.getEnclosingClass());
+        }
+        for (ImportTree imported:unit.getImports()) {
+            String name=imported.getQualifiedIdentifier().toString();
+            if (imported.isStatic()) name=name.substring(0,name.lastIndexOf('.'));
+            else if (name.endsWith(".*")) continue;
+            var owner=elements.getTypeElement(name);
+            if (owner!=null) owners.add(owner);
+            if (owners.size()>=36) break;
+        }
+        var visible=new ArrayList<Map<String,Object>>();
+        var keys=new HashSet<String>();
+        for (var owner:owners) {
+            if (!trees.isAccessible(scope,owner) || !(owner.asType() instanceof DeclaredType receiver)) continue;
+            for (var member:owner.getEnclosedElements()) {
+                if (!member.getModifiers().contains(Modifier.STATIC) ||
+                    !trees.isAccessible(scope,member,receiver)) continue;
+                String kind;
+                TypeMirror result;
+                if (member instanceof VariableElement variable && member.getKind().isField() &&
+                    member.getModifiers().contains(Modifier.FINAL)) {
+                    kind="field";
+                    result=variable.asType();
+                } else if (member instanceof ExecutableElement executable && member.getKind()==ElementKind.METHOD &&
+                        executable.getParameters().isEmpty()) {
+                    kind="method";
+                    result=executable.getReturnType();
+                } else continue;
+                if (result.getKind()==TypeKind.VOID || raw(result) ||
+                    target.types().stream().noneMatch(expected->types.isAssignable(result,expected) ||
+                        types.isAssignable(types.erasure(result),types.erasure(expected)))) continue;
+                String fqn=owner.getQualifiedName().toString(), name=member.getSimpleName().toString();
+                if (fqn.isEmpty() || !keys.add(kind+":"+fqn+"#"+name)) continue;
+                visible.add(object("name",name,"kind",kind,"owner",fqn));
+                if (visible.size()>=160) return visible;
+            }
+        }
+        return visible;
+    }
+
     Map<String,Object> inspect(int start, int end, String stage) {
-        boolean plan=stage.equals("plan"),derived=stage.equals("derived");
+        boolean staticPlan=stage.equals("static-plan"),plan=stage.equals("plan")||staticPlan,derived=stage.equals("derived");
         var exact=new ArrayList<TreePath>();
         new TreePathScanner<Void,Void>() {
             private void record(Tree tree) {
@@ -278,6 +326,10 @@ final class ExpectedCompletion {
             var selected=derivedValue(site,target);
             if (selected==null) return error("The completed Java expression is not a type-compatible constructor or member.");
             report.put("selected",selected);
+            return report;
+        }
+        if (staticPlan) {
+            report.put("staticCandidates",staticCandidates(site,target));
             return report;
         }
         indexBindings();

@@ -7,7 +7,7 @@ const path=require('node:path');
 const {fileURLToPath,pathToFileURL}=require('node:url');
 const {test}=require('node:test');
 const {proposalHole,readProposalSite,jdtProposalCandidates,verifyProposal}=require('../src/java/expected-completion-proposals');
-const {createExpectedCompletion}=require('../src/java/expected-completion-vscode');
+const {createExpectedCompletion,PICKER_CONTEXT}=require('../src/java/expected-completion-vscode');
 const {analyzeJavaSources}=require('../src/java/signature-compiler');
 const {resolveLaunch,serverSettings}=require('../src/java/runtime');
 const {StdioLsp,until}=require('./helpers/stdio-lsp');
@@ -52,13 +52,17 @@ test('real JDT and Javac complete a Spring constructor, generic subtype and type
     'import org.springframework.beans.factory.config.BeanDefinition;',
     'import org.springframework.context.ApplicationContext;',
     'import java.util.List;',
+    'import java.util.Optional;',
     'public class SpringExpected {',
+    '  private static final Optional<String> emptyLabel = Optional.empty();',
+    '  private static final int emptyWrong = 0;',
     '  BeanDefinition definition = new org.springframework.beans.factory.support.GenericBeanDefinition();',
     '  record Report(String description, Integer descriptionCount) {}',
     '  List<String> create() { return new java.util.ArrayList<>(7); }',
     '  List<String> empty() { List<String> chosen = new java.util.ArrayList<>(); return chosen; }',
     '  String environment(ApplicationContext context) { return context.getEnvironment().getProperty("rb.key"); }',
     '  String typed(Report report) { return copy(report).description(); }',
+    '  Optional<String> staticChoices() { return java.util.Optional.empty(); }',
     '  Report copy(Report report) { return report; }',
     '}', ''
   ].join('\n');
@@ -125,8 +129,17 @@ test('real JDT and Javac complete a Spring constructor, generic subtype and type
     }});
     return true;
   }};
+  const contexts=new Map();
+  let opened;
   const vscode={Position,Range,Selection,workspace:{getWorkspaceFolder:()=>({})},
-    Uri:{parse:value=>({fsPath:fileURLToPath(value)})},window:{showTextDocument:async()=>editor}};
+    Uri:{parse:value=>({fsPath:fileURLToPath(value)})},
+    commands:{async executeCommand(command,key,value) { if (command==='setContext') contexts.set(key,value); }},
+    window:{activeTextEditor:editor,showTextDocument:async()=>editor,createQuickPick(){
+      let accept,hide;
+      return {selectedItems:[],items:[],onDidHide(callback){hide=callback;},
+        onDidAccept(callback){accept=callback;},show(){opened=this;},hide(){hide();},dispose(){opened=undefined;},
+        accept(item){this.selectedItems=[item];accept();}};
+    }}};
   const state={state:'running',javaHome,runtimeIdentity:'spring-maven'};
   const projects=[{uri:projectUri}];
   const snapshots=[{uri,text:source,sha:'fixture-original'}];
@@ -134,9 +147,9 @@ test('real JDT and Javac complete a Spring constructor, generic subtype and type
     lastProposals=await lsp.request('textDocument/completion',{...params,context:{triggerKind:1}},30000);
     return lastProposals;
   }};
-  const service=createExpectedCompletion(vscode,{java,assertReady(){},projects:async()=>({...state,projects}),
+  const service=createExpectedCompletion(vscode,{java,repeatPicker:true,assertReady(){},projects:async()=>({...state,projects}),
     findProject:()=>projects[0],classSources:async()=>snapshots,classpaths:async()=>classpath,
-    assertUnchangedSourceSnapshots(){},async compile(_state,_project,sources,inspection){
+    assertUnchangedSourceSnapshots(){},operation:async(_title,work)=>work(),async compile(_state,_project,sources,inspection){
       const result=await analyzeJavaSources({javaHome,classpath,storagePath:root,sources,inspection});
       if (result.errors.length) throw Object.assign(Error(result.errors[0].message),{javaDiagnostics:result.errors});
       return {...result,classpathEntries:classpath};
@@ -170,4 +183,20 @@ test('real JDT and Javac complete a Spring constructor, generic subtype and type
     assert.equal(buffer,draft.replace(sample.draft,sample.value));
     assert.equal(await fs.readFile(file,'utf8'),source);
   }
+  const draft=source.replace('return java.util.Optional.empty();','return emp;');
+  change(draft);
+  const point=document.positionAt(draft.indexOf('return emp;')+'return emp'.length);
+  editor.selection=new Selection(point,point);
+  const choosing=service.run();
+  await until(()=>opened,30000);
+  assert.equal(contexts.get(PICKER_CONTEXT),true);
+  assert.equal(opened.title,'Complete java.util.Optional<java.lang.String>');
+  assert.deepEqual(opened.items,[]);
+  await service.repeat();
+  assert.equal(opened.title,'Complete java.util.Optional<java.lang.String> · Static members');
+  assert.deepEqual(opened.items.map(item=>item.label).sort(),['Optional.empty()','SpringExpected.emptyLabel']);
+  opened.accept(opened.items.find(item=>item.label==='Optional.empty()'));
+  assert.equal((await choosing).state,'applied');
+  assert.equal(contexts.get(PICKER_CONTEXT),false);
+  assert.equal(buffer,source);
 });

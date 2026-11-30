@@ -201,6 +201,7 @@ const newBindings = [
   ['ctrl+space', 'rocketbrain.java.invokeBasicCompletion', javaTypeCompletion + ' && !suggestWidgetVisible'],
   ['ctrl+space', 'rocketbrain.java.invokeBasicCompletion', javaTypeCompletion + ' && suggestWidgetVisible', {suggestionsVisible:true}],
   ['ctrl+shift+space', 'rocketbrain.java.completeExpectedValue', javaTypeCompletion],
+  ['ctrl+shift+space', 'rocketbrain.java.expandExpectedValue', 'inQuickInput && rocketbrain.java.expectedCompletionPicker && rocketbrain.workspaceMode == intellij && isWorkspaceTrusted'],
   ['ctrl+shift+space', 'rocketbrain.sql.completeMatchingType', sqlCompletion],
   ['ctrl+alt+space', 'rocketbrain.java.secondBasicCompletion', javaTypeCompletion],
   ['ctrl+alt+space', 'rocketbrain.sql.secondBasicCompletion', sqlCompletion],

@@ -20,9 +20,10 @@ const { createMethodExtraction } = require('./extract-method-vscode');
 const { createTypeImport } = require('./type-import-vscode');
 const { createTypedFileStructure } = require('./typed-file-structure');
 const { createJavaCleanup,COMMAND:cleanupCommand } = require('./java-cleanup-vscode');
-const { createExpectedCompletion,COMMAND:expectedCompletionCommand } = require('./expected-completion-vscode');
+const { createExpectedCompletion,COMMAND:expectedCompletionCommand,REPEAT_COMMAND:expandExpectedCompletion } = require('./expected-completion-vscode');
 const { createJavaStatementCommands } = require('./editor-statements-vscode');
 const { registerQualifierCompletion } = require('./qualifier-completion-vscode');
+const { isRocketbrainDesktop } = require('../workspace-mode');
 
 const COMMANDS = Object.freeze({
   diagram:'rocketbrain.java.showClassDiagram', flow:'rocketbrain.java.traceDataFlow', callFlow:'rocketbrain.java.traceCallDataFlow',
@@ -676,7 +677,8 @@ function registerJavaSourceAnalysis(context,vscode,{java}) {
     java,assertReady,projects,findProject,classSources,classpaths,compile,snapshot,assertUnchangedSourceSnapshots,operation
   });
   const completion=createExpectedCompletion(vscode,{
-    java,assertReady,projects,findProject,classSources,classpaths,compile,assertUnchangedSourceSnapshots,operation
+    java,assertReady,projects,findProject,classSources,classpaths,compile,assertUnchangedSourceSnapshots,operation,
+    repeatPicker:isRocketbrainDesktop(vscode)
   });
   const statementCommands = createJavaStatementCommands(vscode, { java, assertReady, operation, storagePath });
   const introduceParameter = require('./introduce-parameter').registerIntroduceParameter(vscode, {
@@ -713,6 +715,10 @@ function registerJavaSourceAnalysis(context,vscode,{java}) {
   }));
   commands.push(vscode.commands.registerCommand(COMMANDS.expectedCompletion,async()=>{
     try { assertReady(); return await completion.run(); }
+    catch(error) { if(!disposed)void vscode.window.showErrorMessage('Rocketbrain Java: '+error.message);return null; }
+  }));
+  commands.push(vscode.commands.registerCommand(expandExpectedCompletion,async()=>{
+    try { assertReady(); return await completion.repeat(); }
     catch(error) { if(!disposed)void vscode.window.showErrorMessage('Rocketbrain Java: '+error.message);return null; }
   }));
   commands.push(...statementCommands.register());
@@ -754,6 +760,7 @@ function registerJavaSourceAnalysis(context,vscode,{java}) {
       streamTrace.dispose();
       constantPreparation.dispose();
       qualifierCompletion.dispose();
+      completion.dispose();
       introduceParameter.dispose();
       inline.dispose();
       methodExtraction.dispose();
