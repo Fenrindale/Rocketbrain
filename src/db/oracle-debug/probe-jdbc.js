@@ -197,6 +197,10 @@ function controllerLease(identity, wire, authorize) {
       return { status, id: number(id) };
     },
     async deleteBreakpoint(id, deadline) { return { status: (await request('delete-breakpoint', [id], deadline))[0] }; },
+    async setBreakpointEnabled(id, enabled, deadline) {
+      if (!Number.isInteger(id) || id < 1 || typeof enabled !== 'boolean') throw error('invalid-breakpoint', 'Choose a breakpoint owned by this Oracle session.');
+      return { status: (await request('toggle-breakpoint', [id, enabled ? 1 : 0], deadline))[0] };
+    },
     async getValue(name, frame, deadline) {
       if (typeof name !== 'string' || !identifier.test(name) || frame !== 0) throw error('invalid-variable', 'Choose an owned scalar in the current PL/SQL frame.');
       const [status, value] = await request('get-value', [name, frame], deadline);

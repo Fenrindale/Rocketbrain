@@ -26,7 +26,7 @@ test('Oracle debugger accepts exact saved standalone source and validated loopba
 });
 
 test('Oracle workbench starts only from a one-use approved configuration and keeps credentials out of DAP configuration', async () => {
-  const document = fixture(), commands = new Map(), prompts = [];
+  const document = fixture(), commands = new Map(), prompts = [], debugRequests = [];
   let factory, firstLaunch;
   const noop = () => ({ dispose() {} });
   const vscode = {
@@ -38,7 +38,7 @@ test('Oracle workbench starts only from a one-use approved configuration and kee
       getConfiguration(section) { return { get() { return section === 'rocketbrain.oracle' ? [recipe] : '/managed/java'; } }; }
     },
     window: {
-      activeTextEditor: { document }, onDidChangeActiveTextEditor: noop,
+      activeTextEditor: { document, selection: { active: { line: 2 } } }, onDidChangeActiveTextEditor: noop,
       async showInputBox(info) { prompts.push(info.title); return info.value ?? 'owned-fixture-secret'; },
       async showWarningMessage(_message, _options, action) { return action; },
       async showErrorMessage(message) { assert.fail(message); }
@@ -48,10 +48,11 @@ test('Oracle workbench starts only from a one-use approved configuration and kee
       onDidTerminateDebugSession: noop,
       async startDebugging(_folder, config) {
         firstLaunch = config;
-        const session = { configuration: config, id: 'fixture-session' };
+        const session = { configuration: config, id: 'fixture-session', async customRequest(...args) { debugRequests.push(args); } };
         const descriptor = factory.createDebugAdapterDescriptor(session);
         assert.equal(typeof descriptor.adapter.handleMessage, 'function');
         assert.throws(() => factory.createDebugAdapterDescriptor(session), /approved Oracle/);
+        this.activeDebugSession = session;
         return true;
       }
     }
@@ -64,5 +65,12 @@ test('Oracle workbench starts only from a one-use approved configuration and kee
     assert.deepEqual(prompts, ['Oracle routine arguments', 'Oracle password']);
     assert(!JSON.stringify(firstLaunch).includes('owned-fixture-secret'));
     assert.equal(firstLaunch.type, 'rocketbrain-oracle-probe');
+    await commands.get('rocketbrain.oracle.forceStepOver')();
+    await commands.get('rocketbrain.oracle.forceRunToCursor')();
+    vscode.window.activeTextEditor.document = { ...document };
+    vscode.window.showErrorMessage = async message => assert.match(message, /exact deployed Oracle routine source/);
+    await commands.get('rocketbrain.oracle.forceRunToCursor')();
+    assert.deepEqual(debugRequests, [['rocketbrain/forceStepOver'], ['rocketbrain/forceRunToCursor',
+      { source: { path: document.uri.fsPath }, line: 3 }]]);
   } finally { workbench.dispose(); }
 });

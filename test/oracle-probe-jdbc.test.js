@@ -75,6 +75,9 @@ test('the JDBC bridge rejects arbitrary session IDs and consumes only its one-us
     await controller.attach(id, deadline());
     await assert.rejects(controller.attach(id, deadline()), { code: 'identity-mismatch' });
     assert.equal(requests.filter(request => request.operation === 'attach').length, 1);
+    await assert.rejects(controller.setBreakpointEnabled(0, false, deadline()), { code: 'invalid-breakpoint' });
+    assert.deepEqual(await controller.setBreakpointEnabled(9, false, deadline()), { status: 'error_no_such_breakpt' });
+    assert.deepEqual(await controller.setBreakpointEnabled(1, true, deadline()), { status: 'success' });
   } finally {
     await target.rollback(deadline()); await target.close(deadline());
     await controller.rollback(deadline()); await controller.close(deadline());

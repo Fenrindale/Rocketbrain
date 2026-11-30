@@ -58,6 +58,9 @@ reader.on('line', line => {
     case 'line-map': return reply(id, ['success', Buffer.from([1 << 3, 1]).toString('base64')]);
     case 'set-breakpoint': return reply(id, ['success', 1]);
     case 'delete-breakpoint': return reply(id, ['success']);
+    case 'toggle-breakpoint':
+      assert.ok(['0', '1'].includes(args[1]));
+      return reply(id, [args[0] === '1' ? 'success' : 'error_no_such_breakpt']);
     case 'get-value': return reply(id, ['success', '42']);
     case 'cancel':
       result(['ORA-01013'], 'error');

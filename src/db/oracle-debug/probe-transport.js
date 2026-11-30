@@ -63,6 +63,7 @@
  * @property {(routine: Routine, deadline: Deadline) => Promise<ProbeStatus & {bits?: Uint8Array}>} lineMap Uses GET_LINE_MAP with the top-level namespace.
  * @property {(routine: Routine, line: number, deadline: Deadline) => Promise<ProbeStatus & {id?: number}>} setBreakpoint Uses an exact line, fuzzy=0, iterations=0.
  * @property {(id: number, deadline: Deadline) => Promise<ProbeStatus>} deleteBreakpoint
+ * @property {(id: number, enabled: boolean, deadline: Deadline) => Promise<ProbeStatus>} setBreakpointEnabled Uses the session's Oracle Probe breakpoint number.
  * @property {(name: string, frame: number, deadline: Deadline) => Promise<ProbeStatus & {value?: string}>} getValue Uses GET_VALUE with a scalar name and NULL format.
  * @property {(deadline: Deadline) => Promise<void>} detach
  * @property {(deadline: Deadline) => Promise<void>} rollback

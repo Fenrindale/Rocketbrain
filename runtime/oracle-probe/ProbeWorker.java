@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.HexFormat;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Properties;
@@ -48,6 +49,7 @@ final class ProbeWorker {
         "reason_line", "reason_interrupt", "reason_exception", "reason_exit", "reason_knl_exit", "reason_handler", "reason_timeout"};
     private static final String[] FLAGS = {"none", "break_next_line", "break_any_call", "break_any_return", "abort_execution"};
     private final PrintStream output;
+    private final HashSet<Integer> ownedBreakpoints = new HashSet<>();
     private volatile DriverWorker.DriverLoader loader;
     private volatile Connection connection;
     private volatile CallableStatement prepared;
@@ -337,11 +339,34 @@ final class ProbeWorker {
         try (var statement = call(sql, request.seconds)) {
             if (create) bindProgram(statement, program(request));
             int at = create ? 3 : 1;
-            statement.setInt(at, integer(request.values[create ? 3 : 0], 1, create ? 262143 : Integer.MAX_VALUE));
+            int value = integer(request.values[create ? 3 : 0], 1, create ? 262143 : Integer.MAX_VALUE);
+            statement.setInt(at, value);
             statement.registerOutParameter(at + 1, Types.VARCHAR);
             if (create) statement.registerOutParameter(at + 2, Types.INTEGER);
             statement.execute();
-            return create ? new String[] {statement.getString(at + 1), statement.getString(at + 2)} : new String[] {statement.getString(at + 1)};
+            String status = statement.getString(at + 1);
+            if (create) {
+                int id = statement.getInt(at + 2);
+                if ("success".equals(status) && id > 0) ownedBreakpoints.add(id);
+                return new String[] {status, id > 0 ? Integer.toString(id) : null};
+            }
+            if (List.of("success", "error_no_such_breakpt", "error_idle_breakpt", "error_stale_breakpt").contains(status)) ownedBreakpoints.remove(value);
+            return new String[] {status};
+        }
+    }
+
+    private String[] toggleBreakpoint(Request request) throws Exception {
+        fields(request, 2);
+        int id = integer(request.values[0], 1, Integer.MAX_VALUE);
+        int enabled = integer(request.values[1], 0, 1);
+        if (!ownedBreakpoints.contains(id)) return new String[] {"error_no_such_breakpt"};
+        String operation = enabled == 1 ? "ENABLE_BREAKPOINT" : "DISABLE_BREAKPOINT";
+        try (var statement = call("DECLARE rc BINARY_INTEGER; BEGIN rc := " + PACKAGE + operation + "(?); "
+            + status("error_no_such_breakpt", "error_idle_breakpt") + "END;", request.seconds)) {
+            statement.setInt(1, id);
+            statement.registerOutParameter(2, Types.VARCHAR);
+            statement.execute();
+            return new String[] {statement.getString(2)};
         }
     }
 
@@ -380,10 +405,10 @@ final class ProbeWorker {
         if (operation.equals("open")) return open(request);
         if (connection == null || closed || aborted && !operation.equals("close")) throw new Rejected("closed");
         if (List.of("prepare", "initialize", "arm", "invoke", "cancel").contains(operation) && !target
-            || List.of("inspect", "attach", "synchronize", "advance", "line-map", "set-breakpoint", "delete-breakpoint", "get-value", "detach").contains(operation) && target) {
+            || List.of("inspect", "attach", "synchronize", "advance", "line-map", "set-breakpoint", "delete-breakpoint", "toggle-breakpoint", "get-value", "detach").contains(operation) && target) {
             throw new Rejected("role");
         }
-        if (List.of("synchronize", "advance", "line-map", "set-breakpoint", "delete-breakpoint", "get-value", "detach").contains(operation) && !attached) {
+        if (List.of("synchronize", "advance", "line-map", "set-breakpoint", "delete-breakpoint", "toggle-breakpoint", "get-value", "detach").contains(operation) && !attached) {
             throw new Rejected("phase");
         }
         return switch (operation) {
@@ -409,8 +434,9 @@ final class ProbeWorker {
             case "line-map" -> lineMap(request);
             case "set-breakpoint" -> breakpoint(request, true);
             case "delete-breakpoint" -> breakpoint(request, false);
+            case "toggle-breakpoint" -> toggleBreakpoint(request);
             case "get-value" -> value(request);
-            case "detach" -> { var reply = simple(request, "DETACH_SESSION", false); attached = false; yield reply; }
+            case "detach" -> { var reply = simple(request, "DETACH_SESSION", false); attached = false; ownedBreakpoints.clear(); yield reply; }
             case "cancel" -> { fields(request, 0); var statement = running; if (statement != null) statement.cancel(); yield none(); }
             case "rollback" -> { fields(request, 0); connection.rollback(); rolledBack = true; yield none(); }
             case "abort" -> { fields(request, 0); abortPhysical(); yield none(); }

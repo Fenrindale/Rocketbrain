@@ -106,3 +106,36 @@ test('adapter rejects mismatched displayed source before starting Oracle Probe',
   const vscode = { EventEmitter: class { dispose() {} } };
   assert.throws(() => makeOracleProbeAdapter(vscode, {}, { routine, source: source + 'ALTERED' }), /Invalid captured/);
 });
+
+test('forced DAP requests preserve the pause on invalid cursor source or line and resume only through the selected force action', async () => {
+  const touched = [];
+  const exact = { path: '/workspace/approved.sql' };
+  const run = setup({
+    async checkBreakpointLine(line) { touched.push(['check', line]); if (line === 7) throw Error('Not executable.'); },
+    async forceStepOver() { touched.push(['over']); return stopped({ line: 5 }); },
+    async forceRunToCursor(line) { touched.push(['cursor', line]); return stopped({ line }); }
+  }, { sourcePath: exact.path });
+  try {
+    await run.start();
+    run.send('configurationDone');
+    const badSource = run.send('rocketbrain/forceRunToCursor', { source: { path: '/foreign.sql' }, line: 7 });
+    const sameLine = run.send('rocketbrain/forceRunToCursor', { source: exact, line: 3 });
+    const blank = run.send('rocketbrain/forceRunToCursor', { source: exact, line: 7 });
+    await run.settled();
+    assert.equal(run.answer(badSource).success, false);
+    assert.equal(run.answer(sameLine).success, true);
+    assert.equal(run.answer(blank).success, false);
+    assert.equal(run.latestEvent('continued'), undefined);
+    const stack = run.send('stackTrace', { threadId: 1 });
+    await run.settled();
+    assert.deepEqual(run.answer(stack).body.stackFrames[0].source, { name: 'OBSERVE.sql', path: exact.path });
+    const over = run.send('rocketbrain/forceStepOver');
+    await run.settled();
+    assert.equal(run.answer(over).success, true);
+    const cursor = run.send('rocketbrain/forceRunToCursor', { source: exact, line: 8 });
+    await run.settled();
+    assert.equal(run.answer(cursor).success, true);
+    assert.deepEqual(touched, [['check', 7], ['over'], ['check', 8], ['cursor', 8]]);
+    assert.equal(run.observed.filter(packet => packet.event === 'continued').length, 2);
+  } finally { run.adapter.dispose(); }
+});

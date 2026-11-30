@@ -133,7 +133,7 @@ function registerOracleProbeWorkbench(vscode, { jdbc, getMode }) {
             routine, source: source.text, sourcePath: document.uri.fsPath,
             variables: recipe.variables, arguments: args
           });
-          return { adapter, document, clearPassword: () => { password = undefined; } };
+          return { adapter, document, sourceHash: source.sourceHash, clearPassword: () => { password = undefined; } };
         }
       });
       try {
@@ -167,6 +167,22 @@ function registerOracleProbeWorkbench(vscode, { jdbc, getMode }) {
     }
   }
 
+  function forceStep(toCursor) {
+    const active = vscode.debug.activeDebugSession;
+    const owned = sessions.get(active?.id);
+    if (!trusted() || !owned) return;
+    if (!toCursor) return active.customRequest('rocketbrain/forceStepOver');
+
+    const editor = vscode.window.activeTextEditor;
+    const document = editor?.document;
+    if (owned.document !== document || routineSource(document)?.sourceHash !== owned.sourceHash) {
+      throw Error('Open the exact deployed Oracle routine source captured for this debug session.');
+    }
+    return active.customRequest('rocketbrain/forceRunToCursor', {
+      source: { path: document.uri.fsPath }, line: editor.selection.active.line + 1
+    });
+  }
+
   function handle(name, action) {
     return vscode.commands.registerCommand(name, async () => {
       try { return await action(); }
@@ -179,6 +195,8 @@ function registerOracleProbeWorkbench(vscode, { jdbc, getMode }) {
     handle('rocketbrain.oracle.chooseDebugConfiguration', () => launch(true)),
     handle('rocketbrain.oracle.evaluateScalar', () => evaluate(false)),
     handle('rocketbrain.oracle.quickEvaluateScalar', () => evaluate(true)),
+    handle('rocketbrain.oracle.forceStepOver', () => forceStep(false)),
+    handle('rocketbrain.oracle.forceRunToCursor', () => forceStep(true)),
     vscode.debug.registerDebugAdapterDescriptorFactory(DEBUG_TYPE, {
       createDebugAdapterDescriptor(session) {
         const token = session.configuration.rocketbrainLaunchToken;

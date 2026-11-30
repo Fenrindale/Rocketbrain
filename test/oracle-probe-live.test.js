@@ -12,7 +12,7 @@ const owner = 'RB_PROBE_TEST';
 const program = name => ({ owner, name, type: 'FUNCTION' });
 const live = { skip: !descriptor && 'Start the repository-owned Oracle Free verification workflow.', timeout: 120_000 };
 
-async function withProbe(program, exercise) {
+async function withProbe(program, exercise, duringSuppression) {
   const fixture = JSON.parse(await fs.readFile(descriptor, 'utf8'));
   assert.equal(fixture.kind, 'RocketbrainOwnedOracleFreeProbeFixture-v1');
   assert.equal(fixture.profile.host, '127.0.0.1');
@@ -20,12 +20,12 @@ async function withProbe(program, exercise) {
   assert.equal(fixture.origin.owner, owner);
   assert.equal(fixture.origin.container, 'FREEPDB1');
   assert.match(fixture.origin.id, /^probe-[a-f\d]{24}$/);
-  const transport = createOracleProbeJdbcTransport({ async resolveProfile(id, revision) {
+  const jdbc = createOracleProbeJdbcTransport({ async resolveProfile(id, revision) {
     assert.equal(id, fixture.origin.id);
     assert.equal(revision, fixture.origin.revision);
     return fixture.profile;
   } });
-  const observer = await transport.openController(fixture.origin, deadline());
+  const observer = await jdbc.openController(fixture.origin, deadline());
   let source;
   try { source = await observer.inspectSource(program, deadline()); }
   finally {
@@ -35,6 +35,14 @@ async function withProbe(program, exercise) {
   }
   assert.match(source?.sourceHash, /^[a-f\d]{64}$/);
   assert.equal(source.debuggable, true);
+  const transport = duringSuppression ? { ...jdbc, async openController(...args) {
+    const lease = await jdbc.openController(...args);
+    return { ...lease, async setBreakpointEnabled(id, enabled, commandDeadline) {
+      const result = await lease.setBreakpointEnabled(id, enabled, commandDeadline);
+      if (!enabled && result.status === 'success') await duringSuppression();
+      return result;
+    } };
+  } } : jdbc;
   const session = new OracleProbeSession(transport, fixture.origin, { commandTimeoutMs: 15_000, runTimeoutMs: 90_000,
     cleanupTimeoutMs: 5_000, serverTimeoutSeconds: 30 });
   try {
@@ -45,20 +53,26 @@ async function withProbe(program, exercise) {
   } finally { await session.stop(); }
 }
 
-async function breakAt(session, location) {
-  const breakpoint = await session.setBreakpoint(location.line);
+async function breakAt(session, location, breakpoint) {
+  breakpoint ??= await session.setBreakpoint(location.line);
   const stopped = await session.step('resume');
   assert.equal(stopped.reason, 'reason_breakpoint');
-  assert.equal(stopped.breakpointId, breakpoint.id);
   assert.deepEqual(stopped.location, location);
+  assert.equal(stopped.breakpointId, breakpoint.id);
   return stopped;
 }
 
-async function finish(session) {
+async function readNumber(session, name) {
+  const result = await session.readScalar(name);
+  assert.equal(result.kind, 'value');
+  return Number(result.value.trim());
+}
+
+async function finish(session, value) {
   const result = await session.step('resume');
   assert.equal(result.kind, 'finished');
   assert.equal(result.value.type, 'NUMBER');
-  assert.equal(Number(result.value.value), 21);
+  assert.equal(Number(result.value.value), value);
   assert.deepEqual(result.cleanup, { complete: true, issues: [] });
   assert.equal(session.phase, 'closed');
 }
@@ -66,21 +80,17 @@ async function finish(session) {
 test('Oracle Database Free Probe breaks, reads a local scalar, steps and returns an owned function result', live,
   () => withProbe(program('RB_PROBE_CALCULATE'), async (session, here) => {
     await breakAt(session, here(7));
-    const before = await session.readScalar('V_TOTAL');
-    assert.equal(before.kind, 'value');
-    assert.equal(Number(before.value.trim()), 7);
+    assert.equal(await readNumber(session, 'V_TOTAL'), 7);
     assert.equal(await session.removeBreakpoint(7), true);
 
     const stepped = await session.step('stepOver');
     assert.equal(stepped.kind, 'paused');
     assert.deepEqual(stepped.location, here(8));
-    const after = await session.readScalar('V_TOTAL');
-    assert.equal(after.kind, 'value');
-    assert.equal(Number(after.value.trim()), 21);
-    await finish(session);
+    assert.equal(await readNumber(session, 'V_TOTAL'), 21);
+    await finish(session, 21);
   }));
 
-test('Oracle Probe step into stops at the next plain source line, then enters a nested owned function', live,
+test('Oracle Probe step into stops at the next line and enters a nested owned function', live,
   () => withProbe(program('RB_PROBE_NESTED'), async (session, here) => {
     await breakAt(session, here(6));
     assert.equal(await session.removeBreakpoint(6), true);
@@ -90,7 +100,58 @@ test('Oracle Probe step into stops at the next plain source line, then enters a 
 
     const nested = await session.step('stepInto');
     assert.equal(nested.kind, 'paused');
-    assert.deepEqual(nested.location && { owner: nested.location.owner, name: nested.location.name, type: nested.location.type }, program('RB_PROBE_HELPER'));
+    assert.deepEqual(nested.location && { owner: nested.location.owner, name: nested.location.name, type: nested.location.type },
+      program('RB_PROBE_HELPER'));
     assert.ok(nested.stackDepth > ordinary.stackDepth);
-    await finish(session);
+    await finish(session, 21);
+  }));
+
+test('Oracle force step over skips recursive breakpoints while the parallel ordinary session still hits them', live,
+  () => withProbe(program('RB_PROBE_RECURSE'), async (ordinary, here) => {
+    const ordinaryBreakpoint = await ordinary.setBreakpoint(7);
+    const ordinaryStart = await breakAt(ordinary, here(7), ordinaryBreakpoint);
+    let nested;
+    await withProbe(program('RB_PROBE_RECURSE'), async (forced) => {
+      const forcedStart = await breakAt(forced, here(7));
+      const retained = await forced.setBreakpoint(10);
+      const next = await forced.forceStepOver();
+      assert.deepEqual(nested.location, here(7));
+      assert.equal(nested.breakpointId, ordinaryBreakpoint.id);
+      assert.ok(nested.stackDepth > ordinaryStart.stackDepth);
+
+      assert.deepEqual(next.location, here(8));
+      assert.equal(next.stackDepth, forcedStart.stackDepth);
+      assert.equal(next.breakpointId, null);
+      assert.equal(await readNumber(forced, 'V_TOTAL'), 4);
+      await breakAt(forced, here(10), retained);
+      await finish(forced, 5);
+    }, async () => {
+      // Wait for the other session while the first Oracle breakpoint is disabled.
+      nested ??= await ordinary.step('stepOver');
+    });
+  }));
+
+test('Oracle forced cursor skips ordinary lines, removes its private point, and restores the user breakpoints', live,
+  () => withProbe(program('RB_PROBE_CALCULATE'), async (session, here) => {
+    await breakAt(session, here(6));
+    await session.setBreakpoint(7);
+    const existing = await session.setBreakpoint(9);
+    const retained = await session.setBreakpoint(10);
+    await assert.rejects(session.forceRunToCursor(3), { code: 'invalid-line' });
+    assert.equal(session.phase, 'paused');
+
+    const temporary = await session.forceRunToCursor(8);
+    assert.deepEqual(temporary.location, here(8));
+    assert.equal(temporary.reason, 'reason_line');
+    assert.equal(temporary.breakpointId, null);
+
+    const existingTarget = await session.forceRunToCursor(9);
+    assert.deepEqual(existingTarget.location, here(9));
+    assert.equal(existingTarget.breakpointId, existing.id);
+    assert.equal(await session.setBreakpoint(9), existing);
+    // Oracle can stop again while processing the inline IF on this same line.
+    assert.equal(await session.removeBreakpoint(9), true);
+
+    await breakAt(session, here(10), retained);
+    await finish(session, 21);
   }));
