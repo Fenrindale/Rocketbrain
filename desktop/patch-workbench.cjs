@@ -84,7 +84,7 @@ function compiledRegistration(source = fs.readFileSync(moduleSource, 'utf8')) {
     tsconfigRaw: { compilerOptions: { experimentalDecorators: true } },
   }).code;
   // These names identify the contribution services in the exact digest verified below.
-  return `;((DisposableStore,MenuId,MenuRegistry,ICommandService,IContextKeyService,INotificationService,registerWorkbenchContribution2,WorkbenchPhase,IViewDescriptorService,IExtensionService,IWorkbenchLayoutService,IViewsService,ViewContainerLocation,Parts,Position,IQuickInputService,Registry,QuickAccessExtensions)=>{\n${registration}})(P,F,De,ye,ne,Ae,st,rt,Co,Tt,Ed,hi,{Sidebar:0,Panel:1,AuxiliaryBar:2},{TITLEBAR_PART:"workbench.parts.titlebar",EDITOR_PART:"workbench.parts.editor",STATUSBAR_PART:"workbench.parts.statusbar",ACTIVITYBAR_PART:"workbench.parts.activitybar",SIDEBAR_PART:"workbench.parts.sidebar",AUXILIARYBAR_PART:"workbench.parts.auxiliarybar",PANEL_PART:"workbench.parts.panel"},{BOTTOM:2},tt,he,lm);\n`;
+  return `;((DisposableStore,MenuId,MenuRegistry,ICommandService,IContextKeyService,INotificationService,registerWorkbenchContribution2,WorkbenchPhase,IViewDescriptorService,IExtensionService,IWorkbenchLayoutService,IViewsService,ViewContainerLocation,Parts,Position,IQuickInputService,Registry,QuickAccessExtensions,CommandsRegistry)=>{\n${registration}})(P,F,De,ye,ne,Ae,st,rt,Co,Tt,Ed,hi,{Sidebar:0,Panel:1,AuxiliaryBar:2},{TITLEBAR_PART:"workbench.parts.titlebar",EDITOR_PART:"workbench.parts.editor",STATUSBAR_PART:"workbench.parts.statusbar",ACTIVITYBAR_PART:"workbench.parts.activitybar",SIDEBAR_PART:"workbench.parts.sidebar",AUXILIARYBAR_PART:"workbench.parts.auxiliarybar",PANEL_PART:"workbench.parts.panel"},{BOTTOM:2},tt,he,lm,Ke);\n`;
 }
 
 function patchCompiledWorkbench(appRoot) {

@@ -1,6 +1,6 @@
 import { DisposableStore } from '../../base/common/lifecycle.js';
 import { MenuId, MenuRegistry } from '../../platform/actions/common/actions.js';
-import { ICommandService } from '../../platform/commands/common/commands.js';
+import { CommandsRegistry, ICommandService } from '../../platform/commands/common/commands.js';
 import { IContextKeyService } from '../../platform/contextkey/common/contextkey.js';
 import { INotificationService } from '../../platform/notification/common/notification.js';
 import { Extensions as QuickAccessExtensions, IQuickAccessRegistry } from '../../platform/quickinput/common/quickAccess.js';
@@ -85,6 +85,11 @@ function desktopCommandAvailable(id: string): boolean {
 	return !desktopExcludedCommands.has(command) && !desktopExcludedCommandPrefixes.some(prefix => command.startsWith(prefix));
 }
 
+// Native workbench commands can run before the restored window contribution.
+// Filter at registry lookup so startup calls, listings and late registrations agree.
+const nativeCommand = CommandsRegistry.getCommand.bind(CommandsRegistry);
+CommandsRegistry.getCommand = id => desktopCommandAvailable(id) ? nativeCommand(id) : undefined;
+
 const nativeMenuItems = MenuRegistry.getMenuItems.bind(MenuRegistry);
 MenuRegistry.getMenuItems = menu => nativeMenuItems(menu)
 	.filter(item => 'submenu' in item ? !desktopExcludedSubmenus.has(item.submenu.id) : desktopCommandAvailable(item.command.id))
@@ -144,12 +149,6 @@ class RocketbrainWorkbench {
 		const window = this.root.ownerDocument.defaultView!;
 		this.titleBar = layout.getContainer(window, Parts.TITLEBAR_PART)?.querySelector<HTMLElement>('.titlebar-container') ?? undefined;
 		const activityBar = layout.getContainer(window, Parts.ACTIVITYBAR_PART);
-		const execute = commands.executeCommand;
-		const executeNative = execute.bind(commands);
-		commands.executeCommand = <R = unknown>(id: string, ...args: unknown[]): Promise<R | undefined> => desktopCommandAvailable(id)
-			? executeNative<R>(id, ...args)
-			: Promise.reject(new Error('This action is unavailable in the desktop workbench.'));
-		this.disposables.add({ dispose: () => { commands.executeCommand = execute; } });
 
 		const trusted = () => this.context.getContextKeyValue('isWorkspaceTrusted') === true;
 		const project = () => trusted() && Number(this.context.getContextKeyValue('workspaceFolderCount')) > 0;

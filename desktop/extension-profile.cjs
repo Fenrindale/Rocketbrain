@@ -64,7 +64,6 @@ function applyDesktopExtensionProfile(manifest) {
     'workbench.layoutControl.enabled': false,
     'chat.disableAIFeatures': true,
     'extensions.ignoreRecommendations': true,
-    'extensions.autoCheckUpdates': false,
   };
   delete contributions.themes;
   return result;

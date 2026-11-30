@@ -42,7 +42,6 @@ test('Desktop projection removes exclusive extension contributions and leaves or
   assert.equal(contributions.configurationDefaults['workbench.layoutControl.enabled'], false);
   assert.equal(contributions.configurationDefaults['chat.disableAIFeatures'], true);
   assert.equal(contributions.configurationDefaults['extensions.ignoreRecommendations'], true);
-  assert.equal(contributions.configurationDefaults['extensions.autoCheckUpdates'], false);
   assert.deepEqual(applyDesktopExtensionProfile(desktop), desktop);
   assert.deepEqual(manifest, original);
 });

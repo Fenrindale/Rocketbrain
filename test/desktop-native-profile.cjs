@@ -17,6 +17,7 @@ assert.equal(path.basename(exe).toLowerCase(), 'rocketbrain.exe');
 const app = path.join(path.dirname(exe), 'resources', 'app');
 const product = JSON.parse(fs.readFileSync(path.join(app, 'product.json'), 'utf8'));
 assert.equal(product.nameShort, 'Rocketbrain');
+assert.equal(product.extensionsGallery, undefined, 'Desktop package must omit the host extension gallery.');
 const manifestFile = path.join(app, 'extensions', 'rocketbrain', 'package.json');
 const manifest = JSON.parse(fs.readFileSync(manifestFile, 'utf8'));
 assert.equal(manifest.rocketbrainDesktopProfile?.version, 1, 'Expected a reduced Desktop package.');
@@ -30,6 +31,7 @@ const profile = path.join(evidence, 'profile');
 const driver = path.join(evidence, 'driver');
 const quit = path.join(evidence, 'quit');
 const probeFile = path.join(evidence, 'commands.json');
+const runProbe = path.join(evidence, 'run-probe');
 for (const directory of [project, path.join(profile, 'User'), driver]) fs.mkdirSync(directory, { recursive: true });
 fs.writeFileSync(path.join(project, 'fixture.txt'), 'Disposable Desktop profile fixture\n');
 const env = Object.fromEntries(Object.entries(process.env).filter(([name]) =>
@@ -37,7 +39,8 @@ const env = Object.fromEntries(Object.entries(process.env).filter(([name]) =>
 Object.assign(env, {
   GIT_CONFIG_GLOBAL: 'NUL', GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0',
   HTTP_PROXY: 'http://127.0.0.1:9', HTTPS_PROXY: 'http://127.0.0.1:9', ALL_PROXY: 'http://127.0.0.1:9',
-  NO_PROXY: 'localhost,127.0.0.1', RB_PROFILE_PROBE: probeFile, RB_PROFILE_QUIT: quit,
+  NO_PROXY: 'localhost,127.0.0.1', NODE_DISABLE_COMPILE_CACHE: '1',
+  RB_PROFILE_PROBE: probeFile, RB_PROFILE_ARM: runProbe, RB_PROFILE_QUIT: quit,
 });
 fs.writeFileSync(path.join(profile, 'User', 'settings.json'), JSON.stringify({
   'rocketbrain.java.enabled': false, 'git.autofetch': false,
@@ -83,6 +86,11 @@ exports.activate = async context => {
   try {
     const extension = vscode.extensions.getExtension('rocketbrain-local.rocketbrain');
     await extension.activate();
+    const deadline = Date.now() + 90000;
+    while (!fs.existsSync(process.env.RB_PROFILE_ARM)) {
+      if (Date.now() >= deadline) throw new Error('The reduced workbench did not arm the native command probes.');
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
     const commandNames = new Set(await vscode.commands.getCommands());
     const hostCommands = ${JSON.stringify(hostCommands)};
     const deferredCommands = ${JSON.stringify(deferredCommands)};
@@ -109,7 +117,7 @@ exports.activate = async context => {
       rejectedDeferred: await Promise.all(deferredCommands.filter(id => !commandNames.has(id)).map(check)),
       defaults: Object.fromEntries([
         'workbench.startupEditor', 'window.commandCenter', 'workbench.layoutControl.enabled',
-        'chat.disableAIFeatures', 'extensions.ignoreRecommendations', 'extensions.autoCheckUpdates',
+        'chat.disableAIFeatures', 'extensions.ignoreRecommendations',
       ].map(id => [id, vscode.workspace.getConfiguration().inspect(id)?.defaultValue])),
     };
   } catch (error) {
@@ -196,7 +204,9 @@ async function main() {
     `--extensionDevelopmentPath=${driver}`, '--disable-workspace-trust',
     '--disable-updates', '--disable-telemetry', '--disable-gpu', '--proxy-server=http://127.0.0.1:9',
     '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0'], { windowsHide: true, env });
-  let endpoint, browser, page, exit, tail = '';
+  let endpoint, browser, page, lastPage, exit, tail = '';
+  const guardedPages = new Set();
+  const rendererErrors = [];
   const capture = data => {
     tail = (tail + data).slice(-12000);
     endpoint ||= tail.match(/DevTools listening on (ws:\/\/127\.0\.0\.1:\d+\/devtools\/browser\/[\da-f-]+)/i)?.[1];
@@ -210,9 +220,20 @@ async function main() {
     browser = await chromium.connectOverCDP(endpoint);
     page = await waitFor(async () => {
       for (const context of browser.contexts()) for (const candidate of context.pages()) {
+        lastPage = candidate;
+        if (!guardedPages.has(candidate)) {
+          guardedPages.add(candidate);
+          candidate.on('pageerror', error => rendererErrors.push(error.message));
+          const session = await context.newCDPSession(candidate);
+          session.on('Log.entryAdded', event => {
+            if (event.entry.level === 'error') rendererErrors.push(event.entry.text);
+          });
+          await session.send('Log.enable');
+        }
         if (await rail(candidate).count()) return candidate;
       }
     }, 90000, 'The isolated Desktop tool rail did not appear.');
+    fs.writeFileSync(runProbe, '');
     const probe = await waitFor(() => fs.existsSync(probeFile) && JSON.parse(fs.readFileSync(probeFile, 'utf8')),
       90000, 'The native extension driver did not finish its command checks.');
     assert.ifError(probe.error && new Error(probe.error));
@@ -227,12 +248,12 @@ async function main() {
     for (const command of probe.rejectedDeferred) {
       assert.ok(command.rejected && /not found/i.test(command.reason), JSON.stringify(command));
     }
-    assert.deepEqual(probe.defaults, {
-      'workbench.startupEditor': 'none', 'window.commandCenter': false, 'workbench.layoutControl.enabled': false,
-      'chat.disableAIFeatures': true, 'extensions.ignoreRecommendations': true, 'extensions.autoCheckUpdates': false,
-    });
     record('Runtime command policy', 'Host-only commands reject direct calls and deferred Rocketbrain commands are absent');
     await exercise(page);
+    assert.deepEqual(probe.defaults, {
+      'workbench.startupEditor': 'none', 'window.commandCenter': false, 'workbench.layoutControl.enabled': false,
+      'chat.disableAIFeatures': true, 'extensions.ignoreRecommendations': true,
+    });
     fs.writeFileSync(quit, '');
     await waitFor(() => exit, 16000, 'The isolated window did not quit cleanly.');
     assert.equal(exit.code, 0);
@@ -242,11 +263,13 @@ async function main() {
       build: product.rocketbrainDesktop.version,
       installedWorkbenchSha256: crypto.createHash('sha256').update(workbench).digest('hex'),
       installedManifestSha256: crypto.createHash('sha256').update(fs.readFileSync(manifestFile)).digest('hex'),
-      commands: probe, steps,
+      extensionGalleryPresent: false, commands: probe, steps,
     }, null, 2));
     console.log('PASS ' + receipt);
   } catch (error) {
-    if (page && !exit) await page.screenshot({ path: path.join(evidence, 'failed.png'), timeout: 5000 }).catch(() => {});
+    if (lastPage && !exit) await lastPage.screenshot({ path: path.join(evidence, 'failed.png'), timeout: 5000 }).catch(() => {});
+    fs.writeFileSync(path.join(evidence, 'startup-diagnostics.json'),
+      JSON.stringify({ error: error.message, rendererErrors, processOutput: tail }, null, 2));
     throw error;
   } finally {
     if (!exit) child.kill();

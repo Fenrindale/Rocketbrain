@@ -94,8 +94,9 @@ $product['rocketbrainDesktop'] = [ordered]@{
     extensionVersion = $extension.version
     extensionVsixSha256 = $vsixHash
 }
+# The renderer reads defaultChatAgent when it initializes its account and chat services.
 foreach ($hostService in @('updateUrl', 'downloadUrl', 'extensionsGallery', 'extensionRecommendations', 'extensionTips',
-    'remoteExtensionTips', 'virtualWorkspaceExtensionTips', 'tipsAndTricksUrl', 'defaultChatAgent', 'chatParticipantRegistry',
+    'remoteExtensionTips', 'virtualWorkspaceExtensionTips', 'tipsAndTricksUrl', 'chatParticipantRegistry',
     'chatSessionRecommendations', 'configurationSync.store')) {
     $product.Remove($hostService)
 }

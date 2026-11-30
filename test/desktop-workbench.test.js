@@ -6,6 +6,12 @@ const test = require('node:test');
 const vm = require('node:vm');
 const { compiledRegistration } = require('../desktop/patch-workbench.cjs');
 
+const exclusiveNativeCommands = [
+  'workbench.action.showCommands', 'workbench.action.openView', 'workbench.view.extensions', 'workbench.extensions.installExtension',
+  'workbench.action.chat.open', 'inlineChat.start', 'workbench.action.openWalkthrough',
+  'workbench.action.remote.showMenu', 'workbench.userDataSync.actions.turnOn', 'workbench.mcp.listServer',
+];
+
 function createWorkbench(initialMode = 'intellij', restoredOutline = false, workspaceFolderCount = 1, restoredNative = []) {
   const contextValues = new Map([
     ['rocketbrain.workspaceMode', initialMode],
@@ -40,6 +46,13 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   const menuRegistry = {
     appendMenuItems(items) { menus.push(...items); },
     getMenuItems() { return nativeMenus; },
+  };
+  const commandRegistry = {
+    getCommand(id) { return { id }; },
+    getCommands() {
+      const commands = ['workbench.action.files.openFolder', ...exclusiveNativeCommands].map(id => this.getCommand(id)).filter(Boolean);
+      return new Map(commands.map(command => [command.id, command]));
+    },
   };
   let contextListener;
   let partListener;
@@ -89,14 +102,16 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     rt: { AfterRestored: 3 },
     ye: decorate, ne: decorate, Ae: decorate, Co: decorate, Tt: decorate, Ed: decorate, hi: decorate,
     tt: decorate, he: { as(key) { assert.equal(key, 'workbench.contributions.quickaccess'); return quickAccess; } },
-    lm: { Quickaccess: 'workbench.contributions.quickaccess' },
+    lm: { Quickaccess: 'workbench.contributions.quickaccess' }, Ke: commandRegistry,
   });
+  const startupCommands = [...commandRegistry.getCommands().keys()];
 
   const updateContext = (key, value) => {
     contextValues.set(key, value);
     contextListener({ affectsSome: keys => keys.has(key) });
   };
   const commands = { async executeCommand(id) {
+    if (!commandRegistry.getCommand(id)) throw Error(`command '${id}' not found`);
     events.push(['command', id]);
     if (id.startsWith('rocketbrain.mode.')) updateContext('rocketbrain.workspaceMode', id.split('.').at(-1));
   } };
@@ -164,7 +179,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   const [javaTools, databaseTools, more] = rail.children;
   const button = label => [...header.children.flatMap(group => group.children), ...javaTools.children, ...databaseTools.children, more]
     .find(element => element.attributes.get('aria-label') === label);
-  return { button, events, menus, kinds, root, updateContext, rail, javaTools, databaseTools, statusItems, commands, menuRegistry, quickAccess };
+  return { button, events, menus, kinds, root, updateContext, rail, javaTools, databaseTools, statusItems, commands, menuRegistry, quickAccess, startupCommands };
 }
 
 test('the native shell docks Java and database tools around the editor and restores each mode', async () => {
@@ -297,19 +312,16 @@ test('the side rail connects each tool button directly to its native view or com
   assert.deepEqual(events.at(-1), ['pick', 'Select a tool window', ['Database Explorer', 'Query Results', 'Files']]);
 });
 
-test('desktop drops exclusive native menus, commands and typed quick access prefixes', async () => {
-  const { commands, events, menuRegistry, quickAccess } = createWorkbench();
+test('desktop filters native commands at startup and blocks their menus and quick access prefixes', async () => {
+  const { commands, events, menuRegistry, quickAccess, startupCommands } = createWorkbench();
   await flush();
+  assert.deepEqual(startupCommands, ['workbench.action.files.openFolder']);
   const menu = menuRegistry.getMenuItems('any');
   assert.equal(menu.length, 1);
   assert.equal(menu[0].command.id, 'workbench.action.files.openFolder');
   assert.equal(menu[0].alt, undefined);
-  for (const command of [
-    'workbench.action.showCommands', 'workbench.action.openView', 'workbench.view.extensions', 'workbench.extensions.installExtension',
-    'workbench.action.chat.open', 'inlineChat.start', 'workbench.action.openWalkthrough',
-    'workbench.action.remote.showMenu', 'workbench.userDataSync.actions.turnOn', 'workbench.mcp.listServer',
-  ]) {
-    await assert.rejects(commands.executeCommand(command), /unavailable in the desktop workbench/);
+  for (const command of exclusiveNativeCommands) {
+    await assert.rejects(commands.executeCommand(command), /not found/);
     assert.equal(events.some(event => event[1] === command), false);
   }
   for (const command of [
