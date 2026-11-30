@@ -1,0 +1,540 @@
+{
+  "package": {
+    "desktopVersion": "0.17.0",
+    "platform": "win32-x64",
+    "baseArchiveSha256": "a1090868af8ac0ac04c22d79fdd02246fa115a78daf38a741d8db06df1753c1d",
+    "codeOssCommit": "e646868227c3e3a9e3f24277c8c7220be42c0be7",
+    "workbenchSha256": "8d2d6c227e7119961b304e09b647d3efc390902843d87f4aa4275c0620f118bf",
+    "extensionVersion": "0.180.18",
+    "extensionVsixSha256": "bf2e4d29ef698daf8acbaf8bd894b5985945d2f6d812c930623a8da49611045e",
+    "desktopManifestSha256": "781f9456e54a929ba9a706c6eb8a8a2c1ca71a259501ecf62e83f39f4c506bc5",
+    "installerFile": "RocketbrainDesktop-0.17.0-win32-x64-setup.exe",
+    "installerSha256": "28461c4ca2cc12b30a8dec7326bbdd5b50f5881d6f0f3508c92952f34a09c567",
+    "installerBytes": 218159907
+  },
+  "buildSource": "36f37d6923bf90e50b4b1493bbff94301acf03b3",
+  "ci": {
+    "head": "36f37d6923bf90e50b4b1493bbff94301acf03b3",
+    "run": 46422756166,
+    "url": "https://github.com/Fenrindale/Rocketbrain/actions/runs/46422756166",
+    "conclusion": "success",
+    "vsixSha256": "bf2e4d29ef698daf8acbaf8bd894b5985945d2f6d812c930623a8da49611045e",
+    "matchingVsixPayloads": 40
+  },
+  "setupUpgrade": {
+    "from": "0.16.0",
+    "to": "0.17.0",
+    "installerExit": 0,
+    "updateChannel": "development",
+    "windowsProductVersion": "0.17.0",
+    "windowsFileVersion": "0.17.0",
+    "installedExtensionSha256": "a7035fc698d8d624e440e2ea6546805bb37d84cd93261bbb94fbccc0a5692102",
+    "workbenchSha256": "8d2d6c227e7119961b304e09b647d3efc390902843d87f4aa4275c0620f118bf",
+    "manifestSha256": "781f9456e54a929ba9a706c6eb8a8a2c1ca71a259501ecf62e83f39f4c506bc5"
+  },
+  "craftAnything": {
+    "version": "0.6.1",
+    "inspected": 40,
+    "evidenceId": "ev_2fcf3e015a89fcb46773299c4c734c034f7c5180c3a3bc90f67de8f753822825",
+    "bundleSha256": "a7035fc698d8d624e440e2ea6546805bb37d84cd93261bbb94fbccc0a5692102",
+    "installedComparison": "ev_caa02733bbe814070dbd79bbf6ef54bc97fd120325e043ea63ed2fa56f30b16d",
+    "unchangedAppEntries": 7133,
+    "inactiveLegacyAndCacheEntries": 201
+  },
+  "keymap": {
+    "baseline": "jetbrains-windows-2026.3-2026-11-30",
+    "auditItems": 400,
+    "linked": 370,
+    "partial": 30,
+    "missing": 0,
+    "unconfirmed": 0,
+    "deferred": 0,
+    "connectionPercent": 92.5,
+    "windowsVerified": 320,
+    "windowsVerificationPercent": 80,
+    "linkedPendingWindowsVerification": 50,
+    "remainingConnection": 30,
+    "updatedRows": [
+      "D003",
+      "D009",
+      "I109",
+      "I156",
+      "D148",
+      "I112",
+      "D109"
+    ],
+    "newlyWindowsVerified": [
+      "D009",
+      "I156",
+      "I109",
+      "I114",
+      "I115",
+      "D111",
+      "D112",
+      "I118",
+      "I119",
+      "I120",
+      "I121",
+      "I122",
+      "I123",
+      "D003"
+    ],
+    "partialInputsVerified": [
+      "D093",
+      "D141",
+      "I112",
+      "D109"
+    ],
+    "supplementalWindowsVerified": 33
+  },
+  "databaseDdlVerification": {
+    "engines": [
+      "MySQL 8.4.13",
+      "MariaDB 11.4.8"
+    ],
+    "scope": "Compiled six generated definitions per engine, confirmed the disabled event, exercised the trigger, and checked that the foreign key rejected an unmatched row."
+  },
+  "windowsRuntime": [
+    {
+      "name": "database-generate-mysql",
+      "installedExtensionSha256": "a7035fc698d8d624e440e2ea6546805bb37d84cd93261bbb94fbccc0a5692102",
+      "database": "8.4.13",
+      "scope": "database-generate-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Database explorer and SQL editor → Alt+Insert",
+          "result": "Displayed source, console and driver actions from a live table, generated a table-qualified trigger and a disabled event draft, then created a SQL file without editing the original query."
+        }
+      ]
+    },
+    {
+      "name": "database-generate-mariadb",
+      "installedExtensionSha256": "a7035fc698d8d624e440e2ea6546805bb37d84cd93261bbb94fbccc0a5692102",
+      "database": "11.4.8-MariaDB",
+      "scope": "database-generate-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Database explorer and SQL editor → Alt+Insert",
+          "result": "Displayed source, console and driver actions from a live table, generated a table-qualified trigger and a disabled event draft, then created a SQL file without editing the original query."
+        }
+      ]
+    },
+    {
+      "name": "recent-changes-mysql",
+      "installedExtensionSha256": "a7035fc698d8d624e440e2ea6546805bb37d84cd93261bbb94fbccc0a5692102",
+      "database": "8.4.13",
+      "scope": "recent-changes-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Database unsaved workspace edit → Alt+Shift+C",
+          "result": "Compared the unsaved workspace edit with the last saved text and verified that the disk contents were unchanged."
+        }
+      ]
+    },
+    {
+      "name": "recent-changes-mariadb",
+      "installedExtensionSha256": "a7035fc698d8d624e440e2ea6546805bb37d84cd93261bbb94fbccc0a5692102",
+      "database": "11.4.8-MariaDB",
+      "scope": "recent-changes-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Database unsaved workspace edit → Alt+Shift+C",
+          "result": "Compared the unsaved workspace edit with the last saved text and verified that the disk contents were unchanged."
+        }
+      ]
+    },
+    {
+      "name": "workspace-navigation-mysql",
+      "installedExtensionSha256": "a7035fc698d8d624e440e2ea6546805bb37d84cd93261bbb94fbccc0a5692102",
+      "database": "8.4.13",
+      "scope": "workspace-navigation-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Database navigation → Ctrl+Alt+Left",
+          "result": "Returned from another file to the exact earlier navigation line."
+        },
+        {
+          "action": "Database navigation → Ctrl+Alt+Right",
+          "result": "Returned to the later file from the navigation stack."
+        }
+      ]
+    },
+    {
+      "name": "workspace-navigation-mariadb",
+      "installedExtensionSha256": "a7035fc698d8d624e440e2ea6546805bb37d84cd93261bbb94fbccc0a5692102",
+      "database": "11.4.8-MariaDB",
+      "scope": "workspace-navigation-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Database navigation → Ctrl+Alt+Left",
+          "result": "Returned from another file to the exact earlier navigation line."
+        },
+        {
+          "action": "Database navigation → Ctrl+Alt+Right",
+          "result": "Returned to the later file from the navigation stack."
+        }
+      ]
+    },
+    {
+      "name": "shared-interaction-mysql",
+      "installedExtensionSha256": "a7035fc698d8d624e440e2ea6546805bb37d84cd93261bbb94fbccc0a5692102",
+      "database": "8.4.13",
+      "scope": "shared-interaction-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Database installed editor and tools → Alt+J",
+          "result": "Selected the word at the caret and then increased the selection count across the next two matches."
+        },
+        {
+          "action": "Database installed editor and tools → Alt+Shift+J",
+          "result": "Removed only the last of three simultaneous occurrence selections."
+        },
+        {
+          "action": "Database installed editor and tools → Ctrl+Alt+Shift+J",
+          "result": "Selected all three occurrences in the fixture from the caret inside its first occurrence."
+        },
+        {
+          "action": "Database installed editor and tools → Alt+Shift+G",
+          "result": "Inserted text at the exact end of each of the two selected rows and left the third row unchanged."
+        },
+        {
+          "action": "Database installed editor and tools → Alt+Shift+Insert",
+          "result": "Enabled and disabled column selection, confirmed by the working status indicator."
+        },
+        {
+          "action": "Database installed editor and tools → Alt+Shift+.",
+          "result": "Increased the measured font size of text in the active editor."
+        },
+        {
+          "action": "Database installed editor and tools → Alt+Shift+Comma",
+          "result": "Returned the active editor text to its original measured font size."
+        },
+        {
+          "action": "Database installed editor and tools → Ctrl+F3",
+          "result": "Moved from the word under the caret to its next occurrence and selected its exact length."
+        },
+        {
+          "action": "Database installed editor and tools → Ctrl+Shift+Backspace",
+          "result": "Returned from another file to the exact line of the most recent unsaved edit and restored the fixture."
+        },
+        {
+          "action": "Database installed editor and tools → Alt+4",
+          "result": "Focused the Files tool from the editor and verified focus inside its dock."
+        },
+        {
+          "action": "Database installed editor and tools → Ctrl+Alt+S",
+          "result": "Opened the settings editor and verified that its search control was visible."
+        },
+        {
+          "action": "Database installed editor and tools → Ctrl+Shift+R",
+          "result": "Opened the workspace search tool with the replace input expanded."
+        },
+        {
+          "action": "Database installed editor and tools → Ctrl+Alt+Shift+Insert",
+          "result": "Created a new scratch editor through the shortcut and selected Plain Text."
+        },
+        {
+          "action": "Database installed editor and tools → Ctrl+Shift+N",
+          "result": "Searched by the target file name and opened the matched workspace file."
+        }
+      ]
+    },
+    {
+      "name": "shared-interaction-mariadb",
+      "installedExtensionSha256": "a7035fc698d8d624e440e2ea6546805bb37d84cd93261bbb94fbccc0a5692102",
+      "database": "11.4.8-MariaDB",
+      "scope": "shared-interaction-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Database installed editor and tools → Alt+J",
+          "result": "Selected the word at the caret and then increased the selection count across the next two matches."
+        },
+        {
+          "action": "Database installed editor and tools → Alt+Shift+J",
+          "result": "Removed only the last of three simultaneous occurrence selections."
+        },
+        {
+          "action": "Database installed editor and tools → Ctrl+Alt+Shift+J",
+          "result": "Selected all three occurrences in the fixture from the caret inside its first occurrence."
+        },
+        {
+          "action": "Database installed editor and tools → Alt+Shift+G",
+          "result": "Inserted text at the exact end of each of the two selected rows and left the third row unchanged."
+        },
+        {
+          "action": "Database installed editor and tools → Alt+Shift+Insert",
+          "result": "Enabled and disabled column selection, confirmed by the working status indicator."
+        },
+        {
+          "action": "Database installed editor and tools → Alt+Shift+.",
+          "result": "Increased the measured font size of text in the active editor."
+        },
+        {
+          "action": "Database installed editor and tools → Alt+Shift+Comma",
+          "result": "Returned the active editor text to its original measured font size."
+        },
+        {
+          "action": "Database installed editor and tools → Ctrl+F3",
+          "result": "Moved from the word under the caret to its next occurrence and selected its exact length."
+        },
+        {
+          "action": "Database installed editor and tools → Ctrl+Shift+Backspace",
+          "result": "Returned from another file to the exact line of the most recent unsaved edit and restored the fixture."
+        },
+        {
+          "action": "Database installed editor and tools → Alt+4",
+          "result": "Focused the Files tool from the editor and verified focus inside its dock."
+        },
+        {
+          "action": "Database installed editor and tools → Ctrl+Alt+S",
+          "result": "Opened the settings editor and verified that its search control was visible."
+        },
+        {
+          "action": "Database installed editor and tools → Ctrl+Shift+R",
+          "result": "Opened the workspace search tool with the replace input expanded."
+        },
+        {
+          "action": "Database installed editor and tools → Ctrl+Alt+Shift+Insert",
+          "result": "Created a new scratch editor through the shortcut and selected Plain Text."
+        },
+        {
+          "action": "Database installed editor and tools → Ctrl+Shift+N",
+          "result": "Searched by the target file name and opened the matched workspace file."
+        }
+      ]
+    },
+    {
+      "name": "sql-type-mysql",
+      "installedExtensionSha256": "a7035fc698d8d624e440e2ea6546805bb37d84cd93261bbb94fbccc0a5692102",
+      "database": "8.4.13",
+      "scope": "sql-type-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Database SQL editor → Ctrl+Shift+Space",
+          "result": "Filtered the live integer comparison to the matching column, excluded VARCHAR and inserted the qualified choice."
+        },
+        {
+          "action": "Database SQL editor → Ctrl+Alt+Shift+I",
+          "result": "Selected Unknown column by name, returned the one matching finding and highlighted it without running the SQL."
+        }
+      ]
+    },
+    {
+      "name": "sql-type-mariadb",
+      "installedExtensionSha256": "a7035fc698d8d624e440e2ea6546805bb37d84cd93261bbb94fbccc0a5692102",
+      "database": "11.4.8-MariaDB",
+      "scope": "sql-type-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Database SQL editor → Ctrl+Shift+Space",
+          "result": "Filtered the live integer comparison to the matching column, excluded VARCHAR and inserted the qualified choice."
+        },
+        {
+          "action": "Database SQL editor → Ctrl+Alt+Shift+I",
+          "result": "Selected Unknown column by name, returned the one matching finding and highlighted it without running the SQL."
+        }
+      ]
+    },
+    {
+      "name": "search-navigation-mysql",
+      "installedExtensionSha256": "a7035fc698d8d624e440e2ea6546805bb37d84cd93261bbb94fbccc0a5692102",
+      "database": "8.4.13",
+      "scope": "search-navigation-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Database editor → Ctrl+E",
+          "result": "Opened the Recent Files list and activated the exact previously opened fixture."
+        },
+        {
+          "action": "Database editor tabs → Alt+Right",
+          "result": "Selected the adjacent tab on the right."
+        },
+        {
+          "action": "Database editor tabs → Alt+Left",
+          "result": "Returned to the adjacent tab on the left."
+        },
+        {
+          "action": "Database editor Find → F3",
+          "result": "Advanced from the first to the second of three document matches."
+        },
+        {
+          "action": "Database editor Find → Shift+F3",
+          "result": "Returned from the second to the first document match."
+        },
+        {
+          "action": "Database editor → Ctrl+R",
+          "result": "Opened Replace, changed the exact owned occurrence and restored it with Undo."
+        },
+        {
+          "action": "Database Search results → Ctrl+Alt+Down",
+          "result": "Selected the next exact file match in the Search tool window."
+        },
+        {
+          "action": "Database Search results → Ctrl+Alt+Up",
+          "result": "Selected the previous exact file match in the same Search view."
+        },
+        {
+          "action": "Database Search tool window → Shift+Escape",
+          "result": "Hid the focused Search tool while the selected file stayed open."
+        },
+        {
+          "action": "Database tool windows → Alt+F12",
+          "result": "Opened the actual integrated Terminal panel and hid it again without changing the active editor."
+        }
+      ]
+    },
+    {
+      "name": "search-navigation-mariadb",
+      "installedExtensionSha256": "a7035fc698d8d624e440e2ea6546805bb37d84cd93261bbb94fbccc0a5692102",
+      "database": "11.4.8-MariaDB",
+      "scope": "search-navigation-database",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Database editor → Ctrl+E",
+          "result": "Opened the Recent Files list and activated the exact previously opened fixture."
+        },
+        {
+          "action": "Database editor tabs → Alt+Right",
+          "result": "Selected the adjacent tab on the right."
+        },
+        {
+          "action": "Database editor tabs → Alt+Left",
+          "result": "Returned to the adjacent tab on the left."
+        },
+        {
+          "action": "Database editor Find → F3",
+          "result": "Advanced from the first to the second of three document matches."
+        },
+        {
+          "action": "Database editor Find → Shift+F3",
+          "result": "Returned from the second to the first document match."
+        },
+        {
+          "action": "Database editor → Ctrl+R",
+          "result": "Opened Replace, changed the exact owned occurrence and restored it with Undo."
+        },
+        {
+          "action": "Database Search results → Ctrl+Alt+Down",
+          "result": "Selected the next exact file match in the Search tool window."
+        },
+        {
+          "action": "Database Search results → Ctrl+Alt+Up",
+          "result": "Selected the previous exact file match in the same Search view."
+        },
+        {
+          "action": "Database Search tool window → Shift+Escape",
+          "result": "Hid the focused Search tool while the selected file stayed open."
+        },
+        {
+          "action": "Database tool windows → Alt+F12",
+          "result": "Opened the actual integrated Terminal panel and hid it again without changing the active editor."
+        }
+      ]
+    },
+    {
+      "name": "surround-java",
+      "installedExtensionSha256": "a7035fc698d8d624e440e2ea6546805bb37d84cd93261bbb94fbccc0a5692102",
+      "database": "11.4.8-MariaDB",
+      "scope": "surround-java",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Java local declaration → Ctrl+Alt+T",
+          "result": "Kept the local variable visible after a try/catch/finally surround and verified the original source on Undo."
+        }
+      ],
+      "status": "partial"
+    },
+    {
+      "name": "background-tasks-java",
+      "installedExtensionSha256": "a7035fc698d8d624e440e2ea6546805bb37d84cd93261bbb94fbccc0a5692102",
+      "database": "11.4.8-MariaDB",
+      "scope": "background-tasks-java",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Java background Java test → Ctrl+Shift+F2",
+          "result": "Started an owned JUnit JVM with a Spring application context, selected it with the shortcut and confirmed its cancellation in the runner report."
+        }
+      ]
+    },
+    {
+      "name": "recent-changes-java",
+      "installedExtensionSha256": "a7035fc698d8d624e440e2ea6546805bb37d84cd93261bbb94fbccc0a5692102",
+      "database": "11.4.8-MariaDB",
+      "scope": "recent-changes-java",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Java unsaved workspace edit → Alt+Shift+C",
+          "result": "Compared the unsaved workspace edit with the last saved text and verified that the disk contents were unchanged."
+        }
+      ]
+    },
+    {
+      "name": "workspace-navigation-java",
+      "installedExtensionSha256": "a7035fc698d8d624e440e2ea6546805bb37d84cd93261bbb94fbccc0a5692102",
+      "database": "11.4.8-MariaDB",
+      "scope": "workspace-navigation-java",
+      "ownedFixtureStopped": true,
+      "steps": [
+        {
+          "action": "Java navigation → Ctrl+Alt+Left",
+          "result": "Returned from another file to the exact earlier navigation line."
+        },
+        {
+          "action": "Java navigation → Ctrl+Alt+Right",
+          "result": "Returned to the later file from the navigation stack."
+        },
+        {
+          "action": "Java bookmarks → F11",
+          "result": "Created an anonymous bookmark at the exact second line and retrieved it."
+        },
+        {
+          "action": "Java bookmarks → Ctrl+Shift+7",
+          "result": "Created a distinct digit bookmark at line one."
+        },
+        {
+          "action": "Java bookmarks → Shift+F11",
+          "result": "Opened all bookmarks and navigated to the selected anonymous entry."
+        },
+        {
+          "action": "Java bookmarks → Ctrl+7",
+          "result": "Navigated directly from line two to digit bookmark 7."
+        },
+        {
+          "action": "Java bookmarks → Ctrl+F11",
+          "result": "Assigned the letter A to the exact first line."
+        },
+        {
+          "action": "Java bookmarks → Ctrl+Shift+F11",
+          "result": "Opened the mnemonic list and confirmed that the anonymous bookmark was excluded."
+        }
+      ]
+    }
+  ],
+  "assets": [
+    {
+      "digest": "sha256:28461c4ca2cc12b30a8dec7326bbdd5b50f5881d6f0f3508c92952f34a09c567",
+      "name": "RocketbrainDesktop-0.17.0-win32-x64-setup.exe",
+      "size": 218159907
+    },
+    {
+      "digest": "sha256:92e18b7fe61369f2716373dc9533c1b431049cf4e00f26de44e4884155742029",
+      "name": "RocketbrainDesktop-0.17.0-win32-x64-update.json",
+      "size": 352
+    }
+  ]
+}

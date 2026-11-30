@@ -62,6 +62,7 @@ async function verifyBookmarks(page, step) {
   await title(page).getByText('Assign Bookmark Mnemonic', { exact: true }).waitFor({ timeout });
   await title(page).getByText('A', { exact: true }).first().click({ timeout });
   await title(page).waitFor({ state: 'hidden', timeout });
+  await placeCursor(page, 'source marker before', 1);
   await page.keyboard.press('Control+Shift+F11');
   await title(page).getByText('Mnemonic Bookmarks', { exact: true }).waitFor({ timeout });
   await title(page).getByText(/^A · .*navigation-witness-017\.txt:1$/u).first().waitFor({ timeout });

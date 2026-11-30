@@ -21,10 +21,7 @@ async function exerciseRecentChanges(page, mode, step, project) {
   const input = page.locator('.quick-input-widget:visible').first();
   const editor = page.locator('[id="workbench.parts.editor"]');
   await openSqlFixture(page, fixture);
-  await placeCursor(page, 'savedValue', 0);
-  await page.keyboard.press('End');
-  await page.keyboard.press('ArrowLeft');
-  await page.keyboard.press('ArrowLeft');
+  await placeCursor(page, saved.trimEnd(), saved.indexOf('savedValue') + 'savedValue'.length - 1);
   await page.keyboard.insertText('Dirty');
   await editor.locator('.monaco-editor .view-line').filter({ hasText: 'savedValueDirty' }).first().waitFor({ timeout });
   assert.equal(fs.readFileSync(path.join(project, fixture), 'utf8'), saved);
