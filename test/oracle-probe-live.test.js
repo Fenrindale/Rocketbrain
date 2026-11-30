@@ -12,7 +12,7 @@ const owner = 'RB_PROBE_TEST';
 const program = name => ({ owner, name, type: 'FUNCTION' });
 const live = { skip: !descriptor && 'Start the repository-owned Oracle Free verification workflow.', timeout: 120_000 };
 
-async function withProbe(program, exercise, duringSuppression) {
+async function withProbe(program, exercise, duringSuppression, options = {}) {
   const fixture = JSON.parse(await fs.readFile(descriptor, 'utf8'));
   assert.equal(fixture.kind, 'RocketbrainOwnedOracleFreeProbeFixture-v1');
   assert.equal(fixture.profile.host, '127.0.0.1');
@@ -44,7 +44,7 @@ async function withProbe(program, exercise, duringSuppression) {
     } };
   } } : jdbc;
   const session = new OracleProbeSession(transport, fixture.origin, { commandTimeoutMs: 15_000, runTimeoutMs: 90_000,
-    cleanupTimeoutMs: 5_000, serverTimeoutSeconds: 30 });
+    cleanupTimeoutMs: 5_000, serverTimeoutSeconds: 30, ...options });
   try {
     const starting = await session.start({ ...program, sourceHash: source.sourceHash }, [{ type: 'NUMBER', value: '5' }]);
     assert.equal(starting.kind, 'paused');
@@ -184,3 +184,39 @@ test('Oracle ordinary run to cursor respects earlier breakpoints and clears an i
     await breakAt(session, here(10), later);
     await finish(session, 21);
   }));
+
+test('Oracle Smart Step Into reaches the selected second direct function on the same source line', live,
+  () => withProbe(program('RB_PROBE_SMART'), async (session, here) => {
+    const caller = await breakAt(session, here(6));
+    await session.removeBreakpoint(6);
+    const targets = await session.resolveStepTargets(['RB_PROBE_FIRST', 'RB_PROBE_SECOND', 'DOES_NOT_EXIST']);
+    assert.deepEqual(targets.map(target => target.name), ['RB_PROBE_FIRST', 'RB_PROBE_SECOND']);
+    const selected = await session.stepIntoTarget('RB_PROBE_SECOND');
+    assert.equal(selected.kind, 'paused');
+    assert.equal(selected.location?.name, 'RB_PROBE_SECOND');
+    assert.equal(selected.stackDepth, caller.stackDepth + 1);
+    assert.deepEqual(selected.stepTarget, targets[1]);
+    assert.match(selected.stepTargetSource, /FUNCTION RB_PROBE_SECOND\(/);
+    assert.equal(selected.breakpointId, null);
+    await finish(session, 30);
+  }));
+
+test('Oracle Force Step Into bypasses the same owned routine filter respected by ordinary Step Into', live, async () => {
+  const options = { skipStepInto: ['RB_PROBE_FIRST'] };
+  const routine = program('RB_PROBE_FILTER');
+  await withProbe(routine, async (session, here) => {
+    await breakAt(session, here(6));
+    await session.removeBreakpoint(6);
+    const filtered = await session.step('stepInto');
+    assert.deepEqual(filtered.location, here(7));
+    await finish(session, 15);
+  }, undefined, options);
+  await withProbe(routine, async (session, here) => {
+    const caller = await breakAt(session, here(6));
+    await session.removeBreakpoint(6);
+    const forced = await session.forceStepInto();
+    assert.equal(forced.location?.name, 'RB_PROBE_FIRST');
+    assert.equal(forced.stackDepth, caller.stackDepth + 1);
+    await finish(session, 15);
+  }, undefined, options);
+});

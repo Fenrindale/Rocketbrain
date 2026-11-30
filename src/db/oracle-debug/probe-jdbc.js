@@ -181,8 +181,12 @@ function controllerLease(identity, wire, authorize) {
   return {
     identity,
     async inspectSource(program, deadline) {
-      const [sourceHash, debuggable] = await request('inspect', names(program), deadline);
-      return sourceHash ? { sourceHash, debuggable: debuggable === 'true' } : null;
+      const [sourceHash, debuggable, source] = await request('inspect', names(program), deadline);
+      return sourceHash ? { sourceHash, debuggable: debuggable === 'true', ...(typeof source === 'string' && { source }) } : null;
+    },
+    async inspectCallee(program, deadline) {
+      const [sourceHash, debuggable, source] = await request('inspect', [...names(program), 'source'], deadline);
+      return sourceHash ? { sourceHash, debuggable: debuggable === 'true', source } : null;
     },
     async configureTimeout(seconds, deadline) { await request('timeout', [seconds], deadline); },
     async attach(debugId, deadline) { authorize(debugId); await request('attach', [debugId], deadline); },
