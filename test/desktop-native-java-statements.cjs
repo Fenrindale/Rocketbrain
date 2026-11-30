@@ -38,6 +38,10 @@ const source = [
   'interface StatementCompletionContract {',
   '    void methodContract(); // retain this API comment',
   '}',
+  '',
+  '@interface StatementElementMeta { String owner(); boolean flag(); }',
+  '@StatementElementMeta(/* owner comment */ owner = "proof", /* flag comment */ flag = true)',
+  'record StatementElements(String firstComponent, /* second component */ String secondComponent) {}',
   ''
 ];
 
@@ -161,6 +165,25 @@ async function exerciseJavaStatements(page, step) {
   await lines(page).filter({ hasText: /methodContract\(\);\s*\/\/\s*retain this API comment/ }).first().waitFor({ timeout: 25000 });
   await page.keyboard.press('Control+s');
   step('Java interface declaration → Ctrl+Shift+Enter', 'Completed the interface method terminator before its inline comment.');
+
+  await goTo(page, '@StatementElementMeta(', line => line.indexOf('flag ='), 2);
+  await page.keyboard.press('Control+Alt+Shift+ArrowLeft');
+  await lines(page).filter({ hasText: /\/\* flag comment \*\/ flag = true, \/\* owner comment \*\/ owner = "proof"/u })
+    .first().waitFor({ timeout: 25000 });
+  step('Java annotation element → Ctrl+Alt+Shift+Left', 'Swapped the named annotation attribute to the left and kept both attributes’ comments.');
+  await page.keyboard.press('Control+Alt+Shift+ArrowRight');
+  await lines(page).filter({ hasText: /\/\* owner comment \*\/ owner = "proof", \/\* flag comment \*\/ flag = true/u })
+    .first().waitFor({ timeout: 25000 });
+
+  await goTo(page, 'record StatementElements(', line => line.indexOf('firstComponent'), 2);
+  await page.keyboard.press('Control+Alt+Shift+ArrowRight');
+  await lines(page).filter({ hasText: /\/\* second component \*\/ String secondComponent, String firstComponent/u })
+    .first().waitFor({ timeout: 25000 });
+  step('Java record component → Ctrl+Alt+Shift+Right', 'Moved the selected record component to the right and kept the sibling’s comment attached.');
+  await page.keyboard.press('Control+Alt+Shift+ArrowLeft');
+  await lines(page).filter({ hasText: /String firstComponent, \/\* second component \*\/ String secondComponent/u })
+    .first().waitFor({ timeout: 25000 });
+  await page.keyboard.press('Control+s');
 }
 
 module.exports = { seedJavaStatementsFixture, exerciseJavaStatements };

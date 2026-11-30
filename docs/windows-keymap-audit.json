@@ -2008,7 +2008,7 @@
           "코드 작성 지원"
         ],
         "connection": "partial",
-        "note": "호출 인수, 매개변수, 열거 요소, 배열 초기화 항목을 인접 항목과 바꾼다. 모든 Java 목록 구조는 아직 지원 범위에 없다.",
+        "note": "인수, 매개변수, 열거 요소, 배열 항목, 애너테이션 속성, 제네릭, 레코드 구성 요소와 switch 라벨을 인접 항목과 바꾼다. 소속이 명확한 주석을 함께 옮긴다. 모호한 줄 주석과 가변 인수 위치는 제한한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
           "src/java/editor-statements-vscode.js"
@@ -2018,13 +2018,13 @@
       },
       {
         "id": "I104",
-        "action": "문장을 오른쪽으로 이동",
+        "action": "구문 요소를 오른쪽으로 이동",
         "key": "Ctrl+Alt+Shift+Right",
         "sections": [
           "코드 작성 지원"
         ],
         "connection": "partial",
-        "note": "호출 인수, 매개변수, 열거 요소, 배열 초기화 항목을 인접 항목과 바꾼다. 모든 Java 목록 구조는 아직 지원 범위에 없다.",
+        "note": "인수, 매개변수, 열거 요소, 배열 항목, 애너테이션 속성, 제네릭, 레코드 구성 요소와 switch 라벨을 인접 항목과 바꾼다. 소속이 명확한 주석을 함께 옮긴다. 모호한 줄 주석과 가변 인수 위치는 제한한다.",
         "source": [
           "desktop/keyboard-defaults.cjs",
           "src/java/editor-statements-vscode.js"

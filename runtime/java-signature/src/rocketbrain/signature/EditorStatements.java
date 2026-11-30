@@ -42,6 +42,9 @@ final class EditorStatements {
     private record Statement(int start, int end, List<Tree> trees) {}
     private record Owned(int start, int end) {}
     private record Move(int floor, boolean memberList, List<Statement> statements, int from, int to, int peer) {}
+    private record Trivia(int token, int firstComment, int lastCommentEnd, int firstLineComment) {}
+    private record SourceToken(String text, int start, int end) {}
+    private record ElementList(List<Owned> elements, boolean fixedLast) {}
 
     private final JavaCompiler compiler;
     private final JavaFileManager files;
@@ -223,10 +226,15 @@ final class EditorStatements {
 
     private Patch moveElement(String source,Parsed parsed,int anchor,int active,int direction) throws Exception {
         int start=Math.min(anchor,active),end=Math.max(anchor,active);
-        var lists=new ArrayList<List<Owned>>();
+        var lists=new ArrayList<ElementList>();
         new TreeScanner<Void,Void>() {
-            private void consider(List<? extends Tree> items) {
-                if (items==null || items.isEmpty()) return;
+            private void consider(Tree owner,List<? extends Tree> items,String opening,String closing,boolean parameters) {
+                consider(owner,parsed.start(owner),items,opening,closing,parameters);
+            }
+
+            private void consider(Tree owner,int floor,List<? extends Tree> items,String opening,String closing,boolean parameters) {
+                int ceiling=parsed.end(owner);
+                if (items==null || items.isEmpty() || floor<0 || start<floor || ceiling<end) return;
                 var spans=new ArrayList<Owned>();
                 int lastEnd=-1;
                 for (Tree item:items) {
@@ -235,57 +243,189 @@ final class EditorStatements {
                     spans.add(span);
                     lastEnd=span.end;
                 }
-                if (start>=spans.getFirst().start && end<=spans.getLast().end &&
-                    spans.stream().anyMatch(span -> overlaps(span,start,end))) lists.add(spans);
+                var owned=elementsWithComments(source,spans,floor,ceiling,opening,closing);
+                var area=owned==null ? spans : owned;
+                if (start>=area.getFirst().start && end<=area.getLast().end &&
+                    area.stream().anyMatch(span -> overlaps(span,start,end))) {
+                    boolean fixedLast=parameters && items.getLast() instanceof VariableTree variable && variable.getType()!=null &&
+                        variadic(source,parsed,variable.getType());
+                    lists.add(new ElementList(owned,fixedLast));
+                }
             }
 
             @Override public Void visitMethodInvocation(MethodInvocationTree node,Void unused) {
-                consider(node.getArguments());
+                consider(node,parsed.end(node.getMethodSelect()),node.getArguments(),"(",")",false);
+                consider(node,node.getTypeArguments(),"<",">",false);
                 return super.visitMethodInvocation(node,unused);
             }
 
             @Override public Void visitNewClass(NewClassTree node,Void unused) {
-                consider(node.getArguments());
+                int identifierEnd=parsed.end(node.getIdentifier());
+                consider(node,identifierEnd<0 ? parsed.start(node) : identifierEnd,node.getArguments(),"(",")",false);
+                consider(node,node.getTypeArguments(),"<",">",false);
                 return super.visitNewClass(node,unused);
             }
 
             @Override public Void visitMethod(MethodTree node,Void unused) {
-                consider(node.getParameters());
+                var receiver=node.getReceiverParameter();
+                consider(node,receiver==null ? parsed.start(node) : parsed.end(receiver),node.getParameters(),
+                    receiver==null ? "(" : ",",")",true);
+                consider(node,node.getTypeParameters(),"<",">",false);
+                consider(node,node.getThrows(),"throws","{;",false);
                 return super.visitMethod(node,unused);
             }
 
             @Override public Void visitLambdaExpression(LambdaExpressionTree node,Void unused) {
-                consider(node.getParameters());
+                consider(node,node.getParameters(),"(",")",true);
                 return super.visitLambdaExpression(node,unused);
             }
 
             @Override public Void visitNewArray(NewArrayTree node,Void unused) {
-                consider(node.getInitializers());
+                consider(node,node.getInitializers(),"{",",}",false);
                 return super.visitNewArray(node,unused);
             }
 
+            @Override public Void visitAnnotation(AnnotationTree node,Void unused) {
+                consider(node,parsed.end(node.getAnnotationType()),node.getArguments(),"(",")",false);
+                return super.visitAnnotation(node,unused);
+            }
+
+            @Override public Void visitParameterizedType(ParameterizedTypeTree node,Void unused) {
+                consider(node,parsed.end(node.getType()),node.getTypeArguments(),"<",">",false);
+                return super.visitParameterizedType(node,unused);
+            }
+
+            @Override public Void visitMemberReference(MemberReferenceTree node,Void unused) {
+                consider(node,node.getTypeArguments(),"<",">",false);
+                return super.visitMemberReference(node,unused);
+            }
+
+            @Override public Void visitCase(CaseTree node,Void unused) {
+                consider(node,node.getLabels(),"case",":-",false);
+                return super.visitCase(node,unused);
+            }
+
             @Override public Void visitClass(ClassTree node,Void unused) {
+                consider(node,node.getTypeParameters(),"<",">",false);
                 if (node.getKind()==Tree.Kind.ENUM) {
                     var constants=new ArrayList<VariableTree>();
                     for (Tree member:node.getMembers()) {
                         if (!(member instanceof VariableTree variable) || !(variable.getInitializer() instanceof NewClassTree) ||
-                            parsed.start(member)<0 || !source.startsWith(variable.getName().toString(),parsed.start(member))) break;
+                            variable.getType()==null || parsed.end(variable.getType())>=0) break;
                         constants.add(variable);
                     }
-                    consider(constants);
+                    consider(node,constants,"{",",;}",false);
+                } else if (node.getKind()==Tree.Kind.RECORD && start>=parsed.start(node) && end<=parsed.end(node)) {
+                    int opening=classBody(source,parsed.start(node),parsed.end(node));
+                    var components=node.getMembers().stream()
+                        .filter(member -> member instanceof VariableTree && parsed.start(member)>=0 && parsed.end(member)<=opening)
+                        .toList();
+                    consider(node,components,"(",")",true);
                 }
                 return super.visitClass(node,unused);
             }
         }.scan(parsed.unit,null);
         if (lists.isEmpty()) return null;
-        var list=lists.getLast();
+        var chosen=lists.getLast();
+        var list=chosen.elements;
+        if (list==null) return null;
         var matching=list.stream().filter(span -> overlaps(span,start,end)).toList();
         var first=matching.getFirst();
         var last=matching.getLast();
         if (start<first.start || end>last.end) return null;
         int peer=direction<0 ? list.indexOf(first)-1 : list.indexOf(last)+1;
-        if (peer<0 || peer>=list.size()) return null;
+        if (peer<0 || peer>=list.size() || chosen.fixedLast &&
+            (peer==list.size()-1 || last.equals(list.getLast()))) return null;
         return swap(source,new Owned(first.start,last.end),list.get(peer),direction,anchor,active,COMMA);
+    }
+
+    private static boolean variadic(String source,Parsed parsed,Tree type) {
+        int start=parsed.start(type),end=parsed.end(type);
+        return start>=0 && end>start && end<=source.length() && source.substring(start,end).stripTrailing().endsWith("...");
+    }
+
+    private static List<Owned> elementsWithComments(String source,List<Owned> elements,int floor,int ceiling,
+                                                     String opening,String closing) {
+        var first=elements.getFirst();
+        SourceToken previous=null;
+        for (int at=floor;at<first.start;) {
+            var token=sourceToken(source,at,first.start);
+            if (token==null) break;
+            previous=token;
+            at=token.end;
+        }
+        if (previous==null || !previous.text.equals(opening)) return null;
+        var leading=trivia(source,previous.end,first.start);
+        int start=leading.firstComment<0 ? first.start : leading.firstComment;
+        var spans=new ArrayList<Owned>();
+        for (int index=0;index<elements.size()-1;index++) {
+            var element=elements.get(index);
+            var next=elements.get(index+1);
+            var before=trivia(source,element.end,next.start);
+            if (before.token>=next.start || source.charAt(before.token)!=',' || before.firstLineComment>=0) return null;
+            var after=trivia(source,before.token+1,next.start);
+            if (after.token!=next.start || after.firstLineComment>=0 &&
+                after.firstLineComment<lineEnd(source,before.token+1)) return null;
+            spans.add(new Owned(start,before.lastCommentEnd<0 ? element.end : before.lastCommentEnd));
+            start=after.firstComment<0 ? next.start : after.firstComment;
+        }
+        var last=elements.getLast();
+        var trailing=trivia(source,last.end,ceiling);
+        if (trailing.token>=ceiling || closing.indexOf(source.charAt(trailing.token))<0 ||
+            trailing.firstLineComment>=0) return null;
+        spans.add(new Owned(start,trailing.lastCommentEnd<0 ? last.end : trailing.lastCommentEnd));
+        return spans;
+    }
+
+    private static Trivia trivia(String source,int at,int end) {
+        int first=-1,last=-1,line=-1;
+        while (at<end) {
+            char token=source.charAt(at);
+            if (Character.isWhitespace(token)) {
+                at++;
+            } else if (at+1<end && source.startsWith("/*",at)) {
+                int close=source.indexOf("*/",at+2);
+                if (close<0 || close+2>end) break;
+                if (first<0) first=at;
+                at=close+2;
+                last=at;
+            } else if (at+1<end && source.startsWith("//",at)) {
+                if (first<0) first=at;
+                if (line<0) line=at;
+                at=Math.min(lineEnd(source,at),end);
+                last=at;
+            } else break;
+        }
+        return new Trivia(at,first,last,line);
+    }
+
+    private static SourceToken sourceToken(String source,int at,int limit) {
+        int start=trivia(source,at,limit).token;
+        if (start>=limit) return null;
+        char first=source.charAt(start);
+        int end=start+1;
+        if (Character.isJavaIdentifierStart(first)) {
+            while (end<limit && Character.isJavaIdentifierPart(source.charAt(end))) end++;
+        } else if (first=='"' || first=='\'') {
+            String quote=source.startsWith("\"\"\"",start) ? "\"\"\"" : String.valueOf(first);
+            end=start+quote.length();
+            while (end<limit && !source.startsWith(quote,end)) end+=source.charAt(end)=='\\' ? 2 : 1;
+            end=Math.min(end+quote.length(),limit);
+        }
+        return new SourceToken(source.substring(start,end),start,end);
+    }
+
+    private static int classBody(String source,int start,int limit) {
+        int parentheses=0;
+        for (int at=start;at<limit;) {
+            var token=sourceToken(source,at,limit);
+            if (token==null) break;
+            if (token.text.equals("(")) parentheses++;
+            if (token.text.equals(")")) parentheses--;
+            if (parentheses==0 && token.text.equals("{")) return token.start;
+            at=token.end;
+        }
+        return -1;
     }
 
     private static boolean unsafe(List<Statement> owner,List<Statement> other) {

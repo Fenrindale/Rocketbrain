@@ -179,10 +179,58 @@ test('Javac moves adjacent argument, declaration parameter, enum and array eleme
   assert.match(parameter?.next || '', /void sample\(int upper, int lower\)/u);
   assert.match(constant?.next || '', /enum Demo \{ SECOND\(2\), FIRST\(1\);/u);
   assert.match(value?.next || '', /new int\[\]\{ bottom, top \}/u);
-  assert.equal(comment, undefined);
+  assert.match(comment?.next || '', /test\(\/\* owned by second \*\/ second\(\), first\(\)\);/u);
 });
 
-test('repaired delimiters and moved case statements compile and run as a Spring Maven bean', {
+test('Javac keeps attached comments, multi-element selections and fixed Java list items', options, async () => {
+  const comments = [
+    'class Demo {',
+    '    void run() {',
+    '        method(/* first note */ first(),',
+    '            // second note',
+    '            second() /* second suffix */);',
+    '    }',
+    '}', ''
+  ].join('\r\n');
+  const multiple='class Demo { void m() { call(first(), second(), third(), fourth()); } }';
+  const parameter='class Demo { void m(Demo this, String first, int second, long... arguments) {} }';
+  const [moved,group,formal,variadic] = await Promise.all([
+    analyze(comments,'right','first()'),
+    analyze(multiple,'right','first()','first(), second()'.length),
+    analyze(parameter,'left','second'),
+    analyze(parameter,'right','second')
+  ]);
+  assert.match(moved?.next || '', /\(\/\/ second note\r\n {12}second\(\) \/\* second suffix \*\/,\r\n {12}\/\* first note \*\/ first\(\)\);/u);
+  assert.equal(moved.next.slice(moved.active,moved.active+7),'first()');
+  assert.equal(group?.next,multiple.replace('first(), second(), third()','third(), first(), second()'));
+  assert.equal(group.next.slice(group.active,group.anchor),'first(), second()');
+  assert.equal(formal?.next,parameter.replace('String first, int second','int second, String first'));
+  assert.equal(variadic,undefined);
+  const ambiguous='class Demo { void m() { pair(first(), // this may describe first()\n second()); } }';
+  assert.equal(await analyze(ambiguous,'left','second()'),undefined);
+});
+
+test('Javac swaps annotation attributes, record components, annotated enum constants and switch labels', options, async () => {
+  const variants=[
+    ['@Mode(left = true, /* value */ right = false) class Demo {}','left','right',
+      /@Mode\(\/\* value \*\/ right = false, left = true\)/u],
+    ['record Demo(String left, /* second field */ int right, long... trail) {}','right','left',
+      /record Demo\(\/\* second field \*\/ int right, String left, long\.\.\. trail\)/u],
+    ['enum Demo { @Flag("first") FIRST, @Flag("second") SECOND { }; }','SECOND','left',
+      /enum Demo \{ @Flag\("second"\) SECOND \{ \}, @Flag\("first"\) FIRST; \}/u],
+    ['class Demo { java.util.Map<String, /* second type */ Integer> entries; }','Integer','left',
+      /Map<\/\* second type \*\/ Integer, String>/u],
+    ['class Demo { int m(int x) { return switch(x) { case 1, /* second label */ 2 -> 3; default -> 0; }; } }',
+      '2 ->','left',/case \/\* second label \*\/ 2, 1 ->/u],
+    ['class Demo { void m() throws IllegalStateException, /* second throw */ IllegalArgumentException {} }',
+      'IllegalArgumentException','left',/throws \/\* second throw \*\/ IllegalArgumentException, IllegalStateException/u]
+  ];
+  for (let start=0;start<variants.length;start+=3) await Promise.all(variants.slice(start,start+3).map(async ([text,marker,direction,expected])=>{
+    assert.match((await analyze(text,direction,marker))?.next || '',expected,text);
+  }));
+});
+
+test('Javac reparses edited statements and structural element order in a running Spring Maven bean', {
   skip: !config, timeout: 145000
 }, async t => {
   const { javaHome, serverPath, debugBundlePath } = JSON.parse(fs.readFileSync(config, 'utf8'));
@@ -195,7 +243,7 @@ test('repaired delimiters and moved case statements compile and run as a Spring 
   const source = [
     'package fixture;',
     'import org.springframework.context.annotation.*;',
-    '@Configuration(proxyBeanMethods = false)',
+    '@Configuration(/* mode */ proxyBeanMethods = false, /* bean */ value = "statementConfig")',
     'public class SpringStatementProbe {',
     '    @Bean String statementProof() {',
     '        var value = new StringBuilder();',
@@ -212,8 +260,10 @@ test('repaired delimiters and moved case statements compile and run as a Spring 
     '            default:',
     '                break;',
     '        }',
+    '        value.append(new Pair(/* first */ "E", /* second */ "F").join());',
     '        return value.toString();',
     '    }',
+    '    record Pair(String left, String right) { String join() { return left + right; } }',
     '    public static void main(String[] args) {',
     '        try (var context = new AnnotationConfigApplicationContext(SpringStatementProbe.class)) {',
     '            System.out.print(context.getBean("statementProof", String.class));',
@@ -260,12 +310,16 @@ test('repaired delimiters and moved case statements compile and run as a Spring 
 
   const run = async binary => runJavaFixture({ javaHome, file, binaryDirectory: path.join(directory, binary),
     className: 'fixture.SpringStatementProbe', classpath });
-  assert.deepEqual(await run('before'), { output: 'ABCD' });
+  assert.deepEqual(await run('before'), { output: 'ABCDEF' });
   const draft = source.replace('); // retain', '; // retain');
   const completed = await analyze(draft, 'complete', '"A"');
   assert.match(completed?.next || '', /\); \/\/ retain the method call comment/u);
   const moved = await analyze(completed.next, 'up', '"D"');
   assert.match(moved?.next || '', /This comment belongs to D\.\n {16}value\.append\("D"\);\n {16}value\.append\("C"\);/u);
-  await fs.promises.writeFile(file, moved.next);
-  assert.deepEqual(await run('after'), { output: 'ABDC' });
+  const attribute=await analyze(moved.next,'left','value = "statementConfig"');
+  assert.match(attribute?.next || '',/@Configuration\(\/\* bean \*\/ value = "statementConfig", \/\* mode \*\/ proxyBeanMethods = false\)/u);
+  const argument=await analyze(attribute.next,'right','"E"');
+  assert.match(argument?.next || '',/new Pair\(\/\* second \*\/ "F", \/\* first \*\/ "E"\)\.join/u);
+  await fs.promises.writeFile(file, argument.next);
+  assert.deepEqual(await run('after'), { output: 'ABDCFE' });
 });
