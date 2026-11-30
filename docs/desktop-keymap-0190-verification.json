@@ -1,0 +1,761 @@
+{
+  "package": {
+    "desktopVersion": "0.19.0",
+    "platform": "win32-x64",
+    "baseArchiveSha256": "a1090868af8ac0ac04c22d79fdd02246fa115a78daf38a741d8db06df1753c1d",
+    "codeOssCommit": "e646868227c3e3a9e3f24277c8c7220be42c0be7",
+    "workbenchSha256": "4c819301beb012a3f7195500caaff220a87df5f720c7c62be17f1a5e0c6251e7",
+    "extensionVersion": "0.180.20",
+    "extensionVsixSha256": "1a1e2a15cc16a55b1dbb7b6f2a809dcfd7930145dcdb1369d64a39fc9bd36d95",
+    "desktopManifestSha256": "1f2fc4f7e4c0a12215d987541660d3625e55188e65f5ceac975ac830e5a49b63",
+    "installerFile": "RocketbrainDesktop-0.19.0-win32-x64-setup.exe",
+    "installerSha256": "3feb02a37f6d172cbaf3067bf604f25b8d708636d9d7ba4917541c27c776ea6e",
+    "installerBytes": 218196765
+  },
+  "buildSource": "95498fc19c4908d83a013a4329902baf1a844f50",
+  "ci": {
+    "head": "95498fc19c4908d83a013a4329902baf1a844f50",
+    "run": 46432333154,
+    "url": "https://github.com/Fenrindale/Rocketbrain/actions/runs/46432333154",
+    "conclusion": "success",
+    "vsixSha256": "1a1e2a15cc16a55b1dbb7b6f2a809dcfd7930145dcdb1369d64a39fc9bd36d95",
+    "matchingVsixPayloads": 40
+  },
+  "setupUpgrade": {
+    "from": "0.18.0",
+    "to": "0.19.0",
+    "installerExit": 0,
+    "updateChannel": "development",
+    "windowsProductVersion": "0.19.0",
+    "windowsFileVersion": "0.19.0",
+    "installedExtensionSha256": "606a956a9da334ed30327aa509e1dc1b29999aec4bd91eba6947dee9a8f1f10f",
+    "workbenchSha256": "4c819301beb012a3f7195500caaff220a87df5f720c7c62be17f1a5e0c6251e7",
+    "manifestSha256": "1f2fc4f7e4c0a12215d987541660d3625e55188e65f5ceac975ac830e5a49b63"
+  },
+  "craftAnything": {
+    "version": "0.6.1",
+    "evidenceId": "ev_0fbc654e1a0c3b7a1065b5081b46a06b0e23b8cf62055317cc18edb6be60d20a",
+    "inspected": 40,
+    "installedComparison": "ev_69b294ccb66b011e1f1b49b06e93bfd5b2c526312d08e0577bea05d7671822ac",
+    "unchangedAppEntries": 7133,
+    "inactiveLegacyAndCacheEntries": 201
+  },
+  "oracleEngineVerification": {
+    "run": 46432334691,
+    "url": "https://github.com/Fenrindale/Rocketbrain/actions/runs/46432334691",
+    "proof": {
+      "image": "container-registry.oracle.com/database/free@sha256:0f2792015eec52d167244eddfba8ab2e333bbf76a824a5615d2095f84a2b1740",
+      "driverSha256": "2ba32dbf0a3a51f5690416c1225f26a5f9c190589bf9a23c8c1b54b9aaef167e",
+      "commit": "95498fc19c4908d83a013a4329902baf1a844f50",
+      "breakpoint": 7,
+      "stepOver": 8,
+      "scalarBefore": 7,
+      "scalarAfter": 21,
+      "returnValue": 21,
+      "remainingRows": 0,
+      "stepInto": {
+        "plainLine": 7,
+        "nestedRoutine": "RB_PROBE_HELPER"
+      },
+      "forcedStepOver": {
+        "independentNestedBreakpoint": 7,
+        "stoppedAtCallerLine": 8,
+        "restoredBreakpoint": 10
+      },
+      "forcedRunToCursor": {
+        "privateTarget": 8,
+        "retainedTarget": 9,
+        "restoredBreakpoint": 10
+      },
+      "userOneShotBreakpoint": {
+        "consumedLine": 7,
+        "survivingParallelLine": 7,
+        "survivingOrdinaryLine": 10,
+        "removedBeforeHit": 8
+      },
+      "runToCursor": {
+        "interruptedAt": 7,
+        "clearedPrivateTarget": 8,
+        "retainedBreakpoint": 10
+      },
+      "smartStepInto": {
+        "callerLine": 6,
+        "callerBreakpointRestored": true,
+        "separateBreakpoint": 7,
+        "choices": [
+          "RB_PROBE_FIRST",
+          "RB_PROBE_SECOND"
+        ],
+        "selectedDirectCallee": "RB_PROBE_SECOND"
+      },
+      "forceStepInto": {
+        "callerLine": 6,
+        "regularFilteredStop": 7,
+        "forcedDirectCallee": "RB_PROBE_FIRST"
+      },
+      "lateAttach": {
+        "invokedBeforeController": true,
+        "nativeTargetRunning": true,
+        "breakpoint": 7,
+        "expiredTargetClosed": true
+      },
+      "scalarExpressions": {
+        "breakpoint": 8,
+        "arithmetic": "7.5",
+        "exactInteger": "9007199254740994",
+        "concatenation": "007 :end",
+        "comparison": "TRUE",
+        "nullComparison": true,
+        "shortCircuitCase": "6.25",
+        "fixtureValueUnchanged": "1.25"
+      },
+      "breakpointProperties": {
+        "condition": "v_index >= 2",
+        "passCount": 2,
+        "stoppedAtIterations": [
+          3,
+          5
+        ],
+        "logOnlyIterations": [
+          2,
+          4
+        ],
+        "ordinaryStop": 12,
+        "result": 20
+      }
+    }
+  },
+  "keymap": {
+    "baseline": "jetbrains-windows-2026.3-2026-11-30",
+    "auditItems": 400,
+    "linked": 381,
+    "partial": 19,
+    "missing": 0,
+    "unconfirmed": 0,
+    "deferred": 0,
+    "connectionPercent": 95.3,
+    "windowsVerified": 381,
+    "windowsVerificationPercent": 95.3,
+    "linkedPendingWindowsVerification": 0,
+    "remainingConnection": 19,
+    "updatedRows": [
+      "I032",
+      "I096",
+      "I097",
+      "I098",
+      "I101",
+      "I102",
+      "D029",
+      "I112",
+      "D109",
+      "I168",
+      "D093",
+      "D152",
+      "D158",
+      "D159",
+      "D166",
+      "I103",
+      "I104"
+    ],
+    "newlyWindowsVerified": [
+      "I101",
+      "I102",
+      "I103",
+      "I104",
+      "I017",
+      "I032",
+      "I040",
+      "I175",
+      "I182",
+      "D029",
+      "D037",
+      "D165",
+      "I112",
+      "D109",
+      "I012",
+      "I152",
+      "I154",
+      "I163",
+      "I168",
+      "I172",
+      "I004",
+      "I014",
+      "D148",
+      "I196",
+      "I197",
+      "I021",
+      "I022",
+      "I023",
+      "D017",
+      "D018",
+      "D019",
+      "D020",
+      "I020",
+      "I025",
+      "D022"
+    ],
+    "partialInputsVerified": [
+      "I096",
+      "I097",
+      "I098",
+      "D093",
+      "D145",
+      "D152",
+      "D158",
+      "D159",
+      "D166"
+    ]
+  },
+  "windowsRuntime": [
+    {
+      "name": "edit-refactor-mariadb",
+      "build": "0.19.0",
+      "scope": "edit-refactor-database",
+      "database": "11.4.8-MariaDB",
+      "steps": [
+        {
+          "action": "SQL editor → Ctrl+Alt+I (selected lines)",
+          "result": "Recalculated leading spaces for the selected block, preserved statement text, and restored the original indent with Undo."
+        },
+        {
+          "action": "SQL editor → Shift+F6 (Rename)",
+          "result": "Renamed the SQL alias declaration and its SELECT reference. The comment and the independent statement with the same alias stayed intact."
+        },
+        {
+          "action": "SQL editor → Shift+F4 (separate window)",
+          "result": "Opened a distinct editor window with the same selected file and exact source marker, while preserving the original tab."
+        }
+      ],
+      "status": "partial",
+      "ownedFixtureStopped": true,
+      "installedExtensionSha256": "606a956a9da334ed30327aa509e1dc1b29999aec4bd91eba6947dee9a8f1f10f"
+    },
+    {
+      "name": "edit-refactor-mysql",
+      "build": "0.19.0",
+      "scope": "edit-refactor-database",
+      "database": "8.4.13",
+      "steps": [
+        {
+          "action": "SQL editor → Ctrl+Alt+I (selected lines)",
+          "result": "Recalculated leading spaces for the selected block, preserved statement text, and restored the original indent with Undo."
+        },
+        {
+          "action": "SQL editor → Shift+F6 (Rename)",
+          "result": "Renamed the SQL alias declaration and its SELECT reference. The comment and the independent statement with the same alias stayed intact."
+        },
+        {
+          "action": "SQL editor → Shift+F4 (separate window)",
+          "result": "Opened a distinct editor window with the same selected file and exact source marker, while preserving the original tab."
+        }
+      ],
+      "status": "partial",
+      "ownedFixtureStopped": true,
+      "installedExtensionSha256": "606a956a9da334ed30327aa509e1dc1b29999aec4bd91eba6947dee9a8f1f10f"
+    },
+    {
+      "name": "external-recent-mariadb",
+      "build": "0.19.0",
+      "scope": "recent-external-database",
+      "database": "11.4.8-MariaDB",
+      "steps": [
+        {
+          "action": "Database external tracked change → Alt+Shift+C",
+          "result": "Opened the committed and externally modified versions of an unopened tracked file and verified the comparison did not permit edits."
+        }
+      ],
+      "ownedFixtureStopped": true,
+      "installedExtensionSha256": "606a956a9da334ed30327aa509e1dc1b29999aec4bd91eba6947dee9a8f1f10f"
+    },
+    {
+      "name": "external-recent-mysql",
+      "build": "0.19.0",
+      "scope": "recent-external-database",
+      "database": "8.4.13",
+      "steps": [
+        {
+          "action": "Database external tracked change → Alt+Shift+C",
+          "result": "Opened the committed and externally modified versions of an unopened tracked file and verified the comparison did not permit edits."
+        }
+      ],
+      "ownedFixtureStopped": true,
+      "installedExtensionSha256": "606a956a9da334ed30327aa509e1dc1b29999aec4bd91eba6947dee9a8f1f10f"
+    },
+    {
+      "name": "background-tasks-mariadb",
+      "build": "0.19.0",
+      "scope": "background-tasks-database",
+      "database": "11.4.8-MariaDB",
+      "steps": [
+        {
+          "action": "Database background streaming import → Ctrl+Shift+F2",
+          "result": "Selected the running import after its first batch and confirmed transaction rollback from a separate SQL connection."
+        }
+      ],
+      "ownedFixtureStopped": true,
+      "installedExtensionSha256": "606a956a9da334ed30327aa509e1dc1b29999aec4bd91eba6947dee9a8f1f10f"
+    },
+    {
+      "name": "background-tasks-mysql",
+      "build": "0.19.0",
+      "scope": "background-tasks-database",
+      "database": "8.4.13",
+      "steps": [
+        {
+          "action": "Database background streaming import → Ctrl+Shift+F2",
+          "result": "Selected the running import after its first batch and confirmed transaction rollback from a separate SQL connection."
+        }
+      ],
+      "ownedFixtureStopped": true,
+      "installedExtensionSha256": "606a956a9da334ed30327aa509e1dc1b29999aec4bd91eba6947dee9a8f1f10f"
+    },
+    {
+      "name": "workspace-signature-mariadb",
+      "build": "0.19.0",
+      "scope": "workspace-signature-database",
+      "database": "11.4.8-MariaDB",
+      "steps": [
+        {
+          "action": "Database SQL workspace signature → Ctrl+F6",
+          "result": "Reviewed both caller diffs and changed the declaration and two separate SQL buffers together."
+        }
+      ],
+      "ownedFixtureStopped": true,
+      "installedExtensionSha256": "606a956a9da334ed30327aa509e1dc1b29999aec4bd91eba6947dee9a8f1f10f"
+    },
+    {
+      "name": "workspace-signature-mysql",
+      "build": "0.19.0",
+      "scope": "workspace-signature-database",
+      "database": "8.4.13",
+      "steps": [
+        {
+          "action": "Database SQL workspace signature → Ctrl+F6",
+          "result": "Reviewed both caller diffs and changed the declaration and two separate SQL buffers together."
+        }
+      ],
+      "ownedFixtureStopped": true,
+      "installedExtensionSha256": "606a956a9da334ed30327aa509e1dc1b29999aec4bd91eba6947dee9a8f1f10f"
+    },
+    {
+      "name": "insert-select-completion-mariadb",
+      "build": "0.19.0",
+      "scope": "insert-select-completion-database",
+      "database": "11.4.8-MariaDB",
+      "steps": [
+        {
+          "action": "Database INSERT SELECT projection → Ctrl+Shift+Space",
+          "result": "Selected the matching int and VARCHAR source columns for two different destinations, including a CTE-backed projection."
+        }
+      ],
+      "ownedFixtureStopped": true,
+      "installedExtensionSha256": "606a956a9da334ed30327aa509e1dc1b29999aec4bd91eba6947dee9a8f1f10f"
+    },
+    {
+      "name": "insert-select-completion-mysql",
+      "build": "0.19.0",
+      "scope": "insert-select-completion-database",
+      "database": "8.4.13",
+      "steps": [
+        {
+          "action": "Database INSERT SELECT projection → Ctrl+Shift+Space",
+          "result": "Selected the matching int and VARCHAR source columns for two different destinations, including a CTE-backed projection."
+        }
+      ],
+      "ownedFixtureStopped": true,
+      "installedExtensionSha256": "606a956a9da334ed30327aa509e1dc1b29999aec4bd91eba6947dee9a8f1f10f"
+    },
+    {
+      "name": "edit-refactor-java",
+      "build": "0.19.0",
+      "scope": "edit-refactor-java",
+      "database": "11.4.8-MariaDB",
+      "steps": [
+        {
+          "action": "Java editor → Ctrl+Alt+L (document and selection)",
+          "result": "Formatted both methods without a selection, then formatted only the selected return expression. Both edits were reversed with Undo."
+        },
+        {
+          "action": "Java editor → Ctrl+Alt+I (selected lines)",
+          "result": "Recalculated leading spaces for the selected block, preserved statement text, and restored the original indent with Undo."
+        },
+        {
+          "action": "Java editor → Ctrl+F6 (Change Signature)",
+          "result": "Opened Change Signature for the selected Java declaration, reordered parameters and the resolved caller through the review dialog, and restored both edits with Undo."
+        },
+        {
+          "action": "Java editor → Shift+F4 (separate window)",
+          "result": "Opened a distinct editor window with the same selected file and exact source marker, while preserving the original tab."
+        },
+        {
+          "action": "Java editor → Alt+Delete (Safe Delete)",
+          "result": "Opened the Safe Delete review and applied removal of the unused private declaration, preserved the referenced sibling, and restored the original source with Undo."
+        }
+      ],
+      "status": "partial",
+      "ownedFixtureStopped": true,
+      "installedExtensionSha256": "606a956a9da334ed30327aa509e1dc1b29999aec4bd91eba6947dee9a8f1f10f"
+    },
+    {
+      "name": "external-recent-java",
+      "build": "0.19.0",
+      "scope": "recent-external-java",
+      "database": "11.4.8-MariaDB",
+      "steps": [
+        {
+          "action": "Java external tracked change → Alt+Shift+C",
+          "result": "Opened the committed and externally modified versions of an unopened tracked file and verified the comparison did not permit edits."
+        }
+      ],
+      "ownedFixtureStopped": true,
+      "installedExtensionSha256": "606a956a9da334ed30327aa509e1dc1b29999aec4bd91eba6947dee9a8f1f10f"
+    },
+    {
+      "name": "java-build-java",
+      "build": "0.19.0",
+      "scope": "java-build-java",
+      "database": "11.4.8-MariaDB",
+      "steps": [
+        {
+          "action": "Java Maven build → Ctrl+F9",
+          "result": "The selected Maven compile task exited successfully, released the Java workbench and produced fresh JVM bytecode."
+        },
+        {
+          "action": "Java Maven rebuild → Ctrl+Shift+F9",
+          "result": "The native Maven clean test-compile task exited successfully, removed the owned stale artifact and rebuilt production and test JVM bytecode."
+        }
+      ],
+      "ownedFixtureStopped": true,
+      "installedExtensionSha256": "606a956a9da334ed30327aa509e1dc1b29999aec4bd91eba6947dee9a8f1f10f"
+    },
+    {
+      "name": "java-launch-debug-java",
+      "build": "0.19.0",
+      "scope": "java-launch-debug-java",
+      "database": "11.4.8-MariaDB",
+      "steps": [
+        {
+          "action": "Java line breakpoint → Ctrl+F8",
+          "result": "Toggled an ordinary breakpoint on the exact executable Greeter line and removed it with the same key."
+        },
+        {
+          "action": "Java run configuration → Alt+Shift+F10",
+          "result": "Selected the saved Java configuration through the shortcut, saw the JVM output, and waited for it to finish."
+        },
+        {
+          "action": "Java debug configuration → Alt+Shift+F9",
+          "result": "Selected the saved Java debug configuration and stopped at its actual JVM breakpoint."
+        },
+        {
+          "action": "Java Debug tool window → Alt+5",
+          "result": "Opened the debug tool containing the installed application’s breakpoint list."
+        },
+        {
+          "action": "Java Run to Cursor → Alt+F9",
+          "result": "Stopped the Java JVM at the exact executable Greeter line selected after the caller was paused."
+        },
+        {
+          "action": "Paused Java debug session → Ctrl+F2",
+          "result": "Stopped the owned paused Java session and observed the exact termination event."
+        }
+      ],
+      "ownedFixtureStopped": true,
+      "installedExtensionSha256": "606a956a9da334ed30327aa509e1dc1b29999aec4bd91eba6947dee9a8f1f10f"
+    },
+    {
+      "name": "java-attach-java",
+      "build": "0.19.0",
+      "scope": "java-attach-java",
+      "database": "11.4.8-MariaDB",
+      "steps": [
+        {
+          "action": "Owned local Java process → Ctrl+Alt+F5",
+          "result": "Selected the started loopback Java process by exact PID and port, stopped at its source breakpoint, and confirmed it resumed and stayed alive after detach."
+        }
+      ],
+      "ownedFixtureStopped": true,
+      "installedExtensionSha256": "606a956a9da334ed30327aa509e1dc1b29999aec4bd91eba6947dee9a8f1f10f"
+    },
+    {
+      "name": "java-expanded-completion-java",
+      "build": "0.19.0",
+      "scope": "java-expanded-completion-java",
+      "database": "11.4.8-MariaDB",
+      "steps": [
+        {
+          "action": "Java inherited member → Ctrl+Alt+Space",
+          "result": "Matched the actual protected parent method absent from ordinary completion, kept the receiver and argument, and undid the edit."
+        },
+        {
+          "action": "Java unimported static method → Ctrl+Space twice",
+          "result": "Expanded an ordinary Java suggestion list with the unimported static source method and inserted its qualified call while preserving the argument."
+        }
+      ],
+      "ownedFixtureStopped": true,
+      "installedExtensionSha256": "606a956a9da334ed30327aa509e1dc1b29999aec4bd91eba6947dee9a8f1f10f"
+    },
+    {
+      "name": "java-statements-extended-java",
+      "build": "0.19.0",
+      "scope": "java-statements-extended-java",
+      "database": "11.4.8-MariaDB",
+      "steps": [
+        {
+          "action": "Java method statement → Ctrl+Shift+Up",
+          "result": "Moved an independent declaration and its attached comment upward inside the same method."
+        },
+        {
+          "action": "Java method statement → Ctrl+Shift+Down",
+          "result": "Moved the same declaration back down inside the method and restored the statement order."
+        },
+        {
+          "action": "Java method arguments → Ctrl+Alt+Shift+Left",
+          "result": "Moved the second Java invocation argument to the adjacent left position."
+        },
+        {
+          "action": "Java method arguments → Ctrl+Alt+Shift+Right",
+          "result": "Moved the same Java invocation argument back to the right and restored the original order."
+        },
+        {
+          "action": "Java field declaration → Ctrl+Shift+Up and Ctrl+Shift+Down",
+          "result": "Moved one field and its comment across an uninitialized sibling, then restored the original order from the new caret."
+        },
+        {
+          "action": "Java switch rule → Ctrl+Shift+Up and Ctrl+Shift+Down",
+          "result": "Moved and restored a complete arrow switch rule with its preceding comment."
+        },
+        {
+          "action": "Java lambda body → Ctrl+Shift+Enter",
+          "result": "Completed the lambda body and statement terminator, kept the comment, and typed directly at the indented caret."
+        }
+      ],
+      "ownedFixtureStopped": true,
+      "installedExtensionSha256": "606a956a9da334ed30327aa509e1dc1b29999aec4bd91eba6947dee9a8f1f10f"
+    },
+    {
+      "name": "expected-collections-java",
+      "build": "0.19.0",
+      "scope": "expected-collections-java",
+      "database": "11.4.8-MariaDB",
+      "steps": [
+        {
+          "action": "Java array conversion → Ctrl+Shift+Space twice",
+          "result": "Expanded the same picker, accepted the compiler-verified list view of the visible String array, and excluded the Integer array."
+        }
+      ],
+      "ownedFixtureStopped": true,
+      "installedExtensionSha256": "606a956a9da334ed30327aa509e1dc1b29999aec4bd91eba6947dee9a8f1f10f"
+    },
+    {
+      "name": "expected-nested-java",
+      "build": "0.19.0",
+      "scope": "expected-nested-java",
+      "database": "11.4.8-MariaDB",
+      "steps": [
+        {
+          "action": "Java conditional result → Ctrl+Shift+Space",
+          "result": "Completed the attributed String value inside a ternary branch without including the Integer decoy."
+        }
+      ],
+      "ownedFixtureStopped": true,
+      "installedExtensionSha256": "606a956a9da334ed30327aa509e1dc1b29999aec4bd91eba6947dee9a8f1f10f"
+    },
+    {
+      "name": "java-diff-java",
+      "build": "0.19.0",
+      "scope": "scm-java",
+      "database": "11.4.8-MariaDB",
+      "steps": [
+        {
+          "action": "Java Files comparison → Ctrl+D",
+          "result": "Compared the two selected local files and showed their distinct contents in the original and modified panes."
+        },
+        {
+          "action": "Java diff editor → Ctrl+Shift+Tab",
+          "result": "Moved keyboard focus to the other side of the same comparison and back."
+        },
+        {
+          "action": "Java diff editor → Ctrl+Alt+A",
+          "result": "Applied only the chosen right hunk to the editable original and restored the two-file comparison with Undo."
+        }
+      ],
+      "ownedFixtureStopped": true,
+      "installedExtensionSha256": "606a956a9da334ed30327aa509e1dc1b29999aec4bd91eba6947dee9a8f1f10f"
+    },
+    {
+      "name": "oracle-selection-oracle",
+      "build": "0.19.0",
+      "scope": "oracle-debug-database",
+      "database": "Oracle Database Free 26ai",
+      "steps": [
+        {
+          "action": "Saved Oracle routine → Shift+F9",
+          "result": "The current saved Oracle function started under Probe and paused on its exact executable line."
+        },
+        {
+          "action": "Paused Oracle built-in expression → Alt+F8",
+          "result": "Evaluated nested numeric built-ins over a real paused Oracle scalar and observed 7.88."
+        },
+        {
+          "action": "Selected Oracle expression → Ctrl+Alt+F8",
+          "result": "Evaluated the exact editor selection directly while the same Oracle frame remained paused."
+        }
+      ],
+      "ownedFixtureStopped": true,
+      "installedExtensionSha256": "606a956a9da334ed30327aa509e1dc1b29999aec4bd91eba6947dee9a8f1f10f"
+    },
+    {
+      "name": "oracle-smart-step-oracle",
+      "build": "0.19.0",
+      "scope": "oracle-debug-database",
+      "database": "Oracle Database Free 26ai",
+      "steps": [
+        {
+          "action": "Paused Oracle multiple calls → Shift+F7",
+          "result": "Entered the selected second call with its caller breakpoint installed, then reached the separate ordinary breakpoint."
+        }
+      ],
+      "ownedFixtureStopped": true,
+      "installedExtensionSha256": "606a956a9da334ed30327aa509e1dc1b29999aec4bd91eba6947dee9a8f1f10f"
+    }
+  ],
+  "hostedWindowsClipboard": [
+    {
+      "run": 46433657512,
+      "build": "0.18.0",
+      "executionEnvironment": "github-hosted Windows",
+      "bundledVsixSha256": "c2ceb60c13f5768ee14eb131d0db224dc9a5abb8339de188adadee8516101d1f",
+      "steps": [
+        {
+          "id": "I021",
+          "action": "Java editor → Ctrl+C",
+          "systemClipboard": true
+        },
+        {
+          "id": "I022",
+          "action": "Java editor → Ctrl+V",
+          "systemClipboard": true
+        },
+        {
+          "id": "I023",
+          "action": "Java editor → Ctrl+Alt+Shift+V",
+          "systemClipboard": true
+        },
+        {
+          "id": "D017",
+          "action": "Database editor → Ctrl+X",
+          "systemClipboard": true
+        },
+        {
+          "id": "D018",
+          "action": "Database editor → Ctrl+C",
+          "systemClipboard": true
+        },
+        {
+          "id": "D019",
+          "action": "Database editor → Ctrl+V",
+          "systemClipboard": true
+        },
+        {
+          "id": "D020",
+          "action": "Database editor → Ctrl+Alt+Shift+V",
+          "systemClipboard": true
+        }
+      ],
+      "failures": [
+        "I020 locator.click: Timeout 12000ms exceeded.",
+        "I025 The Windows clipboard did not contain the exact active file path.",
+        "D022 The Windows clipboard did not contain the exact active file path."
+      ]
+    },
+    {
+      "run": 46434342673,
+      "build": "0.18.0",
+      "executionEnvironment": "github-hosted Windows",
+      "bundledVsixSha256": "c2ceb60c13f5768ee14eb131d0db224dc9a5abb8339de188adadee8516101d1f",
+      "steps": [
+        {
+          "id": "I020",
+          "action": "Java editor → Ctrl+X",
+          "systemClipboard": true
+        },
+        {
+          "id": "I021",
+          "action": "Java editor → Ctrl+C",
+          "systemClipboard": true
+        },
+        {
+          "id": "I022",
+          "action": "Java editor → Ctrl+V",
+          "systemClipboard": true
+        },
+        {
+          "id": "I023",
+          "action": "Java editor → Ctrl+Alt+Shift+V",
+          "systemClipboard": true
+        },
+        {
+          "id": "I025",
+          "action": "Java editor → Ctrl+Shift+C",
+          "systemClipboard": true
+        },
+        {
+          "id": "D017",
+          "action": "Database editor → Ctrl+X",
+          "systemClipboard": true
+        },
+        {
+          "id": "D018",
+          "action": "Database editor → Ctrl+C",
+          "systemClipboard": true
+        },
+        {
+          "id": "D019",
+          "action": "Database editor → Ctrl+V",
+          "systemClipboard": true
+        },
+        {
+          "id": "D020",
+          "action": "Database editor → Ctrl+Alt+Shift+V",
+          "systemClipboard": true
+        },
+        {
+          "id": "D022",
+          "action": "Database editor → Ctrl+Shift+C",
+          "systemClipboard": true
+        }
+      ],
+      "failures": []
+    }
+  ],
+  "assets": [
+    {
+      "apiUrl": "https://api.github.com/repos/Fenrindale/Rocketbrain/releases/assets/812905759",
+      "contentType": "application/x-msdownload",
+      "createdAt": "2026-11-30T13:57:27Z",
+      "digest": "sha256:3feb02a37f6d172cbaf3067bf604f25b8d708636d9d7ba4917541c27c776ea6e",
+      "downloadCount": 0,
+      "id": "RA_kwDOVxR11s4wc_Uf",
+      "label": "",
+      "name": "RocketbrainDesktop-0.19.0-win32-x64-setup.exe",
+      "size": 218196765,
+      "state": "uploaded",
+      "updatedAt": "2026-11-30T13:57:43Z",
+      "url": "https://github.com/Fenrindale/Rocketbrain/releases/download/untagged-10f4520c2048da497645/RocketbrainDesktop-0.19.0-win32-x64-setup.exe"
+    },
+    {
+      "apiUrl": "https://api.github.com/repos/Fenrindale/Rocketbrain/releases/assets/812905760",
+      "contentType": "application/json",
+      "createdAt": "2026-11-30T13:57:27Z",
+      "digest": "sha256:a8a45ac26697cd0db117885971d197439fa8e4bbb35f6a01c6e15bbf7899f27c",
+      "downloadCount": 0,
+      "id": "RA_kwDOVxR11s4wc_Ug",
+      "label": "",
+      "name": "RocketbrainDesktop-0.19.0-win32-x64-update.json",
+      "size": 352,
+      "state": "uploaded",
+      "updatedAt": "2026-11-30T13:57:28Z",
+      "url": "https://github.com/Fenrindale/Rocketbrain/releases/download/untagged-10f4520c2048da497645/RocketbrainDesktop-0.19.0-win32-x64-update.json"
+    }
+  ]
+}

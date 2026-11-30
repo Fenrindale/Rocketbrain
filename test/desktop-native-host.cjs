@@ -1169,7 +1169,7 @@ async function run(db) {
       else if (sqlElementMove016 && databaseOnly) await sqlElementMove016.exerciseSqlElementMove(page, step);
       else if (sharedInteraction016) await sharedInteraction016.exerciseSharedInteraction(page, mode, step);
       else if (scm016) {
-        await scm016.exerciseNativeScm(page, mode, step, path.join(output, 'maven'));
+        await scm016.exerciseNativeScm(page, mode, step, path.join(output, 'maven'), process.env.RB_DESKTOP_SMOKE_SCM_CASE?.split(','));
       }
       else throw Error('Choose a supported 0.16 keymap verification scope.');
     } else if (keyScope015) {

@@ -112,11 +112,21 @@ async function chooseNativeBackgroundTask(page, label, description) {
 }
 
 async function activateAction(page, name) {
-  await page.keyboard.press('Control+Shift+a');
   const actions = page.locator('.quick-input-widget:visible').first();
-  await actions.locator('input').waitFor({ timeout: 10000 });
-  await page.keyboard.insertText(name);
-  await actions.getByText(name, { exact: false }).first().click({ timeout: 10000 });
+  const entry = actions.getByText(name, { exact: false }).first();
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await page.keyboard.press('Control+Shift+a');
+    const input = actions.locator('input:visible').first();
+    await input.fill(name, { timeout: 10000 });
+    try {
+      await entry.click({ timeout: 6000 });
+      return;
+    } catch (error) {
+      if (error.name !== 'TimeoutError' || attempt) throw error;
+      await page.keyboard.press('Escape');
+      await actions.waitFor({ state: 'hidden', timeout: 5000 });
+    }
+  }
 }
 
 async function exerciseNativeSpringBackgroundPicker(page, step, { project }) {
