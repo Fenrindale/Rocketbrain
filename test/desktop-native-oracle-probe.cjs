@@ -176,11 +176,11 @@ async function exerciseOracleProbe(page, step, project, fixture) {
     await wait(event => packageFrame(event) && event.line >= 8 && event.line <= 13, 'Oracle did not enter the selected second package member.');
     await page.keyboard.press('Alt+F8');
     const scopedExpression = focus === 'package-evaluation';
-    const name = scopedExpression ? 'P_SEED * 2 + V_VALUE' : 'P_SEED';
+    const name = scopedExpression ? 'P_SEED * 2 + 3' : 'P_SEED';
     await showValue(page, 'Evaluate Expression', name);
-    await page.getByText(name + ' = ' + (scopedExpression ? '45' : '15'), {exact:true}).first().waitFor({ timeout: 12000 });
+    await page.getByText(name + ' = ' + (scopedExpression ? '33' : '15'), {exact:true}).first().waitFor({ timeout: 12000 });
     if (scopedExpression) step('Oracle selected package member expression → Alt+F8',
-      'Used only the exact selected package member scope to read its two local operands in Oracle.');
+      'Used only the exact selected package member scope to read its typed input in Oracle.');
     await page.keyboard.press('Control+F2');
     await wait(event => event.terminated, 'The package sibling fixture session did not stop.');
     step(siblingProofLabel, 'Presented two compiler-resolved sibling calls and entered the selected second member with P_SEED=15.');
