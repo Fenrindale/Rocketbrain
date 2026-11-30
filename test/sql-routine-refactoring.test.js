@@ -112,6 +112,15 @@ function repeatingCaseFunction(name, searched) {
     '  UNTIL steps IS NULL OR idx >= steps END REPEAT bounded;', '  RETURN total;', 'END//', 'DELIMITER ;', ''].join('\n');
 }
 
+function nullPredicateFunction(name, scoped) {
+  const beginning = ['DELIMITER //', 'CREATE FUNCTION ' + name + '(selector INT, payload VARCHAR(12))',
+    'RETURNS BOOLEAN DETERMINISTIC NO SQL', 'BEGIN'];
+  const body = scoped ? ['  DECLARE answer TINYINT DEFAULT 0;', '  IF selector = 1 THEN',
+    '    SET answer = payload IS NOT NULL;', '  ELSE', '    RETURN payload IS NULL;', '  END IF;', '  RETURN answer;'] :
+    ['  RETURN payload IS NULL;'];
+  return [...beginning, ...body, 'END//', 'DELIMITER ;', ''].join('\n');
+}
+
 function decimalProcedure(name, value, calls = []) {
   return ['DELIMITER //', `CREATE PROCEDURE ${name}(IN premium DECIMAL(12,2), OUT answer DECIMAL(12,2))`,
     'BEGIN', '  SET answer = ' + value + ';', '  SET answer = answer + premium;', 'END//', 'DELIMITER ;', ...calls, ''].join('\n');
@@ -213,6 +222,32 @@ test('Introduce Variable keeps extracted arithmetic inside the selected procedur
     'CASE WHEN idx = 1 THEN ' + loopOperand + ' ELSE total END');
   assert.throws(() => prepareRoutineRefactor(conditional, selection(conditional, loopOperand), options, 'variable'),
     /exact decimal literals/);
+});
+
+test('Introduce Variable binds whole local NULL predicates as a TINYINT in the original statement path', () => {
+  const simple = nullPredicateFunction('null_check', false);
+  const scoped = nullPredicateFunction('branch_check', true);
+  const selected = 'payload IS NULL';
+  const alternative = 'payload IS NOT NULL';
+  const plan = prepareRoutineRefactor(simple, selection(simple, selected), options, 'variable');
+  assert.equal(plan.type, 'TINYINT');
+  assert.ok(edits(simple, plan.plan('held_check')).includes('DECLARE `held_check` TINYINT;\n  SET `held_check` = ' + selected +
+    ';\n  RETURN `held_check`;'));
+  for (const [expression, beginning, ending] of [
+    [alternative, '  IF selector = 1 THEN', '    SET answer = `held_check`;'],
+    [selected, '  ELSE', '    RETURN `held_check`;']
+  ]) {
+    const scopedPlan = prepareRoutineRefactor(scoped, selection(scoped, expression), options, 'variable');
+    assert.equal(scopedPlan.type, 'TINYINT');
+    assert.ok(edits(scoped, scopedPlan.plan('held_check')).includes(beginning + '\n    SET `held_check` = ' + expression + ';\n' + ending));
+  }
+  for (const expression of ['@payload IS NULL', 'CURRENT_DATE() IS NULL', 'unknown_value IS NULL',
+    'payload IS NULL OR selector = 1', 'CAST(payload AS SIGNED) IS NULL']) {
+    const unsupported = simple.replace(selected, expression);
+    assert.throws(() => prepareRoutineRefactor(unsupported, selection(unsupported, expression), options, 'variable'));
+  }
+  const partial = scoped.replace(selected, 'NOT (' + selected + ')');
+  assert.throws(() => prepareRoutineRefactor(partial, selection(partial, selected), options, 'variable'));
 });
 
 test('workspace parameter extraction updates exact CALLs while preserving the unresolved source text', () => {
@@ -969,6 +1004,30 @@ test('owned engine runs the original and rewritten procedure/function drafts wit
       }
     }
     t.diagnostic(server.version + ' preserved REPEAT minimum iterations, changing values, and selected CASE/ELSE arms including NULL.');
+
+    for (const scoped of [false, true]) {
+      const name = 'rb_null_check_' + (scoped ? 'branch_' : 'direct_') + id;
+      const baseline = nullPredicateFunction(name, scoped);
+      let rewritten = baseline;
+      for (const [expression, local] of [['payload IS NULL', 'held_null'],
+        ...(scoped ? [['payload IS NOT NULL', 'held_not_null']] : [])]) {
+        const plan = prepareRoutineRefactor(rewritten, selection(rewritten, expression), observedOptions, 'variable');
+        assert.equal(plan.type, 'TINYINT');
+        rewritten = edits(rewritten, plan.plan(local));
+      }
+      await runScript(baseline);
+      await runScript(rewritten.replaceAll(name, name + '_local'));
+      for (const [selector, payload, whenNull, whenNotNull] of [
+        ['1', 'NULL', '1', '0'], ['1', "''", '0', '1'], ['1', "'0'", '0', '1'],
+        ['0', 'NULL', '1', '0'], ['NULL', "'data'", '0', '1']
+      ]) {
+        const expected = scoped && selector === '1' ? whenNotNull : whenNull;
+        const inputs = '(' + selector + ',' + payload + ')';
+        assert.equal(await evaluate(name + inputs), expected);
+        assert.equal(await evaluate(name + '_local' + inputs), expected);
+      }
+    }
+    t.diagnostic(server.version + ' preserved typed IS NULL and IS NOT NULL for NULL, empty, zero-shaped and ordinary string values.');
 
     for (const [suffix, type, expression, expected, read] of [
       ['date', 'DATE', foldedDate, '2024-02-29', value => `DATE_FORMAT(${value}, '%Y-%m-%d')`],

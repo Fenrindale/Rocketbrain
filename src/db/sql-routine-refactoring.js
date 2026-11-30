@@ -118,7 +118,15 @@ function selectedExpression(program, selection) {
   return found;
 }
 
-function scopedArithmeticSelection(program, selection, source, options) {
+function boundNullPredicate(expression, fields, type) {
+  if (!['integer', 'boolean'].includes(type.family)) return;
+  const [operand, operator, ...rest] = expression;
+  if (!identifier(operand) || !fields.has(normalized(operand)) || word(operator) !== 'IS') return;
+  const not = rest.length === 2 && word(rest[0]) === 'NOT';
+  if ((rest.length === 1 || not) && word(rest.at(-1)) === 'NULL') return { type: 'TINYINT' };
+}
+
+function scopedVariableSelection(program, selection, source, options) {
   const { part, tokens } = program;
   const { groups, branches } = programStatementGroups(source.slice(part.start, part.end), options) || {};
   if (!groups?.[0]?.length || tokens.some(token => token.kind === 'parameter')) return;
@@ -127,7 +135,7 @@ function scopedArithmeticSelection(program, selection, source, options) {
   const target = containing.find(statement => ['SET', 'RETURN'].includes(statement.kind));
   if (!target) return;
   if (containing.some(statement => statement !== target && !compoundHeads.has(statement.kind))) {
-    throw Error('Select arithmetic in a SET or RETURN inside a routine block, branch, or loop.');
+    throw Error('Select a SET or RETURN expression inside a routine block, branch, or loop.');
   }
   const branchPath = [];
   for (let index = groups.findIndex(group => group.includes(target)); index !== undefined; index = branches[index].parent) {
@@ -165,11 +173,16 @@ function scopedArithmeticSelection(program, selection, source, options) {
   const assignment = target.kind === 'SET' && identifier(statement[1]) && symbol(statement[2], '=');
   const returned = target.kind === 'RETURN' && program.type === 'FUNCTION';
   const type = assignment ? fields.get(normalized(statement[1])) : returned ? program.returnType : undefined;
-  if (!type || !['integer', 'decimal'].includes(type.family) || type.unsigned) return;
+  if (!type) return;
   const expression = statement.slice(assignment ? 3 : 1);
   if (!expression.length || expression[0].start > local.start || expression.at(-1).end < local.end) return;
-  const extracted = exactSubexpression(expression, fields, local);
-  return { statementAt: part.start + target.codeStart, declarationAt: part.start + declarationAt, extracted };
+  const placements = { statementAt: part.start + target.codeStart, declarationAt: part.start + declarationAt };
+  if (expression[0].start === local.start && expression.at(-1).end === local.end) {
+    const predicate = boundNullPredicate(expression, fields, type);
+    if (predicate) return { ...placements, extracted: predicate };
+  }
+  if (!['integer', 'decimal'].includes(type.family) || type.unsigned) return;
+  return { ...placements, extracted: exactSubexpression(expression, fields, local) };
 }
 
 function readCall(tokens, part, program) {
@@ -224,6 +237,10 @@ function requireNewName(program, name) {
 
 function extractionType(selected, expression, mode, options) {
   const { type, fields } = selected;
+  if (mode === 'variable') {
+    const predicate = boundNullPredicate(selected.expression, fields, type);
+    if (predicate) return predicate;
+  }
   let numericError;
   if (type.family === 'integer' && !type.unsigned) {
     const numeric = mode === 'variable'
@@ -290,7 +307,7 @@ function extractionSelection(source, { start, end }, options, mode) {
   let selected;
   try { selected = selectedExpression(program, selection); }
   catch (error) {
-    if (mode === 'variable') selected = scopedArithmeticSelection(program, selection, source, options);
+    if (mode === 'variable') selected = scopedVariableSelection(program, selection, source, options);
     if (!selected) throw error;
   }
   let extracted = selected.extracted;
