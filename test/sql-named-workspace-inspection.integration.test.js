@@ -228,7 +228,8 @@ test('named SQL findings match exact supported SQL syntax and live column contra
     await assert.rejects(connection.query('SELECT x.* FROM (' + duplicate + ') x'), { code: 'ER_DUP_FIELDNAME' });
     const missingAlias = 'SELECT * FROM (SELECT id FROM rb_named_inspection_values)';
     assert.deepEqual(find(missingAlias, 'sql.derived.alias.required'), [')']);
-    await assert.rejects(connection.query(missingAlias), { code: 'ER_DERIVED_MUST_HAVE_ALIAS' });
+    const missingAliasError = catalog.dialect === 'mariadb' ? 'ER_PARSE_ERROR' : 'ER_DERIVED_MUST_HAVE_ALIAS';
+    await assert.rejects(connection.query(missingAlias), { code: missingAliasError });
     await connection.query(missingAlias + ' x');
     if (catalog.dialect === 'mariadb') {
       const [[{ mode }]] = await connection.query('SELECT @@SESSION.sql_mode AS mode');
