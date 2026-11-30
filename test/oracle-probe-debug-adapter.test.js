@@ -351,6 +351,28 @@ test('Oracle scalar declarations and binds preserve date time and BOOLEAN null w
   assert.throws(() => parseExpression("DATE '30-NOV-26'"), { code: 'invalid-expression' });
 });
 
+test('Oracle evaluate and quick-evaluate use the typed DATE path for an unselected local name', async () => {
+  const typedSource = 'PROCEDURE OBSERVE IS\n  v_start DATE;\nBEGIN\n  NULL;\nEND;\n';
+  const run = setup({
+    async readScalar() { assert.fail('Default Probe formatting loses the time on a DATE read.'); },
+    async evaluateScalarExpression(expression) {
+      assert.equal(expression, 'v_start');
+      return { kind: 'value', type: 'DATE', value: '2026-11-30T14:15:16' };
+    }
+  }, { source: typedSource, routine: { ...routine, sourceHash: createHash('sha256').update(typedSource).digest('hex') } });
+  try {
+    await run.start();
+    run.send('configurationDone');
+    await run.settled();
+    const input = run.send('evaluate', { expression: 'v_start', context: 'watch' });
+    const quick = run.send('evaluate', { expression: 'v_start', context: 'hover' });
+    await run.settled();
+    const expected = { result: '2026-11-30T14:15:16', variablesReference: 0 };
+    assert.deepEqual(run.answer(input).body, expected);
+    assert.deepEqual(run.answer(quick).body, expected);
+  } finally { run.adapter.dispose(); }
+});
+
 test('DAP finishes one paused expression before starting a queued continuation', async () => {
   let release;
   const pending = new Promise(resolve => { release = resolve; });
