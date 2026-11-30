@@ -132,7 +132,8 @@ writeFileSync(env.ROCKETBRAIN_ORACLE_PROBE_REPORT, JSON.stringify({
   breakpoint: 7, stepOver: 8, scalarBefore: 7, scalarAfter: 21, returnValue: 21, remainingRows: 0,
   forcedStepOver: { independentNestedBreakpoint: 7, stoppedAtCallerLine: 8, restoredBreakpoint: 10 },
   forcedRunToCursor: { privateTarget: 8, retainedTarget: 9, restoredBreakpoint: 10 },
-  userOneShotBreakpoint: { consumedLine: 7, survivingParallelLine: 7, survivingOrdinaryLine: 10, removedBeforeHit: 8 }
+  userOneShotBreakpoint: { consumedLine: 7, survivingParallelLine: 7, survivingOrdinaryLine: 10, removedBeforeHit: 8 },
+  runToCursor: { interruptedAt: 7, clearedPrivateTarget: 8, retainedBreakpoint: 10 }
 }, null, 2) + '\n');
 JS
 fi

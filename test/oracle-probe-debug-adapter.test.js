@@ -113,7 +113,8 @@ test('forced DAP requests preserve the pause on invalid cursor source or line an
   const run = setup({
     async checkBreakpointLine(line) { touched.push(['check', line]); if (line === 7) throw Error('Not executable.'); },
     async forceStepOver() { touched.push(['over']); return stopped({ line: 5 }); },
-    async forceRunToCursor(line) { touched.push(['cursor', line]); return stopped({ line }); }
+    async forceRunToCursor(line) { touched.push(['cursor', line]); return stopped({ line }); },
+    async runToCursor(line) { touched.push(['ordinary cursor', line]); return stopped({ line }); }
   }, { sourcePath: exact.path });
   try {
     await run.start();
@@ -135,7 +136,35 @@ test('forced DAP requests preserve the pause on invalid cursor source or line an
     const cursor = run.send('rocketbrain/forceRunToCursor', { source: exact, line: 8 });
     await run.settled();
     assert.equal(run.answer(cursor).success, true);
-    assert.deepEqual(touched, [['check', 7], ['over'], ['check', 8], ['cursor', 8]]);
-    assert.equal(run.observed.filter(packet => packet.event === 'continued').length, 2);
+    const ordinaryCursor = run.send('rocketbrain/runToCursor', { source: exact, line: 9 });
+    await run.settled();
+    assert.equal(run.answer(ordinaryCursor).success, true);
+    assert.deepEqual(touched, [['check', 7], ['over'], ['check', 8], ['cursor', 8], ['check', 9], ['ordinary cursor', 9]]);
+    assert.equal(run.observed.filter(packet => packet.event === 'continued').length, 3);
+  } finally { run.adapter.dispose(); }
+});
+
+test('DAP arms source-pinned one-shot reservations after ordinary requests and retires them before emitting their stop', async () => {
+  const affected = [];
+  const exact = { path: '/owned/observe.sql' };
+  const run = setup({
+    async setBreakpoint(line) { affected.push(['ordinary', line]); return { id: 93, line }; },
+    async setTemporaryBreakpoint(line) { affected.push(['arm', line]); return { id: 74, line }; },
+    async removeTemporaryBreakpoint(line) { affected.push(['disarm', line]); return true; },
+    async step() { return { ...stopped(), reason: 'reason_breakpoint', temporaryBreakpoint: { id: 74, line: 3 } }; }
+  }, { sourcePath: exact.path, temporaryLines: () => [3], onTemporaryRetired: line => affected.push(['retire', line]) });
+  try {
+    await run.start();
+    run.send('setBreakpoints', { source: exact, breakpoints: [{ line: 4 }] });
+    run.send('configurationDone');
+    await run.settled();
+    assert.deepEqual(affected, [['ordinary', 4], ['arm', 3]]);
+    const foreign = run.send('rocketbrain/setTemporaryBreakpoint', { source: { path: '/foreign.sql' }, line: 3, enabled: false });
+    run.send('continue', { threadId: 1 });
+    await run.settled();
+    assert.equal(run.answer(foreign).success, false);
+    assert.deepEqual(affected, [['ordinary', 4], ['arm', 3], ['retire', 3]]);
+    assert.equal(run.latestEvent('stopped').reason, 'breakpoint');
+    assert.equal(run.latestEvent('stopped').hitBreakpointIds, undefined);
   } finally { run.adapter.dispose(); }
 });

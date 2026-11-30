@@ -9,6 +9,7 @@ const recipe = { name: 'Loopback Oracle', driver: 'Approved Thin', port: 1529, s
 
 function fixture() {
   return { languageId: 'sql', uri: { scheme: 'file', fsPath: '/isolated/workspace/source.sql' },
+    lineCount: 4, lineAt: line => ({ range: { start: { line } } }),
     getText: () => 'PROCEDURE TEST_# IS\r\nBEGIN\r\n  NULL;\r\nEND;\r\n' };
 }
 
@@ -27,10 +28,12 @@ test('Oracle debugger accepts exact saved standalone source and validated loopba
 
 test('Oracle workbench starts only from a one-use approved configuration and keeps credentials out of DAP configuration', async () => {
   const document = fixture(), commands = new Map(), prompts = [], debugRequests = [];
-  let factory, firstLaunch;
+  let factory, firstLaunch, editPrompt;
+  const decorations = new Map();
   const noop = () => ({ dispose() {} });
   const vscode = {
     EventEmitter: class { event() {} dispose() {} },
+    ThemeColor: class { constructor(id) { this.id = id; } },
     DebugAdapterInlineImplementation: class { constructor(adapter) { this.adapter = adapter; } },
     commands: { async executeCommand() {}, registerCommand(id, handler) { commands.set(id, handler); return noop(); } },
     workspace: {
@@ -38,12 +41,18 @@ test('Oracle workbench starts only from a one-use approved configuration and kee
       getConfiguration(section) { return { get() { return section === 'rocketbrain.oracle' ? [recipe] : '/managed/java'; } }; }
     },
     window: {
-      activeTextEditor: { document, selection: { active: { line: 2 } } }, onDidChangeActiveTextEditor: noop,
+      activeTextEditor: { document, selection: { active: { line: 2 } },
+        setDecorations(decoration, values) { decorations.set(decoration.content, values); } },
+      get visibleTextEditors() { return [this.activeTextEditor]; },
+      createTextEditorDecorationType(style) { return { content: style.after.contentText.trim(), dispose() {} }; },
+      onDidChangeActiveTextEditor: noop, onDidChangeVisibleTextEditors: noop,
       async showInputBox(info) { prompts.push(info.title); return info.value ?? 'owned-fixture-secret'; },
+      async showQuickPick(choices, options) { editPrompt = options; return choices[0]; },
       async showWarningMessage(_message, _options, action) { return action; },
       async showErrorMessage(message) { assert.fail(message); }
     },
     debug: {
+      breakpoints: [],
       registerDebugAdapterDescriptorFactory(type, runtime) { factory = runtime; assert.equal(type, 'rocketbrain-oracle-probe'); return noop(); },
       onDidTerminateDebugSession: noop,
       async startDebugging(_folder, config) {
@@ -61,16 +70,30 @@ test('Oracle workbench starts only from a one-use approved configuration and kee
   const jdbc = { list: () => [{ id: 'profile', name: 'Approved Thin', selectedVersion: version.id, versions: [version] }] };
   const workbench = registerOracleProbeWorkbench(vscode, { jdbc, getMode: () => 'datagrip' });
   try {
+    await commands.get('rocketbrain.oracle.toggleTemporaryBreakpoint')();
+    assert.deepEqual(decorations.get('One-shot breakpoint'), [document.lineAt(2).range]);
+    await commands.get('rocketbrain.oracle.editBreakpoint')();
+    assert.match(editPrompt.title, /Oracle Breakpoint .* Line 3/);
+    assert.deepEqual(decorations.get('Disabled one-shot breakpoint'), [document.lineAt(2).range]);
+    assert.equal(debugRequests.length, 0);
     assert.equal(await commands.get('rocketbrain.oracle.debugRoutine')(), true);
     assert.deepEqual(prompts, ['Oracle routine arguments', 'Oracle password']);
     assert(!JSON.stringify(firstLaunch).includes('owned-fixture-secret'));
     assert.equal(firstLaunch.type, 'rocketbrain-oracle-probe');
     await commands.get('rocketbrain.oracle.forceStepOver')();
     await commands.get('rocketbrain.oracle.forceRunToCursor')();
+    await commands.get('rocketbrain.oracle.runToCursor')();
+    await commands.get('rocketbrain.oracle.editBreakpoint')();
+    await commands.get('rocketbrain.oracle.toggleTemporaryBreakpoint')();
+    assert.deepEqual(decorations.get('One-shot breakpoint'), []);
+    assert.deepEqual(decorations.get('Disabled one-shot breakpoint'), []);
     vscode.window.activeTextEditor.document = { ...document };
     vscode.window.showErrorMessage = async message => assert.match(message, /exact deployed Oracle routine source/);
     await commands.get('rocketbrain.oracle.forceRunToCursor')();
     assert.deepEqual(debugRequests, [['rocketbrain/forceStepOver'], ['rocketbrain/forceRunToCursor',
-      { source: { path: document.uri.fsPath }, line: 3 }]]);
+      { source: { path: document.uri.fsPath }, line: 3 }],
+      ['rocketbrain/runToCursor', { source: { path: document.uri.fsPath }, line: 3 }],
+      ['rocketbrain/setTemporaryBreakpoint', { source: { path: document.uri.fsPath }, line: 3, enabled: true }],
+      ['rocketbrain/setTemporaryBreakpoint', { source: { path: document.uri.fsPath }, line: 3, enabled: false }]]);
   } finally { workbench.dispose(); }
 });

@@ -9,7 +9,7 @@ const reason = new Map([
   ['reason_interpreter_starting','entry'], ['reason_breakpoint','breakpoint'],
   ['reason_exception','exception'], ['reason_handler','exception']
 ]);
-const availableOnly = new Set(['invalid-line', 'breakpoint-rejected']);
+const availableOnly = new Set(['invalid-line', 'breakpoint-rejected', 'breakpoint-conflict']);
 
 function makeOracleProbeAdapter(vscode, probe, launch) {
   const events = new vscode.EventEmitter();
@@ -23,8 +23,10 @@ function makeOracleProbeAdapter(vscode, probe, launch) {
   }
   const source = { name: routine.name + '.sql', ...(launch.sourcePath ? { path: launch.sourcePath } : { sourceReference }) };
   const breakpoints = new Map();
+  const temporaryBreakpoints = new Map();
   let sequence = 0, suspension = 0, current, phase = 'initial', pendingLaunch, disposed = false, terminal = false;
   let stopTask;
+  let breakpointEdits = Promise.resolve();
   const packet = body => { if (!disposed) events.fire({ seq: ++sequence, ...body }); };
   const response = (request, body, message) => packet({ type: 'response', request_seq: request.seq,
     command: request.command, success: !message, ...(body !== undefined && { body }), ...(message && { message }) });
@@ -35,6 +37,17 @@ function makeOracleProbeAdapter(vscode, probe, launch) {
   const requirePause = () => {
     if (phase !== 'paused' || !current) throw Error('Pause the Oracle routine before inspecting it.');
   };
+  function retireTemporary(line) {
+    temporaryBreakpoints.delete(line);
+    launch.onTemporaryRetired?.(line);
+  }
+
+  function editBreakpoints(action) {
+    const result = breakpointEdits.then(action);
+    breakpointEdits = result.catch(() => {});
+    return result;
+  }
+
   function reportStop(observed) {
     if (terminal || disposed) return;
     if (observed?.kind !== 'paused') {
@@ -44,6 +57,8 @@ function makeOracleProbeAdapter(vscode, probe, launch) {
     current = observed;
     suspension++;
     phase = 'paused';
+    const temporary = observed.temporaryBreakpoint;
+    if (temporary && temporaryBreakpoints.get(temporary.line)?.id === temporary.id) retireTemporary(temporary.line);
     const hitBreakpointIds = observed.breakpointId == null ? undefined : [observed.breakpointId];
     event('stopped', { reason: reason.get(observed.reason) || 'step', threadId,
       allThreadsStopped: true, ...(hitBreakpointIds && { hitBreakpointIds }) });
@@ -54,6 +69,7 @@ function makeOracleProbeAdapter(vscode, probe, launch) {
     phase = 'terminated';
     current = undefined;
     breakpoints.clear();
+    temporaryBreakpoints.clear();
     event('terminated');
   }
   function stop() {
@@ -72,13 +88,12 @@ function makeOracleProbeAdapter(vscode, probe, launch) {
   }
 
   function targetSource(request) {
-    return request?.sourceReference === sourceReference ||
-      (typeof launch.sourcePath === 'string' && request?.path === launch.sourcePath);
+    return launch.sourcePath ? request?.path === launch.sourcePath : request?.sourceReference === sourceReference;
   }
 
   async function putBreakpoints(args) {
     const requests = Array.isArray(args.breakpoints) ? args.breakpoints.slice(0, 256) : [];
-    if (!targetSource(args.source)) return { breakpoints: requests.map(item =>
+    if (args.sourceModified || !targetSource(args.source)) return { breakpoints: requests.map(item =>
       ({ line: item.line, verified: false, message: 'Use the exact deployed Oracle routine source.' })) };
     if (!['configuring', 'paused'].includes(phase)) return { breakpoints: requests.map(item =>
       ({ line: item.line, source, verified: false, message: 'Breakpoints can be edited at the next Oracle suspension.' })) };
@@ -103,6 +118,7 @@ function makeOracleProbeAdapter(vscode, probe, launch) {
       try {
         const breakpoint = breakpoints.get(item.line) || await probe.setBreakpoint(item.line);
         breakpoints.set(item.line, breakpoint);
+        if (temporaryBreakpoints.has(item.line)) retireTemporary(item.line);
         verified.push({ ...result, id: breakpoint.id, verified: true });
       } catch (error) {
         if (!availableOnly.has(error?.code)) throw error;
@@ -110,6 +126,19 @@ function makeOracleProbeAdapter(vscode, probe, launch) {
       }
     }
     return { breakpoints: verified };
+  }
+
+  async function armReservedBreakpoints() {
+    for (const line of launch.temporaryLines?.() || []) {
+      if (!['configuring', 'paused'].includes(phase)) return;
+      try {
+        temporaryBreakpoints.set(line, await probe.setTemporaryBreakpoint(line));
+      } catch (error) {
+        if (!availableOnly.has(error?.code)) throw error;
+        retireTemporary(line);
+        event('output', { category: 'stderr', output: 'One-shot Oracle breakpoint on line ' + line + ': ' + error.message + '\n' });
+      }
+    }
   }
 
   async function evaluate(expression, handle) {
@@ -149,20 +178,36 @@ function makeOracleProbeAdapter(vscode, probe, launch) {
         return;
       }
       case 'configurationDone': {
-        if (phase !== 'configuring' || !pendingLaunch) throw Error('The Oracle routine has no pending launch.');
-        const initial = current;
-        response(request);
-        response(pendingLaunch);
-        pendingLaunch = undefined;
-        if (launch.stopOnEntry !== false) reportStop(initial);
-        else {
-          phase = 'paused';
-          next('resume');
-        }
-        return;
+        return editBreakpoints(async () => {
+          if (phase !== 'configuring' || !pendingLaunch) throw Error('The Oracle routine has no pending launch.');
+          await armReservedBreakpoints();
+          if (phase !== 'configuring' || !pendingLaunch) throw Error('The Oracle launch was stopped.');
+          const initial = current;
+          response(request);
+          response(pendingLaunch);
+          pendingLaunch = undefined;
+          if (launch.stopOnEntry !== false) reportStop(initial);
+          else {
+            phase = 'paused';
+            next('resume');
+          }
+        });
       }
       case 'setBreakpoints':
-        return response(request, await putBreakpoints(args));
+        return editBreakpoints(async () => response(request, await putBreakpoints(args)));
+      case 'rocketbrain/setTemporaryBreakpoint':
+        return editBreakpoints(async () => {
+          requirePause();
+          if (!Number.isInteger(args.line) || args.line < 1 || !targetSource(args.source) || typeof args.enabled !== 'boolean') {
+            throw Error('Choose an executable line in the exact deployed Oracle routine source.');
+          }
+          if (args.enabled) temporaryBreakpoints.set(args.line, await probe.setTemporaryBreakpoint(args.line));
+          else {
+            await probe.removeTemporaryBreakpoint(args.line);
+            temporaryBreakpoints.delete(args.line);
+          }
+          return response(request);
+        });
       case 'setExceptionBreakpoints':
         return response(request, { breakpoints: [] });
       case 'source':
@@ -194,11 +239,14 @@ function makeOracleProbeAdapter(vscode, probe, launch) {
       case 'evaluate':
         return response(request, { result: await evaluate(args.expression, args.frameId), variablesReference: 0 });
       case 'rocketbrain/forceStepOver':
+        await breakpointEdits;
         requirePause();
         response(request);
         next('stepOver', () => probe.forceStepOver());
         return;
-      case 'rocketbrain/forceRunToCursor': {
+      case 'rocketbrain/forceRunToCursor':
+      case 'rocketbrain/runToCursor': {
+        await breakpointEdits;
         requirePause();
         if (!Number.isInteger(args.line) || args.line < 1 || !targetSource(args.source)) {
           throw Error('Choose an executable line in the exact deployed Oracle routine source.');
@@ -209,13 +257,15 @@ function makeOracleProbeAdapter(vscode, probe, launch) {
         finally { if (phase === 'checking-cursor') phase = 'paused'; }
         requirePause();
         response(request);
-        next('resume', () => probe.forceRunToCursor(args.line));
+        const force = request.command === 'rocketbrain/forceRunToCursor';
+        next('resume', () => force ? probe.forceRunToCursor(args.line) : probe.runToCursor(args.line));
         return;
       }
       case 'next':
       case 'stepIn':
       case 'stepOut':
       case 'continue':
+        await breakpointEdits;
         requirePause();
         if (args.threadId !== threadId) throw Error('Choose the paused Oracle routine thread.');
         response(request, request.command === 'continue' ? { allThreadsContinued: true } : undefined);
@@ -240,12 +290,15 @@ function makeOracleProbeAdapter(vscode, probe, launch) {
     handleMessage(request) {
       if (disposed || request?.type !== 'request' || !Number.isInteger(request.seq)) return;
       void handle(request).catch(async error => {
-        const ownsLaunch = pendingLaunch === request;
+        const ownsLaunch = pendingLaunch === request || request.command === 'configurationDone' && pendingLaunch;
         if (request.command === 'launch' && terminal && !ownsLaunch) return;
-        if (ownsLaunch) pendingLaunch = undefined;
+        if (ownsLaunch) {
+          if (pendingLaunch !== request) response(pendingLaunch, undefined, 'The Oracle routine could not finish setting up breakpoints.');
+          pendingLaunch = undefined;
+        }
         response(request, undefined, error?.name === 'OracleProbeError' ? error.message :
           (request.command === 'launch' ? 'The Oracle routine could not start under the debugger.' : error.message));
-        if (ownsLaunch) await stop().catch(() => {});
+        if (ownsLaunch || probe.phase === 'closed') await stop().catch(() => {});
       });
     },
     dispose() {

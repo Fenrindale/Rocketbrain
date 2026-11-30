@@ -36,7 +36,15 @@ function endpoint(value) {
 function registerOracleProbeWorkbench(vscode, { jdbc, getMode }) {
   const sessions = new Map();
   const pending = new Map();
-  let disposed = false, picking = false;
+  const reservations = new Map();
+  const marker = vscode.window.createTextEditorDecorationType({
+    isWholeLine: true, overviewRulerColor: new vscode.ThemeColor('debugIcon.breakpointForeground'),
+    after: { contentText: '  One-shot breakpoint', color: new vscode.ThemeColor('debugIcon.breakpointForeground') }
+  });
+  const disabledMarker = vscode.window.createTextEditorDecorationType({
+    after: { contentText: '  Disabled one-shot breakpoint', color: new vscode.ThemeColor('descriptionForeground') }
+  });
+  let disposed = false, picking = false, editingBreakpoint = false;
   const configuration = () => vscode.workspace.getConfiguration('rocketbrain.oracle');
   const trusted = () => !disposed && vscode.workspace.isTrusted && getMode() === 'datagrip';
   const configured = () => {
@@ -48,9 +56,67 @@ function registerOracleProbeWorkbench(vscode, { jdbc, getMode }) {
       ['oracle.jdbc.OracleDriver', 'oracle.jdbc.driver.OracleDriver'].includes(version.driverClass) &&
       !version.libraries.length).map(version => ({ profile, version })));
 
+  function renderBreakpoints() {
+    if (disposed) return;
+    for (const editor of vscode.window.visibleTextEditors) {
+      const document = editor.document;
+      const reserved = trusted() && reservations.get(document.uri.fsPath);
+      const enabled = [], disabled = [];
+      if (reserved && routineSource(document)?.sourceHash === reserved.sourceHash) {
+        for (const [line, isEnabled] of reserved.lines) {
+          if (line > document.lineCount) continue;
+          (isEnabled ? enabled : disabled).push(document.lineAt(line - 1).range);
+        }
+      }
+      editor.setDecorations(marker, enabled);
+      editor.setDecorations(disabledMarker, disabled);
+    }
+  }
+
   function refresh() {
+    renderBreakpoints();
     return vscode.commands.executeCommand('setContext', selected, Boolean(trusted() &&
       routineSource(vscode.window.activeTextEditor?.document)));
+  }
+
+  function ordinaryBreakpoint(path, line) {
+    return vscode.debug.breakpoints.find(item => local(item.location?.uri) &&
+      item.location.uri.fsPath === path && item.location.range.start.line === line - 1);
+  }
+
+  function reservedLine(path, sourceHash, line) {
+    const saved = reservations.get(path);
+    return saved?.sourceHash === sourceHash ? saved.lines.get(line) : undefined;
+  }
+
+  function forgetReservation(path, sourceHash, line) {
+    const saved = reservations.get(path);
+    if (saved?.sourceHash !== sourceHash) return;
+    saved.lines.delete(line);
+    if (saved.lines.size === 0) reservations.delete(path);
+    renderBreakpoints();
+  }
+
+  function saveReservation({ path, hash, line }, enabled) {
+    if (enabled === undefined) return forgetReservation(path, hash, line);
+    let saved = reservations.get(path);
+    if (saved?.sourceHash !== hash) {
+      saved = { sourceHash: hash, lines: new Map() };
+      reservations.set(path, saved);
+    }
+    saved.lines.set(line, enabled);
+    renderBreakpoints();
+  }
+
+  function availableReservations(path, hash) {
+    const saved = reservations.get(path);
+    if (saved?.sourceHash !== hash) return [];
+    const available = [];
+    for (const [line, enabled] of saved.lines) {
+      if (ordinaryBreakpoint(path, line)) forgetReservation(path, hash, line);
+      else if (enabled) available.push(line);
+    }
+    return available;
   }
 
   async function chooseRecipe(forcePicker) {
@@ -131,7 +197,9 @@ function registerOracleProbeWorkbench(vscode, { jdbc, getMode }) {
           const probe = new OracleProbeSession(transport, origin);
           const adapter = makeOracleProbeAdapter(vscode, probe, {
             routine, source: source.text, sourcePath: document.uri.fsPath,
-            variables: recipe.variables, arguments: args
+            variables: recipe.variables, arguments: args,
+            temporaryLines: () => availableReservations(document.uri.fsPath, source.sourceHash),
+            onTemporaryRetired: line => forgetReservation(document.uri.fsPath, source.sourceHash, line)
           });
           return { adapter, document, sourceHash: source.sourceHash, clearPassword: () => { password = undefined; } };
         }
@@ -167,20 +235,87 @@ function registerOracleProbeWorkbench(vscode, { jdbc, getMode }) {
     }
   }
 
-  function forceStep(toCursor) {
+  function step(action) {
     const active = vscode.debug.activeDebugSession;
     const owned = sessions.get(active?.id);
     if (!trusted() || !owned) return;
-    if (!toCursor) return active.customRequest('rocketbrain/forceStepOver');
+    if (action === 'forceStepOver') return active.customRequest('rocketbrain/forceStepOver');
 
     const editor = vscode.window.activeTextEditor;
     const document = editor?.document;
     if (owned.document !== document || routineSource(document)?.sourceHash !== owned.sourceHash) {
       throw Error('Open the exact deployed Oracle routine source captured for this debug session.');
     }
-    return active.customRequest('rocketbrain/forceRunToCursor', {
+    return active.customRequest('rocketbrain/' + action, {
       source: { path: document.uri.fsPath }, line: editor.selection.active.line + 1
     });
+  }
+
+  function breakpointTarget() {
+    if (!trusted() || picking) return;
+    const editor = vscode.window.activeTextEditor;
+    const document = editor?.document;
+    const source = routineSource(document);
+    if (!source || !vscode.workspace.getWorkspaceFolder(document.uri)) return;
+    const active = vscode.debug.activeDebugSession;
+    const owned = sessions.get(active?.id);
+    if ((!active && sessions.size) || active && (!owned || owned.document !== document || owned.sourceHash !== source.sourceHash)) return;
+    return { active, document, path: document.uri.fsPath, hash: source.sourceHash, line: editor.selection.active.line + 1 };
+  }
+
+  async function updateTemporary(target, enabled) {
+    const { active, document, path, hash, line } = target;
+    const previous = reservedLine(path, hash, line);
+    if (enabled === true && ordinaryBreakpoint(path, line)) {
+      throw Error('An ordinary breakpoint is already set on this line.');
+    }
+    if (enabled === true && previous === undefined &&
+        [...reservations.values()].reduce((count, item) => count + item.lines.size, 0) >= 256) {
+      throw Error('Remove another one-shot breakpoint before adding more.');
+    }
+    const currentSource = () => !disposed && routineSource(document)?.sourceHash === hash;
+    // Register before arming so a hit can remove it even before the DAP response reaches this workbench.
+    if (enabled === true) saveReservation(target, true);
+    try {
+      if (active) await active.customRequest('rocketbrain/setTemporaryBreakpoint', {
+        source: { path }, line, enabled: enabled === true
+      });
+    } catch (error) {
+      if (enabled === true && currentSource() && reservedLine(path, hash, line) === true) {
+        saveReservation(target, previous);
+      }
+      throw error;
+    }
+    if (enabled !== true && currentSource()) saveReservation(target, enabled);
+  }
+
+  async function changeBreakpoint(edit) {
+    if (editingBreakpoint) return;
+    const target = breakpointTarget();
+    if (!target) return;
+    editingBreakpoint = true;
+    try {
+      const { path, hash, line } = target;
+      const temporary = reservedLine(path, hash, line);
+      if (!edit) return await updateTemporary(target, temporary === undefined ? true : undefined);
+      const ordinary = ordinaryBreakpoint(path, line);
+      if (!ordinary && temporary === undefined) return await vscode.commands.executeCommand('workbench.debug.action.focusBreakpointsView');
+      const choices = [{ label: (ordinary?.enabled ?? temporary) ? 'Disable Breakpoint' : 'Enable Breakpoint', action: 'enabled' }];
+      if (!ordinary) choices.push({ label: 'Remove One-shot Breakpoint', action: 'remove' });
+      const choice = await vscode.window.showQuickPick(choices, { title: 'Oracle Breakpoint · Line ' + line });
+      const current = breakpointTarget();
+      if (!choice || current?.document !== target.document || current.hash !== hash ||
+          current.line !== line || current.active !== target.active) return;
+      if (!ordinary) {
+        if (reservedLine(path, hash, line) !== temporary) return;
+        await updateTemporary(target, choice.action === 'remove' ? undefined : !temporary);
+      } else if (ordinaryBreakpoint(path, line) === ordinary) {
+        const replacement = new vscode.SourceBreakpoint(ordinary.location, !ordinary.enabled,
+          ordinary.condition, ordinary.hitCondition, ordinary.logMessage, ordinary.mode);
+        vscode.debug.removeBreakpoints([ordinary]);
+        vscode.debug.addBreakpoints([replacement]);
+      }
+    } finally { editingBreakpoint = false; }
   }
 
   function handle(name, action) {
@@ -195,8 +330,11 @@ function registerOracleProbeWorkbench(vscode, { jdbc, getMode }) {
     handle('rocketbrain.oracle.chooseDebugConfiguration', () => launch(true)),
     handle('rocketbrain.oracle.evaluateScalar', () => evaluate(false)),
     handle('rocketbrain.oracle.quickEvaluateScalar', () => evaluate(true)),
-    handle('rocketbrain.oracle.forceStepOver', () => forceStep(false)),
-    handle('rocketbrain.oracle.forceRunToCursor', () => forceStep(true)),
+    handle('rocketbrain.oracle.forceStepOver', () => step('forceStepOver')),
+    handle('rocketbrain.oracle.forceRunToCursor', () => step('forceRunToCursor')),
+    handle('rocketbrain.oracle.runToCursor', () => step('runToCursor')),
+    handle('rocketbrain.oracle.toggleTemporaryBreakpoint', () => changeBreakpoint(false)),
+    handle('rocketbrain.oracle.editBreakpoint', () => changeBreakpoint(true)),
     vscode.debug.registerDebugAdapterDescriptorFactory(DEBUG_TYPE, {
       createDebugAdapterDescriptor(session) {
         const token = session.configuration.rocketbrainLaunchToken;
@@ -215,9 +353,15 @@ function registerOracleProbeWorkbench(vscode, { jdbc, getMode }) {
       current.adapter.dispose();
     }),
     vscode.window.onDidChangeActiveTextEditor(() => { void refresh(); }),
+    vscode.window.onDidChangeVisibleTextEditors(renderBreakpoints),
     vscode.workspace.onDidSaveTextDocument(() => { void refresh(); }),
     vscode.workspace.onDidChangeTextDocument(event => {
       for (const entry of sessions.values()) if (entry.document === event.document) void vscode.debug.stopDebugging(entry.session);
+      if (event.contentChanges.length) {
+        const path = event.document.uri.fsPath;
+        const saved = reservations.get(path);
+        if (saved && saved.sourceHash !== routineSource(event.document)?.sourceHash) reservations.delete(path);
+      }
       void refresh();
     })
   ];
@@ -227,6 +371,9 @@ function registerOracleProbeWorkbench(vscode, { jdbc, getMode }) {
     dispose() {
       disposed = true;
       pending.clear();
+      reservations.clear();
+      marker.dispose();
+      disabledMarker.dispose();
       for (const entry of sessions.values()) {
         entry.adapter.dispose();
         entry.clearPassword();

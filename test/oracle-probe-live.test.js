@@ -165,3 +165,22 @@ test('Oracle user one-shot breakpoint is deleted on its first exact hit and pres
       await finish(session, 5);
     });
   }));
+
+test('Oracle ordinary run to cursor respects earlier breakpoints and clears an interrupted private target', live,
+  () => withProbe(program('RB_PROBE_CALCULATE'), async (session, here) => {
+    const reached = await session.runToCursor(6);
+    assert.deepEqual(reached.location, here(6));
+    assert.equal(reached.reason, 'reason_line');
+    assert.equal(reached.breakpointId, null);
+    const intermediate = await session.setBreakpoint(7);
+    const later = await session.setBreakpoint(10);
+    await assert.rejects(session.runToCursor(3), { code: 'invalid-line' });
+    const interrupted = await session.runToCursor(8);
+    assert.deepEqual(interrupted.location, here(7));
+    assert.equal(interrupted.breakpointId, intermediate.id);
+    assert.equal(await session.removeBreakpoint(7), true);
+
+    // A normal resume proceeds past line 8 after the interrupted cursor run.
+    await breakAt(session, here(10), later);
+    await finish(session, 21);
+  }));
