@@ -11,6 +11,7 @@ const { tableLayoutConnectionKey } = require('../src/db/result-layouts');
 
 const runContext = 'rocketbrain.sql.runContextConfiguration';
 const pickRun = 'rocketbrain.sql.pickRunConfiguration';
+const runPickedFile = 'rocketbrain.sql.runPickedFile';
 const uri = text => {
   const value = new URL(text);
   return { scheme: value.protocol.slice(0, -1), path: value.pathname, toString: () => value.toString() };
@@ -144,6 +145,50 @@ test('D143 runs the whole current file and D144 saves and launches ordered scrip
       assert.equal(reopened.status.filter(value => value === 'Ordered SQL scripts').length, 2);
       assert.deepEqual(reopened.errors, []);
     } finally { await reopened.close(); }
+  } finally { await app.close(); }
+});
+
+test('Run picker opens a chosen SQL script without an active editor and rejects files outside the workspace', async () => {
+  const app = harness();
+  try {
+    const file = app.use('file:///workspace/from-files.sql', 'SELECT 44 AS chosen_file;');
+    app.vscode.window.activeTextEditor = undefined;
+    app.pick = items => items.find(item => item.label === 'Run SQL Script…');
+    app.chooseFiles = options => {
+      assert.equal(options.title, 'Run SQL Script');
+      assert.equal(options.canSelectMany, false);
+      assert.equal(options.openLabel, 'Run');
+      return [file.uri];
+    };
+    assert.deepEqual(await app.run(pickRun), [{ state: 'completed' }]);
+    assert.ok(app.status.includes('Run SQL Script · from-files.sql'));
+    assert.ok(app.status.includes('run /workspace/from-files.sql'));
+
+    const completed = app.status.filter(value => value.startsWith('run ')).length;
+    app.chooseFiles = () => undefined;
+    assert.equal(await app.run(pickRun), undefined);
+    assert.equal(app.status.filter(value => value.startsWith('run ')).length, completed);
+
+    const outside = app.use('file:///outside/from-files.sql', 'SELECT 99;');
+    app.vscode.window.activeTextEditor = undefined;
+    app.chooseFiles = () => [outside.uri];
+    assert.equal(await app.run(pickRun), undefined);
+    assert.match(app.errors.pop(), /in this workspace/);
+    assert.equal(app.status.filter(value => value.startsWith('run ')).length, completed);
+  } finally { await app.close(); }
+});
+
+test('Files context runs the selected SQL script without opening a second file picker', async () => {
+  const app = harness();
+  try {
+    const file = app.use('file:///workspace/from-context.sql', 'SELECT 12;');
+    app.vscode.window.activeTextEditor = undefined;
+    app.chooseFiles = () => assert.fail('A selected SQL file must not open another file picker.');
+    assert.deepEqual(await app.run(runPickedFile, file.uri), [{ state: 'completed' }]);
+    assert.ok(app.status.includes('run /workspace/from-context.sql'));
+    const outside = app.use('file:///other/from-context.sql', 'SELECT 13;');
+    assert.equal(await app.run(runPickedFile, outside.uri), undefined);
+    assert.match(app.errors.pop(), /in this workspace/);
   } finally { await app.close(); }
 });
 

@@ -1,0 +1,144 @@
+'use strict';
+
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const { createHash, randomUUID } = require('node:crypto');
+const { parseDelimited, LIMITS: dsvLimits } = require('./grid-bulk');
+const { inspectXlsx, sheetToImport, LIMITS: xlsxLimits } = require('./grid-xlsx');
+
+const fail = message => Object.assign(new Error(message), { code: 'ROCKETBRAIN_TABULAR_FILE' });
+const hash = buffer => createHash('sha256').update(buffer).digest('hex');
+const identity = stat => JSON.stringify([String(stat.dev), String(stat.ino), stat.size, stat.mtimeMs, stat.ctimeMs]);
+
+function localPath(file) {
+  if (typeof file !== 'string' || !path.isAbsolute(file) || file.startsWith('\\\\') || file.includes('\0')) {
+    throw fail('Choose an ordinary local file.');
+  }
+  return file;
+}
+
+async function readBounded(file, maxBytes, fileSystem = fs) {
+  localPath(file);
+  const before = await fileSystem.lstat(file);
+  if (!before.isFile() || before.isSymbolicLink()) throw fail('Choose an ordinary file, not a symbolic link or directory.');
+  if (before.size > maxBytes) throw fail(`The file exceeds the ${Math.floor(maxBytes / 1024 / 1024)} MiB table-view limit.`);
+  const handle = await fileSystem.open(file, 'r');
+  try {
+    const observed = await handle.stat();
+    if (!observed.isFile() || identity(observed) !== identity(before)) throw fail('The file changed while opening it. Open it again.');
+    const buffer = Buffer.alloc(maxBytes + 1);
+    let position = 0;
+    while (position < buffer.length) {
+      const { bytesRead } = await handle.read(buffer, position, buffer.length - position, position);
+      if (!bytesRead) break;
+      position += bytesRead;
+    }
+    if (position > maxBytes) throw fail('The file grew beyond the bounded table-view limit.');
+    const after = await handle.stat();
+    if (identity(after) !== identity(observed)) throw fail('The file changed while reading it. Open it again.');
+    return { buffer: buffer.subarray(0, position), identity: identity(after), mode: after.mode, sha256: hash(buffer.subarray(0, position)) };
+  } finally { await handle.close(); }
+}
+
+function decodeUtf8(buffer) {
+  try { return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(buffer); }
+  catch { throw fail('Edit as Table supports valid UTF-8 CSV and TSV files only.'); }
+}
+
+function lineEnding(text) { return text.includes('\r\n') ? '\r\n' : text.includes('\n') ? '\n' : text.includes('\r') ? '\r' : '\n'; }
+function hasUnpairedSurrogate(value) {
+  for (let index = 0; index < value.length; index++) {
+    const code = value.charCodeAt(index);
+    if (code >= 0xd800 && code <= 0xdbff) {
+      if (++index >= value.length || value.charCodeAt(index) < 0xdc00 || value.charCodeAt(index) > 0xdfff) return true;
+    } else if (code >= 0xdc00 && code <= 0xdfff) return true;
+  }
+  return false;
+}
+function quoteCell(value, delimiter) {
+  if (typeof value !== 'string' || value.includes('\0') || hasUnpairedSurrogate(value) ||
+      Buffer.byteLength(value) > dsvLimits.cellBytes) {
+    throw fail('A table cell must be valid Unicode text without NUL and no larger than 128 KiB.');
+  }
+  return value.includes('"') || value.includes(delimiter) || /[\r\n]/u.test(value)
+    ? '"' + value.replaceAll('"', '""') + '"' : value;
+}
+
+function serializeDelimited(model) {
+  const rows = model.hasHeader ? [model.headers, ...model.rows] : model.rows;
+  const lines = rows.map(row => row.map(value => quoteCell(value, model.delimiter)).join(model.delimiter));
+  const text = lines.join(model.eol) + (model.trailingNewline ? model.eol : '');
+  const buffer = Buffer.from((model.bom ? '\uFEFF' : '') + text, 'utf8');
+  if (buffer.length > dsvLimits.bytes) throw fail('The edited CSV/TSV exceeds the 1 MiB table-view limit.');
+  return buffer;
+}
+
+async function openDelimited(file, { delimiter, hasHeader = true, fileSystem = fs } = {}) {
+  if (![',', '\t'].includes(delimiter) || typeof hasHeader !== 'boolean') throw fail('Choose CSV or TSV and whether the first row contains column names.');
+  const captured = await readBounded(file, dsvLimits.bytes, fileSystem);
+  const text = decodeUtf8(captured.buffer);
+  const parsed = parseDelimited(text, { delimiter, hasHeader });
+  const model = {
+    kind: 'dsv', file, delimiter, hasHeader, headers: parsed.headers ?? Array.from({ length: parsed.width }, (_, i) => `Column ${i + 1}`),
+    rows: parsed.rows.map(row => [...row]), eol: lineEnding(text), trailingNewline: /(?:\r\n|\r|\n)$/u.test(text),
+    bom: captured.buffer.subarray(0, 3).equals(Buffer.from([0xef, 0xbb, 0xbf])),
+    source: captured, dirty: false, readOnly: false, fileSystem
+  };
+  return model;
+}
+
+async function openXlsx(file, { sheetId, hasHeader = true, formulaPolicy = 'reject', fileSystem = fs } = {}) {
+  const captured = await readBounded(file, xlsxLimits.fileBytes, fileSystem);
+  const book = await inspectXlsx(captured.buffer);
+  if (sheetId === undefined) return { kind: 'xlsx-sheets', file, sheets: book.sheets.map(({ id, name, state }) => ({ id, name, state })) };
+  const parsed = sheetToImport(book, { sheetId, hasHeader, formulaPolicy, blankPolicy: 'empty' });
+  return { kind: 'xlsx', file, sheetId, sheetName: parsed.sheetName, hasHeader,
+    headers: parsed.headers ?? Array.from({ length: parsed.width }, (_, i) => `Column ${i + 1}`),
+    rows: parsed.rows.map(row => [...row]), source: captured, dirty: false, readOnly: true };
+}
+
+function editCell(model, row, column, value) {
+  if (model?.kind !== 'dsv' || model.readOnly) throw fail('This table view is read-only.');
+  if (!Number.isSafeInteger(row) || row < 0 || row >= model.rows.length ||
+      !Number.isSafeInteger(column) || column < 0 || column >= model.headers.length) {
+    throw fail('Choose a visible table cell.');
+  }
+  quoteCell(value, model.delimiter);
+  if (model.rows[row][column] !== value) { model.rows[row][column] = value; model.dirty = true; }
+  return model.rows[row][column];
+}
+
+async function saveDelimited(model) {
+  if (model?.kind !== 'dsv' || model.readOnly) throw fail('Only editable CSV and TSV table views can be saved.');
+  if (!model.dirty) return { state: 'unchanged', sha256: model.source.sha256 };
+  const next = serializeDelimited(model), current = await readBounded(model.file, dsvLimits.bytes, model.fileSystem);
+  if (current.sha256 !== model.source.sha256 || current.identity !== model.source.identity) {
+    throw fail('The CSV/TSV file changed outside this table view. Reopen it before saving.');
+  }
+  const temporary = path.join(path.dirname(model.file), `.${path.basename(model.file)}.rocketbrain-${randomUUID()}.tmp`);
+  let renamed = false;
+  try {
+    const handle = await model.fileSystem.open(temporary, 'wx', model.source.mode & 0o777);
+    try { await handle.writeFile(next); await handle.sync(); }
+    finally { await handle.close(); }
+    const latest = await readBounded(model.file, dsvLimits.bytes, model.fileSystem);
+    if (latest.sha256 !== model.source.sha256 || latest.identity !== model.source.identity) {
+      throw fail('The CSV/TSV file changed before saving. Reopen it to keep the external edits.');
+    }
+    await model.fileSystem.rename(temporary, model.file);
+    renamed = true;
+    const saved = await readBounded(model.file, dsvLimits.bytes, model.fileSystem);
+    if (saved.sha256 !== hash(next)) throw fail('The file changed immediately after saving. Reopen it to inspect the result.');
+    model.source = saved;
+    model.dirty = false;
+    return { state: 'saved', bytes: next.length, sha256: saved.sha256 };
+  } finally {
+    if (!renamed) await model.fileSystem.unlink(temporary).catch(error => {
+      if (error?.code !== 'ENOENT') throw error;
+    });
+  }
+}
+
+module.exports = { readBounded, openDelimited, openXlsx, editCell, saveDelimited, serializeDelimited,
+  limits: { dsvBytes: dsvLimits.bytes, dsvRows: dsvLimits.rows, dsvColumns: dsvLimits.columns,
+    xlsxBytes: xlsxLimits.fileBytes, xlsxRows: xlsxLimits.rows, xlsxColumns: xlsxLimits.columns } };

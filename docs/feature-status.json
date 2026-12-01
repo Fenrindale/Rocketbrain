@@ -1,5 +1,5 @@
 {
-  "version": "0.180.38",
+  "version": "0.181.0",
   "asOf": "2026-12-01",
   "total": 216,
   "fullProductParityVerified": false,
@@ -22,7 +22,7 @@
     "checklist": "docs/idea-project-import-audit-20261201.md",
     "directlyObserved": "IntelliJ Home의 Open/New/Clone 진입점과 이미 열린 Maven 프로젝트의 Project 창만 Craft Anything CLI로 촬영했다.",
     "notDirectlyObserved": "프로젝트 선택, 구성 후보, 신뢰, JDK·빌드 도구 선택, 동기화와 오류 처리, 새 프로젝트 마법사의 내부 화면과 클릭 결과",
-    "implementationAssessment": "Rocketbrain은 폴더 열기와 Java·Maven·Gradle 기반 기능을 제공하지만 IntelliJ 프로젝트 가져오기 전체 화면·흐름은 구현·검증되지 않았다.",
+    "implementationAssessment": "현재 소스에는 Home·File·Java Projects·Java Setup의 Import Project 진입과 Maven/Gradle/Eclipse·일반 Java 소스 폴더 후보, JDK·소스 루트·관찰된 모듈 검토, 일반 Java의 Sources Root 표시·해제, 신뢰 확인과 빌드 프로젝트의 명시적 JDT 재동기화가 있다. 복사한 실제 Spring Maven·Gradle fixture의 JDT LS 1.63.0 관찰에서 단일 프로젝트 소스 루트·모듈을 확인했다. Test/Resources/Excluded 역할 변경, 실제 Desktop 설치본과 IntelliJ 전체 화면·흐름은 검증되지 않았다.",
     "relatedRows": ["IDEA-001", "IDEA-002", "IDEA-042", "IDEA-051", "IDEA-069", "IDEA-070", "IDEA-071", "IDEA-118"],
     "originalProductParityVerified": false
   },
@@ -41,6 +41,33 @@
     "supplementalRequirementIds": ["BOTH-WF-FIND-REPLACE-001", "BOTH-WF-BOOKMARKS-001", "BOTH-WF-FIRST-RUN-001", "IDEA-WF-IMPORT-001", "DG-FN-ORACLE-DEBUG-001", "DG-WF-PROJECT-001"],
     "newDirectReferenceScreens": "IntelliJ Home and first-run Import Settings; DataGrip default project and first-run Import Settings. Internal dialog clicks and outcomes remain unverified.",
     "currentDesktopOriginalProductParityVerifiedThisRound": 0
+  },
+  "currentSourceRound": {
+    "date": "2026-12-01",
+    "summary": "docs/reference-implementation-20261201.md",
+    "scope": "Source changes after the installed 0.26.0 baseline; no new installed desktop parity verdict.",
+    "supplementalRequirements": {
+      "BOTH-WF-FIND-REPLACE-001": "partial-source-wired",
+      "BOTH-WF-BOOKMARKS-001": "partial-source-wired",
+      "BOTH-WF-FIRST-RUN-001": "partial-source-wired",
+      "IDEA-WF-IMPORT-001": "partial-source-wired",
+      "DG-FN-ORACLE-DEBUG-001": "partial-existing-source-unit-verified-live-unverified",
+      "DG-WF-PROJECT-001": "partial-source-wired"
+    },
+    "detailedRequirements": {
+      "DG-061-full-text-search": "partial-source-wired",
+      "DG-045-sql-script-run": "partial-source-wired",
+      "DG-095-view-customization": "partial-source-wired",
+      "DG-023-085-sql-generator": "partial-source-wired",
+      "DG-094-project-and-files": "partial-source-wired",
+      "DG-067-072-file-as-table": "partial-source-wired",
+      "IDEA-042-source-root-and-modules": "partial-source-wired"
+    },
+    "actualMysqlMariaDbVerification": "MySQL 8.4.13 and MariaDB 11.4.8 passed case-sensitive and insensitive prefix search, single-column FULLTEXT search, per-table cap, SQL script run and SQL Generator source/replay inputs against disposable local servers.",
+    "actualSpringJdtVerification": "Copied local Spring Maven and Gradle fixtures were observed by independent JDT LS 1.63.0 with Temurin JDK 25. Each reported the expected single Java project, main source root and module review; no installed Desktop click test was performed.",
+    "newInstalledDesktopInteractionVerified": false,
+    "referenceDialogInteractionVerified": false,
+    "originalProductParityVerified": 0
   },
   "statuses": {
     "implemented": {

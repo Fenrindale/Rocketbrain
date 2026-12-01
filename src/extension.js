@@ -94,6 +94,12 @@ async function activate(context) {
   context.subscriptions.push(embeddedLanguage);
   const dbConnections=require('./db/connection-profiles-vscode').registerConnectionProfiles(context,vscode,{database,desktop});activeDbConnections=dbConnections;
   database.attachSavedConnectionTree(dbConnections.tree);
+  const dataGripProjects = require('./db/datagrip-projects-vscode').registerDataGripProjects(context, vscode,
+    { isDataGripMode: () => workspaceMode === 'datagrip' });
+  const dataGripFiles = require('./db/datagrip-files-vscode').registerDataGripFiles(context, vscode,
+    { database, dbConnections });
+  const tabularFiles = require('./db/tabular-file-vscode').registerTabularFiles(context, vscode);
+  context.subscriptions.push(dataGripProjects, dataGripFiles, tabularFiles);
   const federation = require('./db/federated-select-vscode').registerFederatedSelect(vscode, dbConnections);
   context.subscriptions.push(federation);
   const dbAuthoring=require('./db/db-authoring-vscode').registerDatabaseAuthoring(context,vscode,{database});activeDbAuthoring=dbAuthoring;
@@ -128,6 +134,9 @@ async function activate(context) {
   const schemaDdlExport = require('./db/schema-ddl-export-vscode').registerSchemaDdlExport(context, vscode, { database });
   activeSchemaDdlExport = schemaDdlExport;
   context.subscriptions.push(schemaDdlExport);
+  const sqlGenerator = require('./db/sql-generator-vscode').registerSqlGenerator(context, vscode,
+    { database, objectSources, ddlExport: schemaDdlExport });
+  context.subscriptions.push(sqlGenerator);
   const navigation = registerNavigation(vscode, context, {
     databaseSearch, hasLiveDatabase: () => Boolean(database.liveCatalogSnapshot()), desktop
   });
@@ -291,7 +300,7 @@ async function activate(context) {
   }, { showAllTools: allows('allTools') });
   if (contextActions) context.subscriptions.push(contextActions);
   if (keyboardProfile) context.subscriptions.push(keyboardProfile);
-  return { ...database, navigation, contextActions, keyboardProfile, duckdb, sqlite, mongoDb, jdbc, java, javaTesting, javaUtilities, javaNavigation, javaEditing, javaInspections, javaSourceAnalysis, jvmDiagnostics, httpTools, webdav, sftpDeployment, ftpsDeployment, deploymentChanges, openApi, jpa, jpaScaffold, analysis, sqlAnalysis, sqlCollations, sqlEditing, embeddedLanguage, schemaRename, sqlScripts, sqlNotebook, jupyter, python, vue, react, angular, devContainers, schemaComparison, streamImports, tableTransfer, schemaPrograms, schemaCoordinator, schemaDiagrams, schemaDdlExport, dbConnections, dbAuthoring, dbSessionTools, dbAdmin, lazyCatalog, objectSources, routineCalls, schemaCatalog, databaseSearch, explainPlans, localSqlAssistant, sqlProposalReview, springProjects, springRegistration, gitWorktrees, changelists, codeReview, codeModel, sshWorkspace, acpReview, docker, kubernetes, federation, wsl };
+  return { ...database, navigation, contextActions, keyboardProfile, duckdb, sqlite, mongoDb, jdbc, java, javaTesting, javaUtilities, javaNavigation, javaEditing, javaInspections, javaSourceAnalysis, jvmDiagnostics, httpTools, webdav, sftpDeployment, ftpsDeployment, deploymentChanges, openApi, jpa, jpaScaffold, analysis, sqlAnalysis, sqlCollations, sqlEditing, embeddedLanguage, schemaRename, sqlScripts, sqlNotebook, jupyter, python, vue, react, angular, devContainers, schemaComparison, streamImports, tableTransfer, schemaPrograms, schemaCoordinator, schemaDiagrams, schemaDdlExport, sqlGenerator, dataGripProjects, dataGripFiles, tabularFiles, dbConnections, dbAuthoring, dbSessionTools, dbAdmin, lazyCatalog, objectSources, routineCalls, schemaCatalog, databaseSearch, explainPlans, localSqlAssistant, sqlProposalReview, springProjects, springRegistration, gitWorktrees, changelists, codeReview, codeModel, sshWorkspace, acpReview, docker, kubernetes, federation, wsl };
 }
 async function deactivate() {
   const sessions = activeAgentSessions;

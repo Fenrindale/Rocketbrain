@@ -37,13 +37,14 @@ button:disabled { opacity: .55; cursor: default; }
 </style></head>
 <body><main>
   <h1>Java Setup</h1>
-  <p class="description">Configure the JDK and language engine for Java navigation, code completion, project import, and debugging.</p>
+  <p class="description">Open or import a project at any time. Configure the JDK and language engine for Java navigation, completion, and debugging.</p>
   <ol id="steps" aria-label="Java setup steps"><li data-step="project">1 Project</li><li data-step="jdk">2 JDK</li><li data-step="engine">3 Engine</li><li data-step="ready">4 Ready</li></ol>
   <div class="state" role="status"><strong id="status">Checking Java setup…</strong><div id="server-info" class="description"></div></div>
   <div class="row"><div><h2>Java engine JDK</h2><p id="java-home" class="description">Checking for a JDK…</p></div><button data-action="pick-jdk">Choose JDK…</button></div>
   <div class="row"><div><h2>Language engine</h2><p id="language-engine" class="description">Checking for Eclipse JDT LS…</p></div><button data-action="pick-engine">Choose JDT LS…</button></div>
   <div class="actions">
     <button data-action="open-project" hidden>Open Project…</button>
+    <button data-action="import-project" hidden>Import Project…</button>
     <button class="primary" data-action="download">Download Java Engine</button>
     <button data-action="cancel" hidden>Cancel Setup</button>
     <button data-action="restart">Start Java</button>
@@ -79,7 +80,7 @@ window.addEventListener('message', ({ data }) => {
   }
   for (const [action, button] of buttons) {
     button.disabled = !data.available.includes(action);
-    if (action === 'open-project' || action === 'enable-java' || action === 'use-detected' || action === 'cancel' || action === 'restart') {
+    if (action === 'open-project' || action === 'import-project' || action === 'enable-java' || action === 'use-detected' || action === 'cancel' || action === 'restart') {
       button.hidden = button.disabled;
     }
   }
@@ -106,7 +107,7 @@ function registerDesktopJavaSetup(vscode, { runtime, getState, canStart, detectJ
     const enabled = config().get('enabled', true);
     const available = ['settings', 'output'];
     const configured = engine.jdk && engine.serverPath;
-    if (canOpenProject()) available.push('open-project');
+    if (canOpenProject()) available.push('open-project', 'import-project');
     if (job === 'download' && cancelEnabled) available.push('cancel');
     if (trusted && !job) {
       available.push('pick-jdk', 'pick-engine', 'download');
@@ -123,7 +124,8 @@ function registerDesktopJavaSetup(vscode, { runtime, getState, canStart, detectJ
     if (job === 'download') {
       status = 'Installing Java Engine'; detail = progress;
     } else if (!hasProject) {
-      status = 'Open a Java project'; detail = 'Choose a project folder. Java starts automatically when its engine is ready.';
+      status = 'Open or import a Java project';
+      detail = 'Choose a project folder or import an existing one. You can also use the Project menu; the Java engine can be configured later.';
     } else if (!trusted) {
       status = 'Workspace trust required'; detail = 'Trust this workspace to install Java or import its projects.';
     } else if (!enabled) {
@@ -165,7 +167,7 @@ function registerDesktopJavaSetup(vscode, { runtime, getState, canStart, detectJ
     }
     if (action === 'settings') return settings();
     if (action === 'output') return output.show();
-    if (action === 'open-project') {
+    if (action === 'open-project' || action === 'import-project') {
       if (!canOpenProject()) return;
     } else if (!['download', 'pick-jdk', 'pick-engine', 'restart', 'enable-java', 'use-detected'].includes(action) ||
       job || !vscode.workspace.isTrusted) return;
@@ -175,6 +177,8 @@ function registerDesktopJavaSetup(vscode, { runtime, getState, canStart, detectJ
     try {
       if (action === 'open-project') {
         await vscode.commands.executeCommand('workbench.action.files.openFolder');
+      } else if (action === 'import-project') {
+        await vscode.commands.executeCommand('rocketbrain.java.importProject');
       } else if (action === 'download') {
         progress = 'Preparing download…';
         cancelEnabled = true;

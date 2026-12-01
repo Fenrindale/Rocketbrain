@@ -81,7 +81,7 @@ test('desktop JDK discovery ignores an unfinished managed extraction', t => {
   assert.equal(discoverDesktopJdk(target, options).path, javaHome);
 });
 
-test('Java Setup opens the native folder picker when the workspace has no project', async () => {
+test('Java Setup opens or imports a project before the Java engine is configured', async () => {
   let receive, state;
   const calls = [];
   const workspace = {
@@ -111,16 +111,21 @@ test('Java Setup opens the native folder picker when the workspace has no projec
 
   setup.open();
   assert.match(panel.webview.html, /data-action="open-project" hidden>Open Project…/);
+  assert.match(panel.webview.html, /data-action="import-project" hidden>Import Project…/);
   await receive({ action: 'requestState' });
-  assert.equal(state.status, 'Open a Java project');
+  assert.equal(state.status, 'Open or import a Java project');
   assert.ok(state.available.includes('open-project'));
+  assert.ok(state.available.includes('import-project'));
+  await receive({ action: 'import-project' });
   await receive({ action: 'open-project' });
 
   workspace.workspaceFolders = [{}];
   setup.refresh();
   assert.ok(!state.available.includes('open-project'));
+  assert.ok(!state.available.includes('import-project'));
   await receive({ action: 'open-project' });
-  assert.deepEqual(calls, [['workbench.action.files.openFolder']]);
+  await receive({ action: 'import-project' });
+  assert.deepEqual(calls, [['rocketbrain.java.importProject'], ['workbench.action.files.openFolder']]);
 });
 
 test('configured Java project advertises automatic startup and exposes restart only after startup', async () => {

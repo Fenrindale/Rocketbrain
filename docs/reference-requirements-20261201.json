@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "asOf": "2026-12-01",
-  "purpose": "Pre-implementation reference and requirement register; not a product parity score.",
-  "method": "Joined all initial reference rows to current historical feature rows by ID. Direct reference and Rocketbrain interaction observation have not been assessed row by row in this new round.",
+  "purpose": "Reference and requirement register with bounded source progress; not a product parity score.",
+  "method": "Joined all initial reference rows to current historical feature rows by ID. Supplemental source progress is tracked separately from installed-app interaction and reference-product parity.",
   "sources": {
     "reference": "research/feature-matrix/feature-matrix.json",
     "historicalStatus": "docs/feature-status.json",
@@ -53,6 +53,7 @@
       "parityAssessmentThisRound": "not-assessed",
       "currentHistoricalStatus": "partial",
       "currentHistoricalScope": "독립 Windows 앱의 상단에 프로젝트·Git 브랜치·실행 구성·Run·Debug를 배치한다. 왼쪽 Project 도구창과 중앙 편집기를 사용하며, View > Tool Windows와 Window > Active Tool Window에서 도구창을 열고 숨긴다. 도구창 버튼 우클릭과 헤더 Options에서 Move·Hide를 선택하고 버튼을 끌어 가장자리를 바꾼다. 사용자 배치는 모드 전환과 재시작 뒤에도 유지된다.",
+      "currentSourceAddition": "빈 Java 창의 Home·최근 프로젝트와 첫 실행 설정 선택 화면을 소스에 연결했다. 설치본 판정 전의 부분 구현이다.",
       "currentHistoricalVerification": {
         "state": "desktop-0.26.0-partial",
         "originalProductParityVerified": false
@@ -105,6 +106,7 @@
       "parityAssessmentThisRound": "not-assessed",
       "currentHistoricalStatus": "implemented",
       "currentHistoricalScope": "한 검색 화면에서 파일·언어 기호·실행 가능한 명령·설정 키·로컬 Git 리비전을 비교해 탐색한다. 활성 MySQL/MariaDB 스키마 객체를 별도 검색 모드에서 연다.",
+      "currentSourceAddition": "Edit > Find에서 현재 파일·프로젝트 찾기/바꾸기 명령을 연결했다. 결과창과 팝업 동등성은 미판정이다.",
       "currentHistoricalVerification": {
         "state": "v0.90-installed-coverage",
         "originalProductParityVerified": false
@@ -1119,6 +1121,7 @@
       "parityAssessmentThisRound": "not-assessed",
       "currentHistoricalStatus": "implemented",
       "currentHistoricalScope": "모듈 언어 수준과 클래스 파일의 최소 및 프리뷰 버전을 실제 독립 JVM과 대조한다. 확인한 호환 JDK로 저장된 실행 설정을 바꾼다.",
+      "currentSourceAddition": "Maven·Gradle·Eclipse 및 일반 Java 소스 폴더 가져오기, 관찰된 소스 루트와 모듈 검토, 일반 Java Sources Root 변경을 연결했다. 설치본 JDT 결과는 미검증이다.",
       "currentHistoricalVerification": {
         "state": "v0.91-installed-coverage",
         "originalProductParityVerified": false
@@ -3745,6 +3748,7 @@
       "parityAssessmentThisRound": "not-assessed",
       "currentHistoricalStatus": "implemented",
       "currentHistoricalScope": "보이는 스키마와 객체를 탐색해 실제 SHOW CREATE 원문을 읽기 전용 SQL 문서로 연다. DB 트리에서 바로 열고 갱신할 수 있으며, 연결 전환 시 이전 문서는 무효화한다. Database와 Schema Catalog 개체 행에서 이름 복사와 원문 보기를 연다.",
+      "currentSourceAddition": "선택한 MySQL/MariaDB 테이블·뷰의 SQL Scripts > SQL Generator에서 원본 DDL 또는 검토된 재생 SQL을 열고 복사·저장하도록 연결했다.",
       "currentHistoricalVerification": {
         "state": "v0.41-installed-coverage",
         "originalProductParityVerified": false
@@ -4317,6 +4321,7 @@
       "parityAssessmentThisRound": "not-assessed",
       "currentHistoricalStatus": "implemented",
       "currentHistoricalScope": "검토한 SQL 스크립트의 문장 경계·트랜잭션·실행 상태를 관리한다. 지원 읽기 전용 프로시저의 결과 집합과 입력·출력 매개변수 결과를 같은 콘솔에서 분리한다.",
+      "currentSourceAddition": "Run 메뉴·SQL 파일 우클릭·DB 탐색기의 SQL Scripts에서 검토 후 SQL 스크립트 실행 경로를 연결했다.",
       "currentHistoricalVerification": {
         "state": "v0.82-installed-coverage",
         "originalProductParityVerified": false
@@ -4733,6 +4738,7 @@
       "parityAssessmentThisRound": "not-assessed",
       "currentHistoricalStatus": "implemented",
       "currentHistoricalScope": "열별 검색과 타입이 있는 중첩 AND/OR 필터를 서버 매개변수로 실행한다. 이름 붙인 조건을 같은 연결과 테이블에서 새 탭으로 불러온다.",
+      "currentSourceAddition": "선택한 DB 범위의 행 검색 옵션과 FULLTEXT 인덱스 경로를 연결했다. 원본 검색 대화창·결과 이동은 미구현이다.",
       "currentHistoricalVerification": {
         "state": "v0.33-installed-coverage",
         "originalProductParityVerified": false
@@ -4889,6 +4895,7 @@
       "parityAssessmentThisRound": "not-assessed",
       "currentHistoricalStatus": "implemented",
       "currentHistoricalScope": "Grid·Record·Tree·Text·Transpose로 같은 결과를 표시한다. Grid와 Record는 같은 변경 초안, 행 추가·삭제, NULL 입력과 SQL 검토를 공유한다. 선택한 행을 결과 그리드 도구막대나 셀 메뉴에서 레코드로 열 수 있다.",
+      "currentSourceAddition": "Files와 편집기에서 CSV·TSV를 Edit as Table로 열어 제한된 범위의 셀 편집·안전한 저장을 제공한다. XLSX는 읽기 전용이다.",
       "currentHistoricalVerification": {
         "state": "v0.29-installed-coverage",
         "originalProductParityVerified": false
@@ -5019,6 +5026,7 @@
       "parityAssessmentThisRound": "not-assessed",
       "currentHistoricalStatus": "implemented",
       "currentHistoricalScope": "CSV·TSV·XLSX에서 열과 타입을 매핑해 트랜잭션으로 적재한다. UTF-16 LE·BE 및 중복키 시 중단 또는 해당 행 건너뛰기를 선택한다.",
+      "currentSourceAddition": "CSV·TSV·XLSX 파일을 DB 가져오기 없이 표로 여는 별도 Data 화면을 연결했다. 파일 표와 DB Import는 독립 흐름이다.",
       "currentHistoricalVerification": {
         "state": "v0.95-installed-coverage",
         "originalProductParityVerified": false
@@ -5364,6 +5372,7 @@
       "parityAssessmentThisRound": "not-assessed",
       "currentHistoricalStatus": "implemented",
       "currentHistoricalScope": "지원되는 테이블·FK·뷰와 저장 프로시저·스칼라 함수·트리거를 의존 순서의 검토 SQL로 저장한다. 객체의 생성 문맥과 실행 순서를 보존하고 보이는 의존성에 변경이 생기면 저장을 거부한다.",
+      "currentSourceAddition": "SQL Generator의 원본 DDL·선택 객체 재생 SQL 검토 경로를 추가했다. 전체 생성 옵션은 미구현이다.",
       "currentHistoricalVerification": {
         "state": "v0.65-installed-coverage",
         "originalProductParityVerified": false
@@ -5598,6 +5607,7 @@
       "parityAssessmentThisRound": "not-assessed",
       "currentHistoricalStatus": "implemented",
       "currentHistoricalScope": "SQL 초안과 이전 버전, 읽기 전용 결과 그리드와 테이블 편집 검토를 로컬에 보관하고 새 VS Code 프로세스에서 다시 연다. 편집 제안은 같은 서버와 원본 행을 대조한 뒤 로컬 그리드에 다시 올린다.",
+      "currentSourceAddition": "DataGrip 프로젝트 새로 만들기·열기·최근·폴더 첨부와 Files의 루트·스크래치·현재 콘솔 목록을 소스에 연결했다.",
       "currentHistoricalVerification": {
         "state": "v0.74-installed-coverage",
         "originalProductParityVerified": false
@@ -5624,6 +5634,7 @@
       "parityAssessmentThisRound": "not-assessed",
       "currentHistoricalStatus": "partial",
       "currentHistoricalScope": "독립 Windows 앱의 왼쪽 Database Explorer에 저장 데이터 소스와 JDBC 프로필을 함께 표시한다. SQL 콘솔은 중앙에, 실행 결과 그리드는 아래에 열린다. View > Tool Windows에서 Database Explorer·Database Output·Files를 열거나 숨길 수 있다. 기본 사이드바 위치 변경은 모드 전환과 재시작 뒤에도 유지된다.",
+      "currentSourceAddition": "View의 표시 설정과 첫 실행 Database Explorer/Files 도구창 경로를 보완했다. 설치본 UI 배치 동등성은 미판정이다.",
       "currentHistoricalVerification": {
         "state": "desktop-0.26.0-partial",
         "originalProductParityVerified": false
@@ -5650,6 +5661,7 @@
       "parityAssessmentThisRound": "not-assessed",
       "currentHistoricalStatus": "implemented",
       "currentHistoricalScope": "언어와 편집 컨텍스트에 맞춰 실행 키를 연결하고, 결과 탭의 접근 가능한 키보드 선택과 원래 SQL 편집기로 돌아가는 명령을 제공한다. 결과 그리드의 데이터 셀에는 단일 Tab 진입점이 있으며, 방향키와 Home·End로 보이는 셀을 이동한다. SQL 편집기 상단의 쿼리 실행과 결과 열기, 셀의 메뉴 진입을 각각 제공한다. 하단 Query Results의 Show Result SQL에서 선택한 결과의 캡처 SQL을 열 수 있다.",
+      "currentSourceAddition": "검색 옵션과 선택한 DB 탐색기 객체의 현재 연결 검증을 연결했다. 원본 팝업·결과 도구창 동등성은 미판정이다.",
       "currentHistoricalVerification": {
         "state": "v0.76-installed-coverage",
         "originalProductParityVerified": false
@@ -5674,7 +5686,15 @@
       },
       "requirement": "Edit 메뉴와 Ctrl+F/Ctrl+R/Ctrl+Shift+F/Ctrl+Shift+R에서 파일·프로젝트 찾기와 바꾸기를 열고 범위·정규식·대소문자·미리보기·Find 도구창·적용/취소/Undo·포커스를 검증한다. DataGrip의 그리드 Ctrl+F는 편집기 찾기와 분리한다.",
       "directReferenceInteractionObservation": "not-assessed",
-      "rocketbrainParityAssessmentThisRound": "not-assessed"
+      "rocketbrainParityAssessmentThisRound": "not-assessed",
+      "currentSourceProgress": {
+        "state": "partial-source-wired",
+        "evidence": [
+          "desktop/workbench/rocketbrainTitlebar.ts",
+          "desktop/keyboard-defaults.cjs",
+          "test/desktop-workbench.test.js"
+        ]
+      }
     },
     {
       "id": "BOTH-WF-BOOKMARKS-001",
@@ -5694,7 +5714,15 @@
       },
       "requirement": "편집기 gutter·파일 트리·탭의 F11/Ctrl+F11, Edit와 View > Tool Windows > Bookmarks, Shift+F11 팝업에서 생성·이동·삭제·목록·mnemonic 충돌·프로젝트/브랜치 전환 뒤 상태를 검증한다.",
       "directReferenceInteractionObservation": "not-assessed",
-      "rocketbrainParityAssessmentThisRound": "not-assessed"
+      "rocketbrainParityAssessmentThisRound": "not-assessed",
+      "currentSourceProgress": {
+        "state": "partial-source-wired",
+        "evidence": [
+          "src/bookmarks-vscode.js",
+          "package.json",
+          "test/desktop-bookmarks.test.js"
+        ]
+      }
     },
     {
       "id": "BOTH-WF-FIRST-RUN-001",
@@ -5717,7 +5745,15 @@
         "ev_802618f85c377b87a3abf2072daf4fdd02024d24aabe3514b86e90d15ccaeeb0"
       ],
       "directReferenceInteractionObservation": "not-assessed",
-      "rocketbrainParityAssessmentThisRound": "not-assessed"
+      "rocketbrainParityAssessmentThisRound": "not-assessed",
+      "currentSourceProgress": {
+        "state": "partial-source-wired",
+        "evidence": [
+          "desktop/workbench/rocketbrainTitlebar.ts",
+          "desktop/workbench/rocketbrainWorkbench.css",
+          "test/desktop-workbench.test.js"
+        ]
+      }
     },
     {
       "id": "IDEA-WF-IMPORT-001",
@@ -5739,7 +5775,15 @@
       "requirement": "Home/File에서 시작해 프로젝트 선택, 모델 후보, 창 선택, 신뢰, JDK, 첫 빌드 동기화와 완료 화면까지 단계별로 판정한다.",
       "detailedChecklist": "docs/idea-project-import-audit-20261201.md",
       "directReferenceInteractionObservation": "not-assessed",
-      "rocketbrainParityAssessmentThisRound": "not-assessed"
+      "rocketbrainParityAssessmentThisRound": "not-assessed",
+      "currentSourceProgress": {
+        "state": "partial-source-wired",
+        "evidence": [
+          "src/java/project-import-vscode.js",
+          "src/java/workbench.js",
+          "src/java/project-import.test.js"
+        ]
+      }
     },
     {
       "id": "DG-FN-ORACLE-DEBUG-001",
@@ -5752,7 +5796,16 @@
       "requirement": "Oracle 루틴·트리거를 디버그 옵션으로 컴파일하고, 중단점·Step·식 평가·Watch·Debug 도구창과 권한·오류 상태를 판정한다. 다른 DBMS에 같은 지원을 가정하지 않는다.",
       "detailedChecklist": "docs/reference-datagrip-audit-20261201.md",
       "directReferenceInteractionObservation": "not-assessed",
-      "rocketbrainParityAssessmentThisRound": "not-assessed"
+      "rocketbrainParityAssessmentThisRound": "not-assessed",
+      "currentSourceProgress": {
+        "state": "partial-existing-source-unit-verified-live-unverified",
+        "evidence": [
+          "src/db/oracle-debug/probe-workbench.js",
+          "test/oracle-probe-workbench.test.js",
+          "test/oracle-probe-session.test.js",
+          "test/oracle-probe-live.test.js"
+        ]
+      }
     },
     {
       "id": "DG-WF-PROJECT-001",
@@ -5768,7 +5821,17 @@
       "requirement": "프로젝트 위젯과 File 메뉴에서 새 프로젝트·열기·최근 항목을 시작하고 Attach/New Window/This Window 분기, Files의 연결된 디렉터리·Scratch·Consoles와 재열기 상태를 판정한다.",
       "detailedChecklist": "docs/reference-datagrip-audit-20261201.md",
       "directReferenceInteractionObservation": "not-assessed",
-      "rocketbrainParityAssessmentThisRound": "not-assessed"
+      "rocketbrainParityAssessmentThisRound": "not-assessed",
+      "currentSourceProgress": {
+        "state": "partial-source-wired",
+        "evidence": [
+          "src/db/datagrip-projects-vscode.js",
+          "src/db/datagrip-files-vscode.js",
+          "desktop/workbench/rocketbrainTitlebar.ts",
+          "test/datagrip-projects-vscode.test.js",
+          "test/datagrip-files-vscode.test.js"
+        ]
+      }
     }
   ]
 }

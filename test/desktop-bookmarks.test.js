@@ -24,7 +24,7 @@ function fixture() {
       firstNonWhitespaceCharacterIndex: source[line].length - source[line].trimStart().length, text: source[line] }) });
   const main = document('file:///workspace/Book.java', ['class Book {', '  int pages;', '}']);
   const sql = document('untitled:///Console', ['SELECT 1;', 'SELECT 2;']);
-  const opened = [], notices = [], choices = [], views = new Map();
+  const opened = [], notices = [], choices = [], views = new Map(), executed = [];
   const editor = doc => ({ document: doc, selection: { active: new Position(0, 0) },
     setDecorations(_, value) { this.decorations = value; } });
   const primary = editor(main);
@@ -37,13 +37,19 @@ function fixture() {
     async showTextDocument(doc, options) { opened.push({ doc, ...options }); },
     async showWarningMessage(message) { notices.push(message); return this.confirm; },
     async showInformationMessage(message) { notices.push(message); },
-    async showQuickPick(items, options) { choices.push({ items, options }); return this.pick && items.find(this.pick); }
+    async showQuickPick(items, options) { choices.push({ items, options }); return this.pick && items.find(this.pick); },
+    async showInputBox() { return this.input; }
   };
   const vscode = { window, Position, Range, OverviewRulerLane: { Left: 1 }, ThemeColor: class {}, Uri: { parse: uri },
     EventEmitter: class { fire() {} }, TreeItem: class { constructor(label) { this.label = label; } }, ThemeIcon: class {},
+    TreeItemCollapsibleState: { Expanded: 2 }, FileType: { File: 1, Directory: 2 },
     Disposable: { from: () => disposable },
-    commands: { registerCommand(name, handler) { commands.set(name, handler); return disposable; }, executeCommand() {} },
-    workspace: { textDocuments: [main, sql], getWorkspaceFolder: value => value.path.startsWith('/workspace/'),
+    commands: { registerCommand(name, handler) { commands.set(name, handler); return disposable; },
+      executeCommand(name, ...args) { executed.push({ name, args }); } },
+    workspace: { textDocuments: [main, sql], workspaceFolders: [{ name: 'Project', uri: uri('file:///workspace') }],
+      fs: { async stat(value) { return { type: value.path.endsWith('/src') ? 2 : 1 }; } },
+      async openTextDocument(value) { if (value.toString() === main.uri.toString()) return main; throw Error('Missing file'); },
+      getWorkspaceFolder: value => value.path.startsWith('/workspace/'),
       asRelativePath: value => value.path.split('/').at(-1),
       onDidChangeTextDocument: event('change'), onDidCloseTextDocument: event('close'),
       onDidRenameFiles: event('rename'), onDidDeleteFiles: event('delete') }
@@ -51,7 +57,7 @@ function fixture() {
   registerBookmarks(vscode, { workspaceState: { get: () => [], update: async (_, value) => { persisted.push(value); } } });
   const invoke = (name, ...args) => commands.get('rocketbrain.bookmarks.' + name)(...args);
   const at = (editor, line) => { window.activeTextEditor = editor; editor.selection.active = new Position(line, 0); };
-  return { primary, consoleEditor, main, sql, window, opened, notices, choices, persisted, events, invoke, at, views };
+  return { primary, consoleEditor, main, sql, window, opened, notices, choices, persisted, events, invoke, at, views, executed, uri };
 }
 
 test('line bookmarks support anonymous, digit and letter navigation while console marks stay local to the open editor', async () => {
@@ -70,14 +76,39 @@ test('line bookmarks support anonymous, digit and letter navigation while consol
   assert.equal(f.opened.at(-1).doc, f.sql);
   assert.deepEqual(f.choices.at(-1).items.map(item => item.label), ['7 · Book.java:2', 'A · Console:2']);
   const bookView = f.views.get('rocketbrain.bookmarks.view');
-  const marker = bookView.getChildren().map(item => bookView.getTreeItem(item)).find(item => item.label === '7 · Book.java:2');
+  const list = bookView.getChildren()[0];
+  assert.equal(bookView.getTreeItem(list).label, 'Project');
+  const marker = bookView.getChildren(list).map(item => bookView.getTreeItem(item)).find(item => item.label === '7 · Book.java:2');
   await f.invoke('openFromView', ...marker.command.arguments);
   assert.equal(f.opened.at(-1).doc, f.main);
   f.events.get('close')(f.sql);
   await f.invoke('show');
   assert.deepEqual(f.choices.at(-1).items.map(item => item.label), ['Book.java:1', '7 · Book.java:2']);
   await new Promise(setImmediate);
-  assert.deepEqual(f.persisted.at(-1).map(item => item.mnemonic), [undefined, '7']);
+  assert.deepEqual(f.persisted.filter(Array.isArray).at(-1).map(item => item.mnemonic), [undefined, '7']);
+});
+
+test('file and folder bookmarks appear in lists and can be opened from both product modes', async () => {
+  const f = fixture();
+  await f.invoke('toggleResource', f.main.uri);
+  await f.invoke('toggleResource', f.uri('file:///workspace/src'));
+  const provider = f.views.get('rocketbrain.bookmarks.view');
+  const list = provider.getChildren()[0];
+  const items = provider.getChildren(list);
+  assert.deepEqual(items.map(item => provider.getTreeItem(item).label), ['Book.java', 'src/']);
+  await f.invoke('openFromView', items[0]);
+  assert.equal(f.opened.at(-1).doc, f.main);
+  await f.invoke('openFromView', items[1]);
+  assert.equal(f.executed.at(-1).name, 'revealInExplorer');
+  f.window.input = 'Review';
+  await f.invoke('createList');
+  assert.deepEqual(provider.getChildren().map(node => node.name), ['Project', 'Review']);
+  f.window.pick = item => item.label === 'Review';
+  await f.invoke('moveToList', items[0]);
+  assert.deepEqual(provider.getChildren().map(node => provider.getChildren(node).length), [1, 1]);
+  f.window.pick = item => item.label === 'A';
+  await f.invoke('assignResource', f.main.uri);
+  assert.equal(provider.getChildren(provider.getChildren()[1])[0].list, 'Review');
 });
 
 test('replacing a used mnemonic requires confirmation, and line edits move the existing marker', async () => {

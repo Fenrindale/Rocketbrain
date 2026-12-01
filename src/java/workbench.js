@@ -10,6 +10,7 @@ const {createRuntimeReview}=require('./module-runtimes-vscode');
 const {registerMavenResolution}=require('./maven-resolution-vscode');
 const {registerSourceTarget}=require('./source-target-vscode');
 const { createRunAnything } = require('./run-anything');
+const { registerProjectImport } = require('./project-import-vscode');
 const IMPORT_BUDGET_MS=180000;
 const CONFIG_KEY='rocketbrain.java.workbench.configurations.v18',SELECTED_CONFIG_KEY='rocketbrain.java.workbench.selectedConfiguration.v1',SECRET_PREFIX='rocketbrain.java.workbench.environment.',RUN_MARKER=Spring.marker,SPRING_SECRET_PREFIX='rocketbrain.java.workbench.spring.';
 const COMMANDS=['refresh','resync','build','tasks','runTask','configureRun','configureSpringRun','run','debug','startRunGroup','stop','deleteRunConfiguration','exportSharedRun','importSharedRun','reviewRuntimes','changeRuntime','revealProjectDependency','revealBuildOutput','mavenResolution','sourceTarget','openSource'].map(n=>'rocketbrain.java.workbench.'+n);
@@ -184,7 +185,29 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
   if(busy||tasks.running)throw M.fail('Finish the current managed Java operation first.');
   const operation={kind:'explicit-project-configuration',deadline:Date.now()+IMPORT_BUDGET_MS};
   const workspace=roots(),root=M.physicalWorkspacePath(options.projectUri,workspace),uri=pathToFileURL(root).href;
-  const packaging=M.mavenBuildOnlyPackaging(root);
+  if(options.expectedFingerprint&&M.buildFingerprint(root)!==options.expectedFingerprint){
+   throw M.fail('The reviewed project build files changed. Review the import again.');
+  }
+  let selectedDescriptor;
+  if(options.configurationFile){
+   selectedDescriptor=M.physicalWorkspacePath(options.configurationFile,workspace,{directory:false});
+   if(path.dirname(selectedDescriptor)!==root||!['pom.xml','build.gradle','build.gradle.kts','.project'].includes(path.basename(selectedDescriptor))){
+    throw M.fail('Choose a build descriptor at the root of the reviewed project.');
+   }
+   if(options.expectedDescriptorDigest&&M.hash(fs.readFileSync(selectedDescriptor,'utf8'))!==options.expectedDescriptorDigest){
+    throw M.fail('The reviewed project descriptor changed. Review the import again.');
+   }
+  }
+  const expectedModel=options.expectedModel||null;
+  if(expectedModel){
+   const selectedName=selectedDescriptor&&path.basename(selectedDescriptor);
+   const descriptorModel=selectedName==='pom.xml'?'maven':
+    ['build.gradle','build.gradle.kts'].includes(selectedName)?'gradle':null;
+   if(!options.expectedFingerprint||!options.expectedDescriptorDigest||descriptorModel!==expectedModel){
+    throw M.fail('Select and review the exact Maven or Gradle build file before changing its imported model.');
+   }
+  }
+  const packaging=expectedModel==='gradle'?null:M.mavenBuildOnlyPackaging(root);
   const buildIdentity=packaging&&M.buildFingerprint(root);
   const members=packaging==='pom'?M.mavenReactorMembers(root,workspace):undefined;
   const args=packaging?M.includeNonJavaProjects:[];
@@ -199,16 +222,52 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
    return [];
   };
   const updates=await observed(),known=updates.length>0;
-  const configuration=known?null:['pom.xml','build.gradle','build.gradle.kts','.project']
+  if(expectedModel&&known&&!updates.includes(uri))throw M.fail('The selected project root is not directly reported by the Java engine. Review its imported modules first.');
+  let replaceModel=false;
+  if(expectedModel&&known){
+   const settings=await request('java.project.getSettings',[uri,['org.eclipse.jdt.ls.core.natureIds']],options.cancellation,operation);
+   replaceModel=M.projectToolFromNatures(settings?.['org.eclipse.jdt.ls.core.natureIds'])!==expectedModel;
+   if(replaceModel){
+    const entries=await request('java.project.getAll',args,options.cancellation,operation);
+    const physical=M.observedProjectRoots(entries,workspace);
+    if([...physical].some(other=>other!==root&&M.inside(root,other))){
+     throw M.fail('Switching build models for an already imported multi-module project is not supported. No model was changed.');
+    }
+   }
+  }
+  const configuration=known?null:selectedDescriptor||['pom.xml','build.gradle','build.gradle.kts','.project']
    .map(name=>path.join(root,name)).find(file=>fs.existsSync(file));
   if(!known&&!configuration)throw M.fail('Choose a Maven, Gradle or Eclipse project with an observed local build configuration.');
-  const descriptor=configuration&&M.physicalWorkspacePath(configuration,workspace,{directory:false});
+  const descriptor=(replaceModel?selectedDescriptor:configuration)&&
+   M.physicalWorkspacePath(replaceModel?selectedDescriptor:configuration,workspace,{directory:false});
   if(buildIdentity&&M.buildFingerprint(root)!==buildIdentity)throw M.fail('The reviewed Maven build descriptor changed.');
-  await request('java.project.changeImportedProjects',[descriptor?[pathToFileURL(descriptor).href]:[],updates,[]],options.cancellation,operation);
-  if(!known||members){
+  await request('java.project.changeImportedProjects',[
+   descriptor?[pathToFileURL(descriptor).href]:[],replaceModel?[]:updates,replaceModel?[uri]:[]
+  ],options.cancellation,operation);
+  if(replaceModel){
+   while(true){
+    if((await observed(true)).length){
+     const settings=await request('java.project.getSettings',[uri,['org.eclipse.jdt.ls.core.natureIds']],options.cancellation,operation);
+     if(M.projectToolFromNatures(settings?.['org.eclipse.jdt.ls.core.natureIds'])===expectedModel)break;
+    }
+    await new Promise(resolve=>setTimeout(resolve,200));
+   }
+  }else if(!known||members){
    while(!(await observed(true)).length)await new Promise(resolve=>setTimeout(resolve,200));
   }
   const result=await refresh({cancellation:options.cancellation},operation);
+  if(expectedModel){
+   const imported=result.projects.find(project=>project.root===root);
+   if(M.projectToolFromNatures(imported?.natures)!==expectedModel){
+    throw M.fail('The Java engine did not confirm the selected '+expectedModel+' project model. Inspect Java output before retrying.');
+   }
+  }
+  if(options.expectedFingerprint&&M.buildFingerprint(root)!==options.expectedFingerprint){
+   throw M.fail('The reviewed project build files changed during import. Refresh and review the project again.');
+  }
+  if(selectedDescriptor&&options.expectedDescriptorDigest&&M.hash(fs.readFileSync(selectedDescriptor,'utf8'))!==options.expectedDescriptorDigest){
+   throw M.fail('The reviewed project descriptor changed during import. Refresh and review the project again.');
+  }
   if(buildIdentity&&(M.buildFingerprint(root)!==buildIdentity||
      members&&JSON.stringify(M.mavenReactorMembers(root,workspace))!==JSON.stringify(members)||
      !result.projects.some(project=>M.physicalWorkspacePath(project.root,workspace)===root))){
@@ -478,6 +537,9 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
  };
  handlers.runAnythingDebug = runAnything.debug;
  for(const [name,handler]of Object.entries(handlers))subscriptions.push(vscode.commands.registerCommand('rocketbrain.java.workbench.'+name,arg=>track(async()=>{try{trusted();return await handler(arg);}catch(error){output.appendLine('Java Projects: '+error.message);await vscode.window.showErrorMessage('Rocketbrain Java Projects: '+error.message);return null;}})));
+ const importer=registerProjectImport(vscode,{java,workspaceRoots:roots,resyncProject,chooseProject,getSnapshot,refresh,
+  configuredJdks:()=>config().get('projectJdks',[])||[],output});
+ subscriptions.push(importer);
  if(vscode.workspace.onDidChangeWorkspaceFolders)subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(()=>{generation++;runAnything.close();sharedRuns.clear();mavenResolution.cancel();sourceTarget.clear();snapshot={...snapshot,projects:[]};tasks.catalog.clear();refreshTree();void stop().catch(()=>{});}));
  const mixed=registerMixedJvmWorkbench(vscode,{trusted,java,ensureProject,getProjects:()=>snapshot.projects,
    refreshProjects:()=>refresh(),discoverTasks,runTask,track});

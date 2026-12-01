@@ -20,6 +20,21 @@ const { qualifiedSqlName } = require('./db/object-reference');
 const { SELECT_IN, selectInProject, COPY_REFERENCE, COPY_PATH, copyProjectReference } = require('./project-tree');
 const demoHistoryKey = require('node:crypto').createHash('sha256').update('rocketbrain:sqlite-demo').digest('hex');
 
+function rowSearchFocusedTable(target, activeItem, { profile, schema }) {
+  const selected = target ?? activeItem;
+  if (!selected) return;
+  if (selected.kind === 'group' || selected.kind?.startsWith('jdbc-')) {
+    throw Error('Choose a table, schema, or connected MySQL/MariaDB data source to search.');
+  }
+  if (selected.profileId && selected.profileId !== profile?.id) {
+    throw Error('The selected data source is not the active MySQL/MariaDB connection. Connect to it before searching.');
+  }
+  if (selected.table && !schema.includes(selected.table)) {
+    throw Error('The selected table belongs to another or outdated database catalog. Refresh and choose it again.');
+  }
+  return selected.table;
+}
+
 async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTree, isVirtualSqlPreview = () => false,
   analysisOnlySql = () => false, { sampleData = true, datasetWorkflows = true, desktop = false, backgroundTasks } = {}) {
   const { isProfileConsole: isVirtualProfileConsole, registerProfileConsoleFiles } = require('./db/profile-console-files');
@@ -1139,7 +1154,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   }
   command('rocketbrain.openTable', target => openTable(target));
   command('rocketbrain.db.searchRows', async target => {
-    const { availableObjects, limits, validateTerm } = require('./db/row-search');
+    const { availableObjects, limits } = require('./db/row-search');
+    const { pickRowSearchOptions } = require('./db/row-search-vscode');
     const { db, epoch, metadata: catalog } = state;
     const current = databaseGuard(db, epoch);
     const assertCurrent = () => {
@@ -1147,9 +1163,12 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     };
     if (!state.mysql || !catalog || !vscode.workspace.isTrusted) throw Error('Connect to MySQL or MariaDB in a trusted workspace to search rows.');
     assertCurrent();
-    const objects = availableObjects(catalog);
-    if (!objects.length) throw Error('The current database has no searchable tables or views.');
-    const focused = target?.table ?? (databaseTreeView?.visible ? databaseTreeView.activeItem?.table : undefined);
+    const focused = rowSearchFocusedTable(target, databaseTreeView?.visible ? databaseTreeView.activeItem : undefined, state);
+    const options = await pickRowSearchOptions(vscode, { catalog });
+    if (!options) return;
+    assertCurrent();
+    const objects = availableObjects(catalog, options.columnScope);
+    if (!objects.length) throw Error('The selected column scope has no searchable tables or views in the current database.');
     const scope = await vscode.window.showQuickPick([
       ...objects.filter(table => table === focused).map(table => ({ label: table.name, description: 'Focused table or view', tables: [table.name] })),
       { label: 'Entire Current Database', description: catalog.database },
@@ -1166,9 +1185,6 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       tables = chosen.map(item => item.label);
     }
     assertCurrent();
-    const term = await vscode.window.showInputBox({ title: 'Search Database Rows', placeHolder: 'Text contained in a row value', validateInput: validateTerm });
-    if (term === undefined) return;
-    assertCurrent();
     const work = 'database-row-search';
     if (state.running.has(work) || exclusiveDatabaseWork()) throw Error('Wait for the current database operation.');
     const id = results.begin('Database Search Results', state.label);
@@ -1177,7 +1193,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     try {
       const report = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification,
         title: 'Searching database rows', cancellable: true }, (_progress, cancellation) =>
-        db.searchRows(catalog, { term, tables }, { assertCurrent, cancellation }));
+        db.searchRows(catalog, { ...options, tables }, { assertCurrent, cancellation }));
       assertCurrent();
       results.finish(id, report);
       results.setResultTab(id, { name: 'Database Search Results' });
@@ -1583,7 +1599,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     });
     command('rocketbrain.generateSelectedTableDdl', () => {
       const item = selectedTable();
-      if (item && vscode.workspace.isTrusted) return vscode.commands.executeCommand('rocketbrain.schema.exportDdl', item, { previewOnly: true });
+      if (item && vscode.workspace.isTrusted) return vscode.commands.executeCommand('rocketbrain.db.sqlGenerator', item);
     });
     publishTableSelection();
     const projectView = vscode.window.createTreeView('rocketbrain.project', { treeDataProvider: project });
@@ -2128,4 +2144,4 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   return api;
 }
 
-module.exports = { registerDatabaseWorkbench };
+module.exports = { registerDatabaseWorkbench, rowSearchFocusedTable };

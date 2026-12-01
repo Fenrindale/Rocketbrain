@@ -10,11 +10,12 @@ const datagripCommand = 'rocketbrain.mode.datagrip';
 const allCommand = 'rocketbrain.mode.all';
 const captureDesktopLayoutCommand = 'rocketbrain.desktop.captureCurrentLayout';
 
-function host(state = new Map(), write = async (key, value) => state.set(key, value)) {
+function host(state = new Map(), write = async (key, value) => state.set(key, value), global = new Map()) {
   const commands = new Map(), items = new Map(), calls = [];
   const context = {
     subscriptions: [],
-    workspaceState: { get: key => state.get(key), update: write }
+    workspaceState: { get: key => state.get(key), update: write },
+    globalState: { get: key => global.get(key), update: async (key, value) => global.set(key, value) }
   };
   const vscode = {
     StatusBarAlignment: { Left: 1 },
@@ -36,7 +37,7 @@ function host(state = new Map(), write = async (key, value) => state.set(key, va
       }
     }
   };
-  return { context, vscode, state, calls, items, run: vscode.commands.executeCommand };
+  return { context, vscode, state, global, calls, items, run: vscode.commands.executeCommand };
 }
 
 test('status buttons select and focus each mode while restoring all tools from the palette', async () => {
@@ -147,6 +148,25 @@ test('standalone restores saved workspace modes', async () => {
   await registerWorkspaceMode(h.context, h.vscode);
   assert.equal(h.items.size, 0);
   assert.deepEqual(h.calls, [['setContext', modeKey, 'datagrip']]);
+});
+
+test('a newly opened Desktop project inherits the last product mode while a saved project keeps its own mode', async () => {
+  const global = new Map();
+  const current = host(new Map(), undefined, global);
+  current.vscode.env = { appName: 'Rocketbrain' };
+  await registerWorkspaceMode(current.context, current.vscode);
+  await current.run(datagripCommand);
+  assert.equal(global.get('rocketbrain.desktop.lastMode'), 'datagrip');
+
+  const newProject = host(new Map(), undefined, global);
+  newProject.vscode.env = { appName: 'Rocketbrain' };
+  await registerWorkspaceMode(newProject.context, newProject.vscode);
+  assert.deepEqual(newProject.calls, [['setContext', modeKey, 'datagrip']]);
+
+  const savedJavaProject = host(new Map([[modeKey, 'intellij']]), undefined, global);
+  savedJavaProject.vscode.env = { appName: 'Rocketbrain' };
+  await registerWorkspaceMode(savedJavaProject.context, savedJavaProject.vscode);
+  assert.deepEqual(savedJavaProject.calls, [['setContext', modeKey, 'intellij']]);
 });
 
 test('the focused Desktop profile falls back from a legacy all-tools workspace', async () => {

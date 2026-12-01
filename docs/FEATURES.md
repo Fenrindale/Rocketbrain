@@ -1,6 +1,6 @@
 # 기능별 현재 상태
 
-Rocketbrain 0.180.38와 Desktop 0.26.0 소스 기준. IntelliJ IDEA 120개와 DataGrip 96개, 총 216개 항목을 유지한다.
+Rocketbrain 0.181.0와 Desktop 0.27.0 소스 기준. IntelliJ IDEA 120개와 DataGrip 96개, 총 216개 항목을 유지한다. 최신 설치본 판정은 0.26.0 기준이다.
 
 아래 합계는 이전 확장과 제한된 범위 검증의 기록이다. 현재 독립 앱에서 쓸 수 있는 기능과 원본 제품의 동등성 판정은 [Desktop 기능 재점검](functional-parity-audit-20261201.md)에서 별도로 확인한다. 지원 범위와 공개 소스 경로는 [전체 판정 데이터](feature-status.json)에 있다.
 
@@ -11,6 +11,8 @@ Rocketbrain 0.180.38와 Desktop 0.26.0 소스 기준. IntelliJ IDEA 120개와 Da
 IntelliJ 프로젝트 가져오기는 기존 기능표에 독립 흐름으로 기록되지 않았다. Home 진입점과 이미 열린 Project 창만 직접 관찰했고, 선택·신뢰·JDK·동기화·완료 화면은 [프로젝트 가져오기 재점검](idea-project-import-audit-20261201.md)에 개발·검증 항목으로 분리했다.
 
 두 제품의 설치본 초기 화면을 다시 관찰하고 216개 항목을 사용자 흐름에 매핑했다. 독립 흐름이 빠졌거나 과도하게 묶인 6개 요구사항도 보충했다. [1.0 요구사항 기준](reference-product-requirements-20261201.md)에 직접 본 화면과 공식 문서에서만 확인한 동작을 구분했다. [행별 등록부](reference-requirements-20261201.json)에는 기존 범위와 이번 관찰·동등성 미판정 상태를 남겼다.
+
+현재 소스에서는 Java Home·프로젝트 가져오기·소스 루트 검토, 첫 실행 설정 선택, Edit/View 메뉴의 찾기·북마크·화면 설정, DataGrip 프로젝트·Files, SQL 파일 실행·SQL Generator·파일을 표로 열기·전체 행 검색 옵션을 연결했다. Spring Maven·Gradle의 JDT LS 관찰과 MySQL 8.4.13·MariaDB 11.4.8의 격리 서버 시험은 통과했다. **설치본에서 새 UI를 직접 누른 판정이나 원본 제품과의 동등성 판정은 아직 없다.** [이번 구현 범위](reference-implementation-20261201.md)
 
 Desktop Windows 키맵은 JetBrains 2026.3 공식 자료에서 선정한 400개 입력·동작 쌍을 추적한다. 기존 릴리스 기록은 이 400개가 연결되고 설치본에서 검증됐다고 판정했다. 새 작업 화면의 메뉴·도구창 흐름과 함께 다시 대조할 범위는 남아 있다. [키맵 목록과 근거](windows-keymap-audit.json)
 

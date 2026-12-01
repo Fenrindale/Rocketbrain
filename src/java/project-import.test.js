@@ -1,0 +1,572 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { reviewProjectSelection, verifyProjectReview } = require('./project-import');
+const { registerProjectImport, IMPORT_COMMAND, ROOTS_COMMAND, EDIT_ROOTS_COMMAND,
+  MODULES_COMMAND } = require('./project-import-vscode');
+const { registerJavaWorkbench } = require('./workbench');
+const { buildFingerprint, hash } = require('./workbench-model');
+const workbenchFixture = require('../../test/java-workbench-fixture');
+
+function fixture(t, files = ['pom.xml']) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rocketbrain-project-import-'));
+  t.after(() => {
+    assert.ok(path.resolve(root).startsWith(path.resolve(os.tmpdir()) + path.sep));
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+  for (const file of files) fs.writeFileSync(path.join(root, file), file === 'pom.xml' ?
+    '<project><modelVersion>4.0.0</modelVersion><groupId>fixture</groupId><artifactId>app</artifactId><version>1</version></project>' :
+    file === '.project' ? '<projectDescription><name>app</name></projectDescription>' : 'plugins { id "java" }');
+  fs.mkdirSync(path.join(root, 'src', 'main', 'java'), { recursive: true });
+  fs.mkdirSync(path.join(root, 'src', 'test', 'resources'), { recursive: true });
+  return root;
+}
+
+function fakeVscode(root, options = {}) {
+  const commands = new Map(), calls = [], project = {
+    id: 'project-id', uri: pathToFileURL(root).href, root, name: path.basename(root), tool: 'maven',
+    sourceRoots: [{ path: path.join(root, 'src', 'main', 'java'), name: 'src/main/java', scope: 'main', packages: [] }]
+  };
+  const vscode = {
+    Uri: { file: file => ({ fsPath: file, scheme: 'file' }) },
+    ProgressLocation: { Notification: 15 },
+    workspace: { isTrusted: options.trusted !== false,
+      async openTextDocument(uri) { calls.push(['openTextDocument', uri.fsPath]); return { uri }; } },
+    commands: { registerCommand(id, fn) { commands.set(id, fn); return { dispose() { commands.delete(id); } }; },
+      async executeCommand(...args) { calls.push(args); } },
+    window: {
+      async showOpenDialog(config) { return options.openDialog ? options.openDialog(config) : [{ fsPath: root }]; },
+      async showQuickPick(items) { return options.quickPick === undefined ? items[0] : options.quickPick(items); },
+      async showWarningMessage(_text, _opts, ...actions) {
+        calls.push(['warning', _text]);
+        return options.warning ? options.warning(_text, actions) : actions.includes('Continue') ? 'Continue' : undefined;
+      },
+      async showInformationMessage(...args) { calls.push(['information', ...args]); },
+      async showTextDocument(document) { calls.push(['showTextDocument', document.uri.fsPath]); },
+      async showErrorMessage(message) { calls.push(['error', message]); },
+      async withProgress(_opts, operation) { return operation({}, options.cancellation || { isCancellationRequested: false }); }
+    }
+  };
+  return { vscode, commands, calls, project };
+}
+
+test('reviews model candidates and conventional source roots without executing build files', t => {
+  const root = fixture(t, ['pom.xml', 'build.gradle']);
+  const review = reviewProjectSelection(root);
+  assert.deepEqual(review.available.map(item => item.model), ['maven', 'gradle']);
+  assert.deepEqual(review.sourceRoots.map(item => item.role), ['main source', 'test resources']);
+  const byFile = reviewProjectSelection(path.join(root, 'build.gradle'));
+  assert.deepEqual(byFile.available.map(item => item.model), ['gradle']);
+});
+
+test('prefers the build model when Eclipse metadata accompanies it, but reviewing Eclipse explicitly remains bounded', t => {
+  const root = fixture(t, ['pom.xml', '.project']);
+  const directory = reviewProjectSelection(root);
+  assert.deepEqual(directory.available.map(item => item.model), ['maven']);
+  assert.equal(directory.ambiguous, false);
+  const eclipse = reviewProjectSelection(path.join(root, '.project'));
+  assert.deepEqual(eclipse.available.map(item => item.model), ['eclipse']);
+  assert.equal(eclipse.ambiguous, true);
+});
+
+test('rejects unsupported selected files and stale build reviews', t => {
+  const root = fixture(t);
+  fs.writeFileSync(path.join(root, 'notes.txt'), 'notes');
+  assert.throws(() => reviewProjectSelection(path.join(root, 'notes.txt')), /Maven, Gradle or Eclipse/);
+  const reviewed = reviewProjectSelection(root);
+  fs.writeFileSync(path.join(root, 'pom.xml'), '<project>changed</project>');
+  assert.throws(() => verifyProjectReview(reviewed), /changed/);
+});
+
+test('rejects an edited Eclipse descriptor before executing import', t => {
+  const root = fixture(t, ['.project']);
+  const reviewed = reviewProjectSelection(root);
+  fs.writeFileSync(path.join(root, '.project'), '<projectDescription><name>other</name></projectDescription>');
+  assert.throws(() => verifyProjectReview(reviewed), /changed/);
+});
+
+test('reviews a physical existing Java source folder and invalidates changed source evidence', t => {
+  const root = fixture(t, []);
+  const javaFile = path.join(root, 'src', 'main', 'java', 'Example.java');
+  fs.writeFileSync(javaFile, 'class Example {}');
+  const review = reviewProjectSelection(root);
+  assert.equal(review.available.length, 0);
+  assert.equal(review.existingSources.triggerFile, javaFile);
+  assert.equal(review.existingSources.javaFiles, 1);
+  verifyProjectReview(review);
+  fs.writeFileSync(javaFile, 'class Changed {}');
+  assert.throws(() => verifyProjectReview(review), /changed/);
+});
+
+test('nested build files prevent unmanaged source import', async t => {
+  const root = fixture(t, []);
+  fs.writeFileSync(path.join(root, 'src', 'main', 'java', 'Example.java'), 'class Example {}');
+  const nested = path.join(root, 'module');
+  fs.mkdirSync(nested);
+  fs.writeFileSync(path.join(nested, 'pom.xml'), '<project/>');
+  const { vscode, project } = fakeVscode(root);
+  let synced = 0, refreshed = 0;
+  const controller = registerProjectImport(vscode, {
+    java: { getState: () => ({ state: 'running' }), start: async () => ({ state: 'running' }) },
+    workspaceRoots: () => [root], resyncProject: async () => { synced++; return { projects: [project] }; },
+    chooseProject: async () => project, getSnapshot: () => ({ projects: [project] }),
+    refresh: async () => { refreshed++; return { projects: [project] }; },
+    configuredJdks: () => [], output: { appendLine() {} }
+  });
+  assert.equal((await controller.importProject({ uri: root })).status, 'unsupported');
+  assert.equal(synced, 0);
+  assert.equal(refreshed, 0);
+  controller.dispose();
+});
+
+test('imports a reviewed project only after confirmation and shows observed source roots', async t => {
+  const root = fixture(t), { vscode, commands, project } = fakeVscode(root);
+  const sync = [];
+  const controller = registerProjectImport(vscode, {
+    java: { getState: () => ({ state: 'running', javaHome: path.join(root, 'jdk') }), start: async () => ({ state: 'running' }) },
+    workspaceRoots: () => [root], resyncProject: async options => { sync.push(options); return { projects: [project] }; },
+    chooseProject: async () => project, getSnapshot: () => ({ projects: [project] }), refresh: async () => {},
+    configuredJdks: () => [], output: { appendLine() {} }
+  });
+  assert.ok(commands.has(IMPORT_COMMAND));
+  assert.ok(commands.has(ROOTS_COMMAND));
+  const result = await controller.importProject({ uri: root });
+  assert.equal(result.status, 'imported');
+  assert.equal(sync.length, 1);
+  assert.equal(sync[0].configurationFile, path.join(root, 'pom.xml'));
+  assert.equal(sync[0].expectedDescriptorDigest, reviewProjectSelection(root).available[0].digest);
+  assert.equal(sync[0].allowProjectExecution, true);
+  assert.equal(sync[0].expectedFingerprint, reviewProjectSelection(root).fingerprint);
+  assert.equal((await controller.reviewSourceRoots({ projectUri: project.uri })).count, 1);
+  controller.dispose();
+  assert.equal(commands.size, 0);
+});
+
+test('starts an already configured engine after trust instead of requiring setup from a stopped status', async t => {
+  const root = fixture(t), { vscode, project } = fakeVscode(root);
+  let engineState = 'stopped', starts = 0, syncs = 0;
+  const controller = registerProjectImport(vscode, {
+    java: { getState: () => ({ state: engineState, ...(engineState === 'running' && { javaHome: 'configured' }) }),
+      async start() { starts++; engineState = 'running'; return { state: 'running', javaHome: 'configured' }; } },
+    workspaceRoots: () => [root], resyncProject: async () => { syncs++; return { projects: [project] }; },
+    chooseProject: async () => project, getSnapshot: () => ({ projects: [project] }), refresh: async () => {},
+    configuredJdks: () => [], output: { appendLine() {} }
+  });
+  assert.equal((await controller.importProject({ uri: root })).status, 'imported');
+  assert.equal(starts, 1);
+  assert.equal(syncs, 1);
+  controller.dispose();
+});
+
+test('opens an existing Java file and reports only source roots observed by the Java engine', async t => {
+  const root = fixture(t, []), { vscode, calls, project } = fakeVscode(root);
+  const javaFile = path.join(root, 'src', 'main', 'java', 'Example.java');
+  fs.writeFileSync(javaFile, 'class Example {}');
+  project.tool = 'java';
+  let syncs = 0, refreshes = 0;
+  const controller = registerProjectImport(vscode, {
+    java: { getState: () => ({ state: 'running', javaHome: 'configured' }), start: async () => ({ state: 'running' }) },
+    workspaceRoots: () => [root], resyncProject: async () => { syncs++; return { projects: [project] }; },
+    chooseProject: async () => project, getSnapshot: () => ({ projects: [project] }),
+    refresh: async () => { refreshes++; return { projects: [project] }; },
+    configuredJdks: () => [], output: { appendLine() {} }
+  });
+  const result = await controller.importProject({ uri: root });
+  assert.equal(result.status, 'observed-sources');
+  assert.equal(result.sourceRoot, path.join(root, 'src', 'main', 'java'));
+  assert.ok(calls.some(call => call[0] === 'showTextDocument' && call[1] === javaFile));
+  assert.equal(syncs, 0);
+  assert.equal(refreshes, 1);
+  controller.dispose();
+});
+
+test('existing sources are reported as undiscovered when JDT has no matching source model', async t => {
+  const root = fixture(t, []), { vscode, calls, project } = fakeVscode(root);
+  fs.writeFileSync(path.join(root, 'src', 'main', 'java', 'Example.java'), 'class Example {}');
+  let syncs = 0;
+  const controller = registerProjectImport(vscode, {
+    java: { getState: () => ({ state: 'running' }), start: async () => ({ state: 'running' }) },
+    workspaceRoots: () => [root], resyncProject: async () => { syncs++; return { projects: [project] }; },
+    chooseProject: async () => project, getSnapshot: () => ({ projects: [] }),
+    refresh: async () => ({ projects: [] }), configuredJdks: () => [],
+    sourceDiscoveryMs: 0, output: { appendLine() {} }
+  });
+  assert.equal((await controller.importProject({ uri: root })).status, 'not-discovered');
+  assert.equal(syncs, 0);
+  assert.ok(calls.some(call => call[0] === 'warning' && call[1].includes('did not recognize')));
+  controller.dispose();
+});
+
+test('a nested source folder recognized by its workspace parent is not claimed as a separate project', async t => {
+  const root = fixture(t, []), { vscode, project } = fakeVscode(root);
+  const selected = path.join(root, 'src', 'main', 'java');
+  fs.writeFileSync(path.join(selected, 'Example.java'), 'class Example {}');
+  const controller = registerProjectImport(vscode, {
+    java: { getState: () => ({ state: 'running' }), start: async () => ({ state: 'running' }) },
+    workspaceRoots: () => [root], resyncProject: async () => { throw Error('No build import expected'); },
+    chooseProject: async () => project, getSnapshot: () => ({ projects: [project] }),
+    refresh: async () => ({ projects: [project] }), configuredJdks: () => [], output: { appendLine() {} }
+  });
+  const result = await controller.importProject({ uri: selected });
+  assert.equal(result.status, 'observed-in-parent');
+  assert.equal(result.projectRoot, root);
+  controller.dispose();
+});
+
+test('cancelling source discovery does not report a failed import', async t => {
+  const root = fixture(t, []), token = { isCancellationRequested: false };
+  fs.writeFileSync(path.join(root, 'src', 'main', 'java', 'Example.java'), 'class Example {}');
+  const { vscode, calls, project } = fakeVscode(root, { cancellation: token });
+  const controller = registerProjectImport(vscode, {
+    java: { getState: () => ({ state: 'running' }), start: async () => ({ state: 'running' }) },
+    workspaceRoots: () => [root], resyncProject: async () => { throw Error('No build import expected'); },
+    chooseProject: async () => project, getSnapshot: () => ({ projects: [] }),
+    refresh: async () => { token.isCancellationRequested = true; throw Error('Java project operation cancelled.'); },
+    configuredJdks: () => [], output: { appendLine() {} }
+  });
+  assert.equal((await controller.importProject({ uri: root })).status, 'cancelled');
+  assert.equal(calls.some(call => call[0] === 'error'), false);
+  controller.dispose();
+});
+
+test('a general Java project can mark and unmark a physical Sources Root through JDT', async t => {
+  const root = fixture(t, []), extra = path.join(root, 'src', 'test', 'java');
+  fs.mkdirSync(extra, { recursive: true });
+  const { vscode, commands, project } = fakeVscode(root, {
+    openDialog: () => [{ fsPath: extra }],
+    quickPick: items => items.find(item => item.kind === 'edit' || item.kind === 'add') || items[0],
+    warning: (_text, actions) => actions[0]
+  });
+  project.tool = 'java';
+  const requests = [];
+  const java = { getState: () => ({ state: 'running' }),
+    async requestWorkspaceCommand(name, args) {
+      requests.push({ name, args });
+      if (name === 'java.project.getSettings') return {
+        'org.eclipse.jdt.ls.core.sourcePaths': project.sourceRoots.map(root => root.path),
+        'org.eclipse.jdt.ls.core.natureIds': ['org.eclipse.jdt.core.javanature']
+      };
+      if (name === 'java.project.addToSourcePath') {
+        project.sourceRoots.push({ path: extra, name: 'src/test/java', scope: 'main', packages: [] });
+      }
+      return { status: true, message: 'accepted' };
+    } };
+  const controller = registerProjectImport(vscode, {
+    java, workspaceRoots: () => [root], resyncProject: async () => { throw Error('No build import expected'); },
+    chooseProject: async () => project, getSnapshot: () => ({ projects: [project] }),
+    refresh: async () => ({ projects: [project] }), configuredJdks: () => [], output: { appendLine() {} }
+  });
+  assert.ok(commands.has(EDIT_ROOTS_COMMAND));
+  assert.ok(commands.has(MODULES_COMMAND));
+  assert.equal((await controller.reviewSourceRoots({ projectUri: project.uri })).status, 'edited');
+  assert.deepEqual(requests.find(item => item.name === 'java.project.addToSourcePath'),
+    { name: 'java.project.addToSourcePath', args: [pathToFileURL(extra).href] });
+  controller.dispose();
+
+  const second = fakeVscode(root, {
+    quickPick: items => items.find(item => item.kind === 'remove') ||
+      items.find(item => item.path === extra) || items[0],
+    warning: (_text, actions) => actions[0]
+  });
+  const removing = registerProjectImport(second.vscode, {
+    java: { getState: () => ({ state: 'running' }),
+      async requestWorkspaceCommand(name, args) {
+        requests.push({ name, args });
+        if (name === 'java.project.getSettings') return {
+          'org.eclipse.jdt.ls.core.sourcePaths': project.sourceRoots.map(root => root.path),
+          'org.eclipse.jdt.ls.core.natureIds': ['org.eclipse.jdt.core.javanature']
+        };
+        project.sourceRoots = project.sourceRoots.filter(item => item.path !== extra);
+        return { status: true, message: 'accepted' };
+      } },
+    workspaceRoots: () => [root], resyncProject: async () => { throw Error('No build import expected'); },
+    chooseProject: async () => project, getSnapshot: () => ({ projects: [project] }),
+    refresh: async () => ({ projects: [project] }), configuredJdks: () => [], output: { appendLine() {} }
+  });
+  const removed = await removing.editSourceRoots({ projectUri: project.uri });
+  assert.equal(removed.status, 'edited');
+  assert.equal(removed.action, 'remove');
+  assert.equal(requests.at(-1).name, 'java.project.removeFromSourcePath');
+  removing.dispose();
+});
+
+test('build-managed source roots and unconfirmed JDT edits are never reported as edited', async t => {
+  const root = fixture(t), { vscode, project } = fakeVscode(root);
+  let mutations = 0;
+  const controller = registerProjectImport(vscode, {
+    java: { getState: () => ({ state: 'running' }), async requestWorkspaceCommand() { mutations++; } },
+    workspaceRoots: () => [root], resyncProject: async () => {}, chooseProject: async () => project,
+    getSnapshot: () => ({ projects: [project] }), refresh: async () => ({ projects: [project] }),
+    configuredJdks: () => [], output: { appendLine() {} }
+  });
+  assert.equal((await controller.editSourceRoots({ projectUri: project.uri })).status, 'build-managed');
+  assert.equal(mutations, 0);
+  controller.dispose();
+
+  const plain = fixture(t, []), target = path.join(plain, 'src', 'test', 'java');
+  fs.mkdirSync(target, { recursive: true });
+  const second = fakeVscode(plain, {
+    openDialog: () => [{ fsPath: target }],
+    quickPick: items => items[0], warning: (_text, actions) => actions[0]
+  });
+  second.project.tool = 'java';
+  const failed = registerProjectImport(second.vscode, {
+    java: { getState: () => ({ state: 'running' }), async requestWorkspaceCommand(name) {
+      if (name === 'java.project.getSettings') return {
+        'org.eclipse.jdt.ls.core.sourcePaths': second.project.sourceRoots.map(root => root.path),
+        'org.eclipse.jdt.ls.core.natureIds': ['org.eclipse.jdt.core.javanature']
+      };
+      mutations++;
+      return { status: true, message: 'accepted' };
+    } },
+    workspaceRoots: () => [plain], resyncProject: async () => {},
+    chooseProject: async () => second.project, getSnapshot: () => ({ projects: [second.project] }),
+    refresh: async () => ({ projects: [second.project] }), configuredJdks: () => [], output: { appendLine() {} }
+  });
+  assert.equal((await failed.editSourceRoots({ projectUri: second.project.uri })).status, 'not-confirmed');
+  assert.equal(mutations, 1);
+  failed.dispose();
+});
+
+test('source-root edit stops when live JDT provider differs from the reviewed general project', async t => {
+  const root = fixture(t, []), target = path.join(root, 'other-sources');
+  fs.mkdirSync(target);
+  const { vscode, commands, calls, project } = fakeVscode(root, {
+    openDialog: () => [{ fsPath: target }], quickPick: items => items[0],
+    warning: (_text, actions) => actions[0]
+  });
+  project.tool = 'java';
+  const names = [];
+  const controller = registerProjectImport(vscode, {
+    java: { getState: () => ({ state: 'running' }), async requestWorkspaceCommand(name) {
+      names.push(name);
+      return { 'org.eclipse.jdt.ls.core.sourcePaths': project.sourceRoots.map(root => root.path),
+        'org.eclipse.jdt.ls.core.natureIds': ['org.eclipse.m2e.core.maven2Nature'] };
+    } },
+    workspaceRoots: () => [root], resyncProject: async () => {},
+    chooseProject: async () => project, getSnapshot: () => ({ projects: [project] }),
+    refresh: async () => ({ projects: [project] }), configuredJdks: () => [], output: { appendLine() {} }
+  });
+  assert.equal((await commands.get(EDIT_ROOTS_COMMAND)({ projectUri: project.uri })).status, 'error');
+  assert.deepEqual(names, ['java.project.getSettings']);
+  assert.ok(calls.some(call => call[0] === 'error'));
+  controller.dispose();
+});
+
+test('Maven module review separates verified local reactor members from JDT observations', async t => {
+  const root = fixture(t, ['pom.xml']), first = path.join(root, 'first'), second = path.join(root, 'second');
+  fs.mkdirSync(first);
+  fs.mkdirSync(second);
+  const gav = '<groupId>fixture</groupId><artifactId>parent</artifactId><version>1</version>';
+  fs.writeFileSync(path.join(root, 'pom.xml'),
+    `<project>${gav}<packaging>pom</packaging><modules><module>first</module><module>second</module></modules></project>`);
+  for (const [folder, name] of [[first, 'first'], [second, 'second']]) {
+    fs.writeFileSync(path.join(folder, 'pom.xml'),
+      `<project><parent>${gav}</parent><artifactId>${name}</artifactId></project>`);
+  }
+  const { vscode, project } = fakeVscode(root, {
+    quickPick: items => items.find(item => item.kind === 'modules') || items[0]
+  });
+  const module = { ...project, id: 'first-project', root: first, uri: pathToFileURL(first).href,
+    name: 'first', sourceRoots: [] };
+  const observed = [project, module];
+  const controller = registerProjectImport(vscode, {
+    java: { getState: () => ({ state: 'running' }) }, workspaceRoots: () => [root],
+    resyncProject: async () => {}, chooseProject: async () => module,
+    getSnapshot: () => ({ projects: observed }), refresh: async () => ({ projects: observed }),
+    configuredJdks: () => [], output: { appendLine() {} }
+  });
+  const result = await controller.reviewSourceRoots({ projectUri: module.uri });
+  assert.equal(result.status, 'incomplete-observation');
+  assert.equal(result.modelRoot, root);
+  assert.equal(result.verifiedMavenMembers, 2);
+  assert.deepEqual(result.missing, [second]);
+  assert.equal(result.observed.length, 2);
+  controller.dispose();
+});
+
+test('Gradle module review uses JDT observations without inventing settings membership', async t => {
+  const root = fixture(t, []), app = path.join(root, 'app');
+  fs.writeFileSync(path.join(root, 'settings.gradle'), "include ':app'");
+  fs.mkdirSync(app);
+  fs.writeFileSync(path.join(app, 'build.gradle'), 'plugins { id "java" }');
+  const { vscode, project } = fakeVscode(root);
+  const module = { ...project, id: 'gradle-app', root: app, uri: pathToFileURL(app).href,
+    name: 'app', tool: 'gradle', sourceRoots: [] };
+  const controller = registerProjectImport(vscode, {
+    java: { getState: () => ({ state: 'running' }) }, workspaceRoots: () => [root],
+    resyncProject: async () => {}, chooseProject: async () => module,
+    getSnapshot: () => ({ projects: [module] }), refresh: async () => ({ projects: [module] }),
+    configuredJdks: () => [], output: { appendLine() {} }
+  });
+  const result = await controller.reviewProjectModules({ projectUri: module.uri });
+  assert.equal(result.status, 'reviewed');
+  assert.equal(result.modelRoot, root);
+  assert.equal(result.verifiedMavenMembers, null);
+  assert.deepEqual(result.observed.map(item => item.root), [app]);
+  controller.dispose();
+});
+
+test('cancellation, untrusted workspaces and unopened folders do not execute import', async t => {
+  const root = fixture(t), outside = fixture(t);
+  for (const [label, options, workspaceRoots, expected] of [
+    ['cancel', { warning: () => undefined }, () => [root], 'cancelled'],
+    ['trust', { trusted: false, warning: (_text, actions) => actions.includes('Continue') ? 'Continue' : undefined }, () => [root], 'trust-needed'],
+    ['outside', {}, () => [outside], 'opened']
+  ]) {
+    const { vscode, calls, project } = fakeVscode(root, options);
+    let executed = 0;
+    const controller = registerProjectImport(vscode, {
+      java: { getState: () => ({ state: 'running', javaHome: 'configured' }), start: async () => ({ state: 'running' }) },
+      workspaceRoots, resyncProject: async () => { executed++; return { projects: [project] }; },
+      chooseProject: async () => project, getSnapshot: () => ({ projects: [project] }), refresh: async () => {},
+      configuredJdks: () => [], output: { appendLine() {} }
+    });
+    const result = await controller.importProject({ uri: root });
+    assert.equal(result.status, expected, label);
+    assert.equal(executed, 0, label);
+    if (label === 'outside') assert.ok(calls.some(call => call[0] === 'vscode.openFolder'));
+    controller.dispose();
+  }
+});
+
+test('multiple build models import the explicitly selected Gradle descriptor', async t => {
+  const root = fixture(t, ['pom.xml', 'build.gradle']);
+  const { vscode, project } = fakeVscode(root, {
+    quickPick: items => items.find(item => item.item?.model === 'gradle') || items[0]
+  });
+  project.tool = 'gradle';
+  const sync = [];
+  const controller = registerProjectImport(vscode, {
+    java: { getState: () => ({ state: 'running', javaHome: 'configured' }), start: async () => ({ state: 'running' }) },
+    workspaceRoots: () => [root], resyncProject: async options => { sync.push(options); return { projects: [project] }; },
+    chooseProject: async () => project, getSnapshot: () => ({ projects: [project] }), refresh: async () => {},
+    configuredJdks: () => [], output: { appendLine() {} }
+  });
+  assert.equal((await controller.importProject({ uri: root })).status, 'imported');
+  assert.equal(sync.length, 1);
+  assert.equal(sync[0].configurationFile, path.join(root, 'build.gradle'));
+  assert.equal(sync[0].expectedModel, 'gradle');
+  assert.equal(sync[0].allowProjectExecution, true);
+  controller.dispose();
+});
+
+test('cancelling a Maven/Gradle model choice leaves the build untouched', async t => {
+  const root = fixture(t, ['pom.xml', 'build.gradle']);
+  const { vscode, project } = fakeVscode(root, { quickPick: () => undefined });
+  let synced = 0;
+  const controller = registerProjectImport(vscode, {
+    java: { getState: () => ({ state: 'running' }), start: async () => ({ state: 'running' }) },
+    workspaceRoots: () => [root], resyncProject: async () => { synced++; return { projects: [project] }; },
+    chooseProject: async () => project, getSnapshot: () => ({ projects: [project] }), refresh: async () => {},
+    configuredJdks: () => [], output: { appendLine() {} }
+  });
+  assert.deepEqual(await controller.importProject({ uri: root }), { status: 'cancelled', step: 'model' });
+  assert.equal(synced, 0);
+  controller.dispose();
+});
+
+test('dual Gradle script variants remain review only and rejected sync is reported', async t => {
+  const root = fixture(t, ['pom.xml', 'build.gradle', 'build.gradle.kts']);
+  const { vscode, project } = fakeVscode(root, {
+    quickPick: items => items.find(item => item.item?.model === 'gradle') || items[0]
+  });
+  let executed = 0;
+  const controller = registerProjectImport(vscode, {
+    java: { getState: () => ({ state: 'running', javaHome: 'configured' }), start: async () => ({ state: 'running' }) },
+    workspaceRoots: () => [root], resyncProject: async () => { executed++; return { projects: [project] }; },
+    chooseProject: async () => project, getSnapshot: () => ({ projects: [project] }), refresh: async () => {},
+    configuredJdks: () => [], output: { appendLine() {} }
+  });
+  assert.equal((await controller.importProject({ uri: root })).status, 'descriptor-ambiguous');
+  assert.equal(executed, 0);
+  controller.dispose();
+
+  fs.rmSync(path.join(root, 'build.gradle'));
+  fs.rmSync(path.join(root, 'build.gradle.kts'));
+  const second = fakeVscode(root);
+  const failed = registerProjectImport(second.vscode, {
+    java: { getState: () => ({ state: 'running', javaHome: 'configured' }), start: async () => ({ state: 'running' }) },
+    workspaceRoots: () => [root], resyncProject: async () => { throw Error('project sync failed'); },
+    chooseProject: async () => second.project, getSnapshot: () => ({ projects: [second.project] }), refresh: async () => {},
+    configuredJdks: () => [], output: { appendLine() {} }
+  });
+  assert.deepEqual(await second.commands.get(IMPORT_COMMAND)({ uri: root }),
+    { status: 'error', message: 'project sync failed' });
+  assert.ok(second.calls.some(call => call[0] === 'error' && call[1].includes('project sync failed')));
+  failed.dispose();
+});
+
+test('JDT switches a reviewed single-module project from Gradle to Maven without deleting source files', async t => {
+  const f = workbenchFixture.fixture(t), s = workbenchFixture.fakeVscode(f);
+  fs.writeFileSync(path.join(f.root, 'build.gradle'), 'plugins { id "java" }');
+  const pom = path.join(f.root, 'pom.xml');
+  const natureKey = 'org.eclipse.jdt.ls.core.natureIds';
+  let nature = 'org.eclipse.buildship.core.gradleprojectnature';
+  const original = s.java.requestWorkspaceCommand;
+  s.java.requestWorkspaceCommand = async (name, args, token) => {
+    if (name === 'java.project.getSettings') {
+      return { ...await original(name, args, token), [natureKey]: [nature] };
+    }
+    if (name === 'java.project.changeImportedProjects') nature = 'org.eclipse.m2e.core.maven2Nature';
+    return original(name, args, token);
+  };
+  const api = registerJavaWorkbench(s.context, s.vscode, s.java, s.output, { runner: s.runner });
+  t.after(() => api.dispose());
+  const result = await api.resyncProject({ projectUri: f.uri, configurationFile: pom,
+    expectedDescriptorDigest: hash(fs.readFileSync(pom, 'utf8')), expectedFingerprint: buildFingerprint(f.root),
+    expectedModel: 'maven', allowProjectExecution: true });
+  const mutation = s.requests.find(item => item.name === 'java.project.changeImportedProjects');
+  assert.deepEqual(mutation.args, [[pathToFileURL(fs.realpathSync.native(pom)).href], [], [f.uri]]);
+  assert.equal(result.projects.find(item => item.root === f.root).tool, 'maven');
+  assert.ok(fs.existsSync(path.join(f.root, 'src', 'main', 'java', 'demo', 'Main.java')));
+});
+
+test('matching Maven model updates in place and rejects an unreviewed mismatched descriptor', async t => {
+  const f = workbenchFixture.fixture(t), s = workbenchFixture.fakeVscode(f);
+  fs.writeFileSync(path.join(f.root, 'build.gradle'), 'plugins { id "java" }');
+  const pom = path.join(f.root, 'pom.xml'), gradle = path.join(f.root, 'build.gradle');
+  const original = s.java.requestWorkspaceCommand;
+  s.java.requestWorkspaceCommand = async (name, args, token) => name === 'java.project.getSettings'
+    ? { ...await original(name, args, token), 'org.eclipse.jdt.ls.core.natureIds': ['org.eclipse.m2e.core.maven2Nature'] }
+    : original(name, args, token);
+  const api = registerJavaWorkbench(s.context, s.vscode, s.java, s.output, { runner: s.runner });
+  t.after(() => api.dispose());
+  const expectedFingerprint = buildFingerprint(f.root);
+  await assert.rejects(api.resyncProject({ projectUri: f.uri, configurationFile: gradle,
+    expectedDescriptorDigest: hash(fs.readFileSync(gradle, 'utf8')), expectedFingerprint,
+    expectedModel: 'maven', allowProjectExecution: true }), /exact Maven or Gradle/);
+  await api.resyncProject({ projectUri: f.uri, configurationFile: pom,
+    expectedDescriptorDigest: hash(fs.readFileSync(pom, 'utf8')), expectedFingerprint,
+    expectedModel: 'maven', allowProjectExecution: true });
+  const mutation = s.requests.find(item => item.name === 'java.project.changeImportedProjects');
+  assert.deepEqual(mutation.args, [[], [f.uri], []]);
+});
+
+test('changing an already imported model with nested Java components requires separate review', async t => {
+  const f = workbenchFixture.fixture(t), s = workbenchFixture.fakeVscode(f);
+  fs.writeFileSync(path.join(f.root, 'build.gradle'), 'plugins { id "java" }');
+  const child = path.join(f.root, 'child');
+  fs.mkdirSync(child);
+  const original = s.java.requestWorkspaceCommand;
+  s.java.requestWorkspaceCommand = async (name, args, token) => {
+    if (name === 'java.project.getAll') return [f.uri, pathToFileURL(child).href];
+    if (name === 'java.project.getSettings') {
+      return { ...await original(name, args, token),
+        'org.eclipse.jdt.ls.core.natureIds': ['org.eclipse.buildship.core.gradleprojectnature'] };
+    }
+    return original(name, args, token);
+  };
+  const api = registerJavaWorkbench(s.context, s.vscode, s.java, s.output, { runner: s.runner });
+  t.after(() => api.dispose());
+  const pom = path.join(f.root, 'pom.xml');
+  await assert.rejects(api.resyncProject({ projectUri: f.uri, configurationFile: pom,
+    expectedDescriptorDigest: hash(fs.readFileSync(pom, 'utf8')), expectedFingerprint: buildFingerprint(f.root),
+    expectedModel: 'maven', allowProjectExecution: true }), /multi-module/);
+  assert.equal(s.requests.filter(item => item.name === 'java.project.changeImportedProjects').length, 0);
+});

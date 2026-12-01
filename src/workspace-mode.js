@@ -1,6 +1,7 @@
 'use strict';
 
 const modeKey = 'rocketbrain.workspaceMode';
+const desktopDefaultModeKey = 'rocketbrain.desktop.lastMode';
 const captureDesktopLayoutCommand = 'rocketbrain.desktop.captureCurrentLayout';
 const modes = {
   all: { label: 'All Tools' },
@@ -13,7 +14,9 @@ const isRocketbrainDesktop = vscode => ['Rocketbrain', 'Rocketbrain Desktop'].in
 async function registerWorkspaceMode(context, vscode, onModeChanged = () => {}, { showAllTools = true } = {}) {
   const desktop = isRocketbrainDesktop(vscode);
   const saved = context.workspaceState.get(modeKey);
-  const defaultMode = desktop || !showAllTools ? 'intellij' : 'all';
+  const lastDesktopMode = desktop && context.globalState?.get(desktopDefaultModeKey);
+  const defaultMode = desktop && ['intellij', 'datagrip'].includes(lastDesktopMode)
+    ? lastDesktopMode : desktop || !showAllTools ? 'intellij' : 'all';
   const restoreSaved = typeof saved === 'string' && Object.hasOwn(modes, saved) && (showAllTools || saved !== 'all');
   let current = restoreSaved ? saved : defaultMode;
   let pending = Promise.resolve();
@@ -49,6 +52,7 @@ async function registerWorkspaceMode(context, vscode, onModeChanged = () => {}, 
           current = mode;
           updateStatus();
           onModeChanged(current);
+          if (desktop) await context.globalState?.update(desktopDefaultModeKey, mode).catch(() => {});
         }
         if (!desktop && view) await vscode.commands.executeCommand(`${view}.focus`);
       });
@@ -67,6 +71,9 @@ async function registerWorkspaceMode(context, vscode, onModeChanged = () => {}, 
 
   await vscode.commands.executeCommand('setContext', modeKey, current);
   onModeChanged(current);
+  if (desktop && restoreSaved && current !== 'all') {
+    await context.globalState?.update(desktopDefaultModeKey, current).catch(() => {});
+  }
   updateStatus();
   for (const item of items.values()) item.show();
 }
