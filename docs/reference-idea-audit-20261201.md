@@ -50,6 +50,23 @@ Craft의 Windows 화면 조작은 UI Automation 트리의 이름 있는 요소�
 | I-15 · IDEA-101-110 | Terminal, HTTP Client, OpenAPI, Web, 내장 DB, Python/Notebook 등은 파일 타입·플러그인·연결 조건에서 편집기·도구창·Run 항목으로 진입한다. | 문맥에 없는 화면을 상시 표시하지 않고 각 파일·세션/커널/데이터 소스와 결과 탭을 연결한다. 이번 조사에서 개별 제품 화면은 미관찰이다. | [UI의 도구창 원칙](https://www.jetbrains.com/help/idea/guided-tour-around-the-user-interface.html); 기능별 직접 관찰 필요 |
 | I-16 · IDEA-111-118 | `File > Settings`, `View > Tool Windows/Appearance`, `Window > Layouts`, 플러그인·키맵·동기화·신뢰 설정의 계층과 검색·적용·취소를 제공한다. 기본 키맵과 사용자 변경·충돌 표시, 위치·크기·보기 방식의 저장·복원을 지원한다. | Java/DB 모드 전환·재시작 후 사용자 설정이 남고, 도구창 버튼을 숨긴 상태에서도 메뉴로 복구된다. 외부 플러그인·AI/MCP 기능은 제품/설치 조건을 따로 기록한다. | [도구창 배치](https://www.jetbrains.com/help/idea/manipulating-the-tool-windows.html), [프로젝트 설정](https://www.jetbrains.com/help/idea/configure-project-settings.html), [키맵](https://www.jetbrains.com/help/idea/configuring-keyboard-and-mouse-shortcuts.html) 문서 |
 
+## 기능표에서 빠지거나 흐름이 부족한 일상 작업
+
+아래는 가장 가까운 기존 IDEA 행을 적은 **추가 요구사항 후보**다. 해당 행의 이전 구현 판정을 변경하지 않으며, 10개 모두 공식 도움말로만 확인했다. 원본 설치본에서 메뉴나 팝업을 직접 눌러 본 항목은 없다.
+
+| 후보 · 가장 가까운 행 | 사용자 진입 → 팝업·설정 → 확인할 결과 | 공식 근거 | 관찰 등급 |
+| --- | --- | --- | --- |
+| E-01 편집기 탭·분할 · IDEA-001/005 | 편집기 탭 우클릭 또는 `Window > Editor Tabs`에서 Split Right/Down, 이동·닫기·Pin을 선택한다. Settings의 preview tab·탭 위치를 바꾼 뒤 파일 열기와 분할·재시작 상태를 확인한다. | [Editor basics](https://www.jetbrains.com/help/idea/using-code-editor.html) | 문서만; 클릭 미관찰 |
+| E-02 저장·외부 변경 · IDEA-010/011/013 | `File > Save All` 또는 `Ctrl+S`, `Settings > Appearance & Behavior > System Settings`의 자동 저장·외부 변경 동기화, `Settings > Tools > Actions on Save`의 포맷·import 정리를 연결한다. 수정 표시, 실행·전환 뒤 저장, 외부 변경 충돌과 설정 적용 결과를 확인한다. | [Save and revert changes](https://www.jetbrains.com/help/idea/saving-and-reverting-changes.html) | 문서만; 클릭 미관찰 |
+| E-03 소스 루트 지정 · IDEA-002/042/071 | Project 창에서 디렉터리 우클릭 `Mark Directory As`로 Sources·Test Sources·Resources·Excluded 등을 선택한다. Project Structure의 Content Root와 연결해 트리 표시·완성·빌드/테스트 대상이 바뀌는지 확인한다. | [Project tool window](https://www.jetbrains.com/help/idea/project-tool-window.html), [Content roots](https://www.jetbrains.com/help/idea/content-roots.html) | 문서만; 클릭 미관찰 |
+| E-04 Build 결과·Sync 창 · IDEA-069-072 | `Build > Build Project`, Maven/Gradle 도구창의 Sync/Reload 뒤 같은 Build 창의 `Build Output`·`Sync` 탭을 연다. 오류 행 클릭의 소스 이동, Rerun·Stop·Pin·필터·경고/성공 단계 표시와 재실행 결과를 확인한다. | [Build tool window](https://www.jetbrains.com/help/idea/build-sync-tool-window.html) | 문서만; 클릭 미관찰 |
+| E-05 Run 결과창의 세션 · IDEA-073/074 | 상단 Run 위젯이나 gutter에서 실행 후 Run 창의 여러 세션 탭을 선택한다. Rerun·Stop·Pin과 출력 검색을 조작하고, 새 실행이 이전 출력을 교체하거나 고정 탭을 보존하는 결과를 확인한다. | [Run applications](https://www.jetbrains.com/help/idea/running-applications.html), [Run tool window](https://www.jetbrains.com/help/idea/run-tool-window.html) | 문서만; 클릭 미관찰 |
+| E-06 Local History 복구 · IDEA-013 | 편집기 또는 Project 창 우클릭 `Local History > Show History`를 열어 타임스탬프·diff를 본다. 일부 코드, 전체 파일, 삭제된 파일 각각의 복원·취소 결과를 확인한다. | [Local History](https://www.jetbrains.com/help/idea/local-history.html) | 문서만; 클릭 미관찰 |
+| E-07 Run Anything 팝업 · IDEA-073 | `Ctrl` 두 번 또는 사용자 지정 상단 버튼으로 팝업을 연다. 저장 구성·Maven/Gradle 작업뿐 아니라 애플리케이션·스크립트·명령·최근 프로젝트 검색과 구문 제안, 입력 오류·실행 결과를 확인한다. | [Run anything](https://www.jetbrains.com/help/idea/running-anything.html) | 문서만; 클릭 미관찰 |
+| E-08 Notifications · IDEA-001/113 | 오른쪽 알림 버튼 또는 `View > Tool Windows > Notifications`로 창을 열고 Timeline·Suggestions를 본다. `Settings > Appearance & Behavior > Notifications`에서 이벤트 그룹·표시 위치/방식을 바꾼 뒤 알림과 복원 결과를 확인한다. | [Notifications](https://www.jetbrains.com/help/idea/notifications.html) | 문서만; 클릭 미관찰 |
+| E-09 최근 파일·위치·Switcher · IDEA-004 | `Ctrl+E` Recent Files, `Ctrl+Shift+E` Recent Locations의 edited-only·검색, `Ctrl+Tab` Switcher에서 파일과 도구창을 선택한다. Back/Forward와 초점·선택·삭제 항목의 결과를 확인한다. | [Recent files and changes](https://www.jetbrains.com/help/idea/recent-files-and-changes.html), [Windows 키맵](https://www.jetbrains.com/help/idea/reference-keymap-win-default.html) | 문서만; 클릭 미관찰 |
+| E-10 View 메뉴·화면 모드 · IDEA-001/113 | `View > Appearance`에서 Main Menu(햄버거·병합·상단 분리), Toolbar·Navigation Bar·Tool Window Bars·Status Bar를 켜고 위치를 바꾼다. `View > Appearance`와 Quick Switch Scheme에서 Full Screen·Distraction-free·Presentation·Zen·Compact를 전환·복귀한다. `Settings > Appearance & Behavior > Menus and Toolbars`의 추가·이동·제거·복원 뒤 버튼과 메뉴의 실제 위치, 재시작 상태를 확인한다. | [Menus and toolbars](https://www.jetbrains.com/help/idea/customize-actions-menus-and-toolbars.html), [Viewing modes](https://www.jetbrains.com/help/idea/ide-viewing-modes.html) | 문서만; 클릭 미관찰 |
+
 ## 기존 120행 전수 대조의 범위
 
 | 기능표 범주 | 포함 ID | 행 수 | 이번 요구사항 묶음 |

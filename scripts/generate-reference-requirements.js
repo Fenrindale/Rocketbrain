@@ -27,7 +27,7 @@ const rows = initial.features.map((reference) => {
     id: reference.id,
     product: reference.product,
     category: reference.category,
-    feature: reference.id === 'DG-075' ? 'table·view·materialized view 데이터 차이 보기' : reference.feature,
+    feature: reference.id === 'DG-075' ? 'table·view·materialized view·query result 데이터 차이 보기' : reference.feature,
     ...(reference.id === 'DG-075' ? { historicalInventoryFeature: reference.feature } : {}),
     priority: reference.priority,
     referenceSource: { title: reference.jbSource.title, url: reference.jbSource.url },
@@ -37,7 +37,7 @@ const rows = initial.features.map((reference) => {
       : 'not-rechecked-row-by-row',
     referenceBehavior: reference.jbBehavior,
     acceptance: reference.id === 'DG-075'
-      ? '테이블·뷰·materialized view 출력의 차이를 비교하고 허용오차·열 삽입 감지·페이지 제한에 따른 차이 표시를 확인한다. 쿼리 결과 스냅샷 비교와 동기화 SQL 생성은 Rocketbrain 별도 기능으로 판정한다.'
+      ? '테이블·뷰·materialized view 출력 및 두 쿼리 결과의 차이를 비교하고 허용오차·열 삽입 감지·페이지 제한에 따른 차이 표시를 확인한다. 생성 sync SQL은 Rocketbrain 별도 기능으로 판정한다.'
       : reference.acceptance,
     ...(reference.id === 'DG-075' ? { historicalAcceptance: reference.acceptance } : {}),
     acceptanceOrigin: reference.id === 'DG-075' ? '2026-12-01-official-reference-scope-correction' : 'historical-feature-matrix-draft',
@@ -52,8 +52,11 @@ const rows = initial.features.map((reference) => {
       originalProductParityVerified: historical.verification?.originalProductParityVerified === true,
     },
     ...(reference.id === 'DG-075' ? {
-      referenceScopeCorrection: '현행 DataGrip Compare Data 설명은 테이블·뷰·materialized view 출력의 차이 보기를 설명한다. 기존 제목의 일반 쿼리 결과 비교·sync와 생성 sync SQL은 이 출처로 확인되지 않았으며 Rocketbrain 추가 기능과 구분한다.',
-      correctedReferenceSource: 'https://www.jetbrains.com/help/datagrip/compare-data.html',
+      referenceScopeCorrection: '현행 DataGrip 공식 설명은 테이블·뷰·materialized view 출력과 쿼리 결과 두 개의 차이 보기를 각각 설명한다. 기존 제목의 sync와 생성 sync SQL은 두 출처에서 확인되지 않으며 Rocketbrain 추가 기능과 구분한다.',
+      correctedReferenceSources: [
+        'https://www.jetbrains.com/help/datagrip/compare-data.html',
+        'https://www.jetbrains.com/help/datagrip/viewing-query-results.html',
+      ],
     } : {}),
   };
 });
@@ -65,6 +68,36 @@ const count = (values) => values.reduce((out, value) => {
 }, {});
 const parityVerified = rows.filter((row) => row.currentHistoricalVerification.originalProductParityVerified).length;
 const supplementalRequirements = [
+  {
+    id: 'BOTH-WF-FIND-REPLACE-001',
+    product: 'IntelliJ IDEA and DataGrip',
+    kind: 'missing-everyday-workflow',
+    priority: 'P0',
+    feature: '편집기와 프로젝트 전체의 일반 텍스트 찾기·바꾸기',
+    relatedHistoricalRows: ['IDEA-003', 'DG-038', 'DG-061'],
+    referenceSources: {
+      idea: 'https://www.jetbrains.com/help/idea/finding-and-replacing-text-in-project.html',
+      datagrip: 'https://www.jetbrains.com/help/datagrip/finding-and-replacing-text-in-project.html',
+    },
+    requirement: 'Edit 메뉴와 Ctrl+F/Ctrl+R/Ctrl+Shift+F/Ctrl+Shift+R에서 파일·프로젝트 찾기와 바꾸기를 열고 범위·정규식·대소문자·미리보기·Find 도구창·적용/취소/Undo·포커스를 검증한다. DataGrip의 그리드 Ctrl+F는 편집기 찾기와 분리한다.',
+    directReferenceInteractionObservation: 'not-assessed',
+    rocketbrainParityAssessmentThisRound: 'not-assessed',
+  },
+  {
+    id: 'BOTH-WF-BOOKMARKS-001',
+    product: 'IntelliJ IDEA and DataGrip',
+    kind: 'missing-everyday-workflow',
+    priority: 'P1',
+    feature: '줄·파일·탭 북마크와 Bookmarks 도구창',
+    relatedHistoricalRows: ['IDEA-001', 'IDEA-002', 'DG-094', 'DG-095'],
+    referenceSources: {
+      idea: 'https://www.jetbrains.com/help/idea/bookmarks.html',
+      datagrip: 'https://www.jetbrains.com/help/datagrip/bookmarks.html',
+    },
+    requirement: '편집기 gutter·파일 트리·탭의 F11/Ctrl+F11, Edit와 View > Tool Windows > Bookmarks, Shift+F11 팝업에서 생성·이동·삭제·목록·mnemonic 충돌·프로젝트/브랜치 전환 뒤 상태를 검증한다.',
+    directReferenceInteractionObservation: 'not-assessed',
+    rocketbrainParityAssessmentThisRound: 'not-assessed',
+  },
   {
     id: 'BOTH-WF-FIRST-RUN-001',
     product: 'IntelliJ IDEA and DataGrip',

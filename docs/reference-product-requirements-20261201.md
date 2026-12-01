@@ -17,6 +17,8 @@ Craft Anything CLI 0.6.1의 `--clean-room native-window-capture`로 두 제품�
 | 흐름 | 기존 표와 새 요구사항 | 1.0에서 확인할 결과 |
 | --- | --- | --- |
 | 새 사용자 첫 실행 | `BOTH-WF-FIRST-RUN-001` | Import Settings의 JetBrains IDEs·Visual Studio Code·Skip Import·Other Options를 보여 주고, 선택·건너뛰기 뒤 제품의 첫 작업 화면으로 이어진다. |
+| 일반 찾기·바꾸기 | `BOTH-WF-FIND-REPLACE-001` | 현재 파일과 프로젝트 범위의 찾기·바꾸기를 Edit 메뉴와 기본 키에서 열고, 범위·정규식·미리보기·Find 창·적용·취소·Undo를 확인한다. DB 그리드의 Ctrl+F는 SQL 편집기와 문맥을 구분한다. |
+| 북마크 | `BOTH-WF-BOOKMARKS-001` | gutter·파일 트리·탭과 F11/Ctrl+F11에서 북마크를 추가하고, Shift+F11 및 Bookmarks 창에서 목록·이동·삭제·충돌·재시작 상태를 확인한다. |
 | 첫 화면·프로젝트 | IDEA-001/002, `IDEA-WF-IMPORT-001`; DG-094/095, `DG-WF-PROJECT-001` | 빈 상태의 Open/New/Clone/Recent, 선택·신뢰·창 분기, 프로젝트 JDK·동기화, DataGrip의 Attach/New Window/This Window와 Files·Scratch·Consoles까지 이어진다. |
 | Java 편집·탐색 | IDEA-003~023/036~041/119 | 편집기의 참조 클릭, 검색, 완성, 빠른 수정과 문제 표시가 파일·모듈·색인 상태에 따라 같은 위치에서 열리고 올바른 대상으로 이동한다. |
 | Java 리팩터링 | IDEA-024~035 | 편집기·Project 메뉴와 단축키가 같은 대화창을 열며 입력 검증, 충돌, 미리보기, 취소, 적용, Undo와 실제 소스 결과가 일치한다. |
@@ -33,13 +35,16 @@ Craft Anything CLI 0.6.1의 `--clean-room native-window-capture`로 두 제품�
 
 위 표는 상위 작업 흐름이다. IntelliJ 120행은 [16개 세부 흐름](reference-idea-audit-20261201.md), DataGrip 96행은 [26개 세부 흐름](reference-datagrip-audit-20261201.md)에 모두 매핑했다. 각 행의 원래 설명·공식 출처·과거 구현 범위는 [등록부](reference-requirements-20261201.json)에서 확인한다.
 
+공식 설명서를 다시 대조하면서 기존 행에 묻힌 세부 화면도 따로 적었다. IntelliJ는 편집기 탭·분할, 저장과 외부 변경, 소스 루트, Build/Run 창, Local History 복구, Run Anything, 알림, 최근 파일·위치 팝업과 View 화면 모드를 [IntelliJ 세부 감사](reference-idea-audit-20261201.md)에 추가한다. DataGrip은 DB 범위 전체 검색, SQL 파일 실행 구성, Database Changes, SQL Generator, 파일을 표로 열기, JOIN 결과의 편집 조건, Services 세션, View 화면 모드, 사용자 Data Loader를 [DataGrip 세부 감사](reference-datagrip-audit-20261201.md)에 추가한다. 모두 **공식 문서 근거**이며 설치본의 내부 조작 결과로 계산하지 않는다.
+
 ## 새로 발견한 요구사항과 정정
 
 1. 두 제품을 빈 시험 프로필에서 실행하면 Home/Database Explorer보다 먼저 **Import Settings**가 나온다. 기존 표에는 이 첫 실행 단계가 없었다. `BOTH-WF-FIRST-RUN-001`로 추적한다. [IntelliJ 첫 실행 안내](https://www.jetbrains.com/help/idea/how-to-move-to-intellij-idea-from-vs-code.html)
 2. IntelliJ 프로젝트 가져오기는 기존 216행에 독립 흐름으로 없었다. [12단계 가져오기 감사](idea-project-import-audit-20261201.md)를 `IDEA-WF-IMPORT-001`로 추적한다. [공식 가져오기 안내](https://www.jetbrains.com/help/idea/import-project-or-module-wizard.html)
 3. DataGrip의 Oracle PL/SQL 디버거는 기존 DG-001~096에 없었다. `DG-FN-ORACLE-DEBUG-001`로 추적하고 Oracle만 지원한다는 제품 조건을 기록한다. [공식 디버깅 안내](https://www.jetbrains.com/help/datagrip/debugging-code.html)
 4. DataGrip의 프로젝트 생성·열기·최근 항목, 디렉터리 연결과 Files·Scratch·Consoles는 DG-094/095에 지나치게 넓게 묶여 있었다. `DG-WF-PROJECT-001`로 분리한다. [프로젝트 안내](https://www.jetbrains.com/help/datagrip/create-open-and-move-projects.html) · [Files 창](https://www.jetbrains.com/help/datagrip/files-tool-window.html)
-5. DG-075의 이전 제목에 있는 일반 쿼리 결과 스냅샷 비교와 데이터 `sync`는 현재 [Compare Data 설명](https://www.jetbrains.com/help/datagrip/compare-data.html)에서 확인되지 않는다. DataGrip 기준 요구사항은 테이블·뷰·materialized view 출력의 차이 보기로 잡고, Rocketbrain의 결과 스냅샷 비교·동기화 SQL은 별도 기능으로 구분한다.
+5. DG-075의 테이블·뷰·materialized view 출력 비교와 두 쿼리 결과 비교는 각각 [Compare Data](https://www.jetbrains.com/help/datagrip/compare-data.html)와 [Query results](https://www.jetbrains.com/help/datagrip/viewing-query-results.html)에 근거가 있다. 이전 제목의 데이터 `sync`와 생성 sync SQL은 두 설명서에서 확인되지 않아 Rocketbrain 별도 기능으로 구분한다.
+6. 두 제품의 기존 표에는 일반 텍스트 [찾기·바꾸기](https://www.jetbrains.com/help/idea/finding-and-replacing-text-in-project.html)와 [Bookmarks 도구창](https://www.jetbrains.com/help/datagrip/bookmarks.html)이 독립 사용자 흐름으로 없었다. 각각 `BOTH-WF-FIND-REPLACE-001`, `BOTH-WF-BOOKMARKS-001`로 추적한다. 두 기능의 제품 화면·입력 결과는 아직 직접 확인하지 않았다.
 
 ## 기능별 완료 판정
 
@@ -47,4 +52,4 @@ Craft Anything CLI 0.6.1의 `--clean-room native-window-capture`로 두 제품�
 
 DataGrip은 각 DBMS마다 연결·탐색·SQL·결과·편집·DDL·재연결을 별도로 판정한다. 공식 설정 화면에는 여러 엔진별 연결 경로가 있지만, 한 엔진의 성공을 다른 엔진에 적용하지 않는다. [Data Sources and Drivers](https://www.jetbrains.com/help/datagrip/data-sources-and-drivers-dialog.html)
 
-다음 관찰 순서는 **IntelliJ 프로젝트 가져오기와 Java 일상 작업 → DataGrip 데이터 소스·SQL·결과·그리드 → View/Settings·팝업·오류·취소 → 나머지 조건부 기능**이다. [CLI 대화창 관찰 시험](craft-dialog-observation-method-20261201.md)은 자체 시험 앱에서만 성공했다. 격리 IntelliJ에서 수정키를 보낸 시험은 Settings를 열지 못했으므로 원본 팝업의 직접 관찰 근거로 쓰지 않는다. 원본 앱 내부 대화창을 안전하게 조작할 수 있는 채널이 확보되기 전까지는 공식 문서 근거를 직접 화면 관찰로 승격하지 않는다. 그 사이 구현 완료 판정도 올리지 않는다.
+다음 관찰 순서는 **IntelliJ 프로젝트 가져오기와 Java 일상 작업 → DataGrip 데이터 소스·SQL·결과·그리드 → View/Settings·팝업·오류·취소 → 나머지 조건부 기능**이다. [CLI 대화창 관찰 시험](craft-dialog-observation-method-20261201.md)은 자체 시험 앱에서만 성공했다. 격리 IntelliJ에서 대상 창에 게시한 수정키는 Settings를 열지 못했고, 대상이 전면 창일 때만 보내는 후속 입력 시험은 IntelliJ·DataGrip 모두 조건 불일치로 입력 0건이었다. 따라서 원본 팝업의 직접 관찰 근거가 없다. 원본 앱 내부 대화창을 안전하게 조작할 수 있는 채널이 확보되기 전까지는 공식 문서 근거를 직접 화면 관찰로 승격하지 않는다. 그 사이 구현 완료 판정도 올리지 않는다. 이 단계의 216행·6개 보충 항목은 **관찰·구현을 진행하기 위한 추적 목록**이며 IntelliJ·DataGrip 전체 기능의 완전성 증명이 아니다.

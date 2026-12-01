@@ -43,7 +43,7 @@ Craft의 Windows UI Automation 트리에는 DataGrip 내부 버튼 대신 시스
 | DB-14 `P1` | `DG-067~068`, `DG-076~077` | Table·Record·Text·Transpose·Chart와 지원 좌표의 Geo 보기를 전환한다. 열 고정·숨김·순서·폭과 재열기 유지, 엔진별 데이터형 제한을 판정한다. | `D12`,`D13` |
 | DB-15 `P1` | `DG-069~071` | 그리드/결과의 Export에서 CSV·TSV·SQL·JSON·Excel 등 추출기와 파일·클립보드를 선택하고 미리보기·범위·취소·완료를 확인한다. 사용자 추출기는 별도 선택 기능으로 둔다. | `D15` |
 | DB-16 `P1` | `DG-072~074` | 탐색기 개체의 `Import/Export` 또는 파일 끌기로 Import 대화상자를 연다. 좌측 매핑 트리, 우측 원본·타깃·형식 설정, 하단 미리보기/DDL, 변환 오류·중단·완료를 검증한다. CSV·XLSX와 테이블 간 복사, DBMS별 dump/restore를 구별한다. | `D16` |
-| DB-17 `P1` | `DG-075` | Explorer에서 테이블·뷰·materialized view 두 개를 선택하거나 데이터 편집기에서 `Compare Data`를 열어 차이, 허용오차, 열 삽입 감지와 페이지 제한을 표시한다. 일반 쿼리 결과 스냅샷 비교와 **데이터 동기화**는 확인한 DataGrip 설명서의 Compare Data 동작에 나타나지 않으므로 Rocketbrain 추가 기능과 구분한다. | `D17`,`U` |
+| DB-17 `P1` | `DG-075` | Explorer에서 테이블·뷰·materialized view 두 개를 선택하거나 데이터 편집기에서 `Compare Data`를 연다. Database Output의 Result에서는 두 쿼리 결과를 `Compare Data`로 비교한다. 차이·허용오차·열 삽입 감지·페이지 제한을 대상별로 확인한다. **데이터 동기화 SQL 생성**은 확인한 두 DataGrip 설명서에 나타나지 않으므로 Rocketbrain 추가 기능과 구분한다. | `D17`, [Query results](https://www.jetbrains.com/help/datagrip/viewing-query-results.html), `U` |
 | DB-18 `P1` | `DG-078~081` | Explorer `New`/`Modify`에서 개체별 편집 대화상자를 연다. 표 구조는 왼쪽, 세부 속성은 오른쪽, 실행 SQL 미리보기는 아래에 둔다. 제약·인덱스·뷰·루틴·권한의 DBMS별 입력과 적용·취소를 검사한다. | `D14` |
 | DB-19 `P1` | `DG-082~083` | 동종 스키마·테이블·루틴을 선택해 Compare Structure With → Migration에서 원본·대상, 차이, DDL Diff, 포함 체크, SQL Preview를 보여 준다. Execute와 Open Query in Console은 구별하고 위험 변경은 검토 후 실행한다. | `D18` |
 | DB-20 `P1` | `DG-084~088` | DDL 데이터 소스·파일과 Git 변경을 Explorer/Files에서 탐색하고 DB 구조와 비교한다. ERD는 탐색기 개체의 Diagrams에서 열며 이동·확대·내보내기를 제공한다. 플러그인 의존 기능을 기본 기능으로 오인하지 않는다. | `D20`,`D21` |
@@ -55,6 +55,22 @@ Craft의 Windows UI Automation 트리에는 DataGrip 내부 버튼 대신 시스
 | DB-26 `P0` | **기존 96행에서 독립 흐름 누락** (`DG-094~095`에 묻힘) | 상단 프로젝트 위젯의 New/Open/Recent와 현재 창·새 창 선택을 거쳐 데이터 소스·Files 구성이 프로젝트별로 유지된다. 오른쪽 Files는 프로젝트 루트, 첨부 디렉터리, Scratch·Consoles를 다루며 SQL 파일 열기·소스 연결·드래그 Import까지 이어진다. | `O1`,`O2`,`D25~26`,`U` |
 
 `DG-001~096`의 모든 번호가 위 표의 범위에 포함된다. **Oracle 디버깅은 96행에 전용 행이 없고, 프로젝트 열기·Files 작업도 독립 흐름으로 추적되지 않아 새 요구사항 후보로 추가했다.** 특히 기존 기능표의 `implemented`는 각 행에 적힌 **과거 제한 범위**의 판정이며, 이 표의 화면·팝업·엔진별 동등성은 별도 검증 대상이다. `DG-089~091`은 원본의 설치 상태와 외부 서비스·플러그인 의존성을 먼저 확인해야 한다.
+
+## 추가로 드러난 화면·팝업 요구사항
+
+아래 아홉 항목은 기존 96행에 묻혀 있거나 빠진 **독립 사용자 흐름**이다. 진입·팝업·결과는 JetBrains 공식 설명서로 확인했다(`D`). Data Loaders 페이지는 2026.3으로 표시된다. 해당 팝업을 설치본에서 직접 누른 증거는 없어 모두 `U`로 유지한다.
+
+| 기존 행과 관계 | 필요한 진입 → 팝업·화면 → 결과 | 근거 |
+| --- | --- | --- |
+| `DG-061`,`DG-096` 검색 범위 확대 | Explorer에서 DB·스키마·테이블 선택 → `Tools > Full-Text Search` 또는 `Ctrl+Alt+Shift+F` → 검색 대화상자 → Find 도구창 결과·행 이동. 현재 페이지의 `Ctrl+F`와 구분한다. | [Search in DataGrip](https://www.jetbrains.com/help/datagrip/search-in-ide.html) `D/U` |
+| `DG-045` 스크립트 실행 UI | Files의 SQL 파일 우클릭, Explorer의 `SQL Scripts > Run SQL Script`, 또는 `Run > Edit Configurations` → `Database Script` 구성에서 대상 소스·스키마와 파일 선택 → Run 도구창 결과. 콘솔의 `Ctrl+Enter`와 구분한다. | [Run files](https://www.jetbrains.com/help/datagrip/run-sql-files.html) `D/U` |
+| `DG-081`,`DG-083` DB 개체 변경 | `Ctrl+B`로 개체 DDL 열기 → 편집 → `View > Tool Windows > Database Changes`에서 Diff·Submit → Object Migration의 SQL 검토·실행 또는 취소. 두 개체 이상 변경도 선택적으로 제출한다. | [Update source code](https://www.jetbrains.com/help/datagrip/update-source-code-of-database-objects.html) `D/U` |
+| `DG-023`,`DG-085` DDL 생성 | Explorer 개체 우클릭 `SQL Scripts > SQL Generator` 또는 `Ctrl+Alt+G` → 생성 방식·파일 배치 선택 → 클립보드 복사·파일 저장·콘솔 열기. 원본 DDL 조회와 다른 흐름이다. | [Export and SQL Generator](https://www.jetbrains.com/help/datagrip/export-data.html) `D/U` |
+| `DG-067`,`DG-072` 파일 자체의 표 보기 | Files에서 CSV/TSV 열기 → `Edit as Table` → 형식 설정 대화상자 → 편집 가능한 Data 탭. XLSX는 Data 탭에서 표로 보되 읽기 전용이다. DB로 가져오지 않아도 열려야 한다. | [Data editor and viewer](https://www.jetbrains.com/help/datagrip/data-editor-and-viewer.html) `D/U` |
+| `DG-062`,`DG-063` 복합 결과 편집 | 식별 가능한 JOIN 결과의 셀 편집 → Submit → DML Preview에서 대상 테이블별 변경 검토. 고유 식별자가 없거나 UNION·자기 JOIN·계산 열·NoSQL이면 편집 제한을 표시한다. | [Query results](https://www.jetbrains.com/help/datagrip/viewing-query-results.html) `D/U` |
+| `DG-047~050`,`DG-052` 세션 화면 | Database Output의 세션 메뉴에서 Manage Sessions 또는 Services 도구창 → 세션·클라이언트 목록 → Tx Mode·Switch Session·Switch Data Source·Cancel·Jump to Source. 콘솔별 임시 상태를 유지한다. | [Sessions](https://www.jetbrains.com/help/datagrip/managing-connection-sessions.html) `D/U` |
+| `DG-095` View 설정 세분화 | `View > Appearance`에서 햄버거/병합/분리 메뉴, Toolbar·Navigation Bar 표시와 위치를 변경한다. 도구창 줄의 More·pin/unpin 및 View/Window의 레이아웃 저장·복원을 연결한다. Full Screen·Distraction-free·Presentation·Zen·Compact도 각각 전환·복귀를 검사한다. | [Menus and toolbars](https://www.jetbrains.com/help/datagrip/customize-actions-menus-and-toolbars.html), [Tool windows](https://www.jetbrains.com/help/datagrip/tool-windows.html), [Viewing modes](https://www.jetbrains.com/help/datagrip/ide-viewing-modes.html) `D/U` |
+| `DG-071`,`DG-072` 추출기와 다른 로더 | Files의 `Scratches and Consoles > Extensions > Database Tools and SQL > data > loaders`에서 사용자 Data Loader를 관리한다. 파일 표 보기와 Import 대화상자의 Loader 선택·읽기 전용 표 결과를 검증한다. Data Extractor 스크립트와 별도 요구사항이다. | [Data loaders](https://www.jetbrains.com/help/datagrip/data-loaders.html) `D/U` |
 
 ## 엔진별 판정 단위
 
