@@ -1,8 +1,14 @@
 # 작업 화면 관찰 기록
 
+추가 재점검에서 Craft Anything CLI 0.6.1로 IntelliJ Home (`ev_a666ec0118d6f62cbd328d18307c6588222fe5adb2a7c7695fe698a8c832abfa`)과 DataGrip 기본 창 (`ev_95b126fbf612589e2ae58fbb2e401c48f49a755305da99a17381764137635724`)을 다시 촬영했다. 두 Windows UI Automation 트리는 모두 시스템 요소 8개만 반환했다. 이 새 촬영은 `dontReopenProjects`를 사용했고 별도 JetBrains 설정 프로필 경로는 지정하지 않았다. 화면 파일은 로컬 근거로 보관하며 내부 팝업의 클릭 결과로 해석하지 않는다. [전체 요구사항 재점검](reference-product-requirements-20261201.md)
+
+JetBrains 공식 설정 경로 분리 방식으로 D 드라이브에 빈 시험 프로필을 따로 만든 뒤 첫 실행 화면도 촬영했다. IntelliJ `Import Settings`는 `ev_72314f6a40d80f611c14b31652e3626e5930337deb3e41013b7bb2f337ca9de2`, DataGrip의 같은 화면은 `ev_f8fcd18ab6058d873c51ea06c658c675cc99e6986f1a87b39e4b46d052be735b`다. 두 화면에는 JetBrains IDEs·Visual Studio Code·Skip Import·Other Options가 보였다. 선택 뒤 화면이나 동작은 확인하지 않았다. [JetBrains 설정 경로 분리](https://support.jetbrains.com/hc/en-us/articles/40501983422098-Changing-IDE-default-directories-used-for-config-plugins-and-caches-storage)
+
+동일한 빈 프로필을 다시 시작하면 IntelliJ는 최근 프로젝트가 없는 Home(`ev_e3e3915e63236b73055ff3029ea22ca476814d231bae284996e514098fa4fcd1`), DataGrip은 `default` 프로젝트와 Database Explorer(`ev_802618f85c377b87a3abf2072daf4fdd02024d24aabe3514b86e90d15ccaeeb0`)를 표시했다. DataGrip의 Quick Tour와 클라우드 안내, 언어팩·보안 알림은 이 상태에서 보였으나 동적 안내이므로 기본 창 구성에 고정하지 않는다. Skip Import 클릭 자체는 관찰하지 않았다.
+
 같은 날 Craft Anything CLI 0.6.1로 각 제품을 다시 시작해 초기 화면을 캡처했다. IntelliJ 기록은 `research/captures/idea-welcome.png` (`ev_dba63ff525d4f21a68c05a146b82fcee4110f4eef22ffae2ab4c74be5edde68d`), DataGrip 기록은 `research/captures/datagrip-welcome.png` (`ev_c2128870f825b6f6d81e9e00a46d253b6229f40bd1cc6100c36e09c193432a39`)이다. IntelliJ Home은 왼쪽에 프로젝트 열기·새로 만들기·저장소 복제와 최근 프로젝트를 배치한다. DataGrip 기본 화면은 왼쪽 Database Explorer에 PostgreSQL·MySQL·Microsoft SQL Server 생성 진입점을 노출한다. 이 추가 캡처는 작업 중 View 메뉴나 결과 창의 동작을 검증하지 않는다.
 
-2026년 12월 1일 설치된 IntelliJ IDEA 2026.3, DataGrip 2026.3, Rocketbrain 0.24.0을 별도 샘플과 설정 프로필에서 확인했다. Craft Anything CLI 0.6.1의 `--clean-room native-window-capture`가 각 화면을 촬영했다. 원본 제품의 내부 파일과 코드는 조사하지 않았다.
+2026년 12월 1일 설치된 IntelliJ IDEA 2026.3, DataGrip 2026.3, Rocketbrain 0.24.0의 화면을 확인했다. Rocketbrain 시험은 별도 샘플·설정 프로필을 사용했지만 JetBrains 캡처의 설정 경로 분리는 확인되지 않았다. Craft Anything CLI 0.6.1의 `--clean-room native-window-capture`가 각 화면을 촬영했다. 원본 제품의 내부 파일과 코드는 조사하지 않았다.
 
 | 대상 | 로컬 화면 자료 | Craft 증거 ID | 확인된 상태 |
 | --- | --- | --- | --- |
