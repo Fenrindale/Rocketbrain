@@ -18,8 +18,8 @@ const browserTitlebar = 'src/vs/workbench/browser/parts/titlebar/titlebarPart.ts
 const nativeTitlebar = 'src/vs/workbench/electron-browser/parts/titlebar/titlebarPart.ts';
 const gettingStarted = 'src/vs/workbench/contrib/welcomeGettingStarted/browser/gettingStarted.contribution.ts';
 const listWidget = 'src/vs/base/browser/ui/list/listWidget.ts';
-const titlebarHeight = 76;
-const windowControlsHeight = 34;
+const titlebarHeight = 42;
+const windowControlsHeight = 42;
 
 const base = Object.freeze({
   codeOssVersion: '1.143.1',

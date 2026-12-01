@@ -96,7 +96,10 @@ async function runJdbcChecks(api, vscode, checks) {
     assert.equal(vscode.window.activeTextEditor.document.languageId, 'rocketbrain-jdbc');
     const result = await vscode.commands.executeCommand('rocketbrain.jdbc.run');
     assert.deepEqual(result.rows, [['1']]);
-    assert.equal(vscode.window.activeTextEditor.document.uri.scheme, 'rocketbrain-jdbc-output');
+    const capture = api.results().at(-1);
+    assert.deepEqual(capture.result.columns, [result.columns[0].name]);
+    assert.deepEqual(capture.result.rows, [['1']]);
+    assert.equal(capture.readOnly, true);
   } });
   checks.push('approved JDBC driver class and bytes, typed catalog and exact bounded result, cancellation');
   return proof;

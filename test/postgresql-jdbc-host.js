@@ -79,7 +79,10 @@ async function runPostgreSqlChecks(api, vscode, checks) {
       assert.equal(vscode.window.activeTextEditor.document.uri.toString(), uri);
       const output = await vscode.commands.executeCommand('rocketbrain.jdbc.run');
       assert.deepEqual(output.rows, [['1']]);
-      assert.equal(vscode.window.activeTextEditor.document.uri.scheme, 'rocketbrain-jdbc-output');
+      const capture = api.results().at(-1);
+      assert.deepEqual(capture.result.columns, [output.columns[0].name]);
+      assert.deepEqual(capture.result.rows, [['1']]);
+      assert.equal(capture.readOnly, true);
     } });
     checks.push('real PostgreSQL scoped typed catalog, native syntax, enforced read-only semantics and cancellation');
     return { ...result, cleaned: true };

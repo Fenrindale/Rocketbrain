@@ -7,7 +7,8 @@ const { inspectRepository, gitRead } = require('./vcs/changelist-git');
 const coreSettings = ['editor.formatOnSave', 'editor.fontSize', 'editor.tabSize', 'editor.wordWrap', 'files.autoSave',
   'files.exclude', 'search.exclude', 'terminal.integrated.defaultProfile.windows', 'workbench.colorTheme', 'workbench.editor.enablePreview'];
 const coreActions = [['workbench.action.showCommands', 'Show All Commands'], ['workbench.action.openSettings', 'Open Settings'],
-  ['workbench.action.quickOpen', 'Go to File'], ['workbench.action.showAllEditors', 'Show Open Editors']];
+  ['workbench.action.quickOpen', 'Go to File'], ['workbench.action.showAllEditors', 'Show Open Editors'],
+  ['rocketbrain.desktop.toggleSingleToolWindowBar', 'Use Single Tool Window Bar']];
 const sha = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
 const entriesPerRepository = 60;
 

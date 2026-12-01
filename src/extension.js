@@ -7,26 +7,39 @@ const { ProjectTree } = require('./project-tree');
 
 class SchemaTree {
   constructor(state) { this.state = state; this.events = new vscodeApi.EventEmitter(); this.onDidChangeTreeData = this.events.event; }
+  attachConnectionTree(tree) {
+    this.connectionChanges?.dispose();
+    this.connectionTree = tree;
+    this.connectionChanges = tree.onDidChangeTreeData(() => this.refresh());
+    this.refresh();
+  }
+  attachJdbcSource(source) { this.jdbcSource = source; this.refresh(); }
   getTreeItem(item) { return item; }
   getParent(item) { return item.parent; }
   getChildren(parent) {
+    if (parent?.kind?.startsWith('jdbc-')) return this.jdbcSource?.getChildren(parent) || [];
+    if (parent?.kind === 'group') return (this.connectionTree?.getChildren(parent) || []).map(item => {
+      if (this.state.mysql && item.profileId === this.state.profile?.id) {
+        item.collapsibleState = vscodeApi.TreeItemCollapsibleState.Collapsed;
+      }
+      return item;
+    });
+    if (parent?.kind === 'profile') {
+      const sessions = this.connectionTree?.getChildren(parent) || [];
+      return this.state.mysql && this.state.profile?.id === parent.profileId
+        ? [...sessions, ...this.tableItems(parent)] : sessions;
+    }
     if (!parent) {
-      if (!this.state.mysql && !this.state.sampleData) return [];
+      const groups = this.connectionTree?.getChildren() || [];
+      const savedActive = this.state.profile?.id && groups.some(group =>
+        this.connectionTree.getChildren(group).some(profile => profile.profileId === this.state.profile.id));
+      const jdbc = this.jdbcSource?.getChildren() || [];
+      if ((!this.state.mysql || savedActive) && !this.state.sampleData) return [...groups, ...jdbc];
       const root = new vscodeApi.TreeItem(this.state.label, vscodeApi.TreeItemCollapsibleState.Expanded);
       root.id = JSON.stringify([this.state.tableLayoutConnection ?? 'database']);
-      root.kind = 'database'; root.contextValue = 'rocketbrain.database'; root.iconPath = new vscodeApi.ThemeIcon('database'); root.description = this.state.mysql ? 'MySQL / MariaDB · console sessions' : 'SQLite · sample data'; return [root];
+      root.kind = 'database'; root.contextValue = 'rocketbrain.database'; root.iconPath = new vscodeApi.ThemeIcon('database'); root.description = this.state.mysql ? 'MySQL / MariaDB · console sessions' : 'SQLite · sample data'; return [root, ...groups, ...jdbc];
     }
-    if (parent.kind === 'database') {
-      const stale = new Map((this.state.metadata?.refresh?.staleObjects ?? []).map(item => [item.name, item.reason]));
-      return this.state.schema.map(table => {
-        const item = new vscodeApi.TreeItem(table.name, vscodeApi.TreeItemCollapsibleState.Collapsed);
-        item.id = JSON.stringify([this.state.tableLayoutConnection ?? 'database', table.name]); item.parent = parent;
-        item.kind = 'table'; item.contextValue='rocketbrain.table'; item.table = table; item.iconPath = new vscodeApi.ThemeIcon('table');
-        item.description = `${table.columns.length} columns` + (stale.has(table.name) ? ' · last known' : '');
-        if (stale.has(table.name)) item.tooltip = stale.get(table.name);
-        item.command = { command: 'rocketbrain.openTable', title: 'Preview Table', arguments: [table.name] }; return item;
-      });
-    }
+    if (parent.kind === 'database') return this.tableItems(parent);
     return (parent.table?.columns || []).map(col => {
       const item = new vscodeApi.TreeItem(col.name);
       item.id = JSON.stringify([this.state.tableLayoutConnection ?? 'database', parent.table.name, col.name]); item.parent = parent;
@@ -38,13 +51,25 @@ class SchemaTree {
       return item;
     });
   }
+  tableItems(parent) {
+    const stale = new Map((this.state.metadata?.refresh?.staleObjects ?? []).map(item => [item.name, item.reason]));
+    return this.state.schema.map(table => {
+      const item = new vscodeApi.TreeItem(table.name, vscodeApi.TreeItemCollapsibleState.Collapsed);
+      item.id = JSON.stringify([this.state.tableLayoutConnection ?? 'database', table.name]); item.parent = parent;
+      item.kind = 'table'; item.contextValue='rocketbrain.table'; item.table = table; item.iconPath = new vscodeApi.ThemeIcon('table');
+      item.description = `${table.columns.length} columns` + (stale.has(table.name) ? ' · last known' : '');
+      if (stale.has(table.name)) item.tooltip = stale.get(table.name);
+      item.command = { command: 'rocketbrain.openTable', title: 'Preview Table', arguments: [table.name] }; return item;
+    });
+  }
   refresh() { this.events.fire(); }
-  dispose() { this.events.dispose(); }
+  dispose() { this.connectionChanges?.dispose(); this.events.dispose(); }
 }
 let activeJava,activeJavaTesting,activeJavaUtilities,activeJavaNavigation,activeJavaInspections,activeJavaSourceAnalysis,activeJvmDiagnostics,activeSchemaRename,activeSqlScripts,activeSchemaComparison,activeStreamImports,activeTableTransfer,activeSchemaPrograms,activeSchemaCoordinator,activeSchemaDiagrams,activeSchemaDdlExport,activeDatabase,activeDbConnections,activeDbAuthoring,activeDbSessionTools,activeSpringProjects;
 let activeAgentSessions;
 async function activate(context) {
   const { vscode, allows, desktop } = createDesktopExtensionProfile(vscodeApi, context);
+  if (desktop) context.subscriptions.push(require('./desktop-git-widget').registerDesktopGitWidget(vscode));
   let workspaceMode;
   const agentSessions = desktop && require('./ai/agent-sessions-vscode').registerAgentSessions(context, vscode,
     { getMode: () => workspaceMode });
@@ -61,13 +86,14 @@ async function activate(context) {
   const duckdb = require('./db/duckdb-vscode').registerDuckDb(context, vscode);
   const sqlite = require('./db/sqlite-file-vscode').registerSqliteFile(context, vscode, database);
   const mongoDb = require('./db/mongodb-vscode').registerMongoDb(context, vscode);
-  const jdbc = require('./db/jdbc-vscode').registerJdbc(vscode, context);
+  const jdbc = require('./db/jdbc-vscode').registerJdbc(vscode, context, database);
   const oracleDebugger = desktop && require('./db/oracle-debug/probe-workbench').registerOracleProbeWorkbench(vscode,
     { jdbc, getMode: () => workspaceMode });
   if (oracleDebugger) context.subscriptions.push(oracleDebugger);
   const embeddedLanguage = require('./db/embedded-language-vscode').registerEmbeddedLanguage(vscode, { catalogSnapshot: database.catalogSnapshot });
   context.subscriptions.push(embeddedLanguage);
   const dbConnections=require('./db/connection-profiles-vscode').registerConnectionProfiles(context,vscode,{database,desktop});activeDbConnections=dbConnections;
+  database.attachSavedConnectionTree(dbConnections.tree);
   const federation = require('./db/federated-select-vscode').registerFederatedSelect(vscode, dbConnections);
   context.subscriptions.push(federation);
   const dbAuthoring=require('./db/db-authoring-vscode').registerDatabaseAuthoring(context,vscode,{database});activeDbAuthoring=dbAuthoring;

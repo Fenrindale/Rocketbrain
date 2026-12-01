@@ -253,7 +253,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,creat
   if (!choices.length) throw Error('Open a dedicated SQL console from a saved connection first.');
   return (await vscode.window.showQuickPick(choices, { title: 'Database Profile Sessions' }))?.target;
  }
- const choose=async value=>{const id=typeof value==='string'?value:value?.profileId;if(id)return manager.list().find(r=>r.id===id);return(await vscode.window.showQuickPick(manager.list().map(r=>({label:r.profile.name,description:r.profile.database+' @ '+(transportLabel(r.profile.transport)||r.profile.host),value:r})),{title:'Database connection'}))?.value;};
+ const choose=async value=>{const id=(typeof value==='string'?value:value?.profileId)||(desktop?database.selectedDatabaseProfileId?.():undefined);if(id)return manager.list().find(r=>r.id===id);return(await vscode.window.showQuickPick(manager.list().map(r=>({label:r.profile.name,description:r.profile.database+' @ '+(transportLabel(r.profile.transport)||r.profile.host),value:r})),{title:'Database connection'}))?.value;};
  const pass=record=>promptProfileCredentials(vscode,record);
  function trusted(){if(closed||!vscode.workspace.isTrusted)throw Error('Trust this open workspace before managing connections.');}
  async function chooseSchemaComparisonOrigin({includeStoredObjects=false}={}){
@@ -274,9 +274,73 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,creat
  async function handle(id,message){trusted();const record=editors.get(id);if(!record||record.busy)throw Error('This connection editor is closed or busy.');if(message.type==='ready'){record.panel.webview.postMessage({type:'model',editorId:id,profile:record.profile,hasSavedPassword:record.hasSavedPassword});return;}
   if(message.editorId!==id||!['test','save','connect'].includes(message.type))throw Error('Invalid connection editor action.');record.busy=true;
   try{if(!message.profile||typeof message.profile!=='object'||Object.hasOwn(message.profile,'id'))throw Error('Reopen the connection editor.');const draft={...structuredClone(message.profile),id:record.profile.id};const reviewed=await reviewAzureMysqlProfile(vscode,draft,record.profile);if(!reviewed)throw Error('The Azure CLI account was not approved.');const profile=await reviewOpenBaoProfile(vscode,reviewed,record.profile);if(!profile)throw Error('The OpenBao reference was not approved.');const openBaoToken=usesOpenBao(profile)?await promptOpenBaoToken(vscode,profile):undefined;if(usesOpenBao(profile)&&openBaoToken===undefined)throw Error('The OpenBao token entry was cancelled.');let result;if(message.type==='test')result=await manager.test({profile,password:message.password,openBaoToken,clientIdentityPassphrase:message.clientIdentityPassphrase,trustStorePassphrase:message.trustStorePassphrase,sshCredential:message.sshCredential});else{result=await manager.save({profile,password:message.password,openBaoToken,clientIdentityPassphrase:message.clientIdentityPassphrase,trustStorePassphrase:message.trustStorePassphrase,sshCredential:message.sshCredential,rememberPassword:message.rememberPassword===true,expectedRevision:record.revision,connectAfterSave:message.type==='connect' });record.profile=result.profile;record.revision=result.revision;record.hasSavedPassword=result.hasSavedPassword;}await record.panel.webview.postMessage({type:'result',result});return result;}catch(error){const persisted=persistedProfileOnFailure(error),saved=persisted&&persisted.id===record.profile.id?manager.list().find(row=>row.id===persisted.id&&row.revision===persisted.revision):null,changed=Boolean(saved);if(saved){record.profile=saved.profile;record.revision=saved.revision;record.hasSavedPassword=saved.hasSavedPassword;}await record.panel.webview.postMessage({type:'result',error:(changed?'Profile saved. Connection setup did not finish: ':'')+error.message});throw error;}finally{record.busy=false;}}
- async function openEditor(value){trusted();const saved=value?await choose(value):null;if(value&&!saved)throw Error('This connection profile no longer exists.');const id=randomUUID(),profile=saved?.profile||{id:randomUUID(),name:'My database',group:'',color:'none',host:'127.0.0.1',port:3306,user:'',database:'',tls:{mode:'disabled'},ssh:null},panel=vscode.window.createWebviewPanel('rocketbrain.connectionEditor',saved?'Edit '+profile.name:'New database connection',vscode.ViewColumn.Active,{enableScripts:true,retainContextWhenHidden:true,localResourceRoots:[]});panel.webview.html=connectionHtml(randomBytes(24).toString('hex'));editors.set(id,{panel,profile,revision:saved?.revision,hasSavedPassword:saved?.hasSavedPassword,busy:false});subscriptions.push(panel.onDidDispose(()=>editors.delete(id)),panel.webview.onDidReceiveMessage(message=>handle(id,message).catch(()=>{})));return{editorId:id,profile:structuredClone(profile)};}
+ async function openEditor(value,draft){trusted();const saved=value?await choose(value):null;if(value&&!saved)throw Error('This connection profile no longer exists.');const id=randomUUID(),profile=saved?.profile||{id:randomUUID(),name:'My database',group:'',color:'none',host:'127.0.0.1',port:3306,user:'',database:'',tls:{mode:'disabled'},ssh:null,...draft};const panel=vscode.window.createWebviewPanel('rocketbrain.connectionEditor',saved?'Edit '+profile.name:'New database connection',vscode.ViewColumn.Active,{enableScripts:true,retainContextWhenHidden:true,localResourceRoots:[]});panel.webview.html=connectionHtml(randomBytes(24).toString('hex'));editors.set(id,{panel,profile,revision:saved?.revision,hasSavedPassword:saved?.hasSavedPassword,busy:false});subscriptions.push(panel.onDidDispose(()=>editors.delete(id)),panel.webview.onDidReceiveMessage(message=>handle(id,message).catch(()=>{})));return{editorId:id,profile:structuredClone(profile)};}
+ async function openDesktopDataSource(){
+  trusted();
+  const engine=await vscode.commands.executeCommand('rocketbrain.desktop.promptForm',{
+   title:'Add Data Source',description:'Choose the database engine for this connection.',
+   fields:[{name:'engine',label:'Database',type:'select',required:true,value:'mysql',options:[
+    {label:'MySQL',value:'mysql'},{label:'MariaDB',value:'mariadb'},
+    {label:'PostgreSQL · JDBC driver',value:'postgresql'},
+    {label:'SQLite · local file',value:'sqlite'},{label:'DuckDB · local file',value:'duckdb'},
+    {label:'MongoDB',value:'mongodb'},{label:'Other JDBC driver',value:'jdbc'}]}],
+   actions:[{id:'cancel',label:'Cancel'},{id:'continue',label:'Continue',primary:true}]
+  });
+  if(!engine||engine.action==='cancel')return;
+  if(!['mysql','mariadb'].includes(engine.values.engine)){
+   const command={postgresql:'rocketbrain.jdbc.addDriver',sqlite:'rocketbrain.sqlite.open',
+    duckdb:'rocketbrain.duckdb.open',mongodb:'rocketbrain.mongodb.open',jdbc:'rocketbrain.jdbc.addDriver'}[engine.values.engine];
+   if(!command)throw Error('Select a supported database engine.');
+   return vscode.commands.executeCommand(command);
+  }
+  let values={name:'',host:'127.0.0.1',port:'3306',user:'',schema:'',password:'',
+   tls:'disabled',serverName:'',remember:false};
+  let status='';
+  for(;;){
+   trusted();
+   const answer=await vscode.commands.executeCommand('rocketbrain.desktop.promptForm',{
+    title:engine.values.engine==='mariadb'?'MariaDB Data Source':'MySQL Data Source',
+    description:status||'Enter the connection details. Advanced settings open the full connection editor.',
+    fields:[
+     {name:'name',label:'Name',type:'text',required:true,maxLength:120,value:values.name},
+     {name:'host',label:'Host',type:'text',required:true,maxLength:253,value:values.host},
+     {name:'port',label:'Port',type:'number',required:true,value:values.port},
+     {name:'user',label:'User',type:'text',required:true,maxLength:128,value:values.user},
+     {name:'schema',label:'Database / Schema',type:'text',required:true,maxLength:64,value:values.schema},
+     {name:'password',label:'Password',type:'password',value:values.password},
+     {name:'tls',label:'TLS',type:'select',value:values.tls,options:[
+      {label:'Disabled',value:'disabled'},{label:'Verify server certificate',value:'verify'}]},
+     {name:'serverName',label:'Certificate DNS name',type:'text',value:values.serverName},
+     {name:'remember',label:'Remember password',type:'checkbox',value:values.remember}
+    ],
+    actions:[{id:'cancel',label:'Cancel'},{id:'advanced',label:'Advanced…'},
+     {id:'test',label:'Test Connection'},{id:'save',label:'Save'},
+     {id:'connect',label:'Save and Connect',primary:true}]
+   });
+   if(!answer||answer.action==='cancel')return;
+   values={...values,...answer.values};
+   const draft={name:values.name,host:values.host,port:Number(values.port),user:values.user,
+    database:values.schema,tls:values.tls==='verify'?{mode:'verify',serverName:values.serverName}:{mode:'disabled'},ssh:null};
+   if(answer.action==='advanced')return openEditor(undefined,draft);
+   try{
+    const profile=normalizeProfile({id:randomUUID(),group:'',color:'none',...draft});
+    if(answer.action==='test'){
+     const result=await manager.test({profile,password:values.password});
+     status='Verified '+result.database+' · '+result.serverVersion+'. Save or connect this data source.';
+     continue;
+    }
+    if(answer.action==='save'||answer.action==='connect'){
+     return await manager.save({profile,password:values.password,rememberPassword:values.remember===true,
+      connectAfterSave:answer.action==='connect'});
+    }
+   }catch(error){
+    if(persistedProfileOnFailure(error))throw Error('Profile saved, but the connection did not open: '+error.message);
+    status=String(error.message||error).slice(0,500);
+   }
+  }
+ }
  const command=(id,action)=>subscriptions.push(vscode.commands.registerCommand(id,async(...args)=>{try{return await action(...args);}catch(error){await vscode.window.showErrorMessage('Rocketbrain: '+error.message);}}));
- command('rocketbrain.connections.add',()=>openEditor());command('rocketbrain.connections.edit',value=>openEditor(value));command('rocketbrain.connections.refresh',()=>events.fire());
+ command('rocketbrain.connections.add',()=>desktop?openDesktopDataSource():openEditor());command('rocketbrain.connections.edit',value=>openEditor(value));command('rocketbrain.connections.refresh',()=>events.fire());
  command('rocketbrain.connections.duplicate',async value=>{
   trusted();
   const selected=await choose(value);
@@ -381,16 +445,19 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,creat
   const view = vscode.window.createTreeView('rocketbrain.connections', { treeDataProvider: tree });
   function selectedSource() {
    const node = view.activeItem;
-   return view.visible && node?.kind === 'profile' ? node.profileId : undefined;
+   return view.visible && node?.kind === 'profile' ? node.profileId : database.selectedDatabaseProfileId?.();
   }
   captureSource = () => {
-   const item = view.visible && view.activeItem;
+   const own = view.visible && view.activeItem?.kind === 'profile' ? view.activeItem : undefined;
+   const item = own || database.selectedDatabaseProfileItem?.();
    const profileId = item?.profileId;
    const row = manager.list().find(entry => entry.id === profileId);
    if (!row) return;
    return { profileId, schema: row.profile.database, assertCurrent() {
     trusted();
-    if (!view.visible || view.activeItem?.id !== item.id ||
+    const selected = own ? view.visible && view.activeItem?.id === item.id :
+      database.selectedDatabaseProfileItem?.()?.id === item.id;
+    if (!selected ||
         manager.list().find(entry => entry.id === profileId)?.revision !== row.revision) {
      throw Error('The focused connection changed. Open Generate again.');
     }
@@ -403,12 +470,17 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,creat
    const target = sessionId ? profile && tree.getChildren(profile).find(node => node.sessionId === sessionId) : profile;
    if (!target) throw Error('This saved connection or query console is unavailable.');
    assertSource();
-   await view.reveal(target, { select: true, focus: true });
+   if (!await database.revealDatabaseTreeItem?.(target)) {
+    await view.reveal(target, { select: true, focus: true });
+   }
   };
   function publishSelection() {
    void vscode.commands.executeCommand('setContext', 'rocketbrain.connections.sourceSelected', Boolean(selectedSource()));
   }
   subscriptions.push(view, view.onDidChangeActiveItem(publishSelection), view.onDidChangeVisibility(publishSelection));
+  if (database.onDidChangeDatabaseTreeSelection) {
+   subscriptions.push(database.onDidChangeDatabaseTreeSelection(publishSelection));
+  }
   command('rocketbrain.connections.copyReference', item => {
    trusted();
    const id = item === undefined ? selectedSource() : item?.kind === 'profile' ? item.profileId : undefined;
@@ -422,6 +494,11 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,creat
     if (existing) return vscode.commands.executeCommand('rocketbrain.connections.revealSession', { profileId, sessionId: existing.id });
     return vscode.commands.executeCommand('rocketbrain.connections.openDedicatedConsole', profileId);
    }
+  });
+  command('rocketbrain.connections.openFocusedDatabaseObject', () => {
+   const profileId = selectedSource();
+   return profileId ? vscode.commands.executeCommand('rocketbrain.connections.openSelectedConsole') :
+    vscode.commands.executeCommand('rocketbrain.openSelectedTable');
   });
   command('rocketbrain.connections.disconnectSelectedSource', value => {
    const profileId = value === undefined ? selectedSource() : value?.kind === 'profile' ? value.profileId : undefined;

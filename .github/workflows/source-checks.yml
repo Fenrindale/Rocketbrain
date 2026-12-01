@@ -31,7 +31,7 @@ jobs:
         run: pnpm run package
       - uses: actions/upload-artifact@v4
         with:
-          name: rocketbrain-development-preview
+          name: rocketbrain-vsix
           path: rocketbrain-*.vsix
           if-no-files-found: error
           retention-days: 7

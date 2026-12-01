@@ -10,7 +10,7 @@ const { openPostgreSqlGrid } = require('./postgresql-grid-vscode');
 const language = 'rocketbrain-jdbc';
 const scheme = 'rocketbrain-jdbc-output';
 
-function registerJdbc(vscode, context) {
+function registerJdbc(vscode, context, database) {
   const api = createJdbcProfiles({ state: context.workspaceState, isTrusted: () => vscode.workspace.isTrusted,
     getJavaHome: () => vscode.workspace.getConfiguration('rocketbrain.java').get('javaHome') });
   const output = new Map();
@@ -24,6 +24,7 @@ function registerJdbc(vscode, context) {
       void vscode.commands.executeCommand('setContext', 'rocketbrain.postgreSqlPlans', api.supportsPostgreSqlPlans());
       void vscode.commands.executeCommand('setContext', 'rocketbrain.postgreSqlMeasurements', api.supportsPostgreSqlMeasurements());
       void vscode.commands.executeCommand('setContext', 'rocketbrain.postgreSqlGrid', api.supportsPostgreSqlGrid());
+      database?.refreshDatabaseExplorer();
     }
   }));
   context.subscriptions.push(api, vscode.workspace.registerTextDocumentContentProvider(scheme, {
@@ -140,6 +141,68 @@ function registerJdbc(vscode, context) {
       { modal: true }, 'Remove Version') === 'Remove Version') return api.removeVersion(profile.id, picked.item.id);
   }
 
+  async function openProfile(profile) {
+    const url = profile.postgresql ? '' : await vscode.window.showInputBox({ title: 'JDBC Connection URL', password: true });
+    if (url === undefined) return;
+    const user = await vscode.window.showInputBox({ title: 'JDBC User Name' });
+    if (user === undefined) return;
+    const password = await vscode.window.showInputBox({ title: 'JDBC Password', password: true });
+    if (password === undefined) return;
+    const catalog = await progress('Opening JDBC Connection', signal => api.open(profile.id, { url, user, password }, { signal }));
+    await vscode.window.showInformationMessage('Opened ' + profile.name + ' · ' + catalog.connection.product + '.');
+    return catalog;
+  }
+
+  const explorer = {
+    getChildren(parent) {
+      if (!vscode.workspace.isTrusted) return [];
+      if (!parent) return api.list().map(profile => {
+        const active = api.active()?.id === profile.id;
+        const node = new vscode.TreeItem(profile.name, active
+          ? vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.None);
+        node.id = 'jdbc-profile:' + profile.id;
+        node.kind = 'jdbc-profile';
+        node.profileId = profile.id;
+        node.contextValue = active ? 'rocketbrain.jdbcProfileActive' : 'rocketbrain.jdbcProfile';
+        node.iconPath = new vscode.ThemeIcon('database');
+        node.description = (profile.postgresql ? 'PostgreSQL' : 'JDBC') + (active ? ' · connected' : '');
+        if (!active) node.command = { command: 'rocketbrain.jdbc.openProfile', title: 'Connect', arguments: [profile.id] };
+        return node;
+      });
+      if (parent.profileId !== api.active()?.id) return [];
+      if (parent.kind === 'jdbc-profile') {
+        const console = new vscode.TreeItem('New Query Console', vscode.TreeItemCollapsibleState.None);
+        console.id = 'jdbc-console:' + parent.profileId;
+        console.kind = 'jdbc-console';
+        console.parent = parent;
+        console.iconPath = new vscode.ThemeIcon('terminal');
+        console.command = { command: 'rocketbrain.jdbc.newQuery', title: 'New Query Console' };
+        return [console, ...api.catalog().objects.map((object, index) => {
+          const node = new vscode.TreeItem(object.name, vscode.TreeItemCollapsibleState.Collapsed);
+          node.id = 'jdbc-object:' + parent.profileId + ':' + index;
+          node.kind = 'jdbc-object';
+          node.profileId = parent.profileId;
+          node.objectIndex = index;
+          node.parent = parent;
+          node.iconPath = new vscode.ThemeIcon(object.kind === 'VIEW' ? 'eye' : 'table');
+          node.description = [object.schema, object.kind].filter(Boolean).join(' · ');
+          return node;
+        })];
+      }
+      if (parent.kind !== 'jdbc-object') return [];
+      return api.describe(parent.objectIndex).then(details => details.columns.map((column, index) => {
+        const node = new vscode.TreeItem(column.name, vscode.TreeItemCollapsibleState.None);
+        node.id = parent.id + ':column:' + index;
+        node.kind = 'jdbc-column';
+        node.parent = parent;
+        node.iconPath = new vscode.ThemeIcon('symbol-field');
+        node.description = column.typeName + (column.nullable === false ? ' · NOT NULL' : '');
+        return node;
+      }));
+    }
+  };
+  database?.attachJdbcSource(explorer);
+
   command('addDriver', async () => {
     api.list();
     const kind = await vscode.window.showQuickPick(['PostgreSQL', 'Other JDBC driver'], { title: 'Database Driver Kind' });
@@ -172,15 +235,13 @@ function registerJdbc(vscode, context) {
       return;
     }
     if (choice !== 'Open connection') return;
-    const url = picked.item.postgresql ? '' : await vscode.window.showInputBox({ title: 'JDBC Connection URL', password: true });
-    if (url === undefined) return;
-    const user = await vscode.window.showInputBox({ title: 'JDBC User Name' });
-    if (user === undefined) return;
-    const password = await vscode.window.showInputBox({ title: 'JDBC Password', password: true });
-    if (password === undefined) return;
-    const catalog = await progress('Opening JDBC Connection', signal => api.open(picked.item.id, { url, user, password }, { signal }));
-    await vscode.window.showInformationMessage('Opened ' + picked.label + ' · ' + catalog.connection.product + '.');
-    return catalog;
+    return openProfile(picked.item);
+  });
+  command('openProfile', target => {
+    const id = typeof target === 'string' ? target : target?.profileId;
+    const profile = api.list().find(item => item.id === id);
+    if (!profile) throw Error('Choose a current approved JDBC profile.');
+    return openProfile(profile);
   });
   command('newQuery', async () => {
     if (!api.active()) throw Error('Open a saved JDBC connection first.');
@@ -190,7 +251,18 @@ function registerJdbc(vscode, context) {
   });
   command('run', async () => {
     const sql = jdbcSql();
-    return show('query-results.json', await progress('Running JDBC Query', signal => api.query(sql, { signal })));
+    const editor = vscode.window.activeTextEditor;
+    const source = api.active();
+    const started = performance.now();
+    const result = await progress('Running JDBC Query', signal => api.query(sql, { signal }));
+    if (!source || api.active()?.id !== source.id) throw Error('The JDBC connection changed. Run the query again.');
+    if (database?.publishJdbcResult) {
+      await database.publishJdbcResult({ sql, source: source.name,
+        report: { ...result, durationMs: performance.now() - started }, editor });
+    } else {
+      await show('query-results.json', result);
+    }
+    return result;
   });
   command('estimatePostgreSqlPlan', async () => {
     const sql = jdbcSql();

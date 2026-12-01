@@ -16,7 +16,9 @@ const mysql = require('mysql2/promise');
 const [executable, outputParent, engine = 'mariadb'] = process.argv.slice(2);
 const databaseOnly = process.env.RB_DESKTOP_SMOKE_DB_ONLY === '1';
 const javaOnly = process.env.RB_DESKTOP_SMOKE_JAVA_ONLY === '1';
+const primaryDbFlow = process.env.RB_DESKTOP_SMOKE_PRIMARY_DB_FLOW === '1';
 assert.ok(!(databaseOnly && javaOnly), 'Choose one installed smoke scope.');
+assert.ok(!primaryDbFlow || databaseOnly, 'The primary Database Explorer flow needs database-only mode.');
 const currentKeys = process.env.RB_DESKTOP_SMOKE_KEYMAP_090 === '1';
 const nextKeys = process.env.RB_DESKTOP_SMOKE_KEYMAP_0100 === '1';
 const nextDbOnly = nextKeys && databaseOnly && process.env.RB_DESKTOP_SMOKE_DB_NEXT_ONLY === '1';
@@ -391,7 +393,7 @@ function createInstalledRun(db) {
   env.NO_PROXY = 'localhost,127.0.0.1';
   env.RB_DESKTOP_SMOKE_ROOT = output;
   env.RB_DESKTOP_SMOKE_SQL_PROFILE_SCHEMA = sqlProfileType024?.profileSchema || '';
-  env.RB_DESKTOP_SMOKE_IDE_SOURCE = ideKeys ? ideSource : '';
+  env.RB_DESKTOP_SMOKE_IDE_SOURCE = ideKeys || primaryDbFlow ? ideSource : '';
   env.RB_DESKTOP_SMOKE_SIBLING_SOURCE = toolKeys ? siblingSource : '';
   const owned = ['shared-data-dir', 'agents-user-data-dir', 'agents-extensions-dir', 'agent-plugins-dir',
     'extensions-download-dir'].map(name => '--' + name + '=' + path.join(output, name));
@@ -631,6 +633,43 @@ async function gridFor(page, contents) {
       if (await grid.isVisible().catch(() => false) && (await grid.textContent().catch(() => '') || '').includes(contents)) return frame;
     }
   }, 16000, `Query Results did not display the owned marker ${contents}.`);
+}
+
+async function exercisePrimaryDatabaseFlow(page) {
+  await action(titlebar(page), 'Database Mode').click({ timeout: 12000 });
+  const explorer = sidebar(page);
+  const group = explorer.getByText('Connections', { exact: true }).first();
+  await group.waitFor({ state: 'visible', timeout: 15000 });
+  const list = explorer.locator('.monaco-list[tabindex="0"]').first();
+  await list.focus({ timeout: 10000 });
+  await page.keyboard.press('Home');
+  const groupRow = treeRow(group);
+  await waitFor(() => treeRowFocused(groupRow), 7000, 'The primary Database Explorer did not focus Connections.');
+  if (await groupRow.getAttribute('aria-expanded') === 'false') await page.keyboard.press('ArrowRight');
+  const source = explorer.getByText(ideSource, { exact: true }).first();
+  await source.waitFor({ state: 'visible', timeout: 10000 });
+  const sourceRow = treeRow(source);
+  await page.keyboard.press('ArrowDown');
+  await waitFor(() => treeRowFocused(sourceRow), 7000, 'The primary Database Explorer did not select the saved data source.');
+  await delay(250);
+  await list.focus({ timeout: 10000 });
+  await page.keyboard.press('F4');
+  await lines(page).filter({ hasText: 'Dedicated profile: ' + ideSource }).first()
+    .waitFor({ state: 'visible', timeout: 15000 });
+  step('Primary Database Explorer → F4', 'Focused the saved MySQL/MariaDB profile and opened its dedicated SQL console from the primary tree.');
+  await lines(page).filter({ hasText: 'Dedicated profile: ' + ideSource }).first().click();
+  await page.keyboard.press('Control+a');
+  await page.keyboard.insertText('SELECT value_text FROM transaction_probe WHERE id = 1;');
+  await page.keyboard.press('Control+Enter');
+  const frame = await gridFor(page, 'original');
+  await frame.locator('#grid tbody [data-result-cell]').filter({ hasText: /^original$/ }).first()
+    .waitFor({ state: 'visible', timeout: 10000 });
+  const [panelBounds, editorBounds] = await Promise.all([panel(page).boundingBox(), editor(page).boundingBox()]);
+  assert.ok(panelBounds && editorBounds && panelBounds.y >= editorBounds.y + editorBounds.height - 3,
+    'The live SQL result grid did not open below the editor.');
+  await page.screenshot({ path: path.join(output, 'primary-database-flow.png') });
+  step('Profile SQL console → Ctrl+Enter → result grid',
+    'Ran SELECT against the owned live server and saw the fixture value original in the bottom result grid.');
 }
 
 async function databaseOutputFrame(page) {
@@ -1198,13 +1237,15 @@ async function run(db) {
       build: product.rocketbrainDesktop.version, codeOssCommit: product.rocketbrainDesktop.codeOssCommit,
       extension: ready.extension, bundledVsixSha256: product.rocketbrainDesktop.extensionVsixSha256,
       builtInExtension: ready.bundled, database: db.server.version,
-      scope: keyScope ? keyScope + (databaseOnly ? '-database' : '-java') :
+      scope: primaryDbFlow ? 'primary-database-flow' : keyScope ? keyScope + (databaseOnly ? '-database' : '-java') :
         nextDbOnly ? 'database-next' : nextJavaNavigationOnly ? 'java-navigation-next' : nextJavaDebugOnly ? 'java-debug-next' :
         statementsOnly ? 'statements-java' : pointerOnly ? 'pointer-java' :
         workbenchOnly ? (databaseOnly ? 'workbench-database' : 'workbench-java') :
         javaOnly ? 'java' : databaseOnly ? 'database' : 'java-and-database'
     };
-    if (keyScope019) {
+    if (primaryDbFlow) {
+      await exercisePrimaryDatabaseFlow(page);
+    } else if (keyScope019) {
       const mode = databaseOnly ? 'Database' : 'Java';
       const project = path.join(output, 'maven');
       await action(titlebar(page), mode + ' Mode').click({ timeout: 12000 });
@@ -1427,7 +1468,7 @@ async function run(db) {
       await exerciseJava(page, manifest);
       if (!separateWorkbench) await exerciseWorkbenchKeys(page, 'Java');
     }
-    if (!keyScope && !workbenchOnly && !statementsOnly && !pointerOnly && !javaOnly && !nextDbOnly) {
+    if (!primaryDbFlow && !keyScope && !workbenchOnly && !statementsOnly && !pointerOnly && !javaOnly && !nextDbOnly) {
       await exerciseDatabase(page, db.config);
       if (!separateWorkbench) await exerciseWorkbenchKeys(page, 'Database');
       await page.screenshot({ path: path.join(output, 'desktop-db-after-commit.png') });

@@ -87,7 +87,8 @@ const oracleDebug = databaseWorkspace + ' && debugType == rocketbrain-oracle-pro
 const oracleBreakpointEditor = databaseWorkspace + ' && rocketbrain.oracleSourceReady && (!inDebugMode || (debugType == rocketbrain-oracle-probe && debugState == stopped)) && ' + editorInput;
 const databaseTree = databaseWorkspace + ' && listFocus && !editorTextFocus && ' + outsideResults;
 const liveTable = databaseTree + ' && focusedView == rocketbrain.databases && rocketbrain.databaseTableSelected';
-const savedSource = databaseTree + ' && focusedView == rocketbrain.connections && rocketbrain.connections.sourceSelected';
+const savedSource = databaseTree +
+  ' && (focusedView == rocketbrain.databases || focusedView == rocketbrain.connections) && rocketbrain.connections.sourceSelected';
 const sqlEditor = editor + ' && !codeActionMenuVisible && isWorkspaceTrusted && editorLangId == sql';
 const databaseSqlEditor = sqlEditor + ' && ' + databaseMode;
 const diffEditor = editor + ' && isInDiffEditor';
@@ -278,7 +279,10 @@ const newBindings = [
   ['ctrl+alt+down', 'goToNextReference', '!inQuickInput && !terminalFocus && referenceSearchVisible && ' + outsideResults],
   ['ctrl+alt+up', 'goToPreviousReference', '!inQuickInput && !terminalFocus && referenceSearchVisible && ' + outsideResults],
   ['alt+f12', 'workbench.action.terminal.toggleTerminal', '!inQuickOpen'],
+  ['ctrl+`', 'rocketbrain.desktop.quickSwitchScheme',
+    '!inQuickOpen && !inQuickInput && (!inputFocus || editorTextFocus || terminalFocus) && !isAuxiliaryWindowFocused'],
   ['ctrl+shift+f12', 'rocketbrain.desktop.toggleToolWindows', '!inQuickOpen'],
+  ['shift+f12', 'rocketbrain.desktop.resetToolWindowLayout', '!inQuickOpen'],
   ['shift+escape', 'workbench.action.closeSidebar', '!inQuickOpen && sideBarFocus'],
   ['shift+escape', 'workbench.action.closePanel', '!inQuickOpen && panelFocus'],
   ['shift+escape', 'workbench.action.closeAuxiliaryBar', '!inQuickOpen && auxiliaryBarFocus'],
@@ -287,11 +291,11 @@ const newBindings = [
   ['ctrl+enter', 'rocketbrain.runQuery', sqlEditor + ' && rocketbrain.sqlToolbarRunnable'],
   ['ctrl+alt+e', 'rocketbrain.sql.showRecentQueries', databaseSqlEditor],
   ['ctrl+alt+shift+f', 'rocketbrain.db.searchRows', databaseWorkspace + ' && rocketbrain.mysqlConnected'],
-  ['f4', 'rocketbrain.connections.openSelectedConsole', savedSource],
-  ['f4', 'rocketbrain.openSelectedTable', liveTable],
+  ['f4', 'rocketbrain.connections.openFocusedDatabaseObject', databaseTree + ' && focusedView == rocketbrain.databases'],
+  ['f4', 'rocketbrain.connections.openSelectedConsole', databaseTree + ' && focusedView == rocketbrain.connections'],
   ['f4', 'rocketbrain.sql.openTableData', databaseSqlEditor + ' && rocketbrain.sqlToolbarActiveCatalog && (resourceScheme == file || resourceScheme == untitled)'],
   ['alt+shift+b', 'rocketbrain.sql.revealObjectInDatabaseExplorer', databaseSqlEditor],
-  ['ctrl+alt+shift+c', 'rocketbrain.db.copyObjectReference', databaseTree + ' && focusedView == rocketbrain.databases && rocketbrain.mysqlConnected'],
+  ['ctrl+alt+shift+c', 'rocketbrain.db.copyObjectReference', liveTable],
   ['ctrl+alt+shift+c', 'rocketbrain.schemaCatalog.copyReference', databaseTree + ' && focusedView == rocketbrain.schemaCatalog && rocketbrain.mysqlConnected'],
   ['ctrl+alt+shift+c', 'rocketbrain.connections.copyReference', savedSource],
   ['ctrl+f5', 'rocketbrain.db.refreshIncrementalMetadata', databaseTree + ' && rocketbrain.mysqlConnected && focusedView == rocketbrain.databases'],

@@ -1,0 +1,123 @@
+'use strict';
+
+const { inside } = require('./vcs/changelist-git');
+
+const commandId = 'rocketbrain.desktop.gitBranch';
+const refreshCommandId = 'rocketbrain.desktop.refreshGitHeader';
+const unavailable = Object.freeze({ label: 'Git', available: false });
+
+function registerDesktopGitWidget(vscode) {
+  let latest = unavailable;
+  let disposed = false;
+  let apiWithListeners;
+  let refreshTimer;
+  const listeners = [];
+  const repositoryListeners = new Map();
+
+  function scheduleRefresh() {
+    if (disposed || refreshTimer) return;
+    refreshTimer = setTimeout(() => {
+      refreshTimer = undefined;
+      if (!disposed) {
+        try { Promise.resolve(vscode.commands.executeCommand(refreshCommandId)).catch(() => {}); }
+        catch { /* The workbench may still be starting or shutting down. */ }
+      }
+    }, 0);
+  }
+
+  function watchRepository(repository) {
+    if (repositoryListeners.has(repository)) return;
+    const listener = repository?.state?.onDidChange?.(scheduleRefresh);
+    if (listener) repositoryListeners.set(repository, listener);
+  }
+
+  function listenForGitChanges(api) {
+    if (apiWithListeners === api) return;
+    apiWithListeners = api;
+    for (const repository of api.repositories || []) watchRepository(repository);
+    const opened = api.onDidOpenRepository?.(repository => {
+      watchRepository(repository);
+      scheduleRefresh();
+    });
+    const closed = api.onDidCloseRepository?.(repository => {
+      repositoryListeners.get(repository)?.dispose();
+      repositoryListeners.delete(repository);
+      scheduleRefresh();
+    });
+    const state = api.onDidChangeState?.(scheduleRefresh);
+    for (const listener of [opened, closed, state]) if (listener) listeners.push(listener);
+  }
+
+  for (const listener of [
+    vscode.window.onDidChangeActiveTextEditor?.(scheduleRefresh),
+    vscode.workspace.onDidChangeWorkspaceFolders?.(scheduleRefresh),
+  ]) if (listener) listeners.push(listener);
+
+  async function read() {
+    if (disposed) return unavailable;
+    try {
+      const extension = vscode.extensions?.getExtension('vscode.git');
+      if (!extension) return latest = unavailable;
+      if (!extension.isActive) await extension.activate();
+      if (disposed || !extension.isActive) return latest = unavailable;
+      const api = extension.exports?.getAPI(1);
+      if (!api) return latest = unavailable;
+      listenForGitChanges(api);
+
+      const getRepository = uri => {
+        try { return api.getRepository?.(uri); } catch { return undefined; }
+      };
+
+      const folders = vscode.workspace.workspaceFolders || [];
+      const editor = vscode.window.activeTextEditor?.document?.uri;
+      const inWorkspace = editor?.scheme === 'file' && folders.some(folder =>
+        folder.uri?.scheme === 'file' && inside(folder.uri.fsPath, editor.fsPath));
+      let repository = inWorkspace ? getRepository(editor) : undefined;
+
+      if (!repository && inWorkspace) {
+        repository = [...(api.repositories || [])]
+          .filter(item => item.rootUri?.scheme === 'file' && inside(item.rootUri.fsPath, editor.fsPath))
+          .sort((left, right) => right.rootUri.fsPath.length - left.rootUri.fsPath.length)[0];
+      }
+
+      if (!repository) {
+        const candidates = folders.map(folder => getRepository(folder.uri)).filter(Boolean);
+        const unique = new Map(candidates.map(item => [item.rootUri.toString(), item]));
+        if (!unique.size) {
+          for (const item of api.repositories || []) {
+            if (folders.some(folder => folder.uri?.scheme === 'file' && item.rootUri?.scheme === 'file' &&
+              (inside(folder.uri.fsPath, item.rootUri.fsPath) || inside(item.rootUri.fsPath, folder.uri.fsPath)))) {
+              unique.set(item.rootUri.toString(), item);
+            }
+          }
+        }
+        if (unique.size === 1) repository = unique.values().next().value;
+      }
+
+      const name = repository?.state?.HEAD?.name;
+      latest = typeof name === 'string' && name.trim()
+        ? { label: name, available: true } : unavailable;
+    } catch {
+      latest = unavailable;
+    }
+    return latest;
+  }
+
+  const registration = vscode.commands.registerCommand(commandId, read);
+  return {
+    get label() { return latest.label; },
+    get available() { return latest.available; },
+    read,
+    dispose() {
+      disposed = true;
+      latest = unavailable;
+      clearTimeout(refreshTimer);
+      registration.dispose();
+      for (const listener of [...listeners, ...repositoryListeners.values()]) listener.dispose();
+      listeners.length = 0;
+      repositoryListeners.clear();
+    }
+  };
+}
+
+module.exports = { registerDesktopGitWidget, commandId, refreshCommandId };

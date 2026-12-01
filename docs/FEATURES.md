@@ -1,23 +1,23 @@
 # 기능별 현재 상태
 
-Rocketbrain 0.180.25와 Desktop 0.24.0 기준. IntelliJ IDEA 120개와 DataGrip 96개, 총 216개 항목을 유지한다.
+Rocketbrain 0.180.37와 Desktop 0.25.0 기준. IntelliJ IDEA 120개와 DataGrip 96개, 총 216개 항목을 유지한다.
 
 각 판정은 기재한 지원 범위의 판정이다. 전체 원본 제품과의 동등성을 검증했다는 뜻은 아니다. 지원 범위·남은 범위·검증 범위와 공개 소스 경로는 [전체 판정 데이터](feature-status.json)에 있다.
 
 미변경 행의 수치와 인용된 최종 VSIX 표현은 이전 검증 이력을 보존한다. [확장 검증](verification.json)과 [Desktop 0.24.0 Windows 실행 검증](desktop-keymap-0240-verification.json)에 릴리스별 집계와 실행 근거가 있다.
 
-Desktop Windows 키맵은 JetBrains 2026.3 공식 기본 표 400개를 기준으로 추적한다. 소스에서 **400/400 (100.0%)**를 연결했고, Windows 설치본의 직접 입력과 동작은 **400/400 (100.0%)**를 확인했다. 이전의 72개 우선 목록은 릴리스 이력에 보존한다. [키맵 진행률과 다음 순서](desktop-keymap.md) · [400개 키의 판정과 근거](windows-keymap-audit.json)
+Desktop Windows 키맵은 JetBrains 2026.3 공식 자료에서 선정한 400개 입력·동작 쌍을 추적한다. 기존 릴리스 기록은 이 400개가 연결되고 설치본에서 검증됐다고 판정했다. 새 작업 화면의 메뉴·도구창 흐름과 함께 다시 대조할 범위는 남아 있다. [키맵 목록과 근거](windows-keymap-audit.json)
 
 | 판정 | 항목 수 |
 | --- | ---: |
 | 구현 | 199 |
-| 부분 구현 | 3 |
+| 부분 구현 | 5 |
 | 미구현 | 0 |
 | VS Code 재사용 | 12 |
 | 지원 미확인 | 0 |
-| 호스트 구조 제약 | 2 |
+| 호스트 구조 제약 | 0 |
 
-기능표 가중 점수는 **98.4%**다. (구현 + VS Code 재사용 + 부분 구현의 절반) ÷ 216으로 계산한다. 부분 구현 안에서 지원 범위가 늘면 각 행의 검증 기록에 반영한다.
+기존 개수 기반 가중 점수는 중단했다. 216개 항목만으로 화면 배치, View 설정, 팝업, 작업 흐름, 원본 제품과의 동등성을 완료율로 표현할 수 없기 때문이다. 설치본에서 직접 확인한 경로와 남은 범위는 [제품 사용 흐름 기준](product-parity-baseline.md)에 기록한다.
 
 v0.176에서는 저장 스냅샷끼리 비교하고, 저장된 원본 연결을 현재 대상과 비교하며, 선택한 추가 변경의 SQL을 편집 가능한 초안으로 열 수 있다. 같은 스키마에서 명시적으로 매핑한 컬럼의 트리거 참조도 검토한다. 이번 변경은 정적 분석과 오프라인 테스트로 검증했다. 등급 변경은 0개이며 가중 점수는 213점이다.
 
@@ -87,9 +87,11 @@ Desktop 0.23.0은 Java 기대 타입 자동완성, SQL 분기에서 변수 추�
 
 Desktop 0.24.0은 데이터 소스 전용 콘솔의 로컬 타입 자동완성을 열과 저장 루틴에서 검증했다. [설치 검증](desktop-keymap-0240-verification.json)
 
+Desktop 0.25.0에서는 Java Project와 Database Explorer를 분리하고, 상단 프로젝트·브랜치·실행 구성과 View/Window 도구창 메뉴를 추가했다. 설치본에서 이름 붙인 레이아웃의 저장·전환과 이름 없는 사이드바 위치·폭의 모드별 복원·재시작을 확인했다. MySQL·MariaDB의 저장 프로필에서 SQL 콘솔과 결과 그리드로 가는 경로도 확인했다. 도구창별 독립 도킹·크기·보기 방식과 원본의 전체 화면 흐름은 부분 구현이다. [대조 기준](product-parity-baseline.md) · [관찰 기록](ui-reference-observations-20261201.md)
+
 | ID | 제품 | 기능 | 현재 판정 |
 | --- | --- | --- | --- |
-| IDEA-001 | IntelliJ IDEA | IDE 전체 배치·도킹·네이티브 화면 | 호스트 구조 제약 |
+| IDEA-001 | IntelliJ IDEA | IDE 전체 배치·도킹·네이티브 화면 | 부분 구현 |
 | IDEA-002 | IntelliJ IDEA | 프로젝트·패키지·모듈 탐색 | 구현 |
 | IDEA-003 | IntelliJ IDEA | Search Everywhere 통합 검색 | 구현 |
 | IDEA-004 | IntelliJ IDEA | 최근 파일·편집 위치·뒤로/앞으로 | VS Code 재사용 |
@@ -303,5 +305,5 @@ Desktop 0.24.0은 데이터 소스 전용 콘솔의 로컬 타입 자동완성�
 | DG-092 | DataGrip | 서로 다른 data source의 cross-database SQL | 구현 |
 | DG-093 | DataGrip | DuckDB dialect·함수·introspection | 구현 |
 | DG-094 | DataGrip | 미실행 SQL·최근 파일·Local History 복원 | 구현 |
-| DG-095 | DataGrip | DataGrip 전체 창·도구창의 정확한 배치 | 호스트 구조 제약 |
+| DG-095 | DataGrip | DataGrip 전체 창·도구창의 정확한 배치 | 부분 구현 |
 | DG-096 | DataGrip | SQL 단축키·명령·결과 panel 이동 | 구현 |

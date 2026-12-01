@@ -101,6 +101,35 @@ test('Desktop projection preserves Java, database, navigation, settings and upda
     'rocketbrain-agent-sessions': agentSessions, ...sharedViews } = contributes.views;
   assert.ok(run && services && agentSessions);
   assert.deepEqual(sharedViews, expectedViews);
+  assert.deepEqual(contributes.views.rocketbrain.map(view => view.id), ['rocketbrain.project']);
+  assert.deepEqual(contributes.views['rocketbrain-database'].map(view => view.id),
+    ['rocketbrain.databases', 'rocketbrain.schemaCatalog', 'rocketbrain.connections']);
+  assert.equal(contributes.views['rocketbrain-database'].find(view => view.id === 'rocketbrain.connections').when,
+    'rocketbrain.workspaceMode == all');
+  for (const command of ['rocketbrain.connections.add', 'rocketbrain.connections.openDedicatedConsole',
+    'rocketbrain.connections.edit', 'rocketbrain.connections.refresh', 'rocketbrain.connections.import',
+    'rocketbrain.connections.export', 'rocketbrain.connections.disconnect', 'rocketbrain.jdbc.addDriver']) {
+    assert.ok(contributes.menus['view/title'].some(entry => entry.command === command &&
+      entry.when.includes('view == rocketbrain.databases')), command);
+  }
+  for (const command of ['rocketbrain.connections.connect', 'rocketbrain.connections.openDedicatedConsole',
+    'rocketbrain.connections.copyReference', 'rocketbrain.connections.edit', 'rocketbrain.connections.remove']) {
+    assert.ok(contributes.menus['view/item/context'].some(entry => entry.command === command &&
+      entry.when.includes('view == rocketbrain.databases') &&
+      entry.when.includes('view == rocketbrain.connections')), command);
+  }
+  for (const [command, contextValue] of [
+    ['rocketbrain.jdbc.openProfile', 'rocketbrain.jdbcProfile'],
+    ['rocketbrain.jdbc.newQuery', 'rocketbrain.jdbcProfileActive'],
+    ['rocketbrain.jdbc.close', 'rocketbrain.jdbcProfileActive'],
+  ]) {
+    assert.ok(contributes.menus['view/item/context'].some(entry => entry.command === command &&
+      entry.when.includes('view == rocketbrain.databases') && entry.when.includes('viewItem == ' + contextValue)), command);
+  }
+  assert.deepEqual(contributes.views['rocketbrain-java-tools'].map(view => view.id),
+    ['rocketbrain.analysis', 'rocketbrain.javaProjects', 'rocketbrain.kotlinCoroutines']);
+  assert.deepEqual(contributes.views['rocketbrain-infrastructure'].map(view => view.id),
+    ['rocketbrain.sshWorkspace', 'rocketbrain.docker', 'rocketbrain.kubernetes']);
   assert.equal(contributes.viewsContainers.panel.find(container => container.id === 'rocketbrain-query-panel').title, 'Database Output');
   assert.deepEqual(contributes.debuggers, manifest.contributes.debuggers);
   assert.deepEqual(contributes.languages, manifest.contributes.languages);

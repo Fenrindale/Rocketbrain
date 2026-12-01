@@ -25,7 +25,8 @@ function contributeCopyReference(contributions) {
     ['rocketbrain.desktop.copySelectedFileReference', 'explorer/context', 'resourceScheme == file'],
     ['rocketbrain.db.copyObjectReference', 'view/item/context',
       'view == rocketbrain.databases && rocketbrain.mysqlConnected && viewItem == rocketbrain.database'],
-    ['rocketbrain.connections.copyReference', 'view/item/context', 'view == rocketbrain.connections && viewItem == rocketbrain.connectionProfile'],
+    ['rocketbrain.connections.copyReference', 'view/item/context',
+      '(view == rocketbrain.databases || view == rocketbrain.connections) && viewItem == rocketbrain.connectionProfile'],
     ['rocketbrain.java.copyReference','editor/context','resourceScheme == file','intellij'],
     ['rocketbrain.project.copyReference','view/item/context','view == rocketbrain.project','intellij'],
     ['rocketbrain.project.copyPath','view/item/context','view == rocketbrain.project','intellij','Copy Absolute Path']

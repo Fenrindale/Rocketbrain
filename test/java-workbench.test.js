@@ -1,5 +1,5 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),M=require('../src/java/workbench-model'),T=require('../src/java/workbench-tasks'),{registerJavaWorkbench,CONFIG_KEY}=require('../src/java/workbench'),F=require('./java-workbench-fixture');
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),M=require('../src/java/workbench-model'),T=require('../src/java/workbench-tasks'),{registerJavaWorkbench,CONFIG_KEY,SELECTED_CONFIG_KEY}=require('../src/java/workbench'),F=require('./java-workbench-fixture');
 const {pathToFileURL}=require('node:url');
 
 test('Run and Debug in an empty project open configuration choices without starting a process', async t => {
@@ -17,6 +17,40 @@ test('Run and Debug in an empty project open configuration choices without start
  assert.deepEqual(titles, ['Java Run Configurations', 'Java Run Configurations']);
  assert.deepEqual(s.starts, []);
  assert.deepEqual(s.messages, []);
+});
+
+test('header run configuration selection persists and expires after edit or removal', async t => {
+ const f=F.fixture(t),s=F.fakeVscode(f);
+ const api=registerJavaWorkbench(s.context,s.vscode,s.java,s.output,{runner:s.runner});
+ t.after(()=>api.dispose());
+ const list=s.commands.get('rocketbrain.java.workbench.listRunConfigurations');
+ const select=s.commands.get('rocketbrain.java.workbench.selectRunConfiguration');
+ const selected=s.commands.get('rocketbrain.java.workbench.getSelectedRunConfiguration');
+ assert.deepEqual(await list(),[]);
+ assert.equal(await selected(),null);
+ await api.refresh();
+ const first=await api.saveRunConfiguration({projectUri:f.uri,name:'Main app',mainClass:'demo.Main'});
+ const second=await api.saveRunConfiguration({projectUri:f.uri,name:'Other app',mainClass:'demo.Main'});
+ assert.deepEqual(await list(),[{id:first.id,name:'Main app'},{id:second.id,name:'Other app'}]);
+ assert.deepEqual(await select({id:first.id}),{id:first.id,name:'Main app'});
+ assert.equal(s.state.get(SELECTED_CONFIG_KEY).id,first.id);
+ assert.deepEqual(await selected(),{id:first.id,name:'Main app'});
+ s.vscode.window.showQuickPick=async()=>{throw Error('The explicit run must not open a picker.');};
+ await s.commands.get('rocketbrain.java.workbench.run')({id:first.id});
+ assert.equal(s.starts[0].configuration.name,'Main app');
+ await api.stop();
+ await api.saveRunConfiguration({configurationId:first.id,projectUri:f.uri,name:'Renamed app',mainClass:'demo.Main'});
+ assert.equal(await selected(),null);
+ assert.equal(s.state.get(SELECTED_CONFIG_KEY),undefined);
+ assert.deepEqual(await select(second.id),{id:second.id,name:'Other app'});
+ await api.deleteRunConfiguration(second.id);
+ assert.equal(await selected(),null);
+ assert.deepEqual(await select(first.id),{id:first.id,name:'Renamed app'});
+ assert.equal(await select({id:null}),null);
+ assert.equal(await selected(),null);
+ assert.deepEqual(await select(first.id),{id:first.id,name:'Renamed app'});
+ assert.equal(await select(null),null);
+ assert.equal(await selected(),null);
 });
 
 function runAnythingPicker(vscode) {

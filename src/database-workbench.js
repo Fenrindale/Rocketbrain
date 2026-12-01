@@ -55,10 +55,11 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   const schemaMigrations = new Map();
   const schemaRebuilds=new Map(),streamManagers=new Map(),streamReviews=new Map(),streamTransactions=new Map();
   const connectionEvents = new vscode.EventEmitter();
+  const databaseTreeSelectionEvents = new vscode.EventEmitter();
   const profileSessionEvents = new vscode.EventEmitter();
   const sqlFileProfileEvents = new vscode.EventEmitter();
   const completedUserSql = new vscode.EventEmitter();
-  context.subscriptions.push(completedUserSql, sqlFileProfileEvents);
+  context.subscriptions.push(completedUserSql, sqlFileProfileEvents, databaseTreeSelectionEvents);
   let sequence = 0;
   let tableEditor, transferLease, databaseTreeView, revealCatalogObject, resolveResultObjectDefinition;
   const relatedSources = new Map();
@@ -96,7 +97,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     const groups = vscode.window.tabGroups.all;
     const locations = groups.filter(group => group.tabs.some(tab => tab.input?.uri?.toString() === uri));
     const document = vscode.workspace.textDocuments.find(candidate => candidate.uri.toString() === uri);
-    if (!locations.length || !document || document.isClosed || document.languageId !== 'sql' || isVirtualSqlPreview(document)) {
+    if (!locations.length || !document || document.isClosed || !['sql', 'rocketbrain-jdbc'].includes(document.languageId) ||
+        isVirtualSqlPreview(document)) {
       throw Error('The source SQL editor is no longer open.');
     }
     if (profileSessionId && (existingBinding(document)?.id !== profileSessionId || !profileSessions.has(profileSessionId))) {
@@ -1552,6 +1554,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     }
     function publishTableSelection() {
       void vscode.commands.executeCommand('setContext', 'rocketbrain.databaseTableSelected', Boolean(selectedTable()));
+      databaseTreeSelectionEvents.fire();
     }
     context.subscriptions.push(view, view.onDidChangeActiveItem(publishTableSelection), view.onDidChangeVisibility(publishTableSelection),
       schemaTree.onDidChangeTreeData(publishTableSelection));
@@ -1680,6 +1683,39 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   const api = {
     ...require('./db/authoring-facade').authoringFacade({state,assertReady:assertExclusiveReady,pendingDraft:pendingTableDraft,isTrusted:()=>vscode.workspace.isTrusted,sessions:()=>[...bindings.values()].map(binding=>state.db.getSessionState(binding.id)),updateStatus,refresh:refreshAfterSchemaAttempt}),
     dispose:disposeDatabase,disconnectMysql:disconnect,activityLog,activeConnectionProfile:()=>state.profile?structuredClone(state.profile):null,
+    attachSavedConnectionTree(tree) { schemaTree.attachConnectionTree(tree); },
+    attachJdbcSource(source) { schemaTree.attachJdbcSource(source); },
+    refreshDatabaseExplorer() { schemaTree.refresh(); },
+    selectedDatabaseProfileId() {
+      const node = databaseTreeView?.visible && databaseTreeView.activeItem;
+      return node?.kind === 'profile' ? node.profileId : undefined;
+    },
+    selectedDatabaseProfileItem() {
+      const node = databaseTreeView?.visible && databaseTreeView.activeItem;
+      return node?.kind === 'profile' ? node : undefined;
+    },
+    onDidChangeDatabaseTreeSelection: databaseTreeSelectionEvents.event,
+    async revealDatabaseTreeItem(item) {
+      if (!databaseTreeView?.visible || !vscode.workspace.isTrusted) return false;
+      await databaseTreeView.reveal(item, { select: true, focus: true });
+      return true;
+    },
+    async publishJdbcResult({ sql, source, report, editor }) {
+      if (!vscode.workspace.isTrusted || state.disposed) throw Error('Open a trusted workspace to show JDBC results.');
+      const result = {
+        columns: report.columns.map(column => column.name),
+        rows: report.rows,
+        rowCount: report.rows.length,
+        truncated: report.truncated === true,
+        durationMs: report.durationMs ?? 0,
+        affectedRows: 0
+      };
+      const queryEditor = editor && { uri: editor.document.uri.toString(), viewColumn: editor.viewColumn };
+      const id = results.begin(sql, source + ' · read only', { readOnly: true, queryEditor });
+      results.finish(id, result);
+      await results.show();
+      return id;
+    },
     openProfileConsole,sqlDrafts,
     profileSessionList, revealProfileSession, inspectProfileSessionCatalog, closeProfileSession, disconnectProfileSource,
     captureDatabaseTreeTarget, captureSqlConsoleOrigin,

@@ -1,6 +1,6 @@
 {
-  "version": "0.180.25",
-  "asOf": "2026-11-30",
+  "version": "0.180.37",
+  "asOf": "2026-12-01",
   "total": 216,
   "fullProductParityVerified": false,
   "statuses": {
@@ -31,26 +31,28 @@
   },
   "summary": {
     "implemented": 199,
-    "partial": 3,
+    "partial": 5,
     "not-implemented": 0,
     "host-provided": 12,
     "unverified": 0,
-    "platform-limited": 2
+    "platform-limited": 0
   },
   "referenceProgress": {
-    "percent": 98.4,
-    "formula": "(implemented + host-provided + 0.5 * partial) / 216 * 100",
-    "meaning": "기능 개수에 따른 참고지표이며 실제 개발 공수나 원본 제품 동등성의 완료율이 아니다."
+    "percent": null,
+    "formula": null,
+    "meaning": "기존 216개 기능 수치는 화면·팝업·동작 흐름의 전체 제품 동등성을 측정하지 못하므로 이 지표를 중단했다."
   },
   "changedFeatures": [
-    "DG-096"
+    "IDEA-001",
+    "DG-095"
   ],
   "expandedFeatures": [
-    "DG-096"
+    "IDEA-001",
+    "DG-095"
   ],
   "boundsReaffirmedFeatures": [],
   "evidenceDisclosure": "공개 소스와 합성 테스트의 경로만 포함한다. 비공개 로컬 조사·실행 보고서·자격 증명·DB 인스턴스·런타임 아카이브는 포함하지 않는다.",
-  "verificationDisclosure": "기존 검증 이력과 VSIX 점수는 보존한다. 이번 Desktop의 진입점과 보류 범위는 docs/desktop-profile.md에서 확인한다.",
+  "verificationDisclosure": "기존 검증 이력과 VSIX 점수는 보존한다. 이번 Desktop의 설치본 확인 범위와 남은 화면 흐름은 docs/product-parity-baseline.md에서 확인한다.",
   "rows": [
     {
       "id": "IDEA-001",
@@ -58,20 +60,23 @@
       "category": "작업 공간·편집기",
       "feature": "IDE 전체 배치·도킹·네이티브 화면",
       "priority": "P0",
-      "status": "platform-limited",
-      "label": "호스트 구조 제약",
+      "status": "partial",
+      "label": "부분 구현",
       "delivery": "rocketbrain",
-      "scope": "상태 표시줄의 IntelliJ IDEA 버튼으로 Project, Java Projects, Spring & JPA Analysis, Kotlin Coroutines를 표시한다. Java Projects에서 테스트를 찾을 수 있다. 선택은 작업 공간별로 저장하며 명령 팔레트의 Show All Tools로 전체 도구를 표시한다. 상단 Java 편집기, 왼쪽 프로젝트와 분석 뷰, 소스 문맥 메뉴에 개발 동작을 배치한다. Project와 Java Projects 헤더, Java 소스 우클릭에서 프로젝트·코드 조작을 열 수 있다.",
+      "scope": "독립 Windows 앱의 상단에 프로젝트·Git 브랜치·실행 구성·Run·Debug를 배치한다. 왼쪽 Project 도구창과 중앙 편집기를 사용하며, View > Tool Windows와 Window > Active Tool Window에서 도구창을 열고 숨긴다. View에서 바꾼 기본 사이드바 위치는 모드 전환과 재시작 뒤에도 유지된다.",
       "remaining": [
-        "원본 전체 창 chrome·도킹의 정확한 교체는 일반 확장 구조 범위 밖이다."
+        "도구창별 독립 크기·보기 방식·헤더 조작·드래그 이동과 모든 메뉴·대화창 흐름을 설치본에서 대조해야 한다.",
+        "Java·Spring 전 작업의 화면 위치와 실행 결과를 원본과 1:1로 검증하지 않았다."
       ],
       "verification": {
-        "state": "workspace-mode",
-        "testedScope": "상태 표시줄 버튼, 작업 공간별 모드 저장, Java·Spring 사이드바 표시 조건을 확인한다.",
+        "state": "desktop-0.25.0-partial",
+        "testedScope": "0.25.0 설치본에서 상단 프로젝트·브랜치·실행 구성, Project 도구창, View 메뉴와 Ctrl+Backtick의 레이아웃 진입을 확인했다. 이름 없는 Project 사이드바 우측 이동과 390px 폭이 DB 모드 왕복·앱 재시작 후 복원됐다. 도구창별 독립 도킹은 미검증이다.",
         "publicEvidence": [
-          "src/workspace-mode.js",
+          "desktop/workbench/rocketbrainTitlebar.ts",
+          "desktop/workbench/rocketbrainWorkbench.css",
           "package.json",
-          "test/workspace-mode.test.js"
+          "test/desktop-workbench.test.js",
+          "test/desktop-native-tools.cjs"
         ],
         "originalProductParityVerified": false
       },
@@ -80,10 +85,10 @@
         "evidence": "docs/ui-reachability-audit.md",
         "state": "declared-placement"
       },
-      "desktopPreview": {
-        "version": "0.4.0-preview.1",
-        "scope": "Java·Database 모드에서 Ctrl+Shift+F12로 왼쪽·오른쪽 도구창과 아래 패널을 숨기고, 다시 누르면 열려 있던 도구창과 편집기를 복원한다.",
-        "evidence": "docs/desktop-keymap-040-verification.json"
+      "desktop": {
+        "version": "0.25.0",
+        "scope": "Java 작업 화면의 프로젝트·브랜치·실행 구성과 도구창 메뉴를 제공한다. Ctrl+Shift+F12로 열려 있던 창을 숨기고 복원한다.",
+        "evidence": "docs/product-parity-baseline.md"
       }
     },
     {
@@ -6721,21 +6726,24 @@
       "category": "화면·조작",
       "feature": "DataGrip 전체 창·도구창의 정확한 배치",
       "priority": "P0",
-      "status": "platform-limited",
-      "label": "호스트 구조 제약",
+      "status": "partial",
+      "label": "부분 구현",
       "delivery": "rocketbrain",
-      "scope": "상태 표시줄의 DataGrip 버튼으로 Database와 Database Connections를 표시한다. Schema Catalog는 연결과 작업 공간 신뢰가 필요하다. Database 화면의 Show Query Results로 결과 창을 열며, 작업 모드를 변경해도 편집기와 연결 상태를 유지한다. 왼쪽 Database, SQL 편집기 상단과 하단 결과 그리드에 해당 작업을 배치한다. 왼쪽 Database, SQL 편집기 상단 및 하단 Query Results에 작업 화면별로 조작을 배치한다.",
+      "scope": "독립 Windows 앱의 왼쪽 Database Explorer에 저장 데이터 소스와 JDBC 프로필을 함께 표시한다. SQL 콘솔은 중앙에, 실행 결과 그리드는 아래에 열린다. View > Tool Windows에서 Database Explorer·Database Output·Files를 열거나 숨길 수 있다. 기본 사이드바 위치 변경은 모드 전환과 재시작 뒤에도 유지된다.",
       "remaining": [
-        "DataGrip 전체 workbench chrome/도킹의 정확한 교체는 일반 확장 구조 범위 밖이다."
+        "도구창별 독립 도킹·크기·보기 방식과 전체 데이터 소스 설정 대화창을 대조해야 한다.",
+        "MySQL·MariaDB 외 엔진은 전용 탐색·방언·결과 편집의 동일한 흐름이 검증되지 않았다."
       ],
       "verification": {
-        "state": "workspace-mode",
-        "testedScope": "DB 사이드바와 공용 결과 창, 연결과 신뢰를 요구하는 카탈로그 표시 조건, 전체 도구로 돌아가는 전환을 확인한다.",
+        "state": "desktop-0.25.0-partial",
+        "testedScope": "0.25.0 설치본에서 Database Explorer 상단 버튼·More Pin/Unpin, View 메뉴, Ctrl+Backtick 레이아웃 진입과 상단·측면 버튼 줄의 재시작 보존을 확인했다. 이름 없는 Database Explorer 570px 폭도 Java 모드 왕복·앱 재시작 후 복원됐다. MySQL 8.4.13과 MariaDB 11.4.8의 저장 프로필→F4 콘솔→Ctrl+Enter→하단 결과 그리드는 이전 0.25.0 설치 후보에서 확인했고 최종 후보 재검증은 진행 중이다.",
         "publicEvidence": [
-          "src/workspace-mode.js",
+          "desktop/workbench/rocketbrainTitlebar.ts",
           "src/database-workbench.js",
+          "src/db/connection-profiles-vscode.js",
           "package.json",
-          "test/workspace-mode.test.js"
+          "test/desktop-workbench.test.js",
+          "test/desktop-native-tools.cjs"
         ],
         "originalProductParityVerified": false
       },
@@ -6744,10 +6752,10 @@
         "evidence": "docs/ui-reachability-audit.md",
         "state": "declared-placement"
       },
-      "desktopPreview": {
-        "version": "0.2.0-preview.3",
-        "scope": "DB 작업창의 왼쪽 도구를 유지하고 연결이 없는 상태에서 시작한다.",
-        "evidence": "docs/desktop-profile.md"
+      "desktop": {
+        "version": "0.25.0",
+        "scope": "왼쪽 데이터베이스 탐색기에서 저장 프로필과 JDBC 프로필을 열고 중앙 콘솔·하단 결과를 사용한다.",
+        "evidence": "docs/product-parity-baseline.md"
       }
     },
     {

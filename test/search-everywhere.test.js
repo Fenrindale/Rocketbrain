@@ -37,6 +37,13 @@ test('action search ranks only registered, public action titles', () => {
   assert.deepEqual(rankItems(actions, 'open').map(item => item.command).sort(), ['rocketbrain.openTable', 'workbench.action.openSettings']);
 });
 
+test('DataGrip top tool window bar appears in action search only when the desktop registers it', () => {
+  assert.equal(actionsIndex([], []).some(item => item.command === 'rocketbrain.desktop.toggleSingleToolWindowBar'), false);
+  const registered = actionsIndex([], ['rocketbrain.desktop.toggleSingleToolWindowBar']);
+  assert.deepEqual(rankItems(registered, 'Use Single Tool Window Bar').map(item => item.command),
+    ['rocketbrain.desktop.toggleSingleToolWindowBar']);
+});
+
 test('Git search resolves bounded nested repository history without mutating the worktree or index', async () => {
   const directory = path.join(__dirname, '../test-output');
   await fs.mkdir(directory, { recursive: true });

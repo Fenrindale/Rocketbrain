@@ -8,6 +8,7 @@ const modeKey = 'rocketbrain.workspaceMode';
 const intellijCommand = 'rocketbrain.mode.intellij';
 const datagripCommand = 'rocketbrain.mode.datagrip';
 const allCommand = 'rocketbrain.mode.all';
+const captureDesktopLayoutCommand = 'rocketbrain.desktop.captureCurrentLayout';
 
 function host(state = new Map(), write = async (key, value) => state.set(key, value)) {
   const commands = new Map(), items = new Map(), calls = [];
@@ -66,7 +67,7 @@ test('status buttons select and focus each mode while restoring all tools from t
     ['setContext', modeKey, 'intellij'],
     ['rocketbrain.project.focus'],
     ['setContext', modeKey, 'datagrip'],
-    ['rocketbrain.connections.focus'],
+    ['rocketbrain.databases.focus'],
     ['setContext', modeKey, 'all']
   ]);
 });
@@ -80,7 +81,7 @@ test('remembered modes are restored without moving focus and invalid values show
   }
 });
 
-test('standalone default and mode buttons use the project and database workspaces', async () => {
+test('standalone mode buttons preserve the native workbench layout', async () => {
   const h = host();
   h.vscode.env = { appName: 'Rocketbrain' };
   await registerWorkspaceMode(h.context, h.vscode);
@@ -93,12 +94,51 @@ test('standalone default and mode buttons use the project and database workspace
   assert.equal(h.state.get(modeKey), 'intellij');
   assert.deepEqual(h.calls, [
     ['setContext', modeKey, 'intellij'],
+    [captureDesktopLayoutCommand],
     ['setContext', modeKey, 'datagrip'],
-    ['rocketbrain.showQueryResults'],
-    ['rocketbrain.databases.focus'],
+    [captureDesktopLayoutCommand],
     ['setContext', modeKey, 'intellij'],
-    ['rocketbrain.project.focus']
   ]);
+});
+
+test('Desktop captures the displayed layout before changing its mode or saved workspace state', async () => {
+  const state = new Map();
+  let h;
+  h = host(state, async (key, value) => {
+    assert.deepEqual(h.calls.at(-1), [captureDesktopLayoutCommand]);
+    state.set(key, value);
+  });
+  h.vscode.env = { appName: 'Rocketbrain' };
+  await registerWorkspaceMode(h.context, h.vscode);
+  await h.run(datagripCommand);
+  assert.deepEqual(h.calls.slice(-2), [
+    [captureDesktopLayoutCommand], ['setContext', modeKey, 'datagrip']
+  ]);
+  assert.equal(state.get(modeKey), 'datagrip');
+});
+
+test('Desktop mode still opens when the workbench capture command has not registered yet', async () => {
+  const h = host();
+  h.vscode.env = { appName: 'Rocketbrain' };
+  const execute = h.vscode.commands.executeCommand;
+  h.vscode.commands.executeCommand = (id, ...args) => id === captureDesktopLayoutCommand
+    ? Promise.reject(new Error(`command '${id}' not found`)) : execute(id, ...args);
+  await registerWorkspaceMode(h.context, h.vscode);
+  await h.run(datagripCommand);
+  assert.equal(h.state.get(modeKey), 'datagrip');
+  assert.deepEqual(h.calls.at(-1), ['setContext', modeKey, 'datagrip']);
+});
+
+test('Desktop does not switch modes if layout capture fails after registration', async () => {
+  const h = host();
+  h.vscode.env = { appName: 'Rocketbrain' };
+  const execute = h.vscode.commands.executeCommand;
+  h.vscode.commands.executeCommand = (id, ...args) => id === captureDesktopLayoutCommand
+    ? Promise.reject(new Error('Layout capture failed')) : execute(id, ...args);
+  await registerWorkspaceMode(h.context, h.vscode);
+  await assert.rejects(h.run(datagripCommand), /Layout capture failed/);
+  assert.equal(h.state.has(modeKey), false);
+  assert.deepEqual(h.calls, [['setContext', modeKey, 'intellij']]);
 });
 
 test('standalone restores saved workspace modes', async () => {

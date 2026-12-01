@@ -10,7 +10,7 @@
 | DataGrip | 194 | 194 (100.0%) | 194 (100.0%) | 0 | 0 | 0 | 0 | 0 | 0 |
 | 합계 | 400 | 400 (100.0%) | 400 (100.0%) | 0 | 0 | 0 | 0 | 0 | 0 |
 
-연결은 Desktop 0.24.0의 기본 입력이 해당 동작에 도달하는지 코드와 배포 구성에서 확인한 수다. 설치본 검증은 Windows 설치본에서 같은 입력과 화면의 동작을 확인한 기록이 있는 연결 항목이다. 부분 연결, 미연결, 미확인과 보류를 합쳐 연결·판정이 남은 수를 표시한다. 공개 표에 포함된 Oracle 루틴 디버깅과 에이전트 도구창도 400개 기준에 남겨 둔다. [항목별 키·판정·코드 근거](windows-keymap-audit.json) · [설치본 검증 기록](desktop-keymap-0240-verification.json) · [DataGrip 디버거 사용 범위](https://www.jetbrains.com/help/datagrip/debugging-code.html)
+연결은 Desktop 0.24.0의 기본 입력이 해당 동작에 도달하는지 코드와 배포 구성에서 확인한 수다. 설치본 검증은 Windows 설치본에서 같은 입력과 화면의 동작을 확인한 기록이 있는 연결 항목이다. **400개는 링크한 두 기본 키맵 표를 정리한 집합이며 제품에서 사용할 수 있는 모든 단축키의 수가 아니다.** 예를 들어 배치 기본값을 복원하는 `Shift+F12`는 도구창 설명에 나오지만 이 집합에는 없다. 새 작업 화면에서는 메뉴와 결과까지 다시 대조한다. [항목별 키·판정·코드 근거](windows-keymap-audit.json) · [설치본 검증 기록](desktop-keymap-0240-verification.json) · [DataGrip 디버거 사용 범위](https://www.jetbrains.com/help/datagrip/debugging-code.html)
 
 ## 설치본 검증 범위
 
@@ -20,7 +20,7 @@ Windows 설치본 0.24.0에서 MySQL과 MariaDB 전용 읽기 전용 콘솔의 �
 
 ## 다음 작업
 
-공식 기본 키맵 400개의 연결 및 설치본 검증을 마쳤다. 이후 릴리스에서는 같은 목록으로 회귀를 확인한다.
+선정한 400개의 기존 기록을 회귀 검사하고, 메뉴·도구창 설명에만 나온 키와 새 화면에서 의미가 바뀐 키를 별도로 추가 검수한다. 0.25.0 설치본에서 `Shift+F12`의 기본 배치 복원과 Ctrl+Backtick의 `Quick Switch Scheme → Layout` 두 단계 전환을 실제 키 입력으로 확인했다. 후자는 Java 편집기·터미널과 DB 화면에서 이름 붙인 배치를 적용하는 단계까지 확인했다. [IntelliJ 레이아웃 설명](https://www.jetbrains.com/help/idea/tool-window-layouts.html) · [DataGrip 레이아웃 설명](https://www.jetbrains.com/help/datagrip/tool-window-layouts.html)
 
 ## 이전 릴리스의 우선 작업 목록
 
@@ -62,6 +62,8 @@ Windows 설치본 0.24.0에서 MySQL과 MariaDB 전용 읽기 전용 콘솔의 �
 | W10 | 초점을 둔 도구창 | `Shift+Esc` | 현재 도구창 숨기기 | 기존 |
 | W11 | 작업창 | `Ctrl+Shift+F12` | 도구창 모두 숨기기 및 복원 | 기존 |
 | W12 | 작업창 | `Alt+F12` | 터미널 열기 및 닫기 | 기존 |
+| W13 | 작업창 | `Shift+F12` | `Window → Layouts → Default`의 기본 배치 복원 | 0.25.0 설치본에서 키 입력·좌측 기본 배치 복원 확인 |
+| W14 | Java·DB 작업창 | Ctrl+Backtick | `View → Quick Switch Scheme → Layout`에서 저장된 배치를 선택·적용 | 0.25.0 설치본에서 편집기·터미널 초점의 키 입력과 두 단계 선택 확인 |
 
 ## Java 편집기와 디버거
 

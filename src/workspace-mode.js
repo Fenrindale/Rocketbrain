@@ -1,10 +1,11 @@
 'use strict';
 
 const modeKey = 'rocketbrain.workspaceMode';
+const captureDesktopLayoutCommand = 'rocketbrain.desktop.captureCurrentLayout';
 const modes = {
   all: { label: 'All Tools' },
   intellij: { label: 'IntelliJ IDEA', icon: 'code', description: 'Java and Spring', view: 'rocketbrain.project' },
-  datagrip: { label: 'DataGrip', icon: 'database', description: 'Databases and SQL', view: 'rocketbrain.connections' }
+  datagrip: { label: 'DataGrip', icon: 'database', description: 'Databases and SQL', view: 'rocketbrain.databases' }
 };
 
 const isRocketbrainDesktop = vscode => ['Rocketbrain', 'Rocketbrain Desktop'].includes(vscode.env?.appName);
@@ -35,16 +36,21 @@ async function registerWorkspaceMode(context, vscode, onModeChanged = () => {}, 
       // Keep rapid clicks ordered across the asynchronous workspace write and view reveal.
       const change = pending.then(async () => {
         if (current !== mode) {
+          if (desktop) {
+            try {
+              await vscode.commands.executeCommand(captureDesktopLayoutCommand);
+            } catch (error) {
+              // The extension can activate before the Desktop workbench contributes this command.
+              if (!/\bcommand\b.*\bnot found\b/i.test(String(error?.message ?? error))) throw error;
+            }
+          }
           await context.workspaceState.update(modeKey, mode);
           await vscode.commands.executeCommand('setContext', modeKey, mode);
           current = mode;
           updateStatus();
           onModeChanged(current);
         }
-        if (desktop && mode === 'datagrip') {
-          await vscode.commands.executeCommand('rocketbrain.showQueryResults');
-          await vscode.commands.executeCommand('rocketbrain.databases.focus');
-        } else if (view) await vscode.commands.executeCommand(`${view}.focus`);
+        if (!desktop && view) await vscode.commands.executeCommand(`${view}.focus`);
       });
       pending = change.catch(() => {});
       return change;

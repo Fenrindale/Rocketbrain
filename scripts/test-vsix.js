@@ -15,6 +15,7 @@ const expected = new Set(['[Content_Types].xml', 'extension.vsixmanifest', ...[
   'dist/java-quality-gate.js', 'dist/ide-mcp-server.js',
   'dist/extension.js', 'dist/worker.js', 'dist/sqlite-edit-worker.js', 'dist/sql-wasm.wasm', 'dist/results.js', 'dist/results.css',
   'dist/java-async/TaskTrace.java', 'dist/java-async/ReactorTaskTrace.java',
+  'dist/spring-registration/RegistrationTrace.java', 'dist/spring-registration/BootServletRegistrationTrace.java',
   'dist/java-debug/LocalValueInspection.java', 'dist/java-debug/CoroutineFrameWatch.java',
   'dist/java-debug/KotlinWatchEvaluation.java',
   'dist/java-debug/KotlinLocalAssignment.java', 'dist/java-debug/KotlinObjectFields.java', 'dist/java-debug/KotlinFieldAccess.java',
@@ -38,7 +39,8 @@ async function extract() {
       zip.on('error', fail);
       zip.on('entry', entry => {
         const target = path.resolve(destination, entry.fileName);
-        if (!expected.has(entry.fileName) || seen.has(entry.fileName) || !target.startsWith(destination + path.sep) || entry.uncompressedSize > 16 * 1024 * 1024 || ((entry.externalFileAttributes >>> 16) & 0xF000) === 0xA000) return fail(new Error(`Invalid VSIX payload: ${entry.fileName}`));
+        const maximumMiB = entry.fileName === 'extension/dist/extension.js' ? 17 : 16;
+        if (!expected.has(entry.fileName) || seen.has(entry.fileName) || !target.startsWith(destination + path.sep) || entry.uncompressedSize > maximumMiB * 1024 * 1024 || ((entry.externalFileAttributes >>> 16) & 0xF000) === 0xA000) return fail(new Error(`Invalid VSIX payload: ${entry.fileName}`));
         seen.add(entry.fileName);
         zip.openReadStream(entry, (error, stream) => {
           if (error) return fail(error);

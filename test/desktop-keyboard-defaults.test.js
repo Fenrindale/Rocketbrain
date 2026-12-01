@@ -26,6 +26,7 @@ const incoming = [
   rule('ctrl+i', 'toggleSuggestionDetails'),
   rule('ctrl+space', 'toggleSuggestionDetails'),
   rule('ctrl+p', 'workbench.action.quickOpen'),
+  rule('ctrl+`', 'workbench.action.terminal.toggleTerminal'),
   rule('f5', 'workbench.action.debug.continue'),
   rule('shift+f12', 'editor.action.goToReferences'),
   rule('ctrl+shift+space', 'editor.action.triggerParameterHints'),
@@ -136,8 +137,9 @@ test('Desktop source and bundled resolvers select the same familiar defaults', (
   assert.deepEqual(keys('rocketbrain.runQuery'), ['ctrl+enter']);
   assert.deepEqual(keys('editor.action.rename'), ['shift+f6']);
   assert.deepEqual(keys('editor.action.quickFix'), ['alt+enter']);
+  assert.deepEqual(keys('rocketbrain.connections.openFocusedDatabaseObject'), ['f4']);
   assert.deepEqual(keys('rocketbrain.connections.openSelectedConsole'), ['f4']);
-  assert.deepEqual(keys('rocketbrain.openSelectedTable'), ['f4']);
+  assert.deepEqual(keys('rocketbrain.openSelectedTable'), []);
   assert.deepEqual(keys('rocketbrain.searchEverywhere'), ['shift shift']);
   assert.deepEqual(keys('rocketbrain.findAction'), ['ctrl+shift+a']);
   assert.deepEqual(keys('rocketbrain.goToClass'), ['ctrl+n']);
@@ -169,6 +171,11 @@ test('Desktop source and bundled resolvers select the same familiar defaults', (
     assert.ok(when.includes('rocketbrain.workspaceMode == datagrip') && when.includes(context));
   }
   assert.deepEqual(keys('rocketbrain.databases.focus'), []);
+  assert.deepEqual(keys('rocketbrain.desktop.resetToolWindowLayout'), ['shift+f12']);
+  assert.deepEqual(keys('rocketbrain.desktop.quickSwitchScheme'), ['ctrl+`']);
+  assert.deepEqual(keys('workbench.action.terminal.toggleTerminal'), ['alt+f12']);
+  assert.match(source.find(row => row[1] === 'rocketbrain.desktop.quickSwitchScheme')[2],
+    /!inQuickOpen.*!inQuickInput.*terminalFocus.*!isAuxiliaryWindowFocused/);
   for (const [command, focus] of [['closeSidebar', 'sideBarFocus'], ['closePanel', 'panelFocus'], ['closeAuxiliaryBar', 'auxiliaryBarFocus']]) {
     const id = 'workbench.action.' + command;
     assert.deepEqual(keys(id), ['shift+escape']);
@@ -247,6 +254,8 @@ test('IDE keys route by active editor, focused database object, and Java debug s
   expectRule('ctrl+f2', 'rocketbrain.cancelQuery', /datagrip.*sqlToolbarCanCancel.*editorTextFocus/);
   expectRule('ctrl+f2', 'rocketbrain.connections.disconnectSelectedSource', /datagrip.*isWorkspaceTrusted.*listFocus.*focusedView == rocketbrain.connections.*sourceSelected/);
   expectRule('ctrl+shift+f12', 'rocketbrain.desktop.toggleToolWindows', /^!inQuickOpen$/);
+  expectRule('shift+f12', 'rocketbrain.desktop.resetToolWindowLayout', /^!inQuickOpen$/);
+  expectRule('ctrl+`', 'rocketbrain.desktop.quickSwitchScheme', /!inQuickOpen.*!inQuickInput.*terminalFocus.*!isAuxiliaryWindowFocused/);
   expectRule('alt+8', 'rocketbrain.showDatabaseOutput', /workspaceMode == datagrip$/);
   expectRule('ctrl+shift+f8', 'workbench.debug.action.focusBreakpointsView', /intellij/);
   expectRule('ctrl+shift+f8', 'rocketbrain.oracle.editBreakpoint', /datagrip.*isWorkspaceTrusted.*oracleSourceReady.*debugType == rocketbrain-oracle-probe.*editorTextFocus/);
@@ -273,12 +282,12 @@ test('DB tree and text editor shortcuts have disjoint scope and preserve results
   };
   const tree = ['listFocus', '!editorTextFocus', 'webviewId != rocketbrain.results', '!inQuickInput'];
   const text = ['editorTextFocus', '!listFocus', 'webviewId != rocketbrain.results', '!inQuickInput'];
-  expect('rocketbrain.connections.openSelectedConsole', 'f4', ...tree, 'focusedView == rocketbrain.connections', 'rocketbrain.connections.sourceSelected');
-  expect('rocketbrain.openSelectedTable', 'f4', ...tree, 'focusedView == rocketbrain.databases', 'rocketbrain.databaseTableSelected');
+  const savedView = '(focusedView == rocketbrain.databases || focusedView == rocketbrain.connections)';
+  expect('rocketbrain.connections.openFocusedDatabaseObject', 'f4', ...tree, 'focusedView == rocketbrain.databases');
   expect('rocketbrain.sql.openTableData', 'f4', ...text, 'editorLangId == sql', 'rocketbrain.sqlToolbarActiveCatalog');
   expect('rocketbrain.db.refreshIncrementalMetadata', 'ctrl+f5', ...tree, 'rocketbrain.mysqlConnected', 'focusedView == rocketbrain.databases');
   expect('rocketbrain.schemaCatalog.refresh', 'ctrl+f5', ...tree, 'rocketbrain.mysqlConnected', 'focusedView == rocketbrain.schemaCatalog');
-  expect('rocketbrain.connections.disconnectSelectedSource', 'ctrl+f2', ...tree, 'focusedView == rocketbrain.connections');
+  expect('rocketbrain.connections.disconnectSelectedSource', 'ctrl+f2', ...tree, savedView);
   expect('rocketbrain.cancelQuery', 'ctrl+f2', ...text, 'rocketbrain.sqlToolbarCanCancel');
   expect('rocketbrain.openSelectedTableSource', 'ctrl+b', ...tree, 'focusedView == rocketbrain.databases');
   expect('editor.action.revealDefinition', 'ctrl+b', ...text, 'editorHasDefinitionProvider');
@@ -293,10 +302,27 @@ test('DB tree and text editor shortcuts have disjoint scope and preserve results
   expect('list.find', 'ctrl+f', 'listFocus');
   expect('actions.find', 'ctrl+f', ...text);
   expect('rocketbrain.showDatabaseOutput', 'alt+8', '!inQuickInput', 'rocketbrain.workspaceMode == datagrip');
+  expect('rocketbrain.desktop.resetToolWindowLayout', 'shift+f12', '!inQuickOpen');
   expect('rocketbrain.db.searchRows', 'ctrl+alt+shift+f', '!inQuickInput', 'rocketbrain.mysqlConnected');
   for (const command of ['jpa.console.run', 'duckdb.run', 'sqlite.run', 'jdbc.run']) {
     expect('rocketbrain.' + command, 'ctrl+enter', 'editorTextFocus');
   }
+});
+
+test('Database F4 survives a delayed saved-profile selection context update', () => {
+  const bindings = evaluateProfile(false).filter(([chord]) => chord === 'f4');
+  const tree = bindings.filter(([, , clause]) => /(?:^| && )listFocus(?: && |$)/.test(clause));
+  assert.deepEqual(tree.map(([, command]) => command), [
+    'rocketbrain.connections.openFocusedDatabaseObject',
+    'rocketbrain.connections.openSelectedConsole',
+  ]);
+  const clause = tree[0][2];
+  assert.match(clause, /focusedView == rocketbrain\.databases/);
+  assert.match(clause, /listFocus.*!editorTextFocus/);
+  assert.doesNotMatch(clause, /rocketbrain\.connections\.sourceSelected|rocketbrain\.databaseTableSelected/);
+  assert.match(tree[1][2], /focusedView == rocketbrain\.connections/);
+  assert.doesNotMatch(tree[1][2], /rocketbrain\.connections\.sourceSelected/);
+  assert.equal(bindings.some(([, command]) => command === 'rocketbrain.sql.openTableData'), true);
 });
 
 test('shared desktop shortcuts preserve exact selections, viewport arguments and focused diffs', () => {

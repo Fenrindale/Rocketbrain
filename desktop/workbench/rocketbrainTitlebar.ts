@@ -35,6 +35,24 @@ const workingCopyHistory = (accessor: ServicesAccessor) => accessor.get(IWorking
 type WorkspaceMode = 'java' | 'database';
 type ToolWindowPart = Parts.SIDEBAR_PART | Parts.AUXILIARYBAR_PART | Parts.PANEL_PART;
 type StretchDirection = 'left' | 'right' | 'up' | 'down';
+type ToolWindowDestination = 'left' | 'right' | 'top' | 'bottom';
+type LayoutPreference = 'default' | 'custom';
+interface ModeLayoutSnapshot {
+	locations: Record<string, ViewContainerLocation>;
+	viewLocations: Record<string, ViewContainerLocation>;
+	visible: Partial<Record<'sidebar' | 'auxiliary' | 'panel', string>>;
+	parts: Record<'sidebar' | 'auxiliary' | 'panel', boolean>;
+	structureVisible: boolean;
+	panelPosition?: Position;
+	sideBarPosition?: Position;
+	sizes?: Partial<Record<'sidebar' | 'auxiliary' | 'panel', { width: number; height: number }>>;
+}
+interface NamedLayout {
+	id: string;
+	name: string;
+	mode: WorkspaceMode;
+	snapshot: ModeLayoutSnapshot;
+}
 
 interface WorkbenchAction {
 	label: string;
@@ -47,34 +65,72 @@ interface WorkbenchAction {
 	compact?: boolean;
 	pressed?: () => boolean;
 	open?: () => Promise<void>;
+	contextMenu?: (button: HTMLButtonElement, point?: { x: number; y: number }) => void;
+}
+
+interface DialogField {
+	name: string;
+	label: string;
+	type: 'text' | 'password' | 'number' | 'checkbox' | 'select';
+	value?: string | boolean;
+	placeholder?: string;
+	required?: boolean;
+	maxLength?: number;
+	options?: { label: string; value: string }[];
+}
+
+interface DialogRequest {
+	title: string;
+	description?: string;
+	fields: DialogField[];
+	actions: { id: string; label: string; primary?: boolean }[];
+}
+
+interface DialogResult {
+	action: string;
+	values: Record<string, string | boolean>;
 }
 
 const shellStyles = ''; // ROCKETBRAIN WORKBENCH CSS
 const modeKey = 'rocketbrain.workspaceMode';
 const projectContainer = 'workbench.view.extension.rocketbrain';
+const databaseContainer = 'workbench.view.extension.rocketbrain-database';
+const javaToolsContainer = 'workbench.view.extension.rocketbrain-java-tools';
+const infrastructureContainer = 'workbench.view.extension.rocketbrain-infrastructure';
 const filesContainer = 'workbench.view.explorer';
 const debugContainer = 'workbench.view.debug';
 const resultsContainer = 'workbench.view.extension.rocketbrain-query-panel';
 const sourceControlContainer = 'workbench.view.scm';
+const toolWindowsMenu = MenuId.for('RocketbrainToolWindowsMenu');
+const windowMenu = MenuId.for('RocketbrainWindowMenu');
+const activeToolWindowMenu = MenuId.for('RocketbrainActiveToolWindowMenu');
+const layoutsMenu = MenuId.for('RocketbrainLayoutsMenu');
+const quickSwitchSchemeMenu = MenuId.for('RocketbrainQuickSwitchSchemeMenu');
 const toolWindowParts = [Parts.SIDEBAR_PART, Parts.AUXILIARYBAR_PART, Parts.PANEL_PART] as const;
 const toolWindowLocations = {
 	[Parts.SIDEBAR_PART]: ViewContainerLocation.Sidebar,
 	[Parts.AUXILIARYBAR_PART]: ViewContainerLocation.AuxiliaryBar,
 	[Parts.PANEL_PART]: ViewContainerLocation.Panel,
 };
+const layoutContainerIds = [projectContainer, databaseContainer, javaToolsContainer, infrastructureContainer,
+	filesContainer, debugContainer, resultsContainer, sourceControlContainer];
+const layoutViewIds = ['outline', 'rocketbrain.bookmarks.view', 'workbench.panel.output',
+	'rocketbrain.java.runTool', 'workbench.panel.markers.view', 'rocketbrain.java.servicesTool',
+	'terminal', 'rocketbrain.agentSessions.view'];
 const stateKeys = new Set([
 	modeKey, 'isWorkspaceTrusted', 'workspaceFolderCount', 'inDebugMode',
 	'rocketbrain.sqlToolbarRunnable', 'rocketbrain.sqlToolbarPendingTransaction',
 ]);
+const modeStateKeys = new Set([modeKey]);
 
 // Desktop exposes project, editor and database tools. Keep Code OSS engines available
 // to their callers while dropping product-specific commands from native user routes.
 const desktopExcludedCommands = new Set([
-	'workbench.action.showcommands', 'workbench.action.openview', 'workbench.action.quickopenview',
+	'workbench.action.showcommands',
 	'workbench.view.extensions', 'workbench.extensions.installwasm',
 	'workbench.action.openaccountsmenu', 'workbench.action.manageaccountpreferences',
 	'workbench.action.managetrustedextensionsforaccount', 'workbench.action.configuretrustedextensionauthaccess',
-	'workbench.action.configurelayout', 'workbench.action.customizelayout', 'workbench.action.togglecommandcenter',
+	'workbench.action.togglecommandcenter',
 	'workbench.action.openwalkthrough', 'workbench.action.showwelcomepage', 'workbench.action.openwelcomepage',
 	'workbench.action.showreleasenotes', 'workbench.action.openreleasenotes',
 	'workbench.action.keybindingsreference', 'workbench.action.openvideotutorialsurl',
@@ -103,7 +159,6 @@ const desktopExcludedCommandPrefixes = [
 const desktopExcludedSubmenus = new Set([
 	'MenubarHomeMenu', 'MenubarShare', 'ExplorerContextShare', 'OpenEditorsContextShare',
 	'EditorContextShare', 'EditorTitleContextShare', 'SCMResourceContextShare', 'SCMResourceFolderContextShare',
-	'LayoutControlMenu', 'LayoutControlMenuSubmenu', 'ActivityBarPositionMenu',
 ]);
 
 function desktopCommandAvailable(id: string): boolean {
@@ -117,14 +172,18 @@ const nativeCommand = CommandsRegistry.getCommand.bind(CommandsRegistry);
 CommandsRegistry.getCommand = id => desktopCommandAvailable(id) ? nativeCommand(id) : undefined;
 
 const nativeMenuItems = MenuRegistry.getMenuItems.bind(MenuRegistry);
+const nativeViewToolGroups = new Set(['3_sidebar', '4_auxbar', '5_panel']);
 MenuRegistry.getMenuItems = menu => nativeMenuItems(menu)
+	.filter(item => menu !== MenuId.MenubarViewMenu ||
+		(!nativeViewToolGroups.has(item.group ?? '') &&
+			('submenu' in item || item.command.id !== 'workbench.action.openView')))
 	.filter(item => 'submenu' in item ? !desktopExcludedSubmenus.has(item.submenu.id) : desktopCommandAvailable(item.command.id))
 	.map(item => 'command' in item && item.alt && !desktopCommandAvailable(item.alt.id) ? { ...item, alt: undefined } : item);
 
 // File quick search remains available, including ordinary editor navigation providers.
 // Resolve the typed prefix itself so a prefix entered into the file picker cannot
 // restore disabled native command, view, marketplace or MCP access.
-const desktopExcludedQuickAccess = new Set(['>', 'view ', 'ext ', 'ext install ', 'mcpr ', '?']);
+const desktopExcludedQuickAccess = new Set(['>', 'ext ', 'ext install ', 'mcpr ', '?']);
 const quickAccess = Registry.as<IQuickAccessRegistry>(QuickAccessExtensions.Quickaccess);
 const nativeQuickAccess = quickAccess.getQuickAccessProvider.bind(quickAccess);
 const nativeQuickAccessList = quickAccess.getQuickAccessProviders.bind(quickAccess);
@@ -201,7 +260,21 @@ CommandsRegistry.registerCommand('rocketbrain.desktop.copySelectedFileReference'
 
 MenuRegistry.appendMenuItems([
 	{ id: MenuId.MenubarFileMenu, item: { group: '5_autosave', order: 5, command: { id: 'rocketbrain.java.setup', title: 'Java Setup…' } } },
-	{ id: MenuId.MenubarHelpMenu, item: { group: '6_updates', order: 1, command: { id: 'rocketbrain.desktop.checkForUpdates', title: 'Check for Rocketbrain Updates…' } } }
+	{ id: MenuId.MenubarHelpMenu, item: { group: '6_updates', order: 1, command: { id: 'rocketbrain.desktop.checkForUpdates', title: 'Check for Rocketbrain Updates…' } } },
+	{ id: MenuId.MenubarViewMenu, item: { group: '2_tool_windows', order: 0, submenu: toolWindowsMenu, title: 'Tool Windows' } },
+	{ id: MenuId.MenubarViewMenu, item: { group: '6_quick_switch', order: 0, submenu: quickSwitchSchemeMenu, title: 'Quick Switch Scheme' } },
+	{ id: quickSwitchSchemeMenu, item: { group: 'navigation', order: 0, command: { id: 'rocketbrain.desktop.quickSwitchLayout', title: 'Layout' } } },
+	{ id: MenuId.MenubarAppearanceMenu, item: { group: '1_appearance', order: 0, command: { id: 'rocketbrain.desktop.toggleToolWindowBars', title: 'Tool Window Bars' } } },
+	{ id: MenuId.MenubarAppearanceMenu, item: { group: '1_appearance', order: 1, command: { id: 'rocketbrain.desktop.toggleSingleToolWindowBar', title: 'Use Single Tool Window Bar' } } },
+	{ id: MenuId.CommandPalette, item: { command: { id: 'rocketbrain.desktop.toggleSingleToolWindowBar', title: 'Use Single Tool Window Bar' } } },
+	{ id: MenuId.MenubarMainMenu, item: { order: 7.5, submenu: windowMenu,
+		title: { value: 'Window', original: 'Window', mnemonicTitle: '&&Window' } } },
+	{ id: windowMenu, item: { group: '1_tool_windows', order: 0, submenu: activeToolWindowMenu, title: 'Active Tool Window' } },
+	{ id: windowMenu, item: { group: '2_layouts', order: 0, submenu: layoutsMenu, title: 'Layouts' } },
+	{ id: activeToolWindowMenu, item: { group: 'navigation', order: 0, command: { id: 'rocketbrain.desktop.hideActiveToolWindow', title: 'Hide Active Tool Window' } } },
+	{ id: activeToolWindowMenu, item: { group: 'navigation', order: 1, command: { id: 'rocketbrain.desktop.toggleToolWindows', title: 'Hide All Windows / Restore Windows' } } },
+	{ id: activeToolWindowMenu, item: { group: 'navigation', order: 2, command: { id: 'rocketbrain.desktop.focusLastTool', title: 'Jump to Last Tool Window' } } },
+	{ id: layoutsMenu, item: { group: 'save', order: 0, command: { id: 'rocketbrain.desktop.saveNewLayout', title: 'Save Current Layout as New' } } },
 ]);
 
 class RocketbrainWorkbench {
@@ -210,22 +283,51 @@ class RocketbrainWorkbench {
 	private readonly titleBar: HTMLElement | undefined;
 	private readonly commonActions: WorkbenchAction[];
 	private readonly javaActions: WorkbenchAction[];
+	private readonly javaOverflowActions: WorkbenchAction[];
 	private readonly databaseActions: WorkbenchAction[];
+	private readonly databaseOverflowActions: WorkbenchAction[];
 	private readonly javaMode: HTMLButtonElement;
 	private readonly databaseMode: HTMLButtonElement;
+	private readonly projectWidget: HTMLButtonElement;
+	private readonly branchWidget: HTMLButtonElement;
+	private readonly runConfigurationWidget: HTMLButtonElement;
+	private readonly runConfigurationGroup: HTMLElement;
 	private readonly javaTools: HTMLElement;
+	private readonly javaBottomTools: HTMLElement;
 	private readonly databaseTools: HTMLElement;
+	private readonly databaseTopTools: HTMLElement;
+	private readonly databasePinnedTools: HTMLElement;
+	private readonly databaseTopActions: WorkbenchAction[];
+	private readonly pinnedDatabaseTools = new Set<string>();
 	private readonly javaToolActions: WorkbenchAction[];
 	private readonly databaseToolActions: WorkbenchAction[];
+	private readonly javaSupplementaryActions: WorkbenchAction[];
+	private readonly databaseSupplementaryActions: WorkbenchAction[];
 	private readonly toolActions: WorkbenchAction[];
+	private readonly toolWindowMenuItems: { dispose(): void }[] = [];
 	private readonly javaNavigation: HTMLElement;
 	private readonly databaseNavigation: HTMLElement;
 	private readonly lastTools = new Map<WorkspaceMode, string>();
+	private readonly layoutStorage: Storage | undefined;
+	private readonly layoutPreferences = new Map<WorkspaceMode, LayoutPreference>();
+	private readonly modeLayouts = new Map<WorkspaceMode, ModeLayoutSnapshot>();
+	private readonly namedLayouts: NamedLayout[] = [];
+	private readonly activeNamedLayouts = new Map<WorkspaceMode, string>();
+	private readonly namedLayoutMenuItems: { dispose(): void }[] = [];
+	private readonly sideToolWindowBarsHidden = new Map<WorkspaceMode, boolean>();
+	private readonly sideToolWindowBarsExplicit = new Map<WorkspaceMode, boolean>();
+	private readonly defaultSideBarWidths = new Map<WorkspaceMode, number>();
+	private toolWindowBarsHidden = false;
+	private singleToolWindowBar = true;
 	private appliedMode: WorkspaceMode | undefined;
 	private restoreStructure = false;
 	private hiddenToolWindows: { parts: ToolWindowPart[]; maximizedAuxiliaryBar: boolean } | undefined;
 	private pending = Promise.resolve();
 	private disposed = false;
+	private closeDialog: (() => void) | undefined;
+	private closeToolWindowMenu: (() => void) | undefined;
+	private selectedRunConfiguration: { id: string; name: string } | null = null;
+	private headerRefresh = 0;
 
 	constructor(
 		@IWorkbenchLayoutService private readonly layout: IWorkbenchLayoutService,
@@ -243,6 +345,69 @@ class RocketbrainWorkbench {
 	) {
 		this.root = layout.mainContainer;
 		const window = this.root.ownerDocument.defaultView!;
+		let layoutStorage: Storage | undefined;
+		try {
+			layoutStorage = window.localStorage;
+			this.singleToolWindowBar = layoutStorage.getItem('rocketbrain.workbench.singleToolWindowBar') !== 'false';
+			for (const mode of ['java', 'database'] as const) {
+				const saved = layoutStorage.getItem(`rocketbrain.workbench.toolWindowBarsHidden.${mode}`);
+				this.sideToolWindowBarsHidden.set(mode, saved === 'true' || (saved === null &&
+					(mode === 'database' || layoutStorage.getItem('rocketbrain.workbench.toolWindowBarsHidden') === 'true')));
+				const explicit = layoutStorage.getItem(`rocketbrain.workbench.toolWindowBarsExplicit.${mode}`);
+				this.sideToolWindowBarsExplicit.set(mode, explicit === 'true' || (explicit === null && saved !== null));
+				const width = Number(layoutStorage.getItem(`rocketbrain.workbench.defaultSideBarWidth.${mode}`));
+				if (Number.isFinite(width) && width >= 100 && width <= 10000) this.defaultSideBarWidths.set(mode, width);
+			}
+			this.toolWindowBarsHidden = this.effectiveSideToolWindowBarsHidden(this.currentMode());
+			try {
+				const pinned = JSON.parse(layoutStorage.getItem('rocketbrain.workbench.databasePinnedTools') || 'null');
+				if (Array.isArray(pinned)) for (const id of pinned) {
+					if ([databaseContainer, resultsContainer, filesContainer, 'rocketbrain.agentSessions.view'].includes(id)) {
+						this.pinnedDatabaseTools.add(id);
+					}
+				}
+			} catch { /* Use the default pinned tools. */ }
+			for (const mode of ['java', 'database'] as const) {
+				const saved = layoutStorage.getItem(`rocketbrain.workbench.layout.${mode}`);
+				if (saved === 'default' || saved === 'custom') this.layoutPreferences.set(mode, saved);
+				try {
+					const snapshot = JSON.parse(layoutStorage.getItem(`rocketbrain.workbench.layoutState.${mode}`) || 'null');
+					if (snapshot?.parts && snapshot?.locations && snapshot?.viewLocations && snapshot?.visible) {
+						this.modeLayouts.set(mode, snapshot as ModeLayoutSnapshot);
+					}
+				} catch { /* Ignore an invalid saved layout. */ }
+			}
+			try {
+				const saved = JSON.parse(layoutStorage.getItem('rocketbrain.workbench.namedLayouts.v1') || '[]');
+				if (Array.isArray(saved)) {
+					for (const entry of saved.slice(0, 60)) {
+						if ((entry?.mode === 'java' || entry?.mode === 'database') &&
+							typeof entry.id === 'string' && /^layout-[0-9]+$/.test(entry.id) &&
+							typeof entry.name === 'string' && entry.name.length > 0 && entry.name.length <= 80 &&
+							entry.snapshot?.parts && entry.snapshot?.locations && entry.snapshot?.viewLocations && entry.snapshot?.visible &&
+							!this.namedLayouts.some(layout => layout.mode === entry.mode &&
+								(layout.id === entry.id || layout.name.toLocaleLowerCase() === entry.name.toLocaleLowerCase()))) {
+							this.namedLayouts.push(entry as NamedLayout);
+						}
+					}
+				}
+			} catch { /* Ignore an invalid saved layout list. */ }
+			for (const mode of ['java', 'database'] as const) {
+				const selected = layoutStorage.getItem(`rocketbrain.workbench.activeNamedLayout.${mode}`);
+				if (selected && this.namedLayouts.some(layout => layout.mode === mode && layout.id === selected)) {
+					this.activeNamedLayouts.set(mode, selected);
+				}
+			}
+			if (layoutStorage.getItem('rocketbrain.workbench.layout.migrated') !== 'true') {
+				const legacy = layoutStorage.getItem('rocketbrain.workbench.layout');
+				if ((legacy === 'default' || legacy === 'custom') && !this.layoutPreferences.has(this.currentMode())) {
+					this.layoutPreferences.set(this.currentMode(), legacy);
+					layoutStorage.setItem(`rocketbrain.workbench.layout.${this.currentMode()}`, legacy);
+				}
+				layoutStorage.setItem('rocketbrain.workbench.layout.migrated', 'true');
+			}
+		} catch { /* The window can still use its restored layout when storage is unavailable. */ }
+		this.layoutStorage = layoutStorage;
 		this.titleBar = layout.getContainer(window, Parts.TITLEBAR_PART)?.querySelector<HTMLElement>('.titlebar-container') ?? undefined;
 		const activityBar = layout.getContainer(window, Parts.ACTIVITYBAR_PART);
 
@@ -252,13 +417,15 @@ class RocketbrainWorkbench {
 		const transaction = () => trusted() && this.context.getContextKeyValue('rocketbrain.sqlToolbarPendingTransaction') === true;
 
 		this.javaActions = [
-			{ label: 'Build', icon: 'tools', command: 'rocketbrain.java.workbench.build', enabled: project },
+			{ label: 'Build', icon: 'tools', command: 'rocketbrain.java.workbench.build', enabled: project, compact: true },
 			{ label: 'Run Java', icon: 'play', run: () => this.launchJava(false), enabled: project, primary: true },
 			{ label: 'Debug Java', icon: 'debug-alt', run: () => this.launchJava(true), enabled: project },
 			{ label: 'Stop', icon: 'debug-stop', command: 'rocketbrain.java.workbench.stop', enabled: activeDebug, compact: true },
 			{ label: 'Test', icon: 'beaker', command: 'rocketbrain.java.testing.discover', enabled: project },
 			{ label: 'Java Setup', icon: 'gear', command: 'rocketbrain.java.setup' },
 		];
+		this.javaOverflowActions = this.javaActions.filter(action =>
+			action.label === 'Build' || action.label === 'Test' || action.label === 'Java Setup');
 
 		this.databaseActions = [
 			{ label: 'New Connection', icon: 'plug', command: 'rocketbrain.connections.add', enabled: trusted },
@@ -267,6 +434,7 @@ class RocketbrainWorkbench {
 			{ label: 'Commit', icon: 'check', command: 'rocketbrain.commit', enabled: transaction, compact: true },
 			{ label: 'Rollback', icon: 'discard', command: 'rocketbrain.rollback', enabled: transaction, compact: true },
 		];
+		this.databaseOverflowActions = this.databaseActions.filter(action => action.label !== 'Run SQL');
 
 		this.commonActions = [
 			{ label: 'Find File', icon: 'search', command: 'workbench.action.quickOpen', compact: true },
@@ -282,42 +450,92 @@ class RocketbrainWorkbench {
 			button.lastElementChild!.textContent = label;
 			modes.append(button);
 		}
+		const projectGroup = this.group('Project', 'rb-header-project');
+		this.projectWidget = this.button({ label: 'Open Project', icon: 'folder', run: () => this.openProjectMenu() });
+		projectGroup.append(this.projectWidget);
+		const branchGroup = this.group('Version control branch', 'rb-header-branch');
+		this.branchWidget = this.button({ label: 'Version Control', icon: 'source-control', run: async () => {
+			await this.commands.executeCommand('git.checkout');
+			await this.refreshHeaderWidgets();
+		} });
+		branchGroup.append(this.branchWidget);
+		this.runConfigurationGroup = this.group('Run configuration', 'rb-header-run-configuration');
+		this.runConfigurationWidget = this.button({ label: 'Current File', icon: 'play-circle', run: () => this.selectRunConfiguration() });
+		this.runConfigurationGroup.append(this.runConfigurationWidget);
 
 		this.javaNavigation = this.group('Java actions', 'rb-workbench-actions');
-		this.javaNavigation.append(...this.javaActions.map(action => this.button(action)));
+		this.javaNavigation.append(...this.javaActions.filter(action => !this.javaOverflowActions.includes(action))
+			.map(action => this.button(action)),
+			this.button({ label: 'More Java Actions', icon: 'ellipsis', compact: true,
+				run: () => this.openMoreJavaActions() }));
 		this.databaseNavigation = this.group('Database actions', 'rb-workbench-actions');
-		this.databaseNavigation.append(...this.databaseActions.map(action => this.button(action)));
+		this.databaseNavigation.append(...this.databaseActions.filter(action => !this.databaseOverflowActions.includes(action))
+			.map(action => this.button(action)),
+			this.button({ label: 'More Database Actions', icon: 'ellipsis', compact: true,
+				run: () => this.openMoreDatabaseActions() }));
 		const utilities = this.group('Workspace utilities', 'rb-workbench-utilities');
 		utilities.append(...this.commonActions.map(action => this.button(action)));
-		header.append(modes, this.javaNavigation, this.databaseNavigation, utilities);
-
 		const rail = this.element('nav', 'rb-workbench-tool-rail');
 		rail.setAttribute('aria-label', 'Tool windows');
 		this.javaToolActions = [
 			this.toolWindow('Project', 'files', projectContainer, Parts.SIDEBAR_PART, 'container'),
-			this.toolWindow('Bookmarks', 'bookmark', 'rocketbrain.bookmarks.view', Parts.SIDEBAR_PART),
 			this.toolWindow('Structure', 'symbol-method', 'outline', Parts.AUXILIARYBAR_PART),
-			this.toolWindow('Version Control', 'source-control', sourceControlContainer, Parts.SIDEBAR_PART, 'container'),
-			this.toolWindow('Output', 'output', 'workbench.panel.output', Parts.PANEL_PART),
 			this.toolWindow('Run', 'play', 'rocketbrain.java.runTool', Parts.PANEL_PART),
-			this.toolWindow('Debug', 'debug-alt', debugContainer, Parts.PANEL_PART, 'container'),
-			this.toolWindow('Problems', 'warning', 'workbench.panel.markers.view', Parts.PANEL_PART),
-			this.toolWindow('Services', 'server', 'rocketbrain.java.servicesTool', Parts.PANEL_PART),
 			this.toolWindow('Terminal', 'terminal', 'terminal', Parts.PANEL_PART),
+			this.toolWindow('Problems', 'warning', 'workbench.panel.markers.view', Parts.PANEL_PART),
+			this.toolWindow('Version Control', 'source-control', sourceControlContainer, Parts.SIDEBAR_PART, 'container'),
 		];
 		this.databaseToolActions = [
-			this.toolWindow('Database Explorer', 'database', projectContainer, Parts.SIDEBAR_PART, 'container'),
+			this.toolWindow('Database Explorer', 'database', databaseContainer, Parts.SIDEBAR_PART, 'container'),
 			this.toolWindow('Database Output', 'output', resultsContainer, Parts.PANEL_PART, 'container'),
 			this.toolWindow('Files', 'folder', filesContainer, Parts.AUXILIARYBAR_PART, 'container'),
 			this.toolWindow('Agent Sessions', 'comment-discussion', 'rocketbrain.agentSessions.view', Parts.PANEL_PART),
 		];
-		this.toolActions = [...this.javaToolActions, ...this.databaseToolActions];
+		const databaseToolIds = [databaseContainer, resultsContainer, filesContainer, 'rocketbrain.agentSessions.view'];
+		if (this.layoutStorage?.getItem('rocketbrain.workbench.databasePinnedTools') == null) {
+			for (const id of databaseToolIds) this.pinnedDatabaseTools.add(id);
+		}
+		this.databaseTopTools = this.group('Database tool window bar', 'rb-database-top-tools');
+		this.databasePinnedTools = this.group('Pinned database tool windows', 'rb-database-pinned-tools');
+		this.databaseTopActions = this.databaseToolActions.map((action, index) => {
+			const id = databaseToolIds[index];
+			const kind = index === 3 ? 'view' : 'container';
+			const topAction: WorkbenchAction = {
+				label: action.label, icon: action.icon, compact: true,
+				pressed: action.pressed, run: action.run,
+				contextMenu: (button, point) => this.showToolWindowContextMenu(button, action.label, id, kind,
+					point, () => this.setDatabaseToolPinned(id, false)),
+			};
+			this.button(topAction);
+			return topAction;
+		});
+		this.databaseTopTools.append(this.databasePinnedTools,
+			this.button({ label: 'More Database Tool Windows', icon: 'ellipsis', compact: true,
+				run: () => this.openDatabaseTopMore() }));
+		this.updateDatabasePinnedTools();
+		header.append(projectGroup, branchGroup, this.runConfigurationGroup, this.databaseTopTools,
+			this.javaNavigation, this.databaseNavigation, modes, utilities);
+		const infrastructure = this.toolWindow('Infrastructure', 'server', infrastructureContainer, Parts.SIDEBAR_PART, 'container');
+		this.javaSupplementaryActions = [
+			this.toolWindow('Bookmarks', 'bookmark', 'rocketbrain.bookmarks.view', Parts.SIDEBAR_PART),
+			this.toolWindow('Debug', 'debug-alt', debugContainer, Parts.PANEL_PART, 'container'),
+			this.toolWindow('Output', 'output', 'workbench.panel.output', Parts.PANEL_PART),
+			this.toolWindow('Services', 'server', 'rocketbrain.java.servicesTool', Parts.PANEL_PART),
+			this.toolWindow('Java Tools', 'symbol-class', javaToolsContainer, Parts.SIDEBAR_PART, 'container'),
+			infrastructure,
+		];
+		this.databaseSupplementaryActions = [infrastructure];
+		this.toolActions = [...this.javaToolActions, ...this.databaseToolActions, ...this.javaSupplementaryActions];
 		this.javaTools = this.group('Java tool windows', 'rb-workbench-tool-group');
-		this.javaTools.append(...this.javaToolActions.map(action => this.button(action)));
+		this.javaTools.append(...this.javaToolActions.slice(0, 2).map(action => this.button(action)));
+		this.javaBottomTools = this.group('Java lower tool windows', 'rb-workbench-tool-group rb-java-bottom-tools');
+		this.javaBottomTools.append(this.button(this.javaActions.find(action => action.label === 'Build')!),
+			...this.javaToolActions.slice(2).map(action => this.button(action)));
 		this.databaseTools = this.group('Database tool windows', 'rb-workbench-tool-group');
 		this.databaseTools.append(...this.databaseToolActions.map(action => this.button(action)));
 		rail.append(this.javaTools, this.databaseTools,
-			this.button({ label: 'More Tools', icon: 'ellipsis', run: () => this.openMoreTools(), compact: true }));
+			this.button({ label: 'More Tools', icon: 'ellipsis', run: () => this.openMoreTools(), compact: true }),
+			this.javaBottomTools);
 
 		const style = this.element('style', 'rb-workbench-style');
 		style.textContent = shellStyles;
@@ -325,6 +543,9 @@ class RocketbrainWorkbench {
 		this.titleBar?.append(header);
 		activityBar?.append(rail);
 		this.root.classList.toggle('rb-workbench', this.titleBar !== undefined);
+		window.requestAnimationFrame?.(() => {
+			if (!this.disposed && this.titleBar) this.layout.layout();
+		});
 		this.disposables.add({ dispose: () => {
 			this.disposed = true;
 			this.root.classList.remove('rb-workbench');
@@ -335,11 +556,29 @@ class RocketbrainWorkbench {
 
 		this.updateActions();
 		this.updateToolButtons();
+		for (const [index, action] of this.toolActions.entries()) {
+			this.disposables.add(CommandsRegistry.registerCommand(`rocketbrain.desktop.toolWindow.${index}`, () => action.run?.()));
+		}
+		this.updateToolWindowMenu(this.currentMode());
+		this.disposables.add({ dispose: () => this.clearToolWindowMenu() });
+		this.updateNamedLayoutMenu(this.currentMode());
+		this.disposables.add({ dispose: () => this.clearNamedLayoutMenu() });
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toggleToolWindows', () => this.toggleToolWindows()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toggleToolWindowBars', () => this.toggleToolWindowBars()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toggleSingleToolWindowBar', () => this.toggleSingleToolWindowBar()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.hideActiveToolWindow', () => this.hideActiveToolWindow()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.resetToolWindowLayout', () => this.resetToolWindowLayout()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.saveNewLayout', () => this.saveNewLayout()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.saveCurrentLayout', () => this.saveCurrentLayout()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.quickSwitchScheme', () => this.quickSwitchScheme()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.quickSwitchLayout', () => this.quickSwitchLayout()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.captureCurrentLayout', () => this.captureCurrentLayout()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.refreshGitHeader', () => this.refreshHeaderWidgets()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.switchEditorOrTool', () => this.switchEditorOrTool()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.recentChanges', accessor => this.recentChanges(workingCopyHistory(accessor))));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.focusLastTool', () => this.focusLastTool()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.stretchTool', (_, direction: StretchDirection) => this.stretchTool(direction)));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.promptForm', (_, request: DialogRequest) => this.promptForm(request)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.compareOptions', () => this.compareOptions()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.acceptRightDiff', () => this.acceptRightDiff()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.showSelectedChange', () => this.showSelectedChange()));
@@ -357,10 +596,150 @@ class RocketbrainWorkbench {
 		this.disposables.add(this.context.onDidChangeContext(event => {
 			if (event.affectsSome(stateKeys)) {
 				this.updateActions();
+				if (event.affectsSome(modeStateKeys)) {
+					this.updateToolWindowMenu(this.currentMode());
+					this.updateNamedLayoutMenu(this.currentMode());
+				}
 				this.scheduleLayout();
 			}
 		}));
 		this.scheduleLayout();
+		void this.refreshHeaderWidgets();
+		this.disposables.add({ dispose: () => {
+			this.closeDialog?.();
+			this.closeToolWindowMenu?.();
+		} });
+		const captureBeforeClose = () => {
+			if (!this.disposed && this.appliedMode === this.currentMode()) this.captureVisibleLayoutIfChanged();
+		};
+		window.addEventListener('beforeunload', captureBeforeClose);
+		this.disposables.add({ dispose: () => window.removeEventListener('beforeunload', captureBeforeClose) });
+		const onWindowFocus = () => { void this.refreshHeaderWidgets(); };
+		window.addEventListener('focus', onWindowFocus);
+		this.disposables.add({ dispose: () => window.removeEventListener('focus', onWindowFocus) });
+	}
+
+	private promptForm(request: DialogRequest): Promise<DialogResult | undefined> {
+		if (this.closeDialog || !request || typeof request.title !== 'string' || request.title.length > 160 ||
+			!Array.isArray(request.fields) || request.fields.length > 24 || !Array.isArray(request.actions) ||
+			request.actions.length < 1 || request.actions.length > 5) {
+			throw new Error('The dialog request is invalid or another dialog is open.');
+		}
+		const names = new Set<string>();
+		for (const field of request.fields) {
+			if (!field || !/^[a-z][a-zA-Z0-9]{0,39}$/.test(field.name) || names.has(field.name) ||
+				typeof field.label !== 'string' || field.label.length > 120 ||
+				!['text', 'password', 'number', 'checkbox', 'select'].includes(field.type) ||
+				field.type === 'select' && (!Array.isArray(field.options) || field.options.length > 100)) {
+				throw new Error('The dialog contains an invalid field.');
+			}
+			names.add(field.name);
+		}
+		if (request.actions.some(action => !action || !/^[a-z][a-z-]{0,39}$/.test(action.id) ||
+			typeof action.label !== 'string' || action.label.length > 120)) {
+			throw new Error('The dialog contains an invalid action.');
+		}
+		const document = this.root.ownerDocument;
+		const previous = document.activeElement as HTMLElement | null;
+		const backdrop = this.element('div', 'rb-dialog-backdrop');
+		const dialog = this.element('div', 'rb-dialog');
+		dialog.setAttribute('role', 'dialog');
+		dialog.setAttribute('aria-modal', 'true');
+		dialog.setAttribute('aria-label', request.title);
+		const heading = this.element('h2', 'rb-dialog-title');
+		heading.textContent = request.title;
+		dialog.append(heading);
+		if (request.description) {
+			const description = this.element('p', 'rb-dialog-description');
+			description.textContent = request.description.slice(0, 600);
+			dialog.append(description);
+		}
+		const form = this.element('form', 'rb-dialog-form');
+		const controls = new Map<string, HTMLInputElement | HTMLSelectElement>();
+		for (const field of request.fields) {
+			const label = this.element('label', 'rb-dialog-field');
+			const caption = this.element('span', 'rb-dialog-caption');
+			caption.textContent = field.label;
+			label.append(caption);
+			const control = field.type === 'select' ? this.element('select', 'rb-dialog-input') : this.element('input', 'rb-dialog-input');
+			if (control instanceof HTMLInputElement) {
+				control.type = field.type === 'select' ? 'text' : field.type;
+				if (field.type === 'checkbox') control.checked = field.value === true;
+				else control.value = typeof field.value === 'string' ? field.value : '';
+				if (field.maxLength && field.type !== 'number') control.maxLength = Math.min(field.maxLength, 4096);
+			} else {
+				for (const option of field.options ?? []) {
+					const element = this.element('option', '');
+					element.textContent = option.label.slice(0, 120);
+					element.value = option.value.slice(0, 120);
+					control.append(element);
+				}
+				control.value = typeof field.value === 'string' ? field.value : '';
+			}
+			if (field.placeholder) control.setAttribute('placeholder', field.placeholder.slice(0, 160));
+			control.required = field.required === true;
+			label.append(control);
+			form.append(label);
+			controls.set(field.name, control);
+		}
+		const footer = this.element('div', 'rb-dialog-actions');
+		const buttons: HTMLButtonElement[] = [];
+		for (const action of request.actions) {
+			const button = this.element('button', 'rb-dialog-button');
+			button.type = 'button';
+			button.textContent = action.label.slice(0, 120);
+			button.classList.toggle('rb-dialog-primary', action.primary === true);
+			button.dataset.action = action.id;
+			footer.append(button);
+			buttons.push(button);
+		}
+		form.append(footer);
+		dialog.append(form);
+		backdrop.append(dialog);
+		this.root.append(backdrop);
+		return new Promise(resolve => {
+			let finished = false;
+			const finish = (result?: DialogResult) => {
+				if (finished) return;
+				finished = true;
+				this.closeDialog = undefined;
+				backdrop.remove();
+				previous?.focus?.();
+				resolve(result);
+			};
+			this.closeDialog = () => finish();
+			for (const button of buttons) button.addEventListener('click', () => {
+				if (button.dataset.action !== 'cancel' && button.dataset.action !== 'advanced' && !form.reportValidity()) return;
+				const values: Record<string, string | boolean> = {};
+				for (const [name, control] of controls) {
+					values[name] = control instanceof HTMLInputElement && control.type === 'checkbox' ? control.checked : control.value;
+				}
+				finish({ action: button.dataset.action!, values });
+			});
+			dialog.addEventListener('keydown', event => {
+				if (event.key === 'Escape') {
+					event.preventDefault();
+					event.stopPropagation();
+					finish();
+				} else if (event.key === 'Tab') {
+					const focusable = [...controls.values(), ...buttons];
+					const first = focusable[0];
+					const last = focusable.at(-1);
+					if (event.shiftKey && document.activeElement === first) {
+						event.preventDefault();
+						last?.focus();
+					} else if (!event.shiftKey && document.activeElement === last) {
+						event.preventDefault();
+						first?.focus();
+					}
+				}
+			});
+			form.addEventListener('submit', event => {
+				event.preventDefault();
+				buttons.find(button => button.classList.contains('rb-dialog-primary'))?.click();
+			});
+			(controls.values().next().value ?? buttons[0]).focus();
+		});
 	}
 
 	private element<K extends keyof HTMLElementTagNameMap>(tag: K, className: string): HTMLElementTagNameMap[K] {
@@ -395,6 +774,25 @@ class RocketbrainWorkbench {
 		};
 		button.addEventListener('click', click);
 		this.disposables.add({ dispose: () => button.removeEventListener('click', click) });
+		if (action.contextMenu) {
+			const contextMenu = (event: MouseEvent) => {
+				event.preventDefault();
+				event.stopPropagation();
+				action.contextMenu?.(button, { x: event.clientX, y: event.clientY });
+			};
+			const contextKey = (event: KeyboardEvent) => {
+				if (event.key !== 'ContextMenu' && !(event.key === 'F10' && event.shiftKey)) return;
+				event.preventDefault();
+				event.stopPropagation();
+				action.contextMenu?.(button);
+			};
+			button.addEventListener('contextmenu', contextMenu);
+			button.addEventListener('keydown', contextKey);
+			this.disposables.add({ dispose: () => {
+				button.removeEventListener('contextmenu', contextMenu);
+				button.removeEventListener('keydown', contextKey);
+			} });
+		}
 		action.button = button;
 		return button;
 	}
@@ -406,17 +804,71 @@ class RocketbrainWorkbench {
 	private updateActions(): void {
 		const database = this.currentMode() === 'database';
 		this.root.dataset.rocketbrainMode = database ? 'database' : 'java';
+		const workspaceName = this.workspace.getWorkspace?.()?.folders?.[0]?.name;
+		this.setHeaderLabel(this.projectWidget, workspaceName || 'Open Project');
 		this.javaMode.setAttribute('aria-pressed', String(!database));
 		this.databaseMode.setAttribute('aria-pressed', String(database));
-		for (const element of [this.javaNavigation, this.javaTools]) {
+		this.runConfigurationGroup.hidden = database;
+		this.databaseTopTools.hidden = !database || !this.singleToolWindowBar;
+		this.runConfigurationWidget.disabled = !workspaceName || this.context.getContextKeyValue('isWorkspaceTrusted') !== true;
+		for (const element of [this.javaNavigation, this.javaTools, this.javaBottomTools]) {
 			element.hidden = database;
 		}
 		for (const element of [this.databaseNavigation, this.databaseTools]) {
 			element.hidden = !database;
 		}
 		for (const action of [...this.commonActions, ...this.javaActions, ...this.databaseActions]) {
-			action.button!.disabled = action.enabled?.() === false;
+			if (action.button) action.button.disabled = action.enabled?.() === false;
 		}
+	}
+
+	private setHeaderLabel(button: HTMLButtonElement, label: string): void {
+		button.lastElementChild!.textContent = label;
+		button.title = label;
+		button.setAttribute('aria-label', label);
+	}
+
+	private async openProjectMenu(): Promise<void> {
+		const selection = await this.quickInput.pick([
+			{ label: 'Recent Projects', command: 'workbench.action.openRecent' },
+			{ label: 'Open Project…', command: 'workbench.action.files.openFolder' },
+		], { placeHolder: 'Select or open a project' });
+		if (selection) await this.commands.executeCommand(selection.command);
+	}
+
+	private async selectRunConfiguration(): Promise<void> {
+		const configurations = await this.commands.executeCommand<Array<{ id: string; name: string }>>(
+			'rocketbrain.java.workbench.listRunConfigurations') ?? [];
+		const selection = await this.quickInput.pick([
+			{ label: 'Current File', id: null as string | null },
+			...configurations.map(configuration => ({ label: configuration.name, id: configuration.id })),
+			{ label: 'Edit Configurations…', id: 'edit' },
+		], { placeHolder: 'Run configuration' });
+		if (!selection) return;
+		if (selection.id === 'edit') {
+			await this.commands.executeCommand('rocketbrain.java.workbench.configureRun');
+		} else {
+			await this.commands.executeCommand('rocketbrain.java.workbench.selectRunConfiguration', selection.id);
+		}
+		await this.refreshHeaderWidgets();
+	}
+
+	private async refreshHeaderWidgets(): Promise<void> {
+		const ticket = ++this.headerRefresh;
+		try {
+			const canReadRun = this.currentMode() === 'java' && this.context.getContextKeyValue('isWorkspaceTrusted') === true &&
+				Number(this.context.getContextKeyValue('workspaceFolderCount')) > 0;
+			const [branch, selected] = await Promise.all([
+				this.commands.executeCommand<{ label?: string; available?: boolean }>('rocketbrain.desktop.gitBranch'),
+				canReadRun ? this.commands.executeCommand<{ id: string; name: string } | null>(
+					'rocketbrain.java.workbench.getSelectedRunConfiguration') : Promise.resolve(null),
+			]);
+			if (this.disposed || ticket !== this.headerRefresh) return;
+			this.setHeaderLabel(this.branchWidget, branch?.label || 'Version Control');
+			this.branchWidget.disabled = branch?.available === false;
+			this.selectedRunConfiguration = selected ?? null;
+			this.setHeaderLabel(this.runConfigurationWidget, selected?.name || 'Current File');
+		} catch { /* Built-in extensions can still be activating. */ }
 	}
 
 	private async switchMode(mode: WorkspaceMode): Promise<void> {
@@ -434,7 +886,256 @@ class RocketbrainWorkbench {
 			this.restoreToolWindows(false);
 			await this.arrange(mode);
 			this.appliedMode = mode;
+			this.updateToolWindowMenu(mode);
 		}).catch(error => this.notifications.error(error));
+	}
+
+	private clearToolWindowMenu(): void {
+		for (const item of this.toolWindowMenuItems.splice(0)) item.dispose();
+	}
+
+	private updateToolWindowMenu(mode: WorkspaceMode): void {
+		this.clearToolWindowMenu();
+		const actions = mode === 'database'
+			? [...this.databaseToolActions, ...this.databaseSupplementaryActions]
+			: [...this.javaToolActions, ...this.javaSupplementaryActions];
+		for (const [order, action] of actions.entries()) {
+			const index = this.toolActions.indexOf(action);
+			this.toolWindowMenuItems.push(MenuRegistry.appendMenuItem(toolWindowsMenu, {
+				group: 'navigation', order,
+				command: { id: `rocketbrain.desktop.toolWindow.${index}`, title: action.label },
+			}));
+		}
+	}
+
+	private clearNamedLayoutMenu(): void {
+		for (const item of this.namedLayoutMenuItems.splice(0)) item.dispose();
+	}
+
+	private updateNamedLayoutMenu(mode: WorkspaceMode): void {
+		this.clearNamedLayoutMenu();
+		const selected = this.activeNamedLayouts.get(mode);
+		this.namedLayoutMenuItems.push(MenuRegistry.appendMenuItem(layoutsMenu, {
+			group: 'navigation', order: 0,
+			command: { id: 'rocketbrain.desktop.resetToolWindowLayout', title: 'Default',
+				...(!selected ? { icon: { id: 'check' } } : {}) },
+		}));
+		if (selected) {
+			this.namedLayoutMenuItems.push(MenuRegistry.appendMenuItem(layoutsMenu, {
+				group: 'save', order: 1,
+				command: { id: 'rocketbrain.desktop.saveCurrentLayout', title: 'Save Changes in Current Layout' },
+			}));
+		}
+		for (const [index, layout] of this.namedLayouts.filter(entry => entry.mode === mode).entries()) {
+			const submenu = MenuId.for(`RocketbrainNamedLayout.${mode}.${layout.id}`);
+			const prefix = `rocketbrain.desktop.namedLayout.${mode}.${layout.id}`;
+			this.namedLayoutMenuItems.push(MenuRegistry.appendMenuItem(layoutsMenu, {
+				group: 'navigation', order: index + 1, submenu,
+				title: layout.name,
+				...(selected === layout.id ? { icon: { id: 'check' } } : {}),
+			}));
+			for (const [action, order] of [['Apply', 0], ['Rename', 1], ['Delete', 2]] as const) {
+				if (action === 'Delete' && selected === layout.id) continue;
+				const id = `${prefix}.${action.toLowerCase()}`;
+				this.namedLayoutMenuItems.push(CommandsRegistry.registerCommand(id, () =>
+					action === 'Apply' ? this.applyNamedLayout(layout.id) :
+						action === 'Rename' ? this.renameNamedLayout(layout.id) : this.deleteNamedLayout(layout.id)));
+				this.namedLayoutMenuItems.push(MenuRegistry.appendMenuItem(submenu, {
+					group: 'navigation', order, command: { id, title: action },
+				}));
+			}
+		}
+	}
+
+	private persistNamedLayouts(): void {
+		try { this.layoutStorage?.setItem('rocketbrain.workbench.namedLayouts.v1', JSON.stringify(this.namedLayouts)); }
+		catch { this.notifications.error('Unable to save layouts in this profile.'); }
+	}
+
+	private setActiveNamedLayout(mode: WorkspaceMode, id: string | undefined): void {
+		if (id) this.activeNamedLayouts.set(mode, id);
+		else this.activeNamedLayouts.delete(mode);
+		try { this.layoutStorage?.setItem(`rocketbrain.workbench.activeNamedLayout.${mode}`, id ?? ''); }
+		catch { this.notifications.error('Unable to save the selected layout in this profile.'); }
+		if (this.currentMode() === mode) this.updateNamedLayoutMenu(mode);
+	}
+
+	private async promptLayoutName(title: string, existing?: NamedLayout): Promise<string | undefined> {
+		const result = await this.promptForm({
+			title,
+			fields: [{ name: 'name', label: 'Name', type: 'text', value: existing?.name,
+				required: true, maxLength: 80 }],
+			actions: [{ id: 'cancel', label: 'Cancel' },
+				{ id: 'save', label: existing ? 'Rename' : 'Save', primary: true }],
+		});
+		if (result?.action !== 'save') return undefined;
+		const name = String(result.values.name ?? '').normalize('NFC').trim();
+		if (!name || name.length > 80 || /[\x00-\x1f\x7f]/.test(name) || name.toLocaleLowerCase() === 'default') {
+			this.notifications.error('Enter a layout name of 1–80 characters other than Default.');
+			return undefined;
+		}
+		if (this.namedLayouts.some(layout => layout.mode === this.currentMode() && layout.id !== existing?.id &&
+			layout.name.toLocaleLowerCase() === name.toLocaleLowerCase())) {
+			this.notifications.error('A layout with this name already exists.');
+			return undefined;
+		}
+		return name;
+	}
+
+	private async saveNewLayout(): Promise<void> {
+		await this.pending;
+		const mode = this.currentMode();
+		if (this.namedLayouts.filter(layout => layout.mode === mode).length >= 30) {
+			this.notifications.error('This mode already has 30 saved layouts.');
+			return;
+		}
+		const name = await this.promptLayoutName('Save Current Layout as New');
+		if (!name || this.currentMode() !== mode) return;
+		if (this.hiddenToolWindows) this.restoreToolWindows(false);
+		let serial = 1;
+		while (this.namedLayouts.some(layout => layout.mode === mode && layout.id === `layout-${serial}`)) serial++;
+		const layout: NamedLayout = { id: `layout-${serial}`, name, mode,
+			snapshot: this.captureModeLayout(mode) };
+		this.namedLayouts.push(layout);
+		this.persistNamedLayouts();
+		this.rememberLayout('custom', mode);
+		this.setActiveNamedLayout(mode, layout.id);
+	}
+
+	private async saveCurrentLayout(): Promise<void> {
+		await this.pending;
+		const mode = this.currentMode();
+		const layout = this.namedLayouts.find(entry => entry.mode === mode && entry.id === this.activeNamedLayouts.get(mode));
+		if (!layout) return;
+		if (this.hiddenToolWindows) this.restoreToolWindows(false);
+		layout.snapshot = this.captureModeLayout(mode);
+		this.persistNamedLayouts();
+	}
+
+	private async applyNamedLayout(id: string): Promise<void> {
+		await this.pending;
+		const mode = this.currentMode();
+		const layout = this.namedLayouts.find(entry => entry.mode === mode && entry.id === id);
+		if (!layout) return;
+		if (this.hiddenToolWindows) this.restoreToolWindows(false);
+		const position = layout.snapshot.sideBarPosition;
+		if ((position === Position.LEFT || position === Position.RIGHT) && this.layout.getSideBarPosition() !== position) {
+			await this.commands.executeCommand(position === Position.LEFT ?
+				'workbench.action.moveSideBarLeft' : 'workbench.action.moveSideBarRight');
+		}
+		this.rememberLayout('custom', mode);
+		this.modeLayouts.set(mode, layout.snapshot);
+		try { this.layoutStorage?.setItem(`rocketbrain.workbench.layoutState.${mode}`, JSON.stringify(layout.snapshot)); }
+		catch { this.notifications.error('Unable to save the selected layout in this profile.'); }
+		await this.restoreModeLayout(mode);
+		this.setActiveNamedLayout(mode, id);
+	}
+
+	private async renameNamedLayout(id: string): Promise<void> {
+		const mode = this.currentMode();
+		const layout = this.namedLayouts.find(entry => entry.mode === mode && entry.id === id);
+		if (!layout) return;
+		const name = await this.promptLayoutName('Rename Layout', layout);
+		if (!name || this.currentMode() !== mode) return;
+		layout.name = name;
+		this.persistNamedLayouts();
+		this.updateNamedLayoutMenu(mode);
+	}
+
+	private async deleteNamedLayout(id: string): Promise<void> {
+		const mode = this.currentMode();
+		const index = this.namedLayouts.findIndex(entry => entry.mode === mode && entry.id === id);
+		if (index < 0 || this.activeNamedLayouts.get(mode) === id) return;
+		const result = await this.promptForm({
+			title: 'Delete Layout', description: `Delete ${this.namedLayouts[index].name}?`, fields: [],
+			actions: [{ id: 'cancel', label: 'Cancel' }, { id: 'delete', label: 'Delete', primary: true }],
+		});
+		if (result?.action !== 'delete' || this.currentMode() !== mode) return;
+		this.namedLayouts.splice(index, 1);
+		this.persistNamedLayouts();
+		this.updateNamedLayoutMenu(mode);
+	}
+
+	private async quickSwitchScheme(): Promise<void> {
+		await this.pending;
+		if (this.disposed) return;
+		const mode = this.currentMode();
+		const chosen = await this.quickInput.pick([{ label: 'Layout', id: 'layout' }],
+			{ placeHolder: 'Quick Switch Scheme', ignoreFocusLost: true });
+		if (chosen?.id === 'layout' && this.currentMode() === mode) await this.quickSwitchLayout();
+	}
+
+	private async quickSwitchLayout(): Promise<void> {
+		await this.pending;
+		if (this.disposed) return;
+		const mode = this.currentMode();
+		const choices = [{ label: 'Default', id: null as string | null },
+			...this.namedLayouts.filter(layout => layout.mode === mode)
+				.map(layout => ({ label: layout.name, id: layout.id }))];
+		const selected = await this.quickInput.pick(choices, { placeHolder: 'Layout', ignoreFocusLost: true });
+		if (!selected || this.currentMode() !== mode) return;
+		if (selected.id === null) await this.resetToolWindowLayout();
+		else await this.applyNamedLayout(selected.id);
+	}
+
+	private toggleToolWindowBars(): void {
+		this.toolWindowBarsHidden = this.layout.isVisible(Parts.ACTIVITYBAR_PART);
+		this.sideToolWindowBarsHidden.set(this.currentMode(), this.toolWindowBarsHidden);
+		this.sideToolWindowBarsExplicit.set(this.currentMode(), true);
+		this.layout.setPartHidden(this.toolWindowBarsHidden, Parts.ACTIVITYBAR_PART);
+		try {
+			this.layoutStorage?.setItem(`rocketbrain.workbench.toolWindowBarsHidden.${this.currentMode()}`, String(this.toolWindowBarsHidden));
+			this.layoutStorage?.setItem(`rocketbrain.workbench.toolWindowBarsExplicit.${this.currentMode()}`, 'true');
+			this.layoutStorage?.setItem('rocketbrain.workbench.toolWindowBarsHidden', String(this.toolWindowBarsHidden));
+		}
+		catch { /* Keep the current window setting. */ }
+	}
+
+	private toggleSingleToolWindowBar(): void {
+		this.singleToolWindowBar = !this.singleToolWindowBar;
+		try { this.layoutStorage?.setItem('rocketbrain.workbench.singleToolWindowBar', String(this.singleToolWindowBar)); }
+		catch { /* Keep the current window setting. */ }
+		this.applySideToolWindowBars(this.currentMode());
+		this.updateActions();
+	}
+
+	private effectiveSideToolWindowBarsHidden(mode: WorkspaceMode): boolean {
+		const preferred = this.sideToolWindowBarsHidden.get(mode) ?? (mode === 'database');
+		return mode === 'database' && !this.singleToolWindowBar && !this.sideToolWindowBarsExplicit.get(mode)
+			? false : preferred;
+	}
+
+	private applySideToolWindowBars(mode: WorkspaceMode): void {
+		this.toolWindowBarsHidden = this.effectiveSideToolWindowBarsHidden(mode);
+		if (this.layout.isVisible(Parts.ACTIVITYBAR_PART) === this.toolWindowBarsHidden) {
+			this.layout.setPartHidden(this.toolWindowBarsHidden, Parts.ACTIVITYBAR_PART);
+		}
+	}
+
+	private hideActiveToolWindow(): void {
+		const part = this.focusedToolPart();
+		if (part) this.layout.setPartHidden(true, part);
+	}
+
+	private async resetToolWindowLayout(): Promise<void> {
+		this.restoreStructure = false;
+		const mode = this.currentMode();
+		this.toolWindowBarsHidden = mode === 'database';
+		this.sideToolWindowBarsHidden.set(mode, this.toolWindowBarsHidden);
+		this.sideToolWindowBarsExplicit.set(mode, false);
+		try {
+			this.layoutStorage?.setItem(`rocketbrain.workbench.toolWindowBarsHidden.${mode}`, String(this.toolWindowBarsHidden));
+			this.layoutStorage?.setItem(`rocketbrain.workbench.toolWindowBarsExplicit.${mode}`, 'false');
+			this.layoutStorage?.setItem('rocketbrain.workbench.toolWindowBarsHidden', String(this.toolWindowBarsHidden));
+		}
+		catch { /* Keep the current window setting. */ }
+		if (this.layout.getSideBarPosition() !== Position.LEFT) {
+			await this.commands.executeCommand('workbench.action.moveSideBarLeft');
+		}
+		await this.arrange(mode, true);
+		this.appliedMode = mode;
+		this.updateToolWindowMenu(mode);
+		this.setActiveNamedLayout(mode, undefined);
 	}
 
 	private toggleToolWindows(): Promise<void> {
@@ -486,8 +1187,216 @@ class RocketbrainWorkbench {
 		}
 	}
 
-	private async arrange(mode: WorkspaceMode): Promise<void> {
+	private rememberLayout(preference: LayoutPreference, mode = this.currentMode()): void {
+		this.layoutPreferences.set(mode, preference);
+		if (preference === 'default') this.modeLayouts.delete(mode);
+		try {
+			this.layoutStorage?.setItem(`rocketbrain.workbench.layout.${mode}`, preference);
+			if (preference === 'default') this.layoutStorage?.setItem(`rocketbrain.workbench.layoutState.${mode}`, '');
+		} catch { /* Use the current window. */ }
+	}
+
+	private captureModeLayout(mode: WorkspaceMode, persist = true): ModeLayoutSnapshot {
+		const locations: ModeLayoutSnapshot['locations'] = {};
+		const viewLocations: ModeLayoutSnapshot['viewLocations'] = {};
+		for (const id of layoutContainerIds) {
+			const descriptor = this.descriptors.getViewContainerById(id);
+			const location = descriptor && this.descriptors.getViewContainerLocation(descriptor);
+			if (location !== null && location !== undefined) locations[id] = location;
+		}
+		for (const id of layoutViewIds) {
+			const location = this.descriptors.getViewLocationById(id);
+			if (location !== null && location !== undefined) viewLocations[id] = location;
+		}
+		const slots = [
+			['sidebar', Parts.SIDEBAR_PART, ViewContainerLocation.Sidebar],
+			['auxiliary', Parts.AUXILIARYBAR_PART, ViewContainerLocation.AuxiliaryBar],
+			['panel', Parts.PANEL_PART, ViewContainerLocation.Panel],
+		] as const;
+		const visible: ModeLayoutSnapshot['visible'] = {};
+		const parts = {} as ModeLayoutSnapshot['parts'];
+		const sizes: NonNullable<ModeLayoutSnapshot['sizes']> = {};
+		for (const [slot, part, location] of slots) {
+			parts[slot] = this.layout.isVisible(part);
+			if (parts[slot]) visible[slot] = this.visibleCompositeId(part) ?? this.views.getVisibleViewContainer(location)?.id;
+			const size = this.layout.getSize(part);
+			if (Number.isFinite(size.width) && Number.isFinite(size.height)) {
+				sizes[slot] = { width: size.width, height: size.height };
+			}
+		}
+		const snapshot: ModeLayoutSnapshot = {
+			locations, viewLocations, visible, parts,
+			structureVisible: this.views.isViewVisible('outline') && parts.auxiliary,
+			panelPosition: this.layout.getPanelPosition(),
+			sideBarPosition: this.layout.getSideBarPosition(), sizes,
+		};
+		if (persist) {
+			this.modeLayouts.set(mode, snapshot);
+			try { this.layoutStorage?.setItem(`rocketbrain.workbench.layoutState.${mode}`, JSON.stringify(snapshot)); }
+			catch { /* Keep the placement for this window. */ }
+		}
+		return snapshot;
+	}
+
+	private visibleCompositeId(part: ToolWindowPart): string | undefined {
+		const window = this.root.ownerDocument.defaultView!;
+		const host = this.layout.getContainer(window, part);
+		if (!host) return undefined;
+		for (const composite of host.querySelectorAll<HTMLElement>('.composite[id]')) {
+			if (composite.getClientRects().length && composite.getAttribute('aria-hidden') !== 'true' &&
+				window.getComputedStyle(composite).visibility !== 'hidden') {
+				return composite.id;
+			}
+		}
+		return undefined;
+	}
+
+	private async restoreModeLayout(mode: WorkspaceMode): Promise<void> {
+		const snapshot = this.modeLayouts.get(mode);
+		if (!snapshot) {
+			await this.preserveCustomLayout(mode);
+			return;
+		}
+		const validLocation = (value: unknown): value is ViewContainerLocation =>
+			value === ViewContainerLocation.Sidebar || value === ViewContainerLocation.AuxiliaryBar || value === ViewContainerLocation.Panel;
+		const validPosition = (value: unknown): value is Position =>
+			value === Position.LEFT || value === Position.RIGHT || value === Position.TOP || value === Position.BOTTOM;
+		if ((snapshot.sideBarPosition === Position.LEFT || snapshot.sideBarPosition === Position.RIGHT) &&
+			this.layout.getSideBarPosition() !== snapshot.sideBarPosition) {
+			await this.commands.executeCommand(snapshot.sideBarPosition === Position.LEFT ?
+				'workbench.action.moveSideBarLeft' : 'workbench.action.moveSideBarRight');
+		}
+		if (validPosition(snapshot.panelPosition) && this.layout.getPanelPosition() !== snapshot.panelPosition) {
+			this.layout.setPanelPosition(snapshot.panelPosition);
+		}
+		for (const id of layoutContainerIds) {
+			const location = snapshot.locations[id];
+			if (validLocation(location)) this.moveContainer(id, location);
+		}
+		for (const id of layoutViewIds) {
+			const location = snapshot.viewLocations[id];
+			const descriptor = this.descriptors.getViewDescriptorById(id);
+			if (descriptor && validLocation(location) && this.descriptors.getViewLocationById(id) !== location) {
+				this.descriptors.moveViewToLocation(descriptor, location, 'rocketbrain-workbench-user');
+			}
+		}
+		for (const slot of ['sidebar', 'auxiliary', 'panel'] as const) {
+			const id = snapshot.visible[slot];
+			if (snapshot.parts[slot] === true && id) {
+				if (layoutViewIds.includes(id) && this.descriptors.getViewDescriptorById(id)) {
+					await this.views.openView(id);
+				} else if (this.descriptors.getViewContainerById(id)) {
+					await this.views.openViewContainer(id);
+				} else if (this.descriptors.getViewDescriptorById(id)) {
+					await this.views.openView(id);
+				}
+			}
+		}
+		if (mode === 'java' && snapshot.structureVisible) await this.views.openView('outline');
+		for (const [slot, part] of [
+			['sidebar', Parts.SIDEBAR_PART], ['auxiliary', Parts.AUXILIARYBAR_PART], ['panel', Parts.PANEL_PART]
+		] as const) {
+			if (snapshot.parts[slot] === false && this.layout.isVisible(part)) this.layout.setPartHidden(true, part);
+			const size = snapshot.sizes?.[slot];
+			if (this.layout.isVisible(part) && size && Number.isFinite(size.width) && Number.isFinite(size.height) &&
+				size.width >= 100 && size.height >= 100 && size.width <= 10000 && size.height <= 10000) {
+				this.layout.setSize(part, size);
+			}
+		}
+	}
+
+	private async captureCurrentLayout(): Promise<void> {
+		await this.pending;
+		if (this.disposed) return;
+		this.captureVisibleLayoutIfChanged();
+	}
+
+	private captureVisibleLayoutIfChanged(): void {
+		if (this.hiddenToolWindows) this.restoreToolWindows(false);
+		const mode = this.appliedMode ?? this.currentMode();
+		if (this.layoutPreferences.get(mode) !== 'custom' && !this.matchesDefaultLayout(mode)) {
+			this.rememberLayout('custom', mode);
+		}
+		if (this.layoutPreferences.get(mode) === 'custom') this.captureModeLayout(mode);
+	}
+
+	private defaultSideBarWidth(mode: WorkspaceMode): number {
+		const stored = this.defaultSideBarWidths.get(mode);
+		if (stored !== undefined) return stored;
+		const width = mode === 'database'
+			? Math.max(280, Math.min(900, Math.round(this.root.getBoundingClientRect().width / 3)))
+			: this.appliedMode ? 300 : Math.round(this.layout.getSize(Parts.SIDEBAR_PART).width);
+		const result = Number.isFinite(width) && width >= 100 && width <= 10000 ? width : 300;
+		this.defaultSideBarWidths.set(mode, result);
+		try { this.layoutStorage?.setItem(`rocketbrain.workbench.defaultSideBarWidth.${mode}`, String(result)); }
+		catch { /* Use this window's measured default. */ }
+		return result;
+	}
+
+	private matchesDefaultLayout(mode: WorkspaceMode): boolean {
 		const database = mode === 'database';
+		const location = (id: string) => {
+			const descriptor = this.descriptors.getViewContainerById(id);
+			return descriptor && this.descriptors.getViewContainerLocation(descriptor);
+		};
+		return this.layout.isVisible(Parts.SIDEBAR_PART)
+			&& this.layout.isVisible(Parts.ACTIVITYBAR_PART) !== this.toolWindowBarsHidden
+			&& this.layout.getSideBarPosition() === Position.LEFT
+			&& (this.defaultSideBarWidths.get(mode) === undefined ||
+				Math.abs(this.layout.getSize(Parts.SIDEBAR_PART).width - this.defaultSideBarWidths.get(mode)!) <= 2)
+			&& location(projectContainer) === ViewContainerLocation.Sidebar
+			&& location(databaseContainer) === ViewContainerLocation.Sidebar
+			&& location(filesContainer) === (database ? ViewContainerLocation.AuxiliaryBar : ViewContainerLocation.Sidebar)
+			&& location(debugContainer) === ViewContainerLocation.Panel
+			&& location(resultsContainer) === ViewContainerLocation.Panel
+			&& this.layout.getPanelPosition() === Position.BOTTOM
+			&& !this.layout.isVisible(Parts.AUXILIARYBAR_PART)
+			&& !this.layout.isVisible(Parts.PANEL_PART);
+	}
+
+	private async preserveCustomLayout(mode: WorkspaceMode): Promise<void> {
+		const target = mode === 'database' ? databaseContainer : projectContainer;
+		const descriptor = this.descriptors.getViewContainerById(target);
+		const location = descriptor && this.descriptors.getViewContainerLocation(descriptor);
+		if (location === null || location === undefined) {
+			return;
+		}
+		const part = location === ViewContainerLocation.Sidebar ? Parts.SIDEBAR_PART
+			: location === ViewContainerLocation.AuxiliaryBar ? Parts.AUXILIARYBAR_PART
+				: location === ViewContainerLocation.Panel ? Parts.PANEL_PART : undefined;
+		if (part && this.layout.isVisible(part)) {
+			await this.views.openViewContainer(target);
+		}
+	}
+
+	private async arrange(mode: WorkspaceMode, forceDefault = false): Promise<void> {
+		this.applySideToolWindowBars(mode);
+		const firstJavaLayout = !forceDefault && !this.appliedMode && !this.layoutPreferences.has(mode) && mode === 'java';
+		if (!forceDefault && !this.appliedMode && this.layoutPreferences.get(mode) !== 'custom' && !firstJavaLayout) {
+			const sidebar = this.views.getVisibleViewContainer(ViewContainerLocation.Sidebar)?.id;
+			const project = this.descriptors.getViewContainerById(projectContainer);
+			const existingLayout = sidebar === projectContainer || sidebar === databaseContainer
+				|| (!this.layout.isVisible(Parts.SIDEBAR_PART) && this.layout.isVisible(Parts.ACTIVITYBAR_PART))
+				|| (project && this.descriptors.getViewContainerLocation(project) !== ViewContainerLocation.Sidebar);
+			const legacyDatabaseLayout = mode === 'database' && sidebar === projectContainer
+				&& this.layout.isVisible(Parts.PANEL_PART)
+				&& this.views.getVisibleViewContainer(ViewContainerLocation.Panel)?.id === resultsContainer;
+			if (existingLayout && !legacyDatabaseLayout && !this.matchesDefaultLayout(mode)) {
+				this.rememberLayout('custom');
+			}
+		}
+		if (!forceDefault && this.layoutPreferences.get(mode) === 'custom') {
+			await this.restoreModeLayout(mode);
+			return;
+		}
+		if (this.layout.getSideBarPosition() !== Position.LEFT) {
+			await this.commands.executeCommand('workbench.action.moveSideBarLeft');
+		}
+		const database = mode === 'database';
+		if (forceDefault) {
+			this.layout.setPartHidden(true, Parts.PANEL_PART);
+			if (!database) this.layout.setPartHidden(true, Parts.AUXILIARYBAR_PART);
+		}
 		const auxiliaryContainer = this.views.getVisibleViewContainer(ViewContainerLocation.AuxiliaryBar);
 		const panelContainer = this.views.getVisibleViewContainer(ViewContainerLocation.Panel);
 		const auxiliaryUnavailable = auxiliaryContainer && !desktopCommandAvailable(auxiliaryContainer.id);
@@ -502,13 +1411,11 @@ class RocketbrainWorkbench {
 			this.restoreStructure = structureVisible;
 		}
 
-		if (!this.layout.isVisible(Parts.ACTIVITYBAR_PART)) {
-			this.layout.setPartHidden(false, Parts.ACTIVITYBAR_PART);
-		}
 		if (database || this.layout.isVisible(Parts.PANEL_PART)) {
 			this.dockPanelAtBottom();
 		}
 		this.moveContainer(projectContainer, ViewContainerLocation.Sidebar);
+		this.moveContainer(databaseContainer, ViewContainerLocation.Sidebar);
 		this.moveContainer(filesContainer, database ? ViewContainerLocation.AuxiliaryBar : ViewContainerLocation.Sidebar);
 		this.moveContainer(debugContainer, ViewContainerLocation.Panel);
 		this.moveContainer(resultsContainer, ViewContainerLocation.Panel);
@@ -518,20 +1425,26 @@ class RocketbrainWorkbench {
 			this.descriptors.moveViewToLocation(currentOutline, ViewContainerLocation.AuxiliaryBar, 'rocketbrain-workbench');
 		}
 
-		await this.views.openViewContainer(projectContainer);
+		await this.views.openViewContainer(database ? databaseContainer : projectContainer);
 		if (database) {
-			await this.views.openViewContainer(filesContainer);
-			await this.views.openViewContainer(resultsContainer);
+			this.layout.setPartHidden(true, Parts.PANEL_PART);
+			this.layout.setPartHidden(true, Parts.AUXILIARYBAR_PART);
 		} else {
 			if (panelUnavailable || this.views.isViewContainerVisible(resultsContainer)) {
 				this.layout.setPartHidden(true, Parts.PANEL_PART);
 			}
 			if (this.restoreStructure) {
 				await this.views.openView('outline');
-			} else if (auxiliaryUnavailable || filesVisible || restoredEmptyStructure) {
+			} else if (firstJavaLayout || auxiliaryUnavailable || filesVisible || restoredEmptyStructure) {
 				this.layout.setPartHidden(true, Parts.AUXILIARYBAR_PART);
 			}
 		}
+		const targetWidth = this.defaultSideBarWidth(mode);
+		const currentSize = this.layout.getSize(Parts.SIDEBAR_PART);
+		if (Math.abs(currentSize.width - targetWidth) > 2) {
+			this.layout.setSize(Parts.SIDEBAR_PART, { width: targetWidth, height: currentSize.height });
+		}
+		this.rememberLayout('default');
 	}
 
 	private dockPanelAtBottom(): void {
@@ -542,13 +1455,70 @@ class RocketbrainWorkbench {
 
 	private async openMoreTools(): Promise<void> {
 		const mode = this.currentMode();
-		const actions = mode === 'java' ? this.javaToolActions : this.databaseToolActions;
+		const actions = mode === 'java'
+			? [...this.javaToolActions, ...this.javaSupplementaryActions]
+			: [...this.databaseToolActions, ...this.databaseSupplementaryActions];
 		const selected = await this.quickInput.pick(actions.map(action => ({ label: action.label, action })), {
 			placeHolder: 'Select a tool window',
 		});
 		if (!this.disposed && mode === this.currentMode()) {
 			await selected?.action.open?.();
 		}
+	}
+
+	private updateDatabasePinnedTools(): void {
+		for (const action of this.databaseTopActions) action.button?.remove();
+		for (const [index, action] of this.databaseTopActions.entries()) {
+			const id = [databaseContainer, resultsContainer, filesContainer, 'rocketbrain.agentSessions.view'][index];
+			if (this.pinnedDatabaseTools.has(id) && action.button) this.databasePinnedTools.append(action.button);
+		}
+	}
+
+	private setDatabaseToolPinned(id: string, pinned: boolean): void {
+		if (![databaseContainer, resultsContainer, filesContainer, 'rocketbrain.agentSessions.view'].includes(id)) return;
+		if (pinned) this.pinnedDatabaseTools.add(id);
+		else this.pinnedDatabaseTools.delete(id);
+		try { this.layoutStorage?.setItem('rocketbrain.workbench.databasePinnedTools', JSON.stringify([...this.pinnedDatabaseTools])); }
+		catch { /* Keep the current window setting. */ }
+		this.updateDatabasePinnedTools();
+		this.updateToolButtons();
+	}
+
+	private async openDatabaseTopMore(): Promise<void> {
+		if (this.currentMode() !== 'database') return;
+		const ids = [databaseContainer, resultsContainer, filesContainer, 'rocketbrain.agentSessions.view'];
+		const items = this.databaseToolActions.map((action, index) => {
+			const id = ids[index];
+			const pinned = this.pinnedDatabaseTools.has(id);
+			return { label: action.label, id, action,
+				buttons: [{ iconClass: `codicon codicon-${pinned ? 'pinned' : 'pin'}`,
+					tooltip: `${pinned ? 'Unpin' : 'Pin'} ${action.label}`, alwaysVisible: true }] };
+		});
+		const selected = await this.quickInput.pick(items, {
+			placeHolder: 'More tool windows',
+			onDidTriggerItemButton: ({ item }) => this.setDatabaseToolPinned(item.id, !this.pinnedDatabaseTools.has(item.id)),
+		});
+		if (selected && !this.disposed && this.currentMode() === 'database') await selected.action.open?.();
+	}
+
+	private async openMoreJavaActions(): Promise<void> {
+		if (this.currentMode() !== 'java') return;
+		const selected = await this.quickInput.pick(this.javaOverflowActions.map(action => ({
+			label: action.label, action,
+		})), { placeHolder: 'Java actions' });
+		if (!selected || this.disposed || this.currentMode() !== 'java' || selected.action.enabled?.() === false) return;
+		if (selected.action.command) await this.commands.executeCommand(selected.action.command);
+		else await selected.action.run?.();
+	}
+
+	private async openMoreDatabaseActions(): Promise<void> {
+		if (this.currentMode() !== 'database') return;
+		const selected = await this.quickInput.pick(this.databaseOverflowActions.map(action => ({
+			label: action.label, action,
+		})), { placeHolder: 'Database actions' });
+		if (!selected || this.disposed || this.currentMode() !== 'database' || selected.action.enabled?.() === false) return;
+		if (selected.action.command) await this.commands.executeCommand(selected.action.command);
+		else await selected.action.run?.();
 	}
 
 	private switchEditorOrTool(): void {
@@ -564,7 +1534,9 @@ class RocketbrainWorkbench {
 				}
 			}
 		}));
-		const tools = mode === 'java' ? this.javaToolActions : this.databaseToolActions;
+		const tools = mode === 'java'
+			? [...this.javaToolActions, ...this.javaSupplementaryActions]
+			: [...this.databaseToolActions, ...this.databaseSupplementaryActions];
 		const toolChoices: Choice[] = tools.map(tool => ({ label: tool.label, open: () => tool.open?.() }));
 		const choices = [...editorChoices, ...toolChoices];
 		const picker = this.quickInput.createQuickPick<Choice>({ useSeparators: true });
@@ -824,6 +1796,134 @@ class RocketbrainWorkbench {
 		original.pushUndoStop();
 	}
 
+	private showToolWindowContextMenu(button: HTMLButtonElement, label: string, id: string,
+		kind: 'view' | 'container', point?: { x: number; y: number }, unpin?: () => void): void {
+		this.closeToolWindowMenu?.();
+		const document = this.root.ownerDocument;
+		const window = document.defaultView!;
+		const menu = this.element('div', 'rb-tool-window-context-menu');
+		menu.setAttribute('role', 'menu');
+		menu.setAttribute('aria-label', `${label} tool window`);
+		const moveRow = this.element('div', 'rb-tool-window-context-parent');
+		const move = this.element('button', 'rb-tool-window-context-item');
+		move.type = 'button';
+		move.textContent = 'Move to';
+		move.setAttribute('role', 'menuitem');
+		move.setAttribute('aria-haspopup', 'menu');
+		move.setAttribute('aria-expanded', 'false');
+		const submenu = this.element('div', 'rb-tool-window-context-submenu');
+		submenu.setAttribute('role', 'menu');
+		submenu.setAttribute('aria-label', 'Move to');
+		submenu.hidden = true;
+		const close = () => {
+			menu.remove();
+			document.removeEventListener('pointerdown', outside, true);
+			document.removeEventListener('keydown', keydown, true);
+			if (this.closeToolWindowMenu === close) this.closeToolWindowMenu = undefined;
+		};
+		const openSubmenu = () => {
+			submenu.hidden = false;
+			move.setAttribute('aria-expanded', 'true');
+		};
+		const outside = (event: PointerEvent) => {
+			if (!menu.contains(event.target as Node)) close();
+		};
+		const keydown = (event: KeyboardEvent) => {
+			if (event.key === 'Escape') {
+				event.preventDefault();
+				event.stopPropagation();
+				close();
+				button.focus();
+			} else if ((event.key === 'ArrowRight' || event.key === 'ArrowDown') && document.activeElement === move) {
+				event.preventDefault();
+				openSubmenu();
+				(submenu.firstElementChild as HTMLElement | null)?.focus();
+			} else if (event.key === 'ArrowLeft' && submenu.contains(document.activeElement)) {
+				event.preventDefault();
+				submenu.hidden = true;
+				move.setAttribute('aria-expanded', 'false');
+				move.focus();
+			}
+		};
+		move.addEventListener('click', openSubmenu);
+		move.addEventListener('mouseenter', openSubmenu);
+		moveRow.append(move, submenu);
+		for (const destination of ['left', 'right', 'top', 'bottom'] as const) {
+			const item = this.element('button', 'rb-tool-window-context-item');
+			const destinationLabel = destination[0].toUpperCase() + destination.slice(1);
+			item.type = 'button';
+			item.textContent = destinationLabel;
+			item.setAttribute('role', 'menuitem');
+			item.setAttribute('aria-label', destinationLabel);
+			item.addEventListener('click', () => {
+				close();
+				void this.moveToolWindow(id, kind, destination).catch(error => this.notifications.error(error));
+			});
+			submenu.append(item);
+		}
+		const hide = this.element('button', 'rb-tool-window-context-item');
+		hide.type = 'button';
+		hide.textContent = 'Hide';
+		hide.setAttribute('role', 'menuitem');
+		hide.setAttribute('aria-label', 'Hide');
+		hide.disabled = !(kind === 'container' ? this.views.isViewContainerVisible(id) : this.views.isViewVisible(id));
+		hide.addEventListener('click', () => {
+			close();
+			if (kind === 'container') this.views.closeViewContainer(id);
+			else this.views.closeView(id);
+			this.rememberLayout('custom');
+			this.updateToolButtons();
+		});
+		menu.append(moveRow);
+		if (unpin) {
+			const item = this.element('button', 'rb-tool-window-context-item');
+			item.type = 'button';
+			item.textContent = 'Unpin';
+			item.setAttribute('role', 'menuitem');
+			item.setAttribute('aria-label', 'Unpin');
+			item.addEventListener('click', () => { close(); unpin(); });
+			menu.append(item);
+		}
+		menu.append(hide);
+		const rect = button.getBoundingClientRect();
+		const x = Math.max(8, Math.min(point?.x ?? rect.left, window.innerWidth - 188));
+		const y = Math.max(8, Math.min(point?.y ?? rect.bottom, window.innerHeight - 180));
+		menu.style.left = `${x}px`;
+		menu.style.top = `${y}px`;
+		menu.classList.toggle('rb-tool-window-context-flip', x + 320 > window.innerWidth);
+		this.root.append(menu);
+		document.addEventListener('pointerdown', outside, true);
+		document.addEventListener('keydown', keydown, true);
+		this.closeToolWindowMenu = close;
+		move.focus();
+	}
+
+	private async moveToolWindow(id: string, kind: 'view' | 'container', destination: ToolWindowDestination): Promise<void> {
+		const leftIsPrimary = this.layout.getSideBarPosition() === Position.LEFT;
+		const location = destination === 'top' || destination === 'bottom' ? ViewContainerLocation.Panel
+			: destination === 'left' ? (leftIsPrimary ? ViewContainerLocation.Sidebar : ViewContainerLocation.AuxiliaryBar)
+				: (leftIsPrimary ? ViewContainerLocation.AuxiliaryBar : ViewContainerLocation.Sidebar);
+		if (kind === 'container') {
+			const descriptor = this.descriptors.getViewContainerById(id);
+			if (!descriptor) return;
+			if (this.descriptors.getViewContainerLocation(descriptor) !== location) {
+				this.descriptors.moveViewContainerToLocation(descriptor, location, undefined, 'rocketbrain-workbench-user');
+			}
+		} else {
+			const descriptor = this.descriptors.getViewDescriptorById(id);
+			if (!descriptor) return;
+			if (this.descriptors.getViewLocationById(id) !== location) {
+				this.descriptors.moveViewToLocation(descriptor, location, 'rocketbrain-workbench-user');
+			}
+		}
+		if (destination === 'top' || destination === 'bottom') {
+			this.layout.setPanelPosition(destination === 'top' ? Position.TOP : Position.BOTTOM);
+		}
+		this.rememberLayout('custom');
+		await (kind === 'container' ? this.views.openViewContainer(id, true) : this.views.openView(id, true));
+		this.updateToolButtons();
+	}
+
 	private toolWindow(label: string, icon: string, id: string, defaultPart: ToolWindowPart, kind: 'view' | 'container' = 'view'): WorkbenchAction {
 		const container = kind === 'container';
 		const part = () => {
@@ -840,17 +1940,20 @@ class RocketbrainWorkbench {
 		};
 		const pressed = () => this.layout.isVisible(part()) && (container ? this.views.isViewContainerVisible(id) : this.views.isViewVisible(id));
 		const open = async () => {
-			if (part() === Parts.PANEL_PART) {
+			if (part() === Parts.PANEL_PART && this.layoutPreferences.get(this.currentMode()) !== 'custom') {
 				this.dockPanelAtBottom();
 			}
 			await (container ? this.views.openViewContainer(id, true) : this.views.openView(id, true));
+			this.rememberLayout('custom');
 			this.updateToolButtons();
 		};
 		return {
 			label, icon, pressed, open, compact: true,
+			contextMenu: (button, point) => this.showToolWindowContextMenu(button, label, id, kind, point),
 			run: async () => {
 				if (pressed()) {
 					this.layout.setPartHidden(true, part());
+					this.rememberLayout('custom');
 					this.updateToolButtons();
 				} else {
 					await open();
@@ -860,7 +1963,7 @@ class RocketbrainWorkbench {
 	}
 
 	private updateToolButtons(): void {
-		for (const action of this.toolActions) {
+		for (const action of [...this.toolActions, ...this.databaseTopActions]) {
 			action.button?.setAttribute('aria-pressed', String(action.pressed?.() === true));
 		}
 	}
@@ -872,7 +1975,12 @@ class RocketbrainWorkbench {
 		} else {
 			await this.views.openView('rocketbrain.java.runTool');
 		}
-		await this.commands.executeCommand(debug ? 'rocketbrain.java.workbench.debug' : 'rocketbrain.java.workbench.run');
+		if (this.selectedRunConfiguration) {
+			await this.commands.executeCommand(debug ? 'rocketbrain.java.workbench.debug' : 'rocketbrain.java.workbench.run',
+				{ id: this.selectedRunConfiguration.id });
+		} else {
+			await this.commands.executeCommand(debug ? 'rocketbrain.java.debugContextConfiguration' : 'rocketbrain.java.runContextConfiguration');
+		}
 	}
 
 	dispose(): void {

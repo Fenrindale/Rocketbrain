@@ -1,0 +1,85 @@
+# 제품 사용 흐름 기준
+
+Rocketbrain의 목표는 Code OSS를 기반으로 Java·Spring 개발자와 데이터베이스 개발자가 익숙한 위치에서 같은 작업을 시작하고, 같은 순서로 완료할 수 있는 독립 앱이다. 화면 배치, View 설정, 메뉴·단축키·팝업의 진입 위치와 작업 결과를 함께 검증한다. 색상과 아이콘, 제품 이름은 Rocketbrain의 것으로 유지한다.
+
+## 비교 기준
+
+IntelliJ IDEA 2026.3과 DataGrip 2026.3의 설치본을 별도 시험 프로필에서 Craft Anything CLI로 관찰한다. CLI가 조작할 수 없는 Swing 컨트롤의 동작은 해당 제품의 공식 사용 설명서를 기준으로 기록하며, 관찰과 문서 근거를 구분한다. Rocketbrain은 배포용 Windows 설치본을 빈 프로젝트, Java·Spring 프로젝트, SQL 파일, 연결된 데이터 소스 상태에서 직접 조작해 판정한다. [IntelliJ IDEA 사용자 화면](https://www.jetbrains.com/help/idea/new-ui.html) · [DataGrip 사용자 화면](https://www.jetbrains.com/help/datagrip/guided-tour-around-the-user-interface.html)
+
+각 작업은 기본 위치에 진입점이 있고, View 메뉴에서 도구창을 이동·숨김·복원해도 접근 가능하며, 메뉴·단축키가 같은 작업을 열고, 팝업의 입력·취소·확인 뒤 결과가 일치할 때 완료로 판정한다. 도구창 버튼만 있거나 명령 선택창에서 시작하는 경로만 있으면 작업 흐름은 부분 구현이다. 항목별로 빈 상태와 활성 상태를 모두 확인한다.
+
+## View·Window 조작의 판정 경로
+
+| 사용자 동작 | 같은 흐름으로 판정할 결과 |
+| --- | --- |
+| `View → Tool Windows → Project / Database Explorer` | 현재 모드의 도구창 목록이 나오고, 해당 항목을 다시 선택해 열거나 숨길 수 있다. |
+| `View → Appearance → Tool Window Bars` | 도구창 버튼 줄이 숨겨져도 메뉴로 다시 표시할 수 있다. 모드 전환과 재시작에서도 선택이 유지된다. |
+| 도구창 아이콘 우클릭 `Move to → Left / Right / Top / Bottom` | 선택한 도구창이 지정한 가장자리로 이동한다. 다른 도구창의 위치와 사용자 배치를 불필요하게 바꾸지 않는다. |
+| `Window → Active Tool Window → Hide Active Tool Window` | 포커스가 있는 도구창만 닫고 편집기로 돌아간다. |
+| `Window → Active Tool Window → Hide All Windows / Restore Windows` 또는 `Ctrl+Shift+F12` | 열려 있던 도구창만 다시 복원한다. |
+| `Window → Layouts → Default` 또는 `Shift+F12` | 사용자 배치에서 Java 또는 DB 모드의 기본 배치로 돌아간다. |
+| `Window → Layouts`에서 이름을 붙여 저장·적용 | 도구창별 위치·표시·크기·보기 방식까지 저장하고 다시 적용한다. |
+
+위 경로는 [IntelliJ 도구창](https://www.jetbrains.com/help/idea/tool-windows.html), [DataGrip 도구창](https://www.jetbrains.com/help/datagrip/tool-windows.html), [IntelliJ 배치](https://www.jetbrains.com/help/idea/manipulating-the-tool-windows.html), [DataGrip 배치](https://www.jetbrains.com/help/datagrip/manipulating-the-tool-windows.html)의 메뉴와 동작을 기준으로 한다. 설치된 JetBrains 앱의 화면 관찰과 CLI 조작 한계는 [별도 관찰 기록](ui-reference-observations-20261201.md)에 남긴다.
+
+### View 사용자 설정의 현재 판정
+
+| 사용자 작업 | 현재 상태 | 완료 판정에 필요한 결과 |
+| --- | --- | --- |
+| `View → Tool Windows`와 도구창 버튼으로 열기·숨기기 | 부분 구현 | Java·DB 각 모드의 모든 도구창에서 메뉴, 버튼, 단축키가 같은 창을 열고 닫는다. |
+| `View → Appearance → Tool Window Bars` | 부분 구현 | 양옆 버튼 줄의 표시를 바꾸고, 숨긴 상태에서도 메뉴로 복구하며 전환·재시작 뒤에도 유지한다. DataGrip 상단 버튼 줄은 별도로 제어한다. |
+| 도구창 버튼 우클릭 `Move to`·`Hide` | 부분 구현 | 선택한 창만 이동·숨김 처리하고 다른 도구창의 위치와 크기를 유지한다. 창 헤더의 Options·우클릭과 아이콘·헤더 드래그에서도 같은 결과가 나온다. |
+| 창 헤더의 Options·우클릭과 도구창 아이콘·헤더 드래그 | 미구현 | 이동·보기 방식·숨김의 진입점과 이동 결과가 버튼 우클릭 경로와 일치한다. |
+| `Window → Active Tool Window`의 현재 창 숨김·전체 숨김과 복원·마지막 창 이동 | 부분 구현 | 열려 있던 창만 복원하고 포커스가 편집기와 마지막 도구창 사이에서 정확히 이동한다. |
+| `Window → Active Tool Window → Resize`와 최대화 | 부분 구현 | 메뉴의 방향별 크기 변경과 최대화가 현재 창에만 적용되고, 해당 단축키와 결과가 일치한다. |
+| `Window → Layouts → Default`와 `Shift+F12` | 부분 구현 | 현재 모드의 기본 창 위치·표시·크기·보기 방식을 복원하고 사용자가 저장한 다른 배치는 보존한다. |
+| `Window → Layouts`의 새 배치 저장·현재 배치 갱신·적용·이름 변경·삭제 | 부분 구현 | 설치본에서 이름 입력·취소·저장, Apply·Rename·Delete, Java·DB별 목록과 재시작 보존을 확인했다. 도구창마다 독립된 크기·보기 방식까지 저장·복원해야 완료다. |
+| 도구창별 크기와 `View Mode`의 Dock Pinned·Dock Unpinned·Undock·Float·Window | 미구현 | 창마다 보기 방식과 크기를 바꾸고 저장한 배치에서 각각 복원한다. |
+| 도구창 줄 우클릭 `Show Tool Window Names`와 숨긴 줄의 임시 표시 | 미구현 | 이름 표시 설정과 임시 표시 입력이 도구창 줄에 적용되고, 메뉴 복구 경로가 남아 있다. |
+| DataGrip 상단 버튼 줄의 `Use Single Tool Window Bar`, More·Pin·Unpin | 부분 구현, 설치본 확인 | 상단 줄과 양옆 줄을 각각 제어하고 숨긴 창을 More에서 열거나 고정한다. 각 선택의 재시작 보존은 0.25.0 설치본에서 확인했다. 원본에서 상단 줄을 끌 때 측면 줄이 자동으로 나타나는지는 직접 조작 근거가 없다. |
+| 모드 전환·프로세스 재시작 뒤 사용자 배치 | 부분 구현, 설치본 검수 중 | Java와 DB의 위치·표시·크기·보기 방식이 서로 섞이지 않고 재시작 뒤에도 유지된다. |
+| 이름을 붙이지 않은 View 사용자 배치 | 부분 구현, 설치본 확인 | Project 우측 390px와 Database Explorer 좌측 570px가 Java·DB 왕복과 앱 재시작 후 각각 복원됐다. 도구창별 독립 크기와 보기 방식은 남아 있다. |
+
+현재 `desktop/workbench/rocketbrainTitlebar.ts`의 배치 기록은 도구창 컨테이너의 위치와 표시 상태, Sidebar·AuxiliaryBar·Panel 영역의 크기, Sidebar·Panel의 위치를 담는다. 개별 도구창의 크기·순서·보기 방식과 분리된 창의 위치는 담지 못한다. `Move to → Top/Bottom`은 두 위치 모두 Code OSS의 단일 Panel로 보내고 Panel 전체를 옮기므로 여러 도구창을 위와 아래에 독립적으로 놓는 결과를 만들 수 없다. 기반 Code OSS 1.143.1의 `ViewContainerLocation`은 Sidebar·Panel·AuxiliaryBar 세 위치이며, `PaneCompositePartService`는 위치당 한 Part를 사용한다. workbench grid도 고정된 Part를 직렬화한다. 현재 `desktop/patch-workbench.cjs`는 컴파일된 workbench에 기능을 주입하므로, 독립 도킹에는 Code OSS 소스 빌드 기반 포크가 필요하다.
+
+도구창을 독립적으로 배치하기 위한 구현 순서는 다음과 같다.
+
+1. 상단·측면 도구창 줄, 이름 없는 사용자 배치, 메뉴·단축키·재시작의 현재 경로를 설치본에서 검수한다.
+2. 고정된 상위 Code OSS 버전의 소스 빌드·패키징 경로를 마련하고 현재 화면과 명령의 회귀 검사를 통과시킨다.
+3. 도구창별 모드·가장자리·순서·표시·크기·보기 방식·분리된 창의 위치를 저장하는 배치 모델을 만들고 기존 배치 기록을 옮긴다.
+4. 여러 도구창이 같은 가장자리에서 각각 크기를 갖고, 위·아래에도 동시에 놓일 수 있도록 동적 도킹 영역과 분할선을 workbench grid에 연결한다.
+5. 아이콘·헤더 드래그와 Options·우클릭 메뉴, 다섯 보기 방식, 분리된 창을 같은 배치 모델에 연결한다.
+6. Java·DB 각각에서 기본 배치, 변경·취소, 저장·전환·초기화, 모드 전환·프로세스 재시작을 메뉴·마우스·키 입력으로 확인한다.
+
+Java 첫 실행의 설정 흐름과 전용 Build 결과 창도 원본 사용 흐름에 맞춰야 한다. 이 단계들은 소스 구조와 공식 설명서에서 도출한 구현 계획이며, 설치된 JetBrains 앱의 Swing 메뉴를 CLI로 직접 조작해 검증한 결과는 아니다. [IntelliJ 배치 저장](https://www.jetbrains.com/help/idea/tool-window-layouts.html) · [DataGrip 배치 저장](https://www.jetbrains.com/help/datagrip/tool-window-layouts.html) · [도구창 보기 방식](https://www.jetbrains.com/help/idea/viewing-modes.html) · [DataGrip 도구창 버튼](https://www.jetbrains.com/help/datagrip/tool-windows.html)
+
+## 0.24.0 설치본의 확인된 차이
+
+| 작업 | 기준 위치와 흐름 | 0.24.0 설치본 판정 |
+| --- | --- | --- |
+| 프로젝트 선택과 버전 관리 | 창 상단에서 프로젝트와 브랜치에 접근 | Code OSS 메뉴와 별도의 Java·Database 모드 버튼을 사용한다. 기준 위젯과 동작 대조가 필요하다. |
+| 실행 구성 | 상단에서 대상을 고르고 Run·Debug를 실행 | Run·Debug 버튼은 있지만 현재 구성을 상단에서 선택·표시하는 흐름이 없다. |
+| Java Project | 왼쪽 Project 도구창에서 소스·라이브러리를 탐색 | 자체 Project 뷰와 Java Projects 뷰가 한 컨테이너에 쌓인다. |
+| DataGrip Database Explorer | 왼쪽에서 데이터 소스 추가, 선택, 개체 탐색 | Database, Schema Catalog, Database Connections가 한 컨테이너에 분리되어 있다. |
+| DataGrip Files | 오른쪽 도구창에서 파일을 탐색 | 파일 도구창이 있으나 모드 전환 시 위치를 다시 지정한다. |
+| View 사용자 설정 | 메뉴에서 도구창 표시·위치·크기를 변경하고 유지 | 모드 전환 코드가 일부 배치와 패널 표시를 강제로 복원한다. |
+| 데이터 소스 설정 | 탐색기의 추가 버튼에서 드라이버를 고르고 설정 대화창을 완성 | MySQL·MariaDB 양식은 편집기 탭으로 열리고, 다른 엔진은 별도 명령으로 흩어져 있다. |
+| Java 실행 구성·리팩터링 | 현재 화면의 위젯과 작업별 대화창에서 입력·검토 | 여러 단계의 Code OSS 선택창·입력창을 사용하는 경로가 있다. |
+| SQL 실행과 결과 | 콘솔 중앙, 실행 결과와 편집은 Database Output | SQL 콘솔과 결과 패널은 있으나 엔진마다 화면과 연결 경로가 다르다. |
+
+위 표는 제품 전체의 기능 수나 완성률을 뜻하지 않는다. 기존 216개 기능표는 특정 구현 범위를, Windows 키맵 400개 표는 정해 둔 입력·동작 쌍을 집계한다. 두 수치를 이 제품 사용 흐름의 진행률로 사용하지 않는다. [기능별 기존 범위](feature-status.json) · [키맵 판정 범위](desktop-keymap.md)
+
+## 데이터베이스 범위
+
+DataGrip 공식 데이터 소스 설정 안내는 29개 엔진·서비스의 연결 문서를 제공한다. Rocketbrain의 기본 Database Explorer와 편집 가능한 결과 그리드에 통합된 엔진은 현재 MySQL·MariaDB다. 0.25.0 변경에서 사용자 제공 드라이버로 만든 JDBC 프로필도 같은 탐색기에 나타나고, 읽기 쿼리 결과는 하단 그리드에 표시된다. PostgreSQL은 별도의 JDBC 경로와 제한된 단일 셀 편집을 사용한다. SQLite, DuckDB, MongoDB도 별도 도구다. Oracle 구현은 루틴 디버깅을 중심으로 하며 일반 Oracle 데이터 소스의 탐색·SQL·그리드는 통합되지 않았다. SQL Server 전용 공급자는 없다. 각 엔진에 대해 데이터 소스 생성, 연결, 탐색, SQL 또는 해당 질의 실행, 결과 편집, 드라이버 설정, 재연결을 독립적으로 확인해야 한다. [DataGrip 데이터 소스와 드라이버](https://www.jetbrains.com/help/datagrip/data-sources-and-drivers-dialog.html)
+
+우선 검수 대상은 PostgreSQL, MySQL, MariaDB, Microsoft SQL Server, Oracle, SQLite, DuckDB, MongoDB다. 나머지 공식 목록도 지원 여부를 엔진별로 기록한다. SQL 방언·메타데이터·결과 편집을 한 엔진에서 확인한 결과를 다른 엔진에 적용하지 않는다.
+
+현재 주 탐색기에 통합된 엔진 2종 외에 공식 목록에는 Amazon DocumentDB, Amazon DynamoDB, Amazon Redshift, Apache Cassandra, Apache Derby, Apache Hive, Azure SQL Database, ClickHouse, CockroachDB, Couchbase Query Service, DuckDB, Exasol, Google BigQuery, Greenplum, H2, HSQLDB, IBM Db2 LUW, Microsoft SQL Server, Microsoft SQL Server LocalDB, MongoDB, Oracle, PostgreSQL, Redis, Snowflake, SQLite, Sybase ASE, Vertica가 있다. 이 중 일부를 범용 JDBC로 조회할 수 있더라도 전용 데이터 소스·방언·탐색·결과 편집 판정은 별도로 남긴다. [DataGrip 공식 연결 목록](https://www.jetbrains.com/help/datagrip/data-sources-and-drivers-dialog.html)
+
+## 다음 구현 순서
+
+1. Java Project와 Database Explorer를 다른 컨테이너로 분리하고 View 사용자의 배치·표시 설정을 유지한다.
+2. 프로젝트·버전 관리·실행 구성의 상단 위젯과 데이터 소스·실행 구성·리팩터링 대화창을 작업별로 연결한다.
+3. DB 연결과 결과 그리드를 엔진 공통 작업 흐름으로 묶고 PostgreSQL부터 엔진별 연결·메타데이터·SQL·편집을 검증한다.
+4. 설치본에서 클릭·키·팝업 입력·결과·View 재배치와 재시작을 각 상태별로 확인한다.
