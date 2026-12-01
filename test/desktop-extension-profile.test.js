@@ -37,8 +37,14 @@ test('Desktop projection removes exclusive extension contributions and leaves or
   assert.ok(!contributions.themes);
   assert.ok(desktop.enabledApiProposals.includes('treeViewActiveItem'));
   assert.ok(!desktop.categories.includes('Themes'));
-  assert.ok(contributions.viewsWelcome.some(entry =>
-    entry.view === 'rocketbrain.databases' && entry.contents.includes('command:rocketbrain.connections.add')));
+  const databaseWelcome = contributions.viewsWelcome.find(entry => entry.view === 'rocketbrain.databases');
+  assert.ok(databaseWelcome?.contents.includes('Create Data Source'));
+  assert.ok(databaseWelcome.contents.includes('command:rocketbrain.connections.add?%5B%22mysql%22%5D'));
+  assert.ok(databaseWelcome.contents.includes('command:rocketbrain.connections.add?%5B%22mariadb%22%5D'));
+  assert.ok(!databaseWelcome.contents.includes('PostgreSQL'));
+  assert.ok(contributions.viewsContainers.activitybar.some(container => container.id === 'rocketbrain-database-files'));
+  assert.equal(contributions.views['rocketbrain-database-files']?.[0]?.id, 'rocketbrain.dbFiles');
+  assert.equal(contributions.views.explorer?.some(view => view.id === 'rocketbrain.dbFiles') ?? false, false);
   for (const [menu, id] of [['editor/context', 'rocketbrain.sql.copyReference'],
     ['explorer/context', 'rocketbrain.desktop.copySelectedFileReference'],
     ['view/item/context', 'rocketbrain.db.copyObjectReference'], ['view/item/context', 'rocketbrain.connections.copyReference']]) {

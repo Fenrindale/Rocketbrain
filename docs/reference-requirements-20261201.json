@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "asOf": "2026-12-01",
   "purpose": "Reference and requirement register with bounded source progress; not a product parity score.",
-  "method": "Joined all initial reference rows to current historical feature rows by ID. Supplemental source progress is tracked separately from installed-app interaction and reference-product parity.",
+  "method": "Joined all initial reference rows to current historical feature rows by ID. Bounded 0.27.0 installed interactions are separate from source progress and reference-product parity.",
   "sources": {
     "reference": "research/feature-matrix/feature-matrix.json",
     "historicalStatus": "docs/feature-status.json",
@@ -26,10 +26,11 @@
     },
     "historicalOriginalProductParityVerified": 0,
     "referenceDirectInteractionNotAssessedThisRound": 216,
-    "rocketbrainDirectInteractionNotAssessedThisRound": 216,
+    "rocketbrainDirectInteractionNotAssessedThisRound": 213,
     "workflowAcceptancePendingReview": 216,
     "supplementalRequirementsOutsideHistoricalRows": 6,
-    "note": "Historical implementation counts and zero verified full-product parity are inherited records. This register does not claim any new installed-app interaction verification."
+    "rocketbrainDirectInteractionPartiallyObservedThisRound": 3,
+    "note": "Historical implementation counts and zero verified full-product parity are inherited records. Three historical rows have bounded 0.27.0 installed interactions; none is a full workflow or original-product parity finding."
   },
   "rows": [
     {
@@ -49,11 +50,13 @@
       "acceptanceOrigin": "historical-feature-matrix-draft",
       "workflowAcceptanceReview": "pending",
       "referenceDirectInteractionObservation": "not-assessed",
-      "rocketbrainDirectInteractionObservation": "not-assessed",
+      "rocketbrainDirectInteractionObservation": "desktop-0.27.0-partial-installed-interaction",
+      "rocketbrainDirectInteractionEvidence": "docs/desktop-0270-installed-verification-20261201.md",
+      "rocketbrainDirectInteractionScope": "격리 설치본에서 첫 실행 건너뛰기와 Java Home의 왼쪽 세로 작업 버튼·중앙 빠른 작업·상단 겹침 해소를 확인했다.",
       "parityAssessmentThisRound": "not-assessed",
       "currentHistoricalStatus": "partial",
       "currentHistoricalScope": "독립 Windows 앱의 상단에 프로젝트·Git 브랜치·실행 구성·Run·Debug를 배치한다. 왼쪽 Project 도구창과 중앙 편집기를 사용하며, View > Tool Windows와 Window > Active Tool Window에서 도구창을 열고 숨긴다. 도구창 버튼 우클릭과 헤더 Options에서 Move·Hide를 선택하고 버튼을 끌어 가장자리를 바꾼다. 사용자 배치는 모드 전환과 재시작 뒤에도 유지된다.",
-      "currentSourceAddition": "빈 Java 창의 Home·최근 프로젝트와 첫 실행 설정 선택 화면을 소스에 연결했다. 설치본 판정 전의 부분 구현이다.",
+      "currentSourceAddition": "빈 Java 창의 Home·최근 프로젝트와 첫 실행 설정 선택 화면을 연결하고 0.27.0 격리 설치본에서 Home 진입·배치를 부분 확인했다.",
       "currentHistoricalVerification": {
         "state": "desktop-0.26.0-partial",
         "originalProductParityVerified": false
@@ -1121,7 +1124,7 @@
       "parityAssessmentThisRound": "not-assessed",
       "currentHistoricalStatus": "implemented",
       "currentHistoricalScope": "모듈 언어 수준과 클래스 파일의 최소 및 프리뷰 버전을 실제 독립 JVM과 대조한다. 확인한 호환 JDK로 저장된 실행 설정을 바꾼다.",
-      "currentSourceAddition": "Maven·Gradle·Eclipse 및 일반 Java 소스 폴더 가져오기, 관찰된 소스 루트와 모듈 검토, 일반 Java Sources Root 변경을 연결했다. 설치본 JDT 결과는 미검증이다.",
+      "currentSourceAddition": "Maven·Gradle·Eclipse 및 일반 Java 소스 폴더 가져오기, 중첩 Maven·정적 Gradle 모듈 검토와 일반 Java Sources Root 변경을 연결했다. 복사한 Spring 표본의 JDT 결과는 확인했으나 Desktop 가져오기 버튼은 미검증이다.",
       "currentHistoricalVerification": {
         "state": "v0.91-installed-coverage",
         "originalProductParityVerified": false
@@ -3172,10 +3175,13 @@
       "acceptanceOrigin": "historical-feature-matrix-draft",
       "workflowAcceptanceReview": "pending",
       "referenceDirectInteractionObservation": "not-assessed",
-      "rocketbrainDirectInteractionObservation": "not-assessed",
+      "rocketbrainDirectInteractionObservation": "desktop-0.27.0-partial-installed-interaction",
+      "rocketbrainDirectInteractionEvidence": "docs/desktop-0270-installed-verification-20261201.md",
+      "rocketbrainDirectInteractionScope": "격리 설치본에서 중앙 New Data Source와 왼쪽 MySQL 버튼으로 연결 설정 창을 열고 취소했다. 실제 서버 연결은 이 설치본에서 시험하지 않았다.",
       "parityAssessmentThisRound": "not-assessed",
       "currentHistoricalStatus": "implemented",
       "currentHistoricalScope": "MySQL 8 및 9 시험 서버의 연결과 인증 오류를 확인하고 utf8mb4, 시간대·정밀 수 및 해당 서버의 실제 VECTOR를 결과 모델에 보존한다. 왼쪽 Database 헤더와 빈 Database Connections에 연결 추가 진입점이 있다. Database 왼쪽 도구 창에서 연결과 콘솔을 열고 Database Connections 헤더에서 설정을 선택한다.",
+      "currentSourceAddition": "0.27.0 격리 설치본에서 중앙 New Data Source와 왼쪽 MySQL 버튼이 연결 설정 창을 여는 것을 확인했다. 이 설치본의 실서버 접속은 미검증이다.",
       "currentHistoricalVerification": {
         "state": "v0.94-installed-coverage",
         "originalProductParityVerified": false
@@ -4738,7 +4744,7 @@
       "parityAssessmentThisRound": "not-assessed",
       "currentHistoricalStatus": "implemented",
       "currentHistoricalScope": "열별 검색과 타입이 있는 중첩 AND/OR 필터를 서버 매개변수로 실행한다. 이름 붙인 조건을 같은 연결과 테이블에서 새 탭으로 불러온다.",
-      "currentSourceAddition": "선택한 DB 범위의 행 검색 옵션과 FULLTEXT 인덱스 경로를 연결했다. 원본 검색 대화창·결과 이동은 미구현이다.",
+      "currentSourceAddition": "검색어·일치 방식·열·대소문자·DB 범위를 한 화면에서 입력하고 FULLTEXT 인덱스 경로를 선택하도록 연결했다. 원본 팝업 구조와 검색 결과의 행 이동은 미판정이다.",
       "currentHistoricalVerification": {
         "state": "v0.33-installed-coverage",
         "originalProductParityVerified": false
@@ -5630,11 +5636,13 @@
       "acceptanceOrigin": "historical-feature-matrix-draft",
       "workflowAcceptanceReview": "pending",
       "referenceDirectInteractionObservation": "not-assessed",
-      "rocketbrainDirectInteractionObservation": "not-assessed",
+      "rocketbrainDirectInteractionObservation": "desktop-0.27.0-partial-installed-interaction",
+      "rocketbrainDirectInteractionEvidence": "docs/desktop-0270-installed-verification-20261201.md",
+      "rocketbrainDirectInteractionScope": "격리 설치본에서 Database Explorer의 빈 상태와 중앙 New Data Source, 전용 오른쪽 Files 도구창을 눌러 확인했다. 오른쪽 OUTLINE 탭과 도구창별 전체 배치 대조는 남았다.",
       "parityAssessmentThisRound": "not-assessed",
       "currentHistoricalStatus": "partial",
       "currentHistoricalScope": "독립 Windows 앱의 왼쪽 Database Explorer에 저장 데이터 소스와 JDBC 프로필을 함께 표시한다. SQL 콘솔은 중앙에, 실행 결과 그리드는 아래에 열린다. View > Tool Windows에서 Database Explorer·Database Output·Files를 열거나 숨길 수 있다. 기본 사이드바 위치 변경은 모드 전환과 재시작 뒤에도 유지된다.",
-      "currentSourceAddition": "View의 표시 설정과 첫 실행 Database Explorer/Files 도구창 경로를 보완했다. 설치본 UI 배치 동등성은 미판정이다.",
+      "currentSourceAddition": "View의 표시 설정과 첫 실행 Database Explorer/Files 도구창 경로를 보완했다. 0.27.0 격리 설치본에서 빈 DB 화면과 전용 Files 도크 진입을 확인했으나 전체 배치 동등성은 미판정이다.",
       "currentHistoricalVerification": {
         "state": "desktop-0.26.0-partial",
         "originalProductParityVerified": false
@@ -5661,7 +5669,7 @@
       "parityAssessmentThisRound": "not-assessed",
       "currentHistoricalStatus": "implemented",
       "currentHistoricalScope": "언어와 편집 컨텍스트에 맞춰 실행 키를 연결하고, 결과 탭의 접근 가능한 키보드 선택과 원래 SQL 편집기로 돌아가는 명령을 제공한다. 결과 그리드의 데이터 셀에는 단일 Tab 진입점이 있으며, 방향키와 Home·End로 보이는 셀을 이동한다. SQL 편집기 상단의 쿼리 실행과 결과 열기, 셀의 메뉴 진입을 각각 제공한다. 하단 Query Results의 Show Result SQL에서 선택한 결과의 캡처 SQL을 열 수 있다.",
-      "currentSourceAddition": "검색 옵션과 선택한 DB 탐색기 객체의 현재 연결 검증을 연결했다. 원본 팝업·결과 도구창 동등성은 미판정이다.",
+      "currentSourceAddition": "한 화면의 검색 옵션과 선택한 DB 탐색기 객체의 현재 연결 검증을 연결했다. 원본 팝업·결과 도구창 동등성은 미판정이다.",
       "currentHistoricalVerification": {
         "state": "v0.76-installed-coverage",
         "originalProductParityVerified": false
@@ -5745,13 +5753,17 @@
         "ev_802618f85c377b87a3abf2072daf4fdd02024d24aabe3514b86e90d15ccaeeb0"
       ],
       "directReferenceInteractionObservation": "not-assessed",
+      "rocketbrainDirectInteractionObservation": "desktop-0.27.0-skip-and-vscode-editor-import-observed",
+      "rocketbrainDirectInteractionEvidence": "docs/desktop-0270-installed-verification-20261201.md",
       "rocketbrainParityAssessmentThisRound": "not-assessed",
       "currentSourceProgress": {
         "state": "partial-source-wired",
         "evidence": [
           "desktop/workbench/rocketbrainTitlebar.ts",
           "desktop/workbench/rocketbrainWorkbench.css",
-          "test/desktop-workbench.test.js"
+          "src/desktop-settings-import.js",
+          "test/desktop-workbench.test.js",
+          "test/desktop-settings-import.test.js"
         ]
       }
     },
@@ -5821,6 +5833,8 @@
       "requirement": "프로젝트 위젯과 File 메뉴에서 새 프로젝트·열기·최근 항목을 시작하고 Attach/New Window/This Window 분기, Files의 연결된 디렉터리·Scratch·Consoles와 재열기 상태를 판정한다.",
       "detailedChecklist": "docs/reference-datagrip-audit-20261201.md",
       "directReferenceInteractionObservation": "not-assessed",
+      "rocketbrainDirectInteractionObservation": "desktop-0.27.0-files-entry-observed",
+      "rocketbrainDirectInteractionEvidence": "docs/desktop-0270-installed-verification-20261201.md",
       "rocketbrainParityAssessmentThisRound": "not-assessed",
       "currentSourceProgress": {
         "state": "partial-source-wired",

@@ -26,6 +26,11 @@
 	color: var(--vscode-editor-foreground);
 }
 
+.monaco-workbench.rb-workbench .rb-first-run-panel.rb-first-run-review {
+	height: min(560px, 100vh);
+	overflow: auto;
+}
+
 .monaco-workbench.rb-workbench .rb-first-run-brand {
 	position: absolute;
 	top: 18px;
@@ -93,6 +98,53 @@
 	color: var(--vscode-descriptionForeground);
 }
 
+.monaco-workbench.rb-workbench .rb-first-run-preview {
+	box-sizing: border-box;
+	max-height: 112px;
+	overflow: auto;
+	margin: -8px 0 22px;
+	padding: 8px 12px;
+	border: 1px solid var(--vscode-panel-border, var(--rb-border));
+	border-radius: 4px;
+	text-align: left;
+}
+
+.monaco-workbench.rb-workbench .rb-first-run-preview-item {
+	padding: 3px 0;
+	font-size: 11px;
+	word-break: break-word;
+}
+
+.monaco-workbench.rb-workbench .rb-first-run-review .rb-first-run-main {
+	position: relative;
+	top: auto;
+	left: auto;
+	width: min(440px, calc(100% - 48px));
+	margin: 58px auto 32px;
+	transform: none;
+}
+
+.monaco-workbench.rb-workbench .rb-first-run-review .rb-first-run-heading {
+	margin-bottom: 16px;
+}
+
+.monaco-workbench.rb-workbench .rb-first-run-review .rb-first-run-detail {
+	margin: 0 0 12px;
+}
+
+.monaco-workbench.rb-workbench .rb-first-run-review .rb-first-run-preview {
+	max-height: 150px;
+	margin: 0 0 14px;
+}
+
+.monaco-workbench.rb-workbench .rb-first-run-review .rb-first-run-actions {
+	gap: 4px;
+}
+
+.monaco-workbench.rb-workbench .rb-first-run-review .rb-first-run-button {
+	min-height: 30px;
+}
+
 .monaco-workbench.rb-workbench .rb-first-run-footer {
 	position: absolute;
 	right: 18px;
@@ -133,7 +185,7 @@
 	position: relative;
 }
 
-.monaco-workbench.rb-workbench :is(.rb-home-sidebar, .rb-home-editor) {
+.monaco-workbench.rb-workbench :is(.rb-home-sidebar, .rb-home-editor, .rb-database-home-editor) {
 	box-sizing: border-box;
 	position: absolute;
 	inset: 0;
@@ -141,7 +193,7 @@
 	overflow: auto;
 }
 
-.monaco-workbench.rb-workbench :is(.rb-home-sidebar, .rb-home-editor)[hidden] {
+.monaco-workbench.rb-workbench :is(.rb-home-sidebar, .rb-home-editor, .rb-database-home-editor)[hidden] {
 	display: none !important;
 }
 
@@ -164,7 +216,7 @@
 
 .monaco-workbench.rb-workbench .rb-home-project-actions {
 	display: grid;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
+	grid-template-columns: minmax(0, 1fr);
 	gap: 6px;
 }
 
@@ -244,27 +296,53 @@
 
 .monaco-workbench.rb-workbench .rb-home-editor {
 	display: flex;
+	align-items: center;
 	justify-content: center;
-	padding: clamp(45px, 11vh, 115px) 24px 24px;
+	padding: 24px;
 	background: var(--vscode-editor-background);
 	color: var(--vscode-editor-foreground);
 }
 
 .monaco-workbench.rb-workbench .rb-home-center {
-	width: min(620px, 100%);
+	max-width: 100%;
 }
 
 .monaco-workbench.rb-workbench .rb-home-heading { font-size: 26px; }
 .monaco-workbench.rb-workbench .rb-home-description { margin: 9px 0 28px; }
 
 .monaco-workbench.rb-workbench .rb-home-quick-actions {
-	display: grid;
-	grid-template-columns: repeat(3, minmax(0, 1fr));
-	gap: 8px;
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 12px;
 }
 
-@media (max-width: 700px) {
-	.monaco-workbench.rb-workbench .rb-home-quick-actions { grid-template-columns: 1fr; }
+.monaco-workbench.rb-workbench .rb-home-quick-actions .rb-workbench-button {
+	width: auto;
+	min-width: 140px;
+}
+
+.monaco-workbench.rb-workbench .rb-database-home-editor {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 24px;
+	background: var(--vscode-editor-background);
+	color: var(--vscode-editor-foreground);
+}
+
+.monaco-workbench.rb-workbench .rb-database-home-actions {
+	display: flex;
+	justify-content: center;
+}
+
+.monaco-workbench.rb-workbench .rb-database-home-actions .rb-workbench-button {
+	min-width: 158px;
+	height: 36px;
+	justify-content: center;
+	border-color: var(--rb-border);
+	background: var(--vscode-button-secondaryBackground);
+	color: var(--vscode-button-secondaryForeground);
 }
 
 .monaco-workbench.rb-workbench :is(.rb-workbench-actions, .rb-workbench-tool-group, .rb-header-run-configuration, .rb-database-top-tools, .rb-workbench-button)[hidden] {
@@ -378,18 +456,17 @@
 .monaco-workbench.rb-workbench .rb-header-project { grid-column: 1; }
 .monaco-workbench.rb-workbench .rb-header-branch { grid-column: 2; }
 .monaco-workbench.rb-workbench .rb-header-run-configuration {
-	grid-column: 1 / -1;
+	grid-column: 3;
 }
 .monaco-workbench.rb-workbench .rb-database-top-tools {
-	grid-column: 1 / -1;
+	grid-column: 3;
 	display: flex;
 	align-items: center;
 	gap: 5px;
 }
 .monaco-workbench.rb-workbench :is(.rb-header-run-configuration, .rb-database-top-tools) {
-	position: absolute;
-	left: 49%;
-	transform: translateX(-50%);
+	justify-self: center;
+	max-width: 100%;
 }
 .monaco-workbench.rb-workbench .rb-database-pinned-tools {
 	display: flex;
@@ -442,12 +519,6 @@
 	.monaco-workbench.rb-workbench .rb-workbench-actions .rb-workbench-label,
 	.monaco-workbench.rb-workbench .rb-workbench-modes .rb-workbench-label {
 		display: none;
-	}
-	.monaco-workbench.rb-workbench :is(.rb-header-run-configuration, .rb-database-top-tools) {
-		position: static;
-		grid-column: 3;
-		transform: none;
-		justify-self: center;
 	}
 }
 

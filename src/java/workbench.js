@@ -207,26 +207,44 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
     throw M.fail('Select and review the exact Maven or Gradle build file before changing its imported model.');
    }
   }
-  const packaging=expectedModel==='gradle'?null:M.mavenBuildOnlyPackaging(root);
+   const packaging=expectedModel==='gradle'?null:M.mavenBuildOnlyPackaging(root);
   const buildIdentity=packaging&&M.buildFingerprint(root);
-  const members=packaging==='pom'?M.mavenReactorMembers(root,workspace):undefined;
-  const args=packaging?M.includeNonJavaProjects:[];
+   const graph=expectedModel||packaging==='pom'
+    ?M.verifiedModuleGraph(root,expectedModel||'maven',workspace):undefined;
+   if(options.expectedModuleFingerprint&&graph?.fingerprint!==options.expectedModuleFingerprint){
+    throw M.fail('The reviewed project module graph changed. Review the import again.');
+   }
+   const members=graph?.members;
+   const requiredMembers=members?.filter(member=>expectedModel!=='maven'||
+     !M.mavenBuildOnlyPackaging(member));
+   const args=packaging||members?.length?M.includeNonJavaProjects:[];
   const observed=async requireMembers=>{
    const entries=await request('java.project.getAll',args,options.cancellation,operation);
    if(!Array.isArray(entries)||entries.length>M.LIMITS.projects)throw M.fail('Inspect at most 30 imported Java and Maven build projects.');
    const physical=M.observedProjectRoots(entries,workspace);
-   const complete=members?.every(member=>physical.has(member));
-   if(requireMembers&&members&&!complete)return [];
-   if(physical.has(root))return [uri];
-   if(complete)return members.map(member=>pathToFileURL(member).href);
+    const complete=requiredMembers?.length&&requiredMembers.every(member=>physical.has(member));
+    if(requireMembers&&requiredMembers?.length&&!complete)return [];
+    if(physical.has(root))return [uri,...(complete?requiredMembers.map(member=>pathToFileURL(member).href):[])];
+    if(complete)return requiredMembers.map(member=>pathToFileURL(member).href);
    return [];
   };
   const updates=await observed(),known=updates.length>0;
-  if(expectedModel&&known&&!updates.includes(uri))throw M.fail('The selected project root is not directly reported by the Java engine. Review its imported modules first.');
+   if(expectedModel&&known&&!updates.includes(uri)&&!requiredMembers?.length){
+    throw M.fail('The selected project root is not directly reported by the Java engine. Review its imported modules first.');
+   }
   let replaceModel=false;
   if(expectedModel&&known){
-   const settings=await request('java.project.getSettings',[uri,['org.eclipse.jdt.ls.core.natureIds']],options.cancellation,operation);
-   replaceModel=M.projectToolFromNatures(settings?.['org.eclipse.jdt.ls.core.natureIds'])!==expectedModel;
+    if(!updates.includes(uri)){
+     for(const memberUri of updates){
+      const settings=await request('java.project.getSettings',[memberUri,['org.eclipse.jdt.ls.core.natureIds']],options.cancellation,operation);
+      if(M.projectToolFromNatures(settings?.['org.eclipse.jdt.ls.core.natureIds'])!==expectedModel){
+       throw M.fail('Switching build models for an already imported multi-module project is not supported. No model was changed.');
+      }
+     }
+    }else{
+     const settings=await request('java.project.getSettings',[uri,['org.eclipse.jdt.ls.core.natureIds']],options.cancellation,operation);
+     replaceModel=M.projectToolFromNatures(settings?.['org.eclipse.jdt.ls.core.natureIds'])!==expectedModel;
+    }
    if(replaceModel){
     const entries=await request('java.project.getAll',args,options.cancellation,operation);
     const physical=M.observedProjectRoots(entries,workspace);
@@ -252,13 +270,17 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
     }
     await new Promise(resolve=>setTimeout(resolve,200));
    }
-  }else if(!known||members){
+   }else if(!known||requiredMembers?.length){
    while(!(await observed(true)).length)await new Promise(resolve=>setTimeout(resolve,200));
   }
   const result=await refresh({cancellation:options.cancellation},operation);
   if(expectedModel){
    const imported=result.projects.find(project=>project.root===root);
-   if(M.projectToolFromNatures(imported?.natures)!==expectedModel){
+    const modulesConfirmed=requiredMembers?.length&&requiredMembers.every(member=>
+      result.projects.some(project=>project.root===member&&
+        M.projectToolFromNatures(project.natures)===expectedModel));
+    if(requiredMembers?.length?!modulesConfirmed:
+      M.projectToolFromNatures(imported?.natures)!==expectedModel){
     throw M.fail('The Java engine did not confirm the selected '+expectedModel+' project model. Inspect Java output before retrying.');
    }
   }
@@ -268,9 +290,14 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
   if(selectedDescriptor&&options.expectedDescriptorDigest&&M.hash(fs.readFileSync(selectedDescriptor,'utf8'))!==options.expectedDescriptorDigest){
    throw M.fail('The reviewed project descriptor changed during import. Refresh and review the project again.');
   }
+   if(options.expectedModuleFingerprint&&M.verifiedModuleGraph(root,expectedModel,workspace)?.fingerprint!==
+     options.expectedModuleFingerprint){
+    throw M.fail('The reviewed project module graph changed during import. Refresh and review the project again.');
+   }
   if(buildIdentity&&(M.buildFingerprint(root)!==buildIdentity||
      members&&JSON.stringify(M.mavenReactorMembers(root,workspace))!==JSON.stringify(members)||
-     !result.projects.some(project=>M.physicalWorkspacePath(project.root,workspace)===root))){
+      !result.projects.some(project=>M.physicalWorkspacePath(project.root,workspace)===root||
+        requiredMembers?.includes(M.physicalWorkspacePath(project.root,workspace))))){
    throw M.fail('The reviewed Maven build project changed or is no longer observed.');
   }
   return result;

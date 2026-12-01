@@ -23,6 +23,12 @@ Craft Anything CLI 0.6.1로 IntelliJ Home의 **열기·신규·저장소 복제*
 | 새 프로젝트 | 언어·빌드 시스템·이름·위치·JDK·Git·샘플 코드 등을 선택한다. **Home 버튼 직접 관찰, 마법사는 공식 설명서** | Spring Initializr 생성 기능은 별도로 있지만 IntelliJ의 New Project 진입·마법사와 연결되지 않았다. | Java/Maven/Gradle/Spring 표본에서 입력·뒤로·취소·생성·첫 동기화를 확인한다. |
 | 가져오기 완료 화면 | Project 및 Maven/Gradle 도구창, 실패 알림과 실행 구성이 가져온 모델을 반영한다. **이미 열린 Project 창만 직접 관찰** | Project 탐색·작업·실행 기능이 각각 있으나 가져오기 전후 연결 화면을 원본과 대조하지 않았다. | 같은 샘플에서 트리·도구창·실행 구성과 재시작 후 상태를 확인한다. |
 
+## 0.27.0 소스의 다중 모듈 검토
+
+Maven의 로컬 중첩 리액터와 단순한 정적 Gradle `include`는 가져오기 전에 모듈 경로와 각 빌드 파일을 확인한다. 검토 후 하위 빌드 파일이 바뀌면 가져오기를 중단한다. 동적 Gradle 설정, 복합 빌드와 사용자 지정 프로젝트 경로는 선언을 추정하지 않고 JDT가 보고한 프로젝트만 표시한다. 코드 없는 Maven 집계 루트에서도 JDT가 가져온 하위 컴포넌트와 소스 루트를 결과로 보여 준다.
+
+복사한 Spring Maven 리액터에서는 설치된 JDT LS 1.63.0이 3개 컴포넌트를, Spring 애플리케이션을 포함한 Gradle 다중 프로젝트에서는 2개 컴포넌트를 보고했다. 이 검사는 격리된 임시 사본의 언어 엔진 결과다. 새 Desktop 설치본의 가져오기 버튼·진행 화면을 누르거나 IntelliJ의 다중 모듈 화면과 대조한 결과는 아니다.
+
 공식 근거: [Import projects](https://www.jetbrains.com/help/idea/import-project-or-module-wizard.html), [Maven](https://www.jetbrains.com/help/idea/maven-support.html), [Gradle](https://www.jetbrains.com/help/idea/gradle.html), [New Project](https://www.jetbrains.com/help/idea/new-project-wizard.html), [Project security](https://www.jetbrains.com/help/idea/project-security.html), [VS Code에서 이전하기](https://www.jetbrains.com/help/idea/how-to-move-to-intellij-idea-from-vs-code.html).
 
 우선순위는 **빈 화면 세 진입점 → 기존 Maven·Gradle 열기와 신뢰·모델 선택 → JDK·첫 동기화·완료 화면 → 기존 소스·새 프로젝트·복제의 전체 마법사**다. 실제 IntelliJ 대화상자를 Craft로 직접 관찰할 수 있을 때 화면별 위치·입력·취소를 추가하고, 그 전에는 공식 설명서 근거로 표시한다.

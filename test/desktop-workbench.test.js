@@ -250,7 +250,8 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     ['workbench.view.extension.rocketbrain-database', 0],
     ['workbench.view.extension.rocketbrain-java-tools', 0],
     ['workbench.view.extension.rocketbrain-infrastructure', 0],
-    ['workbench.view.explorer', 0], ['workbench.explorer.fileView', 0], ['rocketbrain.dbFiles', 0],
+    ['workbench.view.explorer', 0], ['workbench.explorer.fileView', 0],
+    ['workbench.view.extension.rocketbrain-database-files', 0], ['rocketbrain.dbFiles', 0],
     ['workbench.view.debug', 0], ['workbench.view.extension.rocketbrain-query-panel', 1], ['outline', restoredOutline ? 2 : 0],
     ['workbench.view.scm', 0], ['workbench.panel.output', 1], ['rocketbrain.java.runTool', 1], ['rocketbrain.bookmarks.view', 0],
     ['rocketbrain.java.servicesTool', 1], ['rocketbrain.agentSessions.view', 1],
@@ -332,8 +333,8 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   const showTool = id => {
     const location = kinds.get(id);
     const wasVisible = visible.has(location);
-    const containerId = id === 'rocketbrain.dbFiles' || id === 'workbench.explorer.fileView'
-      ? 'workbench.view.explorer' : id;
+    const containerId = id === 'rocketbrain.dbFiles' ? 'workbench.view.extension.rocketbrain-database-files'
+      : id === 'workbench.explorer.fileView' ? 'workbench.view.explorer' : id;
     visible.set(location, containerId);
     lastVisible.set(location, containerId);
     if (!wasVisible) partListener({ partId: partsByLocation.get(location), visible: true });
@@ -470,6 +471,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     if (id === 'workbench.action.moveSideBarRight') sidebarPosition = 1;
     if (id === 'workbench.action.toggleFullScreen') root.classList.toggle('fullscreen', !root.classList.contains('fullscreen'));
     if (id === 'rocketbrain.desktop.listRecentWorkingTreeChanges') return settings.externalChanges;
+    if (settings.externalCommands?.[id]) return settings.externalCommands[id](...args);
     if (id.startsWith('rocketbrain.mode.')) {
       await commands.executeCommand('rocketbrain.desktop.captureCurrentLayout');
       updateContext('rocketbrain.workspaceMode', id.split('.').at(-1));
@@ -544,18 +546,17 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     },
     {
       getViewContainerById: id => kinds.has(id) ? { id } : null,
-      getViewContainerByViewId: id => kinds.has(id) ? { id: id === 'rocketbrain.dbFiles' ||
-        id === 'workbench.explorer.fileView' ? 'workbench.view.explorer' : id } : null,
+      getViewContainerByViewId: id => kinds.has(id) ? { id: id === 'rocketbrain.dbFiles'
+        ? 'workbench.view.extension.rocketbrain-database-files'
+        : id === 'workbench.explorer.fileView' ? 'workbench.view.explorer' : id } : null,
       getViewContainerLocation: ({ id }) => kinds.get(id),
       moveViewContainerToLocation({ id }, location) {
         moveCalls.push(['container', id, location]);
         const previous = kinds.get(id);
         if (visible.get(previous) === id) visible.delete(previous);
         kinds.set(id, location);
-        if (id === 'workbench.view.explorer') {
-          kinds.set('rocketbrain.dbFiles', location);
-          kinds.set('workbench.explorer.fileView', location);
-        }
+        if (id === 'workbench.view.explorer') kinds.set('workbench.explorer.fileView', location);
+        if (id === 'workbench.view.extension.rocketbrain-database-files') kinds.set('rocketbrain.dbFiles', location);
       },
       getViewDescriptorById: id => kinds.has(id) ? { id } : null,
       getViewLocationById: id => kinds.get(id),
@@ -620,7 +621,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       },
     },
     { async whenInstalledExtensionsRegistered() {} },
-    { error: assert.fail },
+    { error: assert.fail, info: message => events.push(['info', message]) },
     quickInput,
     { getEditors: () => settings.editors ?? [], activeEditor: settings.activeEditor, activeEditorPane: settings.activeEditorPane,
       async openEditor(...args) { events.push(['open-editor', ...args]); } },
@@ -641,6 +642,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     javaTools, javaBottomTools, databaseTools, statusItems,
     homeSidebar: parts.get('workbench.parts.sidebar').querySelector('.rb-home-sidebar'),
     homeEditor: parts.get('workbench.parts.editor').querySelector('.rb-home-editor'),
+    databaseHomeEditor: parts.get('workbench.parts.editor').querySelector('.rb-database-home-editor'),
     get firstRun() { return root.querySelector('.rb-first-run-backdrop'); },
     get activeElement() { return document.activeElement; },
     profileStorage, partSizes,
@@ -684,7 +686,8 @@ test('the native shell docks Java and database tools around the editor and resto
   await flush();
   assert.equal(root.dataset.rocketbrainMode, 'database');
   assert.equal(button('Database Mode').attributes.get('aria-pressed'), 'true');
-  assert.equal(kinds.get('workbench.view.explorer'), 2);
+  assert.equal(kinds.get('workbench.view.extension.rocketbrain-database-files'), 2);
+  assert.equal(kinds.get('workbench.view.explorer'), 0);
   assert.equal(events.some(event => event[0] === 'panel-position'), false);
   assert.equal(visible.get(0), 'workbench.view.extension.rocketbrain-database');
   assert.equal(visible.has(2), false, 'Files starts closed in the DataGrip default layout');
@@ -743,13 +746,13 @@ test('header Project menu routes database project actions and Java Import throug
   assert.ok(java.menus.some(row => row.id === 'file' && row.item.command?.id === 'rocketbrain.java.importProject'));
 });
 
-test('the central titlebar groups span the header instead of the action and mode hit areas', () => {
+test('the central titlebar groups use their own flexible grid column without overlapping actions', () => {
   const css = fs.readFileSync(path.join(__dirname, '../desktop/workbench/rocketbrainWorkbench.css'), 'utf8');
-  assert.match(css, /\.rb-header-run-configuration\s*\{\s*grid-column:\s*1\s*\/\s*-1/);
-  assert.match(css, /\.rb-database-top-tools\s*\{\s*grid-column:\s*1\s*\/\s*-1/);
+  assert.match(css, /\.rb-header-run-configuration\s*\{\s*grid-column:\s*3/);
+  assert.match(css, /\.rb-database-top-tools\s*\{\s*grid-column:\s*3/);
   assert.match(css, /\.rb-workbench-actions\s*\{\s*grid-column:\s*4/);
   assert.doesNotMatch(css, /:is\(\.rb-workbench-actions,\s*\.rb-database-top-tools\)\s*\{\s*grid-column/);
-  assert.match(css, /:is\(\.rb-header-run-configuration,\s*\.rb-database-top-tools\)\s*\{\s*position:\s*absolute;\s*left:\s*49%/);
+  assert.doesNotMatch(css, /:is\(\.rb-header-run-configuration,\s*\.rb-database-top-tools\)\s*\{\s*position:\s*absolute/);
 });
 
 test('Quick Switch waits for a mode layout and keeps both picker stages open through focus changes', async () => {
@@ -905,14 +908,14 @@ test('fresh DataGrip keeps Files closed at one-third width until the user opens 
   assert.equal(visible.has(2), false);
   button('Files').listeners.get('click')();
   await flush();
-  assert.equal(visible.get(2), 'workbench.view.explorer');
+  assert.equal(visible.get(2), 'workbench.view.extension.rocketbrain-database-files');
   assert.equal(profileStorage.get('rocketbrain.workbench.layout.database'), 'custom');
   partSizes.set('workbench.parts.sidebar', { width: 520, height: 800 });
   button('Java Mode').listeners.get('click')();
   await flush();
   button('Database Mode').listeners.get('click')();
   await flush();
-  assert.equal(visible.get(2), 'workbench.view.explorer');
+  assert.equal(visible.get(2), 'workbench.view.extension.rocketbrain-database-files');
   assert.equal(partSizes.get('workbench.parts.sidebar').width, 520);
 });
 
@@ -920,11 +923,12 @@ test('DataGrip Files and Alt+4 open its own tree in the right dock and restore n
   const workbench = createWorkbench('datagrip');
   await flush();
   await workbench.commands.executeCommand('rocketbrain.desktop.focusFilesTool');
-  assert.equal(workbench.kinds.get('workbench.view.explorer'), 2);
-  assert.equal(workbench.visible.get(2), 'workbench.view.explorer');
+  assert.equal(workbench.kinds.get('workbench.view.extension.rocketbrain-database-files'), 2);
+  assert.equal(workbench.kinds.get('workbench.view.explorer'), 0);
+  assert.equal(workbench.visible.get(2), 'workbench.view.extension.rocketbrain-database-files');
   assert.ok(workbench.events.some(event => event[0] === 'open-view' && event[1] === 'rocketbrain.dbFiles'));
   assert.equal(workbench.viewExpanded.get('rocketbrain.dbFiles'), true);
-  assert.equal(workbench.viewExpanded.get('workbench.explorer.fileView'), false);
+  assert.equal(workbench.viewExpanded.get('workbench.explorer.fileView'), true);
   workbench.button('Java Mode').click();
   await flush();
   assert.equal(workbench.kinds.get('workbench.view.explorer'), 0);
@@ -962,13 +966,13 @@ test('Database Output starts hidden and stays hidden through mode switches and a
 test('a tool window moved through View keeps its chosen location when modes change', async () => {
   const { button, kinds, profileStorage } = createWorkbench('datagrip');
   await flush();
-  kinds.set('workbench.view.explorer', 0);
+  kinds.set('workbench.view.extension.rocketbrain-database-files', 0);
   button('Java Mode').listeners.get('click')();
   await flush();
   button('Database Mode').listeners.get('click')();
   await flush();
   assert.equal(profileStorage.get('rocketbrain.workbench.layout.database'), 'custom');
-  assert.equal(kinds.get('workbench.view.explorer'), 0);
+  assert.equal(kinds.get('workbench.view.extension.rocketbrain-database-files'), 0);
 });
 
 test('a tool button context menu moves only its own container or view and Escape closes it', async () => {
@@ -1274,8 +1278,19 @@ test('empty Java window shows Home actions and recent projects, then yields to a
   await flush();
   assert.equal(homeSidebar.hidden, false);
   assert.equal(homeEditor.hidden, false);
+  assert.equal(workbench.databaseHomeEditor.hidden, true);
+  assert.equal(workbench.partSizes.get('workbench.parts.sidebar').width, 468,
+    'Empty Java Home gets the wider reference-style project pane');
+  assert.equal(workbench.header.children[2].hidden, true, 'Run configuration is absent before a project opens');
+  assert.equal(workbench.header.children[4].hidden, true, 'Run actions are absent before a project opens');
+  assert.equal(workbench.button('Home').attributes.get('aria-label'), 'Home');
+  assert.equal(workbench.header.children[1].children[0].hidden, true);
   assert.equal(workbench.visible.get(0), 'workbench.view.extension.rocketbrain');
   for (const label of ['Open', 'New', 'Clone', 'Import', 'All Recent']) assert.ok(action(label));
+  assert.deepEqual(homeSidebar.children[1].children.map(button => button.attributes.get('aria-label')),
+    ['Open', 'New', 'Clone', 'Import']);
+  assert.equal(homeEditor.querySelector('.rb-home-center').children.length, 1,
+    'The center of Home only contains the quick actions');
   assert.ok(descendants(homeSidebar).some(element => element.textContent === 'Orders'));
   assert.equal(events.some(event => event[1] === 'rocketbrain.java.setup'), false);
 
@@ -1301,15 +1316,23 @@ test('empty Java window shows Home actions and recent projects, then yields to a
   workbench.updateContext('workspaceFolderCount', 1);
   assert.equal(homeSidebar.hidden, true);
   assert.equal(homeEditor.hidden, true);
+  assert.equal(workbench.partSizes.get('workbench.parts.sidebar').width, 300);
 });
 
-test('Home stays hidden in Database mode and when a projectless editor is open', () => {
+test('Home stays hidden in Database mode and when a projectless editor is open', async () => {
   const database = createWorkbench('datagrip', false, 0);
   assert.equal(database.homeSidebar.hidden, true);
   assert.equal(database.homeEditor.hidden, true);
+  assert.equal(database.databaseHomeEditor.hidden, false);
+  const newDataSource = database.databaseHomeEditor.querySelector('.rb-database-home-actions').children[0];
+  assert.equal(newDataSource.attributes.get('aria-label'), 'New Data Source');
+  newDataSource.click();
+  await flush();
+  assert.ok(database.events.some(event => event[1] === 'rocketbrain.connections.add'));
   const file = createWorkbench('intellij', false, 0, [], { activeEditor: { resource: { scheme: 'file' } } });
   assert.equal(file.homeSidebar.hidden, true);
   assert.equal(file.homeEditor.hidden, true);
+  assert.equal(file.databaseHomeEditor.hidden, true);
 });
 
 test('first-run Import Settings shows source outcomes and persists manual Settings choice', async () => {
@@ -1347,7 +1370,7 @@ test('first-run Import Settings shows source outcomes and persists manual Settin
   assert.equal(profileStorage.has('rocketbrain.workbench.firstRunComplete.v1'), false);
   await click('Back');
   await click('Visual Studio Code');
-  assert.ok(text().some(value => value.includes('Automatic import from Visual Studio Code is not available')));
+  assert.ok(text().some(value => value.includes('No Visual Studio Code settings profile was found')));
   await click('Back');
   await click('Other Options');
   assert.ok(text().includes('Open Settings'));
@@ -1359,6 +1382,44 @@ test('first-run Import Settings shows source outcomes and persists manual Settin
   assert.equal(workbench.homeEditor.hidden, false);
   const reopened = createWorkbench('intellij', false, 0, [], { profileStorage });
   assert.equal(reopened.firstRun, undefined);
+});
+
+test('first-run Visual Studio Code settings have a review step before application', async () => {
+  const profileStorage = new Map();
+  let applied = false;
+  const workbench = createWorkbench('intellij', false, 0, [], { profileStorage, firstRun: true,
+    externalCommands: {
+      'rocketbrain.desktop.settingsImport.sources': () => [{ id: 'code', label: 'Visual Studio Code' }],
+      'rocketbrain.desktop.settingsImport.preview': id => {
+        assert.equal(id, 'code');
+        return { token: 'review-1', source: 'Visual Studio Code', excluded: 'Keybindings are left out.',
+          entries: [{ key: 'editor.fontSize', value: 15, changed: true }] };
+      },
+      'rocketbrain.desktop.settingsImport.apply': token => {
+        assert.equal(token, 'review-1');
+        applied = true;
+        return { count: 1 };
+      },
+    } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const text = () => descendants(workbench.firstRun).map(element => element.textContent).filter(Boolean);
+  const click = async label => {
+    descendants(workbench.firstRun).find(element => element.tag === 'button' && element.textContent === label).click();
+    await flush();
+  };
+  await click('Visual Studio Code');
+  await flush();
+  assert.ok(text().includes('Choose a profile to review before importing.'));
+  await click('Visual Studio Code');
+  assert.equal(applied, false);
+  assert.ok(text().some(value => value.startsWith('editor.fontSize: 15')));
+  assert.ok(text().includes('Keybindings are left out.'));
+  assert.equal(profileStorage.has('rocketbrain.workbench.firstRunComplete.v1'), false);
+  await click('Import Editor Settings');
+  assert.equal(applied, true);
+  assert.equal(profileStorage.get('rocketbrain.workbench.firstRunComplete.v1'), 'true');
+  assert.equal(workbench.firstRun, undefined);
+  assert.ok(workbench.events.some(event => event[0] === 'info' && event[1].includes('1 editor settings')));
 });
 
 test('DataGrip first-run Skip Import exposes its Database Explorer', async () => {
@@ -1670,7 +1731,8 @@ test('Structure stays visible through mode switches after the user opens it', as
     await flush();
   };
   await flush();
-  assert.deepEqual(events.at(-1), ['hidden', true, 'workbench.parts.auxiliarybar']);
+  assert.ok(events.some(event => event[0] === 'hidden' && event[1] === true &&
+    event[2] === 'workbench.parts.auxiliarybar'));
 
   await click('Structure');
   assert.deepEqual(events.at(-1), ['open-view', 'outline']);
@@ -1829,7 +1891,7 @@ test('the side rail connects each tool button directly to its native view or com
   assert.deepEqual(events.at(-1), ['hidden', true, panel]);
   await click('Files');
   assert.ok(events.some(event => event[0] === 'open-view' && event[1] === 'rocketbrain.dbFiles'));
-  assert.deepEqual(events.at(-1), ['expanded', 'workbench.explorer.fileView', false]);
+  assert.deepEqual(events.at(-1), ['open-view', 'rocketbrain.dbFiles']);
   await click('Files');
   assert.deepEqual(events.at(-1), ['hidden', true, 'workbench.parts.auxiliarybar']);
   await click('More Tools');

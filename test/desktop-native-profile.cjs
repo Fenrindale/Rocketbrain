@@ -193,7 +193,7 @@ async function exercise(page) {
   await shown(button(rail(page), 'Database Explorer'));
   await hidden(button(rail(page), 'Project'));
   await hidden(page.getByText(/Offline demo|SQLite · sample data/i));
-  await shown(sidebar.getByText('Connect a data source to browse tables.', { exact: true }));
+  await shown(sidebar.getByText('Create Data Source', { exact: true }));
   await shown(panel.getByText(/^(?:Database Output|Query Results)$/));
   await shown(files);
   await page.keyboard.press('Control+Shift+F12');

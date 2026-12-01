@@ -49,20 +49,81 @@ function observedProjectRoots(values,roots) {
 }
 
 function mavenReactorMembers(root,roots) {
- const reactor=localMavenFacts(root),gav=reactor?.gav;
- if(reactor?.packaging!=='pom'||reactor.profiles||!gav.group||!gav.artifact||!gav.version||
-    !reactor.modules.length||reactor.modules.length>16)return;
- const members=new Set();
- for(const name of reactor.modules){
-  if(!/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$/.test(name))return;
-  let member;
-  try { member=physicalWorkspacePath(path.join(root,name),roots); } catch { return; }
-  if(path.dirname(member)!==root||members.has(member))return;
-  const child=localMavenFacts(member);
-  if(child?.parentRelativePath!=='../pom.xml'||['group','artifact','version'].some(key=>child.parent?.[key]!==gav[key]))return;
-  members.add(member);
+ const members=new Set(), visiting=new Set();
+ const safeModule=/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$/;
+ function visit(parent,depth){
+  const reactor=localMavenFacts(parent),gav=reactor?.gav;
+  if(reactor?.packaging!=='pom'||reactor.profiles||!gav.group||!gav.artifact||!gav.version||
+     !reactor.modules.length||depth>8)return false;
+  if(visiting.has(parent))return false;
+  visiting.add(parent);
+  for(const name of reactor.modules){
+   const segments=name.split(/[\\/]/);
+   if(!segments.length||segments.length>8||segments.some(segment=>!safeModule.test(segment)))return false;
+   const candidate=path.resolve(parent,...segments);
+   let member;
+   try { member=physicalWorkspacePath(candidate,roots); } catch { return false; }
+   if(member!==candidate||!inside(root,member)||member===root||members.has(member)||members.size>=16)return false;
+   const child=localMavenFacts(member);
+   if(!child?.parent||!child.gav.artifact||!child.gav.group||!child.gav.version||
+      ['group','artifact','version'].some(key=>child.parent[key]!==gav[key]))return false;
+   const parentPom=path.join(parent,'pom.xml');
+   if(path.resolve(member,child.parentRelativePath||'')!==parentPom)return false;
+   members.add(member);
+   if(child.packaging==='pom'&&child.modules.length&&!visit(member,depth+1))return false;
+  }
+  visiting.delete(parent);
+  return true;
  }
- return [...members];
+ return visit(root,0)?[...members]:undefined;
+}
+function gradleStaticMembers(root,roots) {
+ const choices=['settings.gradle','settings.gradle.kts'].filter(name=>fs.existsSync(path.join(root,name)));
+ if(choices.length!==1)return;
+ const file=path.join(root,choices[0]),stat=fs.lstatSync(file);
+ if(!stat.isFile()||stat.isSymbolicLink()||stat.size>LIMITS.fileBytes)return;
+ const members=new Set();
+ for(const original of fs.readFileSync(file,'utf8').split(/\r?\n/)){
+  let quote=null,escaped=false,comment=original.length;
+  for(let i=0;i<original.length;i++){
+   const c=original[i];
+   if(escaped){escaped=false;continue;}
+   if(c==='\\'&&quote){escaped=true;continue;}
+   if(c===quote){quote=null;continue;}
+   if(!quote&&(c==='"'||c==="'")){quote=c;continue;}
+   if(!quote&&c==='/'&&original[i+1]==='/'){comment=i;break;}
+  }
+  if(quote)return;
+  const line=original.slice(0,comment).trim();
+  if(!line||/^rootProject\.name\s*=\s*(['"]).*\1\s*;?$/.test(line))continue;
+  const declaration=/^include\s*(?:\((.*)\)|(.*))\s*;?$/.exec(line);
+  if(!declaration)return;
+  const args=(declaration[1]??declaration[2]).replace(/;\s*$/,'').trim();
+  if(!args)return;
+  const values=args.match(/(?:'[^']*'|"[^"]*")(?:\s*,\s*(?:'[^']*'|"[^"]*"))*/)?.[0];
+  if(values!==args)return;
+  for(const token of args.split(/\s*,\s*/)){
+   const name=token.slice(1,-1),segments=name.replace(/^:/,'').split(':');
+   if(!segments.length||segments.length>8||segments.some(segment=>
+     !/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$/.test(segment)))return;
+   const candidate=path.resolve(root,...segments);
+   let member;
+   try { member=physicalWorkspacePath(candidate,roots); } catch { return; }
+   if(member!==candidate||member===root||members.has(member)||members.size>=16)return;
+   const builds=['build.gradle','build.gradle.kts'].filter(build=>fs.existsSync(path.join(member,build)));
+   if(builds.length!==1)return;
+   const buildStat=fs.lstatSync(path.join(member,builds[0]));
+   if(!buildStat.isFile()||buildStat.isSymbolicLink()||buildStat.size>LIMITS.fileBytes)return;
+   members.add(member);
+  }
+ }
+ return members.size?[...members]:undefined;
+}
+function verifiedModuleGraph(root,tool,roots){
+ const members=tool==='maven'?mavenReactorMembers(root,roots):
+  tool==='gradle'?gradleStaticMembers(root,roots):undefined;
+ if(!members?.length)return;
+ return {members,fingerprint:hash(members.map(member=>[member,buildFingerprint(member)]))};
 }
 
 async function collectMavenBuildProjects(projects,roots,request,cancellation) {
@@ -85,12 +146,21 @@ async function collectMavenBuildProjects(projects,roots,request,cancellation) {
  }
  // m2e can keep the aggregator itself under Eclipse metadata while giving its
  // imported members their actual source paths. Prove the reactor from the POMs.
- for(const root of new Set([...physical].map(member=>path.dirname(member)))){
+ const candidateAggregators=new Set();
+ for(const member of physical){
+  let candidate=path.dirname(member);
+  while(candidate!==path.dirname(candidate)&&roots.some(root=>inside(root,candidate))){
+   candidateAggregators.add(candidate);
+   candidate=path.dirname(candidate);
+  }
+ }
+ for(const root of candidateAggregators){
   if(cancelled(cancellation))throw fail('Java project refresh cancelled.');
   if(seen.has(root))continue;
   try { if(physicalWorkspacePath(root,roots)!==root)continue; } catch { continue; }
-  const members=mavenReactorMembers(root,roots);
-  if(members?.every(member=>physical.has(member)))add(root,'pom',members);
+   const members=mavenReactorMembers(root,roots);
+   const importable=members?.filter(member=>!mavenBuildOnlyPackaging(member));
+   if(importable?.length&&importable.every(member=>physical.has(member)))add(root,'pom',members);
  }
 }
 
@@ -108,4 +178,4 @@ async function collectProjects({request,folders,cancellation}={}){const roots=wo
 function argumentsList(value=[]){if(!Array.isArray(value)||value.length>LIMITS.arguments||value.some(v=>typeof v!=='string'||v.includes('\0'))||Buffer.byteLength(JSON.stringify(value))>LIMITS.argumentBytes)throw fail('Use at most 64 arguments totaling 8 KiB.');return [...value];}
 function environment(value={}){if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).length>LIMITS.environment||Buffer.byteLength(JSON.stringify(value))>LIMITS.environmentBytes)throw fail('Use at most 64 environment variables totaling 64 KiB.');for(const [k,v]of Object.entries(value))if(!/^[A-Za-z_][A-Za-z0-9_]*$/.test(k)||typeof v!=='string'||v.includes('\0'))throw fail('Invalid environment variable.');return{...value};}
 function splitArguments(text){const result=[];let value='',quote=null,active=false;for(let i=0;i<text.length;i++){const c=text[i];if(c==='\\'&&['"',"'",'\\'].includes(text[i+1])){value+=text[++i];active=true;}else if(quote){if(c===quote)quote=null;else value+=c;}else if(c==='"'||c==="'"){quote=c;active=true;}else if(/\s/.test(c)){if(active){result.push(value);value='';active=false;}}else{value+=c;active=true;}}if(quote)throw fail('Close the quoted argument.');if(active)result.push(value);return argumentsList(result);}
-module.exports={LIMITS,fail,hash,id,inside,local,workspacePath,workspaceRoots,buildFingerprint,projectToolFromNatures,packageName,collectProjects,argumentsList,environment,splitArguments,cancelled,physicalWorkspacePath,mavenBuildOnlyPackaging,mavenReactorMembers,observedProjectRoots,includeNonJavaProjects};
+module.exports={LIMITS,fail,hash,id,inside,local,workspacePath,workspaceRoots,buildFingerprint,projectToolFromNatures,packageName,collectProjects,argumentsList,environment,splitArguments,cancelled,physicalWorkspacePath,mavenBuildOnlyPackaging,mavenReactorMembers,gradleStaticMembers,verifiedModuleGraph,observedProjectRoots,includeNonJavaProjects};

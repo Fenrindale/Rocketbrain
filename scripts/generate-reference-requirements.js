@@ -17,18 +17,19 @@ assert.equal(currentById.size, current.rows.length, 'duplicate current IDs');
 assert.equal(new Set(initial.features.map((row) => row.id)).size, initial.features.length, 'duplicate initial IDs');
 
 const sourceAdditions = {
-  'IDEA-001': '빈 Java 창의 Home·최근 프로젝트와 첫 실행 설정 선택 화면을 소스에 연결했다. 설치본 판정 전의 부분 구현이다.',
+  'IDEA-001': '빈 Java 창의 Home·최근 프로젝트와 첫 실행 설정 선택 화면을 연결하고 0.27.0 격리 설치본에서 Home 진입·배치를 부분 확인했다.',
   'IDEA-003': 'Edit > Find에서 현재 파일·프로젝트 찾기/바꾸기 명령을 연결했다. 결과창과 팝업 동등성은 미판정이다.',
-  'IDEA-042': 'Maven·Gradle·Eclipse 및 일반 Java 소스 폴더 가져오기, 관찰된 소스 루트와 모듈 검토, 일반 Java Sources Root 변경을 연결했다. 설치본 JDT 결과는 미검증이다.',
+  'IDEA-042': 'Maven·Gradle·Eclipse 및 일반 Java 소스 폴더 가져오기, 중첩 Maven·정적 Gradle 모듈 검토와 일반 Java Sources Root 변경을 연결했다. 복사한 Spring 표본의 JDT 결과는 확인했으나 Desktop 가져오기 버튼은 미검증이다.',
+  'DG-001': '0.27.0 격리 설치본에서 중앙 New Data Source와 왼쪽 MySQL 버튼이 연결 설정 창을 여는 것을 확인했다. 이 설치본의 실서버 접속은 미검증이다.',
   'DG-023': '선택한 MySQL/MariaDB 테이블·뷰의 SQL Scripts > SQL Generator에서 원본 DDL 또는 검토된 재생 SQL을 열고 복사·저장하도록 연결했다.',
   'DG-045': 'Run 메뉴·SQL 파일 우클릭·DB 탐색기의 SQL Scripts에서 검토 후 SQL 스크립트 실행 경로를 연결했다.',
-  'DG-061': '선택한 DB 범위의 행 검색 옵션과 FULLTEXT 인덱스 경로를 연결했다. 원본 검색 대화창·결과 이동은 미구현이다.',
+  'DG-061': '검색어·일치 방식·열·대소문자·DB 범위를 한 화면에서 입력하고 FULLTEXT 인덱스 경로를 선택하도록 연결했다. 원본 팝업 구조와 검색 결과의 행 이동은 미판정이다.',
   'DG-067': 'Files와 편집기에서 CSV·TSV를 Edit as Table로 열어 제한된 범위의 셀 편집·안전한 저장을 제공한다. XLSX는 읽기 전용이다.',
   'DG-072': 'CSV·TSV·XLSX 파일을 DB 가져오기 없이 표로 여는 별도 Data 화면을 연결했다. 파일 표와 DB Import는 독립 흐름이다.',
   'DG-085': 'SQL Generator의 원본 DDL·선택 객체 재생 SQL 검토 경로를 추가했다. 전체 생성 옵션은 미구현이다.',
   'DG-094': 'DataGrip 프로젝트 새로 만들기·열기·최근·폴더 첨부와 Files의 루트·스크래치·현재 콘솔 목록을 소스에 연결했다.',
-  'DG-095': 'View의 표시 설정과 첫 실행 Database Explorer/Files 도구창 경로를 보완했다. 설치본 UI 배치 동등성은 미판정이다.',
-  'DG-096': '검색 옵션과 선택한 DB 탐색기 객체의 현재 연결 검증을 연결했다. 원본 팝업·결과 도구창 동등성은 미판정이다.',
+  'DG-095': 'View의 표시 설정과 첫 실행 Database Explorer/Files 도구창 경로를 보완했다. 0.27.0 격리 설치본에서 빈 DB 화면과 전용 Files 도크 진입을 확인했으나 전체 배치 동등성은 미판정이다.',
+  'DG-096': '한 화면의 검색 옵션과 선택한 DB 탐색기 객체의 현재 연결 검증을 연결했다. 원본 팝업·결과 도구창 동등성은 미판정이다.',
 };
 
 const rows = initial.features.map((reference) => {
@@ -58,7 +59,12 @@ const rows = initial.features.map((reference) => {
     acceptanceOrigin: reference.id === 'DG-075' ? '2026-12-01-official-reference-scope-correction' : 'historical-feature-matrix-draft',
     workflowAcceptanceReview: 'pending',
     referenceDirectInteractionObservation: 'not-assessed',
-    rocketbrainDirectInteractionObservation: 'not-assessed',
+    rocketbrainDirectInteractionObservation: historical.installedObservation0270
+      ? 'desktop-0.27.0-partial-installed-interaction' : 'not-assessed',
+    ...(historical.installedObservation0270 ? {
+      rocketbrainDirectInteractionEvidence: historical.installedObservation0270.evidence,
+      rocketbrainDirectInteractionScope: historical.installedObservation0270.scope,
+    } : {}),
     parityAssessmentThisRound: 'not-assessed',
     currentHistoricalStatus: historical.status,
     currentHistoricalScope: historical.scope,
@@ -125,6 +131,8 @@ const supplementalRequirements = [
     requirement: '독립 새 프로필의 Import Settings에서 JetBrains IDEs·Visual Studio Code·Skip Import·Other Options 진입을 보여 주고 선택·취소·완료 후 첫 Home/Database 화면으로 연결한다.',
     directReferenceVisualEvidence: ['ev_72314f6a40d80f611c14b31652e3626e5930337deb3e41013b7bb2f337ca9de2', 'ev_f8fcd18ab6058d873c51ea06c658c675cc99e6986f1a87b39e4b46d052be735b', 'ev_e3e3915e63236b73055ff3029ea22ca476814d231bae284996e514098fa4fcd1', 'ev_802618f85c377b87a3abf2072daf4fdd02024d24aabe3514b86e90d15ccaeeb0'],
     directReferenceInteractionObservation: 'not-assessed',
+    rocketbrainDirectInteractionObservation: 'desktop-0.27.0-skip-and-vscode-editor-import-observed',
+    rocketbrainDirectInteractionEvidence: 'docs/desktop-0270-installed-verification-20261201.md',
     rocketbrainParityAssessmentThisRound: 'not-assessed',
   },
   {
@@ -164,6 +172,8 @@ const supplementalRequirements = [
     requirement: '프로젝트 위젯과 File 메뉴에서 새 프로젝트·열기·최근 항목을 시작하고 Attach/New Window/This Window 분기, Files의 연결된 디렉터리·Scratch·Consoles와 재열기 상태를 판정한다.',
     detailedChecklist: 'docs/reference-datagrip-audit-20261201.md',
     directReferenceInteractionObservation: 'not-assessed',
+    rocketbrainDirectInteractionObservation: 'desktop-0.27.0-files-entry-observed',
+    rocketbrainDirectInteractionEvidence: 'docs/desktop-0270-installed-verification-20261201.md',
     rocketbrainParityAssessmentThisRound: 'not-assessed',
   },
 ];
@@ -171,7 +181,7 @@ const supplementalRequirements = [
 const currentSourceProgress = {
   'BOTH-WF-FIND-REPLACE-001': { state: 'partial-source-wired', evidence: ['desktop/workbench/rocketbrainTitlebar.ts', 'desktop/keyboard-defaults.cjs', 'test/desktop-workbench.test.js'] },
   'BOTH-WF-BOOKMARKS-001': { state: 'partial-source-wired', evidence: ['src/bookmarks-vscode.js', 'package.json', 'test/desktop-bookmarks.test.js'] },
-  'BOTH-WF-FIRST-RUN-001': { state: 'partial-source-wired', evidence: ['desktop/workbench/rocketbrainTitlebar.ts', 'desktop/workbench/rocketbrainWorkbench.css', 'test/desktop-workbench.test.js'] },
+  'BOTH-WF-FIRST-RUN-001': { state: 'partial-source-wired', evidence: ['desktop/workbench/rocketbrainTitlebar.ts', 'desktop/workbench/rocketbrainWorkbench.css', 'src/desktop-settings-import.js', 'test/desktop-workbench.test.js', 'test/desktop-settings-import.test.js'] },
   'IDEA-WF-IMPORT-001': { state: 'partial-source-wired', evidence: ['src/java/project-import-vscode.js', 'src/java/workbench.js', 'src/java/project-import.test.js'] },
   'DG-FN-ORACLE-DEBUG-001': { state: 'partial-existing-source-unit-verified-live-unverified', evidence: ['src/db/oracle-debug/probe-workbench.js', 'test/oracle-probe-workbench.test.js', 'test/oracle-probe-session.test.js', 'test/oracle-probe-live.test.js'] },
   'DG-WF-PROJECT-001': { state: 'partial-source-wired', evidence: ['src/db/datagrip-projects-vscode.js', 'src/db/datagrip-files-vscode.js', 'desktop/workbench/rocketbrainTitlebar.ts', 'test/datagrip-projects-vscode.test.js', 'test/datagrip-files-vscode.test.js'] },
@@ -184,7 +194,7 @@ const payload = {
   schemaVersion: 1,
   asOf: current.asOf,
   purpose: 'Reference and requirement register with bounded source progress; not a product parity score.',
-  method: 'Joined all initial reference rows to current historical feature rows by ID. Supplemental source progress is tracked separately from installed-app interaction and reference-product parity.',
+  method: 'Joined all initial reference rows to current historical feature rows by ID. Bounded 0.27.0 installed interactions are separate from source progress and reference-product parity.',
   sources: {
     reference: 'research/feature-matrix/feature-matrix.json',
     historicalStatus: 'docs/feature-status.json',
@@ -201,7 +211,8 @@ const payload = {
     rocketbrainDirectInteractionNotAssessedThisRound: rows.filter((row) => row.rocketbrainDirectInteractionObservation === 'not-assessed').length,
     workflowAcceptancePendingReview: rows.filter((row) => row.workflowAcceptanceReview === 'pending').length,
     supplementalRequirementsOutsideHistoricalRows: supplementalRequirements.length,
-    note: 'Historical implementation counts and zero verified full-product parity are inherited records. This register does not claim any new installed-app interaction verification.',
+    rocketbrainDirectInteractionPartiallyObservedThisRound: rows.filter((row) => row.rocketbrainDirectInteractionObservation === 'desktop-0.27.0-partial-installed-interaction').length,
+    note: 'Historical implementation counts and zero verified full-product parity are inherited records. Three historical rows have bounded 0.27.0 installed interactions; none is a full workflow or original-product parity finding.',
   },
   rows,
   supplementalRequirements,

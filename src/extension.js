@@ -69,6 +69,7 @@ let activeJava,activeJavaTesting,activeJavaUtilities,activeJavaNavigation,active
 let activeAgentSessions;
 async function activate(context) {
   const { vscode, allows, desktop } = createDesktopExtensionProfile(vscodeApi, context);
+  if (desktop) require('./desktop-settings-import').registerDesktopSettingsImport(context, vscode);
   if (desktop) context.subscriptions.push(require('./desktop-git-widget').registerDesktopGitWidget(vscode));
   let workspaceMode;
   const agentSessions = desktop && require('./ai/agent-sessions-vscode').registerAgentSessions(context, vscode,

@@ -1153,9 +1153,9 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     } else await runSql(sql, editor.document);
   }
   command('rocketbrain.openTable', target => openTable(target));
+  let rowSearchDialogOpen = false;
   command('rocketbrain.db.searchRows', async target => {
-    const { availableObjects, limits } = require('./db/row-search');
-    const { pickRowSearchOptions } = require('./db/row-search-vscode');
+    const { pickRowSearchDialog } = require('./db/row-search-vscode');
     const { db, epoch, metadata: catalog } = state;
     const current = databaseGuard(db, epoch);
     const assertCurrent = () => {
@@ -1163,28 +1163,15 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     };
     if (!state.mysql || !catalog || !vscode.workspace.isTrusted) throw Error('Connect to MySQL or MariaDB in a trusted workspace to search rows.');
     assertCurrent();
+    if (rowSearchDialogOpen) throw Error('A database row search window is already open.');
     const focused = rowSearchFocusedTable(target, databaseTreeView?.visible ? databaseTreeView.activeItem : undefined, state);
-    const options = await pickRowSearchOptions(vscode, { catalog });
-    if (!options) return;
+    let request;
+    rowSearchDialogOpen = true;
+    try { request = await pickRowSearchDialog(vscode, { catalog, focused, label: state.label }); }
+    finally { rowSearchDialogOpen = false; }
+    if (!request) return;
     assertCurrent();
-    const objects = availableObjects(catalog, options.columnScope);
-    if (!objects.length) throw Error('The selected column scope has no searchable tables or views in the current database.');
-    const scope = await vscode.window.showQuickPick([
-      ...objects.filter(table => table === focused).map(table => ({ label: table.name, description: 'Focused table or view', tables: [table.name] })),
-      { label: 'Entire Current Database', description: catalog.database },
-      { label: 'Choose Tables and Views…', selectTables: true }
-    ], { title: 'Full-Text Search', placeHolder: 'Choose where to search row values' });
-    if (!scope) return;
-    assertCurrent();
-    let tables = scope.tables;
-    if (scope.selectTables) {
-      const chosen = await vscode.window.showQuickPick(objects.map(table => ({ label: table.name, description: table.kind })),
-        { title: 'Search Tables and Views', canPickMany: true, placeHolder: `Choose up to ${limits.tables} tables or views` });
-      if (!chosen?.length) return;
-      if (chosen.length > limits.tables) throw Error(`Choose up to ${limits.tables} tables or views.`);
-      tables = chosen.map(item => item.label);
-    }
-    assertCurrent();
+    const { options, tables } = request;
     const work = 'database-row-search';
     if (state.running.has(work) || exclusiveDatabaseWork()) throw Error('Wait for the current database operation.');
     const id = results.begin('Database Search Results', state.label);

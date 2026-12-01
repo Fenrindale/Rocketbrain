@@ -106,10 +106,9 @@ const projectContainer = 'workbench.view.extension.rocketbrain';
 const databaseContainer = 'workbench.view.extension.rocketbrain-database';
 const javaToolsContainer = 'workbench.view.extension.rocketbrain-java-tools';
 const infrastructureContainer = 'workbench.view.extension.rocketbrain-infrastructure';
-const filesContainer = 'workbench.view.explorer';
+const filesContainer = 'workbench.view.extension.rocketbrain-database-files';
+const nativeFilesContainer = 'workbench.view.explorer';
 const databaseFilesView = 'rocketbrain.dbFiles';
-const nativeExplorerView = 'workbench.explorer.fileView';
-const nativeExplorerBeforeDatabase = new WeakMap<IViewsService, boolean>();
 const debugContainer = 'workbench.view.debug';
 const resultsContainer = 'workbench.view.extension.rocketbrain-query-panel';
 const sourceControlContainer = 'workbench.view.scm';
@@ -228,17 +227,8 @@ CommandsRegistry.registerCommand('rocketbrain.desktop.moveSelectedFile', accesso
 
 async function openDatabaseFiles(views: IViewsService): Promise<void> {
 	const opened = await views.openView(databaseFilesView, true);
-	if (opened) {
-		// Both views share the native Files container. Keep only the DataGrip tree expanded.
-		const native = views.getViewWithId(nativeExplorerView);
-		if (native) {
-			if (!nativeExplorerBeforeDatabase.has(views)) {
-				nativeExplorerBeforeDatabase.set(views, native.isBodyVisible());
-			}
-			native.setExpanded(false);
-		}
-	} else {
-		// The extension may still be activating; leave the native container usable.
+	if (!opened) {
+		// The extension may still be activating; keep its dedicated container reachable.
 		await views.openViewContainer(filesContainer, true);
 	}
 }
@@ -377,14 +367,22 @@ class RocketbrainWorkbench {
 	private databaseScriptMenuItem: { dispose(): void } | undefined;
 	private homeSidebar: HTMLElement | undefined;
 	private homeEditor: HTMLElement | undefined;
+	private databaseHomeEditor: HTMLElement | undefined;
 	private homeRecentList: HTMLElement | undefined;
 	private homeSearch: HTMLInputElement | undefined;
 	private homeRecents: { label: string; path: string; uri: URI; remoteAuthority?: string }[] = [];
 	private homeRefresh = 0;
+	private homeSidebarRestoreWidth: number | undefined;
+	private homeSidebarAdjustedWidth: number | undefined;
 	private firstRunComplete = false;
 	private firstRunOverlay: HTMLElement | undefined;
 	private firstRunPanel: HTMLElement | undefined;
-	private firstRunView: 'choices' | 'jetbrains' | 'vscode' | 'other' = 'choices';
+	private firstRunView: 'choices' | 'jetbrains' | 'vscode' | 'vscode-preview' | 'other' = 'choices';
+	private firstRunVSCodeSources: { id: string; label: string }[] = [];
+	private firstRunVSCodePreview: { token: string; source: string;
+		entries: { key: string; value: unknown; previous?: unknown; changed: boolean }[];
+		excluded: string } | undefined;
+	private firstRunVSCodeMessage = '';
 	private firstRunButtons: HTMLButtonElement[] = [];
 	private firstRunUnderlying: { element: HTMLElement; inert: boolean }[] = [];
 	private readonly javaNavigation: HTMLElement;
@@ -714,7 +712,7 @@ class RocketbrainWorkbench {
 		this.disposables.add(this.views.onDidChangeViewVisibility(() => this.updateToolButtons()));
 		this.disposables.add(this.views.onDidChangeViewContainerVisibility(event => {
 			this.updateToolButtons();
-			if (event.id === filesContainer && event.visible) {
+			if (event.id === nativeFilesContainer && event.visible) {
 				void this.ensureJavaProjectVisible().catch(error => this.notifications.error(error));
 			}
 		}));
@@ -967,19 +965,23 @@ class RocketbrainWorkbench {
 		this.homeEditor = this.element('section', 'rb-home-editor');
 		this.homeEditor.setAttribute('aria-label', 'Home');
 		const content = this.element('div', 'rb-home-center');
-		const heading = this.element('h1', 'rb-home-heading');
-		heading.textContent = 'Home';
-		const description = this.element('p', 'rb-home-description');
-		description.textContent = 'Open a project, import existing sources, or start a new file.';
 		const quickActions = this.group('Quick actions', 'rb-home-quick-actions');
 		quickActions.append(
 			this.button({ label: 'New File', icon: 'new-file', command: 'workbench.action.files.newUntitledFile' }),
 			this.button({ label: 'Open File', icon: 'go-to-file', command: 'workbench.action.files.openFile' }),
 			this.button({ label: 'Terminal', icon: 'terminal', command: 'workbench.action.terminal.new' }),
 		);
-		content.append(heading, description, quickActions);
+		content.append(quickActions);
 		this.homeEditor.append(content);
 		editor.append(this.homeEditor);
+		this.databaseHomeEditor = this.element('section', 'rb-database-home-editor');
+		this.databaseHomeEditor.setAttribute('aria-label', 'Database Home');
+		const databaseQuickActions = this.group('Database quick actions', 'rb-database-home-actions');
+		databaseQuickActions.append(this.button({
+			label: 'New Data Source', icon: 'database', command: 'rocketbrain.connections.add'
+		}));
+		this.databaseHomeEditor.append(databaseQuickActions);
+		editor.append(this.databaseHomeEditor);
 
 		this.updateHomeVisibility();
 		this.disposables.add(this.workspaces.onDidChangeRecentlyOpened(() => { void this.refreshHomeRecents(); }));
@@ -991,9 +993,30 @@ class RocketbrainWorkbench {
 	private updateHomeVisibility(): void {
 		const visible = this.currentMode() === 'java' &&
 			!Number(this.context.getContextKeyValue('workspaceFolderCount')) && !this.editors.activeEditor;
+		const databaseVisible = this.currentMode() === 'database' && !this.editors.activeEditor;
+		if (visible && this.homeSidebarAdjustedWidth === undefined &&
+			this.layoutPreferences.get('java') !== 'custom' && this.layout.isVisible(Parts.SIDEBAR_PART)) {
+			const size = this.layout.getSize(Parts.SIDEBAR_PART);
+			const width = Math.max(280, Math.min(560, Math.round(this.root.getBoundingClientRect().width * 0.325)));
+			if (Math.abs(size.width - width) > 2) {
+				this.homeSidebarRestoreWidth = size.width;
+				this.homeSidebarAdjustedWidth = width;
+				this.layout.setSize(Parts.SIDEBAR_PART, { width, height: size.height });
+			}
+		} else if (!visible && this.homeSidebarAdjustedWidth !== undefined) {
+			const size = this.layout.getSize(Parts.SIDEBAR_PART);
+			if (Math.abs(size.width - this.homeSidebarAdjustedWidth) <= 2 &&
+				this.homeSidebarRestoreWidth !== undefined) {
+				this.layout.setSize(Parts.SIDEBAR_PART, { width: this.homeSidebarRestoreWidth, height: size.height });
+			}
+			this.homeSidebarRestoreWidth = undefined;
+			this.homeSidebarAdjustedWidth = undefined;
+		}
 		if (this.homeSidebar) this.homeSidebar.hidden = !visible;
 		if (this.homeEditor) this.homeEditor.hidden = !visible;
+		if (this.databaseHomeEditor) this.databaseHomeEditor.hidden = !databaseVisible;
 		this.root.classList.toggle('rb-home-visible', visible);
+		this.root.classList.toggle('rb-database-home-visible', databaseVisible);
 	}
 
 	private async openHomeNew(): Promise<void> {
@@ -1104,10 +1127,58 @@ class RocketbrainWorkbench {
 		return button;
 	}
 
-	private renderFirstRun(view: 'choices' | 'jetbrains' | 'vscode' | 'other'): void {
+	private async loadFirstRunVSCodeSources(): Promise<void> {
+		this.firstRunVSCodeSources = [];
+		this.firstRunVSCodeMessage = 'Looking for a Visual Studio Code settings profile…';
+		this.renderFirstRun('vscode');
+		try {
+			const sources = await this.commands.executeCommand<{ id: string; label: string }[]>(
+				'rocketbrain.desktop.settingsImport.sources');
+			this.firstRunVSCodeSources = Array.isArray(sources) ? sources : [];
+			this.firstRunVSCodeMessage = this.firstRunVSCodeSources.length
+				? 'Choose a profile to review before importing.'
+				: 'No Visual Studio Code settings profile was found on this computer.';
+		} catch (error) {
+			this.firstRunVSCodeMessage = `Settings could not be inspected: ${String(error)}`;
+		}
+		if (this.firstRunView === 'vscode') this.renderFirstRun('vscode');
+	}
+
+	private async previewFirstRunVSCode(sourceId: string): Promise<void> {
+		try {
+			const preview = await this.commands.executeCommand<typeof this.firstRunVSCodePreview>(
+				'rocketbrain.desktop.settingsImport.preview', sourceId);
+			if (!preview || !Array.isArray(preview.entries) || typeof preview.token !== 'string') {
+				throw new Error('The settings preview was unavailable.');
+			}
+			this.firstRunVSCodePreview = preview;
+			this.firstRunVSCodeMessage = '';
+			this.renderFirstRun('vscode-preview');
+		} catch (error) {
+			this.firstRunVSCodeMessage = `Settings could not be inspected: ${String(error)}`;
+			this.renderFirstRun('vscode');
+		}
+	}
+
+	private async applyFirstRunVSCode(): Promise<void> {
+		const preview = this.firstRunVSCodePreview;
+		if (!preview) return;
+		try {
+			const result = await this.commands.executeCommand<{ count: number }>(
+				'rocketbrain.desktop.settingsImport.apply', preview.token);
+			this.notifications.info(`${result?.count ?? 0} editor settings imported from ${preview.source}.`);
+			this.completeFirstRun();
+		} catch (error) {
+			this.firstRunVSCodeMessage = `Import did not finish: ${String(error)}`;
+			this.renderFirstRun('vscode-preview');
+		}
+	}
+
+	private renderFirstRun(view: 'choices' | 'jetbrains' | 'vscode' | 'vscode-preview' | 'other'): void {
 		const panel = this.firstRunPanel;
 		if (!panel) return;
 		this.firstRunView = view;
+		panel.classList.toggle('rb-first-run-review', view === 'vscode-preview');
 		this.firstRunButtons = [];
 		while (panel.firstElementChild) panel.firstElementChild.remove();
 		const brand = this.element('div', 'rb-first-run-brand');
@@ -1121,18 +1192,62 @@ class RocketbrainWorkbench {
 		let first: HTMLButtonElement | undefined;
 		if (view === 'choices') {
 			const jetbrains = this.firstRunButton('JetBrains IDEs', 'rb-first-run-source', () => this.renderFirstRun('jetbrains'));
-			const vscode = this.firstRunButton('Visual Studio Code', 'rb-first-run-source', () => this.renderFirstRun('vscode'));
+			const vscode = this.firstRunButton('Visual Studio Code', 'rb-first-run-source', () => this.loadFirstRunVSCodeSources());
 			first = jetbrains;
 			actions.append(jetbrains, vscode,
 				this.firstRunButton('Skip Import', 'rb-first-run-link', () => this.completeFirstRun()));
 			footer.append(this.firstRunButton('Other Options', 'rb-first-run-link', () => this.renderFirstRun('other')));
+		} else if (view === 'vscode' || view === 'vscode-preview') {
+			const detail = this.element('p', 'rb-first-run-detail');
+			detail.textContent = view === 'vscode'
+				? this.firstRunVSCodeMessage
+				: `From ${this.firstRunVSCodePreview?.source ?? 'Visual Studio Code'}: only the editor settings below will be imported.`;
+			main.append(detail);
+			if (view === 'vscode') {
+				for (const source of this.firstRunVSCodeSources) {
+					actions.append(this.firstRunButton(source.label, 'rb-first-run-source', () => this.previewFirstRunVSCode(source.id)));
+				}
+				actions.append(this.firstRunButton('Find Profiles Again', 'rb-first-run-link', () => this.loadFirstRunVSCodeSources()));
+			} else {
+				const preview = this.firstRunVSCodePreview;
+				if (preview) {
+					const list = this.element('div', 'rb-first-run-preview');
+					for (const entry of preview.entries) {
+						const line = this.element('div', 'rb-first-run-preview-item');
+						line.textContent = `${entry.key}: ${JSON.stringify(entry.value)}` +
+							(entry.changed ? ` (was ${entry.previous === undefined ? 'unset' : JSON.stringify(entry.previous)})` : ' (already set)');
+						list.append(line);
+					}
+					if (!preview.entries.length) {
+						const empty = this.element('p', 'rb-first-run-detail');
+						empty.textContent = 'This profile has no supported editor settings to import.';
+						list.append(empty);
+					}
+					main.append(list);
+					const note = this.element('p', 'rb-first-run-detail');
+					note.textContent = preview.excluded;
+					main.append(note);
+					if (preview.entries.some(entry => entry.changed)) {
+						actions.append(this.firstRunButton('Import Editor Settings', 'rb-first-run-source', () => this.applyFirstRunVSCode()));
+					}
+				}
+			}
+			if (this.firstRunVSCodeMessage && view === 'vscode-preview') {
+				const error = this.element('p', 'rb-first-run-detail');
+				error.textContent = this.firstRunVSCodeMessage;
+				main.append(error);
+			}
+			const back = this.firstRunButton('Back', 'rb-first-run-link', () =>
+				this.renderFirstRun(view === 'vscode-preview' ? 'vscode' : 'choices'));
+			first = back;
+			actions.prepend(back);
+			actions.append(this.firstRunButton('Continue without Import', 'rb-first-run-link', () => this.completeFirstRun()));
+			this.firstRunButtons = [back, ...this.firstRunButtons.filter(button => button !== back)];
 		} else {
 			const detail = this.element('p', 'rb-first-run-detail');
 			detail.textContent = view === 'jetbrains'
 				? 'Automatic import from JetBrains IDEs is not available yet. No settings or keymaps were changed.'
-				: view === 'vscode'
-					? 'Automatic import from Visual Studio Code is not available yet. No settings or keymaps were changed.'
-					: 'Configure Rocketbrain manually in Settings. No settings are imported automatically.';
+				: 'Configure Rocketbrain manually in Settings. No settings are imported automatically.';
 			main.append(detail);
 			const back = this.firstRunButton('Back', 'rb-first-run-link', () => this.renderFirstRun('choices'));
 			first = back;
@@ -1173,17 +1288,18 @@ class RocketbrainWorkbench {
 
 	private updateActions(): void {
 		const database = this.currentMode() === 'database';
+		const hasProject = Number(this.context.getContextKeyValue('workspaceFolderCount')) > 0;
 		this.root.dataset.rocketbrainMode = database ? 'database' : 'java';
 		const workspaceName = this.workspace.getWorkspace?.()?.folders?.[0]?.name;
-		this.setHeaderLabel(this.projectWidget, workspaceName || 'Open Project');
+		this.setHeaderLabel(this.projectWidget, workspaceName || (database ? 'Database Project' : 'Home'));
+		this.branchWidget.hidden = !database && !hasProject;
 		this.javaMode.setAttribute('aria-pressed', String(!database));
 		this.databaseMode.setAttribute('aria-pressed', String(database));
-		this.runConfigurationGroup.hidden = database;
+		this.runConfigurationGroup.hidden = database || !hasProject;
 		this.databaseTopTools.hidden = !database || !this.singleToolWindowBar;
 		this.runConfigurationWidget.disabled = !workspaceName || this.context.getContextKeyValue('isWorkspaceTrusted') !== true;
-		for (const element of [this.javaNavigation, this.javaTools, this.javaBottomTools]) {
-			element.hidden = database;
-		}
+		this.javaNavigation.hidden = database || !hasProject;
+		for (const element of [this.javaTools, this.javaBottomTools]) element.hidden = database;
 		for (const element of [this.databaseNavigation, this.databaseTools]) {
 			element.hidden = !database;
 		}
@@ -1266,10 +1382,6 @@ class RocketbrainWorkbench {
 			await this.arrange(mode);
 			if (mode === 'database' && this.views.isViewContainerVisible(filesContainer)) {
 				await openDatabaseFiles(this.views);
-			} else if (mode === 'java' && nativeExplorerBeforeDatabase.has(this.views)) {
-				const wasExpanded = nativeExplorerBeforeDatabase.get(this.views)!;
-				this.views.getViewWithId(nativeExplorerView)?.setExpanded(wasExpanded);
-				nativeExplorerBeforeDatabase.delete(this.views);
 			}
 			this.appliedMode = mode;
 			await this.ensureJavaProjectVisible();
@@ -1724,7 +1836,7 @@ class RocketbrainWorkbench {
 		for (const [slot, part, location] of slots) {
 			parts[slot] = this.layout.isVisible(part);
 			if (parts[slot]) visible[slot] = this.visibleCompositeId(part) ?? this.views.getVisibleViewContainer(location)?.id;
-			if (mode === 'java' && slot === 'sidebar' && visible[slot] === filesContainer &&
+			if (mode === 'java' && slot === 'sidebar' && visible[slot] === nativeFilesContainer &&
 				locations[projectContainer] === ViewContainerLocation.Sidebar) {
 				visible[slot] = projectContainer;
 			}
@@ -1790,7 +1902,7 @@ class RocketbrainWorkbench {
 			}
 		}
 		for (const slot of ['sidebar', 'auxiliary', 'panel'] as const) {
-			const id = mode === 'java' && slot === 'sidebar' && snapshot.visible[slot] === filesContainer &&
+			const id = mode === 'java' && slot === 'sidebar' && snapshot.visible[slot] === nativeFilesContainer &&
 				snapshot.locations[projectContainer] === ViewContainerLocation.Sidebar
 				? projectContainer : snapshot.visible[slot];
 			if (snapshot.parts[slot] === true && id) {
@@ -1819,7 +1931,7 @@ class RocketbrainWorkbench {
 	private async ensureJavaProjectVisible(): Promise<void> {
 		if (this.currentMode() !== 'java' || this.appliedMode !== 'java' ||
 			!this.layout.isVisible(Parts.SIDEBAR_PART) ||
-			!this.views.isViewContainerVisible(filesContainer)) return;
+			!this.views.isViewContainerVisible(nativeFilesContainer)) return;
 		const project = this.descriptors.getViewContainerById(projectContainer);
 		if (project && this.descriptors.getViewContainerLocation(project) === ViewContainerLocation.Sidebar) {
 			await this.views.openViewContainer(projectContainer);
@@ -1847,7 +1959,7 @@ class RocketbrainWorkbench {
 		if (stored !== undefined) return stored;
 		const width = mode === 'database'
 			? Math.max(280, Math.min(900, Math.round(this.root.getBoundingClientRect().width / 3)))
-			: this.appliedMode ? 300 : Math.round(this.layout.getSize(Parts.SIDEBAR_PART).width);
+			: this.homeSidebarRestoreWidth ?? (this.appliedMode ? 300 : Math.round(this.layout.getSize(Parts.SIDEBAR_PART).width));
 		const result = Number.isFinite(width) && width >= 100 && width <= 10000 ? width : 300;
 		this.defaultSideBarWidths.set(mode, result);
 		try { this.layoutStorage?.setItem(`rocketbrain.workbench.defaultSideBarWidth.${mode}`, String(result)); }
@@ -1868,7 +1980,7 @@ class RocketbrainWorkbench {
 				Math.abs(this.layout.getSize(Parts.SIDEBAR_PART).width - this.defaultSideBarWidths.get(mode)!) <= 2)
 			&& location(projectContainer) === ViewContainerLocation.Sidebar
 			&& location(databaseContainer) === ViewContainerLocation.Sidebar
-			&& location(filesContainer) === (database ? ViewContainerLocation.AuxiliaryBar : ViewContainerLocation.Sidebar)
+			&& location(filesContainer) === ViewContainerLocation.AuxiliaryBar
 			&& location(debugContainer) === ViewContainerLocation.Panel
 			&& location(resultsContainer) === ViewContainerLocation.Panel
 			&& this.layout.getPanelPosition() === Position.BOTTOM
@@ -1938,7 +2050,7 @@ class RocketbrainWorkbench {
 		}
 		this.moveContainer(projectContainer, ViewContainerLocation.Sidebar);
 		this.moveContainer(databaseContainer, ViewContainerLocation.Sidebar);
-		this.moveContainer(filesContainer, database ? ViewContainerLocation.AuxiliaryBar : ViewContainerLocation.Sidebar);
+		this.moveContainer(filesContainer, ViewContainerLocation.AuxiliaryBar);
 		this.moveContainer(debugContainer, ViewContainerLocation.Panel);
 		this.moveContainer(resultsContainer, ViewContainerLocation.Panel);
 
@@ -1961,11 +2073,13 @@ class RocketbrainWorkbench {
 				this.layout.setPartHidden(true, Parts.AUXILIARYBAR_PART);
 			}
 		}
-		const targetWidth = this.defaultSideBarWidth(mode);
+		const targetWidth = mode === 'java' && this.homeSidebarAdjustedWidth !== undefined
+			? this.homeSidebarAdjustedWidth : this.defaultSideBarWidth(mode);
 		const currentSize = this.layout.getSize(Parts.SIDEBAR_PART);
 		if (Math.abs(currentSize.width - targetWidth) > 2) {
 			this.layout.setSize(Parts.SIDEBAR_PART, { width: targetWidth, height: currentSize.height });
 		}
+		this.updateHomeVisibility();
 		this.rememberLayout('default');
 	}
 

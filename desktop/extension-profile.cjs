@@ -146,7 +146,7 @@ function applyDesktopExtensionProfile(manifest) {
     .filter(entry => ![...entry.contents.matchAll(/\bcommand:([^?)\s]+)/g)]
       .some(([, id]) => isDesktopExcludedContribution(id)))
     .map(entry => entry.view === 'rocketbrain.databases' && entry.contents.includes('local sample')
-      ? { ...entry, contents: 'Connect a data source to browse tables.\n[Add Database Connection](command:rocketbrain.connections.add)' }
+      ? { ...entry, contents: 'Create Data Source\n[MySQL](command:rocketbrain.connections.add?%5B%22mysql%22%5D)\n[MariaDB](command:rocketbrain.connections.add?%5B%22mariadb%22%5D)\n[Choose Data Source…](command:rocketbrain.connections.add)' }
       : entry);
   if (Array.isArray(contributions.configuration)) {
     contributions.configuration = contributions.configuration.map(desktopConfiguration);

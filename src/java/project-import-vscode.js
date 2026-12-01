@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { inside, physicalWorkspacePath, mavenReactorMembers } = require('./workbench-model');
+const { inside, physicalWorkspacePath, mavenReactorMembers, gradleStaticMembers } = require('./workbench-model');
 const { reviewProjectSelection, verifyProjectReview } = require('./project-import');
 
 const IMPORT_COMMAND = 'rocketbrain.java.importProject';
@@ -95,7 +95,8 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
     const roots = workspaceRoots(), modelRoot = declaredModelRoot(current, roots);
     const observed = snapshot.projects.filter(item => inside(modelRoot, item.root))
       .sort((left, right) => left.root.localeCompare(right.root));
-    const declared = current.tool === 'maven' ? mavenReactorMembers(modelRoot, roots) : undefined;
+    const declared = current.tool === 'maven' ? mavenReactorMembers(modelRoot, roots) :
+      current.tool === 'gradle' ? gradleStaticMembers(modelRoot, roots) : undefined;
     const missing = declared?.filter(member => !observed.some(item => same(item.root, member))) || [];
     const rows = [
       ...observed.map(item => ({
@@ -105,7 +106,8 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
         project: item
       })),
       ...missing.map(root => ({ label: path.relative(modelRoot, root),
-        description: 'Declared local Maven module · not observed by JDT', detail: root, project: null }))
+        description: `Declared local ${current.tool === 'maven' ? 'Maven' : 'Gradle'} module · not observed by JDT`,
+        detail: root, project: null }))
     ];
     if (!rows.length) {
       await window.showWarningMessage('The Java engine reported no components under ' + modelRoot + '.');
@@ -114,12 +116,12 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
     const choice = await window.showQuickPick(rows, {
       title: `${path.basename(modelRoot)} · ${observed.length} observed project components`,
       placeHolder: declared
-        ? `${declared.length} local Maven reactor members were verified from POMs; select a component`
+        ? `${declared.length} local ${current.tool === 'maven' ? 'Maven reactor' : 'static Gradle'} members were verified; select a component`
         : 'JDT observed components only; dynamic Gradle and Maven module membership is not inferred here'
     });
     if (!choice) return { status: 'cancelled', modelRoot };
     if (!choice.project) {
-      await window.showWarningMessage('This declared Maven module was not reported by the Java engine. Review Java output before using its source roots.');
+      await window.showWarningMessage('This declared module was not reported by the Java engine. Review Java output before using its source roots.');
     } else {
       const item = choice.project;
       const details = [
@@ -136,7 +138,9 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
     return { status: missing.length ? 'incomplete-observation' : 'reviewed', modelRoot,
       observed: observed.map(item => ({ root: item.root, tool: item.tool,
         sourceRoots: item.sourceRoots.filter(sourceRoot => !sourceRoot.unavailable).length })),
-      verifiedMavenMembers: declared?.length ?? null, missing: missing.map(root => root) };
+      verifiedMavenMembers: current.tool === 'maven' ? declared?.length ?? null : null,
+      verifiedGradleMembers: current.tool === 'gradle' ? declared?.length ?? null : null,
+      missing: missing.map(root => root) };
   }
 
   async function editSourceRoots(argument) {
@@ -266,6 +270,9 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
       `Language engine JDK: ${engineJdk || 'resolved when the Java engine starts'}`,
       `Other configured execution JDKs: ${jdks.length}`,
       `Candidate source roots (the imported model decides actual roots):\n${sourcePreview}`,
+      selectedModel.moduleGraph
+        ? `${selectedModel.moduleGraph.members.length} local declared modules passed a bounded static review. The Java engine must still report imported components.`
+        : 'Module membership is determined by the Java engine; dynamic build declarations are not inferred here.',
       existingSources
         ? 'Opening the Java file asks the language engine to discover unmanaged sources. No build file was found in this bounded source review. Starting the engine may also load other open workspace projects and their build configurations.'
         : 'Maven/Gradle import may execute project build scripts. This review does not run scripts.',
@@ -325,20 +332,28 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
       configurationFile: selectedModel.path,
       expectedDescriptorDigest: selectedModel.digest,
       expectedFingerprint: review.fingerprint,
+       expectedModuleFingerprint: selectedModel.moduleGraph?.fingerprint,
       ...(selectedModel.model !== 'eclipse' && { expectedModel: selectedModel.model }),
       allowProjectExecution: true,
       cancellation
     }));
-    const imported = result.projects.find(item => item.root === review.root ||
-      path.normalize(item.root).toLowerCase() === path.normalize(review.root).toLowerCase());
-    if (!imported) throw Error('The Java engine did not report the reviewed project after import. Check Java output.');
-    const actualRoots = imported.sourceRoots.filter(item => !item.unavailable);
+    const modules = selectedModel.moduleGraph?.members || [];
+    const imported = result.projects.find(item => same(item.root, review.root));
+    const components = result.projects.filter(item => same(item.root, review.root) ||
+      modules.some(member => same(member, item.root)));
+    if (!imported && !components.length) {
+      throw Error('The Java engine did not report the reviewed project or its modules after import. Check Java output.');
+    }
+    const actualRoots = components.flatMap(item => item.sourceRoots.filter(root => !root.unavailable));
+    const projectForReview = components.find(item => item.sourceRoots.some(root => !root.unavailable)) ||
+      imported || components[0];
     const action = await window.showInformationMessage(
-      `${review.name} imported. ${actualRoots.length} source roots are available in Java Projects.`,
+      `${review.name} imported. ${components.length} project components and ${actualRoots.length} source roots are available in Java Projects.`,
       'Review Source Roots', 'Review Project Modules');
-    if (action === 'Review Source Roots') await reviewSourceRoots({ projectUri: imported.uri });
-    if (action === 'Review Project Modules') await reviewProjectModules({ projectUri: imported.uri });
-    return { status: 'imported', root: review.root, tool: imported.tool,
+    if (action === 'Review Source Roots') await reviewSourceRoots({ projectUri: projectForReview.uri });
+    if (action === 'Review Project Modules') await reviewProjectModules({ projectUri: projectForReview.uri });
+    return { status: 'imported', root: review.root, tool: selectedModel.model,
+      components: components.map(item => item.root),
       sourceRoots: actualRoots.map(item => ({ path: item.path, scope: item.scope })) };
   }
 

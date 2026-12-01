@@ -20,6 +20,9 @@
   "main": "./dist/extension.js",
   "activationEvents": [
     "onStartupFinished",
+    "onCommand:rocketbrain.desktop.settingsImport.sources",
+    "onCommand:rocketbrain.desktop.settingsImport.preview",
+    "onCommand:rocketbrain.desktop.settingsImport.apply",
     "onView:rocketbrain.project",
     "onView:rocketbrain.docker",
     "onView:rocketbrain.databases",
@@ -548,9 +551,9 @@
       { "command": "rocketbrain.db.project.new", "title": "New Project...", "category": "Database", "enablement": "rocketbrain.workspaceMode == datagrip" },
       { "command": "rocketbrain.db.project.open", "title": "Open Project...", "category": "Database", "enablement": "rocketbrain.workspaceMode == datagrip" },
       { "command": "rocketbrain.db.project.recent", "title": "Recent Projects...", "category": "Database", "enablement": "rocketbrain.workspaceMode == datagrip" },
-      { "command": "rocketbrain.db.project.attachDirectory", "title": "Attach Directory to Project...", "category": "Database", "enablement": "rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted" },
-      { "command": "rocketbrain.db.files.newScratch", "title": "New Scratch File...", "category": "Database", "enablement": "rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted" },
-      { "command": "rocketbrain.db.files.newConsole", "title": "New Query Console...", "category": "Database", "enablement": "rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted" },
+      { "command": "rocketbrain.db.project.attachDirectory", "title": "Attach Directory to Project...", "category": "Database", "icon": "$(folder-opened)", "enablement": "rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted" },
+      { "command": "rocketbrain.db.files.newScratch", "title": "New Scratch File...", "category": "Database", "icon": "$(new-file)", "enablement": "rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted" },
+      { "command": "rocketbrain.db.files.newConsole", "title": "New Query Console...", "category": "Database", "icon": "$(terminal)", "enablement": "rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted" },
       { "command": "rocketbrain.db.files.openConsole", "title": "Open Query Console", "category": "Database", "enablement": "rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted" },
       { "command": "rocketbrain.db.editAsTable", "title": "Edit as Table", "category": "Database", "enablement": "rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted" },
       {
@@ -1637,6 +1640,11 @@
           "icon": "media/rocketbrain.svg"
         },
         {
+          "id": "rocketbrain-database-files",
+          "title": "Files",
+          "icon": "media/rocketbrain.svg"
+        },
+        {
           "id": "rocketbrain-java-tools",
           "title": "Java Tools",
           "icon": "media/rocketbrain.svg"
@@ -1661,7 +1669,7 @@
       ]
     },
     "views": {
-      "explorer": [
+      "rocketbrain-database-files": [
         {
           "id": "rocketbrain.dbFiles",
           "name": "Files",
@@ -1685,7 +1693,7 @@
       "rocketbrain-database": [
         {
           "id": "rocketbrain.databases",
-          "name": "Database",
+          "name": "Database Explorer",
           "when": "rocketbrain.workspaceMode != intellij"
         },
         {

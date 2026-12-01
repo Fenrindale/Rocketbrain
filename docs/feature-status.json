@@ -157,6 +157,11 @@
         "version": "0.26.0",
         "scope": "Java 작업 화면의 프로젝트·브랜치·실행 구성과 도구창 메뉴를 제공한다. 도구창 우클릭 Move·Hide와 모드별 배치 저장·복원을 연결한다.",
         "evidence": "docs/product-parity-baseline.md"
+      },
+      "installedObservation0270": {
+        "scope": "격리 설치본에서 첫 실행 건너뛰기와 Java Home의 왼쪽 세로 작업 버튼·중앙 빠른 작업·상단 겹침 해소를 확인했다.",
+        "evidence": "docs/desktop-0270-installed-verification-20261201.md",
+        "originalProductParityVerified": false
       }
     },
     {
@@ -3895,6 +3900,11 @@
         "version": "0.2.0-preview.1",
         "scope": "Database 모드 왼쪽에서 데이터베이스 탐색기와 연결 뷰를 표시하고, 상단에서 연결 추가를 연다.",
         "evidence": "docs/desktop-workspace-verification.json"
+      },
+      "installedObservation0270": {
+        "scope": "격리 설치본에서 중앙 New Data Source와 왼쪽 MySQL 버튼으로 연결 설정 창을 열고 취소했다. 실제 서버 연결은 이 설치본에서 시험하지 않았다.",
+        "evidence": "docs/desktop-0270-installed-verification-20261201.md",
+        "originalProductParityVerified": false
       }
     },
     {
@@ -6848,6 +6858,11 @@
         "version": "0.26.0",
         "scope": "왼쪽 데이터베이스 탐색기에서 저장 프로필과 JDBC 프로필을 열고 중앙 콘솔·하단 결과를 사용한다. 하단 Database Output은 현재·전체·개별 SQL 콘솔을 전환한다.",
         "evidence": "docs/product-parity-baseline.md"
+      },
+      "installedObservation0270": {
+        "scope": "격리 설치본에서 Database Explorer의 빈 상태와 중앙 New Data Source, 전용 오른쪽 Files 도구창을 눌러 확인했다. 오른쪽 OUTLINE 탭과 도구창별 전체 배치 대조는 남았다.",
+        "evidence": "docs/desktop-0270-installed-verification-20261201.md",
+        "originalProductParityVerified": false
       }
     },
     {

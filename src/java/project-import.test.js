@@ -5,12 +5,12 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { pathToFileURL } = require('node:url');
+const { pathToFileURL, fileURLToPath } = require('node:url');
 const { reviewProjectSelection, verifyProjectReview } = require('./project-import');
 const { registerProjectImport, IMPORT_COMMAND, ROOTS_COMMAND, EDIT_ROOTS_COMMAND,
   MODULES_COMMAND } = require('./project-import-vscode');
 const { registerJavaWorkbench } = require('./workbench');
-const { buildFingerprint, hash } = require('./workbench-model');
+const { buildFingerprint, hash, mavenReactorMembers, gradleStaticMembers } = require('./workbench-model');
 const workbenchFixture = require('../../test/java-workbench-fixture');
 
 function fixture(t, files = ['pom.xml']) {
@@ -390,7 +390,69 @@ test('Maven module review separates verified local reactor members from JDT obse
   controller.dispose();
 });
 
-test('Gradle module review uses JDT observations without inventing settings membership', async t => {
+test('nested Maven reactors bind the import review to every declared POM', async t => {
+  const root = fixture(t), parent = path.join(root, 'parent'), leaf = path.join(parent, 'leaf');
+  fs.mkdirSync(leaf, { recursive: true });
+  const rootGav = '<groupId>fixture</groupId><artifactId>app</artifactId><version>1</version>';
+  const parentGav = '<groupId>fixture</groupId><artifactId>parent</artifactId><version>1</version>';
+  fs.writeFileSync(path.join(root, 'pom.xml'),
+    `<project>${rootGav}<packaging>pom</packaging><modules><module>parent</module></modules></project>`);
+  fs.writeFileSync(path.join(parent, 'pom.xml'),
+    `<project><parent>${rootGav}</parent><artifactId>parent</artifactId><packaging>pom</packaging><modules><module>leaf</module></modules></project>`);
+  fs.writeFileSync(path.join(leaf, 'pom.xml'),
+    `<project><parent>${parentGav}</parent><artifactId>leaf</artifactId></project>`);
+  assert.deepEqual(mavenReactorMembers(root, [root]), [parent, leaf]);
+  const review = reviewProjectSelection(root);
+  assert.deepEqual(review.available[0].moduleGraph.members, [parent, leaf]);
+  fs.appendFileSync(path.join(parent, 'pom.xml'), '\n<!-- changed after review -->');
+  assert.throws(() => verifyProjectReview(review), /project files or source directories changed/);
+});
+
+test('bounded static Gradle modules are reviewed but dynamic settings are left to JDT', t => {
+  const root = fixture(t, ['build.gradle']), app = path.join(root, 'app'), lib = path.join(root, 'lib');
+  fs.mkdirSync(app);
+  fs.mkdirSync(lib);
+  fs.writeFileSync(path.join(app, 'build.gradle'), 'plugins { id "java" }');
+  fs.writeFileSync(path.join(lib, 'build.gradle.kts'), 'plugins { java }');
+  fs.writeFileSync(path.join(root, 'settings.gradle'),
+    'rootProject.name = "sample"\ninclude ":app", ":lib" // local modules\n');
+  assert.deepEqual(gradleStaticMembers(root, [root]), [app, lib]);
+  const review = reviewProjectSelection(root);
+  assert.deepEqual(review.available[0].moduleGraph.members, [app, lib]);
+  fs.writeFileSync(path.join(root, 'settings.gradle'), 'if (System.getenv("APP")) include ":app"\n');
+  assert.equal(gradleStaticMembers(root, [root]), undefined);
+  assert.throws(() => verifyProjectReview(review), /project files or source directories changed/);
+});
+
+test('aggregate import reports JDT observed child components when the root is build only', async t => {
+  const root = fixture(t), child = path.join(root, 'child');
+  fs.mkdirSync(child);
+  const gav = '<groupId>fixture</groupId><artifactId>app</artifactId><version>1</version>';
+  fs.writeFileSync(path.join(root, 'pom.xml'),
+    `<project>${gav}<packaging>pom</packaging><modules><module>child</module></modules></project>`);
+  fs.writeFileSync(path.join(child, 'pom.xml'),
+    `<project><parent>${gav}</parent><artifactId>child</artifactId></project>`);
+  const { vscode, project } = fakeVscode(root);
+  const observed = { ...project, id: 'child', root: child, uri: pathToFileURL(child).href,
+    name: 'child', sourceRoots: [{ path: path.join(child, 'src/main/java'), scope: 'main' }] };
+  let sync;
+  const controller = registerProjectImport(vscode, {
+    java: { getState: () => ({ state: 'running', javaHome: 'configured' }) },
+    workspaceRoots: () => [root],
+    resyncProject: async options => { sync = options; return { projects: [observed] }; },
+    chooseProject: async () => observed, getSnapshot: () => ({ projects: [observed] }),
+    refresh: async () => ({ projects: [observed] }), configuredJdks: () => [],
+    output: { appendLine() {} }
+  });
+  const imported = await controller.importProject({ uri: root });
+  assert.equal(imported.status, 'imported');
+  assert.deepEqual(imported.components, [child]);
+  assert.equal(sync.expectedModel, 'maven');
+  assert.equal(sync.expectedModuleFingerprint, reviewProjectSelection(root).available[0].moduleGraph.fingerprint);
+  controller.dispose();
+});
+
+test('Gradle module review reconciles a bounded static include with JDT observations', async t => {
   const root = fixture(t, []), app = path.join(root, 'app');
   fs.writeFileSync(path.join(root, 'settings.gradle'), "include ':app'");
   fs.mkdirSync(app);
@@ -408,6 +470,7 @@ test('Gradle module review uses JDT observations without inventing settings memb
   assert.equal(result.status, 'reviewed');
   assert.equal(result.modelRoot, root);
   assert.equal(result.verifiedMavenMembers, null);
+  assert.equal(result.verifiedGradleMembers, 1);
   assert.deepEqual(result.observed.map(item => item.root), [app]);
   controller.dispose();
 });
@@ -569,4 +632,69 @@ test('changing an already imported model with nested Java components requires se
     expectedDescriptorDigest: hash(fs.readFileSync(pom, 'utf8')), expectedFingerprint: buildFingerprint(f.root),
     expectedModel: 'maven', allowProjectExecution: true }), /multi-module/);
   assert.equal(s.requests.filter(item => item.name === 'java.project.changeImportedProjects').length, 0);
+});
+
+test('JDT resync updates observed multi-module components and rejects a stale child build', async t => {
+  for (const model of ['maven', 'gradle']) {
+    const f = workbenchFixture.fixture(t, { tool: model }), s = workbenchFixture.fakeVscode(f);
+    const childNames = ['app', 'core'];
+    const childRoots = childNames.map(name => path.join(f.root, name));
+    const parentGav = '<groupId>fixture</groupId><artifactId>reactor</artifactId><version>1</version>';
+    if (model === 'maven') {
+      fs.writeFileSync(path.join(f.root, 'pom.xml'),
+        `<project>${parentGav}<packaging>pom</packaging><modules><module>app</module><module>core</module></modules></project>`);
+    } else {
+      fs.writeFileSync(path.join(f.root, 'settings.gradle'),
+        'rootProject.name = "reactor"\ninclude(":app", ":core")\n');
+    }
+    for (const [index, child] of childRoots.entries()) {
+      const source = path.join(child, 'src/main/java/fixture');
+      fs.mkdirSync(source, { recursive: true });
+      fs.writeFileSync(path.join(source, `Child${index}.java`),
+        `package fixture; public class Child${index} {}\n`);
+      fs.writeFileSync(path.join(child, model === 'maven' ? 'pom.xml' : 'build.gradle'),
+        model === 'maven'
+          ? `<project><parent>${parentGav}</parent><artifactId>${childNames[index]}</artifactId></project>`
+          : "plugins { id 'java' }\n");
+    }
+    const childUris = childRoots.map(root => pathToFileURL(root).href);
+    const original = s.java.requestWorkspaceCommand;
+    s.java.requestWorkspaceCommand = async (name, args, token) => {
+      if (name === 'java.project.getAll') return childUris;
+      if (name === 'java.project.getSettings') {
+        const root = fileURLToPath(args[0]);
+        return {
+          'org.eclipse.jdt.ls.core.sourcePaths': [path.join(root, 'src/main/java')],
+          'org.eclipse.jdt.ls.core.vm.location': f.javaHome,
+          'org.eclipse.jdt.ls.core.outputPath': path.join(root, 'target/classes'),
+          'org.eclipse.jdt.ls.core.natureIds': [model === 'maven'
+            ? 'org.eclipse.m2e.core.maven2Nature' : 'org.eclipse.buildship.core.gradleprojectnature'],
+          'org.eclipse.jdt.core.compiler.compliance': '25'
+        };
+      }
+      if (name === 'java.project.getClasspaths') return { projectRoot: args[0], classpaths: [], modulepaths: [] };
+      return original(name, args, token);
+    };
+    const api = registerJavaWorkbench(s.context, s.vscode, s.java, s.output, { runner: s.runner });
+    t.after(() => api.dispose());
+    const review = reviewProjectSelection(f.root);
+    const descriptor = review.available[0];
+    assert.deepEqual(descriptor.moduleGraph.members, childRoots);
+    const options = {
+      projectUri: f.uri, configurationFile: descriptor.path,
+      expectedDescriptorDigest: descriptor.digest,
+      expectedFingerprint: review.fingerprint,
+      expectedModuleFingerprint: descriptor.moduleGraph.fingerprint,
+      expectedModel: model, allowProjectExecution: true
+    };
+    const result = await api.resyncProject(options);
+    assert.deepEqual(result.projects.filter(project => childRoots.includes(project.root))
+      .map(project => project.root).sort(), childRoots.sort());
+    const mutation = s.requests.find(item => item.name === 'java.project.changeImportedProjects');
+    assert.deepEqual(mutation.args, [[], childUris, []]);
+    fs.appendFileSync(path.join(childRoots[0], model === 'maven' ? 'pom.xml' : 'build.gradle'),
+      '\n// changed after the import review\n');
+    await assert.rejects(api.resyncProject(options), /reviewed project module graph changed/i);
+    assert.equal(s.requests.filter(item => item.name === 'java.project.changeImportedProjects').length, 1);
+  }
 });

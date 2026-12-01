@@ -157,3 +157,138 @@ test('installed JDT observes source roots and module review for copied Spring Ma
     fs.rmSync(actual, { recursive: true, force: true, maxRetries: 10, retryDelay: 250 });
   }
 });
+
+test('installed JDT observes a copied Spring Maven reactor as separate imported components', {
+  skip: !configFile,
+  timeout: 540000
+}, async () => {
+  const config = JSON.parse(fs.readFileSync(configFile, 'utf8'));
+  const javaHome = config.javaHome || config.settings?.['rocketbrain.java.javaHome'];
+  const serverPath = config.serverPath || config.settings?.['rocketbrain.java.serverPath'];
+  const scratchParent = fs.realpathSync(os.tmpdir());
+  const scratch = fs.mkdtempSync(path.join(scratchParent, 'rb-import-reactor-'));
+  try {
+    const root = path.join(scratch, 'spring-maven-reactor');
+    fs.cpSync(path.join(__dirname, 'fixtures/refactoring-v24-maven'), root, { recursive: true,
+      filter: file => !['target', '.project', '.classpath', '.settings'].includes(path.basename(file)) });
+    const review = reviewProjectSelection(root);
+    const members = review.available[0].moduleGraph?.members;
+    assert.equal(review.available[0].model, 'maven');
+    assert.equal(members?.length, 3);
+    const rootUri = pathToFileURL(root).href;
+    const file = path.join(root, 'rb24-app/src/main/java/fixture/mavenv24/MavenContractApplication.java');
+    const launch = resolveLaunch({ javaHome, serverPath, storagePath: path.join(scratch, 'jdt') });
+    const lsp = new StdioLsp(launch);
+    try {
+      await lsp.request('initialize', {
+        processId: process.pid, rootUri,
+        workspaceFolders: [{ uri: rootUri, name: 'spring-maven-reactor' }],
+        capabilities: { workspace: { workspaceFolders: true, configuration: true } },
+        initializationOptions: { bundles: [], workspaceFolders: [rootUri],
+          settings: serverSettings([{ name: 'JavaSE-25', path: javaHome, default: true }]),
+          extendedClientCapabilities: { progressReportProvider: true } }
+      }, 90000);
+      lsp.notify('initialized', {});
+      lsp.notify('textDocument/didOpen', { textDocument: {
+        uri: pathToFileURL(file).href, languageId: 'java', version: 1,
+        text: fs.readFileSync(file, 'utf8')
+      } });
+      const request = (command, args) => lsp.request('workspace/executeCommand',
+        { command, arguments: args }, 30000);
+      const snapshot = await until(async () => {
+        const observed = await collectProjects({ request, folders: [rootUri] });
+        return members.every(member => observed.projects.some(project =>
+          path.normalize(project.root).toLowerCase() === path.normalize(member).toLowerCase() &&
+          project.tool === 'maven')) ? observed : false;
+      }, 240000);
+      const components = snapshot.projects.filter(project => members.some(member =>
+        path.normalize(project.root).toLowerCase() === path.normalize(member).toLowerCase()));
+      assert.equal(components.length, 3);
+      assert.ok(components.some(project => project.sourceRoots.some(source =>
+        source.scope === 'main')));
+      console.log(JSON.stringify({ model: 'maven-reactor', components: components.map(project => ({
+        root: path.relative(root, project.root), sourceRoots: project.sourceRoots.length
+      })) }));
+    } finally {
+      await lsp.close();
+    }
+  } finally {
+    const actual = fs.realpathSync(scratch);
+    assert.equal(path.dirname(actual), scratchParent);
+    assert.match(path.basename(actual), /^rb-import-reactor-/);
+    fs.rmSync(actual, { recursive: true, force: true, maxRetries: 10, retryDelay: 250 });
+  }
+});
+
+test('installed JDT observes static Gradle modules with a copied Spring application', {
+  skip: !configFile || !gradleHome,
+  timeout: 540000
+}, async () => {
+  const config = JSON.parse(fs.readFileSync(configFile, 'utf8'));
+  const javaHome = config.javaHome || config.settings?.['rocketbrain.java.javaHome'];
+  const serverPath = config.serverPath || config.settings?.['rocketbrain.java.serverPath'];
+  const scratchParent = fs.realpathSync(os.tmpdir());
+  const scratch = fs.mkdtempSync(path.join(scratchParent, 'rb-import-gradle-multi-'));
+  try {
+    const root = path.join(scratch, 'spring-gradle-reactor');
+    const app = path.join(root, 'app'), core = path.join(root, 'core');
+    fs.mkdirSync(root);
+    fs.cpSync(path.join(__dirname, 'fixtures/spring-configuration-app'), app, { recursive: true,
+      filter: file => !['.gradle', 'build', 'settings.gradle'].includes(path.basename(file)) });
+    fs.mkdirSync(path.join(core, 'src/main/java/fixture/core'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'build.gradle'), 'allprojects { repositories { mavenCentral() } }\n');
+    fs.writeFileSync(path.join(root, 'settings.gradle'),
+      'rootProject.name = "spring-gradle-reactor"\ninclude(":app", ":core")\n');
+    fs.writeFileSync(path.join(core, 'build.gradle'), "plugins { id 'java' }\n");
+    fs.writeFileSync(path.join(core, 'src/main/java/fixture/core/CoreMarker.java'),
+      'package fixture.core; public class CoreMarker {}\n');
+    const review = reviewProjectSelection(root);
+    assert.deepEqual(review.available[0].moduleGraph?.members, [app, core]);
+    const rootUri = pathToFileURL(root).href;
+    const file = path.join(app, 'src/main/java/fixture/configuration/ConfigurationFixtureApplication.java');
+    const settings = serverSettings([{ name: 'JavaSE-25', path: javaHome, default: true }],
+      { gradleHome, gradleJavaHome: javaHome });
+    settings.java.import.gradle.wrapper.enabled = false;
+    settings.java.import.gradle.offline = { enabled: true };
+    const launch = resolveLaunch({ javaHome, serverPath, storagePath: path.join(scratch, 'jdt') });
+    launch.options.env.GRADLE_USER_HOME = process.env.ROCKETBRAIN_GRADLE_USER_HOME ||
+      path.join(scratch, 'gradle-user-home');
+    const lsp = new StdioLsp(launch);
+    try {
+      await lsp.request('initialize', {
+        processId: process.pid, rootUri,
+        workspaceFolders: [{ uri: rootUri, name: 'spring-gradle-reactor' }],
+        capabilities: { workspace: { workspaceFolders: true, configuration: true } },
+        initializationOptions: { bundles: [], workspaceFolders: [rootUri], settings,
+          extendedClientCapabilities: { progressReportProvider: true } }
+      }, 90000);
+      lsp.notify('initialized', {});
+      lsp.notify('textDocument/didOpen', { textDocument: {
+        uri: pathToFileURL(file).href, languageId: 'java', version: 1,
+        text: fs.readFileSync(file, 'utf8')
+      } });
+      const request = (command, args) => lsp.request('workspace/executeCommand',
+        { command, arguments: args }, 30000);
+      const snapshot = await until(async () => {
+        const observed = await collectProjects({ request, folders: [rootUri] });
+        return [app, core].every(member => observed.projects.some(project =>
+          path.normalize(project.root).toLowerCase() === path.normalize(member).toLowerCase() &&
+          project.tool === 'gradle')) ? observed : false;
+      }, 240000);
+      const components = snapshot.projects.filter(project => [app, core].some(member =>
+        path.normalize(project.root).toLowerCase() === path.normalize(member).toLowerCase()));
+      assert.equal(components.length, 2);
+      assert.ok(components.every(project => project.sourceRoots.some(source => source.scope === 'main')));
+      console.log(JSON.stringify({ model: 'gradle-reactor', components: components.map(project => ({
+        root: path.relative(root, project.root), sourceRoots: project.sourceRoots.length
+      })) }));
+    } finally {
+      await lsp.close();
+    }
+  } finally {
+    const actual = fs.realpathSync(scratch);
+    assert.equal(path.dirname(actual), scratchParent);
+    assert.match(path.basename(actual), /^rb-import-gradle-multi-/);
+    fs.rmSync(actual, { recursive: true, force: true, maxRetries: 10, retryDelay: 250 });
+  }
+});

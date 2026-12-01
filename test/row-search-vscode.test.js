@@ -2,7 +2,8 @@
 
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { pickRowSearchOptions, searchIssue } = require('../src/db/row-search-vscode');
+const vm = require('node:vm');
+const { pickRowSearchOptions, pickRowSearchDialog, searchDialogRequest, searchIssue } = require('../src/db/row-search-vscode');
 
 const catalog = { database: 'app', coverage: { indexes: 'loaded' }, tables: [
   { name: 'indexed', kind: 'table', columns: [{ name: 'text', type: 'varchar(40)' }],
@@ -109,4 +110,67 @@ test('invalid initial options fail before a UI prompt', async () => {
   const ui = host([]);
   await assert.rejects(pickRowSearchOptions(ui.vscode, { initial: { matchMode: 'regex' } }), /initial full-text search options/);
   assert.deepEqual(ui.calls, []);
+});
+
+test('one-screen search request validates current objects, scope and FULLTEXT restrictions', () => {
+  const base = { term: 'needle', matchMode: 'contains', columnScope: 'text',
+    caseSensitive: false, maxMatchesPerTable: '7' };
+  assert.deepEqual(searchDialogRequest({ ...base, scope: 'focused' }, { catalog, focused: catalog.tables[0] }),
+    { options: { term: 'needle', matchMode: 'contains', columnScope: 'text',
+      caseSensitive: false, maxMatchesPerTable: 7 }, tables: ['indexed'] });
+  assert.deepEqual(searchDialogRequest({ ...base, scope: 'all', maxMatchesPerTable: '' }, { catalog }).tables, undefined);
+  assert.throws(() => searchDialogRequest({ ...base, scope: 'selected', tables: ['elsewhere'] }, { catalog }),
+    /searchable tables or views/);
+  assert.throws(() => searchDialogRequest({ ...base, scope: 'focused' }, { catalog }), /focused table/);
+  assert.throws(() => searchDialogRequest({ ...base, scope: 'selected', tables: ['indexed', 'indexed'] }, { catalog }),
+    /searchable tables or views/);
+  assert.throws(() => searchDialogRequest({ ...base, scope: 'all', maxMatchesPerTable: '1e2' }, { catalog }),
+    /whole number/);
+  assert.throws(() => searchDialogRequest({ ...base, scope: 'all', columnScope: 'fullTextIndex', caseSensitive: true },
+    { catalog }), /natural-language matching/);
+});
+
+test('one-screen dialog keeps invalid input visible, then submits a validated request', async () => {
+  const sent = [];
+  let onMessage, onDispose, disposed = false;
+  const panel = { webview: {
+    postMessage: async message => { sent.push(message); },
+    onDidReceiveMessage: listener => { onMessage = listener; },
+    set html(value) {
+      assert.match(value, /Full-Text Search/);
+      assert.match(value, /Selected tables and views/);
+      const script = value.match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/)?.[1];
+      assert.ok(script, 'the search form must include its interactive script');
+      new vm.Script(script);
+    }
+  }, onDidDispose: listener => { onDispose = listener; }, dispose() { disposed = true; onDispose(); } };
+  const vscode = { ViewColumn: { One: 1 }, window: { createWebviewPanel: (...args) => {
+    assert.equal(args[0], 'rocketbrain.rowSearch');
+    assert.equal(args[3].enableScripts, true);
+    return panel;
+  } } };
+  const pending = pickRowSearchDialog(vscode, { catalog, focused: catalog.tables[0], label: 'Local MariaDB' });
+  await onMessage({ type: 'ready' });
+  assert.equal(sent[0].catalog.database, 'app');
+  assert.equal(sent[0].catalog.label, 'Local MariaDB');
+  assert.equal(sent[0].focused, 'indexed');
+  await onMessage({ type: 'submit', request: { term: 'needle', matchMode: 'contains', columnScope: 'text',
+    caseSensitive: false, scope: 'selected', tables: ['missing'] } });
+  assert.match(sent[1].message, /searchable tables or views/);
+  assert.equal(disposed, false);
+  await onMessage({ type: 'submit', request: { term: 'needle', matchMode: 'contains', columnScope: 'text',
+    caseSensitive: false, scope: 'selected', tables: ['indexed'] } });
+  assert.deepEqual(await pending, { options: { term: 'needle', matchMode: 'contains', columnScope: 'text',
+    caseSensitive: false, maxMatchesPerTable: undefined }, tables: ['indexed'] });
+  assert.equal(disposed, true);
+});
+
+test('closing one-screen dialog returns without searching', async () => {
+  let onDispose;
+  const panel = { webview: { onDidReceiveMessage() {}, set html(_) {} },
+    onDidDispose: listener => { onDispose = listener; }, dispose() { onDispose(); } };
+  const vscode = { ViewColumn: { One: 1 }, window: { createWebviewPanel: () => panel } };
+  const pending = pickRowSearchDialog(vscode, { catalog });
+  onDispose();
+  assert.equal(await pending, undefined);
 });

@@ -2,7 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { buildFingerprint, fail, hash, local } = require('./workbench-model');
+const { buildFingerprint, fail, hash, local, verifiedModuleGraph } = require('./workbench-model');
 
 const descriptors = Object.freeze([
   { file: 'pom.xml', model: 'maven', label: 'Maven' },
@@ -38,7 +38,8 @@ function regularDescriptor(root, name) {
 function rootCandidates(root) {
   return descriptors.flatMap(item => {
     const file = regularDescriptor(root, item.file);
-    return file ? [{ ...item, path: file, digest: hash(fs.readFileSync(file, 'utf8')) }] : [];
+    return file ? [{ ...item, path: file, digest: hash(fs.readFileSync(file, 'utf8')),
+      moduleGraph: verifiedModuleGraph(root, item.model, [root]) }] : [];
   });
 }
 
@@ -122,7 +123,8 @@ function reviewProjectSelection(selection) {
     sourceRoots: Object.freeze(sourceRoots.map(item => Object.freeze(item))),
     existingSources,
     fingerprint,
-    reviewId: hash([root, chosenFile, available.map(item => [item.file, item.digest]),
+    reviewId: hash([root, chosenFile, available.map(item => [item.file, item.digest,
+      item.moduleGraph?.fingerprint]),
       sourceRoots, existingSources, fingerprint])
   });
 }
