@@ -68,6 +68,8 @@ DataGrip 비교는 두 제품 모두 SQL 파일이 열린 상태로 맞췄다. R
 
 Rocketbrain 설치본의 **조작 결과**는 별도 시험에서 확인했다. `D:/Workspace/Rocketbrain/test-output/native-0250-final12-full/left-tools-ykY7iz/desktop-native-tools-receipt.json`은 View 메뉴, 이름 붙인 배치와 재시작 흐름을, `D:/Workspace/Rocketbrain/test-output/native-0250-final12-db-top/left-tools-NdHQwn/completed-steps.json`은 상단 버튼 줄·Pin/Unpin·측면 줄 전환을, `D:/Workspace/Rocketbrain/test-output/native-0250-final12-quick/left-tools-bJ1Tm5/completed-steps.json`은 Ctrl+Backtick의 두 단계 배치 선택을 기록한다. `D:/Workspace/Rocketbrain/test-output/native-0250-final12-unsaved/left-tools-5f7juq/unsaved-layout-receipt.json`은 이름을 붙여 저장하지 않은 Java·DB 배치의 위치·폭이 모드 왕복과 프로세스 재시작 후 각각 복원된 것을 기록한다. JetBrains 원본의 내부 View 메뉴는 Craft CLI에서 직접 눌러 보지 못했으므로 원본의 클릭 흐름은 위 공식 문서에 근거한다. 도구창별 독립 크기·보기 방식·위아래 동시 도킹까지 동일하다고 판정하지 않는다.
 
+실서버 경로는 같은 최종 설치본에서 MariaDB 11.4.8 기록 `D:/Workspace/Rocketbrain/test-output/native-0250-final12-live-db/installed-EFMCDX/desktop-native-receipt.json`과 MySQL 8.4.13 기록 `D:/Workspace/Rocketbrain/test-output/native-0250-final12-live-db/installed-Al8vzW/desktop-native-receipt.json`으로 확인했다. 두 경우 모두 주 Database Explorer의 저장 프로필을 선택하고 F4 전용 콘솔에서 Ctrl+Enter로 실제 서버의 행을 조회해 하단 그리드에서 확인했다. 결과 화면에는 여전히 Code OSS의 일반 패널 탭과 별도 Schema Catalog 줄이 나타나므로 DataGrip의 Database Output 구성과 같다고 판정하지 않는다.
+
 ## View 작업의 완료 기준
 
 화면에서 항목이 보이는 것만으로 완료로 판정하지 않는다. 아래 세 단계를 설치본에서 같은 작업에 대해 확인한다.

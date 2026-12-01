@@ -644,6 +644,9 @@ async function exercisePrimaryDatabaseFlow(page) {
   await list.focus({ timeout: 10000 });
   await page.keyboard.press('Home');
   const groupRow = treeRow(group);
+  for (let index = 0; index < 24 && !await treeRowFocused(groupRow); index++) {
+    await page.keyboard.press('ArrowDown');
+  }
   await waitFor(() => treeRowFocused(groupRow), 7000, 'The primary Database Explorer did not focus Connections.');
   if (await groupRow.getAttribute('aria-expanded') === 'false') await page.keyboard.press('ArrowRight');
   const source = explorer.getByText(ideSource, { exact: true }).first();
@@ -651,6 +654,8 @@ async function exercisePrimaryDatabaseFlow(page) {
   const sourceRow = treeRow(source);
   await page.keyboard.press('ArrowDown');
   await waitFor(() => treeRowFocused(sourceRow), 7000, 'The primary Database Explorer did not select the saved data source.');
+  step('Primary Database Explorer selection',
+    `Selected the visible Connections > ${ideSource} saved source row by its label before invoking F4.`);
   await delay(250);
   await list.focus({ timeout: 10000 });
   await page.keyboard.press('F4');

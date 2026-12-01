@@ -69,6 +69,16 @@ Java 첫 실행의 설정 흐름과 전용 Build 결과 창도 원본 사용 흐
 
 위 표는 제품 전체의 기능 수나 완성률을 뜻하지 않는다. 기존 216개 기능표는 특정 구현 범위를, Windows 키맵 400개 표는 정해 둔 입력·동작 쌍을 집계한다. 두 수치를 이 제품 사용 흐름의 진행률로 사용하지 않는다. [기능별 기존 범위](feature-status.json) · [키맵 판정 범위](desktop-keymap.md)
 
+## 0.25.0 설치본에서 남은 화면 구조
+
+| 작업 화면 | 현재 설치본에서 확인한 차이 | 다음 완료 기준 |
+| --- | --- | --- |
+| Java 첫 프로젝트 | 중앙에 Java Setup 탭이 먼저 열리고 엔진 다운로드·시작을 수동으로 고른다. | 프로젝트 열기와 엔진 준비가 원본의 첫 실행 설정 흐름에 들어가고 작업 화면으로 이어진다. |
+| DB 탐색기 | 주 Database Explorer 아래에 별도 Schema Catalog 도구창 줄이 남아 있다. | 탐색·스키마 선택이 기준 제품의 같은 도구창 흐름에서 끝나고 불필요한 별도 줄이 나타나지 않는다. |
+| DB 실행 결과 | 하단 Database Output 위에 Problems·Output·Debug Console 등 Code OSS 공용 패널 탭이 보인다. | SQL 실행 뒤 해당 세션의 Output·Result·Query Plan을 전환하고 세션 선택과 결과 그리드가 같은 하단 화면에서 이어진다. |
+
+마지막 행의 기준은 [DataGrip Database Output 안내](https://www.jetbrains.com/help/datagrip/database-output-tool-window.html)이다. 설치본 화면에서 결과 그리드가 아래에 열린 사실과 기준 제품의 하단 도구창 구조가 일치하는지는 별도로 판정한다.
+
 ## 데이터베이스 범위
 
 DataGrip 공식 데이터 소스 설정 안내는 29개 엔진·서비스의 연결 문서를 제공한다. Rocketbrain의 기본 Database Explorer와 편집 가능한 결과 그리드에 통합된 엔진은 현재 MySQL·MariaDB다. 0.25.0 변경에서 사용자 제공 드라이버로 만든 JDBC 프로필도 같은 탐색기에 나타나고, 읽기 쿼리 결과는 하단 그리드에 표시된다. PostgreSQL은 별도의 JDBC 경로와 제한된 단일 셀 편집을 사용한다. SQLite, DuckDB, MongoDB도 별도 도구다. Oracle 구현은 루틴 디버깅을 중심으로 하며 일반 Oracle 데이터 소스의 탐색·SQL·그리드는 통합되지 않았다. SQL Server 전용 공급자는 없다. 각 엔진에 대해 데이터 소스 생성, 연결, 탐색, SQL 또는 해당 질의 실행, 결과 편집, 드라이버 설정, 재연결을 독립적으로 확인해야 한다. [DataGrip 데이터 소스와 드라이버](https://www.jetbrains.com/help/datagrip/data-sources-and-drivers-dialog.html)
