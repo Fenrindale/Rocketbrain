@@ -5,6 +5,16 @@ const os = require('node:os');
 const path = require('node:path');
 const { JDT_VERSION, inspectJavaHome, inspectServerPath } = require('./runtime');
 const { FORCE_CURSOR_COLD_BUILD, FORCE_CURSOR_COLD_FILE, resolveDebugBundle } = require('./debug-runtime');
+const COMPLETE_FILE = '.rocketbrain-install-complete';
+
+function completedManagedRuntime(target, folder, key, value) {
+  if (fs.existsSync(path.join(folder, COMPLETE_FILE))) return true;
+  try {
+    const manifest = JSON.parse(fs.readFileSync(path.join(target, 'rocketbrain-java-runtime.json'), 'utf8'));
+    const equal = (left, right) => process.platform === 'win32' ? left.toLowerCase() === right.toLowerCase() : left === right;
+    return path.isAbsolute(manifest[key] || '') && equal(path.resolve(manifest[key]), path.resolve(value));
+  } catch { return false; }
+}
 
 function desktopJavaHome(value, platform = process.platform) {
   const jdk = inspectJavaHome(value, platform);
@@ -43,7 +53,9 @@ function discoverDesktopJdk(target, { env = process.env, platform = process.plat
     catch { return []; }
   });
   const localHomes = [path.join(home, '.jdks'), path.join(home, '.sdkman', 'candidates', 'java')];
-  const candidates = [...managed.flatMap(childDirectories).map(macHome), env.JDK_HOME, env.JAVA_HOME, ...pathHomes,
+  const managedHomes = managed.flatMap(folder => childDirectories(folder)
+    .filter(candidate => completedManagedRuntime(target, folder, 'javaHome', macHome(candidate))));
+  const candidates = [...managedHomes.map(macHome), env.JDK_HOME, env.JAVA_HOME, ...pathHomes,
     ...localHomes.flatMap(childDirectories), ...system.flatMap(childDirectories).map(macHome)];
   for (const candidate of new Set(candidates)) {
     if (!path.isAbsolute(candidate || '')) continue;
@@ -65,8 +77,12 @@ function inspectDesktopRuntime(config, target, detectJdk = () => discoverDesktop
     jdk = detectJdk();
   }
   if (configuredServer || fs.existsSync(expected)) {
-    try { serverPath = inspectServerPath(configuredServer || expected).serverPath; }
-    catch (error) { problems.push(`Java language engine: ${error.message}`); }
+    if (!configuredServer && !completedManagedRuntime(target, expected, 'serverPath', expected)) {
+      problems.push('Java language engine: Managed installation is incomplete. Retry from Java Setup.');
+    } else {
+      try { serverPath = inspectServerPath(configuredServer || expected).serverPath; }
+      catch (error) { problems.push(`Java language engine: ${error.message}`); }
+    }
   }
   return { jdk, configuredJdk, configuredServer, serverPath, debugBundlePath, problems };
 }

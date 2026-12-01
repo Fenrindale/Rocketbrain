@@ -1,8 +1,22 @@
 {
-  "version": "0.180.37",
+  "version": "0.180.38",
   "asOf": "2026-12-01",
   "total": 216,
   "fullProductParityVerified": false,
+  "desktopAudit": {
+    "baseline": "0.25.0 installed package and source",
+    "date": "2026-12-01",
+    "method": "216 feature rows and 400 keymap rows checked against source registration, the installed Desktop manifest, and existing evidence. Historical tests do not establish current Desktop behavior or JetBrains product parity.",
+    "rowAudit": "docs/functional-parity-audit-20261201.json",
+    "summary": "docs/functional-parity-audit-20261201.md",
+    "baselineInstalledRowEvidence": 2,
+    "latestInstalledVersion": "0.26.0",
+    "latestInstalledScopeRows": ["IDEA-001", "IDEA-042", "DG-072", "DG-095"],
+    "originalProductParityVerified": 0,
+    "historicalImplementationRowsPendingCurrentDesktopValidation": 192,
+    "selectedKeymapRowsHistoricallyVerified": 400,
+    "latestDesktopAllKeyInputReverified": false
+  },
   "statuses": {
     "implemented": {
       "label": "구현",
@@ -37,6 +51,7 @@
     "unverified": 0,
     "platform-limited": 0
   },
+  "summaryScope": "기존 확장과 과거 범위 검사 이력의 합계다. 현재 독립 Desktop 설치본의 기능 완성률이나 원본 제품 동등성 지표가 아니다.",
   "referenceProgress": {
     "percent": null,
     "formula": null,
@@ -63,14 +78,14 @@
       "status": "partial",
       "label": "부분 구현",
       "delivery": "rocketbrain",
-      "scope": "독립 Windows 앱의 상단에 프로젝트·Git 브랜치·실행 구성·Run·Debug를 배치한다. 왼쪽 Project 도구창과 중앙 편집기를 사용하며, View > Tool Windows와 Window > Active Tool Window에서 도구창을 열고 숨긴다. View에서 바꾼 기본 사이드바 위치는 모드 전환과 재시작 뒤에도 유지된다.",
+      "scope": "독립 Windows 앱의 상단에 프로젝트·Git 브랜치·실행 구성·Run·Debug를 배치한다. 왼쪽 Project 도구창과 중앙 편집기를 사용하며, View > Tool Windows와 Window > Active Tool Window에서 도구창을 열고 숨긴다. 도구창 버튼 우클릭과 헤더 Options에서 Move·Hide를 선택하고 버튼을 끌어 가장자리를 바꾼다. 사용자 배치는 모드 전환과 재시작 뒤에도 유지된다.",
       "remaining": [
-        "도구창별 독립 크기·보기 방식·헤더 조작·드래그 이동과 모든 메뉴·대화창 흐름을 설치본에서 대조해야 한다.",
+        "도구창별 독립 크기·보기 방식, 헤더·드래그 조작의 설치본 검증과 모든 메뉴·대화창 흐름의 대조가 남았다.",
         "Java·Spring 전 작업의 화면 위치와 실행 결과를 원본과 1:1로 검증하지 않았다."
       ],
       "verification": {
-        "state": "desktop-0.25.0-partial",
-        "testedScope": "0.25.0 설치본에서 상단 프로젝트·브랜치·실행 구성, Project 도구창, View 메뉴와 Ctrl+Backtick의 레이아웃 진입을 확인했다. 이름 없는 Project 사이드바 우측 이동과 390px 폭이 DB 모드 왕복·앱 재시작 후 복원됐다. 도구창별 독립 도킹은 미검증이다.",
+        "state": "desktop-0.26.0-partial",
+        "testedScope": "0.26.0 설치본에서 상단 프로젝트·브랜치·실행 구성, Project 도구창과 View 메뉴, 우클릭 Move·Hide, 기본 배치 복원과 모드 전환·앱 재시작 뒤 우측 배치 유지를 확인했다. 실제 Project 헤더를 검사해 Explorer 대체 회귀를 고쳤다. 도구창별 독립 크기·보기 방식과 헤더·드래그 조작은 소스 테스트만 통과했다.",
         "publicEvidence": [
           "desktop/workbench/rocketbrainTitlebar.ts",
           "desktop/workbench/rocketbrainWorkbench.css",
@@ -86,8 +101,8 @@
         "state": "declared-placement"
       },
       "desktop": {
-        "version": "0.25.0",
-        "scope": "Java 작업 화면의 프로젝트·브랜치·실행 구성과 도구창 메뉴를 제공한다. Ctrl+Shift+F12로 열려 있던 창을 숨기고 복원한다.",
+        "version": "0.26.0",
+        "scope": "Java 작업 화면의 프로젝트·브랜치·실행 구성과 도구창 메뉴를 제공한다. 도구창 우클릭 Move·Hide와 모드별 배치 저장·복원을 연결한다.",
         "evidence": "docs/product-parity-baseline.md"
       }
     },
@@ -1394,6 +1409,11 @@
         "version": "0.2.0-preview.1",
         "scope": "Java Setup에서 설치된 JDK·엔진을 찾거나 프로필에 관리형 JDK·JDT LS·디버거를 설치한다. 준비된 엔진은 로컬 Java 작업 공간에서 자동 시작한다.",
         "evidence": "docs/desktop-workspace-verification.json"
+      },
+      "desktopAssessment": {
+        "status": "0.26.0-first-run-installed-partial",
+        "basis": "빈 Maven 프로젝트의 설치본에서 JDK 감지, JDT LS·디버거 설치, 준비 완료 뒤 자동 시작, 재시작 후 Java 모드 자동 시작을 확인했다. IntelliJ의 새 프로젝트 마법사와 프로젝트별 JDK 선택 흐름은 별도 대조가 남았다.",
+        "evidence": "test/desktop-java-setup.cjs"
       }
     },
     {
@@ -3521,6 +3541,7 @@
     },
     {
       "id": "IDEA-113",
+      "desktopAssessment": { "status": "partial", "basis": "Desktop uses a native keymap but excludes the optional workspace keyboard-profile command described by this row." },
       "product": "IntelliJ IDEA",
       "category": "설정·확장·AI",
       "feature": "IDE 키맵·동작 컨텍스트·테마",
@@ -3578,6 +3599,7 @@
     },
     {
       "id": "IDEA-115",
+      "desktopAssessment": { "status": "not-provided", "basis": "Local code model completion, edit, and conversation are excluded from the installed Desktop profile." },
       "product": "IntelliJ IDEA",
       "category": "설정·확장·AI",
       "feature": "AI 완성·채팅·프로젝트 문맥",
@@ -3613,6 +3635,7 @@
     },
     {
       "id": "IDEA-116",
+      "desktopAssessment": { "status": "not-provided", "basis": "The reviewed ACP multi-file edit and encrypted recovery path are excluded; DB Agent Sessions has a different scope." },
       "product": "IntelliJ IDEA",
       "category": "설정·확장·AI",
       "feature": "Air·ACP 에이전트·병렬 작업",
@@ -3647,6 +3670,7 @@
     },
     {
       "id": "IDEA-117",
+      "desktopAssessment": { "status": "not-provided", "basis": "The standalone IDE MCP server executable is omitted from the Desktop package." },
       "product": "IntelliJ IDEA",
       "category": "설정·확장·AI",
       "feature": "IDE 기능을 MCP 도구로 제공",
@@ -3844,6 +3868,7 @@
     },
     {
       "id": "DG-003",
+      "desktopAssessment": { "status": "partial", "basis": "The primary Explorer and editable result workflow is integrated for MySQL and MariaDB. PostgreSQL, SQLite, and MongoDB use separate limited paths; ordinary Oracle and SQL Server data sources are absent." },
       "product": "DataGrip",
       "category": "연결·드라이버",
       "feature": "다중 SQL·NoSQL DBMS 드라이버",
@@ -5554,6 +5579,7 @@
     },
     {
       "id": "DG-058",
+      "desktopAssessment": { "status": "not-provided", "basis": "The SQL Notebook command, contribution, and runtime are excluded from the installed Desktop profile." },
       "product": "DataGrip",
       "category": "쿼리 실행·세션",
       "feature": "편집기 안 결과·SQL notebook 대안",
@@ -6015,6 +6041,7 @@
     },
     {
       "id": "DG-072",
+      "desktopAssessment": { "status": "0.26.0-installed-entry-partial", "basis": "MySQL 8.4.13 and MariaDB 11.4.8 installed desktop flows clicked Import Large File in an editable InnoDB grid, selected a 2 MiB CSV, reached Source header, then cancelled and confirmed the original row was unchanged. The grid entrypoint's SQL review and commit were not rerun.", "evidence": "test/desktop-native-output-import-026.cjs" },
       "product": "DataGrip",
       "category": "가져오기·내보내기",
       "feature": "CSV/Excel import·column/type mapping",
@@ -6107,6 +6134,7 @@
     },
     {
       "id": "DG-075",
+      "desktopAssessment": { "status": "partial", "basis": "General captured result comparison remains, but saved dataset workflow commands are excluded from Desktop." },
       "product": "DataGrip",
       "category": "데이터 비교",
       "feature": "table·result dataset 비교·sync",
@@ -6348,6 +6376,7 @@
     },
     {
       "id": "DG-083",
+      "desktopAssessment": { "status": "partial", "basis": "The single-target schema path remains bounded; distributed schema commands are excluded from Desktop." },
       "product": "DataGrip",
       "category": "스키마 비교·이행",
       "feature": "선택 변경의 migration DDL 생성·검토·실행",
@@ -6537,6 +6566,7 @@
     },
     {
       "id": "DG-089",
+      "desktopAssessment": { "status": "not-provided", "basis": "The local SQL assistant is excluded from the installed Desktop profile." },
       "product": "DataGrip",
       "category": "AI·도구 연결",
       "feature": "schema 문맥의 자연어 SQL·설명",
@@ -6564,6 +6594,7 @@
     },
     {
       "id": "DG-090",
+      "desktopAssessment": { "status": "not-provided", "basis": "The standalone IDE MCP server executable, including its DB tool path, is omitted from the Desktop package." },
       "product": "DataGrip",
       "category": "AI·도구 연결",
       "feature": "외부 AI용 DB MCP·권한·결과 제공",
@@ -6600,6 +6631,7 @@
     },
     {
       "id": "DG-091",
+      "desktopAssessment": { "status": "not-provided", "basis": "ACP DB review and proposal comparison are excluded; DB Agent Sessions has a different scope." },
       "product": "DataGrip",
       "category": "AI·도구 연결",
       "feature": "2026.3 Air·여러 agent 작업 검토",
@@ -6735,15 +6767,16 @@
         "MySQL·MariaDB 외 엔진은 전용 탐색·방언·결과 편집의 동일한 흐름이 검증되지 않았다."
       ],
       "verification": {
-        "state": "desktop-0.25.0-partial",
-        "testedScope": "최종 0.25.0 설치본에서 Database Explorer 상단 버튼·More Pin/Unpin, View 메뉴, Ctrl+Backtick 레이아웃 진입과 상단·측면 버튼 줄의 재시작 보존을 확인했다. 이름 없는 Database Explorer 570px 폭도 Java 모드 왕복·앱 재시작 후 복원됐다. 같은 설치본에서 MySQL 8.4.13과 MariaDB 11.4.8 각각의 주 Database Explorer 저장 프로필 선택→F4 전용 콘솔→Ctrl+Enter 실서버 SELECT→하단 결과 그리드를 확인했다.",
+        "state": "desktop-0.26.0-partial",
+        "testedScope": "0.26.0 설치본에서 Database Explorer 상단 버튼, View 메뉴, Project 우클릭 Move·Hide와 Java·DB 배치의 모드 전환·재시작 보존을 확인했다. MySQL 8.4.13과 MariaDB 11.4.8 각각에서 SQL 콘솔 두 개의 Ctrl+Enter 실서버 조회, Database Output의 전체·개별 콘솔 기록과 대응 결과 그리드를 확인했다. 저장 프로필 F4 경로는 0.25.0 설치본 이력을 보존한다.",
         "publicEvidence": [
           "desktop/workbench/rocketbrainTitlebar.ts",
           "src/database-workbench.js",
           "src/db/connection-profiles-vscode.js",
           "package.json",
           "test/desktop-workbench.test.js",
-          "test/desktop-native-tools.cjs"
+          "test/desktop-native-tools.cjs",
+          "test/desktop-native-output-import-026.cjs"
         ],
         "originalProductParityVerified": false
       },
@@ -6753,8 +6786,8 @@
         "state": "declared-placement"
       },
       "desktop": {
-        "version": "0.25.0",
-        "scope": "왼쪽 데이터베이스 탐색기에서 저장 프로필과 JDBC 프로필을 열고 중앙 콘솔·하단 결과를 사용한다.",
+        "version": "0.26.0",
+        "scope": "왼쪽 데이터베이스 탐색기에서 저장 프로필과 JDBC 프로필을 열고 중앙 콘솔·하단 결과를 사용한다. 하단 Database Output은 현재·전체·개별 SQL 콘솔을 전환한다.",
         "evidence": "docs/product-parity-baseline.md"
       }
     },

@@ -354,7 +354,10 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
         append(...elements) { for (const element of elements) { element.parentElement = this; this.children.push(element); } },
         prepend(...elements) { for (const element of elements) { element.parentElement = this; this.children.unshift(element); } },
         setAttribute(name, value) { this.attributes.set(name, value); },
-        querySelector(selector) { return this.children.find(child => '.' + child.className === selector); },
+        querySelector(selector) {
+          const classes = selector.replace(/^:scope\s*>\s*/, '').split('.').filter(Boolean);
+          return this.children.find(child => classes.every(name => child.className.split(/\s+/).includes(name)));
+        },
         querySelectorAll() { return []; },
         reportValidity() { return true; },
         getBoundingClientRect() { return { left: 8, top: 40, right: 42, bottom: 74,
@@ -379,6 +382,12 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   const parts = new Map(['titlebar', 'editor', 'statusbar', 'activitybar'].map(name => ['workbench.parts.' + name, document.createElement('div')]));
   for (const [name, location] of [['sidebar', 0], ['panel', 1], ['auxiliarybar', 2]]) {
     const host = document.createElement('div');
+    const compositeTitle = document.createElement('div');
+    compositeTitle.className = 'composite title';
+    const titleLabel = document.createElement('div');
+    titleLabel.className = 'title-label';
+    compositeTitle.append(titleLabel);
+    host.append(compositeTitle);
     host.querySelectorAll = () => {
       const id = visible.get(location);
       return id ? [{ id, getClientRects: () => [{}], getAttribute: () => null }] : [];
@@ -513,6 +522,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     },
     {
       getViewContainerById: id => kinds.has(id) ? { id } : null,
+      getViewContainerByViewId: id => kinds.has(id) ? { id } : null,
       getViewContainerLocation: ({ id }) => kinds.get(id),
       moveViewContainerToLocation({ id }, location) {
         moveCalls.push(['container', id, location]);
@@ -588,8 +598,13 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   return { button, events, menus, kinds, moveCalls, root, updateContext, rail, header,
     javaTools, javaBottomTools, databaseTools, statusItems,
     profileStorage, partSizes,
+    toolHeader: name => parts.get(`workbench.parts.${name}`).querySelector(':scope > .composite.title'),
     get activityBarVisible() { return activityBarVisible; },
     setStaleVisibleContainer(location, id) { staleVisibleContainers.set(location, id); },
+    activateNativeExplorer() {
+      showTool('workbench.view.explorer');
+      containerListener({ id: 'workbench.view.explorer', visible: true });
+    },
     hidePart(part) { visible.delete(locations.get(part)); partListener({ partId: part, visible: false }); },
     commands, menuRegistry, quickAccess, startupCommands, visible, windowListeners, documentListeners,
     get sidebarPosition() { return sidebarPosition; },
@@ -729,6 +744,32 @@ test('DataGrip header tool bar opens tools, unpins and pins icons, and toggles i
   assert.equal(topBar.hidden, true);
   await commands.executeCommand('rocketbrain.desktop.toggleSingleToolWindowBar');
   assert.equal(topBar.hidden, false);
+});
+
+test('DataGrip top tool buttons retain their dragged order across a profile restart', async () => {
+  const first = createWorkbench('datagrip');
+  await flush();
+  const topBar = first.header.children.find(group => group.className === 'rb-database-top-tools');
+  const pinned = topBar.children[0];
+  const topButton = label => pinned.children.find(item => item.attributes.get('aria-label') === label);
+  const dataTransfer = { setData() {}, dropEffect: '' };
+  topButton('Database Output').listeners.get('dragstart')({ dataTransfer });
+  let accepted = false;
+  topButton('Database Explorer').listeners.get('dragover')({ dataTransfer,
+    preventDefault() { accepted = true; }, stopPropagation() {} });
+  assert.equal(accepted, true);
+  topButton('Database Explorer').listeners.get('drop')({ dataTransfer, preventDefault() {}, stopPropagation() {} });
+  assert.deepEqual(pinned.children.map(item => item.attributes.get('aria-label')),
+    ['Database Output', 'Database Explorer', 'Files', 'Agent Sessions']);
+  assert.deepEqual(JSON.parse(first.profileStorage.get('rocketbrain.workbench.databasePinnedTools')).slice(0, 2),
+    ['workbench.view.extension.rocketbrain-query-panel', 'workbench.view.extension.rocketbrain-database']);
+  assert.equal(first.root.children.some(child => child.className === 'rb-tool-drop-overlay'), false);
+
+  const restored = createWorkbench('datagrip', false, 1, [], { profileStorage: first.profileStorage });
+  await flush();
+  const restoredPinned = restored.header.children.find(group => group.className === 'rb-database-top-tools').children[0];
+  assert.deepEqual(restoredPinned.children.map(item => item.attributes.get('aria-label')),
+    ['Database Output', 'Database Explorer', 'Files', 'Agent Sessions']);
 });
 
 test('turning off the default DataGrip top bar reveals side tools until the user explicitly hides them', async () => {
@@ -885,6 +926,101 @@ test('a tool button context menu moves only its own container or view and Escape
   assert.equal(documentListeners.has('keydown'), false);
 });
 
+test('the active tool header exposes its own Options menu and saves a move immediately', async () => {
+  const workbench = createWorkbench('intellij');
+  const { button, kinds, moveCalls, profileStorage, root, toolHeader } = workbench;
+  await flush();
+  const title = toolHeader('sidebar');
+  const options = title.children.find(child => child.className.includes('rb-tool-header-options'));
+  assert.equal(options.hidden, false);
+  assert.equal(options.attributes.get('aria-label'), 'Options for Project');
+
+  options.listeners.get('click')({ stopPropagation() {} });
+  let popup = root.children.find(child => child.className === 'rb-tool-window-context-menu');
+  assert.equal(popup.attributes.get('aria-label'), 'Project tool window');
+  popup.children[0].children[0].listeners.get('mouseenter')();
+  popup.children[0].children[1].children.find(item => item.textContent === 'Right').listeners.get('click')();
+  await flush();
+  assert.deepEqual(moveCalls.at(-1), ['container', 'workbench.view.extension.rocketbrain', 2]);
+  assert.equal(JSON.parse(profileStorage.get('rocketbrain.workbench.layoutState.java'))
+    .locations['workbench.view.extension.rocketbrain'], 2);
+
+  const label = title.children[0];
+  let intercepted = false;
+  title.listeners.get('contextmenu')({ target: label, clientX: 35, clientY: 62,
+    preventDefault() { intercepted = true; }, stopImmediatePropagation() {} });
+  assert.equal(intercepted, false, 'a hidden header must not claim the native context menu');
+  assert.equal(options.hidden, true);
+  button('Database Mode').listeners.get('click')();
+  await flush();
+  assert.equal(options.attributes.get('aria-label'), 'Options for Database Explorer');
+  assert.equal(options.hidden, false);
+  title.listeners.get('contextmenu')({ target: label, clientX: 35, clientY: 62,
+    preventDefault() { intercepted = true; }, stopImmediatePropagation() {} });
+  assert.equal(intercepted, true);
+  popup = root.children.find(child => child.className === 'rb-tool-window-context-menu');
+  assert.equal(popup.attributes.get('aria-label'), 'Database Explorer tool window');
+  assert.equal(kinds.get('workbench.view.extension.rocketbrain-database'), 0);
+});
+
+test('Java Project stays active when the native Explorer resumes and an older snapshot restores', async () => {
+  const first = createWorkbench('intellij');
+  await flush();
+  first.activateNativeExplorer();
+  await flush();
+  assert.equal(first.visible.get(0), 'workbench.view.extension.rocketbrain');
+
+  await first.commands.executeCommand('workbench.action.moveSideBarRight');
+  first.visible.set(0, 'workbench.view.explorer');
+  await first.commands.executeCommand('rocketbrain.desktop.captureCurrentLayout');
+  const saved = JSON.parse(first.profileStorage.get('rocketbrain.workbench.layoutState.java'));
+  assert.equal(saved.visible.sidebar, 'workbench.view.extension.rocketbrain');
+  saved.visible.sidebar = 'workbench.view.explorer';
+  first.profileStorage.set('rocketbrain.workbench.layoutState.java', JSON.stringify(saved));
+
+  const restored = createWorkbench('intellij', false, 1,
+    [[0, 'workbench.view.explorer']], { profileStorage: first.profileStorage });
+  await flush();
+  assert.equal(restored.visible.get(0), 'workbench.view.extension.rocketbrain');
+  assert.equal(restored.sidebarPosition, 1);
+
+  restored.kinds.set('workbench.view.extension.rocketbrain', 2);
+  restored.activateNativeExplorer();
+  await flush();
+  assert.equal(restored.visible.get(0), 'workbench.view.explorer',
+    'Explorer remains available if Project was deliberately moved to the other side');
+});
+
+test('dragging a tool button exposes edge targets and moves the selected tool only', async () => {
+  const workbench = createWorkbench('intellij');
+  const { button, documentListeners, kinds, moveCalls, profileStorage, root } = workbench;
+  await flush();
+  const project = button('Project');
+  assert.equal(project.draggable, true);
+  const initialMoves = moveCalls.length;
+  const data = [];
+  project.listeners.get('dragstart')({ dataTransfer: { setData: (...args) => data.push(args) } });
+  const overlay = () => root.children.find(child => child.className === 'rb-tool-drop-overlay');
+  assert.deepEqual(data, [['application/x-rocketbrain-tool-window', 'workbench.view.extension.rocketbrain']]);
+  assert.deepEqual(overlay().children.map(child => child.textContent), ['Left', 'Right', 'Top', 'Bottom']);
+  documentListeners.get('keydown')({ key: 'Escape' });
+  assert.equal(overlay(), undefined);
+  assert.equal(moveCalls.length, initialMoves);
+
+  project.listeners.get('dragstart')({ dataTransfer: { setData() {} } });
+  const right = overlay().children.find(child => child.className.includes('rb-tool-drop-right'));
+  let accepted = false;
+  right.listeners.get('dragover')({ preventDefault() { accepted = true; }, stopPropagation() {}, dataTransfer: {} });
+  assert.equal(accepted, true);
+  right.listeners.get('drop')({ preventDefault() {}, stopPropagation() {} });
+  await flush();
+  assert.equal(overlay(), undefined);
+  assert.deepEqual(moveCalls.at(-1), ['container', 'workbench.view.extension.rocketbrain', 2]);
+  assert.equal(kinds.get('rocketbrain.bookmarks.view'), 0);
+  assert.equal(JSON.parse(profileStorage.get('rocketbrain.workbench.layoutState.java'))
+    .locations['workbench.view.extension.rocketbrain'], 2);
+});
+
 test('tool button Hide closes the selected view without moving its peers', async () => {
   const { button, events, kinds, profileStorage, root, visible } = createWorkbench('intellij');
   await flush();
@@ -896,6 +1032,19 @@ test('tool button Hide closes the selected view without moving its peers', async
   assert.equal(visible.has(0), false);
   assert.equal(kinds.get('rocketbrain.bookmarks.view'), 0);
   assert.equal(profileStorage.get('rocketbrain.workbench.layout.java'), 'custom');
+});
+
+test('Hide Active Tool Window closes the focused tool without hiding the shared docking area', async () => {
+  const workbench = createWorkbench('intellij');
+  await flush();
+  workbench.focus('workbench.parts.sidebar', 'rocketbrain.project');
+  await workbench.commands.executeCommand('rocketbrain.desktop.hideActiveToolWindow');
+  assert.ok(workbench.events.some(event => event[0] === 'close-container' &&
+    event[1] === 'workbench.view.extension.rocketbrain'));
+  assert.equal(workbench.events.some(event => event[0] === 'hidden' && event[1] === true &&
+    event[2] === 'workbench.parts.sidebar'), false);
+  assert.equal(workbench.kinds.get('rocketbrain.bookmarks.view'), 0);
+  assert.equal(workbench.profileStorage.get('rocketbrain.workbench.layout.java'), 'custom');
 });
 
 test('View and Window menus use the active mode, preserve hidden bars, and restore the default layout', async () => {

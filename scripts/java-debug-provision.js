@@ -11,17 +11,21 @@ const SOURCE_JAR_SHA256 = 'a5b3e47a5b524f6bdd0d5cedb3a29bdfac52fa2d4b8ebd725167b
 const CORE_SOURCE_JAR_SHA256 = 'a4716e849e8cd2d8207dae15b42c9a0c6605a1a1d98ee489e8c193cbf3fb9aa0';
 const hash = file => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 
-async function download(url, checksum, file) {
+async function download(url, checksum, file, signal) {
+  signal?.throwIfAborted();
   if (fs.existsSync(file) && hash(file) === checksum) return;
-  const response = await fetch(url, { signal: AbortSignal.timeout(120000) });
+  const requestSignal = signal ? AbortSignal.any([signal, AbortSignal.timeout(120000)]) : AbortSignal.timeout(120000);
+  const response = await fetch(url, { signal: requestSignal });
   if (!response.ok) throw new Error(`Java debugger download failed (${response.status}).`);
   const bytes = Buffer.from(await response.arrayBuffer());
+  signal?.throwIfAborted();
   if (bytes.length > 8 * 1024 * 1024 || crypto.createHash('sha256').update(bytes).digest('hex') !== checksum) throw new Error('Java debugger download SHA-256 mismatch.');
   const partial = path.join(path.dirname(file), `.${path.basename(file)}.${process.pid}.${crypto.randomBytes(6).toString('hex')}.partial`);
   try { await fs.promises.writeFile(partial, bytes, { flag: 'wx' }); await fs.promises.rename(partial, file); }
   finally { await fs.promises.rm(partial, { force: true }); }
 }
-async function provisionDebugger(target, progress = () => {}, { javaHome, serverPath } = {}) {
+async function provisionDebugger(target, progress = () => {}, { javaHome, serverPath, signal } = {}) {
+  signal?.throwIfAborted();
   if (!path.isAbsolute(target || '')) throw new Error('Debugger target must be an absolute directory.');
   await fs.promises.mkdir(target, { recursive: true });
   const file = path.join(target, DEBUG_FILE), upstreamJar = path.join(target, UPSTREAM_FILE);
@@ -31,14 +35,16 @@ async function provisionDebugger(target, progress = () => {}, { javaHome, server
     if (!javaHome) throw new Error('A standalone JDK javaHome is required to build the loopback-only Java debugger.');
     independentJavaExecutable(path.join(javaHome, 'bin', process.platform === 'win32' ? 'java.exe' : 'java'));
     progress(`Downloading and verifying public Java debug server ${DEBUG_VERSION} and source JAR.`);
-    await download(DEBUG_URL, UPSTREAM_SHA256, upstreamJar);
-    await download(sourceJarUrl, SOURCE_JAR_SHA256, sourceJar);
-    await download(coreSourceJarUrl, CORE_SOURCE_JAR_SHA256, coreSourceJar);
-    progress('Building the loopback Java debug adapter.');
+    await download(DEBUG_URL, UPSTREAM_SHA256, upstreamJar, signal);
+    await download(sourceJarUrl, SOURCE_JAR_SHA256, sourceJar, signal);
+    await download(coreSourceJarUrl, CORE_SOURCE_JAR_SHA256, coreSourceJar, signal);
+    signal?.throwIfAborted();
+    progress('Building the loopback Java debug adapter. This step must finish before setup can stop.', { cancellable: false });
     const build = await buildPatchedBundle({ target, javaHome, serverPath: serverPath || path.join(path.dirname(target), 'jdtls-1.63.0'), upstreamJar, sourceJar, coreSourceJar, outputJar: file });
     if (build.sha256 !== DEBUG_SHA256) throw new Error(`Java debug local build does not match the reproducible ${DEBUG_BUILD} artifact (${build.sha256}).`);
     await fs.promises.writeFile(path.join(target, 'build.json'), JSON.stringify(build, null, 2) + '\n');
   }
+  signal?.throwIfAborted();
   resolveDebugBundles(file);
   const source = {
     name: 'Microsoft Java Debug Server with Rocketbrain loopback and Java and Kotlin debugging patches', version: DEBUG_BUILD,

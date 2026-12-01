@@ -63,6 +63,7 @@ async function build() {
   await esbuild.build({ entryPoints: ['scripts/java-quality-gate.js'], outfile: 'dist/java-quality-gate.js', bundle: true, platform: 'node', target: 'node20' });
   await esbuild.build({ entryPoints: ['scripts/ide-mcp-server.js'], outfile: 'dist/ide-mcp-server.js', bundle: true, platform: 'node', target: 'node20' });
   await esbuild.build({ entryPoints: ['src/extension.js'], outfile: 'dist/extension.js', bundle: true, platform: 'node', target: 'node20', external: ['vscode', 'cpu-features', './crypto/build/Release/sshcrypto.node'], sourcemap: false });
+  await esbuild.build({ entryPoints: ['src/java/engine-install-worker.js'], outfile: 'dist/engine-install-worker.js', bundle: true, platform: 'node', target: 'node20', sourcemap: false });
   await esbuild.build({ entryPoints: ['src/db/worker.js'], outfile: 'dist/worker.js', bundle: true, platform: 'node', target: 'node20', external: ['sql.js/dist/sql-wasm.wasm'], sourcemap: false });
   await esbuild.build({ entryPoints: ['src/db/sqlite-edit-worker.js'], outfile: 'dist/sqlite-edit-worker.js', bundle: true, platform: 'node', target: 'node22', sourcemap: false });
   fs.copyFileSync(require.resolve('sql.js/dist/sql-wasm.wasm'), 'dist/sql-wasm.wasm');

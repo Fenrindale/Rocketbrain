@@ -3,6 +3,7 @@
   const vscode = acquireVsCodeApi();
   const canOpenObjectDefinition = document.body.dataset.resultObjectDefinition === 'true';
   let history = [], currentId = null, editingCell = null, requestSequence = 0;
+  let databaseOutputEntries = [], activeClientId, clientFilter = 'active';
   let renderedWindow, scrollTop = 0;
   let gridTabCell;
   let menuCell;
@@ -40,10 +41,36 @@
     if (opening) $('database-output-log').scrollTop = $('database-output-log').scrollHeight;
     if (show && focus) $('database-output').focus();
   }
-  function renderDatabaseOutput(entries) {
+  function renderClientSelector() {
+    const clients = new Map();
+    for (const record of [...history, ...databaseOutputEntries]) {
+      if (record.clientId) clients.set(record.clientId, record.clientLabel || record.source || 'SQL console');
+    }
+    const selector = $('database-output-client');
+    const selected = clientFilter === 'active' || clientFilter === 'all' || clients.has(clientFilter) ? clientFilter : 'active';
+    clientFilter = selected;
+    selector.replaceChildren(...[
+      { value: 'active', label: 'Current console' },
+      { value: 'all', label: 'All consoles' },
+      ...[...clients].map(([value, label]) => ({ value, label }))
+    ].map(({ value, label }) => {
+      const option = document.createElement('option');
+      option.value = value;
+      option.textContent = label;
+      return option;
+    }));
+    selector.value = selected;
+    selector.disabled = Boolean(editingCell || clients.size === 0);
+  }
+  function selectedClientId() {
+    return clientFilter === 'all' ? undefined : clientFilter === 'active' ? activeClientId : clientFilter;
+  }
+  function renderDatabaseOutput() {
     const list = $('database-output-log');
     const pinnedToEnd = list.scrollHeight - list.clientHeight - list.scrollTop < 24;
     const items = document.createDocumentFragment();
+    const clientId = selectedClientId();
+    const entries = clientId ? databaseOutputEntries.filter(entry => entry.clientId === clientId) : databaseOutputEntries;
     for (const entry of entries) {
       const item = document.createElement('li');
       item.dataset.status = entry.status;
@@ -66,6 +93,18 @@
   $('database-output-show-results').onclick = () => showDatabaseOutput(false);
   $('database-output-show-output').onclick = () => showDatabaseOutput(true);
   $('database-output-clear').onclick = () => vscode.postMessage({ type: 'clearDatabaseOutput' });
+  $('database-output-client').onchange = event => {
+    if (editingCell) return;
+    clientFilter = event.target.value;
+    const clientId = selectedClientId();
+    const last = clientId && history.findLast(record => record.clientId === clientId);
+    if (last && currentId !== last.id) {
+      currentId = last.id;
+      vscode.postMessage({ type: 'selectResult', id: currentId });
+      render();
+    }
+    renderDatabaseOutput();
+  };
   function options(control, values, selected) {
     control.replaceChildren(...values.map(({ value, label }) => {
       const option = document.createElement('option');
@@ -574,6 +613,8 @@
     $('add-row').title = model.insertable === false ? 'A required column cannot be inserted safely.' : 'Stage a new row';
     $('paste-cells').disabled = !enabled || cellOpen || Boolean(record.review);
     for (const id of ['import-text','import-file','import-xlsx']) $(id).disabled = !enabled || dirty || cellOpen || model.insertable === false;
+    $('import-stream').hidden = document.body.dataset.streamImport !== 'true';
+    $('import-stream').disabled = !enabled || dirty || cellOpen || model.insertable === false;
     $('discard').disabled = !dirty || cellOpen || record.editBusy || Boolean(item.pendingRequestId);
     $('review').disabled = !enabled || !dirty || cellOpen;
     $('apply').disabled = !enabled || !record.review || cellOpen;
@@ -2089,7 +2130,11 @@
   }
   window.addEventListener('message', event => {
     if (event.data?.type === 'databaseOutput') {
-      if (Array.isArray(event.data.entries)) renderDatabaseOutput(event.data.entries);
+      if (Array.isArray(event.data.entries)) databaseOutputEntries = event.data.entries;
+      if (activeClientId !== event.data.activeClientId && clientFilter !== 'all') clientFilter = 'active';
+      activeClientId = event.data.activeClientId;
+      renderClientSelector();
+      renderDatabaseOutput();
       return;
     }
     if (event.data?.type === 'focusDatabaseOutput') {
@@ -2163,8 +2208,11 @@
       return;
     }
     if (event.data?.type !== 'results' || !Array.isArray(event.data.history)) return;
-    if (event.data.showResults) showDatabaseOutput(false);
+    if (event.data.showResults) { clientFilter = 'active'; showDatabaseOutput(false); }
     const previous = history.at(-1)?.id, keepEditor = editingCell || current()?.result?.edit && !current().readOnly; history = event.data.history;
+    activeClientId = event.data.activeClientId;
+    renderClientSelector();
+    renderDatabaseOutput();
     let returnFocus;
     if (editingCell && history.find(record => record.id === editingCell.id)?.result?.edit?.modelId !== editingCell.modelId) {
       const hadEditorFocus = $('cell-editor').contains(document.activeElement);
@@ -2273,6 +2321,7 @@
   $('import-text').onclick=()=>{const form=bulkForm(current());form.mode='import';form.format='text';form.open=true;form.sourceId=undefined;form.delimiter=',';render();};
   $('import-file').onclick=()=>send('chooseImportFile');
   $('import-xlsx').onclick=()=>send('chooseXlsxFile');
+  $('import-stream').onclick=()=>{const record=current();if(record?.result?.edit)send('streamImport',{modelId:record.result.edit.modelId});};
   const bulkInput=()=>{const form=bulkForm(current());if(form.format!=='xlsx'){form.text=$('bulk-text').value;form.delimiter=$('bulk-delimiter').value==='comma'?',':'\t';}form.hasHeader=$('bulk-header').checked;form.sourceId=undefined;$('bulk-stage').disabled=form.mode==='import'||!form.text;};
   $('bulk-text').oninput=bulkInput;$('bulk-delimiter').onchange=()=>{bulkInput();render();};$('bulk-header').onchange=()=>{bulkInput();render();};
   $('bulk-row').onchange=()=>{bulkForm(current()).anchorRowId=$('bulk-row').value;};$('bulk-column').onchange=()=>{bulkForm(current()).anchorColumn=$('bulk-column').value;};

@@ -79,6 +79,19 @@ Java 첫 실행의 설정 흐름과 전용 Build 결과 창도 원본 사용 흐
 
 마지막 행의 기준은 [DataGrip Database Output 안내](https://www.jetbrains.com/help/datagrip/database-output-tool-window.html)이다. 설치본 화면에서 결과 그리드가 아래에 열린 사실과 기준 제품의 하단 도구창 구조가 일치하는지는 별도로 판정한다.
 
+## 0.26.0 설치본에서 확인한 범위
+
+| 작업 | 이번 소스 변경 | 남은 판정 |
+| --- | --- | --- |
+| 도구창 조작 | 헤더 Options·우클릭의 Move/Hide, 버튼의 가장자리 드래그, DataGrip 상단 고정 아이콘 순서 변경과 저장을 연결했다. | 설치본에서 Project 우클릭 Move/Hide와 우측 배치의 모드 전환·재시작 보존을 확인했다. 헤더 Options·드래그는 소스 테스트만 통과했다. 도구창별 독립 크기·보기 방식, 상하 동시 배치와 Float/Window 모드는 미구현이다. |
+| Java 첫 프로젝트 | 프로젝트→JDK→엔진→준비 단계를 표시하고, 준비된 프로젝트의 엔진을 자동 시작한다. 설치 작업은 별도 worker에서 실행하며 다운로드·압축 해제 취소와 재시도를 연결했다. | 새 사용자 설치본에서 Maven 프로젝트, 기존 JDK 감지, JDT LS·디버거 설치, 자동 시작과 재시작 뒤 Java 모드 자동 시작을 확인했다. 설치 취소·재시도는 소스 테스트 범위다. 새 프로젝트 마법사와 프로젝트별 JDK 설정은 남아 있다. |
+| DB Output | 하단 결과 화면에서 현재 콘솔·전체 콘솔·개별 콘솔의 실행 기록을 전환한다. SQL 편집기로 돌아오면 관련 결과를 선택한다. | MySQL 8.4.13과 MariaDB 11.4.8 설치본에서 두 콘솔을 각각 Ctrl+Enter로 실행하고 전체·개별 출력과 대응 결과 그리드를 확인했다. Query Plan의 같은 하단 영역 통합과 Code OSS 공용 패널 탭 제거는 남아 있다. |
+| 대량 가져오기 | 편집 가능한 InnoDB 그리드의 **Import Large File…**에서 스트리밍 가져오기를 열고 현재 테이블·연결을 검증한다. | 두 실서버 설치본에서 편집 그리드 버튼으로 2 MiB CSV를 선택해 Source header 단계까지 열고 취소 뒤 DB 원본값 보존을 확인했다. 이 진입점의 SQL 검토·커밋·다른 세션 조회는 추가 검증이 필요하다. |
+
+[0.26.0 설치본 확인 범위](desktop-0260-verification.md)에 실행 코드 해시와 재현 검사를 기록했다.
+
+[기능 216개·키맵 400개 재점검](functional-parity-audit-20261201.md)은 소스 및 이전 설치본 기록과 0.25.0 내장 패키지의 기능 제외를 구분한다. 기능표의 기존 `implemented` 합계는 독립 앱의 전체 동등성이나 이번 설치본의 검증률이 아니다.
+
 ## 데이터베이스 범위
 
 DataGrip 공식 데이터 소스 설정 안내는 29개 엔진·서비스의 연결 문서를 제공한다. Rocketbrain의 기본 Database Explorer와 편집 가능한 결과 그리드에 통합된 엔진은 현재 MySQL·MariaDB다. 0.25.0 변경에서 사용자 제공 드라이버로 만든 JDBC 프로필도 같은 탐색기에 나타나고, 읽기 쿼리 결과는 하단 그리드에 표시된다. PostgreSQL은 별도의 JDBC 경로와 제한된 단일 셀 편집을 사용한다. SQLite, DuckDB, MongoDB도 별도 도구다. Oracle 구현은 루틴 디버깅을 중심으로 하며 일반 Oracle 데이터 소스의 탐색·SQL·그리드는 통합되지 않았다. SQL Server 전용 공급자는 없다. 각 엔진에 대해 데이터 소스 생성, 연결, 탐색, SQL 또는 해당 질의 실행, 결과 편집, 드라이버 설정, 재연결을 독립적으로 확인해야 한다. [DataGrip 데이터 소스와 드라이버](https://www.jetbrains.com/help/datagrip/data-sources-and-drivers-dialog.html)

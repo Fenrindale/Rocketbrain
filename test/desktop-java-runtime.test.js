@@ -49,11 +49,17 @@ test('desktop setup uses validated profile-managed assets while keeping explicit
   fs.mkdirSync(path.join(server, configuration), { recursive: true });
   fs.writeFileSync(path.join(server, 'plugins', 'org.eclipse.equinox.launcher_fixture.jar'), 'fixture');
   fs.writeFileSync(path.join(server, configuration, 'config.ini'), 'fixture');
+  fs.writeFileSync(path.join(server, '.rocketbrain-install-complete'), 'complete\n');
   const config = new Map();
   const inspect = () => inspectDesktopRuntime(config, target, () => desktopJavaHome(automatic));
   assert.equal(inspect().jdk.path, automatic);
   assert.equal(inspect().serverPath, fs.realpathSync(server));
   assert.deepEqual(inspect().problems, []);
+  fs.unlinkSync(path.join(server, '.rocketbrain-install-complete'));
+  assert.equal(inspect().serverPath, undefined);
+  assert.match(inspect().problems[0], /installation is incomplete/);
+  fs.writeFileSync(path.join(target, 'rocketbrain-java-runtime.json'), JSON.stringify({ javaHome: automatic, serverPath: server }));
+  assert.equal(inspect().serverPath, fs.realpathSync(server));
   config.set('javaHome', explicit);
   assert.equal(inspect().jdk.path, explicit);
   config.set('serverPath', path.join(target, 'missing'));
@@ -62,6 +68,17 @@ test('desktop setup uses validated profile-managed assets while keeping explicit
   config.set('javaHome', path.join(target, 'missing'));
   assert.equal(inspect().jdk, undefined);
   assert.match(inspect().problems[0], /JDK/);
+});
+
+test('desktop JDK discovery ignores an unfinished managed extraction', t => {
+  const root = fixture(t);
+  const target = path.join(root, 'java-engine');
+  const managed = path.join(target, 'temurin-25.0.5');
+  const javaHome = jdk(path.join(managed, 'jdk-25.0.5'));
+  const options = { env: { PATH: '' }, home: root };
+  assert.equal(discoverDesktopJdk(target, options), undefined);
+  fs.writeFileSync(path.join(managed, '.rocketbrain-install-complete'), 'complete\n');
+  assert.equal(discoverDesktopJdk(target, options).path, javaHome);
 });
 
 test('Java Setup opens the native folder picker when the workspace has no project', async () => {
@@ -95,7 +112,7 @@ test('Java Setup opens the native folder picker when the workspace has no projec
   setup.open();
   assert.match(panel.webview.html, /data-action="open-project" hidden>Open Project…/);
   await receive({ action: 'requestState' });
-  assert.equal(state.status, 'Java setup required');
+  assert.equal(state.status, 'Open a Java project');
   assert.ok(state.available.includes('open-project'));
   await receive({ action: 'open-project' });
 
@@ -104,4 +121,56 @@ test('Java Setup opens the native folder picker when the workspace has no projec
   assert.ok(!state.available.includes('open-project'));
   await receive({ action: 'open-project' });
   assert.deepEqual(calls, [['workbench.action.files.openFolder']]);
+});
+
+test('configured Java project advertises automatic startup and exposes restart only after startup', async () => {
+  let receive, state;
+  let engineState = { state: 'stopped' };
+  const workspace = { isTrusted: true, workspaceFolders: [{}],
+    getConfiguration: () => ({ get: (_key, fallback) => fallback }) };
+  const panel = { webview: { postMessage(message) { state = message; },
+    onDidReceiveMessage(listener) { receive = listener; return { dispose() {} }; } }, onDidDispose() {} };
+  const setup = registerDesktopJavaSetup({ workspace,
+    window: { createWebviewPanel: () => panel }, commands: { executeCommand() {} }, ViewColumn: { Active: -1 }
+  }, { runtime: () => ({ jdk: { version: '25', path: 'C:\\jdk' }, serverPath: 'C:\\jdtls', problems: [] }),
+    getState: () => engineState, canStart: () => true, output: { appendLine: assert.fail } });
+
+  setup.open();
+  await receive({ action: 'requestState' });
+  assert.equal(state.status, 'Java engine is configured');
+  assert.match(state.detail, /starts automatically/);
+  assert.equal(state.available.includes('restart'), false);
+  assert.deepEqual(state.completedSteps, ['project', 'jdk', 'engine']);
+  engineState = { state: 'running', ready: true };
+  setup.refresh();
+  assert.equal(state.status, 'Java is ready');
+  assert.equal(state.available.includes('restart'), true);
+  assert.ok(state.completedSteps.includes('ready'));
+});
+
+test('Java Setup can cancel a managed download and offers a retry', async () => {
+  let receive, state, installSignal;
+  const panel = { webview: { postMessage(message) { state = message; },
+    onDidReceiveMessage(listener) { receive = listener; return { dispose() {} }; } }, onDidDispose() {} };
+  const setup = registerDesktopJavaSetup({
+    workspace: { isTrusted: true, workspaceFolders: [{}], getConfiguration: () => ({ get: (_key, fallback) => fallback }) },
+    window: { createWebviewPanel: () => panel }, commands: { executeCommand() {} }, ViewColumn: { Active: -1 }
+  }, { runtime: () => ({ problems: [] }), detectJdk: () => undefined,
+    getState: () => ({ state: 'configuration-required' }),
+    install: (_jdk, progress, signal) => new Promise((_resolve, reject) => {
+      installSignal = signal;
+      progress('Downloading JDT LS.');
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+    }), output: { appendLine: assert.fail } });
+
+  setup.open();
+  const pending = receive({ action: 'download' });
+  assert.equal(state.status, 'Installing Java Engine');
+  assert.ok(state.available.includes('cancel'));
+  await receive({ action: 'cancel' });
+  await pending;
+  assert.equal(installSignal.aborted, true);
+  assert.equal(state.available.includes('download'), true);
+  assert.match(state.detail, /Java setup stopped/);
+  assert.equal(state.problem, '');
 });

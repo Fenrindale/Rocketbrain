@@ -5,6 +5,10 @@
 #database-output-tabs, #database-output-controls {
   display: flex; gap: 6px; padding: 5px 12px; border-bottom: 1px solid var(--vscode-panel-border);
 }
+#database-output-tabs { align-items: center; flex-wrap: wrap; }
+#database-output-tabs label { font-size: 11px; color: var(--vscode-descriptionForeground); }
+#database-output-client { min-width: 130px; max-width: min(35vw, 300px); background: var(--vscode-input-background);
+  color: var(--vscode-input-foreground); border: 1px solid var(--vscode-input-border); font: inherit; font-size: 11px; padding: 3px; }
 #database-output-tabs button[aria-pressed="true"] { border-color: var(--vscode-focusBorder); }
 #database-output { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 #database-output-empty { padding: 0 12px; color: var(--vscode-descriptionForeground); }

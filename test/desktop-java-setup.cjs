@@ -57,7 +57,8 @@ const owned = ['shared-data-dir', 'agents-user-data-dir', 'agents-extensions-dir
 const toolbar = page => page.locator('[id="workbench.parts.titlebar"]');
 const action = (page, name) => toolbar(page).locator(`[aria-label="${name}"], [aria-label^="${name} ("]`).first();
 const heading = frame => frame.getByRole('heading', { name: 'Java Setup', exact: true });
-const database = page => page.locator('[id="workbench.parts.sidebar"] .pane-header').getByText('Database', { exact: true });
+const database = page => page.locator('[id="workbench.parts.sidebar"] .composite.title h2:visible')
+  .filter({ hasText: /DATABASE EXPLORER/i });
 
 async function waitFor(action, timeout, message) {
   const deadline = Date.now() + timeout;
@@ -131,6 +132,9 @@ async function firstRun(page, recorded, _phaseFile, activation) {
     for (const frame of page.frames()) if (await heading(frame).isVisible()) return frame;
   }, 25000, 'Java Setup did not open automatically for the unconfigured Maven project.');
   await setup.locator('#status').filter({ hasText: 'Java setup required' }).waitFor({ timeout: 15000 });
+  await setup.locator('#steps li[data-step="engine"].current').waitFor({ timeout: 10000 });
+  assert.equal(await setup.locator('button[data-action="restart"]').isHidden(), true,
+    'A fresh project should start automatically after installation, without a manual Start Java step.');
   const detected = await setup.locator('#java-home').textContent();
   assert.ok(detected.includes(javaHome));
   assert.match(detected, /^JDK 25/);
@@ -139,6 +143,7 @@ async function firstRun(page, recorded, _phaseFile, activation) {
   await setup.locator('#status').filter({ hasText: 'Installing Java Engine' }).waitFor({ timeout: 10000 });
   const state = await verifyReady(recorded);
   await setup.locator('#status').filter({ hasText: 'Java is ready' }).waitFor({ timeout: 12000 });
+  await setup.locator('#steps li[data-step="ready"].done').waitFor({ timeout: 10000 });
   await page.screenshot({ path: path.join(root, 'first-run-ready.png') });
   return selectDatabaseMode(page, state, { ...activation, detected });
 }
@@ -156,7 +161,9 @@ async function selectDatabaseMode(page, state, details) {
 }
 
 async function verifySetupToolbar(page) {
-  await action(page, 'Java Setup').click({ timeout: 10000 });
+  await action(page, 'More Java Actions').click({ timeout: 10000 });
+  await page.locator('.quick-input-widget:visible').getByText('Java Setup', { exact: true }).first()
+    .click({ timeout: 10000 });
   const setup = await waitFor(async () => {
     for (const frame of page.frames()) if (await heading(frame).isVisible()) return frame;
   }, 15000, 'Java Setup toolbar button did not reopen the setup editor.');

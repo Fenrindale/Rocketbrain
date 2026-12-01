@@ -72,6 +72,17 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       try { return Boolean(resolveQueryEditor(editor)); } catch { return false; }
     },
     datasetAction: (id, input) => tableEditor.stageDatasetChanges(id, input),
+    streamImportAction: async record => {
+      const context = tableEditor.contexts.get(record.id);
+      if (!context || context.db !== state.db || context.epoch !== state.epoch ||
+          !state.mysql || state.offlineMetadata || !vscode.workspace.isTrusted ||
+          !state.schema.some(item => item.kind === 'table' && item.name === context.table &&
+            String(item.engine).toUpperCase() === 'INNODB')) {
+        throw Error('Open a current InnoDB table from the active MySQL or MariaDB connection.');
+      }
+      await vscode.commands.executeCommand('rocketbrain.import.stream',
+        { table: context.table, connectionEpoch: context.epoch });
+    },
     revealObject: desktop ? revealResultObject : undefined,
     openObjectDefinition: desktop ? openResultObjectDefinition : undefined,
     resultClosed: id => { relatedSources.delete(id); tableEditor.forget(id); }
@@ -2056,7 +2067,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       assertExclusiveReady();if(request.connectionEpoch!==state.epoch)throw new Error('Inspect recoverable operations again on the current connection.');const {db,epoch}=state,key='schema-migration';state.running.add(key);updateStatus();let report;
       try{return report=await db.recoverSchemaRebuild({operationId:request.operationId,allowDestructive:request.allowDestructive===true,allowImplicitCommit:request.allowImplicitCommit===true,allowUnverifiedDependencies:request.allowUnverifiedDependencies===true,allowDependencyChanges:request.allowDependencyChanges===true,allowLossyConversions:request.allowLossyConversions===true,cancellation:request.cancellation,guard:databaseGuard(db,epoch)});}finally{state.running.delete(key);updateStatus();await refreshAfterSchemaAttempt(db,epoch,report);}
     },
-    async inspectStreamImport(request){assertExclusiveReady();const {db,epoch}=state,key='stream-import';state.running.add(key);updateStatus();try{const result=await streamFor(db).inspect({...request,guard:databaseGuard(db,epoch)});if(!databaseGuard(db,epoch)())throw new Error('The database changed while inspecting the import.');return{...result,connectionEpoch:epoch};}finally{state.running.delete(key);updateStatus();}},
+    async inspectStreamImport(request){assertExclusiveReady();if(request.connectionEpoch!==undefined&&request.connectionEpoch!==state.epoch)throw new Error('The database changed after opening the import. Open the table again.');const {db,epoch}=state,key='stream-import';state.running.add(key);updateStatus();try{const result=await streamFor(db).inspect({...request,guard:databaseGuard(db,epoch)});if(!databaseGuard(db,epoch)())throw new Error('The database changed while inspecting the import.');return{...result,connectionEpoch:epoch};}finally{state.running.delete(key);updateStatus();}},
     async prepareStreamImport(request){assertExclusiveReady();if(request.connectionEpoch!==undefined&&request.connectionEpoch!==state.epoch)throw new Error('The import belongs to an older connection. Inspect it again.');const {db,epoch}=state,key='stream-import';state.running.add(key);updateStatus();try{const result=await streamFor(db).prepare({...request,guard:databaseGuard(db,epoch)});if(!databaseGuard(db,epoch)())throw new Error('The connection changed while reviewing the import.');while(streamReviews.size>=10)streamReviews.delete(streamReviews.keys().next().value);streamReviews.set(result.reviewId,{db,epoch});return{...result,connectionEpoch:epoch};}finally{state.running.delete(key);updateStatus();}},
     async runStreamImport(request){
       assertExclusiveReady();const saved=streamReviews.get(request.reviewId);if(!saved||saved.db!==state.db||saved.epoch!==state.epoch||request.connectionEpoch!==state.epoch)throw new Error('Prepare the streaming import again on the current connection.');const {db,epoch}=state,key='stream-import';state.running.add(key);streamReviews.delete(request.reviewId);updateStatus();let pending=false;

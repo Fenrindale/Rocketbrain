@@ -27,6 +27,10 @@ button:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-off
 button:disabled { opacity: .55; cursor: default; }
 .primary { background: var(--vscode-button-background); color: var(--vscode-button-foreground); }
 .primary:hover:enabled { background: var(--vscode-button-hoverBackground); }
+#steps { display: flex; gap: 8px; flex-wrap: wrap; margin: 20px 0 4px; padding: 0; list-style: none; }
+#steps li { padding: 4px 9px; border: 1px solid var(--vscode-panel-border); border-radius: 12px; color: var(--vscode-descriptionForeground); }
+#steps li.current { color: var(--vscode-foreground); border-color: var(--vscode-focusBorder); }
+#steps li.done { color: var(--vscode-testing-iconPassed); }
 #problem:empty, #server-info:empty { display: none; }
 #problem { color: var(--vscode-errorForeground); overflow-wrap: anywhere; margin-top: 12px; }
 @media (max-width: 460px) { .row { align-items: flex-start; flex-direction: column; } }
@@ -34,12 +38,14 @@ button:disabled { opacity: .55; cursor: default; }
 <body><main>
   <h1>Java Setup</h1>
   <p class="description">Configure the JDK and language engine for Java navigation, code completion, project import, and debugging.</p>
+  <ol id="steps" aria-label="Java setup steps"><li data-step="project">1 Project</li><li data-step="jdk">2 JDK</li><li data-step="engine">3 Engine</li><li data-step="ready">4 Ready</li></ol>
   <div class="state" role="status"><strong id="status">Checking Java setup…</strong><div id="server-info" class="description"></div></div>
   <div class="row"><div><h2>Java engine JDK</h2><p id="java-home" class="description">Checking for a JDK…</p></div><button data-action="pick-jdk">Choose JDK…</button></div>
   <div class="row"><div><h2>Language engine</h2><p id="language-engine" class="description">Checking for Eclipse JDT LS…</p></div><button data-action="pick-engine">Choose JDT LS…</button></div>
   <div class="actions">
     <button data-action="open-project" hidden>Open Project…</button>
     <button class="primary" data-action="download">Download Java Engine</button>
+    <button data-action="cancel" hidden>Cancel Setup</button>
     <button data-action="restart">Start Java</button>
     <button data-action="enable-java" hidden>Enable Java</button>
     <button data-action="use-detected" hidden>Use Detected JDK</button>
@@ -67,12 +73,18 @@ window.addEventListener('message', ({ data }) => {
   set('language-engine', data.serverPath);
   set('download-info', data.downloadInfo);
   set('problem', data.problem);
+  for (const step of document.querySelectorAll('#steps li')) {
+    step.classList.toggle('current', step.dataset.step === data.step);
+    step.classList.toggle('done', data.completedSteps.includes(step.dataset.step));
+  }
   for (const [action, button] of buttons) {
     button.disabled = !data.available.includes(action);
-    if (action === 'open-project' || action === 'enable-java' || action === 'use-detected') {
+    if (action === 'open-project' || action === 'enable-java' || action === 'use-detected' || action === 'cancel' || action === 'restart') {
       button.hidden = button.disabled;
     }
   }
+  buttons.get('open-project').classList.toggle('primary', data.step === 'project');
+  buttons.get('download').classList.toggle('primary', data.step !== 'project');
   buttons.get('restart').textContent = data.restartLabel;
   buttons.get('download').textContent = data.downloadLabel;
 });
@@ -81,7 +93,7 @@ vscode.postMessage({ action: 'requestState' });
 }
 
 function registerDesktopJavaSetup(vscode, { runtime, getState, canStart, detectJdk, install, save, restart, output }) {
-  let panel, progress, job, lastError;
+  let panel, progress, job, lastError, notice, abort, cancelEnabled = false;
   const config = () => vscode.workspace.getConfiguration('rocketbrain.java');
   const settings = () => vscode.commands.executeCommand('workbench.action.openSettings', '@ext:rocketbrain-local.rocketbrain rocketbrain.java');
   const canOpenProject = () => !job && !vscode.workspace.workspaceFolders?.length;
@@ -95,16 +107,23 @@ function registerDesktopJavaSetup(vscode, { runtime, getState, canStart, detectJ
     const available = ['settings', 'output'];
     const configured = engine.jdk && engine.serverPath;
     if (canOpenProject()) available.push('open-project');
+    if (job === 'download' && cancelEnabled) available.push('cancel');
     if (trusted && !job) {
       available.push('pick-jdk', 'pick-engine', 'download');
-      if (configured && enabled && canStart() && state.state !== 'starting') available.push('restart');
+      if (configured && enabled && canStart() && ['error', 'running'].includes(state.state)) available.push('restart');
       if (!enabled) available.push('enable-java');
       if (engine.configuredJdk && detectJdk()) available.push('use-detected');
     }
     const active = state.state === 'running' || state.state === 'starting';
+    const hasProject = Boolean(vscode.workspace.workspaceFolders?.length);
+    const step = !hasProject ? 'project' : !engine.jdk ? 'jdk' : !engine.serverPath ? 'engine' : 'ready';
+    const completedSteps = [hasProject && 'project', engine.jdk && 'jdk', engine.serverPath && 'engine',
+      state.state === 'running' && state.ready && 'ready'].filter(Boolean);
     let status, detail;
     if (job === 'download') {
       status = 'Installing Java Engine'; detail = progress;
+    } else if (!hasProject) {
+      status = 'Open a Java project'; detail = 'Choose a project folder. Java starts automatically when its engine is ready.';
     } else if (!trusted) {
       status = 'Workspace trust required'; detail = 'Trust this workspace to install Java or import its projects.';
     } else if (!enabled) {
@@ -116,12 +135,12 @@ function registerDesktopJavaSetup(vscode, { runtime, getState, canStart, detectJ
     } else if (state.state === 'container') {
       status = 'Java is managed by the container'; detail = state.message;
     } else if (configured) {
-      status = 'Java engine is configured'; detail = canStart() ? 'Start Java to index the current workspace.' : 'Open a Java project in Java mode to start the engine.';
+      status = 'Java engine is configured'; detail = canStart() ? 'Java starts automatically for this project.' : 'Open a Java source or switch to Java mode to start the engine.';
     } else {
       status = 'Java setup required'; detail = 'Download the managed engine or select an existing JDK and Eclipse JDT LS distribution.';
     }
     void panel.webview.postMessage({
-      type: 'setupState', available, status, detail,
+      type: 'setupState', available, status, detail: notice || detail, step, completedSteps,
       javaHome: engine.jdk ? `JDK ${engine.jdk.version} · ${engine.jdk.path}` : engine.configuredJdk || 'No compatible JDK 25 or newer detected',
       serverPath: engine.serverPath || engine.configuredServer || 'Eclipse JDT LS is not installed',
       problem: lastError || (state.state === 'error' ? state.message : engine.problems.join(' ')),
@@ -135,6 +154,15 @@ function registerDesktopJavaSetup(vscode, { runtime, getState, canStart, detectJ
   async function receive(message) {
     const { action } = message || {};
     if (action === 'requestState') return refresh();
+    if (action === 'cancel') {
+      if (job === 'download' && cancelEnabled && abort) {
+        cancelEnabled = false;
+        progress = 'Stopping setup…';
+        abort.abort();
+        refresh();
+      }
+      return;
+    }
     if (action === 'settings') return settings();
     if (action === 'output') return output.show();
     if (action === 'open-project') {
@@ -143,13 +171,20 @@ function registerDesktopJavaSetup(vscode, { runtime, getState, canStart, detectJ
       job || !vscode.workspace.isTrusted) return;
     job = action;
     lastError = undefined;
+    notice = undefined;
     try {
       if (action === 'open-project') {
         await vscode.commands.executeCommand('workbench.action.files.openFolder');
       } else if (action === 'download') {
         progress = 'Preparing download…';
+        cancelEnabled = true;
+        abort = new AbortController();
         refresh();
-        await install(runtime().jdk?.path || detectJdk()?.path, message => { progress = message; refresh(); });
+        await install(runtime().jdk?.path || detectJdk()?.path, (message, stage) => {
+          progress = message;
+          cancelEnabled = stage?.cancellable !== false;
+          refresh();
+        }, abort.signal);
       } else if (action === 'restart') {
         if (canStart()) await restart();
       } else if (action === 'enable-java') {
@@ -164,10 +199,16 @@ function registerDesktopJavaSetup(vscode, { runtime, getState, canStart, detectJ
         if (selection?.[0]?.scheme === 'file') await save(jdk ? 'javaHome' : 'serverPath', selection[0].fsPath);
       }
     } catch (error) {
-      lastError = error.message;
-      output.appendLine(`Java setup: ${error.message}`);
+      if (abort?.signal.aborted && action === 'download') {
+        notice = 'Java setup stopped. Choose Download Java Engine to resume; verified files are reused.';
+      } else {
+        lastError = error.message;
+        output.appendLine(`Java setup: ${error.message}`);
+      }
     } finally {
       job = undefined;
+      abort = undefined;
+      cancelEnabled = false;
       refresh();
     }
   }

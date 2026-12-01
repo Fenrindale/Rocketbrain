@@ -19,7 +19,7 @@ function resultName(value) {
 }
 class ResultsView {
   constructor(vscode, context, { editAction, relatedAction, relatedReturn, datasetAction, resultClosed, focusQueryEditor, canFocusQueryEditor,
-    revealObject, openObjectDefinition } = {}) {
+    revealObject, openObjectDefinition, streamImportAction } = {}) {
     this.vscode = vscode; this.context = context; this.history = []; this.view = null; this.sequence = 0;
     this.editAction = editAction; this.relatedAction = relatedAction; this.relatedReturn = relatedReturn; this.resultClosed = resultClosed;
     this.datasetAction = datasetAction;
@@ -29,10 +29,12 @@ class ResultsView {
     this.objectCatalogs = new WeakMap();
     this.revealObject = revealObject;
     this.openObjectDefinition = openObjectDefinition;
+    this.streamImportAction = streamImportAction;
     this.focusQueryEditor = focusQueryEditor;
     this.canFocusQueryEditor = canFocusQueryEditor;
     this.selectedResultId = undefined;
     this.databaseOutput = createDatabaseOutput();
+    this.activeClientId = undefined;
     this.viewGeneration = 0;
     this.viewReady = false;
     this.focusRequested = false;
@@ -41,6 +43,8 @@ class ResultsView {
     this.filters = createResultFilters(context.workspaceState);
     this.sorts = createResultSorts(context.workspaceState);
     this.layoutKeys = new WeakMap();
+    const activeEditorChanged = vscode.window?.onDidChangeActiveTextEditor?.(editor => this.followQueryEditor(editor));
+    if (activeEditorChanged) context.subscriptions.push(activeEditorChanged);
   }
   resolveWebviewView(view) {
     this.view = view;
@@ -51,8 +55,8 @@ class ResultsView {
     const nonce = crypto.randomBytes(18).toString('base64');
     const script = view.webview.asWebviewUri(v.Uri.joinPath(root, 'results.js'));
     const style = view.webview.asWebviewUri(v.Uri.joinPath(root, 'results.css'));
-    view.webview.html = `<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${view.webview.cspSource}; script-src 'nonce-${nonce}';"><link rel="stylesheet" href="${style}"><title>Query Results</title></head><body data-result-object-definition="${Boolean(this.openObjectDefinition)}">
-<div id="database-output-tabs" role="group" aria-label="Database Output tabs"><button id="database-output-show-results" type="button" aria-controls="result-content" aria-pressed="true">Results</button><button id="database-output-show-output" type="button" aria-controls="database-output" aria-pressed="false" aria-keyshortcuts="Alt+8">Output</button></div>
+    view.webview.html = `<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${view.webview.cspSource}; script-src 'nonce-${nonce}';"><link rel="stylesheet" href="${style}"><title>Query Results</title></head><body data-result-object-definition="${Boolean(this.openObjectDefinition)}" data-stream-import="${Boolean(this.streamImportAction)}">
+<div id="database-output-tabs" role="group" aria-label="Database Output tabs"><button id="database-output-show-results" type="button" aria-controls="result-content" aria-pressed="true">Results</button><button id="database-output-show-output" type="button" aria-controls="database-output" aria-pressed="false" aria-keyshortcuts="Alt+8">Output</button><span class="spacer"></span><label for="database-output-client">Console</label><select id="database-output-client" aria-label="Database console"><option value="active">Current console</option><option value="all">All consoles</option></select></div>
 <section id="database-output" aria-label="Database execution output" tabindex="-1" hidden><div id="database-output-controls"><button id="database-output-clear" type="button" disabled>Clear Output</button></div><p id="database-output-empty">Run SQL to see its execution output here.</p><ol id="database-output-log" tabindex="0" aria-label="SQL execution log"></ol></section>
 <header id="result-toolbar"><div class="brand">QUERY RESULTS</div><div id="source">Offline demo · SQLite</div><span class="spacer"></span><label for="result-view">View</label><select id="result-view" disabled><option value="grid">Grid</option><option value="record">Record</option><option value="tree">Tree</option><option value="text">Text</option><option value="transpose">Transpose</option><option value="chart">Chart</option><option value="compare">Compare</option><option value="map" disabled>Map</option></select><button id="copy" disabled>Copy TSV</button><label for="export-format">Format</label><select id="export-format" disabled><option value="csv">CSV</option><option value="json">JSON</option><option value="xlsx">Excel XLSX</option><option value="insert">SQL INSERT</option><option value="extractor">Custom Extractor</option></select><button id="export" disabled>Export CSV</button><button id="pin-result" aria-pressed="false" disabled>Pin Result</button><button id="rename-result" disabled>Rename Result</button><button id="close-result">Close Result</button><button id="focus-query-editor" hidden>Focus Query Editor</button></header>
 <nav id="tabs" role="tablist" aria-label="Query result history" tabindex="-1"></nav><section id="result-content" role="tabpanel" tabindex="0">
@@ -69,7 +73,7 @@ class ResultsView {
 <dialog id="result-row-picker" aria-label="Go to Row"><form id="result-row-form"><label for="result-row-choice">Row or column:row</label><input id="result-row-choice" type="text" autocomplete="off" required aria-describedby="result-row-range"><div id="result-row-range"></div><div class="result-dialog-actions"><button type="submit">Go to Row</button><button id="result-row-cancel" type="button">Cancel</button></div></form></dialog>
 <form id="insert-export" hidden><label>Table <input id="export-table" required maxlength="64" autocomplete="off" spellcheck="false"></label><label>Schema <input id="export-schema" maxlength="64" autocomplete="off" spellcheck="false" placeholder="Optional"></label><label>Columns <input id="export-columns" autocomplete="off" spellcheck="false" placeholder="Optional JSON array in query order"></label><button type="submit">Save INSERT Script</button><button id="export-cancel" type="button">Cancel</button></form>
 <section id="browse-tools" aria-label="Server table browsing" hidden><div class="browse-navigation"><button id="page-previous">Previous Page</button><span id="page-label"></span><button id="page-next">Next Page</button><label id="continuous-scroll-choice" hidden><input id="continuous-scroll" type="checkbox"> Continuous scroll</label><label>Rows <select id="page-size" aria-label="Rows per page"><option>25</option><option>50</option><option>100</option><option selected>200</option><option>500</option></select></label><button id="browse-options" aria-expanded="false">Sort and Filter</button></div><form id="browse-form" hidden><div><strong>Sort columns</strong><div id="sort-rules"></div><button id="add-sort" type="button">Add Sort</button></div><div id="sort-presets" class="browse-actions" hidden><label>Saved sort <select id="saved-sort" aria-label="Saved sort"></select></label><button id="load-sort" type="button">Load Sort</button><button id="save-sort" type="button">Save Applied Sort</button><button id="remove-sort" type="button">Remove Saved Sort</button></div><div id="filter-presets" class="browse-actions" hidden><label>Saved filter <select id="saved-filter" aria-label="Saved filter"></select></label><button id="load-filter" type="button">Load Filter</button><button id="save-filter" type="button">Save Applied Filters</button><button id="remove-filter" type="button">Remove Saved Filter</button></div><div id="column-search" class="browse-rule"><label>Search column <select id="browse-search-column"></select></label><input id="browse-search-text" aria-label="Column search value" type="text" autocomplete="off" spellcheck="false"><button id="browse-search-add" type="button">Add Search Rule</button></div><div><strong>Filters (top-level conditions all match)</strong><div id="filter-rules"></div><div class="browse-actions"><button id="add-filter" type="button">Add Filter</button><button id="add-filter-group" type="button">Add Filter Group</button></div></div><div class="browse-actions"><button id="apply-browse" type="submit">Apply Sort and Filters</button><button id="clear-browse" type="button">Clear Sort and Filters</button></div></form><div id="browse-status" role="status"></div></section>
-<section id="edit-tools" aria-label="Table editing" hidden><button id="enable-edit">Enable Editing</button><button id="restore-browsing" title="Roll back this session and switch to read-only browsing. Commit first to keep applied changes." hidden>Roll Back and Browse</button><button id="add-row">Add Row</button><button id="paste-cells">Paste Cells</button><button id="import-text">Import CSV/TSV</button><button id="import-file">Choose CSV/TSV File</button><button id="import-xlsx">Choose XLSX File</button><button id="discard">Discard Draft</button><button id="review">Review SQL</button><button id="apply">Apply Reviewed Changes</button><button id="commit">Commit</button><button id="rollback">Roll Back</button><button id="reload">Reload</button><span id="draft-count"></span></section>
+<section id="edit-tools" aria-label="Table editing" hidden><button id="enable-edit">Enable Editing</button><button id="restore-browsing" title="Roll back this session and switch to read-only browsing. Commit first to keep applied changes." hidden>Roll Back and Browse</button><button id="add-row">Add Row</button><button id="paste-cells">Paste Cells</button><button id="import-text">Import CSV/TSV</button><button id="import-file">Choose CSV/TSV File</button><button id="import-xlsx">Choose XLSX File</button><button id="import-stream" type="button" title="Import a large CSV, TSV or XLSX file with review and an explicit Commit">Import Large File…</button><button id="discard">Discard Draft</button><button id="review">Review SQL</button><button id="apply">Apply Reviewed Changes</button><button id="commit">Commit</button><button id="rollback">Roll Back</button><button id="reload">Reload</button><span id="draft-count"></span></section>
 <div id="edit-status" role="status" aria-live="polite" hidden></div>
 <section id="review-panel" aria-label="SQL change review" tabindex="-1" aria-keyshortcuts="Control+Enter Control+Alt+Shift+Enter" hidden><strong>Review SQL and bound values</strong><pre id="review-sql"></pre><button id="submit-commit" aria-keyshortcuts="Control+Alt+Shift+Enter" aria-describedby="submit-commit-scope">Submit and Commit</button> <span id="submit-commit-scope">Commits all pending work in this table's session.</span></section>
 <form id="cell-editor" hidden><label id="cell-label" for="cell-value">Value</label><label id="cell-format-label">Format <select id="cell-format"></select></label><label><input id="cell-null" type="checkbox">SQL NULL</label><textarea id="cell-value" rows="5" autocomplete="off" spellcheck="false" aria-describedby="cell-hint cell-error"></textarea><div id="cell-hint"></div><div id="cell-error" role="alert" hidden></div><button type="submit">Stage Cell</button><button id="cancel-cell" type="button">Cancel</button></form>
@@ -163,6 +167,15 @@ class ResultsView {
         if (name !== undefined) await this.saveSortPreset(record.id, msg.modelId, name);
       } else if (msg.type === 'removeSortPreset') {
         await this.removeSortPreset(record.id, msg.modelId, msg.name);
+      } else if (msg.type === 'streamImport') {
+        if (this.view !== view || !this.viewReady || !view.visible || !v.workspace?.isTrusted ||
+          this.activeResult() !== record || record.state !== 'done' || record.closing || record.readOnly ||
+          record.hasDraft || record.review || record.editBusy || record.sessionState?.outcomeUnknown ||
+          !record.result?.edit?.canEdit || record.result.edit.modelId !== msg.modelId || !this.streamImportAction) {
+          throw Error('Open the current editable table grid and finish its pending changes before importing.');
+        }
+        await this.streamImportAction(record);
+        this.editState(record.id, { editResponseId: msg.requestId });
       } else if(msg.type==='chooseImportFile'||msg.type==='chooseXlsxFile'){
         if(v.workspace?.isTrusted===false||record.readOnly||!record.result?.edit?.canEdit||record.hasDraft||record.review||record.editBusy)throw new Error('Enable editing and apply or discard existing drafts before choosing an import file.');
         const xlsx=msg.type==='chooseXlsxFile',sourceModel=record.result.edit.modelId,selected=await v.window.showOpenDialog({canSelectMany:false,filters:xlsx?{'Excel workbook':['xlsx']}:{'CSV or TSV text':['csv','tsv']},title:xlsx?'Choose an XLSX workbook to stage':'Choose a UTF-8 CSV or TSV file to stage'});
@@ -254,7 +267,7 @@ class ResultsView {
       } else if (msg.type === 'copySelection' && this.view === view && this.activeResult() === record) {
         await this.copySelection(record, msg);
       }
-      } catch (error) {if(['chooseImportFile','chooseXlsxFile'].includes(msg?.type))this.editState(msg.id,{editError:error.message||String(error),editResponseId:msg.requestId});v.window.showErrorMessage(`Rocketbrain: ${error instanceof Error ? error.message : String(error)}`); }
+      } catch (error) {if(['chooseImportFile','chooseXlsxFile','streamImport'].includes(msg?.type))this.editState(msg.id,{editError:error.message||String(error),editResponseId:msg.requestId});v.window.showErrorMessage(`Rocketbrain: ${error instanceof Error ? error.message : String(error)}`); }
     }));
     view.onDidDispose(() => {
       if (this.view !== view) return;
@@ -279,7 +292,22 @@ class ResultsView {
   }
   focusDatabaseOutput() { return this.focus('focusDatabaseOutput'); }
   sendDatabaseOutput() {
-    if (this.viewReady) this.view?.webview.postMessage({ type: 'databaseOutput', entries: this.databaseOutput.snapshot() });
+    if (this.viewReady) this.view?.webview.postMessage({ type: 'databaseOutput', entries: this.databaseOutput.snapshot(),
+      activeClientId: this.activeClientId });
+  }
+  followQueryEditor(editor) {
+    const uri = editor?.document?.uri?.toString?.();
+    if (!uri) return;
+    const record = this.history.findLast(item => this.queryEditors.get(item)?.uri === uri);
+    if (record && record.clientId !== this.activeClientId) {
+      this.activeClientId = record.clientId;
+      this.sendDatabaseOutput();
+      const selected = this.activeResult();
+      if (!selected?.hasDraft && !selected?.editBusy && selected?.state !== 'running') {
+        this.selectedResultId = record.id;
+        this.send();
+      }
+    }
   }
   activeResult() {
     return this.history.find(record => record.id === this.selectedResultId && !record.closing)
@@ -333,7 +361,11 @@ class ResultsView {
       if (removable < 0) throw new Error('All eight result tabs are pinned or contain active work. Unpin or close a result before opening another.');
       const [removed] = this.history.splice(removable, 1); this.resultClosed?.(removed.id);
     }
-    const record = { id: ++this.sequence, sql: sql.slice(0, 4000), source, state: 'running', readOnly, sessionId };
+    const clientKey = queryEditor?.uri || sessionId || source;
+    const clientId = crypto.createHash('sha256').update(String(clientKey)).digest('hex').slice(0, 16);
+    const clientLabel = String(source || 'SQL console').split(' · ')[0].slice(0, 100);
+    const record = { id: ++this.sequence, sql: sql.slice(0, 4000), source, state: 'running', readOnly, sessionId,
+      clientId, clientLabel };
     if (scriptCapture) record.scriptCapture = scriptCapture;
     if (relatedOrigin) record.relatedOrigin = relatedOrigin;
     if (queryEditor) this.queryEditors.set(record, queryEditor);
@@ -343,6 +375,7 @@ class ResultsView {
     if (key) this.layoutKeys.set(record, { key, table });
     const active = this.activeResult();
     this.history.push(record);
+    this.activeClientId = clientId;
     this.selectedResultId = active?.result?.edit && !active.readOnly ? active.id : record.id;
     this.databaseOutput.begin(record);
     this.sendDatabaseOutput();
@@ -522,7 +555,8 @@ class ResultsView {
         ...(record.result.browse && { filterPresets: this.filters.list(key, record.result.edit.columns) }),
         ...(record.result.browse?.sortOptions && { sortPresets: this.sorts.list(key, record.result.edit.columns, record.result.browse.sortOptions) }) } : record;
     });
-    this.view.webview.postMessage({ type: 'results', history, selectedResultId: this.activeResult()?.id, ...(showResults && { showResults }) });
+    this.view.webview.postMessage({ type: 'results', history, selectedResultId: this.activeResult()?.id,
+      activeClientId: this.activeClientId, ...(showResults && { showResults }) });
   }
 }
 module.exports = { ResultsView };

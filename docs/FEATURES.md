@@ -1,14 +1,16 @@
 # 기능별 현재 상태
 
-Rocketbrain 0.180.37와 Desktop 0.25.0 기준. IntelliJ IDEA 120개와 DataGrip 96개, 총 216개 항목을 유지한다.
+Rocketbrain 0.180.38와 Desktop 0.26.0 소스 기준. IntelliJ IDEA 120개와 DataGrip 96개, 총 216개 항목을 유지한다.
 
-각 판정은 기재한 지원 범위의 판정이다. 전체 원본 제품과의 동등성을 검증했다는 뜻은 아니다. 지원 범위·남은 범위·검증 범위와 공개 소스 경로는 [전체 판정 데이터](feature-status.json)에 있다.
+아래 합계는 이전 확장과 제한된 범위 검증의 기록이다. 현재 독립 앱에서 쓸 수 있는 기능과 원본 제품의 동등성 판정은 [Desktop 기능 재점검](functional-parity-audit-20261201.md)에서 별도로 확인한다. 지원 범위와 공개 소스 경로는 [전체 판정 데이터](feature-status.json)에 있다.
 
 미변경 행의 수치와 인용된 최종 VSIX 표현은 이전 검증 이력을 보존한다. [확장 검증](verification.json)과 [Desktop 0.24.0 Windows 실행 검증](desktop-keymap-0240-verification.json)에 릴리스별 집계와 실행 근거가 있다.
 
+0.26.0 설치본에서는 Project 도구창의 우클릭 이동·숨김과 재시작 보존, Java 첫 실행의 엔진 설치·자동 시작, MySQL·MariaDB의 콘솔별 출력과 큰 파일 가져오기 버튼 진입을 확인했다. [설치본 판정](product-parity-baseline.md)과 [기능별 재점검](functional-parity-audit-20261201.md)에 이 범위와 남은 작업을 적었다.
+
 Desktop Windows 키맵은 JetBrains 2026.3 공식 자료에서 선정한 400개 입력·동작 쌍을 추적한다. 기존 릴리스 기록은 이 400개가 연결되고 설치본에서 검증됐다고 판정했다. 새 작업 화면의 메뉴·도구창 흐름과 함께 다시 대조할 범위는 남아 있다. [키맵 목록과 근거](windows-keymap-audit.json)
 
-| 판정 | 항목 수 |
+| 이전 확장 범위 판정 | 항목 수 |
 | --- | ---: |
 | 구현 | 199 |
 | 부분 구현 | 5 |

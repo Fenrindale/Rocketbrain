@@ -109,9 +109,8 @@ const databaseButtons = ['Database Explorer', 'Database Output', 'Files', 'More 
 const part = (page, name) => page.locator(`[id="workbench.parts.${name}"]`);
 const rail = page => page.locator('.rb-workbench-tool-rail:visible');
 const button = (page, name) => page.getByRole('button', { name, exact: true }).first();
-const toolHeader = (page, name) => name === 'Database Explorer'
-  ? part(page, 'sidebar').locator('.composite.title h2:visible').filter({ hasText: /^Database Explorer(?::|$)/ })
-  : part(page, 'sidebar').getByText(name, { exact: true }).locator(':scope:visible');
+const toolHeader = (page, name) => part(page, 'sidebar').locator('.composite.title h2:visible')
+  .filter({ hasText: new RegExp(`^${name}(?::|$)`, 'i') });
 const shown = element => element.first().waitFor({ state: 'visible', timeout: 12000 });
 const hidden = element => element.first().waitFor({ state: 'hidden', timeout: 12000 });
 const click = (page, name) => button(page, name).click({ timeout: 12000 });

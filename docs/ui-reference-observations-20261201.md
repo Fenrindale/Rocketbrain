@@ -1,5 +1,7 @@
 # 작업 화면 관찰 기록
 
+같은 날 Craft Anything CLI 0.6.1로 각 제품을 다시 시작해 초기 화면을 캡처했다. IntelliJ 기록은 `research/captures/idea-welcome.png` (`ev_dba63ff525d4f21a68c05a146b82fcee4110f4eef22ffae2ab4c74be5edde68d`), DataGrip 기록은 `research/captures/datagrip-welcome.png` (`ev_c2128870f825b6f6d81e9e00a46d253b6229f40bd1cc6100c36e09c193432a39`)이다. IntelliJ Home은 왼쪽에 프로젝트 열기·새로 만들기·저장소 복제와 최근 프로젝트를 배치한다. DataGrip 기본 화면은 왼쪽 Database Explorer에 PostgreSQL·MySQL·Microsoft SQL Server 생성 진입점을 노출한다. 이 추가 캡처는 작업 중 View 메뉴나 결과 창의 동작을 검증하지 않는다.
+
 2026년 12월 1일 설치된 IntelliJ IDEA 2026.3, DataGrip 2026.3, Rocketbrain 0.24.0을 별도 샘플과 설정 프로필에서 확인했다. Craft Anything CLI 0.6.1의 `--clean-room native-window-capture`가 각 화면을 촬영했다. 원본 제품의 내부 파일과 코드는 조사하지 않았다.
 
 | 대상 | 로컬 화면 자료 | Craft 증거 ID | 확인된 상태 |

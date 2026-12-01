@@ -289,6 +289,71 @@
 	font-size: 17px;
 }
 
+.monaco-workbench.rb-workbench .pane-composite-part > .composite.title > .rb-tool-header-options {
+	flex: 0 0 28px;
+	align-self: center;
+	width: 28px;
+	height: 26px;
+	margin: 0 5px 0 2px;
+	padding: 0;
+	border: 0;
+	border-radius: 4px;
+	background: transparent;
+	color: var(--vscode-icon-foreground, var(--vscode-foreground));
+	cursor: default;
+}
+
+.monaco-workbench.rb-workbench .pane-composite-part > .composite.title > .rb-tool-header-options:hover,
+.monaco-workbench.rb-workbench .pane-composite-part > .composite.title > .rb-tool-header-options:focus-visible {
+	background: var(--vscode-toolbar-hoverBackground, var(--rb-hover));
+	outline: 1px solid var(--vscode-focusBorder);
+}
+
+.monaco-workbench.rb-workbench .pane-composite-part > .composite.title > .rb-tool-header-options[hidden] {
+	display: none;
+}
+
+.monaco-workbench.rb-workbench .rb-tool-drop-overlay {
+	position: fixed;
+	inset: 0;
+	z-index: 990;
+	pointer-events: none;
+}
+
+.monaco-workbench.rb-workbench .rb-tool-drop-target {
+	position: absolute;
+	display: grid;
+	place-items: center;
+	box-sizing: border-box;
+	border: 2px dashed var(--vscode-focusBorder);
+	border-radius: 8px;
+	background: var(--vscode-editor-background);
+	color: var(--vscode-foreground);
+	font-weight: 600;
+	opacity: .92;
+	pointer-events: auto;
+}
+
+.monaco-workbench.rb-workbench .rb-tool-drop-left,
+.monaco-workbench.rb-workbench .rb-tool-drop-right {
+	top: 20%;
+	bottom: 20%;
+	width: min(130px, 16vw);
+}
+
+.monaco-workbench.rb-workbench .rb-tool-drop-left { left: 8px; }
+.monaco-workbench.rb-workbench .rb-tool-drop-right { right: 8px; }
+
+.monaco-workbench.rb-workbench .rb-tool-drop-top,
+.monaco-workbench.rb-workbench .rb-tool-drop-bottom {
+	left: 25%;
+	right: 25%;
+	height: min(90px, 12vh);
+}
+
+.monaco-workbench.rb-workbench .rb-tool-drop-top { top: 48px; }
+.monaco-workbench.rb-workbench .rb-tool-drop-bottom { bottom: 32px; }
+
 .monaco-workbench.rb-workbench .rb-tool-window-context-menu {
 	position: fixed;
 	z-index: 1000;

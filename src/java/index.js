@@ -1,5 +1,6 @@
 'use strict';
 const path = require('node:path');
+const { Worker } = require('node:worker_threads');
 const { resolveLaunch, serverSettings, inspectServerPath } = require('./runtime');
 const { desktopJavaHome, discoverDesktopJdk, inspectDesktopRuntime, updateManagedDebugger } = require('./desktop-runtime');
 const { registerDesktopJavaSetup } = require('./desktop-setup-vscode');
@@ -501,16 +502,42 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
     await writeEngineSettings({ [key]: value });
     await reloadSetup();
   }
-  async function installEngine(javaHome, onProgress) {
+  async function installEngine(javaHome, onProgress, signal) {
     if (!vscode.workspace.isTrusted) throw new Error('Trust this workspace before installing and starting the Java engine.');
     if (installing) throw new Error('Java engine installation is already running.');
+    signal?.throwIfAborted();
     installing = true;
     try {
-      const { provision } = require('../../scripts/java-provision');
-      const result = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Rocketbrain · Install and configure Java engine', cancellable: false }, progress => provision({
-        target: managedEngine, 'java-home': javaHome,
-        onProgress(message) { output.appendLine(message); progress.report({ message }); onProgress?.(message); }
+      const result = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Rocketbrain · Install and configure Java engine', cancellable: false }, progress => new Promise((resolve, reject) => {
+        const worker = new Worker(path.join(__dirname, 'engine-install-worker.js'), {
+          workerData: { target: managedEngine, javaHome }, resourceLimits: { maxOldGenerationSizeMb: 256 }
+        });
+        let settled = false;
+        const finish = (error, value) => {
+          if (settled) return;
+          settled = true;
+          signal?.removeEventListener('abort', cancel);
+          if (error) reject(error); else resolve(value);
+        };
+        const cancel = () => worker.postMessage({ type: 'cancel' });
+        signal?.addEventListener('abort', cancel, { once: true });
+        worker.on('message', message => {
+          if (message?.type === 'progress') {
+            output.appendLine(message.message);
+            progress.report({ message: message.message });
+            onProgress?.(message.message, message.stage);
+          } else if (message?.type === 'result') finish(undefined, message.result);
+          else if (message?.type === 'error') {
+            const error = new Error(message.message);
+            error.name = message.name || 'Error';
+            finish(error);
+          }
+        });
+        worker.once('error', finish);
+        worker.once('exit', code => { if (!settled) finish(new Error(`Java installer stopped before completion (${code}).`)); });
+        if (signal?.aborted) cancel();
       }));
+      signal?.throwIfAborted();
       await writeEngineSettings({ javaHome: result.javaHome, serverPath: result.serverPath,
         debugBundlePath: result.debugBundlePath, enabled: true });
       const info = await reloadSetup();

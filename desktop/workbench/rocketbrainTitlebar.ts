@@ -66,6 +66,7 @@ interface WorkbenchAction {
 	pressed?: () => boolean;
 	open?: () => Promise<void>;
 	contextMenu?: (button: HTMLButtonElement, point?: { x: number; y: number }) => void;
+	dragTarget?: { id: string; kind: 'view' | 'container' };
 }
 
 interface DialogField {
@@ -304,6 +305,8 @@ class RocketbrainWorkbench {
 	private readonly javaSupplementaryActions: WorkbenchAction[];
 	private readonly databaseSupplementaryActions: WorkbenchAction[];
 	private readonly toolActions: WorkbenchAction[];
+	private readonly toolWindowTargets = new Map<string, { label: string; kind: 'view' | 'container' }>();
+	private readonly toolWindowHeaderButtons = new Map<ToolWindowPart, HTMLButtonElement>();
 	private readonly toolWindowMenuItems: { dispose(): void }[] = [];
 	private readonly javaNavigation: HTMLElement;
 	private readonly databaseNavigation: HTMLElement;
@@ -326,6 +329,8 @@ class RocketbrainWorkbench {
 	private disposed = false;
 	private closeDialog: (() => void) | undefined;
 	private closeToolWindowMenu: (() => void) | undefined;
+	private closeToolWindowDrag: (() => void) | undefined;
+	private draggingToolWindow: string | undefined;
 	private selectedRunConfiguration: { id: string; name: string } | null = null;
 	private headerRefresh = 0;
 
@@ -503,10 +508,12 @@ class RocketbrainWorkbench {
 			const topAction: WorkbenchAction = {
 				label: action.label, icon: action.icon, compact: true,
 				pressed: action.pressed, run: action.run,
+				dragTarget: action.dragTarget,
 				contextMenu: (button, point) => this.showToolWindowContextMenu(button, action.label, id, kind,
 					point, () => this.setDatabaseToolPinned(id, false)),
 			};
 			this.button(topAction);
+			this.registerPinnedToolDrop(topAction.button!, id);
 			return topAction;
 		});
 		this.databaseTopTools.append(this.databasePinnedTools,
@@ -542,6 +549,7 @@ class RocketbrainWorkbench {
 		this.root.append(style);
 		this.titleBar?.append(header);
 		activityBar?.append(rail);
+		this.installToolWindowHeaders();
 		this.root.classList.toggle('rb-workbench', this.titleBar !== undefined);
 		window.requestAnimationFrame?.(() => {
 			if (!this.disposed && this.titleBar) this.layout.layout();
@@ -586,7 +594,12 @@ class RocketbrainWorkbench {
 		this.root.addEventListener('focusin', recordToolFocus);
 		this.disposables.add({ dispose: () => this.root.removeEventListener('focusin', recordToolFocus) });
 		this.disposables.add(this.views.onDidChangeViewVisibility(() => this.updateToolButtons()));
-		this.disposables.add(this.views.onDidChangeViewContainerVisibility(() => this.updateToolButtons()));
+		this.disposables.add(this.views.onDidChangeViewContainerVisibility(event => {
+			this.updateToolButtons();
+			if (event.id === filesContainer && event.visible) {
+				void this.ensureJavaProjectVisible().catch(error => this.notifications.error(error));
+			}
+		}));
 		this.disposables.add(this.layout.onDidChangePartVisibility(({ partId, visible }) => {
 			if (visible && toolWindowParts.some(part => part === partId)) {
 				this.hiddenToolWindows = undefined;
@@ -608,6 +621,7 @@ class RocketbrainWorkbench {
 		this.disposables.add({ dispose: () => {
 			this.closeDialog?.();
 			this.closeToolWindowMenu?.();
+			this.closeToolWindowDrag?.();
 		} });
 		const captureBeforeClose = () => {
 			if (!this.disposed && this.appliedMode === this.currentMode()) this.captureVisibleLayoutIfChanged();
@@ -793,6 +807,7 @@ class RocketbrainWorkbench {
 				button.removeEventListener('keydown', contextKey);
 			} });
 		}
+		if (action.dragTarget) this.registerToolWindowDrag(button, action.dragTarget);
 		action.button = button;
 		return button;
 	}
@@ -886,6 +901,7 @@ class RocketbrainWorkbench {
 			this.restoreToolWindows(false);
 			await this.arrange(mode);
 			this.appliedMode = mode;
+			await this.ensureJavaProjectVisible();
 			this.updateToolWindowMenu(mode);
 		}).catch(error => this.notifications.error(error));
 	}
@@ -1114,7 +1130,14 @@ class RocketbrainWorkbench {
 
 	private hideActiveToolWindow(): void {
 		const part = this.focusedToolPart();
-		if (part) this.layout.setPartHidden(true, part);
+		if (!part) return;
+		const target = this.activeToolWindowAt(part);
+		if (target?.kind === 'container') this.views.closeViewContainer(target.id);
+		else if (target?.kind === 'view') this.views.closeView(target.id);
+		else this.layout.setPartHidden(true, part);
+		this.rememberLayout('custom');
+		this.captureModeLayout(this.currentMode());
+		this.updateToolButtons();
 	}
 
 	private async resetToolWindowLayout(): Promise<void> {
@@ -1219,6 +1242,10 @@ class RocketbrainWorkbench {
 		for (const [slot, part, location] of slots) {
 			parts[slot] = this.layout.isVisible(part);
 			if (parts[slot]) visible[slot] = this.visibleCompositeId(part) ?? this.views.getVisibleViewContainer(location)?.id;
+			if (mode === 'java' && slot === 'sidebar' && visible[slot] === filesContainer &&
+				locations[projectContainer] === ViewContainerLocation.Sidebar) {
+				visible[slot] = projectContainer;
+			}
 			const size = this.layout.getSize(part);
 			if (Number.isFinite(size.width) && Number.isFinite(size.height)) {
 				sizes[slot] = { width: size.width, height: size.height };
@@ -1281,7 +1308,9 @@ class RocketbrainWorkbench {
 			}
 		}
 		for (const slot of ['sidebar', 'auxiliary', 'panel'] as const) {
-			const id = snapshot.visible[slot];
+			const id = mode === 'java' && slot === 'sidebar' && snapshot.visible[slot] === filesContainer &&
+				snapshot.locations[projectContainer] === ViewContainerLocation.Sidebar
+				? projectContainer : snapshot.visible[slot];
 			if (snapshot.parts[slot] === true && id) {
 				if (layoutViewIds.includes(id) && this.descriptors.getViewDescriptorById(id)) {
 					await this.views.openView(id);
@@ -1302,6 +1331,16 @@ class RocketbrainWorkbench {
 				size.width >= 100 && size.height >= 100 && size.width <= 10000 && size.height <= 10000) {
 				this.layout.setSize(part, size);
 			}
+		}
+	}
+
+	private async ensureJavaProjectVisible(): Promise<void> {
+		if (this.currentMode() !== 'java' || this.appliedMode !== 'java' ||
+			!this.layout.isVisible(Parts.SIDEBAR_PART) ||
+			!this.views.isViewContainerVisible(filesContainer)) return;
+		const project = this.descriptors.getViewContainerById(projectContainer);
+		if (project && this.descriptors.getViewContainerLocation(project) === ViewContainerLocation.Sidebar) {
+			await this.views.openViewContainer(projectContainer);
 		}
 	}
 
@@ -1468,10 +1507,43 @@ class RocketbrainWorkbench {
 
 	private updateDatabasePinnedTools(): void {
 		for (const action of this.databaseTopActions) action.button?.remove();
-		for (const [index, action] of this.databaseTopActions.entries()) {
-			const id = [databaseContainer, resultsContainer, filesContainer, 'rocketbrain.agentSessions.view'][index];
-			if (this.pinnedDatabaseTools.has(id) && action.button) this.databasePinnedTools.append(action.button);
+		const ids = [databaseContainer, resultsContainer, filesContainer, 'rocketbrain.agentSessions.view'];
+		for (const id of this.pinnedDatabaseTools) {
+			const action = this.databaseTopActions[ids.indexOf(id)];
+			if (action?.button) this.databasePinnedTools.append(action.button);
 		}
+	}
+
+	private registerPinnedToolDrop(button: HTMLButtonElement, targetId: string): void {
+		const canReorder = () => this.currentMode() === 'database' &&
+			this.draggingToolWindow !== undefined && this.draggingToolWindow !== targetId &&
+			this.pinnedDatabaseTools.has(this.draggingToolWindow) && this.pinnedDatabaseTools.has(targetId);
+		const dragOver = (event: DragEvent) => {
+			if (!canReorder()) return;
+			event.preventDefault();
+			event.stopPropagation();
+			if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+		};
+		const drop = (event: DragEvent) => {
+			if (!canReorder()) return;
+			event.preventDefault();
+			event.stopPropagation();
+			const source = this.draggingToolWindow!;
+			this.closeToolWindowDrag?.();
+			const ordered = [...this.pinnedDatabaseTools].filter(id => id !== source);
+			ordered.splice(ordered.indexOf(targetId), 0, source);
+			this.pinnedDatabaseTools.clear();
+			for (const id of ordered) this.pinnedDatabaseTools.add(id);
+			try { this.layoutStorage?.setItem('rocketbrain.workbench.databasePinnedTools', JSON.stringify(ordered)); }
+			catch { /* Keep the current window's order. */ }
+			this.updateDatabasePinnedTools();
+		};
+		button.addEventListener('dragover', dragOver);
+		button.addEventListener('drop', drop);
+		this.disposables.add({ dispose: () => {
+			button.removeEventListener('dragover', dragOver);
+			button.removeEventListener('drop', drop);
+		} });
 	}
 
 	private setDatabaseToolPinned(id: string, pinned: boolean): void {
@@ -1796,6 +1868,119 @@ class RocketbrainWorkbench {
 		original.pushUndoStop();
 	}
 
+	private activeToolWindowAt(part: ToolWindowPart): { id: string; label: string; kind: 'view' | 'container' } | undefined {
+		if (!this.layout.isVisible(part)) return undefined;
+		const compositeId = this.visibleCompositeId(part) ?? this.views.getVisibleViewContainer(toolWindowLocations[part])?.id;
+		if (!compositeId) return undefined;
+		const containerTarget = this.toolWindowTargets.get(compositeId);
+		if (containerTarget?.kind === 'container') return { id: compositeId, ...containerTarget };
+		const candidates = [...this.toolWindowTargets].filter(([id, target]) =>
+			target.kind === 'view' && this.views.isViewVisible(id) &&
+			this.descriptors.getViewContainerByViewId(id)?.id === compositeId);
+		const focused = this.views.getFocusedView()?.id;
+		const selected = candidates.find(([id]) => id === focused) ?? (candidates.length === 1 ? candidates[0] : undefined);
+		return selected ? { id: selected[0], ...selected[1] } : undefined;
+	}
+
+	private installToolWindowHeaders(): void {
+		const window = this.root.ownerDocument.defaultView!;
+		for (const part of toolWindowParts) {
+			const title = this.layout.getContainer(window, part)?.querySelector<HTMLElement>(':scope > .composite.title');
+			if (!title) continue;
+			let button = this.toolWindowHeaderButtons.get(part);
+			if (button?.parentElement === title) continue;
+			button = this.element('button', 'rb-tool-header-options codicon codicon-ellipsis');
+			button.type = 'button';
+			button.textContent = '';
+			button.setAttribute('aria-haspopup', 'menu');
+			const open = (point?: { x: number; y: number }) => {
+				const target = this.activeToolWindowAt(part);
+				if (target) this.showToolWindowContextMenu(button!, target.label, target.id, target.kind, point);
+			};
+			const click = (event: MouseEvent) => { event?.stopPropagation?.(); open(); };
+			const context = (event: MouseEvent) => {
+				const target = event.target as HTMLElement | null;
+				if (target !== title && target !== button &&
+					!title.querySelector('.title-label')?.contains(target)) return;
+				if (!this.activeToolWindowAt(part)) return;
+				event.preventDefault();
+				event.stopImmediatePropagation();
+				open({ x: event.clientX, y: event.clientY });
+			};
+			button.addEventListener('click', click);
+			title.addEventListener('contextmenu', context, true);
+			title.append(button);
+			this.toolWindowHeaderButtons.set(part, button);
+			this.disposables.add({ dispose: () => {
+				button!.removeEventListener('click', click);
+				title.removeEventListener('contextmenu', context, true);
+				button!.remove();
+			} });
+		}
+	}
+
+	private updateToolWindowHeaders(): void {
+		this.installToolWindowHeaders();
+		for (const [part, button] of this.toolWindowHeaderButtons) {
+			const target = this.activeToolWindowAt(part);
+			button.hidden = !target;
+			if (target) {
+				button.title = `Options for ${target.label}`;
+				button.setAttribute('aria-label', `Options for ${target.label}`);
+			}
+		}
+	}
+
+	private registerToolWindowDrag(button: HTMLButtonElement, target: { id: string; kind: 'view' | 'container' }): void {
+		button.draggable = true;
+		let closeOverlay: (() => void) | undefined;
+		const dragStart = (event: DragEvent) => {
+			if (!event.dataTransfer) return;
+			this.closeToolWindowDrag?.();
+			this.draggingToolWindow = target.id;
+			event.dataTransfer.effectAllowed = 'move';
+			event.dataTransfer.setData('application/x-rocketbrain-tool-window', target.id);
+			const overlay = this.element('div', 'rb-tool-drop-overlay');
+			overlay.setAttribute('aria-hidden', 'true');
+			const keydown = (key: KeyboardEvent) => { if (key.key === 'Escape') closeOverlay?.(); };
+			closeOverlay = () => {
+				overlay.remove();
+				this.root.ownerDocument.removeEventListener('keydown', keydown, true);
+				if (this.closeToolWindowDrag === closeOverlay) this.closeToolWindowDrag = undefined;
+				if (this.draggingToolWindow === target.id) this.draggingToolWindow = undefined;
+				closeOverlay = undefined;
+			};
+			this.closeToolWindowDrag = closeOverlay;
+			for (const destination of ['left', 'right', 'top', 'bottom'] as const) {
+				const zone = this.element('div', `rb-tool-drop-target rb-tool-drop-${destination}`);
+				zone.textContent = destination[0].toUpperCase() + destination.slice(1);
+				zone.addEventListener('dragover', drag => {
+					drag.preventDefault();
+					drag.stopPropagation();
+					if (drag.dataTransfer) drag.dataTransfer.dropEffect = 'move';
+				});
+				zone.addEventListener('drop', drag => {
+					drag.preventDefault();
+					drag.stopPropagation();
+					closeOverlay?.();
+					void this.moveToolWindow(target.id, target.kind, destination)
+						.catch(error => this.notifications.error(error));
+				});
+				overlay.append(zone);
+			}
+			this.root.append(overlay);
+			this.root.ownerDocument.addEventListener('keydown', keydown, true);
+		};
+		const dragEnd = () => closeOverlay?.();
+		button.addEventListener('dragstart', dragStart);
+		button.addEventListener('dragend', dragEnd);
+		this.disposables.add({ dispose: () => {
+			closeOverlay?.();
+			button.removeEventListener('dragstart', dragStart);
+			button.removeEventListener('dragend', dragEnd);
+		} });
+	}
+
 	private showToolWindowContextMenu(button: HTMLButtonElement, label: string, id: string,
 		kind: 'view' | 'container', point?: { x: number; y: number }, unpin?: () => void): void {
 		this.closeToolWindowMenu?.();
@@ -1872,6 +2057,7 @@ class RocketbrainWorkbench {
 			if (kind === 'container') this.views.closeViewContainer(id);
 			else this.views.closeView(id);
 			this.rememberLayout('custom');
+			this.captureModeLayout(this.currentMode());
 			this.updateToolButtons();
 		});
 		menu.append(moveRow);
@@ -1899,6 +2085,7 @@ class RocketbrainWorkbench {
 	}
 
 	private async moveToolWindow(id: string, kind: 'view' | 'container', destination: ToolWindowDestination): Promise<void> {
+		const mode = this.currentMode();
 		const leftIsPrimary = this.layout.getSideBarPosition() === Position.LEFT;
 		const location = destination === 'top' || destination === 'bottom' ? ViewContainerLocation.Panel
 			: destination === 'left' ? (leftIsPrimary ? ViewContainerLocation.Sidebar : ViewContainerLocation.AuxiliaryBar)
@@ -1919,12 +2106,16 @@ class RocketbrainWorkbench {
 		if (destination === 'top' || destination === 'bottom') {
 			this.layout.setPanelPosition(destination === 'top' ? Position.TOP : Position.BOTTOM);
 		}
-		this.rememberLayout('custom');
 		await (kind === 'container' ? this.views.openViewContainer(id, true) : this.views.openView(id, true));
+		if (this.currentMode() === mode) {
+			this.rememberLayout('custom', mode);
+			this.captureModeLayout(mode);
+		}
 		this.updateToolButtons();
 	}
 
 	private toolWindow(label: string, icon: string, id: string, defaultPart: ToolWindowPart, kind: 'view' | 'container' = 'view'): WorkbenchAction {
+		this.toolWindowTargets.set(id, { label, kind });
 		const container = kind === 'container';
 		const part = () => {
 			const descriptor = container ? this.descriptors.getViewContainerById(id) : null;
@@ -1945,15 +2136,17 @@ class RocketbrainWorkbench {
 			}
 			await (container ? this.views.openViewContainer(id, true) : this.views.openView(id, true));
 			this.rememberLayout('custom');
+			this.captureModeLayout(this.currentMode());
 			this.updateToolButtons();
 		};
 		return {
-			label, icon, pressed, open, compact: true,
+			label, icon, pressed, open, compact: true, dragTarget: { id, kind },
 			contextMenu: (button, point) => this.showToolWindowContextMenu(button, label, id, kind, point),
 			run: async () => {
 				if (pressed()) {
 					this.layout.setPartHidden(true, part());
 					this.rememberLayout('custom');
+					this.captureModeLayout(this.currentMode());
 					this.updateToolButtons();
 				} else {
 					await open();
@@ -1966,6 +2159,7 @@ class RocketbrainWorkbench {
 		for (const action of [...this.toolActions, ...this.databaseTopActions]) {
 			action.button?.setAttribute('aria-pressed', String(action.pressed?.() === true));
 		}
+		this.updateToolWindowHeaders();
 	}
 
 	private async launchJava(debug: boolean): Promise<void> {

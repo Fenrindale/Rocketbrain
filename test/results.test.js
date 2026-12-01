@@ -137,6 +137,7 @@ test('actual result Webview renders database values as text and routes history/c
   let openedDefinition;
   let statementSelection;
   let browsed;
+  const streamedFrom = [];
   const writes = [];
   const memories = new Map();
   const vscode = {
@@ -146,7 +147,7 @@ test('actual result Webview renders database values as text and routes history/c
     window: { showSaveDialog: async options => '/virtual/' + options.defaultUri,
       showInputBox: async options => options.title.startsWith('Rename') ? 'Quarterly results' : 'Compound search',
       showWarningMessage: async () => undefined, showErrorMessage: message => { throw new Error(message); } },
-    workspace: { fs: { writeFile: async (uri, data) => { writes.push({ uri, data, text: data.toString('utf8') }); } } },
+    workspace: { isTrusted: true, fs: { writeFile: async (uri, data) => { writes.push({ uri, data, text: data.toString('utf8') }); } } },
   };
   const host = new ResultsView(vscode, {
     extensionUri: '/virtual/rocketbrain', subscriptions: [], workspaceState: {
@@ -164,7 +165,8 @@ test('actual result Webview renders database values as text and routes history/c
     host.editState(id, { editResponseId: input.requestId, bulkDraft: {
       id: 'comparison-bulk', modelId: input.modelId, draftRevision: input.draftRevision, ...input.changes
     } });
-  }, editAction: (id, message) => {
+  }, streamImportAction: async record => { streamedFrom.push({ id: record.id, table: record.result.edit.table }); },
+    editAction: (id, message) => {
     if (message.type === 'draftChanged') host.editState(id, { hasDraft: message.count > 0, draftRevision: message.draftRevision, review: undefined });
     if (message.type === 'reviewChanges') host.editState(id, {
       editResponseId: message.requestId, review: { reviewId: 'fixture-sql-review', statements: [{ sql: 'UPDATE fixture SET note = ?', parameters: [null] }] }
@@ -561,13 +563,14 @@ test('actual result Webview renders database values as text and routes history/c
     await keyboard.press('Control+c');
     await page.waitForFunction(id => window.__completed.some(message => message.id === id && message.type === 'copySelection'), id);
     assert.equal(clipboard, 'Second');
+    const previousTrust = vscode.workspace.isTrusted;
     vscode.workspace.isTrusted = true;
     try {
       await keyboard.press('Control+Alt+b');
       await page.waitForFunction(id => window.__completed.some(message => message.id === id && message.type === 'openResultObjectDefinition'), id);
       assert.deepEqual(openedDefinition, { catalog: catalogIdentity, target: { schema: 'sample', name: 'grid_keys', column: 'note' } });
       assert.ok(!(await forwarded()).some(key => /^Key[BC]\//.test(key)));
-    } finally { delete vscode.workspace.isTrusted; }
+    } finally { vscode.workspace.isTrusted = previousTrust; }
     await edited('one', 'note').press('Control+Alt+n');
     assert.equal(await edited('one', 'note').textContent(), 'NULL');
     await edited('one', 'label').press('Control+Alt+d');
@@ -757,6 +760,12 @@ test('actual result Webview renders database values as text and routes history/c
     const id = host.begin('SELECT * FROM records', 'fixture', { tableLayoutConnection: connection, table, readOnly: false });
     host.finish(id, sample);
     await lastPost;
+    await page.getByRole('button', { name: 'Import Large File…' }).click();
+    assert.equal(await page.evaluate(() => window.__sent.some(message => message.type === 'streamImport')), true,
+      'large import button must send its action');
+    await page.waitForFunction(id => window.__completed.some(message => message.type === 'streamImport' && message.id === id), id);
+    await lastPost;
+    assert.deepEqual(streamedFrom.at(-1), { id, table });
 
     await page.locator('#result-view').selectOption('record');
     assert.equal(await page.getByRole('button', { name: 'Edit row a column id' }).count(), 0);
@@ -1068,10 +1077,12 @@ test('query result tabs support manual keyboard activation and route focus to th
   });
   let receive, writes = Promise.resolve();
   const sources = [], cancelled = [];
+  let activeEditorChanged;
   const v = { Uri: { joinPath: (...parts) => path.posix.join(...parts) },
     commands: { async executeCommand(command) { assert.equal(command, 'rocketbrain.results.focus'); } },
     workspace: { isTrusted: true },
-    window: { showErrorMessage: message => errors.push(message) } };
+    window: { showErrorMessage: message => errors.push(message),
+      onDidChangeActiveTextEditor(handler) { activeEditorChanged = handler; return { dispose() {} }; } } };
   const host = new ResultsView(v, { extensionUri: '/virtual', subscriptions: [], workspaceState: { get() {} } },
     { focusQueryEditor: target => { sources.push(target); } });
   const fakeView = { visible: true, onDidDispose() {}, show(preserveFocus) { assert.equal(preserveFocus, false); },
@@ -1101,6 +1112,24 @@ test('query result tabs support manual keyboard activation and route focus to th
   host.finish(first, { columns: ['n'], rows: [[1]], rowCount: 1 });
   const last = host.begin('SELECT 2', 'MariaDB', { queryEditor: { uri: 'file:/last.sql', viewColumn: 2 } });
   host.finish(last, { columns: ['n'], rows: [[2]], rowCount: 1 });
+  await host.focusDatabaseOutput();
+  const consoleChoice = page.getByRole('combobox', { name: 'Database console' });
+  assert.equal(await page.locator('#database-output-log li').count(), 1);
+  assert.match(await page.locator('#database-output-log').textContent(), /MariaDB/);
+  await consoleChoice.selectOption('all');
+  assert.equal(await page.locator('#database-output-log li').count(), 2);
+  await consoleChoice.selectOption(host.history.find(record => record.id === first).clientId);
+  assert.equal(await page.locator('#database-output-log li').count(), 1);
+  assert.match(await page.locator('#database-output-log').textContent(), /MySQL/);
+  await page.getByRole('button', { name: 'Results', exact: true }).click();
+  assert.equal(await page.locator('#query-result-' + first).getAttribute('aria-selected'), 'true');
+  await consoleChoice.selectOption('active');
+  activeEditorChanged({ document: { uri: { toString: () => 'file:/first.sql' } } });
+  await writes;
+  assert.equal(await page.locator('#query-result-' + first).getAttribute('aria-selected'), 'true');
+  activeEditorChanged({ document: { uri: { toString: () => 'file:/last.sql' } } });
+  await writes;
+  assert.equal(await page.locator('#query-result-' + last).getAttribute('aria-selected'), 'true');
   const tabs = page.getByRole('tab');
   await tabs.nth(1).waitFor();
   await host.focus();

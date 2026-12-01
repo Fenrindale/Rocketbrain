@@ -93,7 +93,7 @@ async function verifyArchive(archive, vsceManifest) {
   const requiredPayloads = [
     'package.json', 'README.md', 'NOTICE.txt', 'THIRD-PARTY-LICENSES.txt',
     'dist/java-quality-gate.js', 'dist/ide-mcp-server.js',
-    'dist/extension.js', 'dist/worker.js', 'dist/sqlite-edit-worker.js', 'dist/sql-wasm.wasm', 'dist/results.js', 'dist/results.css',
+    'dist/extension.js', 'dist/engine-install-worker.js', 'dist/worker.js', 'dist/sqlite-edit-worker.js', 'dist/sql-wasm.wasm', 'dist/results.js', 'dist/results.css',
     'dist/java-async/TaskTrace.java',
     'dist/spring-registration/RegistrationTrace.java',
     'dist/spring-registration/BootServletRegistrationTrace.java',

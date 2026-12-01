@@ -1,4 +1,4 @@
-Rocketbrain 0.25.0 - independent development build.
+Rocketbrain 0.26.0 - independent development build.
 
 This project is not affiliated with, endorsed by, or a product of JetBrains.
 IntelliJ IDEA and DataGrip are names of JetBrains products.
