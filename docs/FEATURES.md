@@ -8,6 +8,8 @@ Rocketbrain 0.180.38와 Desktop 0.26.0 소스 기준. IntelliJ IDEA 120개와 Da
 
 0.26.0 설치본에서는 Project 도구창의 우클릭 이동·숨김과 재시작 보존, Java 첫 실행의 엔진 설치·자동 시작, MySQL·MariaDB의 콘솔별 출력과 큰 파일 가져오기 버튼 진입을 확인했다. [설치본 판정](product-parity-baseline.md)과 [기능별 재점검](functional-parity-audit-20261201.md)에 이 범위와 남은 작업을 적었다.
 
+IntelliJ 프로젝트 가져오기는 기존 기능표에 독립 흐름으로 기록되지 않았다. Home 진입점과 이미 열린 Project 창만 직접 관찰했고, 선택·신뢰·JDK·동기화·완료 화면은 [프로젝트 가져오기 재점검](idea-project-import-audit-20261201.md)에 개발·검증 항목으로 분리했다.
+
 Desktop Windows 키맵은 JetBrains 2026.3 공식 자료에서 선정한 400개 입력·동작 쌍을 추적한다. 기존 릴리스 기록은 이 400개가 연결되고 설치본에서 검증됐다고 판정했다. 새 작업 화면의 메뉴·도구창 흐름과 함께 다시 대조할 범위는 남아 있다. [키맵 목록과 근거](windows-keymap-audit.json)
 
 | 이전 확장 범위 판정 | 항목 수 |

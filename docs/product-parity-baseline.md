@@ -90,6 +90,8 @@ Java 첫 실행의 설정 흐름과 전용 Build 결과 창도 원본 사용 흐
 
 [0.26.0 설치본 확인 범위](desktop-0260-verification.md)에 실행 코드 해시와 재현 검사를 기록했다.
 
+IntelliJ 프로젝트 가져오기는 별도 사용자 흐름으로 다시 점검했다. Craft로 직접 관찰한 것은 Home의 Open·New·Clone과 이미 열린 Project 창이며, 선택·신뢰·JDK·동기화 화면은 아직 관찰·구현·설치본 검증이 필요하다. [단계별 개발·검증 목록](idea-project-import-audit-20261201.md)
+
 [기능 216개·키맵 400개 재점검](functional-parity-audit-20261201.md)은 소스 및 이전 설치본 기록과 0.25.0 내장 패키지의 기능 제외를 구분한다. 기능표의 기존 `implemented` 합계는 독립 앱의 전체 동등성이나 이번 설치본의 검증률이 아니다.
 
 ## 데이터베이스 범위
