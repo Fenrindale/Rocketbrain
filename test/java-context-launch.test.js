@@ -6,7 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {test} = require('node:test');
-const {RUN_CONTEXT,DEBUG_CONTEXT,mainCodeLensOffsets,registerJavaContextLaunch} = require('../src/java/context-launch-vscode');
+const {RUN_CONTEXT,DEBUG_CONTEXT,RUN_TEST_CONTEXT,mainCodeLensOffsets,registerJavaContextLaunch} = require('../src/java/context-launch-vscode');
 const {createTemporaryRunConfigurations} = require('../src/java/temporary-run-configurations');
 const {resolveLaunch,serverSettings} = require('../src/java/runtime');
 const {DapClient} = require('./java-debug-dap');
@@ -124,6 +124,29 @@ test('discovered Java test class and method editor actions run and debug their e
   await f.commands.get(lenses[2].command.command)(lenses[2].command.arguments[0]);
   assert.equal(f.testRuns.length,2);
   assert.match(f.errors.at(-1),/selected test changed/);
+});
+
+test('Ctrl+Shift+F10 test command runs the matching method and never falls through to a main class',async t=>{
+  const root=path.resolve('context-launch-fixture');
+  const f=fixture(root,path.join(root,'src','test','java','fixture','Cases.java'));
+  t.after(()=>f.handler.dispose());
+  f.document.getText=()=>['package fixture;','import org.junit.jupiter.api.Test;',
+    'class Cases {','  @Test void chosen() {}','}'].join('\n');
+  f.state.symbols=[type('Cases',2,4,[method('chosen()',3,3)])];
+  f.editor.selection.active=point(3,15);
+  f.state.tests={state:'ready',tests:[
+    {id:'class',nativeId:'native-class',projectId:'junit-project',kind:'container',
+      uri:f.document.uri.toString(),className:'fixture.Cases',line:2},
+    {id:'method',nativeId:'native-method',projectId:'junit-project',parentId:'class',kind:'container',
+      uri:f.document.uri.toString(),className:'fixture.Cases',methodName:'chosen',line:3}]};
+  await f.commands.get(RUN_TEST_CONTEXT)();
+  assert.deepEqual(f.testRuns,[{includeIds:['native-method'],debug:false}]);
+  f.editor.selection.active=point(0);
+  await f.commands.get(RUN_TEST_CONTEXT)();
+  assert.equal(f.testRuns.length,1);
+  assert.deepEqual(f.fallbacks,[]);
+  assert.deepEqual(f.launches,[]);
+  assert.match(f.errors.at(-1),/No discovered Java test matches/);
 });
 
 test('main CodeLens rejects a clicked source line outside every JDT main range when symbols are unavailable', async t=>{

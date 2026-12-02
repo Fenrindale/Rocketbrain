@@ -11,6 +11,9 @@ const commands = Object.freeze({
   removeSource: 'rocketbrain.db.explorer.removeSource',
   newConsole: 'rocketbrain.db.explorer.newConsole',
   refresh: 'rocketbrain.db.explorer.refresh',
+  forceRefresh: 'rocketbrain.db.explorer.forceRefresh',
+  copyDdl: 'rocketbrain.db.explorer.copyDdl',
+  ddlToConsole: 'rocketbrain.db.explorer.ddlToConsole',
   editData: 'rocketbrain.db.explorer.editData',
   goToDdl: 'rocketbrain.db.explorer.goToDdl',
   newObject: 'rocketbrain.db.explorer.newObject',
@@ -164,6 +167,20 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
     }
     return execute('rocketbrain.db.refreshIncrementalMetadata');
   }
+  async function forceRefresh(item) {
+    const selected = item ?? database.selectedDatabaseExplorerItem?.();
+    requireKind(active(selected), 'profile', 'database', 'schema', 'table', 'column');
+    return execute('rocketbrain.db.forceRefreshMetadata');
+  }
+  function ddlTarget(item) {
+    const selected = item ?? database.selectedDatabaseExplorerItem?.();
+    const context = requireKind(active(selected, { object: kindOf(selected) === 'table' }),
+      'profile', 'database', 'schema', 'table');
+    if (!context.row) throw Error('Choose the active saved data source before generating DDL.');
+    return { item: selected, profileId: context.row.id, assertSource: context.assertSource };
+  }
+  const copyDdl = item => execute('rocketbrain.schema.copyDdl', ddlTarget(item));
+  const ddlToConsole = item => execute('rocketbrain.schema.ddlToConsole', ddlTarget(item));
   async function editData(item) {
     requireKind(active(item), 'table');
     return execute('rocketbrain.openTable', item);
@@ -277,7 +294,7 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
     return execute('rocketbrain.schema.exportDdl', item);
   }
   return { capture, connectSource, properties, duplicateSource, selectSchema, disconnectSource,
-    removeSource, newConsole, refresh, editData, goToDdl, newObject, newTable,
+    removeSource, newConsole, refresh, forceRefresh, copyDdl, ddlToConsole, editData, goToDdl, newObject, newTable,
     newColumn, newIndex, newPrimaryKey, newForeignKey, modifyTable, rename,
     copyReference, importData, diagram, diagramPopup, sqlGenerator, exportDdl };
 }

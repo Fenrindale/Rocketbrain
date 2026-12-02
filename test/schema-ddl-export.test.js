@@ -140,3 +140,54 @@ test('DDL preview reuses exact bytes at save and refuses changed dependencies or
   await assert.rejects(service.saveReview(second.id, local), /connection or catalog changed/);
   await service.dispose();
 });
+
+test('Explorer DDL commands copy real generated SQL and insert it into a new source console', async () => {
+  const handlers = new Map(), calls = [], current = snapshot([child, parent(13)]);
+  const uri = { scheme: 'file', toString: () => 'file:///new-console.sql' };
+  let copied, inserted, valid = true;
+  const fake = () => ({ dispose() {} });
+  const vscode = {
+    Position: class { constructor(line, character) { this.line = line; this.character = character; } },
+    env: { clipboard: { async writeText(value) { copied = value; } } },
+    commands: {
+      registerCommand(id, handler) { handlers.set(id, handler); return fake(); },
+      async executeCommand(id, target) {
+        calls.push([id, target]);
+        if (id === 'rocketbrain.db.files.newConsole') return uri;
+      }
+    },
+    workspace: {
+      isTrusted: true,
+      registerTextDocumentContentProvider: fake,
+      async openTextDocument(value) {
+        assert.equal(value, uri);
+        return { getText: () => '' };
+      }
+    },
+    window: {
+      async showTextDocument() {
+        return { async edit(callback) {
+          callback({ insert(position, value) { assert.equal(position.line, 0); inserted = value; } });
+          return true;
+        } };
+      },
+      async showErrorMessage(message) { throw Error(message); }
+    }
+  };
+  const service = registerSchemaDdlExport({}, vscode, { database: {
+    async captureSchemaSnapshot() { return current; }, onDidChangeDatabase: fake
+  } });
+  const target = { item: { table: { name: child.name } }, profileId: 'saved',
+    assertSource() { if (!valid) throw Error('Source changed.'); } };
+  const copiedResult = await handlers.get('rocketbrain.schema.copyDdl')(target);
+  assert.equal(copiedResult.state, 'copied');
+  assert.match(copied, /CREATE TABLE/);
+  const consoleResult = await handlers.get('rocketbrain.schema.ddlToConsole')(target);
+  assert.equal(consoleResult.state, 'inserted');
+  assert.equal(inserted, copied);
+  assert.deepEqual(calls, [['rocketbrain.db.files.newConsole', { profileId: 'saved' }]]);
+  valid = false;
+  await assert.rejects(handlers.get('rocketbrain.schema.ddlToConsole')(target), /Source changed/);
+  assert.equal(calls.length, 1);
+  await service.dispose();
+});

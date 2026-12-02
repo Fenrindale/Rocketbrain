@@ -590,6 +590,7 @@
       { "command": "rocketbrain.db.browseObjectNames", "title": "Browse Database Object Names", "category": "Rocketbrain", "enablement": "rocketbrain.mysqlConnected && isWorkspaceTrusted" },
       { "command": "rocketbrain.db.refreshObjectMetadata", "title": "Refresh Selected Database Objects", "category": "Rocketbrain", "enablement": "rocketbrain.mysqlConnected && isWorkspaceTrusted" },
       { "command": "rocketbrain.db.refreshIncrementalMetadata", "title": "Refresh Changed Database Objects", "category": "Rocketbrain", "enablement": "rocketbrain.mysqlConnected && isWorkspaceTrusted", "icon": "$(sync)" },
+      { "command": "rocketbrain.db.forceRefreshMetadata", "title": "Force Refresh Database Metadata", "category": "Rocketbrain", "enablement": "rocketbrain.mysqlConnected && isWorkspaceTrusted" },
       { "command": "rocketbrain.java.showClassDiagram", "title": "Show Java Class Diagram", "category": "Rocketbrain", "enablement": "editorLangId == java && isWorkspaceTrusted" },
       { "command": "rocketbrain.java.traceDataFlow", "title": "Trace Java Local Value", "category": "Rocketbrain", "enablement": "editorLangId == java && isWorkspaceTrusted" },
       { "command": "rocketbrain.java.traceCallDataFlow", "title": "Trace Java Value Across Calls", "category": "Rocketbrain", "enablement": "editorLangId == java && isWorkspaceTrusted" },
@@ -632,6 +633,8 @@
       { "command": "rocketbrain.schema.diagramPopup", "title": "Show Diagram Popup", "category": "Database", "enablement": "isWorkspaceTrusted && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive" },
       { "command": "rocketbrain.schema.logicalAcrossSchemas", "title": "Manage Cross-Schema Logical Relationships", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && rocketbrain.mysqlConnected" },
       { "command": "rocketbrain.schema.exportDdl", "title": "Save Schema DDL", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && rocketbrain.mysqlConnected" },
+      { "command": "rocketbrain.schema.copyDdl", "title": "Copy Schema DDL", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && rocketbrain.mysqlConnected" },
+      { "command": "rocketbrain.schema.ddlToConsole", "title": "Generate Schema DDL in Query Console", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && rocketbrain.mysqlConnected" },
       { "command": "rocketbrain.db.sqlGenerator", "title": "SQL Generator...", "category": "Database", "enablement": "isWorkspaceTrusted && rocketbrain.mysqlConnected" },
       { "command": "rocketbrain.db.project.new", "title": "New Project...", "category": "Database", "enablement": "rocketbrain.workspaceMode == datagrip" },
       { "command": "rocketbrain.db.project.open", "title": "Open Project...", "category": "Database", "enablement": "rocketbrain.workspaceMode == datagrip" },
@@ -1537,6 +1540,7 @@
         "icon": "$(debug-alt)"
       },
       { "command": "rocketbrain.java.runContextConfiguration", "title": "Run Current Java Context", "category": "Rocketbrain", "enablement": "rocketbrain.workspaceMode == intellij && isWorkspaceTrusted && !inDebugMode" },
+      { "command": "rocketbrain.java.runTestAtContext", "title": "Run Test at Caret", "category": "Rocketbrain", "enablement": "rocketbrain.workspaceMode == intellij && editorLangId == java && isWorkspaceTrusted && !inDebugMode" },
       { "command": "rocketbrain.java.debugContextConfiguration", "title": "Debug Current Java Context", "category": "Rocketbrain", "enablement": "rocketbrain.workspaceMode == intellij && isWorkspaceTrusted && !inDebugMode" },
       {
         "command": "rocketbrain.java.workbench.stop",
@@ -1655,6 +1659,7 @@
         "category": "Rocketbrain",
         "enablement": "isWorkspaceTrusted"
       },
+      { "command": "rocketbrain.connections.duplicateSelectedSource", "title": "Duplicate Selected Data Source", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted" },
       {
         "command": "rocketbrain.connections.reviewTlsTrust",
         "title": "Review Database TLS Trust and Reconnect",
@@ -1748,6 +1753,9 @@
       { "command": "rocketbrain.db.explorer.removeSource", "title": "Remove Data Source", "category": "Database Explorer", "enablement": "isWorkspaceTrusted" },
       { "command": "rocketbrain.db.explorer.newConsole", "title": "New Query Console", "category": "Database Explorer", "enablement": "isWorkspaceTrusted", "icon": "$(terminal)" },
       { "command": "rocketbrain.db.explorer.refresh", "title": "Refresh Selected Database Object", "category": "Database Explorer", "enablement": "isWorkspaceTrusted", "icon": "$(refresh)" },
+      { "command": "rocketbrain.db.explorer.forceRefresh", "title": "Force Refresh Selected Data Source", "category": "Database Explorer", "enablement": "isWorkspaceTrusted && rocketbrain.mysqlConnected" },
+      { "command": "rocketbrain.db.explorer.copyDdl", "title": "Copy DDL to Clipboard", "category": "Database Explorer", "enablement": "isWorkspaceTrusted && rocketbrain.mysqlConnected" },
+      { "command": "rocketbrain.db.explorer.ddlToConsole", "title": "Generate DDL in Query Console", "category": "Database Explorer", "enablement": "isWorkspaceTrusted && rocketbrain.mysqlConnected" },
       { "command": "rocketbrain.db.explorer.editData", "title": "Edit Data", "category": "Database Explorer", "enablement": "isWorkspaceTrusted", "icon": "$(table)" },
       { "command": "rocketbrain.db.explorer.goToDdl", "title": "Go to DDL", "category": "Database Explorer", "enablement": "isWorkspaceTrusted" },
       { "command": "rocketbrain.db.explorer.newObject", "title": "New", "category": "Database Explorer", "enablement": "isWorkspaceTrusted", "icon": "$(add)" },

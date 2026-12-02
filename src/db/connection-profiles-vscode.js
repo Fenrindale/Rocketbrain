@@ -499,6 +499,12 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    const profileId = selectedSource();
    if (profileId) return vscode.commands.executeCommand('rocketbrain.desktop.dataSourcesDialog',{selectedId:profileId});
   });
+  command('rocketbrain.connections.duplicateSelectedSource', () => {
+   trusted();
+   const profileId = selectedSource();
+   if (!profileId) throw Error('Select a saved data source in Database Explorer.');
+   return vscode.commands.executeCommand('rocketbrain.connections.duplicate', profileId);
+  });
   command('rocketbrain.connections.createSourceConsole', () => {
    const profileId = selectedSource();
    if (profileId) return vscode.commands.executeCommand(getMode()==='datagrip' ?

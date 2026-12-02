@@ -67,6 +67,25 @@ function menuMatchesNode(item, contextValue) {
     (pattern && new RegExp(pattern).test(contextValue)));
 }
 
+test('keyboard DDL and force refresh resolve the active Explorer node and retain its source guard', async () => {
+  const f = fixture();
+  f.database.selectedDatabaseExplorerItem = () => f.tableNode;
+  await f.actions.copyDdl();
+  await f.actions.ddlToConsole();
+  await f.actions.forceRefresh();
+  assert.deepEqual(f.calls.map(call => call[0]), [
+    'rocketbrain.schema.copyDdl', 'rocketbrain.schema.ddlToConsole',
+    'rocketbrain.db.forceRefreshMetadata']);
+  const target = f.calls[0][1];
+  assert.equal(target.item, f.tableNode);
+  assert.equal(target.profileId, 'saved');
+  target.assertSource();
+  f.state.epoch++;
+  assert.throws(() => target.assertSource(), /changed|disconnected/);
+  assert.throws(() => f.actions.copyDdl(), /changed|disconnected/);
+  f.tree.dispose();
+});
+
 test('Explorer shows saved source > schema > table > column and passes the exact table node on open', () => {
   const f = fixture();
   assert.deepEqual(f.tree.getChildren().map(item => item.kind), ['group']);

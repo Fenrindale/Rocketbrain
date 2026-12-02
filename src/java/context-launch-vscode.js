@@ -8,6 +8,7 @@ const {requestLocations,samePoint} = require('./navigation-symbols');
 
 const RUN_CONTEXT = 'rocketbrain.java.runContextConfiguration';
 const DEBUG_CONTEXT = 'rocketbrain.java.debugContextConfiguration';
+const RUN_TEST_CONTEXT = 'rocketbrain.java.runTestAtContext';
 const JAVA_TYPE = /^(?:[$_\p{ID_Start}][$\p{ID_Continue}]*\.)*[$_\p{ID_Start}][$\p{ID_Continue}]*$/u;
 const TEST_ANNOTATION = new Set(['Test','ParameterizedTest','RepeatedTest','TestFactory','TestTemplate','Nested','Suite']);
 const MAX_SOURCE = 1024 * 1024;
@@ -106,12 +107,13 @@ function registerJavaContextLaunch(vscode,{java,testing,getMode = ()=>'intellij'
   const fallback = debug => vscode.commands.executeCommand(debug ? 'rocketbrain.java.workbench.debug' : 'rocketbrain.java.workbench.run');
   const languageKinds = vscode.SymbolKind;
 
-  async function context(debug,target) {
+  async function context(debug,target,{testOnly=false}={}) {
     if (disposed || selecting || getMode() !== 'intellij' || !vscode.workspace.isTrusted) return;
     const editor = vscode.window.activeTextEditor;
     const document = editor?.document;
     const folder = document && vscode.workspace.getWorkspaceFolder(document.uri);
     if (document?.languageId !== 'java' || !localUri(document.uri) || !folder || document.isClosed || editor.selections.length !== 1) {
+      if (testOnly) throw Error('Open a Java test source and place the caret in a test class or method.');
       return fallback(debug);
     }
     if (java.workbench.hasActiveRunsOrTasks() || vscode.debug.activeDebugSession) throw Error('Stop the current Java run or build before launching another.');
@@ -158,6 +160,7 @@ function registerJavaContextLaunch(vscode,{java,testing,getMode = ()=>'intellij'
               return;
             }
           }
+          if (testOnly) throw Error('No discovered Java test matches the current class or method.');
           const mains = await requestLocations(vscode,token=>java.requestWorkspaceCommand('vscode.java.resolveMainMethod',[uri.toString()],token),cancellation);
           if (!unchanged()) return;
           const candidates = mainAtCursor(mains,symbols,languageKinds,point)
@@ -203,8 +206,8 @@ function registerJavaContextLaunch(vscode,{java,testing,getMode = ()=>'intellij'
     } finally { selecting = false; }
   }
 
-  const commands = [[RUN_CONTEXT,false],[DEBUG_CONTEXT,true]].map(([id,debug])=>vscode.commands.registerCommand(id,async target=>{
-    try { return await context(debug,target); }
+  const commands = [[RUN_CONTEXT,false,false],[DEBUG_CONTEXT,true,false],[RUN_TEST_CONTEXT,false,true]].map(([id,debug,testOnly])=>vscode.commands.registerCommand(id,async target=>{
+    try { return await context(debug,target,{testOnly}); }
     catch (error) { if (!disposed) void vscode.window.showErrorMessage('Rocketbrain Java: '+error.message); }
   }));
   const lenses = vscode.languages?.registerCodeLensProvider?.({language:'java',scheme:'file'}, {
@@ -244,4 +247,4 @@ function registerJavaContextLaunch(vscode,{java,testing,getMode = ()=>'intellij'
   return {dispose() { disposed = true; lenses?.dispose(); for (const item of commands) item.dispose(); }};
 }
 
-module.exports = {RUN_CONTEXT,DEBUG_CONTEXT,mainAtCursor,mainCodeLensOffsets,sourceScopes,testsAtCursor,registerJavaContextLaunch};
+module.exports = {RUN_CONTEXT,DEBUG_CONTEXT,RUN_TEST_CONTEXT,mainAtCursor,mainCodeLensOffsets,sourceScopes,testsAtCursor,registerJavaContextLaunch};

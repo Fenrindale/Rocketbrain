@@ -100,7 +100,45 @@ function registerSchemaDdlExport(context, vscode, { database }) {
     }
   }
 
+  async function generateForExplorer(target, destination) {
+    try {
+      trusted();
+      if (!target || typeof target.assertSource !== 'function' || !target.profileId) {
+        throw new Error('Choose a connected data source or schema in Database Explorer.');
+      }
+      target.assertSource();
+      const scope = target.item?.table?.name
+        ? { tables: [target.item.table.name], includeStored: true }
+        : { includeStored: true };
+      target.assertSource();
+      const value = await prepare(scope);
+      target.assertSource();
+      if (destination === 'clipboard') {
+        await vscode.env.clipboard.writeText(value.sql);
+        return { state: 'copied', fingerprint: value.fingerprint, bytes: Buffer.byteLength(value.sql) };
+      }
+      const uri = await vscode.commands.executeCommand('rocketbrain.db.files.newConsole',
+        { profileId: target.profileId });
+      if (!uri) return;
+      target.assertSource();
+      const document = await vscode.workspace.openTextDocument(uri);
+      if (document.getText() !== '') throw new Error('The new query console is not empty. Review it before inserting DDL.');
+      const editor = await vscode.window.showTextDocument(document, { preview: false });
+      if (!await editor.edit(builder => builder.insert(new vscode.Position(0, 0), value.sql))) {
+        throw new Error('The generated DDL could not be inserted into the query console.');
+      }
+      return { state: 'inserted', uri: uri.toString(), fingerprint: value.fingerprint,
+        bytes: Buffer.byteLength(value.sql), executedSql: false };
+    } catch (error) {
+      if (!disposed) await vscode.window.showErrorMessage('Rocketbrain Schema DDL: ' + error.message);
+    }
+  }
+
   subscriptions.push(vscode.commands.registerCommand('rocketbrain.schema.exportDdl', command));
+  subscriptions.push(vscode.commands.registerCommand('rocketbrain.schema.copyDdl',
+    target => generateForExplorer(target, 'clipboard')));
+  subscriptions.push(vscode.commands.registerCommand('rocketbrain.schema.ddlToConsole',
+    target => generateForExplorer(target, 'console')));
   subscriptions.push(vscode.workspace.registerTextDocumentContentProvider('rocketbrain-schema-ddl-export', {
     provideTextDocumentContent(uri) {
       try { return review(uri.path.split('/').filter(Boolean)[0]).report.sql; }

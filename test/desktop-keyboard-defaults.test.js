@@ -99,6 +99,28 @@ test('IDEA Find tool keys target its results view without stealing DataGrip F4 a
   assert.ok(binding('ctrl+f5', 'rocketbrain.db.refreshIncrementalMetadata'));
 });
 
+test('test and Database Explorer keys use separate mode, focus, and selection guards', () => {
+  const bindings = evaluateProfile(false);
+  const find = (key, command) => bindings.find(row => row[0] === key && row[1] === command)?.[2] || '';
+  assert.match(find('ctrl+shift+f10', 'rocketbrain.java.runTestAtContext'),
+    /intellij.*editorTextFocus.*editorLangId == java/);
+  assert.match(find('ctrl+shift+f10', 'rocketbrain.connections.selectSourceConsole'),
+    /datagrip.*focusedView == rocketbrain.connections.*sourceSelected/);
+  for (const [key, command] of [
+    ['ctrl+alt+shift+g', 'rocketbrain.db.explorer.copyDdl'],
+    ['ctrl+alt+shift+b', 'rocketbrain.db.explorer.ddlToConsole'],
+    ['ctrl+shift+f5', 'rocketbrain.db.explorer.forceRefresh']
+  ]) {
+    const when = find(key, command);
+    for (const clause of ['datagrip', 'listFocus', 'focusedView == rocketbrain.databases', 'mysqlConnected']) {
+      assert.ok(when.includes(clause), `${key} lacks ${clause}`);
+    }
+  }
+  assert.match(find('ctrl+d', 'rocketbrain.connections.duplicateSelectedSource'),
+    /datagrip.*listFocus.*focusedView == rocketbrain.databases.*sourceSelected/);
+  assert.match(find('ctrl+d', 'editor.action.duplicateSelection'), /editorTextFocus/);
+});
+
 test('Search Everywhere direct action key has an activatable extension command', () => {
   const manifest = require('../package.json');
   assert.ok(manifest.activationEvents.includes('onCommand:rocketbrain.findAction'));

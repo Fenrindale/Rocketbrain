@@ -1508,6 +1508,10 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     if (selected) return openTableSnapshot(selected);
   });
   command('rocketbrain.refresh', async () => { project.refresh(); await refreshSchema(); });
+  command('rocketbrain.db.forceRefreshMetadata', async () => {
+    await refreshSchema();
+    return { state: 'refreshed', database: state.metadata?.database ?? null };
+  });
   function describeRefresh(report) {
     const detail = report.refreshed.length + ' refreshed · ' + report.unchanged.length + ' unchanged · ' +
       (report.removedFromView.length + report.notVisible.length) + ' not visible to this account';
