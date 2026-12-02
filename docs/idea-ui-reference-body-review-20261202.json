@@ -145,7 +145,6 @@
       "bodySha256": "c94071f5fb5117a6c035b62ca4058a0c300e391e53035bb8118a346edd3b224d",
       "bodyLength": 5291,
       "bodyEvidence": {
-        "opening": "Configure accessibility options: the IDE scale and colors, screen reader support, and sound signals for IDE events and editor line marks. Configure sounds that IntelliJ IDEA plays for IDE events and for editor line marks, such as errors, warnings, VCS changes,",
         "headings": [
           "Accessibility",
           "Vision",
@@ -171,7 +170,6 @@
       "bodySha256": "10d051ca604a3319e8acf684aa1529a4b48efb1af15f535b77d0c6bcb2dd6e54",
       "bodyLength": 1329,
       "bodyEvidence": {
-        "opening": "Use this dialog to define filters that help track [TODO](https://www.jetbrains.com/help/idea/2026.3/using-todo.html.md) items in your source code. [TODO](https://www.jetbrains.com/help/idea/2026.3/settings-todo.html.md) [Add / Edit Pattern Dialog](https://www.",
         "headings": [
           "Add / Edit Filter Dialog",
           "See also",
@@ -196,7 +194,6 @@
       "bodySha256": "73a70887507298edace9f0a24cd4b76c0b2c2490f543ca2360dbae34f40ea66c",
       "bodyLength": 2082,
       "bodyEvidence": {
-        "opening": "Use this dialog to define patterns that help track [TODO](https://www.jetbrains.com/help/idea/2026.3/using-todo.html.md) items in your source code. Make sure the TODO items in the source code are inserted inside comments that are valid for the supported file t",
         "headings": [
           "Add / Edit Pattern Dialog",
           "See also",
@@ -221,7 +218,6 @@
       "bodySha256": "d5af06586a159ce5131fd9fdf1ae38c89510a5bfd0343880b9ed77cde25fdcfb",
       "bodyLength": 3887,
       "bodyEvidence": {
-        "opening": "Use this page to specify different names for the base-annotations to be used. This helps avoid any dependencies on foreign code where it is not desired or possible. The custom annotations should provide the same properties as the original ones, i.e. `value` fo",
         "headings": [
           "Advanced",
           "See also",
@@ -246,7 +242,6 @@
       "bodySha256": "9fc48f4f4f3523f42137e4e6d5a9e43caf0ab3bc4a5d45593cca51a17829f01b",
       "bodyLength": 48465,
       "bodyEvidence": {
-        "opening": "Besides standard settings that you frequently use, IntelliJ IDEA offers various advanced options that you can use to fine-tune the behavior of the specific product functionality. Since the advanced settings consist of different sections, you can use the search",
         "headings": [
           "Advanced Settings",
           "Angular",
@@ -273,7 +268,6 @@
       "bodySha256": "beee498c213f30fc00cd1b7ee4805619daacab4b46d155beb0c8dbca25804b51",
       "bodyLength": 1293,
       "bodyEvidence": {
-        "opening": "This topic describes global settings for AI access to database data and schema. When enabled, these settings allow AI agents and LLMs to read or modify database data and schema in all databases without confirmation. These permissions can be required for the [d",
         "headings": [
           "AI Tools"
         ]
@@ -296,7 +290,6 @@
       "bodySha256": "cd42e171f71b103074b42d4db448df56df051c31d7421cbdd136ee6c3cdfd78e",
       "bodyLength": 10030,
       "bodyEvidence": {
-        "opening": "Use this page to change the overall look and feel of your IDE.",
         "headings": [
           "Appearance",
           "UI Options",
@@ -323,7 +316,6 @@
       "bodySha256": "b85200d71d7e114cb6844e6ea658e067fb787f6bc94ec893ae61db47e04a108a",
       "bodyLength": 9172,
       "bodyEvidence": {
-        "opening": "",
         "headings": [
           "Appearance",
           "Caret",
@@ -350,7 +342,6 @@
       "bodySha256": "4343b636145cfd6fad28bab0b375a6bdaf45db2670e20adfc19c1d96a0d45223",
       "bodyLength": 645,
       "bodyEvidence": {
-        "opening": "When you select the Appearance & Behavior category in the left-hand pane, its main subcategories are listed in the right-hand part of the dialog.",
         "headings": [
           "Appearance & Behavior"
         ]
@@ -373,7 +364,6 @@
       "bodySha256": "9dd85f36aae97af89d23e9f6658bda2e4885e2423b46a48acc33231ee27a268d",
       "bodyLength": 8551,
       "bodyEvidence": {
-        "opening": "Use this page or dialog to manage configurations for the supported application servers and their settings. The servers that are already defined in IntelliJ IDEA are shown in the pane under ![the Add button](https://resources.jetbrains.com/help/img/idea/2026.3/",
         "headings": [
           "Application Servers",
           "Toolbar",
@@ -399,7 +389,6 @@
       "bodySha256": "f90820c2c1d575c402b30e4144056f9cec1586e975ed92f40e366d64273cca7f",
       "bodyLength": 1862,
       "bodyEvidence": {
-        "opening": "Use this page to configure or modify Maven [archetype catalogs](https://www.jetbrains.com/help/idea/2026.3/maven-support.html.md#maven_archetype).",
         "headings": [
           "Archetype Catalogs"
         ]
@@ -421,7 +410,6 @@
       "bodySha256": "b0e5ed057f99b3b331cd7b46aa7d68c34aca5bf5de5798215ff2d8421d7928cf",
       "bodyLength": 10465,
       "bodyEvidence": {
-        "opening": "When you are using ES6 modules in a browser that requires full file names, for example, in Chrome, it is important that the names of ES6 modules in import statements have the `.js` extensions. * To add the extension automatically in the JavaScript context, sel",
         "headings": [
           "Auto Import",
           "XML",
@@ -448,7 +436,6 @@
       "bodySha256": "d4855303f5e3c28325de244797d45f9a767a1f787312e4b23374461a8943abb1",
       "bodyLength": 2250,
       "bodyEvidence": {
-        "opening": "The Beans tool window provides a view of Spring, Micronaut, and Java Contexts and Dependency Injection (CDI) beans detected in your project. IntelliJ IDEA provides extensive support for Spring beans. When you select a Spring bean in this tool window, you can v",
         "headings": [
           "Beans tool window"
         ]
@@ -471,7 +458,6 @@
       "bodySha256": "0a75427f0b3caddf32f795de5857b7ea1a33a9379fb02f563f50150279f55fa1",
       "bodyLength": 2255,
       "bodyEvidence": {
-        "opening": "Use this page to configure [editor breadcrumbs](https://www.jetbrains.com/help/idea/2026.3/using-code-editor.html.md#breadcrumbs) for the supported languages. Breadcrumbs display the path from the code element where your caret is placed to the root element of ",
         "headings": [
           "Breadcrumbs",
           "Breadcrumbs vs. the navigation bar"
@@ -494,7 +480,6 @@
       "bodySha256": "4088393eaa4ce4016f21fec5bef47bfdaeef8bea041da12be270f2d3743a3a66",
       "bodyLength": 8338,
       "bodyEvidence": {
-        "opening": "The Build tool window helps you view the output of your builds that were done by [IntelliJ IDEA](https://www.jetbrains.com/help/idea/2026.3/compiling-applications.html.md), delegated to [Maven](https://www.jetbrains.com/help/idea/2026.3/delegate-build-and-run-",
         "headings": [
           "Build tool window",
           "Build Output tab",
@@ -520,7 +505,6 @@
       "bodySha256": "355941323fa31602dc224364d444ffb5df4bc212f2208137c3e5fd95f1c980f7",
       "bodyLength": 1244,
       "bodyEvidence": {
-        "opening": "Use this page to configure the reloading process for your [Gradle](https://www.jetbrains.com/help/idea/2026.3/work-with-gradle-projects.html.md#gradle_refresh_project), [Maven](https://www.jetbrains.com/help/idea/2026.3/delegate-build-and-run-actions-to-maven.",
         "headings": [
           "Build Tools"
         ]
@@ -542,7 +526,6 @@
       "bodySha256": "bbc8cf89cd594ba3a1fcd1338208bd874ea895ac2673f1c55802319b6a3072ff",
       "bodyLength": 790,
       "bodyEvidence": {
-        "opening": "When you select the Build, Execution, Deployment category in the left-hand pane, its main subcategories are listed in the right-hand part of the dialog.",
         "headings": [
           "Build, Execution, Deployment"
         ]
@@ -564,7 +547,6 @@
       "bodySha256": "2c700205c47d3419e3e735a3f07e2bc0659a988a6551bd718b3817b4388f0abc",
       "bodyLength": 9410,
       "bodyEvidence": {
-        "opening": "IntelliJ IDEA provides a number of built-in macros — variables that you can use to define paths, options, and other command-line arguments for [external tools](https://www.jetbrains.com/help/idea/2026.3/configuring-third-party-tools.html.md) and [run configura",
         "headings": [
           "Built-in IDE macros",
           "Paths to resources outside the project",
@@ -588,7 +570,6 @@
       "bodySha256": "c9c2100464cef63cfd29fe621362bb6a7b90bc3c6c660506d57fb4ac33fab7d2",
       "bodyLength": 1918,
       "bodyEvidence": {
-        "opening": "Use this page to configure formatting options for SQL files. When you change these settings, the Preview pane shows how this will affect your code. [Code style schemes](https://www.jetbrains.com/help/idea/2026.3/configuring-code-style.html.md)",
         "headings": [
           "Case",
           "See also",
@@ -612,7 +593,6 @@
       "bodySha256": "cb04298d49d1bb20a45ef906a685dc1a371f6313a83c08a8ea5cc77571f3da12",
       "bodyLength": 734,
       "bodyEvidence": {
-        "opening": "The CDI tool window is no longer available in IntelliJ IDEA. Instead, you can use the [Beans tool window](https://www.jetbrains.com/help/idea/2026.3/beans-tool-window.html.md) to view the Jakarta Contexts and Dependency Injection (CDI) beans detected in your p",
         "headings": [
           "CDI tool window",
           "See also",
@@ -635,7 +615,6 @@
       "bodySha256": "9d431dc8322f66b7c1fa0f3dc2c56c25714387dfd97445891eeeedeb449dda45",
       "bodyLength": 6329,
       "bodyEvidence": {
-        "opening": "Configure code style for declared variables, routine arguments, routine statements, loops, and other structures. Use this page to configure formatting options for SQL files. When you change these settings, the Preview pane shows how this will affect your code.",
         "headings": [
           "Code",
           "See also",
@@ -659,7 +638,6 @@
       "bodySha256": "7e440ead22f6d2c666f1aa973a72a1a0f8b7f3bce24b14983cf697a224474b9e",
       "bodyLength": 5334,
       "bodyEvidence": {
-        "opening": "Use the Code Editing page of the Settings dialog to configure the general code editing options.",
         "headings": [
           "Code Editing"
         ]
@@ -681,7 +659,6 @@
       "bodySha256": "95ac83083bb82d7651b0075712c57de356f5cf599e6741470a48da478862579e",
       "bodyLength": 3876,
       "bodyEvidence": {
-        "opening": "Use this page to specify the default code folding settings. For shortcuts on how to expand or collapse code elements, refer to the [code folding](https://www.jetbrains.com/help/idea/2026.3/working-with-source-code.html.md#code_folding) section. * [Fold code el",
         "headings": [
           "Code Folding",
           "How it works",
@@ -706,7 +683,6 @@
       "bodySha256": "360d05bf8ded88ca243c28bb9e1a6c776d318486abbbe857d761607e5dc3a8fe",
       "bodyLength": 2823,
       "bodyEvidence": {
-        "opening": "Use this page to configure formatting options for SQL files. When you change these settings, the Preview pane shows how this will affect your code. Configure behavior of code generation for indexes, primary and foreign keys.",
         "headings": [
           "Code generation",
           "Set from...",
@@ -731,7 +707,6 @@
       "bodySha256": "e5287485b916c903a7b956ea4d7dad5ca0e0f239555d5d1819fcef85513cb41d",
       "bodyLength": 10112,
       "bodyEvidence": {
-        "opening": "In this area, choose the [code style scheme](https://www.jetbrains.com/help/idea/2026.3/configuring-code-style.html.md) and change it as required. Code style scheme settings are automatically applied every time IntelliJ IDEA generates, refactors, or reformats ",
         "headings": [
           "Code Style",
           "Scheme",
@@ -757,7 +732,6 @@
       "bodySha256": "2f77f0438cd6cd6de3c5f5fb9abfd904f37a16233fe9cdbb7812a8e8ba274d5d",
       "bodyLength": 9140,
       "bodyEvidence": {
-        "opening": "Use this page to configure formatting options for Vue files. When you change these settings, the Preview pane shows how this will affect your code. Specify which top-level tags should have their content indented, by default, indentation is applied only to code",
         "headings": [
           "Code Style: Vue template",
           "Tabs and Indents",
@@ -783,7 +757,6 @@
       "bodySha256": "ce5f79481d70dd1fe197f580fea08e2c43cbbd1c69036827c861a3de234233cd",
       "bodyLength": 7878,
       "bodyEvidence": {
-        "opening": "Use this page to configure formatting options for CoffeeScript files. When you change these settings, the Preview pane shows how this will affect your code. Use this tab to specify where you want IntelliJ IDEA to insert spaces automatically. Select the checkbo",
         "headings": [
           "Code Style. CoffeeScript",
           "Tabs and Indents",
@@ -809,7 +782,6 @@
       "bodySha256": "8a8a2b2bf4465f9ff37c8972de5b0e28ea4ec7d8fea9974dd25981eec3a61b07",
       "bodyLength": 8420,
       "bodyEvidence": {
-        "opening": "Use this page to configure formatting options for CSS files. When you change these settings, the Preview pane shows how this will affect your code. <a id=\"ws_js_settings_editor_code_style_blank_lines_tab\"></a>",
         "headings": [
           "Code Style. CSS",
           "Tabs and Indents",
@@ -835,7 +807,6 @@
       "bodySha256": "c95e075ecb6234bc48569271ddc8333e2baf132cc2fedbb6511f350cfa9915e4",
       "bodyLength": 19024,
       "bodyEvidence": {
-        "opening": "Use this page to configure formatting options for Groovy files. When you change these settings, the Preview pane shows how this will affect your code. Use this tab to specify where you want spaces in your code. To have IntelliJ IDEA automatically insert a spac",
         "headings": [
           "Code Style. Groovy",
           "Tabs and Indents",
@@ -861,7 +832,6 @@
       "bodySha256": "60d7bb70d8743f97a73b3dd32a7fa70f5e0579fb7f8e4c301bd19e7063730495",
       "bodyLength": 14069,
       "bodyEvidence": {
-        "opening": "Use this page to configure formatting options for HTML files. When you change these settings, the Preview pane shows how this will affect your code. <a id=\"ws_html_settings_editor_code_style_arrangement_tab\"></a>",
         "headings": [
           "Code Style. HTML",
           "Tabs and Indents",
@@ -887,7 +857,6 @@
       "bodySha256": "5233383e5bbad9403e39f2f2e228923e17ccfb6add4b51faf21ec0bec403741d",
       "bodyLength": 57996,
       "bodyEvidence": {
-        "opening": "Use this page to configure formatting options for Java files. When you change these settings, the Preview pane shows how this will affect your code. Select or clear the checkboxes to insert, not to insert, or remove spaces in various contexts.",
         "headings": [
           "Code Style. Java",
           "Tabs and Indents",
@@ -913,7 +882,6 @@
       "bodySha256": "4d1b714695d5a52dfd559bebe26452ecd519881a56bc21fa11fcb56e27ccc0fc",
       "bodyLength": 24347,
       "bodyEvidence": {
-        "opening": "Use this page to configure formatting options for JavaScript files. When you change these settings, the Preview pane shows how this will affect your code. <a id=\"ws_js_settings_editor_code_style_spaces_tab\"></a>",
         "headings": [
           "Code Style. JavaScript",
           "Tabs and Indents",
@@ -939,7 +907,6 @@
       "bodySha256": "d4ddc290f05683589cee588ceccf2f08d3305b2dede8cb5bfbe5f778d8516d03",
       "bodyLength": 6518,
       "bodyEvidence": {
-        "opening": "Use this page to configure formatting options for JSON files. When you change these settings, the Preview pane shows how this will affect your code. Use this tab to specify where you want IntelliJ IDEA to insert spaces automatically. Select the checkboxes next",
         "headings": [
           "Code Style. JSON",
           "Tabs and Indents",
@@ -965,7 +932,6 @@
       "bodySha256": "d9922307705e0600c09beb71f1fa883aa9682bcb5af14f2e7810cba2ceab666e",
       "bodyLength": 3609,
       "bodyEvidence": {
-        "opening": "Use this page to configure formatting options for JSP files. When you change these settings, the Preview pane shows how this will affect your code. Click this link to reveal the list of languages to be used as the base for the current language code style. Only",
         "headings": [
           "Code Style. JSP",
           "Tabs and Indents",
@@ -991,7 +957,6 @@
       "bodySha256": "18c2c3216fff11ad4cc534e4004f279c83ac4e721c63c10c4da3535461fe789f",
       "bodyLength": 3613,
       "bodyEvidence": {
-        "opening": "Use this page to configure formatting options for JSPX files. When you change these settings, the Preview pane shows how this will affect your code. Click this link to reveal the list of languages to be used as the base for the current language code style. Onl",
         "headings": [
           "Code Style. JSPX",
           "Tabs and Indents",
@@ -1017,7 +982,6 @@
       "bodySha256": "9c09722d8e2c271fe72d3e0d42e04b502b9521a70550ea6cac10cd9f6a9a982a",
       "bodyLength": 11561,
       "bodyEvidence": {
-        "opening": "Use this page to configure formatting options for Kotlin files. When you change these settings, the Preview pane shows how this will affect your code. Use this tab to specify where you want spaces in your code. To have IntelliJ IDEA automatically insert a spac",
         "headings": [
           "Code Style. Kotlin",
           "Tabs and Indents",
@@ -1043,7 +1007,6 @@
       "bodySha256": "c6c1eda24b490b8027f4a20984c5e90ee2ecb836b6baab1068ba5a3919c899f6",
       "bodyLength": 6865,
       "bodyEvidence": {
-        "opening": "Use this page to configure formatting options for Less files. When you change these settings, the Preview pane shows how this will affect your code. <a id=\"ws_js_settings_editor_code_style_blank_lines_tab\"></a>",
         "headings": [
           "Code Style. Less",
           "Tabs and Indents",
@@ -1069,7 +1032,6 @@
       "bodySha256": "9369658a86a886b2cc5b9739a44b8877bed7048e098bfbda63f68adddaf78191",
       "bodyLength": 1266,
       "bodyEvidence": {
-        "opening": "Use this page to configure formatting options for Properties files. When you change these settings, the Preview pane shows how this will affect your code. [Code style schemes](https://www.jetbrains.com/help/idea/2026.3/configuring-code-style.html.md)",
         "headings": [
           "Code Style. Properties",
           "Controls",
@@ -1094,7 +1056,6 @@
       "bodySha256": "f55f86e978867f482667608c183add52f37023c545cdbddecc4b58c50e0fe404",
       "bodyLength": 4172,
       "bodyEvidence": {
-        "opening": "Use this page to configure formatting options for Sass files. When you change these settings, the Preview pane shows how this will affect your code. <a id=\"ws_js_settings_editor_code_style_blank_lines_tab\"></a>",
         "headings": [
           "Code Style. Sass",
           "Tabs and Indents",
@@ -1120,7 +1081,6 @@
       "bodySha256": "5788d4abc02fa72f8142b8d0e1df9433b5ed4f6ba1f8af25dfa74e9d6e7ad4bc",
       "bodyLength": 8738,
       "bodyEvidence": {
-        "opening": "Use this page to configure formatting options for SCSS files. When you change these settings, the Preview pane shows how this will affect your code. <a id=\"ws_js_settings_editor_code_style_blank_lines_tab\"></a>",
         "headings": [
           "Code Style. SCSS",
           "Tabs and Indents",
@@ -1146,7 +1106,6 @@
       "bodySha256": "55ebf140a002b588e9fc5c5d4fa4dfa1cc282ff46809e384f7e5dd8ede7bac96",
       "bodyLength": 2535,
       "bodyEvidence": {
-        "opening": "In this page, select the SQL dialect that you want to configure code style settings for. Read more about configuring the SQL style in [Configure the SQL code style](https://www.jetbrains.com/help/idea/2026.3/configure-the-sql-code-style.html.md) [Reformat Code",
         "headings": [
           "Code Style. SQL",
           "See also",
@@ -1170,7 +1129,6 @@
       "bodySha256": "a9edc155f900891f225edb23c6a448186ba34d18c146ffa01f2f38896ebfe265",
       "bodyLength": 4106,
       "bodyEvidence": {
-        "opening": "Use this page to configure formatting options for Stylus files. When you change these settings, the Preview pane shows how this will affect your code. <a id=\"ws_js_settings_editor_code_style_blank_lines_tab\"></a>",
         "headings": [
           "Code Style. Stylus",
           "Tabs and Indents",
@@ -1196,7 +1154,6 @@
       "bodySha256": "c4090f0c23617ee259d6a3033d0bc263bb72bda9413a907f5740956126872784",
       "bodyLength": 8574,
       "bodyEvidence": {
-        "opening": "Use this page to configure formatting options for XML files. When you change these settings, the Preview pane shows how this will affect your code. Use the Matching rules area to define the list of rules and their order.",
         "headings": [
           "Code Style. XML",
           "Tabs and Indents",
@@ -1222,7 +1179,6 @@
       "bodySha256": "f9c46e10ac2780e30caa1c285ae25acec5bd953df0a2d2b7d7dc6ea879e33fc0",
       "bodyLength": 3614,
       "bodyEvidence": {
-        "opening": "Use this page to configure formatting options for YAML files. When you change these settings, the Preview pane shows how this will affect your code. In this tab, customize the exceptions, brace placement and alignment options that IntelliJ IDEA will apply to v",
         "headings": [
           "Code Style. YAML",
           "Tabs and Indents",
@@ -1248,7 +1204,6 @@
       "bodySha256": "f17796a5579eebe58b5660d0204c5886cf5174652350ab363e587461d5ca3537",
       "bodyLength": 2655,
       "bodyEvidence": {
-        "opening": "Use this section to select the [color scheme](https://www.jetbrains.com/help/idea/2026.3/configuring-colors-and-fonts.html.md) for the IntelliJ IDEA editor. [Colors and fonts](https://www.jetbrains.com/help/idea/2026.3/configuring-colors-and-fonts.html.md) [Sc",
         "headings": [
           "Color Scheme",
           "See also",
@@ -1273,7 +1228,6 @@
       "bodySha256": "b69e12e37ad5931545325748ba39c780aed1a96dfaeb49369dd4faf46fe874ad",
       "bodyLength": 5979,
       "bodyEvidence": {
-        "opening": "Use this node to configure common options specified in the table below, as well as the specific options for compilers used in IntelliJ IDEA.",
         "headings": [
           "Compiler"
         ]
@@ -1295,7 +1249,6 @@
       "bodySha256": "7622918cc8eaf887975c6e540c10feba92b243847ecddbb4217dd5c5f785b1ba",
       "bodyLength": 7878,
       "bodyEvidence": {
-        "opening": "The following Node.js version is supported in IntelliJ IDEA 2026.3 and later: * Node.js 26.x - the Active Long Term Supported (LTS) version",
         "headings": [
           "Configure Node.js Remote Runtime Dialog",
           "See also",
@@ -1319,7 +1272,6 @@
       "bodySha256": "356d00c2ad54523d3bdba2bef1ea03bc07c865b6599479ca9758277873d97e0a",
       "bodyLength": 3079,
       "bodyEvidence": {
-        "opening": "Use this page to configure how IntelliJ IDEA displays [console output](https://www.jetbrains.com/help/idea/2026.3/terminal-emulator.html.md). These settings control folding, wrapping, and trimming lines, which makes console output easier to read and comprehend",
         "headings": [
           "Console",
           "Folding patterns",
@@ -1344,7 +1296,6 @@
       "bodySha256": "02ccb6f0e41b76e565a6d1a7c4202800f379bfa48bae474631372565da7687ce",
       "bodyLength": 2680,
       "bodyEvidence": {
-        "opening": "Use this page to define console options for the Python console.",
         "headings": [
           "Console",
           "Console common options"
@@ -1367,7 +1318,6 @@
       "bodySha256": "c145b3babcd197c9301bdd8e8154c44bf2c07aade9fc9c02dd7b1b5a590bd476",
       "bodyLength": 2880,
       "bodyEvidence": {
-        "opening": "The Console tab only appears in the Version Control tool window when you execute version control-related commands. If you close this tab, the previous input will be lost. * Version control-related commands generated based on the settings you specify through th",
         "headings": [
           "Console tab",
           "Toolbar",
@@ -1393,7 +1343,6 @@
       "bodySha256": "82f1916a53fa295838c059584a333cb05dbc01263710bb29bf15ca1b3ae9d86e",
       "bodyLength": 4072,
       "bodyEvidence": {
-        "opening": "Use this page to define the Python interpreter, its options, starting script, and so on for the Django console. [Django support](https://www.jetbrains.com/help/pycharm/django-support7.html)",
         "headings": [
           "Console. Django Console and manage.py options",
           "See also",
@@ -1417,7 +1366,6 @@
       "bodySha256": "dd17a54cf826241295c1ace4774d9a159a3200bf5ce48e168fe8c2bde8957e71",
       "bodyLength": 4057,
       "bodyEvidence": {
-        "opening": "Use this page to define the Python interpreter, its options, starting script and so on for the Python console. To open the Python Console, select `View | Tool Windows | Python Console` in the main menu.",
         "headings": [
           "Console. Python Console",
           "See also",
@@ -1441,7 +1389,6 @@
       "bodySha256": "8f8496df242a3d33c751bc2b1848d8d953ba5ab045570eea7d0d09fa0a64fc78",
       "bodyLength": 2505,
       "bodyEvidence": {
-        "opening": "Use this dialog to specify the settings for the [Copy refactoring](https://www.jetbrains.com/help/idea/2026.3/move-refactorings.html.md) .",
         "headings": [
           "Copy dialog",
           "See also",
@@ -1465,7 +1412,6 @@
       "bodySha256": "c9f2cdc376ff5a07612b095947f360ddc430bd7cdf3f606e0911b1f318b1743a",
       "bodyLength": 8283,
       "bodyEvidence": {
-        "opening": "Use this page to configure the selected profile: define the copyright notice to be generated and specify the keyword to detect copyright notices in comments. * [Copyright](https://www.jetbrains.com/help/idea/2026.3/copyright.html.md)",
         "headings": [
           "Copyright Profiles",
           "Profiles Toolbar",
@@ -1491,7 +1437,6 @@
       "bodySha256": "9ad180a37e9ae614475742c9f7ec2875f66d8781760f9a0fa7bd78e54c87558f",
       "bodyLength": 3574,
       "bodyEvidence": {
-        "opening": "* [Copyright](https://www.jetbrains.com/help/idea/2026.3/copyright.html.md)",
         "headings": [
           "Copyright Settings",
           "How it works"
@@ -1514,7 +1459,6 @@
       "bodySha256": "9d328144e0515fd347b4481ceca96585ac0f6d59f129e5ffc2e5bb1bfc0b1e32",
       "bodyLength": 11150,
       "bodyEvidence": {
-        "opening": "This dialog lets you create a run/debug configuration for the selected Gradle task. It appears when you right-click the task in the Gradle tool window and select Modify Run Configuration. In this area, you can specify tasks to be performed before starting the ",
         "headings": [
           "Create run/debug configuration for Gradle tasks",
           "Before launch",
@@ -1541,7 +1485,6 @@
       "bodySha256": "616919c8fa56427c1cc45bb853c4eca131cbe00004417f98188c2238e21ac7f5",
       "bodyLength": 4290,
       "bodyEvidence": {
-        "opening": "This dialog contains the settings for converting table data into delimiter-separated values formats (for example, CSV, TSV) and vice versa. * [View and edit the contents of DSV files as tables.](https://www.jetbrains.com/help/idea/2026.3/editing-csv-and-tsv-fi",
         "headings": [
           "CSV Formats"
         ]
@@ -1563,7 +1506,6 @@
       "bodySha256": "1200af91d67b3c800dc161f223735576b06a24b61c7525d0ae6dfc204d8ed74a",
       "bodyLength": 1666,
       "bodyEvidence": {
-        "opening": "This dialog opens when you click Manage Plugin Repositories under ![The Plugin Settings icon](https://resources.jetbrains.com/help/img/idea/2026.3/app.general.gear.svg) in the [Plugins](https://www.jetbrains.com/help/idea/2026.3/plugins-settings.html.md). Use ",
         "headings": [
           "Custom Plugin Repositories Dialog"
         ]
@@ -1585,7 +1527,6 @@
       "bodySha256": "1a1cd1ad3c7c15aef2ad96ae5480756866bcab11ef66c2d007013cd490431e65",
       "bodyLength": 2660,
       "bodyEvidence": {
-        "opening": "The settings on this page define how table data is shown and modified in your [query consoles](https://www.jetbrains.com/help/idea/2026.3/query-consoles.html.md), [Hibernate](https://www.jetbrains.com/help/idea/2026.3/working-with-the-hibernate-console.html.md",
         "headings": [
           "Data Editor and Viewer"
         ]
@@ -1607,7 +1548,6 @@
       "bodySha256": "e15ee6470bc35460c90058decdddefbc152527fa0354982fe15045a37585cb91",
       "bodyLength": 7963,
       "bodyEvidence": {
-        "opening": "The settings on this page define how table data is shown and modified in your [query consoles](https://www.jetbrains.com/help/idea/2026.3/query-consoles.html.md), [Hibernate](https://www.jetbrains.com/help/idea/2026.3/working-with-the-hibernate-console.html.md",
         "headings": [
           "Data Editor and Viewer",
           "Limitations",
@@ -1633,7 +1573,6 @@
       "bodySha256": "4f221ba2aba0d364947fc33abc7ce8528a6f11a62edbe926937a376292ad4170",
       "bodyLength": 8943,
       "bodyEvidence": {
-        "opening": "Collecting and analyzing feature usage statistics helps us greatly in IntelliJ IDEA development. We use insights about the most and least used features and technologies, as well as track performance improvements to prioritize the features that our users need t",
         "headings": [
           "Data Sharing",
           "Configure data sharing",
@@ -1659,7 +1598,6 @@
       "bodySha256": "961cc95ce122034200c13b452476e3bb8fc74cbc152b351840e48fc25eb85f16",
       "bodyLength": 2333,
       "bodyEvidence": {
-        "opening": "The Database section contains database and SQL settings. * [Query execution](https://www.jetbrains.com/help/idea/2026.3/query-execution.html.md): Settings for a query execution. * [Output and Results](https://www.jetbrains.com/help/idea/2026.3/output-and-resul",
         "headings": [
           "Database",
           "See also",
@@ -1684,7 +1622,6 @@
       "bodySha256": "0965cf46f68a5e955464c68bc6a98f669a9e6456cafd92a3ef07edd260e26575",
       "bodyLength": 2577,
       "bodyEvidence": {
-        "opening": "Remember whether the filter is ON : Keeps the [speed search](https://www.jetbrains.com/help/idea/2026.3/speed-search-in-the-tool-windows.html.md) filter in Database enabled for the next searches after you escape the current one by pressing [Escape shortcut](ht",
         "headings": [
           "Database tool window",
           "Filter",
@@ -1708,7 +1645,6 @@
       "bodySha256": "ed012de2f2eee67f212e4f2df5c209e5f6aa4c403c23552edeed5cd36e1bcebd",
       "bodyLength": 1358,
       "bodyEvidence": {
-        "opening": "Configure how IntelliJ IDEA should format the date and time stamps in various places of the UI, for example, in the Git tool window log. Override system date and time format : Specify the format for date and time stamps manually. By default, IntelliJ IDEA uses",
         "headings": [
           "Date Formats settings"
         ]
@@ -1730,7 +1666,6 @@
       "bodySha256": "787f6d3b9d5d3d4313249d1008bf6924c27d5c4b8c1cbe1cd97fc3a143c38277",
       "bodyLength": 4222,
       "bodyEvidence": {
-        "opening": "Configure code style for `CREATE`, `ALTER`, views, constraints, and other DDL structures. Use this page to configure formatting options for SQL files. When you change these settings, the Preview pane shows how this will affect your code.",
         "headings": [
           "DDL",
           "See also",
@@ -1754,7 +1689,6 @@
       "bodySha256": "c6dd2c71fe13a8c725ef7e962d3bf495d37106242b8a2212bfe943e7649f3bbe",
       "bodyLength": 2833,
       "bodyEvidence": {
-        "opening": "Normally, an HTML or an XHTML file has the `<!DOCTYPE>` declaration which states the language level of the used in the source code from the file. This language level is used as a standard against which the contents of the file are validated. If an HTML or an X",
         "headings": [
           "Default XML Schemas",
           "Default HTML Language Level",
@@ -1780,7 +1714,6 @@
       "bodySha256": "755cb4b0253fe0d8f857bbb5593c791e73d5f6f936ff6b9753a2dfe530b42a1d",
       "bodyLength": 4780,
       "bodyEvidence": {
-        "opening": "On this page, create, edit, and delete server access configurations and server groups that give you control over interaction between IntelliJ IDEA and servers. Anytime you are going to use a server, you need to define a server access configuration, no matter w",
         "headings": [
           "Deployment",
           "Toolbar icons and context menu commands",
@@ -1806,7 +1739,6 @@
       "bodySha256": "9844d013e2bf3f5532f3ada8354d85430595e32657b853824993cb38747f0da8",
       "bodyLength": 15573,
       "bodyEvidence": {
-        "opening": "Use this tab to choose the [way to access the Web server](#accessType) and specify the connection settings. The set of controls depends on the chosen server access type. In the Advanced area, customize upload/download by specifying additional protocol-specific",
         "headings": [
           "Deployment: Connection Tab",
           "Common settings for all server types",
@@ -1832,7 +1764,6 @@
       "bodySha256": "f8ce954472cdeb225efbef0c43af2b6e18bd7424cd10e41b9a6390809bc60ed8",
       "bodyLength": 1955,
       "bodyEvidence": {
-        "opening": "Use this tab to configure a list of local and remote folders that you do not want to sync. If you want to exclude files and folders using patterns (for example, all files with a specific extension), use the Exclude items by name field on the [Options](https://",
         "headings": [
           "Deployment: Excluded Paths Tab",
           "See also",
@@ -1857,7 +1788,6 @@
       "bodySha256": "acf7664d99fd5f42daf5c3b9c01b8b0100889692d0df3b050d12cb523cd26e76",
       "bodyLength": 3048,
       "bodyEvidence": {
-        "opening": "In the `Mappings` tab, specify the mapping between a project opened in IntelliJ IDEA, the folder under the server document root that shall correspond to this project, and the URL path to it. The easiest way is to map the entire project root folder to a folder ",
         "headings": [
           "Deployment: Mappings Tab",
           "See also",
@@ -1882,7 +1812,6 @@
       "bodySha256": "c9dacf968a76d31d5531369aebcdf3bb5e8aed00740b3d289a8ad2fe66397304",
       "bodyLength": 7734,
       "bodyEvidence": {
-        "opening": "In the Diagrams menu, you can configure the default visibility settings and layout for diagrams. For the information on how to create class diagrams, refer to [UML class diagrams](https://www.jetbrains.com/help/idea/2026.3/class-diagram.html.md).",
         "headings": [
           "Diagrams",
           "Content pane",
@@ -1906,7 +1835,6 @@
       "bodySha256": "8163bf8708371e9f3c41e023630c987d758894374c5d57fcad3c07344d0de2d0",
       "bodyLength": 1097,
       "bodyEvidence": {
-        "opening": "This page lets you specify which dialects are used in your project. A dialect may be set at the project level, and also at the level of a directory or a file. If a dialect is not specified explicitly, it is inherited from a higher hierarchical level. The diale",
         "headings": [
           "Dialects",
           "See also"
@@ -1929,7 +1857,6 @@
       "bodySha256": "f998625011a4bad491435c0d223c8147d465791eee8df95b9a1dacc5ae9c7879",
       "bodyLength": 2493,
       "bodyEvidence": {
-        "opening": "On this page, specify the default behavior of the [Diff Viewer](https://www.jetbrains.com/help/idea/2026.3/differences-viewer.html.md). [Configure the IDE](https://www.jetbrains.com/help/idea/2026.3/configuring-project-and-ide-settings.html.md) [Compare files,",
         "headings": [
           "Diff & Merge",
           "See also",
@@ -1954,7 +1881,6 @@
       "bodySha256": "077b1d55954aa87a82a9afba70e10962e682272700ca1704752f5d4e0fee880e",
       "bodyLength": 16272,
       "bodyEvidence": {
-        "opening": "This Diff Viewer is displayed when you compare two files or two versions of a file (local changes or changes between local files and their revisions in a remote repository). You can compare files of any types, including binaries and `.jar` files. To open it, s",
         "headings": [
           "Diff Viewer for files",
           "Diff & Merge viewer",
@@ -1980,7 +1906,6 @@
       "bodySha256": "6328e3bfb2afaf9f653901a336beca2008f262eea74a87dcd26837ae14818508",
       "bodyLength": 23028,
       "bodyEvidence": {
-        "opening": "This window is displayed when you explore the differences between: * [Two local directories](https://www.jetbrains.com/help/idea/2026.3/comparing-files-and-folders.html.md)",
         "headings": [
           "Diff Viewer for folders",
           "Toolbar",
@@ -2006,7 +1931,6 @@
       "bodySha256": "493674e086d85cc409971154bf79ca1d25d2522fdb9bad751c3818cc2e6f7a0d",
       "bodyLength": 2685,
       "bodyEvidence": {
-        "opening": "This functionality relies on the [Docker](https://plugins.jetbrains.com/plugin/7724-docker) plugin, which is bundled and enabled in IntelliJ IDEA by default. If the relevant features are not available, make sure that you did not disable the plugin. 1. Press [S",
         "headings": [
           "Docker Compose settings"
         ]
@@ -2028,7 +1952,6 @@
       "bodySha256": "cf4c5fd2b007d6faf14ae35018627998ea20db70ab38af45749b5890f51ca51d",
       "bodyLength": 11646,
       "bodyEvidence": {
-        "opening": "Specify the settings for accessing the Docker Engine API from IntelliJ IDEA. For more information about using the Docker integration with IntelliJ IDEA, refer to [Docker](https://www.jetbrains.com/help/idea/2026.3/docker.html.md). This functionality relies on ",
         "headings": [
           "Docker connection settings",
           "Download Docker CLI from the IDE",
@@ -2054,7 +1977,6 @@
       "bodySha256": "608bbdfb4acd674040793af28dee5673d3de77b5b1a32881064e15ce9c995ae6",
       "bodyLength": 2643,
       "bodyEvidence": {
-        "opening": "Configure the output of the [Docker container logs](https://docs.docker.com/config/containers/logging/). IntelliJ IDEA can show the log messages from the container's standard output streams in the Log tab when you select the container in the Services tool wind",
         "headings": [
           "Docker console settings",
           "See also",
@@ -2079,7 +2001,6 @@
       "bodySha256": "119f0b3f6ce6ae9f7a1c80dc5062d2f3234b554bc3155400c149143635a23ed5",
       "bodyLength": 5724,
       "bodyEvidence": {
-        "opening": "Specify the settings for accessing the [Docker registry](https://docs.docker.com/registry/) used to store and distribute Docker images. This functionality relies on the [Docker](https://plugins.jetbrains.com/plugin/7724-docker) plugin, which is bundled and ena",
         "headings": [
           "Docker Registry settings",
           "Azure Container Registry",
@@ -2105,7 +2026,6 @@
       "bodySha256": "239e43b4bdf7df539402cd1161000aec478216325c901192072dbd29b5d27119",
       "bodyLength": 5090,
       "bodyEvidence": {
-        "opening": "By default, IntelliJ IDEA shows [Quick Documentation](https://www.jetbrains.com/help/idea/2026.3/viewing-reference-information.html.md#inline-quick-documentation) in a popup; to view it in the tool window, click ![](https://resources.jetbrains.com/help/img/ide",
         "headings": [
           "Documentation tool window",
           "See also",
@@ -2129,7 +2049,6 @@
       "bodySha256": "da921635c0dad57386bc9ba39dc02e53b4263417795f7bbb360dc500dc6d1cbe",
       "bodyLength": 7147,
       "bodyEvidence": {
-        "opening": "The Duplicates tool window displays the results of the search for duplicates. * The left pane displays the tree view of the duplicate fragments of source code. Each node shows the following information: * The number of duplicated code fragments found in scope.",
         "headings": [
           "Duplicates tool window",
           "Panes of the Duplicates tool window",
@@ -2155,7 +2074,6 @@
       "bodySha256": "f56a70ea00c7e937ba29b2cb566ab0fcb9568d4ca7a1079f12eff9bace1f7ca6",
       "bodyLength": 2282,
       "bodyEvidence": {
-        "opening": "The dialog opens when you click ![the Browse button](https://resources.jetbrains.com/help/img/idea/2026.3/app.general.ellipsis.svg) next to the Path Mappings field in the [Run/Debug Configuration: Node.js](https://www.jetbrains.com/help/idea/2026.3/run-debug-c",
         "headings": [
           "Edit Project Path Mappings dialog",
           "See also",
@@ -2180,7 +2098,6 @@
       "bodySha256": "74bc1637ee8a50c99d993d8a30d356e3034d0bdaeafb1f1ae9efba6ba1044cb1",
       "bodyLength": 19966,
       "bodyEvidence": {
-        "opening": "If a [live template](https://www.jetbrains.com/help/idea/2026.3/using-live-templates.html.md) contains [user-defined variables](https://www.jetbrains.com/help/idea/2026.3/template-variables.html.md), you can use the Edit Template Variables dialog to configure ",
         "headings": [
           "Edit Template Variables dialog",
           "Controls",
@@ -2204,7 +2121,6 @@
       "bodySha256": "8cd1305f8924fe8a629dfab3b4f948b88fb6b27e8daeeef32d405d66bd8630a8",
       "bodyLength": 680,
       "bodyEvidence": {
-        "opening": "When you select the Editor category in the left-hand pane, its main subcategories are listed in the right-hand part of the dialog.",
         "headings": [
           "Editor"
         ]
@@ -2226,7 +2142,6 @@
       "bodySha256": "7b46eb59fd8adff7ebe7106c8154588446cca33d72bee6d59de08afbed7081a9",
       "bodyLength": 5709,
       "bodyEvidence": {
-        "opening": "Use this page to configure the appearance of the [editor tabs](https://www.jetbrains.com/help/idea/2026.3/using-code-editor.html.md#manage_tabs) and tab headers, specify their positioning on the screen, and define the opening and closing policy. [Editor tabs](",
         "headings": [
           "Editor Tabs",
           "Appearance",
@@ -2252,7 +2167,6 @@
       "bodySha256": "86210f462f8d8e10113f4ccd2a22c966110456f0f853cf5b4579d645914c39b6",
       "bodyLength": 6894,
       "bodyEvidence": {
-        "opening": "On this page, configure [Emmet](https://www.jetbrains.com/help/idea/2026.3/using-zen-coding-support.html.md) preferences for HTML, XML, JavaScript (JSX Harmony) files and Style Sheets. [Emmet](https://www.jetbrains.com/help/idea/2026.3/using-zen-coding-support",
         "headings": [
           "Emmet",
           "Emmet.HTML",
@@ -2278,7 +2192,6 @@
       "bodySha256": "4f40639718423a77dfbf5d9ea3e778850ac7af007a1873d729a0fe02a286f0c5",
       "bodyLength": 9555,
       "bodyEvidence": {
-        "opening": "This functionality relies on the [HTTP Client](https://plugins.jetbrains.com/plugin/13121-http-client) plugin, which is bundled and enabled in IntelliJ IDEA by default. If the relevant features are not available, make sure that you did not disable the plugin. ",
         "headings": [
           "Endpoints tool window",
           "Supported frameworks",
@@ -2305,7 +2218,6 @@
       "bodySha256": "adc714fd520dec655d4d7a83ae6320f58831e6b388dbf54a301f3f19de275ffc",
       "bodyLength": 1827,
       "bodyEvidence": {
-        "opening": "Use this page to specify files and directories within your project that should not be passed to the compiler.",
         "headings": [
           "Excludes"
         ]
@@ -2327,7 +2239,6 @@
       "bodySha256": "7026edf0f295e008299c2405d63c7a55d1234a38ecc34ba6b537b1e734d42bd6",
       "bodyLength": 2863,
       "bodyEvidence": {
-        "opening": "Configure code style for corteges, binary expressions, the `CASE` clause, and procedure calls. Use this page to configure formatting options for SQL files. When you change these settings, the Preview pane shows how this will affect your code.",
         "headings": [
           "Expressions",
           "See also",
@@ -2351,7 +2262,6 @@
       "bodySha256": "5516cfa42cff9c64ee3ea2d5df84fcf16e33c3399eac43f2e1287306acfb0781",
       "bodyLength": 3379,
       "bodyEvidence": {
-        "opening": "Specify external tools for comparing or merging files and folders, and associated settings. [Compare files, folders, and text sources](https://www.jetbrains.com/help/idea/2026.3/comparing-files-and-folders.html.md) [Compare file and folder versions (VCS)](http",
         "headings": [
           "External Diff Tools",
           "See also",
@@ -2376,7 +2286,6 @@
       "bodySha256": "889a825ce5bf609df9d10ed461ead489499b64de6dfa4cc7dbdc1a0bffc07976",
       "bodyLength": 7360,
       "bodyEvidence": {
-        "opening": "This page describes the settings that you can configure for local external tools. For more information about adding and using external tools, refer to [External tools](https://www.jetbrains.com/help/idea/2026.3/configuring-third-party-tools.html.md). Use the t",
         "headings": [
           "External tools settings",
           "Tool Settings",
@@ -2402,7 +2311,6 @@
       "bodySha256": "d970d8a6537a190c2ea645d47e90c78a6196fa8ea07d66a675f139ff14494124",
       "bodyLength": 2023,
       "bodyEvidence": {
-        "opening": "Use this page to specify the settings for the extract delegate refactoring. [Code refactoring](https://www.jetbrains.com/help/idea/2026.3/refactoring-source-code.html.md) [Extract delegate example](https://www.jetbrains.com/help/idea/2026.3/extract-into-class-",
         "headings": [
           "Extract Class Dialog",
           "See also",
@@ -2426,7 +2334,6 @@
       "bodySha256": "df5818b22a8c85d02a31417edaffc96c75af274eb25f29afa62396e2b7fdfa7f",
       "bodyLength": 1927,
       "bodyEvidence": {
-        "opening": "Use this dialog to configure options for the [Extract Constant](https://www.jetbrains.com/help/idea/2026.3/extract-constant.html.md) refactoring. [Extract constant](https://www.jetbrains.com/help/idea/2026.3/extract-constant.html.md)",
         "headings": [
           "Extract Constant dialog",
           "See also",
@@ -2451,7 +2358,6 @@
       "bodySha256": "5e1a9537a905bc4749c8b2289fa027632cee41def871c3781336dd96ff49738b",
       "bodyLength": 218,
       "bodyEvidence": {
-        "opening": "Use the table of contents navigation to browse articles from this section.",
         "headings": [
           "Extract dialogs",
           "See also"
@@ -2472,7 +2378,6 @@
       "bodySha256": "85242ef37dcffdd5a9660243d3ec358c4bf84c7cd3f7e58637bc2673b1b5154d",
       "bodyLength": 1736,
       "bodyEvidence": {
-        "opening": "[Extract field](https://www.jetbrains.com/help/idea/2026.3/extract-field.html.md)",
         "headings": [
           "Extract Field Dialog",
           "See also",
@@ -2496,7 +2401,6 @@
       "bodySha256": "800bb20188e6d6fa2b3c48b82aa75a467c72c9d0566c5a16397631e1de1e70d1",
       "bodyLength": 883,
       "bodyEvidence": {
-        "opening": "[Extract Include File](https://www.jetbrains.com/help/idea/2026.3/editing-html-files.html.md#javascript_extract_include_file)",
         "headings": [
           "Extract Include File Dialog",
           "See also",
@@ -2520,7 +2424,6 @@
       "bodySha256": "5fb70a00cc2ab97051b7cedf9d5ebe618301a94f734f3e4e227844669d420a42",
       "bodyLength": 2756,
       "bodyEvidence": {
-        "opening": "For more information about using [Extract Interface](https://refactoring.guru/extract-interface), refer to the [extract interface](https://www.jetbrains.com/help/idea/2026.3/extract-interface.html.md) section. [Extract interface](https://www.jetbrains.com/help",
         "headings": [
           "Extract Interface dialog",
           "See also",
@@ -2545,7 +2448,6 @@
       "bodySha256": "fe14ed291b092a845f02529aef708c2d54e2f337f0da43e9fe0dd84e84eb7bee",
       "bodyLength": 3492,
       "bodyEvidence": {
-        "opening": "For more information about extracting a method and check code examples, refer to the [Extract method](https://www.jetbrains.com/help/idea/2026.3/extract-method.html.md) section. [Extract method](https://www.jetbrains.com/help/idea/2026.3/extract-method.html.md",
         "headings": [
           "Extract Method dialog",
           "See also",
@@ -2569,7 +2471,6 @@
       "bodySha256": "92a293616fceff07e094ee11770c844f87768e58dad0f0d6a52077c0484617ab",
       "bodyLength": 1390,
       "bodyEvidence": {
-        "opening": "`Refactor | Extract Method` [Extract Method… shortcut](https://www.jetbrains.com/help/idea/2026.3/llms-keymap-index.md \"ExtractMethod\")",
         "headings": [
           "Extract Method Dialog for Groovy"
         ]
@@ -2592,7 +2493,6 @@
       "bodySha256": "564321f85cd20498323a488276f1f55951a7ea0c044c0fe7917c93fab2bf4a47",
       "bodyLength": 1013,
       "bodyEvidence": {
-        "opening": "Use this refactoring to extract the method object when the Extract Method refactoring is not applicable because of multiple return values. [Extract method object example](https://www.jetbrains.com/help/idea/2026.3/extract-into-class-refactorings.html.md#extrac",
         "headings": [
           "Extract Method Object Dialog",
           "See also",
@@ -2616,7 +2516,6 @@
       "bodySha256": "adb77eba3e5e5d311b4e04e28ec91b8edff3556b81fc16f97bd7261628c859fd",
       "bodyLength": 1599,
       "bodyEvidence": {
-        "opening": "[Code refactoring](https://www.jetbrains.com/help/idea/2026.3/refactoring-source-code.html.md) [Module](http://www.ruby-doc.org/core-1.9.3/Module.html#M000468)",
         "headings": [
           "Extract Module Dialog",
           "See also",
@@ -2639,7 +2538,6 @@
       "bodySha256": "362a6dec9d0e845447b2cd4f9416808c4d47ba97f7bc4b14fe3cec3552f18aa2",
       "bodyLength": 2316,
       "bodyEvidence": {
-        "opening": "Use this refactoring to create a wrapper class around some selected parameters of a method, or use a compatible existing class as a wrapper. [Code refactoring](https://www.jetbrains.com/help/idea/2026.3/refactoring-source-code.html.md) [Extract parameter objec",
         "headings": [
           "Extract Parameter Object Dialog",
           "See also",
@@ -2663,7 +2561,6 @@
       "bodySha256": "c61a6c897ab5286a0b7db85088ece60f35a954cc7ba982f5e5b1a2b4a5ddc332",
       "bodyLength": 2651,
       "bodyEvidence": {
-        "opening": "[Extract superclass](https://www.jetbrains.com/help/idea/2026.3/extract-superclass.html.md)",
         "headings": [
           "Extract Superclass Dialog",
           "See also",
@@ -2687,7 +2584,6 @@
       "bodySha256": "aca92a8ca53f7cbd28746b8b961a4111acdf47ee8a4fbaf4de332cf380194bb7",
       "bodyLength": 2175,
       "bodyEvidence": {
-        "opening": "Generally, this dialog is used to extract new variables. Depending on the language, there may be additional options. * In Java, you can declare the new variable `final`. To make this dialog accessible for Java, you have to disable [in-place refactoring in the ",
         "headings": [
           "Extract Variable dialog",
           "See also",
@@ -2712,7 +2608,6 @@
       "bodySha256": "8140b9dcd38bfa7355630ae8e42e094ce76478481b3b2e498c1c155d5c666e33",
       "bodyLength": 5932,
       "bodyEvidence": {
-        "opening": "Use this page to view, edit, and create [file templates](https://www.jetbrains.com/help/idea/2026.3/using-file-and-code-templates.html.md). IntelliJ IDEA includes the following types of templates:",
         "headings": [
           "File and Code Templates",
           "Tabs",
@@ -2738,7 +2633,6 @@
       "bodySha256": "240606abe6bbcba0a847d7c99f27ef1c95f98cbab1c6da8ce0e31317849f4f3b",
       "bodyLength": 1302,
       "bodyEvidence": {
-        "opening": "If an external process changes a file that was opened and unsaved in IntelliJ IDEA, it results in two conflicting versions of the file. Prevent other applications from modifying the files that are already opened in the IDE or use the following options to resol",
         "headings": [
           "File cache conflict",
           "See also",
@@ -2763,7 +2657,6 @@
       "bodySha256": "6940af708faac571bcff0b7e4fbab33281323bc4a05a137cc3a9328e353b6c8a",
       "bodyLength": 3844,
       "bodyEvidence": {
-        "opening": "Use this page to set colors for [distinguishing project files of specific scopes](https://www.jetbrains.com/help/idea/2026.3/configuring-scopes-and-file-colors.html.md). Similarly to scopes, color associations can be local and shared.",
         "headings": [
           "File Colors",
           "Configure colors",
@@ -2789,7 +2682,6 @@
       "bodySha256": "937901adaf8894ff52b26a6a1a20242710fbc788f50b9441e222b7a2a0c7777f",
       "bodyLength": 4179,
       "bodyEvidence": {
-        "opening": "IntelliJ IDEA uses these settings to view and edit files for which it was unable to detect the encoding and uses the specified encodings for new files. If IntelliJ IDEA cannot determine the file or directory encodings, it falls back to the configured project e",
         "headings": [
           "File Encodings",
           "See also",
@@ -2813,7 +2705,6 @@
       "bodySha256": "ca7609b8c96d1d83680883b422059dc6707de905454e08b6c893d2c6666e9106",
       "bodyLength": 3862,
       "bodyEvidence": {
-        "opening": "This page describes controls. For more information about configuring a copyright notice, refer to [Copyright](https://www.jetbrains.com/help/idea/2026.3/copyright.html.md).",
         "headings": [
           "File Types"
         ]
@@ -2835,7 +2726,6 @@
       "bodySha256": "be405131dd8b11ac6e89d5f86aed1bc80362c30b839f789ed32d6311fb713d61",
       "bodyLength": 6023,
       "bodyEvidence": {
-        "opening": "A File Watcher is an IntelliJ IDEA system that tracks changes to your files and runs a third-party standalone application. IntelliJ IDEA provides predefined File Watcher templates for a number of such standard popular third-party tools ([compilers](http://en.w",
         "headings": [
           "File Watchers",
           "See also",
@@ -2861,7 +2751,6 @@
       "bodySha256": "5d0ae1380d56955dc34d1b684a50e7754a730cc8ede1ec7915db5ee21bdcdae9",
       "bodyLength": 2385,
       "bodyEvidence": {
-        "opening": "This dialog opens when you select the Override default permissions on files or Override default permissions on folders checkbox in the [Options](https://www.jetbrains.com/help/idea/2026.3/settings-deployment-options.html.md) dialog and click Browse ![the Brows",
         "headings": [
           "Files/Folders Default Permissions dialog",
           "See also",
@@ -2886,7 +2775,6 @@
       "bodySha256": "dfc59ba0bd1ca88298bcdd3efb4c4f29fdda7c725b2a5b9cb50d057ff32ffb89",
       "bodyLength": 12119,
       "bodyEvidence": {
-        "opening": "The Find tool window displays the results of the following searches: * [Find/Replace in Path](https://www.jetbrains.com/help/idea/2026.3/finding-and-replacing-text-in-project.html.md)",
         "headings": [
           "Find tool window",
           "Toolbar buttons",
@@ -2913,7 +2801,6 @@
       "bodySha256": "969abbf59b7f1b3446c61166a5b43973474d876136c51f6e5dc984c2503b2db6",
       "bodyLength": 1934,
       "bodyEvidence": {
-        "opening": "The dialog also opens when you click ![the Settings icon](https://resources.jetbrains.com/help/img/idea/2026.3/app.expui.general.settings.svg) in the Show Usages popup which lists all the occurrences of the symbol at caret. Use this dialog to change the settin",
         "headings": [
           "Find Usages"
         ]
@@ -2935,7 +2822,6 @@
       "bodySha256": "a5dbf733a3a3c3eeb1c7f4a4d599468397f1b1902a620839ac9698b202b6eee8",
       "bodyLength": 2766,
       "bodyEvidence": {
-        "opening": "This section describes the controls for specifying Class Usage Search and Interface Usage Search options in the Find Usages dialog. The dialog opens when you click ![the Show settings icon](https://resources.jetbrains.com/help/img/idea/2026.3/app.general.gear.",
         "headings": [
           "Find Usages. Class Options"
         ]
@@ -2957,7 +2843,6 @@
       "bodySha256": "05cdb9306b177c1dab2b7b63ce364268a950e6be3d7eb52385690c67df4295de",
       "bodyLength": 2395,
       "bodyEvidence": {
-        "opening": "This section describes the controls for specifying Method Usage Search options in the Find Usages dialog. You can also open this dialog when you click ![Settings](https://resources.jetbrains.com/help/img/idea/2026.3/app.expui.general.settings.svg) in the Show ",
         "headings": [
           "Find Usages. Method Options"
         ]
@@ -2979,7 +2864,6 @@
       "bodySha256": "30eb235f6388878aa793e9deb376e2be35d0dd4c013776038a9dbd0a170aa090",
       "bodyLength": 1900,
       "bodyEvidence": {
-        "opening": "This section describes the controls for specifying Package Usage Search options in the Find Usages dialog.",
         "headings": [
           "Find Usages. Package Options"
         ]
@@ -3001,7 +2885,6 @@
       "bodySha256": "b0be371070f0c30222acb27777f3a89b23453382275e81173b5dc2f59b421af2",
       "bodyLength": 1358,
       "bodyEvidence": {
-        "opening": "Use this dialog to find throw usages in the specified scope.",
         "headings": [
           "Find Usages. Throw Options"
         ]
@@ -3023,7 +2906,6 @@
       "bodySha256": "acee8c4fa4e5e53f0e4049b9f0a7e0ac87b1c9d13ce4298df03be0534f1ffe90",
       "bodyLength": 1496,
       "bodyEvidence": {
-        "opening": "This section describes Field, Variable, or Parameter usage search options in the Find Usages dialog. The dialog opens when you click ![](https://resources.jetbrains.com/help/img/idea/2026.3/app.expui.general.settings.svg) in the Show Usages popup which lists a",
         "headings": [
           "Find Usages. Variable Options"
         ]
@@ -3045,7 +2927,6 @@
       "bodySha256": "2493427b44635a7fafce9de082c3679dab18e08981e411d5c8036ed84591587d",
       "bodyLength": 3124,
       "bodyEvidence": {
-        "opening": "Use this page to configure the font used in the IntelliJ IDEA editor. By default, this font is used in all color schemes. For more information, refer to [Fonts](https://www.jetbrains.com/help/idea/2026.3/configuring-colors-and-fonts.html.md#fonts).",
         "headings": [
           "Font settings",
           "Typography Settings"
@@ -3068,7 +2949,6 @@
       "bodySha256": "173e8abeaf843e11cbcb8ed08a1b196f9f8b4ba69c3fe16fd7eb233ed0bbdf48",
       "bodyLength": 2696,
       "bodyEvidence": {
-        "opening": "",
         "headings": [
           "Formatting"
         ]
@@ -3090,7 +2970,6 @@
       "bodySha256": "99cb7d24c59ea63ed326c99934407dca44e086650b0bd5e757bc95c365d71217",
       "bodyLength": 852,
       "bodyEvidence": {
-        "opening": "Use this page to define Gant home directory, which is required to be able to run build scripts. [Gant](https://www.jetbrains.com/help/idea/2026.3/gant.html.md)",
         "headings": [
           "Gant settings",
           "See also",
@@ -3115,7 +2994,6 @@
       "bodySha256": "f0234d40177d704c102119e8cad2c90900bebc06a702fd8ae4459d8686c998fc",
       "bodyLength": 10966,
       "bodyEvidence": {
-        "opening": "Use the General page of the Settings dialog to configure the editor behaviour and customize its view. [Write and edit source code](https://www.jetbrains.com/help/idea/2026.3/working-with-source-code.html.md)",
         "headings": [
           "General",
           "See also",
@@ -3139,7 +3017,6 @@
       "bodySha256": "d7a36d9d346f37c3f9cd5cabc6e40cd1cab6a7f5c3a864f1d4d34dba89389ddc",
       "bodyLength": 8665,
       "bodyEvidence": {
-        "opening": "Use this page to configure settings for Gradle projects that were [created](https://www.jetbrains.com/help/idea/2026.3/gradle.html.md#project_create_gradle), [opened](https://www.jetbrains.com/help/idea/2026.3/gradle.html.md#gradle_import_project_start), or [l",
         "headings": [
           "Gradle settings",
           "See also",
@@ -3163,7 +3040,6 @@
       "bodySha256": "a97a4124293a5de411a09613bb1bb76170aa8315530f93748242f1241c5d2daf",
       "bodyLength": 12438,
       "bodyEvidence": {
-        "opening": "The Gradle tool window is enabled automatically when you [create](https://www.jetbrains.com/help/idea/2026.3/gradle.html.md#gradle_create_project) or [open](https://www.jetbrains.com/help/idea/2026.3/gradle.html.md#gradle_import_project_start) your Gradle proj",
         "headings": [
           "Gradle tool window",
           "Gradle",
@@ -3189,7 +3065,6 @@
       "bodySha256": "2b9e25b344723e4d3ab3abe560fbb767e7e767445d029b4732f0c5e78ff4e2e6",
       "bodyLength": 1966,
       "bodyEvidence": {
-        "opening": "Use this page to configure the [Groovy](https://www.jetbrains.com/help/idea/2026.3/getting-started-with-groovy.html.md) compiler-specific settings. [Groovy](https://www.jetbrains.com/help/idea/2026.3/groovy.html.md)",
         "headings": [
           "Groovy compiler",
           "See also",
@@ -3214,7 +3089,6 @@
       "bodySha256": "a08f1769298058b3112e617aa33bc4ac34f35f593776c012976ecc49ac6528f2",
       "bodyLength": 8399,
       "bodyEvidence": {
-        "opening": "Use this tool window to run [Grunt tasks](http://gruntjs.com/). The result of executing a task is shown in the [Run tool window](https://www.jetbrains.com/help/idea/2026.3/run-tool-window.html.md). The tool window shows the Grunt output, reports the errors occ",
         "headings": [
           "Grunt tool window",
           "Before you start",
@@ -3240,7 +3114,6 @@
       "bodySha256": "29f42106896a8dd7079b478b6bf4903377ab167c848c491d763d6355577e9050",
       "bodyLength": 3709,
       "bodyEvidence": {
-        "opening": "",
         "headings": [
           "GUI Designer"
         ]
@@ -3262,7 +3135,6 @@
       "bodySha256": "78342f0672edc1ffc1ff52fe94d1309e739b35285cd1dca535f382c377cf9e78",
       "bodyLength": 8758,
       "bodyEvidence": {
-        "opening": "Use this tool window to run [Gulp.js tasks](http://gulpjs.com/) The result of executing a task is shown in the [Run tool window](https://www.jetbrains.com/help/idea/2026.3/run-tool-window.html.md). The tool window shows the Gulp.js output, reports the errors o",
         "headings": [
           "Gulp tool window",
           "Before you start",
@@ -3288,7 +3160,6 @@
       "bodySha256": "012be993de837e9532f0efb025cb7258c312b087b704904598918318cb0097b4",
       "bodyLength": 2021,
       "bodyEvidence": {
-        "opening": "Gutter icons are located in the [editor on the left](https://www.jetbrains.com/help/idea/2026.3/editor-gutter.html.md). They invoke some basic actions and other framework- and technology-specific features. Use this settings page to hide or show icons in the gu",
         "headings": [
           "Gutter Icons",
           "See also",
@@ -3313,7 +3184,6 @@
       "bodySha256": "e9af850bcc6abee6f2cd97fde210986ea919fb8dc1b971e2162c070187017b85",
       "bodyLength": 4250,
       "bodyEvidence": {
-        "opening": "The History tab is added to the Version Control tool window [ActivateVersionControlToolWindow shortcut](https://www.jetbrains.com/help/idea/2026.3/llms-keymap-index.md \"ActivateVersionControlToolWindow\") on invoking the Show History or Show History for Selecti",
         "headings": [
           "History tab",
           "How it works"
@@ -3336,7 +3206,6 @@
       "bodySha256": "1bc5c2eb85bc7b00b6f9d64b230251746d0aee90243e4864268d43d35717563e",
       "bodyLength": 3208,
       "bodyEvidence": {
-        "opening": "By default, IntelliJ IDEA uses your system proxy settings. Use this page to customize settings of an HTTP or SOCKS [proxy server](https://en.wikipedia.org/wiki/Proxy_server) for IntelliJ IDEA. These settings affect the connections that IntelliJ IDEA establishe",
         "headings": [
           "HTTP Proxy",
           "See also",
@@ -3360,7 +3229,6 @@
       "bodySha256": "8d6ed26a75a9af5347da577c4d5df4958744ee9bf02eccfa4f01b0047bae118d",
       "bodyLength": 12953,
       "bodyEvidence": {
-        "opening": "You can find icons throughout the IntelliJ IDEA user interface: toolbars, tool windows, the editor gutter, and so on. Icons usually represent actions you can perform, options you can set, or additional information about an element. Most icons have tooltips tha",
         "headings": [
           "Icon reference",
           "Main toolbar icons",
@@ -3384,7 +3252,6 @@
       "bodySha256": "e35a5fcef169a241538325126dfc9755911a346865a015ac288ec529c45f2762",
       "bodyLength": 5703,
       "bodyEvidence": {
-        "opening": "[Code inspections](https://www.jetbrains.com/help/idea/2026.3/code-inspection.html.md) [Inspection profiles](https://www.jetbrains.com/help/idea/2026.3/customizing-profiles.html.md) [Scopes and file colors](https://www.jetbrains.com/help/idea/2026.3/configurin",
         "headings": [
           "Inspections",
           "Manage profiles",
@@ -3410,7 +3277,6 @@
       "bodySha256": "3667cd9d44ec64939dbc542172c9cfea4077bb3f367d7f9079dc3aa3df0268dd",
       "bodyLength": 1830,
       "bodyEvidence": {
-        "opening": "This view is available after running integration with the Run status after update setting specified. The view displays a list of files or packages affected by the latest integration. The items are displayed under the following nodes:",
         "headings": [
           "Integrate to branch info view"
         ]
@@ -3432,7 +3298,6 @@
       "bodySha256": "aa41f29e7419c3732d57912bde5e628bea93cf50bf4c58e269ac7bb160f63d28",
       "bodyLength": 8593,
       "bodyEvidence": {
-        "opening": "On the Compiler | Java Compiler page, you can select the Java compiler to be used and specify associated options. [Compile and build applications with IntelliJ IDEA](https://www.jetbrains.com/help/idea/2026.3/compiling-applications.html.md)",
         "headings": [
           "Java Compiler",
           "Compiler and bytecode versions",
@@ -3459,7 +3324,6 @@
       "bodySha256": "c600740145e42ff5c293aa4338c783e7e086bb3020a50feae724ab6e3cd1739c",
       "bodyLength": 805,
       "bodyEvidence": {
-        "opening": "The Java Enterprise tool window is no longer available in IntelliJ IDEA. You can use the [Beans tool window](https://www.jetbrains.com/help/idea/2026.3/beans-tool-window.html.md) to view the Jakarta Contexts and Dependency Injection (CDI) beans detected in you",
         "headings": [
           "Java Enterprise tool window",
           "See also",
@@ -3482,7 +3346,6 @@
       "bodySha256": "25454ae2999668fce2f3f2a21135e52c70a0d3a7d88d9f9ebb75401a42e8e773",
       "bodyLength": 1012,
       "bodyEvidence": {
-        "opening": "* [Configure JavaFX Scene Builder](https://www.jetbrains.com/help/idea/2026.3/opening-fxml-files-in-javafx-scene-builder.html.md) * [Create a new JavaFX project](https://www.jetbrains.com/help/idea/2026.3/javafx.html.md)",
         "headings": [
           "JavaFX",
           "How it works"
@@ -3505,7 +3368,6 @@
       "bodySha256": "e2d6a0c841c217b33085d11e5498db59ef19d55ce1d3e1641a30d610adc1429b",
       "bodyLength": 3912,
       "bodyEvidence": {
-        "opening": "[JavaScript](https://www.jetbrains.com/help/idea/2026.3/javascript-specific-guidelines.html.md)",
         "headings": [
           "JavaScript",
           "See also",
@@ -3529,7 +3391,6 @@
       "bodySha256": "8e96a13b90770b6fd97ba9b5e285195d28af07b6af301750c2e79fc1a416a7a9",
       "bodyLength": 6975,
       "bodyEvidence": {
-        "opening": "In this area, choose the runtime to use. The set of available runtimes depends on the plugins installed. In this field, choose the package manager (npm, Yarn, pnpm, bun) for the current project.",
         "headings": [
           "JavaScript Runtimes",
           "Preferred runtime",
@@ -3555,7 +3416,6 @@
       "bodySha256": "f2499c5da8ad508dd6aae0c50484bf585b1658bcc8a5b86faf7179df892137a0",
       "bodyLength": 1049,
       "bodyEvidence": {
-        "opening": "When you select the Jupyter category in the left-hand pane, its main subcategories are listed in the right-hand part of the dialog. * [Jupyter General](https://www.jetbrains.com/help/idea/2026.3/jupyter.html.md)",
         "headings": [
           "Jupyter"
         ]
@@ -3577,7 +3437,6 @@
       "bodySha256": "e7e4cb147e5eb610c6708954a6b40bfdf4e013826dc59ac87f5229271e8cd911",
       "bodyLength": 5409,
       "bodyEvidence": {
-        "opening": "[Jupyter notebook support](https://www.jetbrains.com/help/idea/2026.3/jupyter-notebook-support.html.md)",
         "headings": [
           "Jupyter General",
           "See also",
@@ -3601,7 +3460,6 @@
       "bodySha256": "e67a678bd49fc03d79471a9cbc29972662b383fe49d87e10a2cf7c701fa4042f",
       "bodyLength": 887,
       "bodyEvidence": {
-        "opening": "",
         "headings": [
           "Jupyter VCS"
         ]
@@ -3623,7 +3481,6 @@
       "bodySha256": "275c5d0438be290ed2722a3152b88ccabe09e8fa529e7832bf936ad0afca976b",
       "bodyLength": 7709,
       "bodyEvidence": {
-        "opening": "Use this page to search for shortcuts and actions in the selected [keymap](https://www.jetbrains.com/help/idea/2026.3/configuring-keyboard-and-mouse-shortcuts.html.md), create, edit, and remove custom keymaps, and change shortcuts associated with actions in cu",
         "headings": [
           "Keymap",
           "Keymap scheme actions",
@@ -3649,7 +3506,6 @@
       "bodySha256": "0e9ec699c7fea71835de5c962ef8ace578fff5e231352ae91abd48e7a8f73349",
       "bodyLength": 4574,
       "bodyEvidence": {
-        "opening": "Use this page to configure Kotlin compiler-specific settings. [Get started with Kotlin](https://www.jetbrains.com/help/idea/2026.3/get-started-with-kotlin.html.md)",
         "headings": [
           "Kotlin compiler",
           "Common settings",
@@ -3675,7 +3531,6 @@
       "bodySha256": "3f61bdb59f48c49b955015c26f0be7c8f41a5ddb695ac137316166da5fd632f4",
       "bodyLength": 3906,
       "bodyEvidence": {
-        "opening": "The dialog opens when you click ![the Add button](https://resources.jetbrains.com/help/img/idea/2026.3/app.expui.general.add.svg) on the [Language Injections](https://www.jetbrains.com/help/idea/2026.3/language-injections-settings.html.md) page, and choose Gen",
         "headings": [
           "Language Injection Settings dialog: Generic Groovy",
           "How it works"
@@ -3698,7 +3553,6 @@
       "bodySha256": "7c4e4a2719dda441e64ac3998c8f2792275f319516313458a319c7d689a69133",
       "bodyLength": 4084,
       "bodyEvidence": {
-        "opening": "The dialog opens when you click ![the Add button](https://resources.jetbrains.com/help/img/idea/2026.3/app.expui.general.add.svg) and choose Generic JS from the context menu, or select an entry and click ![the Edit button](https://resources.jetbrains.com/help/",
         "headings": [
           "Language Injection Settings dialog: Generic JavaScript",
           "How it works",
@@ -3724,7 +3578,6 @@
       "bodySha256": "aa4074a5c280efe053d76778f16d96158f14d6321f86dbfeeab1b4e2f80150f0",
       "bodyLength": 6274,
       "bodyEvidence": {
-        "opening": "Use this dialog to configure an injection rule that injects a language into Python string literals. The dialog opens when you click ![the Add button](https://resources.jetbrains.com/help/img/idea/2026.3/app.expui.general.add.svg) Add on the [Language Injection",
         "headings": [
           "Language Injection Settings dialog: Generic Python",
           "See also",
@@ -3749,7 +3602,6 @@
       "bodySha256": "5918cd0bc07f6afd8ab77e1858594a850b65c49906caf0141af15dc9030547fb",
       "bodyLength": 3616,
       "bodyEvidence": {
-        "opening": "The dialog opens when you click ![the Add button](https://resources.jetbrains.com/help/img/idea/2026.3/app.expui.general.add.svg) on the [Language Injections](https://www.jetbrains.com/help/idea/2026.3/language-injections-settings.html.md) page, and choose Jav",
         "headings": [
           "Language Injection Settings dialog: Java Parameter",
           "How it works",
@@ -3775,7 +3627,6 @@
       "bodySha256": "7757cdb7dedde69cd0f09312dc647b4111d6cd6d7f7ee5beb7928096545a3208",
       "bodyLength": 2955,
       "bodyEvidence": {
-        "opening": "The dialog opens when you click ![the Add button](https://resources.jetbrains.com/help/img/idea/2026.3/app.expui.general.add.svg) and choose JS Tagged Literal Injection from the context menu, or select an entry and click ![the Edit button](https://resources.je",
         "headings": [
           "Language Injection Settings dialog: JS Tagged Literal Injection",
           "How it works"
@@ -3798,7 +3649,6 @@
       "bodySha256": "557c011b7af2a3eefcf3ca7f4a4a456d257341d14ddd607c64409c24b643c9dd",
       "bodyLength": 1707,
       "bodyEvidence": {
-        "opening": "Specify a data type pattern and associated injection language. * [Language and reference injections](https://www.jetbrains.com/help/idea/2026.3/using-language-injections.html.md)",
         "headings": [
           "Language Injection Settings dialog: SQL Type Injection",
           "How it works"
@@ -3821,7 +3671,6 @@
       "bodySha256": "e28b211b9d6bb9d231b3acd61fc2e05c1d648fb79bcb83eeac89f1122efdf268",
       "bodyLength": 4643,
       "bodyEvidence": {
-        "opening": "* [Language and reference injections](https://www.jetbrains.com/help/idea/2026.3/using-language-injections.html.md) [Language and reference injections](https://www.jetbrains.com/help/idea/2026.3/using-language-injections.html.md)",
         "headings": [
           "Language Injection Settings dialog: XML Attribute Injection",
           "How it works",
@@ -3847,7 +3696,6 @@
       "bodySha256": "210ffe4fcd870b70f2e71201259db8b1c61c9a619efe3082151bb264b1d1f4c6",
       "bodyLength": 4375,
       "bodyEvidence": {
-        "opening": "* [Language and reference injections](https://www.jetbrains.com/help/idea/2026.3/using-language-injections.html.md) [Language and reference injections](https://www.jetbrains.com/help/idea/2026.3/using-language-injections.html.md)",
         "headings": [
           "Language Injection Settings dialog: XML Tag Injection",
           "How it works",
@@ -3873,7 +3721,6 @@
       "bodySha256": "6d103b2720e4daf3712a502ca0c39719190d007f3a3a251dcb06479e6e68066a",
       "bodyLength": 4102,
       "bodyEvidence": {
-        "opening": "The dialog opens when you click ![](https://resources.jetbrains.com/help/img/idea/2026.3/app.expui.general.add.svg) in the [Language Injection](https://www.jetbrains.com/help/idea/2026.3/language-injections-settings.html.md) page, and choose Generic PHP from t",
         "headings": [
           "Language Injection Settings: Generic PHP",
           "How it works",
@@ -3899,7 +3746,6 @@
       "bodySha256": "520f181b3c590e68fef7c79c6c76f3642adb9dab865d42b72253d7683346cdf8",
       "bodyLength": 7248,
       "bodyEvidence": {
-        "opening": "This dialog opens after you click ![the Add button](https://resources.jetbrains.com/help/img/idea/2026.3/app.expui.general.add.svg) in the [Language Injection](https://www.jetbrains.com/help/idea/2026.3/language-injections-settings.html.md) page, and choose SQ",
         "headings": [
           "Language Injection Settings: SQL Injection",
           "How it works",
@@ -3925,7 +3771,6 @@
       "bodySha256": "cf5c93cb0bca1877524b3c2d004b75f570635b9fcf4a41115666dfaff8f52526",
       "bodyLength": 5205,
       "bodyEvidence": {
-        "opening": "Use this page to manage the list of automatic [language injections](https://www.jetbrains.com/help/idea/2026.3/using-language-injections.html.md) and configure the language injection feature for text, attributes, and parameters . * [Language and reference inje",
         "headings": [
           "Language Injections",
           "Injection entries",
@@ -3951,7 +3796,6 @@
       "bodySha256": "98d816497ce69a08405d8fa9a44be356e8028c0a3f7b019cec71b2713d6d738e",
       "bodyLength": 1052,
       "bodyEvidence": {
-        "opening": "When you select the Languages & Frameworks category in the left-hand pane, its main subcategories are listed in the right-hand part of the dialog. If the necessary language or framework is not on the list, you can add its support by [installing a plugin](https",
         "headings": [
           "Languages and Frameworks"
         ]
@@ -3971,7 +3815,6 @@
       "bodySha256": "6b5d4d02aca4ad66e5a904144ce1ed5d90e1b462f1c19918902a32387c045860",
       "bodyLength": 7962,
       "bodyEvidence": {
-        "opening": "Use this page to create, manage, and edit [live templates](https://www.jetbrains.com/help/idea/2026.3/using-live-templates.html.md) . The focus is moved to this area in the following cases:",
         "headings": [
           "Live Templates",
           "Main settings",
@@ -3997,7 +3840,6 @@
       "bodySha256": "50739499616290678ea4605dce488cfe324f6528d5e1fa816f6ad4dea76f0a39",
       "bodyLength": 29876,
       "bodyEvidence": {
-        "opening": "This tab shows all local and remote branches as well as all changes committed to all branches or to a [specific](#filterByBranch) branch or repository. You can also open a log tab for a Git repository that does not belong to the current project. For more infor",
         "headings": [
           "Log tab",
           "Branches Pane",
@@ -4023,7 +3865,6 @@
       "bodySha256": "8482564d6af2e2ee9c786d168bdf8c3dd4a262bc4bd60d869ba9a32ab54b2af8",
       "bodyLength": 5758,
       "bodyEvidence": {
-        "opening": "On how to install and work with Maven in IntelliJ IDEA, refer to the [Maven support](https://www.jetbrains.com/help/idea/2026.3/maven-support.html.md) section. [Maven](https://www.jetbrains.com/help/idea/2026.3/maven-support.html.md)",
         "headings": [
           "Maven",
           "See also",
@@ -4049,7 +3890,6 @@
       "bodySha256": "994f6d8a568644678b2ce21f9b670561ba76ae818f4dff50fabc58afa3304c6e",
       "bodyLength": 14070,
       "bodyEvidence": {
-        "opening": "The Maven tool window is enabled automatically when you create or open your Maven project. Use the Maven tool window to view the available Maven projects, download sources and Javadocs, and execute phases of the build lifecycle. The tool window displays nodes ",
         "headings": [
           "Maven tool window",
           "Toolbar Buttons",
@@ -4075,7 +3915,6 @@
       "bodySha256": "c5111cadc6459e5977064af0591120686a26b9e0e95e1bbbaf3e2a70522079ef",
       "bodyLength": 1970,
       "bodyEvidence": {
-        "opening": "Use this page to specify the `pom.xml` files or their paths of Maven modules, which you want to exclude from the project when you [ignore](https://www.jetbrains.com/help/idea/2026.3/delegate-build-and-run-actions-to-maven.html.md#ignore_maven_project) a Maven ",
         "headings": [
           "Maven. Ignored Files",
           "See also",
@@ -4101,7 +3940,6 @@
       "bodySha256": "b403b574d4759f7760457ac0f44b1a72d52235da8637bdb40e0c8d633356ea3b",
       "bodyLength": 4928,
       "bodyEvidence": {
-        "opening": "[Maven](https://www.jetbrains.com/help/idea/2026.3/maven-support.html.md) [Maven tool window](https://www.jetbrains.com/help/idea/2026.3/maven-projects-tool-window.html.md)",
         "headings": [
           "Maven. Importing",
           "See also",
@@ -4127,7 +3965,6 @@
       "bodySha256": "f21c0e916820ad68535b215d74e58567a235e35fc30c84e53b6d626d080203a3",
       "bodyLength": 2624,
       "bodyEvidence": {
-        "opening": "The table shows the list of [Maven repositories](https://www.jetbrains.com/help/idea/2026.3/maven-support.html.md), encountered in the current project (including repositories in `settings.xml`), with their URLs, type (local or remote) and the date of the most ",
         "headings": [
           "Maven. Repositories",
           "See also",
@@ -4153,7 +3990,6 @@
       "bodySha256": "c3767df005d67066a868123434cc4607224b77f547d342dfb3d815fd8457b559",
       "bodyLength": 3629,
       "bodyEvidence": {
-        "opening": "Use this page to configure settings for the external Maven that will be used to run goals. [Maven](https://www.jetbrains.com/help/idea/2026.3/maven-support.html.md)",
         "headings": [
           "Maven. Runner",
           "See also",
@@ -4179,7 +4015,6 @@
       "bodySha256": "ccbbd0e95fefbbd4e5bb184dda9367fe578c36ea097031be9f702ec2babd5ca6",
       "bodyLength": 1108,
       "bodyEvidence": {
-        "opening": "Use this page to configure settings for running JUnit tests using [Maven Surefire plugin](http://maven.apache.org/surefire/maven-surefire-plugin/index.html) configuration. The configuration parameters are activated by default. For more information, refer to [T",
         "headings": [
           "Maven. Running Tests",
           "See also",
@@ -4203,7 +4038,6 @@
       "bodySha256": "ccbda9bb5010413174c19d2af935bd7c56d14a5cbbdd13e766b3558e87ccb6ee",
       "bodyLength": 2298,
       "bodyEvidence": {
-        "opening": "Use this page to configure the IntelliJ IDEA [menus and toolbars](https://www.jetbrains.com/help/idea/2026.3/customize-actions-menus-and-toolbars.html.md). The list shows items in various menus and toolbars, grouped according to the areas of their use.",
         "headings": [
           "Menus and Toolbars"
         ]
@@ -4225,7 +4059,6 @@
       "bodySha256": "b374ed8bc2f32a590019f07c476055c19a008978fab0bc8200d0ce9ab8a4a1dd",
       "bodyLength": 3273,
       "bodyEvidence": {
-        "opening": "The Move Class refactoring dialog is invoked for the classes selected in the Project view, or opened in the editor. [Move and copy refactorings](https://www.jetbrains.com/help/idea/2026.3/move-refactorings.html.md)",
         "headings": [
           "Move Class Dialog",
           "See also",
@@ -4249,7 +4082,6 @@
       "bodySha256": "5556ee7fef51003e2feed664c6ea41f1b12552c16fde3a349ce947f34d57e7a1",
       "bodyLength": 440,
       "bodyEvidence": {
-        "opening": "[Move… shortcut](https://www.jetbrains.com/help/idea/2026.3/llms-keymap-index.md \"Move\") Use the table of contents navigation to browse articles from this section.",
         "headings": [
           "Move dialogs",
           "See also",
@@ -4271,7 +4103,6 @@
       "bodySha256": "dfd14ab9e2aa9c622f42a1de6823d179293831f9b7af2c6d2828ea0883a36c56",
       "bodyLength": 878,
       "bodyEvidence": {
-        "opening": "The `Refactor | Move` menu command invokes the Move Directory dialog when a directory is selected in the Project tool window. The `Refactor | Move` menu command opens the Move Directory dialog when a directory is selected in the Project tool window.",
         "headings": [
           "Move Directory dialog"
         ]
@@ -4293,7 +4124,6 @@
       "bodySha256": "067257aa67ff4f2c59e8198b349f92f493372686c3fe0d3efc52cdb07821aa0f",
       "bodyLength": 1047,
       "bodyEvidence": {
-        "opening": "[Move… shortcut](https://www.jetbrains.com/help/idea/2026.3/llms-keymap-index.md \"Move\") The `Refactor | Move` menu command opens the Move File dialog when a file is selected in the [Project](https://www.jetbrains.com/help/idea/2026.3/project-tool-window.html.",
         "headings": [
           "Move File dialog",
           "See also",
@@ -4317,7 +4147,6 @@
       "bodySha256": "090f6c1857a3b67252a2ac2b133dbe5f5bf7ad3b8abe8e69ba6f5f97c3e3fe31",
       "bodyLength": 1405,
       "bodyEvidence": {
-        "opening": "Move Inner Class refactoring dialog is invoked for inner classes selected in the Structure view or opened in the editor. [Move and copy refactorings](https://www.jetbrains.com/help/idea/2026.3/move-refactorings.html.md)",
         "headings": [
           "Move Inner to Upper Level Dialog for Java",
           "See also",
@@ -4341,7 +4170,6 @@
       "bodySha256": "10045844f6be5be2623bbb9aef053048670ab85a4e3a8a7a40f622ab34dc1187",
       "bodyLength": 1911,
       "bodyEvidence": {
-        "opening": "[Move… shortcut](https://www.jetbrains.com/help/idea/2026.3/llms-keymap-index.md \"Move\") Move Member refactoring dialog is invoked for static members selected in the Structure view, or in the editor.",
         "headings": [
           "Move Members Dialog",
           "See also",
@@ -4365,7 +4193,6 @@
       "bodySha256": "01cf16a0c6bec111c36e05b105ca7aec863eb5d909692c231db19a00ed4726e4",
       "bodyLength": 3711,
       "bodyEvidence": {
-        "opening": "The dialog is available only if the PHP plugin is installed and enabled. The PHP plugin is not bundled with IntelliJ IDEA, but it can be installed on the Settings | Plugins page as described in [Installing plugins from JetBrains Marketplace](https://www.jetbra",
         "headings": [
           "Move Namespace Dialog",
           "See also",
@@ -4389,7 +4216,6 @@
       "bodySha256": "8e6a654a64d96f25aa590086bc0fa9394f70a1ed4cfb1be8a0f3234799e6fec5",
       "bodyLength": 2317,
       "bodyEvidence": {
-        "opening": "[Move and copy refactorings](https://www.jetbrains.com/help/idea/2026.3/move-refactorings.html.md)",
         "headings": [
           "Move Package Dialog",
           "See also",
@@ -4413,7 +4239,6 @@
       "bodySha256": "7eb8b77677a90c3857ff63d0a35d35e56121375d98520e9c1a76389a1461ec7a",
       "bodyLength": 2870,
       "bodyEvidence": {
-        "opening": "This page appears when you select [Create from archetype](https://www.jetbrains.com/help/idea/2026.3/maven-support.html.md#maven_archtype_settings) option in the [project wizard for Maven](https://www.jetbrains.com/help/idea/2026.3/maven-support.html.md#create",
         "headings": [
           "New project wizard. Maven settings page",
           "See also",
@@ -4438,7 +4263,6 @@
       "bodySha256": "bd6156876be21072ccceeb225640041c71b57b87e822ea1e337d6e54e7937bf8",
       "bodyLength": 12969,
       "bodyEvidence": {
-        "opening": "The dialog opens when you click the Add ![the Add button](https://resources.jetbrains.com/help/img/idea/2026.3/app.expui.general.add.svg) or Edit ![the Edit button](https://resources.jetbrains.com/help/img/idea/2026.3/app.expui.general.edit.svg) button on the ",
         "headings": [
           "New Watcher Dialog",
           "Name",
@@ -4464,7 +4288,6 @@
       "bodySha256": "835df189d6f696e05c6b0dc8a3fd369a74ebb01d9e98f85c4a44af94acb649fc",
       "bodyLength": 5667,
       "bodyEvidence": {
-        "opening": "The following Node.js version is supported in IntelliJ IDEA 2026.3 and later: * Node.js 26.x - the Active Long Term Supported (LTS) version",
         "headings": [
           "Node.js Runtimes Dialog",
           "Before you start",
@@ -4490,7 +4313,6 @@
       "bodySha256": "ab2bd7f432f7bbfa11dfcadd6ae7a248232101eb273ec06e3dd11a830a99558b",
       "bodyLength": 3150,
       "bodyEvidence": {
-        "opening": "Use this page to enable and disable notifications about certain events, change their presentation, and optionally enable their logging. * [Notifications](https://www.jetbrains.com/help/idea/2026.3/notifications.html.md)",
         "headings": [
           "Notifications",
           "How it works",
@@ -4515,7 +4337,6 @@
       "bodySha256": "8b85570c365ab779d66163306a3e8cbc9b517a1b990f86e75b8a3d13c1e55fff",
       "bodyLength": 8737,
       "bodyEvidence": {
-        "opening": "Use the tool window to [run npm, pnpm, or Yarn scripts](https://www.jetbrains.com/help/idea/2026.3/installing-and-removing-external-software-using-node-package-manager.html.md). 1. Download and install [Node.js](http://nodejs.org/#download). Note that npm is a",
         "headings": [
           "NPM tool window",
           "Before you start",
@@ -4541,7 +4362,6 @@
       "bodySha256": "23ff1295960b560721c0fd0e650e3f73c1288cf3de297143e3cf4ced0af193b2",
       "bodyLength": 2222,
       "bodyEvidence": {
-        "opening": "This dialog shows the lists of `@Nullable` and `@NotNull` annotations. To show this dialog, click the button Configure annotations... in the [Compiler](https://www.jetbrains.com/help/idea/2026.3/compiler.html.md) page of the Settings dialog.",
         "headings": [
           "Nullable/NotNull configuration dialog"
         ]
@@ -4563,7 +4383,6 @@
       "bodySha256": "daaf69ad3938818a0d8b539294aa1c4d90002627c9f476dcdd8fb8ea142f9008",
       "bodyLength": 10246,
       "bodyEvidence": {
-        "opening": "Use this page to specify additional configuration settings for uploading and downloading project files to and from local and remote servers. For more information about various server access configurations, refer to [Tutorial: Deployment in IntelliJ IDEA](https",
         "headings": [
           "Options",
           "See also",
@@ -4588,7 +4407,6 @@
       "bodySha256": "49192ad3738744a8d9895cbdf91c20fec36bca5ab2136ec199b01e13e58881e7",
       "bodyLength": 3833,
       "bodyEvidence": {
-        "opening": "",
         "headings": [
           "Other",
           "Modify Object",
@@ -4614,7 +4432,6 @@
       "bodySha256": "f10aabecd2a117fa763b177f28f7de0754c427b5dcfb9af8b4464f4ef653446b",
       "bodyLength": 5572,
       "bodyEvidence": {
-        "opening": "In this area, choose the [code style scheme](https://www.jetbrains.com/help/idea/2026.3/configuring-code-style.html.md) and change it as required. Code style scheme settings are automatically applied every time IntelliJ IDEA generates, refactors, or reformats ",
         "headings": [
           "Other File Types",
           "Scheme",
@@ -4640,7 +4457,6 @@
       "bodySha256": "6cb631387967218123995aeb38cf0d8fddaa96e0b897bb4e98a0eaecc5ccd8d8",
       "bodyLength": 6615,
       "bodyEvidence": {
-        "opening": "The settings on this page define how the query results are displayed in the Output and Result tab of Services tool window, and in the [Query consoles](https://www.jetbrains.com/help/idea/2026.3/query-consoles.html.md). For more information about viewing query ",
         "headings": [
           "Output and Results",
           "Output",
@@ -4665,7 +4481,6 @@
       "bodySha256": "00e98789455b95e356d817e2a825b444b2d1fa93f59c49d684c94af45be204fd",
       "bodyLength": 3762,
       "bodyEvidence": {
-        "opening": "Configure the way IntelliJ IDEA saves your passwords for version control repositories, databases, and other protected resources. In native Keychain : Use the native keychain app. : : : : This option is not available for Windows. macOS uses Keychain Access. For",
         "headings": [
           "Passwords"
         ]
@@ -4687,7 +4502,6 @@
       "bodySha256": "caea65c7361cdc695b5c2ce482ac12ba9d0c99d5dac107d9700ba9a37ab91e11",
       "bodyLength": 2438,
       "bodyEvidence": {
-        "opening": "[Path variables](https://www.jetbrains.com/help/idea/2026.3/absolute-path-variables.html.md)",
         "headings": [
           "Path Variables",
           "Path Variables page",
@@ -4713,7 +4527,6 @@
       "bodySha256": "65b03bd425e271a0addc83fe03d3f13f2427f24c9aeef743427f0defed825bd8",
       "bodyLength": 3717,
       "bodyEvidence": {
-        "opening": "Use this page to [manage plugins](https://www.jetbrains.com/help/idea/2026.3/managing-plugins.html.md): browse available plugins, install, remove, enable, disable, and update plugins. On the Plugins page, you can find several categories of plugins:",
         "headings": [
           "Plugins"
         ]
@@ -4735,7 +4548,6 @@
       "bodySha256": "ab6a83164392cc3f58072a83bcf81287359524a14332c3748b5d32dadbbb4179",
       "bodyLength": 3249,
       "bodyEvidence": {
-        "opening": "On this page, enable and disable postfix templates , create new ones, and choose keyboard keys to expand them. * [Postfix completion](https://www.jetbrains.com/help/idea/2026.3/postfix-code-completion.html.md)",
         "headings": [
           "Postfix Completion",
           "How it works",
@@ -4760,7 +4572,6 @@
       "bodySha256": "eb61e6bae1b5e4d348b5129d408dcafffcea84db8ce6140e2731190c813b210d",
       "bodyLength": 5760,
       "bodyEvidence": {
-        "opening": "With the PSI viewer, you can explore the internal structure of your source code, as it is interpreted by IntelliJ IDEA. Procedure: View the PSI structure of your source code",
         "headings": [
           "PSI Viewer",
           "See also",
@@ -4783,7 +4594,6 @@
       "bodySha256": "72d86f858b5ea0b197f6d32d3a551a4d422db69cda4411239f1b51a0efe38d96",
       "bodyLength": 3100,
       "bodyEvidence": {
-        "opening": "To view Python external documentation, you need to configure the documentation URL first. IntelliJ IDEA comes with the URLs for pandas, wx, kivy, PySide, PyQt5, PyQt4, matplotlib, pyramid, flask, and gtk. You can modify the predefined set of URLs or add a new ",
         "headings": [
           "Python External Documentation",
           "Python External Documentation",
@@ -4807,7 +4617,6 @@
       "bodySha256": "c6198d8d86f997a3ee299897286edf47e42c2a567ec36a20a04075e5bc026b53",
       "bodyLength": 5192,
       "bodyEvidence": {
-        "opening": "Use this page to configure requirements management file, default test runner, and documentation strings treatment. [Smart Keys](https://www.jetbrains.com/help/idea/2026.3/settings-smart-keys.html.md) [Run/debug configurations dialog](https://www.jetbrains.com/",
         "headings": [
           "Python Integrated Tools",
           "See also",
@@ -4832,7 +4641,6 @@
       "bodySha256": "a0384d50283bd03beb6378748c71cdf2790709470086621495cb6527ca921079",
       "bodyLength": 1874,
       "bodyEvidence": {
-        "opening": "This page describes the settings that you can configure for Python Plots.For more information about data visualization using Python, refer to [Scientific Features](https://www.jetbrains.com/help/idea/2026.3/matplotlib-support.html.md). [Scientific features](ht",
         "headings": [
           "Python Plots",
           "See also",
@@ -4856,7 +4664,6 @@
       "bodySha256": "009c9c859527ec10054f40ab71c88ba1a48c417a101c18d105a9607d2e1c9504",
       "bodyLength": 22806,
       "bodyEvidence": {
-        "opening": "Configure code style for `INSERT`, `UPDATE`, `WITH`, `SELECT`, `FROM`, and other query structures. Use this page to configure formatting options for SQL files. When you change these settings, the Preview pane shows how this will affect your code.",
         "headings": [
           "Queries",
           "Common",
@@ -4882,7 +4689,6 @@
       "bodySha256": "55bcb0e6bd4d1a86ec91f1e8e9ad4248fd0656a27c7e51c6106534d4a9a43cde",
       "bodyLength": 7323,
       "bodyEvidence": {
-        "opening": "This topic describes the available settings for a query execution. For more information about working with queries in IntelliJ IDEA, refer to the following topics: * [Run queries](https://www.jetbrains.com/help/idea/2026.3/run-a-query.html.md)",
         "headings": [
           "Query execution"
         ]
@@ -4904,7 +4710,6 @@
       "bodySha256": "dab4ca11e329fe88f6a4730ee2ba5f6763549cbb7d3f5c17472028ff34bad496",
       "bodyLength": 2040,
       "bodyEvidence": {
-        "opening": "This topic describes the settings you can configure for your query files. For more information about query files, refer to the [Query files](https://www.jetbrains.com/help/idea/2026.3/query-files.html.md) topic.",
         "headings": [
           "Query Files and Consoles",
           "Query Files Presentation",
@@ -4929,7 +4734,6 @@
       "bodySha256": "13154e3a8cacc1f1e4d31ac1b0b875fc620c900f680cae6192294d68535aee42",
       "bodyLength": 3432,
       "bodyEvidence": {
-        "opening": "A quick list is a popup that contains a custom set of IntelliJ IDEA actions. Think of it as a custom menu or toolbar, for which you can assign a shortcut for quick access. You can create as many quick lists as necessary. Each action in a quick list is identifi",
         "headings": [
           "Quick Lists",
           "See also",
@@ -4954,7 +4758,6 @@
       "bodySha256": "4bf66f189b83f6b3f9b9237356f4eb1105926db2639f29d3396c096577a8648c",
       "bodyLength": 3430,
       "bodyEvidence": {
-        "opening": "Use this page to configure how to display code and comments in read-only files and libraries to make them easier to read and understand. For example, you can enable inlay hints, font ligatures, adjust line height, and so on.",
         "headings": [
           "Reader mode"
         ]
@@ -4977,7 +4780,6 @@
       "bodySha256": "a4f2758997bdbd6201e45e628eacd56797b7807615dc7a83689e2608a3be6c13",
       "bodyLength": 6252,
       "bodyEvidence": {
-        "opening": "This page describes the settings that you can configure for remote external tools. For more information about adding and using external tools, refer to [External tools](https://www.jetbrains.com/help/idea/2026.3/configuring-third-party-tools.html.md). Use the ",
         "headings": [
           "Remote external tools settings",
           "Tool Settings",
@@ -5004,7 +4806,6 @@
       "bodySha256": "6b6458fddb60975e51588be8cd8652a4d23f3a0633ec0ff360ef1ab4fcf8931e",
       "bodyLength": 4185,
       "bodyEvidence": {
-        "opening": "Use this dialog to [rename](https://www.jetbrains.com/help/idea/2026.3/rename-refactorings.html.md) a class or an interface . In addition to renaming the class or the interface itself, IntelliJ IDEA can also search for usages of its name. If found, the changes",
         "headings": [
           "Rename dialog for a class or an interface",
           "See also",
@@ -5029,7 +4830,6 @@
       "bodySha256": "72906b651c4cbdb6be28a958181db13579b46179ee467a14a1b9fd89cffdd82d",
       "bodyLength": 4453,
       "bodyEvidence": {
-        "opening": "Use this dialog to [rename](https://www.jetbrains.com/help/idea/2026.3/rename-refactorings.html.md) a directory . In addition to renaming the directory itself, IntelliJ IDEA can also search for usages of its name. If found, the changes that you make to the dir",
         "headings": [
           "Rename dialog for a directory",
           "See also",
@@ -5054,7 +4854,6 @@
       "bodySha256": "7a2d4e08b5e2580a06727c2d8525633797d545a590f87b349b4de26cfc26ef6c",
       "bodyLength": 3970,
       "bodyEvidence": {
-        "opening": "Use this dialog to [rename](https://www.jetbrains.com/help/idea/2026.3/rename-refactorings.html.md) a field . In addition to renaming the field itself, IntelliJ IDEA can also search for usages of its name. If found, the changes that you make to the field name ",
         "headings": [
           "Rename dialog for a field",
           "See also",
@@ -5079,7 +4878,6 @@
       "bodySha256": "92606156dcc6b3f7f78803c3cc806ced1e3bd4da68c6471da321c3549f711dc9",
       "bodyLength": 4040,
       "bodyEvidence": {
-        "opening": "Use this dialog to [rename](https://www.jetbrains.com/help/idea/2026.3/rename-refactorings.html.md) a file . In addition to renaming the file itself, IntelliJ IDEA can also search for usages of its name. If found, the changes that you make to the file name can",
         "headings": [
           "Rename dialog for a file",
           "See also",
@@ -5104,7 +4902,6 @@
       "bodySha256": "10bf849bea406797a8f41efc8599fd2a8931ac442943cf691f9a68c91df1cec0",
       "bodyLength": 3983,
       "bodyEvidence": {
-        "opening": "Use this dialog to [rename](https://www.jetbrains.com/help/idea/2026.3/rename-refactorings.html.md) a method . In addition to renaming the method itself, IntelliJ IDEA can also search for usages of its name. If found, the changes that you make to the method na",
         "headings": [
           "Rename dialog for a method",
           "See also",
@@ -5129,7 +4926,6 @@
       "bodySha256": "4ff195ef43b63ca168f1fc4e7751a4dccfc54cdbf70fb517a901e58650047a21",
       "bodyLength": 3996,
       "bodyEvidence": {
-        "opening": "Use this dialog to [rename](https://www.jetbrains.com/help/idea/2026.3/rename-refactorings.html.md) a package . In addition to renaming the package itself, IntelliJ IDEA can also search for usages of its name. If found, the changes that you make to the package",
         "headings": [
           "Rename dialog for a package",
           "See also",
@@ -5154,7 +4950,6 @@
       "bodySha256": "af5738cca9fed77d5057a8ef253657536c7398d53e5272b6be3c605ec1e32ea0",
       "bodyLength": 4022,
       "bodyEvidence": {
-        "opening": "Use this dialog to [rename](https://www.jetbrains.com/help/idea/2026.3/rename-refactorings.html.md) a parameter . In addition to renaming the parameter itself, IntelliJ IDEA can also search for usages of its name. If found, the changes that you make to the par",
         "headings": [
           "Rename dialog for a parameter",
           "See also",
@@ -5179,7 +4974,6 @@
       "bodySha256": "1fc99173606977824c9f319a9f4299dabc656492e765e480f7732bd2e78f825c",
       "bodyLength": 1752,
       "bodyEvidence": {
-        "opening": "Use this dialog to [rename](https://www.jetbrains.com/help/idea/2026.3/rename-refactorings.html.md) a table or column . In addition to renaming the table or column itself, IntelliJ IDEA can also search for usages of its name. If found, the changes that you mak",
         "headings": [
           "Rename dialog for a table or column"
         ]
@@ -5201,7 +4995,6 @@
       "bodySha256": "57b5e0986bada5fc36d8a675a2d4e3d30dcdc6a8fc0547bec421f443a36fe53a",
       "bodyLength": 4009,
       "bodyEvidence": {
-        "opening": "Use this dialog to [rename](https://www.jetbrains.com/help/idea/2026.3/rename-refactorings.html.md) a variable . In addition to renaming the variable itself, IntelliJ IDEA can also search for usages of its name. If found, the changes that you make to the varia",
         "headings": [
           "Rename dialog for a variable",
           "See also",
@@ -5226,7 +5019,6 @@
       "bodySha256": "530fbd6a981089d3a46cc6f4285a9738ba85d5125c09cc1d7e04061b2b6ed117",
       "bodyLength": 1765,
       "bodyEvidence": {
-        "opening": "The Rename dialogs let you perform the [Rename refactoring](https://www.jetbrains.com/help/idea/2026.3/rename-refactorings.html.md) for various entities such as classes, fields, methods, packages, etc. You can select where the changes to occurrences of the ent",
         "headings": [
           "Rename dialogs",
           "See also",
@@ -5250,7 +5042,6 @@
       "bodySha256": "bc3f7bb12a9d3a4b978393df489c429bbf4af6522c1048ea4b3368c7cd867588",
       "bodyLength": 16184,
       "bodyEvidence": {
-        "opening": "The Repository and Incoming tabs are only available for non-distributed version control systems (that is all VCSs supported by IntelliJ IDEA except for Git and Mercurial). The Repository tab shows the changes committed to the repository under the VCS roots wit",
         "headings": [
           "Repository and Incoming tabs",
           "Changelists Pane",
@@ -5276,7 +5067,6 @@
       "bodySha256": "2d68375091ff524fa5ad40438c3bd044578432be06425820b9e7aefd3e25260a",
       "bodyLength": 2196,
       "bodyEvidence": {
-        "opening": "Use this page to specify plugins that are [required](https://www.jetbrains.com/help/idea/2026.3/managing-plugins.html.md#required-plugins) for correct functioning of your project. IntelliJ IDEA will ensure that the plugins that are necessary for your project t",
         "headings": [
           "Required Plugins",
           "See also",
@@ -5301,7 +5091,6 @@
       "bodySha256": "b42fba8eaa8f54663f7b92a74161306f0363e77e2e51f21def5e181b3a5ca599",
       "bodyLength": 1263,
       "bodyEvidence": {
-        "opening": "",
         "headings": [
           "RMI compiler"
         ]
@@ -5323,7 +5112,6 @@
       "bodySha256": "aef2caf9edbdfb95f309a04d85bdfc024c923f59eac1ee680088d894a3f49cae",
       "bodyLength": 2724,
       "bodyEvidence": {
-        "opening": "Use this page to configure the settings for [Rsync](https://rsync.samba.org), which facilitates download, upload, and synchronization of files in [a remote SFTP server configuration](https://www.jetbrains.com/help/idea/2026.3/creating-a-remote-server-configura",
         "headings": [
           "Rsync",
           "See also",
@@ -5348,7 +5136,6 @@
       "bodySha256": "f4e348db6e3156766d8eedcbcbebaf6e8c14d4fc59f9f2dc8b66d1aa0aa94fc4",
       "bodyLength": 17511,
       "bodyEvidence": {
-        "opening": "This run/debug configuration enables you to run applications started via `java -jar <name>.jar` command. Use this tab to configure [code coverage](https://www.jetbrains.com/help/idea/2026.3/code-coverage.html.md) monitoring options.",
         "headings": [
           "Run Debug Configuration: JAR Application",
           "Configuration tab",
@@ -5374,7 +5161,6 @@
       "bodySha256": "b3f1bb4d9d1e82e52c5c3b7258f574641d2b3d424d8088da47d6239e7990c9ec",
       "bodyLength": 696,
       "bodyEvidence": {
-        "opening": "Java applets support is not bundled with IntelliJ IDEA. To be able to use this functionality, download and install the Java Applets Support plugin following the instructions in the section [Plugins](https://www.jetbrains.com/help/idea/2026.3/managing-plugins.h",
         "headings": [
           "Run/Debug Configuration: Applet",
           "See also",
@@ -5400,7 +5186,6 @@
       "bodySha256": "5eb55e1a76ab1424c93fe4beeb86e3d8727c96c7f9c3cd1d9ea55c0b62900f42",
       "bodyLength": 15249,
       "bodyEvidence": {
-        "opening": "Create: `Run | Edit Configurations |` ![Add New Configuration](https://resources.jetbrains.com/help/img/idea/2026.3/app.expui.general.add.svg) `| Attach to Node.js/Chrome` In this dialog, create configurations for debugging already running [Node.js](http://nod",
         "headings": [
           "Run/Debug Configuration: Attach to Node.js/Chrome",
           "Before you start",
@@ -5427,7 +5212,6 @@
       "bodySha256": "3d718e0a08839c4a8f8b71cb94022235bf06f030fcb72888263c2afe51adfdbb",
       "bodyLength": 15413,
       "bodyEvidence": {
-        "opening": "Create: `Run | Edit Configurations |` ![Add New Configuration](https://resources.jetbrains.com/help/img/idea/2026.3/app.expui.general.add.svg) `| Cordova` Use this dialog to create configurations for running and debugging applications developed through integra",
         "headings": [
           "Run/Debug Configuration: Cordova",
           "Before you start",
@@ -5454,7 +5238,6 @@
       "bodySha256": "3342d0f68ed8eb6f6074c5386095738c49c085adcf493e8d05231310b1b4ddd7",
       "bodyLength": 15513,
       "bodyEvidence": {
-        "opening": "Create: `Run | Edit Configurations |` ![Add New Configuration](https://resources.jetbrains.com/help/img/idea/2026.3/app.expui.general.add.svg) `| Cucumber.js` 1. To work with Cucumber.js versions 6.0.0+, make sure you are using IntelliJ IDEA 2020.3.1 or later.",
         "headings": [
           "Run/Debug Configuration: Cucumber.js",
           "Before you start",
@@ -5481,7 +5264,6 @@
       "bodySha256": "df6455055502a7f3b60f244273c78337d2d54bdb272e09969b6bd49bd4158ffd",
       "bodyLength": 16043,
       "bodyEvidence": {
-        "opening": "Create: `Run | Edit Configurations |` ![Add New Configuration](https://resources.jetbrains.com/help/img/idea/2026.3/app.expui.general.add.svg) `| Grunt.js` In this dialog, create configurations for running Grunt.js tasks.",
         "headings": [
           "Run/Debug Configuration: Grunt.js",
           "Before you start",
@@ -5508,7 +5290,6 @@
       "bodySha256": "41b4f8fef060bfc65c576c00fbc21d2ed100d546263fc0c76724ed3b6e1ddeaf",
       "bodyLength": 16863,
       "bodyEvidence": {
-        "opening": "Create: `Run | Edit Configurations |` ![Add New Configuration](https://resources.jetbrains.com/help/img/idea/2026.3/app.expui.general.add.svg) `| Gulp.js` In this dialog, create configurations for running Gulp.js tasks.",
         "headings": [
           "Run/Debug Configuration: Gulp.js",
           "Before you start",
@@ -5535,7 +5316,6 @@
       "bodySha256": "ffab193cfd16835d950ab47a30da298b9d5dade3f751175c77b561ac8a1a1016",
       "bodyLength": 13864,
       "bodyEvidence": {
-        "opening": "Create: `Run | Edit Configurations |` ![Add New Configuration](https://resources.jetbrains.com/help/img/idea/2026.3/app.expui.general.add.svg) `| JavaScript Debug` Use this dialog to create a configuration to be used for debugging JavaScript in applications ru",
         "headings": [
           "Run/Debug Configuration: JavaScript Debug",
           "JavaScript Debug-specific configuration settings",
@@ -5562,7 +5342,6 @@
       "bodySha256": "b6ffda2b7121b6945f2d0b3113241f25c7428b0cf11f6fee4efe72eecb8bd970",
       "bodyLength": 22567,
       "bodyEvidence": {
-        "opening": "Create: `Run | Edit Configurations |` ![Add New Configuration](https://resources.jetbrains.com/help/img/idea/2026.3/app.expui.general.add.svg) `| Jest` In this dialog, create configurations for running [Jest](https://jestjs.io/) tests. For more information abo",
         "headings": [
           "Run/Debug Configuration: Jest",
           "Before you start",
@@ -5589,7 +5368,6 @@
       "bodySha256": "c5325d251fc5aa41f9304edab1a2ec377c7650df6da6367d5b5d4d9dd9999aa5",
       "bodyLength": 628,
       "bodyEvidence": {
-        "opening": "Support for [Eclipse Jetty](https://www.eclipse.org/jetty/) is not bundled with IntelliJ IDEA. You can install the [Jetty plugin](https://plugins.jetbrains.com/plugin/18721-jetty) from JetBrains Marketplace as described in [Plugins](https://www.jetbrains.com/h",
         "headings": [
           "Run/Debug Configuration: Jetty Server"
         ]
@@ -5612,7 +5390,6 @@
       "bodySha256": "30f47a49524b31c7ae5d0c179f934ba99456b9f22f6d0d46cb5554630fbc8e67",
       "bodyLength": 21046,
       "bodyEvidence": {
-        "opening": "Create: `Run | Edit Configurations |` ![Add New Configuration](https://resources.jetbrains.com/help/img/idea/2026.3/app.expui.general.add.svg) `| Karma` In this dialog, create configurations for running and debugging JavaScript unit tests using the Karma test ",
         "headings": [
           "Run/Debug Configuration: Karma",
           "Before you start",
@@ -5639,7 +5416,6 @@
       "bodySha256": "1c1a7428d0f0ac03a4c3409c07fa4b91d63a96eaeca8df7116e445059374aa3f",
       "bodyLength": 23558,
       "bodyEvidence": {
-        "opening": "Create: `Run | Edit Configurations |` ![Add New Configuration](https://resources.jetbrains.com/help/img/idea/2026.3/app.expui.general.add.svg) `| Mocha` This page describes the configuration-specific items as well as [options](#common) that are common for all ",
         "headings": [
           "Run/Debug Configuration: Mocha",
           "Before you start",
@@ -5666,7 +5442,6 @@
       "bodySha256": "fedb44ab2d051f8000d57e5d01176d42543cfb5b96e37e415603f437c6111e78",
       "bodyLength": 27269,
       "bodyEvidence": {
-        "opening": "Create: `Run | Edit Configurations |` ![Add New Configuration](https://resources.jetbrains.com/help/img/idea/2026.3/app.expui.general.add.svg) `| Node.js` The following Node.js version is supported in IntelliJ IDEA 2026.3 and later:",
         "headings": [
           "Run/Debug Configuration: Node.js",
           "Before you start",
@@ -5693,7 +5468,6 @@
       "bodySha256": "d3d6753d6e30363c3cd1ba8dd3695dc1bc09c8cb7b614dc42106d069dd110316",
       "bodyLength": 16872,
       "bodyEvidence": {
-        "opening": "Create: `Run | Edit Configurations |` ![Add New Configuration](https://resources.jetbrains.com/help/img/idea/2026.3/app.expui.general.add.svg) `| NodeUnit` In this dialog, create configurations to run unit tests for Node.js applications.",
         "headings": [
           "Run/Debug Configuration: NodeUnit",
           "Before you start",
@@ -5720,7 +5494,6 @@
       "bodySha256": "f0c94c970e7b9ddbcaa5e87410648e3bfda75755b0682c69554f6af2b655cd24",
       "bodyLength": 25155,
       "bodyEvidence": {
-        "opening": "Create: `Run | Edit Configurations |` ![Add New Configuration](https://resources.jetbrains.com/help/img/idea/2026.3/app.expui.general.add.svg) `| NPM` In this dialog, create configurations for running [npm](https://docs.npmjs.com/misc/scripts) and [Yarn](https",
         "headings": [
           "Run/Debug Configuration: NPM",
           "Before you start",
@@ -5747,7 +5520,6 @@
       "bodySha256": "49cf9dfd9208073a2ffe39c3ba73e1707f9042f252605cff0a274964bcdc4a1c",
       "bodyLength": 13579,
       "bodyEvidence": {
-        "opening": "Create: `Run | Edit Configurations |` ![Add New Configuration](https://resources.jetbrains.com/help/img/idea/2026.3/app.expui.general.add.svg) `| NW.js` In this dialog, create configurations for running [NW.js](https://nwjs.io/) applications and debugging thei",
         "headings": [
           "Run/Debug Configuration: NW.js",
           "Before you start",
@@ -5774,7 +5546,6 @@
       "bodySha256": "341bc4cf32949233f3dbb73500d1d9ae26a16225fe5e14bc2da89d1da4ae7c70",
       "bodyLength": 12008,
       "bodyEvidence": {
-        "opening": "Use this dialog to create a run/debug configuration to be used for running and debugging the plugin projects. When you edit a run configuration (but not a run configuration template), you can specify the following options:",
         "headings": [
           "Run/Debug Configuration: Plugin",
           "Configuration",
@@ -5801,7 +5572,6 @@
       "bodySha256": "638482e51cf4bbc9186119202cbc89762826fa1e59977de322c6534e2cd4dde2",
       "bodyLength": 16899,
       "bodyEvidence": {
-        "opening": "Create: `Run | Edit Configurations |` ![Add New Configuration](https://resources.jetbrains.com/help/img/idea/2026.3/app.expui.general.add.svg) `| Protractor` In this dialog, create configurations for running and debugging AngularJS unit tests using the Protrac",
         "headings": [
           "Run/Debug Configuration: Protractor",
           "Before you start",
@@ -5828,7 +5598,6 @@
       "bodySha256": "99f50f4ecd6e78e1972770fb571a27018e896d2f7707ea11bb35073ef6b6e84e",
       "bodyLength": 15001,
       "bodyEvidence": {
-        "opening": "This functionality relies on the [Shell scripts](https://plugins.jetbrains.com/plugin/13122-shell-script) plugin, which is bundled and enabled in IntelliJ IDEA by default. If the relevant features are not available, make sure that you did not disable the plugi",
         "headings": [
           "Run/Debug Configuration: Shell Script",
           "Shell Script-specific configuration options",
@@ -5855,7 +5624,6 @@
       "bodySha256": "ed8d3207ddf8a6316923d4e38279872376684277d395670398465522ad1ad0d3",
       "bodyLength": 648,
       "bodyEvidence": {
-        "opening": "Support for [WebLogic](https://www.oracle.com/ru/java/weblogic/) is not bundled with IntelliJ IDEA. You can install the [WebLogic plugin](https://plugins.jetbrains.com/plugin/18722-weblogic) from JetBrains Marketplace as described in [Plugins](https://www.jetb",
         "headings": [
           "Run/Debug Configuration: WebLogic Server"
         ]
@@ -5878,7 +5646,6 @@
       "bodySha256": "93eebaa01636c29a32327b6a1f49eb23df0442a58c94aa1132ecfb9f25d6cb2f",
       "bodyLength": 689,
       "bodyEvidence": {
-        "opening": "Support for [WebSphere Server](https://www.ibm.com/cloud/websphere-application-server) is not bundled with IntelliJ IDEA. You can install the [WebSphere Server plugin](https://plugins.jetbrains.com/plugin/18723-websphere) from JetBrains Marketplace as describe",
         "headings": [
           "Run/Debug Configuration: WebSphere Server"
         ]
@@ -5901,7 +5668,6 @@
       "bodySha256": "bb67b16f8820ab7f6eb5232f2832abeeb1654d71c68dc435927883d19cf8039a",
       "bodyLength": 1364,
       "bodyEvidence": {
-        "opening": "Use this dialog to create, edit, adjust, or remove [run/debug configurations](https://www.jetbrains.com/help/idea/2026.3/run-debug-configuration.html.md), as well as to configure the default templates that will apply to all newly created run/debug configuratio",
         "headings": [
           "Run/debug configurations dialog",
           "See also",
@@ -5925,7 +5691,6 @@
       "bodySha256": "42bea0e9557fa268bb2648064d754cebd8bf39ce3fa04dec451e31a6a56dcde0",
       "bodyLength": 3053,
       "bodyEvidence": {
-        "opening": "Use this page to configure the sbt project settings. [sbt](https://www.jetbrains.com/help/idea/2026.3/sbt-support.html.md)",
         "headings": [
           "sbt",
           "See also",
@@ -5949,7 +5714,6 @@
       "bodySha256": "71d5de96377d5fd2c99ba078ee72a8ac7ae80cac655f4a2044d17d75eb5c43c1",
       "bodyLength": 5253,
       "bodyEvidence": {
-        "opening": "The sbt tool window is enabled automatically when you [create](https://www.jetbrains.com/help/idea/2026.3/get-started-with-scala.html.md#new-scala-project-sbt) or [open](https://www.jetbrains.com/help/idea/2026.3/sbt-support.html.md#import_sbt) your sbt projec",
         "headings": [
           "sbt tool window",
           "sbt",
@@ -5974,7 +5738,6 @@
       "bodySha256": "6d1c403fa1697b5a1eb5f482c58be5ad12f84a1c8e4f8e348b4e255dbb944c27",
       "bodyLength": 4919,
       "bodyEvidence": {
-        "opening": "The settings on this page define how your XML, HTML and XHTML files are validated. Local XML schema (XSD) and DTD files that are used to validate your XML files are listed in this section.",
         "headings": [
           "Schemas and DTDs",
           "External Schemas and DTDs",
@@ -6000,7 +5763,6 @@
       "bodySha256": "ca6da115e6bc1dfa611835461a6a9fa5e374e0475a1a46127f26170ac9359d7d",
       "bodyLength": 8457,
       "bodyEvidence": {
-        "opening": "Use this page to configure [file scopes](https://www.jetbrains.com/help/idea/2026.3/configuring-scopes-and-file-colors.html.md). A scope ![the Scope icon](https://resources.jetbrains.com/help/img/idea/2026.3/app-client.expui.ide.localScope.svg) is a named set ",
         "headings": [
           "Scopes",
           "Main toolbar",
@@ -6026,7 +5788,6 @@
       "bodySha256": "cf69fe04c31c8f74bf37cf0198af7af071578baf5b5c52421e97d3059aaae2f5",
       "bodyLength": 4034,
       "bodyEvidence": {
-        "opening": "IntelliJ IDEA provides its own storage for trusted certificates. Server certificates are used to establish secure connections for various tools and services you may have configured in the IDE. These certificates affect tools such as Gradle and Maven, as well a",
         "headings": [
           "Server Certificates",
           "Untrusted server certificate",
@@ -6052,7 +5813,6 @@
       "bodySha256": "97285e06592ccb7a62c137adffe5b1a68d126a8540f854a81ac84f70be6c5e2b",
       "bodyLength": 76243,
       "bodyEvidence": {
-        "opening": "The Services tool window lets you manage various services used in your development workflow, such as run/debug configurations, application servers, database sessions, connections to Kubernetes clusters and Docker. Plugin developers can add other services throu",
         "headings": [
           "Services tool window",
           "Run/debug configurations",
@@ -6078,7 +5838,6 @@
       "bodySha256": "383a8322b9b8603c051bc3fa66f1f0202aed4e1072634c8d6a92dd730ce0d79e",
       "bodyLength": 1531,
       "bodyEvidence": {
-        "opening": "Use this dialog to change the IntelliJ IDEA settings: both [global](https://www.jetbrains.com/help/idea/2026.3/configuring-project-and-ide-settings.html.md) and [project-specific ones](https://www.jetbrains.com/help/idea/2026.3/configure-project-settings.html.",
         "headings": [
           "Settings"
         ]
@@ -6101,7 +5860,6 @@
       "bodySha256": "7abddfa97c65cf6c3ff625c2d780181a554363e3e375ace2e6abb740bad36378",
       "bodyLength": 674,
       "bodyEvidence": {
-        "opening": "The Settings Repository plugin is deprecated and not bundled with IntelliJ IDEA. It is still available for installation in JetBrains Marketplace. You can find the documentation for Settings Repository in the [earlier version of IntelliJ IDEA Help](https://www.",
         "headings": [
           "Settings Repository"
         ]
@@ -6121,7 +5879,6 @@
       "bodySha256": "d72a25464d796dffc70cb6707ff0292740deb0c148b0e0b1131d3bedbd38a257",
       "bodyLength": 12536,
       "bodyEvidence": {
-        "opening": "Use this page to enable or disable specific [smart keys](https://www.jetbrains.com/help/idea/2026.3/using-code-editor.html.md#smart-keys) and to define which actions you want to be invoked automatically. [Select, copy, paste code](https://www.jetbrains.com/hel",
         "headings": [
           "Smart Keys",
           "See also",
@@ -6145,7 +5902,6 @@
       "bodySha256": "050783b58f765e76e0aee1599c31d9835c3f9d98b914c0da5303835c8113464b",
       "bodyLength": 3565,
       "bodyEvidence": {
-        "opening": "Use this settings page to configure typing assistance features in HTML, XML, and CSS. For more information, refer to the dedicated topics for [HTML](https://www.jetbrains.com/help/idea/2026.3/editing-html-files.html.md), [XML](https://www.jetbrains.com/help/id",
         "headings": [
           "Smart Keys settings: HTML/CSS",
           "XML/HTML",
@@ -6169,7 +5925,6 @@
       "bodySha256": "4aa98057f2d0c9e803287e0fd9ed966e36bf42f9669a729b3535d8de0cfeb75e",
       "bodyLength": 5070,
       "bodyEvidence": {
-        "opening": "Use this settings page to configure typing assistance features in JavaScript. For more information about JavaScript support in IntelliJ IDEA, see [JavaScript](https://www.jetbrains.com/help/idea/2026.3/javascript-specific-guidelines.html.md).",
         "headings": [
           "Smart Keys settings: JavaScript",
           "Automatically replace string literal with template string on typing '${'",
@@ -6195,7 +5950,6 @@
       "bodySha256": "1faf3e0d9978140a267636c0c80054a4c15464bcac09e11dd0ef49a655af0c71",
       "bodyLength": 3173,
       "bodyEvidence": {
-        "opening": "Use this settings page to configure typing assistance features in JSON. For more information about JSON support in IntelliJ IDEA, see [JSON](https://www.jetbrains.com/help/idea/2026.3/json.html.md).",
         "headings": [
           "Smart Keys settings: JSON"
         ]
@@ -6217,7 +5971,6 @@
       "bodySha256": "3e18baccaec5c80b26a0b86f02838dec7ac9b42a3ef93cb126ee018a6c5a00fb",
       "bodyLength": 3455,
       "bodyEvidence": {
-        "opening": "Use this settings page to configure typing assistance features in Markdown. For more information about Markdown support in IntelliJ IDEA, see [Markdown](https://www.jetbrains.com/help/idea/2026.3/markdown.html.md).",
         "headings": [
           "Smart Keys settings: Markdown",
           "Tables",
@@ -6243,7 +5996,6 @@
       "bodySha256": "2fbc7982d42a66e9255abc4362d01e4558ed881e4013caa771417986eb00a6cf",
       "bodyLength": 5149,
       "bodyEvidence": {
-        "opening": "Use this settings page to configure typing assistance features in PHP. For more information about PHP support in IntelliJ IDEA, see [PHP](https://www.jetbrains.com/help/idea/2026.3/php-specific-guidelines.html.md).",
         "headings": [
           "Smart Keys settings: PHP"
         ]
@@ -6265,7 +6017,6 @@
       "bodySha256": "d8914503c6eb70963f9edf401afe006c085fc59c73d50489d4ecf626ba3b95b6",
       "bodyLength": 2182,
       "bodyEvidence": {
-        "opening": "Use this settings page to configure typing assistance features in Python. For more information about Python support in IntelliJ IDEA, see [Python language support](https://www.jetbrains.com/help/idea/2026.3/python.html.md).",
         "headings": [
           "Smart Keys settings: Python"
         ]
@@ -6287,7 +6038,6 @@
       "bodySha256": "0c6076175cbc41937c7db7e0748d62ee32e6d09fcf7f1691a5ca758d2ac3a784",
       "bodyLength": 1241,
       "bodyEvidence": {
-        "opening": "Use this settings page to configure typing assistance features in Ruby. For more information about Ruby support in IntelliJ IDEA, see [Ruby](https://www.jetbrains.com/help/idea/2026.3/ruby-plugin.html.md).",
         "headings": [
           "Smart Keys settings: Ruby",
           "See also",
@@ -6311,7 +6061,6 @@
       "bodySha256": "c5bcb4a1ab6a8b0f55f91d570f1f490c5dadff2f4f27366a63e9f819a195dc90",
       "bodyLength": 1537,
       "bodyEvidence": {
-        "opening": "Use this settings page to configure typing assistance features in Scala. For more information about Scala support in IntelliJ IDEA, see [Get started with Scala](https://www.jetbrains.com/help/idea/2026.3/get-started-with-scala.html.md).",
         "headings": [
           "Smart Keys settings: Scala"
         ]
@@ -6333,7 +6082,6 @@
       "bodySha256": "1845055caa6619eac8e47359feacc7c4e515c102120d41ac5c6204c855793098",
       "bodyLength": 1926,
       "bodyEvidence": {
-        "opening": "Use this settings page to configure typing assistance features in SQL. For more information about SQL support in IntelliJ IDEA, refer to [Database Tools and SQL](https://www.jetbrains.com/help/idea/2026.3/relational-databases.html.md).",
         "headings": [
           "Smart Keys settings: SQL"
         ]
@@ -6355,7 +6103,6 @@
       "bodySha256": "93ca55f2146e86a61511d6a73d4ce69b31f0169abffba59665cc3b5e23741646",
       "bodyLength": 998,
       "bodyEvidence": {
-        "opening": "Use this settings page to configure typing assistance features in Twig. The Twig template engine is shipped with the [Symfony](https://symfony.com/) framework.",
         "headings": [
           "Smart Keys settings: Twig"
         ]
@@ -6377,7 +6124,6 @@
       "bodySha256": "78a2b61274e86802bdb78b1877d09cd5d325bfcbad938f43e02a6180505672b8",
       "bodyLength": 1482,
       "bodyEvidence": {
-        "opening": "Use this settings page to configure typing assistance features in YAML. For more information about YAML support in IntelliJ IDEA, see [YAML](https://www.jetbrains.com/help/idea/2026.3/yaml.html.md).",
         "headings": [
           "Smart Keys settings: YAML"
         ]
@@ -6399,7 +6145,6 @@
       "bodySha256": "d53013a750d3a6c40ba29cd9789c0e7b0b844b0f145939df439ade7f6f600973",
       "bodyLength": 5263,
       "bodyEvidence": {
-        "opening": "This page lets you specify the SQL dialects (DBMS-specific versions of SQL) used in various scopes. File, Project, and Global are scopes that define what dialect to be applied in the scope of a single file, a folder with SQL files that is attached to the proje",
         "headings": [
           "SQL Dialects",
           "Supported SQL dialects",
@@ -6425,7 +6170,6 @@
       "bodySha256": "bf12fbbbe53088b98b240ab584ae9682150358bb371e3f0a01003b3a68d1aed3",
       "bodyLength": 3475,
       "bodyEvidence": {
-        "opening": "By using SQL resolution scopes, you can associate a folder or a file with a specific data source. When you set this mapping, you can use coding assistance that corresponds to the associated data source. When SQL resolution scopes are set, the IDE suggests data",
         "headings": [
           "SQL Resolution Scopes",
           "Settings"
@@ -6448,7 +6192,6 @@
       "bodySha256": "5af39e618e4b4e81d72a0bdd6e53e538d4ccf5c916f7a47fd3ca53b29c528594",
       "bodyLength": 7316,
       "bodyEvidence": {
-        "opening": "Use this page to [create SSH configurations](https://www.jetbrains.com/help/idea/2026.3/create-ssh-configurations.html.md), which can be used for configuring remote interpreters, [connecting to SFTP deployment servers](https://www.jetbrains.com/help/idea/2026.",
         "headings": [
           "SSH Configurations",
           "SSH configuration settings",
@@ -6474,7 +6217,6 @@
       "bodySha256": "f726b6e70532b264768be1f501c6da6cef049e13d2c03956a1ac546b5cab3bd5",
       "bodyLength": 2512,
       "bodyEvidence": {
-        "opening": "Use this dialog to appoint a remote Web server or a Vagrant instance (virtual machine) to access through the [SSH terminal](https://www.jetbrains.com/help/idea/2026.3/running-ssh-terminal.html.md), configure connection with the destination environment, and cho",
         "headings": [
           "SSH Terminal",
           "See also",
@@ -6499,7 +6241,6 @@
       "bodySha256": "4ff9770be4b77c7b5a73c7ba9ea27017915ba38228cdceb48e92ec8d16549f79",
       "bodyLength": 2992,
       "bodyEvidence": {
-        "opening": "On this page, create a list of run/debug configurations to be launched automatically on the project start. This may be helpful if you run some Grunt or Gulp.js tasks or npm scripts on a regular basis. All you need is just add the run/debug configurations that ",
         "headings": [
           "Startup Tasks",
           "See also",
@@ -6523,7 +6264,6 @@
       "bodySha256": "3cd7eb65dd48e7247064d25897b98f9092d5d3880c580cccdb631040cfba2b2a",
       "bodyLength": 1135,
       "bodyEvidence": {
-        "opening": "The page shows a list of links to the pages where you can activate and configure various tools related to working with CSS, Sass, and SCSS code. [Stylelint](https://www.jetbrains.com/help/idea/2026.3/using-stylelint-code-quality-tool.html.md) [Sass and SCSS in",
         "headings": [
           "Style Sheets",
           "See also",
@@ -6547,7 +6287,6 @@
       "bodySha256": "ef48e0546f83c4db2e8fc9217634595e2f606c7655c41a0338c65ccfa99e91ed",
       "bodyLength": 3551,
       "bodyEvidence": {
-        "opening": "",
         "headings": [
           "System Settings",
           "Project",
@@ -6571,7 +6310,6 @@
       "bodySha256": "1ccc817fda08d7a188fe7417a51e6f2277c03e3a0f6da0bbd3a1b3a84eb871eb",
       "bodyLength": 2724,
       "bodyEvidence": {
-        "opening": "Configure code style for indents, TAB and SPACE characters. Use this page to configure formatting options for SQL files. When you change these settings, the Preview pane shows how this will affect your code.",
         "headings": [
           "Tabs and Indents",
           "See also",
@@ -6595,7 +6333,6 @@
       "bodySha256": "f5baf1e12a9795e72519ff14cb6966a546303e958e4f8513f4468b0e26cd50f4",
       "bodyLength": 1485,
       "bodyEvidence": {
-        "opening": "`File | Settings | Languages & Frameworks | Template Data Languages` for Windows and Linux `IntelliJ IDEA | Settings | Languages & Frameworks | Template Data Languages` for macOS To get coding assistance for [template data languages](https://www.jetbrains.com/",
         "headings": [
           "Template Data Languages",
           "See also",
@@ -6619,7 +6356,6 @@
       "bodySha256": "d02fdbbdfe0779e2429c7b6e04fc10cc978936fd2cc10e73c9083b10c25f2b0b",
       "bodyLength": 10652,
       "bodyEvidence": {
-        "opening": "Use this page to customize the settings of the [embedded terminal emulator](https://www.jetbrains.com/help/idea/2026.3/terminal-emulator.html.md). This functionality relies on the [Terminal](https://plugins.jetbrains.com/plugin/13123) plugin, which is bundled ",
         "headings": [
           "Terminal settings",
           "Terminal engines",
@@ -6645,7 +6381,6 @@
       "bodySha256": "04c2e55b7bb1463b4b7006cfa1e359124752673b1aa80f5d7f404fd77a3d70d3",
       "bodyLength": 2205,
       "bodyEvidence": {
-        "opening": "Use this page to import the [TextMate/SublimeText 2 bundles](http://manual.macromates.com/en/bundles#bundles), and to map the color scheme of IntelliJ IDEA to that of TextMate. This functionality relies on the [TextMate Bundles](https://plugins.jetbrains.com/p",
         "headings": [
           "TextMate Bundles",
           "See also",
@@ -6669,7 +6404,6 @@
       "bodySha256": "6dd8693eaabcc74a9a4126b8f5a509bfce5e65998cc2cf166e2de7a40011682c",
       "bodyLength": 3347,
       "bodyEvidence": {
-        "opening": "On this settings page, you can configure [TODO patterns](https://www.jetbrains.com/help/idea/2026.3/using-todo.html.md) . Manage the list of TODO patterns recognized by IntelliJ IDEA.",
         "headings": [
           "TODO",
           "Multiline comments",
@@ -6694,7 +6428,6 @@
       "bodySha256": "848b9c6b62a60102928114c7ba747b7898a31c171d7fb6f53a9042e25ca023f8",
       "bodyLength": 3875,
       "bodyEvidence": {
-        "opening": "IntelliJ IDEA constantly scans your project for comments in the source code that match specific [TODO patterns](https://www.jetbrains.com/help/idea/2026.3/using-todo.html.md) and displays them in the TODO tool window. The TODO tool window (`View | Tool Windows",
         "headings": [
           "TODO tool window",
           "Toolbar buttons",
@@ -6718,7 +6451,6 @@
       "bodySha256": "a242c42f2c0a984c8140c17c4e19279ba620a04a224b99f20ccf07f11be13a81",
       "bodyLength": 664,
       "bodyEvidence": {
-        "opening": "When you select the Tools category in the left-hand pane, its main subcategories are listed in the right-hand part of the dialog.",
         "headings": [
           "Tools"
         ]
@@ -6738,7 +6470,6 @@
       "bodySha256": "b7f584fb467c609e4774bd590dc0e0757e4df895d73e8fc31fb0b4dabd3d535a",
       "bodyLength": 6437,
       "bodyEvidence": {
-        "opening": "If you choose the Project alias, IntelliJ IDEA will automatically use the project default interpreter from the Node runtime field on the [JavaScript Runtime](https://www.jetbrains.com/help/idea/2026.3/javascript-runtime.html.md) page . In most cases, IntelliJ ",
         "headings": [
           "TypeScript",
           "Node.js runtime",
@@ -6764,7 +6495,6 @@
       "bodySha256": "96095616620213b4a28bea8938fbddfb86e2ae8959371fe2f7e84825e96cb809",
       "bodyLength": 9061,
       "bodyEvidence": {
-        "opening": "The TypeScript tool window lists compilation errors in TypeScript code. This list is not affected by changes you make to your code and is updated only when you invoke compilation again. IntelliJ IDEA shows the TypeScript tool window only when the TypeScript la",
         "headings": [
           "TypeScript tool window",
           "Compile Errors",
@@ -6790,7 +6520,6 @@
       "bodySha256": "1eb08280cae0b81a3bb0017cc45ec60defcfe9851a84936ac357863683ee18c8",
       "bodyLength": 14494,
       "bodyEvidence": {
-        "opening": "This tab is available when local information is synchronized with the server (<specific_VCS> | Update Project). The Commits area shows a list of all commits performed since you last [synced with the remote](https://www.jetbrains.com/help/idea/2026.3/sync-with-",
         "headings": [
           "Update info tab",
           "Toolbar",
@@ -6817,7 +6546,6 @@
       "bodySha256": "0d86e6d751ecb17bfa6b4c1663fc390657c8077677808e4b38e55c30cbf61978",
       "bodyLength": 4696,
       "bodyEvidence": {
-        "opening": "For more information about working with user parameters, refer to the [corresponding chapter of Run queries](https://www.jetbrains.com/help/idea/2026.3/run-a-query.html.md#user_parameters) topic.",
         "headings": [
           "User Parameters"
         ]
@@ -6839,7 +6567,6 @@
       "bodySha256": "3dac80a3419b0c02e82ea1ec519f7cc3c3a4b7582a5f932c9d5d085185f4cdbf",
       "bodyLength": 9851,
       "bodyEvidence": {
-        "opening": "Create: `Run | Edit Configurations |` ![Add New Configuration](https://resources.jetbrains.com/help/img/idea/2026.3/app.expui.general.add.svg) `| utPLSQL Test` With the utPLSQL Test configuration, you can test packages, functions, procedures, triggers, views, ",
         "headings": [
           "utPLSQL Test",
           "Common settings",
@@ -6864,7 +6591,6 @@
       "bodySha256": "b7f4996df78de2989280c59be39b1449eae3522e386a0c6e43119405ae1f0b3b",
       "bodyLength": 1764,
       "bodyEvidence": {
-        "opening": "Use this page to specify the validation settings for your application.",
         "headings": [
           "Validation"
         ]
@@ -6887,7 +6613,6 @@
       "bodySha256": "9a437543876787e43bd71d6c127ec298fc5792f94db9d8a4f8ec780c1c25ad23",
       "bodyLength": 3502,
       "bodyEvidence": {
-        "opening": "This tool window is available if [version control integration is enabled](https://www.jetbrains.com/help/idea/2026.3/enabling-version-control.html.md) for your project. The tool window accommodates several views/tabs, which display VCS-related information and ",
         "headings": [
           "Version Control window",
           "Title bar context menu and buttons",
@@ -6913,7 +6638,6 @@
       "bodySha256": "61ae263ffcae55a3bc7ac3dc2af16e0e49e039d19b18b2b29fe1d67267a127b0",
       "bodyLength": 1638,
       "bodyEvidence": {
-        "opening": "[Vim in IntelliJ IDEA](https://www.jetbrains.com/help/idea/2026.3/using-product-as-the-vim-editor.html.md)",
         "headings": [
           "Vim Emulation",
           "See also",
@@ -6937,7 +6661,6 @@
       "bodySha256": "66f00f41753c16537f010e74c6962c4ca5166d67cefe66392182c0743be581ea",
       "bodyLength": 11030,
       "bodyEvidence": {
-        "opening": "* Integrate installations of web browsers with IntelliJ IDEA, activate or deactivate . * Specify whether a browser will be launched by running its executable file or through the default system command .",
         "headings": [
           "Web Browsers and Preview",
           "Browsers",
@@ -6963,7 +6686,6 @@
       "bodySha256": "56de69028f1d15eb4a8c5e622acf78cc680369d2217b5896a2b5f09aae8f30b6",
       "bodyLength": 1694,
       "bodyEvidence": {
-        "opening": "Use this dialog to specify the Web context settings that IntelliJ IDEA uses to resolve Web paths in HTML and JSP for a file, directory, or the entire project. Procedure: Install the Jakarta EE: Server Pages (JSP) plugin",
         "headings": [
           "Web Contexts",
           "See also",
@@ -6987,7 +6709,6 @@
       "bodySha256": "4fcb9a0671fad20ca92948cfde65042ce2b93a57e1e16806f6f84baf2d0252ae",
       "bodyLength": 2274,
       "bodyEvidence": {
-        "opening": "Use this dialog to specify the default server name and port for generating URL addresses of Web services, as well as the paths to installation directories of Web service engines that cannot be enabled directly via dedicated facets. [Enable web service developm",
         "headings": [
           "Web Services",
           "See also",
@@ -7011,7 +6732,6 @@
       "bodySha256": "37eab5e592db05f2522ee8cb0eb01e446582e5e5b28ab6de2bed1f2aa31c33ba",
       "bodyLength": 622,
       "bodyEvidence": {
-        "opening": "The Web tool window is no longer available in IntelliJ IDEA. Instead, you can use the [Endpoints tool window](https://www.jetbrains.com/help/idea/2026.3/endpoints-tool-window.html.md) to view endpoints detected in your project, generate HTTP requests, and crea",
         "headings": [
           "Web tool window",
           "See also",
@@ -7034,7 +6754,6 @@
       "bodySha256": "d2a430a185af19f2c66f8f9d243e5aa96354327416279c362b6cab7a08d121a7",
       "bodyLength": 1514,
       "bodyEvidence": {
-        "opening": "Configure what formatting to preserve when you reformat your code. Use this page to configure formatting options for SQL files. When you change these settings, the Preview pane shows how this will affect your code.",
         "headings": [
           "Wrapping",
           "See also",
@@ -7058,7 +6777,6 @@
       "bodySha256": "aadbb1b348da1e09e765ebc097fdb8f33cfe0a5ddd119c7bae796c565e305653",
       "bodyLength": 1470,
       "bodyEvidence": {
-        "opening": "Use this dialog to configure your .properties file. This file contains lists of catalog.xml files. The catalog.xml files contain the information on how to resolve various PUBLIC and SYSTEM identifiers during XML processing. [Schemas and DTDs](https://www.jetbr",
         "headings": [
           "XML Catalog",
           "See also",
@@ -7082,7 +6800,6 @@
       "bodySha256": "a7afa6f95acda40e231c9b43d8f2289e743c39170771e756b70a6a782e0cd7fd",
       "bodyLength": 2953,
       "bodyEvidence": {
-        "opening": "This page appears if [XPathView + XSLT](https://www.jetbrains.com/help/idea/2026.3/xpath-and-xslt-support.html.md) plugin is enabled. In this page, configure the IntelliJ IDEA behaviour during interactive execution of XPath expressions. This functionality reli",
         "headings": [
           "XPath Viewer",
           "See also",

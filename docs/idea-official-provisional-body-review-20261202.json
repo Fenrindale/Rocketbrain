@@ -41,8 +41,7 @@
           "Object view",
           "Productivity tips"
         ],
-        "procedureCount": 0,
-        "conditionLines": []
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -73,10 +72,7 @@
           "Procedures",
           "Reference"
         ],
-        "procedureCount": 4,
-        "conditionLines": [
-          ": Grammar mistakes. This severity comes from the bundled Natural Languages plugin. For more information, refer to Grammar."
-        ]
+        "procedureCount": 4
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -107,8 +103,7 @@
         "headings": [
           "Compare profiler snapshots"
         ],
-        "procedureCount": 1,
-        "conditionLines": []
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -138,8 +133,7 @@
         "headings": [
           "CPU and memory live charts"
         ],
-        "procedureCount": 4,
-        "conditionLines": []
+        "procedureCount": 4
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -174,8 +168,7 @@
           "Open snapshots",
           "Native profiling"
         ],
-        "procedureCount": 6,
-        "conditionLines": []
+        "procedureCount": 6
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -209,10 +202,7 @@
           "Java Flight Recorder",
           "JFR configurations"
         ],
-        "procedureCount": 5,
-        "conditionLines": [
-          "> The flag unlocks commercial features that are the products Oracle Java SE Advanced or Oracle Java SE Suite. Before enabling them, read Oracle Binary Code License Agreement for the JAVA SE Platform Products carefully."
-        ]
+        "procedureCount": 5
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -244,12 +234,7 @@
           "See also",
           "Concepts"
         ],
-        "procedureCount": 5,
-        "conditionLines": [
-          "Procedure: Install the Dependency Structure Matrix plugin",
-          "This functionality relies on the Dependency Structure Matrix  plugin, which   you need to install and enable.",
-          "> The Dependency Structure Matrix plugin is not available in IntelliJ IDEA without the Ultimate subscription."
-        ]
+        "procedureCount": 5
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -281,8 +266,7 @@
           "Disable highlighting, but keep the fix",
           "Change the highlighting level for a file"
         ],
-        "procedureCount": 9,
-        "conditionLines": []
+        "procedureCount": 9
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -314,12 +298,7 @@
           "Report false positives",
           "Malicious dependencies"
         ],
-        "procedureCount": 10,
-        "conditionLines": [
-          "The bundled IntelliJ IDEA Package Checker plugin is powered by https://www.mend.io/ The plugin analyzes Gradle, Maven, NPM, PyPI, and sbt dependencies for known vulnerabilities. It allows you to handle such cases by retrieving information about a vulnerable dependency and updating it to the latest released version.",
-          "Procedure: Enable the Package Checker plugin",
-          "This functionality relies on the Package Checker  plugin, which  is bundled and enabled in IntelliJ IDEA   by default. If the relevant features are not available, make sure that you did not disable the plugin."
-        ]
+        "procedureCount": 10
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -351,10 +330,7 @@
           "Share project-level profiles",
           "Share IDE-level profiles"
         ],
-        "procedureCount": 5,
-        "conditionLines": [
-          "* Use the Backup and Sync plugin to synchronize profiles and their settings between IDEs."
-        ]
+        "procedureCount": 5
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -388,8 +364,7 @@
           "Memory allocation profiling",
           "Profiling workflow"
         ],
-        "procedureCount": 0,
-        "conditionLines": []
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -420,11 +395,7 @@
           "Analyze module diagrams",
           "Manage module dependencies diagram"
         ],
-        "procedureCount": 1,
-        "conditionLines": [
-          "> Required plugin: Diagrams",
-          "> The plugin is installed and enabled by default."
-        ]
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -456,10 +427,7 @@
           "Toolbar",
           "Context menu options"
         ],
-        "procedureCount": 0,
-        "conditionLines": [
-          "| !Link Project with Cloud | Link Project with Cloud | Link your project and upload the report to Qodana Cloud. Alternatively, you can do it from the main menu: `Tools \\| Qodana \\| Link Project with Cloud`. For more information, refer to Open report from Qodana Cloud.  |"
-        ]
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -493,8 +461,7 @@
           "Line profiler",
           "Flame Graph"
         ],
-        "procedureCount": 11,
-        "conditionLines": []
+        "procedureCount": 11
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -526,11 +493,7 @@
           "Analyze code on commit",
           "Run code inspection with Qodana"
         ],
-        "procedureCount": 5,
-        "conditionLines": [
-          "This functionality relies on the Qodana  plugin, which  is bundled and enabled in IntelliJ IDEA   by default. If the relevant features are not available, make sure that you did not disable the plugin.     For more information, refer to Open plugin settings.",
-          "For more information about Qodana, refer to its documentation."
-        ]
+        "procedureCount": 5
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -561,12 +524,7 @@
           "Add Maven support",
           "Develop with Maven"
         ],
-        "procedureCount": 3,
-        "conditionLines": [
-          "* Plugin: Maven plugins extend its functionality by providing additional goals and tasks. They automate tasks such as compiling, testing, packaging, and deployment.",
-          "* By default, you have the Maven plugin installed and enabled in IntelliJ IDEA. If it is not, check the IDE settings. !The Plugins settings dialog",
-          "<plugin>"
-        ]
+        "procedureCount": 3
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -598,10 +556,7 @@
           "Step 3. Run the application with Gradle",
           "Step 4. Run tests"
         ],
-        "procedureCount": 7,
-        "conditionLines": [
-          "> Required plugins: Gradle and Gradle for Java (installed and enabled by default)"
-        ]
+        "procedureCount": 7
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -633,11 +588,7 @@
           "Dependency analyzer",
           "Dependency analyzer tool window reference"
         ],
-        "procedureCount": 8,
-        "conditionLines": [
-          "> Required plugins for working with diagrams: Diagrams. The plugin is bundled and enabled by default.",
-          "> Required plugins for adding Gradle dependencies: Kotlin. The plugin is bundled and enabled by default."
-        ]
+        "procedureCount": 8
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -665,8 +616,7 @@
         "headings": [
           "Gradle JVM selection"
         ],
-        "procedureCount": 4,
-        "conditionLines": []
+        "procedureCount": 4
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -698,12 +648,7 @@
           "Unlink a linked Gradle project",
           "Ignore a Gradle project"
         ],
-        "procedureCount": 15,
-        "conditionLines": [
-          "For more information, refer to https://github.com/JetBrains/gradle-idea-ext-plugin.",
-          "2. Add the following plugin to support package prefixes:",
-          "id(\"org.jetbrains.gradle.plugin.idea-ext\") version \"0.5\""
-        ]
+        "procedureCount": 15
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -735,8 +680,7 @@
           "Assign a shortcut to a Gradle task",
           "Configure running triggers for Gradle tasks"
         ],
-        "procedureCount": 11,
-        "conditionLines": []
+        "procedureCount": 11
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -768,12 +712,7 @@
           "Add a scope for the Maven dependency",
           "Work with Maven transitive dependencies"
         ],
-        "procedureCount": 15,
-        "conditionLines": [
-          "<plugin>",
-          "<artifactId>maven-compiler-plugin</artifactId>",
-          "</plugin>"
-        ]
+        "procedureCount": 15
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -805,8 +744,7 @@
           "Associate Maven goals with keyboard shortcuts",
           "Debug Maven goals"
         ],
-        "procedureCount": 8,
-        "conditionLines": []
+        "procedureCount": 8
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -836,8 +774,7 @@
           "Declare Maven profiles",
           "Activate Maven profiles"
         ],
-        "procedureCount": 4,
-        "conditionLines": []
+        "procedureCount": 4
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -867,8 +804,7 @@
           "Link and unlink a Maven project",
           "Delegate build and run actions to Maven"
         ],
-        "procedureCount": 11,
-        "conditionLines": []
+        "procedureCount": 11
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -900,8 +836,7 @@
           "Introduce Property dialog",
           "See also"
         ],
-        "procedureCount": 2,
-        "conditionLines": []
+        "procedureCount": 2
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -931,12 +866,7 @@
           "Strings and method calls",
           "Task configuration"
         ],
-        "procedureCount": 4,
-        "conditionLines": [
-          "> Required plugin: Gradle (installed and enabled by default)",
-          "If your build script uses the legacy `apply plugin:` syntax, IntelliJ IDEA highlights it with the Use 'plugins' block instead of 'apply plugin' inspection. Migrating to the `plugins {}` block enables type-safe accessors for the plugin's extensions and tasks.",
-          "Procedure: Replace apply plugin with the plugins block"
-        ]
+        "procedureCount": 4
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -962,8 +892,7 @@
         "headings": [
           "Publish a Java library to a Maven repository"
         ],
-        "procedureCount": 5,
-        "conditionLines": []
+        "procedureCount": 5
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -989,8 +918,7 @@
         "headings": [
           "Set up JNI development in Gradle project"
         ],
-        "procedureCount": 2,
-        "conditionLines": []
+        "procedureCount": 2
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -1019,8 +947,7 @@
         "headings": [
           "Testing in Gradle"
         ],
-        "procedureCount": 4,
-        "conditionLines": []
+        "procedureCount": 4
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -1050,12 +977,7 @@
           "Testing in Maven",
           "Debug tests with Maven"
         ],
-        "procedureCount": 5,
-        "conditionLines": [
-          "You can also pass the Maven Surefire plugin parameters when you run JUnit or TestNg tests and the Maven Failsafe plugin parameters for running integration tests. The Maven surefire plugin is declared in the super POM by default, but you can adjust its settings in your project's POM.",
-          "!the Maven tool window Note that goals specified in the Maven surefire plugin will be activated at this phase and all tests in a project or in a module will be run.",
-          "For more information, refer to the Maven documentation and the remote debugging process."
-        ]
+        "procedureCount": 5
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -1083,8 +1005,7 @@
         "headings": [
           "Change Signature for Scala"
         ],
-        "procedureCount": 0,
-        "conditionLines": []
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -1115,8 +1036,7 @@
           "See also",
           "External Links"
         ],
-        "procedureCount": 1,
-        "conditionLines": []
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -1147,8 +1067,7 @@
           "See also",
           "Reference"
         ],
-        "procedureCount": 1,
-        "conditionLines": []
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -1180,8 +1099,7 @@
           "Special notes for the Extract Parameter refactoring",
           "Side effects"
         ],
-        "procedureCount": 1,
-        "conditionLines": []
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -1213,8 +1131,7 @@
           "Example",
           "See also"
         ],
-        "procedureCount": 2,
-        "conditionLines": []
+        "procedureCount": 2
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -1243,8 +1160,7 @@
           "Find and replace code duplicates",
           "Example"
         ],
-        "procedureCount": 1,
-        "conditionLines": []
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -1276,8 +1192,7 @@
           "Inline method dialog",
           "Inline super class dialog"
         ],
-        "procedureCount": 0,
-        "conditionLines": []
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -1310,8 +1225,7 @@
           "Build with Gradle",
           "Build with Maven"
         ],
-        "procedureCount": 5,
-        "conditionLines": []
+        "procedureCount": 5
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -1338,11 +1252,7 @@
         "headings": [
           "Build tools glossary"
         ],
-        "procedureCount": 0,
-        "conditionLines": [
-          "| Import (deprecated) | A process of opening, loading a project into the IDE, executing code from its build scripts, and synchronizing the project's dependencies. |",
-          "| Sync (deprecated) | A process of synchronizing all linked projects and their dependencies after opening the main project inside the IDE. |"
-        ]
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -1377,11 +1287,7 @@
           "See also",
           "Build Tools"
         ],
-        "procedureCount": 0,
-        "conditionLines": [
-          "IntelliJ IDEA has its own native build system, or you can use an external build tool such as Maven, Gradle, Ant, Gant, or sbt (for the Scala plugin) to build and deploy your project.",
-          "* sbt for the Scala plugin"
-        ]
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -1410,12 +1316,7 @@
         "headings": [
           "Bytecode viewer"
         ],
-        "procedureCount": 2,
-        "conditionLines": [
-          "Procedure: Enable the Bytecode Viewer plugin",
-          "This functionality relies on the   plugin, which  is bundled and enabled in IntelliJ IDEA   by default. If the relevant features are not available, make sure that you did not disable the plugin.",
-          "2. Find the Bytecode Viewer plugin and click Enable."
-        ]
+        "procedureCount": 2
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -1445,8 +1346,7 @@
         "headings": [
           "Configure SDK documentation"
         ],
-        "procedureCount": 2,
-        "conditionLines": []
+        "procedureCount": 2
       },
       "reviewDepth": "official-body-selected-action-passages",
       "directInstalledObservation": false,
@@ -1479,8 +1379,7 @@
           "Add a new content root",
           "Exclude files and folders"
         ],
-        "procedureCount": 8,
-        "conditionLines": []
+        "procedureCount": 8
       },
       "reviewDepth": "official-body-selected-action-passages",
       "directInstalledObservation": false,
@@ -1509,8 +1408,7 @@
         "headings": [
           "File nesting rules"
         ],
-        "procedureCount": 1,
-        "conditionLines": []
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-selected-action-passages",
       "directInstalledObservation": false,
@@ -1541,8 +1439,7 @@
           "Variable methods",
           "Custom template variables"
         ],
-        "procedureCount": 0,
-        "conditionLines": []
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-selected-action-passages",
       "directInstalledObservation": false,
@@ -1573,8 +1470,7 @@
           "See also",
           "Reference"
         ],
-        "procedureCount": 4,
-        "conditionLines": []
+        "procedureCount": 4
       },
       "reviewDepth": "official-body-selected-action-passages",
       "directInstalledObservation": false,
@@ -1607,10 +1503,7 @@
           "Make IntelliJ IDEA the default app for specific file types",
           "Ignore files and folders"
         ],
-        "procedureCount": 8,
-        "conditionLines": [
-          "> If you are working on a language that is not supported in IntelliJ IDEA by default, there might be plugins supporting that language depending on the IntelliJ IDEA edition. The file type gets automatically associated with the plugin as soon as the plugin is correctly installed."
-        ]
+        "procedureCount": 8
       },
       "reviewDepth": "official-body-selected-action-passages",
       "directInstalledObservation": false,
@@ -1642,8 +1535,7 @@
           "Before launch",
           "See also"
         ],
-        "procedureCount": 0,
-        "conditionLines": []
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-selected-action-passages",
       "directInstalledObservation": false,
@@ -1676,8 +1568,7 @@
           "Exclude library items",
           "Configure a custom remote repository"
         ],
-        "procedureCount": 13,
-        "conditionLines": []
+        "procedureCount": 13
       },
       "reviewDepth": "official-body-selected-action-passages",
       "directInstalledObservation": false,
@@ -1708,8 +1599,7 @@
           "Configure a dependency scope",
           "Sort dependencies"
         ],
-        "procedureCount": 4,
-        "conditionLines": []
+        "procedureCount": 4
       },
       "reviewDepth": "official-body-selected-action-passages",
       "directInstalledObservation": false,
@@ -1739,8 +1629,7 @@
           "See also",
           "Procedures"
         ],
-        "procedureCount": 0,
-        "conditionLines": []
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-selected-action-passages",
       "directInstalledObservation": false,
@@ -1773,8 +1662,7 @@
           "Header context menu",
           "Context menu commands for the content pane items"
         ],
-        "procedureCount": 6,
-        "conditionLines": []
+        "procedureCount": 6
       },
       "reviewDepth": "official-body-selected-action-passages",
       "directInstalledObservation": false,
@@ -1804,8 +1692,7 @@
           "See also",
           "Related"
         ],
-        "procedureCount": 1,
-        "conditionLines": []
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-selected-action-passages",
       "directInstalledObservation": false,
@@ -1834,8 +1721,7 @@
         "headings": [
           "Resource files"
         ],
-        "procedureCount": 0,
-        "conditionLines": []
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-selected-action-passages",
       "directInstalledObservation": false,
@@ -1863,8 +1749,7 @@
         "headings": [
           "Reusable content in templates"
         ],
-        "procedureCount": 2,
-        "conditionLines": []
+        "procedureCount": 2
       },
       "reviewDepth": "official-body-selected-action-passages",
       "directInstalledObservation": false,
@@ -1897,8 +1782,7 @@
           "List of predefined scopes",
           "Associate scopes with colors"
         ],
-        "procedureCount": 3,
-        "conditionLines": []
+        "procedureCount": 3
       },
       "reviewDepth": "official-body-selected-action-passages",
       "directInstalledObservation": false,
@@ -1932,11 +1816,7 @@
           "Java Development Kit (JDK)",
           "Configure JDKs using a version manager"
         ],
-        "procedureCount": 6,
-        "conditionLines": [
-          "* IntelliJ Platform Plugin SDK",
-          "> * Due to the changes in the Oracle Java License, you might not have the rights to use Oracle's Java SE for free. We recommend that you use one of the OpenJDK builds to avoid potential compliance failures."
-        ]
+        "procedureCount": 6
       },
       "reviewDepth": "official-body-selected-action-passages",
       "directInstalledObservation": false,
@@ -1964,8 +1844,7 @@
         "headings": [
           "Share file templates"
         ],
-        "procedureCount": 3,
-        "conditionLines": []
+        "procedureCount": 3
       },
       "reviewDepth": "official-body-selected-action-passages",
       "directInstalledObservation": false,
@@ -1997,12 +1876,7 @@
           "Before you begin",
           "Shared project indexes usage overview"
         ],
-        "procedureCount": 8,
-        "conditionLines": [
-          "<a id=\"install-shared-indexes-plugin\"></a>",
-          "Procedure: Install the plugin",
-          "To be able to use shared project indexes, the Shared Indexes plugin must be installed:"
-        ]
+        "procedureCount": 8
       },
       "reviewDepth": "official-body-selected-action-passages",
       "directInstalledObservation": false,
@@ -2031,8 +1905,7 @@
           "Templates with multiple files",
           "Example: Template for the MVC pattern"
         ],
-        "procedureCount": 2,
-        "conditionLines": []
+        "procedureCount": 2
       },
       "reviewDepth": "official-body-selected-action-passages",
       "directInstalledObservation": false,
@@ -2065,8 +1938,7 @@
           "Commit changes with unloaded modules",
           "Troubleshooting"
         ],
-        "procedureCount": 1,
-        "conditionLines": []
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-selected-action-passages",
       "directInstalledObservation": false,
@@ -2098,8 +1970,7 @@
           "Optimize for wide-screen monitors",
           "Move tool windows to separate frames"
         ],
-        "procedureCount": 5,
-        "conditionLines": []
+        "procedureCount": 5
       },
       "reviewDepth": "official-body-selected-action-passages",
       "directInstalledObservation": false,
@@ -2128,8 +1999,7 @@
           "Background image",
           "Background image settings"
         ],
-        "procedureCount": 1,
-        "conditionLines": []
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-selected-action-passages",
       "directInstalledObservation": false,
@@ -2161,12 +2031,7 @@
           "Share color schemes",
           "Fonts"
         ],
-        "procedureCount": 13,
-        "conditionLines": [
-          "> If you install a plugin with a color scheme, that scheme will be added to the list of predefined schemes. For more information, refer to Share color schemes.",
-          "<a id=\"export-color-scheme-plugin\"></a>",
-          "Procedure: Export a color scheme as a plugin"
-        ]
+        "procedureCount": 13
       },
       "reviewDepth": "official-body-selected-action-passages",
       "directInstalledObservation": false,
@@ -2196,8 +2061,7 @@
           "See also",
           "Related"
         ],
-        "procedureCount": 1,
-        "conditionLines": []
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-selected-action-passages",
       "directInstalledObservation": false,
@@ -2228,8 +2092,7 @@
           "See also",
           "Related"
         ],
-        "procedureCount": 3,
-        "conditionLines": []
+        "procedureCount": 3
       },
       "reviewDepth": "official-body-selected-action-passages",
       "directInstalledObservation": false,
@@ -2261,12 +2124,7 @@
           "Install a keymap from a plugin",
           "Tune your keymap"
         ],
-        "procedureCount": 0,
-        "conditionLines": [
-          "<a id=\"install-a-keymap-from-a-plugin\"></a>",
-          "### Install a keymap from a plugin",
-          "> If your keymap stopped working after an update, it is likely that the keymap is not available by default in the new version of IntelliJ IDEA. Find this keymap as a plugin and install it on the Plugins page as described in Plugins."
-        ]
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-selected-action-passages",
       "directInstalledObservation": false,
@@ -2294,8 +2152,7 @@
         "headings": [
           "Layouts"
         ],
-        "procedureCount": 5,
-        "conditionLines": []
+        "procedureCount": 5
       },
       "reviewDepth": "official-body-selected-action-passages",
       "directInstalledObservation": false,
@@ -2327,10 +2184,7 @@
           "Tool windows",
           "Editor tabs"
         ],
-        "procedureCount": 2,
-        "conditionLines": [
-          "> Classic UI is available as a plugin that you can install from JetBrains Marketplace. Learn more from Install a plugin from Marketplace."
-        ]
+        "procedureCount": 2
       },
       "reviewDepth": "official-body-selected-action-passages",
       "directInstalledObservation": false,
@@ -2360,8 +2214,7 @@
           "Basic editing",
           "Caret navigation"
         ],
-        "procedureCount": 0,
-        "conditionLines": []
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-selected-action-passages",
       "directInstalledObservation": false,
@@ -2393,8 +2246,7 @@
           "Basic editing",
           "Caret navigation"
         ],
-        "procedureCount": 0,
-        "conditionLines": []
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-selected-action-passages",
       "directInstalledObservation": false,
@@ -2422,8 +2274,7 @@
         "headings": [
           "Presentation Assistant"
         ],
-        "procedureCount": 3,
-        "conditionLines": []
+        "procedureCount": 3
       },
       "reviewDepth": "official-body-selected-action-passages",
       "directInstalledObservation": false,
@@ -2451,10 +2302,7 @@
         "headings": [
           "Speed Search in tool windows"
         ],
-        "procedureCount": 1,
-        "conditionLines": [
-          "3. (Only in   Database   tool window ) To toggle the Speed Search filter, click !the Filter button Speed Search Filter."
-        ]
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-selected-action-passages",
       "directInstalledObservation": false,
@@ -2484,10 +2332,7 @@
           "Tool window bars and buttons",
           "Tool window components"
         ],
-        "procedureCount": 6,
-        "conditionLines": [
-          "Some tool windows are always available  (for example, Project  and Structure   ),  some are activated when a specific plugin is enabled  or your project has a specific structure (for example,  Maven, Gradle, and Spring   ) , and some appear only when you perform a certain action  (for example,  Run, Debug, and Find     and Find )."
-        ]
+        "procedureCount": 6
       },
       "reviewDepth": "official-body-selected-action-passages",
       "directInstalledObservation": false,
@@ -2517,10 +2362,7 @@
           "Productivity tips",
           "See also"
         ],
-        "procedureCount": 3,
-        "conditionLines": [
-          "Click Get More Themes to install a custom theme as a plugin from JetBrains Marketplace"
-        ]
+        "procedureCount": 3
       },
       "reviewDepth": "official-body-selected-action-passages",
       "directInstalledObservation": false,
@@ -2548,8 +2390,7 @@
         "headings": [
           "Analyze objects in the JVM heap"
         ],
-        "procedureCount": 8,
-        "conditionLines": []
+        "procedureCount": 8
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -2581,10 +2422,7 @@
           "Debug information",
           "Application sources"
         ],
-        "procedureCount": 7,
-        "conditionLines": [
-          "-javaagent:\"/Users/me.user/Applications/IntelliJ IDEA Ultimate 2024.3.app/Contents/plugins/java/lib/rt/debugger-agent.jar\" Alphabet"
-        ]
+        "procedureCount": 7
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -2616,8 +2454,7 @@
           "Configure display of specific types",
           "Custom type renderers"
         ],
-        "procedureCount": 9,
-        "conditionLines": []
+        "procedureCount": 9
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -2649,8 +2486,7 @@
           "Use external annotations",
           "Define custom annotations"
         ],
-        "procedureCount": 3,
-        "conditionLines": []
+        "procedureCount": 3
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -2683,8 +2519,7 @@
           "Tabs",
           "Toolbar"
         ],
-        "procedureCount": 5,
-        "conditionLines": []
+        "procedureCount": 5
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -2718,8 +2553,7 @@
           "Logging options",
           "Navigation and stack traces"
         ],
-        "procedureCount": 4,
-        "conditionLines": []
+        "procedureCount": 4
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -2749,8 +2583,7 @@
           "Debug multiple tasks",
           "Productivity tips"
         ],
-        "procedureCount": 6,
-        "conditionLines": []
+        "procedureCount": 6
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -2784,12 +2617,7 @@
           "See also",
           "Procedures"
         ],
-        "procedureCount": 4,
-        "conditionLines": [
-          "Procedure: Enable the FTP/SFTP/WebDAV Connectivity plugin",
-          "This functionality relies on the FTP/SFTP/WebDAV Connectivity  plugin, which  is bundled and enabled in IntelliJ IDEA   by default. If the relevant features are not available, make sure that you did not disable the plugin.",
-          "> The FTP/SFTP/WebDAV Connectivity plugin is not available in IntelliJ IDEA without the Ultimate subscription."
-        ]
+        "procedureCount": 4
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -2823,8 +2651,7 @@
           "Run JAR artifacts",
           "Deploy artifacts to application servers and cloud platforms"
         ],
-        "procedureCount": 7,
-        "conditionLines": []
+        "procedureCount": 7
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -2858,12 +2685,7 @@
           "Comparing and synchronizing two folders in the Diff Viewer",
           "See also"
         ],
-        "procedureCount": 10,
-        "conditionLines": [
-          "Procedure: Enable the FTP/SFTP/WebDAV Connectivity plugin",
-          "This functionality relies on the FTP/SFTP/WebDAV Connectivity  plugin, which  is bundled and enabled in IntelliJ IDEA   by default. If the relevant features are not available, make sure that you did not disable the plugin.",
-          "> The FTP/SFTP/WebDAV Connectivity plugin is not available in IntelliJ IDEA without the Ultimate subscription."
-        ]
+        "procedureCount": 10
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -2897,12 +2719,7 @@
           "Default server access configuration",
           "See also"
         ],
-        "procedureCount": 2,
-        "conditionLines": [
-          "Procedure: Enable the FTP/SFTP/WebDAV Connectivity plugin",
-          "This functionality relies on the FTP/SFTP/WebDAV Connectivity  plugin, which  is bundled and enabled in IntelliJ IDEA   by default. If the relevant features are not available, make sure that you did not disable the plugin.",
-          "> The FTP/SFTP/WebDAV Connectivity plugin is not available in IntelliJ IDEA without the Ultimate subscription."
-        ]
+        "procedureCount": 2
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -2935,12 +2752,7 @@
           "Procedures",
           "Reference"
         ],
-        "procedureCount": 4,
-        "conditionLines": [
-          "Procedure: Enable the FTP/SFTP/WebDAV Connectivity plugin",
-          "This functionality relies on the FTP/SFTP/WebDAV Connectivity  plugin, which  is bundled and enabled in IntelliJ IDEA   by default. If the relevant features are not available, make sure that you did not disable the plugin.",
-          "> The FTP/SFTP/WebDAV Connectivity plugin is not available in IntelliJ IDEA without the Ultimate subscription."
-        ]
+        "procedureCount": 4
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -2973,12 +2785,7 @@
           "Procedures",
           "Reference"
         ],
-        "procedureCount": 4,
-        "conditionLines": [
-          "Procedure: Enable the FTP/SFTP/WebDAV Connectivity plugin",
-          "This functionality relies on the FTP/SFTP/WebDAV Connectivity  plugin, which  is bundled and enabled in IntelliJ IDEA   by default. If the relevant features are not available, make sure that you did not disable the plugin.",
-          "> The FTP/SFTP/WebDAV Connectivity plugin is not available in IntelliJ IDEA without the Ultimate subscription."
-        ]
+        "procedureCount": 4
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -3011,12 +2818,7 @@
           "Create an SSH configuration with SSHJ",
           "Supported OpenSSH directives"
         ],
-        "procedureCount": 3,
-        "conditionLines": [
-          "Procedure: Enable the FTP/SFTP/WebDAV Connectivity plugin",
-          "This functionality relies on the FTP/SFTP/WebDAV Connectivity  plugin, which  is bundled and enabled in IntelliJ IDEA   by default. If the relevant features are not available, make sure that you did not disable the plugin.",
-          "> The FTP/SFTP/WebDAV Connectivity plugin is not available in IntelliJ IDEA without the Ultimate subscription."
-        ]
+        "procedureCount": 3
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -3047,12 +2849,7 @@
           "Customize upload and download",
           "See also"
         ],
-        "procedureCount": 3,
-        "conditionLines": [
-          "Procedure: Enable the FTP/SFTP/WebDAV Connectivity plugin",
-          "This functionality relies on the FTP/SFTP/WebDAV Connectivity  plugin, which  is bundled and enabled in IntelliJ IDEA   by default. If the relevant features are not available, make sure that you did not disable the plugin.",
-          "> The FTP/SFTP/WebDAV Connectivity plugin is not available in IntelliJ IDEA without the Ultimate subscription."
-        ]
+        "procedureCount": 3
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -3084,12 +2881,7 @@
           "Telepresence",
           "Run the application with interception"
         ],
-        "procedureCount": 11,
-        "conditionLines": [
-          "Procedure: Enable the Kubernetes plugin",
-          "This functionality relies on the Kubernetes  plugin, which  is bundled and enabled in IntelliJ IDEA   by default. If the relevant features are not available, make sure that you did not disable the plugin.",
-          "> The Kubernetes plugin is not available in IntelliJ IDEA without the Ultimate subscription."
-        ]
+        "procedureCount": 11
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -3118,10 +2910,7 @@
         "headings": [
           "Deploy a Java web application inside an application server container"
         ],
-        "procedureCount": 4,
-        "conditionLines": [
-          "> Docker](https://www.jetbrains.com/help/idea/2026.3/docker.html.md#install_docker), enable the Docker plugin, and [connect to the"
-        ]
+        "procedureCount": 4
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -3150,10 +2939,7 @@
         "headings": [
           "Deploy and debug a Java web application inside a container running Tomcat"
         ],
-        "procedureCount": 5,
-        "conditionLines": [
-          "> Docker](https://www.jetbrains.com/help/idea/2026.3/docker.html.md#install_docker), enable the Docker plugin, and [connect to the"
-        ]
+        "procedureCount": 5
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -3186,10 +2972,7 @@
           "See also",
           "Reference"
         ],
-        "procedureCount": 0,
-        "conditionLines": [
-          "File transfer uses the bundled FTP/SFTP/WebDAV Connectivity plugin. If deployment actions are missing, open `Settings | Plugins | Installed` and enable the plugin. Note that the plugin is available only in IntelliJ IDEA with the Ultimate subscription."
-        ]
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -3222,12 +3005,7 @@
           "Tutorials",
           "Reference"
         ],
-        "procedureCount": 10,
-        "conditionLines": [
-          "Procedure: Enable the Docker plugin",
-          "This functionality relies on the Docker  plugin, which  is bundled and enabled in IntelliJ IDEA   by default. If the relevant features are not available, make sure that you did not disable the plugin.",
-          "> The Docker plugin is available by default only in IntelliJ IDEA  with the Ultimate subscription. For IntelliJ IDEA, you need to install the Docker plugin as described in Plugins."
-        ]
+        "procedureCount": 10
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -3257,8 +3035,7 @@
         "headings": [
           "Docker compose run configuration"
         ],
-        "procedureCount": 0,
-        "conditionLines": []
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -3291,12 +3068,7 @@
           "Work with project files in a container",
           "Bind mounts on SELinux"
         ],
-        "procedureCount": 15,
-        "conditionLines": [
-          "Procedure: Enable the Docker plugin",
-          "This functionality relies on the Docker  plugin, which  is bundled and enabled in IntelliJ IDEA   by default. If the relevant features are not available, make sure that you did not disable the plugin.",
-          "> The Docker plugin is available by default only in IntelliJ IDEA  with the Ultimate subscription. For IntelliJ IDEA, you need to install the Docker plugin as described in Plugins."
-        ]
+        "procedureCount": 15
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -3326,8 +3098,7 @@
         "headings": [
           "Docker Image run configuration"
         ],
-        "procedureCount": 0,
-        "conditionLines": []
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -3358,12 +3129,7 @@
           "Docker images",
           "Manage Docker images in the Services tool window"
         ],
-        "procedureCount": 8,
-        "conditionLines": [
-          "Procedure: Enable the Docker plugin",
-          "This functionality relies on the Docker  plugin, which  is bundled and enabled in IntelliJ IDEA   by default. If the relevant features are not available, make sure that you did not disable the plugin.",
-          "> The Docker plugin is available by default only in IntelliJ IDEA  with the Ultimate subscription. For IntelliJ IDEA, you need to install the Docker plugin as described in Plugins."
-        ]
+        "procedureCount": 8
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -3397,8 +3163,7 @@
           "Reference",
           "Related"
         ],
-        "procedureCount": 1,
-        "conditionLines": []
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -3431,8 +3196,7 @@
           "Related",
           "Tutorials"
         ],
-        "procedureCount": 2,
-        "conditionLines": []
+        "procedureCount": 2
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -3462,8 +3226,7 @@
         "headings": [
           "Dockerfile run configuration"
         ],
-        "procedureCount": 0,
-        "conditionLines": []
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -3493,10 +3256,7 @@
         "headings": [
           "Dockerize a Java application"
         ],
-        "procedureCount": 4,
-        "conditionLines": [
-          "> Docker](https://www.jetbrains.com/help/idea/2026.3/docker.html.md#install_docker), enable the Docker plugin, and [connect to the"
-        ]
+        "procedureCount": 4
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -3529,12 +3289,7 @@
           "Procedures",
           "Reference"
         ],
-        "procedureCount": 2,
-        "conditionLines": [
-          "Procedure: Enable the FTP/SFTP/WebDAV Connectivity plugin",
-          "This functionality relies on the FTP/SFTP/WebDAV Connectivity  plugin, which  is bundled and enabled in IntelliJ IDEA   by default. If the relevant features are not available, make sure that you did not disable the plugin.",
-          "> The FTP/SFTP/WebDAV Connectivity plugin is not available in IntelliJ IDEA without the Ultimate subscription."
-        ]
+        "procedureCount": 2
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -3568,12 +3323,7 @@
           "Exclude files and folders from upload/download by name",
           "Remove the exclusion mark"
         ],
-        "procedureCount": 6,
-        "conditionLines": [
-          "Procedure: Enable the FTP/SFTP/WebDAV Connectivity plugin",
-          "This functionality relies on the FTP/SFTP/WebDAV Connectivity  plugin, which  is bundled and enabled in IntelliJ IDEA   by default. If the relevant features are not available, make sure that you did not disable the plugin.",
-          "> The FTP/SFTP/WebDAV Connectivity plugin is not available in IntelliJ IDEA without the Ultimate subscription."
-        ]
+        "procedureCount": 6
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -3601,12 +3351,7 @@
         "headings": [
           "Helm"
         ],
-        "procedureCount": 7,
-        "conditionLines": [
-          "Procedure: Enable the Kubernetes plugin",
-          "This functionality relies on the Kubernetes  plugin, which  is bundled and enabled in IntelliJ IDEA   by default. If the relevant features are not available, make sure that you did not disable the plugin.",
-          "> The Kubernetes plugin is not available in IntelliJ IDEA without the Ultimate subscription."
-        ]
+        "procedureCount": 7
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -3636,12 +3381,7 @@
         "headings": [
           "Organize servers into groups"
         ],
-        "procedureCount": 2,
-        "conditionLines": [
-          "Procedure: Enable the FTP/SFTP/WebDAV Connectivity plugin",
-          "This functionality relies on the FTP/SFTP/WebDAV Connectivity  plugin, which  is bundled and enabled in IntelliJ IDEA   by default. If the relevant features are not available, make sure that you did not disable the plugin.",
-          "> The FTP/SFTP/WebDAV Connectivity plugin is not available in IntelliJ IDEA without the Ultimate subscription."
-        ]
+        "procedureCount": 2
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -3671,12 +3411,7 @@
         "headings": [
           "Podman"
         ],
-        "procedureCount": 4,
-        "conditionLines": [
-          "Procedure: Enable the Docker plugin",
-          "This functionality relies on the Docker  plugin, which  is bundled and enabled in IntelliJ IDEA   by default. If the relevant features are not available, make sure that you did not disable the plugin.",
-          "> The Docker plugin is available by default only in IntelliJ IDEA  with the Ultimate subscription. For IntelliJ IDEA, you need to install the Docker plugin as described in Plugins."
-        ]
+        "procedureCount": 4
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -3710,10 +3445,7 @@
           "Toolbar",
           "Context menu"
         ],
-        "procedureCount": 0,
-        "conditionLines": [
-          "> The tool window is available only when the FTP/SFTP/WebDAV Connectivity bundled plugin is enabled. The plugin is active by default. If not, activate it in the Plugins page of the Settings dialog ."
-        ]
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -3747,11 +3479,7 @@
           "Procedures",
           "Reference"
         ],
-        "procedureCount": 3,
-        "conditionLines": [
-          "> Required plugin: Docker",
-          "> Docker](https://www.jetbrains.com/help/idea/2026.3/docker.html.md#install_docker), enable the Docker plugin, and [connect to the"
-        ]
+        "procedureCount": 3
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -3780,10 +3508,7 @@
         "headings": [
           "Run and debug a Java application with Docker"
         ],
-        "procedureCount": 3,
-        "conditionLines": [
-          "> Docker](https://www.jetbrains.com/help/idea/2026.3/docker.html.md#install_docker), enable the Docker plugin, and [connect to the"
-        ]
+        "procedureCount": 3
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -3812,10 +3537,7 @@
         "headings": [
           "Run and debug a Spring Boot application using Docker Compose"
         ],
-        "procedureCount": 6,
-        "conditionLines": [
-          "> Docker](https://www.jetbrains.com/help/idea/2026.3/docker.html.md#install_docker), enable the Docker plugin, and [connect to the"
-        ]
+        "procedureCount": 6
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -3848,12 +3570,7 @@
           "Procedures",
           "Reference"
         ],
-        "procedureCount": 4,
-        "conditionLines": [
-          "Procedure: Enable the FTP/SFTP/WebDAV Connectivity plugin",
-          "This functionality relies on the FTP/SFTP/WebDAV Connectivity  plugin, which  is bundled and enabled in IntelliJ IDEA   by default. If the relevant features are not available, make sure that you did not disable the plugin.",
-          "> The FTP/SFTP/WebDAV Connectivity plugin is not available in IntelliJ IDEA without the Ultimate subscription."
-        ]
+        "procedureCount": 4
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -3886,12 +3603,7 @@
           "Procedures",
           "Reference"
         ],
-        "procedureCount": 8,
-        "conditionLines": [
-          "Procedure: Enable the FTP/SFTP/WebDAV Connectivity plugin",
-          "This functionality relies on the FTP/SFTP/WebDAV Connectivity  plugin, which  is bundled and enabled in IntelliJ IDEA   by default. If the relevant features are not available, make sure that you did not disable the plugin.",
-          "> The FTP/SFTP/WebDAV Connectivity plugin is not available in IntelliJ IDEA without the Ultimate subscription."
-        ]
+        "procedureCount": 8
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -3919,8 +3631,7 @@
         "headings": [
           "Connect to container registries"
         ],
-        "procedureCount": 1,
-        "conditionLines": []
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -3950,8 +3661,7 @@
           "Prerequisites",
           "Configure CLI"
         ],
-        "procedureCount": 2,
-        "conditionLines": []
+        "procedureCount": 2
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -3981,8 +3691,7 @@
           "Run Container inside the remote IDE",
           "XDG_* environment variables on the remote backend"
         ],
-        "procedureCount": 2,
-        "conditionLines": []
+        "procedureCount": 2
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -4010,8 +3719,7 @@
         "headings": [
           "Open a project with Dev Container natively"
         ],
-        "procedureCount": 1,
-        "conditionLines": []
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -4039,8 +3747,7 @@
           "Prerequisites for a local Dev Container",
           "Additional prerequisites for a remote Dev Container"
         ],
-        "procedureCount": 0,
-        "conditionLines": []
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -4069,8 +3776,7 @@
           "Recent Dev Containers",
           "Recent projects"
         ],
-        "procedureCount": 0,
-        "conditionLines": []
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -4096,8 +3802,7 @@
         "headings": [
           "Sharing credentials"
         ],
-        "procedureCount": 1,
-        "conditionLines": []
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -4125,8 +3830,7 @@
         "headings": [
           "Start Dev Container from scratch"
         ],
-        "procedureCount": 1,
-        "conditionLines": []
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -4154,8 +3858,7 @@
         "headings": [
           "Start Dev Container from the IDE home screen"
         ],
-        "procedureCount": 2,
-        "conditionLines": []
+        "procedureCount": 2
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -4184,10 +3887,7 @@
           "Start Dev Container inside IDE",
           "Additional context menu options"
         ],
-        "procedureCount": 2,
-        "conditionLines": [
-          "> If you have the all-product-pack license, you can choose the backend IDE that differs from your current local one. For example, if you want to run a Go-based project inside the Dev Container, you can select Goland  as the backend IDE."
-        ]
+        "procedureCount": 2
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -4215,8 +3915,7 @@
         "headings": [
           "Start Dev Container with Podman"
         ],
-        "procedureCount": 1,
-        "conditionLines": []
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -4245,8 +3944,7 @@
           "Check for a currently running instance of the agent",
           "Launch a new instance of the agent"
         ],
-        "procedureCount": 2,
-        "conditionLines": []
+        "procedureCount": 2
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -4277,10 +3975,7 @@
           "Scratches",
           "Kotlin Playground"
         ],
-        "procedureCount": 2,
-        "conditionLines": [
-          "> Required plugin: Kotlin (bundled)"
-        ]
+        "procedureCount": 2
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -4314,8 +4009,7 @@
           "Editor tabs",
           "Breadcrumbs"
         ],
-        "procedureCount": 33,
-        "conditionLines": []
+        "procedureCount": 33
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -4349,8 +4043,7 @@
           "Action icons",
           "Bookmarks"
         ],
-        "procedureCount": 10,
-        "conditionLines": []
+        "procedureCount": 10
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -4380,8 +4073,7 @@
           "Sticky lines",
           "Disable sticky lines"
         ],
-        "procedureCount": 4,
-        "conditionLines": []
+        "procedureCount": 4
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -4413,12 +4105,7 @@
           "Command-line arguments",
           "Commands"
         ],
-        "procedureCount": 6,
-        "conditionLines": [
-          "!Toolbox App IntelliJ IDEA Ultimate Settings",
-          "!Toolbox App IntelliJ IDEA Ultimate Settings",
-          "!Toolbox App IntelliJ IDEA Ultimate Settings"
-        ]
+        "procedureCount": 6
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -4450,10 +4137,7 @@
           "Work with notebook cells",
           "See also"
         ],
-        "procedureCount": 22,
-        "conditionLines": [
-          "> The following is only valid when the Python and Jupyter plugins are installed and enabled!"
-        ]
+        "procedureCount": 22
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -4481,11 +4165,7 @@
         "headings": [
           "Data Science and ML tools"
         ],
-        "procedureCount": 0,
-        "conditionLines": [
-          "> The following is only valid when the Python plugin is installed and enabled.",
-          "* Jupyter notebooks IPython provides a rich architecture for interactive computing with data visualization. With the Jupyter Notebook integration available in IntelliJ IDEA through the Python plugin you can edit, execute, and debug notebook source code and examine execution outputs including stream data, images, and other media."
-        ]
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -4511,10 +4191,7 @@
         "headings": [
           "JShell Console"
         ],
-        "procedureCount": 0,
-        "conditionLines": [
-          "JShell Console is not bundled with IntelliJ IDEA. You can install the JShell plugin from JetBrains Marketplace as described in Plugins."
-        ]
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -4546,10 +4223,7 @@
           "Set up a Managed Server",
           "Set up an External Server"
         ],
-        "procedureCount": 12,
-        "conditionLines": [
-          "> The following is only valid when the Python and Jupyter plugins are installed and enabled!"
-        ]
+        "procedureCount": 12
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -4581,10 +4255,7 @@
           "View variables",
           "Preview reference documentation"
         ],
-        "procedureCount": 7,
-        "conditionLines": [
-          "> The following is only valid when the Python and Jupyter plugins are installed and enabled!"
-        ]
+        "procedureCount": 7
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -4616,10 +4287,7 @@
           "Work with charts",
           "View data visualizations"
         ],
-        "procedureCount": 10,
-        "conditionLines": [
-          "> The following is only valid when the Python plugin is installed and enabled."
-        ]
+        "procedureCount": 10
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -4651,8 +4319,7 @@
           "See also",
           "Procedures"
         ],
-        "procedureCount": 0,
-        "conditionLines": []
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -4684,10 +4351,7 @@
           "Type mismatch hints",
           "Type hints"
         ],
-        "procedureCount": 0,
-        "conditionLines": [
-          "> Required plugin: Scala: how to install"
-        ]
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -4718,10 +4382,7 @@
           "Build process and compilation charts",
           "Delegate a Scala project build to sbt"
         ],
-        "procedureCount": 1,
-        "conditionLines": [
-          "> Required plugin: Scala: how to install"
-        ]
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -4751,8 +4412,7 @@
           "Open files in Scene Builder in the IDE",
           "Open files in the Scene Builder application"
         ],
-        "procedureCount": 3,
-        "conditionLines": []
+        "procedureCount": 3
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -4783,8 +4443,7 @@
           "Procedures",
           "Reference"
         ],
-        "procedureCount": 2,
-        "conditionLines": []
+        "procedureCount": 2
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -4815,12 +4474,7 @@
           "Reference",
           "Procedures"
         ],
-        "procedureCount": 3,
-        "conditionLines": [
-          "Procedure: Enable the Jakarta EE: Contexts and Dependency Injection (CDI) plugin",
-          "This functionality relies on the Jakarta EE: Contexts and Dependency Injection (CDI)  plugin, which  is bundled and enabled in IntelliJ IDEA   by default. If the relevant features are not available, make sure that you did not disable the plugin.",
-          "> The Jakarta EE: Contexts and Dependency Injection (CDI) plugin is not available in IntelliJ IDEA without the Ultimate subscription."
-        ]
+        "procedureCount": 3
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -4854,8 +4508,7 @@
           "See also",
           "Reference"
         ],
-        "procedureCount": 0,
-        "conditionLines": []
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -4887,8 +4540,7 @@
           "See also",
           "Procedures"
         ],
-        "procedureCount": 4,
-        "conditionLines": []
+        "procedureCount": 4
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -4919,10 +4571,7 @@
           "See also",
           "Related"
         ],
-        "procedureCount": 3,
-        "conditionLines": [
-          "> Required plugin: Scala: how to install"
-        ]
+        "procedureCount": 3
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -4948,10 +4597,7 @@
         "headings": [
           "EJB"
         ],
-        "procedureCount": 0,
-        "conditionLines": [
-          "Support for developing container-based business applications using EJB is not bundled with IntelliJ IDEA. You can install the Jakarta EE: Enterprise Java Beans (EJB) plugin from JetBrains Marketplace as described in Plugins."
-        ]
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -4983,11 +4629,7 @@
           "Procedures",
           "Reference"
         ],
-        "procedureCount": 3,
-        "conditionLines": [
-          "> Required plugins: Jakarta EE: Persistence (JPA) (bundled), Jakarta EE: Web/Servlets (bundled), and Jakarta EE: Enterprise Java Beans (EJB) (not bundled)",
-          "2. From the Generators list on the left, select !Jakarta EE logo Jakarta EE."
-        ]
+        "procedureCount": 3
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -5017,12 +4659,7 @@
           "Procedures",
           "Reference"
         ],
-        "procedureCount": 4,
-        "conditionLines": [
-          "Procedure: Install the Jakarta EE: Web Services (JAX-WS) plugin",
-          "This functionality relies on the   plugin, which   you need to install and enable.",
-          "> The Jakarta EE: Web Services (JAX-WS) plugin is not available in IntelliJ IDEA without the Ultimate subscription."
-        ]
+        "procedureCount": 4
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -5051,12 +4688,7 @@
           "Concepts",
           "Reference"
         ],
-        "procedureCount": 4,
-        "conditionLines": [
-          "Procedure: Install the Jakarta EE: WebServices (JAX-WS) plugin",
-          "This functionality relies on the   plugin, which   you need to install and enable.",
-          "> The Jakarta EE: WebServices (JAX-WS) plugin is not available in IntelliJ IDEA without the Ultimate subscription."
-        ]
+        "procedureCount": 4
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -5090,8 +4722,7 @@
           "Associations Performance Tips",
           "JPA Inspector"
         ],
-        "procedureCount": 0,
-        "conditionLines": []
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -5121,8 +4752,7 @@
           "Procedures",
           "Reference"
         ],
-        "procedureCount": 1,
-        "conditionLines": []
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -5152,10 +4782,7 @@
           "Step 3. Edit the run configuration",
           "Step 4. Add  dependencies and rerun the script"
         ],
-        "procedureCount": 4,
-        "conditionLines": [
-          "> Required plugin: Groovy (bundled)"
-        ]
+        "procedureCount": 4
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -5181,11 +4808,7 @@
         "headings": [
           "Grails"
         ],
-        "procedureCount": 0,
-        "conditionLines": [
-          "Support for the Grails framework is not bundled with IntelliJ IDEA. You can install the Grails plugin from JetBrains Marketplace as described in Plugins.",
-          "The latest compatible version of IntelliJ IDEA is 2021.3."
-        ]
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -5216,10 +4839,7 @@
           "Concepts",
           "Reference"
         ],
-        "procedureCount": 2,
-        "conditionLines": [
-          "> Required plugin: Groovy (bundled)"
-        ]
+        "procedureCount": 2
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -5255,11 +4875,7 @@
         "headings": [
           "Hibernate"
         ],
-        "procedureCount": 2,
-        "conditionLines": [
-          "> Required plugins: Jakarta EE: Persistence (JPA) and Hibernate (both bundled)",
-          "2. From the Generators list on the left, select !Jakarta EE logo Jakarta EE."
-        ]
+        "procedureCount": 2
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -5294,8 +4910,7 @@
           "See also",
           "Procedures"
         ],
-        "procedureCount": 0,
-        "conditionLines": []
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -5328,11 +4943,7 @@
           "Hibernate console",
           "Run the Hibernate console with custom JVM options"
         ],
-        "procedureCount": 4,
-        "conditionLines": [
-          "> Required plugins: Jakarta EE: Persistence (JPA) and Hibernate (both bundled)",
-          "* In the Persistence tool window, right-click a session factory or entity and select JPA Console. Alternatively, you can click !The Console button in the toolbar or press Open Console shortcut."
-        ]
+        "procedureCount": 4
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -5360,12 +4971,7 @@
         "headings": [
           "Jakarta EE"
         ],
-        "procedureCount": 0,
-        "conditionLines": [
-          "IntelliJ IDEA provides support for developing enterprise Java applications based on Jakarta EE (formerly known as Java EE). All the required plugins are bundled and enabled by default in IntelliJ IDEA Ultimate. The main plugin is Jakarta EE Platform for the core platform support, such as a dedicated project wizard. Other plugins that start with Jakarta EE in their name add support for various specifications, such as JPA, JAX-RS, and so on.",
-          "> Jakarta EE support is limited in IntelliJ IDEA without the Ultimate subscription.",
-          "In IntelliJ IDEA 2022.1, all Java EE plugins were renamed `Jakarta EE`. For example, the Java EE Platform plugin is now called Jakarta EE Platform."
-        ]
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -5391,11 +4997,7 @@
         "headings": [
           "Jakarta Server Faces (JSF)"
         ],
-        "procedureCount": 0,
-        "conditionLines": [
-          "> Required plugin: Jakarta EE: Server Faces (JSF)",
-          "Support for  Jakarta Server Faces (JSF), formerly known as JavaServer Faces, is not bundled with IntelliJ IDEA. You can install the Jakarta EE: Server Faces (JSF) plugin from JetBrains Marketplace as described in Plugins."
-        ]
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -5425,10 +5027,7 @@
           "Reference",
           "External Links"
         ],
-        "procedureCount": 2,
-        "conditionLines": [
-          "> Required plugin: Jakarta EE: Web Services (JAX-WS)"
-        ]
+        "procedureCount": 2
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -5461,10 +5060,7 @@
           "Select in",
           "Quick popups"
         ],
-        "procedureCount": 0,
-        "conditionLines": [
-          "> Required plugin: Groovy (bundled)"
-        ]
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -5494,10 +5090,7 @@
           "Build JavaFX artifacts",
           "Troubleshoot"
         ],
-        "procedureCount": 2,
-        "conditionLines": [
-          "* `Error:Java FX Packager: Can't build artifact – fx:deploy is not available in this JDK` The `fx:deploy` task was a part of the Ant plugin that was formerly distributed in `ant-javafx.jar` as a part of Java Packager. The Ant plugin is not included in jpackage in the current JDK versions. If you're using a JDK build of version 9 and later, use third-party solutions for packaging. For example, refer to section Runtime images in the JavaFX official documentation. You can find more options for packaging on Stack Overflow. You can package your application using jlink or use a JDK with JavaFX included, for example, the Bellsoft Liberica JDK 11."
-        ]
+        "procedureCount": 2
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -5530,8 +5123,7 @@
           "Operating system",
           "Java"
         ],
-        "procedureCount": 0,
-        "conditionLines": []
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -5562,12 +5154,7 @@
           "Procedures",
           "External Links"
         ],
-        "procedureCount": 2,
-        "conditionLines": [
-          "Procedure: Enable the Jakarta EE: RESTful Web Services (JAX-RS) plugin",
-          "This functionality relies on the   plugin, which  is bundled and enabled in IntelliJ IDEA   by default. If the relevant features are not available, make sure that you did not disable the plugin.",
-          "> The Jakarta EE: RESTful Web Services (JAX-RS) plugin is not available in IntelliJ IDEA without the Ultimate subscription."
-        ]
+        "procedureCount": 2
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -5597,12 +5184,7 @@
           "See also",
           "Procedures"
         ],
-        "procedureCount": 7,
-        "conditionLines": [
-          "> Required plugin: Groovy (bundled)",
-          "> Before you start working with Groovy, make sure the Groovy plugin is enabled in IntelliJ IDEA.",
-          "You can add the Groovy framework support for an existing project. However, if you want to add the Groovy support for a Gradle or a Maven project, use their build script files (`build.gradle` or `pom.xml`). For more information, refer to the Gradle or Maven documentation."
-        ]
+        "procedureCount": 7
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -5634,12 +5216,7 @@
           "Alternative ways to run Scala code",
           "Debug Scala code"
         ],
-        "procedureCount": 10,
-        "conditionLines": [
-          "> Required plugin: Scala: how to install",
-          "IntelliJ IDEA with the Scala plugin lets you test your Scala applications using the following frameworks:",
-          "* and ZIO Test through the zio-test -runner plugin."
-        ]
+        "procedureCount": 10
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -5672,10 +5249,7 @@
           "Logs tab",
           "Before launch"
         ],
-        "procedureCount": 1,
-        "conditionLines": [
-          "> Required plugin: Scala: how to install"
-        ]
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -5707,12 +5281,7 @@
           "Ensure sbt and Scala versions compatibility",
           "sbt project structure"
         ],
-        "procedureCount": 8,
-        "conditionLines": [
-          "> Required plugin: Scala: how to install",
-          "| Enable debugging | Select this option to start the sbt shell as a debuggable process. This allows you to debug sbt plugin code and tests running in the sbt shell. |",
-          "Package Checker is a plugin that checks your third-party dependencies for known vulnerabilities. It suggests a safe version, if available, to make your code more secure. It also scans source code for vulnerable API calls to highlight the most critical problems. The plugin is bundled with IntelliJ IDEA."
-        ]
+        "procedureCount": 8
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -5741,10 +5310,7 @@
           "Scala classes and files",
           "Scala file icons"
         ],
-        "procedureCount": 1,
-        "conditionLines": [
-          "> Required plugin: Scala: how to install"
-        ]
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -5775,10 +5341,7 @@
           "Indentation syntax for new projects",
           "Indentation syntax for existing projects"
         ],
-        "procedureCount": 0,
-        "conditionLines": [
-          "> Required plugin: Scala: how to install"
-        ]
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -5810,10 +5373,7 @@
           "List implicit arguments",
           "Find Usages for implicits"
         ],
-        "procedureCount": 0,
-        "conditionLines": [
-          "> Required plugin: Scala: how to install"
-        ]
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -5841,8 +5401,7 @@
         "headings": [
           "Scala worksheet and Scala REPL"
         ],
-        "procedureCount": 4,
-        "conditionLines": []
+        "procedureCount": 4
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -5872,10 +5431,7 @@
           "Configure Scalafmt",
           "Reformat code with Scalafmt"
         ],
-        "procedureCount": 3,
-        "conditionLines": [
-          "> Required plugin: Scala: how to install"
-        ]
+        "procedureCount": 3
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -5909,8 +5465,7 @@
           "Step 1. Basic project configuration",
           "Step 2. Spring Boot dependencies"
         ],
-        "procedureCount": 1,
-        "conditionLines": []
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -5947,12 +5502,7 @@
           "Spring",
           "Operating System"
         ],
-        "procedureCount": 1,
-        "conditionLines": [
-          "> The Run on option is available with the IntelliJ IDEA Ultimate subscription.",
-          "| Disable launch optimization |    Do not speed up the start-up time of your application.                               By default, this optimization is enabled by passing the following JVM options on the command line: `-XX:TieredStopAtLevel=1` and `-noverify` (the latter is deprecated in JDK 13 and later versions). This decreases the start-up time of the application at the expense of long-term performance and security. You can keep it enabled for development environments but disable it for production runs.     |",
-          "|     Disable JMX endpoints        (Ultimate subscription)      |    Disable the JMX agent that shows the application endpoints data in the Actuator tab of the Run tool window.                              By default, the JMX agent is enabled by passing the following JVM options on the command line:                                * `-Dcom.sun.management.jmxremote`    * `-Dspring.jmx.enabled=true`    * `-DSpring.liveBeansView.mbeanDomain`    * `-Dspring.application.admin.enabled=true`    * `-Dmanagement.endpoints.jmx.exposure.include=*`                               This slows down the application startup. If you disable the JMX agent, the above options will not be added to the command line.                               For more information, refer to Spring: JMX                              > **Note:** > The Spring Boot endpoints feature is not available by default for Windows users with the FAT file system. To enable it, add `-XX:+PerfBypassFileSystemCheck` to VM options, and make sure that `%TMP%\\hsperfdata_username` has permissions for full folder access.                              > **Note:** > IntelliJ IDEA uses the local JMX connector for retrieving the data of the Spring Boot actuator endpoints. However, it is impossible to get the local JMX connector address if the Spring Boot application and the JVM have different bitness, and you are using OpenJ9 JDK. In this case, add the following options to the VM options field: > > > > > > * `-Dcom.sun.management.jmxremote.port={some_port}` > > * `-Dcom.sun.management.jmxremote.authenticate=false` > > * `-Dcom.sun.management.jmxremote.ssl=false` > > > > > > As mentioned in the official Oracle documentation, this configuration is insecure. Any remote user who knows (or guesses) your port number and host name will be able to monitor and control your Java applications and platform.    |"
-        ]
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -5986,10 +5536,7 @@
           "Query/Method Generation",
           "Example"
         ],
-        "procedureCount": 1,
-        "conditionLines": [
-          "For the IntelliJ IDEA Community edition, JPA Buddy provides query autocompletion (similar to what IntelliJ IDEA Ultimate Edition provides). Place the caret on the query and click on the “Query edit...” in the JPA Inspector."
-        ]
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -6027,8 +5574,7 @@
           "Spring Beans Dependencies diagram",
           "Spring Context Dependencies diagram"
         ],
-        "procedureCount": 2,
-        "conditionLines": []
+        "procedureCount": 2
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -6061,8 +5607,7 @@
         "headings": [
           "Spring file templates"
         ],
-        "procedureCount": 3,
-        "conditionLines": []
+        "procedureCount": 3
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -6102,8 +5647,7 @@
           "MVC",
           "Data"
         ],
-        "procedureCount": 1,
-        "conditionLines": []
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -6135,10 +5679,7 @@
           "Import a new ScalaCLI project",
           "Importing an existing ScalaCLI project"
         ],
-        "procedureCount": 3,
-        "conditionLines": [
-          "> Required plugin: Scala: how to install"
-        ]
+        "procedureCount": 3
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -6170,11 +5711,7 @@
           "Reference",
           "Procedures"
         ],
-        "procedureCount": 1,
-        "conditionLines": [
-          "> This functionality is available only in IntelliJ IDEA with the Ultimate subscription",
-          "> Required plugin: Jakarta EE: Web Services (JAX-WS)"
-        ]
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -6204,8 +5741,7 @@
           "Procedures",
           "Reference"
         ],
-        "procedureCount": 1,
-        "conditionLines": []
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -6235,12 +5771,7 @@
           "Reference",
           "External Links"
         ],
-        "procedureCount": 2,
-        "conditionLines": [
-          "Procedure: Install the Jakarta EE: WebServices (JAX-WS) plugin",
-          "This functionality relies on the   plugin, which   you need to install and enable.",
-          "> The Jakarta EE: WebServices (JAX-WS) plugin is not available in IntelliJ IDEA without the Ultimate subscription."
-        ]
+        "procedureCount": 2
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -6268,8 +5799,7 @@
           "See also",
           "Language and Framework-Specific Guidelines"
         ],
-        "procedureCount": 0,
-        "conditionLines": []
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -6297,8 +5827,7 @@
           "See also",
           "Language and Framework-Specific Guidelines"
         ],
-        "procedureCount": 0,
-        "conditionLines": []
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -6330,11 +5859,7 @@
           "Groovy inspections",
           "Groovy live templates"
         ],
-        "procedureCount": 8,
-        "conditionLines": [
-          "> Required plugin: Groovy (bundled)",
-          "Before you start working with the templates, ensure that you have the Groovy Live Templates plugin installed and enabled."
-        ]
+        "procedureCount": 8
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -6366,12 +5891,7 @@
           "Revert changes",
           "See also"
         ],
-        "procedureCount": 5,
-        "conditionLines": [
-          "* Run stylelint --fix: (IntelliJ IDEA Ultimate) fix the detected problems with Stylelint.",
-          "* Run eslint --fix: (IntelliJ IDEA Ultimate) fix the detected problems with ESlint. Enabling this option also enables Run eslint --fix on save.",
-          "* Upload to default server : (IntelliJ IDEA Ultimate) upload modified files to your default deployment server. Enabling this option also enables Upload changed files automatically to the default server ."
-        ]
+        "procedureCount": 5
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -6403,10 +5923,7 @@
           "Switch the Python interpreter",
           "Remove Python interpreters"
         ],
-        "procedureCount": 16,
-        "conditionLines": [
-          "> Make sure that the Python plugin is installed and enabled. The plugin implements all the features of PyCharm, the standalone IDE for Python developers. For more information about the supported features, refer to the PyCharm documentation."
-        ]
+        "procedureCount": 16
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -6436,10 +5953,7 @@
           "See also",
           "Concepts"
         ],
-        "procedureCount": 1,
-        "conditionLines": [
-          "> Make sure that the Python plugin is installed and enabled. The plugin implements all the features of PyCharm, the standalone IDE for Python developers. For more information about the supported features, refer to the PyCharm documentation."
-        ]
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -6466,12 +5980,7 @@
         "headings": [
           "Generate an XML Schema from Java Code"
         ],
-        "procedureCount": 2,
-        "conditionLines": [
-          "Procedure: Install the Jakarta EE: Web Services (JAX-WS) plugin",
-          "This functionality relies on the Jakarta EE: Web Services (JAX-WS)  plugin, which   you need to install and enable.",
-          "> The Jakarta EE: Web Services (JAX-WS) plugin is not available in IntelliJ IDEA without the Ultimate subscription."
-        ]
+        "procedureCount": 2
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -6498,12 +6007,7 @@
         "headings": [
           "Generate Java Code from XML Schema"
         ],
-        "procedureCount": 3,
-        "conditionLines": [
-          "Procedure: Install the Jakarta EE: Web Services (JAX-WS) plugin",
-          "This functionality relies on the Jakarta EE: Web Services (JAX-WS)  plugin, which   you need to install and enable.",
-          "> The Jakarta EE: Web Services (JAX-WS) plugin is not available in IntelliJ IDEA without the Ultimate subscription."
-        ]
+        "procedureCount": 3
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -6536,8 +6040,7 @@
           "Procedures",
           "Reference"
         ],
-        "procedureCount": 1,
-        "conditionLines": []
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -6570,8 +6073,7 @@
           "Procedures",
           "Reference"
         ],
-        "procedureCount": 1,
-        "conditionLines": []
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -6604,12 +6106,7 @@
           "Use custom JSON schemas",
           "Disable JSON schemas"
         ],
-        "procedureCount": 7,
-        "conditionLines": [
-          "> Required plugin:",
-          "> `JavaScript and TypeScript` -    the plugin is bundled with IntelliJ IDEA and enabled by default.",
-          "> * Create a plugin that implements the `com.jetbrains.jsonSchema.extension.JsonSchemaFileProvider` extension point, and then install the plugin as described in Managing plugins."
-        ]
+        "procedureCount": 7
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -6642,12 +6139,7 @@
           "Links",
           "This is a chapter"
         ],
-        "procedureCount": 28,
-        "conditionLines": [
-          "Procedure: Enable the Markdown plugin",
-          "This functionality relies on the Markdown  plugin, which  is bundled and enabled in IntelliJ IDEA   by default. If the relevant features are not available, make sure that you did not disable the plugin.",
-          "2. Find the Markdown plugin and click Enable."
-        ]
+        "procedureCount": 28
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -6679,12 +6171,7 @@
           "See also",
           "External Links"
         ],
-        "procedureCount": 0,
-        "conditionLines": [
-          "> Make sure that the Python plugin is installed and enabled. The plugin implements all the features of PyCharm, the standalone IDE for Python developers. For more information about the supported features, refer to the PyCharm documentation.",
-          "Python Plugin extends IntelliJ IDEA with the full-scale functionality for Python development.",
-          "> To use some Python features, such as debugging and profiling, install and enable the Python DAP Debugger plugin."
-        ]
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -6716,8 +6203,7 @@
           "Run/debug configuration - what is it?",
           "Save run/debug configuration"
         ],
-        "procedureCount": 2,
-        "conditionLines": []
+        "procedureCount": 2
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -6749,8 +6235,7 @@
           "Procedures",
           "Reference"
         ],
-        "procedureCount": 1,
-        "conditionLines": []
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -6779,12 +6264,7 @@
         "headings": [
           "Shell scripts"
         ],
-        "procedureCount": 5,
-        "conditionLines": [
-          "Procedure: Enable the Shell Script plugin",
-          "This functionality relies on the Shell Script  plugin, which  is bundled and enabled in IntelliJ IDEA   by default. If the relevant features are not available, make sure that you did not disable the plugin.",
-          "2. Find the Shell Script plugin and click Enable."
-        ]
+        "procedureCount": 5
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -6815,8 +6295,7 @@
           "Import XML namespaces",
           "Configure syntax highlighting"
         ],
-        "procedureCount": 2,
-        "conditionLines": []
+        "procedureCount": 2
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -6846,10 +6325,7 @@
           "XML refactorings",
           "Available XML refactorings"
         ],
-        "procedureCount": 1,
-        "conditionLines": [
-          "The XML refactoring support is provided by the Refactor-XML plugin that is bundled with the IDE and enabled by default."
-        ]
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -6876,11 +6352,7 @@
         "headings": [
           "XML-Java Binding"
         ],
-        "procedureCount": 1,
-        "conditionLines": [
-          "> Required plugin: Jakarta EE: Web Services (JAX-WS)",
-          "2. In the Settings dialog (Settings… shortcut), open the Plugins page and install the Jakarta EE: Web Services (JAX-WS) plugin."
-        ]
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -6913,8 +6385,7 @@
           "Copying keys",
           "Typing handlers"
         ],
-        "procedureCount": 3,
-        "conditionLines": []
+        "procedureCount": 3
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -6946,12 +6417,7 @@
           "Connect to Google Cloud",
           "Connect to Gitpod Classic or Ona"
         ],
-        "procedureCount": 17,
-        "conditionLines": [
-          "1. Ensure you have downloaded and installed JetBrains Gateway or you have an IDE with the JetBrains Gateway plugin on your local machine.",
-          "The Cloud Workstations plugin allows you to connect a workstation and work with it in IntelliJ IDEA.",
-          "Once the plugin is installed, you can locate it in the Run the IDE Remotely section."
-        ]
+        "procedureCount": 17
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -6981,8 +6447,7 @@
           "Connection via SSH",
           "Connect to a project running on WSL2"
         ],
-        "procedureCount": 2,
-        "conditionLines": []
+        "procedureCount": 2
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -7012,10 +6477,7 @@
           "Configure the version management of JetBrains Client",
           "Troubleshooting"
         ],
-        "procedureCount": 1,
-        "conditionLines": [
-          "* `--products-filter IU`: this is IntelliJ IDEA Ultimate"
-        ]
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -7043,12 +6505,7 @@
         "headings": [
           "Install JetBrains Gateway"
         ],
-        "procedureCount": 3,
-        "conditionLines": [
-          "* You can use IntelliJ IDEA since Remote Development Gateway is a plugin that is bundled by default.",
-          "The Remote Development functionality in IntelliJ IDEA relies on the Remote Development Gateway plugin. This plugin comes bundled in IntelliJ IDEA Ultimate by default. If you observe any malfunction, make sure the plugin is enabled.",
-          "2. Find the Remote Development Gateway plugin and make sure the plugin is enabled."
-        ]
+        "procedureCount": 3
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -7078,12 +6535,7 @@
           "Individual users",
           "Legal entities"
         ],
-        "procedureCount": 0,
-        "conditionLines": [
-          "JetBrains Gateway itself is a free application. To use remote development, you will need a license for the remote IDE.",
-          "The licensing for Remote Development is handled on the local machine and is covered by your existing active IDE license.",
-          "No license information is passed to or saved on the remote server. You can start the IDE backend without entering the license information since JetBrains Gateway is a free application."
-        ]
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -7113,8 +6565,7 @@
           "Flags for Remote Development OpenTelemetry spans and metrics",
           "Remote Development metrics"
         ],
-        "procedureCount": 3,
-        "conditionLines": []
+        "procedureCount": 3
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -7144,10 +6595,7 @@
           "Configure data sharing",
           "Opening arbitrary links"
         ],
-        "procedureCount": 9,
-        "conditionLines": [
-          "> Data collection is disabled and cannot be enabled in IntelliJ IDEA without the Ultimate subscription."
-        ]
+        "procedureCount": 9
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -7176,8 +6624,7 @@
           "Recommendations",
           "Not supported"
         ],
-        "procedureCount": 0,
-        "conditionLines": []
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -7209,12 +6656,7 @@
           "Backend control center",
           "Manage credential storage mechanisms on a remote backend"
         ],
-        "procedureCount": 12,
-        "conditionLines": [
-          "Based on the scenario that you use for downloading IntelliJ IDEA on the remote server, you either install the plugin via the command line or use the UI of a remote project for your installation.",
-          "When you install a plugin, an indicator appears on the [Plugins",
-          "settings](https://www.jetbrains.com/help/idea/2026.3/plugins-settings.html.md) description page showing where the plugin is installed — on the remote host, on the JetBrains client, or on both."
-        ]
+        "procedureCount": 12
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -7245,8 +6687,7 @@
           "See also",
           "Procedures"
         ],
-        "procedureCount": 0,
-        "conditionLines": []
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -7274,12 +6715,7 @@
         "headings": [
           "List of run/debug configuration templates"
         ],
-        "procedureCount": 0,
-        "conditionLines": [
-          "> Whether a run/debug configuration is available in your IDE may depend on which plugins are installed and enabled.",
-          "This page only covers the standard set of run/debug configurations for IntelliJ IDEA Community and Ultimate, and some of the non-bundled JVM plugins. For other languages, like JavaScript, see the documentation for the related products (for example, WebStorm). Third-party and non-bundled plugins are out-of-scope for this documentation.",
-          "|  Attach to Node.js/Chrome (Ultimate)  |  Attach to and debug already running Node.js applications.  | Node.js |"
-        ]
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -7311,8 +6747,7 @@
           "Save console output to a file",
           "Navigate to loggers"
         ],
-        "procedureCount": 3,
-        "conditionLines": []
+        "procedureCount": 3
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -7344,8 +6779,7 @@
           "Parent environment variables",
           "Environment scripts"
         ],
-        "procedureCount": 4,
-        "conditionLines": []
+        "procedureCount": 4
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -7377,8 +6811,7 @@
           "Run commands",
           "Open a recent project"
         ],
-        "procedureCount": 5,
-        "conditionLines": []
+        "procedureCount": 5
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -7410,8 +6843,7 @@
           "Launch a run configuration",
           "Re-run applications"
         ],
-        "procedureCount": 11,
-        "conditionLines": []
+        "procedureCount": 11
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -7445,12 +6877,7 @@
           "Create a run/debug configuration",
           "Run"
         ],
-        "procedureCount": 5,
-        "conditionLines": [
-          "> FTP/SFTP/WebDAV connectivity plugin is required.",
-          "> Docker plugin is required. For more information, refer to Docker run targets.",
-          "> Docker plugin is required."
-        ]
+        "procedureCount": 5
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -7482,8 +6909,7 @@
           "Context menu options",
           "Console toolbar"
         ],
-        "procedureCount": 2,
-        "conditionLines": []
+        "procedureCount": 2
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -7515,12 +6941,7 @@
           "Run tests",
           "Review test results"
         ],
-        "procedureCount": 5,
-        "conditionLines": [
-          "> Cypress support in IntelliJ IDEA is provided by the Test Automation plugin, and most of the features described in this section rely on it. However, basic functionality like running Cypress tests works without the plugin.",
-          "Cypress is an open-source testing framework for web applications. It provides developers with a fast and reliable solution for automating end-to-end tests. With its unique architecture and comprehensive feature set, Cypress enables efficient test writing, debugging, and integration with popular frameworks and CI/CD pipelines.",
-          "2. Click !the Web Inspector button on the right-hand sidebar to open the Web Inspector toolbar window."
-        ]
+        "procedureCount": 5
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -7552,10 +6973,7 @@
           "Function-specific inspections",
           "Renaming"
         ],
-        "procedureCount": 5,
-        "conditionLines": [
-          "> Cypress Custom Commands support in IntelliJ IDEA is provided by the Test Automation plugin. If the relevant features are not available, make sure that the plugin is installed and enabled."
-        ]
+        "procedureCount": 5
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -7586,8 +7004,7 @@
           "See also",
           "Procedures"
         ],
-        "procedureCount": 9,
-        "conditionLines": []
+        "procedureCount": 9
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -7619,11 +7036,7 @@
           "Write a simple assertion",
           "Run Spock tests"
         ],
-        "procedureCount": 6,
-        "conditionLines": [
-          "6. Add the Groovy plugin to the `build.gradle` file:",
-          "2. In the window that opens, IntelliJ IDEA displays the `groovy` option in the list because the Groovy plugin is used in Gradle."
-        ]
+        "procedureCount": 6
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -7655,8 +7068,7 @@
           "Test Resources Root",
           "See also"
         ],
-        "procedureCount": 8,
-        "conditionLines": []
+        "procedureCount": 8
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -7688,12 +7100,7 @@
           "Change URL in an existing Page Object",
           "Customize Page Object template"
         ],
-        "procedureCount": 3,
-        "conditionLines": [
-          "> Selenium Page Object support in IntelliJ IDEA is provided by the Test Automation plugin. If the relevant features are not available, make sure that the plugin is installed and enabled.",
-          "1. Click !the Web Inspector button on the right-hand sidebar to open the Web Inspector toolbar window.",
-          "3. Click !The Select Element in Page button and select the element that you want to add to the Page Object in the Web Inspector."
-        ]
+        "procedureCount": 3
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -7719,12 +7126,7 @@
         "headings": [
           "Testing frameworks"
         ],
-        "procedureCount": 0,
-        "conditionLines": [
-          "Make sure that your IntelliJ IDEA supports the framework you are interested in. Frameworks and languages available only in IntelliJ IDEA  with the Ultimate subscription are marked with the Ultimate badge. For more information about the Ultimate subscription, refer to the comparison matrix.",
-          "* Selenium (only in IntelliJ IDEA with the Ultimate subscription)",
-          "* Cypress (only in IntelliJ IDEA with the Ultimate subscription)"
-        ]
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -7756,8 +7158,7 @@
           "Run tests",
           "Test suites"
         ],
-        "procedureCount": 9,
-        "conditionLines": []
+        "procedureCount": 9
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -7789,8 +7190,7 @@
           "Modify bookmarks",
           "Delete bookmarks"
         ],
-        "procedureCount": 20,
-        "conditionLines": []
+        "procedureCount": 20
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -7822,8 +7222,7 @@
           "Legend of the Class Diagram",
           "See also"
         ],
-        "procedureCount": 0,
-        "conditionLines": []
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -7855,8 +7254,7 @@
           "Quick Documentation in a popup",
           "Quick Documentation in the tool window"
         ],
-        "procedureCount": 9,
-        "conditionLines": []
+        "procedureCount": 9
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -7887,8 +7285,7 @@
           "Definition and type definition",
           "Type definitions"
         ],
-        "procedureCount": 2,
-        "conditionLines": []
+        "procedureCount": 2
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -7920,12 +7317,7 @@
           "See also",
           "Procedures"
         ],
-        "procedureCount": 0,
-        "conditionLines": [
-          "|  !the Key Columns button  |  (Available when you work with databases.)  Click this button to show primary key columns in the diagram. |",
-          "|  !The Columns button  |    (Available when you work with databases.) Toggles the display of the following:       * For a database object visualization: show or hide the columns other than the primary key columns in the diagram.    * For a query map: show or hide the query attributes. These attributes can be a number of rows, index names, or any other additional information about the query.    |",
-          "|  !The Virtual foreign keys button  |  (Available when you work with databases.)  Click this button to hide or show virtual foreign keys in the diagram.  |"
-        ]
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -7953,8 +7345,7 @@
         "headings": [
           "File navigation"
         ],
-        "procedureCount": 4,
-        "conditionLines": []
+        "procedureCount": 4
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -7986,12 +7377,7 @@
           "Convert traditional Javadoc comments to Markdown",
           "Render Javadocs in the editor"
         ],
-        "procedureCount": 21,
-        "conditionLines": [
-          "> If you have an active JetBrains AI license, you can also invoke an AI-powered action called Write Documentation that fills out the Javadoc comment for you.",
-          "| @deprecated | Include the `@deprecated` information. When the checkbox is cleared, the `-nodeprecated` parameter is passed to Javadoc.  |",
-          "| Deprecated list |    Generate the deprecated list. When the checkbox is cleared, the `-nodeprecatedlist` parameter is passed to Javadoc.     The checkbox is available only if the @deprecated checkbox is selected.    |"
-        ]
+        "procedureCount": 21
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -8019,8 +7405,7 @@
         "headings": [
           "Recent files and changes"
         ],
-        "procedureCount": 4,
-        "conditionLines": []
+        "procedureCount": 4
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -8054,8 +7439,7 @@
           "View hierarchies",
           "Hierarchy tool window buttons"
         ],
-        "procedureCount": 7,
-        "conditionLines": []
+        "procedureCount": 7
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -8087,8 +7471,7 @@
           "Check file status",
           "Delete files from the repository"
         ],
-        "procedureCount": 2,
-        "conditionLines": []
+        "procedureCount": 2
       },
       "reviewDepth": "official-body-selected-action-passages",
       "directInstalledObservation": false,
@@ -8118,8 +7501,7 @@
           "See also",
           "Procedures"
         ],
-        "procedureCount": 0,
-        "conditionLines": []
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-selected-action-passages",
       "directInstalledObservation": false,
@@ -8150,8 +7532,7 @@
           "Advanced commit checks",
           "How it works"
         ],
-        "procedureCount": 0,
-        "conditionLines": []
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-selected-action-passages",
       "directInstalledObservation": false,
@@ -8182,8 +7563,7 @@
           "See also",
           "Reference"
         ],
-        "procedureCount": 3,
-        "conditionLines": []
+        "procedureCount": 3
       },
       "reviewDepth": "official-body-selected-action-passages",
       "directInstalledObservation": false,
@@ -8215,8 +7595,7 @@
           "Work with received feedback",
           "Merge or close a pull request"
         ],
-        "procedureCount": 3,
-        "conditionLines": []
+        "procedureCount": 3
       },
       "reviewDepth": "official-body-selected-action-passages",
       "directInstalledObservation": false,
@@ -8248,8 +7627,7 @@
           "Work with received feedback",
           "Merge or close a merge request"
         ],
-        "procedureCount": 3,
-        "conditionLines": []
+        "procedureCount": 3
       },
       "reviewDepth": "official-body-selected-action-passages",
       "directInstalledObservation": false,
@@ -8282,8 +7660,7 @@
           "Amend any earlier commit",
           "Squash commits"
         ],
-        "procedureCount": 6,
-        "conditionLines": []
+        "procedureCount": 6
       },
       "reviewDepth": "official-body-selected-action-passages",
       "directInstalledObservation": false,
@@ -8312,8 +7689,7 @@
           "Fork GitHub projects",
           "Fork a project"
         ],
-        "procedureCount": 2,
-        "conditionLines": []
+        "procedureCount": 2
       },
       "reviewDepth": "official-body-selected-action-passages",
       "directInstalledObservation": false,
@@ -8343,8 +7719,7 @@
           "View and edit history",
           "Review code"
         ],
-        "procedureCount": 0,
-        "conditionLines": []
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-selected-action-passages",
       "directInstalledObservation": false,
@@ -8376,8 +7751,7 @@
           "Update",
           "Stash"
         ],
-        "procedureCount": 0,
-        "conditionLines": []
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-selected-action-passages",
       "directInstalledObservation": false,
@@ -8406,8 +7780,7 @@
           "Git integration with issue trackers",
           "Example"
         ],
-        "procedureCount": 1,
-        "conditionLines": []
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-selected-action-passages",
       "directInstalledObservation": false,
@@ -8435,8 +7808,7 @@
           "Pull requests",
           "Git basics"
         ],
-        "procedureCount": 0,
-        "conditionLines": []
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-selected-action-passages",
       "directInstalledObservation": false,
@@ -8466,8 +7838,7 @@
           "See also",
           "Procedures"
         ],
-        "procedureCount": 0,
-        "conditionLines": []
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-selected-action-passages",
       "directInstalledObservation": false,
@@ -8495,8 +7866,7 @@
           "Merge requests",
           "Git basics"
         ],
-        "procedureCount": 0,
-        "conditionLines": []
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-selected-action-passages",
       "directInstalledObservation": false,
@@ -8524,8 +7894,7 @@
         "headings": [
           "GitLab"
         ],
-        "procedureCount": 0,
-        "conditionLines": []
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-selected-action-passages",
       "directInstalledObservation": false,
@@ -8557,8 +7926,7 @@
           "Review the differences between two commits",
           "Review file history"
         ],
-        "procedureCount": 14,
-        "conditionLines": []
+        "procedureCount": 14
       },
       "reviewDepth": "official-body-selected-action-passages",
       "directInstalledObservation": false,
@@ -8586,8 +7954,7 @@
         "headings": [
           "Log"
         ],
-        "procedureCount": 0,
-        "conditionLines": []
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-selected-action-passages",
       "directInstalledObservation": false,
@@ -8615,8 +7982,7 @@
         "headings": [
           "Main version control shortcuts"
         ],
-        "procedureCount": 0,
-        "conditionLines": []
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-selected-action-passages",
       "directInstalledObservation": false,
@@ -8648,8 +8014,7 @@
           "Edit Git history by performing interactive rebase",
           "Cherry-pick separate commits"
         ],
-        "procedureCount": 7,
-        "conditionLines": []
+        "procedureCount": 7
       },
       "reviewDepth": "official-body-selected-action-passages",
       "directInstalledObservation": false,
@@ -8681,8 +8046,7 @@
           "See also",
           "Reference"
         ],
-        "procedureCount": 1,
-        "conditionLines": []
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-selected-action-passages",
       "directInstalledObservation": false,
@@ -8714,8 +8078,7 @@
           "Review a merge request in a Git worktree",
           "Merge or close an incoming merge request"
         ],
-        "procedureCount": 2,
-        "conditionLines": []
+        "procedureCount": 2
       },
       "reviewDepth": "official-body-selected-action-passages",
       "directInstalledObservation": false,
@@ -8744,8 +8107,7 @@
           "Set up a GitLab account",
           "Manage GitLab accounts"
         ],
-        "procedureCount": 2,
-        "conditionLines": []
+        "procedureCount": 2
       },
       "reviewDepth": "official-body-selected-action-passages",
       "directInstalledObservation": false,
@@ -8775,8 +8137,7 @@
           "See also",
           "External Links"
         ],
-        "procedureCount": 1,
-        "conditionLines": []
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-selected-action-passages",
       "directInstalledObservation": false,
@@ -8804,8 +8165,7 @@
         "headings": [
           "Share code with GitLab snippets"
         ],
-        "procedureCount": 1,
-        "conditionLines": []
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-selected-action-passages",
       "directInstalledObservation": false,
@@ -8837,8 +8197,7 @@
           "Enable commit signing",
           "Add GPG key to your account"
         ],
-        "procedureCount": 6,
-        "conditionLines": []
+        "procedureCount": 6
       },
       "reviewDepth": "official-body-selected-action-passages",
       "directInstalledObservation": false,
@@ -8870,8 +8229,7 @@
           "Pull changes",
           "Update your project"
         ],
-        "procedureCount": 5,
-        "conditionLines": []
+        "procedureCount": 5
       },
       "reviewDepth": "official-body-selected-action-passages",
       "directInstalledObservation": false,
@@ -8899,8 +8257,7 @@
         "headings": [
           "Undo changes in Git repository"
         ],
-        "procedureCount": 9,
-        "conditionLines": []
+        "procedureCount": 9
       },
       "reviewDepth": "official-body-selected-action-passages",
       "directInstalledObservation": false,
@@ -8928,8 +8285,7 @@
         "headings": [
           "Use tags to mark specific Git commits"
         ],
-        "procedureCount": 8,
-        "conditionLines": []
+        "procedureCount": 8
       },
       "reviewDepth": "official-body-selected-action-passages",
       "directInstalledObservation": false,
@@ -8961,8 +8317,7 @@
           "Manage unregistered directories",
           "See also"
         ],
-        "procedureCount": 3,
-        "conditionLines": []
+        "procedureCount": 3
       },
       "reviewDepth": "official-body-selected-action-passages",
       "directInstalledObservation": false,
@@ -8994,12 +8349,7 @@
           "Start with an existing Angular application",
           "Project security"
         ],
-        "procedureCount": 28,
-        "conditionLines": [
-          "> Available in IntelliJ IDEA with the Ultimate subscription: download to try or explore the features.",
-          "> The plugins are available only in IntelliJ IDEA with the Ultimate subscription.",
-          "Also, you can download the Angular CLI QuickSwitch plugin and install it on your computer."
-        ]
+        "procedureCount": 28
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -9031,11 +8381,7 @@
           "Configure node_modules library",
           "Configure the scope of a library"
         ],
-        "procedureCount": 12,
-        "conditionLines": [
-          "> Required plugin:",
-          "> `JavaScript and TypeScript` -    the plugin is bundled with IntelliJ IDEA and enabled by default."
-        ]
+        "procedureCount": 12
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -9067,12 +8413,7 @@
           "Customize the default debugger configuration",
           "Suppress calls"
         ],
-        "procedureCount": 7,
-        "conditionLines": [
-          "> Available in IntelliJ IDEA with the Ultimate subscription: download to try or explore the features.",
-          "1. Make sure the  JavaScript and TypeScript bundled plugin is enabled in the settings.   Press Settings… shortcut to open settings and then select `Plugins`.  In the search field, type JavaScript and TypeScript. For more information about plugins, refer to Managing plugins.",
-          "2. Make sure the  JavaScript Debugger bundled plugin is enabled in the settings.   Press Settings… shortcut to open settings and then select `Plugins`.  In the search field, type JavaScript Debugger. For more information about plugins, refer to Managing plugins."
-        ]
+        "procedureCount": 7
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -9106,12 +8447,7 @@
           "Remote Node.js runtime in a Docker container",
           "Using a remote Node.js runtime in a Docker container with a Docker Compose definition"
         ],
-        "procedureCount": 13,
-        "conditionLines": [
-          "1. Make sure the  JavaScript and TypeScript plugin is enabled in the settings.   Press Settings… shortcut to open settings and then select `Plugins`.  In the search field, type JavaScript and TypeScript. For more information about plugins, refer to Managing plugins.",
-          "JetBrains Marketplace](https://www.jetbrains.com/help/idea/2026.3/managing-plugins.html.md#install_plugin_from_repo).     The plugins are available only in IntelliJ IDEA with the Ultimate subscription.",
-          "1. Install and enable the Node.js Remote Interpreter plugin on the Settings | Plugins page, as described in [Installing plugins from"
-        ]
+        "procedureCount": 13
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -9143,12 +8479,7 @@
           "Complete CSS class names in HTML tags",
           "Complete CSS class names in template files"
         ],
-        "procedureCount": 15,
-        "conditionLines": [
-          "Make sure the  CSS plugin is enabled in the settings.   Press Settings… shortcut to open settings and then select `Plugins`.  In the search field, type CSS. For more information about plugins, refer to Managing plugins.",
-          "The availability of code completion features varies based on your subscription type.",
-          "Ultimate:"
-        ]
+        "procedureCount": 15
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -9180,12 +8511,7 @@
           "Example",
           "Reload the current page in browser"
         ],
-        "procedureCount": 12,
-        "conditionLines": [
-          "> Available in IntelliJ IDEA with the Ultimate subscription: download to try or explore the features.",
-          "1. Make sure the  JavaScript and TypeScript bundled plugin is enabled in the settings.   Press Settings… shortcut to open settings and then select `Plugins`.  In the search field, type JavaScript and TypeScript. For more information about plugins, refer to Managing plugins.",
-          "2. Make sure the  JavaScript Debugger bundled plugin is enabled in the settings.   Press Settings… shortcut to open settings and then select `Plugins`.  In the search field, type JavaScript Debugger. For more information about plugins, refer to Managing plugins."
-        ]
+        "procedureCount": 12
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -9213,8 +8539,7 @@
         "headings": [
           "Debugging the server- and the client-side code"
         ],
-        "procedureCount": 2,
-        "conditionLines": []
+        "procedureCount": 2
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -9248,8 +8573,7 @@
           "@timeout 600",
           "Handle the response"
         ],
-        "procedureCount": 14,
-        "conditionLines": []
+        "procedureCount": 14
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -9283,8 +8607,7 @@
           "Manage multiple environment files",
           "In-place variables"
         ],
-        "procedureCount": 2,
-        "conditionLines": []
+        "procedureCount": 2
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -9312,10 +8635,7 @@
         "headings": [
           "Interactive debugger console"
         ],
-        "procedureCount": 5,
-        "conditionLines": [
-          "> Available in IntelliJ IDEA with the Ultimate subscription: download to try or explore the features."
-        ]
+        "procedureCount": 5
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -9349,8 +8669,7 @@
           "Supported methods",
           "Supported properties"
         ],
-        "procedureCount": 0,
-        "conditionLines": []
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -9383,11 +8702,7 @@
           "MDN documentation for symbols",
           "Documentation for third-party JavaScript libraries"
         ],
-        "procedureCount": 5,
-        "conditionLines": [
-          "> Required plugin:",
-          "> `JavaScript and TypeScript` -    the plugin is bundled with IntelliJ IDEA and enabled by default."
-        ]
+        "procedureCount": 5
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -9416,11 +8731,7 @@
         "headings": [
           "JavaScript postfix templates"
         ],
-        "procedureCount": 6,
-        "conditionLines": [
-          "> Required plugin:",
-          "> `JavaScript and TypeScript` -    the plugin is bundled with IntelliJ IDEA and enabled by default."
-        ]
+        "procedureCount": 6
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -9452,12 +8763,7 @@
           "Configuration file",
           "ESLint version 9 and later"
         ],
-        "procedureCount": 14,
-        "conditionLines": [
-          "> Required plugin:",
-          "> `JavaScript and TypeScript` -    the plugin is bundled with IntelliJ IDEA and enabled by default.",
-          "> You can also use TSLint as described below. Note that TSLint has been deprecated as of 2019. For more information, refer to the TSLint official website."
-        ]
+        "procedureCount": 14
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -9489,12 +8795,7 @@
           "Use Live Edit",
           "See also"
         ],
-        "procedureCount": 3,
-        "conditionLines": [
-          "> Available in IntelliJ IDEA with the Ultimate subscription: download to try or explore the features.",
-          "> `Live Edit`:   install the plugin on the Settings | Plugins page.",
-          "1. Make sure the  JavaScript and TypeScript bundled plugin is enabled in the settings.   Press Settings… shortcut to open settings and then select `Plugins`.  In the search field, type JavaScript and TypeScript. For more information about plugins, refer to Managing plugins."
-        ]
+        "procedureCount": 3
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -9524,10 +8825,7 @@
           "See also",
           "Procedures"
         ],
-        "procedureCount": 3,
-        "conditionLines": [
-          "> `Live Edit` -    install the plugin on the Settings | Plugins page."
-        ]
+        "procedureCount": 3
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -9555,8 +8853,7 @@
         "headings": [
           "Multiprocess debugging"
         ],
-        "procedureCount": 1,
-        "conditionLines": []
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -9588,10 +8885,7 @@
           "Using a system Node.js version",
           "Configuring a local Node.js runtime"
         ],
-        "procedureCount": 12,
-        "conditionLines": [
-          "> Debugging applications with Node.js on WSL is available only in IntelliJ IDEA Ultimate: download to try or compare editions"
-        ]
+        "procedureCount": 12
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -9624,12 +8918,7 @@
           "Create a Node.js run/debug configuration",
           "Run your application"
         ],
-        "procedureCount": 5,
-        "conditionLines": [
-          "> `JavaScript and TypeScript` -    the plugin is bundled with IntelliJ IDEA and enabled by default.",
-          "> `Node.js`, `Node.js Remote Interpreter`, `JavaScript Debugger`, `FTP/SFTP/WebDAV Connectivity` -    install the plugins on the Settings | Plugins page.     The plugins are available only in IntelliJ IDEA with the Ultimate subscription.",
-          "1. Make sure the  JavaScript and TypeScript bundled plugin is enabled in the settings.   Press Settings… shortcut to open settings and then select `Plugins`.  In the search field, type JavaScript and TypeScript. For more information about plugins, refer to Managing plugins."
-        ]
+        "procedureCount": 5
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -9662,12 +8951,7 @@
           "Specify the default project Node.js runtime and package manager",
           "npm, pnpm, and yarn with Docker"
         ],
-        "procedureCount": 11,
-        "conditionLines": [
-          "> `JavaScript and TypeScript` -    the plugin is bundled with IntelliJ IDEA and enabled by default.",
-          "> `Node.js`, `Node.js Remote Interpreter`, `JavaScript Debugger`, `Docker` -    install the plugins on the Settings | Plugins page.     The plugins are available only in IntelliJ IDEA with the Ultimate subscription.",
-          "JetBrains Marketplace](https://www.jetbrains.com/help/idea/2026.3/managing-plugins.html.md#install_plugin_from_repo).     The plugins are available only in IntelliJ IDEA with the Ultimate subscription."
-        ]
+        "procedureCount": 11
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -9700,12 +8984,7 @@
           "Specify the default Node.js runtime and package manager in a project",
           "Create a Node.js run/debug configuration"
         ],
-        "procedureCount": 4,
-        "conditionLines": [
-          "> `JavaScript and TypeScript` -    the plugin is bundled with IntelliJ IDEA and enabled by default.",
-          "> `Node.js`, `Node.js Remote Interpreter`, `JavaScript Debugger`, `Docker` -    install the plugins on the Settings | Plugins page.     The plugins are available only in IntelliJ IDEA with the Ultimate subscription.",
-          "JetBrains Marketplace](https://www.jetbrains.com/help/idea/2026.3/managing-plugins.html.md#install_plugin_from_repo).     The plugins are available only in IntelliJ IDEA with the Ultimate subscription."
-        ]
+        "procedureCount": 4
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -9736,8 +9015,7 @@
           "OAuth 2.0 authorization",
           "Authentication configuration parameters"
         ],
-        "procedureCount": 8,
-        "conditionLines": []
+        "procedureCount": 8
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -9767,10 +9045,7 @@
           "See also",
           "External Links"
         ],
-        "procedureCount": 0,
-        "conditionLines": [
-          "Support for tracing code execution and debugging applications with Spy-js is not bundled with IntelliJ IDEA. You can install the Spy-js plugin from JetBrains Marketplace as described in Plugins."
-        ]
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -9802,12 +9077,7 @@
           "Generate a React application",
           "Install React in an empty IntelliJ IDEA project"
         ],
-        "procedureCount": 16,
-        "conditionLines": [
-          "> `JavaScript Debugger` -    the plugin is bundled with IntelliJ IDEA and enabled by default.",
-          "To have ESLint properly understand React JSX syntax, you need eslint-plugin-react. With this plugin, you are warned, for example, when the display name is not set for a React component, or when some dangerous JSX properties are used:",
-          "npm install --save-dev eslint-plugin-react"
-        ]
+        "procedureCount": 16
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -9839,8 +9109,7 @@
           "Extract a component",
           "Convert a function to a class component"
         ],
-        "procedureCount": 5,
-        "conditionLines": []
+        "procedureCount": 5
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -9872,11 +9141,7 @@
           "Rename refactorings",
           "Rename classes and their methods"
         ],
-        "procedureCount": 23,
-        "conditionLines": [
-          "> Required plugin:",
-          "> `JavaScript and TypeScript`:   the plugin is bundled with IntelliJ IDEA and enabled by default."
-        ]
+        "procedureCount": 23
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -9908,11 +9173,7 @@
           "Example 1: Move a class method to a superclass",
           "Example 2: Moving a class method to an interface"
         ],
-        "procedureCount": 26,
-        "conditionLines": [
-          "> Required plugin:",
-          "> `JavaScript and TypeScript`:   the plugin is bundled with IntelliJ IDEA and enabled by default."
-        ]
+        "procedureCount": 26
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -9945,11 +9206,7 @@
           "Run an Angular application via a run/debug configuration",
           "Debug an Angular application"
         ],
-        "procedureCount": 7,
-        "conditionLines": [
-          "> Available in IntelliJ IDEA with the Ultimate subscription: download to try or explore the features.",
-          "> The plugins are available only in IntelliJ IDEA with the Ultimate subscription."
-        ]
+        "procedureCount": 7
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -9982,8 +9239,7 @@
           "Debug a React application",
           "Start debugging via a run/debug configuration"
         ],
-        "procedureCount": 6,
-        "conditionLines": []
+        "procedureCount": 6
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -10015,10 +9271,7 @@
           "Start the debugger together with a Node.js application on your computer",
           "Debug a running Node.js application"
         ],
-        "procedureCount": 9,
-        "conditionLines": [
-          "* Attach the debugger to an already running application. In this case, your application is already running in the debug mode and IntelliJ IDEA attaches to a running process. IntelliJ IDEA recognizes `--inspect`, `--inspect-brk`, and now deprecated `--debug` flags so you can make any application accessible for debugging. To debug a running application, use an Attach to Node.js/Chrome configuration."
-        ]
+        "procedureCount": 9
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -10050,8 +9303,7 @@
           "Run server-side TypeScript code",
           "Debug server-side TypeScript code"
         ],
-        "procedureCount": 18,
-        "conditionLines": []
+        "procedureCount": 18
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -10083,12 +9335,7 @@
           "Creating a new Compass application",
           "Starting with an existing Compass application"
         ],
-        "procedureCount": 7,
-        "conditionLines": [
-          "> Available in IntelliJ IDEA with the Ultimate subscription: download to try or explore the features.",
-          "> `Compass`, `File Watchers` -    install the plugins on the Settings | Plugins page.     The plugins are available only in IntelliJ IDEA with the Ultimate subscription.",
-          "> Since IntelliJ IDEA 2020.1, Compass support in the IDE has been deprecated."
-        ]
+        "procedureCount": 7
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -10120,12 +9367,7 @@
           "Installing Less",
           "Compiling your code into CSS"
         ],
-        "procedureCount": 20,
-        "conditionLines": [
-          "> Available in IntelliJ IDEA with the Ultimate subscription: download to try or explore the features.",
-          "> `CSS` -    the plugin is bundled with IntelliJ IDEA and enabled by default.",
-          "> `File Watchers`, `Less` or `Sass`, `PostCSS` -    install the plugins on the Settings | Plugins page.     The plugins are available only in IntelliJ IDEA with the Ultimate subscription."
-        ]
+        "procedureCount": 20
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -10153,8 +9395,7 @@
         "headings": [
           "Style Sheets"
         ],
-        "procedureCount": 0,
-        "conditionLines": []
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -10182,11 +9423,7 @@
         "headings": [
           "Supported Node.js versions"
         ],
-        "procedureCount": 0,
-        "conditionLines": [
-          "> `JavaScript and TypeScript`:    the plugin is bundled with IntelliJ IDEA and enabled by default.",
-          "> `Node.js` (only for developing Node.js applications):   the plugin is bundled with IntelliJ IDEA and enabled by default."
-        ]
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -10218,12 +9455,7 @@
           "See also",
           "Procedures"
         ],
-        "procedureCount": 3,
-        "conditionLines": [
-          "> `JavaScript and TypeScript` -    the plugin is bundled with IntelliJ IDEA and enabled by default.",
-          "> `Framework-specific plugin` (if applicable) -    install the plugin on the Settings | Plugins page.     The plugin is available only in IntelliJ IDEA with the Ultimate subscription.",
-          "> IntelliJ IDEA provides full testing support only with the Ultimate subscription. Otherwise, only code completion, syntax highlighting, and navigation for tests are available."
-        ]
+        "procedureCount": 3
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -10255,12 +9487,7 @@
           "Test your code with a third-party testing framework",
           "Write Mocha tests"
         ],
-        "procedureCount": 15,
-        "conditionLines": [
-          "> `JavaScript and TypeScript`:   the plugin is bundled with IntelliJ IDEA and enabled by default.",
-          "> `Node.js` (only for developing Node.js applications):   the plugin is bundled with IntelliJ IDEA and enabled by default.",
-          "> Since May 2018, Nodeunit is deprecated. For more information, refer to the Nodeunit official website."
-        ]
+        "procedureCount": 15
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -10292,8 +9519,7 @@
           "Run tests via a run configuration",
           "Examine test results"
         ],
-        "procedureCount": 5,
-        "conditionLines": []
+        "procedureCount": 5
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -10325,12 +9551,7 @@
           "Start with an existing TypeScript application",
           "Project security"
         ],
-        "procedureCount": 32,
-        "conditionLines": [
-          "> Required plugin:",
-          "> `JavaScript and TypeScript`:   the plugin is bundled with IntelliJ IDEA and enabled by default.",
-          "* Make sure the  JavaScript and TypeScript plugin is enabled in the settings.   Press Settings… shortcut to open settings and then select `Plugins`.  In the search field, type JavaScript and TypeScript. For more information about plugins, refer to Managing plugins."
-        ]
+        "procedureCount": 32
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -10358,8 +9579,7 @@
         "headings": [
           "Using interactive Debugger Console"
         ],
-        "procedureCount": 5,
-        "conditionLines": []
+        "procedureCount": 5
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -10391,12 +9611,7 @@
           "See also",
           "Procedures"
         ],
-        "procedureCount": 2,
-        "conditionLines": [
-          "> Available in IntelliJ IDEA with the Ultimate subscription: download to try or explore the features.",
-          "> `Live Edit`:   install the plugin on the Settings | Plugins page.",
-          "1. Make sure the  JavaScript and TypeScript bundled plugin is enabled in the settings.   Press Settings… shortcut to open settings and then select `Plugins`.  In the search field, type JavaScript and TypeScript. For more information about plugins, refer to Managing plugins."
-        ]
+        "procedureCount": 2
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -10428,11 +9643,7 @@
           "Hippie completion",
           "Completion of tags and attributes"
         ],
-        "procedureCount": 8,
-        "conditionLines": [
-          "* XML/XSL > **Note:** > Available only in IntelliJ IDEA with the Ultimate subscription.",
-          "* JSP/JSPX > **Note:** > Available only in IntelliJ IDEA with the Ultimate subscription."
-        ]
+        "procedureCount": 8
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -10464,8 +9675,7 @@
           "Disable import tooltips",
           "Disable wildcard imports"
         ],
-        "procedureCount": 15,
-        "conditionLines": []
+        "procedureCount": 15
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -10493,8 +9703,7 @@
         "headings": [
           "Code style and formatting"
         ],
-        "procedureCount": 0,
-        "conditionLines": []
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -10526,10 +9735,7 @@
           "Import and export schemes",
           "Delete schemes"
         ],
-        "procedureCount": 8,
-        "conditionLines": [
-          "You can export both project-level and IDE-level schemes in the IntelliJ IDEA code style XML , Eclipse XML Profile,   or EditorConfig format (if the EditorConfig  plugin is enabled)."
-        ]
+        "procedureCount": 8
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -10557,8 +9763,7 @@
         "headings": [
           "Command completion"
         ],
-        "procedureCount": 3,
-        "conditionLines": []
+        "procedureCount": 3
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -10586,8 +9791,7 @@
         "headings": [
           "Complete paired characters"
         ],
-        "procedureCount": 1,
-        "conditionLines": []
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -10615,8 +9819,7 @@
         "headings": [
           "Create live templates"
         ],
-        "procedureCount": 3,
-        "conditionLines": []
+        "procedureCount": 3
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -10647,12 +9850,7 @@
           "Procedures",
           "Reference"
         ],
-        "procedureCount": 4,
-        "conditionLines": [
-          "Procedure: Enable the EditorConfig plugin",
-          "This functionality relies on the EditorConfig  plugin, which  is bundled and enabled in IntelliJ IDEA   by default. If the relevant features are not available, make sure that you did not disable the plugin.",
-          "2. Find the EditorConfig plugin and click Enable."
-        ]
+        "procedureCount": 4
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -10682,8 +9880,7 @@
           "See also",
           "Related"
         ],
-        "procedureCount": 3,
-        "conditionLines": []
+        "procedureCount": 3
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -10711,12 +9908,7 @@
         "headings": [
           "Full Line code completion"
         ],
-        "procedureCount": 4,
-        "conditionLines": [
-          "The Full Line code completion feature uses a locally run deep learning model to suggest entire lines of code. It is available in IntelliJ IDEA  with the Ultimate subscription out of the box and does not require an additional license.",
-          "> If the JetBrains AI Assistant plugin is installed and enabled, inline suggestions in the editor can come from either Full Line code completion or AI Assistant. AI Assistant generates its suggestions in the cloud.",
-          "In IntelliJ IDEA, Full Line completion is available also for Python, TypeScript, PHP, Go, and Ruby. To be able to use the feature with these languages, install a corresponding language plugin as described in Install a plugin from Marketplace."
-        ]
+        "procedureCount": 4
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -10744,8 +9936,7 @@
         "headings": [
           "Generate custom code constructs using live templates"
         ],
-        "procedureCount": 2,
-        "conditionLines": []
+        "procedureCount": 2
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -10773,8 +9964,7 @@
         "headings": [
           "Generate equals() and hashCode() wizard"
         ],
-        "procedureCount": 0,
-        "conditionLines": []
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -10803,8 +9993,7 @@
           "Implement methods of an interface or abstract class",
           "Change method body"
         ],
-        "procedureCount": 2,
-        "conditionLines": []
+        "procedureCount": 2
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -10836,10 +10025,7 @@
           "Detect indents automatically",
           "Show indent guides in the editor"
         ],
-        "procedureCount": 4,
-        "conditionLines": [
-          "> To be able to use EditorConfig in your project, enable the .editorconfig plugin."
-        ]
+        "procedureCount": 4
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -10870,8 +10056,7 @@
           "See also",
           "Concepts"
         ],
-        "procedureCount": 5,
-        "conditionLines": []
+        "procedureCount": 5
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -10902,8 +10087,7 @@
           "Procedures",
           "Reference"
         ],
-        "procedureCount": 3,
-        "conditionLines": []
+        "procedureCount": 3
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -10933,10 +10117,7 @@
           "Predefined template variables",
           "Functions used in live template variables"
         ],
-        "procedureCount": 1,
-        "conditionLines": [
-          "| `annotated(<annotation>)` |     Returns a class, method, or field annotated with the specified qualified name. If there is more than one program element with the specified annotation in your project, it shows a list from which you can choose.                       For example, `annotated(\"java.lang.Deprecated\")` returns all program elements annotated with `@Deprecated`.                       Some predefined live templates in the RESTful Web Services and Web Services groups use the `annotated()` function.     |"
-        ]
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -10965,8 +10146,7 @@
           "Macros",
           "Example: Combine reformatting and saving into one action"
         ],
-        "procedureCount": 7,
-        "conditionLines": []
+        "procedureCount": 7
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -10998,8 +10178,7 @@
           "Column selection mode",
           "Copy and paste with multiple carets"
         ],
-        "procedureCount": 10,
-        "conditionLines": []
+        "procedureCount": 10
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -11028,8 +10207,7 @@
           "Override methods of a superclass",
           "Change the method body"
         ],
-        "procedureCount": 1,
-        "conditionLines": []
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -11060,10 +10238,7 @@
           "See also",
           "Settings"
         ],
-        "procedureCount": 5,
-        "conditionLines": [
-          "* Use the Backup and Sync plugin to synchronize templates and their settings between IDEs."
-        ]
+        "procedureCount": 5
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -11095,8 +10270,7 @@
           "Example: Group test methods into sections",
           "See also"
         ],
-        "procedureCount": 8,
-        "conditionLines": []
+        "procedureCount": 8
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -11124,8 +10298,7 @@
         "headings": [
           "Regex search and replace inspections"
         ],
-        "procedureCount": 1,
-        "conditionLines": []
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -11153,8 +10326,7 @@
         "headings": [
           "Search and replace a target within a project"
         ],
-        "procedureCount": 6,
-        "conditionLines": []
+        "procedureCount": 6
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -11186,8 +10358,7 @@
           "Type modifier",
           "Text filter"
         ],
-        "procedureCount": 0,
-        "conditionLines": []
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -11217,10 +10388,7 @@
           "Export and import live templates manually",
           "Example of sharing templates between different IDEs"
         ],
-        "procedureCount": 4,
-        "conditionLines": [
-          "> If your settings are synchronized through the Settings Sync plugin, modified templates are stored under `settingsSync/templates` in the IDE configuration directory."
-        ]
+        "procedureCount": 4
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -11251,8 +10419,7 @@
           "Concepts",
           "Procedures"
         ],
-        "procedureCount": 0,
-        "conditionLines": []
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -11281,8 +10448,7 @@
           "Surround code fragments",
           "Example"
         ],
-        "procedureCount": 1,
-        "conditionLines": []
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -11310,8 +10476,7 @@
         "headings": [
           "Work with structural search and replace"
         ],
-        "procedureCount": 9,
-        "conditionLines": []
+        "procedureCount": 9
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,

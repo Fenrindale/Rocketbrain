@@ -37,9 +37,7 @@
           "Analyze data flow",
           "Analyze stack traces"
         ],
-        "procedureCount": 5,
-        "opening": "When working with large codebases, it is sometimes difficult to figure out how data is processed and how the workflows could be improved to make the code more performant and readable. To facilitate this, IntelliJ IDEA dataflow analysis enables you to trace all the possible data transformations without running the program. The information can be used to impro",
-        "conditionLines": []
+        "procedureCount": 5
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -70,13 +68,7 @@
           "See also",
           "Reference"
         ],
-        "procedureCount": 2,
-        "opening": "You might want to analyze exceptions received by someone else to investigate a problem, such as a deadlock or unresponsive UI. With IntelliJ IDEA, you can unscramble and view an exception stack trace or a [full thread dump](https://www.jetbrains.com/help/idea/2026.3/thread-dumps.html.md). While viewing, you can use them to navigate to the source code as if t",
-        "conditionLines": [
-          "Procedure: Install the ZKM-Unscramble plugin",
-          "This functionality relies on the   plugin, which   you need to install and enable.",
-          "> The ZKM-Unscramble plugin is not available in IntelliJ IDEA without the Ultimate subscription."
-        ]
+        "procedureCount": 2
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -112,11 +104,7 @@
           "Reference",
           "External Links"
         ],
-        "procedureCount": 1,
-        "opening": "In IntelliJ IDEA, there is a set of code inspections that detect and correct abnormal code in your project before you compile it. The IDE can find and highlight various problems, locate dead code, find probable bugs, spelling problems, and improve the overall code structure. Inspections can scan your code in all project files or only in specific [scopes](htt",
-        "conditionLines": [
-          "* Access inspections that are available only in Qodana, such as security checks and license audits."
-        ]
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-action-and-condition-passages",
       "directInstalledObservation": false,
@@ -144,11 +132,7 @@
         "headings": [
           "Create and open memory snapshots"
         ],
-        "procedureCount": 4,
-        "opening": "Memory snapshots (heap dumps) are useful for identifying memory-related problems. You can analyze the heap to find memory leaks and locate the code that uses large amounts of memory resources. IntelliJ IDEA allows you to analyze `.hprof` snapshots regardless of whether they were taken in the IDE or any other external tool. Procedure: Take a memory snapshot W",
-        "conditionLines": [
-          "If you are developing an IDE plugin, you may want to take a memory snapshot of IntelliJ IDEA itself."
-        ]
+        "procedureCount": 4
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -179,11 +163,7 @@
           "See also",
           "Procedures"
         ],
-        "procedureCount": 1,
-        "opening": "To create a custom inspection, you have to configure a [search and replace templates](https://www.jetbrains.com/help/idea/2026.3/search-templates.html.md). The IDE will search for code that matches the template and will highlight it in the editor. Procedure: You can also press [Configure Current File Analysis… shortcut](https://www.jetbrains.com/help/idea/20",
-        "conditionLines": [
-          "> You can also develop a plugin to create a custom inspection. For more information, refer to IntelliJ Platform SDK Developer Guide"
-        ]
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -216,9 +196,7 @@
           "Analyze cyclic dependencies",
           "Analyze backward dependencies"
         ],
-        "procedureCount": 5,
-        "opening": "If you have a large Java project with several modules that uses multiple libraries, any operation that requires an essential structural change can be difficult. For example, if you decide to remove one of the libraries, extract an API or a new module, or modularize your application by switching to [Java 9 Jigsaw](https://openjdk.java.net/projects/jigsaw/) mo",
-        "conditionLines": []
+        "procedureCount": 5
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -249,13 +227,7 @@
           "Navigate to detected problems",
           "Project errors (Java only)"
         ],
-        "procedureCount": 3,
-        "opening": "IntelliJ IDEA analyzes your code in the file that is currently opened in the editor and highlights detected problems as you type.  It also automatically [checks your entire project for errors](#project-wide-analysis). Additionally, you can run an inspection or a group of inspections in the selected scope of files [manually](https://www.jetbrains.com/help/ide",
-        "conditionLines": [
-          "Procedure: Install the Project Wide Analysis plugin",
-          "This functionality relies on the Project Wide Analysis  plugin, which   you need to install and enable.",
-          "> The Project Wide Analysis plugin is not available in IntelliJ IDEA without the Ultimate subscription."
-        ]
+        "procedureCount": 3
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -289,11 +261,7 @@
           "Export results",
           "See also"
         ],
-        "procedureCount": 6,
-        "opening": "If an inspection has detected a problem in your code, you can quickly apply a fix in the editor. Place the caret at the highlighted piece of code and press [Show Context Actions shortcut](https://www.jetbrains.com/help/idea/2026.3/llms-keymap-index.md \"ShowIntentionActions\"). IntelliJ IDEA shows an interactive preview next to the quick-fix for some inspectio",
-        "conditionLines": [
-          "The Sarif format is available if the Qodana plugin is enabled."
-        ]
+        "procedureCount": 6
       },
       "reviewDepth": "official-body-action-and-condition-passages",
       "directInstalledObservation": false,
@@ -325,9 +293,7 @@
           "See also",
           "JetBrains Blog Posts"
         ],
-        "procedureCount": 0,
-        "opening": "Profiling is a type of runtime analysis that operates on large amounts of runtime data and gives you a bird's-eye view of what is happening inside a process. The collected data relates to various aspects of program operation, such as CPU usage, memory allocation, and threads activity. Profiling can be instantaneous, like capturing a memory snapshot, or long-",
-        "conditionLines": []
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -356,13 +322,7 @@
           "Profile Maven goals",
           "Limitations"
         ],
-        "procedureCount": 1,
-        "opening": "In IntelliJ IDEA, you can profile several goals: Procedure: IntelliJ IDEA creates a temporary [run configuration](https://www.jetbrains.com/help/idea/2026.3/run-debug-configuration.html.md) that you can [save](https://www.jetbrains.com/help/idea/2026.3/run-debug-configuration.html.md#save-as-permanent) and rerun later.",
-        "conditionLines": [
-          "* Maven Failsafe Plugin: `failsafe:integration-test`",
-          "* Maven Surefire Plugin: `surefire:test`",
-          "* Exec Maven Plugin: `exec:exec` and `exec:java` Make sure to specify the `mainClass` argument for `exec:java`. You can do that in your `pom.xml` or in the Command line field in the corresponding run/debug configuration. For more information, refer to the Exec Maven Plugin documentation."
-        ]
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -395,9 +355,7 @@
           "Stack trace",
           "Lock information"
         ],
-        "procedureCount": 4,
-        "opening": "Thread dumps are a tool for examining the state of an application at a particular instant. They provide a list of the threads in the application together with their stack traces, which can be useful in debugging problems, such as deadlocks or unresponsive UI. The main advantage of thread dumps is their plain-text format and multitude of tools that can captur",
-        "conditionLines": []
+        "procedureCount": 4
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -430,9 +388,7 @@
           "Procedures",
           "External Links"
         ],
-        "procedureCount": 13,
-        "opening": "IntelliJ IDEA supports a fully functional integration with [Gradle](https://gradle.org) that helps you automate your building process. You can easily create a new Gradle project, open and sync an existing one, work with several [linked projects](#link_gradle_project) simultaneously, and manage them. You can also create a Gradle project and store it in the WS",
-        "conditionLines": []
+        "procedureCount": 13
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -463,13 +419,7 @@
           "See also",
           "Procedures"
         ],
-        "procedureCount": 12,
-        "opening": "IntelliJ IDEA supports a fully functional integration with [Maven](https://maven.apache.org) that helps you automate your building process. You can create a new Maven project, open and sync an existing one, [add a Maven support](https://www.jetbrains.com/help/idea/2026.3/convert-a-regular-project-into-a-maven-project.html.md) to any existing IntelliJ IDEA pr",
-        "conditionLines": [
-          "> If you want to use a custom Maven version that is not bundled with IntelliJ IDEA, you need to [install it",
-          "2. In the Project tool window, remove the `src` folder since you would only need it in the very rare cases. For your general project, you don't need the `src` folder for the parent POM.",
-          "> The Maven2 version is not bundled with IntelliJ IDEA. If you need to use it in your project, download and enable the Maven2 support plugin."
-        ]
+        "procedureCount": 12
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -502,9 +452,7 @@
           "Use any variable",
           "Overloading method"
         ],
-        "procedureCount": 3,
-        "opening": "The Change Signature refactoring combines several modifications that can be applied to a method signature or a class signature. For a class, this refactoring can turn a class into a generic and manipulate its type parameters. It automatically corrects all calls, implementations and overriding of the class. For a method, this refactoring can change the method",
-        "conditionLines": []
+        "procedureCount": 3
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -534,9 +482,7 @@
           "Example",
           "Encapsulate Fields dialog"
         ],
-        "procedureCount": 1,
-        "opening": "The Encapsulate Fields refactoring lets you hide your data and create the necessary accessors. Hiding your data and accessing it through an outward interface based on accessor methods is a good idea. Later you can change the data internals, preserving full compatibility with the code relied on the class and its available methods. Procedure:",
-        "conditionLines": []
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -568,9 +514,7 @@
           "Reference",
           "External Links"
         ],
-        "procedureCount": 1,
-        "opening": "With the  Extract Interface  refactoring you have the following options: In addition, static final fields, declared in the initial class, can be moved to an interface. As a result,an interface will be created containing the specific methods and fields. Thereby, the specified class methods become implementations of the corresponding interface methods. Here we",
-        "conditionLines": []
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -600,9 +544,7 @@
           "Example",
           "Extract a method using Java records"
         ],
-        "procedureCount": 1,
-        "opening": "The Extract Method refactoring lets you take a code fragment that can be grouped, move it into a separated method, and replace the old code with a call to the method. When you extract the method, you need to check for variables. If there is one output variable, it is used as a return value for the extracted method. In case there are multiple output variables",
-        "conditionLines": []
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -635,9 +577,7 @@
           "Inline Abstract Method",
           "Inline Constructor"
         ],
-        "procedureCount": 1,
-        "opening": "The Inline refactoring lets you reverse the Extract refactoring for a method, constructor, parameter, superclass, anonymous class, and closure (for Swift). You can inline the [pattern variable](https://www.jetbrains.com/help/idea/2026.3/extract-variable.html.md) since the Java 14 version. In this case, all the occurrences will be replaced with old-style cast",
-        "conditionLines": []
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -670,9 +610,7 @@
           "Reference",
           "External Links"
         ],
-        "procedureCount": 4,
-        "opening": "The Copy refactoring lets you create a copy of a class in a different package. It also lets you create a copy of a file, directory or package in a different directory or package. Procedure: Perform copy refactoring The Move refactoring lets you move packages and classes between the source roots of a project, class members to other classes and inner classes t",
-        "conditionLines": []
+        "procedureCount": 4
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -705,9 +643,7 @@
           "Procedures",
           "Reference"
         ],
-        "procedureCount": 1,
-        "opening": "The Pull Members Up refactoring lets you move fields if two classes have the same field, or move methods if your subclasses have methods performing similar work. This helps you to get rid of duplicate code. You can also move class members to a superclass or an interface, or interface to superinterface. The Push Members Down refactoring lets you clean up the ",
-        "conditionLines": []
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -738,9 +674,7 @@
           "See also",
           "Reference"
         ],
-        "procedureCount": 5,
-        "opening": "Use the Rename refactoring to change names of symbols, files, directories,   packages, modules and all the references to them throughout code. Renaming local variables or private methods can be done easily inline since only the limited scope is affected. Renaming classes or public methods could potentially impact a lot of files. Preview potential changes bef",
-        "conditionLines": []
+        "procedureCount": 5
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -772,9 +706,7 @@
           "Safe delete a method",
           "Safe delete the unused class field"
         ],
-        "procedureCount": 1,
-        "opening": "IntelliJ IDEA lets you use the Safe Delete refactoring to remove files and symbols from the source code safely. Before IntelliJ IDEA deletes a file or a symbol, it searches for usages and if they are found, IntelliJ IDEA lets you check them to make necessary adjustments. Procedure: Safe delete The available options are:",
-        "conditionLines": []
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -806,9 +738,7 @@
           "See also",
           "Refactoring"
         ],
-        "procedureCount": 1,
-        "opening": "The Type Migration refactoring lets you automatically change a member type (such as from integer to string), and data flow dependent type entries (such as method return types, local variables, parameters, and so on) across the entire project. It also lets you automatically convert a variable or method return type between arrays and collections. If any confli",
-        "conditionLines": []
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -838,13 +768,7 @@
           "See also",
           "Related"
         ],
-        "procedureCount": 2,
-        "opening": "IntelliJ IDEA features the Java bytecode decompiler that shows you compiled bytecode as if it were human-readable Java code. The decompiler is enabled by default. The bytecode decompiler used is [Fernflower](https://github.com/jetBrains/fernflower). Procedure: Enable the Java Bytecode Decompiler plugin",
-        "conditionLines": [
-          "Procedure: Enable the Java Bytecode Decompiler plugin",
-          "This functionality relies on the   plugin, which  is bundled and enabled in IntelliJ IDEA   by default. If the relevant features are not available, make sure that you did not disable the plugin.",
-          "2. Find the Java Bytecode Decompiler plugin and click Enable."
-        ]
+        "procedureCount": 2
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -875,9 +799,7 @@
           "See also",
           "Procedures"
         ],
-        "procedureCount": 2,
-        "opening": "You can configure IntelliJ IDEA to process custom annotations during the compilation time. The process of generating code at compile time to handle the annotations is called Annotation Processing. The annotation processor can validate, generate, and modify your code based on the annotations, which help you significantly reduce the amount of code you need to ",
-        "conditionLines": []
+        "procedureCount": 2
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -911,11 +833,7 @@
           "See also",
           "Procedures"
         ],
-        "procedureCount": 9,
-        "opening": "Once you have created a project, you can start adding new items: [create directories](#new-directory) and  [packages](#new-package), add [new classes](#new-java-class), [import resources](#import-items), and extend your project by [adding more modules](#create-module). Procedure: Create a new directory",
-        "conditionLines": [
-          "The IDE will open a dialog in which you can select and install the necessary language plugin. After that, you can close the dialog and keep configuring the new project."
-        ]
+        "procedureCount": 9
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -948,9 +866,7 @@
           "Compare any text sources",
           "Productivity tips"
         ],
-        "procedureCount": 11,
-        "opening": "IntelliJ IDEA lets you review the differences between files, folders, local files and their repository versions, database objects, and text sources. Procedure: Compare two or three files Procedure: Compare active editor with Clipboard",
-        "conditionLines": []
+        "procedureCount": 11
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -983,13 +899,7 @@
           "New framework-based project",
           "Maven Archetype"
         ],
-        "procedureCount": 2,
-        "opening": "This is a general-purpose project without specific frameworks. You will be able to add the necessary frameworks and technologies later at any time. Procedure: On the IntelliJ IDEA Home screen, click `New | Project`. If you already have a project open, select `File | New Project` from the main menu.",
-        "conditionLines": [
-          "> This section describes the functionality available out of the box. If you are using a framework plugin, refer to the corresponding documentation section.",
-          "The IDE will open a dialog in which you can select and install the necessary language plugin. After that, you can close the dialog and keep configuring the new project.",
-          "* Rust"
-        ]
+        "procedureCount": 2
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -1020,11 +930,7 @@
           "See also",
           "Related"
         ],
-        "procedureCount": 5,
-        "opening": "IntelliJ IDEA offers several ways to view images. You can use [navigation to source](#internal) or [open an image in an external graphical editor](#ext). IntelliJ IDEA supports all popular image formats, such as PNG, SVG, JPG, and GIF, out of the box.",
-        "conditionLines": [
-          "> * To open images in the WebP format, make sure the WebP bundled plugin is enabled in the Settings | Plugins page as described in Plugins."
-        ]
+        "procedureCount": 5
       },
       "reviewDepth": "official-body-action-and-condition-passages",
       "directInstalledObservation": false,
@@ -1060,11 +966,7 @@
           "See also",
           "Procedures"
         ],
-        "procedureCount": 3,
-        "opening": "In IntelliJ IDEA, there are several ways in which you can start working with existing code. You can open a previously created IntelliJ IDEA project, create a new project from sources, or import a project from an external model. This option imports the selected project to IntelliJ IDEA as is (opens it). If you want to set custom settings while importing the p",
-        "conditionLines": [
-          "> This section describes the functionality that is available out of the box. If you are using a framework plugin, refer to the corresponding documentation section."
-        ]
+        "procedureCount": 3
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -1095,9 +997,7 @@
           "See also",
           "Procedures"
         ],
-        "procedureCount": 1,
-        "opening": "IntelliJ IDEA caches a great number of files for all projects that you have ever worked with in this IDE version, therefore, the system cache may become overloaded. Sometimes the caches will never be needed again, for example, if you work with frequent short-term projects. When you invalidate the cache, IntelliJ IDEA removes the cache files for all projects ",
-        "conditionLines": []
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -1128,9 +1028,7 @@
           "Module compiler output",
           "Module Javadocs"
         ],
-        "procedureCount": 6,
-        "opening": "Module settings apply only to one module and are stored in the `.iml` file. A module can have an SDK and a language level that are different from those configured for a project, and their own libraries. They can also carry a specific technology or a framework. An SDK is a collection of tools that you need to develop an application for a specific software fra",
-        "conditionLines": []
+        "procedureCount": 6
       },
       "reviewDepth": "official-body-action-and-condition-passages",
       "directInstalledObservation": false,
@@ -1161,13 +1059,7 @@
           "Projects with multiple modules",
           "Group modules"
         ],
-        "procedureCount": 6,
-        "opening": "In IntelliJ IDEA, a module is an essential part of any project – it is created automatically together with a project. Projects can contain multiple modules – you can [add new modules](#add-new-module), [group them](#grouping-modules), and [unload the modules](https://www.jetbrains.com/help/idea/2026.3/unloading-modules.html.md) you do not need at the moment.",
-        "conditionLines": [
-          "The IDE will open a dialog in which you can select and install the necessary language plugin. After that, you can close the dialog and keep configuring the new project.",
-          "Procedure: Create a new module group (deprecated)",
-          "Procedure: Convert module groups to qualified names (deprecated)"
-        ]
+        "procedureCount": 6
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -1200,9 +1092,7 @@
           "Group projects",
           "Change the project icon"
         ],
-        "procedureCount": 10,
-        "opening": "Procedure: Open a project Alternatively, you can [open projects from the command line](https://www.jetbrains.com/help/idea/2026.3/opening-files-from-command-line.html.md). Procedure: Open projects in a new or the same window",
-        "conditionLines": []
+        "procedureCount": 10
       },
       "reviewDepth": "official-body-action-and-condition-passages",
       "directInstalledObservation": false,
@@ -1235,9 +1125,7 @@
           "Unload modules",
           "See also"
         ],
-        "procedureCount": 3,
-        "opening": "Project analysis allows IntelliJ IDEA to enable smart IDE features: code completion, inspections, refactoring, navigation, finding usages, and syntax highlighting. IntelliJ IDEA triggers this process after you open or clone a new project, enable or disable plugins, and switch between branches. It is also triggered after large external file updates (for examp",
-        "conditionLines": []
+        "procedureCount": 3
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -1268,9 +1156,7 @@
           "Safe Mode preview limitations",
           "Trusted locations"
         ],
-        "procedureCount": 1,
-        "opening": "To prevent potential security risks, IntelliJ IDEA lets you decide how to open a project if you are not sure about its source. IntelliJ IDEA warns you about tasks or configurations that will be executed during the opening process and lets you configure sources that you can trust. When you open any project , IntelliJ IDEA immediately lets you decide how to ha",
-        "conditionLines": []
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -1300,11 +1186,7 @@
           "List of non-shareable configuration files",
           "Copy global settings to the project level"
         ],
-        "procedureCount": 1,
-        "opening": "Project settings apply to the current project only. They are stored in the `.xml` format together with other project files in the `.idea` directory. Project settings can include VCS configuration, code style options, the list of language inspections, and other settings. To configure project settings, select `IntelliJ IDEA | Settings` on macOS or `File | Sett",
-        "conditionLines": [
-          "If you want to share project settings between already existing projects, you can use the Backup and Sync plugin. You can also export the settings to a ZIP archive and import it later to other IDE instances."
-        ]
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-action-and-condition-passages",
       "directInstalledObservation": false,
@@ -1335,9 +1217,7 @@
           "Project compiler output",
           "Project libraries"
         ],
-        "procedureCount": 0,
-        "opening": "Project structure settings include the SDK, project compiler output paths, and project libraries. These settings are stored together with other project configuration files in the `.idea` directory. To change the project structure settings, click ![the IDE and Project Settings button](https://resources.jetbrains.com/help/img/idea/2026.3/app.expui.general.sett",
-        "conditionLines": []
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-action-and-condition-passages",
       "directInstalledObservation": false,
@@ -1368,9 +1248,7 @@
           "Change the project format to directory-based",
           "See also"
         ],
-        "procedureCount": 1,
-        "opening": "In IntelliJ IDEA, a project is the top-level container for everything you work on: source code, tests, libraries and SDKs, build instructions, and your personal settings. A project defines the scope of your work. It tells the IDE which files belong together, how they are built and run, and which settings apply to them. A project groups one or more modules. I",
-        "conditionLines": []
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-action-and-condition-passages",
       "directInstalledObservation": false,
@@ -1401,9 +1279,7 @@
           "See also",
           "Procedures"
         ],
-        "procedureCount": 2,
-        "opening": "IntelliJ IDEA provides the means to refresh and recover cache files in a particular project step by step. Using the Repair IDE action, you can troubleshoot the issues with unresolved code or corrupted caches in your project without [invalidating the cache](https://www.jetbrains.com/help/idea/2026.3/invalidate-caches.html.md) and restarting the IDE. IntelliJ ",
-        "conditionLines": []
+        "procedureCount": 2
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -1431,9 +1307,7 @@
         "headings": [
           "Save projects as templates"
         ],
-        "procedureCount": 3,
-        "opening": "If you have a project that you want to reproduce when creating new projects, you can save it as a custom project template. The IDE recreates the project tree with files and folders, build configurations, libraries, SDKs, and language level settings. IntelliJ IDEA saves all project settings from the `.idea` folder to the template. So if you want your new proj",
-        "conditionLines": []
+        "procedureCount": 3
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -1464,9 +1338,7 @@
           "Location modifiers",
           "Module modifiers"
         ],
-        "procedureCount": 0,
-        "opening": "You can use the scopes language to specify project [scopes](https://www.jetbrains.com/help/idea/2026.3/configuring-scopes-and-file-colors.html.md): sets of files, directories, and subdirectories. Location modifiers help you specify location of the necessary file: For example, the `src:com.intellij.openapi.*` pattern places in a scope all classes under the so",
-        "conditionLines": []
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-action-and-condition-passages",
       "directInstalledObservation": false,
@@ -1496,11 +1368,7 @@
           "Interactive scratch files in Kotlin",
           "Location of scratch files and buffers"
         ],
-        "procedureCount": 7,
-        "opening": "Sometimes you may need to create temporary notes or draft up some code outside the project context. Instead of switching to a different application, you can use scratch files and scratch buffers. Procedure: Create a scratch file Alternatively, in the  Project tool window  ([ActivateProjectToolWindow shortcut](https://www.jetbrains.com/help/idea/2026.3/llms-k",
-        "conditionLines": [
-          "> Query consoles are used to compose and execute SQL statements for databases defined in IntelliJ IDEA as data sources. This functionality is available only when the Database Tools and SQL plugin is enabled. For more information, refer to Query consoles."
-        ]
+        "procedureCount": 7
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -1533,9 +1401,7 @@
           "IntelliJ IDEA 2025.X",
           "LTS versions"
         ],
-        "procedureCount": 0,
-        "opening": "This page lists all Java versions and preview features supported by IntelliJ IDEA for developing applications. For more information about Java releases and features in each release, refer to [Java version history](https://en.wikipedia.org/wiki/Java_version_history). If you need to run IntelliJ IDEA using another Java runtime, refer to [Change the boot Java r",
-        "conditionLines": []
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -1568,9 +1434,7 @@
           "See also",
           "Tips"
         ],
-        "procedureCount": 6,
-        "opening": "IntelliJ IDEA includes several predefined keymaps and lets you customize frequently used shortcuts. To view the keymap configuration, open the Settings dialog [Settings… shortcut](https://www.jetbrains.com/help/idea/2026.3/llms-keymap-index.md \"ShowSettings\") and select Keymap. IntelliJ IDEA automatically suggests a predefined keymap based on your environmen",
-        "conditionLines": []
+        "procedureCount": 6
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -1598,9 +1462,7 @@
           "Plugins directory",
           "Logs directory"
         ],
-        "procedureCount": 3,
-        "opening": "By default, IntelliJ IDEA stores user-specific files for each IDE instance (configuration, caches, plugins, logs, and so on) in the user's home directory. However, you can change the location for storing those files, if necessary. Procedure: Find files and directories used by the IDE Procedure: Change the location of IDE directories",
-        "conditionLines": []
+        "procedureCount": 3
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -1624,9 +1486,7 @@
         "headings": [
           "JetBrainsd service"
         ],
-        "procedureCount": 1,
-        "opening": "The daemon (`jetbrainsd`) is a background service that coordinates JetBrains tools on your machine. It starts automatically when you launch the [Toolbox App](https://www.jetbrains.com/toolbox-app/) or certain JetBrains IDEs. Jebrainsd service handles the URL requests and forwards them to the Toolbox App or an IDE. Specifically, any `jetbrains://` URI (for ex",
-        "conditionLines": []
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -1652,11 +1512,7 @@
         "headings": [
           "Learn IDE features"
         ],
-        "procedureCount": 6,
-        "opening": "IntelliJ IDEA includes a built-in Features Trainer. This interactive training course on IDE basics can help you learn how to do some common tasks, such as refactoring code, navigating through projects , and more. The course is divided into several tutorials, each with a number of lessons that teach you how to do a specific task. To complete a lesson, you nee",
-        "conditionLines": [
-          "Make sure the IDE Features Trainer bundled plugin is enabled in the Settings | Plugins page as described in Plugins."
-        ]
+        "procedureCount": 6
       },
       "reviewDepth": "official-body-action-and-condition-passages",
       "directInstalledObservation": false,
@@ -1682,9 +1538,7 @@
         "headings": [
           "Restore default IDE settings"
         ],
-        "procedureCount": 2,
-        "opening": "In IntelliJ IDEA 2020.1, the configuration paths [have been changed](https://blog.jetbrains.com/idea/2020/03/intellij-idea-2020-1-eap7/#auto_import_of_settings). That is why the information in this section is valid for IntelliJ IDEA of version 2020.1 and later. If you use a previous version of IntelliJ IDEA, add the version number to the page URL in order to",
-        "conditionLines": []
+        "procedureCount": 2
       },
       "reviewDepth": "official-body-action-and-condition-passages",
       "directInstalledObservation": false,
@@ -1708,9 +1562,7 @@
         "headings": [
           "Touch bar support"
         ],
-        "procedureCount": 3,
-        "opening": "The Touch Bar is located above the keyboard on supported Apple MacBook Pro models. It provides additional controls for quick access based on the current context. Procedure: Enable the Touch Bar support The Control Strip in the right part of the Touch Bar includes controls for system-level tasks that are usually accessed with function keys on classic keyboard",
-        "conditionLines": []
+        "procedureCount": 3
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -1739,11 +1591,7 @@
           "Check conflicting applications",
           "Check for conflicts with your operating system"
         ],
-        "procedureCount": 1,
-        "opening": "First of all, check whether the shortcut should work as you expect. It may be obvious for shortcuts like [Copy shortcut](https://www.jetbrains.com/help/idea/2026.3/llms-keymap-index.md \"$Copy\") and [Paste shortcut](https://www.jetbrains.com/help/idea/2026.3/llms-keymap-index.md \"$Paste\"), but shortcuts like `Alt+Up` or [Extend Selection shortcut](https://www",
-        "conditionLines": [
-          "The recommended workaround in this case is to install the Keymap Nationalizer plugin, which will generate a non-conflicting keymap for your keyboard layout. Alternatively, you can fix specific shortcuts by assigning another shortcut instead of the one that does not work."
-        ]
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -1774,9 +1622,7 @@
           "Logs and diagnostics",
           "Certificates manual installation"
         ],
-        "procedureCount": 5,
-        "opening": "Trusted certificates establish a chain of trust that verifies other certificates signed by the trusted roots — for example, to establish a secure connection to a web server. IntelliJ IDEA gets the list of trusted root certificates from the system trust store and its storage is customizable from [IntelliJ IDEA settings](https://www.jetbrains.com/help/idea/202",
-        "conditionLines": []
+        "procedureCount": 5
       },
       "reviewDepth": "official-body-action-and-condition-passages",
       "directInstalledObservation": false,
@@ -1811,9 +1657,7 @@
           "Tool windows",
           "Context menus"
         ],
-        "procedureCount": 0,
-        "opening": "When you open a project in IntelliJ IDEA, the default user interface looks as follows: Depending on the set of [plugins](https://www.jetbrains.com/help/idea/2026.3/managing-plugins.html.md) , IntelliJ IDEA edition, and configuration settings, your IDE may look and behave differently. Focus: [Jump to Navigation Bar shortcut](https://www.jetbrains.com/help/ide",
-        "conditionLines": []
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -1846,13 +1690,7 @@
           "Step 3. Explore the database",
           "Step 4. View, sort, and filter the data"
         ],
-        "procedureCount": 6,
-        "opening": "This quick start guide will introduce you to the key concepts and help you with your first steps in  working with databases in IntelliJ IDEA. Procedure: Enable the Database Tools and SQL plugin This functionality relies on the  Database Tools and SQL plugin, which  is bundled and enabled in IntelliJ IDEA   by default. If the relevant features are not availab",
-        "conditionLines": [
-          "Procedure: Enable the Database Tools and SQL plugin",
-          "This functionality relies on the  Database Tools and SQL plugin, which  is bundled and enabled in IntelliJ IDEA   by default. If the relevant features are not available, make sure that you did not disable the plugin.",
-          "> The Database Tools and SQL plugin is not available in IntelliJ IDEA without the Ultimate subscription."
-        ]
+        "procedureCount": 6
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -1885,13 +1723,7 @@
           "Install the debugger skill",
           "Debug your code with an agent"
         ],
-        "procedureCount": 4,
-        "opening": "IntelliJ IDEA exposes its debugger to external AI agents through the integrated MCP server. With the debugger tools connected, an agent such as Claude, Codex, or Junie can drive an IntelliJ IDEA debug session on its own: start and stop it, manage breakpoints, step through code, inspect threads and variables, and evaluate expressions. Instead of stepping thro",
-        "conditionLines": [
-          "Procedure: Enable the Debugger MCP Toolset plugin",
-          "This functionality relies on the  Debugger MCP Toolset plugin, which  is bundled and enabled in IntelliJ IDEA   by default. If the relevant features are not available, make sure that you did not disable the plugin.",
-          "2. Find the Debugger MCP Toolset plugin and click Enable."
-        ]
+        "procedureCount": 4
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -1924,9 +1756,7 @@
           "Throw an exception",
           "Reload modified classes"
         ],
-        "procedureCount": 6,
-        "opening": "While debugging an application, you typically follow the normal flow of a program. However, there are cases when you need to deviate from it. This can be required in order to reproduce certain conditions or to test how the program deals with special cases, such as `null` or an exception. Also, this is convenient when you need to skip particular parts of the ",
-        "conditionLines": []
+        "procedureCount": 6
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -1954,13 +1784,7 @@
         "headings": [
           "Analyze Java Stream operations"
         ],
-        "procedureCount": 2,
-        "opening": "Procedure: Install the Java Stream Debugger plugin This functionality relies on the [Java Stream Debugger](https://plugins.jetbrains.com/plugin/9696-java-stream-debugger)  plugin, which   you need to install and enable. Java Streams may sometimes be difficult to debug. This happens because they handle the processing logic behind the scenes, and it might comp",
-        "conditionLines": [
-          "Procedure: Install the Java Stream Debugger plugin",
-          "This functionality relies on the Java Stream Debugger  plugin, which   you need to install and enable.",
-          "2. Find the Java Stream Debugger plugin, and click Install. Restart the IDE if prompted."
-        ]
+        "procedureCount": 2
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -1997,9 +1821,7 @@
           "Configure breakpoints' properties",
           "Intentions reference"
         ],
-        "procedureCount": 13,
-        "opening": "Breakpoints are special markers that suspend program execution at a specific point. This lets you [examine the program state](https://www.jetbrains.com/help/idea/2026.3/examining-suspended-program.html.md) and [step through it](https://www.jetbrains.com/help/idea/2026.3/stepping-through-the-program.html.md).   Breakpoints can be simple, for example, suspendi",
-        "conditionLines": []
+        "procedureCount": 13
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -2032,13 +1854,7 @@
           "Attach to a running native executable",
           "Docker image"
         ],
-        "procedureCount": 5,
-        "opening": "IntelliJ IDEA allows you to debug GraalVM native images. Procedure: Install the GraalVM Native Debugger plugin This functionality relies on the  GraalVM Native Debugger plugin, which   you need to install and enable.",
-        "conditionLines": [
-          "Procedure: Install the GraalVM Native Debugger plugin",
-          "This functionality relies on the  GraalVM Native Debugger plugin, which   you need to install and enable.",
-          "> The GraalVM Native Debugger plugin is not available in IntelliJ IDEA without the Ultimate subscription."
-        ]
+        "procedureCount": 5
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -2072,9 +1888,7 @@
           "See also",
           "Procedures"
         ],
-        "procedureCount": 0,
-        "opening": "Use this page to configure the behavior of the Debugger and customize its view.",
-        "conditionLines": []
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-action-and-condition-passages",
       "directInstalledObservation": false,
@@ -2107,9 +1921,7 @@
           "Examine/update variables",
           "Variable types"
         ],
-        "procedureCount": 26,
-        "opening": "After the debugger session has [started](https://www.jetbrains.com/help/idea/2026.3/starting-the-debugger-session.html.md)  , the [Debug](https://www.jetbrains.com/help/idea/2026.3/debug-tool-window.html.md) tool window appears, and the program runs normally until one of the following happens: After that, the program is suspended, allowing you to examine its",
-        "conditionLines": []
+        "procedureCount": 26
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -2138,9 +1950,7 @@
           "Monitor debugger overhead",
           "Optimize conditional breakpoints"
         ],
-        "procedureCount": 2,
-        "opening": "Every time you [evaluate an expression](https://www.jetbrains.com/help/idea/2026.3/examining-suspended-program.html.md#evaluating-expressions) or [step over the code](https://www.jetbrains.com/help/idea/2026.3/stepping-through-the-program.html.md), IntelliJ IDEA uses the same resources as the debugged application, and this may drastically impact the overall ",
-        "conditionLines": []
+        "procedureCount": 2
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -2173,9 +1983,7 @@
           "Step out",
           "Step out of code block"
         ],
-        "procedureCount": 6,
-        "opening": "Stepping is the process of controlling step-by-step execution of the program. After you have [started](https://www.jetbrains.com/help/idea/2026.3/starting-the-debugger-session.html.md) the debugging session and [suspended your program](https://www.jetbrains.com/help/idea/2026.3/using-breakpoints.html.md),  IntelliJ IDEA provides you with a set of stepping ac",
-        "conditionLines": []
+        "procedureCount": 6
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -2204,9 +2012,7 @@
           "Run the program in debug mode",
           "Analyze the program state"
         ],
-        "procedureCount": 6,
-        "opening": "You have [created and run](https://www.jetbrains.com/help/idea/2026.3/creating-and-running-your-first-java-application.html.md) your Java application. Let's imagine you have discovered that it functions not the way you expected. For example, it returns a wrong value or crashes with an exception. Seems like you have errors in your code, and it’s time to debug",
-        "conditionLines": []
+        "procedureCount": 6
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -2233,9 +2039,7 @@
           "Reproduce the bug",
           "Fix the program"
         ],
-        "procedureCount": 1,
-        "opening": "Concurrency-related bugs are often trickier than those in a single-threaded application because of their random nature. An app may run flawlessly a thousand times and then fail unexpectedly for no obvious reason. In this tutorial, we'll analyze a code example that demonstrates the core principles of debugging and analyzing a multithreaded app. A common examp",
-        "conditionLines": []
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -2264,9 +2068,7 @@
           "Set up the debugger",
           "Set up the host app"
         ],
-        "procedureCount": 6,
-        "opening": "In this tutorial, we'll learn how to attach to a local or remote process using the IntelliJ IDEA debugger. It walks through a basic remote debugging scenario to get you started. Remote debugging lets you control and inspect a Java program running on another machine as if it were local. To do this, you first start the application on the remote computer and co",
-        "conditionLines": []
+        "procedureCount": 6
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -2293,9 +2095,7 @@
           "Solution",
           "Summary"
         ],
-        "procedureCount": 1,
-        "opening": "From this tutorial, you will learn how to use one of the most basic, but very useful debugger features: Set Value. While debugging, you get the information about your variables and examine them in order to understand why a program behaves in a particular way. Other times, you would want to reproduce some bug, which depends on some variable. To do that, you w",
-        "conditionLines": []
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -2328,13 +2128,7 @@
           "Tutorials",
           "Settings"
         ],
-        "procedureCount": 3,
-        "opening": "IntelliJ IDEA integrates the Docker functionality and provides assistance for creating Docker images, running Docker containers, managing Docker Compose applications, using public and private Docker registries, and much more directly from the IDE. Procedure: Enable the Docker plugin This functionality relies on the [Docker](https://plugins.jetbrains.com/plug",
-        "conditionLines": [
-          "Procedure: Enable the Docker plugin",
-          "This functionality relies on the Docker  plugin, which  is bundled and enabled in IntelliJ IDEA   by default. If the relevant features are not available, make sure that you did not disable the plugin.",
-          "> The Docker plugin is available by default only in IntelliJ IDEA  with the Ultimate subscription. For IntelliJ IDEA, you need to install the Docker plugin as described in Plugins."
-        ]
+        "procedureCount": 3
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -2363,9 +2157,7 @@
           "Dev Container overview",
           "Scenarios for creating Dev Containers"
         ],
-        "procedureCount": 0,
-        "opening": "A Development Container (Dev Container) is a Docker container configured to be used as a fully functional development environment. IntelliJ IDEA lets you use such containers to edit, build, and run your projects.  If you need to see a specification for a development container, refer to [Dev Container properties](https://containers.dev/implementors/json_refer",
-        "conditionLines": []
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -2394,12 +2186,7 @@
           "Convert the compact source file into a regular class",
           "Package the application in a JAR"
         ],
-        "procedureCount": 11,
-        "opening": "In this tutorial, you will learn how to create, run, and package a simple Java application that prints `Hello World` to the system output. You will get acquainted with compact source files from [Java 25](https://openjdk.org/projects/jdk/25/) and learn how to convert them to regular classes. Along the way, you will become familiar with IntelliJ IDEA features ",
-        "conditionLines": [
-          "> If you use IntelliJ IDEA with the [Ultimate",
-          "> subscription](https://www.jetbrains.com/products/compare/?product=idea), the IDE suggests completing the line for you by inserting `Hello World` in a pale font. To accept the suggestion, press `Tab`. Learn more from Full Line code completion."
-        ]
+        "procedureCount": 11
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -2432,13 +2219,7 @@
           "4. Authorize the agent",
           "5. Configure the agent"
         ],
-        "procedureCount": 8,
-        "opening": "Use [Air](https://www.jetbrains.com/air/ides/) to run and orchestrate AI coding agents directly inside IntelliJ IDEA. Follow this guide to install JetBrains Air in IDEs, start your first agent session, provide context, and review the changes suggested by the agent. For a more detailed walkthrough, [watch the video](#watch-walkthrough) at the end of this guid",
-        "conditionLines": [
-          "JetBrains Air in IDEs is a separate plugin that provides the workspace for running coding agents in the IDE.",
-          "The JetBrains Air in IDEs plugin is bundled with the IDE, so you do not need to install it. To make sure that the plugin is enabled:",
-          "2. In the Bundled section, locate the Air plugin in the list and make sure it is enabled."
-        ]
+        "procedureCount": 8
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -2471,9 +2252,7 @@
           "See also",
           "Procedures"
         ],
-        "procedureCount": 3,
-        "opening": "Procedure: On the IntelliJ IDEA Home screen, click  Open. If you already have a project open, go to `File | Open` in the main menu. Select the necessary configuration and click OK.",
-        "conditionLines": []
+        "procedureCount": 3
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -2502,9 +2281,7 @@
           "Spring",
           "Jakarta EE"
         ],
-        "procedureCount": 0,
-        "opening": "Here you can find IntelliJ IDEA tutorials designed to help you write quality code, stay current with modern development, and work reliably across any project setup. Set up your environment and create simple Java applications. application](https://www.jetbrains.com/help/idea/2026.3/creating-and-running-your-first-java-application.html.md)",
-        "conditionLines": []
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -2537,13 +2314,7 @@
           "Change the UI theme",
           "Configure shortcuts"
         ],
-        "procedureCount": 1,
-        "opening": "Cursor utilizes a blank canvas approach, giving users the flexibility to customize the environment according to their specific needs and workflows. IntelliJ IDEA provides a different experience by offering a ready-to-use environment out of the box. Its built-in developer toolset, deep language support, and advanced AI features are available from the start, m",
-        "conditionLines": [
-          "* Plugins – select if you want to import the extensions you used in Cursor. These extensions will be substituted with corresponding plugins from the JetBrains Marketplace. Click Show all to review the list of plugins that will be installed. > **Note:** > In addition to the extensions you're migrating, the AI Assistant plugin will also be installed. This plugin powers all AI features in JetBrains IDEs, including code completion, chat, and inline actions.",
-          "Some keymaps may not be bundled with the IDE by default, so you need to make sure that the corresponding plugin is installed beforehand. To do this, go to `Settings | Plugins` and search for the keymap that you want to use. The keymap appears in the Marketplace category, for example, `VSCode Keymap`.",
-          "* Install Key Promoter X – this extension helps you learn essential shortcuts while working. When you use the mouse on a button inside the IDE, Key Promoter X shows you the shortcut you could have used instead."
-        ]
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -2576,12 +2347,7 @@
           "IntelliJ IDEA vs Eclipse terminology",
           "No perspectives"
         ],
-        "procedureCount": 2,
-        "opening": "Switching from Eclipse to IntelliJ IDEA, especially if you've been using Eclipse for a long time, requires understanding some fundamental differences between the two IDEs, including their [user interfaces](#user_interface), [compilation methods](#RunningReloadingChanges), [shortcuts](#Shortcuts), project configuration and other aspects. You can import either",
-        "conditionLines": [
-          "If you'd like to import your existing run configurations from Eclipse, consider using this third-party plugin.",
-          "Note that there may be some discrepancies between the code style settings in IntelliJ IDEA and Eclipse. For example, you cannot tell IntelliJ IDEA to put space after (but not before). If you want IntelliJ IDEA to use the Eclipse formatter, consider installing the Eclipse code formatter plugin."
-        ]
+        "procedureCount": 2
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -2614,13 +2380,7 @@
           "Projects",
           "Project groups"
         ],
-        "procedureCount": 5,
-        "opening": "Switching from NetBeans to IntelliJ IDEA requires understanding of the differences between the two IDEs. This section covers some IntelliJ IDEA-specific aspects. Procedure: On the IntelliJ IDEA Home screen, click  Open. If you already have a project open, go to `File | Open` in the main menu.",
-        "conditionLines": [
-          "If you used NetBeans with Ant, keep in mind that the Ant plugin is unbundled.",
-          "Although you cannot use NetBeans plugins in IntelliJ IDEA, a lot of functionality implemented in these plugins is available in IntelliJ IDEA out of the box. Besides, there are a lot of plugins for IntelliJ IDEA, so you can always find a plugin with functionality similar to that of your favorite NetBeans plugin. You can install plugins from JetBrains Marketplace or from the disk.",
-          "<a id=\"open-plugin-settings\"></a>"
-        ]
+        "procedureCount": 5
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -2653,12 +2413,7 @@
           "Switch to the VS Code keymap",
           "Learn IntelliJ IDEA shortcuts"
         ],
-        "procedureCount": 1,
-        "opening": "In this section, you will find some tips on how to migrate from Visual Studio Code (VS Code) to IntelliJ IDEA. If you are looking for an overview of the features IntelliJ IDEA offers, refer to [Features Overview](https://www.jetbrains.com/idea/features/) on the JetBrains website.",
-        "conditionLines": [
-          "Make sure the VSCode Keymap plugin is installed. To install it, go to `Settings | Plugins`, select the Marketplace tab and search for `VSCode Keymap`.",
-          "* Install Key Promoter X – this extension helps you learn essential shortcuts while working. When you use the mouse on a button inside the IDE, Key Promoter X shows you the shortcut you could have used instead."
-        ]
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -2691,13 +2446,7 @@
           "Change the UI theme",
           "Configure shortcuts"
         ],
-        "procedureCount": 1,
-        "opening": "Windsurf is built around a highly customizable and minimal setup, allowing users to set up the environment to fit specific workflows. IntelliJ IDEA provides a different experience by offering a ready-to-use environment out of the box. Its built-in developer toolset, deep language support, and advanced AI features are available from the start, minimizing the ",
-        "conditionLines": [
-          "* Plugins – select if you want to import the extensions you used in Windsurf. These extensions will be substituted with corresponding plugins from the JetBrains Marketplace. Click Show all to review the list of plugins that will be installed. > **Note:** > In addition to the extensions you're migrating, the AI Assistant plugin will also be installed. This plugin powers all AI features in JetBrains IDEs, including code completion, chat, and inline actions.",
-          "Some keymaps may not be bundled with the IDE by default, so you need to make sure that the corresponding plugin is installed beforehand. To do this, go to `Settings | Plugins` and search for the keymap that you want to use. The keymap appears in the Marketplace category, for example, `VSCode Keymap`.",
-          "* Install Key Promoter X – this extension helps you learn essential shortcuts while working. When you use the mouse on a button inside the IDE, Key Promoter X shows you the shortcut you could have used instead."
-        ]
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -2730,9 +2479,7 @@
           "Install additional plugins",
           "Develop your applications remotely"
         ],
-        "procedureCount": 1,
-        "opening": "You can use the [Toolbox App](https://www.jetbrains.com/help/idea/2026.3/installation-guide.html.md#toolbox) to run any JetBrains product. In the case of a [standalone installation](https://www.jetbrains.com/help/idea/2026.3/installation-guide.html.md#standalone), running IntelliJ IDEA depends on the operating system: Windows: To run IntelliJ IDEA, find it i",
-        "conditionLines": []
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -2763,9 +2510,7 @@
           "Create and manage files",
           "File security"
         ],
-        "procedureCount": 5,
-        "opening": "You can create, open, and edit individual files on the IntelliJ IDEA Home screen without opening a project. It allows you to view files, make quick edits, take notes, or work with code snippets. Only a subset of IDE features is available in this mode. To access all features, open or create a project. The IntelliJ IDEA Home screen opens when you start Intelli",
-        "conditionLines": []
+        "procedureCount": 5
       },
       "reviewDepth": "official-body-action-and-condition-passages",
       "directInstalledObservation": false,
@@ -2793,13 +2538,7 @@
         "headings": [
           "Contexts"
         ],
-        "procedureCount": 6,
-        "opening": "Procedure: Install the Issue Trackers plugin This functionality relies on the [Issue Trackers](https://plugins.jetbrains.com/plugin/11545-issue-trackers)  plugin, which   you need to install and enable. A context is a set of bookmarks, breakpoints, and tabs opened in the editor. Contexts are linked to tasks, but you can work with contexts without associating",
-        "conditionLines": [
-          "Procedure: Install the Issue Trackers plugin",
-          "This functionality relies on the Issue Trackers  plugin, which   you need to install and enable.",
-          "2. Find the Issue Trackers plugin, and click Install. Restart the IDE if prompted."
-        ]
+        "procedureCount": 6
       },
       "reviewDepth": "official-body-action-and-condition-passages",
       "directInstalledObservation": false,
@@ -2832,13 +2571,7 @@
           "Time tracking",
           "See also"
         ],
-        "procedureCount": 13,
-        "opening": "When you work on a project, you can organize your work in smaller tasks that you need to complete. These can be tasks that you set yourself. In IntelliJ IDEA, you can divide a large piece of work into smaller tasks and associate them with changelists. These also can be tasks coming from your issue tracker. For example, you can work with tasks and bugs assign",
-        "conditionLines": [
-          "Procedure: Install the Issue Trackers plugin",
-          "This functionality relies on the Issue Trackers  plugin, which   you need to install and enable.",
-          "2. Find the Issue Trackers plugin, and click Install. Restart the IDE if prompted."
-        ]
+        "procedureCount": 13
       },
       "reviewDepth": "official-body-action-and-condition-passages",
       "directInstalledObservation": false,
@@ -2871,11 +2604,7 @@
           "WSLg",
           "See also"
         ],
-        "procedureCount": 6,
-        "opening": "IntelliJ IDEA lets you create and open projects in the WSL file system, run, and debug applications in the WSL environment. You can also use local Windows-based projects and run the applications remotely in WSL with the [run targets](https://www.jetbrains.com/help/idea/2026.3/run-targets.html.md) feature. Procedure: Configure WSL For this step, be sure to us",
-        "conditionLines": [
-          "> The run target feature is supported in the IntelliJ IDEA Ultimate edition only."
-        ]
+        "procedureCount": 6
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -2906,9 +2635,7 @@
           "Configure a parent context",
           "Change active profiles"
         ],
-        "procedureCount": 5,
-        "opening": "IntelliJ IDEA automatically detects Spring in your project based on the XML configuration or `@Configuration` annotations. Normally, a Spring project does not require manual configuration, and most of the features are available without adding the Spring facet. However, if you have multiple Spring application contexts, you have to map existing configuration f",
-        "conditionLines": []
+        "procedureCount": 5
       },
       "reviewDepth": "official-body-action-and-condition-passages",
       "directInstalledObservation": false,
@@ -2943,12 +2670,7 @@
           "General Differential Scripts Generation Flow",
           "Differential Migration Scripts Generation Options"
         ],
-        "procedureCount": 4,
-        "opening": "To ensure the data model in the source code matches the relational databases, it's crucial to keep them synchronized. There are two commonly used methods to tackle this challenge. In this approach, the database takes precedence over data model classes (POJOs or entity classes), which are generated from the database schema through code generation, also known ",
-        "conditionLines": [
-          "To generate a differential migration script, right-click a database connection in the Database and select Create Liquibase Changelog or Create Flyway Versioned Migration. The actions are available if your build file includes dependencies for the selected persistence technology (Jakarta Persistence, Spring Data JPA, or Spring Data JDBC) and database migration tool (Flyway or Liquibase) and their corresponding plugins are installed and enabled in IntelliJ IDEA.",
-          "With the JPA Buddy plugin installed and enabled, you can also generate a revision entity. Check out how it works in action:"
-        ]
+        "procedureCount": 4
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -2981,13 +2703,7 @@
           "Flyway callbacks",
           "Deploy migrations"
         ],
-        "procedureCount": 11,
-        "opening": "Prior to IntelliJ IDEA version 2024.1, some Flyway features were only available with the [JPA Buddy plugin](https://www.jetbrains.com/help/idea/2026.3/jpa-buddy.html.md). The following video demonstrates these features, which are now available with the Flyway plugin. Procedure: Add Flyway to an existing project Maven:",
-        "conditionLines": [
-          "> Required plugin: Flyway (bundled)",
-          "Prior to IntelliJ IDEA version 2024.1, some Flyway features were only available with the JPA Buddy plugin. The following video demonstrates these features, which are now available with the Flyway plugin.",
-          "> If you want to use Flyway features in IntelliJ IDEA without adding a dependency to your build file, you can enable this in the Reference: Flyway plugin settings."
-        ]
+        "procedureCount": 11
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -3020,13 +2736,7 @@
           "Access the database while debugging",
           "Reference: Hibernate Debugger log entries"
         ],
-        "procedureCount": 7,
-        "opening": "Hibernate Debugger is an IntelliJ IDEA plugin that lets you inspect database queries run in your application and trace them back to where your code triggers them. It works with applications that use [Hibernate](https://www.jetbrains.com/help/idea/2026.3/hibernate.html.md) 6 or later, either directly or through a framework like [Spring](https://www.jetbrains.",
-        "conditionLines": [
-          "Install the Hibernate Debugger plugin",
-          "Hibernate Debugger is an IntelliJ IDEA plugin that lets you inspect database queries run in your application and trace them back to where your code triggers them. It works with applications that use Hibernate 6 or later, either directly or through a framework like Spring.",
-          "* The following plugins are installed and enabled: * Hibernate Debugger * Jakarta EE: Persistence (JPA) (bundled) * Database Tools and SQL (bundled) To check if the plugins are enabled, open Settings (Settings… shortcut) and go to Plugins. Open in the IDE"
-        ]
+        "procedureCount": 7
       },
       "reviewDepth": "official-body-action-and-condition-passages",
       "directInstalledObservation": false,
@@ -3057,13 +2767,7 @@
         "headings": [
           "Jakarta Persistence (JPA)"
         ],
-        "procedureCount": 4,
-        "opening": "Procedure: Enable the Jakarta EE: Persistence ​(JPA)​ plugin This functionality relies on the [Jakarta EE: Persistence ​(JPA)​](https://plugins.jetbrains.com/plugin/20202)  plugin, which  is bundled and enabled in IntelliJ IDEA   by default. If the relevant features are not available, make sure that you did not disable the plugin. IntelliJ IDEA provides the ",
-        "conditionLines": [
-          "> Required plugin: Jakarta EE: Persistence (JPA) (bundled)",
-          "Procedure: Enable the Jakarta EE: Persistence ​(JPA)​ plugin",
-          "This functionality relies on the Jakarta EE: Persistence ​(JPA)​  plugin, which  is bundled and enabled in IntelliJ IDEA   by default. If the relevant features are not available, make sure that you did not disable the plugin."
-        ]
+        "procedureCount": 4
       },
       "reviewDepth": "official-body-action-and-condition-passages",
       "directInstalledObservation": false,
@@ -3097,12 +2801,7 @@
           "Reference: JPA Console",
           "Session tab and query toolbar"
         ],
-        "procedureCount": 8,
-        "opening": "The JPA Console lets you write, validate, and run queries in the following languages: Open the JPA Console manually if you want to run JPQL, JDQL, HQL, or EQL queries that are not present in your code or if you want the console to use custom JVM options. Procedure: Open the console with default settings",
-        "conditionLines": [
-          "* The following plugins are enabled: * Jakarta EE: Persistence (JPA) (bundled) * Database Tools and SQL (bundled) To check if the plugins are enabled, open the Plugin settings.",
-          "> If the console is already running, your configuration will be available under `!Toolbar JPA Console icon JPA Console | !Second-level JPA Console icon JPA Console | !Application icon <Your Configuration Name>`."
-        ]
+        "procedureCount": 8
       },
       "reviewDepth": "official-body-action-and-condition-passages",
       "directInstalledObservation": false,
@@ -3135,13 +2834,7 @@
           "Statuses of changelogs and changesets",
           "Liquibase run configuration"
         ],
-        "procedureCount": 10,
-        "opening": "Prior to IntelliJ IDEA version 2024.1, some Liquibase features were only available with the [JPA Buddy plugin](https://www.jetbrains.com/help/idea/2026.3/jpa-buddy.html.md). The following video demonstrates these features, which are now available with the Liquibase plugin. To enable corresponding features, make sure that the project contains the Liquibase de",
-        "conditionLines": [
-          "> Required plugin: Liquibase (bundled)",
-          "Prior to IntelliJ IDEA version 2024.1, some Liquibase features were only available with the JPA Buddy plugin. The following video demonstrates these features, which are now available with the Liquibase plugin.",
-          "3. (Optional) If you want to run Liquibase commands using Maven or Gradle, add the dedicated plugin:"
-        ]
+        "procedureCount": 10
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -3169,11 +2862,7 @@
         "headings": [
           "Message queues"
         ],
-        "procedureCount": 0,
-        "opening": "A message queue provides asynchronous communication between your application components. This means that the sender and receiver of the message don't interact with each other directly and don't need to interact with the message queue at the same time. The Java Message Service (JMS) framework is a messaging standard for Java application components. IntelliJ I",
-        "conditionLines": [
-          "> Required plugin: Jakarta EE: Messaging (JMS) (bundled)"
-        ]
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -3202,13 +2891,7 @@
           "Persistence tool window",
           "Reverse engineer a database schema"
         ],
-        "procedureCount": 10,
-        "opening": "If you have a JPA or Spring Data dependency in your project, you can use the Persistence tool window. Based on the dependencies of your project, it can show the following elements: Procedure: Open Entity in Persistence view Alternatively, place the caret at your entity source code and click ![](https://resources.jetbrains.com/help/img/idea/2026.3/app-client.",
-        "conditionLines": [
-          "> If you use IntelliJ IDEA Ultimate, the Persistence tool window is built-in via the bundled Jakarta EE: Persistence (JPA) plugin.",
-          "> If you use IntelliJ IDEA without the Ultimate subscription, you can install the [JPA",
-          "> Buddy](https://www.jetbrains.com/help/idea/2026.3/jpa-buddy.html.md) plugin to enable the Persistence tool window."
-        ]
+        "procedureCount": 10
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -3241,12 +2924,7 @@
           "@OneToMany & @ManyToOne",
           "@ManyToMany"
         ],
-        "procedureCount": 2,
-        "opening": "Reverse engineering is the process of scaffolding JPA entity classes based on a database schema. Procedure: Generate entities from a database to your database](https://www.jetbrains.com/help/idea/2026.3/managing-data-sources.html.md#create_a_data_source).",
-        "conditionLines": [
-          "> Required plugin: [Reverse",
-          "> Engineering](https://plugins.jetbrains.com/plugin/23738-reverse-engineering) (bundled)"
-        ]
+        "procedureCount": 2
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -3278,12 +2956,7 @@
         "headings": [
           "Spring"
         ],
-        "procedureCount": 1,
-        "opening": "IntelliJ IDEA provides extensive coding assistance for Spring, including a dedicated project wizard, code highlighting, debugger, intelligent context actions, embedded documentation, navigation, and highly customizable run configurations. For a detailed description of the supported features, refer to [IntelliJ IDEA for Spring Developers](https://www.jetbrain",
-        "conditionLines": [
-          "Spring support relies on the Spring and related plugins, which are bundled and enabled by default in IntelliJ IDEA with the Ultimate subscription.",
-          "> Spring support is limited in IntelliJ IDEA without the Ultimate subscription."
-        ]
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-action-and-condition-passages",
       "directInstalledObservation": false,
@@ -3322,12 +2995,7 @@
           "Health",
           "Mappings"
         ],
-        "procedureCount": 9,
-        "opening": "Procedure: Create a new Spring Boot project via the Spring Boot wizard For an example, refer to [Tutorial: Create your first Spring application](https://www.jetbrains.com/help/idea/2026.3/your-first-spring-application.html.md). For a multi-part example that builds a REST API with a database, refer to [Tutorial: Build a Spring Boot REST API](https://www.jetbr",
-        "conditionLines": [
-          "| !The Diagram Mode button Diagram Mode |    Show the complete graph for all your runtime beans instead of a list.                              Required plugin: Diagrams (bundled).    |",
-          "| !The Show Bean Graph button Show Bean Graph |    Show the direct dependencies for the selected bean.                              Required plugin: Diagrams (bundled).    |"
-        ]
+        "procedureCount": 9
       },
       "reviewDepth": "official-body-action-and-condition-passages",
       "directInstalledObservation": false,
@@ -3362,13 +3030,7 @@
           "Evaluate an expression from the editor / add a watch",
           "Evaluate an arbitrary expression / add a watch"
         ],
-        "procedureCount": 18,
-        "opening": "IntelliJ IDEA helps you handle many Spring-specific issues at design-time. However, some of them might require a runtime investigation. For this case, IntelliJ IDEA's debugger recognizes Spring context and provides you with tools to inspect and interact with Spring applications running in debug mode. Procedure: Install the Spring Debugger plugin This functio",
-        "conditionLines": [
-          "Procedure: Install the Spring Debugger plugin",
-          "This functionality relies on the  Spring Debugger plugin, which   you need to install and enable.",
-          "> The Spring Debugger plugin is not available in IntelliJ IDEA without the Ultimate subscription."
-        ]
+        "procedureCount": 18
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -3399,13 +3061,7 @@
           "Apply the Spring Modulith's guidelines",
           "Work with application module dependencies"
         ],
-        "procedureCount": 3,
-        "opening": "Spring Modulith provides tools and best practices for creating domain-driven, modular monoliths. This approach simplifies the development of large, complex applications without the adoption of microservices architecture from the start of development. Procedure: Enable the Spring Modulith plugin This functionality relies on the [Spring Modulith](https://plugi",
-        "conditionLines": [
-          "Procedure: Enable the Spring Modulith plugin",
-          "This functionality relies on the Spring Modulith  plugin, which  is bundled and enabled in IntelliJ IDEA   by default. If the relevant features are not available, make sure that you did not disable the plugin.",
-          "2. Find the Spring Modulith plugin and click Enable."
-        ]
+        "procedureCount": 3
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -3434,9 +3090,7 @@
           "Local History",
           "Location of Local History files"
         ],
-        "procedureCount": 6,
-        "opening": "Local History helps you constantly track all changes made to a project independently of version control. Unlike version control systems, which only keep track of the differences made between commits, Local History offers much more. It automatically records your project's state as you edit code, run tests, deploy applications, and so on, and maintains revisio",
-        "conditionLines": []
+        "procedureCount": 6
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -3469,13 +3123,7 @@
           "WSL connection",
           "Dev Environments"
         ],
-        "procedureCount": 0,
-        "opening": "Remote development lets you use a remote machine, development container, WSL, or various providers to check out and load your project, index, analyze, build, run, debug, and test your code. With Remote development you can do the following: The remote host is a physical or virtual machine hosting the source code and running a backend IDE. You connect to the b",
-        "conditionLines": [
-          "If a plugin provides a new set of inspections and features, all of those will be shown on JetBrains Client.",
-          "* Set up a new project with https://github.com/JetBrains/gradle-intellij-plugin/ (`gradle-intellij-plugin` should be >= 1.1.4)",
-          "* Use the following settings to build your plugin against JetBrains Gateway: ``` intellij { version.set(\"213.2667-CUSTOM-SNAPSHOT\") type.set(\"GW\") instrumentCode.set(false) } ``` You may see available versions at https://www.jetbrains.com/intellij-repository/snapshots (see group com.jetbrains.gateway)"
-        ]
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -3505,9 +3153,7 @@
           "Editor for Groovy Console",
           "Run Tool Window for Groovy Console"
         ],
-        "procedureCount": 0,
-        "opening": "`Tools | Groovy Console` Interactive Groovy console can be launched in any project. Note that if dependencies in your project contain a Groovy library, then the specified Groovy library will be used to launch the Groovy console. If the dependencies do not contain a Groovy library, then the bundled Groovy library of the Groovy version 2.3.9 will be used.",
-        "conditionLines": []
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -3536,9 +3182,7 @@
           "Procedures",
           "Reference"
         ],
-        "procedureCount": 2,
-        "opening": "The Logs tab is available if [logging](https://www.jetbrains.com/help/idea/2026.3/setting-log-options.html.md) has been activated in the current [run/debug configuration](https://www.jetbrains.com/help/idea/2026.3/run-debug-configuration.html.md).  The log tab is named after the log file. If there are multiple log files enabled for a run/debug configuration,",
-        "conditionLines": []
+        "procedureCount": 2
       },
       "reviewDepth": "official-body-action-and-condition-passages",
       "directInstalledObservation": false,
@@ -3569,13 +3213,7 @@
           "Parallel launch with a compound run/debug configuration",
           "Sequential launch with a 'Before Launch' task"
         ],
-        "procedureCount": 4,
-        "opening": "IntelliJ IDEA provides several ways to run/debug multiple things  at once, for example,   a client-server app or a complex test, which requires launching several different processes or tasks.  The first step in any case would be to [create run configurations](https://www.jetbrains.com/help/idea/2026.3/run-debug-configuration.html.md#createExplicitly) for eac",
-        "conditionLines": [
-          "* Launch multiple configurations in a specific order using a multi-launch configuration. This option requires that you install the Multi-Launch Configuration plugin.",
-          "Procedure: Install the Multi-Launch Configuration plugin",
-          "This functionality relies on the Multi-Launch Configuration  plugin, which   you need to install and enable."
-        ]
+        "procedureCount": 4
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -3606,9 +3244,7 @@
           "Java",
           "Logs"
         ],
-        "procedureCount": 1,
-        "opening": "Application is the most basic run/debug configuration template for Java applications.  This configuration compiles and runs your Java program – similar to when you use the `javac` and `java` commands. . Procedure: Open the run configuration On the right, you will see configuration options.",
-        "conditionLines": []
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-action-and-condition-passages",
       "directInstalledObservation": false,
@@ -3641,11 +3277,7 @@
           "Run/debug configuration templates",
           "Run/debug configuration folders"
         ],
-        "procedureCount": 7,
-        "opening": "IntelliJ IDEA uses run/debug configurations to run, debug,  and test your code. Each configuration is a named set of startup properties that define what to execute and what parameters and environment should be used. There are two types of run/debug configurations: Whenever you run, debug, or test your code, IntelliJ IDEA either uses an existing permanent run",
-        "conditionLines": [
-          "IntelliJ IDEA provides run/debug configuration templates for different languages, tools, and frameworks. The list of available templates varies depending on the installed and enabled plugins."
-        ]
+        "procedureCount": 7
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -3678,12 +3310,7 @@
           "See also",
           "Reference"
         ],
-        "procedureCount": 1,
-        "opening": "You can manage multiple run/debug configurations in the [Services](https://www.jetbrains.com/help/idea/2026.3/services-tool-window.html.md) tool window. For example, you can start, pause, and stop several applications, track their status, and examine application-specific details. Procedure: Add Run/Debug configurations to the Services window If you have alre",
-        "conditionLines": [
-          "> This functionality relies on the Database Tools and SQL  plugin, which   you need to install and enable.    For more information, refer to Open plugin settings.",
-          "> This functionality relies on the Database Tools and SQL  plugin, which   you need to install and enable.    For more information, refer to Open plugin settings."
-        ]
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -3712,9 +3339,7 @@
           "External Links",
           "Related"
         ],
-        "procedureCount": 7,
-        "opening": "This tutorial explains how to run a Java application in IntelliJ IDEA. Along the way, you will learn how to use run/debug configurations to control how your application starts. You will also get familiar with key IntelliJ IDEA features for running applications, such as saving run configurations, saving program output to a file, and adding custom VM options. ",
-        "conditionLines": []
+        "procedureCount": 7
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -3747,13 +3372,7 @@
           "Project tool window",
           "Coverage tool window"
         ],
-        "procedureCount": 11,
-        "opening": "Code coverage in IntelliJ IDEA lets you analyze which lines of code were executed during a particular run. It helps determine the share of code covered by tests and identify areas that lack sufficient test coverage. Procedure: Enable the Code Coverage for Java plugin This functionality relies on the  Code Coverage for Java plugin, which  is bundled and enabl",
-        "conditionLines": [
-          "Procedure: Enable the Code Coverage for Java plugin",
-          "This functionality relies on the  Code Coverage for Java plugin, which  is bundled and enabled in IntelliJ IDEA   by default. If the relevant features are not available, make sure that you did not disable the plugin.",
-          "2. Find the Code Coverage for Java plugin and click Enable."
-        ]
+        "procedureCount": 11
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -3786,9 +3405,7 @@
           "See also",
           "Language and Framework-Specific Guidelines"
         ],
-        "procedureCount": 4,
-        "opening": "The simplest way of creating a new test class in IntelliJ IDEA is by using a dedicated intention action   that you can invoke from your source code. In this case, the IDE creates a new test class and generates test code for this class, package, or function. Procedure: Add a new test If you do not have the necessary library yet, you will be prompted to downlo",
-        "conditionLines": []
+        "procedureCount": 4
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -3823,9 +3440,7 @@
           "Debug failed tests",
           "See also"
         ],
-        "procedureCount": 11,
-        "opening": "IntelliJ IDEA provides actions that let you run, rerun, and debug your tests. You can invoke these actions from different places in the IDE depending on the scope you want to test: Procedure: Run tests directly in a file or folder If your tests do not require any specific actions before start, and you do not want to configure additional options,  such as [co",
-        "conditionLines": []
+        "procedureCount": 11
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -3856,9 +3471,7 @@
           "Procedures",
           "Reference"
         ],
-        "procedureCount": 0,
-        "opening": "",
-        "conditionLines": []
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -3889,9 +3502,7 @@
           "Procedures",
           "Reference"
         ],
-        "procedureCount": 0,
-        "opening": "",
-        "conditionLines": []
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -3922,11 +3533,7 @@
           "Procedures",
           "Reference"
         ],
-        "procedureCount": 0,
-        "opening": "",
-        "conditionLines": [
-          "> Required plugin: UML"
-        ]
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -3959,9 +3566,7 @@
           "Run code from the Structure tool window",
           "Group members"
         ],
-        "procedureCount": 6,
-        "opening": "IntelliJ IDEA allows you to view and navigate the structure of a file in the [Structure](#structure-tool-window) tool window and in the [Structure](#structure-popup) popup. Structure popup: Structure tool window:",
-        "conditionLines": []
+        "procedureCount": 6
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -3991,11 +3596,7 @@
           "Configure the appearance of inlay hints",
           "Related articles"
         ],
-        "procedureCount": 3,
-        "opening": "Inlay hints are special markers that appear in the editor and provide additional information about your code, like the names of the parameters that a called method expects. Other types of hints inform you about annotations, code authors, usages, and so on (depending on the language). Inlay hints appear in the editor and provide you with additional informatio",
-        "conditionLines": [
-          "The list of available languages, contexts, and hint types depends on the installed and enabled plugins. In the inlay hints settings (`Settings | Editor | Inlay Hints`), you can learn more about the available inlay hints, preview how they appear in the editor, and configure their position."
-        ]
+        "procedureCount": 3
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -4030,11 +3631,7 @@
           "Navigation in SQL code and files",
           "See also"
         ],
-        "procedureCount": 11,
-        "opening": "You can quickly navigate through your code in the editor using different actions and popups. You can start with watching a video tutorial to check what navigation options are available in IntelliJ IDEA. Procedure: Navigate with the caret",
-        "conditionLines": [
-          "> This functionality relies on the Database Tools and SQL  plugin, which   you need to install and enable.    For more information, refer to Open plugin settings."
-        ]
+        "procedureCount": 11
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -4067,12 +3664,7 @@
           "Use the Git staging area to commit changes",
           "Push changes to a remote repository"
         ],
-        "procedureCount": 10,
-        "opening": "After you've [added new files to the Git repository](https://www.jetbrains.com/help/idea/2026.3/set-up-a-git-repository.html.md#add-new-files), or modified files that are already under Git version control, and you are happy with their current state, you can share the results of your work. This involves [committing](#commit) them locally to record the snapsho",
-        "conditionLines": [
-          "* In the After Commit area, you can select the server access configuration or a server group to use for uploading the committed files to a local or remote host, a mounted disk, or a directory. For more information, refer to Deploy files to a server. The following options are available: * Upload files to: select the server access configuration or a server group to use for uploading the committed files to a local or remote host, a mounted disk, or a directory. * To suppress uploading, choose None. * To add a server configuration to the list, click !the Browse button and fill in the required fields in the Deployment dialog that opens. The list is only available if the FTP/SFTP/WebDAV Connectivity plugin is enabled. * Always use selected server or group of servers: always upload files to the selected server or a server group. The checkbox is only available if the FTP/SFTP/WebDAV Connectivity plugin is enabled.",
-          "> If you want to commit local changes in a separate modal commit dialog, go to `Settings | Advanced Settings | Version Control` to enable the Modal Commit Interface plugin."
-        ]
+        "procedureCount": 10
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -4105,9 +3697,7 @@
           "See also",
           "Version Control"
         ],
-        "procedureCount": 0,
-        "opening": "In this page, specify whether you want IntelliJ IDEA to ask you for confirmation before performing specific version control related actions.",
-        "conditionLines": []
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -4135,9 +3725,7 @@
         "headings": [
           "Directory Mappings"
         ],
-        "procedureCount": 0,
-        "opening": "In this page, specify which [version control systems](https://www.jetbrains.com/help/idea/2026.3/version-control-integration.html.md) will be used for specific directories or the entire project.",
-        "conditionLines": []
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-action-and-condition-passages",
       "directInstalledObservation": false,
@@ -4165,13 +3753,7 @@
         "headings": [
           "GitHub Actions"
         ],
-        "procedureCount": 3,
-        "opening": "GitHub Actions is a continuous integration and continuous delivery (CI/CD) platform that lets you automate your build, test, and deployment pipeline. IntelliJ IDEA recognizes GitHub YAML files and provides coding assistance for them. This includes workflow files stored in the `.github/workflows` directory of your repository and action files stored in the `.g",
-        "conditionLines": [
-          "Procedure: Enable the GitHub plugin",
-          "This functionality relies on the GitHub  plugin, which  is bundled and enabled in IntelliJ IDEA   by default. If the relevant features are not available, make sure that you did not disable the plugin.",
-          "2. Find the GitHub plugin and click Enable."
-        ]
+        "procedureCount": 3
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -4202,13 +3784,7 @@
           "Troubleshooting",
           "Missing coding assistance features"
         ],
-        "procedureCount": 2,
-        "opening": "IntelliJ IDEA recognizes and offers coding assistance for `.gitlab-ci.yml` files, where you can define instructions for GitLab CI/CD pipelines. For more details, refer to the [GitLab documentation](https://docs.gitlab.com/topics/build_your_application/). Procedure: Enable the GitLab plugin This functionality relies on the [GitLab](https://plugins.jetbrains.c",
-        "conditionLines": [
-          "Procedure: Enable the GitLab plugin",
-          "This functionality relies on the GitLab  plugin, which  is bundled and enabled in IntelliJ IDEA   by default. If the relevant features are not available, make sure that you did not disable the plugin.",
-          "2. Find the GitLab plugin and click Enable."
-        ]
+        "procedureCount": 2
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -4238,9 +3814,7 @@
           "See also",
           "Reference"
         ],
-        "procedureCount": 4,
-        "opening": "A changelist is a set of local changes that have not yet been committed to a Git repository. With changelists, you can group changes related to different tasks and commit these sets of changes independently. For more information, refer to [Commit changes locally](https://www.jetbrains.com/help/idea/2026.3/commit-and-push-changes.html.md#commit). Changelists ",
-        "conditionLines": []
+        "procedureCount": 4
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -4273,9 +3847,7 @@
           "Group branches",
           "Check out branches (git-checkout)"
         ],
-        "procedureCount": 12,
-        "opening": "In Git, branching is a powerful mechanism that allows you to diverge from the main development line, for example, when you need to work on a feature, or freeze a certain state of a code base for a release, and so on. In IntelliJ IDEA, all operations with branches are performed in the VCS widget. To invoke it, in the main window header, click the widget with ",
-        "conditionLines": []
+        "procedureCount": 12
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -4306,9 +3878,7 @@
           "Share a project on GitHub",
           "Jump to the GitHub version of a file"
         ],
-        "procedureCount": 3,
-        "opening": "You can clone a [repository](https://help.github.com/en/github/creating-cloning-and-archiving-repositories/about-repositories) that you want to contribute to directly from IntelliJ IDEA and create a new project based on it. Procedure: You can fetch the rest of the history later by selecting Git | Unshallow Repository in the main menu.",
-        "conditionLines": []
+        "procedureCount": 3
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -4338,9 +3908,7 @@
           "Clone a GitLab project",
           "Share a project on GitLab"
         ],
-        "procedureCount": 2,
-        "opening": "You can clone [a GitLab project](https://docs.gitlab.com/user/project/repository/) that you want to contribute to directly from IntelliJ IDEA and create a new project based on it. Before cloning a project, make sure you have [logged in](https://www.jetbrains.com/help/idea/2026.3/set-up-a-gitlab-account.html.md#log-in-to-gitlab) to your GitLab account. Proced",
-        "conditionLines": []
+        "procedureCount": 2
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -4368,11 +3936,7 @@
         "headings": [
           "Mercurial"
         ],
-        "procedureCount": 0,
-        "opening": "Support for using [Mercurial](https://www.mercurial-scm.org/) as a version control system is not bundled with IntelliJ IDEA. You can install the [Mercurial](https://plugins.jetbrains.com/plugin/13117-mercurial) plugin from JetBrains Marketplace as described in [Plugins](https://www.jetbrains.com/help/idea/2026.3/managing-plugins.html.md). You can find the do",
-        "conditionLines": [
-          "Support for using Mercurial as a version control system is not bundled with IntelliJ IDEA. You can install the Mercurial plugin from JetBrains Marketplace as described in Plugins."
-        ]
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -4400,11 +3964,7 @@
         "headings": [
           "Perforce"
         ],
-        "procedureCount": 0,
-        "opening": "Support for using [Perforce](https://www.perforce.com/) as a version control system is not bundled with IntelliJ IDEA. You can install the [Perforce](https://plugins.jetbrains.com/plugin/69-perforce-p4-helix-core-) plugin from JetBrains Marketplace as described in [Plugins](https://www.jetbrains.com/help/idea/2026.3/managing-plugins.html.md). You can find th",
-        "conditionLines": [
-          "Support for using Perforce as a version control system is not bundled with IntelliJ IDEA. You can install the Perforce plugin from JetBrains Marketplace as described in Plugins."
-        ]
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -4437,9 +3997,7 @@
           "Merge or close an incoming pull request",
           "See also"
         ],
-        "procedureCount": 2,
-        "opening": "Pull requests are used in open-source projects or in some corporate workflows to manage changes from contributors and to initiate code review before such changes are merged. You can receive a request to review code changes from your colleague or a fellow contributor. As a pull request reviewer, you can give your feedback directly in IntelliJ IDEA: If you are",
-        "conditionLines": []
+        "procedureCount": 2
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -4474,11 +4032,7 @@
           "Add a remote repository",
           "Set passwords for Git remotes"
         ],
-        "procedureCount": 8,
-        "opening": "When you [clone](#clone-repo) an existing Git repository or [put an existing project under Git version control](#put-existing-project-under-Git), IntelliJ IDEA automatically detects if Git is installed on your computer. If the IDE can't locate a Git executable, it suggests downloading it. IntelliJ IDEA supports Git from the Windows Subsystem for Linux 2 (WSL",
-        "conditionLines": [
-          "> Required plugin: Git (bundled and enabled by default)"
-        ]
+        "procedureCount": 8
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -4510,9 +4064,7 @@
           "Procedures",
           "External Links"
         ],
-        "procedureCount": 6,
-        "opening": "To be able to retrieve data from a repository hosted on GitHub, or share your projects, you need to log in to your GitHub account in IntelliJ IDEA. Procedure: Add an existing account by signing in to GitHub authentication](https://blog.github.com/2013-09-03-two-factor-authentication/) enabled, you will be asked to enter a code that will be sent to you by SMS",
-        "conditionLines": []
+        "procedureCount": 6
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -4545,9 +4097,7 @@
           "See also",
           "Reference"
         ],
-        "procedureCount": 10,
-        "opening": "Sometimes you need to switch between different tasks with things left unfinished and then return back to them. To work on several different features without losing your work, you can shelve or stash your pending changes. Stashing changes is very similar to shelving. Also, [stashing](#stash) involves all uncommitted changes, while when you [shelve](#shelve-un",
-        "conditionLines": []
+        "procedureCount": 10
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -4575,11 +4125,7 @@
         "headings": [
           "Subversion"
         ],
-        "procedureCount": 0,
-        "opening": "Support for using [Subversion](https://subversion.apache.org/) as a version control system is not bundled with IntelliJ IDEA. You can install the [Subversion](https://plugins.jetbrains.com/plugin/11553-subversion) plugin from JetBrains Marketplace as described in [Plugins](https://www.jetbrains.com/help/idea/2026.3/managing-plugins.html.md). You can find the",
-        "conditionLines": [
-          "Support for using Subversion as a version control system is not bundled with IntelliJ IDEA. You can install the Subversion plugin from JetBrains Marketplace as described in Plugins."
-        ]
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -4608,11 +4154,7 @@
           "Step 3. Commit your project to the local Git repository",
           "Step 4. Share your project on GitHub"
         ],
-        "procedureCount": 10,
-        "opening": "This tutorial will show you how to perform the most popular Git operations in IntelliJ IDEA. You will learn how to create Git repositories for your projects, share them on GitHub, commit and push changes, create and merge branches, resolve merge conflicts, and investigate the files' history. In this tutorial, we will create a simple project, share it on GitH",
-        "conditionLines": [
-          "> This functionality relies on the GitHub  plugin, which   you need to install and enable.    For more information, refer to Open plugin settings."
-        ]
+        "procedureCount": 10
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -4645,9 +4187,7 @@
           "Copy the local project setup to a new worktree",
           "Troubleshooting"
         ],
-        "procedureCount": 8,
-        "opening": "A standard Git repository typically uses a single worktree. To switch branches in this setup, you have to either [commit](https://www.jetbrains.com/help/idea/2026.3/commit-and-push-changes.html.md#commit) or [stash](https://www.jetbrains.com/help/idea/2026.3/shelving-and-unshelving-changes.html.md#stash) unfinished work. Git worktrees allow you to have multi",
-        "conditionLines": []
+        "procedureCount": 8
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -4675,9 +4215,7 @@
         "headings": [
           "Use patches"
         ],
-        "procedureCount": 4,
-        "opening": "Instead of committing your local changes, you can put them in a `.patch` file that you can apply to your sources later, send by email, and so on. Using patches is a convenient mechanism for sharing changes without checking them in a Git repository. Procedure: Create a patch from uncommitted changes If you do not need to save the patch to a file (for example,",
-        "conditionLines": []
+        "procedureCount": 4
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -4706,9 +4244,7 @@
           "See also",
           "Procedures"
         ],
-        "procedureCount": 0,
-        "opening": "The settings under this node allow configuring integration with different [version control systems](https://www.jetbrains.com/help/idea/2026.3/version-control-integration.html.md). Common settings that are applied to the project files  regardless of which version control system is used: The settings for configuring integration with a specific version control",
-        "conditionLines": []
+        "procedureCount": 0
       },
       "reviewDepth": "official-body-action-and-condition-passages",
       "directInstalledObservation": false,
@@ -4743,13 +4279,7 @@
           "Convert cURL requests",
           "curl 'http://httpbin.org/' -H 'Connection: keep-alive' -H 'Accept: text/html' -H 'Accept-Encoding: gzip, deflate' -H 'Accept-Language: en-US,en;q=0.9,es;q=0.8'"
         ],
-        "procedureCount": 48,
-        "opening": "With the HTTP Client plugin, you can create, edit, and execute HTTP requests directly in the IntelliJ IDEA  [code editor](https://www.jetbrains.com/help/idea/2026.3/using-code-editor.html.md). There are two main use cases when you need to compose and run HTTP requests: HTTP requests are stored in `.http` and `.rest` files and are marked with the ![HTTP file ",
-        "conditionLines": [
-          "With the HTTP Client plugin, you can create, edit, and execute HTTP requests directly in the IntelliJ IDEA  code editor.",
-          "> To work with gRPC requests,  you need to install and enable the following plugins: Protocol Buffers and gRPC.",
-          "> For the GraphQL language support in the request body (syntax highlighting, quick navigation to schemas, and so on), you can install and enable the GraphQL plugin."
-        ]
+        "procedureCount": 48
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -4782,12 +4312,7 @@
           "Focus on selected nodes",
           "Focus on node neighborhood"
         ],
-        "procedureCount": 10,
-        "opening": "With IntelliJ IDEA, you can get visualization of imports and exports within a context in JavaScript and TypeScript projects. Procedure: The action is not available for `node_modules` and for `Excluded` folders.",
-        "conditionLines": [
-          "> Required plugin:",
-          "> `JavaScript and TypeScript` -    the plugin is bundled with IntelliJ IDEA and enabled by default."
-        ]
+        "procedureCount": 10
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -4820,11 +4345,7 @@
           "Compare OpenAPI specifications",
           "Generate code from an OpenAPI specification"
         ],
-        "procedureCount": 8,
-        "opening": "An OpenAPI Specification (OAS) is a description format for REST APIs. [Swagger](https://swagger.io/) is a set of tools based on this specification for writing, documenting, and consuming REST APIs. For more information, refer to [Swagger documentation](https://swagger.io/docs/specification/about/). IntelliJ IDEA provides coding assistance for OpenAPI definit",
-        "conditionLines": [
-          "> Required plugin: OpenAPI Specifications (bundled)"
-        ]
+        "procedureCount": 8
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -4859,9 +4380,7 @@
           "Troubleshooting",
           "See also"
         ],
-        "procedureCount": 10,
-        "opening": "Basic code completion helps you complete   the names of classes, methods,  fields,  and keywords within the visibility scope. IntelliJ IDEA analyzes the context and suggests the choices that are reachable from the current caret position.  Suggestions also include [Live templates](https://www.jetbrains.com/help/idea/2026.3/using-live-templates.html.md). Compl",
-        "conditionLines": []
+        "procedureCount": 10
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -4896,9 +4415,7 @@
           "Generate getters and setters",
           "Generate toString()"
         ],
-        "procedureCount": 6,
-        "opening": "IntelliJ IDEA provides multiple ways to generate common code constructs and recurring elements, which helps you increase productivity. These can be either [file templates](https://www.jetbrains.com/help/idea/2026.3/using-file-and-code-templates.html.md) used when creating a new file, custom or predefined [live templates](https://www.jetbrains.com/help/idea/2",
-        "conditionLines": []
+        "procedureCount": 6
       },
       "reviewDepth": "official-body-action-and-condition-passages",
       "directInstalledObservation": false,
@@ -4931,9 +4448,7 @@
           "Inject a reference",
           "Cancel injections"
         ],
-        "procedureCount": 9,
-        "opening": "Language injections let you work with pieces of code in a programming language different from the main language of your file. When you inject a language (such as HTML, CSS, XML, RegExp, and so on) into a string literal, you get comprehensive coding assistance for the injected code even though it is not the main language of your project. In addition to langua",
-        "conditionLines": []
+        "procedureCount": 9
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -4965,9 +4480,7 @@
           "See also",
           "External Links"
         ],
-        "procedureCount": 1,
-        "opening": "Use live templates to insert common constructs into your code, such as loops, conditions, declarations, or print statements . To expand a code snippet, type the corresponding template abbreviation and press [Choose Lookup Item Replace shortcut](https://www.jetbrains.com/help/idea/2026.3/llms-keymap-index.md \"EditorChooseLookupItemReplace\"). . Keep pressing [",
-        "conditionLines": []
+        "procedureCount": 1
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -5002,9 +4515,7 @@
           "Procedures",
           "Reference"
         ],
-        "procedureCount": 10,
-        "opening": "IntelliJ IDEA lets you reformat your code according to the requirements you have specified in your current [code style scheme](https://www.jetbrains.com/help/idea/2026.3/configuring-code-style.html.md#configure-code-style-schemes) or the  [.editorconfig](https://www.jetbrains.com/help/idea/2026.3/editorconfig.html.md) file. If anything is not defined in `.ed",
-        "conditionLines": []
+        "procedureCount": 10
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
@@ -5033,9 +4544,7 @@
         "headings": [
           "Search for usages"
         ],
-        "procedureCount": 9,
-        "opening": "When you write or edit code, you might come across a code element that you want to change or delete. Before you make the changes, it is a good practice to see where the code element is used and how it affects the application.  With the Find Usages actions you can search for the references of your code element throughout the whole codebase. You can manage the",
-        "conditionLines": []
+        "procedureCount": 9
       },
       "reviewDepth": "official-body-action-and-condition-passages",
       "directInstalledObservation": false,
@@ -5063,9 +4572,7 @@
         "headings": [
           "Structural search and replace"
         ],
-        "procedureCount": 3,
-        "opening": "A conventional search process does not take into account the syntax and semantics of the source code. Even if you use regular expressions, IntelliJ IDEA still treats your code as a regular text. The structural search and replace (SSR) actions let you search for a particular code pattern or grammatical construct in your code considering your code structure. I",
-        "conditionLines": []
+        "procedureCount": 3
       },
       "reviewDepth": "official-body-headings-opening-and-condition-passages",
       "directInstalledObservation": false,
