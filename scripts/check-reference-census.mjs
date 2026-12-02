@@ -37,6 +37,16 @@ assert.equal(idea.rows.length, 120);
 assert.equal(datagrip.rows.length, 96);
 assert.equal(ledger.rows.length, 216);
 sameIds(baseline.map(row => row.id), ledger.rows.map(row => row.id), 'code evidence ledger');
+const requiredCheckpoints = [
+  'entryPoint', 'enabledConditions', 'dialogOrPopup', 'inputAndCancel',
+  'errorOutcome', 'successOutcome', 'restartOrPersistence'
+];
+for (const row of [...idea.rows, ...datagrip.rows]) {
+  assert.ok(row.originalObservation?.checkpointResults, `missing original-observation checkpoints: ${row.id}`);
+  sameIds(requiredCheckpoints, Object.keys(row.originalObservation.checkpointResults), `observation checkpoints: ${row.id}`);
+  assert.ok(Object.values(row.originalObservation.checkpointResults).every(Boolean), `empty observation checkpoint: ${row.id}`);
+  assert.ok(row.rocketbrain?.directParityAssessment, `missing Rocketbrain parity status: ${row.id}`);
+}
 
 assert.equal(ideaTopics.entries.length, 1244);
 unique(ideaTopics.entries.map(row => row.url), 'IntelliJ documentation URLs');
@@ -80,6 +90,19 @@ assert.equal(vendors.filter(row => row.supportTier === 'basic').length, 22);
 assert.equal(ideaGaps.deduplication.candidateRecords, ideaGaps.candidates.length);
 assert.ok(ideaGaps.deduplication.newIndependentCandidateGroupsComparedWithBaselineAndPriorSupplementalRequirements > 0);
 assert.ok(ideaGaps.deduplication.newIndependentCandidateGroupsComparedWithBaselineAndPriorSupplementalRequirements <= ideaGaps.candidates.length);
+const ideaSourceUrls = new Set(ideaTopics.entries.map(row => row.url));
+const ideaRequirementIds = new Set([...idea.rows, ...idea.gaps, ...ideaGaps.candidates].map(row => row.id));
+unique(ideaGaps.candidates.map(row => row.id), 'IntelliJ requirement candidates');
+for (const row of ideaGaps.candidates) {
+  assert.ok(row.workflow && row.priority && row.acceptanceCheckpoints?.length, `incomplete IntelliJ candidate: ${row.id}`);
+  assert.ok(row.officialUrls?.length && row.officialUrls.every(url => ideaSourceUrls.has(url)), `unindexed IntelliJ source: ${row.id}`);
+  assert.ok((row.relatedRows || []).every(id => ideaRequirementIds.has(id)), `broken IntelliJ relation: ${row.id}`);
+}
+const datagripSourceUrls = new Set(datagripTopics.rows.map(row => row.url));
+for (const row of datagripTopics.newIndependentCandidates) {
+  assert.ok(row.title && row.priority && row.sourceUrls?.length, `incomplete DataGrip candidate: ${row.id}`);
+  assert.ok(row.sourceUrls.every(url => datagripSourceUrls.has(url)), `unindexed DataGrip source: ${row.id}`);
+}
 
 assert.equal(keymap.rows.length, 400);
 unique(keymap.rows.map(row => row.id), 'selected Windows keymap rows');

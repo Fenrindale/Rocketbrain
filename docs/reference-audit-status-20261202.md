@@ -18,7 +18,7 @@
 - DataGrip 빈 화면의 Database Explorer와 중앙 시작 동선에는 여러 DBMS, 클라우드·데모 데이터베이스, 세션·도움말·둘러보기 버튼이 있다. Rocketbrain 0.28.1의 기본 화면에는 그 위치와 구성이 다르다. 원본 버튼을 눌렀을 때의 내부 화면은 아직 미관찰이다. [원본 목록](datagrip-functional-inventory-20261202.md) · [설치본 비교](desktop-ui-parity-baseline-20261202.md)
 - Rocketbrain의 `Import Project…`는 로컬 폴더·빌드 파일을 받는 경로이며, Home의 `Clone`은 Code OSS `git.clone` 명령을 호출한다. 하나의 통합된 GitHub Enterprise → 복제 → 신뢰 → 프로젝트 모델·JDK → 준비 완료 흐름은 설치본에서 검증되지 않았다. [소스·근거 원장](functional-parity-ledger-20261202.md) · [잠금 화면 상태의 재현 조사](ghe-clone-installed-repro-20261202.md)
 - IntelliJ의 View 상태 전환 10개와 DataGrip의 DG-095 상태 14개를 메뉴·설정·재시작 관문으로 나눴다. Rocketbrain 소스에는 일부 토글과 레이아웃 저장 명령이 있으나, 세 가지 Main Menu 배치와 도구창별 모드·크기 등의 원본 결과는 아직 대조되지 않았다. [현재 진입 경로 정적 대조](view-customization-route-audit-20261202.md)
-- DataGrip 상세 문서에서는 `Ctrl+Alt+Shift+F`가 Database Explorer의 전체 검색과 데이터 그리드의 WHERE/ORDER BY 필터 표시로 갈린다. 현재 Rocketbrain `desktop/keyboard-defaults.cjs`는 데이터베이스 작업공간에서 이 키를 전체 검색 명령 하나에 연결한다. 포커스별 분기·실제 설치본 입력 결과를 따로 검증해야 한다.
+- DataGrip 상세 문서는 `Ctrl+Alt+Shift+F`에 Database Explorer의 전체 검색, 데이터 그리드의 WHERE/ORDER BY 필터 표시, 같은 그리드의 Full-Text Search를 각각 적는다. 그리드 안의 두 설명이 어떤 상태에서 갈리는지는 문서만으로 확정되지 않는다. 현재 Rocketbrain `desktop/keyboard-defaults.cjs`는 데이터베이스 작업공간에서 이 키를 전체 검색 명령 하나에 연결한다. [키맵 후속 조사](keymap-scope-followup-20261202.md)
 - Craft Anything CLI 0.6.1의 클린룸 화면·UI 트리·입력 기록 명령은 확인했다. 현재 원본 프로그램 프로세스가 없고 잠금 화면 상태라 이번 회차의 새 원본 클릭은 0건이다. [CLI 점검](craft-cli-observation-20261202.md)
 
 ## 다음 판정 관문
