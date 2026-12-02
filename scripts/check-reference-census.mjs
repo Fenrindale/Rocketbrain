@@ -25,6 +25,8 @@ const ideaViewReview = read('idea-view-customization-20261202.json');
 const datagripTopics = read('datagrip-p0-topic-triage-20261202.json');
 const ideaGaps = read('idea-official-gap-triage-20261202.json');
 const ideaP0 = read('idea-p0-acceptance-20261202.json');
+const ideaP1A = read('idea-p1-acceptance-a-20261202.json');
+const ideaP1B = read('idea-p1-acceptance-b-20261202.json');
 const keymap = read('keymap-current-audit-20261202.json');
 const keymapScope = read('keymap-complete-scope-audit-20261202.json');
 const ledger = read('functional-parity-ledger-20261202.json');
@@ -117,6 +119,19 @@ for (const row of [...ideaP0.candidates, ...ideaP0.supplementalExistingSubflows]
   for (const evidence of row.officialEvidence) {
     assert.ok(typeof evidence.url === 'string' && evidence.url.startsWith('https://'), `missing IntelliJ P0 source URL: ${row.id}`);
     if (evidence.bodySha256) assert.equal(bodyByUrl.get(evidence.url), evidence.bodySha256, `IntelliJ P0 body evidence drift: ${row.id}`);
+  }
+}
+assert.equal(ideaP1A.candidates.length, 26);
+assert.equal(ideaP1B.candidates.length, 27);
+const ideaP1 = [...ideaP1A.candidates, ...ideaP1B.candidates];
+assert.deepEqual(ideaP1.map(row => row.id), ideaGaps.candidates.filter(row => row.priority === 'P1').map(row => row.id), 'IntelliJ P1 acceptance order and coverage');
+for (const row of ideaP1) {
+  sameIds(requiredCheckpoints, Object.keys(row.acceptance), `IntelliJ P1 acceptance checkpoints: ${row.id}`);
+  sameIds(requiredCheckpoints, Object.keys(row.verification.originalInstalledCheckpoints), `IntelliJ P1 original checkpoints: ${row.id}`);
+  assert.ok(Object.values(row.acceptance).every(value => typeof value === 'string' && value.length), `empty IntelliJ P1 acceptance: ${row.id}`);
+  for (const evidence of row.officialEvidence) {
+    assert.ok(typeof evidence.url === 'string' && evidence.url.startsWith('https://'), `missing IntelliJ P1 source URL: ${row.id}`);
+    if (evidence.bodySha256) assert.equal(bodyByUrl.get(evidence.url), evidence.bodySha256, `IntelliJ P1 body evidence drift: ${row.id}`);
   }
 }
 const datagripSourceUrls = new Set(datagripTopics.rows.map(row => row.url));

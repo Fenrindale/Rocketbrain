@@ -1,0 +1,1168 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-02",
+  "product": "IntelliJ IDEA 2026.3 reference / Rocketbrain parity",
+  "scope": "last 27 of 53 P1 official candidates in source-array order",
+  "sourceLedgers": [
+    "idea-official-gap-triage-20261202.json",
+    "idea-official-topic-classification-20261202.json",
+    "idea-p0-acceptance-20261202.json"
+  ],
+  "checkpointKeys": [
+    "entryPoint",
+    "enabledConditions",
+    "dialogOrPopup",
+    "inputAndCancel",
+    "errorOutcome",
+    "successOutcome",
+    "restartOrPersistence"
+  ],
+  "interpretation": "All checkpoints describe public-document-based acceptance tests, not installed product observations. Unknown error or persistence behavior remains explicitly unverified. No Rocketbrain parity is inferred from source or historical tests.",
+  "counts": {
+    "officialP1CandidatesPart": 27,
+    "originalFullFlowsVerified": 0,
+    "rocketbrainInstalledParityVerified": 0
+  },
+  "candidates": [
+    {
+      "id": "IDEA-OFFICIAL-GAP-087",
+      "kind": "official-new-candidate",
+      "title": "Git 태그 생성·조회·전송·삭제",
+      "priority": "P1",
+      "relatedRows": [
+        "IDEA-090",
+        "IDEA-093"
+      ],
+      "scope": null,
+      "officialEvidence": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/use-tags-to-mark-specific-commits.html.md",
+          "bodySha256": "dbefdaba49a62f21d29e898c21e15f66165334ec21694d2ab166f28ecbddf3b6"
+        }
+      ],
+      "acceptance": {
+        "entryPoint": "Git 도구창 Log에서 커밋을 우클릭해 New Tag를 열고 Git > New Tag·태그 검색/Checkout 경로도 확인한다.",
+        "enabledConditions": "Git 저장소와 태그 권한이 필요하다.",
+        "dialogOrPopup": "Tag 대화창의 Git root·태그 이름·annotated message·Force 재배정, Log 태그 표시와 push/fetch 메뉴를 확인한다.",
+        "inputAndCancel": "합성 저장소에서 경량/annotated 태그를 만들고 같은 이름 재배정의 Force·취소, 원격 push·삭제를 구분한다.",
+        "errorOutcome": "미확인: 중복 태그, 보호된 원격 태그, 권한 부족과 push 거절 때 메시지·재시도·로컬/원격 차이를 확인한다.",
+        "successOutcome": "Log에서 태그가 목표 커밋에 붙고 검색·checkout·push/fetch 뒤 로컬과 원격 대상이 일치하는지 확인한다.",
+        "restartOrPersistence": "프로젝트 재열기 뒤 로컬 태그·Log 표시와 원격 fetch 결과가 유지되는지 확인한다."
+      },
+      "verification": {
+        "originalInstalledCheckpoints": {
+          "entryPoint": "not-observed",
+          "enabledConditions": "not-observed",
+          "dialogOrPopup": "not-observed",
+          "inputAndCancel": "not-observed",
+          "errorOutcome": "not-observed",
+          "successOutcome": "not-observed",
+          "restartOrPersistence": "not-observed"
+        },
+        "originalEvidenceDocuments": [],
+        "rocketbrainStaticAudit": null,
+        "rocketbrainInstalledParityVerified": false
+      }
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-090",
+      "kind": "official-new-candidate",
+      "title": "JSON·JSON5·JSON Schema 편집",
+      "priority": "P1",
+      "relatedRows": [
+        "IDEA-036",
+        "IDEA-010"
+      ],
+      "scope": null,
+      "officialEvidence": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/json.html.md",
+          "bodySha256": "1d788e7394f1484fef8b5fdcb1c64c39ff21cb9acf45ca9385bcb0a2f99c7854"
+        }
+      ],
+      "acceptance": {
+        "entryPoint": "JSON/JSON5 파일을 편집하고 Settings > Languages & Frameworks > Schemas and DTDs > JSON Schema Mappings에서 사용자 schema를 연결한다.",
+        "enabledConditions": "번들 JavaScript/TypeScript 플러그인과 스키마 연결 조건을 확인한다.",
+        "dialogOrPopup": "파일 유형의 JSON5 확장 설정, Schema Store 자동 다운로드·사용자 URL/파일·schema 버전·파일 패턴 매핑 화면을 확인한다.",
+        "inputAndCancel": "유효/무효 JSON과 JSON5 구문을 열어 schema 연결/해제·Apply/Cancel, 오프라인 상태의 로딩을 비교한다.",
+        "errorOutcome": "미확인: 잘못된 schema·중복 패턴·원격 다운로드 실패 시 진단과 적용 우선순위·복구를 확인한다.",
+        "successOutcome": "대상 파일의 파싱·포맷·키 완성·schema 검사가 선택한 schema와 일치하고 다른 파일은 영향을 받지 않는지 확인한다.",
+        "restartOrPersistence": "IDE와 파일을 다시 열어 schema 매핑·JSON5 연결·검사 결과가 유지되는지 확인한다."
+      },
+      "verification": {
+        "originalInstalledCheckpoints": {
+          "entryPoint": "not-observed",
+          "enabledConditions": "not-observed",
+          "dialogOrPopup": "not-observed",
+          "inputAndCancel": "not-observed",
+          "errorOutcome": "not-observed",
+          "successOutcome": "not-observed",
+          "restartOrPersistence": "not-observed"
+        },
+        "originalEvidenceDocuments": [],
+        "rocketbrainStaticAudit": null,
+        "rocketbrainInstalledParityVerified": false
+      }
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-092",
+      "kind": "official-new-candidate",
+      "title": "XML 편집과 XSD·DTD 참조 연결",
+      "priority": "P1",
+      "relatedRows": [
+        "IDEA-036",
+        "IDEA-OFFICIAL-GAP-067"
+      ],
+      "scope": null,
+      "officialEvidence": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/referencing-xml-schemas-and-dtds.html.md",
+          "bodySha256": "d1485d63b40f8c88c32cc77386e195bce6c4ebf5ae6afc407e818080f80f349a"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/working-with-xml.html.md",
+          "bodySha256": "391cd701cf02cb4dc04deb8f3fda5426473fa3be02b00d8b9203cb073280e17e"
+        }
+      ],
+      "acceptance": {
+        "entryPoint": "XML의 namespace/schema URL에 커서를 두고 Context Actions를 열거나 Settings의 Schemas and DTDs 연결 화면에 진입한다.",
+        "enabledConditions": "외부 스키마 fetch와 오프라인 실패를 확인한다.",
+        "dialogOrPopup": "알 수 없는 XSD/DTD의 Fetch external resource·Ignore external resource·로컬 파일 연결 선택과 XML 구조/namespace 완성을 확인한다.",
+        "inputAndCancel": "유효/무효 스키마 URL을 입력해 fetch·ignore·로컬 매핑·취소를 나눠 시험하고 네트워크 오프라인도 비교한다.",
+        "errorOutcome": "미확인: 리소스 다운로드 실패, XML/schema 불일치, 순환 참조에서 경고·재시도·잔여 캐시 상태를 확인한다.",
+        "successOutcome": "연결한 XSD/DTD에 따라 XML 검사·완성·정의 이동이 바뀌고 ignore를 택한 경고가 의도대로 사라지는지 확인한다.",
+        "restartOrPersistence": "재열기 뒤 로컬/원격 스키마 연결·ignore 목록과 XML 진단 상태를 확인한다."
+      },
+      "verification": {
+        "originalInstalledCheckpoints": {
+          "entryPoint": "not-observed",
+          "enabledConditions": "not-observed",
+          "dialogOrPopup": "not-observed",
+          "inputAndCancel": "not-observed",
+          "errorOutcome": "not-observed",
+          "successOutcome": "not-observed",
+          "restartOrPersistence": "not-observed"
+        },
+        "originalEvidenceDocuments": [],
+        "rocketbrainStaticAudit": null,
+        "rocketbrainInstalledParityVerified": false
+      }
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-095",
+      "kind": "official-new-candidate",
+      "title": "YAML 스키마 기반 편집",
+      "priority": "P1",
+      "relatedRows": [
+        "IDEA-010",
+        "IDEA-036",
+        "IDEA-056"
+      ],
+      "scope": null,
+      "officialEvidence": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/yaml.html.md",
+          "bodySha256": "759947679fc3bff71212b12f04353e1306da6989322bd616edd0bcc7b8c95b21"
+        }
+      ],
+      "acceptance": {
+        "entryPoint": "YAML 파일의 상태바 schema switcher와 Settings > Schemas and DTDs > Remote JSON Schemas, YAML Code Style에 진입한다.",
+        "enabledConditions": "일반 YAML과 Spring Boot 설정 파일 동작을 구분한다.",
+        "dialogOrPopup": "상태바 schema 추천 목록·New Schema Mapping, $schema 자동 완성, anchor/alias·중복 키 검사와 YAML 서식 옵션을 확인한다.",
+        "inputAndCancel": "로컬/원격 schema를 연결·변경·취소하고 anchor/alias·잘못된 키·들여쓰기를 편집해 결과를 비교한다.",
+        "errorOutcome": "미확인: schema 다운로드 실패, 중복 키·깨진 alias·잘못된 들여쓰기 때 진단과 재설정 경로를 확인한다.",
+        "successOutcome": "선택한 schema의 속성 완성·검사, anchor/alias 탐색, 코드 스타일에 따른 서식과 키 복사가 실제 파일에 반영되는지 확인한다.",
+        "restartOrPersistence": "파일과 IDE를 재열어 schema 선택·YAML 코드 스타일·진단 결과가 유지되는지 확인한다."
+      },
+      "verification": {
+        "originalInstalledCheckpoints": {
+          "entryPoint": "not-observed",
+          "enabledConditions": "not-observed",
+          "dialogOrPopup": "not-observed",
+          "inputAndCancel": "not-observed",
+          "errorOutcome": "not-observed",
+          "successOutcome": "not-observed",
+          "restartOrPersistence": "not-observed"
+        },
+        "originalEvidenceDocuments": [],
+        "rocketbrainStaticAudit": null,
+        "rocketbrainInstalledParityVerified": false
+      }
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-096",
+      "kind": "official-new-candidate",
+      "title": "컴파일된 클래스 Bytecode Viewer",
+      "priority": "P1",
+      "relatedRows": [
+        "IDEA-071",
+        "IDEA-072"
+      ],
+      "scope": null,
+      "officialEvidence": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/bytecode-viewer.html.md",
+          "bodySha256": "3f0178c92bb5c60fcc16b34141fcd6bc8abfb8a263df0ce73e04e9d65bfb0d46"
+        }
+      ],
+      "acceptance": {
+        "entryPoint": "컴파일된 .class 파일을 열고 View > Show Bytecode를 호출한다.",
+        "enabledConditions": "Bytecode Viewer가 활성화되어 있고 선택한 클래스의 빌드 산출물(.class)이 존재하는 조건을 확인한다.",
+        "dialogOrPopup": "번들 Bytecode Viewer 플러그인 활성 상태, 디컴파일 소스/bytecode 표시 전환과 소스 링크 위치를 확인한다.",
+        "inputAndCancel": "같은 클래스에서 디컴파일 보기와 bytecode 보기를 전환하고 플러그인 비활성 시 명령 상태를 비교한다.",
+        "errorOutcome": "미확인: 클래스 파일 손상, 소스 불일치 또는 플러그인 비활성 때 안내·복구를 확인한다.",
+        "successOutcome": "재컴파일한 클래스의 bytecode가 새 산출물을 반영하고 소스 선언 이동이 올바른 파일·멤버로 연결되는지 확인한다.",
+        "restartOrPersistence": "재열기 뒤 선택한 보기 상태와 최신 class 산출물 반영 범위를 확인한다."
+      },
+      "verification": {
+        "originalInstalledCheckpoints": {
+          "entryPoint": "not-observed",
+          "enabledConditions": "not-observed",
+          "dialogOrPopup": "not-observed",
+          "inputAndCancel": "not-observed",
+          "errorOutcome": "not-observed",
+          "successOutcome": "not-observed",
+          "restartOrPersistence": "not-observed"
+        },
+        "originalEvidenceDocuments": [],
+        "rocketbrainStaticAudit": null,
+        "rocketbrainInstalledParityVerified": false
+      }
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-097",
+      "kind": "official-new-candidate",
+      "title": "디버거 Memory 탭의 실시간 객체 분석",
+      "priority": "P1",
+      "relatedRows": [
+        "IDEA-080",
+        "IDEA-088"
+      ],
+      "scope": null,
+      "officialEvidence": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/analyze-objects-in-the-jvm-heap.html.md",
+          "bodySha256": "5a11ef82566e44cfaca4042b3c479f5e4d02dcca90e0dd7031e3405092420f5c"
+        }
+      ],
+      "acceptance": {
+        "entryPoint": "중단된 JVM 디버그 세션의 Debug > Memory 탭에서 Load classes를 누른다.",
+        "enabledConditions": "디버그 세션과 힙 캡처 조건을 구분한다.",
+        "dialogOrPopup": "클래스·인스턴스 목록, Diff, retained size, Track new instances와 Memory View Settings의 숨김 중 추적 옵션을 확인한다.",
+        "inputAndCancel": "한 실행 지점에서 인스턴스를 수집하고 계속/스텝 후 다시 수집해 차이·새 객체·생성 스택을 열며 추적 취소를 시험한다.",
+        "errorOutcome": "미확인: 큰 힙·수집 지연·해제된 객체·디버그 종료 시 표시·성능·중단 결과를 확인한다.",
+        "successOutcome": "클래스 수·Diff·인스턴스 필드·retained size와 생성 위치가 같은 디버그 프로세스의 상태를 반영하는지 확인한다.",
+        "restartOrPersistence": "디버그 재시작 뒤 일시 수집 정보와 Memory 설정의 보존 범위를 구분한다."
+      },
+      "verification": {
+        "originalInstalledCheckpoints": {
+          "entryPoint": "not-observed",
+          "enabledConditions": "not-observed",
+          "dialogOrPopup": "not-observed",
+          "inputAndCancel": "not-observed",
+          "errorOutcome": "not-observed",
+          "successOutcome": "not-observed",
+          "restartOrPersistence": "not-observed"
+        },
+        "originalEvidenceDocuments": [],
+        "rocketbrainStaticAudit": null,
+        "rocketbrainInstalledParityVerified": false
+      }
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-098",
+      "kind": "official-new-candidate",
+      "title": "Extract Parameter·Functional Parameter",
+      "priority": "P1",
+      "relatedRows": [
+        "IDEA-029",
+        "IDEA-033"
+      ],
+      "scope": null,
+      "officialEvidence": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/extract-parameter.html.md",
+          "bodySha256": "62ea9c9b4e865411a05f8f35ebb7e19ecde401dcd11866406aa775f737f7d1da"
+        }
+      ],
+      "acceptance": {
+        "entryPoint": "Java 식을 선택해 Refactor > Extract > Parameter 또는 Functional Parameter를 연다.",
+        "enabledConditions": "Java 메서드 내부의 추출 가능한 식과 이를 참조하는 호출부가 있는 조건을 확인한다.",
+        "dialogOrPopup": "인라인 Extract Parameter 팝업과 Gear 옵션의 새 매개변수 이름·타입·기본값·호출부 선택을 확인한다.",
+        "inputAndCancel": "부작용 있는 식과 순수 식을 각각 추출하고 매개변수 이름/타입을 바꾼 뒤 취소·적용을 비교한다.",
+        "errorOutcome": "미확인: 오버로드·제네릭·부작용·타입 충돌 때 미리보기·경고·원본 보존을 확인한다.",
+        "successOutcome": "메서드 서명과 호출부 인자가 일관되게 바뀌고 Functional Parameter 분기의 함수형 인수가 맞게 생성되는지 빌드·Undo로 확인한다.",
+        "restartOrPersistence": "재열기 뒤 서명·호출부·참조 이동이 유지되는지 확인한다."
+      },
+      "verification": {
+        "originalInstalledCheckpoints": {
+          "entryPoint": "not-observed",
+          "enabledConditions": "not-observed",
+          "dialogOrPopup": "not-observed",
+          "inputAndCancel": "not-observed",
+          "errorOutcome": "not-observed",
+          "successOutcome": "not-observed",
+          "restartOrPersistence": "not-observed"
+        },
+        "originalEvidenceDocuments": [],
+        "rocketbrainStaticAudit": null,
+        "rocketbrainInstalledParityVerified": false
+      }
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-099",
+      "kind": "official-new-candidate",
+      "title": "중복 코드 검색 후 호출부 치환",
+      "priority": "P1",
+      "relatedRows": [
+        "IDEA-039",
+        "IDEA-033"
+      ],
+      "scope": null,
+      "officialEvidence": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/find-and-replace-code-duplicates.html.md",
+          "bodySha256": "be6b91b2d5b2e019961a73ebd43a3aa51a97f5601cee12228034a102a35834ab"
+        }
+      ],
+      "acceptance": {
+        "entryPoint": "메서드나 상수 필드 내부에 커서를 두고 Refactor의 Find and Replace Code Duplicates를 연다.",
+        "enabledConditions": "치환 대상 메서드 또는 상수 필드와 비교 가능한 중복 코드가 선택 범위에 있는 조건을 확인한다.",
+        "dialogOrPopup": "중복 탐색 범위 선택 대화창과 발견된 후보별 교체 확인·거절 팝업을 확인한다.",
+        "inputAndCancel": "범위를 제한해 중복을 찾고 후보마다 Replace/Skip/Cancel을 나눠 실제 변경 범위를 기록한다.",
+        "errorOutcome": "미확인: 서로 다른 부작용·타입·가시성을 가진 유사 코드에서 오탐·충돌 안내와 미변경 상태를 확인한다.",
+        "successOutcome": "승인한 후보만 메서드/상수 호출로 치환되고 거절한 곳은 그대로 남는지 빌드·Undo로 확인한다.",
+        "restartOrPersistence": "파일 재열기 뒤 치환 내용과 변경 이력이 보존되는지 확인한다."
+      },
+      "verification": {
+        "originalInstalledCheckpoints": {
+          "entryPoint": "not-observed",
+          "enabledConditions": "not-observed",
+          "dialogOrPopup": "not-observed",
+          "inputAndCancel": "not-observed",
+          "errorOutcome": "not-observed",
+          "successOutcome": "not-observed",
+          "restartOrPersistence": "not-observed"
+        },
+        "originalEvidenceDocuments": [],
+        "rocketbrainStaticAudit": null,
+        "rocketbrainInstalledParityVerified": false
+      }
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-100",
+      "kind": "official-new-candidate",
+      "title": "Maven POM Extract Managed Dependency·Property",
+      "priority": "P1",
+      "relatedRows": [
+        "IDEA-069",
+        "IDEA-033"
+      ],
+      "scope": null,
+      "officialEvidence": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/maven-refactorings.html.md",
+          "bodySha256": "008cd0638b162d3a7772e56e9c0135a1de2d10343f11cd5dfa111e7e0d9cf98e"
+        }
+      ],
+      "acceptance": {
+        "entryPoint": "Maven pom.xml의 dependency 또는 반복 값에 커서를 두고 Extract Managed Dependency/Introduce Property 리팩터링을 연다.",
+        "enabledConditions": "부모 POM과 dependencyManagement가 필요할 수 있다.",
+        "dialogOrPopup": "대상 부모 POM·프로퍼티 이름·치환 범위, 반복 사용처의 Find 목록과 확인 창을 확인한다.",
+        "inputAndCancel": "부모/자식 POM을 선택해 관리 의존성·속성을 추출하고 여러 occurrence의 치환 선택·취소를 비교한다.",
+        "errorOutcome": "미확인: 읽기 전용 부모, 관리 버전 충돌, 잘못된 property 이름과 Maven 동기화 실패 때 경고·원복을 확인한다.",
+        "successOutcome": "dependencyManagement 또는 properties가 선택 POM에 생성되고 자식 POM 사용처·해석된 버전이 일치하는지 동기화·Undo로 확인한다.",
+        "restartOrPersistence": "프로젝트 재열기와 Maven 재가져오기 뒤 관리 의존성·property 참조·해석 결과가 유지되는지 확인한다."
+      },
+      "verification": {
+        "originalInstalledCheckpoints": {
+          "entryPoint": "not-observed",
+          "enabledConditions": "not-observed",
+          "dialogOrPopup": "not-observed",
+          "inputAndCancel": "not-observed",
+          "errorOutcome": "not-observed",
+          "successOutcome": "not-observed",
+          "restartOrPersistence": "not-observed"
+        },
+        "originalEvidenceDocuments": [],
+        "rocketbrainStaticAudit": null,
+        "rocketbrainInstalledParityVerified": false
+      }
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-102",
+      "kind": "official-new-candidate",
+      "title": "코드·프로젝트 항목 북마크",
+      "priority": "P1",
+      "relatedRows": [
+        "IDEA-004",
+        "IDEA-002"
+      ],
+      "scope": null,
+      "officialEvidence": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/bookmarks.html.md",
+          "bodySha256": "de410fa4925d5b6a4d2f565efcc1fb931ac8fe44ce532081bf2273e4cef52f74"
+        }
+      ],
+      "acceptance": {
+        "entryPoint": "편집기 줄, Project의 파일/폴더/모듈 또는 편집기 탭에서 Bookmark를 추가하고 Bookmarks 도구창을 연다.",
+        "enabledConditions": "파일·줄·폴더 중 북마크를 붙일 대상과 Bookmarks 도구창을 열 수 있는 프로젝트 상태를 확인한다.",
+        "dialogOrPopup": "익명/문자·숫자 mnemonic 팝업, 목록·그룹·설명·정렬·이동·삭제와 기존 mnemonic 교체 안내를 확인한다.",
+        "inputAndCancel": "줄·파일에 북마크를 만들고 mnemonic을 겹치게 지정해 확인/취소한 뒤 목록 이동·삭제를 시험한다.",
+        "errorOutcome": "미확인: 파일 이동/삭제, 같은 mnemonic 재사용, 브랜치 전환 중 대상 부재에서 안내와 복구를 확인한다.",
+        "successOutcome": "Bookmarks에서 선택 항목이 맞는 줄/파일을 열고 mnemonic 단축키와 순서·그룹 상태가 일치하는지 확인한다.",
+        "restartOrPersistence": "프로젝트 재열기와 Git 브랜치 전환 후 북마크가 유지되거나 대상 변경을 어떻게 표시하는지 확인한다."
+      },
+      "verification": {
+        "originalInstalledCheckpoints": {
+          "entryPoint": "not-observed",
+          "enabledConditions": "not-observed",
+          "dialogOrPopup": "not-observed",
+          "inputAndCancel": "not-observed",
+          "errorOutcome": "not-observed",
+          "successOutcome": "not-observed",
+          "restartOrPersistence": "not-observed"
+        },
+        "originalEvidenceDocuments": [],
+        "rocketbrainStaticAudit": null,
+        "rocketbrainInstalledParityVerified": false
+      }
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-103",
+      "kind": "official-new-candidate",
+      "title": "Javadoc 작성·렌더링·API 문서 생성",
+      "priority": "P1",
+      "relatedRows": [
+        "IDEA-008",
+        "IDEA-035"
+      ],
+      "scope": null,
+      "officialEvidence": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/javadocs.html.md",
+          "bodySha256": "98041cd790abe0b1e8f41046cd1bf2e6ef6b885dfb1fa2e0490cfe9c164882e1"
+        }
+      ],
+      "acceptance": {
+        "entryPoint": "Java 선언에서 Context Actions > Add Javadoc, 주석의 Markdown 변환, Tools > Generate JavaDoc에 각각 진입한다.",
+        "enabledConditions": "Java 선언과 문서 태그가 있는 소스 파일, HTML 문서 생성에는 JDK javadoc 도구와 쓰기 가능한 출력 경로를 준비한다.",
+        "dialogOrPopup": "Javadoc 자동 완성·태그 검사·렌더링과 Generate JavaDoc의 범위·출력 디렉터리·옵션 대화창을 확인한다.",
+        "inputAndCancel": "선언에 stub/태그를 작성하고 변환·취소, 범위가 다른 문서 생성을 나눠 시험한다.",
+        "errorOutcome": "미확인: 잘못된 태그·링크, JDK javadoc 실행 실패, 출력 경로 권한 오류에서 진단·재시도를 확인한다.",
+        "successOutcome": "소스 주석 렌더링과 생성된 HTML API 문서가 선언·태그·선택 범위를 반영하는지 확인한다.",
+        "restartOrPersistence": "프로젝트 재열기 뒤 소스 주석과 출력 문서·생성 설정이 유지되는지 확인한다."
+      },
+      "verification": {
+        "originalInstalledCheckpoints": {
+          "entryPoint": "not-observed",
+          "enabledConditions": "not-observed",
+          "dialogOrPopup": "not-observed",
+          "inputAndCancel": "not-observed",
+          "errorOutcome": "not-observed",
+          "successOutcome": "not-observed",
+          "restartOrPersistence": "not-observed"
+        },
+        "originalEvidenceDocuments": [],
+        "rocketbrainStaticAudit": null,
+        "rocketbrainInstalledParityVerified": false
+      }
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-108",
+      "kind": "official-new-candidate",
+      "title": "편집기 Sticky Lines 표시·이동",
+      "priority": "P1",
+      "relatedRows": [
+        "IDEA-001",
+        "IDEA-019"
+      ],
+      "scope": null,
+      "officialEvidence": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/sticky-lines.html.md",
+          "bodySha256": "56e4d41d27a73a64ce33ee003e3cff9bf14037e04627de21b643b4822bfdf88c"
+        }
+      ],
+      "acceptance": {
+        "entryPoint": "Java 편집기에서 중첩 클래스/메서드를 스크롤하고 Sticky Lines의 우클릭 메뉴 및 관련 Editor 설정을 연다.",
+        "enabledConditions": "지원되는 편집기에서 중첩 선언이 표시될 만큼 긴 파일을 열고 Sticky Lines 활성 상태를 확인한다.",
+        "dialogOrPopup": "표시 최대 줄 수·전체/언어별 Disable·색상 설정과 고정 줄 클릭 이동 상태를 확인한다.",
+        "inputAndCancel": "깊은 중첩을 스크롤해 고정 줄을 클릭하고 전체/Java 전용 끄기·다시 켜기와 취소/적용을 비교한다.",
+        "errorOutcome": "미확인: 긴 선언, 좁은 편집기, 지원하지 않는 파일 유형에서 표시 축소·비활성 안내를 확인한다.",
+        "successOutcome": "고정 줄이 현재 범위의 상위 선언을 순서대로 보이고 클릭이 해당 선언 위치로 이동하는지 확인한다.",
+        "restartOrPersistence": "IDE 재시작 뒤 언어별 표시·최대 줄 수·색상 설정이 유지되는지 확인한다."
+      },
+      "verification": {
+        "originalInstalledCheckpoints": {
+          "entryPoint": "not-observed",
+          "enabledConditions": "not-observed",
+          "dialogOrPopup": "not-observed",
+          "inputAndCancel": "not-observed",
+          "errorOutcome": "not-observed",
+          "successOutcome": "not-observed",
+          "restartOrPersistence": "not-observed"
+        },
+        "originalEvidenceDocuments": [],
+        "rocketbrainStaticAudit": null,
+        "rocketbrainInstalledParityVerified": false
+      }
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-109",
+      "kind": "official-new-candidate",
+      "title": "자동 저장 트리거와 파일 되돌리기",
+      "priority": "P1",
+      "relatedRows": [
+        "IDEA-013",
+        "IDEA-090"
+      ],
+      "scope": null,
+      "officialEvidence": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/saving-and-reverting-changes.html.md",
+          "bodySha256": "74f56bab25c4d87560649e5f3d360a0d0c653cca23e1d0d376e0a6f8d41b36da"
+        }
+      ],
+      "acceptance": {
+        "entryPoint": "Settings의 자동 저장/Sync external changes·Actions on Save와 File > Save All·Revert Current File로 진입한다.",
+        "enabledConditions": "쓰기 가능한 프로젝트 파일에 미저장 편집과 저장된 변경을 각각 만들어 저장 트리거·Revert 조건을 구분한다.",
+        "dialogOrPopup": "자동 저장 트리거, Mark modified, 저장 시 Reformat/Optimize imports/Cleanup 선택과 Revert 확인 창을 확인한다.",
+        "inputAndCancel": "소스 편집 뒤 포커스 이동·수동 Save·빌드/실행을 비교하고 저장 시 동작과 Revert의 취소/확인을 분리한다.",
+        "errorOutcome": "미확인: 외부 파일 동시 변경, 저장 권한 실패, Revert 직전 미저장 편집에서 충돌·복구·Local History 경계를 확인한다.",
+        "successOutcome": "각 트리거에서 디스크 내용과 편집기 수정 표시가 일치하고 Revert가 마지막 저장본으로 되돌리는지 확인한다.",
+        "restartOrPersistence": "프로젝트/IDE 재열기 뒤 자동 저장·Actions on Save 설정과 파일 내용이 기대대로 유지되는지 확인한다."
+      },
+      "verification": {
+        "originalInstalledCheckpoints": {
+          "entryPoint": "not-observed",
+          "enabledConditions": "not-observed",
+          "dialogOrPopup": "not-observed",
+          "inputAndCancel": "not-observed",
+          "errorOutcome": "not-observed",
+          "successOutcome": "not-observed",
+          "restartOrPersistence": "not-observed"
+        },
+        "originalEvidenceDocuments": [],
+        "rocketbrainStaticAudit": null,
+        "rocketbrainInstalledParityVerified": false
+      }
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-110",
+      "kind": "official-new-candidate",
+      "title": "파일 인코딩·줄 끝 형식 관리",
+      "priority": "P1",
+      "relatedRows": [
+        "IDEA-010",
+        "IDEA-112"
+      ],
+      "scope": null,
+      "officialEvidence": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/encoding.html.md",
+          "bodySha256": "d6c6f8a2a9416fd44acbde9063ce8dac025c8fb6fe44413f7ab67e05b9418344"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/configuring-line-endings-and-line-separators.html.md",
+          "bodySha256": "fda02ee854cc94c3594f74623ed5bf8792f77782a789295831d6667e502baf0f"
+        }
+      ],
+      "acceptance": {
+        "entryPoint": "편집기 상태바의 File Encoding·Line Separators 위젯과 Settings의 File Encodings·Code Style에 진입한다.",
+        "enabledConditions": "현재 문자셋·BOM·줄 끝 형식을 확인할 수 있는 텍스트 파일을 준비하고 읽기/쓰기 가능 상태를 확인한다.",
+        "dialogOrPopup": "BOM·파일 선언·파일/디렉터리·프로젝트 기본 인코딩 우선순위와 Reload/Convert, LF/CRLF 선택을 확인한다.",
+        "inputAndCancel": "동일 파일을 다른 인코딩으로 Reload만 하거나 실제 Convert하고 줄 끝 형식을 바꾼 뒤 취소/적용을 비교한다.",
+        "errorOutcome": "미확인: 손실 가능한 문자, 손상된 BOM/선언, 혼합 줄 끝과 권한 오류에서 경고·복구·원본 바이트 보존을 확인한다.",
+        "successOutcome": "파일 바이트와 화면 문자가 선택 인코딩에 맞고 Reload는 바이트를 바꾸지 않으며 Convert/줄 끝 변경은 선택대로 기록되는지 확인한다.",
+        "restartOrPersistence": "파일·프로젝트 재열기 뒤 인코딩 연결과 실제 바이트·줄 끝 형식이 유지되는지 확인한다."
+      },
+      "verification": {
+        "originalInstalledCheckpoints": {
+          "entryPoint": "not-observed",
+          "enabledConditions": "not-observed",
+          "dialogOrPopup": "not-observed",
+          "inputAndCancel": "not-observed",
+          "errorOutcome": "not-observed",
+          "successOutcome": "not-observed",
+          "restartOrPersistence": "not-observed"
+        },
+        "originalEvidenceDocuments": [],
+        "rocketbrainStaticAudit": null,
+        "rocketbrainInstalledParityVerified": false
+      }
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-112",
+      "kind": "official-new-candidate",
+      "title": "상속 메서드 Implement·Override 생성",
+      "priority": "P1",
+      "relatedRows": [
+        "IDEA-035",
+        "IDEA-018"
+      ],
+      "scope": null,
+      "officialEvidence": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/implementing-methods-of-an-interface.html.md",
+          "bodySha256": "0654b406a4440c19844f9b7758384356e31b3bb0d4039b12b1aaae62c45d03f5"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/overriding-methods-of-a-superclass.html.md",
+          "bodySha256": "f3b7a008d8495a19f949d33e9891be56ce5c0f0a96b8eb9ffa3a6eba4187bd04"
+        }
+      ],
+      "acceptance": {
+        "entryPoint": "구현 클래스의 Java 편집기에서 Implement Methods 또는 Override Methods를 열고 상속 대상 메서드 목록을 확인한다.",
+        "enabledConditions": "구현 가능한 인터페이스 또는 상속 클래스의 미구현·재정의 가능 메서드가 있는 Java 클래스를 연다.",
+        "dialogOrPopup": "인터페이스·추상/상위 클래스별 후보, 다중 선택, 생성 본문 템플릿·nullability annotation 옵션을 확인한다.",
+        "inputAndCancel": "필수/선택 메서드를 여럿 고른 뒤 OK/Cancel을 비교하고 파일 템플릿·annotation 설정을 바꿔 재실행한다.",
+        "errorOutcome": "미확인: 이미 구현/재정의한 메서드, 제네릭·기본 메서드·가시성 충돌에서 후보 제외와 오류 안내를 확인한다.",
+        "successOutcome": "생성 메서드의 시그니처·@Override·import·본문이 상위 계약과 설정에 맞고 빌드·Undo가 되는지 확인한다.",
+        "restartOrPersistence": "재열기 뒤 생성 소스와 관련 템플릿/annotation 설정이 유지되는지 확인한다."
+      },
+      "verification": {
+        "originalInstalledCheckpoints": {
+          "entryPoint": "not-observed",
+          "enabledConditions": "not-observed",
+          "dialogOrPopup": "not-observed",
+          "inputAndCancel": "not-observed",
+          "errorOutcome": "not-observed",
+          "successOutcome": "not-observed",
+          "restartOrPersistence": "not-observed"
+        },
+        "originalEvidenceDocuments": [],
+        "rocketbrainStaticAudit": null,
+        "rocketbrainInstalledParityVerified": false
+      }
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-113",
+      "kind": "official-new-candidate",
+      "title": "선택 코드 Surround With",
+      "priority": "P1",
+      "relatedRows": [
+        "IDEA-009",
+        "IDEA-037"
+      ],
+      "scope": null,
+      "officialEvidence": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/surrounding-blocks-of-code-with-language-constructs.html.md",
+          "bodySha256": "ff426443da5f4de7d3079701276dc142e5bf7dd544a3e1e9a24646331c1dfe38"
+        }
+      ],
+      "acceptance": {
+        "entryPoint": "Java 또는 다른 지원 언어 편집기에서 코드 조각을 선택하고 Surround With를 연다.",
+        "enabledConditions": "지원 언어 편집기에서 문법적으로 감쌀 수 있는 코드 조각을 선택하고 캐럿만 둔 경우와 비교한다.",
+        "dialogOrPopup": "선택 영역과 문맥에 맞춘 문장 구조 목록, 항목 호버 미리보기, 적용 뒤 캐럿/선택 위치를 확인한다.",
+        "inputAndCancel": "if/try 등 여러 구조를 미리 보고 하나를 적용한 뒤 Undo하고, 팝업 취소와 부적합 선택 문맥을 비교한다.",
+        "errorOutcome": "미확인: 문법상 감쌀 수 없는 표현·빈 선택·서로 다른 언어 문맥에서 비활성/오류 안내를 확인한다.",
+        "successOutcome": "선택 코드만 지정 구조 안으로 들어가며 들여쓰기·범위·캐럿이 예상대로 유지되는지 빌드로 확인한다.",
+        "restartOrPersistence": "파일 재열기 뒤 삽입된 구조와 코드 스타일 결과가 유지되는지 확인한다."
+      },
+      "verification": {
+        "originalInstalledCheckpoints": {
+          "entryPoint": "not-observed",
+          "enabledConditions": "not-observed",
+          "dialogOrPopup": "not-observed",
+          "inputAndCancel": "not-observed",
+          "errorOutcome": "not-observed",
+          "successOutcome": "not-observed",
+          "restartOrPersistence": "not-observed"
+        },
+        "originalEvidenceDocuments": [],
+        "rocketbrainStaticAudit": null,
+        "rocketbrainInstalledParityVerified": false
+      }
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-115",
+      "kind": "official-new-candidate",
+      "title": "Docker·Compose의 Java/Spring 실행·디버깅",
+      "priority": "P1",
+      "relatedRows": [
+        "IDEA-073",
+        "IDEA-075",
+        "IDEA-099"
+      ],
+      "scope": null,
+      "officialEvidence": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/deploying-a-web-app-into-an-app-server-container.html.md",
+          "bodySha256": "ec28e195c09d1fb611509908c69218db6f5e0f896054b19e3febdbf523f2585b"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/docker-tutorial-tomcat-debug.html.md",
+          "bodySha256": "603b3bfd62b50af8ee03a1799ee12252275212d2f0bced152bc1cf85664b7004"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/running-a-java-app-in-a-container.html.md",
+          "bodySha256": "26a6d6b4d57fcdd5b492604d543c972faab3cbbdf2001d9d657ccf9fbe47e679"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/run-and-debug-a-spring-boot-application-using-docker-compose.html.md",
+          "bodySha256": "a0ecf1f5b6ed2382603e7cfb063b37d9e01d1d654dace31bf048ec7acbf66e8c"
+        }
+      ],
+      "acceptance": {
+        "entryPoint": "Java/Spring Run/Debug Configuration의 Run on에서 Docker 또는 Docker Compose 대상을 고르고 컨테이너 실행·Attach Debugger로 이어진다.",
+        "enabledConditions": "Docker 플러그인·daemon 연결·이미지/Compose 파일, JDK·WAR artifact·포트/소스 매핑의 조건을 구분한다.",
+        "dialogOrPopup": "새 run target의 이미지·Java home·서비스 선택, Build Artifact/컨테이너 로그, 디버그 연결·중단점 화면을 확인한다.",
+        "inputAndCancel": "대상 이미지를 바꾸고 Create/Cancel을 비교하며 실행·중지·재시작과 Compose 서비스별 포트 변경을 시험한다.",
+        "errorOutcome": "미확인: Docker daemon/이미지 pull 실패, 포트 충돌, JDK 감지 실패와 소스 매핑 불일치에서 오류·복구 경로를 확인한다.",
+        "successOutcome": "실행 출력과 웹/CLI 응답, 컨테이너 로그가 맞고 디버거 중단점이 해당 Java/Spring 소스에 도달하는지 확인한다.",
+        "restartOrPersistence": "프로젝트 재열기 뒤 run target·Compose 설정·artifact와 중지된 컨테이너 상태를 구분하고 재기동한다."
+      },
+      "verification": {
+        "originalInstalledCheckpoints": {
+          "entryPoint": "not-observed",
+          "enabledConditions": "not-observed",
+          "dialogOrPopup": "not-observed",
+          "inputAndCancel": "not-observed",
+          "errorOutcome": "not-observed",
+          "successOutcome": "not-observed",
+          "restartOrPersistence": "not-observed"
+        },
+        "originalEvidenceDocuments": [],
+        "rocketbrainStaticAudit": null,
+        "rocketbrainInstalledParityVerified": false
+      }
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-118",
+      "kind": "official-new-candidate",
+      "title": "메인 메뉴·툴바 액션 구성",
+      "priority": "P1",
+      "relatedRows": [
+        "IDEA-001",
+        "IDEA-113"
+      ],
+      "scope": null,
+      "officialEvidence": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/customize-actions-menus-and-toolbars.html.md",
+          "bodySha256": "c2813b8c43030e40009e467d87c784415b7e8fbef08ea9f001eceffe8175ddee"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/menus-and-toolbars-appearance-settings.html.md",
+          "bodySha256": "ccbda9bb5010413174c19d2af935bd7c56d14a5cbbdd13e766b3558e87ccb6ee"
+        }
+      ],
+      "acceptance": {
+        "entryPoint": "Settings > Appearance & Behavior > Menus and Toolbars 및 Main Toolbar 우클릭의 Customize Toolbar를 연다.",
+        "enabledConditions": "원본 본문에 별도 플러그인 전제는 없다. 사용자가 변경한 메뉴·툴바 배치의 재시작 지속 여부는 설치본에서 확인한다.",
+        "dialogOrPopup": "Main Menu/Toolbar 트리의 액션·구분선 추가, 순서·숨김·삭제·아이콘 교체·Restore와 실제 상단 표시 조건을 확인한다.",
+        "inputAndCancel": "테스트 액션을 추가/이동/숨김하고 OK/Cancel을 비교한 뒤 Restore Actions로 원래 배치를 되돌린다.",
+        "errorOutcome": "미확인: 중복 액션, 아이콘 파일 오류, 숨긴 메뉴 접근 불가 상황의 경고·복구를 확인한다.",
+        "successOutcome": "변경한 액션이 지정된 메뉴/툴바 위치와 팝업 순서에 나타나고 호출 결과가 맞는지 직접 누른다.",
+        "restartOrPersistence": "IDE 재시작 뒤 사용자 배치와 아이콘이 유지되고 Restore 후 기본 위치가 돌아오는지 확인한다."
+      },
+      "verification": {
+        "originalInstalledCheckpoints": {
+          "entryPoint": "not-observed",
+          "enabledConditions": "not-observed",
+          "dialogOrPopup": "not-observed",
+          "inputAndCancel": "not-observed",
+          "errorOutcome": "not-observed",
+          "successOutcome": "not-observed",
+          "restartOrPersistence": "not-observed"
+        },
+        "originalEvidenceDocuments": [],
+        "rocketbrainStaticAudit": null,
+        "rocketbrainInstalledParityVerified": false
+      }
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-120",
+      "kind": "official-new-candidate",
+      "title": "IDE 전역 기본 설정 백업·복원",
+      "priority": "P1",
+      "relatedRows": [
+        "IDEA-001",
+        "IDEA-OFFICIAL-GAP-003"
+      ],
+      "scope": null,
+      "officialEvidence": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/restore-default-settings.html.md",
+          "bodySha256": "3b8db899c91fd0cbfe796ba8ecc8823d65e7a9e142c5a7271e27d99beffca3ae"
+        }
+      ],
+      "acceptance": {
+        "entryPoint": "격리 IDE 프로필의 File > Manage IDE Settings > Restore Default Settings와 Import Settings를 연다.",
+        "enabledConditions": "프로젝트별 Repair/Invalidate Caches와 구분하고 전역 설정 백업 범위를 확인한다.",
+        "dialogOrPopup": "복원 전 백업 디렉터리 안내와 Restore and Restart 확인, 백업 경로 선택·재가져오기 충돌 팝업을 확인한다.",
+        "inputAndCancel": "테스트 설정을 바꾼 뒤 Restore 취소와 확인을 나눠 실행하고 자동 백업에서 Import Settings를 재적용한다.",
+        "errorOutcome": "미확인: 백업 쓰기 실패, 손상된 백업, 일부 플러그인 설정 불일치 때 오류·복구와 기존 설정 보존을 확인한다.",
+        "successOutcome": "Restore 후 재시작한 프로필이 기본 설정을 보이고 백업 경로가 남으며 Import 후 선택 설정이 돌아오는지 확인한다.",
+        "restartOrPersistence": "다시 재시작해 기본/가져온 설정과 백업 사본의 지속 상태를 확인한다."
+      },
+      "verification": {
+        "originalInstalledCheckpoints": {
+          "entryPoint": "not-observed",
+          "enabledConditions": "not-observed",
+          "dialogOrPopup": "not-observed",
+          "inputAndCancel": "not-observed",
+          "errorOutcome": "not-observed",
+          "successOutcome": "not-observed",
+          "restartOrPersistence": "not-observed"
+        },
+        "originalEvidenceDocuments": [],
+        "rocketbrainStaticAudit": null,
+        "rocketbrainInstalledParityVerified": false
+      }
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-121",
+      "kind": "official-new-candidate",
+      "title": "IDE 로컬 서버 인증서 신뢰 관리",
+      "priority": "P1",
+      "relatedRows": [
+        "IDEA-GAP-GHE-IMPORT-001"
+      ],
+      "scope": null,
+      "officialEvidence": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/ssl-certificates.html.md",
+          "bodySha256": "5854ebef76a3f5a855cc0913d2fab306ed11a8a2dbcfe0d2115d096105300c34"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/settings-tools-server-certificates.html.md",
+          "bodySha256": "cf69fe04c31c8f74bf37cf0198af7af071578baf5b5c52421e97d3059aaae2f5"
+        }
+      ],
+      "acceptance": {
+        "entryPoint": "Settings > Appearance & Behavior > System Settings > Server Certificates에서 신뢰 루트 목록과 추가/제거를 연다.",
+        "enabledConditions": "Windows OS 신뢰 저장소·IDE/JDK 관리 저장소와 외부 Git CLI의 별도 인증서 설정, 인증서 형식·만료 조건을 구분한다.",
+        "dialogOrPopup": ".crt/.cer/.pem 추가·상세 조회·삭제와 미신뢰 서버 인증서 경고/수락 팝업을 확인한다.",
+        "inputAndCancel": "합성 시험 인증서를 추가/삭제하고 미신뢰 연결을 거부·재시도하며 Apply/Cancel을 비교한다. 비밀 키는 사용·공개하지 않는다.",
+        "errorOutcome": "미확인: 만료/체인 오류·프록시 TLS·IDE 관리 빌드 연결 실패 때 경고·대체 경로·재시도 결과를 확인한다.",
+        "successOutcome": "IDE가 관리하는 HTTPS/Maven/Gradle 연결의 신뢰 결과가 선택한 루트와 일치하고 외부 Git CLI에는 자동 전파되지 않는지 분리 확인한다.",
+        "restartOrPersistence": "IDE 재시작 뒤 신뢰 루트와 연결 결과가 유지되고 삭제한 루트는 다시 미신뢰로 판정되는지 확인한다."
+      },
+      "verification": {
+        "originalInstalledCheckpoints": {
+          "entryPoint": "not-observed",
+          "enabledConditions": "not-observed",
+          "dialogOrPopup": "not-observed",
+          "inputAndCancel": "not-observed",
+          "errorOutcome": "not-observed",
+          "successOutcome": "not-observed",
+          "restartOrPersistence": "not-observed"
+        },
+        "originalEvidenceDocuments": [],
+        "rocketbrainStaticAudit": null,
+        "rocketbrainInstalledParityVerified": false
+      }
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-122",
+      "kind": "official-new-candidate",
+      "title": "프로젝트 없이 Home에서 파일 열기·편집",
+      "priority": "P1",
+      "relatedRows": [
+        "IDEA-049",
+        "IDEA-OFFICIAL-GAP-032"
+      ],
+      "scope": null,
+      "officialEvidence": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/files-without-project.html.md",
+          "bodySha256": "f8755056b034b7e4a05076407e901a062a43c9bc3a8cb7dfc2a38c93e98a4508"
+        }
+      ],
+      "acceptance": {
+        "entryPoint": "프로젝트가 없는 Home에서 기존 파일 Open/drag 또는 New Text File을 선택해 편집기로 연다.",
+        "enabledConditions": "첫 파일의 신뢰 위치와 Safe Mode/Trust File 조건, 새 Untitled 파일의 언어·저장 위치 및 기존 파일 자동 저장 범위를 확인한다.",
+        "dialogOrPopup": "Home 파일 탭의 Change Language To, 새 파일 Save As, 첫 열기의 신뢰 안내와 취소 선택을 확인한다.",
+        "inputAndCancel": "합성 파일을 Open/drag하고 언어를 바꾸며 Untitled 저장·취소와 Safe Mode/Trust File을 각각 시험한다.",
+        "errorOutcome": "미확인: 읽기 전용 파일, 저장 경로 충돌, 신뢰 거부와 외부 변경 시 제한·오류·복구를 확인한다.",
+        "successOutcome": "프로젝트 없이 편집·저장한 파일이 지정된 경로와 언어로 열리고 Safe Mode의 실행 제한이 적용되는지 확인한다.",
+        "restartOrPersistence": "IDE 재시작 뒤 열린 탭·미저장 Untitled·신뢰 위치와 저장 파일의 복원 범위를 확인한다."
+      },
+      "verification": {
+        "originalInstalledCheckpoints": {
+          "entryPoint": "not-observed",
+          "enabledConditions": "not-observed",
+          "dialogOrPopup": "not-observed",
+          "inputAndCancel": "not-observed",
+          "errorOutcome": "not-observed",
+          "successOutcome": "not-observed",
+          "restartOrPersistence": "not-observed"
+        },
+        "originalEvidenceDocuments": [],
+        "rocketbrainStaticAudit": null,
+        "rocketbrainInstalledParityVerified": false
+      }
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-124",
+      "kind": "official-new-candidate",
+      "title": "새 프로젝트 기본 설정과 프로젝트별 설정 범위",
+      "priority": "P1",
+      "relatedRows": [
+        "IDEA-071",
+        "IDEA-112",
+        "IDEA-OFFICIAL-GAP-033"
+      ],
+      "scope": null,
+      "officialEvidence": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/configure-project-settings.html.md",
+          "bodySha256": "249f8f759e1f5fc6b1ac08ff902e5e2419d9e725ce5286b4545adaf76974cb3e"
+        }
+      ],
+      "acceptance": {
+        "entryPoint": "Settings에서 현재 프로젝트 항목과 IDE 전체 항목을 구분하고 File > New Projects Setup > Settings for New Projects를 연다.",
+        "enabledConditions": "전역 IDE 설정과 현재 프로젝트 설정, 다음 신규 프로젝트의 기본값을 구분한다.",
+        "dialogOrPopup": "현재 프로젝트 Settings와 신규 프로젝트 기본 Settings의 범위 표시 및 저장 경로를 확인한다.",
+        "inputAndCancel": "기본값을 바꾼 뒤 새 프로젝트를 만들고 기존 프로젝트와 비교한다. 각 대화상자에서 Cancel을 누른 경우 값이 바뀌지 않아야 한다.",
+        "errorOutcome": "미확인: 읽기 전용 설정 파일 또는 유효하지 않은 값은 적용 실패를 표시하고, 기존 프로젝트 값은 유지되어야 한다.",
+        "successOutcome": "다음 신규 프로젝트는 수정된 기본값을 따르며 기존 프로젝트는 자신의 설정을 유지한다. 공유 설정과 로컬 설정의 결과를 별도로 확인한다.",
+        "restartOrPersistence": "IDE를 재시작하고 프로젝트를 다시 열어 신규 기본값, 기존 설정, 공유 범위가 유지되는지 확인한다."
+      },
+      "verification": {
+        "originalInstalledCheckpoints": {
+          "entryPoint": "not-observed",
+          "enabledConditions": "not-observed",
+          "dialogOrPopup": "not-observed",
+          "inputAndCancel": "not-observed",
+          "errorOutcome": "not-observed",
+          "successOutcome": "not-observed",
+          "restartOrPersistence": "not-observed"
+        },
+        "originalEvidenceDocuments": [],
+        "rocketbrainStaticAudit": null,
+        "rocketbrainInstalledParityVerified": false
+      }
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-127",
+      "kind": "official-new-candidate",
+      "title": "JAR·WAR 등 Artifact 구성과 빌드",
+      "priority": "P1",
+      "relatedRows": [
+        "IDEA-068",
+        "IDEA-072",
+        "IDEA-073"
+      ],
+      "scope": null,
+      "officialEvidence": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/working-with-artifacts.html.md",
+          "bodySha256": "d520a20f2e081141de21719f4353ee290d3a0343e118cce49fac5af5965be0ba"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/artifacts.html.md",
+          "bodySha256": "cbf0af129c5df857362d1dfe5ad7412ec12cc6740d8e59ba58f02f1536c58880"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/create-jar-from-modules-dialog.html.md",
+          "bodySha256": "4751eb888f608b9f35b061efd909a8f33410d7971576b37e143193cb7cdcad4e"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/output-layout-tab.html.md",
+          "bodySha256": "c6ce890dd978799103c25bc7ac74a8f58853a5ff94108efa7189a213dce06ff0"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/project-structure-artifacts-java-fx-tab.html.md",
+          "bodySha256": "00f294464471e80e128a6026e5c2924952f263de4a13271a984c06f9ead24ff2"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/maven-tab.html.md",
+          "bodySha256": "453981cb9a3e4c87bad69b22a04215fd274da527a40df340c3d22cc3859a8726"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/validation-tab.html.md",
+          "bodySha256": "6178194196bc1c60ee8e8efb710f2ca5f0540b6939639ca7018370101cf158cd"
+        }
+      ],
+      "acceptance": {
+        "entryPoint": "File > Project Structure > Artifacts에서 산출물을 만들고 Build > Build Artifacts에서 조립한다. 실행 구성의 Before Launch도 확인한다.",
+        "enabledConditions": "프로젝트 구조의 산출물 조립·Build Artifacts 명령·생성 파일은 서버 배포나 일반 증분 컴파일과 구분한다. JavaFX·WAR·서버 Validation은 조건부 변형이다.",
+        "dialogOrPopup": "JAR from modules with dependencies, 시작 클래스, manifest, 출력 레이아웃 선택 대화상자와 Build/Rebuild/Clean 메뉴를 확인한다. WAR·JavaFX·서버 검증은 해당 프로젝트에서만 확인한다.",
+        "inputAndCancel": "모듈과 출력 경로를 설정해 Apply 또는 Cancel을 누르고 Build, Rebuild, Clean을 각각 실행한다.",
+        "errorOutcome": "미확인: 시작 클래스 누락, 출력 경로 충돌, 컴파일 실패를 오류로 표시하며 기존 산출물과 원본 소스의 상태를 구분한다.",
+        "successOutcome": "설정대로 조립된 JAR/WAR의 실제 내용과 manifest를 검사하고 필요한 경우 JAR 실행 및 Before Launch 동작을 확인한다.",
+        "restartOrPersistence": "프로젝트 재열기 후 Artifact 구성과 출력 경로가 유지되고 재빌드 결과가 일관되는지 확인한다."
+      },
+      "verification": {
+        "originalInstalledCheckpoints": {
+          "entryPoint": "not-observed",
+          "enabledConditions": "not-observed",
+          "dialogOrPopup": "not-observed",
+          "inputAndCancel": "not-observed",
+          "errorOutcome": "not-observed",
+          "successOutcome": "not-observed",
+          "restartOrPersistence": "not-observed"
+        },
+        "originalEvidenceDocuments": [],
+        "rocketbrainStaticAudit": null,
+        "rocketbrainInstalledParityVerified": false
+      }
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-129",
+      "kind": "official-new-candidate",
+      "title": "클래스·파일·패키지·디렉터리 Copy 리팩터링",
+      "priority": "P1",
+      "relatedRows": [
+        "IDEA-014",
+        "IDEA-028"
+      ],
+      "scope": null,
+      "officialEvidence": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/copy-dialog.html.md",
+          "bodySha256": "8f8496df242a3d33c751bc2b1848d8d953ba5ab045570eea7d0d09fa0a64fc78"
+        }
+      ],
+      "acceptance": {
+        "entryPoint": "Project 트리 또는 편집기에서 클래스·파일·패키지·디렉터리를 선택하고 Refactor > Copy를 연다.",
+        "enabledConditions": "프로젝트에 복사 가능한 클래스·파일·패키지·디렉터리가 있고 대상 위치의 쓰기 권한과 이름 충돌 여부를 확인한다.",
+        "dialogOrPopup": "새 이름, 대상 패키지·디렉터리·소스 루트 및 Open in editor 옵션을 제공하는 Copy 대화상자를 확인한다.",
+        "inputAndCancel": "대상 경로를 선택하거나 생성해 복사하고 Cancel한 경우 파일 시스템과 편집기 상태가 그대로인지 확인한다.",
+        "errorOutcome": "미확인: 동명 대상, 잘못된 경로, 쓰기 실패 때 충돌 처리를 표시하고 원본과 기존 대상을 보존한다.",
+        "successOutcome": "원본을 유지한 채 새 파일과 필요한 선언·패키지 경로가 생성되며 Open in editor 선택에 따라 복사본이 열린다.",
+        "restartOrPersistence": "프로젝트를 재열어 복사된 파일의 위치·내용과 원본 보존 상태를 확인한다."
+      },
+      "verification": {
+        "originalInstalledCheckpoints": {
+          "entryPoint": "not-observed",
+          "enabledConditions": "not-observed",
+          "dialogOrPopup": "not-observed",
+          "inputAndCancel": "not-observed",
+          "errorOutcome": "not-observed",
+          "successOutcome": "not-observed",
+          "restartOrPersistence": "not-observed"
+        },
+        "originalEvidenceDocuments": [],
+        "rocketbrainStaticAudit": null,
+        "rocketbrainInstalledParityVerified": false
+      }
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-131",
+      "kind": "official-new-candidate",
+      "title": "IDE HTTP/SOCKS 프록시 설정과 연결 검사",
+      "priority": "P1",
+      "relatedRows": [
+        "IDEA-112",
+        "IDEA-GAP-GHE-IMPORT-001"
+      ],
+      "scope": null,
+      "officialEvidence": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/settings-http-proxy.html.md",
+          "bodySha256": "1bc5c2eb85bc7b00b6f9d64b230251746d0aee90243e4864268d43d35717563e"
+        }
+      ],
+      "acceptance": {
+        "entryPoint": "Settings > Appearance & Behavior > System Settings > HTTP Proxy에서 IDE 네트워크 설정을 연다.",
+        "enabledConditions": "네트워크 요청이 필요한 IDE 기능과 연결 검사 대상 URL을 준비하고 외부 Git CLI는 별도로 설정한다.",
+        "dialogOrPopup": "No proxy, 자동 탐지, PAC, 수동 HTTP/SOCKS, 인증, 제외 호스트, Check Connection 입력을 확인한다.",
+        "inputAndCancel": "각 모드와 테스트 URL을 바꿔 연결 검사·취소를 실행하고 자격 증명 Remember 및 Clear Passwords의 동작을 확인한다.",
+        "errorOutcome": "미확인: 도달 불가·인증 거부·PAC 해석 오류를 별도 결과로 표시하며 비밀번호 값이 로그나 화면에 새지 않아야 한다.",
+        "successOutcome": "선택한 프록시를 사용하는 IDE 관리 연결이 성공한다. 외부 Git CLI의 네트워크 설정은 별도 경로로 취급한다.",
+        "restartOrPersistence": "재시작 후 모드·제외 호스트·자격 증명 기억 범위를 확인하고 Clear Passwords 후 재입력을 확인한다."
+      },
+      "verification": {
+        "originalInstalledCheckpoints": {
+          "entryPoint": "not-observed",
+          "enabledConditions": "not-observed",
+          "dialogOrPopup": "not-observed",
+          "inputAndCancel": "not-observed",
+          "errorOutcome": "not-observed",
+          "successOutcome": "not-observed",
+          "restartOrPersistence": "not-observed"
+        },
+        "originalEvidenceDocuments": [],
+        "rocketbrainStaticAudit": null,
+        "rocketbrainInstalledParityVerified": false
+      }
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-133",
+      "kind": "official-new-candidate",
+      "title": "버전 관리·DB 인증 정보 저장 방식 선택",
+      "priority": "P1",
+      "relatedRows": [
+        "IDEA-090",
+        "IDEA-105",
+        "IDEA-112"
+      ],
+      "scope": null,
+      "officialEvidence": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/reference-ide-settings-password-safe.html.md",
+          "bodySha256": "00e98789455b95e356d817e2a825b444b2d1fa93f59c49d684c94af45be204fd"
+        }
+      ],
+      "acceptance": {
+        "entryPoint": "Settings > Appearance & Behavior > System Settings > Passwords에서 Windows에서 제공되는 저장 방식을 확인한다.",
+        "enabledConditions": "Windows에서 실제 제공되는 저장 옵션 및 시험용 보호 리소스 연결을 확인하고 외부 저장소 제공 여부를 구분한다.",
+        "dialogOrPopup": "KeePass 또는 저장 안 함 등 실제 제공 옵션과 보호 리소스의 자격 증명 프롬프트를 확인한다.",
+        "inputAndCancel": "시험용 자격 증명으로 저장·저장 안 함·Cancel을 각각 선택하고 원문 값이 화면·로그·문서에 기록되지 않는지 확인한다.",
+        "errorOutcome": "미확인: 저장소 잠김, 키 손실 또는 인증 거부 시 오류를 표시하고 의도하지 않은 저장·재사용을 하지 않는다.",
+        "successOutcome": "선택한 방식에 맞춰 보호 리소스 재접속 시 기억 또는 재입력 흐름이 일치한다. 외부 자격 증명 저장소의 범위는 구분한다.",
+        "restartOrPersistence": "IDE 재시작 후 같은 리소스에서 기억·재입력 결과와 변경된 자격 증명의 반영 범위를 확인한다."
+      },
+      "verification": {
+        "originalInstalledCheckpoints": {
+          "entryPoint": "not-observed",
+          "enabledConditions": "not-observed",
+          "dialogOrPopup": "not-observed",
+          "inputAndCancel": "not-observed",
+          "errorOutcome": "not-observed",
+          "successOutcome": "not-observed",
+          "restartOrPersistence": "not-observed"
+        },
+        "originalEvidenceDocuments": [],
+        "rocketbrainStaticAudit": null,
+        "rocketbrainInstalledParityVerified": false
+      }
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-134",
+      "kind": "official-new-candidate",
+      "title": "프로젝트 열기 때 Run/Debug 구성 자동 시작",
+      "priority": "P1",
+      "relatedRows": [
+        "IDEA-073",
+        "IDEA-074"
+      ],
+      "scope": null,
+      "officialEvidence": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/settings-tools-startup-tasks.html.md",
+          "bodySha256": "4ff9770be4b77c7b5a73c7ba9ea27017915ba38228cdceb48e92ec8d16549f79"
+        }
+      ],
+      "acceptance": {
+        "entryPoint": "Settings > Tools > Startup Tasks에서 프로젝트 열기 시 시작할 기존 Run/Debug 구성을 등록한다.",
+        "enabledConditions": "프로젝트에 선택 가능한 기존 Run/Debug 구성이 있어야 하며 Shared는 해당 구성이 공유 가능한지 확인한다.",
+        "dialogOrPopup": "시작 작업 목록, Add/Edit/Remove, 실행 구성 선택, Shared 선택 및 공유 가능성 표시를 확인한다.",
+        "inputAndCancel": "시험용 구성을 추가·편집·제거하고 Apply·Cancel 뒤 프로젝트를 닫았다 다시 연다.",
+        "errorOutcome": "미확인: 삭제되거나 유효하지 않은 실행 구성은 실행 실패를 명확히 표시하고 다른 구성과 프로젝트 열기를 임의로 차단하지 않는다.",
+        "successOutcome": "등록된 구성은 프로젝트가 열릴 때 지정된 방식으로 시작하며 출력과 실행 상태에서 확인된다. 제거한 구성은 시작되지 않는다.",
+        "restartOrPersistence": "재시작과 프로젝트 재열기 후 등록 목록 및 Shared 범위가 유지되고 자동 실행 횟수가 예상과 일치하는지 확인한다."
+      },
+      "verification": {
+        "originalInstalledCheckpoints": {
+          "entryPoint": "not-observed",
+          "enabledConditions": "not-observed",
+          "dialogOrPopup": "not-observed",
+          "inputAndCancel": "not-observed",
+          "errorOutcome": "not-observed",
+          "successOutcome": "not-observed",
+          "restartOrPersistence": "not-observed"
+        },
+        "originalEvidenceDocuments": [],
+        "rocketbrainStaticAudit": null,
+        "rocketbrainInstalledParityVerified": false
+      }
+    }
+  ]
+}
