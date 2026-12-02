@@ -6,11 +6,11 @@
 | --- | ---: | --- |
 | 이전 기능표 | IntelliJ IDEA 120행, DataGrip 96행 | 216행 모두 기존 소스·인용 근거와 대조. 원본과 같은 전체 작업 흐름을 설치본에서 검증한 행은 0개. |
 | 공식 문서 목차 | IntelliJ IDEA 2026.3 문서 1,244개, DataGrip 2026.3 문서 557개 | IntelliJ 1,244개와 DataGrip 557개의 공식 본문·SHA를 모두 확보해 1차 선별했다. 이 수치는 원본 제품의 모든 메뉴·팝업·입력 결과를 직접 확인한 수가 아니다. |
-| 원본 설치본 조작 | IntelliJ Clone Repository 진입·URL 입력·취소 등 3행의 일부, DataGrip 기능 클릭 0행 | 결과 화면과 오류·성공·재시작까지 완료된 원본 흐름은 0행. |
-| 독립 흐름 후보 | IntelliJ 순신규 124작업군, DataGrip 42작업군 | 공식 문서 기반 후보. 기존 보충 요구·서로 다른 제품의 공통 동작과 중복을 제거한 뒤 수용 기준을 확정한다. |
+| 원본 설치본 조작 | IntelliJ Clone Repository 일부·단일 POM 신뢰 창, DataGrip PostgreSQL 데이터 소스 창·공급자 메뉴의 제한적 입력 | 오류·성공·재시작까지 원본과 Rocketbrain이 같은 조건으로 완료한 관문은 0개. |
+| 독립 흐름 후보 | 보충 15작업군, IntelliJ 순신규 124작업군, DataGrip 42작업군 | 공식 문서 기반 181개 작업군에 수용 기준을 적었다. 원본 설치본과의 전체 흐름 검증을 뜻하지 않는다. |
 | DataGrip 공급자 | [Complete Support 29종, Basic Support 22종](https://www.jetbrains.com/help/datagrip/managing-data-sources.html) | 51종의 연결·탐색·질의·그리드 단계를 공급자별 적용 가능 범위로 판정한다. Complete도 모든 단계 지원을 뜻하지 않는다. 공식 2026.3 문서상 Couchbase Query Service·Redis는 데이터 보기만 안내한다. Basic은 JDBC 메타데이터·SQL 2016 중심 계약이다. MySQL/MariaDB의 과거 시험 범위도 전 기능 동등성으로 확장하지 않는다. |
 | Windows 키맵 | 공식 Windows 요약표의 고유 할당 400개와 상세 문서의 표 밖 후보 최소 34개 | 0.28.1 설치본에서 같은 화면과 결과까지 다시 누른 항목은 0개. Settings의 전체 Keymap 수는 아직 확인하지 못했다. |
-| 통합 요구사항 원장 | 기존 기능 주제 216개, 독립 워크플로 그룹 172개, P0 화면 계약 25개 | ID와 원본 문서 근거를 분리했다. 기존 기능 216개·보충 흐름 6개에 공식 문서 기반 상세 7관문 계약을 작성했다. 현재 원본·Rocketbrain 동일 조건 관찰 0관문. |
+| 통합 요구사항 원장 | 기존 기능 주제 216개, 독립 워크플로 그룹 181개, 선택된 P0 화면 계약 30개 | ID와 원본 문서 근거를 분리했다. 기존 기능 216개·보충 흐름 15개에 공식 문서 기반 상세 7관문 계약을 작성했다. 현재 원본·Rocketbrain 동일 조건 완료 0관문. |
 
 ## 확인된 높은 우선순위 차이
 
@@ -27,7 +27,7 @@
 - 이전의 정적 대조에서는 Home `Open`이 Java 모델 검토로 이어지지 않았고 `Import Project…` 반환값을 호출부가 소비하지 않았다. 이후 소스에는 Import 대기 상태의 저장·자동 재개와 중앙 Clone 창이 추가됐고, Home·프로젝트 위젯·File의 Java `Open`도 빌드 파일/폴더 선택에 연결됐다. 원본과 Rocketbrain 설치본의 동일 조건 시험 및 실제 GitHub Enterprise 복제는 미검증이다. [이전 경로 대조](idea-import-route-audit-20261202.md) · [현재 열기 소스](java-open-project-source-round-20261202.md)
 - 위 Clone·Import 단절을 잇는 새 소스와 모의 테스트를 추가했다. 중앙 Clone 창, 서버별 인증, 실제 Git 복제, 신뢰 상태 확인과 창 전환 뒤 Java 가져오기 재개까지 연결했으나, **새 설치본 클릭과 실제 Enterprise 복제는 미검증**이다. [이번 소스와 검증 범위](clone-import-source-round-20261202.md)
 - Java·Kotlin·빈 프로젝트 New Project 중앙 마법사를 Home·File·Project 진입에 연결했다. 생성·취소·신뢰·열기 경로의 소스 테스트는 통과했으나 원본 마법사와 새 설치본의 직접 조작은 미검증이다. [New Project 소스 범위](new-project-source-round-20261202.md)
-- 핵심 화면 25개를 각 7개 관문, 총 175개 판정 지점으로 나눠 Settings/Plugins, Find Usages, Refactor Preview, Java 편집, 빌드·디버그, Git·테스트, SQL Console·결과 그리드·DB 관리 등 이전 기능표의 큰 행 안에 숨은 UI 차이를 기록했다. 같은 흐름을 원본과 현재 설치본에서 끝까지 비교한 관문은 0개다. [첫 5개와 공급자 범위](p0-screen-contracts-provider-audit-20261202.md) · [2차](p0-screen-contracts-round2-20261202.md) · [3차](p0-screen-contracts-round3-20261202.md) · [4차](p0-screen-contracts-round4-20261202.md) · [5차](p0-screen-contracts-round5-20261202.md)
+- 선택된 핵심 화면 30개를 각 7개 관문, 총 210개 판정 지점으로 나눠 Settings/Plugins, Find Usages, Refactor Preview, Java 편집·프로젝트 가져오기·신뢰·Enterprise Clone, 빌드·디버그, Git·테스트, SQL Console·결과 그리드·중앙 DB 설정 등의 UI 차이를 기록했다. 같은 흐름을 원본과 현재 설치본에서 끝까지 비교한 관문은 0개다. [첫 5개와 공급자 범위](p0-screen-contracts-provider-audit-20261202.md) · [2차](p0-screen-contracts-round2-20261202.md) · [3차](p0-screen-contracts-round3-20261202.md) · [4차](p0-screen-contracts-round4-20261202.md) · [5차](p0-screen-contracts-round5-20261202.md) · [6차](p0-screen-contracts-round6-20261203.md)
 - [P0 소스 경로 감사](p0-source-gap-audit-20261202.json)에서는 25개 화면 중 13개를 주요 경로가 있는 제한적 구현, 12개를 부분 구현으로 분류했다. 이 상태는 정적 소스 판정이며 원본과의 UI 동등성이나 설치본 조작 완료를 뜻하지 않는다.
 - DataGrip의 다음 P0 화면은 `Data Sources and Drivers` 창이다. 현재 연결 선택 입력은 공급자별로 여러 간이 폼과 Quick Pick으로 갈라져 있다. 원본 공식 문서의 좌측 목록·우측 탭·하단 Test/Apply/OK 및 비밀번호 저장 범위를 [새 요구사항](datagrip-datasource-dialog-contract-20261202.md)으로 분리했다. 원본 대화창 내부 클릭은 아직 미관찰이다.
 - Data Sources and Drivers의 초안·Test·Apply·OK·Cancel 백엔드 상태 모델을 연결했다. 이 모델에 연결된 중앙 UI는 다음 회차에 추가했으며, 51종 공식 공급자 가운데 이 모델로 저장·시험할 수 있는 어댑터는 MySQL·MariaDB뿐이다. [백엔드 검증 범위](data-source-dialog-model-round-20261202.md)
@@ -36,7 +36,7 @@
 - GitHub Enterprise URL 직접 입력은 계정 목록 선택 없이 Git 자격 증명 또는 SSH 복제로 이어지게 했다. 실제 Enterprise 원격의 새 복제와 설치본 UI 입력은 미검증이다. [변경 범위](enterprise-import-direct-url-round-20261202.md)
 - Database Output은 Output·Result·Query Plan을 같은 헤더에 두고 client 메뉴에서 세션 관리로 들어간다. 모의 계획을 사용한 DOM 검사는 통과했으나 설치본과 원본의 SQL 결과 화면 대조는 미검증이다. [화면 연결](database-output-ui-round-20261202.md)
 - 12월 1일 사용자 로그의 한 세션에서 확장 활성화가 디버거 등록 오류로 중단된 기록을 찾았다. 해당 세션에서는 정의 공급자도 등록되지 않았을 수 있다. 로그 당시 설치본의 manifest를 보존하지 못해 현재 신고 원인으로 단정하지 않는다. Java 재시도와 디버거 선언 회귀 검사도 추가했다. [활성화 조사](java-navigation-activation-audit-20261202.md)
-- [요구사항 전수 원장](requirements-coverage-ledger-20261202.md)은 기존 216개, 신규·보충 워크플로 172개, P0 화면 25개와 공급자 51종×4단계를 서로 다른 단위로 보존한다. 일곱 관문별 현재 설치본 관찰은 [증거 오버레이](requirements-observations-20261202.json)에 따로 기록한다. 지금은 양쪽 동일 조건 완료 관문 0개다.
+- [요구사항 전수 원장](requirements-coverage-ledger-20261202.md)은 기존 216개, 신규·보충 워크플로 181개, 선택된 P0 화면 30개와 공급자 51종×4단계를 서로 다른 단위로 보존한다. 공급자별 연결 상세 일곱 관문은 아직 작성되지 않았다. 현재 설치본 관찰은 [증거 오버레이](requirements-observations-20261202.json)에 따로 기록하며, 양쪽 동일 조건 완료 관문은 0개다.
 - IntelliJ의 View 상태 전환 10개와 DataGrip의 DG-095 상태 15개를 메뉴·설정·재시작 관문으로 나눴다. Rocketbrain 소스에는 일부 토글과 레이아웃 저장 명령이 있으나, 세 가지 Main Menu 배치와 도구창별 모드·크기 등의 원본 결과는 아직 대조되지 않았다. [현재 진입 경로 정적 대조](view-customization-route-audit-20261202.md)
 - DataGrip 상세 문서는 `Ctrl+Alt+Shift+F`에 Database Explorer의 전체 검색, 데이터 그리드의 WHERE/ORDER BY 필터 표시, 같은 그리드의 Full-Text Search를 각각 적는다. 그리드 안의 두 설명이 어떤 상태에서 갈리는지는 문서만으로 확정되지 않는다. 현재 Rocketbrain `desktop/keyboard-defaults.cjs`는 데이터베이스 작업공간에서 이 키를 전체 검색 명령 하나에 연결한다. [키맵 후속 조사](keymap-scope-followup-20261202.md)
 - Craft Anything CLI 0.6.1의 클린룸 화면·UI 트리·입력 기록 명령은 확인했다. 원본 프로그램 프로세스가 없고 Windows가 잠겨 새 원본 클릭은 0건이다. 새 Rocketbrain 격리 후보에서는 창 수준 접근성 요소 14개만 읽었다. [CLI 점검](craft-cli-observation-20261202.md)

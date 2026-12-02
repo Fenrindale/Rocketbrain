@@ -41,7 +41,21 @@ test('central PostgreSQL adapter lists and edits an approved profile without sto
   assert.equal(saved.profiles[0].postgresql.database, 'warehouse');
   assert.equal(refreshes, beforeSaveRefreshes + 1);
   assert.equal(JSON.stringify(saved).includes('password'), false);
+  assert.throws(() => adapter.normalize({ ...changed.profile, connectionType: 'url-only',
+    jdbcUrl: 'jdbc:postgresql://127.0.0.1:5432/warehouse?sslmode=disable' }), /without credentials or URL options/);
+  const urlOnly = await adapter.save({ profile: { ...changed.profile, connectionType: 'url-only',
+    jdbcUrl: 'jdbc:postgresql://127.0.0.1:5433/reports', port: 5433, database: 'reports' },
+    expectedRevision: changed.revision });
+  assert.equal(urlOnly.profile.connectionType, 'url-only');
+  assert.equal(urlOnly.profile.jdbcUrl, 'jdbc:postgresql://127.0.0.1:5433/reports');
+  assert.equal(saved.profiles[0].postgresql.connectionType, 'url-only');
+  assert.equal(saved.profiles[0].postgresql.port, 5433);
+  assert.equal(JSON.stringify(saved).includes('password'), false);
   await assert.rejects(adapter.save({ profile: { ...changed.profile, name: 'Stale' },
     expectedRevision: original.revision }), /changed/);
   api.dispose();
+  const reopened = registerJdbc(vscode, context, { attachJdbcSource() {}, refreshDatabaseExplorer() {} });
+  assert.equal(reopened.dialogAdapter.list()[0].profile.jdbcUrl,
+    'jdbc:postgresql://127.0.0.1:5433/reports');
+  reopened.dispose();
 });

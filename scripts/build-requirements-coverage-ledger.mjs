@@ -11,6 +11,21 @@ const shardSections = ['baselineFeatures', 'workflowGroups', 'mergedAliases',
 const shardTargetBytes = 512 * 1024;
 const publicationFileLimit = 1024 * 1024;
 const observationFile = 'docs/requirements-observations-20261202.json';
+const importReplacementIds = [
+  'IDEA-WF-LOCAL-OPEN-001',
+  'IDEA-WF-MODEL-IMPORT-001',
+  'IDEA-WF-SOURCE-IMPORT-001',
+  'IDEA-WF-NEW-PROJECT-001',
+  'IDEA-WF-VCS-CLONE-001',
+];
+const importAliasTargets = {
+  'IDEA-OFFICIAL-GAP-024': 'IDEA-WF-LOCAL-OPEN-001',
+  'IDEA-OFFICIAL-GAP-027': 'IDEA-WF-LOCAL-OPEN-001',
+  'IDEA-OFFICIAL-GAP-025': 'IDEA-WF-SOURCE-IMPORT-001',
+  'IDEA-OFFICIAL-GAP-026': 'IDEA-WF-MODEL-IMPORT-001',
+  'IDEA-OFFICIAL-GAP-031': 'IDEA-WF-VCS-CLONE-001',
+  'IDEA-OFFICIAL-GAP-033': 'IDEA-WF-NEW-PROJECT-001',
+};
 const providerStageEvidenceFile = 'docs/datagrip-provider-stage-evidence-20261202.json';
 const providerArticleScanFile = 'docs/datagrip-provider-article-scan-20261203.json';
 const gateKeys = [
@@ -35,6 +50,7 @@ const screenFiles = [
   'docs/p0-screen-contracts-round3-20261202.md',
   'docs/p0-screen-contracts-round4-20261202.md',
   'docs/p0-screen-contracts-round5-20261202.md',
+  'docs/p0-screen-contracts-round6-20261203.md',
 ];
 const gateLabels = {
   '진입': 'entryPoint',
@@ -76,7 +92,25 @@ const screenBaselineLinks = [
   ['IDEA-042', 'IDEA-071'],
   ['DG-060', 'DG-061'],
   ['DG-086', 'DG-087'],
+  ['IDEA-001', 'IDEA-002', 'IDEA-042', 'IDEA-069', 'IDEA-070', 'IDEA-071', 'IDEA-118'],
+  ['IDEA-001', 'IDEA-042', 'IDEA-051', 'IDEA-069', 'IDEA-070'],
+  ['IDEA-118'],
+  ['IDEA-001', 'IDEA-090', 'IDEA-118'],
+  ['DG-001', 'DG-002', 'DG-007', 'DG-012', 'DG-015'],
 ];
+// A link names a related entry or result, never proof that the whole workflow is covered.
+const screenWorkflowLinks = {
+  1: ['IDEA-WF-LOCAL-OPEN-001'],
+  12: ['IDEA-WF-LOCAL-OPEN-001', 'IDEA-WF-MODEL-IMPORT-001'],
+  14: ['DG-WF-DATASOURCES-001'],
+  23: ['IDEA-WF-SOURCE-IMPORT-001'],
+  26: ['IDEA-WF-LOCAL-OPEN-001', 'IDEA-WF-MODEL-IMPORT-001', 'IDEA-WF-SOURCE-IMPORT-001'],
+  27: ['IDEA-WF-NEW-PROJECT-001'],
+  28: ['IDEA-WF-LOCAL-OPEN-001', 'IDEA-WF-MODEL-IMPORT-001',
+    'IDEA-WF-SOURCE-IMPORT-001', 'IDEA-WF-VCS-CLONE-001'],
+  29: ['IDEA-WF-VCS-CLONE-001'],
+  30: ['DG-WF-DATASOURCES-001', 'DG-WF-DATA-SOURCE-TEMPLATES-001'],
+};
 
 function readJson(relativePath) {
   return JSON.parse(fs.readFileSync(path.join(root, relativePath), 'utf8'));
@@ -268,6 +302,7 @@ function screenContracts() {
         title: heading[2],
         priority: 'P0',
         relatedBaselineFeatureIds: screenBaselineLinks[number - 1],
+        relatedWorkflowGroupIds: screenWorkflowLinks[number] ?? [],
         acceptance,
         provenance: {
           sourceFile,
@@ -295,6 +330,14 @@ export function buildRequirementsLedger() {
   const dgInventory = readJson(dgInventoryFile);
   const ideaCandidates = readJson(ideaCandidateFile);
   const dgCandidates = readJson(dgCandidateFile);
+  const supersession = baseline.supersededRequirements?.[0];
+  if (baseline.supersededRequirements?.length !== 1
+    || supersession.id !== 'IDEA-WF-IMPORT-001' || supersession.counted !== false
+    || JSON.stringify(supersession.replacedBy) !== JSON.stringify(importReplacementIds)
+    || !importReplacementIds.every((id) => baseline.supplementalRequirements.some((row) => row.id === id))
+    || baseline.supplementalRequirements.some((row) => row.id === supersession.id)) {
+    throw new Error(`${baselineFile}: import umbrella must be replaced by five counted child workflows`);
+  }
   const detailedContracts = loadDetailedContracts([...baseline.rows, ...baseline.supplementalRequirements]);
   const originalInventory = new Map([...ideaInventory.rows, ...dgInventory.rows]
     .map((row) => [row.id, row]));
@@ -369,18 +412,23 @@ export function buildRequirementsLedger() {
   for (const group of ideaCandidates.deduplication.variantGroups) {
     for (const id of group.members) aliases.push({
       id,
-      canonicalWorkflowId: group.priorRequirement,
+      canonicalWorkflowId: importAliasTargets[id] ?? group.priorRequirement,
       relation: 'variant-of-existing-workflow',
-      grouping: group.group,
+      grouping: id === 'IDEA-OFFICIAL-GAP-025' ? 'existing-source-wizard'
+        : id === 'IDEA-OFFICIAL-GAP-026' ? 'external-model-eclipse' : group.group,
+      ...(id === 'IDEA-OFFICIAL-GAP-025' ? {
+        appliesToWorkflowIds: ['IDEA-WF-SOURCE-IMPORT-001', 'IDEA-WF-MODEL-IMPORT-001'],
+      } : {}),
       provenance: [ideaCandidateFile, acceptanceById.get(id)?.sourceFile],
     });
   }
   for (const id of ideaCandidates.deduplication.acceptanceGatesNotIndependentFlows) {
     aliases.push({
       id,
-      canonicalWorkflowId: 'IDEA-WF-IMPORT-001',
+      canonicalWorkflowId: 'IDEA-WF-LOCAL-OPEN-001',
       relation: 'acceptance-gate-of-existing-workflow',
       grouping: 'import-acceptance-gate',
+      appliesToWorkflowIds: importReplacementIds,
       provenance: [ideaCandidateFile, acceptanceById.get(id)?.sourceFile],
     });
   }
@@ -510,6 +558,7 @@ export function buildRequirementsLedger() {
     purpose: 'Deduplicated requirements census and observation gates; not a parity or completion score.',
     gateKeys,
     observationRule: 'Current installed/reference workflow gates default to not-observed. Historical source and partial UI observations are retained separately and cannot satisfy paired same-condition verification.',
+    supersededWorkflowIds: baseline.supersededRequirements,
     sourceFiles: [originalMatrixFile, baselineFile, ideaInventoryFile, dgInventoryFile, ideaCandidateFile,
       ...ideaAcceptanceFiles, dgCandidateFile, ...screenFiles, ...detailedContracts.files,
       providerStageEvidenceFile, providerArticleScanFile, observationFile],

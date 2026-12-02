@@ -4,7 +4,7 @@
   "purpose": "Direct installed reference and Rocketbrain gate observations; append one evidence-backed record per canonical requirement ID, channel and gate.",
   "observations": [
     {
-      "requirementId": "IDEA-WF-IMPORT-001",
+      "requirementId": "IDEA-WF-LOCAL-OPEN-001",
       "channel": "referenceInstalled",
       "gate": "dialogOrPopup",
       "status": "blocked",
@@ -15,7 +15,7 @@
       }
     },
     {
-      "requirementId": "IDEA-WF-IMPORT-001",
+      "requirementId": "IDEA-WF-LOCAL-OPEN-001",
       "channel": "referenceInstalled",
       "gate": "inputAndCancel",
       "status": "blocked",

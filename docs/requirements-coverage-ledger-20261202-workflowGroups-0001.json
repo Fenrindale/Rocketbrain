@@ -146,30 +146,28 @@
       "currentVerification": "not-observed"
     },
     {
-      "id": "IDEA-WF-IMPORT-001",
+      "id": "IDEA-WF-LOCAL-OPEN-001",
       "unit": "existing-supplemental-workflow-group",
       "product": "IntelliJ IDEA",
-      "title": "프로젝트 열기·가져오기·생성·복제의 전체 사용자 흐름",
+      "title": "로컬 폴더·빌드 파일 열기와 모델 선택",
       "priority": "P0",
       "relatedBaselineFeatureIds": [
         "IDEA-001",
         "IDEA-002",
-        "IDEA-042",
-        "IDEA-051",
         "IDEA-069",
         "IDEA-070",
         "IDEA-071",
         "IDEA-118"
       ],
-      "requirement": "Home/File에서 시작해 프로젝트 선택, 모델 후보, 창 선택, 신뢰, JDK, 첫 빌드 동기화와 완료 화면까지 단계별로 판정한다.",
+      "requirement": "Home Open·File > Open에서 폴더·POM을 열고 모델 후보·창·신뢰·JDK·첫 동기화 결과를 판정한다.",
       "acceptance": {
-        "entryPoint": "빈 Home의 Open·New Project·Clone Repository와 열린 창의 File > Open·New > Project from Existing Sources·Project from Version Control을 각각 실행한다.",
-        "enabledConditions": "로컬 폴더·pom.xml·Gradle·Eclipse·일반 소스, 인증이 필요한 Git 서버, 이미 열린 프로젝트, JDK 없음, 신뢰/미신뢰를 분리한다.",
-        "dialogOrPopup": "파일/폴더 선택, 모델 후보, Clone URL·대상·호스팅 서비스, 창 선택, Trust/Safe Mode/Don't Open, JDK와 동기화 진행 화면의 순서를 기록한다.",
-        "inputAndCancel": "모델 후보·현재/새 창·신뢰 선택을 바꾸고 각 단계에서 취소하며, Clone URL·대상과 기존 소스 가져오기 설정을 수정한다.",
-        "errorOutcome": "Git 인증·TLS·경로 충돌, 빌드 모델 충돌, JDK/의존성 실패를 단계별로 구분해 입력 보존·재시도·Safe Mode 복귀 경로를 확인한다.",
-        "successOutcome": "Clone/Open/Import 완료 뒤 선택한 모델의 모듈·소스 루트·의존성·JDK가 Project와 빌드 도구창에 반영되고 코드 탐색·실행까지 이어지는지 확인한다.",
-        "restartOrPersistence": "창 전환과 재시작 뒤 최근 프로젝트, 신뢰 결정, 선택한 모델·JDK·연결된 빌드 프로젝트 및 중단된 가져오기 재개 정책을 비교한다."
+        "entryPoint": "Home의 Open과 열린 창의 File > Open에서 로컬 프로젝트 폴더, Maven pom.xml 파일, Gradle 프로젝트 폴더를 각각 고른다.",
+        "enabledConditions": "IDE 설정이 있는/없는 폴더, Maven·Gradle·Eclipse 복수 모델, 기존 창, JDK 유무와 신뢰되지 않은 위치를 구분한다.",
+        "dialogOrPopup": "파일/폴더 선택, pom.xml의 Open as Project, 모델 후보, 현재/새 창, Trust Project·Preview in Safe Mode·Don't Open, JDK 및 동기화 상태를 순서대로 기록한다.",
+        "inputAndCancel": "모델 후보와 창·신뢰 선택을 바꾸고 선택기, 모델 창, 신뢰 창에서 각각 취소한 뒤 기존 프로젝트가 유지되는지 확인한다.",
+        "errorOutcome": "없는 경로·잘못된 POM·Gradle 오프라인·JDK 또는 의존성 실패에서 오류 단계와 재시도 경로를 기록한다.",
+        "successOutcome": "선택한 모델의 모듈·루트·의존성이 Project와 Maven/Gradle 도구창에 나타나고 탐색·빌드가 준비되는지 확인한다.",
+        "restartOrPersistence": "재열기 뒤 최근 프로젝트·선택한 모델·JDK·신뢰 및 연결된 빌드 상태가 재구성되는지 확인한다."
       },
       "detailedContractState": "documented-acceptance-pending-installed-comparison",
       "provenance": {
@@ -178,21 +176,14 @@
         "detailedContractFile": "docs/idea-baseline-detailed-contracts-20261202.json",
         "detailedContractOfficialUrls": [
           "https://www.jetbrains.com/help/idea/2026.3/import-project-or-module-wizard.html",
-          "https://www.jetbrains.com/help/idea/2026.3/set-up-a-git-repository.html",
-          "https://www.jetbrains.com/help/idea/2026.3/project-security.html",
-          "https://www.jetbrains.com/help/idea/2026.3/importing-process.html"
+          "https://www.jetbrains.com/help/idea/2026.3/maven-support.html",
+          "https://www.jetbrains.com/help/idea/2026.3/gradle.html",
+          "https://www.jetbrains.com/help/idea/2026.3/project-security.html"
         ]
       },
       "historicalEvidence": {
         "referenceDirectInteractionObservation": "not-assessed",
-        "rocketbrainStaticProgress": {
-          "state": "partial-source-wired",
-          "evidence": [
-            "src/java/project-import-vscode.js",
-            "src/java/workbench.js",
-            "src/java/project-import.test.js"
-          ]
-        }
+        "rocketbrainStaticProgress": null
       },
       "currentVerification": {
         "referenceInstalled": {
@@ -237,6 +228,166 @@
           }
         }
       }
+    },
+    {
+      "id": "IDEA-WF-MODEL-IMPORT-001",
+      "unit": "existing-supplemental-workflow-group",
+      "product": "IntelliJ IDEA",
+      "title": "기존 프로젝트의 Maven·Gradle·Eclipse 외부 모델 가져오기",
+      "priority": "P0",
+      "relatedBaselineFeatureIds": [
+        "IDEA-042",
+        "IDEA-069",
+        "IDEA-070",
+        "IDEA-071",
+        "IDEA-118"
+      ],
+      "requirement": "Project from Existing Sources에서 외부 모델을 고르고 Maven·Gradle·Eclipse 가져오기와 동기화를 판정한다.",
+      "acceptance": {
+        "entryPoint": "File > New > Project from Existing Sources 또는 Home의 Find Action에서 같은 명령을 열고 Import project from external model을 선택한다.",
+        "enabledConditions": "Maven·Gradle·Eclipse 프로젝트, 복수 모델 후보, 이미 열린 프로젝트, 신뢰·미신뢰 폴더와 JDK 유무를 분리한다.",
+        "dialogOrPopup": "소스 경로 선택 뒤 외부 모델 선택지와 Eclipse의 Next, Maven·Gradle의 Create, 신뢰·동기화 진행 화면을 기록한다.",
+        "inputAndCancel": "모델을 바꾸고 각 단계에서 Back·Cancel을 시험하며 가져오기 전 파일과 열린 프로젝트가 유지되는지 확인한다.",
+        "errorOutcome": "모델 파일 손상·충돌, 의존성·JDK 실패, 신뢰 거절에서 원인·잔여 프로젝트 상태·재시도 위치를 확인한다.",
+        "successOutcome": "선택한 외부 모델의 모듈·소스 루트·의존성이 해당 빌드 도구창과 편집기 탐색에 반영되는지 확인한다.",
+        "restartOrPersistence": "재열기 후 외부 모델 연결·모듈·JDK·빌드 설정과 재동기화 결과를 비교한다."
+      },
+      "detailedContractState": "documented-acceptance-pending-installed-comparison",
+      "provenance": {
+        "sourceFile": "docs/reference-requirements-20261201.json",
+        "officialUrls": {},
+        "detailedContractFile": "docs/idea-baseline-detailed-contracts-20261202.json",
+        "detailedContractOfficialUrls": [
+          "https://www.jetbrains.com/help/idea/2026.3/import-project-or-module-wizard.html",
+          "https://www.jetbrains.com/help/idea/2026.3/project-security.html"
+        ]
+      },
+      "historicalEvidence": {
+        "referenceDirectInteractionObservation": "not-assessed",
+        "rocketbrainStaticProgress": {
+          "state": "partial-source-wired",
+          "evidence": [
+            "src/java/project-import-vscode.js",
+            "src/java/workbench.js",
+            "src/java/project-import.test.js"
+          ]
+        }
+      },
+      "currentVerification": "not-observed"
+    },
+    {
+      "id": "IDEA-WF-SOURCE-IMPORT-001",
+      "unit": "existing-supplemental-workflow-group",
+      "product": "IntelliJ IDEA",
+      "title": "기존 소스로 프로젝트 만들기와 루트·라이브러리·SDK 지정",
+      "priority": "P0",
+      "relatedBaselineFeatureIds": [
+        "IDEA-042",
+        "IDEA-051",
+        "IDEA-071",
+        "IDEA-118"
+      ],
+      "requirement": "Project from Existing Sources에서 기존 소스 경로를 고른 뒤 이름·형식·소스 루트·라이브러리·모듈·SDK를 지정한다.",
+      "acceptance": {
+        "entryPoint": "File > New > Project from Existing Sources에서 폴더를 고르고 Create project from existing sources를 선택한다.",
+        "enabledConditions": "외부 빌드 모델이 없는 소스, 여러 소스·라이브러리·모듈 후보, 기존 .idea/.iml 파일과 SDK 유무를 분리한다.",
+        "dialogOrPopup": "이름·위치·프로젝트 형식, 기존 설정 덮어쓰기 경고, 소스 루트·라이브러리·모듈·SDK의 마법사 단계를 기록한다.",
+        "inputAndCancel": "각 단계의 선택·병합·분할·Back·Cancel과 덮어쓰기 거절을 시험하며 소스 파일 및 기존 설정 상태를 확인한다.",
+        "errorOutcome": "경로 충돌·쓰기 권한 부족·SDK 또는 라이브러리 누락 때 어느 단계가 실패하고 기존 소스가 보존되는지 확인한다.",
+        "successOutcome": "선택한 루트·라이브러리·모듈·SDK로 새 프로젝트가 생기고 Project Structure와 코드 탐색에 일치하는지 확인한다.",
+        "restartOrPersistence": "재열기 뒤 생성한 프로젝트 형식·루트·모듈·라이브러리·SDK가 남는지 확인한다."
+      },
+      "detailedContractState": "documented-acceptance-pending-installed-comparison",
+      "provenance": {
+        "sourceFile": "docs/reference-requirements-20261201.json",
+        "officialUrls": {},
+        "detailedContractFile": "docs/idea-baseline-detailed-contracts-20261202.json",
+        "detailedContractOfficialUrls": [
+          "https://www.jetbrains.com/help/idea/2026.3/import-project-or-module-wizard.html"
+        ]
+      },
+      "historicalEvidence": {
+        "referenceDirectInteractionObservation": "not-assessed",
+        "rocketbrainStaticProgress": null
+      },
+      "currentVerification": "not-observed"
+    },
+    {
+      "id": "IDEA-WF-NEW-PROJECT-001",
+      "unit": "existing-supplemental-workflow-group",
+      "product": "IntelliJ IDEA",
+      "title": "New Project 마법사의 언어·빌드 시스템·JDK·템플릿 생성",
+      "priority": "P0",
+      "relatedBaselineFeatureIds": [
+        "IDEA-001",
+        "IDEA-042",
+        "IDEA-051",
+        "IDEA-069",
+        "IDEA-070"
+      ],
+      "requirement": "Home·File의 New Project에서 언어·Maven/Gradle·JDK·Git·Empty/프레임워크 템플릿을 고르고 새 프로젝트를 생성한다.",
+      "acceptance": {
+        "entryPoint": "Home의 New > Project, File > New Project와 열린 창의 Project 위젯에서 New Project를 각각 연다.",
+        "enabledConditions": "Java·Empty·프레임워크 템플릿, IntelliJ/Maven/Gradle 빌드 시스템, 기존 JDK·JDK 다운로드, 대상 위치·Git 선택을 구분한다.",
+        "dialogOrPopup": "왼쪽 언어·생성기 목록과 이름·위치·Git·빌드 시스템·Gradle DSL·JDK·샘플 코드·템플릿별 옵션 배치를 기록한다.",
+        "inputAndCancel": "옵션을 바꾸고 JDK 선택·다운로드·프로젝트 생성을 취소하며 대상 폴더의 생성 여부를 확인한다.",
+        "errorOutcome": "중복 위치·쓰기 권한·JDK 다운로드·템플릿 생성 실패에서 원인 표시와 재입력·정리 상태를 확인한다.",
+        "successOutcome": "선택한 빌드·템플릿의 파일·모듈·JDK·Git 설정이 생성 프로젝트와 도구창에 반영되는지 확인한다.",
+        "restartOrPersistence": "재열기 뒤 실제 프로젝트 설정과 New Projects Setup의 기본값 적용 범위를 구별해 확인한다."
+      },
+      "detailedContractState": "documented-acceptance-pending-installed-comparison",
+      "provenance": {
+        "sourceFile": "docs/reference-requirements-20261201.json",
+        "officialUrls": {},
+        "detailedContractFile": "docs/idea-baseline-detailed-contracts-20261202.json",
+        "detailedContractOfficialUrls": [
+          "https://www.jetbrains.com/help/idea/2026.3/new-project-wizard.html"
+        ]
+      },
+      "historicalEvidence": {
+        "referenceDirectInteractionObservation": "not-assessed",
+        "rocketbrainStaticProgress": null
+      },
+      "currentVerification": "not-observed"
+    },
+    {
+      "id": "IDEA-WF-VCS-CLONE-001",
+      "unit": "existing-supplemental-workflow-group",
+      "product": "IntelliJ IDEA",
+      "title": "URL·GitHub Enterprise 계정으로 복제하고 프로젝트 열기",
+      "priority": "P0",
+      "relatedBaselineFeatureIds": [
+        "IDEA-001",
+        "IDEA-042",
+        "IDEA-051",
+        "IDEA-118"
+      ],
+      "requirement": "Home·Git·VCS의 Clone에서 직접 URL 또는 GitHub Enterprise 서버·계정을 사용하고 복제·신뢰·모델 선택까지 판정한다.",
+      "acceptance": {
+        "entryPoint": "Home Clone Repository, Git > Clone, VCS > Get from Version Control, File > New > Project from Version Control에서 복제 창을 연다.",
+        "enabledConditions": "직접 Git URL·GitHub Enterprise 서버/계정, 인증 유무, shallow clone·submodule, 기존 대상 폴더, 신뢰·JDK 유무를 구분한다.",
+        "dialogOrPopup": "GitHub Enterprise의 서버 URL·토큰 계정 창, Clone URL·호스팅 목록·경로·shallow 옵션, 복제 후 열기 확인·신뢰·모델 후보를 기록한다.",
+        "inputAndCancel": "계정·URL·경로·깊이·열기·신뢰를 바꾸고 각 단계에서 취소해 기존 프로젝트·복제 폴더 상태를 확인한다.",
+        "errorOutcome": "인증·TLS·서버 주소·경로 충돌·submodule 실패에서 오류와 재시도, 생성된 파일의 범위를 확인한다.",
+        "successOutcome": "복제한 Git 루트와 submodule, 선택한 빌드 모델·모듈·JDK가 새 프로젝트에 연결되고 탐색·실행이 준비되는지 확인한다.",
+        "restartOrPersistence": "재열기 뒤 기업 계정·원격·최근 프로젝트·신뢰·선택 모델이 보존되는 범위를 확인한다."
+      },
+      "detailedContractState": "documented-acceptance-pending-installed-comparison",
+      "provenance": {
+        "sourceFile": "docs/reference-requirements-20261201.json",
+        "officialUrls": {},
+        "detailedContractFile": "docs/idea-baseline-detailed-contracts-20261202.json",
+        "detailedContractOfficialUrls": [
+          "https://www.jetbrains.com/help/idea/2026.3/set-up-a-git-repository.html",
+          "https://www.jetbrains.com/help/idea/2026.3/set-up-a-github-account.html",
+          "https://www.jetbrains.com/help/idea/2026.3/project-security.html"
+        ]
+      },
+      "historicalEvidence": {
+        "referenceDirectInteractionObservation": "not-assessed",
+        "rocketbrainStaticProgress": null
+      },
+      "currentVerification": "not-observed"
     },
     {
       "id": "DG-FN-ORACLE-DEBUG-001",
@@ -310,7 +461,7 @@
         ]
       },
       "historicalEvidence": {
-        "referenceDirectInteractionObservation": "entry-location-only-dialog-not-observed",
+        "referenceDirectInteractionObservation": "postgresql-quick-entry-dialog-and-all-data-sources-menu-bounded-observed",
         "rocketbrainStaticProgress": {
           "state": "partial-source-wired",
           "evidence": [
@@ -409,6 +560,151 @@
             "test/datagrip-files-vscode.test.js"
           ]
         }
+      },
+      "currentVerification": "not-observed"
+    },
+    {
+      "id": "DG-WF-VCS-CLONE-001",
+      "unit": "existing-supplemental-workflow-group",
+      "product": "DataGrip",
+      "title": "Git·GitHub Enterprise 복제 후 새 프로젝트 또는 Files 디렉터리 첨부",
+      "priority": "P0",
+      "relatedBaselineFeatureIds": [
+        "DG-088",
+        "DG-094",
+        "DG-095"
+      ],
+      "requirement": "직접 URL·GitHub Enterprise 계정으로 복제한 뒤 새 프로젝트 열기 또는 기존 프로젝트 Files 첨부·VCS 루트 매핑을 판정한다.",
+      "acceptance": {
+        "entryPoint": "Git > Clone·Get from Version Control 또는 File > New > Project from Version Control에서 직접 URL·호스팅 계정의 복제 창을 연다.",
+        "enabledConditions": "새 프로젝트로 열기와 기존 프로젝트에 첨부하기, 일반 Git URL·GitHub Enterprise 서버 계정, Git·GitHub 기능 상태와 기존 대상 폴더를 분리한다.",
+        "dialogOrPopup": "기업 서버 URL·토큰, 저장소 목록·URL·경로·shallow clone, 신뢰, Files Attach Directory, VCS Directory Mapping의 순서를 기록한다.",
+        "inputAndCancel": "계정·URL·경로를 바꾸고 복제·열기·신뢰·첨부·매핑 단계에서 취소해 기존 프로젝트 상태를 확인한다.",
+        "errorOutcome": "인증·TLS·경로·복제 실패와 매핑 충돌에서 생성 파일과 기존 데이터 소스·Files·Git 루트가 어떻게 남는지 확인한다.",
+        "successOutcome": "새 프로젝트는 복제 루트를 Git 프로젝트로 열고, 첨부 경로는 기존 프로젝트의 Files와 지정한 VCS 루트에 연결되는지 확인한다.",
+        "restartOrPersistence": "프로젝트 재열기 후 기업 계정·최근 프로젝트·첨부 디렉터리·VCS Directory Mapping이 복원되는지 확인한다."
+      },
+      "detailedContractState": "documented-acceptance-pending-installed-comparison",
+      "provenance": {
+        "sourceFile": "docs/reference-requirements-20261201.json",
+        "officialUrls": {},
+        "detailedContractFile": "docs/datagrip-supplemental-baseline-detailed-contracts-20261202.json",
+        "detailedContractOfficialUrls": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/set-up-a-git-repository.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/set-up-a-github-account.html"
+        ]
+      },
+      "historicalEvidence": {
+        "referenceDirectInteractionObservation": "not-assessed",
+        "rocketbrainStaticProgress": null
+      },
+      "currentVerification": "not-observed"
+    },
+    {
+      "id": "DG-WF-CLOUD-DISCOVERY-001",
+      "unit": "existing-supplemental-workflow-group",
+      "product": "DataGrip",
+      "title": "클라우드 계정의 데이터베이스 검색과 데이터 소스 생성",
+      "priority": "P1",
+      "relatedBaselineFeatureIds": [
+        "DG-012"
+      ],
+      "requirement": "Cloud Provider 계정 연결에서 목록 검색·새로고침·선택을 거쳐 연결 정보가 채워진 데이터 소스를 생성한다.",
+      "acceptance": {
+        "entryPoint": "Database Explorer의 New > Data Source from Cloud Provider에서 AWS·GCP·Azure 계정 설정을 연다.",
+        "enabledConditions": "클라우드 공급자·플러그인, 유효/만료 계정 자격, 권한·리전·계정 내 DB 유무와 기존 일반 데이터 소스를 구분한다.",
+        "dialogOrPopup": "Clouds의 Configuration, Test Connection, Next: Select Databases, Databases의 검색·새로고침·Create Data Source를 기록한다.",
+        "inputAndCancel": "계정 설정·검색어·DB 선택을 바꾸고 각 단계에서 취소하며 기존 데이터 소스가 유지되는지 확인한다.",
+        "errorOutcome": "계정 인증·권한·목록 조회·연결 정보 생성 실패를 구분해 보여 주고 재시도 위치를 확인한다.",
+        "successOutcome": "선택한 클라우드 DB가 공급자·연결 정보가 채워진 일반 데이터 소스로 생성되고 Test Connection과 Explorer로 이어지는지 확인한다.",
+        "restartOrPersistence": "재시작 후 계정 구성과 생성된 데이터 소스의 보존·재인증 범위를 확인한다."
+      },
+      "detailedContractState": "documented-acceptance-pending-installed-comparison",
+      "provenance": {
+        "sourceFile": "docs/reference-requirements-20261201.json",
+        "officialUrls": {},
+        "detailedContractFile": "docs/datagrip-supplemental-baseline-detailed-contracts-20261202.json",
+        "detailedContractOfficialUrls": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/clouds.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html"
+        ]
+      },
+      "historicalEvidence": {
+        "referenceDirectInteractionObservation": "not-assessed",
+        "rocketbrainStaticProgress": null
+      },
+      "currentVerification": "not-observed"
+    },
+    {
+      "id": "DG-WF-DATA-SOURCE-TEMPLATES-001",
+      "unit": "existing-supplemental-workflow-group",
+      "product": "DataGrip",
+      "title": "계정 동기화 데이터 소스 템플릿 저장·재사용",
+      "priority": "P1",
+      "relatedBaselineFeatureIds": [
+        "DG-012",
+        "DG-015"
+      ],
+      "requirement": "데이터 소스를 비밀 제외 템플릿으로 저장하고 다른 설치 환경에서 템플릿으로 새 소스를 만든다.",
+      "acceptance": {
+        "entryPoint": "Data Sources and Drivers의 소스에서 Save as Template을 실행하고 다른 로그인 설치 환경의 Data Source Templates에서 Create Data Source를 실행한다.",
+        "enabledConditions": "동기화 기능·계정 사용 가능/불가, 일반·Advanced 설정, User/Password와 URL 내 자격 정보, 다른 설치 환경을 구분한다.",
+        "dialogOrPopup": "Save Data Source as Template 이름 창, 템플릿 목록·General/Advanced·Create Data Source 위치와 비밀 제외 범위를 기록한다.",
+        "inputAndCancel": "템플릿 이름 입력·취소, URL 자격 내용 확인, 다른 설치 환경에서 템플릿 선택·소스 생성과 취소를 시험한다.",
+        "errorOutcome": "동기화·인증·이름 충돌·누락된 비밀에서 원본 소스와 템플릿이 보존되고 사용자가 재입력할 수 있는지 확인한다.",
+        "successOutcome": "다른 설치 환경에서 General·Advanced 설정은 재사용되고 User/Password는 제외된 새 소스가 생성되어 별도 인증 뒤 연결되는지 확인한다.",
+        "restartOrPersistence": "로그아웃·재로그인·재시작 후 템플릿 목록과 자격 정보 제외 정책을 확인한다. 독립 앱은 자체 동기화 경로로 동일 사용자 결과를 판정한다."
+      },
+      "detailedContractState": "documented-acceptance-pending-installed-comparison",
+      "provenance": {
+        "sourceFile": "docs/reference-requirements-20261201.json",
+        "officialUrls": {},
+        "detailedContractFile": "docs/datagrip-supplemental-baseline-detailed-contracts-20261202.json",
+        "detailedContractOfficialUrls": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/data-source-templates.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html"
+        ]
+      },
+      "historicalEvidence": {
+        "referenceDirectInteractionObservation": "not-assessed",
+        "rocketbrainStaticProgress": null
+      },
+      "currentVerification": "not-observed"
+    },
+    {
+      "id": "DG-WF-DDL-MAPPING-001",
+      "unit": "existing-supplemental-workflow-group",
+      "product": "DataGrip",
+      "title": "일반·DDL 데이터 소스의 범위별 지속 매핑과 양방향 갱신",
+      "priority": "P1",
+      "relatedBaselineFeatureIds": [
+        "DG-083",
+        "DG-084",
+        "DG-085"
+      ],
+      "requirement": "일반·DDL 데이터 소스의 매핑과 스키마 범위를 저장하고 DB→DDL·DDL→DB 변경을 검토·적용한다.",
+      "acceptance": {
+        "entryPoint": "File > Data Sources > DDL Mappings 또는 Explorer의 DDL Mapping > Create DDL Mapping에서 매핑을 만든다.",
+        "enabledConditions": "일반 데이터 소스·DDL 소스, 여러 스키마와 선택 범위, DDL 파일·Git 상태, 매핑이 있는/없는 상태를 구분한다.",
+        "dialogOrPopup": "매핑 이름·일반 소스·DDL 소스·Scope, Dump DDL의 Later, DB→DDL Update, DDL→DB Migration의 Script Preview를 기록한다.",
+        "inputAndCancel": "매핑 소스·범위를 바꾸고 덤프를 미루거나 취소한 뒤 양방향 변경 선택·스크립트 수정·실행 전 취소를 시험한다.",
+        "errorOutcome": "소스 누락·DDL 불일치·파일 쓰기 실패·부분 Migration에서 DB와 DDL 파일의 실제 상태 및 재시도 경로를 확인한다.",
+        "successOutcome": "선택 범위의 DB 변경이 DDL 파일에 반영되고 반대 방향은 검토한 Migration만 DB에 적용되어 재비교 결과가 일치하는지 확인한다.",
+        "restartOrPersistence": "프로젝트 재열기 뒤 매핑·Scope·DDL 파일·Git 변경과 재비교 결과가 유지되는지 확인한다."
+      },
+      "detailedContractState": "documented-acceptance-pending-installed-comparison",
+      "provenance": {
+        "sourceFile": "docs/reference-requirements-20261201.json",
+        "officialUrls": {},
+        "detailedContractFile": "docs/datagrip-supplemental-baseline-detailed-contracts-20261202.json",
+        "detailedContractOfficialUrls": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/databases-in-the-version-control-system.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html"
+        ]
+      },
+      "historicalEvidence": {
+        "referenceDirectInteractionObservation": "not-assessed",
+        "rocketbrainStaticProgress": null
       },
       "currentVerification": "not-observed"
     },

@@ -4,7 +4,7 @@ const { randomUUID } = require('node:crypto');
 const path = require('node:path');
 const { createJdbcProfiles } = require('./jdbc-profiles');
 const { maxLibraries } = require('./jdbc');
-const { postgresqlRoute } = require('./postgresql-jdbc');
+const { postgresqlRoute, postgresJdbcEndpointUrl } = require('./postgresql-jdbc');
 const { renderPostgreSqlPlan, renderPostgreSqlPlanReview } = require('./postgresql-plan');
 const { openPostgreSqlGrid } = require('./postgresql-grid-vscode');
 
@@ -231,6 +231,8 @@ function registerJdbc(vscode, context, database) {
           id: item.id, name: item.name, host: item.postgresql.host, port: item.postgresql.port,
           user: item.user || '', database: item.postgresql.database, schema: item.postgresql.schema,
           postgresqlTls: item.postgresql.tls, ca: item.postgresql.ca || '', jar: item.jar,
+          connectionType: item.postgresql.connectionType || 'default',
+          jdbcUrl: item.postgresql.jdbcUrl || postgresJdbcEndpointUrl(item.postgresql),
           postgresqlGridEditing: item.postgresqlGridEditing === true
         },
         revision: JSON.stringify([item.name, item.user || '', item.postgresql, item.selectedVersion]),
@@ -244,10 +246,12 @@ function registerJdbc(vscode, context, database) {
           !/\.jar$/i.test(profile.jar) || profile.jar.length > 4096) {
         throw dialogError('Enter a PostgreSQL profile name, user, and absolute local driver JAR path.');
       }
+      const connectionType = profile.connectionType || 'default';
       return {
         id: profile.id, name: profile.name.trim(), user: profile.user.trim(), jar: profile.jar,
         route: postgresqlRoute({ host: profile.host, port: profile.port, database: profile.database,
-          schema: profile.schema, tls: profile.postgresqlTls, ca: profile.ca || undefined }),
+          schema: profile.schema, tls: profile.postgresqlTls, ca: profile.ca || undefined,
+          connectionType, ...(connectionType === 'url-only' && { jdbcUrl: profile.jdbcUrl }) }),
         postgresqlGridEditing: profile.postgresqlGridEditing === true
       };
     },

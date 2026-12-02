@@ -187,7 +187,10 @@ async function invocationPoint(page) {
         range.setStart(node, offset);
         range.setEnd(node, offset + 1);
         const rectangle = range.getBoundingClientRect();
-        return { x: rectangle.x + rectangle.width / 2, y: rectangle.y + rectangle.height / 2 };
+        const lineRectangle = element.getBoundingClientRect();
+        // Monaco view zones can shift text-node range geometry while the line stays put.
+        return { x: rectangle.x + rectangle.width / 2,
+          y: lineRectangle.y + lineRectangle.height / 2 };
       }
       offset -= node.textContent.length;
     }

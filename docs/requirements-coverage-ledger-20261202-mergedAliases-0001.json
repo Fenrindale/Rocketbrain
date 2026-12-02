@@ -5,7 +5,7 @@
   "items": [
     {
       "id": "IDEA-OFFICIAL-GAP-024",
-      "canonicalWorkflowId": "IDEA-WF-IMPORT-001",
+      "canonicalWorkflowId": "IDEA-WF-LOCAL-OPEN-001",
       "relation": "variant-of-existing-workflow",
       "grouping": "local-open",
       "provenance": [
@@ -15,7 +15,7 @@
     },
     {
       "id": "IDEA-OFFICIAL-GAP-027",
-      "canonicalWorkflowId": "IDEA-WF-IMPORT-001",
+      "canonicalWorkflowId": "IDEA-WF-LOCAL-OPEN-001",
       "relation": "variant-of-existing-workflow",
       "grouping": "local-open",
       "provenance": [
@@ -25,9 +25,13 @@
     },
     {
       "id": "IDEA-OFFICIAL-GAP-025",
-      "canonicalWorkflowId": "IDEA-WF-IMPORT-001",
+      "canonicalWorkflowId": "IDEA-WF-SOURCE-IMPORT-001",
       "relation": "variant-of-existing-workflow",
-      "grouping": "external-source-wizard",
+      "grouping": "existing-source-wizard",
+      "appliesToWorkflowIds": [
+        "IDEA-WF-SOURCE-IMPORT-001",
+        "IDEA-WF-MODEL-IMPORT-001"
+      ],
       "provenance": [
         "docs/idea-official-gap-triage-20261202.json",
         "docs/idea-p0-acceptance-20261202.json"
@@ -35,9 +39,9 @@
     },
     {
       "id": "IDEA-OFFICIAL-GAP-026",
-      "canonicalWorkflowId": "IDEA-WF-IMPORT-001",
+      "canonicalWorkflowId": "IDEA-WF-MODEL-IMPORT-001",
       "relation": "variant-of-existing-workflow",
-      "grouping": "external-source-wizard",
+      "grouping": "external-model-eclipse",
       "provenance": [
         "docs/idea-official-gap-triage-20261202.json",
         "docs/idea-p1-acceptance-a-20261202.json"
@@ -75,7 +79,7 @@
     },
     {
       "id": "IDEA-OFFICIAL-GAP-031",
-      "canonicalWorkflowId": "IDEA-WF-IMPORT-001",
+      "canonicalWorkflowId": "IDEA-WF-VCS-CLONE-001",
       "relation": "variant-of-existing-workflow",
       "grouping": "VCS-clone",
       "provenance": [
@@ -85,7 +89,7 @@
     },
     {
       "id": "IDEA-OFFICIAL-GAP-033",
-      "canonicalWorkflowId": "IDEA-WF-IMPORT-001",
+      "canonicalWorkflowId": "IDEA-WF-NEW-PROJECT-001",
       "relation": "variant-of-existing-workflow",
       "grouping": "new-project",
       "provenance": [
@@ -95,9 +99,16 @@
     },
     {
       "id": "IDEA-OFFICIAL-GAP-032",
-      "canonicalWorkflowId": "IDEA-WF-IMPORT-001",
+      "canonicalWorkflowId": "IDEA-WF-LOCAL-OPEN-001",
       "relation": "acceptance-gate-of-existing-workflow",
       "grouping": "import-acceptance-gate",
+      "appliesToWorkflowIds": [
+        "IDEA-WF-LOCAL-OPEN-001",
+        "IDEA-WF-MODEL-IMPORT-001",
+        "IDEA-WF-SOURCE-IMPORT-001",
+        "IDEA-WF-NEW-PROJECT-001",
+        "IDEA-WF-VCS-CLONE-001"
+      ],
       "provenance": [
         "docs/idea-official-gap-triage-20261202.json",
         "docs/idea-p0-acceptance-20261202.json"

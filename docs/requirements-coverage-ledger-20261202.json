@@ -15,6 +15,20 @@
       "restartOrPersistence"
     ],
     "observationRule": "Current installed/reference workflow gates default to not-observed. Historical source and partial UI observations are retained separately and cannot satisfy paired same-condition verification.",
+    "supersededWorkflowIds": [
+      {
+        "id": "IDEA-WF-IMPORT-001",
+        "counted": false,
+        "replacedBy": [
+          "IDEA-WF-LOCAL-OPEN-001",
+          "IDEA-WF-MODEL-IMPORT-001",
+          "IDEA-WF-SOURCE-IMPORT-001",
+          "IDEA-WF-NEW-PROJECT-001",
+          "IDEA-WF-VCS-CLONE-001"
+        ],
+        "note": "The previous umbrella combined five independently testable entry and outcome flows."
+      }
+    ],
     "sourceFiles": [
       "research/feature-matrix/feature-matrix.json",
       "docs/reference-requirements-20261201.json",
@@ -32,6 +46,7 @@
       "docs/p0-screen-contracts-round3-20261202.md",
       "docs/p0-screen-contracts-round4-20261202.md",
       "docs/p0-screen-contracts-round5-20261202.md",
+      "docs/p0-screen-contracts-round6-20261203.md",
       "docs/both-products-baseline-detailed-contracts-20261202.json",
       "docs/datagrip-baseline-detailed-contracts-20261202.json",
       "docs/datagrip-supplemental-baseline-detailed-contracts-20261202.json",
@@ -42,17 +57,17 @@
     ],
     "counts": {
       "baselineFeatureRows": 216,
-      "existingSupplementalWorkflowGroups": 7,
+      "existingSupplementalWorkflowGroups": 15,
       "independentIdeaNewWorkflowGroups": 124,
       "independentDataGripNewWorkflowGroups": 42,
-      "totalDistinctWorkflowGroups": 173,
+      "totalDistinctWorkflowGroups": 181,
       "mergedIdeaCandidateAliasRecords": 10,
-      "p0ScreenAcceptanceOverlays": 25,
-      "p0ScreenGateContracts": 175,
-      "heterogeneousRequirementUnits": 414,
+      "p0ScreenAcceptanceOverlays": 30,
+      "p0ScreenGateContracts": 210,
+      "heterogeneousRequirementUnits": 427,
       "baselineDetailedContractsDocumented": 216,
       "baselineDetailedContractsPending": 0,
-      "supplementalDetailedContractsDocumented": 7,
+      "supplementalDetailedContractsDocumented": 15,
       "supplementalDetailedContractsPending": 0,
       "historicalReferenceObservedGateCells": 11,
       "appliedObservationRecords": 4,
@@ -90,14 +105,14 @@
     },
     "workflowGroups": {
       "kind": "array",
-      "count": 173,
+      "count": 181,
       "shards": [
         {
           "path": "docs/requirements-coverage-ledger-20261202-workflowGroups-0001.json",
           "start": 0,
-          "count": 173,
-          "bytes": 382999,
-          "sha256": "9418bf7394f835d7f2a0eff7ae38f2d6cf7f3c6acbe07007d4d3f6c9984ff48d"
+          "count": 181,
+          "bytes": 402582,
+          "sha256": "eef0451de704184fdf89c40b09cbb5812e76b62f79b262e3fe64a86c35a8fdcf"
         }
       ]
     },
@@ -109,21 +124,21 @@
           "path": "docs/requirements-coverage-ledger-20261202-mergedAliases-0001.json",
           "start": 0,
           "count": 10,
-          "bytes": 3359,
-          "sha256": "356b39c1b5c5e269f6d954c68237b7a7b530f19fa660a1d7a926f036fb82eb01"
+          "bytes": 3720,
+          "sha256": "b57958b1d1d4a2d7f9511505439ca6c01ae699a22ac7a835b53ea2e7f60951c5"
         }
       ]
     },
     "p0ScreenContracts": {
       "kind": "array",
-      "count": 25,
+      "count": 30,
       "shards": [
         {
           "path": "docs/requirements-coverage-ledger-20261202-p0ScreenContracts-0001.json",
           "start": 0,
-          "count": 25,
-          "bytes": 52283,
-          "sha256": "37f00324be4eebe7702ec466f2c8151b8eb2324091a33c5c702ced7ccb4cef4f"
+          "count": 30,
+          "bytes": 65502,
+          "sha256": "8bbfb67031d1f0ea2a2ac9c69a494f4cf6a384ac335bfdea6cea5c3cee89f7ab"
         }
       ]
     },

@@ -14,15 +14,54 @@ const functions = new Set(['NEXTVAL', 'SETVAL', 'SET_CONFIG', 'LO_IMPORT', 'LO_E
 const serverControl = /^(?:PG_(?:ADVISORY_|TRY_ADVISORY_|READ_|WRITE_|LS_|STAT_FILE|RELOAD_CONF|ROTATE_LOGFILE|TERMINATE_BACKEND|CANCEL_BACKEND|CREATE_REPLICATION_SLOT|DROP_REPLICATION_SLOT)|DBLINK_)/;
 const words = new Set(['SELECT', 'WITH', 'SHOW', 'VALUES', 'EXPLAIN', 'TABLE']);
 
+function postgresJdbcEndpointUrl(value) {
+  const { host, port, database } = value ?? {};
+  if (typeof host !== 'string' || !net.isIP(host) && !dnsName(host) ||
+      !Number.isInteger(port) || port < 1 || port > 65535 || !identifier(database)) {
+    throw fail('Enter a PostgreSQL host, TCP port and database name for the JDBC URL.');
+  }
+  return `jdbc:postgresql://${net.isIP(host) === 6 ? '[' + host + ']' : host}:${port}/${database}`;
+}
+
+function parsePostgresJdbcEndpoint(value) {
+  if (typeof value !== 'string' || value.length > 512) {
+    throw fail('Enter a PostgreSQL JDBC URL with a host, port and database only.');
+  }
+  const match = /^jdbc:postgresql:\/\/(\[[^\[\]]+\]|[^:[\]\/\s?#@,%]+):([1-9][0-9]{0,4})\/([a-z_][a-z0-9_]{0,62})$/.exec(value);
+  if (!match) throw fail('Use jdbc:postgresql://host:port/database without credentials or URL options.');
+  const host = match[1].startsWith('[') ? match[1].slice(1, -1) : match[1];
+  const endpoint = { host, port: Number(match[2]), database: match[3] };
+  if (postgresJdbcEndpointUrl(endpoint) !== value) {
+    throw fail('Use a canonical PostgreSQL JDBC URL with a host, port and database only.');
+  }
+  return endpoint;
+}
+
 function postgresqlRoute(value) {
-  const { host, port, database, schema, tls, ca } = value ?? {};
+  const connectionType = value?.connectionType ?? 'default';
+  if (!['default', 'url-only'].includes(connectionType)) throw fail('Choose default or URL only PostgreSQL connection type.');
+  let { host, port, database } = value ?? {};
+  const { schema, tls, ca } = value ?? {};
+  if (connectionType === 'url-only') {
+    const parsed = parsePostgresJdbcEndpoint(value?.jdbcUrl);
+    for (const key of ['host', 'port', 'database']) {
+      if (value[key] !== undefined && value[key] !== parsed[key]) {
+        throw fail('The PostgreSQL JDBC URL conflicts with its host, port or database fields.');
+      }
+    }
+    ({ host, port, database } = parsed);
+  } else if (value?.jdbcUrl !== undefined && value.jdbcUrl !== postgresJdbcEndpointUrl({ host, port, database })) {
+    throw fail('The computed PostgreSQL JDBC URL cannot override the connection fields.');
+  }
   if (typeof host !== 'string' || !net.isIP(host) && !dnsName(host) ||
       !Number.isInteger(port) || port < 1 || port > 65535 || !identifier(database) || !identifier(schema)) {
     throw fail('Enter a PostgreSQL host, TCP port, database name and schema name.');
   }
-  if (tls === 'loopback' && ['127.0.0.1', '::1'].includes(host) && !ca) return { host, port, database, schema, tls };
+  const endpoint = { host, port, database, schema, tls,
+    ...(connectionType === 'url-only' && { connectionType, jdbcUrl: postgresJdbcEndpointUrl({ host, port, database }) }) };
+  if (tls === 'loopback' && ['127.0.0.1', '::1'].includes(host) && !ca) return endpoint;
   if (tls === 'verify-full' && typeof ca === 'string' && path.isAbsolute(ca) && ca.length <= 4096 && !/^\\\\/.test(ca) && !/[\0\r\n]/.test(ca)) {
-    return { host, port, database, schema, tls, ca };
+    return { ...endpoint, ca };
   }
   throw fail('Use verified PostgreSQL TLS with a local CA file, or choose an exact numeric loopback endpoint.');
 }
@@ -124,4 +163,5 @@ function validatePostgreSqlQuery(sql) {
   return sql;
 }
 
-module.exports = { postgresqlRoute, postgresJdbcUrl, validatePostgreSqlQuery };
+module.exports = { postgresqlRoute, postgresJdbcUrl, postgresJdbcEndpointUrl, parsePostgresJdbcEndpoint,
+  validatePostgreSqlQuery };

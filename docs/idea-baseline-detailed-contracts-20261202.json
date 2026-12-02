@@ -1778,21 +1778,80 @@
       }
     },
     {
-      "id": "IDEA-WF-IMPORT-001",
+      "id": "IDEA-WF-LOCAL-OPEN-001",
       "officialUrls": [
         "https://www.jetbrains.com/help/idea/2026.3/import-project-or-module-wizard.html",
-        "https://www.jetbrains.com/help/idea/2026.3/set-up-a-git-repository.html",
-        "https://www.jetbrains.com/help/idea/2026.3/project-security.html",
-        "https://www.jetbrains.com/help/idea/2026.3/importing-process.html"
+        "https://www.jetbrains.com/help/idea/2026.3/maven-support.html",
+        "https://www.jetbrains.com/help/idea/2026.3/gradle.html",
+        "https://www.jetbrains.com/help/idea/2026.3/project-security.html"
       ],
       "acceptance": {
-        "entryPoint": "빈 Home의 Open·New Project·Clone Repository와 열린 창의 File > Open·New > Project from Existing Sources·Project from Version Control을 각각 실행한다.",
-        "enabledConditions": "로컬 폴더·pom.xml·Gradle·Eclipse·일반 소스, 인증이 필요한 Git 서버, 이미 열린 프로젝트, JDK 없음, 신뢰/미신뢰를 분리한다.",
-        "dialogOrPopup": "파일/폴더 선택, 모델 후보, Clone URL·대상·호스팅 서비스, 창 선택, Trust/Safe Mode/Don't Open, JDK와 동기화 진행 화면의 순서를 기록한다.",
-        "inputAndCancel": "모델 후보·현재/새 창·신뢰 선택을 바꾸고 각 단계에서 취소하며, Clone URL·대상과 기존 소스 가져오기 설정을 수정한다.",
-        "errorOutcome": "Git 인증·TLS·경로 충돌, 빌드 모델 충돌, JDK/의존성 실패를 단계별로 구분해 입력 보존·재시도·Safe Mode 복귀 경로를 확인한다.",
-        "successOutcome": "Clone/Open/Import 완료 뒤 선택한 모델의 모듈·소스 루트·의존성·JDK가 Project와 빌드 도구창에 반영되고 코드 탐색·실행까지 이어지는지 확인한다.",
-        "restartOrPersistence": "창 전환과 재시작 뒤 최근 프로젝트, 신뢰 결정, 선택한 모델·JDK·연결된 빌드 프로젝트 및 중단된 가져오기 재개 정책을 비교한다."
+        "entryPoint": "Home의 Open과 열린 창의 File > Open에서 로컬 프로젝트 폴더, Maven pom.xml 파일, Gradle 프로젝트 폴더를 각각 고른다.",
+        "enabledConditions": "IDE 설정이 있는/없는 폴더, Maven·Gradle·Eclipse 복수 모델, 기존 창, JDK 유무와 신뢰되지 않은 위치를 구분한다.",
+        "dialogOrPopup": "파일/폴더 선택, pom.xml의 Open as Project, 모델 후보, 현재/새 창, Trust Project·Preview in Safe Mode·Don't Open, JDK 및 동기화 상태를 순서대로 기록한다.",
+        "inputAndCancel": "모델 후보와 창·신뢰 선택을 바꾸고 선택기, 모델 창, 신뢰 창에서 각각 취소한 뒤 기존 프로젝트가 유지되는지 확인한다.",
+        "errorOutcome": "없는 경로·잘못된 POM·Gradle 오프라인·JDK 또는 의존성 실패에서 오류 단계와 재시도 경로를 기록한다.",
+        "successOutcome": "선택한 모델의 모듈·루트·의존성이 Project와 Maven/Gradle 도구창에 나타나고 탐색·빌드가 준비되는지 확인한다.",
+        "restartOrPersistence": "재열기 뒤 최근 프로젝트·선택한 모델·JDK·신뢰 및 연결된 빌드 상태가 재구성되는지 확인한다."
+      }
+    },
+    {
+      "id": "IDEA-WF-MODEL-IMPORT-001",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/import-project-or-module-wizard.html",
+        "https://www.jetbrains.com/help/idea/2026.3/project-security.html"
+      ],
+      "acceptance": {
+        "entryPoint": "File > New > Project from Existing Sources 또는 Home의 Find Action에서 같은 명령을 열고 Import project from external model을 선택한다.",
+        "enabledConditions": "Maven·Gradle·Eclipse 프로젝트, 복수 모델 후보, 이미 열린 프로젝트, 신뢰·미신뢰 폴더와 JDK 유무를 분리한다.",
+        "dialogOrPopup": "소스 경로 선택 뒤 외부 모델 선택지와 Eclipse의 Next, Maven·Gradle의 Create, 신뢰·동기화 진행 화면을 기록한다.",
+        "inputAndCancel": "모델을 바꾸고 각 단계에서 Back·Cancel을 시험하며 가져오기 전 파일과 열린 프로젝트가 유지되는지 확인한다.",
+        "errorOutcome": "모델 파일 손상·충돌, 의존성·JDK 실패, 신뢰 거절에서 원인·잔여 프로젝트 상태·재시도 위치를 확인한다.",
+        "successOutcome": "선택한 외부 모델의 모듈·소스 루트·의존성이 해당 빌드 도구창과 편집기 탐색에 반영되는지 확인한다.",
+        "restartOrPersistence": "재열기 후 외부 모델 연결·모듈·JDK·빌드 설정과 재동기화 결과를 비교한다."
+      }
+    },
+    {
+      "id": "IDEA-WF-SOURCE-IMPORT-001",
+      "officialUrls": ["https://www.jetbrains.com/help/idea/2026.3/import-project-or-module-wizard.html"],
+      "acceptance": {
+        "entryPoint": "File > New > Project from Existing Sources에서 폴더를 고르고 Create project from existing sources를 선택한다.",
+        "enabledConditions": "외부 빌드 모델이 없는 소스, 여러 소스·라이브러리·모듈 후보, 기존 .idea/.iml 파일과 SDK 유무를 분리한다.",
+        "dialogOrPopup": "이름·위치·프로젝트 형식, 기존 설정 덮어쓰기 경고, 소스 루트·라이브러리·모듈·SDK의 마법사 단계를 기록한다.",
+        "inputAndCancel": "각 단계의 선택·병합·분할·Back·Cancel과 덮어쓰기 거절을 시험하며 소스 파일 및 기존 설정 상태를 확인한다.",
+        "errorOutcome": "경로 충돌·쓰기 권한 부족·SDK 또는 라이브러리 누락 때 어느 단계가 실패하고 기존 소스가 보존되는지 확인한다.",
+        "successOutcome": "선택한 루트·라이브러리·모듈·SDK로 새 프로젝트가 생기고 Project Structure와 코드 탐색에 일치하는지 확인한다.",
+        "restartOrPersistence": "재열기 뒤 생성한 프로젝트 형식·루트·모듈·라이브러리·SDK가 남는지 확인한다."
+      }
+    },
+    {
+      "id": "IDEA-WF-NEW-PROJECT-001",
+      "officialUrls": ["https://www.jetbrains.com/help/idea/2026.3/new-project-wizard.html"],
+      "acceptance": {
+        "entryPoint": "Home의 New > Project, File > New Project와 열린 창의 Project 위젯에서 New Project를 각각 연다.",
+        "enabledConditions": "Java·Empty·프레임워크 템플릿, IntelliJ/Maven/Gradle 빌드 시스템, 기존 JDK·JDK 다운로드, 대상 위치·Git 선택을 구분한다.",
+        "dialogOrPopup": "왼쪽 언어·생성기 목록과 이름·위치·Git·빌드 시스템·Gradle DSL·JDK·샘플 코드·템플릿별 옵션 배치를 기록한다.",
+        "inputAndCancel": "옵션을 바꾸고 JDK 선택·다운로드·프로젝트 생성을 취소하며 대상 폴더의 생성 여부를 확인한다.",
+        "errorOutcome": "중복 위치·쓰기 권한·JDK 다운로드·템플릿 생성 실패에서 원인 표시와 재입력·정리 상태를 확인한다.",
+        "successOutcome": "선택한 빌드·템플릿의 파일·모듈·JDK·Git 설정이 생성 프로젝트와 도구창에 반영되는지 확인한다.",
+        "restartOrPersistence": "재열기 뒤 실제 프로젝트 설정과 New Projects Setup의 기본값 적용 범위를 구별해 확인한다."
+      }
+    },
+    {
+      "id": "IDEA-WF-VCS-CLONE-001",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/set-up-a-git-repository.html",
+        "https://www.jetbrains.com/help/idea/2026.3/set-up-a-github-account.html",
+        "https://www.jetbrains.com/help/idea/2026.3/project-security.html"
+      ],
+      "acceptance": {
+        "entryPoint": "Home Clone Repository, Git > Clone, VCS > Get from Version Control, File > New > Project from Version Control에서 복제 창을 연다.",
+        "enabledConditions": "직접 Git URL·GitHub Enterprise 서버/계정, 인증 유무, shallow clone·submodule, 기존 대상 폴더, 신뢰·JDK 유무를 구분한다.",
+        "dialogOrPopup": "GitHub Enterprise의 서버 URL·토큰 계정 창, Clone URL·호스팅 목록·경로·shallow 옵션, 복제 후 열기 확인·신뢰·모델 후보를 기록한다.",
+        "inputAndCancel": "계정·URL·경로·깊이·열기·신뢰를 바꾸고 각 단계에서 취소해 기존 프로젝트·복제 폴더 상태를 확인한다.",
+        "errorOutcome": "인증·TLS·서버 주소·경로 충돌·submodule 실패에서 오류와 재시도, 생성된 파일의 범위를 확인한다.",
+        "successOutcome": "복제한 Git 루트와 submodule, 선택한 빌드 모델·모듈·JDK가 새 프로젝트에 연결되고 탐색·실행이 준비되는지 확인한다.",
+        "restartOrPersistence": "재열기 뒤 기업 계정·원격·최근 프로젝트·신뢰·선택 모델이 보존되는 범위를 확인한다."
       }
     }
   ]

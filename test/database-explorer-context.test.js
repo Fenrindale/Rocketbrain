@@ -83,6 +83,24 @@ test('Explorer shows saved source > schema > table > column and passes the exact
   f.tree.dispose();
 });
 
+test('empty desktop Database Explorer places quick providers in the tree without hiding saved sources', () => {
+  const vscode = { EventEmitter, TreeItem, ThemeIcon,
+    TreeItemCollapsibleState: { None: 0, Collapsed: 1, Expanded: 2 } };
+  const state = { desktop: true, mysql: false, sampleData: false, profile: null };
+  const tree = new SchemaTree(state, vscode);
+  const quick = tree.getChildren();
+  assert.deepEqual(quick.map(item => item.label),
+    ['PostgreSQL', 'MySQL', 'Microsoft SQL Server', 'All Data Sources']);
+  assert.deepEqual(quick[0].command,
+    { command: 'rocketbrain.desktop.dataSourcesDialog', title: 'PostgreSQL', arguments: [{ engine: 'PostgreSQL' }] });
+  assert.equal(quick[2].command, undefined);
+  assert.equal(quick[2].description, 'Unavailable');
+  assert.equal(quick[3].command.command, 'rocketbrain.desktop.allDataSourcesMenu');
+  tree.attachConnectionTree({ onDidChangeTreeData: () => ({ dispose() {} }), getChildren: () => [{ kind: 'group' }] });
+  assert.deepEqual(tree.getChildren().map(item => item.kind), ['group']);
+  tree.dispose();
+});
+
 test('Explorer keeps unsaved source and SQLite demo tree behavior', () => {
   const f = fixture();
   f.state.profile = null;

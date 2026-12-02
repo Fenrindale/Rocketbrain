@@ -12,4 +12,4 @@
 | 성공 | Test 성공 뒤 중앙 창 상태, Apply/OK 뒤 Explorer 노드·콘솔·그리드로 이어지는 연결, 선택된 공급자와 세션을 확인한다. |
 | 재시작 | 프로젝트/전역 소스, 비밀번호 정책, 드라이버, 선택 스키마와 Explorer 표시가 앱 재시작 뒤 어떻게 복원되는지 확인한다. |
 
-공식 근거: [Data Sources and Drivers dialog](https://www.jetbrains.com/help/datagrip/data-sources-and-drivers-dialog.html), [Data sources](https://www.jetbrains.com/help/datagrip/managing-data-sources.html). 원본 설치본에서는 [Home/Explorer의 시작 위치](datagrip-data-source-entry-observation-20261203.md)만 촬영했다. 공급자 메뉴·설정 창의 직접 입력 결과는 미확인이다. 기존 `P0-SCREEN-009`는 **Query Console 선택·파일 관리** 계약이므로 데이터 소스 진입 증거를 그 ID에 연결하지 않는다.
+공식 근거: [Data Sources and Drivers dialog](https://www.jetbrains.com/help/datagrip/data-sources-and-drivers-dialog.html), [Data sources](https://www.jetbrains.com/help/datagrip/managing-data-sources.html). 원본 설치본에서는 [PostgreSQL 빠른 진입과 설정 창, All Data Sources 메뉴](datagrip-postgresql-data-source-dialog-observation-20261203.md)를 직접 열고 닫았다. 다른 진입점·대화창 Cancel/OK/Apply·연결 결과는 미확인이다. 기존 `P0-SCREEN-009`는 **Query Console 선택·파일 관리** 계약이므로 데이터 소스 진입 증거를 그 ID에 연결하지 않는다.

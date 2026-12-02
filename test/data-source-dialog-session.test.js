@@ -5,6 +5,7 @@ const assert=require('node:assert/strict');
 const {providers,providerFor}=require('../src/db/data-source-provider-catalog');
 const {createDataSourceDialogSession}=require('../src/db/data-source-dialog-session');
 const {registerConnectionProfiles}=require('../src/db/connection-profiles-vscode');
+const {postgresqlRoute}=require('../src/db/postgresql-jdbc');
 
 const base=()=>({id:'11111111-1111-4111-8111-111111111111',name:'Local dev',group:'',color:'none',
  host:'127.0.0.1',port:3306,user:'dev',database:'app',tls:{mode:'disabled'},ssh:null});
@@ -175,6 +176,55 @@ test('PostgreSQL central dialog refuses password persistence and unsupported dri
  await dialog.dispatch({action:'passwordPolicy',value:'forever'});
  const state=await dialog.dispatch({action:'apply'});
  assert.match(state.problem.message,/never stored/);
+});
+
+test('PostgreSQL URL only synchronizes the endpoint across Test, Apply, reopen, and Cancel',async()=>{
+ const saved=new Map(),calls=[];
+ const jdbc={
+  list:()=>[...saved.values()].map(row=>structuredClone(row)),
+  normalize(profile){return postgresqlRoute({host:profile.host,port:profile.port,database:profile.database,
+   schema:profile.schema,tls:profile.postgresqlTls,ca:profile.ca||undefined,
+   connectionType:profile.connectionType,jdbcUrl:profile.connectionType==='url-only'?profile.jdbcUrl:undefined});},
+  async test({profile,password}){calls.push({kind:'test',route:this.normalize(profile),password});
+   return{database:profile.database,serverVersion:'offline-fixture'};},
+  async save({profile,expectedRevision}){calls.push({kind:'save',route:this.normalize(profile)});
+   const row={id:profile.id,profile:structuredClone(profile),revision:(expectedRevision||0)+1,
+    engine:'postgresql',hasSavedPassword:false};saved.set(row.id,row);return row;},
+  async remove({id}){saved.delete(id);return{removed:true};}
+ };
+ const dialog=createDataSourceDialogSession(manager(),{jdbcAdapter:jdbc,engine:'PostgreSQL'});
+ let state=dialog.snapshot();
+ assert.equal(state.selected.profile.connectionType,'default');
+ assert.equal(state.selected.profile.jdbcUrl,'jdbc:postgresql://127.0.0.1:5432/postgres');
+ await dialog.dispatch({action:'edit',values:{name:'Reports',user:'reader',jar:'C:\\driver.jar'}});
+ state=await dialog.dispatch({action:'edit',values:{connectionType:'url-only'}});
+ assert.equal(state.selected.profile.jdbcUrl,'jdbc:postgresql://127.0.0.1:5432/postgres');
+ state=await dialog.dispatch({action:'edit',values:{jdbcUrl:'jdbc:postgresql://127.0.0.1:5433/reports'}});
+ assert.equal(state.selected.profile.host,'127.0.0.1');
+ assert.equal(state.selected.profile.port,5433);
+ assert.equal(state.selected.profile.database,'reports');
+ await assert.rejects(dialog.dispatch({action:'edit',values:{port:5434}}),/Edit the PostgreSQL JDBC URL/);
+ await assert.rejects(dialog.dispatch({action:'edit',values:{jdbcUrl:
+  'jdbc:postgresql://127.0.0.1:5433/reports?password=secret'}}),/without credentials or URL options/);
+ state=await dialog.dispatch({action:'test',password:'temporary-secret'});
+ assert.equal(state.selected.test.ok,true);
+ assert.equal(saved.size,0);
+ assert.equal(calls[0].route.connectionType,'url-only');
+ assert.equal(calls[0].route.port,5433);
+ assert.doesNotMatch(JSON.stringify(state),/temporary-secret/);
+ state=await dialog.dispatch({action:'apply'});
+ assert.equal(calls[1].kind,'save');
+ assert.equal(calls[1].route.jdbcUrl,'jdbc:postgresql://127.0.0.1:5433/reports');
+ const id=state.selectedId;
+ const reopened=createDataSourceDialogSession(manager(),{jdbcAdapter:jdbc,selectedId:id});
+ assert.equal(reopened.snapshot().selected.profile.connectionType,'url-only');
+ assert.equal(reopened.snapshot().selected.profile.jdbcUrl,'jdbc:postgresql://127.0.0.1:5433/reports');
+ await reopened.dispatch({action:'edit',values:{connectionType:'default'}});
+ state=await reopened.dispatch({action:'edit',values:{port:5435}});
+ assert.equal(state.selected.profile.jdbcUrl,'jdbc:postgresql://127.0.0.1:5435/reports');
+ await reopened.dispatch({action:'cancel'});
+ assert.equal(saved.get(id).profile.connectionType,'url-only');
+ assert.equal(saved.get(id).profile.jdbcUrl,'jdbc:postgresql://127.0.0.1:5433/reports');
 });
 
 test('trust loss blocks every write and Test; stale edits retain a visible problem',async()=>{

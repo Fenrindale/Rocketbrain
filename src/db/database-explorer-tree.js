@@ -29,6 +29,26 @@ class SchemaTree {
   }
   getTreeItem(item) { return item; }
   getParent(item) { return item.parent; }
+  quickSourceItems() {
+    const items = [
+      { name: 'PostgreSQL', engine: 'PostgreSQL', supported: true },
+      { name: 'MySQL', engine: 'MySQL', supported: true },
+      { name: 'Microsoft SQL Server', supported: false },
+      { name: 'All Data Sources', menu: true, supported: true }
+    ];
+    return items.map(({ name, engine, menu, supported }) => {
+      const item = new this.vscode.TreeItem(name, this.vscode.TreeItemCollapsibleState.None);
+      item.id = `rocketbrain.quickSource.${engine || (menu ? 'all' : 'sqlserver')}`;
+      item.kind = 'quickSource';
+      item.contextValue = supported ? 'rocketbrain.quickSource' : 'rocketbrain.quickSourceUnavailable';
+      item.iconPath = new this.vscode.ThemeIcon(menu ? 'ellipsis' : 'database');
+      if (supported) item.command = { command: menu ? 'rocketbrain.desktop.allDataSourcesMenu' :
+        'rocketbrain.desktop.dataSourcesDialog', title: name,
+      ...(engine && { arguments: [{ engine }] }) };
+      else { item.description = 'Unavailable'; item.tooltip = 'This provider has no central data source adapter.'; }
+      return item;
+    });
+  }
   catalogBinding() {
     const { state } = this;
     if (!state.mysql) return {};
@@ -189,6 +209,9 @@ class SchemaTree {
       const savedActive = state.profile?.id && groups.some(group =>
         this.connectionTree.getChildren(group).some(profile => profile.profileId === state.profile.id));
       const jdbc = this.jdbcSource?.getChildren() || [];
+      if (state.desktop && !state.mysql && !state.sampleData && !groups.length && !jdbc.length) {
+        return this.quickSourceItems();
+      }
       if ((!state.mysql || savedActive) && !state.sampleData) return [...groups, ...jdbc];
       const root = new vscode.TreeItem(state.label, vscode.TreeItemCollapsibleState.Expanded);
       root.id = JSON.stringify([state.tableLayoutConnection ?? 'database']);

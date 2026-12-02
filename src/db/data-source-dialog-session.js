@@ -3,11 +3,13 @@
 const {randomUUID}=require('node:crypto');
 const {normalizeProfile}=require('./connection-profiles');
 const {providers,providerFor}=require('./data-source-provider-catalog');
+const {postgresJdbcEndpointUrl,parsePostgresJdbcEndpoint}=require('./postgresql-jdbc');
 
 const tabs=Object.freeze(['General','Options','SSH/SSL','Schemas','Advanced']);
 const editable=new Set(['name','group','color','host','port','user','database','tls','ssh',
  'transport','auth','writeProtection','sessionLifecycle']);
-const postgresEditable=new Set(['name','host','port','user','database','schema','postgresqlTls','ca','jar']);
+const postgresEditable=new Set(['name','host','port','user','database','schema','postgresqlTls','ca','jar',
+ 'connectionType','jdbcUrl']);
 const passwordPolicies=new Set(['never','forSession','untilRestart','forever']);
 const clone=value=>structuredClone(value);
 const dialogFail=message=>Object.assign(new Error(message),{code:'ROCKETBRAIN_DIALOG'});
@@ -52,6 +54,16 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
   return drafts.get(row.profile.id);
  }
  function chooseNext(){selected=rows()[0]?.profile.id||null;}
+ function displayProfile(row){
+  const profile=clone(row.profile);
+  if(row.engine==='postgresql'){
+   profile.connectionType=profile.connectionType==='url-only'?'url-only':'default';
+   if(profile.connectionType==='default'){
+    try{profile.jdbcUrl=postgresJdbcEndpointUrl(profile);}catch{profile.jdbcUrl='';}
+   }
+  }
+  return profile;
+ }
  function snapshot(){
   assertOpen();
   const chosen=current();
@@ -68,7 +80,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
     {id:'never',enabled:true},{id:'forSession',enabled:false},
     {id:'untilRestart',enabled:false},{id:'forever',enabled:true}
    ],
-   selected:chosen?{profile:clone(chosen.profile),revision:chosen.revision??null,
+   selected:chosen?{profile:displayProfile(chosen),revision:chosen.revision??null,
     engine:engineLabels.get(chosen.profile.id)||chosen.engine||'mysql-family',
     passwordPolicy:chosen.passwordPolicy,hasSavedPassword:chosen.hasSavedPassword===true,
     test:chosen.test?clone(chosen.test):null,problems:clone(chosen.problems)}:null,
@@ -126,7 +138,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
    const id=randomUUID(),label=provider.name;
    const profile=provider.dialogAdapter==='postgresql'
     ?{id,name:'New '+label,host:'127.0.0.1',port:5432,user:'',database:'postgres',schema:'public',
-      postgresqlTls:'loopback',ca:'',jar:''}
+      postgresqlTls:'loopback',ca:'',jar:'',connectionType:'default'}
     :{id,name:'New '+label,group:'',color:'none',host:'127.0.0.1',
       port:3306,user:'',database:'',tls:{mode:'disabled'},ssh:null};
    const row={profile,engine:provider.dialogAdapter,created:true,dirty:true,
@@ -138,8 +150,22 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
    if(!request.values||typeof request.values!=='object'||Array.isArray(request.values)||
       Object.keys(request.values).some(key=>!(current()?.engine==='postgresql'?postgresEditable:editable).has(key))||
       JSON.stringify(request.values).length>16384)throw Error('The data source edit contains unsupported or oversized fields.');
-   const row=editableEntry();
-   row.profile={...row.profile,...clone(request.values)};row.dirty=true;
+   const row=editableEntry(),values=clone(request.values);
+   if(row.engine==='postgresql'){
+    const connectionType=values.connectionType??row.profile.connectionType??'default';
+    if(!['default','url-only'].includes(connectionType))throw dialogFail('Choose default or URL only PostgreSQL connection type.');
+    const urlEdited=Object.hasOwn(values,'jdbcUrl');
+    if(connectionType==='url-only'){
+     if(['host','port','database'].some(key=>Object.hasOwn(values,key)))
+      throw dialogFail('Edit the PostgreSQL JDBC URL instead of Host, Port or Database in URL only mode.');
+     if(urlEdited)Object.assign(values,parsePostgresJdbcEndpoint(values.jdbcUrl));
+     else if(row.profile.connectionType!=='url-only')values.jdbcUrl=postgresJdbcEndpointUrl(row.profile);
+    }else if(urlEdited)throw dialogFail('The default PostgreSQL JDBC URL is computed from Host, Port and Database.');
+    values.connectionType=connectionType;
+   }
+   row.profile={...row.profile,...values};
+   if(row.engine==='postgresql'&&row.profile.connectionType==='default')delete row.profile.jdbcUrl;
+   row.dirty=true;
    row.test=null;row.problems=[];
    return snapshot();
   }
@@ -237,7 +263,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
    const id=randomUUID();
    drafts.set(id,{profile:provider.dialogAdapter==='postgresql'
     ?{id,name:'New '+provider.name,host:'127.0.0.1',port:5432,user:'',database:'postgres',schema:'public',
-      postgresqlTls:'loopback',ca:'',jar:''}
+      postgresqlTls:'loopback',ca:'',jar:'',connectionType:'default'}
     :{id,name:'New '+provider.name,group:'',color:'none',host:'127.0.0.1',port:3306,
       user:'',database:'',tls:{mode:'disabled'},ssh:null},engine:provider.dialogAdapter,
     created:true,dirty:true,passwordPolicy:'never',hasSavedPassword:false,test:null,problems:[]});

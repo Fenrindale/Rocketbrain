@@ -14,6 +14,9 @@
         "IDEA-002",
         "IDEA-014"
       ],
+      "relatedWorkflowGroupIds": [
+        "IDEA-WF-LOCAL-OPEN-001"
+      ],
       "acceptance": {
         "entryPoint": "Java 프로젝트에서 좌측 Project 버튼·`View > Tool Windows > Project`·`Alt+1`을 각각 사용한다.",
         "enabledConditions": "폴더 루트, Java 소스 루트, 패키지, 파일, 외부 라이브러리를 선택해 헤더·문맥 메뉴 활성 항목을 비교한다.",
@@ -50,6 +53,7 @@
         "IDEA-073",
         "IDEA-074"
       ],
+      "relatedWorkflowGroupIds": [],
       "acceptance": {
         "entryPoint": "상단 실행 구성 위젯, `Run > Edit Configurations`, 에디터 gutter의 `Modify Run Configuration`, `Alt+Shift+F10`, `0`을 각각 연다.",
         "enabledConditions": "프로젝트에 main/test가 없는 상태, Java main, Spring Boot, 기존 임시·영구 구성을 비교한다.",
@@ -86,6 +90,7 @@
       "relatedBaselineFeatureIds": [
         "IDEA-003"
       ],
+      "relatedWorkflowGroupIds": [],
       "acceptance": {
         "entryPoint": "상단 검색 아이콘, `Navigate > Search Everywhere`, `Shift` 두 번을 같은 Java 프로젝트에서 비교한다.",
         "enabledConditions": "인덱싱 전후, 프로젝트/라이브러리 심볼, 열린 파일·최근 파일, Git 저장소 유무를 바꾼다.",
@@ -124,6 +129,7 @@
         "DG-055",
         "DG-056"
       ],
+      "relatedWorkflowGroupIds": [],
       "acceptance": {
         "entryPoint": "SQL 콘솔 `Ctrl+Enter`, SQL 파일 Run, Explain/Analyze, 상단 Database Output 버튼과 `Alt+8`을 각각 사용한다.",
         "enabledConditions": "SELECT·DML·오류·계획, 두 콘솔의 교차 실행, 테이블 열기와 빈 콘솔을 비교한다.",
@@ -160,6 +166,7 @@
         "DG-047",
         "DG-048"
       ],
+      "relatedWorkflowGroupIds": [],
       "acceptance": {
         "entryPoint": "`View > Tool Windows > Services`, Database Output client 메뉴의 Manage Sessions를 각각 사용한다.",
         "enabledConditions": "데이터 소스만 저장, 새 콘솔, 테이블 데이터 에디터, 연결된 SQL 파일, 세션 종료를 비교한다.",
@@ -200,6 +207,7 @@
         "IDEA-113",
         "IDEA-114"
       ],
+      "relatedWorkflowGroupIds": [],
       "acceptance": {
         "entryPoint": "상단 설정 아이콘, `File > Settings`, `Ctrl+Alt+S`, 첫 실행에서 나중에 Settings로 이동하는 경로가 같은 설정 창으로 이어진다.",
         "enabledConditions": "프로젝트 없음/열림, 신뢰/제한 상태, 플러그인 설치/비활성 상태에 따른 노드와 설명을 구분한다.",
@@ -235,6 +243,7 @@
       "relatedBaselineFeatureIds": [
         "IDEA-016"
       ],
+      "relatedWorkflowGroupIds": [],
       "acceptance": {
         "entryPoint": "Java 메서드·필드·클래스에서 우클릭, `Alt+F7`, `Ctrl+Alt+F7`, `Ctrl+Alt+Shift+F7`, Project 창 항목을 각각 실행한다.",
         "enabledConditions": "인덱싱 전후, 소스/라이브러리, 오버로드·상속·Spring 간접 참조, 미해결 기호를 구분한다.",
@@ -271,6 +280,7 @@
       "relatedBaselineFeatureIds": [
         "IDEA-033"
       ],
+      "relatedWorkflowGroupIds": [],
       "acceptance": {
         "entryPoint": "선언/호출/Project 항목의 Rename, Change Signature, Safe Delete에서 메뉴·키·상황 메뉴를 비교한다.",
         "enabledConditions": "지역·public 메서드, 인터페이스/상속, Spring 참조, 읽기 전용·외부 라이브러리와 미해결 기호를 구분한다.",
@@ -309,6 +319,7 @@
         "DG-044",
         "DG-046"
       ],
+      "relatedWorkflowGroupIds": [],
       "acceptance": {
         "entryPoint": "데이터 소스 생성 직후, Explorer `F4`/New Query Console, File > New, `Ctrl+Shift+Q`, Files Database Consoles에서 같은 소스를 연다.",
         "enabledConditions": "소스만 저장/연결 중/연결 실패, 다중 스키마, 두 콘솔, 다른 프로젝트와 창을 비교한다.",
@@ -346,6 +357,7 @@
         "DG-063",
         "DG-064"
       ],
+      "relatedWorkflowGroupIds": [],
       "acceptance": {
         "entryPoint": "Explorer 테이블 더블클릭/`F4`, SELECT Result 탭에서 셀 Enter·더블클릭, toolbar의 Preview/Submit/Tx를 비교한다.",
         "enabledConditions": "PK 있는/없는 테이블, read-only 소스, JOIN 결과, Tx Auto/Manual, 같은 행을 외부에서 변경한 상태를 구분한다.",
@@ -383,6 +395,7 @@
         "IDEA-007",
         "IDEA-037"
       ],
+      "relatedWorkflowGroupIds": [],
       "acceptance": {
         "entryPoint": "Java 클래스·메서드 호출과 오류 위치에서 자동 제안, `Ctrl+Space` 1/2/3회, `Alt+Enter`·전구 클릭을 각각 연다.",
         "enabledConditions": "인덱싱 중/완료, 접근 불가 멤버, 의존성 밖 클래스, 진단이 있는/없는 소스, 읽기 전용 라이브러리를 구분한다.",
@@ -420,6 +433,10 @@
         "IDEA-069",
         "IDEA-070",
         "IDEA-071"
+      ],
+      "relatedWorkflowGroupIds": [
+        "IDEA-WF-LOCAL-OPEN-001",
+        "IDEA-WF-MODEL-IMPORT-001"
       ],
       "acceptance": {
         "entryPoint": "Maven `pom.xml`과 Gradle `settings.gradle` 프로젝트를 각각 열어 좌우 rail, `View > Tool Windows`, 프로젝트 링크·재가져오기 경로를 확인한다.",
@@ -459,6 +476,7 @@
         "IDEA-079",
         "IDEA-080"
       ],
+      "relatedWorkflowGroupIds": [],
       "acceptance": {
         "entryPoint": "gutter Debug, 상단 구성 Debug, Run 메뉴와 `View > Tool Windows > Debug`를 Java 실행 구성에 대해 비교한다.",
         "enabledConditions": "시작 전·실행 중·중단점 일시정지·종료, 두 세션 동시 실행과 Services 안의 Debug 표시를 구분한다.",
@@ -495,6 +513,9 @@
         "DG-017",
         "DG-019",
         "DG-022"
+      ],
+      "relatedWorkflowGroupIds": [
+        "DG-WF-DATASOURCES-001"
       ],
       "acceptance": {
         "entryPoint": "빈 Explorer의 +/New, 연결된 소스·스키마·테이블·컬럼 각각의 우클릭·`Alt+Insert`를 연다.",
@@ -533,6 +554,7 @@
         "DG-056",
         "DG-057"
       ],
+      "relatedWorkflowGroupIds": [],
       "acceptance": {
         "entryPoint": "SQL 에디터 Explain 드롭다운과 우클릭, Plan/Analyse/Raw 분기, Query Plan 탭에서 Raw/Diagram/Flame Graph를 각각 연다.",
         "enabledConditions": "SELECT·DML, 지원/미지원 DBMS, 추정/실측, 연결·세션 변화, 두 결과 탭 동시 표시를 비교한다.",
@@ -569,6 +591,7 @@
         "IDEA-090",
         "IDEA-091"
       ],
+      "relatedWorkflowGroupIds": [],
       "acceptance": {
         "entryPoint": "Git 프로젝트 열기 뒤 rail·`View > Tool Windows`·`Alt+9`·`Alt+0`, 상단 branch widget과 `Ctrl+K`를 각각 연다.",
         "enabledConditions": "Git 미설정, 하나/여러 저장소, detached HEAD, 로컬 변경 없음, 원격 부재/인증 필요를 구분한다.",
@@ -609,6 +632,7 @@
         "IDEA-085",
         "IDEA-086"
       ],
+      "relatedWorkflowGroupIds": [],
       "acceptance": {
         "entryPoint": "JUnit·TestNG 메서드/클래스 gutter, Project 폴더, Structure 복수 메서드, Run widget에서 실행·디버그를 연다.",
         "enabledConditions": "테스트 발견 전/후, 통과·실패·무시·중단, 여러 실행 구성과 오래된 빌드 결과를 구분한다.",
@@ -648,6 +672,7 @@
         "DG-071",
         "DG-072"
       ],
+      "relatedWorkflowGroupIds": [],
       "acceptance": {
         "entryPoint": "스키마/테이블 우클릭과 파일 끌어놓기, 결과 그리드 Export, 테이블 복사의 메뉴·단축키 진입을 연다.",
         "enabledConditions": "CSV/TSV/XLSX, 새/기존 테이블, 파일/테이블/쿼리 원본, 빈 결과·읽기 전용 연결을 분리한다.",
@@ -689,6 +714,7 @@
         "DG-081",
         "DG-083"
       ],
+      "relatedWorkflowGroupIds": [],
       "acceptance": {
         "entryPoint": "스키마 `New > Table`, 테이블 `Modify Table`, 열/인덱스/FK 문맥 메뉴와 개체 편집 단축키를 연다.",
         "enabledConditions": "MySQL/MariaDB 및 다른 공급자, 새/기존 테이블, 읽기 전용·권한 부족·동기화 중 상태를 구분한다.",
@@ -724,6 +750,7 @@
         "DG-095",
         "DG-096"
       ],
+      "relatedWorkflowGroupIds": [],
       "acceptance": {
         "entryPoint": "Windows `File > Settings`, 상단 설정 버튼, `Ctrl+Alt+S`와 그리드 `Open Data View Settings`를 연다.",
         "enabledConditions": "전역/현재 프로젝트, Java/Database 모드, SQL/그리드/탐색기 포커스, 기본/사용자 Keymap을 구분한다.",
@@ -763,6 +790,7 @@
         "IDEA-057",
         "IDEA-073"
       ],
+      "relatedWorkflowGroupIds": [],
       "acceptance": {
         "entryPoint": "Spring Boot main gutter·`Ctrl+Shift+F10`, 상단 구성 Run/Debug와 `Alt+8` Services에서 앱을 찾는다.",
         "enabledConditions": "실행 전/중/종료, Actuator 없음/부분 노출, 여러 Boot 앱과 포트 충돌, Services 포함/제외 상태를 구분한다.",
@@ -800,6 +828,7 @@
       "relatedBaselineFeatureIds": [
         "IDEA-093"
       ],
+      "relatedWorkflowGroupIds": [],
       "acceptance": {
         "entryPoint": "충돌하는 두 브랜치의 pull/merge, 대화창 닫기 뒤 Commit Changes 노드, 재개와 Abort를 연다.",
         "enabledConditions": "한/여러 텍스트·바이너리 파일, 이미 해결한 파일, rebase/cherry-pick, 미저장 변경을 구분한다.",
@@ -836,6 +865,9 @@
       "relatedBaselineFeatureIds": [
         "IDEA-042",
         "IDEA-071"
+      ],
+      "relatedWorkflowGroupIds": [
+        "IDEA-WF-SOURCE-IMPORT-001"
       ],
       "acceptance": {
         "entryPoint": "File 메뉴, 상단 Project Settings, `Ctrl+Alt+Shift+S`로 같은 대화창을 연다.",
@@ -876,6 +908,7 @@
         "DG-060",
         "DG-061"
       ],
+      "relatedWorkflowGroupIds": [],
       "acceptance": {
         "entryPoint": "테이블 데이터 탭의 `Ctrl+F`, 헤더 필터/정렬, 셀 우클릭 Filter by, `WHERE`/`ORDER BY` 바를 각각 연다.",
         "enabledConditions": "테이블 데이터와 임의 쿼리 결과, 한/여러 페이지, 연결/트랜잭션/로컬 초안 상태를 구분한다.",
@@ -915,6 +948,7 @@
         "DG-086",
         "DG-087"
       ],
+      "relatedWorkflowGroupIds": [],
       "acceptance": {
         "entryPoint": "데이터 소스·스키마·테이블 우클릭 Diagrams, 여러 테이블 선택과 기존 UML 파일 재열기를 비교한다.",
         "enabledConditions": "FK 없음/복합 FK/가상 FK, 큰 스키마, 여러 스키마·공급자, 메타데이터 미완료 상태를 구분한다.",
@@ -933,6 +967,223 @@
         "rocketbrainStaticPaths": [
           "src/db/schema-erd-vscode.js",
           "src/db/schema-erd-view.js"
+        ],
+        "evidenceKinds": [
+          "D: official documentation",
+          "S: Rocketbrain static source"
+        ]
+      },
+      "currentVerification": "not-observed"
+    },
+    {
+      "id": "P0-SCREEN-026",
+      "unit": "acceptance-overlay",
+      "product": "IntelliJ IDEA",
+      "title": "IntelliJ 프로젝트 열기·기존 소스 가져오기와 모델 선택 창",
+      "priority": "P0",
+      "relatedBaselineFeatureIds": [
+        "IDEA-001",
+        "IDEA-002",
+        "IDEA-042",
+        "IDEA-069",
+        "IDEA-070",
+        "IDEA-071",
+        "IDEA-118"
+      ],
+      "relatedWorkflowGroupIds": [
+        "IDEA-WF-LOCAL-OPEN-001",
+        "IDEA-WF-MODEL-IMPORT-001",
+        "IDEA-WF-SOURCE-IMPORT-001"
+      ],
+      "acceptance": {
+        "entryPoint": "빈 Home Open·File > Open과 File > New > Project from Existing Sources, 이미 열린 프로젝트의 창 선택에서 각 분기의 첫 화면을 연다.",
+        "enabledConditions": "일반 폴더·단일 POM·Gradle·Eclipse+Gradle 복수 모델·기존 비표준 소스와 SDK 유무를 분리한다.",
+        "dialogOrPopup": "파일 선택기, 모델 후보 선택 창, external model/create from sources 분기, 소스 루트·라이브러리·모듈·SDK 단계의 순서와 버튼·초점을 기록한다.",
+        "inputAndCancel": "모델 변경·OK·뒤로·각 단계 취소, 동일 경로 `.idea` 덮어쓰기 확인, SDK 추가·프로젝트 창 선택을 시험한다.",
+        "errorOutcome": "손상된 빌드 파일·모델 충돌·SDK 없음·읽기 전용 경로·동기화 실패에서 오류와 기존 프로젝트·소스 보존을 확인한다.",
+        "successOutcome": "선택한 모델 또는 사용자 지정 루트에 맞는 Project·Maven/Gradle 트리, 모듈·의존성·언어 수준과 편집기 탐색 준비를 확인한다.",
+        "restartOrPersistence": "프로젝트를 재열어 선택 모델·루트·SDK·최근 프로젝트·창 분기의 복원 범위를 확인한다."
+      },
+      "provenance": {
+        "sourceFile": "docs/p0-screen-contracts-round6-20261203.md",
+        "sourceHeading": "## 1. IntelliJ 프로젝트 열기·기존 소스 가져오기와 모델 선택 창",
+        "officialUrls": [
+          "https://www.jetbrains.com/help/idea/2026.3/import-project-or-module-wizard.html"
+        ],
+        "rocketbrainStaticPaths": [
+          "src/java/project-import-vscode.js",
+          "src/java/project-import.js",
+          "desktop/workbench/rocketbrainTitlebar.ts"
+        ],
+        "evidenceKinds": [
+          "D: official documentation",
+          "S: Rocketbrain static source"
+        ]
+      },
+      "currentVerification": "not-observed"
+    },
+    {
+      "id": "P0-SCREEN-027",
+      "unit": "acceptance-overlay",
+      "product": "IntelliJ IDEA",
+      "title": "IntelliJ New Project 마법사",
+      "priority": "P0",
+      "relatedBaselineFeatureIds": [
+        "IDEA-001",
+        "IDEA-042",
+        "IDEA-051",
+        "IDEA-069",
+        "IDEA-070"
+      ],
+      "relatedWorkflowGroupIds": [
+        "IDEA-WF-NEW-PROJECT-001"
+      ],
+      "acceptance": {
+        "entryPoint": "빈 Home New > Project, File > New Project, 열린 창의 프로젝트 위젯에서 같은 마법사에 들어간다.",
+        "enabledConditions": "Empty·Java, IntelliJ builder·Maven·Gradle, JDK 없음/설치됨, Git 선택, Spring Boot 등 설치된 프레임워크 템플릿을 구분한다.",
+        "dialogOrPopup": "왼쪽 언어·템플릿 목록, 이름·위치·빌드 시스템·Groovy/Kotlin DSL·JDK 선택/다운로드·Git·샘플 코드와 Create/Cancel의 위치를 기록한다.",
+        "inputAndCancel": "템플릿·이름·위치·JDK·빌드 시스템을 변경하고 다운로드·생성 전 취소, 잘못된 위치 수정과 새 창 선택을 시험한다.",
+        "errorOutcome": "기존 디렉터리 충돌·JDK 다운로드 실패·템플릿 서비스 오류·빌드 도구 초기화 실패의 메시지와 잔여 파일을 확인한다.",
+        "successOutcome": "선택한 템플릿의 실제 파일, 빌드 모델·JDK·Git 루트·Project 트리와 첫 실행 가능한 구성을 확인한다.",
+        "restartOrPersistence": "생성 프로젝트와 최근 프로젝트, 새 프로젝트 기본 설정·JDK·창 배치가 재열기 뒤 유지되는 범위를 확인한다."
+      },
+      "provenance": {
+        "sourceFile": "docs/p0-screen-contracts-round6-20261203.md",
+        "sourceHeading": "## 2. IntelliJ New Project 마법사",
+        "officialUrls": [
+          "https://www.jetbrains.com/help/idea/2026.3/new-project-wizard.html"
+        ],
+        "rocketbrainStaticPaths": [
+          "src/java/new-project-vscode.js",
+          "src/java/new-project-core.js",
+          "desktop/workbench/rocketbrainTitlebar.ts"
+        ],
+        "evidenceKinds": [
+          "D: official documentation",
+          "S: Rocketbrain static source"
+        ]
+      },
+      "currentVerification": "not-observed"
+    },
+    {
+      "id": "P0-SCREEN-028",
+      "unit": "acceptance-overlay",
+      "product": "IntelliJ IDEA",
+      "title": "IntelliJ 프로젝트 신뢰·Safe Mode 확인 창",
+      "priority": "P0",
+      "relatedBaselineFeatureIds": [
+        "IDEA-118"
+      ],
+      "relatedWorkflowGroupIds": [
+        "IDEA-WF-LOCAL-OPEN-001",
+        "IDEA-WF-MODEL-IMPORT-001",
+        "IDEA-WF-SOURCE-IMPORT-001",
+        "IDEA-WF-VCS-CLONE-001"
+      ],
+      "acceptance": {
+        "entryPoint": "로컬 Open·외부 모델·기존 소스·Clone에서 신뢰 판단이 필요한 경우의 정확한 창 순서를 확인한다.",
+        "enabledConditions": "새/기존 신뢰 경로, 신뢰 위치, 빌드 스크립트·Git·DB 연결 유무와 모드별 허용 상태를 구분한다.",
+        "dialogOrPopup": "세 결정 버튼, 폴더 전체 신뢰 체크, 경고·경로·Windows Defender 선택, Safe Mode 배너와 나중에 Trust Project 위치를 기록한다.",
+        "inputAndCancel": "Don't Open·Escape, Safe Mode, Trust Project, 폴더 전체 신뢰와 Safe Mode에서의 신뢰 승격을 각각 시험한다.",
+        "errorOutcome": "접근 불가 경로·동기화 실패·취소 뒤 임시 파일과 기존 창, Safe Mode에서 차단된 실행·VCS·DB 시도의 안내를 확인한다.",
+        "successOutcome": "신뢰 시 빌드 모델·플러그인·의존성이 초기화되고 Safe Mode에서는 소스 열람만 허용되는지 확인한다.",
+        "restartOrPersistence": "신뢰 위치·프로젝트 결정·Safe Mode 상태와 선택 경고가 재열기 뒤 어떻게 적용되는지 확인한다."
+      },
+      "provenance": {
+        "sourceFile": "docs/p0-screen-contracts-round6-20261203.md",
+        "sourceHeading": "## 3. IntelliJ 프로젝트 신뢰·Safe Mode 확인 창",
+        "officialUrls": [
+          "https://www.jetbrains.com/help/idea/2026.3/project-security.html"
+        ],
+        "rocketbrainStaticPaths": [
+          "src/java/project-import-vscode.js",
+          "desktop/workbench/rocketbrainTitlebar.ts"
+        ],
+        "evidenceKinds": [
+          "D: official documentation",
+          "S: Rocketbrain static source"
+        ]
+      },
+      "currentVerification": "not-observed"
+    },
+    {
+      "id": "P0-SCREEN-029",
+      "unit": "acceptance-overlay",
+      "product": "IntelliJ IDEA",
+      "title": "IntelliJ Clone Repository와 GitHub Enterprise 계정 창",
+      "priority": "P0",
+      "relatedBaselineFeatureIds": [
+        "IDEA-001",
+        "IDEA-090",
+        "IDEA-118"
+      ],
+      "relatedWorkflowGroupIds": [
+        "IDEA-WF-VCS-CLONE-001"
+      ],
+      "acceptance": {
+        "entryPoint": "Home Clone Repository, Git > Clone, VCS > Get from Version Control, File > New > Project from Version Control과 Settings > Version Control > GitHub 계정 추가를 연다.",
+        "enabledConditions": "직접 HTTPS/SSH URL·GitHub Enterprise Cloud/Server·로그인 전후·토큰 만료·Git 미설치·기존 대상 디렉터리와 submodule 유무를 구분한다.",
+        "dialogOrPopup": "Clone의 URL/호스팅 목록·대상·shallow 깊이·Clone/Cancel, Enterprise의 서버 URL·토큰·Generate·Add Account, 복제 후 Yes·신뢰·모델 선택의 순서를 기록한다.",
+        "inputAndCancel": "계정/URL/경로·shallow 값을 바꾸고 로그인 취소·복제 취소·열기 거부·신뢰 취소를 각각 시험한다.",
+        "errorOutcome": "인증·토큰 권한·TLS·서버 주소·대상 충돌·Git·submodule·빌드 모델 실패에서 재시도 위치와 기존 프로젝트·부분 복제 파일을 확인한다.",
+        "successOutcome": "복제 루트·submodule·원격·Git 매핑과 선택 모델·모듈·JDK가 같은 프로젝트에서 열리고 소스 탐색으로 이어지는지 확인한다.",
+        "restartOrPersistence": "계정·최근 URL/프로젝트·Git 루트·신뢰·선택 모델이 앱 재열기 뒤 보존되는 범위를 확인한다."
+      },
+      "provenance": {
+        "sourceFile": "docs/p0-screen-contracts-round6-20261203.md",
+        "sourceHeading": "## 4. IntelliJ Clone Repository와 GitHub Enterprise 계정 창",
+        "officialUrls": [
+          "https://www.jetbrains.com/help/idea/2026.3/set-up-a-git-repository.html",
+          "https://www.jetbrains.com/help/idea/2026.3/set-up-a-github-account.html"
+        ],
+        "rocketbrainStaticPaths": [
+          "src/git/clone-vscode.js",
+          "src/git/clone-auth.js",
+          "src/java/project-import-vscode.js"
+        ],
+        "evidenceKinds": [
+          "D: official documentation",
+          "S: Rocketbrain static source"
+        ]
+      },
+      "currentVerification": "not-observed"
+    },
+    {
+      "id": "P0-SCREEN-030",
+      "unit": "acceptance-overlay",
+      "product": "DataGrip",
+      "title": "DataGrip Data Sources and Drivers 중앙 창",
+      "priority": "P0",
+      "relatedBaselineFeatureIds": [
+        "DG-001",
+        "DG-002",
+        "DG-007",
+        "DG-012",
+        "DG-015"
+      ],
+      "relatedWorkflowGroupIds": [
+        "DG-WF-DATASOURCES-001",
+        "DG-WF-DATA-SOURCE-TEMPLATES-001"
+      ],
+      "acceptance": {
+        "entryPoint": "빈 Home 빠른 공급자·All Data Sources, Explorer Add/Properties, File > Data Sources에서 같은 중앙 창과 선택 대상을 확인한다.",
+        "enabledConditions": "새/기존·프로젝트/전역 소스, 공급자·드라이버 설치/미설치·연결 상태와 읽기 전용·신뢰 상태를 구분한다.",
+        "dialogOrPopup": "왼쪽 아이콘 레일·Data Sources/Drivers·Project Data Sources·Problems, 오른쪽 Name/Color/Comment·탭·General 공급자 입력·Save as Template와 하단 Test/OK/Cancel/Apply 위치를 기록한다.",
+        "inputAndCancel": "공급자·드라이버·연결 방식·Host/Port/URL·인증·비밀번호 보관·SSH/TLS·스키마를 바꾸고 Test, Apply, OK, Cancel, Escape와 재열기를 시험한다.",
+        "errorOutcome": "드라이버 부재·URL/인증/TLS 오류·서버 거부·연결 끊김의 문제 표시와 실패 뒤 원래 저장 설정·미적용 초안 보존 상태를 확인한다.",
+        "successOutcome": "Test 결과와 Apply/OK 저장 범위를 분리하고 Explorer 노드·콘솔·세션·선택 스키마가 같은 연결을 가리키는지 확인한다.",
+        "restartOrPersistence": "프로젝트/전역 소스·드라이버·비밀번호 정책·선택 스키마·Explorer 표시 및 Cancel한 초안의 잔존 여부를 확인한다."
+      },
+      "provenance": {
+        "sourceFile": "docs/p0-screen-contracts-round6-20261203.md",
+        "sourceHeading": "## 5. DataGrip Data Sources and Drivers 중앙 창",
+        "officialUrls": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html"
+        ],
+        "rocketbrainStaticPaths": [
+          "src/db/data-source-dialog-session.js",
+          "src/db/database-explorer-tree.js",
+          "desktop/workbench/rocketbrainTitlebar.ts"
         ],
         "evidenceKinds": [
           "D: official documentation",

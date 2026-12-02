@@ -2636,7 +2636,34 @@ test('PostgreSQL with a JDBC adapter stays in Data Sources and exposes driver se
   assert.equal(legacyOpened, false);
   assert.equal(session.snapshot().selected.engine, 'postgresql');
   assert.equal(session.snapshot().selected.profile.port, 5432);
+  const body = dialog().querySelector('.rb-datasources-body');
+  assert.deepEqual(body.children.map(child => child.className),
+    ['rb-datasources-rail', 'rb-datasources-sidebar', 'rb-datasources-content']);
+  assert.equal(body.children[1].children.at(-1).className, 'rb-datasources-problems');
+  assert.equal(input('Name').parentElement.classList.contains('rb-datasources-top-name'), true);
+  assert.equal(input('Color').disabled, true);
+  assert.equal(button('Add comment').disabled, true);
+  assert.equal(button('Save as Template').disabled, true);
+  assert.equal(input('Driver').disabled, true);
+  assert.equal(input('Authentication').disabled, true);
+  assert.equal(input('Save password').disabled, true);
+  assert.equal(input('URL').readOnly, true);
+  assert.equal(button('Test Connection').parentElement.className, 'rb-datasources-test-action');
+  assert.deepEqual(descendants(dialog()).find(child => child.className === 'rb-clone-actions').children.map(child => child.textContent),
+    ['OK', 'Cancel', 'Apply']);
   assert.equal(button('Test Connection').disabled, false);
+  button('URL only').click(); await flush();
+  assert.equal(session.snapshot().selected.profile.connectionType, 'url-only');
+  assert.equal(input('URL').readOnly, false);
+  assert.equal(input('Host').disabled, true);
+  assert.equal(input('Port').disabled, true);
+  assert.equal(input('Database').disabled, true);
+  input('URL').value = 'jdbc:postgresql://127.0.0.1:5432/reports';
+  input('URL').listeners.get('input')();
+  button('default').click(); await flush(); await flush();
+  assert.equal(session.snapshot().selected.profile.connectionType, 'default');
+  assert.equal(session.snapshot().selected.profile.database, 'reports');
+  assert.equal(input('URL').readOnly, true);
   button('Advanced').click(); await flush();
   assert.ok(descendants(dialog()).some(child => child.attributes.get('aria-label') === 'Driver JAR'));
   button('Choose local JAR...').click(); await flush(); await flush();
@@ -2652,6 +2679,43 @@ test('PostgreSQL with a JDBC adapter stays in Data Sources and exposes driver se
   assert.equal(JSON.stringify([...stored.values()]).includes('temporary'), false);
   button('Cancel').click(); await flush();
   assert.equal(dialog(), undefined);
+});
+
+test('All Data Sources menu keeps unavailable providers inert and supports keyboard open and Escape', async () => {
+  const calls = [];
+  const manager = { list: () => [], async test() {}, async save() {}, async remove() {} };
+  const jdbc = { list: () => [], normalize: value => value, async test() {}, async save() {}, async remove() {} };
+  let session;
+  const workbench = createWorkbench('datagrip', false, 0, [], { externalCommands: {
+    'rocketbrain.connections.homeState'() { return { hasProfiles: false, providers: [
+      { id: 'pg', name: 'PostgreSQL', referenceTier: 'complete', available: true },
+      { id: 'oracle', name: 'Oracle', referenceTier: 'complete', available: false }
+    ] }; },
+    'rocketbrain.connections.dialogOpen'(options) {
+      calls.push(options);
+      session = createDataSourceDialogSession(manager, { engine: options?.engine, jdbcAdapter: jdbc });
+      return { sessionId: 'provider-menu-session', ...session.snapshot() };
+    },
+    'rocketbrain.connections.dialogAction'(request) { return session.dispatch(request); }
+  } });
+  const popup = () => workbench.root.children.find(child => child.className === 'rb-datasources-menu-backdrop')?.children[0];
+  const key = value => popup().listeners.get('keydown')({ key: value, preventDefault() {}, stopPropagation() {} });
+  await workbench.commands.executeCommand('rocketbrain.desktop.allDataSourcesMenu');
+  assert.equal(popup().attributes.get('aria-label'), 'All Data Sources');
+  assert.equal(popup().children[1].children[2].disabled, true);
+  key('Escape');
+  assert.equal(popup(), undefined);
+  assert.equal(calls.length, 0);
+  await workbench.commands.executeCommand('rocketbrain.desktop.allDataSourcesMenu');
+  key('ArrowDown'); key('Enter'); await flush();
+  assert.equal(popup(), undefined);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].engine, 'PostgreSQL');
+  assert.equal(session.snapshot().selected.engine, 'postgresql');
+  const dialog = workbench.root.children.find(child => child.className.includes('rb-datasources-backdrop'))?.children[0];
+  const cancel = dialog.children[2].children.at(-1).children.find(child => child.textContent === 'Cancel');
+  cancel.click(); await flush();
+  assert.equal(workbench.root.children.some(child => child.className.includes('rb-datasources-backdrop')), false);
 });
 
 test('Data Sources and Drivers keeps provider, settings, problems, and commit controls in one dialog', async () => {

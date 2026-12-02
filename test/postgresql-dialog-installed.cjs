@@ -88,6 +88,7 @@ async function main() {
     '--disable-gpu', '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0'],
   { windowsHide: true, env });
   let endpoint, exit, browser, page, output = '';
+  const rendererErrors = [];
   const onData = data => {
     output = (output + data).slice(-16000);
     endpoint ||= output.match(/DevTools listening on (ws:\/\/127\.0\.0\.1:\d+\/devtools\/browser\/[\da-f-]+)/i)?.[1];
@@ -104,6 +105,7 @@ async function main() {
         if (await candidate.locator('.rb-workbench-modes button[aria-label="Database Mode"]:visible').count()) return candidate;
       }
     }, 90000, 'Desktop workbench did not appear.');
+    page.on('pageerror', error => rendererErrors.push(String(error.stack || error)));
     const importSettings = page.getByRole('dialog', { name: 'Import Settings' });
     if (await importSettings.count()) {
       await importSettings.getByRole('button', { name: 'Skip Import' }).click();
@@ -119,6 +121,32 @@ async function main() {
     await page.locator('.rb-workbench-modes button[aria-label="Database Mode"]').click();
     const databaseHome = page.locator('.rb-database-home-editor:visible');
     await databaseHome.waitFor({ state: 'visible', timeout: 30000 });
+    const sidebar = page.locator('.part.sidebar');
+    const explorerTree = sidebar.getByRole('tree', { name: 'Database Explorer' });
+    const quickPostgreSql = sidebar.getByRole('treeitem', { name: /PostgreSQL/ });
+    const allSources = sidebar.getByRole('treeitem', { name: /All Data Sources/ });
+    await quickPostgreSql.waitFor({ state: 'visible', timeout: 30000 });
+    await allSources.waitFor({ state: 'visible', timeout: 30000 });
+    // VS Code keeps keyboard focus on the tree container, not on its treeitem rows.
+    await explorerTree.focus();
+    await explorerTree.press('End');
+    await explorerTree.press('Enter');
+    const providerMenu = page.getByRole('menu', { name: 'All Data Sources' });
+    await providerMenu.waitFor({ state: 'visible', timeout: 15000 });
+    assert.equal(await providerMenu.getByRole('menuitem', { name: /Oracle.*unavailable/ }).isDisabled(), true);
+    assert.equal(await providerMenu.getByRole('menuitem', { name: 'PostgreSQL', exact: true }).isEnabled(), true);
+    await page.screenshot({ path: path.join(evidence, 'all-data-sources-menu.png') });
+    await providerMenu.press('Escape');
+    await providerMenu.waitFor({ state: 'hidden', timeout: 15000 });
+    await explorerTree.focus();
+    await explorerTree.press('Home');
+    await explorerTree.press('Enter');
+    const quickDialog = page.getByRole('dialog', { name: 'Data Sources and Drivers' });
+    await quickDialog.waitFor({ state: 'visible', timeout: 15000 });
+    assert.equal(await quickDialog.getByRole('textbox', { name: 'Name' }).inputValue(), 'New PostgreSQL');
+    await page.screenshot({ path: path.join(evidence, 'postgresql-quick-entry.png') });
+    await quickDialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await quickDialog.waitFor({ state: 'hidden', timeout: 15000 });
     const newSource = databaseHome.getByRole('button', { name: 'New Data Source' });
     await newSource.click();
     const dialog = page.getByRole('dialog', { name: 'Data Sources and Drivers' });
@@ -152,6 +180,27 @@ async function main() {
       initial.actions.push(label);
     }
     await page.screenshot({ path: path.join(evidence, 'postgresql-general.png') });
+    await dialog.getByRole('button', { name: 'URL only', exact: true }).click();
+    const urlOnly = dialog.getByRole('button', { name: 'URL only', exact: true });
+    await waitFor(async () => await urlOnly.getAttribute('aria-pressed') === 'true', 10000,
+      'PostgreSQL URL only mode did not activate.');
+    assert.equal(await dialog.getByRole('textbox', { name: 'Host' }).isDisabled(), true);
+    assert.equal(await dialog.getByRole('spinbutton', { name: 'Port' }).isDisabled(), true);
+    assert.equal(await dialog.getByRole('textbox', { name: 'Database' }).isDisabled(), true);
+    const jdbcUrl = dialog.getByRole('textbox', { name: 'URL', exact: true });
+    assert.equal(await jdbcUrl.getAttribute('readonly'), null);
+    await jdbcUrl.fill('jdbc:postgresql://127.0.0.1:5433/reports');
+    await dialog.getByRole('button', { name: 'Options', exact: true }).click();
+    await dialog.getByRole('button', { name: 'General', exact: true }).click();
+    assert.equal(await dialog.getByRole('spinbutton', { name: 'Port' }).inputValue(), '5433');
+    assert.equal(await dialog.getByRole('textbox', { name: 'Database' }).inputValue(), 'reports');
+    assert.equal(await dialog.getByRole('textbox', { name: 'URL', exact: true }).inputValue(),
+      'jdbc:postgresql://127.0.0.1:5433/reports');
+    await page.screenshot({ path: path.join(evidence, 'postgresql-url-only.png') });
+    await dialog.getByRole('button', { name: 'default', exact: true }).click();
+    await waitFor(async () => await dialog.getByRole('textbox', { name: 'Host' }).isEnabled(), 10000,
+      'PostgreSQL default mode did not restore editable endpoint fields.');
+    assert.equal(await dialog.getByRole('textbox', { name: 'URL', exact: true }).getAttribute('readonly'), '');
     await dialog.getByRole('button', { name: 'SSH/SSL', exact: true }).click();
     const tls = dialog.getByRole('combobox', { name: 'TLS' });
     assert.equal(await tls.inputValue(), 'loopback');
@@ -187,12 +236,14 @@ async function main() {
     await reopened.waitFor({ state: 'hidden', timeout: 15000 });
     fs.writeFileSync(path.join(evidence, 'assertions.json'), JSON.stringify({
       desktopVersion, extensionVersion: activated.extensionVersion, initial,
-      providerStayedCentral: true, cancelDiscardedDraft: true, noServerConnectionAttempted: true
+      providerStayedCentral: true, cancelDiscardedDraft: true, quickEntryKeyboard: true,
+      allDataSourcesKeyboardAndEscape: true, urlOnlyModeAndEndpointProjection: true,
+      noServerConnectionAttempted: true
     }, null, 2));
     console.log('PASS PostgreSQL central dialog, tabs, actions, and Cancel discard');
   } catch (error) {
     fs.writeFileSync(path.join(evidence, 'failure.json'), JSON.stringify({
-      desktopVersion, message: error.stack || String(error), monitor: readJson(monitor), output
+      desktopVersion, message: error.stack || String(error), monitor: readJson(monitor), output, rendererErrors
     }, null, 2));
     if (page && !page.isClosed()) await page.screenshot({ path: path.join(evidence, 'failure.png') }).catch(() => {});
     throw error;

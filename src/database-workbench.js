@@ -59,7 +59,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   const newDisconnectedDatabase = () => sampleData ? new DatabaseService() : { schema: async () => [], dispose: async () => {} };
   const disconnectedLabel = sampleData ? 'Offline demo' : 'No data source';
   const state = { db: newDisconnectedDatabase(), schema: [], metadata:null, profile:null, tableLayoutConnection:undefined,
-    label: disconnectedLabel, mysql: false, sampleData, running: new Set(), connecting: new Set(), switching: false, disposed: false, candidates: new Set(), epoch: 0 };
+    label: disconnectedLabel, mysql: false, sampleData, desktop, running: new Set(), connecting: new Set(), switching: false, disposed: false, candidates: new Set(), epoch: 0 };
   const metadataCache = createMetadataCache(context.workspaceState, { isTrusted: () => vscode.workspace.isTrusted && !state.disposed });
   let catalogFingerprints = new Map();
   const cacheScheme = 'rocketbrain-offline-db-metadata';

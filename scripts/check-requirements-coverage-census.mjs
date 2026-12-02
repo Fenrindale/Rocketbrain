@@ -33,20 +33,22 @@ const gateKeys = [
 ];
 assert.deepEqual(ledger.gateKeys, gateKeys);
 assert.equal(ledger.baselineFeatures.length, 216);
-assert.equal(ledger.workflowGroups.filter((row) => row.unit === 'existing-supplemental-workflow-group').length, 7);
+assert.equal(ledger.workflowGroups.filter((row) => row.unit === 'existing-supplemental-workflow-group').length, 15);
 assert.equal(ledger.workflowGroups.filter((row) => row.unit === 'new-workflow-group'
   && row.product === 'IntelliJ IDEA').length, 124);
 assert.equal(ledger.workflowGroups.filter((row) => row.unit === 'new-workflow-group'
   && row.product === 'DataGrip').length, 42);
-assert.equal(ledger.workflowGroups.length, 173);
+assert.equal(ledger.workflowGroups.length, 181);
 assert.equal(ledger.mergedAliases.length, 10);
-assert.equal(ledger.p0ScreenContracts.length, 25);
-assert.equal(ledger.counts.p0ScreenGateContracts, 175);
-assert.equal(ledger.counts.heterogeneousRequirementUnits, 414);
+assert.equal(ledger.p0ScreenContracts.length, 30);
+assert.equal(ledger.counts.p0ScreenGateContracts, 210);
+assert.equal(ledger.counts.heterogeneousRequirementUnits, 427);
 assert.equal(ledger.counts.baselineDetailedContractsDocumented
   + ledger.counts.baselineDetailedContractsPending, 216);
 assert.equal(ledger.counts.supplementalDetailedContractsDocumented
-  + ledger.counts.supplementalDetailedContractsPending, 7);
+  + ledger.counts.supplementalDetailedContractsPending, 15);
+assert.equal(ledger.counts.baselineDetailedContractsDocumented
+  + ledger.counts.supplementalDetailedContractsDocumented, 231);
 assert.equal(ledger.counts.baselineDetailedContractsDocumented,
   ledger.baselineFeatures.filter((row) => row.detailedContractState
     === 'documented-acceptance-pending-installed-comparison').length);
@@ -67,7 +69,26 @@ assert.equal(aliasIds.size, 10, 'Merged candidate IDs must be unique');
 for (const alias of ledger.mergedAliases) {
   assert.ok(!canonicalIds.has(alias.id), `${alias.id} was counted twice`);
   assert.ok(canonicalIds.has(alias.canonicalWorkflowId), `${alias.id} has no canonical workflow`);
+  for (const relatedId of alias.appliesToWorkflowIds ?? []) {
+    assert.ok(canonicalIds.has(relatedId), `${alias.id} references missing workflow ${relatedId}`);
+  }
 }
+const importChildIds = ['IDEA-WF-LOCAL-OPEN-001', 'IDEA-WF-MODEL-IMPORT-001',
+  'IDEA-WF-SOURCE-IMPORT-001', 'IDEA-WF-NEW-PROJECT-001', 'IDEA-WF-VCS-CLONE-001'];
+assert.deepEqual(ledger.supersededWorkflowIds, [{
+  id: 'IDEA-WF-IMPORT-001', counted: false, replacedBy: importChildIds,
+  note: 'The previous umbrella combined five independently testable entry and outcome flows.',
+}]);
+assert.ok(!canonicalIds.has('IDEA-WF-IMPORT-001'));
+for (const id of importChildIds) assert.ok(canonicalIds.has(id));
+const aliasTarget = Object.fromEntries(ledger.mergedAliases.map((row) => [row.id, row.canonicalWorkflowId]));
+assert.equal(aliasTarget['IDEA-OFFICIAL-GAP-024'], 'IDEA-WF-LOCAL-OPEN-001');
+assert.equal(aliasTarget['IDEA-OFFICIAL-GAP-027'], 'IDEA-WF-LOCAL-OPEN-001');
+assert.equal(aliasTarget['IDEA-OFFICIAL-GAP-025'], 'IDEA-WF-SOURCE-IMPORT-001');
+assert.equal(aliasTarget['IDEA-OFFICIAL-GAP-026'], 'IDEA-WF-MODEL-IMPORT-001');
+assert.equal(aliasTarget['IDEA-OFFICIAL-GAP-031'], 'IDEA-WF-VCS-CLONE-001');
+assert.equal(aliasTarget['IDEA-OFFICIAL-GAP-033'], 'IDEA-WF-NEW-PROJECT-001');
+assert.equal(aliasTarget['IDEA-OFFICIAL-GAP-032'], 'IDEA-WF-LOCAL-OPEN-001');
 for (const row of all) {
   for (const channel of ['referenceInstalled', 'rocketbrainInstalled', 'pairedSameConditions']) {
     assert.deepEqual(Object.keys(row.currentVerification[channel]), gateKeys, `${row.id} gate keys for ${channel}`);
@@ -129,9 +150,29 @@ for (const row of ledger.p0ScreenContracts) {
   assert.deepEqual(Object.keys(row.acceptance), gateKeys, `${row.id} has incomplete screen contract`);
   assert.ok(row.provenance.officialUrls.length > 0, `${row.id} needs official source URL`);
   for (const id of row.relatedBaselineFeatureIds) {
-    assert.ok(canonicalIds.has(id), `${row.id} points to nonexistent baseline ID ${id}`);
+    assert.ok(ledger.baselineFeatures.some((feature) => feature.id === id),
+      `${row.id} points to nonexistent baseline ID ${id}`);
+  }
+  assert.ok(Array.isArray(row.relatedWorkflowGroupIds), `${row.id} lacks explicit workflow links`);
+  assert.equal(new Set(row.relatedWorkflowGroupIds).size, row.relatedWorkflowGroupIds.length,
+    `${row.id} repeats a workflow link`);
+  for (const id of row.relatedWorkflowGroupIds) {
+    const workflow = ledger.workflowGroups.find((group) => group.id === id);
+    assert.ok(workflow, `${row.id} points to nonexistent workflow ID ${id}`);
+    assert.ok(workflow.product === row.product || workflow.product === 'IntelliJ IDEA and DataGrip',
+      `${row.id} links a workflow from the wrong product ${id}`);
   }
 }
+const screen = (number) => ledger.p0ScreenContracts[number - 1];
+assert.deepEqual(screen(26).relatedWorkflowGroupIds,
+  ['IDEA-WF-LOCAL-OPEN-001', 'IDEA-WF-MODEL-IMPORT-001', 'IDEA-WF-SOURCE-IMPORT-001']);
+assert.deepEqual(screen(27).relatedWorkflowGroupIds, ['IDEA-WF-NEW-PROJECT-001']);
+assert.deepEqual(screen(28).relatedWorkflowGroupIds,
+  ['IDEA-WF-LOCAL-OPEN-001', 'IDEA-WF-MODEL-IMPORT-001', 'IDEA-WF-SOURCE-IMPORT-001',
+    'IDEA-WF-VCS-CLONE-001']);
+assert.deepEqual(screen(29).relatedWorkflowGroupIds, ['IDEA-WF-VCS-CLONE-001']);
+assert.deepEqual(screen(30).relatedWorkflowGroupIds,
+  ['DG-WF-DATASOURCES-001', 'DG-WF-DATA-SOURCE-TEMPLATES-001']);
 
 const candidateSource = JSON.parse(fs.readFileSync(path.join(root,
   'docs/idea-official-gap-triage-20261202.json'), 'utf8'));
@@ -214,6 +255,6 @@ const overlay = JSON.parse(fs.readFileSync(path.join(root,
 assert.equal(ledger.counts.appliedObservationRecords, overlay.observations.length);
 assert.equal(ledger.counts.appliedProviderObservationRecords, overlay.providerObservations.length);
 
-console.log('Requirements census valid: 216 baseline features; 173 distinct workflow groups; '
-  + '25 P0 screen overlays; 10 merged aliases; 51 providers × 4 stages. '
+console.log('Requirements census valid: 216 baseline features; 181 distinct workflow groups; '
+  + '30 P0 screen overlays; 10 merged aliases; 51 providers × 4 stages. '
   + `Current installed paired gate observations: ${observedCount('pairedSameConditions')}.`);

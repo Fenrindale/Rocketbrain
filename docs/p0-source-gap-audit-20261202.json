@@ -158,6 +158,36 @@
       "referenceRequired": {"entry": "Explorer Diagrams context action and reopened diagram", "surface": "Diagram editor with nodes, PK/FK edges, layout controls and export", "result": "Diagram follows selected schema and exports a usable image"},
       "currentSource": {"entry": {"path": "src/db/schema-erd-vscode.js", "symbol": "rocketbrain.schema.diagram", "behavior": "Opens a scope-aware schema or table diagram"}, "surface": {"path": "src/db/schema-erd-view.js", "symbol": "diagramHtml", "behavior": "Renders diagram editor and a separate read-only popup-preview Webview"}, "result": {"path": "src/db/schema-erd-vscode.js", "symbol": "exportPng", "behavior": "Exports PNG and restores an explicitly saved layout on reopen"}},
       "sourceStatus": "present-bounded", "largestGap": "Explorer Diagrams submenu, Show Diagram/Show Diagram Popup, both shortcuts, selected-table scope, temporary preview and explicit saved-layout reopen are source-wired. The preview uses an editor tab rather than DataGrip's floating popup; multi-selection, cross-schema graph, layout tools and installed input remain unverified.", "nextTask": "Compare editor and popup layout and re-entry in both installed products, then implement multi-selection and cross-schema scope."
+    },
+    {
+      "id": "P0-SCREEN-026",
+      "referenceRequired": {"entry": "Home/Open, File/Open and Project from Existing Sources", "surface": "Model selection and source-import wizard with root, library, module and SDK stages", "result": "Chosen model or custom source layout opens with a synchronized project tree"},
+      "currentSource": {"entry": {"path": "src/java/project-import-vscode.js", "symbol": "registerProjectImport", "behavior": "Registers bounded local project open and import review"}, "surface": {"path": "desktop/workbench/rocketbrainTitlebar.ts", "symbol": "openProjectMenu", "behavior": "Places project entry actions in the main window"}},
+      "sourceStatus": "partial", "largestGap": "The original external-model and create-from-existing-sources wizard stages, source-library-module choices, error and cancellation states are not represented as one matching central sequence.", "nextTask": "Observe the installed original's model and source wizard branches, then align each dialog stage and final imported model in Rocketbrain."
+    },
+    {
+      "id": "P0-SCREEN-027",
+      "referenceRequired": {"entry": "Home New Project, File New Project and project widget", "surface": "Language, build system, JDK, Git, sample and template controls", "result": "Generated project files and model match the selected template"},
+      "currentSource": {"entry": {"path": "desktop/workbench/rocketbrainTitlebar.ts", "symbol": "openNewProject", "behavior": "Opens the central project creation dialog"}, "surface": {"path": "src/java/new-project-vscode.js", "symbol": "registerNewProject", "behavior": "Reviews a bounded project creation request"}, "result": {"path": "src/java/new-project-core.js", "symbol": "createNewProject", "behavior": "Creates supported project files after review"}},
+      "sourceStatus": "partial", "largestGap": "Template families, JDK download, framework options and exact dialog branch behavior are narrower than the original; installed paired creation is unverified.", "nextTask": "Compare Empty, Java Maven/Gradle and framework template branches in both installed applications and complete the missing options."
+    },
+    {
+      "id": "P0-SCREEN-028",
+      "referenceRequired": {"entry": "First local open, import or clone from an untrusted location", "surface": "Trust Project, Preview in Safe Mode, Don't Open and trusted-location choices", "result": "Trusted execution or constrained source preview follows the chosen decision"},
+      "currentSource": {"entry": {"path": "desktop/workbench/rocketbrainTitlebar.ts", "symbol": "projectTrustDialog", "behavior": "Opens a dedicated trust decision for an untrusted project"}, "surface": {"path": "desktop/workbench/rocketbrainTitlebar.ts", "symbol": "Preview in Safe Mode", "behavior": "Shows trust, safe mode and cancel choices"}, "result": {"path": "src/java/project-import-vscode.js", "symbol": "safeMode", "behavior": "Skips Java import while opening a safe-mode project"}},
+      "sourceStatus": "partial", "largestGap": "The complete trust-all-folder, safe-mode capability restrictions and later trust upgrade have not been matched across all five import flows and restarts.", "nextTask": "Run the same project trust and safe-mode choices in original IntelliJ and the current isolated Desktop, including a restart."
+    },
+    {
+      "id": "P0-SCREEN-029",
+      "referenceRequired": {"entry": "Home Clone, Git/VCS Clone, File Project from Version Control and GitHub account settings", "surface": "Direct URL and GitHub Enterprise server, token, repository, target and shallow clone branches", "result": "Clone, trust and model selection open the same Git project"},
+      "currentSource": {"entry": {"path": "desktop/workbench/rocketbrainTitlebar.ts", "symbol": "openCloneRepository", "behavior": "Opens a central repository clone dialog"}, "surface": {"path": "src/git/clone-vscode.js", "symbol": "registerCloneRepository", "behavior": "Provides direct URL and configured Enterprise account clone requests"}, "result": {"path": "src/git/clone-vscode.js", "symbol": "openClonedProject", "behavior": "Routes a cloned folder into a Java project open request"}},
+      "sourceStatus": "partial", "largestGap": "Only local Git clone and folder opening were pressed in an installed Desktop. Enterprise account login, remote clone, cancellation, error recovery and model synchronization are not paired with the original.", "nextTask": "Observe the original account and direct URL branches with an isolated test identity, then verify the installed app against the same Enterprise fixture without publishing credentials."
+    },
+    {
+      "id": "P0-SCREEN-030",
+      "referenceRequired": {"entry": "Home provider quick row, Explorer Add/Properties and File Data Sources", "surface": "Left Data Sources/Drivers and Problems; right vendor settings tabs; Test, OK, Cancel and Apply", "result": "Saved connection, selected schema and session appear in Explorer and console"},
+      "currentSource": {"entry": {"path": "desktop/workbench/rocketbrainTitlebar.ts", "symbol": "openDataSourcesAndDrivers", "behavior": "Opens the central data source dialog"}, "surface": {"path": "desktop/workbench/rocketbrainTitlebar.ts", "symbol": "rb-datasources-rail", "behavior": "Renders the left rail, source list, Problems and settings tabs"}, "result": {"path": "src/db/data-source-dialog-session.js", "symbol": "createDataSourceDialogSession", "behavior": "Manages selected draft, Test, Apply, OK and Cancel for supported adapters"}},
+      "sourceStatus": "partial", "largestGap": "MySQL, MariaDB and PostgreSQL are the only central adapters; other vendor settings, authentication and driver branches, password retention and original-vs-installed same-condition outcomes remain incomplete.", "nextTask": "Compare PostgreSQL and MySQL/MariaDB central dialogs in original and installed apps, then add one provider-specific seven-gate contract at a time."
     }
   ]
 }
