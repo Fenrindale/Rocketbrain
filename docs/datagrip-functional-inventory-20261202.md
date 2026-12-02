@@ -20,13 +20,13 @@ Craft Anything CLI 0.6.1을 클린룸 모드로 실행하고 DataGrip 2026.3의 
 
 [공식 문서 제목 557개 1차 분류](datagrip-official-topic-census-20261202.json)도 별도로 기록했다. 기존 96행의 대표 도움말 49개, 신규 요구사항 검토 후보 193개, DBMS·플러그인 전용 99개, 문서·문제해결 38개, 제목만으로 판단할 수 없는 178개다. 이는 URL·제목의 **자동 선별** 결과이며 기능 수나 결손 수가 아니다.
 
-처음 검토한 P0 제목 187개에 이어 나머지 370개도 제목과 URL을 각각 검토했다. 그 뒤 기존 DG 행·gap에 연결됐으나 본문을 보지 않았던 공식 문서 313개의 HTML을 저장소 밖 시험 폴더에 수집했다. 313개 첫 두 문단을 읽고 사용자 조작 문서부터 본문 전체를 추가 확인했다. [전체 판정 원장](datagrip-p0-topic-triage-20261202.json)의 **557개 전부**에 현재 기존 DG 행 연결 165개, 기존 gap 연결 159개, 새 독립 흐름 후보 문서 46개, 설정·DBMS·플러그인 범위 137개, 문서·문제해결 50개를 배정했다. **미분류 0개**다. 이 중 첫 문단만 읽은 매핑은 잠정 탐색 결과이며 확정 기능 대응으로 세지 않는다. 자동 1차 분류의 193개 신규 후보 수는 이 판정과 구분해 보존했다.
+처음 검토한 P0 제목 187개에 이어 나머지 370개도 제목과 URL을 각각 검토했다. 그 뒤 기존 DG 행·gap에 연결됐으나 본문을 보지 않았던 공식 문서 313개의 HTML을 저장소 밖 시험 폴더에 수집했다. 313개 첫 두 문단을 읽고 사용자 조작 문서부터 본문 전체를 추가 확인했다. [전체 판정 원장](datagrip-p0-topic-triage-20261202.json)의 **557개 전부**에 현재 기존 DG 행 연결 165개, 기존 gap 연결 158개, 새 독립 흐름 후보 문서 46개, 설정·DBMS·플러그인 범위 137개, 문서·문제해결 51개를 배정했다. **미분류 0개**다. 이 중 첫 문단만 읽은 매핑은 잠정 탐색 결과이며 확정 기능 대응으로 세지 않는다. 자동 1차 분류의 193개 신규 후보 수는 이 판정과 구분해 보존했다.
 
 새 독립 흐름 문서 46개는 **30개 후보 작업군**으로 묶었다. 기존 23개 후보의 대표 본문을 확인했고 새로 Structure 창·팝업, Drop 확인창, 파일 scope·색상, 파일 저장·저장 시 동작, 플러그인 관리, 편집기 Smart Keys, 접근성 설정 7개를 추가했다. TODO 필터·패턴 문서는 이미 있던 TODO 후보에 연결해 중복 후보를 만들지 않았다. CLI 항목은 화면 기능과 구별해 별도 명령 계약으로 표시했다.
 
-2026.3 공식 문서 **225/557개는 본문 전체**, **174/557개는 첫 두 문단만**, **158/557개는 제목·URL만** 확인했다. 본문 일부 174개는 진입점·팝업·설정·취소·오류·성공 결과를 확정한 것으로 세지 않는다. 원장의 각 URL에는 검토 깊이와 공식 HTML 해시를 남겼다. [연결·복제·실행·가져오기·그리드·스키마의 하위 흐름](datagrip-p0-topic-triage-20261202.json)은 공식 본문에서 확인한 진입점, 설정, 취소, 오류, 성공을 별도 필드로 기록한다. 이는 공식 문서의 설명이며 원본 앱 클릭이나 Rocketbrain 설치본의 동등성 판정이 아니다.
+2026.3 공식 문서 **239/557개는 본문 전체**, **160/557개는 첫 두 문단만**, **158/557개는 제목·URL만** 확인했다. 본문 일부 160개는 진입점·팝업·설정·취소·오류·성공 결과를 확정한 것으로 세지 않는다. 원장의 각 URL에는 검토 깊이와 공식 HTML 해시를 남겼다. [연결·복제·실행·가져오기·그리드·스키마의 하위 흐름](datagrip-p0-topic-triage-20261202.json)은 공식 본문에서 확인한 진입점, 설정, 취소, 오류, 성공을 별도 필드로 기록한다. 이는 공식 문서의 설명이며 원본 앱 클릭이나 Rocketbrain 설치본의 동등성 판정이 아니다.
 
-본문 확인으로 제목·앞부분 분류 오류 또는 불완전한 연결 44개 URL을 고쳤다. 각 URL의 `previousTriage`와 `correctionReason`을 원장에 보존했다. 대표 사례는 다음과 같다.
+본문 확인으로 제목·앞부분 분류 오류 또는 불완전한 연결 45개 URL을 고쳤다. 각 URL의 `previousTriage`와 `correctionReason`을 원장에 보존했다. 대표 사례는 다음과 같다.
 
 | 공식 문서 | 제목 단계의 잘못된 연결 | 본문 근거에 따른 연결 |
 | --- | --- | --- |
@@ -53,6 +53,8 @@ Craft Anything CLI 0.6.1을 클린룸 모드로 실행하고 DataGrip 2026.3의 
 [테이블 필터](https://www.jetbrains.com/help/datagrip/2026.3/tables-filter.html)와 [정렬](https://www.jetbrains.com/help/datagrip/2026.3/tables-sort.html)은 데이터 편집기에서 Ctrl+Alt+Shift+F가 WHERE/ORDER BY **Show Filter**를 연다고 설명한다. 탐색기 선택에서 같은 키가 여는 DB 전체 검색과 포커스별로 구분해야 한다. Ctrl+F의 Filter Rows, 테이블 데이터의 서버 ORDER BY와 쿼리 결과의 로컬 정렬도 별도 결과다. [정의 보기](https://www.jetbrains.com/help/datagrip/2026.3/viewing-definition.html)는 Ctrl+hover 뒤 링크·툴팁·클릭 이동, Ctrl+Shift+I 팝업, F4 닫기와 Ctrl+Enter 팝업 유지의 흐름을 설명한다. 이들은 DG-039·060·061·096에 정적 수용 기준으로 연결했고 설치본의 키·마우스 입력이 같은 결과를 내는지는 아직 검증하지 않았다. Rocketbrain 소스 정적 대조에서는 `desktop/keyboard-defaults.cjs:293`의 해당 키가 `rocketbrain.db.searchRows` 한 경로에만 연결되고 데이터 편집기 포커스 분기가 빠져 있다. 이는 P0 정적 격차이며 설치본 결과 판정은 아니다.
 
 [공식 Windows 키맵](https://www.jetbrains.com/help/datagrip/2026.3/reference-keymap-win-default.html)은 Database Explorer의 기본 단축키를 N/A로 표기한다. 기존 400개 키맵 원장과 별도 보조 입력 S16의 관계를 유지하며 새 키를 검증 완료 수에 합산하지 않는다. [MongoDB/DocumentDB SQL](https://www.jetbrains.com/help/datagrip/2026.3/sql-for-mongodb.html)은 SELECT 일부를 JavaScript로 번역하며 Show Translated Script 미리보기를 제공한다. 일반 SQL DML 지원과 동일하게 세지 않는다. [Inspections in DataGrip](https://www.jetbrains.com/help/datagrip/2026.3/datagrip-inspections.html)은 기능 화면이 아닌 문서 목차로 정정했다.
+
+[Oracle PL/SQL 디버깅](https://www.jetbrains.com/help/datagrip/2026.3/debugging-code.html)은 권한·With DEBUG 컴파일·중단점·Graceful/Native 실행·프레임/Watch·중지 상태로 나눴다. [DB와 버전 관리](https://www.jetbrains.com/help/datagrip/2026.3/databases-in-the-version-control-system.html)는 저장소 Clone/Attach 뒤 DDL Data Source 덤프·매핑·동기화·마이그레이션 미리보기와 실행까지 이어진다. [Terminal 설정](https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-terminal.html)은 별도 플러그인과 Classic/Reworked 엔진, 셸·단축키 우선순위 조건을 가진다. 세 흐름을 원장에 개별 계약으로 기록했다. 공통 IDE 디버거 설명의 탭을 Oracle 전용 화면으로 간주하지 않으며, 이 흐름의 원본 UI 조작과 Rocketbrain 동등성은 아직 검증하지 않았다.
 
 ## 96행 밖에서 확인한 독립 흐름
 

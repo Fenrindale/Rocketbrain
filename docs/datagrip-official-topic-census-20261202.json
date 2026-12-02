@@ -1195,8 +1195,8 @@
       "manualTriage": {
         "verdict": "existing-gap-group",
         "target": "DG-GAP-PROJECT-FILES-001",
-        "reviewBasis": "official-page-lead",
-        "evidenceUrl": null
+        "reviewBasis": "official-page-body",
+        "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/configure-project-settings.html"
       }
     },
     {
@@ -2085,8 +2085,8 @@
       "manualTriage": {
         "verdict": "existing-96-row",
         "target": "DG-085,DG-088",
-        "reviewBasis": "official-page-lead",
-        "evidenceUrl": null
+        "reviewBasis": "official-page-body",
+        "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/databases-in-the-version-control-system.html"
       }
     },
     {
@@ -2119,8 +2119,8 @@
       "manualTriage": {
         "verdict": "existing-gap-group",
         "target": "DG-GAP-ORACLE-DEBUG-001",
-        "reviewBasis": "official-page-lead",
-        "evidenceUrl": null
+        "reviewBasis": "official-page-body",
+        "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/debug-tool-window.html"
       }
     },
     {
@@ -2147,8 +2147,8 @@
       "manualTriage": {
         "verdict": "existing-gap-group",
         "target": "DG-GAP-ORACLE-DEBUG-001",
-        "reviewBasis": "official-page-lead",
-        "evidenceUrl": null
+        "reviewBasis": "official-page-body",
+        "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/debugging-code.html"
       }
     },
     {
@@ -2161,8 +2161,8 @@
       "manualTriage": {
         "verdict": "existing-96-row",
         "target": "DG-086",
-        "reviewBasis": "official-page-lead",
-        "evidenceUrl": null
+        "reviewBasis": "official-page-body",
+        "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/diagrams.html"
       }
     },
     {
@@ -2433,8 +2433,8 @@
       "manualTriage": {
         "verdict": "existing-gap-group",
         "target": "DG-GAP-VCS-FULL-001",
-        "reviewBasis": "official-page-lead",
-        "evidenceUrl": null
+        "reviewBasis": "official-page-body",
+        "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/enabling-version-control.html"
       }
     },
     {
@@ -2467,8 +2467,8 @@
       "manualTriage": {
         "verdict": "existing-gap-group",
         "target": "DG-GAP-ORACLE-DEBUG-001",
-        "reviewBasis": "official-page-lead",
-        "evidenceUrl": null
+        "reviewBasis": "official-page-body",
+        "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/examining-suspended-program.html"
       }
     },
     {
@@ -5477,8 +5477,8 @@
       "manualTriage": {
         "verdict": "existing-gap-group",
         "target": "DG-GAP-ORACLE-DEBUG-001",
-        "reviewBasis": "official-page-lead",
-        "evidenceUrl": null
+        "reviewBasis": "official-page-body",
+        "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-debugger.html"
       }
     },
     {
@@ -6221,8 +6221,8 @@
       "manualTriage": {
         "verdict": "existing-gap-group",
         "target": "DG-GAP-IDE-SHELL-TOOLS-001",
-        "reviewBasis": "official-page-lead",
-        "evidenceUrl": null
+        "reviewBasis": "official-page-body",
+        "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-terminal.html"
       }
     },
     {
@@ -6275,10 +6275,16 @@
       "reason": "Action, settings or workflow title outside representative existing-row pages; requires human review",
       "reviewLevel": "automated first-pass, not a functional parity determination",
       "manualTriage": {
-        "verdict": "existing-gap-group",
-        "target": "DG-GAP-VCS-FULL-001",
-        "reviewBasis": "official-page-lead",
-        "evidenceUrl": null
+        "verdict": "documentation-only",
+        "target": "landing-page",
+        "reviewBasis": "official-page-body",
+        "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-version-control.html",
+        "correctionReason": "Article body is a settings category index only.",
+        "previousTriage": {
+          "verdict": "existing-gap-group",
+          "target": "DG-GAP-VCS-FULL-001",
+          "reviewBasis": "official-page-lead"
+        }
       }
     },
     {
@@ -6585,8 +6591,8 @@
       "manualTriage": {
         "verdict": "existing-gap-group",
         "target": "DG-GAP-ORACLE-DEBUG-001",
-        "reviewBasis": "official-page-lead",
-        "evidenceUrl": null
+        "reviewBasis": "official-page-body",
+        "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/stepping-through-the-program.html"
       }
     },
     {
@@ -7131,8 +7137,8 @@
       "manualTriage": {
         "verdict": "existing-gap-group",
         "target": "DG-GAP-ORACLE-DEBUG-001",
-        "reviewBasis": "official-page-lead",
-        "evidenceUrl": null
+        "reviewBasis": "official-page-body",
+        "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/using-breakpoints.html"
       }
     },
     {
@@ -7145,8 +7151,8 @@
       "manualTriage": {
         "verdict": "existing-gap-group",
         "target": "DG-GAP-PROJECT-FILES-001",
-        "reviewBasis": "official-page-lead",
-        "evidenceUrl": null
+        "reviewBasis": "official-page-body",
+        "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/using-file-and-code-templates.html"
       }
     },
     {
@@ -7673,8 +7679,8 @@
       "manualTriage": {
         "verdict": "existing-gap-group",
         "target": "DG-GAP-PROJECT-FILES-001",
-        "reviewBasis": "official-page-lead",
-        "evidenceUrl": null
+        "reviewBasis": "official-page-body",
+        "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/working-with-files.html"
       }
     },
     {
@@ -8078,17 +8084,17 @@
   ],
   "manualTriageSummary": {
     "totalReviewed": 557,
-    "officialBodyChecked": 225,
+    "officialBodyChecked": 239,
     "byVerdict": {
       "new-independent-flow": 46,
-      "existing-gap-group": 159,
+      "existing-gap-group": 158,
       "existing-96-row": 165,
       "settings-vendor-plugin": 137,
-      "documentation-only": 50
+      "documentation-only": 51
     },
     "sourceFile": "datagrip-p0-topic-triage-20261202.json",
     "firstPassCountsRemainHistorical": true,
-    "officialLeadOnlyChecked": 174,
+    "officialLeadOnlyChecked": 160,
     "titleOnly": 158
   }
 }

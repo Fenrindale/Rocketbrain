@@ -17,14 +17,14 @@
     "backlogFollowUp": 370,
     "byVerdict": {
       "new-independent-flow": 46,
-      "existing-gap-group": 159,
+      "existing-gap-group": 158,
       "existing-96-row": 165,
       "settings-vendor-plugin": 137,
-      "documentation-only": 50
+      "documentation-only": 51
     },
-    "officialBodyChecked": 225,
+    "officialBodyChecked": 239,
     "originalUiInteractionChecked": 0,
-    "officialLeadOnlyChecked": 174,
+    "officialLeadOnlyChecked": 160,
     "titleOnly": 158,
     "officialVendorTypes": 51,
     "completeSupportVendors": 29,
@@ -3647,10 +3647,12 @@
       "workGroup": "settings-keymap",
       "verdict": "existing-gap-group",
       "target": "DG-GAP-PROJECT-FILES-001",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "7420a03d2cffc824f68da4695ac9b70cf9eff2e1341156143a88e6d5c443af2d",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/configure-project-settings.html",
+      "bodyFinding": "Project-only Settings marked; New Projects Setup changes defaults; VCS notification for new .idea files offers View files/Always Add/Don’t Ask Again and persists pending choice. Git worktree workspace.xml conflicts are documented."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/configure-the-sql-code-style.html",
@@ -4372,10 +4374,12 @@
       "workGroup": "project-clone",
       "verdict": "existing-96-row",
       "target": "DG-085,DG-088",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "f85fed994595ac3f8e5c9543e5526b30003763cbc91856073138f321ef80608e",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/databases-in-the-version-control-system.html",
+      "bodyFinding": "VCS database flow: Git/GitHub plugins, Git account, clone and Attach project, dump live source to DDL files, DDL Mapping scope, commit/push, pull and migrate via Script Preview. Migration dialog note says user may need to remove unwanted DDL manually."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/databases.html",
@@ -4482,11 +4486,13 @@
       "verdict": "existing-gap-group",
       "target": "DG-GAP-ORACLE-DEBUG-001",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "official-page-lead",
-      "confidence": "low: official article lead read; action mapping remains provisional",
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
       "firstPassKind": "new-candidate",
       "bodySourceSha256": "463f4b3a1680de6a00121bf3793174e5bfd5ef324eda0b6829812238409f3a65",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/debug-tool-window.html",
+      "bodyFinding": "Oracle-only Debug window has session tabs, Frames/Variables/Watches/Console and toolbar options. Shared generic article also lists Threads/Memory/Overhead; do not infer every generic tab appears for Oracle PL/SQL until original UI observed."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/debugging-code.html",
@@ -4495,11 +4501,13 @@
       "verdict": "existing-gap-group",
       "target": "DG-GAP-ORACLE-DEBUG-001",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "official-page-lead",
-      "confidence": "low: official article lead read; action mapping remains provisional",
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
       "firstPassKind": "new-candidate",
       "bodySourceSha256": "b84b098972169640a5c7309e9efc96441414d531af55bb6c418b9fc35d7d57b8",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/debugging-code.html",
+      "bodyFinding": "Only Oracle PL/SQL debugger: privileges DEBUG CONNECT SESSION/DEBUG ANY PROCEDURE and DBMS_DEBUG package, compile object With DEBUG, anonymous block for procedure/package, DML to trigger, then Debug. Pause alone does not allow full evaluation."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/debugging-in-kubernetes.html",
@@ -4521,11 +4529,13 @@
       "verdict": "existing-96-row",
       "target": "DG-086",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "official-page-lead",
-      "confidence": "low: official article lead read; action mapping remains provisional",
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
       "firstPassKind": "new-candidate",
       "bodySourceSha256": "49d056248f683596269aa280a847dda68bc1a82eb2c42c07f5beb63f1bd98a29",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/diagrams.html",
+      "bodyFinding": "Settings | Diagrams configures schema diagram key/all columns, query-plan attributes, default layout/scope, fit after layout and relayout on added elements."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/dialogs.html",
@@ -4823,10 +4833,12 @@
       "workGroup": "project-clone",
       "verdict": "existing-gap-group",
       "target": "DG-GAP-VCS-FULL-001",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "29a8ee1b07bc9d893035a5ea0be3079e025781b2ad233a6effdbba84131605bf",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/enabling-version-control.html",
+      "bodyFinding": "Alt+Backtick/Git | Enable Version Control Integration opens VCS selector; project attached directories get per-root mappings; unregistered root notification offers Add roots or Ignore."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/encoding.html",
@@ -4856,11 +4868,13 @@
       "verdict": "existing-gap-group",
       "target": "DG-GAP-ORACLE-DEBUG-001",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "official-page-lead",
-      "confidence": "low: official article lead read; action mapping remains provisional",
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
       "firstPassKind": "unclear",
       "bodySourceSha256": "f642cb0c97f6a4b7ab238ef6de3a53d1469a662dcf61a998bbf81bf04ac86bd3",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/examining-suspended-program.html",
+      "bodyFinding": "Evaluate expressions only after breakpoint suspension; manual Pause does not grant full evaluation. Watches are frame-scoped, persist across rerun, show errors when out of context; Alt+F10 returns to execution point."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/exasol.html",
@@ -7562,11 +7576,13 @@
       "verdict": "existing-gap-group",
       "target": "DG-GAP-ORACLE-DEBUG-001",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "official-page-lead",
-      "confidence": "low: official article lead read; action mapping remains provisional",
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
       "firstPassKind": "new-candidate",
       "bodySourceSha256": "a100c3b8aacbeb2607d85398ee28ef0e5b4e5cd7ca5f74cb74a977dc7562671f",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-debugger.html",
+      "bodyFinding": "Tools | Debugger controls show/focus/hide window, centered execution point, line-click Run to Cursor, breakpoint removal method and confirmation."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-docker-compose.html",
@@ -8249,10 +8265,12 @@
       "workGroup": "settings-keymap",
       "verdict": "existing-gap-group",
       "target": "DG-GAP-IDE-SHELL-TOOLS-001",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "32fecd5e1254982c0345e9026e55e244655e1d2c03ad275cca048f5559069a78",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-terminal.html",
+      "bodyFinding": "Terminal is separately installed plugin; Classic/Reworked engines differ; Reworked command completion local Bash/Zsh/PowerShell only. Project start directory/env differs from application shell path. Override IDE shortcuts changes key routing."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-web-browsers.html",
@@ -8392,12 +8410,20 @@
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-version-control.html",
       "title": "Version control settings | DataGrip Documentation",
       "workGroup": "settings-keymap",
-      "verdict": "existing-gap-group",
-      "target": "DG-GAP-VCS-FULL-001",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "verdict": "documentation-only",
+      "target": "landing-page",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "0968516dc51cf9523e61f0a689f741a820ea041630faed0962a069b29bff8a82",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-version-control.html",
+      "bodyFinding": "Version Control settings landing page links Confirmation, Directory Mappings, Changelists, GitHub and Git; no independent action or dialog in this article.",
+      "previousTriage": {
+        "verdict": "existing-gap-group",
+        "target": "DG-GAP-VCS-FULL-001",
+        "reviewBasis": "official-page-lead"
+      },
+      "correctionReason": "Article body is a settings category index only."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/share-code-with-gists.html",
@@ -8600,11 +8626,13 @@
       "verdict": "existing-gap-group",
       "target": "DG-GAP-ORACLE-DEBUG-001",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "official-page-lead",
-      "confidence": "low: official article lead read; action mapping remains provisional",
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
       "firstPassKind": "unclear",
       "bodySourceSha256": "662ff5e3db74c20d95e50464d0ecbe88967195e848eac9bc298d57ca8a5b031e",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/stepping-through-the-program.html",
+      "bodyFinding": "F8/F7/Shift+F8/Alt+F9 step; Oracle Graceful vs Native stepping differs. Native cannot pause/manage breakpoints and no valid breakpoint runs whole routine; Pause at begin setting changes initial stop."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/sticky-lines.html",
@@ -9107,11 +9135,13 @@
       "verdict": "existing-gap-group",
       "target": "DG-GAP-ORACLE-DEBUG-001",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "official-page-lead",
-      "confidence": "low: official article lead read; action mapping remains provisional",
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
       "firstPassKind": "new-candidate",
       "bodySourceSha256": "7e18ceb26b89880c15872a1e61a02ed91a67e3ab10aac3329170916d8f90133f",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/using-breakpoints.html",
+      "bodyFinding": "Ctrl+F8 or gutter toggles breakpoint; Mute, disabled, drag/copy, Breakpoints dialog/group/description and Bookmarks list are distinct states. External file moves recognized only if IDE running."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/using-code-editor.html",
@@ -9151,10 +9181,12 @@
       "workGroup": "project-clone",
       "verdict": "existing-gap-group",
       "target": "DG-GAP-PROJECT-FILES-001",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "ce902f596c36af9d1b56de223af4fe368d4b4947b45c6dde187fb38c3bdda921",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/using-file-and-code-templates.html",
+      "bodyFinding": "File | New and file context New use templates; global and project schemes, internal immutable templates, custom body/extension/name, Save File as Template and Velocity variables are separate settings."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/using-git-integration.html",
@@ -9609,10 +9641,12 @@
       "workGroup": "project-clone",
       "verdict": "existing-gap-group",
       "target": "DG-GAP-PROJECT-FILES-001",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "0be0d554c2e223e9bbff501b473d5789d589495b068e41fcead61a952d8eff0a",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/working-with-files.html",
+      "bodyFinding": "Query file can be project/VCS and attached; query console always data-source-attached outside project; scratch default unattached; user file can be attached across projects. Query console/scratch/user file resolve modes differ."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/working-with-git-tutorial.html",
@@ -10167,6 +10201,60 @@
       "cancel": "DELETE/UPDATE warning dismissal should not execute; installed UI test required",
       "error": "No WHERE warning and inspection severity vary by context",
       "success": "Explicit Execute proceeds; Problems preview/quick fix/export states available",
+      "originalUIVerified": false
+    },
+    {
+      "id": "DG-WF-ORACLE-DEBUG",
+      "relatedBaseline": [
+        "DG-GAP-ORACLE-DEBUG-001"
+      ],
+      "sourceUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/debugging-code.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/using-breakpoints.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/stepping-through-the-program.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-debugger.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/debug-tool-window.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/examining-suspended-program.html"
+      ],
+      "entry": "Oracle PL/SQL source > Recompile With DEBUG > anonymous block or trigger DML > Debug",
+      "settings": "Privileges, Graceful/Native stepping, pause-at-begin and debug window behavior",
+      "cancel": "Stop Ctrl+F2 or close session tab; manual Pause differs from breakpoint hit",
+      "error": "Missing privileges/compile/valid breakpoint and watch out-of-context are distinct failures",
+      "success": "Breakpoint-suspended Oracle code exposes frame, watch and stepping controls; generic shared tabs unconfirmed",
+      "originalUIVerified": false
+    },
+    {
+      "id": "DG-WF-VCS-DDL-ROUNDTRIP",
+      "relatedBaseline": [
+        "DG-085",
+        "DG-088",
+        "DG-GAP-REMOTE-VCS-001"
+      ],
+      "sourceUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/databases-in-the-version-control-system.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/enabling-version-control.html"
+      ],
+      "entry": "Git | Clone > Attach; Dump to DDL Data Source; DDL Mapping; Commit/Push or Pull; Apply from DDL",
+      "settings": "Project attached root/VCS mapping, selected schemas, Auto sync, migration preview",
+      "cancel": "Clone/Open Project/DDL dump/migration cancellation needs direct UI",
+      "error": "Invalid mapping, absent plugin/account, unwanted generated DDL and migration failure require separate states",
+      "success": "DDL files synchronize with repository and chosen migration applies to live source only after review",
+      "originalUIVerified": false
+    },
+    {
+      "id": "DG-WF-TERMINAL-ENGINE",
+      "relatedBaseline": [
+        "DG-GAP-IDE-SHELL-TOOLS-001",
+        "DG-NEW-PLUGIN-MANAGEMENT"
+      ],
+      "sourceUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-terminal.html"
+      ],
+      "entry": "Settings | Plugins | Terminal then Settings | Tools | Terminal",
+      "settings": "Classic/Reworked, local shell, project start directory/env, IDE-shortcut override",
+      "cancel": "Settings Cancel discards pending changes; installation cancel/restart needs direct UI",
+      "error": "Plugin absent or non-local Reworked completion unsupported",
+      "success": "Terminal opens with configured engine and focus/key behavior",
       "originalUIVerified": false
     }
   ]

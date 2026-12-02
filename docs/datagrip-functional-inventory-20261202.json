@@ -3287,6 +3287,22 @@
         "historicalScope": "지원되는 테이블·FK·뷰와 저장 프로시저·스칼라 함수·트리거를 의존 순서의 검토 SQL로 저장한다. 객체의 생성 문맥과 실행 순서를 보존하고 보이는 의존성에 변경이 생기면 저장을 거부한다.",
         "installedEvidence": null,
         "directParityAssessment": "not-verified"
+      },
+      "vcsDdlAcceptance": {
+        "sourceUrls": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/databases-in-the-version-control-system.html"
+        ],
+        "entry": "Clone and Attach project, create DDL source and mapping, commit/push or pull, Migration Preview and Execute",
+        "requiredStages": [
+          "Git/GitHub plugin and account",
+          "clone then Attach",
+          "DDL dump files",
+          "live-to-DDL scope mapping",
+          "commit/push or pull",
+          "review generated migration and execute"
+        ],
+        "officialCaveat": "Migration dialog may include unwanted DDL scripts requiring manual removal; no atomic distributed DDL claim",
+        "originalUIVerified": false
       }
     },
     {
@@ -3320,6 +3336,22 @@
         "historicalScope": "활성 MySQL·MariaDB 스키마의 ERD를 열고 테이블, 키, 관계와 인접 테이블을 탐색한다. 접근 가능한 범위와 복합 FK 순서를 표시한다.",
         "installedEvidence": null,
         "directParityAssessment": "not-verified"
+      },
+      "diagramSettingsAcceptance": {
+        "sourceUrls": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/diagrams.html"
+        ],
+        "entry": "Settings | Diagrams",
+        "options": [
+          "key columns",
+          "other columns",
+          "query-plan attributes",
+          "default layout",
+          "scope",
+          "fit after layout",
+          "relayout on added elements"
+        ],
+        "originalUIVerified": false
       }
     },
     {
@@ -3977,7 +4009,9 @@
       "officialUrls": [
         "https://www.jetbrains.com/help/datagrip/2026.3/set-up-a-git-repository.html",
         "https://www.jetbrains.com/help/datagrip/2026.3/set-up-a-github-account.html",
-        "https://www.jetbrains.com/help/datagrip/2026.3/create-open-and-move-projects.html"
+        "https://www.jetbrains.com/help/datagrip/2026.3/create-open-and-move-projects.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/databases-in-the-version-control-system.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/enabling-version-control.html"
       ],
       "scope": "Git/VCS/File 진입, URL 또는 GitHub 계정 목록, 서버 주소·토큰·SSH/HTTPS, clone 대상·shallow/submodule, Trust/Preview/Do not Open, 새 프로젝트·기존 프로젝트 첨부, 실패·재시도",
       "pluginCondition": "Git bundled; GitHub integration requires separate GitHub plugin",
@@ -3985,7 +4019,36 @@
         "DG-088",
         "DG-094",
         "DG-095"
-      ]
+      ],
+      "cloneToDatabaseAcceptance": {
+        "sourceUrls": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/databases-in-the-version-control-system.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/ddl-data-sources.html"
+        ],
+        "states": [
+          {
+            "id": "DG-REMOTE-VCS-01",
+            "entry": "Git | Clone",
+            "result": "Repository URL/directory chosen; Open Project dialog can Attach cloned directory to current project"
+          },
+          {
+            "id": "DG-REMOTE-VCS-02",
+            "entry": "Explorer live source > Dump to DDL Data Source",
+            "result": "SQL files generated in attached repository directory"
+          },
+          {
+            "id": "DG-REMOTE-VCS-03",
+            "entry": "Data Sources and Drivers | DDL Mappings",
+            "result": "Live and DDL source pair maps selected schemas; optional Dump DDL prompt can be deferred"
+          },
+          {
+            "id": "DG-REMOTE-VCS-04",
+            "entry": "Commit/Push or Pull then Explorer SQL Scripts | Apply from DDL",
+            "result": "VCS synchronizes DDL files; Migration Script Preview may require manual removal of unwanted DDL before Execute"
+          }
+        ],
+        "originalUIVerified": false
+      }
     },
     {
       "id": "DG-GAP-DATA-SOURCE-TEMPLATE-001",
@@ -4051,7 +4114,56 @@
       ],
       "scope": "Debug 컴파일·중단점·step·evaluate·watch·오류·종료",
       "pluginCondition": "Oracle database and debug privileges",
-      "relationToBaseline": []
+      "relationToBaseline": [],
+      "workflowAcceptance": {
+        "sourceUrls": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/debugging-code.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/using-breakpoints.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/stepping-through-the-program.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/settings-debugger.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/debug-tool-window.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/examining-suspended-program.html"
+        ],
+        "evidenceKind": "official-documentation-contract; original Oracle UI and Rocketbrain parity unverified",
+        "states": [
+          {
+            "id": "DG-ORACLE-DEBUG-01",
+            "entry": "Oracle routine/package/trigger source and Run Procedure",
+            "precondition": "DEBUG CONNECT SESSION, DEBUG ANY PROCEDURE, DBMS_DEBUG access",
+            "result": "Oracle PL/SQL compile With DEBUG and Execute Routine anonymous block or DML trigger path"
+          },
+          {
+            "id": "DG-ORACLE-DEBUG-02",
+            "entry": "Gutter/Ctrl+F8 and Breakpoints Ctrl+Shift+F8",
+            "precondition": "Oracle debuggable source",
+            "result": "Breakpoint add/remove/disable/mute/group; breakpoint survives project reopening unless explicitly removed"
+          },
+          {
+            "id": "DG-ORACLE-DEBUG-03",
+            "entry": "Debug tool window stepping toolbar",
+            "precondition": "Oracle session stopped at valid breakpoint",
+            "result": "F8/F7/Shift+F8/Alt+F9 step and run to cursor; Graceful versus Native controls differ"
+          },
+          {
+            "id": "DG-ORACLE-DEBUG-04",
+            "entry": "Variables/Watches/Frames and expression evaluation",
+            "precondition": "breakpoint suspension; manual Pause alone lacks full evaluation",
+            "result": "Frame-scoped watches persist across rerun; out-of-context errors display; Alt+F10 returns to execution point"
+          },
+          {
+            "id": "DG-ORACLE-DEBUG-05",
+            "entry": "Tools | Debugger settings",
+            "precondition": "Oracle debug feature available",
+            "result": "Show/focus/hide debug window, pause-at-begin, stepping mode and breakpoint removal preference affect UI"
+          },
+          {
+            "id": "DG-ORACLE-DEBUG-06",
+            "entry": "Debug session tab close / Ctrl+F2",
+            "precondition": "active debug session",
+            "result": "Selected session terminates; generic Threads/Memory/Overhead text is not proof those tabs appear in Oracle PL/SQL"
+          }
+        ]
+      }
     },
     {
       "id": "DG-GAP-PROJECT-FILES-001",
@@ -4066,7 +4178,40 @@
       "relationToBaseline": [
         "DG-094",
         "DG-095"
-      ]
+      ],
+      "fileTypesAcceptance": {
+        "sourceUrls": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/working-with-files.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/using-file-and-code-templates.html"
+        ],
+        "states": [
+          {
+            "id": "DG-FILES-01",
+            "type": "Query file",
+            "result": "Can reside in project or attached directory, attach to data source, join VCS; Playground resolve mode"
+          },
+          {
+            "id": "DG-FILES-02",
+            "type": "Query console",
+            "result": "Always associated with data source and stored in Scratches and Consoles outside project"
+          },
+          {
+            "id": "DG-FILES-03",
+            "type": "Scratch",
+            "result": "Unattached draft outside project by default; optional SQL source association; Script resolve mode"
+          },
+          {
+            "id": "DG-FILES-04",
+            "type": "User file",
+            "result": "Physical file attachable across projects/VCS; Script resolve mode and SQL Resolution Scope mapping"
+          },
+          {
+            "id": "DG-FILES-05",
+            "type": "File template",
+            "result": "Global/project scheme, internal/custom templates and New file body/extension/name differ"
+          }
+        ]
+      }
     },
     {
       "id": "DG-GAP-ADDITIONAL-UI-001",
@@ -4164,7 +4309,30 @@
         "DG-094",
         "DG-095",
         "DG-096"
-      ]
+      ],
+      "terminalAcceptance": {
+        "sourceUrls": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-terminal.html"
+        ],
+        "pluginCondition": "Terminal plugin separately installable and may require restart",
+        "states": [
+          {
+            "id": "DG-TERMINAL-01",
+            "entry": "Settings | Plugins > Terminal",
+            "result": "Install/enable then restart if prompted"
+          },
+          {
+            "id": "DG-TERMINAL-02",
+            "entry": "Settings | Tools | Terminal",
+            "result": "Classic or Reworked engine, shell path, project start directory/env and focus behavior configured"
+          },
+          {
+            "id": "DG-TERMINAL-03",
+            "entry": "Terminal focus with Override IDE Shortcuts",
+            "result": "Shell-specific keys or IDE keys take precedence according to setting; Reworked completion local Bash/Zsh/PowerShell only"
+          }
+        ]
+      }
     },
     {
       "id": "DG-GAP-VCS-FULL-001",
@@ -4179,7 +4347,35 @@
       "pluginCondition": "VCS provider/plugin-dependent",
       "relationToBaseline": [
         "DG-088"
-      ]
+      ],
+      "directoryMappingAcceptance": {
+        "sourceUrls": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/enabling-version-control.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/configure-project-settings.html"
+        ],
+        "states": [
+          {
+            "id": "DG-VCS-MAP-01",
+            "entry": "Alt+Backtick or Git | Enable Version Control Integration",
+            "result": "VCS selector maps project root only when plugin enabled"
+          },
+          {
+            "id": "DG-VCS-MAP-02",
+            "entry": "Settings | Version Control | Directory Mappings",
+            "result": "Attached directory gets its own VCS; None disables mapping"
+          },
+          {
+            "id": "DG-VCS-MAP-03",
+            "entry": "Unregistered Git/Mercurial root notification",
+            "result": "Add roots or Ignore; new roots trigger later notification"
+          },
+          {
+            "id": "DG-VCS-MAP-04",
+            "entry": "Project .idea configuration-file notification",
+            "result": "View files, Always Add or Don’t Ask Again controls VCS scheduling; personal workspace.xml ignored"
+          }
+        ]
+      }
     },
     {
       "id": "DG-GAP-2026-3-RESULT-UI-001",
