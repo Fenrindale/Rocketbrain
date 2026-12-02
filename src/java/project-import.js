@@ -123,7 +123,7 @@ function reviewProjectSelection(selection) {
     sourceRoots: Object.freeze(sourceRoots.map(item => Object.freeze(item))),
     existingSources,
     fingerprint,
-    reviewId: hash([root, chosenFile, available.map(item => [item.file, item.digest,
+    reviewId: hash([root, chosenFile, selectedModels.map(item => [item.file, item.digest,
       item.moduleGraph?.fingerprint]),
       sourceRoots, existingSources, fingerprint])
   });

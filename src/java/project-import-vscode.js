@@ -233,7 +233,7 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
   }
 
   async function importProject(argument) {
-    const selected = argument?.uri || argument;
+    const selected = argument?.resourceUri || argument?.uri || argument;
     const picked = selected || (await window.showOpenDialog({
       title: 'Open an Existing Java Project', openLabel: 'Review Project',
       canSelectFiles: true, canSelectFolders: true, canSelectMany: false

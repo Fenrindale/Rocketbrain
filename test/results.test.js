@@ -225,6 +225,19 @@ test('actual result Webview renders database values as text and routes history/c
   host.finish(firstId, firstResult);
   await lastPost;
 
+  await t.test('a narrow Database Output panel keeps the first SQL row above its status footer', async () => {
+    await page.setViewportSize({ width: 660, height: 300 });
+    try {
+      await page.locator('#result-content').evaluate(element => { element.scrollTop = 0; });
+      const row = await page.locator('#grid tbody tr').first().boundingBox();
+      const footer = await page.locator('#status').boundingBox();
+      assert.ok(row && footer && row.y >= 0 && row.y + row.height <= footer.y,
+        'The first query row is hidden below the Database Output footer.');
+    } finally {
+      await page.setViewportSize({ width: 1280, height: 800 });
+    }
+  });
+
   await t.test('HTML-like cells, column titles and source labels stay literal; NULL and full long values remain accessible', async () => {
     assert.equal(await page.locator('#source').textContent(), '<b>MySQL source</b>');
     assert.equal(await page.locator('thead th').nth(1).textContent(), heading);
@@ -699,6 +712,31 @@ test('actual result Webview renders database values as text and routes history/c
     const edited = (...key) => page.getByRole('button', { name: 'Edit row ' + key[0] + ' column ' + key[1] });
     const changesSent = () => page.evaluate(id => window.__sent.filter(message => message.id === id && message.type === 'draftChanged').length, id);
     const initial = await changesSent();
+
+    await page.setViewportSize({ width: 660, height: 300 });
+    try {
+      await page.locator('#result-content').evaluate(element => { element.scrollTop = 0; });
+      const firstEditableRow = await page.locator('#grid tbody tr').first().boundingBox();
+      const footer = await page.locator('#status').boundingBox();
+      assert.ok(firstEditableRow && footer && firstEditableRow.y + firstEditableRow.height <= footer.y,
+        'The first editable table row is hidden below the Database Output footer.');
+      const sections = await page.locator('#result-content').evaluate(content =>
+        [...content.children].filter(element => element.getClientRects().length &&
+          getComputedStyle(element).display !== 'none').map(element => ({
+          id: element.id, top: element.getBoundingClientRect().top,
+          bottom: element.getBoundingClientRect().bottom
+        })));
+      for (let index = 1; index < sections.length; index++) {
+        assert.ok(sections[index - 1].bottom <= sections[index].top + 1,
+          `${sections[index - 1].id} overlaps ${sections[index].id} in a narrow panel.`);
+      }
+      await edited('one', 'label').click();
+      await page.getByRole('button', { name: 'Edit Cell', exact: true }).click();
+      assert.equal(await editor.isVisible(), true);
+      await editor.getByRole('button', { name: 'Cancel' }).click();
+    } finally {
+      await page.setViewportSize({ width: 1280, height: 800 });
+    }
 
     await edited('one', 'note').press('F2');
     assert.equal(await focused.getAttribute('id'), 'cell-null');

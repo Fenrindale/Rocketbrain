@@ -74,7 +74,11 @@ Craft의 Windows UI Automation 트리에는 DataGrip 내부 버튼 대신 시스
 
 ## 엔진별 판정 단위
 
-공식 Data Sources and Drivers 안내에는 29개 엔진·서비스별 연결 문서가 있다(`D2`). Rocketbrain의 이전 Desktop 재점검(`R`)에서 **기본 Explorer와 편집 가능한 결과 그리드에 통합됐다고 확인한 것은 MySQL·MariaDB**다. PostgreSQL은 범용 JDBC 조회와 별도 제한적 편집 경로, SQLite·DuckDB·MongoDB는 별도 도구, Oracle은 주로 루틴 디버깅이며 일반 데이터 소스 탐색·SQL·그리드는 통합되지 않았다. Microsoft SQL Server 전용 공급자도 없다. 이는 이번에 실서버를 다시 시험한 결과가 아니다.
+2026년 12월 2일 Rocketbrain 0.28.0의 격리 설치본에서는 MySQL 8.4.13과 MariaDB 11.4.8 각각에 대해 데이터 소스 Test Connection·Save and Connect, Explorer, SQL `Ctrl+Enter`, 기본 크기 Output의 첫 SQL·테이블 행, 그리드 편집·SQL 검토·커밋 후 별도 클라이언트 조회, `Ctrl+Alt+Shift+F` 전체 행 검색을 직접 확인했다. 오른쪽 DB 기본 배치에서는 별도 OUTLINE 탭이 보이지 않았다. [0.28.0 설치본 기록](desktop-0280-installed-verification-20261202.md)
+
+현재 Rocketbrain의 데이터 소스 입력은 간단한 연결 폼과 별도 고급 설정 경로로 나뉜다. 위 `DB-03`의 단일 Data Sources and Drivers 대화상자와 탭별 설정 흐름은 아직 구현·설치본 대조가 필요하다. DataGrip 원본 대화창은 이번 Craft CLI에서 직접 열지 못했으므로 `D/U` 판정을 유지한다.
+
+공식 Data Sources and Drivers 안내에는 29개 엔진·서비스별 연결 문서가 있다(`D2`). Rocketbrain의 이번 설치본에서 **기본 Explorer와 편집 가능한 결과 그리드까지 확인한 것은 MySQL·MariaDB**다. PostgreSQL은 범용 JDBC 조회와 별도 제한적 편집 경로, SQLite·DuckDB·MongoDB는 별도 도구, Oracle은 주로 루틴 디버깅이며 일반 데이터 소스 탐색·SQL·그리드는 통합되지 않았다. Microsoft SQL Server 전용 공급자도 없다. MySQL·MariaDB 외 엔진은 이번에 다시 시험하지 않았다.
 
 | 검수 묶음 | 완료에 필요한 독립 확인 |
 | --- | --- |

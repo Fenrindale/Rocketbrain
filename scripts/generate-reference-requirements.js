@@ -17,10 +17,15 @@ assert.equal(currentById.size, current.rows.length, 'duplicate current IDs');
 assert.equal(new Set(initial.features.map((row) => row.id)).size, initial.features.length, 'duplicate initial IDs');
 
 const sourceAdditions = {
-  'IDEA-001': '빈 Java 창의 Home·최근 프로젝트와 첫 실행 설정 선택 화면을 연결하고 0.27.0 격리 설치본에서 Home 진입·배치를 부분 확인했다.',
+  'IDEA-001': '빈 Java 창의 Home·최근 프로젝트와 첫 실행 설정 선택 화면을 연결했다. 0.28.0 격리 설치본에서 Home Import가 네이티브 선택창을 여는 것을 확인했다.',
   'IDEA-003': 'Edit > Find에서 현재 파일·프로젝트 찾기/바꾸기 명령을 연결했다. 결과창과 팝업 동등성은 미판정이다.',
-  'IDEA-042': 'Maven·Gradle·Eclipse 및 일반 Java 소스 폴더 가져오기, 중첩 Maven·정적 Gradle 모듈 검토와 일반 Java Sources Root 변경을 연결했다. 복사한 Spring 표본의 JDT 결과는 확인했으나 Desktop 가져오기 버튼은 미검증이다.',
-  'DG-001': '0.27.0 격리 설치본에서 중앙 New Data Source와 왼쪽 MySQL 버튼이 연결 설정 창을 여는 것을 확인했다. 이 설치본의 실서버 접속은 미검증이다.',
+  'IDEA-042': 'Maven·Gradle·Eclipse 및 일반 Java 소스 폴더 가져오기와 모듈 검토를 연결했다. 0.28.0 격리 설치본에서 Project 우클릭→Import→네이티브 검토 승인 뒤 Spring Maven 4개·Gradle 2개 구성요소를 JDT가 보고했다.',
+  'DG-001': '0.28.0 격리 설치본에서 MySQL 데이터 소스의 Test Connection·Save and Connect·탐색기·SQL 콘솔을 실제 MySQL 8.4.13에서 확인했다.',
+  'DG-002': '0.28.0 격리 설치본에서 MariaDB 데이터 소스의 Test Connection·Save and Connect·탐색기·SQL 콘솔을 실제 MariaDB 11.4.8에서 확인했다.',
+  'DG-044': '0.28.0 격리 설치본에서 MySQL·MariaDB SQL 콘솔의 Ctrl+Enter가 현재 SQL을 실행하고 결과 행을 표시했다.',
+  'DG-048': '0.28.0 격리 설치본에서 두 DB의 그리드 변경을 Apply·Commit하고 별도 SQL 클라이언트에서 저장 값을 다시 읽었다.',
+  'DG-062': '0.28.0 격리 설치본에서 두 DB의 결과 그리드를 편집하고 Stage·Review SQL·Apply·Commit 경로를 눌렀다. 원본 DataGrip 팝업과 전체 화면 동등성은 미판정이다.',
+  'DG-063': '0.28.0 격리 설치본에서 두 DB의 Stage와 Review SQL을 누른 뒤 Apply·Commit했으며, 독립 클라이언트로 저장 결과를 확인했다.',
   'DG-023': '선택한 MySQL/MariaDB 테이블·뷰의 SQL Scripts > SQL Generator에서 원본 DDL 또는 검토된 재생 SQL을 열고 복사·저장하도록 연결했다.',
   'DG-045': 'Run 메뉴·SQL 파일 우클릭·DB 탐색기의 SQL Scripts에서 검토 후 SQL 스크립트 실행 경로를 연결했다.',
   'DG-061': '검색어·일치 방식·열·대소문자·DB 범위를 한 화면에서 입력하고 FULLTEXT 인덱스 경로를 선택하도록 연결했다. 원본 팝업 구조와 검색 결과의 행 이동은 미판정이다.',
@@ -28,7 +33,8 @@ const sourceAdditions = {
   'DG-072': 'CSV·TSV·XLSX 파일을 DB 가져오기 없이 표로 여는 별도 Data 화면을 연결했다. 파일 표와 DB Import는 독립 흐름이다.',
   'DG-085': 'SQL Generator의 원본 DDL·선택 객체 재생 SQL 검토 경로를 추가했다. 전체 생성 옵션은 미구현이다.',
   'DG-094': 'DataGrip 프로젝트 새로 만들기·열기·최근·폴더 첨부와 Files의 루트·스크래치·현재 콘솔 목록을 소스에 연결했다.',
-  'DG-095': 'View의 표시 설정과 첫 실행 Database Explorer/Files 도구창 경로를 보완했다. 0.27.0 격리 설치본에서 빈 DB 화면과 전용 Files 도크 진입을 확인했으나 전체 배치 동등성은 미판정이다.',
+  'DG-095': 'DB 기본 배치의 오른쪽 별도 OUTLINE 탭을 제거하고 새 프로필의 Database Output 첫 높이를 조정했다. DB 기본 오른쪽에는 Files만 보이는 것을 0.28.0 설치본에서 확인했다. 전체 배치 동등성은 미판정이다.',
+  'DG-096': '0.28.0 격리 설치본에서 두 DB의 Ctrl+Alt+Shift+F 전체 행 검색을 열고 실제 서버 값을 찾았다. 원본 검색 팝업의 동등성은 미판정이다.',
   'DG-096': '한 화면의 검색 옵션과 선택한 DB 탐색기 객체의 현재 연결 검증을 연결했다. 원본 팝업·결과 도구창 동등성은 미판정이다.',
 };
 
@@ -39,6 +45,7 @@ const rows = initial.features.map((reference) => {
   assert.ok(reference.jbSource?.url, `missing reference source: ${reference.id}`);
   assert.ok(reference.jbBehavior, `missing reference behavior: ${reference.id}`);
   assert.ok(reference.acceptance, `missing historical acceptance: ${reference.id}`);
+  const installedObservation = historical.installedObservation0280 ?? historical.installedObservation0270;
   return {
     id: reference.id,
     product: reference.product,
@@ -59,11 +66,11 @@ const rows = initial.features.map((reference) => {
     acceptanceOrigin: reference.id === 'DG-075' ? '2026-12-01-official-reference-scope-correction' : 'historical-feature-matrix-draft',
     workflowAcceptanceReview: 'pending',
     referenceDirectInteractionObservation: 'not-assessed',
-    rocketbrainDirectInteractionObservation: historical.installedObservation0270
-      ? 'desktop-0.27.0-partial-installed-interaction' : 'not-assessed',
-    ...(historical.installedObservation0270 ? {
-      rocketbrainDirectInteractionEvidence: historical.installedObservation0270.evidence,
-      rocketbrainDirectInteractionScope: historical.installedObservation0270.scope,
+    rocketbrainDirectInteractionObservation: installedObservation
+      ? `desktop-${historical.installedObservation0280 ? '0.28.0' : '0.27.0'}-partial-installed-interaction` : 'not-assessed',
+    ...(installedObservation ? {
+      rocketbrainDirectInteractionEvidence: installedObservation.evidence,
+      rocketbrainDirectInteractionScope: installedObservation.scope,
     } : {}),
     parityAssessmentThisRound: 'not-assessed',
     currentHistoricalStatus: historical.status,
@@ -146,6 +153,8 @@ const supplementalRequirements = [
     requirement: 'Home/File에서 시작해 프로젝트 선택, 모델 후보, 창 선택, 신뢰, JDK, 첫 빌드 동기화와 완료 화면까지 단계별로 판정한다.',
     detailedChecklist: 'docs/idea-project-import-audit-20261201.md',
     directReferenceInteractionObservation: 'not-assessed',
+    rocketbrainDirectInteractionObservation: 'desktop-0.28.0-maven-gradle-import-observed',
+    rocketbrainDirectInteractionEvidence: 'docs/desktop-0280-installed-verification-20261202.md',
     rocketbrainParityAssessmentThisRound: 'not-assessed',
   },
   {
@@ -194,7 +203,7 @@ const payload = {
   schemaVersion: 1,
   asOf: current.asOf,
   purpose: 'Reference and requirement register with bounded source progress; not a product parity score.',
-  method: 'Joined all initial reference rows to current historical feature rows by ID. Bounded 0.27.0 installed interactions are separate from source progress and reference-product parity.',
+  method: 'Joined all initial reference rows to current historical feature rows by ID. Bounded 0.27.0 and 0.28.0 installed interactions are separate from source progress and reference-product parity.',
   sources: {
     reference: 'research/feature-matrix/feature-matrix.json',
     historicalStatus: 'docs/feature-status.json',
@@ -211,8 +220,8 @@ const payload = {
     rocketbrainDirectInteractionNotAssessedThisRound: rows.filter((row) => row.rocketbrainDirectInteractionObservation === 'not-assessed').length,
     workflowAcceptancePendingReview: rows.filter((row) => row.workflowAcceptanceReview === 'pending').length,
     supplementalRequirementsOutsideHistoricalRows: supplementalRequirements.length,
-    rocketbrainDirectInteractionPartiallyObservedThisRound: rows.filter((row) => row.rocketbrainDirectInteractionObservation === 'desktop-0.27.0-partial-installed-interaction').length,
-    note: 'Historical implementation counts and zero verified full-product parity are inherited records. Three historical rows have bounded 0.27.0 installed interactions; none is a full workflow or original-product parity finding.',
+    rocketbrainDirectInteractionPartiallyObservedThisRound: rows.filter((row) => /desktop-0\.(?:27|28)\.0-partial-installed-interaction/.test(row.rocketbrainDirectInteractionObservation)).length,
+    note: 'Historical implementation counts and zero verified full-product parity are inherited records. Bounded 0.27.0 and 0.28.0 installed interactions do not establish a complete original-product workflow.',
   },
   rows,
   supplementalRequirements,

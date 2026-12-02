@@ -1,33 +1,34 @@
 {
-  "version": "0.181.0",
-  "asOf": "2026-12-01",
+  "version": "0.182.0",
+  "asOf": "2026-12-02",
   "total": 216,
   "fullProductParityVerified": false,
   "desktopAudit": {
     "baseline": "0.25.0 installed package and source",
-    "date": "2026-12-01",
+    "date": "2026-12-02",
     "method": "216 feature rows and 400 keymap rows checked against source registration, the installed Desktop manifest, and existing evidence. Historical tests do not establish current Desktop behavior or JetBrains product parity.",
     "rowAudit": "docs/functional-parity-audit-20261201.json",
     "summary": "docs/functional-parity-audit-20261201.md",
     "baselineInstalledRowEvidence": 2,
-    "latestInstalledVersion": "0.26.0",
-    "latestInstalledScopeRows": ["IDEA-001", "IDEA-042", "DG-072", "DG-095"],
+    "latestInstalledVersion": "0.28.0",
+    "latestInstalledScopeRows": ["IDEA-001", "IDEA-002", "IDEA-042", "DG-001", "DG-002", "DG-044", "DG-048", "DG-061", "DG-062", "DG-063", "DG-095", "DG-096"],
+    "latestInstalledEvidence": "docs/desktop-0280-installed-verification-20261202.md",
     "originalProductParityVerified": 0,
     "historicalImplementationRowsPendingCurrentDesktopValidation": 192,
     "selectedKeymapRowsHistoricallyVerified": 400,
     "latestDesktopAllKeyInputReverified": false
   },
   "projectImportAudit": {
-    "date": "2026-12-01",
+    "date": "2026-12-02",
     "checklist": "docs/idea-project-import-audit-20261201.md",
     "directlyObserved": "IntelliJ Home의 Open/New/Clone 진입점과 이미 열린 Maven 프로젝트의 Project 창만 Craft Anything CLI로 촬영했다.",
     "notDirectlyObserved": "프로젝트 선택, 구성 후보, 신뢰, JDK·빌드 도구 선택, 동기화와 오류 처리, 새 프로젝트 마법사의 내부 화면과 클릭 결과",
-    "implementationAssessment": "현재 소스에는 Home·File·Java Projects·Java Setup의 Import Project 진입과 Maven/Gradle/Eclipse·일반 Java 소스 폴더 후보, JDK·소스 루트·관찰된 모듈 검토, 일반 Java의 Sources Root 표시·해제, 신뢰 확인과 빌드 프로젝트의 명시적 JDT 재동기화가 있다. 복사한 실제 Spring Maven·Gradle fixture의 JDT LS 1.63.0 관찰에서 단일 프로젝트 소스 루트·모듈을 확인했다. Test/Resources/Excluded 역할 변경, 실제 Desktop 설치본과 IntelliJ 전체 화면·흐름은 검증되지 않았다.",
+    "implementationAssessment": "Home·Project 트리의 Import Project 진입과 Maven·Gradle·Eclipse·일반 Java 소스 후보 검토가 있다. 0.28.0 격리 설치본에서 Project 트리 우클릭, 네이티브 검토 승인, Spring Maven 4개 구성요소·Gradle 2개 구성요소의 JDT 결과를 확인했다. Home Import는 네이티브 선택창 진입까지만 확인했다. New 마법사, 창·신뢰·JDK 선택과 IntelliJ 원본의 전체 대화창 흐름은 동등성 미판정이다.",
     "relatedRows": ["IDEA-001", "IDEA-002", "IDEA-042", "IDEA-051", "IDEA-069", "IDEA-070", "IDEA-071", "IDEA-118"],
     "originalProductParityVerified": false
   },
   "referenceRequirementsAudit": {
-    "date": "2026-12-01",
+    "date": "2026-12-02",
     "baseline": "installed IntelliJ IDEA 2026.3 and DataGrip 2026.3 on Windows",
     "summary": "docs/reference-product-requirements-20261201.md",
     "rowRegister": "docs/reference-requirements-20261201.json",
@@ -45,7 +46,7 @@
   "currentSourceRound": {
     "date": "2026-12-01",
     "summary": "docs/reference-implementation-20261201.md",
-    "scope": "Source changes after the installed 0.26.0 baseline; no new installed desktop parity verdict.",
+    "scope": "0.28.0 source changes and bounded installed UI paths; no original-product parity verdict.",
     "supplementalRequirements": {
       "BOTH-WF-FIND-REPLACE-001": "partial-source-wired",
       "BOTH-WF-BOOKMARKS-001": "partial-source-wired",
@@ -63,9 +64,9 @@
       "DG-067-072-file-as-table": "partial-source-wired",
       "IDEA-042-source-root-and-modules": "partial-source-wired"
     },
-    "actualMysqlMariaDbVerification": "MySQL 8.4.13 and MariaDB 11.4.8 passed case-sensitive and insensitive prefix search, single-column FULLTEXT search, per-table cap, SQL script run and SQL Generator source/replay inputs against disposable local servers.",
-    "actualSpringJdtVerification": "Copied local Spring Maven and Gradle fixtures were observed by independent JDT LS 1.63.0 with Temurin JDK 25. Each reported the expected single Java project, main source root and module review; no installed Desktop click test was performed.",
-    "newInstalledDesktopInteractionVerified": false,
+    "actualMysqlMariaDbVerification": "0.28.0 isolated Desktop instances connected to disposable MySQL 8.4.13 and MariaDB 11.4.8 servers. Installed UI Test Connection, SQL Ctrl+Enter, default-sized result row, grid Stage/Review/Apply/Commit, independent client readback, and full-text row search passed for both engines.",
+    "actualSpringJdtVerification": "0.28.0 isolated Desktop UI Project context menu imported copied Spring Maven and Gradle fixtures after native review. JDT LS 1.63.0 reported four Maven components with three Java roots and two Gradle components with two Java roots. Full IntelliJ project wizard parity is not assessed.",
+    "newInstalledDesktopInteractionVerified": true,
     "referenceDialogInteractionVerified": false,
     "originalProductParityVerified": 0
   },
@@ -162,6 +163,11 @@
         "scope": "격리 설치본에서 첫 실행 건너뛰기와 Java Home의 왼쪽 세로 작업 버튼·중앙 빠른 작업·상단 겹침 해소를 확인했다.",
         "evidence": "docs/desktop-0270-installed-verification-20261201.md",
         "originalProductParityVerified": false
+      },
+      "installedObservation0280": {
+        "scope": "0.28.0 격리 설치본에서 Java Home의 Import 버튼이 네이티브 프로젝트 선택창을 열었다. 원본 IntelliJ의 전체 가져오기 흐름은 대조하지 않았다.",
+        "evidence": "docs/desktop-0280-installed-verification-20261202.md",
+        "originalProductParityVerified": false
       }
     },
     {
@@ -199,6 +205,11 @@
         "version": "0.10.0",
         "scope": "Alt+F1로 현재 Java 파일을 프로젝트 트리에서 찾아 선택하고 Ctrl+Alt+Insert로 해당 디렉터리에 항목을 만든다.",
         "evidence": "docs/desktop-keymap-0100-verification.json"
+      },
+      "installedObservation0280": {
+        "scope": "0.28.0 격리 설치본에서 Project 트리 우클릭 Import 뒤 Maven Spring 4개 구성요소와 Gradle Spring 2개 구성요소를 JDT가 보고했다.",
+        "evidence": "docs/desktop-0280-installed-verification-20261202.md",
+        "originalProductParityVerified": false
       }
     },
     {
@@ -1472,6 +1483,11 @@
         "status": "0.26.0-first-run-installed-partial",
         "basis": "빈 Maven 프로젝트의 설치본에서 JDK 감지, JDT LS·디버거 설치, 준비 완료 뒤 자동 시작, 재시작 후 Java 모드 자동 시작을 확인했다. IntelliJ의 새 프로젝트 마법사와 프로젝트별 JDK 선택 흐름은 별도 대조가 남았다.",
         "evidence": "test/desktop-java-setup.cjs"
+      },
+      "installedObservation0280": {
+        "scope": "0.28.0 격리 설치본에서 Maven·Gradle 프로젝트 검토와 네이티브 승인 뒤 Java 소스 루트와 구성요소를 JDT가 보고했다. 프로젝트별 JDK 마법사는 대조하지 않았다.",
+        "evidence": "docs/desktop-0280-installed-verification-20261202.md",
+        "originalProductParityVerified": false
       }
     },
     {
@@ -3905,6 +3921,11 @@
         "scope": "격리 설치본에서 중앙 New Data Source와 왼쪽 MySQL 버튼으로 연결 설정 창을 열고 취소했다. 실제 서버 연결은 이 설치본에서 시험하지 않았다.",
         "evidence": "docs/desktop-0270-installed-verification-20261201.md",
         "originalProductParityVerified": false
+      },
+      "installedObservation0280": {
+        "scope": "0.28.0 격리 설치본에서 MySQL 8.4.13 Test Connection·Save and Connect, 탐색기, SQL 콘솔과 결과를 실제 서버에 연결했다.",
+        "evidence": "docs/desktop-0280-installed-verification-20261202.md",
+        "originalProductParityVerified": false
       }
     },
     {
@@ -3931,6 +3952,11 @@
           "src/db/sequence-details.js",
           "test/mariadb-sequence-details-host.js"
         ],
+        "originalProductParityVerified": false
+      },
+      "installedObservation0280": {
+        "scope": "0.28.0 격리 설치본에서 MariaDB 11.4.8 Test Connection·Save and Connect, 탐색기, SQL 콘솔과 결과를 실제 서버에 연결했다.",
+        "evidence": "docs/desktop-0280-installed-verification-20261202.md",
         "originalProductParityVerified": false
       }
     },
@@ -5204,6 +5230,11 @@
         "version": "0.2.0-preview.3",
         "scope": "저장 데이터 소스를 선택하고 F4로 해당 SQL 콘솔을 연다. Ctrl+Enter로 문장을 실행하고 하단 Query Results에서 결과를 확인한다.",
         "evidence": "docs/desktop-profile.md"
+      },
+      "installedObservation0280": {
+        "scope": "0.28.0 격리 설치본에서 MySQL·MariaDB SQL 콘솔의 Ctrl+Enter로 실제 서버 조회 결과 첫 행이 기본 높이 패널에 보였다.",
+        "evidence": "docs/desktop-0280-installed-verification-20261202.md",
+        "originalProductParityVerified": false
       }
     },
     {
@@ -5334,6 +5365,11 @@
         "version": "0.2.0-preview.1",
         "scope": "상단 SQL 도구와 하단 Query Results에서 트랜잭션 제어를 제공한다.",
         "evidence": "docs/desktop-workspace-verification.json"
+      },
+      "installedObservation0280": {
+        "scope": "0.28.0 격리 설치본에서 두 DB의 그리드 변경을 Apply·Commit하고 별도 SQL 클라이언트로 값을 다시 읽었다.",
+        "evidence": "docs/desktop-0280-installed-verification-20261202.md",
+        "originalProductParityVerified": false
       }
     },
     {
@@ -5769,6 +5805,11 @@
         "version": "0.6.0-preview.1",
         "scope": "결과 그리드의 검색과 열 선택은 일반 Enter를 처리한다. SQL 실행·그리드 제출에 사용하는 수정 키 조합은 이 입력에서 실행되지 않는다.",
         "evidence": "docs/desktop-keymap-060-verification.json"
+      },
+      "installedObservation0280": {
+        "scope": "0.28.0 격리 설치본에서 두 DB의 Ctrl+Alt+Shift+F 전체 행 검색을 열어 커밋된 값을 찾았다. 원본 검색 팝업은 직접 비교하지 못했다.",
+        "evidence": "docs/desktop-0280-installed-verification-20261202.md",
+        "originalProductParityVerified": false
       }
     },
     {
@@ -5818,6 +5859,11 @@
         "version": "0.8.0",
         "scope": "결과 그리드의 Ctrl+Alt+B로 현재 개체의 DDL을 연다. 브라우저 검증으로 셀 Ctrl+C 복사를 확인했다.",
         "evidence": "docs/desktop-keymap-080-verification.json"
+      },
+      "installedObservation0280": {
+        "scope": "0.28.0 격리 설치본에서 두 DB의 기본 크기 결과 그리드 첫 행과 편집 버튼을 사용해 셀을 변경하고 저장 결과를 확인했다.",
+        "evidence": "docs/desktop-0280-installed-verification-20261202.md",
+        "originalProductParityVerified": false
       }
     },
     {
@@ -5853,6 +5899,11 @@
         "version": "0.5.0-preview.1",
         "scope": "수동 트랜잭션 그리드에서 Ctrl+Alt+Shift+Enter로 SQL을 검토한 뒤 같은 키로 현재 세션의 작업을 제출하고 커밋한다.",
         "evidence": "docs/desktop-keymap-050-verification.json"
+      },
+      "installedObservation0280": {
+        "scope": "0.28.0 격리 설치본에서 두 DB의 Stage Cell·Review SQL·Apply·Commit 경로를 눌러 변경 사항을 검토했다.",
+        "evidence": "docs/desktop-0280-installed-verification-20261202.md",
+        "originalProductParityVerified": false
       }
     },
     {
@@ -6863,6 +6914,11 @@
         "scope": "격리 설치본에서 Database Explorer의 빈 상태와 중앙 New Data Source, 전용 오른쪽 Files 도구창을 눌러 확인했다. 오른쪽 OUTLINE 탭과 도구창별 전체 배치 대조는 남았다.",
         "evidence": "docs/desktop-0270-installed-verification-20261201.md",
         "originalProductParityVerified": false
+      },
+      "installedObservation0280": {
+        "scope": "0.28.0 격리 설치본에서 기본 DB 모드 오른쪽에는 Files가 보이고 별도 OUTLINE 탭은 보이지 않았다. 첫 Database Output의 기본 높이에서 테이블 첫 행을 확인했다.",
+        "evidence": "docs/desktop-0280-installed-verification-20261202.md",
+        "originalProductParityVerified": false
       }
     },
     {
@@ -6915,6 +6971,11 @@
         "version": "0.24.0",
         "scope": "연결된 데이터 소스의 전용 SQL 콘솔에서 열과 저장 루틴의 기대 타입을 완성한다.",
         "evidence": "docs/desktop-keymap-0240-verification.json"
+      },
+      "installedObservation0280": {
+        "scope": "0.28.0 격리 설치본에서 SQL Ctrl+Enter와 DB 전체 행 검색 Ctrl+Alt+Shift+F의 화면 전환·결과 표시를 확인했다.",
+        "evidence": "docs/desktop-0280-installed-verification-20261202.md",
+        "originalProductParityVerified": false
       }
     }
   ],

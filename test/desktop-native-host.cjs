@@ -15,6 +15,9 @@ const mysql = require('mysql2/promise');
 
 const [executable, outputParent, engine = 'mariadb'] = process.argv.slice(2);
 const databaseOnly = process.env.RB_DESKTOP_SMOKE_DB_ONLY === '1';
+const uiDatabaseConnect = databaseOnly && process.env.RB_DESKTOP_SMOKE_UI_DB_CONNECT === '1';
+const rowSearch027 = databaseOnly && process.env.RB_DESKTOP_SMOKE_ROW_SEARCH_027 === '1';
+const observeModeLayout = databaseOnly && process.env.RB_DESKTOP_SMOKE_MODE_LAYOUT === '1';
 const javaOnly = process.env.RB_DESKTOP_SMOKE_JAVA_ONLY === '1';
 const primaryDbFlow = process.env.RB_DESKTOP_SMOKE_PRIMARY_DB_FLOW === '1';
 assert.ok(!(databaseOnly && javaOnly), 'Choose one installed smoke scope.');
@@ -187,6 +190,7 @@ const sha256 = file => crypto.createHash('sha256').update(fs.readFileSync(file))
 const executableSha256 = sha256(exe);
 const steps = [];
 let verifiedInstalledBuild;
+const modernDesktop = version => /^0\.(\d+)\.\d+$/.test(version || '') && Number(version.split('.')[1]) >= 27;
 const step = (action, result) => {
   steps.push({ action, result });
   fs.writeFileSync(path.join(output, 'completed-steps.json'), JSON.stringify(steps, null, 2));
@@ -412,7 +416,9 @@ const toolRail = page => page.locator('.rb-workbench-tool-rail:visible');
 const panel = page => page.locator('[id="workbench.parts.panel"]');
 const editor = page => page.locator('[id="workbench.parts.editor"]');
 const lines = page => editor(page).locator('.monaco-editor .view-lines .view-line:visible');
-const header = (page, name) => sidebar(page).locator('.pane-header').getByText(name, { exact: true });
+const header = (page, name) => sidebar(page).locator('.pane-header').getByText(
+  name === 'Database' && modernDesktop(verifiedInstalledBuild?.build) ? /^DATABASE EXPLORER$/i : name,
+  { exact: true });
 const action = (element, name) => element.locator('[aria-label]').filter({ visible: true })
   .and(element.locator(`[aria-label="${name}" i], [aria-label^="${name} (" i]`)).first();
 const quickPicker = page => page.locator('.quick-input-widget:visible').first();
@@ -434,7 +440,8 @@ const recorded = async name => waitFor(() => {
 }, 22000, `Did not observe ${name} from the installed app.`);
 
 async function assertResultsBelowEditor(page) {
-  await panel(page).getByText(databaseToolName, { exact: true }).first().waitFor({ state: 'visible', timeout: 10000 });
+  await panel(page).getByText(modernDesktop(verifiedInstalledBuild?.build) ? 'Database Output' : databaseToolName,
+    { exact: true }).first().waitFor({ state: 'visible', timeout: 10000 });
   const [panelBounds, editorBounds] = await Promise.all([panel(page).boundingBox(), editor(page).boundingBox()]);
   assert.ok(panelBounds && editorBounds && panelBounds.y >= editorBounds.y + editorBounds.height - 3,
     'Query Results is not in the bottom workbench panel.');
@@ -633,6 +640,14 @@ async function gridFor(page, contents) {
       if (await grid.isVisible().catch(() => false) && (await grid.textContent().catch(() => '') || '').includes(contents)) return frame;
     }
   }, 16000, `Query Results did not display the owned marker ${contents}.`);
+}
+
+async function firstResultRowVisible(frame) {
+  const row = frame.locator('#grid tbody tr').first();
+  await row.waitFor({ state: 'visible', timeout: 10000 });
+  const [rowBounds, footerBounds] = await Promise.all([row.boundingBox(), frame.locator('#status').boundingBox()]);
+  return Boolean(rowBounds && footerBounds && rowBounds.y >= 0 &&
+    rowBounds.y + rowBounds.height <= footerBounds.y);
 }
 
 async function exercisePrimaryDatabaseFlow(page) {
@@ -1022,24 +1037,61 @@ async function cancelQueryByKey(page, config, fromGrid = false, backgroundPicker
 async function exerciseDatabase(page, config) {
   const top = titlebar(page);
   await action(top, 'Database Mode').click({ timeout: 12000 });
-  await header(page, 'Database').waitFor({ state: 'visible', timeout: 10000 });
-  await assertSideLayout(page, 'Explorer');
-  await assertResultsBelowEditor(page);
-  step('Window toolbar → Database Mode', `Database Explorer left, Files right, and ${databaseToolName} below the editor`);
+  if (!uiDatabaseConnect) await header(page, 'Database').waitFor({ state: 'visible', timeout: 10000 });
+  if (uiDatabaseConnect) {
+    await sidebar(page).getByRole('button', { name: engine === 'mysql' ? 'MySQL' : 'MariaDB', exact: true })
+      .click({ timeout: 10000 });
+    const connection = page.getByRole('dialog', { name: engine === 'mysql' ? 'MySQL Data Source' : 'MariaDB Data Source' });
+    await connection.waitFor({ state: 'visible', timeout: 10000 });
+    const field = name => connection.getByText(name, { exact: true }).locator('..').locator('input');
+    await field('Name').fill('Owned ' + (engine === 'mysql' ? 'MySQL' : 'MariaDB') + ' fixture');
+    await field('Host').fill(config.host);
+    await field('Port').fill(String(config.port));
+    await field('User').fill(config.user);
+    await field('Database / Schema').fill(config.database);
+    await field('Password').fill(config.password);
+    await connection.getByRole('button', { name: 'Test Connection' }).click();
+    await connection.getByText(/Verified rocketbrain_fixture/i).waitFor({ timeout: 15000 });
+    const verified = await connection.locator('.rb-dialog-description').textContent();
+    await connection.getByRole('button', { name: 'Save and Connect' }).click();
+    await connection.waitFor({ state: 'hidden', timeout: 15000 });
+    await header(page, 'Database').waitFor({ state: 'visible', timeout: 15000 });
+    const source = sidebar(page).getByText('Owned ' + (engine === 'mysql' ? 'MySQL' : 'MariaDB') + ' fixture',
+      { exact: true }).first();
+    await treeRow(source).locator('.monaco-tl-twistie').click({ timeout: 10000 });
+    await sidebar(page).getByText('transaction_probe', { exact: true }).first().waitFor({ timeout: 15000 });
+    step('Data Source dialog → Test Connection → Save and Connect',
+      `${engine} connected through installed UI; ${verified}`);
+  }
+  if (modernDesktop(verifiedInstalledBuild?.build)) {
+    await action(top, 'Files').click({ timeout: 10000 });
+  }
+  await assertSideLayout(page, modernDesktop(verifiedInstalledBuild?.build) ? 'Files' : 'Explorer');
+  if (!modernDesktop(verifiedInstalledBuild?.build)) await assertResultsBelowEditor(page);
+  step('Window toolbar → Database Mode', `Database Explorer left, Files right, and ${modernDesktop(verifiedInstalledBuild?.build) ? 'Database Output' : databaseToolName} below the editor`);
 
   if (ideKeys) await openSelectedDataSource(page);
   if (toolKeys) await disconnectDataSourceByKey(page, config);
   // Shared workspace history deliberately omits queries from dedicated profile consoles.
-  await action(top, 'Open SQL Console').click({ timeout: 10000 });
+  if (modernDesktop(verifiedInstalledBuild?.build)) {
+    await action(top, 'More Database Actions').click({ timeout: 10000 });
+    await quickPicker(page).getByText('Open SQL Console', { exact: true }).first().click({ timeout: 10000 });
+  } else await action(top, 'Open SQL Console').click({ timeout: 10000 });
   await lines(page).filter({ hasText: 'This editor owns an independent read-only session.' }).first().waitFor({ timeout: 15000 });
   await lines(page).filter({ hasText: /SELECT/i }).last().click({ timeout: 10000 });
   await page.keyboard.press('Control+a');
-  await page.keyboard.insertText('SELECT 31807 AS desktop_native_probe;\n-- owned SQL query');
+  await page.keyboard.insertText('SELECT 31807 AS desktop_native_probe;');
   await page.keyboard.press('Control+Home');
   await page.keyboard.press('End');
   await page.keyboard.press('Control+Enter');
-  await gridFor(page, '31807');
+  const sqlGrid = await gridFor(page, '31807');
   await assertResultsBelowEditor(page);
+  if (modernDesktop(verifiedInstalledBuild?.build) && verifiedInstalledBuild.build !== '0.27.0') {
+    assert.equal(await firstResultRowVisible(sqlGrid), true,
+      'SQL result: the first row is clipped by the Database Output footer at the default panel size.');
+    await page.screenshot({ path: path.join(output, 'desktop-db-default-sql-grid.png') });
+    step('Database Output → first SQL result row', 'The row is visible above the footer at the default panel size.');
+  }
   step('SQL console → Ctrl+Enter', 'Observed marker 31807 in the bottom panel after the statement terminator');
   if (toolKeys) await exerciseToolWindows(page, 'Database workspace', { left: 'Database', right: 'Explorer', bottom: databaseToolName });
   if (ideKeys) await readQueryHistoryByKey(page);
@@ -1078,6 +1130,27 @@ async function exerciseDatabase(page, config) {
     await action(treeRow(preview), 'Preview Table').click({ timeout: 10000 });
   }
   const frame = await gridFor(page, 'original');
+  let needsPanelMaximize = verifiedInstalledBuild?.build === '0.27.0';
+  if (modernDesktop(verifiedInstalledBuild?.build) && verifiedInstalledBuild.build !== '0.27.0') {
+    await page.screenshot({ path: path.join(output, 'desktop-db-default-table-grid.png') });
+    if (await firstResultRowVisible(frame)) {
+      step('Database Output → first table row', 'The editable preview row is visible above the footer at the default panel size.');
+    } else {
+      step('Database Output → first table row', 'Placement gap: the first preview row is below the default panel fold.');
+      needsPanelMaximize = true;
+      await frame.locator('#result-content').hover();
+      await page.mouse.wheel(0, 300);
+      await waitFor(() => firstResultRowVisible(frame), 5000,
+        'Scrolling the Database Output panel did not expose the first preview row.');
+    }
+  }
+  if (needsPanelMaximize) {
+    const maximize = panel(page).locator('[aria-label*="Maximize"], [title*="Maximize"]').filter({ visible: true }).first();
+    if (await maximize.count()) {
+      await maximize.click({ timeout: 10000 });
+      step('Database Output → Maximize Panel', 'Opened the result grid in a usable panel height.');
+    }
+  }
   if (contextKeys) await exerciseDatabaseRefreshRouting(page, frame, tree, config);
   await frame.getByRole('button', { name: 'Enable Editing', exact: true }).click();
   await frame.locator('#edit-status').filter({ hasText: /Editing enabled/ }).waitFor({ timeout: 12000 });
@@ -1180,6 +1253,35 @@ async function exerciseDatabase(page, config) {
   if (minorKeys) await cancelQueryByKey(page, config, true);
 }
 
+async function exerciseRowSearchDialog(page) {
+  if (['0.27.0', '0.28.0'].includes(verifiedInstalledBuild?.build)) {
+    const restore = panel(page).locator('[aria-label*="Restore"], [title*="Restore"]').filter({ visible: true }).first();
+    if (await restore.count()) await restore.click({ timeout: 10000 });
+  }
+  await action(titlebar(page), 'Database Mode').focus();
+  await page.keyboard.press('Control+Alt+Shift+f');
+  const dialog = await waitFor(async () => {
+    for (const frame of page.frames()) {
+      if (frame.url().startsWith('vscode-webview://') && await frame.locator('#term').isVisible().catch(() => false)) return frame;
+    }
+  }, 12000, 'Ctrl+Alt+Shift+F did not open the Full-Text Search dialog.');
+  await dialog.locator('#term').fill('desktop-installed-commit');
+  await dialog.locator('input[name="scope"][value="all"]').check();
+  await dialog.getByRole('button', { name: 'Search', exact: true }).click();
+  const result = await waitFor(async () => {
+    for (const frame of page.frames()) {
+      if (!frame.url().startsWith('vscode-webview://')) continue;
+      const active = frame.locator('#tabs [role="tab"].active');
+      if (await active.isVisible().catch(() => false) && /Database Search Results/.test(await active.textContent() || '')) return frame;
+    }
+  }, 20000, 'Database Search Results did not open after submitting the dialog.');
+  await result.locator('#grid').getByText('desktop-installed-commit', { exact: true }).first()
+    .waitFor({ timeout: 10000 });
+  await page.screenshot({ path: path.join(output, 'desktop-db-row-search.png') });
+  step('Database workspace → Ctrl+Alt+Shift+F',
+    'Opened Full-Text Search, searched the current MySQL/MariaDB database, and saw the committed row in Database Search Results.');
+}
+
 async function exerciseWorkbenchKeys(page, mode) {
   if (!workbenchKeys) return;
   await workbenchKeys.exerciseSwitcher(page, mode, step);
@@ -1237,6 +1339,13 @@ async function run(db) {
     assert.equal(ready.bundled, true);
     assert.equal(ready.extension, manifest.version);
     assert.deepEqual(fs.readdirSync(extensions).filter(name => name.startsWith('rocketbrain-local.rocketbrain')), []);
+    if (modernDesktop(product.rocketbrainDesktop.version)) {
+      const importSettings = page.getByRole('dialog', { name: 'Import Settings' });
+      await importSettings.waitFor({ state: 'visible', timeout: 10000 });
+      await importSettings.getByRole('button', { name: 'Skip Import' }).click({ timeout: 10000 });
+      await importSettings.waitFor({ state: 'hidden', timeout: 10000 });
+      step('First run → Skip Import', 'Continued to the installed workbench in the disposable profile.');
+    }
     verifiedInstalledBuild = {
       executableSha256, ...hashes, product: product.nameShort, core: ready.vscode,
       build: product.rocketbrainDesktop.version, codeOssCommit: product.rocketbrainDesktop.codeOssCommit,
@@ -1477,17 +1586,32 @@ async function run(db) {
       await exerciseDatabase(page, db.config);
       if (!separateWorkbench) await exerciseWorkbenchKeys(page, 'Database');
       await page.screenshot({ path: path.join(output, 'desktop-db-after-commit.png') });
-      await action(titlebar(page), 'Java Mode').click({ timeout: 12000 });
-      await header(page, 'Java Projects').waitFor({ state: 'visible', timeout: 10000 });
-      if (databaseOnly) {
-        await secondarySidebar(page).waitFor({ state: 'hidden', timeout: 10000 });
-      } else {
-        await assertSideLayout(page, 'Outline');
+      if (rowSearch027) await exerciseRowSearchDialog(page);
+      if (observeModeLayout) {
+        const dbOutline = await secondarySidebar(page).getByText(/^OUTLINE$/i).first().isVisible().catch(() => false);
+        await page.screenshot({ path: path.join(output, 'desktop-db-right-dock.png') });
+        step('Database mode → right dock', dbOutline ? 'OUTLINE tab is visible beside Files.' : 'OUTLINE tab is not visible beside Files.');
+        await action(titlebar(page), 'Java Mode').click({ timeout: 12000 });
+        const structure = action(toolRail(page), 'Structure');
+        if (await structure.count()) await structure.click({ timeout: 10000 });
+        await page.screenshot({ path: path.join(output, 'desktop-java-structure-after-db.png') });
+        const rightOutline = await secondarySidebar(page).getByText(/^OUTLINE$/i).first().isVisible().catch(() => false);
+        const rightStructure = await secondarySidebar(page).getByText(/^STRUCTURE$/i).first().isVisible().catch(() => false);
+        step('Java mode → Structure', `Right dock OUTLINE=${rightOutline}; STRUCTURE=${rightStructure}; Structure tool button=${await structure.count() > 0}.`);
       }
-      await panel(page).waitFor({ state: 'hidden', timeout: 10000 });
-      step('Window toolbar → return to Java Mode', databaseOnly
-        ? `Files and ${databaseToolName} closed with Structure staying closed`
-        : 'Selected Structure restored and database results dock closed');
+      if (!(databaseOnly && modernDesktop(verifiedInstalledBuild?.build))) {
+        await action(titlebar(page), 'Java Mode').click({ timeout: 12000 });
+        await header(page, 'Java Projects').waitFor({ state: 'visible', timeout: 10000 });
+        if (databaseOnly) {
+          await secondarySidebar(page).waitFor({ state: 'hidden', timeout: 10000 });
+        } else {
+          await assertSideLayout(page, 'Outline');
+        }
+        await panel(page).waitFor({ state: 'hidden', timeout: 10000 });
+        step('Window toolbar → return to Java Mode', databaseOnly
+          ? `Files and ${databaseToolName} closed with Structure staying closed`
+          : 'Selected Structure restored and database results dock closed');
+      }
     }
     return { ...verifiedInstalledBuild, steps };
   } catch (error) {

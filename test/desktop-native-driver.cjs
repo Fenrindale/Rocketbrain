@@ -144,7 +144,7 @@ async function exercise(context) {
     'Rocketbrain must be bundled in the installed desktop application.');
 
   if (databaseOnly) {
-    await connectFixture(api);
+    if (process.env.RB_DESKTOP_SMOKE_UI_DB_CONNECT !== '1') await connectFixture(api);
     if (process.env.RB_DESKTOP_SMOKE_TARGET_014 === 'oracle-debug') await prepareOracleDriver(context, api);
     writeReady(extension, relative, api);
     await awaitQuitSignal();

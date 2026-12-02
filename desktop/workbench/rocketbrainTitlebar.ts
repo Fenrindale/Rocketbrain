@@ -41,6 +41,7 @@ type LayoutPreference = 'default' | 'custom';
 interface ModeLayoutSnapshot {
 	locations: Record<string, ViewContainerLocation>;
 	viewLocations: Record<string, ViewContainerLocation>;
+	outlineContainer?: string;
 	visible: Partial<Record<'sidebar' | 'auxiliary' | 'panel', string>>;
 	parts: Record<'sidebar' | 'auxiliary' | 'panel', boolean>;
 	structureVisible: boolean;
@@ -391,6 +392,7 @@ class RocketbrainWorkbench {
 	private readonly layoutStorage: Storage | undefined;
 	private readonly layoutPreferences = new Map<WorkspaceMode, LayoutPreference>();
 	private readonly modeLayouts = new Map<WorkspaceMode, ModeLayoutSnapshot>();
+	private initialDatabasePanelHeightPending = false;
 	private readonly namedLayouts: NamedLayout[] = [];
 	private readonly activeNamedLayouts = new Map<WorkspaceMode, string>();
 	private readonly namedLayoutMenuItems: { dispose(): void }[] = [];
@@ -437,6 +439,7 @@ class RocketbrainWorkbench {
 		let layoutStorage: Storage | undefined;
 		try {
 			layoutStorage = window.localStorage;
+			this.initialDatabasePanelHeightPending = layoutStorage.getItem('rocketbrain.workbench.layout.database') === null;
 			this.firstRunComplete = layoutStorage.getItem(firstRunKey) === 'true';
 			this.toolbarHidden = layoutStorage.getItem('rocketbrain.workbench.toolbarHidden') === 'true';
 			this.compactMode = layoutStorage.getItem('rocketbrain.workbench.compactMode') === 'true';
@@ -712,11 +715,13 @@ class RocketbrainWorkbench {
 		this.disposables.add(this.views.onDidChangeViewVisibility(() => this.updateToolButtons()));
 		this.disposables.add(this.views.onDidChangeViewContainerVisibility(event => {
 			this.updateToolButtons();
+			if (event.id === resultsContainer && event.visible) this.ensureInitialDatabasePanelHeight();
 			if (event.id === nativeFilesContainer && event.visible) {
 				void this.ensureJavaProjectVisible().catch(error => this.notifications.error(error));
 			}
 		}));
 		this.disposables.add(this.layout.onDidChangePartVisibility(({ partId, visible }) => {
+			if (partId === Parts.PANEL_PART && visible) this.ensureInitialDatabasePanelHeight();
 			if (visible && toolWindowParts.some(part => part === partId)) {
 				this.hiddenToolWindows = undefined;
 			}
@@ -1847,6 +1852,7 @@ class RocketbrainWorkbench {
 		}
 		const snapshot: ModeLayoutSnapshot = {
 			locations, viewLocations, visible, parts,
+			outlineContainer: this.descriptors.getViewContainerByViewId('outline')?.id,
 			structureVisible: this.views.isViewVisible('outline') && parts.auxiliary,
 			panelPosition: this.layout.getPanelPosition(),
 			sideBarPosition: this.layout.getSideBarPosition(), sizes,
@@ -1897,7 +1903,14 @@ class RocketbrainWorkbench {
 		for (const id of layoutViewIds) {
 			const location = snapshot.viewLocations[id];
 			const descriptor = this.descriptors.getViewDescriptorById(id);
-			if (descriptor && validLocation(location) && this.descriptors.getViewLocationById(id) !== location) {
+			if (!descriptor || !validLocation(location)) continue;
+			const exactContainer = id === 'outline' && snapshot.outlineContainer
+				? this.descriptors.getViewContainerById(snapshot.outlineContainer) : undefined;
+			if (exactContainer && this.descriptors.getViewContainerLocation(exactContainer) === location) {
+				if (this.descriptors.getViewContainerByViewId(id)?.id !== exactContainer.id) {
+					this.descriptors.moveViewsToContainer([descriptor], exactContainer, undefined, 'rocketbrain-workbench-user');
+				}
+			} else if (this.descriptors.getViewLocationById(id) !== location) {
 				this.descriptors.moveViewToLocation(descriptor, location, 'rocketbrain-workbench-user');
 			}
 		}
@@ -2055,7 +2068,12 @@ class RocketbrainWorkbench {
 		this.moveContainer(resultsContainer, ViewContainerLocation.Panel);
 
 		const currentOutline = this.descriptors.getViewDescriptorById('outline');
-		if (currentOutline && outlineLocation !== ViewContainerLocation.AuxiliaryBar) {
+		if (currentOutline && database && outlineLocation === ViewContainerLocation.AuxiliaryBar) {
+			const nativeExplorer = this.descriptors.getDefaultContainerById('outline');
+			if (nativeExplorer && this.descriptors.getViewContainerByViewId('outline')?.id !== nativeExplorer.id) {
+				this.descriptors.moveViewsToContainer([currentOutline], nativeExplorer, undefined, 'rocketbrain-workbench');
+			}
+		} else if (currentOutline && !database && outlineLocation !== ViewContainerLocation.AuxiliaryBar) {
 			this.descriptors.moveViewToLocation(currentOutline, ViewContainerLocation.AuxiliaryBar, 'rocketbrain-workbench');
 		}
 
@@ -2087,6 +2105,20 @@ class RocketbrainWorkbench {
 		if (this.layout.getPanelPosition() !== Position.BOTTOM) {
 			this.layout.setPanelPosition(Position.BOTTOM);
 		}
+	}
+
+	private ensureInitialDatabasePanelHeight(): void {
+		if (!this.initialDatabasePanelHeightPending || this.currentMode() !== 'database' ||
+			!this.layout.isVisible(Parts.PANEL_PART) ||
+			!this.views.isViewContainerVisible(resultsContainer) ||
+			this.layout.getPanelPosition() !== Position.BOTTOM) return;
+		const current = this.layout.getSize(Parts.PANEL_PART);
+		const windowHeight = this.root.ownerDocument.defaultView?.innerHeight ?? this.root.getBoundingClientRect().height;
+		const target = Math.max(320, Math.min(520, Math.round(windowHeight * 0.52)));
+		if (Number.isFinite(current.width) && Number.isFinite(current.height) && current.height < target - 2) {
+			this.layout.setSize(Parts.PANEL_PART, { width: current.width, height: target });
+		}
+		this.initialDatabasePanelHeightPending = false;
 	}
 
 	private async openMoreTools(): Promise<void> {
@@ -2733,6 +2765,8 @@ class RocketbrainWorkbench {
 			}
 			if (id === filesContainer && this.currentMode() === 'database') {
 				await openDatabaseFiles(this.views);
+			} else if (id === 'outline') {
+				await this.commands.executeCommand('outline.focus');
 			} else {
 				await (container ? this.views.openViewContainer(id, true) : this.views.openView(id, true));
 			}
