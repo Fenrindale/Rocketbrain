@@ -80,6 +80,12 @@ sameIds(ideaTopics.entries.map(row => row.url), bodyByUrl.keys(), 'IntelliJ offi
 assert.equal(datagripTopics.rows.length, 557);
 unique(datagripTopics.rows.map(row => row.url), 'DataGrip documentation URLs');
 assert.equal(Object.values(datagripTopics.counts.byVerdict).reduce((sum, count) => sum + count, 0), datagripTopics.rows.length);
+assert.equal(datagripTopics.counts.officialBodyChecked + datagripTopics.counts.officialLeadOnlyChecked + datagripTopics.counts.titleOnly, datagripTopics.rows.length);
+for (const row of datagripTopics.rows) {
+  assert.equal(row.officialHtmlCached, true, `missing official DataGrip HTML: ${row.url}`);
+  assert.match(row.officialHtmlSha256, /^[0-9a-f]{64}$/, `missing official DataGrip HTML SHA: ${row.url}`);
+  if (row.bodySourceSha256) assert.equal(row.bodySourceSha256, row.officialHtmlSha256, `DataGrip body SHA drift: ${row.url}`);
+}
 assert.ok(datagripTopics.newIndependentCandidates.length >= 23);
 unique(datagripTopics.newIndependentCandidates.map(row => row.id), 'DataGrip candidates');
 assert.equal(datagripTopics.gapRefinements['DG-GAP-ADDITIONAL-UI-001'].subflows.length, 9);
@@ -102,6 +108,9 @@ const datagripSourceUrls = new Set(datagripTopics.rows.map(row => row.url));
 for (const row of datagripTopics.newIndependentCandidates) {
   assert.ok(row.title && row.priority && row.sourceUrls?.length, `incomplete DataGrip candidate: ${row.id}`);
   assert.ok(row.sourceUrls.every(url => datagripSourceUrls.has(url)), `unindexed DataGrip source: ${row.id}`);
+  assert.ok(row.acceptanceCheckpoints, `missing DataGrip acceptance checkpoints: ${row.id}`);
+  sameIds(requiredCheckpoints, Object.keys(row.acceptanceCheckpoints), `DataGrip acceptance checkpoints: ${row.id}`);
+  assert.ok(Object.values(row.acceptanceCheckpoints).every(value => typeof value === 'string' && value.length), `empty DataGrip acceptance checkpoint: ${row.id}`);
 }
 
 assert.equal(keymap.rows.length, 400);

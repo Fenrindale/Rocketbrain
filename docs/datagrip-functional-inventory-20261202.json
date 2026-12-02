@@ -74,7 +74,8 @@
     "listedOfficialVendorTypes": 51,
     "desktopEndToEndVendorScopesObserved": 2,
     "completeSupportVendorTypes": 29,
-    "basicSupportVendorTypes": 22
+    "basicSupportVendorTypes": 22,
+    "officialArticleHtmlCached": 557
   },
   "rows": [
     {
@@ -312,6 +313,17 @@
         "historicalScope": "비밀을 VS Code의 저장소에 보관하거나 일회 사용으로 선택한다. 검토한 OpenBao HTTPS 경로에서 SQL 자격 증명을 받아 연결하고 다시 발급할 수 있다.",
         "installedEvidence": null,
         "directParityAssessment": "not-verified"
+      },
+      "passwordStorageAcceptance": {
+        "sourceUrls": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/reference-ide-settings-password-safe.html"
+        ],
+        "windowsOptions": [
+          "KeePass",
+          "Do not save, forget after restart"
+        ],
+        "urlOnlyCaveat": "URL-only connection string is saved as plain text in settings/log; dedicated password field is separate",
+        "originalUIVerified": false
       }
     },
     {
@@ -864,6 +876,40 @@
         "historicalScope": "한 검색에서 선택한 스키마의 객체·열·인덱스 이름과 보이는 DDL, 선택한 작업 폴더의 SQL 파일 이름·내용을 찾는다. 검색 결과에서 해당 소스 위치를 열 수 있다.",
         "installedEvidence": null,
         "directParityAssessment": "not-verified"
+      },
+      "searchContextAcceptance": {
+        "sourceUrls": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/search-in-ide.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/speed-search-in-the-tool-windows.html"
+        ],
+        "states": [
+          {
+            "id": "DG-SEARCH-01",
+            "focus": "Database Explorer",
+            "entry": "typing or Ctrl+F",
+            "result": "Speed Search matches expanded nodes; separate Speed Search Filter can narrow tree"
+          },
+          {
+            "id": "DG-SEARCH-02",
+            "focus": "Database Explorer selected objects",
+            "entry": "Ctrl+Alt+Shift+F",
+            "result": "Full-Text Search dialog and Find tool window scope selected DB/schemas/tables",
+            "note": "Explorer selection scope documented; same key inside data editor has conflicting descriptions in official pages"
+          },
+          {
+            "id": "DG-SEARCH-03",
+            "focus": "data editor",
+            "entry": "Ctrl+F",
+            "result": "Find current result page with optional Filter rows"
+          },
+          {
+            "id": "DG-SEARCH-04",
+            "focus": "Search Everywhere",
+            "entry": "double Shift",
+            "result": "Database/files/symbols/actions/settings tabs, filters and non-project scope"
+          }
+        ],
+        "originalUIVerified": false
       }
     },
     {
@@ -1347,6 +1393,37 @@
             "result": "Current-file and manual-results tabs differ; Alt+Enter quick fix, editable preview, F4 source navigation and XML/HTML export"
           }
         ]
+      },
+      "inspectionFlowAcceptance": {
+        "sourceUrls": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/configuring-inspection-severities.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/disabling-and-enabling-inspections.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/running-inspections.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/resolving-problems.html"
+        ],
+        "states": [
+          {
+            "id": "DG-INSP-01",
+            "entry": "Editor problem widget or Alt+6 Problems",
+            "result": "Severity-ordered list, F2/Shift+F2 navigation and Alt+Enter fix"
+          },
+          {
+            "id": "DG-INSP-02",
+            "entry": "Editor | Inspections",
+            "result": "Profile and ordered scope control severity, highlight or suppression without changing execution"
+          },
+          {
+            "id": "DG-INSP-03",
+            "entry": "Code | Analyze Code or Ctrl+Alt+Shift+I",
+            "result": "Whole-scope or named inspection dialog, progress cancellation and results tab"
+          },
+          {
+            "id": "DG-INSP-04",
+            "entry": "Code Cleanup / Silent Code Cleanup / Commit check",
+            "result": "Scope and profile determine batch fixes; commit check can review or ignore warnings"
+          }
+        ],
+        "originalUIVerified": false
       }
     },
     {
@@ -1446,6 +1523,17 @@
         "historicalScope": "확정된 SQL 파일과 명시적으로 포함한 Java 정적 SQL의 이름을 의미 관계에 따라 변경하도록 검토하며 실제 스키마 DDL을 별도로 확인한다.",
         "installedEvidence": null,
         "directParityAssessment": "not-verified"
+      },
+      "sqlRefactorAcceptance": {
+        "sourceUrls": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/refactoring-source-code.html"
+        ],
+        "additionalUncountedCandidateFlows": [
+          "Subquery as CTE",
+          "Introduce Variable",
+          "Extract Routine with parameter selection and preview"
+        ],
+        "originalUIVerified": false
       }
     },
     {
@@ -1607,6 +1695,48 @@
         "historicalScope": "MySQL·MariaDB SQL 및 DELIMITER 저장 프로그램을 펼침·압축, 블록 들여쓰기, 키워드 대소문자 스타일로 포맷한다. 포맷 문서와 명령에서 같은 구문 분석을 사용한다.",
         "installedEvidence": null,
         "directParityAssessment": "not-verified"
+      },
+      "sqlStyleAcceptance": {
+        "sourceUrls": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/code-style-sql-case.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/code-style-sql-code-generation.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/code-style-sql-code.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/code-style-sql-ddl.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/code-style-sql-expressions.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/code-style-sql-queries.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/code-style-sql-tabs-and-indents.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/code-style-sql-wrapping.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/configure-the-sql-code-style.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/configuring-code-style.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/indentation.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/reformat-and-rearrange-code.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/reformat-file-dialog.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/settings-code-style-sql.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/settings-code-style.html"
+        ],
+        "states": [
+          {
+            "id": "DG-STYLE-01",
+            "entry": "Editor | Code Style | SQL > dialect",
+            "result": "Eight SQL formatting panels preview case, query, DDL, code, expression, indent, wrapping and generated names"
+          },
+          {
+            "id": "DG-STYLE-02",
+            "entry": "Scheme actions or data source Options",
+            "result": "Project/IDE/dialect/data-source schemes, preset import and VCS sharing resolve to different defaults"
+          },
+          {
+            "id": "DG-STYLE-03",
+            "entry": "Ctrl+Alt+L versus Ctrl+Alt+Shift+L",
+            "result": "Immediate formatting versus scope/options dialog; selection, whole file and VCS-only scope differ"
+          },
+          {
+            "id": "DG-STYLE-04",
+            "entry": "Actions on Save or Commit Checks",
+            "result": "Modified files/lines may format automatically with file globs and formatter markers excluded"
+          }
+        ],
+        "originalUIVerified": false
       }
     },
     {
@@ -1640,6 +1770,38 @@
         "historicalScope": "현재 연결의 관찰한 테이블·열을 사용하는 SQL 템플릿과 사용자 정의 템플릿을 편집 가능한 자리표시자로 삽입한다.",
         "installedEvidence": null,
         "directParityAssessment": "not-verified"
+      },
+      "liveTemplateAcceptance": {
+        "sourceUrls": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/context-live-templates.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/creating-and-editing-live-templates.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/sharing-live-templates.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/template-variables.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/using-live-templates.html"
+        ],
+        "states": [
+          {
+            "id": "DG-TEMPLATE-01",
+            "entry": "Editor abbreviation + Tab or Ctrl+J",
+            "result": "Context/dialect-enabled template expands with variable traversal"
+          },
+          {
+            "id": "DG-TEMPLATE-02",
+            "entry": "Explorer object > SQL Scripts",
+            "result": "Context template uses object name/columns and dialect-specific SQL"
+          },
+          {
+            "id": "DG-TEMPLATE-03",
+            "entry": "Editor | Live Templates",
+            "result": "Create/duplicate/disable, variable expression, expansion key and context configured"
+          },
+          {
+            "id": "DG-TEMPLATE-04",
+            "entry": "Settings sync/copy-paste/archive",
+            "result": "Templates transfer across installations; archive import needs restart"
+          }
+        ],
+        "originalUIVerified": false
       }
     },
     {
@@ -1673,6 +1835,31 @@
         "historicalScope": "Java 리터럴의 SQL·JSON, 정적 MyBatis SQL 및 SQL 문자열의 JSON을 해당 언어 편집기로 연다. 연결한 DB의 SQL 완성과 정의 이동을 이용하고, 검토한 범위의 내용과 이스케이프만 원본에 반영한다.",
         "installedEvidence": null,
         "directParityAssessment": "not-verified"
+      },
+      "languageInjectionAcceptance": {
+        "sourceUrls": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/using-language-injections.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/language-injections-settings.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/language-injection-settings-sql-injection.html"
+        ],
+        "states": [
+          {
+            "id": "DG-INJECT-01",
+            "entry": "Alt+Enter on string",
+            "result": "Temporary injection or reference and fragment editor; Uninject reverses it"
+          },
+          {
+            "id": "DG-INJECT-02",
+            "entry": "language comment before string",
+            "result": "Persistent language or file reference; deleting comment removes it"
+          },
+          {
+            "id": "DG-INJECT-03",
+            "entry": "Editor | Language Injections",
+            "result": "Built-in/IDE/project rules, dialect/function/argument patterns, import/export and VCS sharing"
+          }
+        ],
+        "originalUIVerified": false
       }
     },
     {
@@ -2343,7 +2530,17 @@
             "entry": "Ctrl+Alt+Shift+F or Show Filter > ORDER BY",
             "result": "ORDER BY text applies on Enter; history and clear actions"
           }
-        ]
+        ],
+        "documentedKeyOutcomeConflict": {
+          "shortcut": "Ctrl+Alt+Shift+F",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/tables-filter.html",
+            "https://www.jetbrains.com/help/datagrip/2026.3/tables-sort.html",
+            "https://www.jetbrains.com/help/datagrip/2026.3/data-editor-and-viewer.html",
+            "https://www.jetbrains.com/help/datagrip/2026.3/full-text-search-for-databases.html"
+          ],
+          "installedResult": "not-verified"
+        }
       }
     },
     {
@@ -2408,7 +2605,17 @@
             "entry": "Ctrl+Alt+Shift+F",
             "result": "Database-wide full-text search dialog, separate from data editor Show Filter"
           }
-        ]
+        ],
+        "documentedKeyOutcomeConflict": {
+          "shortcut": "Ctrl+Alt+Shift+F",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/tables-filter.html",
+            "https://www.jetbrains.com/help/datagrip/2026.3/tables-sort.html",
+            "https://www.jetbrains.com/help/datagrip/2026.3/data-editor-and-viewer.html",
+            "https://www.jetbrains.com/help/datagrip/2026.3/full-text-search-for-databases.html"
+          ],
+          "installedResult": "not-verified"
+        }
       }
     },
     {
@@ -3352,6 +3559,35 @@
           "relayout on added elements"
         ],
         "originalUIVerified": false
+      },
+      "diagramFullFlowAcceptance": {
+        "sourceUrls": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/creating-diagrams.html"
+        ],
+        "pluginCondition": "Diagrams plugin bundled and enabled by default; disabling removes feature",
+        "states": [
+          {
+            "id": "DG-DIAGRAM-01",
+            "entry": "Explorer object > Diagrams > Show Diagram",
+            "result": "Diagram of data source/schema/table, with related tables draggable from Explorer"
+          },
+          {
+            "id": "DG-DIAGRAM-02",
+            "entry": "Diagram toolbar, context menu and Settings | Diagrams",
+            "result": "Columns, virtual FK, comments, color, layout, zoom and refresh apply"
+          },
+          {
+            "id": "DG-DIAGRAM-03",
+            "entry": "Diagram > Export Diagram",
+            "result": "Clipboard/file/image/web-editor formats differ; internal UML is restricted to original project"
+          },
+          {
+            "id": "DG-DIAGRAM-04",
+            "entry": "Analyze Graph",
+            "result": "Path/neighborhood focus, centrality and cycle-related analysis support undo without reverting database DDL"
+          }
+        ],
+        "originalUIVerified": false
       }
     },
     {
@@ -3418,6 +3654,32 @@
         "historicalScope": "SQL 파일의 Git·diff·변경 검토는 VS Code 기본 기능을 사용한다.",
         "installedEvidence": null,
         "directParityAssessment": "not-verified"
+      },
+      "diffAndFolderAcceptance": {
+        "sourceUrls": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/comparing-file-versions.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/comparing-files-and-folders.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/differences-viewer.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-diff-and-merge.html"
+        ],
+        "states": [
+          {
+            "id": "DG-DIFF-01",
+            "entry": "Commit changelist or Files selection > Ctrl+D",
+            "result": "Local edit versus base/branch/tag, two/three-file or clipboard comparison"
+          },
+          {
+            "id": "DG-DIFF-02",
+            "entry": "Diff viewer toolbar/settings",
+            "result": "Side-by-side/unified/three-side, next/previous, whitespace, accept/append/revert and editable-local side"
+          },
+          {
+            "id": "DG-DIFF-03",
+            "entry": "Files > Compare Directories",
+            "result": "File list filters and directional Synchronize Selected/All, including possible overwrite or removal"
+          }
+        ],
+        "originalUIVerified": false
       }
     },
     {
@@ -3621,6 +3883,20 @@
         "historicalScope": "SQL 초안과 이전 버전, 읽기 전용 결과 그리드와 테이블 편집 검토를 로컬에 보관하고 새 VS Code 프로세스에서 다시 연다. 편집 제안은 같은 서버와 원본 행을 대조한 뒤 로컬 그리드에 다시 올린다.",
         "installedEvidence": null,
         "directParityAssessment": "not-verified"
+      },
+      "localHistoryAcceptance": {
+        "sourceUrls": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/local-history.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/recent-changes-dialog.html"
+        ],
+        "states": [
+          "file/folder revision diff",
+          "whole-file or fragment revert",
+          "deleted-file restore",
+          "label and patch",
+          "retention and new-version purge"
+        ],
+        "originalUIVerified": false
       }
     },
     {
@@ -3876,6 +4152,31 @@
             "restartAcceptance": "status widget layout is documented to persist; other placements need direct test"
           }
         ]
+      },
+      "zoomAndSystemAcceptance": {
+        "sourceUrls": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/ide-zoom-level.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/zooming-in-the-editor.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/system-settings.html"
+        ],
+        "states": [
+          {
+            "id": "DG-VIEW-ZOOM-01",
+            "entry": "View | Appearance | Zoom IDE",
+            "result": "Whole UI preview, apply and reset"
+          },
+          {
+            "id": "DG-VIEW-ZOOM-02",
+            "entry": "Editor font settings / Ctrl+wheel / Alt+Shift+period or comma",
+            "result": "Current document, all editors and color-scheme persistence differ"
+          },
+          {
+            "id": "DG-VIEW-SYSTEM-01",
+            "entry": "System Settings",
+            "result": "Exit, active process close and project reopening prompts depend on selected policy"
+          }
+        ],
+        "originalUIVerified": false
       }
     },
     {
@@ -3957,6 +4258,11 @@
               "https://www.jetbrains.com/help/datagrip/2026.3/tables-filter.html",
               "https://www.jetbrains.com/help/datagrip/2026.3/tables-sort.html"
             ]
+          },
+          {
+            "focus": "data editor cell context menu",
+            "action": "Full-Text Search",
+            "source": "https://www.jetbrains.com/help/datagrip/2026.3/data-editor-and-viewer.html"
           }
         ],
         "otherInputs": [
@@ -3977,7 +4283,7 @@
         "rocketbrainStaticGap": {
           "priority": "P0",
           "findingKind": "source-static-only; installed physical key input and UI outcome unverified",
-          "referenceAction": "DataGrip Explorer full-text search vs data-editor Show Filter on Ctrl+Alt+Shift+F",
+          "referenceAction": "Official documents disagree on the data-editor outcome for Ctrl+Alt+Shift+F; Explorer full-text search is separately documented",
           "rocketbrainSourceFindings": [
             {
               "path": "desktop/keyboard-defaults.cjs",
@@ -3995,9 +4301,54 @@
               "finding": "Command handler begins database-wide row search flow"
             }
           ],
-          "missingBranch": "Data-editor focus should open Show Filter WHERE/ORDER BY in place of whole-database search",
+          "missingBranch": "No context-specific Show Filter route appears in the static key declaration; actual DataGrip key dispatch and Rocketbrain installed result remain unverified",
           "installedParityVerdict": "not-verified"
+        },
+        "documentedSameFocusConflict": {
+          "shortcut": "Ctrl+Alt+Shift+F",
+          "sourceUrls": [
+            "https://www.jetbrains.com/help/datagrip/2026.3/tables-filter.html",
+            "https://www.jetbrains.com/help/datagrip/2026.3/tables-sort.html",
+            "https://www.jetbrains.com/help/datagrip/2026.3/data-editor-and-viewer.html",
+            "https://www.jetbrains.com/help/datagrip/2026.3/full-text-search-for-databases.html"
+          ],
+          "description": "Filter/sort articles associate this key with Show Filter; Data Editor and Viewer associates the same key with the Full-Text Search cell action. Do not claim a resolved installed dispatch without direct input.",
+          "resolution": "not-verified"
         }
+      },
+      "focusShortcutAcceptance": {
+        "sourceUrls": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/mastering-keyboard-shortcuts.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/search-in-ide.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/zooming-in-the-editor.html"
+        ],
+        "states": [
+          {
+            "id": "DG-KEY-FOCUS-01",
+            "focus": "query console",
+            "shortcut": "Ctrl+Enter",
+            "result": "Execute selected/current statement with multi-statement choice"
+          },
+          {
+            "id": "DG-KEY-FOCUS-02",
+            "focus": "data editor",
+            "shortcut": "Ctrl+Enter",
+            "result": "Submit database changes"
+          },
+          {
+            "id": "DG-KEY-FOCUS-03",
+            "focus": "Explorer/tree versus data editor versus SQL editor",
+            "shortcut": "Ctrl+F",
+            "result": "Speed Search versus current-page Find/Filter versus code Find"
+          },
+          {
+            "id": "DG-KEY-FOCUS-04",
+            "focus": "first Windows invocation",
+            "shortcut": "Ctrl+Y",
+            "result": "User chooses Delete Line or Redo mapping in a dialog"
+          }
+        ],
+        "originalUIVerified": false
       }
     }
   ],
@@ -4211,7 +4562,8 @@
             "result": "Global/project scheme, internal/custom templates and New file body/extension/name differ"
           }
         ]
-      }
+      },
+      "fileTemplateIncludeSource": "https://www.jetbrains.com/help/datagrip/2026.3/parse-directive.html"
     },
     {
       "id": "DG-GAP-ADDITIONAL-UI-001",
@@ -4563,7 +4915,15 @@
       "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
       "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
       "fullReferenceProductParityVerified": false,
-      "supportTier": "complete"
+      "supportTier": "complete",
+      "documentedCapabilityLimits": {
+        "sourceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/couchbase-query.html",
+        "referenceVersion": "2026.3",
+        "resultGridView": "documented",
+        "resultGridEditAndCommit": "not-supported-by-reference-product",
+        "originalUIVerified": false,
+        "rocketbrainInstalledScope": "not-assessed"
+      }
     },
     {
       "name": "DuckDB",
@@ -4677,7 +5037,15 @@
       "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
       "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
       "fullReferenceProductParityVerified": false,
-      "supportTier": "complete"
+      "supportTier": "complete",
+      "documentedCapabilityLimits": {
+        "sourceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/redis.html",
+        "referenceVersion": "2026.3",
+        "resultGridView": "documented",
+        "resultGridEditAndCommit": "not-supported-by-reference-product",
+        "originalUIVerified": false,
+        "rocketbrainInstalledScope": "not-assessed"
+      }
     },
     {
       "name": "Snowflake",
@@ -4914,6 +5282,11 @@
     "completeSupport": "29 named DBMS: enhanced introspection, code completion, inspections and quick fixes according to the official Data sources article",
     "basicSupport": "22 named DBMS: JDBC metadata introspection and SQL:2016 highlighting; vendor-specific objects may be absent and SQL errors are not highlighted",
     "fullParityOrGridEditInferredFromListing": false,
-    "originalUIVerified": false
+    "originalUIVerified": false,
+    "completeSupportDoesNotImplyGridEditing": true,
+    "documentedViewOnlyVendors": [
+      "Couchbase Query Service",
+      "Redis"
+    ]
   }
 }
