@@ -19,6 +19,9 @@ assert.equal(product.nameShort, 'Rocketbrain');
 const desktopVersion = product.rocketbrainDesktop?.version;
 assert.match(desktopVersion || '', /^\d+\.\d+\.\d+$/);
 if (expectedVersion) assert.equal(desktopVersion, expectedVersion);
+const observedCompleteMenu = JSON.parse(fs.readFileSync(path.join(__dirname,
+  '../docs/datagrip-provider-menu-overlay-20261203.json'), 'utf8')).entries.map(entry => entry.menuLabel);
+assert.equal(observedCompleteMenu.length, 31);
 const { chromium } = browserRuntime();
 assert.ok(chromium, 'A local Playwright runtime is required.');
 
@@ -133,9 +136,38 @@ async function main() {
     await explorerTree.press('Enter');
     const providerMenu = page.getByRole('menu', { name: 'All Data Sources' });
     await providerMenu.waitFor({ state: 'visible', timeout: 15000 });
+    const installedCompleteMenu = await providerMenu.locator(
+      '.rb-datasources-provider-group > [role="menuitem"]').evaluateAll(items =>
+      items.map(item => item.dataset.menuLabel));
+    assert.deepEqual(installedCompleteMenu, observedCompleteMenu,
+      'The installed Complete Support menu differs from the 31 captured DataGrip entries.');
     assert.equal(await providerMenu.getByRole('menuitem', { name: /Oracle.*unavailable/ }).isDisabled(), true);
+    for (const label of ['Amazon Aurora MySQL', 'Azure Synapse Analytics', 'Couchbase Server']) {
+      assert.equal(await providerMenu.getByRole('menuitem', { name: `${label} · unavailable` }).isDisabled(), true);
+    }
     assert.equal(await providerMenu.getByRole('menuitem', { name: 'PostgreSQL', exact: true }).isEnabled(), true);
     await page.screenshot({ path: path.join(evidence, 'all-data-sources-menu.png') });
+    const otherEntry = providerMenu.getByRole('menuitem', { name: 'Other', exact: true });
+    assert.equal(await otherEntry.getAttribute('aria-haspopup'), 'menu');
+    assert.equal(await providerMenu.getByText('Basic Support').count(), 0,
+      'Basic suppliers must not appear in the top-level menu.');
+    await otherEntry.focus();
+    await otherEntry.press('ArrowRight');
+    const otherMenu = page.getByRole('menu', { name: 'Other', exact: true });
+    await otherMenu.waitFor({ state: 'visible', timeout: 15000 });
+    assert.equal(await otherEntry.getAttribute('aria-expanded'), 'true');
+    assert.equal(await otherMenu.getByText('Basic Support').count(), 1);
+    assert.equal(await otherMenu.getByRole('menuitem').count(), 22);
+    await page.screenshot({ path: path.join(evidence, 'other-submenu.png') });
+    await otherMenu.press('ArrowLeft');
+    await otherMenu.waitFor({ state: 'hidden', timeout: 15000 });
+    assert.equal(await providerMenu.isVisible(), true);
+    assert.equal(await otherEntry.getAttribute('aria-expanded'), 'false');
+    await otherEntry.press('ArrowRight');
+    await otherMenu.waitFor({ state: 'visible', timeout: 15000 });
+    await otherMenu.press('Escape');
+    await otherMenu.waitFor({ state: 'hidden', timeout: 15000 });
+    assert.equal(await providerMenu.isVisible(), true);
     await providerMenu.press('Escape');
     await providerMenu.waitFor({ state: 'hidden', timeout: 15000 });
     await explorerTree.focus();
@@ -237,7 +269,9 @@ async function main() {
     fs.writeFileSync(path.join(evidence, 'assertions.json'), JSON.stringify({
       desktopVersion, extensionVersion: activated.extensionVersion, initial,
       providerStayedCentral: true, cancelDiscardedDraft: true, quickEntryKeyboard: true,
-      allDataSourcesKeyboardAndEscape: true, urlOnlyModeAndEndpointProjection: true,
+      allDataSourcesKeyboardAndEscape: true, observedCompleteMenuEntriesInOrder: installedCompleteMenu.length,
+      otherSubmenuKeyboardAndEscape: true, originalOtherContentsCompared: false,
+      urlOnlyModeAndEndpointProjection: true,
       noServerConnectionAttempted: true
     }, null, 2));
     console.log('PASS PostgreSQL central dialog, tabs, actions, and Cancel discard');

@@ -46,6 +46,28 @@ async function makeRemote(root, name = 'main') {
   return { source, remote, url: pathToFileURL(remote).href };
 }
 
+async function failedCloneFromGitStderr(chunks, exitCode = 128) {
+  const box = await sandbox();
+  try {
+    const destination = path.join(box.root, 'failed-clone');
+    function fakeSpawn() {
+      const child = new EventEmitter();
+      child.stderr = new EventEmitter();
+      child.kill = () => true;
+      setImmediate(() => {
+        for (const chunk of chunks) child.stderr.emit('data', chunk);
+        child.emit('close', exitCode);
+      });
+      return child;
+    }
+    const result = await runGitClone({ provider: 'githubEnterprise',
+      server: 'https://ghe.example.invalid',
+      url: 'https://ghe.example.invalid/team/private.git', destination }, { spawn: fakeSpawn });
+    await assert.rejects(fs.stat(destination), { code: 'ENOENT' });
+    return result;
+  } finally { await box.dispose(); }
+}
+
 test('normal clone lands in final folder with complete history and no staging folder', async () => {
   const box = await sandbox();
   try {
@@ -68,6 +90,47 @@ test('shallow clone honors numeric depth', async () => {
     assert.equal(result.status, 'cloned');
     assert.equal(git(['rev-list', '--count', 'HEAD'], destination), '1');
     assert.equal(await fs.readFile(path.join(destination, '.git', 'shallow'), 'utf8') !== '', true);
+  } finally { await box.dispose(); }
+});
+
+test('completed Git clone survives a transient Windows publish lock', async () => {
+  const box = await sandbox();
+  try {
+    const remote = await makeRemote(box.root);
+    const destination = path.join(box.root, 'delayed-publish');
+    let attempts = 0;
+    const io = { ...fs, async rename(source, target) {
+      attempts++;
+      if (attempts < 3) throw Object.assign(Error('simulated Windows lock'), { code: 'EPERM' });
+      return fs.rename(source, target);
+    } };
+    const result = await runGitClone({ provider: 'url', url: remote.url, destination },
+      { fs: io, publishRetryDelays: [0, 0] });
+    assert.deepEqual(result, { status: 'cloned', destination, opened: false });
+    assert.equal(attempts, 3);
+    assert.equal(git(['rev-list', '--count', 'HEAD'], destination), '2');
+    assert.deepEqual((await fs.readdir(box.root)).filter(name => name.includes('.rocketbrain-clone-')), []);
+  } finally { await box.dispose(); }
+});
+
+test('persistent publish lock returns a safe diagnostic and cleans staging', async () => {
+  const box = await sandbox();
+  try {
+    const remote = await makeRemote(box.root);
+    const destination = path.join(box.root, 'blocked-publish');
+    let attempts = 0;
+    const io = { ...fs, async rename() {
+      attempts++;
+      throw Object.assign(Error('private path and credential must not escape'), { code: 'EBUSY' });
+    } };
+    const result = await runGitClone({ provider: 'url', url: remote.url, destination },
+      { fs: io, publishRetryDelays: [0, 0] });
+    assert.equal(result.code, 'publish-failed');
+    assert.deepEqual(result.diagnostic, { phase: 'publish', category: 'filesystem', code: 'EBUSY' });
+    assert.equal(attempts, 3);
+    assert.equal(JSON.stringify(result).includes('private path'), false);
+    await assert.rejects(fs.stat(destination), { code: 'ENOENT' });
+    assert.deepEqual((await fs.readdir(box.root)).filter(name => name.includes('.rocketbrain-clone-')), []);
   } finally { await box.dispose(); }
 });
 
@@ -104,6 +167,45 @@ test('existing destination and clone failure preserve final path and clean stagi
     await assert.rejects(fs.stat(missing), { code: 'ENOENT' });
     assert.deepEqual((await fs.readdir(box.root)).filter(name => name.includes('.rocketbrain-clone-')), []);
   } finally { await box.dispose(); }
+});
+
+test('Git failure returns only safe categories and exit code, never raw stderr or private URLs', async () => {
+  const secret = 'fake-personal-token-only-in-stderr';
+  const auth = await failedCloneFromGitStderr([
+    `remote: HTTP Basic: Access denied for ${secret}\n`,
+    'fatal: Authentication failed for https://ghe.example.invalid/team/private.git\n'
+  ]);
+  assert.equal(auth.code, 'authentication-failed');
+  assert.deepEqual(auth.diagnostic, { phase: 'git-clone', category: 'authentication', exitCode: 128 });
+  assert.match(auth.message, /Sign in|token/);
+  assert.equal(JSON.stringify(auth).includes(secret), false);
+  assert.equal(JSON.stringify(auth).includes('ghe.example.invalid'), false);
+
+  const transport = await failedCloneFromGitStderr([
+    'fatal: unable to access a private repository: Could not resolve host: hidden.example.invalid\n'
+  ]);
+  assert.equal(transport.code, 'network-error');
+  assert.equal(transport.diagnostic.category, 'transport');
+  assert.match(transport.message, /network|proxy|server address/);
+  assert.equal(JSON.stringify(transport).includes('hidden.example.invalid'), false);
+
+  const submodule = await failedCloneFromGitStderr([
+    'fatal: clone of https://hidden.example.invalid/secret.git into submodule path modules/private failed\n',
+    'fatal: Failed to clone submodule a second time, aborting\n'
+  ]);
+  assert.equal(submodule.code, 'submodule-failed');
+  assert.equal(submodule.diagnostic.category, 'submodule');
+  assert.match(submodule.message, /submodule.*access/);
+  assert.equal(JSON.stringify(submodule).includes('hidden.example.invalid'), false);
+
+  const unknown = await failedCloneFromGitStderr([
+    'fatal: unexpected private message with credential secret123\n'
+  ], 7);
+  assert.equal(unknown.code, 'clone-failed');
+  assert.deepEqual(unknown.diagnostic, { phase: 'git-clone', category: 'unknown', exitCode: 7 });
+  assert.match(unknown.message, /code 7/);
+  assert.doesNotMatch(unknown.message, /Git output/);
+  assert.equal(JSON.stringify(unknown).includes('secret123'), false);
 });
 
 test('cancellation removes staging and never creates final path', async () => {

@@ -53,6 +53,8 @@
       "docs/idea-baseline-detailed-contracts-20261202.json",
       "docs/datagrip-provider-stage-evidence-20261202.json",
       "docs/datagrip-provider-article-scan-20261203.json",
+      "docs/datagrip-provider-connection-contracts-20261203.json",
+      "docs/datagrip-provider-specific-census-proposal-20261203.md",
       "docs/requirements-observations-20261202.json"
     ],
     "counts": {
@@ -72,6 +74,7 @@
       "historicalReferenceObservedGateCells": 11,
       "appliedObservationRecords": 4,
       "appliedProviderObservationRecords": 0,
+      "appliedProviderConnectionObservationRecords": 0,
       "currentReferenceObservedGateCells": 0,
       "currentRocketbrainObservedGateCells": 0,
       "currentPairedObservedGateCells": 0,
@@ -79,7 +82,11 @@
       "providerStages": 4,
       "providerApplicabilityCells": 204,
       "providerDirectEvidenceCells": 87,
-      "providerDocumentedApplicableCells": 138
+      "providerDocumentedApplicableCells": 138,
+      "providerConnectionContracts": 51,
+      "providerConnectionGateSlots": 357,
+      "providerConnectionFullySpecifiedContracts": 0,
+      "providerConnectionCurrentPairedObservedGateCells": 0
     }
   },
   "sections": {
@@ -139,6 +146,19 @@
           "count": 30,
           "bytes": 65502,
           "sha256": "8bbfb67031d1f0ea2a2ac9c69a494f4cf6a384ac335bfdea6cea5c3cee89f7ab"
+        }
+      ]
+    },
+    "providerConnectionContracts": {
+      "kind": "array",
+      "count": 51,
+      "shards": [
+        {
+          "path": "docs/requirements-coverage-ledger-20261202-providerConnectionContracts-0001.json",
+          "start": 0,
+          "count": 51,
+          "bytes": 176530,
+          "sha256": "d79e50b4023889cf78903463ef2ba10462087749152ee5476d167ff955075e66"
         }
       ]
     },

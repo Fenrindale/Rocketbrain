@@ -2052,7 +2052,7 @@ test('run widget routes a saved JUnit choice through the test configuration runn
   assert.deepEqual(JSON.parse(JSON.stringify(runs)),[{id:'junit-1',debug:false}]);
 });
 
-test('GitHub Enterprise accepts a direct matching repository URL without an API account', async () => {
+test('Enterprise account login stays separate from URL cloning and preserves the typed URL and destination', async () => {
   const requests = [];
   const workbench = createWorkbench('intellij', false, 0, [], { externalCommands: {
     'rocketbrain.cloneKnownAccounts': () => ({ status: 'listed', accounts: [] }),
@@ -2063,27 +2063,121 @@ test('GitHub Enterprise accepts a direct matching repository URL without an API 
   await flush();
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
   const dialog = descendants(workbench.root).find(element => element.className === 'rb-clone-dialog');
-  const tab = descendants(dialog).find(element => element.className === 'rb-clone-tab' &&
-    descendants(element).some(child => child.textContent === 'GitHub Enterprise'));
-  tab.click();
   const field = label => descendants(dialog).find(element => element.attributes.get('aria-label') === label);
   const action = label => descendants(dialog).find(element => element.tag === 'button' && element.textContent === label);
-  field('Server').value = 'https://git.example.invalid'; field('Server').listeners.get('input')();
-  field('Enterprise repository URL').value = 'https://user@git.example.invalid/group/repo.git';
-  field('Enterprise repository URL').listeners.get('input')();
+  const tab = label => descendants(dialog).find(element => element.className === 'rb-clone-tab' &&
+    descendants(element).some(child => child.textContent === label));
+  field('URL').value = 'https://git.example.invalid/group/repo.git'; field('URL').listeners.get('input')();
   field('Clone into').value = 'C:\\Projects\\repo'; field('Clone into').listeners.get('input')();
-  assert.equal(action('Clone').disabled, true, 'embedded usernames cannot reach the clone command');
-  field('Enterprise repository URL').value = 'https://another.example.invalid/group/repo.git';
-  field('Enterprise repository URL').listeners.get('input')();
-  assert.equal(action('Clone').disabled, true, 'repository host must match the Enterprise server');
-  field('Enterprise repository URL').value = 'https://git.example.invalid/group/repo.git';
-  field('Enterprise repository URL').listeners.get('input')();
+  tab('GitHub Enterprise').click();
+  field('Server').value = 'https://git.example.invalid'; field('Server').listeners.get('input')();
+  field('Token').value = 'fixture-token'; field('Token').listeners.get('input')();
+  assert.equal(field('Enterprise repository URL'), undefined,
+    'The Enterprise account form must not offer a direct clone that ignores the typed token');
+  assert.equal(action('Clone').disabled, true, 'An Enterprise account must be connected before cloning its repository');
+  assert.ok(action('Use Repository URL…'));
+  assert.ok(descendants(dialog).some(element => element.textContent === 'Remember token in this app'));
+  action('Use Repository URL…').click();
+  assert.equal(tab('Repository URL').attributes.get('aria-selected'), 'true');
+  assert.equal(field('URL').value, 'https://git.example.invalid/group/repo.git');
+  assert.equal(field('Clone into').value, 'C:\\Projects\\repo');
   assert.equal(action('Clone').disabled, false);
   action('Clone').click();
   await flush(); await flush();
   assert.equal(requests.length, 1);
-  assert.equal(requests[0].credentialMode, 'git');
-  assert.equal(requests[0].server, 'https://git.example.invalid');
+  assert.equal(requests[0].provider, 'url');
+  assert.equal(requests[0].credentialMode, undefined);
+  assert.equal(requests[0].token, undefined);
+  assert.equal(requests[0].server, undefined);
+});
+
+test('Enterprise login makes token persistence explicit and warns when repository search is incomplete', async () => {
+  const logins = [], listings = [], clones = [];
+  const workbench = createWorkbench('intellij', false, 0, [], { externalCommands: {
+    'rocketbrain.cloneKnownAccounts': () => ({ status: 'listed', accounts: [] }),
+    'rocketbrain.cloneAuthenticate': request => { logins.push(request); return { status: 'connected', accountLabel: 'Team' }; },
+    'rocketbrain.cloneListRepositories': request => {
+      listings.push(request);
+      return { status: 'listed', truncated: true,
+        repositories: [{ name: 'team/service', url: 'https://git.example.invalid/team/service.git' }] };
+    },
+    'rocketbrain.cloneRepository': request => { clones.push(request); return { status: 'cancelled' }; },
+    'rocketbrain.cloneStatus': () => ({ status: 'progress', phase: 'connecting' })
+  } });
+  await workbench.commands.executeCommand('rocketbrain.desktop.cloneRepositoryDialog');
+  await flush();
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = descendants(workbench.root).find(element => element.className === 'rb-clone-dialog');
+  const field = label => descendants(dialog).find(element => element.attributes.get('aria-label') === label);
+  const action = label => descendants(dialog).find(element => element.tag === 'button' && element.textContent === label);
+  const enterprise = descendants(dialog).find(element => element.className === 'rb-clone-tab' &&
+    descendants(element).some(child => child.textContent === 'GitHub Enterprise'));
+  field('URL').value = 'https://git.example.invalid/team/previous.git'; field('URL').listeners.get('input')();
+  field('Clone into').value = 'C:\\Projects\\manual-target'; field('Clone into').listeners.get('input')();
+  enterprise.click();
+  field('Server').value = 'https://git.example.invalid'; field('Server').listeners.get('input')();
+  field('Token').value = 'fixture-token'; field('Token').listeners.get('input')();
+  const remember = descendants(dialog).find(element => element.className === 'rb-clone-remember-token').children[0];
+  assert.equal(remember.checked, true);
+  remember.checked = false; remember.listeners.get('change')();
+  action('Log In').click();
+  await flush(); await flush(); await flush();
+  assert.deepEqual(JSON.parse(JSON.stringify(logins)), [{
+    provider: 'githubEnterprise', server: 'https://git.example.invalid',
+    token: 'fixture-token', rememberToken: false
+  }]);
+  assert.equal(listings.length, 1);
+  assert.ok(descendants(dialog).some(element => element.className.includes('rb-clone-repository-truncated') &&
+    element.textContent.includes('Search covers loaded entries only')));
+  assert.ok(action('Use Repository URL…'));
+  action('team/service').click();
+  assert.equal(field('Clone into').value, 'C:\\Projects\\manual-target');
+  assert.equal(action('Clone').disabled, false);
+  action('Clone').click();
+  await flush(); await flush();
+  assert.equal(clones.length, 1);
+  assert.equal(clones[0].provider, 'githubEnterprise');
+  assert.equal(clones[0].url, 'https://git.example.invalid/team/service.git');
+  assert.equal(clones[0].credentialMode, undefined);
+  assert.equal(clones[0].token, undefined, 'The token stays in the backend account session');
+  action('Use Repository URL…').click();
+  assert.equal(field('URL').value, 'https://git.example.invalid/team/previous.git',
+    'Selecting an Enterprise repository must not replace the URL tab draft');
+  assert.equal(field('Clone into').value, 'C:\\Projects\\manual-target');
+});
+
+test('closing Clone during Enterprise account sign-in requests backend cancellation', async () => {
+  let releaseAuthentication;
+  const pendingAuthentication = new Promise(resolve => { releaseAuthentication = resolve; });
+  const cancellations = [];
+  const workbench = createWorkbench('intellij', false, 0, [], { externalCommands: {
+    'rocketbrain.cloneKnownAccounts': () => ({ status: 'listed', accounts: [] }),
+    'rocketbrain.cloneAuthenticate': () => pendingAuthentication,
+    'rocketbrain.cancelCloneAuthentication': () => {
+      cancellations.push('cancel-requested'); return { status: 'cancel-requested' };
+    }
+  } });
+  await workbench.commands.executeCommand('rocketbrain.desktop.cloneRepositoryDialog');
+  await flush();
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = descendants(workbench.root).find(element => element.className === 'rb-clone-dialog');
+  const field = label => descendants(dialog).find(element => element.attributes.get('aria-label') === label);
+  const action = label => descendants(dialog).find(element => element.tag === 'button' && element.textContent === label);
+  const enterprise = descendants(dialog).find(element => element.className === 'rb-clone-tab' &&
+    descendants(element).some(child => child.textContent === 'GitHub Enterprise'));
+  enterprise.click();
+  field('Server').value = 'https://git.example.invalid'; field('Server').listeners.get('input')();
+  field('Token').value = 'fixture-token'; field('Token').listeners.get('input')();
+  action('Log In').click();
+  await flush();
+  action('Cancel').click();
+  await flush();
+  assert.deepEqual(cancellations, ['cancel-requested']);
+  assert.equal(descendants(workbench.root).includes(dialog), false);
+  releaseAuthentication({ status: 'connected', accountLabel: 'late-account' });
+  await flush();
+  assert.equal(descendants(workbench.root).includes(dialog), false,
+    'A late account response must not reopen a closed Clone dialog');
 });
 
 test('Clone dialog shows destination and commit controls before accepting a repository URL', async () => {
@@ -2131,8 +2225,10 @@ test('Clone destination buttons render in a TrustedHTML-restricted workbench', a
   const enterprise = descendants(dialogOf(unconnected)).find(element => element.className === 'rb-clone-tab' &&
     descendants(element).some(child => child.textContent === 'GitHub Enterprise'));
   enterprise.click();
-  assertDestination(dialogOf(unconnected));
-  assert.ok(find(dialogOf(unconnected), 'Enterprise repository URL'));
+  assert.ok(find(dialogOf(unconnected), 'Token'));
+  assert.equal(find(dialogOf(unconnected), 'Enterprise repository URL'), undefined);
+  assert.ok(descendants(dialogOf(unconnected)).some(element => element.tag === 'button' &&
+    element.textContent === 'Use Repository URL…'));
 
   const connected = createWorkbench('intellij', false, 0, [], { rejectRawHtml: true,
     externalCommands: {
@@ -2681,15 +2777,20 @@ test('PostgreSQL with a JDBC adapter stays in Data Sources and exposes driver se
   assert.equal(dialog(), undefined);
 });
 
-test('All Data Sources menu keeps unavailable providers inert and supports keyboard open and Escape', async () => {
+test('All Data Sources preserves the observed 31 rows and keeps Basic entries under Other', async () => {
   const calls = [];
+  const observed = JSON.parse(fs.readFileSync(path.join(__dirname,
+    '../docs/datagrip-provider-menu-overlay-20261203.json'), 'utf8')).entries;
   const manager = { list: () => [], async test() {}, async save() {}, async remove() {} };
   const jdbc = { list: () => [], normalize: value => value, async test() {}, async save() {}, async remove() {} };
   let session;
   const workbench = createWorkbench('datagrip', false, 0, [], { externalCommands: {
     'rocketbrain.connections.homeState'() { return { hasProfiles: false, providers: [
       { id: 'pg', name: 'PostgreSQL', referenceTier: 'complete', available: true },
-      { id: 'oracle', name: 'Oracle', referenceTier: 'complete', available: false }
+      { id: 'oracle', name: 'Oracle', referenceTier: 'complete', available: false },
+      { id: 'mysql', name: 'MySQL', referenceTier: 'complete', available: true },
+      { id: 'athena', name: 'Amazon Athena', referenceTier: 'basic', available: false },
+      { id: 'trino', name: 'Trino', referenceTier: 'basic', available: false }
     ] }; },
     'rocketbrain.connections.dialogOpen'(options) {
       calls.push(options);
@@ -2698,16 +2799,38 @@ test('All Data Sources menu keeps unavailable providers inert and supports keybo
     },
     'rocketbrain.connections.dialogAction'(request) { return session.dispatch(request); }
   } });
-  const popup = () => workbench.root.children.find(child => child.className === 'rb-datasources-menu-backdrop')?.children[0];
+  const backdrop = () => workbench.root.children.find(child => child.className === 'rb-datasources-menu-backdrop');
+  const popup = () => backdrop()?.children[0];
   const key = value => popup().listeners.get('keydown')({ key: value, preventDefault() {}, stopPropagation() {} });
   await workbench.commands.executeCommand('rocketbrain.desktop.allDataSourcesMenu');
   assert.equal(popup().attributes.get('aria-label'), 'All Data Sources');
-  assert.equal(popup().children[1].children[2].disabled, true);
+  const complete = popup().children[0].children.slice(1);
+  assert.deepEqual(complete.map(item => item.dataset.menuLabel), observed.map(item => item.menuLabel));
+  assert.equal(complete.length, 31);
+  assert.equal(complete.find(item => item.dataset.menuLabel === 'Oracle').disabled, true);
+  assert.equal(complete.find(item => item.dataset.menuLabel === 'Amazon Aurora MySQL').disabled, true,
+    'A MySQL adapter alone does not make the Aurora variant available');
+  assert.equal(popup().children[1].textContent, 'Other');
+  assert.equal(popup().children[1].attributes.get('aria-haspopup'), 'menu');
+  assert.equal(popup().children.some(child => child.textContent === 'Basic Support'), false);
+  popup().children[1].click();
+  assert.equal(backdrop().children[1].attributes.get('aria-label'), 'Other');
+  assert.deepEqual(backdrop().children[1].children[0].children.slice(1).map(item => item.dataset.menuLabel),
+    ['Amazon Athena', 'Trino']);
+  backdrop().listeners.get('keydown')({ key: 'ArrowLeft', target: backdrop().children[1],
+    preventDefault() {}, stopPropagation() {} });
+  assert.equal(backdrop().children.length, 1);
+  assert.equal(popup().children[1].attributes.get('aria-expanded'), 'false');
+  key('ArrowRight');
+  assert.equal(backdrop().children[1].attributes.get('aria-label'), 'Other');
+  backdrop().listeners.get('keydown')({ key: 'Escape', target: backdrop().children[1],
+    preventDefault() {}, stopPropagation() {} });
+  assert.equal(popup().children[1].attributes.get('aria-expanded'), 'false');
   key('Escape');
   assert.equal(popup(), undefined);
   assert.equal(calls.length, 0);
   await workbench.commands.executeCommand('rocketbrain.desktop.allDataSourcesMenu');
-  key('ArrowDown'); key('Enter'); await flush();
+  key('ArrowDown'); key('ArrowDown'); key('Enter'); await flush();
   assert.equal(popup(), undefined);
   assert.equal(calls.length, 1);
   assert.equal(calls[0].engine, 'PostgreSQL');

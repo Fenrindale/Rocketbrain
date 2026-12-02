@@ -1,6 +1,7 @@
 'use strict';
 
 // Drive the installed Desktop's Home Clone flow against a disposable local Git remote.
+// RB_CLONE_PRIVATE_SOURCE enables a bounded, read-only remote fixture supplied outside this repository.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -18,7 +19,15 @@ const installedProduct = JSON.parse(fs.readFileSync(path.join(path.dirname(exe),
 const { chromium } = browserRuntime();
 assert.ok(chromium, 'A local Playwright runtime is required.');
 fs.mkdirSync(evidenceParent, { recursive: true });
-const evidence = fs.mkdtempSync(path.join(fs.realpathSync(evidenceParent), 'clone-local-'));
+const privateSourceInput = process.env.RB_CLONE_PRIVATE_SOURCE;
+let privateSource;
+if (privateSourceInput) {
+  try { privateSource = fs.realpathSync(privateSourceInput); }
+  catch { throw Error('The private fixture checkout is unavailable.'); }
+}
+const privateMode = Boolean(privateSource);
+const evidence = fs.mkdtempSync(path.join(fs.realpathSync(evidenceParent),
+  privateMode ? 'clone-private-' : 'clone-local-'));
 const source = path.join(evidence, 'source');
 const remote = path.join(evidence, 'remote.git');
 const destination = path.join(evidence, 'cloned');
@@ -28,22 +37,44 @@ const monitor = path.join(evidence, 'monitor.json');
 const quit = path.join(evidence, 'quit');
 const probe = path.join(evidence, 'native-dialog.ps1');
 for (const folder of [path.join(profile, 'User'), driver]) fs.mkdirSync(folder, { recursive: true });
-fs.cpSync(path.join(__dirname, 'fixtures/java/maven'), source, {
-  recursive: true, filter: file => path.basename(file) !== 'target'
-});
-const gitEnv = { ...process.env, GIT_CONFIG_GLOBAL: 'NUL', GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0' };
-function git(...args) {
-  execFileSync('git', args, { cwd: source, env: gitEnv, windowsHide: true,
-    stdio: ['ignore', 'ignore', 'pipe'], timeout: 60000 });
+function gitRead(cwd, ...args) {
+  try {
+    return execFileSync('git', ['-C', cwd, ...args], {
+      encoding: 'utf8', env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' },
+      windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], timeout: 60000
+    }).trim();
+  } catch { throw Error('Private fixture Git metadata could not be read.'); }
 }
-git('init', '--quiet');
-git('config', 'user.name', 'Rocketbrain Fixture');
-git('config', 'user.email', 'fixture@example.invalid');
-git('add', '--all');
-git('commit', '--quiet', '-m', 'Disposable clone fixture');
-git('clone', '--quiet', '--bare', source, remote);
-assert.ok(fs.existsSync(path.join(remote, 'HEAD')));
-const remoteUrl = pathToFileURL(remote).href;
+let remoteUrl;
+if (privateMode) {
+  assert.ok(fs.existsSync(path.join(privateSource, '.git')), 'The private fixture must be an existing checkout.');
+  remoteUrl = gitRead(privateSource, 'remote', 'get-url', 'origin');
+  if (/^https:\/\//i.test(remoteUrl)) {
+    let parsed;
+    try { parsed = new URL(remoteUrl); }
+    catch { throw Error('The private fixture remote is invalid.'); }
+    assert.ok(!parsed.username && !parsed.password && !parsed.search && !parsed.hash,
+      'The fixture remote must not embed credentials or URL parameters.');
+  } else assert.ok(/^(?:ssh:\/\/git@|git@)[^\s]+$/i.test(remoteUrl),
+    'The fixture remote must use HTTPS or SSH without embedded credentials.');
+} else {
+  fs.cpSync(path.join(__dirname, 'fixtures/java/maven'), source, {
+    recursive: true, filter: file => path.basename(file) !== 'target'
+  });
+  const gitEnv = { ...process.env, GIT_CONFIG_GLOBAL: 'NUL', GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0' };
+  function git(...args) {
+    execFileSync('git', args, { cwd: source, env: gitEnv, windowsHide: true,
+      stdio: ['ignore', 'ignore', 'pipe'], timeout: 60000 });
+  }
+  git('init', '--quiet');
+  git('config', 'user.name', 'Rocketbrain Fixture');
+  git('config', 'user.email', 'fixture@example.invalid');
+  git('add', '--all');
+  git('commit', '--quiet', '-m', 'Disposable clone fixture');
+  git('clone', '--quiet', '--bare', source, remote);
+  assert.ok(fs.existsSync(path.join(remote, 'HEAD')));
+  remoteUrl = pathToFileURL(remote).href;
+}
 fs.writeFileSync(path.join(profile, 'User', 'settings.json'), JSON.stringify({
   'security.workspace.trust.enabled': true,
   'telemetry.telemetryLevel': 'off', 'update.mode': 'none'
@@ -64,13 +95,18 @@ fs.writeFileSync(path.join(driver, 'driver.cjs'), [
   "    }",
   "    try {",
   "      const extension = vscode.extensions.getExtension('rocketbrain-local.rocketbrain');",
+  "      const clone = extension?.isActive ? await vscode.commands.executeCommand('rocketbrain.cloneStatus') : null;",
+  "      const tag = value => typeof value === 'string' && /^[a-z][a-z0-9-]{0,50}$/.test(value) ? value : null;",
   "      const report = { at: Date.now(), folders: (vscode.workspace.workspaceFolders || []).map(x => x.uri.fsPath),",
   "        isTrusted: vscode.workspace.isTrusted, extensionActive: !!extension?.isActive,",
-  "        javaState: extension?.isActive ? extension.exports.java.getState().state : null };",
+  "        javaState: extension?.isActive ? extension.exports.java.getState().state : null,",
+  "        clonePhase: tag(clone?.phase), cloneCode: tag(clone?.code),",
+  "        cloneCategory: tag(clone?.diagnostic?.category),",
+  "        cloneExitCode: Number.isInteger(clone?.diagnostic?.exitCode) ? clone.diagnostic.exitCode : null };",
   "      fs.writeFileSync(process.env.RB_CLONE_MONITOR + '.tmp', JSON.stringify(report));",
   "      fs.renameSync(process.env.RB_CLONE_MONITOR + '.tmp', process.env.RB_CLONE_MONITOR);",
   "    } catch (error) {",
-  "      fs.writeFileSync(process.env.RB_CLONE_MONITOR, JSON.stringify({ error: String(error) }));",
+  "      fs.writeFileSync(process.env.RB_CLONE_MONITOR, JSON.stringify({ error: 'Driver monitor failed.' }));",
   "    }",
   "  }, 500);",
   "  context.subscriptions.push({ dispose: () => clearInterval(timer) });",
@@ -130,12 +166,16 @@ fs.writeFileSync(probe, [
   '[pscustomobject]@{ found = [bool]$target; clicked = $clicked; buttons = @($target.buttons.text) } | ConvertTo-Json -Depth 5 -Compress'
 ].join('\n'));
 
-const env = Object.fromEntries(Object.entries(process.env).filter(([name]) =>
+const requiredEnvironment = new Set(['SYSTEMROOT', 'WINDIR', 'SYSTEMDRIVE', 'PATH', 'PATHEXT',
+  'COMSPEC', 'TEMP', 'TMP', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'PROGRAMDATA',
+  'PROGRAMFILES', 'PROGRAMFILES(X86)', 'COMMONPROGRAMFILES', 'OS',
+  'PROCESSOR_ARCHITECTURE', 'NUMBER_OF_PROCESSORS']);
+const env = privateMode ? Object.fromEntries(Object.entries(process.env).filter(([name]) =>
+  requiredEnvironment.has(name.toUpperCase()))) : Object.fromEntries(Object.entries(process.env).filter(([name]) =>
   name !== 'ELECTRON_RUN_AS_NODE' && !/^(GIT_|ROCKETBRAIN_)/i.test(name)));
-Object.assign(env, {
-  RB_CLONE_MONITOR: monitor, RB_CLONE_QUIT: quit,
-  GIT_CONFIG_GLOBAL: 'NUL', GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0'
-});
+Object.assign(env, { RB_CLONE_MONITOR: monitor, RB_CLONE_QUIT: quit, GIT_TERMINAL_PROMPT: '0' });
+if (privateMode) env.GCM_INTERACTIVE = 'never';
+else Object.assign(env, { GIT_CONFIG_GLOBAL: 'NUL', GIT_CONFIG_NOSYSTEM: '1' });
 const readMonitor = () => fs.existsSync(monitor) ? JSON.parse(fs.readFileSync(monitor, 'utf8')) : null;
 async function waitFor(probeFn, milliseconds, message) {
   const deadline = Date.now() + milliseconds;
@@ -207,11 +247,43 @@ async function main() {
     await dialog.getByRole('button', { name: 'Cancel', exact: true }).waitFor({ state: 'visible', timeout: 5000 });
     await dialog.getByRole('textbox', { name: 'URL', exact: true }).fill(remoteUrl);
     await dialog.getByRole('textbox', { name: 'Clone into' }).fill(destination);
+    if (privateMode) {
+      await dialog.getByRole('checkbox', { name: /Shallow clone with a history truncated to/ }).check();
+      await dialog.getByRole('spinbutton', { name: 'Commits to clone' }).fill('1');
+    }
     assert.equal(await dialog.getByRole('button', { name: 'Clone', exact: true }).isEnabled(), true);
-    await page.screenshot({ path: path.join(evidence, 'form.png') });
+    if (!privateMode) await page.screenshot({ path: path.join(evidence, 'form.png') });
     await dialog.getByRole('button', { name: 'Clone', exact: true }).click();
-    await dialog.getByText('Would you like to create a project from the cloned sources?').waitFor({ timeout: 60000 });
+    const confirmOpen = dialog.getByText('Would you like to create a project from the cloned sources?');
+    if (privateMode) {
+      const outcome = await waitFor(async () => {
+        if (await confirmOpen.isVisible().catch(() => false)) return 'confirmed';
+        if (await dialog.locator('.rb-clone-status.rb-clone-error').isVisible().catch(() => false)) return 'failed';
+      }, 300000, 'Enterprise clone did not reach a result.');
+      if (outcome === 'failed') {
+        await delay(750);
+        throw Error('Enterprise clone returned to the form with a failure.');
+      }
+    } else await confirmOpen.waitFor({ timeout: 60000 });
     assert.ok(fs.existsSync(path.join(destination, '.git')));
+    if (privateMode) {
+      assert.ok(gitRead(destination, 'remote', 'get-url', 'origin') === remoteUrl,
+        'The cloned remote does not match the existing private fixture.');
+      assert.equal(gitRead(destination, 'rev-parse', 'HEAD'), gitRead(privateSource, 'rev-parse', 'HEAD'),
+        'The cloned revision does not match the existing private fixture.');
+      const trackedFiles = gitRead(destination, 'ls-files').split(/\r?\n/).filter(Boolean).length;
+      const trackedJavaFiles = gitRead(destination, 'ls-files', '--', '*.java').split(/\r?\n/).filter(Boolean).length;
+      await dialog.getByRole('button', { name: 'No', exact: true }).click();
+      await dialog.waitFor({ state: 'hidden' });
+      const summary = { installed: installedProduct.rocketbrainDesktop?.version,
+        entry: 'Home Clone', provider: 'Repository URL', fixture: 'existing-private-enterprise',
+        shallowCommits: 1, cloned: true, revisionMatchesFixture: true,
+        trackedFiles, trackedJavaFiles, confirmOpen: true, opened: false,
+        scope: 'Enterprise remote clone only; project import was declined.' };
+      fs.writeFileSync(path.join(evidence, 'result.json'), JSON.stringify(summary, null, 2));
+      console.log('PASS: ' + JSON.stringify(summary));
+      return;
+    }
     assert.ok(fs.existsSync(path.join(destination, 'pom.xml')));
     await page.screenshot({ path: path.join(evidence, 'cloned-confirm.png') });
     await dialog.getByRole('button', { name: 'Yes', exact: true }).click();
@@ -235,10 +307,16 @@ async function main() {
     fs.writeFileSync(path.join(evidence, 'result.json'), JSON.stringify(summary, null, 2));
     console.log('PASS: ' + JSON.stringify(summary));
   } catch (error) {
-    fs.writeFileSync(path.join(evidence, 'failure.json'), JSON.stringify({
-      message: error.stack || String(error), monitor: readMonitor(), output, rendererErrors
-    }, null, 2));
-    if (page && !page.isClosed()) await page.screenshot({ path: path.join(evidence, 'failure.png') }).catch(() => {});
+    const message = error.stack || String(error);
+    fs.writeFileSync(path.join(evidence, 'failure.json'), JSON.stringify(privateMode ? {
+      message: message.split('\n')[0].replaceAll(remoteUrl, '[private remote]')
+        .replaceAll(privateSource, '[private source]').replaceAll(destination, '[private checkout]'),
+      rendererErrorCount: rendererErrors.length, privateFixture: true,
+      clonePhase: readMonitor()?.clonePhase, cloneCode: readMonitor()?.cloneCode,
+      cloneCategory: readMonitor()?.cloneCategory, cloneExitCode: readMonitor()?.cloneExitCode
+    } : { message, monitor: readMonitor(), output, rendererErrors }, null, 2));
+    if (!privateMode && page && !page.isClosed())
+      await page.screenshot({ path: path.join(evidence, 'failure.png') }).catch(() => {});
     throw error;
   } finally {
     fs.writeFileSync(quit, '');
@@ -247,4 +325,8 @@ async function main() {
     if (browser) await browser.close().catch(() => {});
   }
 }
-main().catch(error => { console.error(error.stack || error); process.exitCode = 1; });
+main().catch(error => {
+  if (privateMode) console.error('Private Enterprise clone probe failed; inspect redacted failure.json.');
+  else console.error(error.stack || error);
+  process.exitCode = 1;
+});

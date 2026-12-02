@@ -1,6 +1,10 @@
 # GitHub Enterprise 프로젝트 가져오기: 코드 갭과 다음 검증
 
-기준은 `IDEA-WF-VCS-CLONE-001`과 `P0-SCREEN-029`다. [원본 IntelliJ 관찰](ghe-clone-installed-repro-20261202.md)에서는 Clone Repository의 URL·GitHub Enterprise 화면까지만 열었다. [Rocketbrain 0.37.0 설치본](idea-clone-installed-entry-audit-20261203.md)은 일회용 **로컬** Git 저장소 복제·폴더 열기를 통과했지만 Java 엔진 상태는 `configuration-required`였다. 실제 GitHub Enterprise 인증·복제와 원본/설치본 동일 조건 완주 관문은 아직 없다. 아래 항목으로 사용자가 보고한 실패 원인을 단정하지 않는다.
+기준은 `IDEA-WF-VCS-CLONE-001`과 `P0-SCREEN-029`다. [원본 IntelliJ 관찰](ghe-clone-installed-repro-20261202.md)에서는 Clone Repository의 URL·GitHub Enterprise 화면까지만 열었다. [Rocketbrain 0.37.0 설치본](idea-clone-installed-entry-audit-20261203.md)은 일회용 **로컬** Git 저장소 복제·폴더 열기를 통과했지만 Java 엔진 상태는 `configuration-required`였다. 이 문서의 첫 감사 시점에는 실제 GitHub Enterprise 복제와 원본/설치본 동일 조건 완주 관문이 없었다. 아래 항목으로 사용자가 보고한 실패 원인을 단정하지 않는다.
+
+## 0.39.0 갱신
+
+[최종2 격리 설치본](desktop-0390-package-verification-20261203.md)에서는 비공개 Enterprise 저장소를 Home의 Repository URL 탭에서 Git 자격 증명으로 얕게 복제해 기존 사본과 HEAD 및 추적 파일 수가 일치했다. 원본 IntelliJ의 같은 저장소 복제와 Enterprise 계정 탭의 실제 로그인은 아직 대조하지 않았다. 아래 표는 **0.38.0까지의 발견 시점 코드 갭**이며, 0.39.0에서는 직접 URL과 토큰이 섞이던 화면을 분리하고, 저장소 목록 제한 안내와 로그인 중 취소, Git 실패 분류를 소스로 보완했다. 대형 저장소에서 Git 완료 뒤 Windows `EPERM`으로 목적지 이름 변경이 실패하던 별도 원인도 재현해 제한적 재시도를 추가했고 설치본 복제로 확인했다. 창 전환 뒤 Java 가져오기 완료 상태 연결, 중첩 모델 검토, Enterprise 계정 목록 밖 서버 검색은 여전히 남는다.
 
 ## 소스에서 확인한 끊김
 

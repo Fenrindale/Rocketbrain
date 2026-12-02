@@ -4,8 +4,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assembleRequirementsLedger, buildRequirementsArtifacts,
   buildRequirementsLedger } from './build-requirements-coverage-ledger.mjs';
+import { providerConnectionSource } from './generate-provider-connection-source.mjs';
+import { checkProviderMenuOverlay } from './check-datagrip-provider-menu-overlay.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+checkProviderMenuOverlay(root);
 const filename = 'docs/requirements-coverage-ledger-20261202.json';
 const generated = buildRequirementsLedger();
 const artifacts = buildRequirementsArtifacts(generated);
@@ -19,7 +22,7 @@ for (const file of artifacts.files) {
     `${file.path} exceeds the publication limit`);
 }
 const existingShards = fs.readdirSync(path.join(root, 'docs'))
-  .filter((name) => /^requirements-coverage-ledger-20261202-(?:baselineFeatures|workflowGroups|mergedAliases|p0ScreenContracts|providerApplicability)-\d{4}\.json$/.test(name))
+  .filter((name) => /^requirements-coverage-ledger-20261202-(?:baselineFeatures|workflowGroups|mergedAliases|p0ScreenContracts|providerConnectionContracts|providerApplicability)-\d{4}\.json$/.test(name))
   .map((name) => `docs/${name}`);
 assert.deepEqual(existingShards.filter((name) => !expectedPaths.has(name)), [],
   'Orphaned requirements shards are present');
@@ -27,6 +30,9 @@ const manifest = JSON.parse(fs.readFileSync(path.join(root, filename), 'utf8'));
 const ledger = assembleRequirementsLedger(manifest,
   (shard) => fs.readFileSync(path.join(root, shard), 'utf8'));
 assert.deepEqual(ledger, generated, 'Shards do not reconstruct the source ledger');
+assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root,
+  'docs/datagrip-provider-connection-contracts-20261203.json'), 'utf8')),
+  providerConnectionSource, 'Provider-specific source is stale against its proposal and inventory');
 const gateKeys = [
   'entryPoint', 'enabledConditions', 'dialogOrPopup', 'inputAndCancel',
   'errorOutcome', 'successOutcome', 'restartOrPersistence',
@@ -245,6 +251,69 @@ for (const provider of providerMatrix.providers) {
     }
   }
 }
+const connectionContracts = ledger.providerConnectionContracts;
+assert.equal(connectionContracts.length, 51);
+assert.equal(ledger.counts.providerConnectionContracts, 51);
+assert.equal(ledger.counts.providerConnectionGateSlots, 51 * gateKeys.length);
+assert.equal(ledger.counts.providerConnectionFullySpecifiedContracts, 0,
+  'Provider-specific fields and outcomes are not fully documented yet');
+assert.deepEqual(connectionContracts.map((row) => row.priority).reduce((counts, priority) => {
+  counts[priority] += 1; return counts;
+}, { P0: 0, P1: 0, P2: 0 }), { P0: 7, P1: 16, P2: 28 });
+assert.equal(new Set(connectionContracts.map((row) => row.id)).size, 51);
+for (const [index, contract] of connectionContracts.entries()) {
+  const provider = providerMatrix.providers[index];
+  assert.equal(contract.id, `DG-PROV-CONNECT-${String(index + 1).padStart(3, '0')}`);
+  assert.ok(!canonicalIds.has(contract.id), `${contract.id} was counted in heterogeneous requirements`);
+  assert.equal(contract.provider, provider.provider);
+  assert.equal(contract.supportTier, provider.officialSupportTier);
+  assert.equal(contract.unit, 'provider-connection-acceptance');
+  assert.deepEqual(Object.keys(contract.gates), gateKeys, `${contract.id} lacks provider gates`);
+  assert.equal(contract.provenance.sourceFile,
+    'docs/datagrip-provider-connection-contracts-20261203.json');
+  assert.equal(contract.provenance.generatorFile,
+    'scripts/generate-provider-connection-source.mjs');
+  assert.equal(contract.provenance.proposalFile,
+    'docs/datagrip-provider-specific-census-proposal-20261203.md');
+  assert.ok(contract.provenance.officialUrls.includes(contract.referenceArticle));
+  assert.ok(contract.provenance.officialUrls.every((url) => {
+    const parsed = new URL(url);
+    return parsed.protocol === 'https:' && parsed.hostname === 'www.jetbrains.com'
+      && parsed.pathname.startsWith('/help/datagrip/2026.3/')
+      && !parsed.username && !parsed.password && !parsed.search && !parsed.hash;
+  }));
+  if (contract.supportTier === 'basic') {
+    assert.deepEqual(contract.documentedVariantKeys, [],
+      `${contract.id} infers Basic provider fields without documentation`);
+    assert.equal(contract.documentationScope, 'basic-generic-entry-only');
+  }
+  assert.ok(contract.unresolvedProviderDetails.length > 0);
+  for (const gate of gateKeys) {
+    assert.ok(contract.gates[gate].requirement.includes(contract.provider));
+    if (gate !== 'entryPoint') {
+      assert.ok(contract.gates[gate].documentationState.endsWith('-pending'));
+    }
+    for (const channel of ['referenceInstalled', 'rocketbrainInstalled', 'pairedSameConditions']) {
+      const state = contract.currentVerification[channel][gate];
+      assert.ok(['not-observed', 'observed', 'failed', 'blocked', 'not-applicable'].includes(state));
+      const evidence = contract.currentEvidence?.[channel]?.[gate];
+      if (state === 'not-observed') assert.equal(evidence, undefined);
+      else for (const field of ['version', 'fixtureId', 'recordPath']) {
+        assert.ok(typeof evidence?.[field] === 'string' && evidence[field].trim(),
+          `${contract.id}/${gate}/${channel} lacks ${field}`);
+      }
+    }
+    if (['observed', 'failed'].includes(contract.currentVerification.pairedSameConditions[gate])) {
+      assert.equal(contract.currentVerification.referenceInstalled[gate], 'observed');
+      assert.ok(['observed', 'failed'].includes(contract.currentVerification.rocketbrainInstalled[gate]));
+      assert.equal(new Set(['referenceInstalled', 'rocketbrainInstalled', 'pairedSameConditions']
+        .map((channel) => contract.currentEvidence[channel][gate].fixtureId)).size, 1);
+    }
+  }
+}
+assert.equal(ledger.counts.providerConnectionCurrentPairedObservedGateCells,
+  connectionContracts.reduce((total, row) => total + gateKeys.filter((gate) =>
+    row.currentVerification.pairedSameConditions[gate] === 'observed').length, 0));
 const observedCount = (channel) => all.reduce((total, row) => total + gateKeys
   .filter((key) => row.currentVerification[channel][key] === 'observed').length, 0);
 assert.equal(ledger.counts.currentReferenceObservedGateCells, observedCount('referenceInstalled'));
@@ -254,7 +323,10 @@ const overlay = JSON.parse(fs.readFileSync(path.join(root,
   'docs/requirements-observations-20261202.json'), 'utf8'));
 assert.equal(ledger.counts.appliedObservationRecords, overlay.observations.length);
 assert.equal(ledger.counts.appliedProviderObservationRecords, overlay.providerObservations.length);
+assert.equal(ledger.counts.appliedProviderConnectionObservationRecords,
+  overlay.providerConnectionObservations.length);
 
 console.log('Requirements census valid: 216 baseline features; 181 distinct workflow groups; '
-  + '30 P0 screen overlays; 10 merged aliases; 51 providers × 4 stages. '
+  + '30 P0 screen overlays; 10 merged aliases; 51 providers × 4 stages; '
+  + '51 provider connection contracts × 7 gates (separate from 427 heterogeneous units). '
   + `Current installed paired gate observations: ${observedCount('pairedSameConditions')}.`);

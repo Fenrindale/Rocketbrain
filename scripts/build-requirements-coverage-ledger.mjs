@@ -7,7 +7,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const output = 'docs/requirements-coverage-ledger-20261202.json';
 const shardBase = 'requirements-coverage-ledger-20261202-';
 const shardSections = ['baselineFeatures', 'workflowGroups', 'mergedAliases',
-  'p0ScreenContracts', 'providerApplicability'];
+  'p0ScreenContracts', 'providerConnectionContracts', 'providerApplicability'];
 const shardTargetBytes = 512 * 1024;
 const publicationFileLimit = 1024 * 1024;
 const observationFile = 'docs/requirements-observations-20261202.json';
@@ -28,6 +28,7 @@ const importAliasTargets = {
 };
 const providerStageEvidenceFile = 'docs/datagrip-provider-stage-evidence-20261202.json';
 const providerArticleScanFile = 'docs/datagrip-provider-article-scan-20261203.json';
+const providerConnectionSourceFile = 'docs/datagrip-provider-connection-contracts-20261203.json';
 const gateKeys = [
   'entryPoint',
   'enabledConditions',
@@ -181,14 +182,16 @@ function unique(items) {
   return [...new Set(items.filter(Boolean))];
 }
 
-function applyObservationOverlay(entries) {
+function applyObservationOverlay(entries, records) {
   const overlay = readJson(observationFile);
   if (overlay.schemaVersion !== 1 || !Array.isArray(overlay.observations)) {
     throw new Error(`${observationFile}: expected schemaVersion 1 and observations array`);
   }
+  const observations = records ?? overlay.observations;
+  if (!Array.isArray(observations)) throw new Error(`${observationFile}: expected observation records array`);
   const byId = new Map(entries.map((entry) => [entry.id, entry]));
   const seen = new Set();
-  for (const observation of overlay.observations) {
+  for (const observation of observations) {
     const { requirementId, channel, gate, status, evidence } = observation;
     const entry = byId.get(requirementId);
     const key = `${requirementId}/${channel}/${gate}`;
@@ -231,7 +234,7 @@ function applyObservationOverlay(entries) {
       }
     }
   }
-  return overlay.observations.length;
+  return observations.length;
 }
 
 function applyProviderObservationOverlay(providers, stages) {
@@ -278,6 +281,85 @@ function applyProviderObservationOverlay(providers, stages) {
     }
   }
   return overlay.providerObservations.length;
+}
+
+function providerConnectionContracts(vendors, articleRecords) {
+  const source = readJson(providerConnectionSourceFile);
+  if (source.schemaVersion !== 1 || !Array.isArray(source.contracts)
+    || source.contracts.length !== vendors.length || source.contracts.length !== 51
+    || source.proposalFile !== 'docs/datagrip-provider-specific-census-proposal-20261203.md'
+    || source.inventoryFile !== 'docs/datagrip-functional-inventory-20261202.json') {
+    throw new Error(`${providerConnectionSourceFile}: invalid provider contract source`);
+  }
+  const officialUrl = (value) => {
+    try {
+      const parsed = new URL(value);
+      return parsed.protocol === 'https:' && parsed.hostname === 'www.jetbrains.com'
+        && parsed.pathname.startsWith('/help/datagrip/2026.3/')
+        && !parsed.search && !parsed.hash && !parsed.username && !parsed.password;
+    } catch { return false; }
+  };
+  if (![source.commonDialogOfficialUrl, source.basicSupportOfficialUrl].every(officialUrl)) {
+    throw new Error(`${providerConnectionSourceFile}: common official URLs are invalid`);
+  }
+  const dedicated = new Map(articleRecords.map((row) => [row.provider, row.officialUrl]));
+  const rows = source.contracts.map((contract, index) => {
+    const vendor = vendors[index];
+    const id = `DG-PROV-CONNECT-${String(index + 1).padStart(3, '0')}`;
+    const expectedArticle = vendor.supportTier === 'basic'
+      ? source.basicSupportOfficialUrl : dedicated.get(vendor.name);
+    if (contract.id !== id || contract.provider !== vendor.name
+      || contract.supportTier !== vendor.supportTier
+      || contract.referenceArticle !== expectedArticle || !officialUrl(contract.referenceArticle)
+      || !['P0', 'P1', 'P2'].includes(contract.priority)
+      || !Array.isArray(contract.additionalOfficialUrls)
+      || !contract.additionalOfficialUrls.every(officialUrl)
+      || !Array.isArray(contract.documentedVariantKeys)
+      || new Set(contract.documentedVariantKeys).size !== contract.documentedVariantKeys.length
+      || !contract.documentedVariantKeys.every((key) => /^[a-z0-9][a-z0-9-]*$/.test(key))
+      || !Array.isArray(contract.unresolvedProviderDetails)
+      || !contract.unresolvedProviderDetails.length
+      || !contract.unresolvedProviderDetails.every((detail) => typeof detail === 'string' && detail.trim())
+      || !contract.gates || JSON.stringify(Object.keys(contract.gates)) !== JSON.stringify(gateKeys)) {
+      throw new Error(`${providerConnectionSourceFile}: invalid or mismatched ${id}`);
+    }
+    const basic = vendor.supportTier === 'basic';
+    if (basic && (contract.documentedVariantKeys.length
+      || contract.documentationScope !== 'basic-generic-entry-only'
+      || !contract.unresolvedProviderDetails.includes('provider-default-fields'))
+      || !basic && !['provider-article-entry-only',
+        'provider-article-with-selected-branch-seeds'].includes(contract.documentationScope)) {
+      throw new Error(`${providerConnectionSourceFile}: ${id} overstates its documentation`);
+    }
+    for (const [gate, value] of Object.entries(contract.gates)) {
+      if (typeof value.requirement !== 'string' || !value.requirement.trim()
+        || !value.requirement.includes(contract.provider)
+        || typeof value.documentationState !== 'string'
+        || !value.documentationState.trim()
+        || gate !== 'entryPoint' && !value.documentationState.endsWith('-pending')) {
+        throw new Error(`${providerConnectionSourceFile}: ${id}/${gate} lacks a bounded acceptance`);
+      }
+    }
+    const urls = [...new Set([contract.referenceArticle, source.commonDialogOfficialUrl,
+      ...contract.additionalOfficialUrls])];
+    return {
+      ...contract,
+      unit: 'provider-connection-acceptance',
+      provenance: {
+        sourceFile: providerConnectionSourceFile,
+        generatorFile: 'scripts/generate-provider-connection-source.mjs',
+        proposalFile: source.proposalFile,
+        officialUrls: urls,
+        documentationLevel: contract.documentationScope,
+      },
+      currentVerification: currentVerification(),
+    };
+  });
+  if (JSON.stringify(rows.map((row) => row.provider))
+    !== JSON.stringify(vendors.map((row) => row.name))) {
+    throw new Error(`${providerConnectionSourceFile}: provider order changed`);
+  }
+  return rows;
 }
 
 function screenContracts() {
@@ -543,6 +625,14 @@ export function buildRequirementsLedger() {
     }])),
   }));
   const appliedProviderObservationRecords = applyProviderObservationOverlay(providerCells, stages);
+  const connectionContracts = providerConnectionContracts(dgInventory.vendorCoverage,
+    articleScan.records);
+  const providerConnectionObservations = readJson(observationFile).providerConnectionObservations;
+  if (!Array.isArray(providerConnectionObservations)) {
+    throw new Error(`${observationFile}: expected providerConnectionObservations array`);
+  }
+  const appliedProviderConnectionObservationRecords = applyObservationOverlay(
+    connectionContracts, providerConnectionObservations);
   const allRequirementUnits = [...baselineFeatures, ...supplemental, ...independentIdea,
     ...independentDg, ...screens];
   const appliedObservationRecords = applyObservationOverlay(allRequirementUnits);
@@ -561,7 +651,8 @@ export function buildRequirementsLedger() {
     supersededWorkflowIds: baseline.supersededRequirements,
     sourceFiles: [originalMatrixFile, baselineFile, ideaInventoryFile, dgInventoryFile, ideaCandidateFile,
       ...ideaAcceptanceFiles, dgCandidateFile, ...screenFiles, ...detailedContracts.files,
-      providerStageEvidenceFile, providerArticleScanFile, observationFile],
+      providerStageEvidenceFile, providerArticleScanFile, providerConnectionSourceFile,
+      'docs/datagrip-provider-specific-census-proposal-20261203.md', observationFile],
     counts: {
       baselineFeatureRows: baselineFeatures.length,
       existingSupplementalWorkflowGroups: supplemental.length,
@@ -581,6 +672,7 @@ export function buildRequirementsLedger() {
       historicalReferenceObservedGateCells: historicalReferenceObservedGates,
       appliedObservationRecords,
       appliedProviderObservationRecords,
+      appliedProviderConnectionObservationRecords,
       currentReferenceObservedGateCells: observedGates('referenceInstalled'),
       currentRocketbrainObservedGateCells: observedGates('rocketbrainInstalled'),
       currentPairedObservedGateCells: observedGates('pairedSameConditions'),
@@ -590,11 +682,19 @@ export function buildRequirementsLedger() {
       providerDirectEvidenceCells: evidenceByStage.size,
       providerDocumentedApplicableCells: providerCells.reduce((sum, provider) => sum +
         Object.values(provider.stages).filter((cell) => cell.referenceApplicability === 'documented-applicable').length, 0),
+      providerConnectionContracts: connectionContracts.length,
+      providerConnectionGateSlots: connectionContracts.length * gateKeys.length,
+      providerConnectionFullySpecifiedContracts: connectionContracts.filter((row) =>
+        Object.values(row.gates).every((gate) => gate.documentationState === 'fully-specified')).length,
+      providerConnectionCurrentPairedObservedGateCells: connectionContracts.reduce((total, row) =>
+        total + gateKeys.filter((key) =>
+          row.currentVerification.pairedSameConditions[key] === 'observed').length, 0),
     },
     baselineFeatures,
     workflowGroups: [...supplemental, ...independentIdea, ...independentDg],
     mergedAliases: aliases,
     p0ScreenContracts: screens,
+    providerConnectionContracts: connectionContracts,
     providerApplicability: {
       stages,
       interpretation: 'Connection is documented for all listed providers. Explorer/query/grid are documented for 29 dedicated provider articles plus the direct provider-stage evidence file. The remaining 22 providers have undetermined stage applicability; support tier is not a stage guarantee. Grid applicability can be view-only and never implies editing.',
@@ -717,7 +817,8 @@ export function assembleRequirementsLedger(manifest, readShard) {
 }
 
 export function expandRequirementsLedger(ledger) {
-  const rows = [...ledger.baselineFeatures, ...ledger.workflowGroups, ...ledger.p0ScreenContracts];
+  const rows = [...ledger.baselineFeatures, ...ledger.workflowGroups,
+    ...ledger.p0ScreenContracts, ...ledger.providerConnectionContracts];
   for (const row of rows) {
     if (row.currentVerification === 'not-observed') row.currentVerification = currentVerification();
   }

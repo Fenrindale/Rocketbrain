@@ -1,0 +1,2466 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-03",
+  "purpose": "Provider-specific connection acceptance to observe; not implementation or parity.",
+  "proposalFile": "docs/datagrip-provider-specific-census-proposal-20261203.md",
+  "inventoryFile": "docs/datagrip-functional-inventory-20261202.json",
+  "commonDialogOfficialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+  "basicSupportOfficialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+  "contracts": [
+    {
+      "id": "DG-PROV-CONNECT-001",
+      "provider": "Amazon DocumentDB",
+      "supportTier": "complete",
+      "priority": "P1",
+      "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/documentdb.html",
+      "additionalOfficialUrls": [],
+      "documentedVariantKeys": [
+        "mongodb-compatible",
+        "retrywrites-disabled"
+      ],
+      "documentationScope": "provider-article-with-selected-branch-seeds",
+      "unresolvedProviderDetails": [
+        "complete-authentication-and-connection-branch-inventory",
+        "all-default-field-values",
+        "driver-acquisition",
+        "error-and-persistence-results"
+      ],
+      "gates": {
+        "entryPoint": {
+          "requirement": "Open Amazon DocumentDB from its provider entry and record the exact File, Database Explorer and central-dialog entry route.",
+          "documentationState": "provider-article-entry-only"
+        },
+        "enabledConditions": {
+          "requirement": "Record Amazon DocumentDB-specific driver, server, account, file, plugin, OS and permission prerequisites and the enabled or disabled controls for each tested state.",
+          "documentationState": "provider-specific-conditions-pending"
+        },
+        "dialogOrPopup": {
+          "requirement": "Record which Driver, Connection type, Authentication, General, Options, SSH/SSL, Schemas and Advanced controls Amazon DocumentDB actually offers or omits, plus default values, conditional fields and child dialogs.",
+          "documentationState": "full-provider-field-layout-pending"
+        },
+        "inputAndCancel": {
+          "requirement": "Compare the Amazon DocumentDB field or URL modes, credentials, driver acquisition and Test, Apply, OK, Cancel and Escape where offered, including edited drafts and interruption points.",
+          "documentationState": "provider-specific-input-outcomes-pending"
+        },
+        "errorOutcome": {
+          "requirement": "Compare applicable Amazon DocumentDB driver, URL, authentication, TLS/SSH, permission and unreachable-server errors, their displayed details and retained draft or saved state; mark absent conditions explicitly.",
+          "documentationState": "provider-specific-error-outcomes-pending"
+        },
+        "successOutcome": {
+          "requirement": "Confirm Amazon DocumentDB Test and saved connection results, Database Explorer node, selected scope or schema and default console where supported on a permitted disposable fixture.",
+          "documentationState": "provider-specific-live-success-pending"
+        },
+        "restartOrPersistence": {
+          "requirement": "Reopen Amazon DocumentDB after restart and compare project/global scope, selected driver and schema, credential policy, reconnection and discarded drafts.",
+          "documentationState": "provider-specific-persistence-pending"
+        }
+      }
+    },
+    {
+      "id": "DG-PROV-CONNECT-002",
+      "provider": "Amazon DynamoDB",
+      "supportTier": "complete",
+      "priority": "P1",
+      "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/dynamodb.html",
+      "additionalOfficialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/clouds.html"
+      ],
+      "documentedVariantKeys": [
+        "aws-profile",
+        "local-endpoint"
+      ],
+      "documentationScope": "provider-article-with-selected-branch-seeds",
+      "unresolvedProviderDetails": [
+        "complete-authentication-and-connection-branch-inventory",
+        "all-default-field-values",
+        "driver-acquisition",
+        "error-and-persistence-results"
+      ],
+      "gates": {
+        "entryPoint": {
+          "requirement": "Open Amazon DynamoDB from its provider entry and record the exact File, Database Explorer and central-dialog entry route.",
+          "documentationState": "provider-article-entry-only"
+        },
+        "enabledConditions": {
+          "requirement": "Record Amazon DynamoDB-specific driver, server, account, file, plugin, OS and permission prerequisites and the enabled or disabled controls for each tested state.",
+          "documentationState": "provider-specific-conditions-pending"
+        },
+        "dialogOrPopup": {
+          "requirement": "Record which Driver, Connection type, Authentication, General, Options, SSH/SSL, Schemas and Advanced controls Amazon DynamoDB actually offers or omits, plus default values, conditional fields and child dialogs.",
+          "documentationState": "full-provider-field-layout-pending"
+        },
+        "inputAndCancel": {
+          "requirement": "Compare the Amazon DynamoDB field or URL modes, credentials, driver acquisition and Test, Apply, OK, Cancel and Escape where offered, including edited drafts and interruption points.",
+          "documentationState": "provider-specific-input-outcomes-pending"
+        },
+        "errorOutcome": {
+          "requirement": "Compare applicable Amazon DynamoDB driver, URL, authentication, TLS/SSH, permission and unreachable-server errors, their displayed details and retained draft or saved state; mark absent conditions explicitly.",
+          "documentationState": "provider-specific-error-outcomes-pending"
+        },
+        "successOutcome": {
+          "requirement": "Confirm Amazon DynamoDB Test and saved connection results, Database Explorer node, selected scope or schema and default console where supported on a permitted disposable fixture.",
+          "documentationState": "provider-specific-live-success-pending"
+        },
+        "restartOrPersistence": {
+          "requirement": "Reopen Amazon DynamoDB after restart and compare project/global scope, selected driver and schema, credential policy, reconnection and discarded drafts.",
+          "documentationState": "provider-specific-persistence-pending"
+        }
+      }
+    },
+    {
+      "id": "DG-PROV-CONNECT-003",
+      "provider": "Amazon Redshift",
+      "supportTier": "complete",
+      "priority": "P1",
+      "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/amazon-redshift.html",
+      "additionalOfficialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/clouds.html"
+      ],
+      "documentedVariantKeys": [
+        "aws-authentication"
+      ],
+      "documentationScope": "provider-article-with-selected-branch-seeds",
+      "unresolvedProviderDetails": [
+        "complete-authentication-and-connection-branch-inventory",
+        "all-default-field-values",
+        "driver-acquisition",
+        "error-and-persistence-results"
+      ],
+      "gates": {
+        "entryPoint": {
+          "requirement": "Open Amazon Redshift from its provider entry and record the exact File, Database Explorer and central-dialog entry route.",
+          "documentationState": "provider-article-entry-only"
+        },
+        "enabledConditions": {
+          "requirement": "Record Amazon Redshift-specific driver, server, account, file, plugin, OS and permission prerequisites and the enabled or disabled controls for each tested state.",
+          "documentationState": "provider-specific-conditions-pending"
+        },
+        "dialogOrPopup": {
+          "requirement": "Record which Driver, Connection type, Authentication, General, Options, SSH/SSL, Schemas and Advanced controls Amazon Redshift actually offers or omits, plus default values, conditional fields and child dialogs.",
+          "documentationState": "full-provider-field-layout-pending"
+        },
+        "inputAndCancel": {
+          "requirement": "Compare the Amazon Redshift field or URL modes, credentials, driver acquisition and Test, Apply, OK, Cancel and Escape where offered, including edited drafts and interruption points.",
+          "documentationState": "provider-specific-input-outcomes-pending"
+        },
+        "errorOutcome": {
+          "requirement": "Compare applicable Amazon Redshift driver, URL, authentication, TLS/SSH, permission and unreachable-server errors, their displayed details and retained draft or saved state; mark absent conditions explicitly.",
+          "documentationState": "provider-specific-error-outcomes-pending"
+        },
+        "successOutcome": {
+          "requirement": "Confirm Amazon Redshift Test and saved connection results, Database Explorer node, selected scope or schema and default console where supported on a permitted disposable fixture.",
+          "documentationState": "provider-specific-live-success-pending"
+        },
+        "restartOrPersistence": {
+          "requirement": "Reopen Amazon Redshift after restart and compare project/global scope, selected driver and schema, credential policy, reconnection and discarded drafts.",
+          "documentationState": "provider-specific-persistence-pending"
+        }
+      }
+    },
+    {
+      "id": "DG-PROV-CONNECT-004",
+      "provider": "Apache Cassandra",
+      "supportTier": "complete",
+      "priority": "P2",
+      "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/apache-cassandra.html",
+      "additionalOfficialUrls": [],
+      "documentedVariantKeys": [
+        "no-auth",
+        "keyspace"
+      ],
+      "documentationScope": "provider-article-with-selected-branch-seeds",
+      "unresolvedProviderDetails": [
+        "complete-authentication-and-connection-branch-inventory",
+        "all-default-field-values",
+        "driver-acquisition",
+        "error-and-persistence-results"
+      ],
+      "gates": {
+        "entryPoint": {
+          "requirement": "Open Apache Cassandra from its provider entry and record the exact File, Database Explorer and central-dialog entry route.",
+          "documentationState": "provider-article-entry-only"
+        },
+        "enabledConditions": {
+          "requirement": "Record Apache Cassandra-specific driver, server, account, file, plugin, OS and permission prerequisites and the enabled or disabled controls for each tested state.",
+          "documentationState": "provider-specific-conditions-pending"
+        },
+        "dialogOrPopup": {
+          "requirement": "Record which Driver, Connection type, Authentication, General, Options, SSH/SSL, Schemas and Advanced controls Apache Cassandra actually offers or omits, plus default values, conditional fields and child dialogs.",
+          "documentationState": "full-provider-field-layout-pending"
+        },
+        "inputAndCancel": {
+          "requirement": "Compare the Apache Cassandra field or URL modes, credentials, driver acquisition and Test, Apply, OK, Cancel and Escape where offered, including edited drafts and interruption points.",
+          "documentationState": "provider-specific-input-outcomes-pending"
+        },
+        "errorOutcome": {
+          "requirement": "Compare applicable Apache Cassandra driver, URL, authentication, TLS/SSH, permission and unreachable-server errors, their displayed details and retained draft or saved state; mark absent conditions explicitly.",
+          "documentationState": "provider-specific-error-outcomes-pending"
+        },
+        "successOutcome": {
+          "requirement": "Confirm Apache Cassandra Test and saved connection results, Database Explorer node, selected scope or schema and default console where supported on a permitted disposable fixture.",
+          "documentationState": "provider-specific-live-success-pending"
+        },
+        "restartOrPersistence": {
+          "requirement": "Reopen Apache Cassandra after restart and compare project/global scope, selected driver and schema, credential policy, reconnection and discarded drafts.",
+          "documentationState": "provider-specific-persistence-pending"
+        }
+      }
+    },
+    {
+      "id": "DG-PROV-CONNECT-005",
+      "provider": "Apache Derby",
+      "supportTier": "complete",
+      "priority": "P1",
+      "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/apache-derby.html",
+      "additionalOfficialUrls": [],
+      "documentedVariantKeys": [
+        "embedded",
+        "server"
+      ],
+      "documentationScope": "provider-article-with-selected-branch-seeds",
+      "unresolvedProviderDetails": [
+        "complete-authentication-and-connection-branch-inventory",
+        "all-default-field-values",
+        "driver-acquisition",
+        "error-and-persistence-results"
+      ],
+      "gates": {
+        "entryPoint": {
+          "requirement": "Open Apache Derby from its provider entry and record the exact File, Database Explorer and central-dialog entry route.",
+          "documentationState": "provider-article-entry-only"
+        },
+        "enabledConditions": {
+          "requirement": "Record Apache Derby-specific driver, server, account, file, plugin, OS and permission prerequisites and the enabled or disabled controls for each tested state.",
+          "documentationState": "provider-specific-conditions-pending"
+        },
+        "dialogOrPopup": {
+          "requirement": "Record which Driver, Connection type, Authentication, General, Options, SSH/SSL, Schemas and Advanced controls Apache Derby actually offers or omits, plus default values, conditional fields and child dialogs.",
+          "documentationState": "full-provider-field-layout-pending"
+        },
+        "inputAndCancel": {
+          "requirement": "Compare the Apache Derby field or URL modes, credentials, driver acquisition and Test, Apply, OK, Cancel and Escape where offered, including edited drafts and interruption points.",
+          "documentationState": "provider-specific-input-outcomes-pending"
+        },
+        "errorOutcome": {
+          "requirement": "Compare applicable Apache Derby driver, URL, authentication, TLS/SSH, permission and unreachable-server errors, their displayed details and retained draft or saved state; mark absent conditions explicitly.",
+          "documentationState": "provider-specific-error-outcomes-pending"
+        },
+        "successOutcome": {
+          "requirement": "Confirm Apache Derby Test and saved connection results, Database Explorer node, selected scope or schema and default console where supported on a permitted disposable fixture.",
+          "documentationState": "provider-specific-live-success-pending"
+        },
+        "restartOrPersistence": {
+          "requirement": "Reopen Apache Derby after restart and compare project/global scope, selected driver and schema, credential policy, reconnection and discarded drafts.",
+          "documentationState": "provider-specific-persistence-pending"
+        }
+      }
+    },
+    {
+      "id": "DG-PROV-CONNECT-006",
+      "provider": "Apache Hive",
+      "supportTier": "complete",
+      "priority": "P2",
+      "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/apache-hive.html",
+      "additionalOfficialUrls": [],
+      "documentedVariantKeys": [],
+      "documentationScope": "provider-article-entry-only",
+      "unresolvedProviderDetails": [
+        "complete-authentication-and-connection-branch-inventory",
+        "all-default-field-values",
+        "driver-acquisition",
+        "error-and-persistence-results"
+      ],
+      "gates": {
+        "entryPoint": {
+          "requirement": "Open Apache Hive from its provider entry and record the exact File, Database Explorer and central-dialog entry route.",
+          "documentationState": "provider-article-entry-only"
+        },
+        "enabledConditions": {
+          "requirement": "Record Apache Hive-specific driver, server, account, file, plugin, OS and permission prerequisites and the enabled or disabled controls for each tested state.",
+          "documentationState": "provider-specific-conditions-pending"
+        },
+        "dialogOrPopup": {
+          "requirement": "Record which Driver, Connection type, Authentication, General, Options, SSH/SSL, Schemas and Advanced controls Apache Hive actually offers or omits, plus default values, conditional fields and child dialogs.",
+          "documentationState": "full-provider-field-layout-pending"
+        },
+        "inputAndCancel": {
+          "requirement": "Compare the Apache Hive field or URL modes, credentials, driver acquisition and Test, Apply, OK, Cancel and Escape where offered, including edited drafts and interruption points.",
+          "documentationState": "provider-specific-input-outcomes-pending"
+        },
+        "errorOutcome": {
+          "requirement": "Compare applicable Apache Hive driver, URL, authentication, TLS/SSH, permission and unreachable-server errors, their displayed details and retained draft or saved state; mark absent conditions explicitly.",
+          "documentationState": "provider-specific-error-outcomes-pending"
+        },
+        "successOutcome": {
+          "requirement": "Confirm Apache Hive Test and saved connection results, Database Explorer node, selected scope or schema and default console where supported on a permitted disposable fixture.",
+          "documentationState": "provider-specific-live-success-pending"
+        },
+        "restartOrPersistence": {
+          "requirement": "Reopen Apache Hive after restart and compare project/global scope, selected driver and schema, credential policy, reconnection and discarded drafts.",
+          "documentationState": "provider-specific-persistence-pending"
+        }
+      }
+    },
+    {
+      "id": "DG-PROV-CONNECT-007",
+      "provider": "Azure SQL Database",
+      "supportTier": "complete",
+      "priority": "P1",
+      "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/azure-sql-database.html",
+      "additionalOfficialUrls": [],
+      "documentedVariantKeys": [
+        "entra-interactive",
+        "entra-integrated"
+      ],
+      "documentationScope": "provider-article-with-selected-branch-seeds",
+      "unresolvedProviderDetails": [
+        "complete-authentication-and-connection-branch-inventory",
+        "all-default-field-values",
+        "driver-acquisition",
+        "error-and-persistence-results"
+      ],
+      "gates": {
+        "entryPoint": {
+          "requirement": "Open Azure SQL Database from its provider entry and record the exact File, Database Explorer and central-dialog entry route.",
+          "documentationState": "provider-article-entry-only"
+        },
+        "enabledConditions": {
+          "requirement": "Record Azure SQL Database-specific driver, server, account, file, plugin, OS and permission prerequisites and the enabled or disabled controls for each tested state.",
+          "documentationState": "provider-specific-conditions-pending"
+        },
+        "dialogOrPopup": {
+          "requirement": "Record which Driver, Connection type, Authentication, General, Options, SSH/SSL, Schemas and Advanced controls Azure SQL Database actually offers or omits, plus default values, conditional fields and child dialogs.",
+          "documentationState": "full-provider-field-layout-pending"
+        },
+        "inputAndCancel": {
+          "requirement": "Compare the Azure SQL Database field or URL modes, credentials, driver acquisition and Test, Apply, OK, Cancel and Escape where offered, including edited drafts and interruption points.",
+          "documentationState": "provider-specific-input-outcomes-pending"
+        },
+        "errorOutcome": {
+          "requirement": "Compare applicable Azure SQL Database driver, URL, authentication, TLS/SSH, permission and unreachable-server errors, their displayed details and retained draft or saved state; mark absent conditions explicitly.",
+          "documentationState": "provider-specific-error-outcomes-pending"
+        },
+        "successOutcome": {
+          "requirement": "Confirm Azure SQL Database Test and saved connection results, Database Explorer node, selected scope or schema and default console where supported on a permitted disposable fixture.",
+          "documentationState": "provider-specific-live-success-pending"
+        },
+        "restartOrPersistence": {
+          "requirement": "Reopen Azure SQL Database after restart and compare project/global scope, selected driver and schema, credential policy, reconnection and discarded drafts.",
+          "documentationState": "provider-specific-persistence-pending"
+        }
+      }
+    },
+    {
+      "id": "DG-PROV-CONNECT-008",
+      "provider": "ClickHouse",
+      "supportTier": "complete",
+      "priority": "P2",
+      "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/clickhouse.html",
+      "additionalOfficialUrls": [],
+      "documentedVariantKeys": [],
+      "documentationScope": "provider-article-entry-only",
+      "unresolvedProviderDetails": [
+        "complete-authentication-and-connection-branch-inventory",
+        "all-default-field-values",
+        "driver-acquisition",
+        "error-and-persistence-results"
+      ],
+      "gates": {
+        "entryPoint": {
+          "requirement": "Open ClickHouse from its provider entry and record the exact File, Database Explorer and central-dialog entry route.",
+          "documentationState": "provider-article-entry-only"
+        },
+        "enabledConditions": {
+          "requirement": "Record ClickHouse-specific driver, server, account, file, plugin, OS and permission prerequisites and the enabled or disabled controls for each tested state.",
+          "documentationState": "provider-specific-conditions-pending"
+        },
+        "dialogOrPopup": {
+          "requirement": "Record which Driver, Connection type, Authentication, General, Options, SSH/SSL, Schemas and Advanced controls ClickHouse actually offers or omits, plus default values, conditional fields and child dialogs.",
+          "documentationState": "full-provider-field-layout-pending"
+        },
+        "inputAndCancel": {
+          "requirement": "Compare the ClickHouse field or URL modes, credentials, driver acquisition and Test, Apply, OK, Cancel and Escape where offered, including edited drafts and interruption points.",
+          "documentationState": "provider-specific-input-outcomes-pending"
+        },
+        "errorOutcome": {
+          "requirement": "Compare applicable ClickHouse driver, URL, authentication, TLS/SSH, permission and unreachable-server errors, their displayed details and retained draft or saved state; mark absent conditions explicitly.",
+          "documentationState": "provider-specific-error-outcomes-pending"
+        },
+        "successOutcome": {
+          "requirement": "Confirm ClickHouse Test and saved connection results, Database Explorer node, selected scope or schema and default console where supported on a permitted disposable fixture.",
+          "documentationState": "provider-specific-live-success-pending"
+        },
+        "restartOrPersistence": {
+          "requirement": "Reopen ClickHouse after restart and compare project/global scope, selected driver and schema, credential policy, reconnection and discarded drafts.",
+          "documentationState": "provider-specific-persistence-pending"
+        }
+      }
+    },
+    {
+      "id": "DG-PROV-CONNECT-009",
+      "provider": "CockroachDB",
+      "supportTier": "complete",
+      "priority": "P2",
+      "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/cockroachdb.html",
+      "additionalOfficialUrls": [],
+      "documentedVariantKeys": [],
+      "documentationScope": "provider-article-entry-only",
+      "unresolvedProviderDetails": [
+        "complete-authentication-and-connection-branch-inventory",
+        "all-default-field-values",
+        "driver-acquisition",
+        "error-and-persistence-results"
+      ],
+      "gates": {
+        "entryPoint": {
+          "requirement": "Open CockroachDB from its provider entry and record the exact File, Database Explorer and central-dialog entry route.",
+          "documentationState": "provider-article-entry-only"
+        },
+        "enabledConditions": {
+          "requirement": "Record CockroachDB-specific driver, server, account, file, plugin, OS and permission prerequisites and the enabled or disabled controls for each tested state.",
+          "documentationState": "provider-specific-conditions-pending"
+        },
+        "dialogOrPopup": {
+          "requirement": "Record which Driver, Connection type, Authentication, General, Options, SSH/SSL, Schemas and Advanced controls CockroachDB actually offers or omits, plus default values, conditional fields and child dialogs.",
+          "documentationState": "full-provider-field-layout-pending"
+        },
+        "inputAndCancel": {
+          "requirement": "Compare the CockroachDB field or URL modes, credentials, driver acquisition and Test, Apply, OK, Cancel and Escape where offered, including edited drafts and interruption points.",
+          "documentationState": "provider-specific-input-outcomes-pending"
+        },
+        "errorOutcome": {
+          "requirement": "Compare applicable CockroachDB driver, URL, authentication, TLS/SSH, permission and unreachable-server errors, their displayed details and retained draft or saved state; mark absent conditions explicitly.",
+          "documentationState": "provider-specific-error-outcomes-pending"
+        },
+        "successOutcome": {
+          "requirement": "Confirm CockroachDB Test and saved connection results, Database Explorer node, selected scope or schema and default console where supported on a permitted disposable fixture.",
+          "documentationState": "provider-specific-live-success-pending"
+        },
+        "restartOrPersistence": {
+          "requirement": "Reopen CockroachDB after restart and compare project/global scope, selected driver and schema, credential policy, reconnection and discarded drafts.",
+          "documentationState": "provider-specific-persistence-pending"
+        }
+      }
+    },
+    {
+      "id": "DG-PROV-CONNECT-010",
+      "provider": "Couchbase Query Service",
+      "supportTier": "complete",
+      "priority": "P2",
+      "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/couchbase-query.html",
+      "additionalOfficialUrls": [],
+      "documentedVariantKeys": [
+        "default-bucket"
+      ],
+      "documentationScope": "provider-article-with-selected-branch-seeds",
+      "unresolvedProviderDetails": [
+        "complete-authentication-and-connection-branch-inventory",
+        "all-default-field-values",
+        "driver-acquisition",
+        "error-and-persistence-results"
+      ],
+      "gates": {
+        "entryPoint": {
+          "requirement": "Open Couchbase Query Service from its provider entry and record the exact File, Database Explorer and central-dialog entry route.",
+          "documentationState": "provider-article-entry-only"
+        },
+        "enabledConditions": {
+          "requirement": "Record Couchbase Query Service-specific driver, server, account, file, plugin, OS and permission prerequisites and the enabled or disabled controls for each tested state.",
+          "documentationState": "provider-specific-conditions-pending"
+        },
+        "dialogOrPopup": {
+          "requirement": "Record which Driver, Connection type, Authentication, General, Options, SSH/SSL, Schemas and Advanced controls Couchbase Query Service actually offers or omits, plus default values, conditional fields and child dialogs.",
+          "documentationState": "full-provider-field-layout-pending"
+        },
+        "inputAndCancel": {
+          "requirement": "Compare the Couchbase Query Service field or URL modes, credentials, driver acquisition and Test, Apply, OK, Cancel and Escape where offered, including edited drafts and interruption points.",
+          "documentationState": "provider-specific-input-outcomes-pending"
+        },
+        "errorOutcome": {
+          "requirement": "Compare applicable Couchbase Query Service driver, URL, authentication, TLS/SSH, permission and unreachable-server errors, their displayed details and retained draft or saved state; mark absent conditions explicitly.",
+          "documentationState": "provider-specific-error-outcomes-pending"
+        },
+        "successOutcome": {
+          "requirement": "Confirm Couchbase Query Service Test and saved connection results, Database Explorer node, selected scope or schema and default console where supported on a permitted disposable fixture.",
+          "documentationState": "provider-specific-live-success-pending"
+        },
+        "restartOrPersistence": {
+          "requirement": "Reopen Couchbase Query Service after restart and compare project/global scope, selected driver and schema, credential policy, reconnection and discarded drafts.",
+          "documentationState": "provider-specific-persistence-pending"
+        }
+      }
+    },
+    {
+      "id": "DG-PROV-CONNECT-011",
+      "provider": "DuckDB",
+      "supportTier": "complete",
+      "priority": "P1",
+      "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/duckdb.html",
+      "additionalOfficialUrls": [],
+      "documentedVariantKeys": [
+        "file",
+        "in-memory"
+      ],
+      "documentationScope": "provider-article-with-selected-branch-seeds",
+      "unresolvedProviderDetails": [
+        "complete-authentication-and-connection-branch-inventory",
+        "all-default-field-values",
+        "driver-acquisition",
+        "error-and-persistence-results"
+      ],
+      "gates": {
+        "entryPoint": {
+          "requirement": "Open DuckDB from its provider entry and record the exact File, Database Explorer and central-dialog entry route.",
+          "documentationState": "provider-article-entry-only"
+        },
+        "enabledConditions": {
+          "requirement": "Record DuckDB-specific driver, server, account, file, plugin, OS and permission prerequisites and the enabled or disabled controls for each tested state.",
+          "documentationState": "provider-specific-conditions-pending"
+        },
+        "dialogOrPopup": {
+          "requirement": "Record which Driver, Connection type, Authentication, General, Options, SSH/SSL, Schemas and Advanced controls DuckDB actually offers or omits, plus default values, conditional fields and child dialogs.",
+          "documentationState": "full-provider-field-layout-pending"
+        },
+        "inputAndCancel": {
+          "requirement": "Compare the DuckDB field or URL modes, credentials, driver acquisition and Test, Apply, OK, Cancel and Escape where offered, including edited drafts and interruption points.",
+          "documentationState": "provider-specific-input-outcomes-pending"
+        },
+        "errorOutcome": {
+          "requirement": "Compare applicable DuckDB driver, URL, authentication, TLS/SSH, permission and unreachable-server errors, their displayed details and retained draft or saved state; mark absent conditions explicitly.",
+          "documentationState": "provider-specific-error-outcomes-pending"
+        },
+        "successOutcome": {
+          "requirement": "Confirm DuckDB Test and saved connection results, Database Explorer node, selected scope or schema and default console where supported on a permitted disposable fixture.",
+          "documentationState": "provider-specific-live-success-pending"
+        },
+        "restartOrPersistence": {
+          "requirement": "Reopen DuckDB after restart and compare project/global scope, selected driver and schema, credential policy, reconnection and discarded drafts.",
+          "documentationState": "provider-specific-persistence-pending"
+        }
+      }
+    },
+    {
+      "id": "DG-PROV-CONNECT-012",
+      "provider": "Exasol",
+      "supportTier": "complete",
+      "priority": "P2",
+      "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/exasol.html",
+      "additionalOfficialUrls": [],
+      "documentedVariantKeys": [],
+      "documentationScope": "provider-article-entry-only",
+      "unresolvedProviderDetails": [
+        "complete-authentication-and-connection-branch-inventory",
+        "all-default-field-values",
+        "driver-acquisition",
+        "error-and-persistence-results"
+      ],
+      "gates": {
+        "entryPoint": {
+          "requirement": "Open Exasol from its provider entry and record the exact File, Database Explorer and central-dialog entry route.",
+          "documentationState": "provider-article-entry-only"
+        },
+        "enabledConditions": {
+          "requirement": "Record Exasol-specific driver, server, account, file, plugin, OS and permission prerequisites and the enabled or disabled controls for each tested state.",
+          "documentationState": "provider-specific-conditions-pending"
+        },
+        "dialogOrPopup": {
+          "requirement": "Record which Driver, Connection type, Authentication, General, Options, SSH/SSL, Schemas and Advanced controls Exasol actually offers or omits, plus default values, conditional fields and child dialogs.",
+          "documentationState": "full-provider-field-layout-pending"
+        },
+        "inputAndCancel": {
+          "requirement": "Compare the Exasol field or URL modes, credentials, driver acquisition and Test, Apply, OK, Cancel and Escape where offered, including edited drafts and interruption points.",
+          "documentationState": "provider-specific-input-outcomes-pending"
+        },
+        "errorOutcome": {
+          "requirement": "Compare applicable Exasol driver, URL, authentication, TLS/SSH, permission and unreachable-server errors, their displayed details and retained draft or saved state; mark absent conditions explicitly.",
+          "documentationState": "provider-specific-error-outcomes-pending"
+        },
+        "successOutcome": {
+          "requirement": "Confirm Exasol Test and saved connection results, Database Explorer node, selected scope or schema and default console where supported on a permitted disposable fixture.",
+          "documentationState": "provider-specific-live-success-pending"
+        },
+        "restartOrPersistence": {
+          "requirement": "Reopen Exasol after restart and compare project/global scope, selected driver and schema, credential policy, reconnection and discarded drafts.",
+          "documentationState": "provider-specific-persistence-pending"
+        }
+      }
+    },
+    {
+      "id": "DG-PROV-CONNECT-013",
+      "provider": "Google BigQuery",
+      "supportTier": "complete",
+      "priority": "P1",
+      "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/bigquery.html",
+      "additionalOfficialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/connect-to-bigquery.html"
+      ],
+      "documentedVariantKeys": [
+        "service-account",
+        "browser-account",
+        "application-default-credentials",
+        "access-refresh-token"
+      ],
+      "documentationScope": "provider-article-with-selected-branch-seeds",
+      "unresolvedProviderDetails": [
+        "complete-authentication-and-connection-branch-inventory",
+        "all-default-field-values",
+        "driver-acquisition",
+        "error-and-persistence-results"
+      ],
+      "gates": {
+        "entryPoint": {
+          "requirement": "Open Google BigQuery from its provider entry and record the exact File, Database Explorer and central-dialog entry route.",
+          "documentationState": "provider-article-entry-only"
+        },
+        "enabledConditions": {
+          "requirement": "Record Google BigQuery-specific driver, server, account, file, plugin, OS and permission prerequisites and the enabled or disabled controls for each tested state.",
+          "documentationState": "provider-specific-conditions-pending"
+        },
+        "dialogOrPopup": {
+          "requirement": "Record which Driver, Connection type, Authentication, General, Options, SSH/SSL, Schemas and Advanced controls Google BigQuery actually offers or omits, plus default values, conditional fields and child dialogs.",
+          "documentationState": "full-provider-field-layout-pending"
+        },
+        "inputAndCancel": {
+          "requirement": "Compare the Google BigQuery field or URL modes, credentials, driver acquisition and Test, Apply, OK, Cancel and Escape where offered, including edited drafts and interruption points.",
+          "documentationState": "provider-specific-input-outcomes-pending"
+        },
+        "errorOutcome": {
+          "requirement": "Compare applicable Google BigQuery driver, URL, authentication, TLS/SSH, permission and unreachable-server errors, their displayed details and retained draft or saved state; mark absent conditions explicitly.",
+          "documentationState": "provider-specific-error-outcomes-pending"
+        },
+        "successOutcome": {
+          "requirement": "Confirm Google BigQuery Test and saved connection results, Database Explorer node, selected scope or schema and default console where supported on a permitted disposable fixture.",
+          "documentationState": "provider-specific-live-success-pending"
+        },
+        "restartOrPersistence": {
+          "requirement": "Reopen Google BigQuery after restart and compare project/global scope, selected driver and schema, credential policy, reconnection and discarded drafts.",
+          "documentationState": "provider-specific-persistence-pending"
+        }
+      }
+    },
+    {
+      "id": "DG-PROV-CONNECT-014",
+      "provider": "Greenplum",
+      "supportTier": "complete",
+      "priority": "P2",
+      "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/greenplum.html",
+      "additionalOfficialUrls": [],
+      "documentedVariantKeys": [],
+      "documentationScope": "provider-article-entry-only",
+      "unresolvedProviderDetails": [
+        "complete-authentication-and-connection-branch-inventory",
+        "all-default-field-values",
+        "driver-acquisition",
+        "error-and-persistence-results"
+      ],
+      "gates": {
+        "entryPoint": {
+          "requirement": "Open Greenplum from its provider entry and record the exact File, Database Explorer and central-dialog entry route.",
+          "documentationState": "provider-article-entry-only"
+        },
+        "enabledConditions": {
+          "requirement": "Record Greenplum-specific driver, server, account, file, plugin, OS and permission prerequisites and the enabled or disabled controls for each tested state.",
+          "documentationState": "provider-specific-conditions-pending"
+        },
+        "dialogOrPopup": {
+          "requirement": "Record which Driver, Connection type, Authentication, General, Options, SSH/SSL, Schemas and Advanced controls Greenplum actually offers or omits, plus default values, conditional fields and child dialogs.",
+          "documentationState": "full-provider-field-layout-pending"
+        },
+        "inputAndCancel": {
+          "requirement": "Compare the Greenplum field or URL modes, credentials, driver acquisition and Test, Apply, OK, Cancel and Escape where offered, including edited drafts and interruption points.",
+          "documentationState": "provider-specific-input-outcomes-pending"
+        },
+        "errorOutcome": {
+          "requirement": "Compare applicable Greenplum driver, URL, authentication, TLS/SSH, permission and unreachable-server errors, their displayed details and retained draft or saved state; mark absent conditions explicitly.",
+          "documentationState": "provider-specific-error-outcomes-pending"
+        },
+        "successOutcome": {
+          "requirement": "Confirm Greenplum Test and saved connection results, Database Explorer node, selected scope or schema and default console where supported on a permitted disposable fixture.",
+          "documentationState": "provider-specific-live-success-pending"
+        },
+        "restartOrPersistence": {
+          "requirement": "Reopen Greenplum after restart and compare project/global scope, selected driver and schema, credential policy, reconnection and discarded drafts.",
+          "documentationState": "provider-specific-persistence-pending"
+        }
+      }
+    },
+    {
+      "id": "DG-PROV-CONNECT-015",
+      "provider": "H2",
+      "supportTier": "complete",
+      "priority": "P1",
+      "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/h2.html",
+      "additionalOfficialUrls": [],
+      "documentedVariantKeys": [
+        "remote",
+        "in-memory",
+        "embedded"
+      ],
+      "documentationScope": "provider-article-with-selected-branch-seeds",
+      "unresolvedProviderDetails": [
+        "complete-authentication-and-connection-branch-inventory",
+        "all-default-field-values",
+        "driver-acquisition",
+        "error-and-persistence-results"
+      ],
+      "gates": {
+        "entryPoint": {
+          "requirement": "Open H2 from its provider entry and record the exact File, Database Explorer and central-dialog entry route.",
+          "documentationState": "provider-article-entry-only"
+        },
+        "enabledConditions": {
+          "requirement": "Record H2-specific driver, server, account, file, plugin, OS and permission prerequisites and the enabled or disabled controls for each tested state.",
+          "documentationState": "provider-specific-conditions-pending"
+        },
+        "dialogOrPopup": {
+          "requirement": "Record which Driver, Connection type, Authentication, General, Options, SSH/SSL, Schemas and Advanced controls H2 actually offers or omits, plus default values, conditional fields and child dialogs.",
+          "documentationState": "full-provider-field-layout-pending"
+        },
+        "inputAndCancel": {
+          "requirement": "Compare the H2 field or URL modes, credentials, driver acquisition and Test, Apply, OK, Cancel and Escape where offered, including edited drafts and interruption points.",
+          "documentationState": "provider-specific-input-outcomes-pending"
+        },
+        "errorOutcome": {
+          "requirement": "Compare applicable H2 driver, URL, authentication, TLS/SSH, permission and unreachable-server errors, their displayed details and retained draft or saved state; mark absent conditions explicitly.",
+          "documentationState": "provider-specific-error-outcomes-pending"
+        },
+        "successOutcome": {
+          "requirement": "Confirm H2 Test and saved connection results, Database Explorer node, selected scope or schema and default console where supported on a permitted disposable fixture.",
+          "documentationState": "provider-specific-live-success-pending"
+        },
+        "restartOrPersistence": {
+          "requirement": "Reopen H2 after restart and compare project/global scope, selected driver and schema, credential policy, reconnection and discarded drafts.",
+          "documentationState": "provider-specific-persistence-pending"
+        }
+      }
+    },
+    {
+      "id": "DG-PROV-CONNECT-016",
+      "provider": "HSQLDB",
+      "supportTier": "complete",
+      "priority": "P1",
+      "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/hsqldb.html",
+      "additionalOfficialUrls": [],
+      "documentedVariantKeys": [
+        "local",
+        "remote"
+      ],
+      "documentationScope": "provider-article-with-selected-branch-seeds",
+      "unresolvedProviderDetails": [
+        "complete-authentication-and-connection-branch-inventory",
+        "all-default-field-values",
+        "driver-acquisition",
+        "error-and-persistence-results"
+      ],
+      "gates": {
+        "entryPoint": {
+          "requirement": "Open HSQLDB from its provider entry and record the exact File, Database Explorer and central-dialog entry route.",
+          "documentationState": "provider-article-entry-only"
+        },
+        "enabledConditions": {
+          "requirement": "Record HSQLDB-specific driver, server, account, file, plugin, OS and permission prerequisites and the enabled or disabled controls for each tested state.",
+          "documentationState": "provider-specific-conditions-pending"
+        },
+        "dialogOrPopup": {
+          "requirement": "Record which Driver, Connection type, Authentication, General, Options, SSH/SSL, Schemas and Advanced controls HSQLDB actually offers or omits, plus default values, conditional fields and child dialogs.",
+          "documentationState": "full-provider-field-layout-pending"
+        },
+        "inputAndCancel": {
+          "requirement": "Compare the HSQLDB field or URL modes, credentials, driver acquisition and Test, Apply, OK, Cancel and Escape where offered, including edited drafts and interruption points.",
+          "documentationState": "provider-specific-input-outcomes-pending"
+        },
+        "errorOutcome": {
+          "requirement": "Compare applicable HSQLDB driver, URL, authentication, TLS/SSH, permission and unreachable-server errors, their displayed details and retained draft or saved state; mark absent conditions explicitly.",
+          "documentationState": "provider-specific-error-outcomes-pending"
+        },
+        "successOutcome": {
+          "requirement": "Confirm HSQLDB Test and saved connection results, Database Explorer node, selected scope or schema and default console where supported on a permitted disposable fixture.",
+          "documentationState": "provider-specific-live-success-pending"
+        },
+        "restartOrPersistence": {
+          "requirement": "Reopen HSQLDB after restart and compare project/global scope, selected driver and schema, credential policy, reconnection and discarded drafts.",
+          "documentationState": "provider-specific-persistence-pending"
+        }
+      }
+    },
+    {
+      "id": "DG-PROV-CONNECT-017",
+      "provider": "IBM Db2 LUW",
+      "supportTier": "complete",
+      "priority": "P2",
+      "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/ibm-db2-luw.html",
+      "additionalOfficialUrls": [],
+      "documentedVariantKeys": [],
+      "documentationScope": "provider-article-entry-only",
+      "unresolvedProviderDetails": [
+        "complete-authentication-and-connection-branch-inventory",
+        "all-default-field-values",
+        "driver-acquisition",
+        "error-and-persistence-results"
+      ],
+      "gates": {
+        "entryPoint": {
+          "requirement": "Open IBM Db2 LUW from its provider entry and record the exact File, Database Explorer and central-dialog entry route.",
+          "documentationState": "provider-article-entry-only"
+        },
+        "enabledConditions": {
+          "requirement": "Record IBM Db2 LUW-specific driver, server, account, file, plugin, OS and permission prerequisites and the enabled or disabled controls for each tested state.",
+          "documentationState": "provider-specific-conditions-pending"
+        },
+        "dialogOrPopup": {
+          "requirement": "Record which Driver, Connection type, Authentication, General, Options, SSH/SSL, Schemas and Advanced controls IBM Db2 LUW actually offers or omits, plus default values, conditional fields and child dialogs.",
+          "documentationState": "full-provider-field-layout-pending"
+        },
+        "inputAndCancel": {
+          "requirement": "Compare the IBM Db2 LUW field or URL modes, credentials, driver acquisition and Test, Apply, OK, Cancel and Escape where offered, including edited drafts and interruption points.",
+          "documentationState": "provider-specific-input-outcomes-pending"
+        },
+        "errorOutcome": {
+          "requirement": "Compare applicable IBM Db2 LUW driver, URL, authentication, TLS/SSH, permission and unreachable-server errors, their displayed details and retained draft or saved state; mark absent conditions explicitly.",
+          "documentationState": "provider-specific-error-outcomes-pending"
+        },
+        "successOutcome": {
+          "requirement": "Confirm IBM Db2 LUW Test and saved connection results, Database Explorer node, selected scope or schema and default console where supported on a permitted disposable fixture.",
+          "documentationState": "provider-specific-live-success-pending"
+        },
+        "restartOrPersistence": {
+          "requirement": "Reopen IBM Db2 LUW after restart and compare project/global scope, selected driver and schema, credential policy, reconnection and discarded drafts.",
+          "documentationState": "provider-specific-persistence-pending"
+        }
+      }
+    },
+    {
+      "id": "DG-PROV-CONNECT-018",
+      "provider": "MariaDB",
+      "supportTier": "complete",
+      "priority": "P0",
+      "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/mariadb.html",
+      "additionalOfficialUrls": [],
+      "documentedVariantKeys": [
+        "tcp",
+        "unix-socket",
+        "url-only"
+      ],
+      "documentationScope": "provider-article-with-selected-branch-seeds",
+      "unresolvedProviderDetails": [
+        "complete-authentication-and-connection-branch-inventory",
+        "all-default-field-values",
+        "driver-acquisition",
+        "error-and-persistence-results"
+      ],
+      "gates": {
+        "entryPoint": {
+          "requirement": "Open MariaDB from its provider entry and record the exact File, Database Explorer and central-dialog entry route.",
+          "documentationState": "provider-article-entry-only"
+        },
+        "enabledConditions": {
+          "requirement": "Record MariaDB-specific driver, server, account, file, plugin, OS and permission prerequisites and the enabled or disabled controls for each tested state.",
+          "documentationState": "provider-specific-conditions-pending"
+        },
+        "dialogOrPopup": {
+          "requirement": "Record which Driver, Connection type, Authentication, General, Options, SSH/SSL, Schemas and Advanced controls MariaDB actually offers or omits, plus default values, conditional fields and child dialogs.",
+          "documentationState": "full-provider-field-layout-pending"
+        },
+        "inputAndCancel": {
+          "requirement": "Compare the MariaDB field or URL modes, credentials, driver acquisition and Test, Apply, OK, Cancel and Escape where offered, including edited drafts and interruption points.",
+          "documentationState": "provider-specific-input-outcomes-pending"
+        },
+        "errorOutcome": {
+          "requirement": "Compare applicable MariaDB driver, URL, authentication, TLS/SSH, permission and unreachable-server errors, their displayed details and retained draft or saved state; mark absent conditions explicitly.",
+          "documentationState": "provider-specific-error-outcomes-pending"
+        },
+        "successOutcome": {
+          "requirement": "Confirm MariaDB Test and saved connection results, Database Explorer node, selected scope or schema and default console where supported on a permitted disposable fixture.",
+          "documentationState": "provider-specific-live-success-pending"
+        },
+        "restartOrPersistence": {
+          "requirement": "Reopen MariaDB after restart and compare project/global scope, selected driver and schema, credential policy, reconnection and discarded drafts.",
+          "documentationState": "provider-specific-persistence-pending"
+        }
+      }
+    },
+    {
+      "id": "DG-PROV-CONNECT-019",
+      "provider": "Microsoft SQL Server",
+      "supportTier": "complete",
+      "priority": "P0",
+      "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/microsoft-sql-server.html",
+      "additionalOfficialUrls": [],
+      "documentedVariantKeys": [
+        "domain-credentials",
+        "kerberos"
+      ],
+      "documentationScope": "provider-article-with-selected-branch-seeds",
+      "unresolvedProviderDetails": [
+        "complete-authentication-and-connection-branch-inventory",
+        "all-default-field-values",
+        "driver-acquisition",
+        "error-and-persistence-results"
+      ],
+      "gates": {
+        "entryPoint": {
+          "requirement": "Open Microsoft SQL Server from its provider entry and record the exact File, Database Explorer and central-dialog entry route.",
+          "documentationState": "provider-article-entry-only"
+        },
+        "enabledConditions": {
+          "requirement": "Record Microsoft SQL Server-specific driver, server, account, file, plugin, OS and permission prerequisites and the enabled or disabled controls for each tested state.",
+          "documentationState": "provider-specific-conditions-pending"
+        },
+        "dialogOrPopup": {
+          "requirement": "Record which Driver, Connection type, Authentication, General, Options, SSH/SSL, Schemas and Advanced controls Microsoft SQL Server actually offers or omits, plus default values, conditional fields and child dialogs.",
+          "documentationState": "full-provider-field-layout-pending"
+        },
+        "inputAndCancel": {
+          "requirement": "Compare the Microsoft SQL Server field or URL modes, credentials, driver acquisition and Test, Apply, OK, Cancel and Escape where offered, including edited drafts and interruption points.",
+          "documentationState": "provider-specific-input-outcomes-pending"
+        },
+        "errorOutcome": {
+          "requirement": "Compare applicable Microsoft SQL Server driver, URL, authentication, TLS/SSH, permission and unreachable-server errors, their displayed details and retained draft or saved state; mark absent conditions explicitly.",
+          "documentationState": "provider-specific-error-outcomes-pending"
+        },
+        "successOutcome": {
+          "requirement": "Confirm Microsoft SQL Server Test and saved connection results, Database Explorer node, selected scope or schema and default console where supported on a permitted disposable fixture.",
+          "documentationState": "provider-specific-live-success-pending"
+        },
+        "restartOrPersistence": {
+          "requirement": "Reopen Microsoft SQL Server after restart and compare project/global scope, selected driver and schema, credential policy, reconnection and discarded drafts.",
+          "documentationState": "provider-specific-persistence-pending"
+        }
+      }
+    },
+    {
+      "id": "DG-PROV-CONNECT-020",
+      "provider": "Microsoft SQL Server LocalDB",
+      "supportTier": "complete",
+      "priority": "P0",
+      "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/connecting-to-sql-server-express-localdb.html",
+      "additionalOfficialUrls": [],
+      "documentedVariantKeys": [
+        "local-instance",
+        "windows-credentials"
+      ],
+      "documentationScope": "provider-article-with-selected-branch-seeds",
+      "unresolvedProviderDetails": [
+        "complete-authentication-and-connection-branch-inventory",
+        "all-default-field-values",
+        "driver-acquisition",
+        "error-and-persistence-results"
+      ],
+      "gates": {
+        "entryPoint": {
+          "requirement": "Open Microsoft SQL Server LocalDB from its provider entry and record the exact File, Database Explorer and central-dialog entry route.",
+          "documentationState": "provider-article-entry-only"
+        },
+        "enabledConditions": {
+          "requirement": "Record Microsoft SQL Server LocalDB-specific driver, server, account, file, plugin, OS and permission prerequisites and the enabled or disabled controls for each tested state.",
+          "documentationState": "provider-specific-conditions-pending"
+        },
+        "dialogOrPopup": {
+          "requirement": "Record which Driver, Connection type, Authentication, General, Options, SSH/SSL, Schemas and Advanced controls Microsoft SQL Server LocalDB actually offers or omits, plus default values, conditional fields and child dialogs.",
+          "documentationState": "full-provider-field-layout-pending"
+        },
+        "inputAndCancel": {
+          "requirement": "Compare the Microsoft SQL Server LocalDB field or URL modes, credentials, driver acquisition and Test, Apply, OK, Cancel and Escape where offered, including edited drafts and interruption points.",
+          "documentationState": "provider-specific-input-outcomes-pending"
+        },
+        "errorOutcome": {
+          "requirement": "Compare applicable Microsoft SQL Server LocalDB driver, URL, authentication, TLS/SSH, permission and unreachable-server errors, their displayed details and retained draft or saved state; mark absent conditions explicitly.",
+          "documentationState": "provider-specific-error-outcomes-pending"
+        },
+        "successOutcome": {
+          "requirement": "Confirm Microsoft SQL Server LocalDB Test and saved connection results, Database Explorer node, selected scope or schema and default console where supported on a permitted disposable fixture.",
+          "documentationState": "provider-specific-live-success-pending"
+        },
+        "restartOrPersistence": {
+          "requirement": "Reopen Microsoft SQL Server LocalDB after restart and compare project/global scope, selected driver and schema, credential policy, reconnection and discarded drafts.",
+          "documentationState": "provider-specific-persistence-pending"
+        }
+      }
+    },
+    {
+      "id": "DG-PROV-CONNECT-021",
+      "provider": "MongoDB",
+      "supportTier": "complete",
+      "priority": "P1",
+      "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/mongodb.html",
+      "additionalOfficialUrls": [],
+      "documentedVariantKeys": [
+        "scram",
+        "aws-iam",
+        "x509",
+        "kerberos",
+        "ldap",
+        "oidc",
+        "srv",
+        "replica-set"
+      ],
+      "documentationScope": "provider-article-with-selected-branch-seeds",
+      "unresolvedProviderDetails": [
+        "complete-authentication-and-connection-branch-inventory",
+        "all-default-field-values",
+        "driver-acquisition",
+        "error-and-persistence-results"
+      ],
+      "gates": {
+        "entryPoint": {
+          "requirement": "Open MongoDB from its provider entry and record the exact File, Database Explorer and central-dialog entry route.",
+          "documentationState": "provider-article-entry-only"
+        },
+        "enabledConditions": {
+          "requirement": "Record MongoDB-specific driver, server, account, file, plugin, OS and permission prerequisites and the enabled or disabled controls for each tested state.",
+          "documentationState": "provider-specific-conditions-pending"
+        },
+        "dialogOrPopup": {
+          "requirement": "Record which Driver, Connection type, Authentication, General, Options, SSH/SSL, Schemas and Advanced controls MongoDB actually offers or omits, plus default values, conditional fields and child dialogs.",
+          "documentationState": "full-provider-field-layout-pending"
+        },
+        "inputAndCancel": {
+          "requirement": "Compare the MongoDB field or URL modes, credentials, driver acquisition and Test, Apply, OK, Cancel and Escape where offered, including edited drafts and interruption points.",
+          "documentationState": "provider-specific-input-outcomes-pending"
+        },
+        "errorOutcome": {
+          "requirement": "Compare applicable MongoDB driver, URL, authentication, TLS/SSH, permission and unreachable-server errors, their displayed details and retained draft or saved state; mark absent conditions explicitly.",
+          "documentationState": "provider-specific-error-outcomes-pending"
+        },
+        "successOutcome": {
+          "requirement": "Confirm MongoDB Test and saved connection results, Database Explorer node, selected scope or schema and default console where supported on a permitted disposable fixture.",
+          "documentationState": "provider-specific-live-success-pending"
+        },
+        "restartOrPersistence": {
+          "requirement": "Reopen MongoDB after restart and compare project/global scope, selected driver and schema, credential policy, reconnection and discarded drafts.",
+          "documentationState": "provider-specific-persistence-pending"
+        }
+      }
+    },
+    {
+      "id": "DG-PROV-CONNECT-022",
+      "provider": "MySQL",
+      "supportTier": "complete",
+      "priority": "P0",
+      "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/mysql.html",
+      "additionalOfficialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/how-to-connect-to-mysql-with-named-pipes.html"
+      ],
+      "documentedVariantKeys": [
+        "tcp",
+        "unix-socket",
+        "windows-named-pipe",
+        "url-only"
+      ],
+      "documentationScope": "provider-article-with-selected-branch-seeds",
+      "unresolvedProviderDetails": [
+        "complete-authentication-and-connection-branch-inventory",
+        "all-default-field-values",
+        "driver-acquisition",
+        "error-and-persistence-results"
+      ],
+      "gates": {
+        "entryPoint": {
+          "requirement": "Open MySQL from its provider entry and record the exact File, Database Explorer and central-dialog entry route.",
+          "documentationState": "provider-article-entry-only"
+        },
+        "enabledConditions": {
+          "requirement": "Record MySQL-specific driver, server, account, file, plugin, OS and permission prerequisites and the enabled or disabled controls for each tested state.",
+          "documentationState": "provider-specific-conditions-pending"
+        },
+        "dialogOrPopup": {
+          "requirement": "Record which Driver, Connection type, Authentication, General, Options, SSH/SSL, Schemas and Advanced controls MySQL actually offers or omits, plus default values, conditional fields and child dialogs.",
+          "documentationState": "full-provider-field-layout-pending"
+        },
+        "inputAndCancel": {
+          "requirement": "Compare the MySQL field or URL modes, credentials, driver acquisition and Test, Apply, OK, Cancel and Escape where offered, including edited drafts and interruption points.",
+          "documentationState": "provider-specific-input-outcomes-pending"
+        },
+        "errorOutcome": {
+          "requirement": "Compare applicable MySQL driver, URL, authentication, TLS/SSH, permission and unreachable-server errors, their displayed details and retained draft or saved state; mark absent conditions explicitly.",
+          "documentationState": "provider-specific-error-outcomes-pending"
+        },
+        "successOutcome": {
+          "requirement": "Confirm MySQL Test and saved connection results, Database Explorer node, selected scope or schema and default console where supported on a permitted disposable fixture.",
+          "documentationState": "provider-specific-live-success-pending"
+        },
+        "restartOrPersistence": {
+          "requirement": "Reopen MySQL after restart and compare project/global scope, selected driver and schema, credential policy, reconnection and discarded drafts.",
+          "documentationState": "provider-specific-persistence-pending"
+        }
+      }
+    },
+    {
+      "id": "DG-PROV-CONNECT-023",
+      "provider": "Oracle",
+      "supportTier": "complete",
+      "priority": "P0",
+      "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/oracle.html",
+      "additionalOfficialUrls": [],
+      "documentedVariantKeys": [
+        "sid",
+        "service-name",
+        "tns",
+        "long",
+        "url-only"
+      ],
+      "documentationScope": "provider-article-with-selected-branch-seeds",
+      "unresolvedProviderDetails": [
+        "complete-authentication-and-connection-branch-inventory",
+        "all-default-field-values",
+        "driver-acquisition",
+        "error-and-persistence-results"
+      ],
+      "gates": {
+        "entryPoint": {
+          "requirement": "Open Oracle from its provider entry and record the exact File, Database Explorer and central-dialog entry route.",
+          "documentationState": "provider-article-entry-only"
+        },
+        "enabledConditions": {
+          "requirement": "Record Oracle-specific driver, server, account, file, plugin, OS and permission prerequisites and the enabled or disabled controls for each tested state.",
+          "documentationState": "provider-specific-conditions-pending"
+        },
+        "dialogOrPopup": {
+          "requirement": "Record which Driver, Connection type, Authentication, General, Options, SSH/SSL, Schemas and Advanced controls Oracle actually offers or omits, plus default values, conditional fields and child dialogs.",
+          "documentationState": "full-provider-field-layout-pending"
+        },
+        "inputAndCancel": {
+          "requirement": "Compare the Oracle field or URL modes, credentials, driver acquisition and Test, Apply, OK, Cancel and Escape where offered, including edited drafts and interruption points.",
+          "documentationState": "provider-specific-input-outcomes-pending"
+        },
+        "errorOutcome": {
+          "requirement": "Compare applicable Oracle driver, URL, authentication, TLS/SSH, permission and unreachable-server errors, their displayed details and retained draft or saved state; mark absent conditions explicitly.",
+          "documentationState": "provider-specific-error-outcomes-pending"
+        },
+        "successOutcome": {
+          "requirement": "Confirm Oracle Test and saved connection results, Database Explorer node, selected scope or schema and default console where supported on a permitted disposable fixture.",
+          "documentationState": "provider-specific-live-success-pending"
+        },
+        "restartOrPersistence": {
+          "requirement": "Reopen Oracle after restart and compare project/global scope, selected driver and schema, credential policy, reconnection and discarded drafts.",
+          "documentationState": "provider-specific-persistence-pending"
+        }
+      }
+    },
+    {
+      "id": "DG-PROV-CONNECT-024",
+      "provider": "PostgreSQL",
+      "supportTier": "complete",
+      "priority": "P0",
+      "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/postgresql.html",
+      "additionalOfficialUrls": [],
+      "documentedVariantKeys": [
+        "default",
+        "url-only"
+      ],
+      "documentationScope": "provider-article-with-selected-branch-seeds",
+      "unresolvedProviderDetails": [
+        "complete-authentication-and-connection-branch-inventory",
+        "all-default-field-values",
+        "driver-acquisition",
+        "error-and-persistence-results"
+      ],
+      "gates": {
+        "entryPoint": {
+          "requirement": "Open PostgreSQL from its provider entry and record the exact File, Database Explorer and central-dialog entry route.",
+          "documentationState": "provider-article-entry-only"
+        },
+        "enabledConditions": {
+          "requirement": "Record PostgreSQL-specific driver, server, account, file, plugin, OS and permission prerequisites and the enabled or disabled controls for each tested state.",
+          "documentationState": "provider-specific-conditions-pending"
+        },
+        "dialogOrPopup": {
+          "requirement": "Record which Driver, Connection type, Authentication, General, Options, SSH/SSL, Schemas and Advanced controls PostgreSQL actually offers or omits, plus default values, conditional fields and child dialogs.",
+          "documentationState": "full-provider-field-layout-pending"
+        },
+        "inputAndCancel": {
+          "requirement": "Compare the PostgreSQL field or URL modes, credentials, driver acquisition and Test, Apply, OK, Cancel and Escape where offered, including edited drafts and interruption points.",
+          "documentationState": "provider-specific-input-outcomes-pending"
+        },
+        "errorOutcome": {
+          "requirement": "Compare applicable PostgreSQL driver, URL, authentication, TLS/SSH, permission and unreachable-server errors, their displayed details and retained draft or saved state; mark absent conditions explicitly.",
+          "documentationState": "provider-specific-error-outcomes-pending"
+        },
+        "successOutcome": {
+          "requirement": "Confirm PostgreSQL Test and saved connection results, Database Explorer node, selected scope or schema and default console where supported on a permitted disposable fixture.",
+          "documentationState": "provider-specific-live-success-pending"
+        },
+        "restartOrPersistence": {
+          "requirement": "Reopen PostgreSQL after restart and compare project/global scope, selected driver and schema, credential policy, reconnection and discarded drafts.",
+          "documentationState": "provider-specific-persistence-pending"
+        }
+      }
+    },
+    {
+      "id": "DG-PROV-CONNECT-025",
+      "provider": "Redis",
+      "supportTier": "complete",
+      "priority": "P1",
+      "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/redis.html",
+      "additionalOfficialUrls": [],
+      "documentedVariantKeys": [
+        "standalone",
+        "cluster-url"
+      ],
+      "documentationScope": "provider-article-with-selected-branch-seeds",
+      "unresolvedProviderDetails": [
+        "complete-authentication-and-connection-branch-inventory",
+        "all-default-field-values",
+        "driver-acquisition",
+        "error-and-persistence-results"
+      ],
+      "gates": {
+        "entryPoint": {
+          "requirement": "Open Redis from its provider entry and record the exact File, Database Explorer and central-dialog entry route.",
+          "documentationState": "provider-article-entry-only"
+        },
+        "enabledConditions": {
+          "requirement": "Record Redis-specific driver, server, account, file, plugin, OS and permission prerequisites and the enabled or disabled controls for each tested state.",
+          "documentationState": "provider-specific-conditions-pending"
+        },
+        "dialogOrPopup": {
+          "requirement": "Record which Driver, Connection type, Authentication, General, Options, SSH/SSL, Schemas and Advanced controls Redis actually offers or omits, plus default values, conditional fields and child dialogs.",
+          "documentationState": "full-provider-field-layout-pending"
+        },
+        "inputAndCancel": {
+          "requirement": "Compare the Redis field or URL modes, credentials, driver acquisition and Test, Apply, OK, Cancel and Escape where offered, including edited drafts and interruption points.",
+          "documentationState": "provider-specific-input-outcomes-pending"
+        },
+        "errorOutcome": {
+          "requirement": "Compare applicable Redis driver, URL, authentication, TLS/SSH, permission and unreachable-server errors, their displayed details and retained draft or saved state; mark absent conditions explicitly.",
+          "documentationState": "provider-specific-error-outcomes-pending"
+        },
+        "successOutcome": {
+          "requirement": "Confirm Redis Test and saved connection results, Database Explorer node, selected scope or schema and default console where supported on a permitted disposable fixture.",
+          "documentationState": "provider-specific-live-success-pending"
+        },
+        "restartOrPersistence": {
+          "requirement": "Reopen Redis after restart and compare project/global scope, selected driver and schema, credential policy, reconnection and discarded drafts.",
+          "documentationState": "provider-specific-persistence-pending"
+        }
+      }
+    },
+    {
+      "id": "DG-PROV-CONNECT-026",
+      "provider": "Snowflake",
+      "supportTier": "complete",
+      "priority": "P1",
+      "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/snowflake.html",
+      "additionalOfficialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/create-snowflake-data-source-with-key-pair-authentication.html"
+      ],
+      "documentedVariantKeys": [
+        "user-password",
+        "authenticator",
+        "external-browser-sso",
+        "key-pair"
+      ],
+      "documentationScope": "provider-article-with-selected-branch-seeds",
+      "unresolvedProviderDetails": [
+        "complete-authentication-and-connection-branch-inventory",
+        "all-default-field-values",
+        "driver-acquisition",
+        "error-and-persistence-results"
+      ],
+      "gates": {
+        "entryPoint": {
+          "requirement": "Open Snowflake from its provider entry and record the exact File, Database Explorer and central-dialog entry route.",
+          "documentationState": "provider-article-entry-only"
+        },
+        "enabledConditions": {
+          "requirement": "Record Snowflake-specific driver, server, account, file, plugin, OS and permission prerequisites and the enabled or disabled controls for each tested state.",
+          "documentationState": "provider-specific-conditions-pending"
+        },
+        "dialogOrPopup": {
+          "requirement": "Record which Driver, Connection type, Authentication, General, Options, SSH/SSL, Schemas and Advanced controls Snowflake actually offers or omits, plus default values, conditional fields and child dialogs.",
+          "documentationState": "full-provider-field-layout-pending"
+        },
+        "inputAndCancel": {
+          "requirement": "Compare the Snowflake field or URL modes, credentials, driver acquisition and Test, Apply, OK, Cancel and Escape where offered, including edited drafts and interruption points.",
+          "documentationState": "provider-specific-input-outcomes-pending"
+        },
+        "errorOutcome": {
+          "requirement": "Compare applicable Snowflake driver, URL, authentication, TLS/SSH, permission and unreachable-server errors, their displayed details and retained draft or saved state; mark absent conditions explicitly.",
+          "documentationState": "provider-specific-error-outcomes-pending"
+        },
+        "successOutcome": {
+          "requirement": "Confirm Snowflake Test and saved connection results, Database Explorer node, selected scope or schema and default console where supported on a permitted disposable fixture.",
+          "documentationState": "provider-specific-live-success-pending"
+        },
+        "restartOrPersistence": {
+          "requirement": "Reopen Snowflake after restart and compare project/global scope, selected driver and schema, credential policy, reconnection and discarded drafts.",
+          "documentationState": "provider-specific-persistence-pending"
+        }
+      }
+    },
+    {
+      "id": "DG-PROV-CONNECT-027",
+      "provider": "SQLite",
+      "supportTier": "complete",
+      "priority": "P0",
+      "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/sqlite.html",
+      "additionalOfficialUrls": [],
+      "documentedVariantKeys": [
+        "file"
+      ],
+      "documentationScope": "provider-article-with-selected-branch-seeds",
+      "unresolvedProviderDetails": [
+        "complete-authentication-and-connection-branch-inventory",
+        "all-default-field-values",
+        "driver-acquisition",
+        "error-and-persistence-results"
+      ],
+      "gates": {
+        "entryPoint": {
+          "requirement": "Open SQLite from its provider entry and record the exact File, Database Explorer and central-dialog entry route.",
+          "documentationState": "provider-article-entry-only"
+        },
+        "enabledConditions": {
+          "requirement": "Record SQLite-specific driver, server, account, file, plugin, OS and permission prerequisites and the enabled or disabled controls for each tested state.",
+          "documentationState": "provider-specific-conditions-pending"
+        },
+        "dialogOrPopup": {
+          "requirement": "Record which Driver, Connection type, Authentication, General, Options, SSH/SSL, Schemas and Advanced controls SQLite actually offers or omits, plus default values, conditional fields and child dialogs.",
+          "documentationState": "full-provider-field-layout-pending"
+        },
+        "inputAndCancel": {
+          "requirement": "Compare the SQLite field or URL modes, credentials, driver acquisition and Test, Apply, OK, Cancel and Escape where offered, including edited drafts and interruption points.",
+          "documentationState": "provider-specific-input-outcomes-pending"
+        },
+        "errorOutcome": {
+          "requirement": "Compare applicable SQLite driver, URL, authentication, TLS/SSH, permission and unreachable-server errors, their displayed details and retained draft or saved state; mark absent conditions explicitly.",
+          "documentationState": "provider-specific-error-outcomes-pending"
+        },
+        "successOutcome": {
+          "requirement": "Confirm SQLite Test and saved connection results, Database Explorer node, selected scope or schema and default console where supported on a permitted disposable fixture.",
+          "documentationState": "provider-specific-live-success-pending"
+        },
+        "restartOrPersistence": {
+          "requirement": "Reopen SQLite after restart and compare project/global scope, selected driver and schema, credential policy, reconnection and discarded drafts.",
+          "documentationState": "provider-specific-persistence-pending"
+        }
+      }
+    },
+    {
+      "id": "DG-PROV-CONNECT-028",
+      "provider": "Sybase ASE",
+      "supportTier": "complete",
+      "priority": "P2",
+      "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/sybase-ase.html",
+      "additionalOfficialUrls": [],
+      "documentedVariantKeys": [],
+      "documentationScope": "provider-article-entry-only",
+      "unresolvedProviderDetails": [
+        "complete-authentication-and-connection-branch-inventory",
+        "all-default-field-values",
+        "driver-acquisition",
+        "error-and-persistence-results"
+      ],
+      "gates": {
+        "entryPoint": {
+          "requirement": "Open Sybase ASE from its provider entry and record the exact File, Database Explorer and central-dialog entry route.",
+          "documentationState": "provider-article-entry-only"
+        },
+        "enabledConditions": {
+          "requirement": "Record Sybase ASE-specific driver, server, account, file, plugin, OS and permission prerequisites and the enabled or disabled controls for each tested state.",
+          "documentationState": "provider-specific-conditions-pending"
+        },
+        "dialogOrPopup": {
+          "requirement": "Record which Driver, Connection type, Authentication, General, Options, SSH/SSL, Schemas and Advanced controls Sybase ASE actually offers or omits, plus default values, conditional fields and child dialogs.",
+          "documentationState": "full-provider-field-layout-pending"
+        },
+        "inputAndCancel": {
+          "requirement": "Compare the Sybase ASE field or URL modes, credentials, driver acquisition and Test, Apply, OK, Cancel and Escape where offered, including edited drafts and interruption points.",
+          "documentationState": "provider-specific-input-outcomes-pending"
+        },
+        "errorOutcome": {
+          "requirement": "Compare applicable Sybase ASE driver, URL, authentication, TLS/SSH, permission and unreachable-server errors, their displayed details and retained draft or saved state; mark absent conditions explicitly.",
+          "documentationState": "provider-specific-error-outcomes-pending"
+        },
+        "successOutcome": {
+          "requirement": "Confirm Sybase ASE Test and saved connection results, Database Explorer node, selected scope or schema and default console where supported on a permitted disposable fixture.",
+          "documentationState": "provider-specific-live-success-pending"
+        },
+        "restartOrPersistence": {
+          "requirement": "Reopen Sybase ASE after restart and compare project/global scope, selected driver and schema, credential policy, reconnection and discarded drafts.",
+          "documentationState": "provider-specific-persistence-pending"
+        }
+      }
+    },
+    {
+      "id": "DG-PROV-CONNECT-029",
+      "provider": "Vertica",
+      "supportTier": "complete",
+      "priority": "P2",
+      "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/vertica.html",
+      "additionalOfficialUrls": [],
+      "documentedVariantKeys": [],
+      "documentationScope": "provider-article-entry-only",
+      "unresolvedProviderDetails": [
+        "complete-authentication-and-connection-branch-inventory",
+        "all-default-field-values",
+        "driver-acquisition",
+        "error-and-persistence-results"
+      ],
+      "gates": {
+        "entryPoint": {
+          "requirement": "Open Vertica from its provider entry and record the exact File, Database Explorer and central-dialog entry route.",
+          "documentationState": "provider-article-entry-only"
+        },
+        "enabledConditions": {
+          "requirement": "Record Vertica-specific driver, server, account, file, plugin, OS and permission prerequisites and the enabled or disabled controls for each tested state.",
+          "documentationState": "provider-specific-conditions-pending"
+        },
+        "dialogOrPopup": {
+          "requirement": "Record which Driver, Connection type, Authentication, General, Options, SSH/SSL, Schemas and Advanced controls Vertica actually offers or omits, plus default values, conditional fields and child dialogs.",
+          "documentationState": "full-provider-field-layout-pending"
+        },
+        "inputAndCancel": {
+          "requirement": "Compare the Vertica field or URL modes, credentials, driver acquisition and Test, Apply, OK, Cancel and Escape where offered, including edited drafts and interruption points.",
+          "documentationState": "provider-specific-input-outcomes-pending"
+        },
+        "errorOutcome": {
+          "requirement": "Compare applicable Vertica driver, URL, authentication, TLS/SSH, permission and unreachable-server errors, their displayed details and retained draft or saved state; mark absent conditions explicitly.",
+          "documentationState": "provider-specific-error-outcomes-pending"
+        },
+        "successOutcome": {
+          "requirement": "Confirm Vertica Test and saved connection results, Database Explorer node, selected scope or schema and default console where supported on a permitted disposable fixture.",
+          "documentationState": "provider-specific-live-success-pending"
+        },
+        "restartOrPersistence": {
+          "requirement": "Reopen Vertica after restart and compare project/global scope, selected driver and schema, credential policy, reconnection and discarded drafts.",
+          "documentationState": "provider-specific-persistence-pending"
+        }
+      }
+    },
+    {
+      "id": "DG-PROV-CONNECT-030",
+      "provider": "Amazon Athena",
+      "supportTier": "basic",
+      "priority": "P1",
+      "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "additionalOfficialUrls": [],
+      "documentedVariantKeys": [],
+      "documentationScope": "basic-generic-entry-only",
+      "unresolvedProviderDetails": [
+        "authentication-methods",
+        "jdbc-url-template",
+        "provider-default-fields",
+        "driver-class-and-files",
+        "error-and-persistence-results"
+      ],
+      "gates": {
+        "entryPoint": {
+          "requirement": "Open Amazon Athena from Other or Drivers and record the exact File, Database Explorer and central-dialog entry route.",
+          "documentationState": "generic-basic-entry-only"
+        },
+        "enabledConditions": {
+          "requirement": "Record Amazon Athena-specific driver, server, account, file, plugin, OS and permission prerequisites and the enabled or disabled controls for each tested state.",
+          "documentationState": "provider-specific-conditions-pending"
+        },
+        "dialogOrPopup": {
+          "requirement": "Record which Driver, Connection type, Authentication, General, Options, SSH/SSL, Schemas and Advanced controls Amazon Athena actually offers or omits, plus default values, conditional fields and child dialogs.",
+          "documentationState": "full-provider-field-layout-pending"
+        },
+        "inputAndCancel": {
+          "requirement": "Compare the Amazon Athena field or URL modes, credentials, driver acquisition and Test, Apply, OK, Cancel and Escape where offered, including edited drafts and interruption points.",
+          "documentationState": "provider-specific-input-outcomes-pending"
+        },
+        "errorOutcome": {
+          "requirement": "Compare applicable Amazon Athena driver, URL, authentication, TLS/SSH, permission and unreachable-server errors, their displayed details and retained draft or saved state; mark absent conditions explicitly.",
+          "documentationState": "provider-specific-error-outcomes-pending"
+        },
+        "successOutcome": {
+          "requirement": "Confirm Amazon Athena Test and saved connection results, Database Explorer node, selected scope or schema and default console where supported on a permitted disposable fixture.",
+          "documentationState": "provider-specific-live-success-pending"
+        },
+        "restartOrPersistence": {
+          "requirement": "Reopen Amazon Athena after restart and compare project/global scope, selected driver and schema, credential policy, reconnection and discarded drafts.",
+          "documentationState": "provider-specific-persistence-pending"
+        }
+      }
+    },
+    {
+      "id": "DG-PROV-CONNECT-031",
+      "provider": "Apache Ignite",
+      "supportTier": "basic",
+      "priority": "P2",
+      "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "additionalOfficialUrls": [],
+      "documentedVariantKeys": [],
+      "documentationScope": "basic-generic-entry-only",
+      "unresolvedProviderDetails": [
+        "authentication-methods",
+        "jdbc-url-template",
+        "provider-default-fields",
+        "driver-class-and-files",
+        "error-and-persistence-results"
+      ],
+      "gates": {
+        "entryPoint": {
+          "requirement": "Open Apache Ignite from Other or Drivers and record the exact File, Database Explorer and central-dialog entry route.",
+          "documentationState": "generic-basic-entry-only"
+        },
+        "enabledConditions": {
+          "requirement": "Record Apache Ignite-specific driver, server, account, file, plugin, OS and permission prerequisites and the enabled or disabled controls for each tested state.",
+          "documentationState": "provider-specific-conditions-pending"
+        },
+        "dialogOrPopup": {
+          "requirement": "Record which Driver, Connection type, Authentication, General, Options, SSH/SSL, Schemas and Advanced controls Apache Ignite actually offers or omits, plus default values, conditional fields and child dialogs.",
+          "documentationState": "full-provider-field-layout-pending"
+        },
+        "inputAndCancel": {
+          "requirement": "Compare the Apache Ignite field or URL modes, credentials, driver acquisition and Test, Apply, OK, Cancel and Escape where offered, including edited drafts and interruption points.",
+          "documentationState": "provider-specific-input-outcomes-pending"
+        },
+        "errorOutcome": {
+          "requirement": "Compare applicable Apache Ignite driver, URL, authentication, TLS/SSH, permission and unreachable-server errors, their displayed details and retained draft or saved state; mark absent conditions explicitly.",
+          "documentationState": "provider-specific-error-outcomes-pending"
+        },
+        "successOutcome": {
+          "requirement": "Confirm Apache Ignite Test and saved connection results, Database Explorer node, selected scope or schema and default console where supported on a permitted disposable fixture.",
+          "documentationState": "provider-specific-live-success-pending"
+        },
+        "restartOrPersistence": {
+          "requirement": "Reopen Apache Ignite after restart and compare project/global scope, selected driver and schema, credential policy, reconnection and discarded drafts.",
+          "documentationState": "provider-specific-persistence-pending"
+        }
+      }
+    },
+    {
+      "id": "DG-PROV-CONNECT-032",
+      "provider": "Apache Phoenix",
+      "supportTier": "basic",
+      "priority": "P2",
+      "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "additionalOfficialUrls": [],
+      "documentedVariantKeys": [],
+      "documentationScope": "basic-generic-entry-only",
+      "unresolvedProviderDetails": [
+        "authentication-methods",
+        "jdbc-url-template",
+        "provider-default-fields",
+        "driver-class-and-files",
+        "error-and-persistence-results"
+      ],
+      "gates": {
+        "entryPoint": {
+          "requirement": "Open Apache Phoenix from Other or Drivers and record the exact File, Database Explorer and central-dialog entry route.",
+          "documentationState": "generic-basic-entry-only"
+        },
+        "enabledConditions": {
+          "requirement": "Record Apache Phoenix-specific driver, server, account, file, plugin, OS and permission prerequisites and the enabled or disabled controls for each tested state.",
+          "documentationState": "provider-specific-conditions-pending"
+        },
+        "dialogOrPopup": {
+          "requirement": "Record which Driver, Connection type, Authentication, General, Options, SSH/SSL, Schemas and Advanced controls Apache Phoenix actually offers or omits, plus default values, conditional fields and child dialogs.",
+          "documentationState": "full-provider-field-layout-pending"
+        },
+        "inputAndCancel": {
+          "requirement": "Compare the Apache Phoenix field or URL modes, credentials, driver acquisition and Test, Apply, OK, Cancel and Escape where offered, including edited drafts and interruption points.",
+          "documentationState": "provider-specific-input-outcomes-pending"
+        },
+        "errorOutcome": {
+          "requirement": "Compare applicable Apache Phoenix driver, URL, authentication, TLS/SSH, permission and unreachable-server errors, their displayed details and retained draft or saved state; mark absent conditions explicitly.",
+          "documentationState": "provider-specific-error-outcomes-pending"
+        },
+        "successOutcome": {
+          "requirement": "Confirm Apache Phoenix Test and saved connection results, Database Explorer node, selected scope or schema and default console where supported on a permitted disposable fixture.",
+          "documentationState": "provider-specific-live-success-pending"
+        },
+        "restartOrPersistence": {
+          "requirement": "Reopen Apache Phoenix after restart and compare project/global scope, selected driver and schema, credential policy, reconnection and discarded drafts.",
+          "documentationState": "provider-specific-persistence-pending"
+        }
+      }
+    },
+    {
+      "id": "DG-PROV-CONNECT-033",
+      "provider": "Apache Spark",
+      "supportTier": "basic",
+      "priority": "P2",
+      "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "additionalOfficialUrls": [],
+      "documentedVariantKeys": [],
+      "documentationScope": "basic-generic-entry-only",
+      "unresolvedProviderDetails": [
+        "authentication-methods",
+        "jdbc-url-template",
+        "provider-default-fields",
+        "driver-class-and-files",
+        "error-and-persistence-results"
+      ],
+      "gates": {
+        "entryPoint": {
+          "requirement": "Open Apache Spark from Other or Drivers and record the exact File, Database Explorer and central-dialog entry route.",
+          "documentationState": "generic-basic-entry-only"
+        },
+        "enabledConditions": {
+          "requirement": "Record Apache Spark-specific driver, server, account, file, plugin, OS and permission prerequisites and the enabled or disabled controls for each tested state.",
+          "documentationState": "provider-specific-conditions-pending"
+        },
+        "dialogOrPopup": {
+          "requirement": "Record which Driver, Connection type, Authentication, General, Options, SSH/SSL, Schemas and Advanced controls Apache Spark actually offers or omits, plus default values, conditional fields and child dialogs.",
+          "documentationState": "full-provider-field-layout-pending"
+        },
+        "inputAndCancel": {
+          "requirement": "Compare the Apache Spark field or URL modes, credentials, driver acquisition and Test, Apply, OK, Cancel and Escape where offered, including edited drafts and interruption points.",
+          "documentationState": "provider-specific-input-outcomes-pending"
+        },
+        "errorOutcome": {
+          "requirement": "Compare applicable Apache Spark driver, URL, authentication, TLS/SSH, permission and unreachable-server errors, their displayed details and retained draft or saved state; mark absent conditions explicitly.",
+          "documentationState": "provider-specific-error-outcomes-pending"
+        },
+        "successOutcome": {
+          "requirement": "Confirm Apache Spark Test and saved connection results, Database Explorer node, selected scope or schema and default console where supported on a permitted disposable fixture.",
+          "documentationState": "provider-specific-live-success-pending"
+        },
+        "restartOrPersistence": {
+          "requirement": "Reopen Apache Spark after restart and compare project/global scope, selected driver and schema, credential policy, reconnection and discarded drafts.",
+          "documentationState": "provider-specific-persistence-pending"
+        }
+      }
+    },
+    {
+      "id": "DG-PROV-CONNECT-034",
+      "provider": "Databricks",
+      "supportTier": "basic",
+      "priority": "P1",
+      "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "additionalOfficialUrls": [],
+      "documentedVariantKeys": [],
+      "documentationScope": "basic-generic-entry-only",
+      "unresolvedProviderDetails": [
+        "authentication-methods",
+        "jdbc-url-template",
+        "provider-default-fields",
+        "driver-class-and-files",
+        "error-and-persistence-results"
+      ],
+      "gates": {
+        "entryPoint": {
+          "requirement": "Open Databricks from Other or Drivers and record the exact File, Database Explorer and central-dialog entry route.",
+          "documentationState": "generic-basic-entry-only"
+        },
+        "enabledConditions": {
+          "requirement": "Record Databricks-specific driver, server, account, file, plugin, OS and permission prerequisites and the enabled or disabled controls for each tested state.",
+          "documentationState": "provider-specific-conditions-pending"
+        },
+        "dialogOrPopup": {
+          "requirement": "Record which Driver, Connection type, Authentication, General, Options, SSH/SSL, Schemas and Advanced controls Databricks actually offers or omits, plus default values, conditional fields and child dialogs.",
+          "documentationState": "full-provider-field-layout-pending"
+        },
+        "inputAndCancel": {
+          "requirement": "Compare the Databricks field or URL modes, credentials, driver acquisition and Test, Apply, OK, Cancel and Escape where offered, including edited drafts and interruption points.",
+          "documentationState": "provider-specific-input-outcomes-pending"
+        },
+        "errorOutcome": {
+          "requirement": "Compare applicable Databricks driver, URL, authentication, TLS/SSH, permission and unreachable-server errors, their displayed details and retained draft or saved state; mark absent conditions explicitly.",
+          "documentationState": "provider-specific-error-outcomes-pending"
+        },
+        "successOutcome": {
+          "requirement": "Confirm Databricks Test and saved connection results, Database Explorer node, selected scope or schema and default console where supported on a permitted disposable fixture.",
+          "documentationState": "provider-specific-live-success-pending"
+        },
+        "restartOrPersistence": {
+          "requirement": "Reopen Databricks after restart and compare project/global scope, selected driver and schema, credential policy, reconnection and discarded drafts.",
+          "documentationState": "provider-specific-persistence-pending"
+        }
+      }
+    },
+    {
+      "id": "DG-PROV-CONNECT-035",
+      "provider": "Denodo",
+      "supportTier": "basic",
+      "priority": "P2",
+      "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "additionalOfficialUrls": [],
+      "documentedVariantKeys": [],
+      "documentationScope": "basic-generic-entry-only",
+      "unresolvedProviderDetails": [
+        "authentication-methods",
+        "jdbc-url-template",
+        "provider-default-fields",
+        "driver-class-and-files",
+        "error-and-persistence-results"
+      ],
+      "gates": {
+        "entryPoint": {
+          "requirement": "Open Denodo from Other or Drivers and record the exact File, Database Explorer and central-dialog entry route.",
+          "documentationState": "generic-basic-entry-only"
+        },
+        "enabledConditions": {
+          "requirement": "Record Denodo-specific driver, server, account, file, plugin, OS and permission prerequisites and the enabled or disabled controls for each tested state.",
+          "documentationState": "provider-specific-conditions-pending"
+        },
+        "dialogOrPopup": {
+          "requirement": "Record which Driver, Connection type, Authentication, General, Options, SSH/SSL, Schemas and Advanced controls Denodo actually offers or omits, plus default values, conditional fields and child dialogs.",
+          "documentationState": "full-provider-field-layout-pending"
+        },
+        "inputAndCancel": {
+          "requirement": "Compare the Denodo field or URL modes, credentials, driver acquisition and Test, Apply, OK, Cancel and Escape where offered, including edited drafts and interruption points.",
+          "documentationState": "provider-specific-input-outcomes-pending"
+        },
+        "errorOutcome": {
+          "requirement": "Compare applicable Denodo driver, URL, authentication, TLS/SSH, permission and unreachable-server errors, their displayed details and retained draft or saved state; mark absent conditions explicitly.",
+          "documentationState": "provider-specific-error-outcomes-pending"
+        },
+        "successOutcome": {
+          "requirement": "Confirm Denodo Test and saved connection results, Database Explorer node, selected scope or schema and default console where supported on a permitted disposable fixture.",
+          "documentationState": "provider-specific-live-success-pending"
+        },
+        "restartOrPersistence": {
+          "requirement": "Reopen Denodo after restart and compare project/global scope, selected driver and schema, credential policy, reconnection and discarded drafts.",
+          "documentationState": "provider-specific-persistence-pending"
+        }
+      }
+    },
+    {
+      "id": "DG-PROV-CONNECT-036",
+      "provider": "Elasticsearch",
+      "supportTier": "basic",
+      "priority": "P2",
+      "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "additionalOfficialUrls": [],
+      "documentedVariantKeys": [],
+      "documentationScope": "basic-generic-entry-only",
+      "unresolvedProviderDetails": [
+        "authentication-methods",
+        "jdbc-url-template",
+        "provider-default-fields",
+        "driver-class-and-files",
+        "error-and-persistence-results"
+      ],
+      "gates": {
+        "entryPoint": {
+          "requirement": "Open Elasticsearch from Other or Drivers and record the exact File, Database Explorer and central-dialog entry route.",
+          "documentationState": "generic-basic-entry-only"
+        },
+        "enabledConditions": {
+          "requirement": "Record Elasticsearch-specific driver, server, account, file, plugin, OS and permission prerequisites and the enabled or disabled controls for each tested state.",
+          "documentationState": "provider-specific-conditions-pending"
+        },
+        "dialogOrPopup": {
+          "requirement": "Record which Driver, Connection type, Authentication, General, Options, SSH/SSL, Schemas and Advanced controls Elasticsearch actually offers or omits, plus default values, conditional fields and child dialogs.",
+          "documentationState": "full-provider-field-layout-pending"
+        },
+        "inputAndCancel": {
+          "requirement": "Compare the Elasticsearch field or URL modes, credentials, driver acquisition and Test, Apply, OK, Cancel and Escape where offered, including edited drafts and interruption points.",
+          "documentationState": "provider-specific-input-outcomes-pending"
+        },
+        "errorOutcome": {
+          "requirement": "Compare applicable Elasticsearch driver, URL, authentication, TLS/SSH, permission and unreachable-server errors, their displayed details and retained draft or saved state; mark absent conditions explicitly.",
+          "documentationState": "provider-specific-error-outcomes-pending"
+        },
+        "successOutcome": {
+          "requirement": "Confirm Elasticsearch Test and saved connection results, Database Explorer node, selected scope or schema and default console where supported on a permitted disposable fixture.",
+          "documentationState": "provider-specific-live-success-pending"
+        },
+        "restartOrPersistence": {
+          "requirement": "Reopen Elasticsearch after restart and compare project/global scope, selected driver and schema, credential policy, reconnection and discarded drafts.",
+          "documentationState": "provider-specific-persistence-pending"
+        }
+      }
+    },
+    {
+      "id": "DG-PROV-CONNECT-037",
+      "provider": "Firebird",
+      "supportTier": "basic",
+      "priority": "P2",
+      "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "additionalOfficialUrls": [],
+      "documentedVariantKeys": [],
+      "documentationScope": "basic-generic-entry-only",
+      "unresolvedProviderDetails": [
+        "authentication-methods",
+        "jdbc-url-template",
+        "provider-default-fields",
+        "driver-class-and-files",
+        "error-and-persistence-results"
+      ],
+      "gates": {
+        "entryPoint": {
+          "requirement": "Open Firebird from Other or Drivers and record the exact File, Database Explorer and central-dialog entry route.",
+          "documentationState": "generic-basic-entry-only"
+        },
+        "enabledConditions": {
+          "requirement": "Record Firebird-specific driver, server, account, file, plugin, OS and permission prerequisites and the enabled or disabled controls for each tested state.",
+          "documentationState": "provider-specific-conditions-pending"
+        },
+        "dialogOrPopup": {
+          "requirement": "Record which Driver, Connection type, Authentication, General, Options, SSH/SSL, Schemas and Advanced controls Firebird actually offers or omits, plus default values, conditional fields and child dialogs.",
+          "documentationState": "full-provider-field-layout-pending"
+        },
+        "inputAndCancel": {
+          "requirement": "Compare the Firebird field or URL modes, credentials, driver acquisition and Test, Apply, OK, Cancel and Escape where offered, including edited drafts and interruption points.",
+          "documentationState": "provider-specific-input-outcomes-pending"
+        },
+        "errorOutcome": {
+          "requirement": "Compare applicable Firebird driver, URL, authentication, TLS/SSH, permission and unreachable-server errors, their displayed details and retained draft or saved state; mark absent conditions explicitly.",
+          "documentationState": "provider-specific-error-outcomes-pending"
+        },
+        "successOutcome": {
+          "requirement": "Confirm Firebird Test and saved connection results, Database Explorer node, selected scope or schema and default console where supported on a permitted disposable fixture.",
+          "documentationState": "provider-specific-live-success-pending"
+        },
+        "restartOrPersistence": {
+          "requirement": "Reopen Firebird after restart and compare project/global scope, selected driver and schema, credential policy, reconnection and discarded drafts.",
+          "documentationState": "provider-specific-persistence-pending"
+        }
+      }
+    },
+    {
+      "id": "DG-PROV-CONNECT-038",
+      "provider": "Google Cloud Spanner",
+      "supportTier": "basic",
+      "priority": "P1",
+      "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "additionalOfficialUrls": [],
+      "documentedVariantKeys": [],
+      "documentationScope": "basic-generic-entry-only",
+      "unresolvedProviderDetails": [
+        "authentication-methods",
+        "jdbc-url-template",
+        "provider-default-fields",
+        "driver-class-and-files",
+        "error-and-persistence-results"
+      ],
+      "gates": {
+        "entryPoint": {
+          "requirement": "Open Google Cloud Spanner from Other or Drivers and record the exact File, Database Explorer and central-dialog entry route.",
+          "documentationState": "generic-basic-entry-only"
+        },
+        "enabledConditions": {
+          "requirement": "Record Google Cloud Spanner-specific driver, server, account, file, plugin, OS and permission prerequisites and the enabled or disabled controls for each tested state.",
+          "documentationState": "provider-specific-conditions-pending"
+        },
+        "dialogOrPopup": {
+          "requirement": "Record which Driver, Connection type, Authentication, General, Options, SSH/SSL, Schemas and Advanced controls Google Cloud Spanner actually offers or omits, plus default values, conditional fields and child dialogs.",
+          "documentationState": "full-provider-field-layout-pending"
+        },
+        "inputAndCancel": {
+          "requirement": "Compare the Google Cloud Spanner field or URL modes, credentials, driver acquisition and Test, Apply, OK, Cancel and Escape where offered, including edited drafts and interruption points.",
+          "documentationState": "provider-specific-input-outcomes-pending"
+        },
+        "errorOutcome": {
+          "requirement": "Compare applicable Google Cloud Spanner driver, URL, authentication, TLS/SSH, permission and unreachable-server errors, their displayed details and retained draft or saved state; mark absent conditions explicitly.",
+          "documentationState": "provider-specific-error-outcomes-pending"
+        },
+        "successOutcome": {
+          "requirement": "Confirm Google Cloud Spanner Test and saved connection results, Database Explorer node, selected scope or schema and default console where supported on a permitted disposable fixture.",
+          "documentationState": "provider-specific-live-success-pending"
+        },
+        "restartOrPersistence": {
+          "requirement": "Reopen Google Cloud Spanner after restart and compare project/global scope, selected driver and schema, credential policy, reconnection and discarded drafts.",
+          "documentationState": "provider-specific-persistence-pending"
+        }
+      }
+    },
+    {
+      "id": "DG-PROV-CONNECT-039",
+      "provider": "IBM Informix",
+      "supportTier": "basic",
+      "priority": "P2",
+      "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "additionalOfficialUrls": [],
+      "documentedVariantKeys": [],
+      "documentationScope": "basic-generic-entry-only",
+      "unresolvedProviderDetails": [
+        "authentication-methods",
+        "jdbc-url-template",
+        "provider-default-fields",
+        "driver-class-and-files",
+        "error-and-persistence-results"
+      ],
+      "gates": {
+        "entryPoint": {
+          "requirement": "Open IBM Informix from Other or Drivers and record the exact File, Database Explorer and central-dialog entry route.",
+          "documentationState": "generic-basic-entry-only"
+        },
+        "enabledConditions": {
+          "requirement": "Record IBM Informix-specific driver, server, account, file, plugin, OS and permission prerequisites and the enabled or disabled controls for each tested state.",
+          "documentationState": "provider-specific-conditions-pending"
+        },
+        "dialogOrPopup": {
+          "requirement": "Record which Driver, Connection type, Authentication, General, Options, SSH/SSL, Schemas and Advanced controls IBM Informix actually offers or omits, plus default values, conditional fields and child dialogs.",
+          "documentationState": "full-provider-field-layout-pending"
+        },
+        "inputAndCancel": {
+          "requirement": "Compare the IBM Informix field or URL modes, credentials, driver acquisition and Test, Apply, OK, Cancel and Escape where offered, including edited drafts and interruption points.",
+          "documentationState": "provider-specific-input-outcomes-pending"
+        },
+        "errorOutcome": {
+          "requirement": "Compare applicable IBM Informix driver, URL, authentication, TLS/SSH, permission and unreachable-server errors, their displayed details and retained draft or saved state; mark absent conditions explicitly.",
+          "documentationState": "provider-specific-error-outcomes-pending"
+        },
+        "successOutcome": {
+          "requirement": "Confirm IBM Informix Test and saved connection results, Database Explorer node, selected scope or schema and default console where supported on a permitted disposable fixture.",
+          "documentationState": "provider-specific-live-success-pending"
+        },
+        "restartOrPersistence": {
+          "requirement": "Reopen IBM Informix after restart and compare project/global scope, selected driver and schema, credential policy, reconnection and discarded drafts.",
+          "documentationState": "provider-specific-persistence-pending"
+        }
+      }
+    },
+    {
+      "id": "DG-PROV-CONNECT-040",
+      "provider": "InterSystems IRIS",
+      "supportTier": "basic",
+      "priority": "P2",
+      "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "additionalOfficialUrls": [],
+      "documentedVariantKeys": [],
+      "documentationScope": "basic-generic-entry-only",
+      "unresolvedProviderDetails": [
+        "authentication-methods",
+        "jdbc-url-template",
+        "provider-default-fields",
+        "driver-class-and-files",
+        "error-and-persistence-results"
+      ],
+      "gates": {
+        "entryPoint": {
+          "requirement": "Open InterSystems IRIS from Other or Drivers and record the exact File, Database Explorer and central-dialog entry route.",
+          "documentationState": "generic-basic-entry-only"
+        },
+        "enabledConditions": {
+          "requirement": "Record InterSystems IRIS-specific driver, server, account, file, plugin, OS and permission prerequisites and the enabled or disabled controls for each tested state.",
+          "documentationState": "provider-specific-conditions-pending"
+        },
+        "dialogOrPopup": {
+          "requirement": "Record which Driver, Connection type, Authentication, General, Options, SSH/SSL, Schemas and Advanced controls InterSystems IRIS actually offers or omits, plus default values, conditional fields and child dialogs.",
+          "documentationState": "full-provider-field-layout-pending"
+        },
+        "inputAndCancel": {
+          "requirement": "Compare the InterSystems IRIS field or URL modes, credentials, driver acquisition and Test, Apply, OK, Cancel and Escape where offered, including edited drafts and interruption points.",
+          "documentationState": "provider-specific-input-outcomes-pending"
+        },
+        "errorOutcome": {
+          "requirement": "Compare applicable InterSystems IRIS driver, URL, authentication, TLS/SSH, permission and unreachable-server errors, their displayed details and retained draft or saved state; mark absent conditions explicitly.",
+          "documentationState": "provider-specific-error-outcomes-pending"
+        },
+        "successOutcome": {
+          "requirement": "Confirm InterSystems IRIS Test and saved connection results, Database Explorer node, selected scope or schema and default console where supported on a permitted disposable fixture.",
+          "documentationState": "provider-specific-live-success-pending"
+        },
+        "restartOrPersistence": {
+          "requirement": "Reopen InterSystems IRIS after restart and compare project/global scope, selected driver and schema, credential policy, reconnection and discarded drafts.",
+          "documentationState": "provider-specific-persistence-pending"
+        }
+      }
+    },
+    {
+      "id": "DG-PROV-CONNECT-041",
+      "provider": "Mimer SQL",
+      "supportTier": "basic",
+      "priority": "P2",
+      "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "additionalOfficialUrls": [],
+      "documentedVariantKeys": [],
+      "documentationScope": "basic-generic-entry-only",
+      "unresolvedProviderDetails": [
+        "authentication-methods",
+        "jdbc-url-template",
+        "provider-default-fields",
+        "driver-class-and-files",
+        "error-and-persistence-results"
+      ],
+      "gates": {
+        "entryPoint": {
+          "requirement": "Open Mimer SQL from Other or Drivers and record the exact File, Database Explorer and central-dialog entry route.",
+          "documentationState": "generic-basic-entry-only"
+        },
+        "enabledConditions": {
+          "requirement": "Record Mimer SQL-specific driver, server, account, file, plugin, OS and permission prerequisites and the enabled or disabled controls for each tested state.",
+          "documentationState": "provider-specific-conditions-pending"
+        },
+        "dialogOrPopup": {
+          "requirement": "Record which Driver, Connection type, Authentication, General, Options, SSH/SSL, Schemas and Advanced controls Mimer SQL actually offers or omits, plus default values, conditional fields and child dialogs.",
+          "documentationState": "full-provider-field-layout-pending"
+        },
+        "inputAndCancel": {
+          "requirement": "Compare the Mimer SQL field or URL modes, credentials, driver acquisition and Test, Apply, OK, Cancel and Escape where offered, including edited drafts and interruption points.",
+          "documentationState": "provider-specific-input-outcomes-pending"
+        },
+        "errorOutcome": {
+          "requirement": "Compare applicable Mimer SQL driver, URL, authentication, TLS/SSH, permission and unreachable-server errors, their displayed details and retained draft or saved state; mark absent conditions explicitly.",
+          "documentationState": "provider-specific-error-outcomes-pending"
+        },
+        "successOutcome": {
+          "requirement": "Confirm Mimer SQL Test and saved connection results, Database Explorer node, selected scope or schema and default console where supported on a permitted disposable fixture.",
+          "documentationState": "provider-specific-live-success-pending"
+        },
+        "restartOrPersistence": {
+          "requirement": "Reopen Mimer SQL after restart and compare project/global scope, selected driver and schema, credential policy, reconnection and discarded drafts.",
+          "documentationState": "provider-specific-persistence-pending"
+        }
+      }
+    },
+    {
+      "id": "DG-PROV-CONNECT-042",
+      "provider": "OpenEdge",
+      "supportTier": "basic",
+      "priority": "P2",
+      "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "additionalOfficialUrls": [],
+      "documentedVariantKeys": [],
+      "documentationScope": "basic-generic-entry-only",
+      "unresolvedProviderDetails": [
+        "authentication-methods",
+        "jdbc-url-template",
+        "provider-default-fields",
+        "driver-class-and-files",
+        "error-and-persistence-results"
+      ],
+      "gates": {
+        "entryPoint": {
+          "requirement": "Open OpenEdge from Other or Drivers and record the exact File, Database Explorer and central-dialog entry route.",
+          "documentationState": "generic-basic-entry-only"
+        },
+        "enabledConditions": {
+          "requirement": "Record OpenEdge-specific driver, server, account, file, plugin, OS and permission prerequisites and the enabled or disabled controls for each tested state.",
+          "documentationState": "provider-specific-conditions-pending"
+        },
+        "dialogOrPopup": {
+          "requirement": "Record which Driver, Connection type, Authentication, General, Options, SSH/SSL, Schemas and Advanced controls OpenEdge actually offers or omits, plus default values, conditional fields and child dialogs.",
+          "documentationState": "full-provider-field-layout-pending"
+        },
+        "inputAndCancel": {
+          "requirement": "Compare the OpenEdge field or URL modes, credentials, driver acquisition and Test, Apply, OK, Cancel and Escape where offered, including edited drafts and interruption points.",
+          "documentationState": "provider-specific-input-outcomes-pending"
+        },
+        "errorOutcome": {
+          "requirement": "Compare applicable OpenEdge driver, URL, authentication, TLS/SSH, permission and unreachable-server errors, their displayed details and retained draft or saved state; mark absent conditions explicitly.",
+          "documentationState": "provider-specific-error-outcomes-pending"
+        },
+        "successOutcome": {
+          "requirement": "Confirm OpenEdge Test and saved connection results, Database Explorer node, selected scope or schema and default console where supported on a permitted disposable fixture.",
+          "documentationState": "provider-specific-live-success-pending"
+        },
+        "restartOrPersistence": {
+          "requirement": "Reopen OpenEdge after restart and compare project/global scope, selected driver and schema, credential policy, reconnection and discarded drafts.",
+          "documentationState": "provider-specific-persistence-pending"
+        }
+      }
+    },
+    {
+      "id": "DG-PROV-CONNECT-043",
+      "provider": "Presto",
+      "supportTier": "basic",
+      "priority": "P2",
+      "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "additionalOfficialUrls": [],
+      "documentedVariantKeys": [],
+      "documentationScope": "basic-generic-entry-only",
+      "unresolvedProviderDetails": [
+        "authentication-methods",
+        "jdbc-url-template",
+        "provider-default-fields",
+        "driver-class-and-files",
+        "error-and-persistence-results"
+      ],
+      "gates": {
+        "entryPoint": {
+          "requirement": "Open Presto from Other or Drivers and record the exact File, Database Explorer and central-dialog entry route.",
+          "documentationState": "generic-basic-entry-only"
+        },
+        "enabledConditions": {
+          "requirement": "Record Presto-specific driver, server, account, file, plugin, OS and permission prerequisites and the enabled or disabled controls for each tested state.",
+          "documentationState": "provider-specific-conditions-pending"
+        },
+        "dialogOrPopup": {
+          "requirement": "Record which Driver, Connection type, Authentication, General, Options, SSH/SSL, Schemas and Advanced controls Presto actually offers or omits, plus default values, conditional fields and child dialogs.",
+          "documentationState": "full-provider-field-layout-pending"
+        },
+        "inputAndCancel": {
+          "requirement": "Compare the Presto field or URL modes, credentials, driver acquisition and Test, Apply, OK, Cancel and Escape where offered, including edited drafts and interruption points.",
+          "documentationState": "provider-specific-input-outcomes-pending"
+        },
+        "errorOutcome": {
+          "requirement": "Compare applicable Presto driver, URL, authentication, TLS/SSH, permission and unreachable-server errors, their displayed details and retained draft or saved state; mark absent conditions explicitly.",
+          "documentationState": "provider-specific-error-outcomes-pending"
+        },
+        "successOutcome": {
+          "requirement": "Confirm Presto Test and saved connection results, Database Explorer node, selected scope or schema and default console where supported on a permitted disposable fixture.",
+          "documentationState": "provider-specific-live-success-pending"
+        },
+        "restartOrPersistence": {
+          "requirement": "Reopen Presto after restart and compare project/global scope, selected driver and schema, credential policy, reconnection and discarded drafts.",
+          "documentationState": "provider-specific-persistence-pending"
+        }
+      }
+    },
+    {
+      "id": "DG-PROV-CONNECT-044",
+      "provider": "SAP HANA",
+      "supportTier": "basic",
+      "priority": "P2",
+      "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "additionalOfficialUrls": [],
+      "documentedVariantKeys": [],
+      "documentationScope": "basic-generic-entry-only",
+      "unresolvedProviderDetails": [
+        "authentication-methods",
+        "jdbc-url-template",
+        "provider-default-fields",
+        "driver-class-and-files",
+        "error-and-persistence-results"
+      ],
+      "gates": {
+        "entryPoint": {
+          "requirement": "Open SAP HANA from Other or Drivers and record the exact File, Database Explorer and central-dialog entry route.",
+          "documentationState": "generic-basic-entry-only"
+        },
+        "enabledConditions": {
+          "requirement": "Record SAP HANA-specific driver, server, account, file, plugin, OS and permission prerequisites and the enabled or disabled controls for each tested state.",
+          "documentationState": "provider-specific-conditions-pending"
+        },
+        "dialogOrPopup": {
+          "requirement": "Record which Driver, Connection type, Authentication, General, Options, SSH/SSL, Schemas and Advanced controls SAP HANA actually offers or omits, plus default values, conditional fields and child dialogs.",
+          "documentationState": "full-provider-field-layout-pending"
+        },
+        "inputAndCancel": {
+          "requirement": "Compare the SAP HANA field or URL modes, credentials, driver acquisition and Test, Apply, OK, Cancel and Escape where offered, including edited drafts and interruption points.",
+          "documentationState": "provider-specific-input-outcomes-pending"
+        },
+        "errorOutcome": {
+          "requirement": "Compare applicable SAP HANA driver, URL, authentication, TLS/SSH, permission and unreachable-server errors, their displayed details and retained draft or saved state; mark absent conditions explicitly.",
+          "documentationState": "provider-specific-error-outcomes-pending"
+        },
+        "successOutcome": {
+          "requirement": "Confirm SAP HANA Test and saved connection results, Database Explorer node, selected scope or schema and default console where supported on a permitted disposable fixture.",
+          "documentationState": "provider-specific-live-success-pending"
+        },
+        "restartOrPersistence": {
+          "requirement": "Reopen SAP HANA after restart and compare project/global scope, selected driver and schema, credential policy, reconnection and discarded drafts.",
+          "documentationState": "provider-specific-persistence-pending"
+        }
+      }
+    },
+    {
+      "id": "DG-PROV-CONNECT-045",
+      "provider": "SingleStore",
+      "supportTier": "basic",
+      "priority": "P2",
+      "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "additionalOfficialUrls": [],
+      "documentedVariantKeys": [],
+      "documentationScope": "basic-generic-entry-only",
+      "unresolvedProviderDetails": [
+        "authentication-methods",
+        "jdbc-url-template",
+        "provider-default-fields",
+        "driver-class-and-files",
+        "error-and-persistence-results"
+      ],
+      "gates": {
+        "entryPoint": {
+          "requirement": "Open SingleStore from Other or Drivers and record the exact File, Database Explorer and central-dialog entry route.",
+          "documentationState": "generic-basic-entry-only"
+        },
+        "enabledConditions": {
+          "requirement": "Record SingleStore-specific driver, server, account, file, plugin, OS and permission prerequisites and the enabled or disabled controls for each tested state.",
+          "documentationState": "provider-specific-conditions-pending"
+        },
+        "dialogOrPopup": {
+          "requirement": "Record which Driver, Connection type, Authentication, General, Options, SSH/SSL, Schemas and Advanced controls SingleStore actually offers or omits, plus default values, conditional fields and child dialogs.",
+          "documentationState": "full-provider-field-layout-pending"
+        },
+        "inputAndCancel": {
+          "requirement": "Compare the SingleStore field or URL modes, credentials, driver acquisition and Test, Apply, OK, Cancel and Escape where offered, including edited drafts and interruption points.",
+          "documentationState": "provider-specific-input-outcomes-pending"
+        },
+        "errorOutcome": {
+          "requirement": "Compare applicable SingleStore driver, URL, authentication, TLS/SSH, permission and unreachable-server errors, their displayed details and retained draft or saved state; mark absent conditions explicitly.",
+          "documentationState": "provider-specific-error-outcomes-pending"
+        },
+        "successOutcome": {
+          "requirement": "Confirm SingleStore Test and saved connection results, Database Explorer node, selected scope or schema and default console where supported on a permitted disposable fixture.",
+          "documentationState": "provider-specific-live-success-pending"
+        },
+        "restartOrPersistence": {
+          "requirement": "Reopen SingleStore after restart and compare project/global scope, selected driver and schema, credential policy, reconnection and discarded drafts.",
+          "documentationState": "provider-specific-persistence-pending"
+        }
+      }
+    },
+    {
+      "id": "DG-PROV-CONNECT-046",
+      "provider": "Tarantool",
+      "supportTier": "basic",
+      "priority": "P2",
+      "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "additionalOfficialUrls": [],
+      "documentedVariantKeys": [],
+      "documentationScope": "basic-generic-entry-only",
+      "unresolvedProviderDetails": [
+        "authentication-methods",
+        "jdbc-url-template",
+        "provider-default-fields",
+        "driver-class-and-files",
+        "error-and-persistence-results"
+      ],
+      "gates": {
+        "entryPoint": {
+          "requirement": "Open Tarantool from Other or Drivers and record the exact File, Database Explorer and central-dialog entry route.",
+          "documentationState": "generic-basic-entry-only"
+        },
+        "enabledConditions": {
+          "requirement": "Record Tarantool-specific driver, server, account, file, plugin, OS and permission prerequisites and the enabled or disabled controls for each tested state.",
+          "documentationState": "provider-specific-conditions-pending"
+        },
+        "dialogOrPopup": {
+          "requirement": "Record which Driver, Connection type, Authentication, General, Options, SSH/SSL, Schemas and Advanced controls Tarantool actually offers or omits, plus default values, conditional fields and child dialogs.",
+          "documentationState": "full-provider-field-layout-pending"
+        },
+        "inputAndCancel": {
+          "requirement": "Compare the Tarantool field or URL modes, credentials, driver acquisition and Test, Apply, OK, Cancel and Escape where offered, including edited drafts and interruption points.",
+          "documentationState": "provider-specific-input-outcomes-pending"
+        },
+        "errorOutcome": {
+          "requirement": "Compare applicable Tarantool driver, URL, authentication, TLS/SSH, permission and unreachable-server errors, their displayed details and retained draft or saved state; mark absent conditions explicitly.",
+          "documentationState": "provider-specific-error-outcomes-pending"
+        },
+        "successOutcome": {
+          "requirement": "Confirm Tarantool Test and saved connection results, Database Explorer node, selected scope or schema and default console where supported on a permitted disposable fixture.",
+          "documentationState": "provider-specific-live-success-pending"
+        },
+        "restartOrPersistence": {
+          "requirement": "Reopen Tarantool after restart and compare project/global scope, selected driver and schema, credential policy, reconnection and discarded drafts.",
+          "documentationState": "provider-specific-persistence-pending"
+        }
+      }
+    },
+    {
+      "id": "DG-PROV-CONNECT-047",
+      "provider": "Teradata Vantage",
+      "supportTier": "basic",
+      "priority": "P2",
+      "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "additionalOfficialUrls": [],
+      "documentedVariantKeys": [],
+      "documentationScope": "basic-generic-entry-only",
+      "unresolvedProviderDetails": [
+        "authentication-methods",
+        "jdbc-url-template",
+        "provider-default-fields",
+        "driver-class-and-files",
+        "error-and-persistence-results"
+      ],
+      "gates": {
+        "entryPoint": {
+          "requirement": "Open Teradata Vantage from Other or Drivers and record the exact File, Database Explorer and central-dialog entry route.",
+          "documentationState": "generic-basic-entry-only"
+        },
+        "enabledConditions": {
+          "requirement": "Record Teradata Vantage-specific driver, server, account, file, plugin, OS and permission prerequisites and the enabled or disabled controls for each tested state.",
+          "documentationState": "provider-specific-conditions-pending"
+        },
+        "dialogOrPopup": {
+          "requirement": "Record which Driver, Connection type, Authentication, General, Options, SSH/SSL, Schemas and Advanced controls Teradata Vantage actually offers or omits, plus default values, conditional fields and child dialogs.",
+          "documentationState": "full-provider-field-layout-pending"
+        },
+        "inputAndCancel": {
+          "requirement": "Compare the Teradata Vantage field or URL modes, credentials, driver acquisition and Test, Apply, OK, Cancel and Escape where offered, including edited drafts and interruption points.",
+          "documentationState": "provider-specific-input-outcomes-pending"
+        },
+        "errorOutcome": {
+          "requirement": "Compare applicable Teradata Vantage driver, URL, authentication, TLS/SSH, permission and unreachable-server errors, their displayed details and retained draft or saved state; mark absent conditions explicitly.",
+          "documentationState": "provider-specific-error-outcomes-pending"
+        },
+        "successOutcome": {
+          "requirement": "Confirm Teradata Vantage Test and saved connection results, Database Explorer node, selected scope or schema and default console where supported on a permitted disposable fixture.",
+          "documentationState": "provider-specific-live-success-pending"
+        },
+        "restartOrPersistence": {
+          "requirement": "Reopen Teradata Vantage after restart and compare project/global scope, selected driver and schema, credential policy, reconnection and discarded drafts.",
+          "documentationState": "provider-specific-persistence-pending"
+        }
+      }
+    },
+    {
+      "id": "DG-PROV-CONNECT-048",
+      "provider": "TiDB",
+      "supportTier": "basic",
+      "priority": "P2",
+      "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "additionalOfficialUrls": [],
+      "documentedVariantKeys": [],
+      "documentationScope": "basic-generic-entry-only",
+      "unresolvedProviderDetails": [
+        "authentication-methods",
+        "jdbc-url-template",
+        "provider-default-fields",
+        "driver-class-and-files",
+        "error-and-persistence-results"
+      ],
+      "gates": {
+        "entryPoint": {
+          "requirement": "Open TiDB from Other or Drivers and record the exact File, Database Explorer and central-dialog entry route.",
+          "documentationState": "generic-basic-entry-only"
+        },
+        "enabledConditions": {
+          "requirement": "Record TiDB-specific driver, server, account, file, plugin, OS and permission prerequisites and the enabled or disabled controls for each tested state.",
+          "documentationState": "provider-specific-conditions-pending"
+        },
+        "dialogOrPopup": {
+          "requirement": "Record which Driver, Connection type, Authentication, General, Options, SSH/SSL, Schemas and Advanced controls TiDB actually offers or omits, plus default values, conditional fields and child dialogs.",
+          "documentationState": "full-provider-field-layout-pending"
+        },
+        "inputAndCancel": {
+          "requirement": "Compare the TiDB field or URL modes, credentials, driver acquisition and Test, Apply, OK, Cancel and Escape where offered, including edited drafts and interruption points.",
+          "documentationState": "provider-specific-input-outcomes-pending"
+        },
+        "errorOutcome": {
+          "requirement": "Compare applicable TiDB driver, URL, authentication, TLS/SSH, permission and unreachable-server errors, their displayed details and retained draft or saved state; mark absent conditions explicitly.",
+          "documentationState": "provider-specific-error-outcomes-pending"
+        },
+        "successOutcome": {
+          "requirement": "Confirm TiDB Test and saved connection results, Database Explorer node, selected scope or schema and default console where supported on a permitted disposable fixture.",
+          "documentationState": "provider-specific-live-success-pending"
+        },
+        "restartOrPersistence": {
+          "requirement": "Reopen TiDB after restart and compare project/global scope, selected driver and schema, credential policy, reconnection and discarded drafts.",
+          "documentationState": "provider-specific-persistence-pending"
+        }
+      }
+    },
+    {
+      "id": "DG-PROV-CONNECT-049",
+      "provider": "TmaxTibero",
+      "supportTier": "basic",
+      "priority": "P2",
+      "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "additionalOfficialUrls": [],
+      "documentedVariantKeys": [],
+      "documentationScope": "basic-generic-entry-only",
+      "unresolvedProviderDetails": [
+        "authentication-methods",
+        "jdbc-url-template",
+        "provider-default-fields",
+        "driver-class-and-files",
+        "error-and-persistence-results"
+      ],
+      "gates": {
+        "entryPoint": {
+          "requirement": "Open TmaxTibero from Other or Drivers and record the exact File, Database Explorer and central-dialog entry route.",
+          "documentationState": "generic-basic-entry-only"
+        },
+        "enabledConditions": {
+          "requirement": "Record TmaxTibero-specific driver, server, account, file, plugin, OS and permission prerequisites and the enabled or disabled controls for each tested state.",
+          "documentationState": "provider-specific-conditions-pending"
+        },
+        "dialogOrPopup": {
+          "requirement": "Record which Driver, Connection type, Authentication, General, Options, SSH/SSL, Schemas and Advanced controls TmaxTibero actually offers or omits, plus default values, conditional fields and child dialogs.",
+          "documentationState": "full-provider-field-layout-pending"
+        },
+        "inputAndCancel": {
+          "requirement": "Compare the TmaxTibero field or URL modes, credentials, driver acquisition and Test, Apply, OK, Cancel and Escape where offered, including edited drafts and interruption points.",
+          "documentationState": "provider-specific-input-outcomes-pending"
+        },
+        "errorOutcome": {
+          "requirement": "Compare applicable TmaxTibero driver, URL, authentication, TLS/SSH, permission and unreachable-server errors, their displayed details and retained draft or saved state; mark absent conditions explicitly.",
+          "documentationState": "provider-specific-error-outcomes-pending"
+        },
+        "successOutcome": {
+          "requirement": "Confirm TmaxTibero Test and saved connection results, Database Explorer node, selected scope or schema and default console where supported on a permitted disposable fixture.",
+          "documentationState": "provider-specific-live-success-pending"
+        },
+        "restartOrPersistence": {
+          "requirement": "Reopen TmaxTibero after restart and compare project/global scope, selected driver and schema, credential policy, reconnection and discarded drafts.",
+          "documentationState": "provider-specific-persistence-pending"
+        }
+      }
+    },
+    {
+      "id": "DG-PROV-CONNECT-050",
+      "provider": "Trino",
+      "supportTier": "basic",
+      "priority": "P1",
+      "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "additionalOfficialUrls": [],
+      "documentedVariantKeys": [],
+      "documentationScope": "basic-generic-entry-only",
+      "unresolvedProviderDetails": [
+        "authentication-methods",
+        "jdbc-url-template",
+        "provider-default-fields",
+        "driver-class-and-files",
+        "error-and-persistence-results"
+      ],
+      "gates": {
+        "entryPoint": {
+          "requirement": "Open Trino from Other or Drivers and record the exact File, Database Explorer and central-dialog entry route.",
+          "documentationState": "generic-basic-entry-only"
+        },
+        "enabledConditions": {
+          "requirement": "Record Trino-specific driver, server, account, file, plugin, OS and permission prerequisites and the enabled or disabled controls for each tested state.",
+          "documentationState": "provider-specific-conditions-pending"
+        },
+        "dialogOrPopup": {
+          "requirement": "Record which Driver, Connection type, Authentication, General, Options, SSH/SSL, Schemas and Advanced controls Trino actually offers or omits, plus default values, conditional fields and child dialogs.",
+          "documentationState": "full-provider-field-layout-pending"
+        },
+        "inputAndCancel": {
+          "requirement": "Compare the Trino field or URL modes, credentials, driver acquisition and Test, Apply, OK, Cancel and Escape where offered, including edited drafts and interruption points.",
+          "documentationState": "provider-specific-input-outcomes-pending"
+        },
+        "errorOutcome": {
+          "requirement": "Compare applicable Trino driver, URL, authentication, TLS/SSH, permission and unreachable-server errors, their displayed details and retained draft or saved state; mark absent conditions explicitly.",
+          "documentationState": "provider-specific-error-outcomes-pending"
+        },
+        "successOutcome": {
+          "requirement": "Confirm Trino Test and saved connection results, Database Explorer node, selected scope or schema and default console where supported on a permitted disposable fixture.",
+          "documentationState": "provider-specific-live-success-pending"
+        },
+        "restartOrPersistence": {
+          "requirement": "Reopen Trino after restart and compare project/global scope, selected driver and schema, credential policy, reconnection and discarded drafts.",
+          "documentationState": "provider-specific-persistence-pending"
+        }
+      }
+    },
+    {
+      "id": "DG-PROV-CONNECT-051",
+      "provider": "YugabyteDB",
+      "supportTier": "basic",
+      "priority": "P2",
+      "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "additionalOfficialUrls": [],
+      "documentedVariantKeys": [],
+      "documentationScope": "basic-generic-entry-only",
+      "unresolvedProviderDetails": [
+        "authentication-methods",
+        "jdbc-url-template",
+        "provider-default-fields",
+        "driver-class-and-files",
+        "error-and-persistence-results"
+      ],
+      "gates": {
+        "entryPoint": {
+          "requirement": "Open YugabyteDB from Other or Drivers and record the exact File, Database Explorer and central-dialog entry route.",
+          "documentationState": "generic-basic-entry-only"
+        },
+        "enabledConditions": {
+          "requirement": "Record YugabyteDB-specific driver, server, account, file, plugin, OS and permission prerequisites and the enabled or disabled controls for each tested state.",
+          "documentationState": "provider-specific-conditions-pending"
+        },
+        "dialogOrPopup": {
+          "requirement": "Record which Driver, Connection type, Authentication, General, Options, SSH/SSL, Schemas and Advanced controls YugabyteDB actually offers or omits, plus default values, conditional fields and child dialogs.",
+          "documentationState": "full-provider-field-layout-pending"
+        },
+        "inputAndCancel": {
+          "requirement": "Compare the YugabyteDB field or URL modes, credentials, driver acquisition and Test, Apply, OK, Cancel and Escape where offered, including edited drafts and interruption points.",
+          "documentationState": "provider-specific-input-outcomes-pending"
+        },
+        "errorOutcome": {
+          "requirement": "Compare applicable YugabyteDB driver, URL, authentication, TLS/SSH, permission and unreachable-server errors, their displayed details and retained draft or saved state; mark absent conditions explicitly.",
+          "documentationState": "provider-specific-error-outcomes-pending"
+        },
+        "successOutcome": {
+          "requirement": "Confirm YugabyteDB Test and saved connection results, Database Explorer node, selected scope or schema and default console where supported on a permitted disposable fixture.",
+          "documentationState": "provider-specific-live-success-pending"
+        },
+        "restartOrPersistence": {
+          "requirement": "Reopen YugabyteDB after restart and compare project/global scope, selected driver and schema, credential policy, reconnection and discarded drafts.",
+          "documentationState": "provider-specific-persistence-pending"
+        }
+      }
+    }
+  ]
+}

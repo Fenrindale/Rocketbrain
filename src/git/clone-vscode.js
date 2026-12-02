@@ -42,23 +42,37 @@ function accountHeaders(account, token) {
   return headers;
 }
 
-async function apiGet(account, token, route, fetchImpl) {
+function accountCancelled() {
+  return Object.assign(Error('Account sign-in was cancelled.'), { code: 'account-cancelled' });
+}
+
+async function apiGet(account, token, route, fetchImpl, cancellationSignal) {
   let response;
   try {
     response = await fetchImpl(`${apiBase(account)}${route}`, {
-      headers: accountHeaders(account, token), redirect: 'error', signal: AbortSignal.timeout(15000)
+      headers: accountHeaders(account, token), redirect: 'error',
+      signal: cancellationSignal ? AbortSignal.any([AbortSignal.timeout(15000), cancellationSignal]) :
+        AbortSignal.timeout(15000)
     });
   } catch {
+    if (cancellationSignal?.aborted) throw accountCancelled();
     throw Object.assign(Error('The account server could not be reached.'), { code: 'account-network-error' });
   }
+  if (cancellationSignal?.aborted) throw accountCancelled();
   if (response.status === 401 || response.status === 403) {
     throw Object.assign(Error('Account authentication failed.'), { code: 'authentication-failed' });
   }
   if (!response.ok) {
     throw Object.assign(Error('The account server did not complete the request.'), { code: 'account-api-error' });
   }
-  try { return await response.json(); }
-  catch { throw Object.assign(Error('The account server returned invalid data.'), { code: 'account-api-error' }); }
+  try {
+    const data = await response.json();
+    if (cancellationSignal?.aborted) throw accountCancelled();
+    return data;
+  } catch (error) {
+    if (cancellationSignal?.aborted) throw accountCancelled();
+    throw Object.assign(Error('The account server returned invalid data.'), { code: 'account-api-error' });
+  }
 }
 
 async function gitHubSession(vscode, createIfNone) {
@@ -69,6 +83,7 @@ async function gitHubSession(vscode, createIfNone) {
 }
 
 function accountError(error) {
+  if (error?.code === 'account-cancelled') return { status: 'cancelled' };
   if (error?.code === 'authentication-failed' || error?.code === 'account-network-error' || error?.code === 'account-api-error') {
     return failed(error.code, error.message);
   }
@@ -81,6 +96,8 @@ function registerCloneRepository(context, vscode, options = {}) {
   const transientTokens = new Map();
   const disposables = [];
   let active;
+  let activeAuthentication;
+  let disposed = false;
   let state = { phase: 'idle' };
 
   function savedAccounts() {
@@ -136,45 +153,91 @@ function registerCloneRepository(context, vscode, options = {}) {
   }
 
   async function cloneAuthenticate(input) {
+    if (disposed) return { status: 'cancelled' };
+    if (activeAuthentication) return failed('authentication-in-progress', 'Account sign-in is already in progress.');
+    const controller = new AbortController();
+    activeAuthentication = controller;
+    const cancelled = () => controller.signal.aborted;
+    const cancelledResult = () => ({ status: 'cancelled' });
     let account;
-    try { account = accountFrom(input); }
-    catch (error) { return accountError(error); }
-    let token = await tokenFor(account, input?.token);
-    if (!token && account.provider === 'github') {
-      if (typeof vscode.authentication?.getSession !== 'function') {
-        return failed('browser-auth-unavailable', 'Browser sign-in is unavailable. Use a personal access token.');
-      }
-      try { token = (await vscode.authentication.getSession('github', ['repo'], { createIfNone: true }))?.accessToken; }
-      catch (error) {
-        if (/authentication provider.*(?:not registered|not available)|no authentication provider|unknown authentication provider/i.test(String(error?.message || ''))) {
+    try {
+      account = accountFrom(input);
+      let token = await tokenFor(account, input?.token);
+      if (cancelled()) return cancelledResult();
+      if (!token && account.provider === 'github') {
+        if (typeof vscode.authentication?.getSession !== 'function') {
           return failed('browser-auth-unavailable', 'Browser sign-in is unavailable. Use a personal access token.');
         }
-        return { status: 'cancelled' };
+        try { token = (await vscode.authentication.getSession('github', ['repo'], { createIfNone: true }))?.accessToken; }
+        catch (error) {
+          if (cancelled()) return cancelledResult();
+          if (/authentication provider.*(?:not registered|not available)|no authentication provider|unknown authentication provider/i.test(String(error?.message || ''))) {
+            return failed('browser-auth-unavailable', 'Browser sign-in is unavailable. Use a personal access token.');
+          }
+          return cancelledResult();
+        }
+        if (cancelled() || !token) return cancelledResult();
       }
-      if (!token) return { status: 'cancelled' };
-    }
-    if (!token) return failed(account.provider === 'github' ? 'browser-auth-unavailable' : 'token-required',
-      account.provider === 'github' ? 'Browser sign-in is unavailable. Use a personal access token.' :
-        'Enter an access token for this account server.');
-    try {
-      const identity = await apiGet(account, token, '/user', fetchImpl);
+      if (!token) return failed(account.provider === 'github' ? 'browser-auth-unavailable' : 'token-required',
+        account.provider === 'github' ? 'Browser sign-in is unavailable. Use a personal access token.' :
+          'Enter an access token for this account server.');
+      const identity = await apiGet(account, token, '/user', fetchImpl, controller.signal);
+      if (cancelled()) return cancelledResult();
       const accountLabel = String(identity.login || identity.username || identity.name || '').trim();
       if (!accountLabel) return failed('account-api-error', 'The account server did not return an account name.');
-      if (input?.token) {
-        if (input.rememberToken === true) {
-          await context.secrets.store(account.scope, token);
-          transientTokens.delete(account.scope);
+      const previousSecret = await context.secrets.get(account.scope);
+      if (cancelled()) return cancelledResult();
+      const previousTransient = transientTokens.get(account.scope);
+      const previousAccounts = context.globalState?.get(ACCOUNT_INDEX_KEY, []);
+      let touchedSecret = false, touchedTransient = false, touchedAccounts = false;
+      try {
+        if (input?.token) {
+          if (input.rememberToken === true) {
+            touchedSecret = true;
+            await context.secrets.store(account.scope, token);
+            if (cancelled()) throw accountCancelled();
+            touchedTransient = true;
+            transientTokens.delete(account.scope);
+            touchedAccounts = true;
+            await rememberAccount(account, accountLabel);
+          } else {
+            touchedSecret = true;
+            await context.secrets.delete(account.scope);
+            if (cancelled()) throw accountCancelled();
+            touchedTransient = true;
+            transientTokens.set(account.scope, token);
+            touchedAccounts = true;
+            await forgetAccount(account);
+          }
+        } else if (input?.rememberToken === true && previousSecret) {
+          touchedAccounts = true;
           await rememberAccount(account, accountLabel);
-        } else {
-          await context.secrets.delete(account.scope);
-          transientTokens.set(account.scope, token);
-          await forgetAccount(account);
         }
-      } else if (input?.rememberToken === true && await context.secrets.get(account.scope)) {
-        await rememberAccount(account, accountLabel);
+        if (cancelled()) throw accountCancelled();
+      } catch (error) {
+        if (cancelled()) {
+          if (touchedTransient) {
+            if (disposed || previousTransient === undefined) transientTokens.delete(account.scope);
+            else transientTokens.set(account.scope, previousTransient);
+          }
+          const restores = [];
+          if (touchedSecret) {
+            restores.push(Promise.resolve().then(() => previousSecret === undefined ?
+              context.secrets.delete(account.scope) : context.secrets.store(account.scope, previousSecret)));
+          }
+          if (touchedAccounts && context.globalState?.update) {
+            restores.push(Promise.resolve().then(() => context.globalState.update(ACCOUNT_INDEX_KEY, previousAccounts)));
+          }
+          if ((await Promise.allSettled(restores)).some(result => result.status === 'rejected')) {
+            return failed('cancel-rollback-failed', 'Account sign-in was cancelled, but its saved state could not be restored. Review saved accounts.');
+          }
+          return cancelledResult();
+        }
+        throw error;
       }
       return { status: 'connected', accountLabel };
-    } catch (error) { return accountError(error); }
+    } catch (error) { return cancelled() ? cancelledResult() : accountError(error); }
+    finally { if (activeAuthentication === controller) activeAuthentication = undefined; }
   }
 
   async function cloneListRepositories(input) {
@@ -237,7 +300,9 @@ function registerCloneRepository(context, vscode, options = {}) {
         }) };
       }
       const result = await cloneImpl(request, gitOptions);
-      state = { phase: result.status, ...(result.status === 'failed' ? { code: result.code } : {}) };
+      state = { phase: result.status, ...(result.status === 'failed' ? {
+        code: result.code, ...(result.diagnostic && { diagnostic: result.diagnostic })
+      } : {}) };
       if (result.status === 'cloned' && input?.token && input?.rememberToken === true && request.provider !== 'url') {
         const account = accountFrom(input);
         try { await context.secrets.store(account.scope, String(input.token)); } catch { /* Clone remains successful. */ }
@@ -299,6 +364,11 @@ function registerCloneRepository(context, vscode, options = {}) {
   });
   register('rocketbrain.cloneStatus', () => ({ ...state }));
   register('rocketbrain.cloneAuthenticate', cloneAuthenticate);
+  register('rocketbrain.cancelCloneAuthentication', () => {
+    if (!activeAuthentication) return { status: 'idle' };
+    activeAuthentication.abort();
+    return { status: 'cancel-requested' };
+  });
   register('rocketbrain.cloneKnownAccounts', cloneKnownAccounts);
   register('rocketbrain.cloneListRepositories', cloneListRepositories);
   register('rocketbrain.cloneDefaultParent', () => path.join(os.homedir(), 'IdeaProjects'));
@@ -309,7 +379,8 @@ function registerCloneRepository(context, vscode, options = {}) {
   });
   register('rocketbrain.openClonedProject', input => openClonedProject(input).catch(() =>
     failed('open-failed', 'The cloned project could not be opened.')));
-  return { dispose() { active?.abort(); transientTokens.clear(); for (const item of disposables) item.dispose(); } };
+  return { dispose() { disposed = true; active?.abort(); activeAuthentication?.abort(); transientTokens.clear();
+    for (const item of disposables) item.dispose(); } };
 }
 
 module.exports = { registerCloneRepository, accountFrom, apiBase };

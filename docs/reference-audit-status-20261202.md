@@ -8,7 +8,7 @@
 | 공식 문서 목차 | IntelliJ IDEA 2026.3 문서 1,244개, DataGrip 2026.3 문서 557개 | IntelliJ 1,244개와 DataGrip 557개의 공식 본문·SHA를 모두 확보해 1차 선별했다. 이 수치는 원본 제품의 모든 메뉴·팝업·입력 결과를 직접 확인한 수가 아니다. |
 | 원본 설치본 조작 | IntelliJ Clone Repository 일부·단일 POM 신뢰 창, DataGrip PostgreSQL 데이터 소스 창·공급자 메뉴의 제한적 입력 | 오류·성공·재시작까지 원본과 Rocketbrain이 같은 조건으로 완료한 관문은 0개. |
 | 독립 흐름 후보 | 보충 15작업군, IntelliJ 순신규 124작업군, DataGrip 42작업군 | 공식 문서 기반 181개 작업군에 수용 기준을 적었다. 원본 설치본과의 전체 흐름 검증을 뜻하지 않는다. |
-| DataGrip 공급자 | [Complete Support 29종, Basic Support 22종](https://www.jetbrains.com/help/datagrip/managing-data-sources.html) | 51종의 연결·탐색·질의·그리드 단계를 공급자별 적용 가능 범위로 판정한다. Complete도 모든 단계 지원을 뜻하지 않는다. 공식 2026.3 문서상 Couchbase Query Service·Redis는 데이터 보기만 안내한다. Basic은 JDBC 메타데이터·SQL 2016 중심 계약이다. MySQL/MariaDB의 과거 시험 범위도 전 기능 동등성으로 확장하지 않는다. |
+| DataGrip 공급자 | 공식 [Complete 계열 29종, Basic 22종](https://www.jetbrains.com/help/datagrip/2026.3/managing-data-sources.html); 원본 Complete 메뉴 31행 | 51개 계열의 연결·탐색·질의·그리드 적용성과 31개 직접 메뉴 진입을 별도로 추적한다. [메뉴 오버레이](datagrip-provider-menu-overlay-20261203.json)의 Amazon Aurora MySQL·Azure Synapse Analytics는 클라우드 진입 변형이고 `Couchbase Server`는 공식 `Couchbase Query Service`의 별칭 후보로 남겼다. `Other` 하위 메뉴는 미관찰이다. Complete도 모든 단계 지원을 뜻하지 않는다. Basic은 JDBC 메타데이터·SQL 2016 중심 계약이며 MySQL/MariaDB의 과거 시험 범위도 전 기능 동등성으로 확장하지 않는다. |
 | Windows 키맵 | 공식 Windows 요약표의 고유 할당 400개와 상세 문서의 표 밖 후보 최소 34개 | 0.28.1 설치본에서 같은 화면과 결과까지 다시 누른 항목은 0개. Settings의 전체 Keymap 수는 아직 확인하지 못했다. |
 | 통합 요구사항 원장 | 기존 기능 주제 216개, 독립 워크플로 그룹 181개, 선택된 P0 화면 계약 30개 | ID와 원본 문서 근거를 분리했다. 기존 기능 216개·보충 흐름 15개에 공식 문서 기반 상세 7관문 계약을 작성했다. 현재 원본·Rocketbrain 동일 조건 완료 0관문. |
 

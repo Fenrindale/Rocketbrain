@@ -111,7 +111,7 @@ type CloneProvider = 'url' | 'github' | 'githubEnterprise' | 'gitlab';
 type CloneCommandResult = { status: string; code?: string; message?: string; destination?: string; accountLabel?: string;
 	repositories?: { name: string; url: string }[];
 	accounts?: { provider: CloneProvider; server: string; accountLabel: string }[];
-	phase?: string; percent?: number };
+	phase?: string; percent?: number; truncated?: boolean };
 
 interface DataSourceDialogState {
 	sessionId?: string;
@@ -134,6 +134,26 @@ interface DataSourceHomeState {
 	providers: { id: string; name: string; referenceTier: string; available: boolean;
 		rocketbrainDialogStatus: string }[];
 }
+
+// The visible Complete Support entries are ordered as observed in DataGrip 2026.3.
+// Two cloud entries share a documented engine family but need their own setup
+// before they can be offered as usable Rocketbrain connections.
+const completeDataSourceMenuEntries: readonly (readonly [label: string, family: string])[] = [
+	['Amazon Aurora MySQL', 'MySQL'], ['Amazon DocumentDB', 'Amazon DocumentDB'],
+	['Amazon DynamoDB', 'Amazon DynamoDB'], ['Amazon Redshift', 'Amazon Redshift'],
+	['Apache Cassandra', 'Apache Cassandra'], ['Apache Derby', 'Apache Derby'],
+	['Apache Hive', 'Apache Hive'], ['Azure SQL Database', 'Azure SQL Database'],
+	['Azure Synapse Analytics', 'Azure SQL Database'], ['ClickHouse', 'ClickHouse'],
+	['CockroachDB', 'CockroachDB'], ['Couchbase Server', 'Couchbase Query Service'],
+	['DuckDB', 'DuckDB'], ['Exasol', 'Exasol'], ['Google BigQuery', 'Google BigQuery'],
+	['Greenplum', 'Greenplum'], ['H2', 'H2'], ['HSQLDB', 'HSQLDB'],
+	['IBM Db2 LUW', 'IBM Db2 LUW'], ['MariaDB', 'MariaDB'],
+	['Microsoft SQL Server', 'Microsoft SQL Server'],
+	['Microsoft SQL Server LocalDB', 'Microsoft SQL Server LocalDB'],
+	['MongoDB', 'MongoDB'], ['MySQL', 'MySQL'], ['Oracle', 'Oracle'],
+	['PostgreSQL', 'PostgreSQL'], ['Redis', 'Redis'], ['SQLite', 'SQLite'],
+	['Snowflake', 'Snowflake'], ['Sybase ASE', 'Sybase ASE'], ['Vertica', 'Vertica']
+];
 
 interface RunConfigurationDialogState {
 	sessionId: string; selectedId: string | null; restricted: boolean; busy: boolean;
@@ -1132,43 +1152,104 @@ class RocketbrainWorkbench {
 		const top = Math.max(46, Math.min((bounds?.top ?? 42) + 130, height - 310));
 		menu.style.left = `${left}px`; menu.style.top = `${top}px`;
 		menu.style.maxHeight = `${Math.max(240, height - top - 12)}px`;
-		const heading = this.element('strong', 'rb-datasources-provider-title');
-		heading.textContent = 'All Data Sources'; menu.append(heading);
+		const complete = this.element('div', 'rb-datasources-provider-group');
+		const completeTitle = this.element('div', 'rb-datasources-provider-group-title');
+		completeTitle.textContent = 'Complete Support'; complete.append(completeTitle);
+		const providers = new Map(state.providers.map(provider => [provider.name, provider]));
 		const items: HTMLButtonElement[] = [];
+		let otherMenu: HTMLElement | undefined;
+		let active = -1;
+		let otherActive = -1;
+		const other = this.element('button', 'rb-datasources-provider-item');
+		other.type = 'button'; other.setAttribute('role', 'menuitem');
+		other.setAttribute('aria-haspopup', 'menu'); other.setAttribute('aria-expanded', 'false');
+		other.setAttribute('aria-label', 'Other');
+		other.textContent = 'Other';
+		const arrow = this.element('span', 'codicon codicon-chevron-right');
+		arrow.setAttribute('aria-hidden', 'true'); arrow.style.float = 'right'; other.append(arrow);
 		const close = () => {
 			if (this.closeDialog === close) this.closeDialog = undefined;
 			backdrop.remove(); previous?.focus?.();
 		};
-		for (const tier of [{ id: 'complete', title: 'Complete Support' }, { id: 'basic', title: 'Basic Support' }]) {
-			const group = this.element('div', 'rb-datasources-provider-group');
-			const groupTitle = this.element('div', 'rb-datasources-provider-group-title');
-			groupTitle.textContent = tier.title; group.append(groupTitle);
-			for (const provider of state.providers.filter(item => item.referenceTier === tier.id)) {
-				const button = this.element('button', 'rb-datasources-provider-item');
-				button.type = 'button'; button.setAttribute('role', 'menuitem');
-				button.textContent = provider.name + (provider.available ? '' : ' · unavailable');
-				button.setAttribute('aria-label', button.textContent);
-				button.disabled = !provider.available;
-				button.setAttribute('title', provider.available ? 'Open data source settings' :
-					'This provider has no central data source adapter');
-				if (provider.available) button.addEventListener('click', () => {
-					close(); void this.openDataSourcesAndDrivers({ engine: provider.name });
-				});
-				items.push(button); group.append(button);
-			}
-			menu.append(group);
+		const closeOther = () => {
+			otherMenu?.remove(); otherMenu = undefined; otherActive = -1;
+			other.setAttribute('aria-expanded', 'false');
+		};
+		const makeProviderItem = (label: string, providerName: string, variant = false) => {
+			const provider = providers.get(providerName);
+			const available = provider?.available === true && !variant;
+			const button = this.element('button', 'rb-datasources-provider-item');
+			button.type = 'button'; button.setAttribute('role', 'menuitem');
+			button.dataset.menuLabel = label;
+			button.textContent = label + (available ? '' : ' · unavailable');
+			button.setAttribute('aria-label', button.textContent);
+			button.disabled = !available;
+			button.setAttribute('title', available ? 'Open data source settings' :
+				variant ? 'This connection variant has no dedicated setup yet' :
+				'This provider has no central data source adapter');
+			if (available) button.addEventListener('click', () => {
+				close(); void this.openDataSourcesAndDrivers({ engine: providerName });
+			});
+			return button;
+		};
+		for (const [label, family] of completeDataSourceMenuEntries) {
+			const button = makeProviderItem(label, family, label !== family);
+			items.push(button); complete.append(button);
 		}
-		let active = -1;
-		menu.addEventListener('keydown', event => {
-			if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); return; }
-			if (event.key === 'Enter' && active >= 0 && !items[active].disabled) {
-				event.preventDefault(); items[active].click(); return;
+		menu.append(complete, other); items.push(other);
+		const otherItems: HTMLButtonElement[] = [];
+		const openOther = () => {
+			if (otherMenu) return;
+			otherMenu = this.element('div', 'rb-datasources-provider-menu');
+			otherMenu.setAttribute('role', 'menu'); otherMenu.setAttribute('aria-label', 'Other');
+			otherMenu.tabIndex = -1;
+			const otherBounds = other.getBoundingClientRect();
+			const otherLeft = left + 242 + 4 <= width - 8 ? left + 242 : Math.max(8, left - 242);
+			const otherTop = Math.max(8, Math.min(otherBounds.top, height - 260));
+			otherMenu.style.left = `${otherLeft}px`; otherMenu.style.top = `${otherTop}px`;
+			otherMenu.style.maxHeight = `${Math.max(240, height - otherTop - 12)}px`;
+			const group = this.element('div', 'rb-datasources-provider-group');
+			const title = this.element('div', 'rb-datasources-provider-group-title');
+			title.textContent = 'Basic Support'; group.append(title);
+			otherItems.length = 0;
+			for (const provider of state.providers.filter(item => item.referenceTier === 'basic')) {
+				const button = makeProviderItem(provider.name, provider.name);
+				otherItems.push(button); group.append(button);
 			}
-			if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
-			event.preventDefault();
-			for (let step = 0; step < items.length; step++) {
-				active = (active + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
-				if (!items[active].disabled) { items[active].focus(); break; }
+			otherMenu.append(group); backdrop.append(otherMenu);
+			other.setAttribute('aria-expanded', 'true'); otherMenu.focus();
+		};
+		other.addEventListener('click', () => {
+			active = items.length - 1;
+			if (otherMenu) { closeOther(); other.focus(); } else openOther();
+		});
+		const move = (options: HTMLButtonElement[], current: number, step: number) => {
+			for (let attempt = 0; attempt < options.length; attempt++) {
+				current = (current + step + options.length) % options.length;
+				if (!options[current].disabled) { options[current].focus(); return current; }
+			}
+			return current;
+		};
+		menu.addEventListener('keydown', event => {
+			if (event.key === 'Escape') {
+				event.preventDefault(); event.stopPropagation();
+				if (otherMenu) { closeOther(); other.focus(); } else close();
+			} else if (event.key === 'ArrowRight' && (active === items.length - 1 || document.activeElement === other)) {
+				event.preventDefault(); openOther();
+			} else if (event.key === 'Enter' && active >= 0 && !items[active].disabled) {
+				event.preventDefault(); items[active].click();
+			} else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+				event.preventDefault(); active = move(items, active, event.key === 'ArrowDown' ? 1 : -1);
+			}
+		});
+		backdrop.addEventListener('keydown', event => {
+			if (!otherMenu?.contains(event.target as Node)) return;
+			if (event.key === 'Escape' || event.key === 'ArrowLeft') {
+				event.preventDefault(); event.stopPropagation(); closeOther(); other.focus();
+			} else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+				event.preventDefault(); otherActive = move(otherItems, otherActive, event.key === 'ArrowDown' ? 1 : -1);
+			} else if (event.key === 'Enter' && otherActive >= 0 && !otherItems[otherActive].disabled) {
+				event.preventDefault(); otherItems[otherActive].click();
 			}
 		});
 		backdrop.addEventListener('click', event => { if (event.target === backdrop) close(); });
@@ -2078,15 +2159,17 @@ class RocketbrainWorkbench {
 			provider: 'url' as CloneProvider,
 			stage: 'form' as 'form' | 'cloning' | 'confirmOpen' | 'trust' | 'windowChoice' | 'opening',
 			url: '', destination: '', parent: '', destinationEdited: false,
+			urlByProvider: {} as Partial<Record<CloneProvider, string>>,
 			shallow: false, depth: 1, server: '', token: '', rememberToken: true,
 			serverByProvider: {} as Partial<Record<CloneProvider, string>>,
 			knownAccounts: [] as { provider: CloneProvider; server: string; accountLabel: string }[],
 			pendingTrust: 'trust' as 'trust' | 'safeMode',
 			accountLabels: {} as Partial<Record<CloneProvider, string>>,
 			repositories: {} as Partial<Record<CloneProvider, { name: string; url: string }[]>>,
+			repositoryListTruncated: {} as Partial<Record<CloneProvider, boolean>>,
 			selectedRepository: {} as Partial<Record<CloneProvider, string>>,
 			authMode: 'browser' as 'browser' | 'token',
-			busy: false, error: '', info: '', clonedPath: '', progress: ''
+			busy: false, authenticating: false, error: '', info: '', clonedPath: '', progress: ''
 		};
 		let closed = false;
 		let pollTimer: number | undefined;
@@ -2099,6 +2182,9 @@ class RocketbrainWorkbench {
 			if (closed) return;
 			closed = true;
 			stopPolling();
+			if (state.authenticating) {
+				void this.commands.executeCommand('rocketbrain.cancelCloneAuthentication').then(undefined, () => {});
+			}
 			state.token = '';
 			this.closeDialog = undefined;
 			backdrop.remove();
@@ -2163,24 +2249,8 @@ class RocketbrainWorkbench {
 			status.textContent = state.error || state.info || state.progress;
 		};
 		const validDestination = () => /^(?:[a-zA-Z]:[\\/]|\\\\|\/)/.test(state.destination.trim());
-		const validEnterpriseRemote = () => {
-			try {
-				const raw = state.server.trim();
-				const server = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`);
-				if (server.protocol !== 'https:' || server.username || server.password || server.search || server.hash || server.pathname !== '/') return false;
-				const remote = state.url.trim();
-				const scp = /^git@([^:\s]+):\S+/.exec(remote);
-				if (scp) return scp[1].toLowerCase() === server.hostname.toLowerCase();
-				const repository = new URL(remote);
-				return repository.hostname.toLowerCase() === server.hostname.toLowerCase() &&
-					(repository.protocol === 'ssh:' && (!repository.username || repository.username === 'git') ||
-						repository.protocol === 'https:' && repository.origin.toLowerCase() === server.origin.toLowerCase()) &&
-					!repository.password && !repository.search && !repository.hash &&
-					(repository.protocol === 'ssh:' || !repository.username);
-			} catch { return false; }
-		};
 		const validClone = () => !state.busy && Boolean(state.url.trim()) && validDestination() &&
-			(state.provider === 'url' || state.provider === 'githubEnterprise' && validEnterpriseRemote() || Boolean(state.accountLabels[state.provider] &&
+			(state.provider === 'url' || Boolean(state.accountLabels[state.provider] &&
 				state.selectedRepository[state.provider] === state.url)) &&
 			(!state.shallow || Number.isInteger(state.depth) && state.depth >= 1 && state.depth <= 1000000);
 		const pollStatus = async () => {
@@ -2211,8 +2281,6 @@ class RocketbrainWorkbench {
 			const result = await command('rocketbrain.cloneRepository', {
 				provider: state.provider, url: state.url.trim(), destination: state.destination.trim(),
 				shallow: state.shallow, depth: state.depth, server: state.server.trim() || undefined,
-				...(state.provider === 'githubEnterprise' && state.selectedRepository.githubEnterprise !== state.url
-					? { credentialMode: 'git' } : {}),
 				openAfterClone: false
 			});
 			stopPolling();
@@ -2233,6 +2301,8 @@ class RocketbrainWorkbench {
 		const reloadRepositories = async (provider: CloneProvider) => {
 			if (state.busy) return;
 			const server = state.server.trim();
+			state.repositories[provider] = [];
+			state.repositoryListTruncated[provider] = false;
 			state.busy = true;
 			state.error = '';
 			state.info = 'Loading repositories…';
@@ -2243,6 +2313,7 @@ class RocketbrainWorkbench {
 			state.info = '';
 			if (listed.status === 'listed') {
 				state.repositories[provider] = listed.repositories ?? [];
+				state.repositoryListTruncated[provider] = listed.truncated === true;
 				const known = state.knownAccounts.find(account => account.provider === provider && account.server === server);
 				if (known) state.accountLabels[provider] = known.accountLabel;
 			}
@@ -2255,6 +2326,20 @@ class RocketbrainWorkbench {
 			}
 			render();
 		};
+		const switchProvider = (provider: CloneProvider) => {
+			state.urlByProvider[state.provider] = state.url;
+			state.serverByProvider[state.provider] = state.server;
+			state.provider = provider;
+			const known = state.knownAccounts.find(saved => saved.provider === provider);
+			state.server = state.serverByProvider[provider] ?? known?.server ??
+				(provider === 'gitlab' ? 'https://gitlab.com' : '');
+			state.url = state.urlByProvider[provider] ?? state.selectedRepository[provider] ?? '';
+			updateDestination();
+			state.token = '';
+			state.error = ''; state.info = ''; render();
+			if (provider !== 'url' && known && !state.accountLabels[provider])
+				void reloadRepositories(provider);
+		};
 		const authenticate = async () => {
 			if (state.busy) return;
 			if (state.provider !== 'github' && !state.server.trim()) {
@@ -2264,6 +2349,7 @@ class RocketbrainWorkbench {
 			const token = state.token;
 			state.token = '';
 			state.busy = true;
+			state.authenticating = true;
 			state.error = '';
 			state.info = 'Connecting account…';
 			render();
@@ -2272,6 +2358,7 @@ class RocketbrainWorkbench {
 				provider, server: state.server.trim() || undefined,
 				token: token || undefined, rememberToken: state.rememberToken
 			});
+			state.authenticating = false;
 			if (closed) return;
 			state.busy = false;
 			if (result.status === 'connected') {
@@ -2409,17 +2496,7 @@ class RocketbrainWorkbench {
 							(knownCount ? `${knownCount} saved account${knownCount === 1 ? '' : 's'}` : 'No accounts');
 						button.append(account);
 					}
-					button.addEventListener('click', () => {
-						state.serverByProvider[state.provider] = state.server;
-						state.provider = item.provider;
-						const known = state.knownAccounts.find(saved => saved.provider === item.provider);
-						state.server = state.serverByProvider[item.provider] ?? known?.server ??
-							(item.provider === 'gitlab' ? 'https://gitlab.com' : '');
-						state.token = '';
-						state.error = ''; state.info = ''; render();
-						if (item.provider !== 'url' && known && !state.accountLabels[item.provider])
-							void reloadRepositories(item.provider);
-					});
+					button.addEventListener('click', () => switchProvider(item.provider));
 					tabs.append(button);
 				}
 				const cloneButton = makeButton('Clone', () => { void startClone(); }, true, true);
@@ -2493,42 +2570,18 @@ class RocketbrainWorkbench {
 						savedRow.append(saved, useSaved);
 						content.append(savedRow);
 					}
-					let enterpriseCloneButton: HTMLButtonElement | undefined;
 					if (state.provider !== 'github') {
 						const serverInput = makeInput(state.server, 'Server', value => {
 							state.server = value; generate.disabled = !/^https:\/\//i.test(value.trim());
-							if (enterpriseCloneButton) enterpriseCloneButton.disabled = !validClone();
 						});
 						const serverRow = makeRow('Server:', serverInput);
 						content.append(serverRow);
 						if (state.provider === 'githubEnterprise') {
-							const direct = this.element('div', 'rb-clone-enterprise-direct');
-							const directHeading = this.element('h4', ''); directHeading.textContent = 'Clone by repository URL'; direct.append(directHeading);
-							const urlInput = makeInput(state.url, 'Enterprise repository URL', value => {
-								state.url = value; state.selectedRepository.githubEnterprise = undefined;
-								updateDestination(); destinationInput.value = state.destination;
-								if (enterpriseCloneButton) enterpriseCloneButton.disabled = !validClone();
-							});
-							urlInput.autocomplete = 'url'; direct.append(makeRow('URL:', urlInput));
-							const destinationRow = this.element('div', 'rb-clone-destination');
-							const destinationInput = makeInput(state.destination, 'Clone into', value => {
-								state.destination = value; state.destinationEdited = true;
-								if (enterpriseCloneButton) enterpriseCloneButton.disabled = !validClone();
-							});
-							const browse = makeButton('Browse', () => { void (async () => {
-								const parent = await this.commands.executeCommand<string | undefined>('rocketbrain.pickCloneDestination');
-								if (!closed && parent) {
-									state.parent = parent; state.destinationEdited = false; updateDestination();
-									destinationInput.value = state.destination;
-									if (enterpriseCloneButton) enterpriseCloneButton.disabled = !validClone();
-								}
-							})().catch(error => setError(error instanceof Error ? error.message : String(error))); });
-							browse.classList.add('rb-clone-browse'); browse.setAttribute('aria-label', 'Choose parent folder');
-							setBrowseIcon(browse);
-							destinationRow.append(destinationInput, browse); direct.append(makeRow('Clone into:', destinationRow));
 							const hint = this.element('p', 'rb-clone-hint');
-							hint.textContent = 'Installed Git credentials will be used. Sign in below only to browse repositories.';
-							direct.append(hint); content.append(direct);
+							hint.textContent = 'Log in to browse account repositories. Repository URL uses Git credentials instead.';
+							content.append(hint);
+							const useUrl = makeButton('Use Repository URL…', () => switchProvider('url'));
+							useUrl.classList.add('rb-clone-link'); content.append(useUrl);
 						}
 						const tokenInput = makeInput(state.token, 'Token', value => { state.token = value; }, 'password');
 						const tokenRow = this.element('div', 'rb-clone-token-row');
@@ -2560,9 +2613,19 @@ class RocketbrainWorkbench {
 						tokenOption.classList.add('rb-clone-link');
 						content.append(tokenOption);
 					}
+					if (state.provider !== 'github' || state.authMode === 'token') {
+						const remember = this.element('label', 'rb-clone-remember-token');
+						const checkbox = this.element('input', ''); checkbox.type = 'checkbox';
+						checkbox.checked = state.rememberToken;
+						checkbox.addEventListener('change', () => { state.rememberToken = checkbox.checked; });
+						const caption = this.element('span', ''); caption.textContent = 'Remember token in this app';
+						remember.append(checkbox, caption); content.append(remember);
+						const policy = this.element('p', 'rb-clone-hint');
+						policy.textContent = 'Clear this option to use the token for this session only.';
+						content.append(policy);
+					}
 					cloneButton.disabled = !validClone();
 					actions.append(cloneButton, makeButton('Cancel', finish));
-					if (state.provider === 'githubEnterprise') enterpriseCloneButton = cloneButton;
 				} else {
 					const heading = this.element('h3', 'rb-clone-provider-heading');
 					heading.textContent = `Repositories · ${state.accountLabels[state.provider]}`;
@@ -2592,18 +2655,13 @@ class RocketbrainWorkbench {
 						state.accountLabels[state.provider] = undefined;
 						state.server = state.provider === 'gitlab' ? 'https://gitlab.com' : '';
 						state.token = '';
-						state.url = '';
 						state.selectedRepository[state.provider] = undefined;
 						render();
 					});
 					addAccount.classList.add('rb-clone-add-account');
 					content.append(addAccount);
 					if (state.provider === 'githubEnterprise') {
-						const byUrl = makeButton('Clone by URL…', () => {
-							state.accountLabels.githubEnterprise = undefined;
-							state.selectedRepository.githubEnterprise = undefined;
-							state.url = ''; render();
-						});
+						const byUrl = makeButton('Use Repository URL…', () => switchProvider('url'));
 						byUrl.classList.add('rb-clone-link'); content.append(byUrl);
 					}
 					if (state.error) {
@@ -2614,6 +2672,11 @@ class RocketbrainWorkbench {
 					const search = makeInput('', 'Search repositories', () => renderRepositories(search.value));
 					search.placeholder = 'Search repositories';
 					content.append(search);
+					if (state.repositoryListTruncated[state.provider]) {
+						const warning = this.element('p', 'rb-clone-hint rb-clone-repository-truncated');
+						warning.textContent = 'The repository list is incomplete. Search covers loaded entries only. Use Repository URL for another repository.';
+						content.append(warning);
+					}
 					const list = this.element('div', 'rb-clone-repository-list');
 					content.append(list);
 					const renderRepositories = (query: string) => {

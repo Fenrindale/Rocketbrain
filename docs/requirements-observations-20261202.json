@@ -48,5 +48,6 @@
       }
     }
   ],
-  "providerObservations": []
+  "providerObservations": [],
+  "providerConnectionObservations": []
 }

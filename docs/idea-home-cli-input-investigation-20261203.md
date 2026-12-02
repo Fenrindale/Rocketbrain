@@ -1,0 +1,11 @@
+# IntelliJ Home CLI 입력 경로 재검토 (2026-12-03)
+
+격리 Home의 `Tab`·좌표 클릭을 주 `SunAwtFrame` HWND로 `PostMessage`했을 때 메시지 게시 자체는 성공했지만 화면은 변하지 않았다. 별도의 전경 클릭 보조 도구는 대상 경로·시작 시간·PID·제목·HWND를 맞춘 뒤에도 자가 WinForms 시험 창을 전경으로 만들지 못해 클릭 **전에** 중단했다. 당시 전경 PID 15616은 이 세션의 `LockApp`이었다. 이 사실만으로 IntelliJ가 키를 무시한 원인이나 Windows 데스크톱이 다르다는 사실을 확정하지 않는다. [Home 입력 기록](idea-home-entry-cli-observation-20261203.md)
+
+Windows는 `SetForegroundWindow`를 제한하고, `AttachThreadInput`은 다른 데스크톱의 스레드 사이에서 실패할 수 있다. 합성 `SendInput`은 현재 전경으로 가므로 전경이 대상이라고 확인되지 않으면 사용하지 않는다. `ChildWindowFromPointEx`는 직접 자식만 찾고, `GetGUIThreadInfo`는 특정 GUI 스레드의 포커스 HWND를 읽을 수 있다. [Microsoft 전경 규칙](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setforegroundwindow) · [입력 큐 연결 제한](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-attachthreadinput) · [자식 창 범위](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-childwindowfrompointex) · [GUI 스레드 상태](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getguithreadinfo)
+
+다음 실험은 설치본 UI 시험이 모두 끝난 뒤에만 수행한다. `scripts/inspect-exact-window-child-target.ps1`은 새로 실행한 **정확히 하나**의 경로·제목·시작 시각·PID·HWND와 지정 좌표를 검사한 뒤 자식 HWND의 클래스·소유 PID·사각형, 대상 스레드의 포커스, 전경 소유 PID만 기록한다. 입력은 보내지 않는다. 먼저 새로 만든 자가 WinForms 창의 버튼 좌표로 이 읽기 결과를 확인한다. 그 창에서 자식 HWND를 정확히 골라 `PostMessage`한 단일 클릭이 실제 버튼 마커를 만드는지 별도 입력 보조 도구로 시험한다. 이 단계가 통과해야 격리 IntelliJ Home의 `Open` 위치에서 같은 방법을 한 번 시도하고 Craft Anything CLI 캡처·후속 창·취소 결과를 대조한다. 자식 소유 PID가 예상 대상과 다르거나, 대상 자식이 없거나, 화면 전후가 같으면 입력 성공으로 세지 않는다.
+
+자가 WinForms 시험을 이어서 수행했다. 새 창은 정확한 프로세스 경로·시작 시각·제목·PID로 찾았고, 읽기 전용 진단기는 좌표를 포함하는 `WindowsForms10.BUTTON` 자식 HWND 1개와 같은 소유 PID를 기록했다. 대상 GUI 스레드의 포커스 HWND도 그 버튼이었다. `WM_MOUSEMOVE`·`WM_LBUTTONDOWN`·`WM_LBUTTONUP`의 세 `PostMessage` 호출은 모두 성공을 반환했으나 3초 안에 버튼의 클릭 마커가 생성되지 않았다. 당시 전경은 계속 `LockApp`이었다. 따라서 **메시지가 게시됐다는 사실을 클릭 동작으로 계산할 수 없다.** 무시된 증거는 `research/captures/idea-home-workflows-20261203/child-selftest-20261202T214659418Z/inspection.json`과 `result.json`이다. 자체 시험 프로세스는 종료했고, 원본 IntelliJ를 실행하거나 입력하지 않았다.
+
+이 실패는 `PostMessage`가 WinForms 버튼에서 클릭을 보장하지 않는다는 해당 조건의 결과다. IntelliJ Home의 자식 창 구조와 잠금 해제 상태에서는 별도 결과가 나올 수 있으나, 현재 방법을 원본에 적용할 성공 근거가 없으므로 이번 회차의 원본 입력을 중단한다. 원본 코드·리소스나 개인 프로젝트는 읽지 않았다.

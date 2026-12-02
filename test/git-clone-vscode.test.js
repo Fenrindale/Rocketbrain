@@ -14,11 +14,11 @@ function harness(options = {}) {
   const calls = [];
   const context = { secrets: {
     get: async key => secrets.get(key),
-    store: async (key, value) => { secrets.set(key, value); },
-    delete: async key => { secrets.delete(key); }
+    store: async (key, value) => { secrets.set(key, value); await options.afterSecretStore?.(key, value); },
+    delete: async key => { secrets.delete(key); await options.afterSecretDelete?.(key); }
   }, globalState: {
     get: (key, fallback) => globalValues.get(key) ?? fallback,
-    update: async (key, value) => { globalValues.set(key, value); }
+    update: async (key, value) => { globalValues.set(key, value); await options.afterGlobalUpdate?.(key, value); }
   } };
   const vscode = {
     Uri: { file: fsPath => ({ fsPath }) },
@@ -31,6 +31,12 @@ function harness(options = {}) {
   };
   const registration = registerCloneRepository(context, vscode, options);
   return { commands, secrets, globalValues, calls, registration, execute: (name, ...args) => commands.get(name)(...args) };
+}
+
+function deferred() {
+  let resolve;
+  const promise = new Promise(done => { resolve = done; });
+  return { promise, resolve };
 }
 
 test('account authentication and repository listing use token only in headers and SecretStorage', async () => {
@@ -141,6 +147,133 @@ test('cancelled browser sign-in is not reported as connected', async () => {
   } finally { app.registration.dispose(); }
 });
 
+test('cancel account sign-in aborts a pending Enterprise identity request without saving credentials', async () => {
+  const started = deferred();
+  const app = harness({ fetch: async (_url, init) => {
+    started.resolve(init.signal);
+    return new Promise((_resolve, reject) => init.signal.addEventListener('abort', () => reject(Error('aborted')), { once: true }));
+  } });
+  try {
+    const pending = app.execute('rocketbrain.cloneAuthenticate', {
+      provider: 'githubEnterprise', server: 'https://ghe.example.invalid',
+      token: 'test-token-to-discard', rememberToken: true
+    });
+    const signal = await started.promise;
+    assert.equal(signal.aborted, false);
+    assert.deepEqual(await app.execute('rocketbrain.cancelCloneAuthentication'), { status: 'cancel-requested' });
+    assert.equal(signal.aborted, true);
+    assert.deepEqual(await pending, { status: 'cancelled' });
+    assert.equal(app.secrets.size, 0);
+    assert.equal(app.globalValues.size, 0);
+    assert.deepEqual(await app.execute('rocketbrain.cloneKnownAccounts'), { status: 'listed', accounts: [] });
+    assert.deepEqual(await app.execute('rocketbrain.cancelCloneAuthentication'), { status: 'idle' });
+  } finally { app.registration.dispose(); }
+});
+
+test('cancel during delayed SecretStorage write restores the previous Enterprise account', async () => {
+  const secrets = new Map(), globalValues = new Map();
+  let accountLabel = 'previous';
+  const fetch = async () => ({ ok: true, status: 200, json: async () => ({ login: accountLabel }) });
+  const initial = harness({ fetch, secrets, globalValues });
+  try {
+    assert.equal((await initial.execute('rocketbrain.cloneAuthenticate', {
+      provider: 'githubEnterprise', server: 'https://ghe.example.invalid',
+      token: 'previous-test-token', rememberToken: true
+    })).status, 'connected');
+  } finally { initial.registration.dispose(); }
+  accountLabel = 'replacement';
+  const previousSecrets = [...secrets.entries()], previousIndex = structuredClone([...globalValues.entries()]);
+  const entered = deferred(), release = deferred();
+  const app = harness({ fetch, secrets, globalValues, afterSecretStore: async (_key, value) => {
+    if (value === 'replacement-test-token') { entered.resolve(); await release.promise; }
+  } });
+  try {
+    const pending = app.execute('rocketbrain.cloneAuthenticate', {
+      provider: 'githubEnterprise', server: 'https://ghe.example.invalid',
+      token: 'replacement-test-token', rememberToken: true
+    });
+    await entered.promise;
+    assert.deepEqual(await app.execute('rocketbrain.cancelCloneAuthentication'), { status: 'cancel-requested' });
+    release.resolve();
+    assert.deepEqual(await pending, { status: 'cancelled' });
+    assert.deepEqual([...secrets.entries()], previousSecrets);
+    assert.deepEqual([...globalValues.entries()], previousIndex);
+    assert.deepEqual((await app.execute('rocketbrain.cloneKnownAccounts')).accounts,
+      [{ provider: 'githubEnterprise', server: 'https://ghe.example.invalid', accountLabel: 'previous' }]);
+  } finally { release.resolve(); app.registration.dispose(); }
+});
+
+test('cancel after the account index changes rolls back both the new token and account row', async () => {
+  const entered = deferred(), release = deferred();
+  const app = harness({ fetch: async () => ({ ok: true, status: 200,
+    json: async () => ({ login: 'new-account' }) }),
+  afterGlobalUpdate: async (_key, rows) => {
+    if (rows.some(row => row.accountLabel === 'new-account')) { entered.resolve(); await release.promise; }
+  } });
+  try {
+    const pending = app.execute('rocketbrain.cloneAuthenticate', {
+      provider: 'githubEnterprise', server: 'https://ghe.example.invalid',
+      token: 'new-test-token', rememberToken: true
+    });
+    await entered.promise;
+    assert.equal(app.secrets.size, 1);
+    assert.deepEqual(await app.execute('rocketbrain.cancelCloneAuthentication'), { status: 'cancel-requested' });
+    release.resolve();
+    assert.deepEqual(await pending, { status: 'cancelled' });
+    assert.equal(app.secrets.size, 0);
+    assert.deepEqual([...app.globalValues.values()], [[]]);
+  } finally { release.resolve(); app.registration.dispose(); }
+});
+
+test('cancel a one-time login during credential deletion restores the earlier saved token', async () => {
+  const secrets = new Map(), globalValues = new Map();
+  const fetch = async () => ({ ok: true, status: 200, json: async () => ({ login: 'same-account' }) });
+  const initial = harness({ fetch, secrets, globalValues });
+  try {
+    assert.equal((await initial.execute('rocketbrain.cloneAuthenticate', {
+      provider: 'githubEnterprise', server: 'https://ghe.example.invalid',
+      token: 'earlier-test-token', rememberToken: true
+    })).status, 'connected');
+  } finally { initial.registration.dispose(); }
+  const entered = deferred(), release = deferred();
+  const app = harness({ fetch, secrets, globalValues, afterSecretDelete: async () => {
+    entered.resolve(); await release.promise;
+  } });
+  try {
+    const pending = app.execute('rocketbrain.cloneAuthenticate', {
+      provider: 'githubEnterprise', server: 'https://ghe.example.invalid',
+      token: 'one-time-test-token', rememberToken: false
+    });
+    await entered.promise;
+    assert.deepEqual(await app.execute('rocketbrain.cancelCloneAuthentication'), { status: 'cancel-requested' });
+    release.resolve();
+    assert.deepEqual(await pending, { status: 'cancelled' });
+    assert.deepEqual([...secrets.values()], ['earlier-test-token']);
+    assert.deepEqual((await app.execute('rocketbrain.cloneKnownAccounts')).accounts,
+      [{ provider: 'githubEnterprise', server: 'https://ghe.example.invalid', accountLabel: 'same-account' }]);
+  } finally { release.resolve(); app.registration.dispose(); }
+});
+
+test('cancel pending GitHub browser sign-in ignores the eventual session token', async () => {
+  const started = deferred(), release = deferred();
+  let fetches = 0;
+  const app = harness({ fetch: async () => { fetches++; throw Error('should not fetch'); },
+    getSession: async (_provider, _scopes, options) => {
+      if (!options.createIfNone) return undefined;
+      started.resolve(); await release.promise;
+      return { accessToken: 'late-browser-test-token' };
+    } });
+  try {
+    const pending = app.execute('rocketbrain.cloneAuthenticate', { provider: 'github' });
+    await started.promise;
+    assert.deepEqual(await app.execute('rocketbrain.cancelCloneAuthentication'), { status: 'cancel-requested' });
+    release.resolve();
+    assert.deepEqual(await pending, { status: 'cancelled' });
+    assert.equal(fetches, 0);
+    assert.equal(app.secrets.size, 0);
+  } finally { release.resolve(); app.registration.dispose(); }
+});
+
 test('missing GitHub browser authentication provider offers token fallback', async () => {
   const app = harness({ getSession: async () => {
     throw Error('No authentication provider github is currently registered.');
@@ -164,6 +297,23 @@ test('clone cancellation and status stay distinct from successful clone', async 
     assert.deepEqual(await app.execute('rocketbrain.cancelClone'), { status: 'cancel-requested' });
     assert.deepEqual(await pending, { status: 'cancelled' });
     assert.equal((await app.execute('rocketbrain.cloneStatus')).phase, 'cancelled');
+  } finally { app.registration.dispose(); }
+});
+
+test('clone failure exposes only classified diagnostic fields to the status command', async () => {
+  const diagnostic = { phase: 'git-clone', category: 'submodule', exitCode: 128 };
+  const app = harness({ runClone: async () => ({ status: 'failed', code: 'submodule-failed',
+    message: 'A required submodule could not be cloned. Check access to each required submodule.',
+    diagnostic }) });
+  try {
+    const result = await app.execute('rocketbrain.cloneRepository', {
+      provider: 'url', url: 'https://example.invalid/team/project.git',
+      destination: path.join(os.tmpdir(), 'rocketbrain-diagnostic-probe')
+    });
+    assert.deepEqual(result.diagnostic, diagnostic);
+    assert.deepEqual(await app.execute('rocketbrain.cloneStatus'), {
+      phase: 'failed', code: 'submodule-failed', diagnostic
+    });
   } finally { app.registration.dispose(); }
 });
 

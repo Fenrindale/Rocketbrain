@@ -3,6 +3,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
+const { setTimeout: delay } = require('node:timers/promises');
 
 const providers = new Set(['url', 'github', 'githubEnterprise', 'gitlab']);
 
@@ -71,12 +72,21 @@ function progressFromLine(line) {
   return { phase, percent };
 }
 
-function gitFailure(flags) {
-  if (flags.auth) return fail('authentication-failed', 'Repository authentication failed. Review the selected account or token.');
-  if (flags.certificate) return fail('certificate-error', 'The Git server certificate could not be verified.');
-  if (flags.notFound) return fail('repository-not-found', 'The repository was not found or access was denied.');
-  if (flags.network) return fail('network-error', 'The Git server could not be reached.');
-  return fail('clone-failed', 'The repository could not be cloned. Check Git output in a private session.');
+function gitFailure(flags, code) {
+  const exitCode = Number.isInteger(code) && code >= 0 && code <= 255 ? code : undefined;
+  const category = flags.submodule ? 'submodule' : flags.auth ? 'authentication' :
+    flags.certificate ? 'certificate' : flags.notFound ? 'repository-access' :
+    flags.network ? 'transport' : 'unknown';
+  const diagnostic = { phase: 'git-clone', category, ...(exitCode === undefined ? {} : { exitCode }) };
+  const details = {
+    authentication: ['authentication-failed', 'Repository authentication failed. Sign in to the selected account or check its token and repository permission.'],
+    certificate: ['certificate-error', 'The Git server certificate could not be verified. Check the trusted certificate configuration for this server.'],
+    'repository-access': ['repository-not-found', 'The repository was not found or access was denied. Check the repository URL and account permission.'],
+    transport: ['network-error', 'The Git server could not be reached. Check the network, proxy, and server address.'],
+    submodule: ['submodule-failed', 'The main repository or a submodule could not be cloned. Check access to each required submodule.'],
+    unknown: ['clone-failed', `Git clone exited${exitCode === undefined ? '' : ` with code ${exitCode}`}. Check the repository URL, authentication method, and destination.`]
+  }[category];
+  return { ...fail(details[0], details[1]), diagnostic };
 }
 
 async function exists(file, io = fs) {
@@ -90,6 +100,33 @@ function safeTemporaryTarget(parent, staging, prefix) {
   const relative = path.relative(resolvedParent, resolvedStaging);
   return relative && !relative.startsWith('..' + path.sep) && relative !== '..' &&
     !path.isAbsolute(relative) && path.basename(staging).startsWith(prefix);
+}
+
+const PUBLISH_RETRY_DELAYS = [100, 250, 500, 1000, 2000, 4000, 8000, 8000];
+const TRANSIENT_PUBLISH_ERRORS = new Set(['EPERM', 'EACCES', 'EBUSY']);
+
+async function publishClone(io, staging, destination, options) {
+  const retryDelays = options.publishRetryDelays || PUBLISH_RETRY_DELAYS;
+  for (let attempt = 0; ; attempt++) {
+    if (options.signal?.aborted) return { status: 'cancelled' };
+    if (await exists(destination, io)) return fail('destination-exists',
+      'The destination was created while cloning. Choose another folder.');
+    try {
+      await io.rename(staging, destination);
+      return { status: 'cloned', destination, opened: false };
+    } catch (error) {
+      if (!TRANSIENT_PUBLISH_ERRORS.has(error.code)) throw error;
+      if (attempt >= retryDelays.length) return {
+        ...fail('publish-failed', 'Git finished, but the cloned folder could not be placed at its destination. Check file locks and access permissions.'),
+        diagnostic: { phase: 'publish', category: 'filesystem', code: error.code }
+      };
+      try { await delay(retryDelays[attempt], undefined, { signal: options.signal }); }
+      catch (waitError) {
+        if (waitError.name === 'AbortError') return { status: 'cancelled' };
+        throw waitError;
+      }
+    }
+  }
 }
 
 async function runGitClone(request, options = {}) {
@@ -114,17 +151,18 @@ async function runGitClone(request, options = {}) {
       cwd: parent, shell: false, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'],
       env: { ...process.env, ...(options.env || {}) }
     });
-    const flags = { auth: false, certificate: false, notFound: false, network: false };
+    const flags = { auth: false, certificate: false, notFound: false, network: false, submodule: false };
     let fragment = '';
     const onText = chunk => {
       fragment = (fragment + String(chunk)).slice(-2048);
       const lines = fragment.split(/[\r\n]+/);
       fragment = lines.pop() || '';
       for (const line of lines) {
-        flags.auth ||= /Authentication failed|could not read Username|HTTP 401|HTTP 403|access denied/i.test(line);
+        flags.auth ||= /Authentication failed|could not read Username|HTTP 401|HTTP 403|HTTP Basic: Access denied|terminal prompts disabled|permission denied \(publickey\)/i.test(line);
         flags.certificate ||= /SSL certificate problem|certificate verify failed/i.test(line);
         flags.notFound ||= /repository not found|not found or you do not have permission/i.test(line);
-        flags.network ||= /Could not resolve host|Connection timed out|Failed to connect|network is unreachable/i.test(line);
+        flags.network ||= /Could not resolve host|Connection timed out|Failed to connect|network is unreachable|Connection refused/i.test(line);
+        flags.submodule ||= /Failed to clone ['"]|into submodule path|submodule.*(?:clone|checkout|fetch).*failed/i.test(line);
         const progress = progressFromLine(line);
         if (progress) options.onProgress?.(progress);
       }
@@ -164,13 +202,11 @@ async function runGitClone(request, options = {}) {
     onText('\n');
     if (cancelled) result = { status: 'cancelled' };
     else if (outcome.error) result = fail('git-unavailable', 'Git could not be started. Configure an installed Git executable.');
-    else if (outcome.code !== 0) result = gitFailure(flags);
+    else if (outcome.code !== 0) result = gitFailure(flags, outcome.code);
     else if (!await exists(path.join(staging, '.git'), io)) result = fail('invalid-clone', 'Git finished without a repository at the destination.');
-    else if (await exists(input.destination, io)) result = fail('destination-exists', 'The destination was created while cloning. Choose another folder.');
     else {
-      await io.rename(staging, input.destination);
-      staging = undefined;
-      result = { status: 'cloned', destination: input.destination, opened: false };
+      result = await publishClone(io, staging, input.destination, options);
+      if (result.status === 'cloned') staging = undefined;
     }
   } catch (error) {
     result = fail(error.code === 'ENOENT' ? 'invalid-destination' : 'clone-failed',

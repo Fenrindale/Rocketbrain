@@ -2,10 +2,14 @@
 
 2026-12-02에 사용자가 요청한 목표는 Code OSS를 기반으로 한 Rocketbrain에서 설치된 IntelliJ IDEA 2026.3과 DataGrip 2026.3의 화면 배치, 메뉴·버튼·키, 설정, 팝업, 작업 결과를 같은 흐름으로 제공하는 것이다. Rocketbrain 고유 화면과 작업 방식은 이 기준을 먼저 충족한 뒤 검토한다.
 
+2026-12-03 현황: [요구사항 전수 원장](requirements-coverage-ledger-20261202.md)은 기존 기능 216개·독립 작업 흐름 181개·우선 화면 30개로 구성된 **서로 다른 종류의 427항목**을 추적한다. 우선 화면의 210관문 중 원본·Rocketbrain 설치본을 같은 조건으로 끝까지 비교한 관문은 0개다. 별도의 DB 공급자 51종×4단계 적용성 204칸 가운데 66칸은 미확정이다. [공급자별 연결 계약 51개](datagrip-provider-connection-contracts-20261203.json)와 수용 관문 357칸을 등록했지만 개별 필드·오류·보존까지 완전히 문서화한 계약은 0개이며 같은 조건 검증도 0칸이다. 이 수치로 제품 전체 완성률을 계산하지 않는다. 0.39.0의 [격리 설치 검증](desktop-0390-package-verification-20261203.md)은 Enterprise 저장소 복제와 DataGrip 메뉴 일부를 확인했다. 다음은 복제 뒤 Java 모델 준비와 공급자별 설정 결과의 원본 대조다.
+
+공식 DB 계열 51개는 설치 UI 메뉴 행 수가 아니다. 원본 DataGrip의 Complete Support 팝업에서 직접 확인한 [31개 행·순서 오버레이](datagrip-provider-menu-overlay-20261203.json)는 공식 Complete 계열 29개에 매핑하며, 클라우드 진입 변형 2개와 Couchbase 이름의 미확정 별칭 1개를 분리한다. `Other` 하위 메뉴와 각 행의 연결창·결과는 추가 관찰 대상이다.
+
 ## 현재 기준선
 
 - 기존 기능표 216행은 주요 작업 주제다. 각 행의 `implemented`는 과거에 제한된 범위가 구현됐다는 기록이며, 현재 Desktop 설치본의 원본 제품 동등성 판정이 아니다. [현재 코드·근거 원장](functional-parity-ledger-20261202.md)
-- 원본 IntelliJ 120행 가운데 일부 입력 결과가 직접 확인된 행은 3개이고, DataGrip 96행의 기능 클릭 결과 직접 확인은 0개다. 전체 동등성 판정은 두 제품 모두 0개다. [IntelliJ 원장](idea-functional-inventory-20261202.md) · [DataGrip 원장](datagrip-functional-inventory-20261202.md)
+- 원본 IntelliJ와 DataGrip에서 일부 진입·팝업·취소 입력을 직접 확인했다. DataGrip의 공급자 메뉴 31행 순서도 확인했으나 연결 성공까지 완주한 공급자별 흐름은 0개다. 전체 동등성 판정은 두 제품 모두 0개다. [IntelliJ 원장](idea-functional-inventory-20261202.md) · [DataGrip 원장](datagrip-functional-inventory-20261202.md)
 - 기존 216행 밖에서 첫 원본 대조로 IntelliJ 7개와 DataGrip 20개의 gap 묶음을 기록했다. 공식 문서 목차·본문을 더 검토해 IntelliJ 순신규 124개와 DataGrip 42개의 작업 후보 그룹을 추가로 분류했다. 서로 중복되거나 제품·플러그인 조건이 다른 항목이 있어 이 합계를 곧바로 새 총 기능 수로 쓰지 않는다.
 - IntelliJ 공식 신규 후보 기록 134개와 DataGrip 신규 후보 42개에는 각각 진입점·활성 조건·팝업·취소·오류·성공·재시작의 7개 수용 칸을 만들었다. 원본 설치본에서 확인하지 못한 결과는 미확인으로 남겼다. [IntelliJ P0](idea-p0-acceptance-20261202.md) · [P1 A](idea-p1-acceptance-a-20261202.md) · [P1 B](idea-p1-acceptance-b-20261202.md) · [P2 A](idea-p2-acceptance-a-20261202.md) · [P2/P3 B](idea-p2-acceptance-b-20261202.md) · [DataGrip 후보](datagrip-p0-topic-triage-20261202.json)
 - 공식 IntelliJ 2026.3 문서 목차는 27개 분류에 1,244개 주제를 제공한다. 기존 IDEA 120행의 대표 출처가 이 목차에서 직접 가리키는 문서는 87개다. 문서 주제 수는 기능 수나 직접 관찰 수가 아니다. [문서 목차 대조](idea-official-index-audit-20261202.json)

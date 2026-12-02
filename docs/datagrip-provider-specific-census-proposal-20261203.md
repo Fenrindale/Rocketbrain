@@ -1,6 +1,6 @@
 # DataGrip 2026.3 공급자별 연결 계약 보완 제안
 
-기준: [51종 공급자 적용성 원장](requirements-coverage-ledger-20261202.md), [DataGrip 공식 Data Sources and Drivers](https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html), [Basic Support 설명](https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html). 이 문서는 **새 계약의 제안**이다. 아래 51개 ID는 현재 427개 요구사항 원장에 추가되지 않았고, 원본 설치본의 모든 공급자를 직접 조작한 결과도 아니다. 기존 51×4=204칸은 연결·탐색·질의·그리드 단계의 **적용 가능성**만 추적한다. 연결 화면의 필드·인증 분기·드라이버 다운로드·오류·보존을 공급자별로 수용할 일곱 관문은 없다.
+기준: [51종 공급자 적용성 원장](requirements-coverage-ledger-20261202.md), [DataGrip 공식 Data Sources and Drivers](https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html), [Basic Support 설명](https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html). 이 문서의 51개 ID는 [별도 공급자 연결 계약 섹션](datagrip-provider-connection-contracts-20261203.json)으로 채택됐다. 427개 이종 요구사항에는 더하지 않았고, 원본 설치본의 모든 공급자를 직접 조작한 결과도 아니다. 기존 51×4=204칸은 연결·탐색·질의·그리드 단계의 **적용 가능성**만 추적한다. 새 51×7 수용 칸은 아직 공급자별 모든 필드·인증 분기·드라이버 다운로드·오류·보존의 상세 근거가 채워진 상태가 아니다.
 
 ## 계약 단위와 근거 수준
 
@@ -27,7 +27,7 @@
 | 004, 010 | Apache Cassandra·Couchbase Query Service | Cassandra의 Keyspace·No auth, Couchbase의 Default bucket은 일반 Database 칸으로 대체하지 않는다. | [Cassandra](https://www.jetbrains.com/help/datagrip/2026.3/apache-cassandra.html), [Couchbase](https://www.jetbrains.com/help/datagrip/2026.3/couchbase-query.html) |
 | 030–051 | Basic Support 22종 | `Other` 하위 메뉴 또는 Drivers에서 사용자 JAR·Class·URL을 지정한다. JDBC metadata 기반 탐색과 SQL 2016 하이라이트의 범위를 확인한다. 이 22종의 공급자별 Authentication·URL 템플릿·기본 필드는 공통 문서만으로 확정할 수 없다. | [Basic Support](https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html) |
 
-## 51개 제안 ID의 고정 대응표
+## 51개 연결 계약 ID의 고정 대응표
 
 아래 `문서`는 연결 절차의 **출발점**이다. 29개 전용 문서의 존재만으로 그 문서 안의 모든 인증 분기를 조사했다는 뜻이 아니다. 22개 Basic Support는 동일 공통 문서가 공급자별 차이를 설명하지 않아 `provider-fields-unknown`으로 둔다.
 
@@ -85,25 +85,31 @@
 | 050 | Trino | [Basic](https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html) |
 | 051 | YugabyteDB | [Basic](https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html) |
 
-## 원장에 편입할 스키마와 미확인 작업
+## 원장에 편입한 스키마와 미확인 작업
 
 우선순위는 **관찰·구현 순서**이며 1.0 대상에서 공급자를 제외하는 판정이 아니다. P0은 `018, 019, 020, 022, 023, 024, 027`(MySQL/MariaDB, SQL Server/LocalDB, Oracle, PostgreSQL, SQLite)이다. 현재 Rocketbrain에 전용 경로가 있거나 대표적인 기업 연결·Windows 인증·파일 경로가 갈리는 항목부터 원본 UI와 설치본을 비교한다. P1은 `001, 002, 003, 005, 007, 011, 013, 015, 016, 021, 025, 026, 030, 034, 038, 050`으로 클라우드 계정·문서 DB·메모리 DB·Basic Support의 대표 분기를 포함한다. 나머지 **28개는 P2**로 두되, 연결 방식이 중복임을 실제 화면에서 확인하기 전에는 하나의 테스트 성공으로 묶지 않는다. 우선순위 변경의 근거와 날짜도 각 정식 계약에 남긴다.
 
-새 `providerConnectionContracts` 섹션을 기존 `providerApplicability`와 **별개**로 두고, 51개의 ID가 정확한 공급자명과 1:1로 대응하는지 검사한다. 한 공급자 안의 인증·연결 방식이 독립 화면을 만들면 `variants`에 하위 키를 둔다. 일곱 `gates`는 빈 문장을 완료 문장으로 채우지 않고 `documented`, `needs-reference-observation`, `needs-installed-test`, `paired-complete` 같은 상태를 근거별로 나눈다. 예시 구조:
+`providerConnectionContracts` 섹션은 기존 `providerApplicability`와 **별개**이며, 검사기는 51개 ID와 공급자명의 1:1 대응을 확인한다. `documentedVariantKeys`는 공식 문서에서 파악된 일부 분기의 시작 목록일 뿐 전체 분기 목록이 아니다. 일곱 `gates`에는 수용 질문과 문서화 상태를 넣고, 원본·Rocketbrain·동일 조건 관찰은 각각 `currentVerification`에 둔다. 예시 구조:
 
 ```json
 {
   "id": "DG-PROV-CONNECT-024",
   "provider": "PostgreSQL",
   "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/postgresql.html",
-  "variantKeys": ["default", "url-only"],
+  "documentedVariantKeys": ["default", "url-only"],
   "gates": {
-    "entry": { "requirement": "...", "officialEvidence": ["..."], "referenceInstalled": "not-observed", "rocketbrainInstalled": "not-observed", "pairedSameConditions": "not-observed" },
-    "conditions": {}, "dialog": {}, "inputCancel": {}, "failure": {}, "success": {}, "persistence": {}
-  }
+    "entryPoint": { "requirement": "...", "documentationState": "provider-article-entry-only" },
+    "enabledConditions": { "requirement": "...", "documentationState": "provider-specific-conditions-pending" },
+    "dialogOrPopup": { "requirement": "...", "documentationState": "full-provider-field-layout-pending" },
+    "inputAndCancel": { "requirement": "...", "documentationState": "provider-specific-input-outcomes-pending" },
+    "errorOutcome": { "requirement": "...", "documentationState": "provider-specific-error-outcomes-pending" },
+    "successOutcome": { "requirement": "...", "documentationState": "provider-specific-live-success-pending" },
+    "restartOrPersistence": { "requirement": "...", "documentationState": "provider-specific-persistence-pending" }
+  },
+  "currentVerification": "not-observed"
 }
 ```
 
 관문별 공식 근거의 문장·페이지 위치와 원본 기본값은 아직 51종 전체에 대해 작성되지 않았다. 원본 설치본에서 51종 × 전형 인증 분기를 차례로 열어 **창·필드·활성 조건·취소**를 Craft Anything CLI로 확인하고, 가능한 각 공급자에 안전한 일회용 시험 서버/파일/계정을 준비해 Test·Apply·재시작 결과를 비교해야 한다. 계정이나 서버가 없는 공급자는 `blocked-no-fixture`와 필요한 조건을 기록하며 성공으로 계산하지 않는다. 공개 원장에는 자격 증명·사설 호스트·원본 바이너리 내용을 넣지 않는다.
 
-현재 Rocketbrain의 중앙 데이터 소스 어댑터는 MySQL·MariaDB·PostgreSQL 세 종류뿐이다. SQLite·DuckDB·MongoDB는 별도 제한 흐름이며, 나머지 45종은 전용 연결 경로가 없다([소스 판정](dbms-stage-support-source-20261203.md)). **51개 공급자 이름·204개 적용성 칸·이 제안의 51개 ID 중 어느 것도 51종 연결 기능 완료율이 아니다.**
+현재 Rocketbrain의 중앙 데이터 소스 어댑터는 MySQL·MariaDB·PostgreSQL 세 종류뿐이다. SQLite·DuckDB·MongoDB는 별도 제한 흐름이며, 나머지 45종은 전용 연결 경로가 없다([소스 판정](dbms-stage-support-source-20261203.md)). **51개 공급자 이름·204개 적용성 칸·51개 연결 계약 ID 중 어느 것도 51종 연결 기능 완료율이 아니다.**
