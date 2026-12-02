@@ -1,6 +1,6 @@
 # 기능별 현재 상태
 
-Rocketbrain 확장 0.184.0과 Desktop 0.30.0 소스 기준. IntelliJ IDEA 120개와 DataGrip 96개, 총 216개 항목을 유지한다. [0.28.1 개발 채널 릴리스](https://github.com/Fenrindale/Rocketbrain/releases/tag/desktop-v0.28.1)를 공개했고, 최신 안정 릴리스는 0.26.0이다.
+Rocketbrain 확장 0.185.0과 Desktop 0.31.0 소스 기준. IntelliJ IDEA 120개와 DataGrip 96개, 총 216개 항목을 유지한다. [0.28.1 개발 채널 릴리스](https://github.com/Fenrindale/Rocketbrain/releases/tag/desktop-v0.28.1)를 공개했고, 최신 안정 릴리스는 0.26.0이다.
 
 **216개는 원본 제품의 전체 기능 목록이 아니라 이전에 선정한 주요 작업 주제다.** 현재 원본 화면·팝업·결과의 전수 관찰과 독립 앱의 같은 흐름 검증을 다시 진행한다. 과거 `implemented` 및 키맵 `linked` 표시를 전체 완성률로 해석하지 않는다. [전수조사 현황](reference-audit-status-20261202.md) · [목표와 완료 조건](parity-goal-plan-20261202.md) · [216행 정적 근거 원장](functional-parity-ledger-20261202.md) · [IDEA 120행 원본 관찰](idea-functional-inventory-20261202.md) · [DataGrip 96행 원본 관찰](datagrip-functional-inventory-20261202.md)
 
@@ -16,9 +16,13 @@ Clone 중앙 창과 실제 Git 복제, 창 전환 뒤 Java Import 재개를 새 
 
 Java·Kotlin·빈 프로젝트의 중앙 New Project 마법사를 Home·File·Project 메뉴에 연결했다. 생성과 취소, 신뢰·창 선택까지 소스 테스트를 통과했으나 새 설치본 클릭은 미검증이다. [구현 범위와 남은 동선](new-project-source-round-20261202.md)
 
-DataGrip Data Sources and Drivers의 초안·Test·Apply·OK·Cancel 상태 모델을 추가했다. 중앙 화면은 아직 연결하지 않았고 현재 어댑터는 MySQL·MariaDB 두 종이다. [백엔드와 공급자 범위](data-source-dialog-model-round-20261202.md)
+DataGrip Data Sources and Drivers의 초안·Test·Apply·OK·Cancel 상태 모델은 MySQL·MariaDB 실서버의 한정된 시험을 통과했다. 현재 중앙 창 어댑터도 이 두 종이다. [백엔드와 공급자 범위](data-source-dialog-model-round-20261202.md)
 
-IntelliJ·DataGrip의 우선 화면 10개를 각각 일곱 개의 검증 관문으로 세분화했다. 현재 동일 흐름의 원본·설치본 대조를 끝낸 관문은 없다. [화면·DB 공급자 감사](p0-screen-contracts-provider-audit-20261202.md) · [추가 화면 감사](p0-screen-contracts-round2-20261202.md)
+Data Sources and Drivers 중앙 창을 Home·File·탐색기 진입점에 연결했다. 새 설치본 클릭은 아직 확인하지 않았다. [창 소스와 남은 기능](data-source-dialog-ui-round-20261202.md)
+
+IntelliJ Run/Debug Configurations는 영구 Application 구성의 대화창 상태 모델을 추가했다. 중앙 화면과 설치본 입력은 아직 연결·검증하지 않았다. [모델 범위](run-config-dialog-model-round-20261202.md)
+
+IntelliJ·DataGrip의 우선 화면 25개를 각각 일곱 개의 검증 관문으로 세분화했다. 현재 동일 흐름의 원본·설치본 대조를 끝낸 관문은 없다. [화면·DB 공급자 감사](p0-screen-contracts-provider-audit-20261202.md) · [2차](p0-screen-contracts-round2-20261202.md) · [3차](p0-screen-contracts-round3-20261202.md) · [4차](p0-screen-contracts-round4-20261202.md) · [5차](p0-screen-contracts-round5-20261202.md)
 
 두 제품의 설치본 초기 화면을 다시 관찰하고 216개 항목을 사용자 흐름에 매핑했다. 독립 흐름이 빠졌거나 과도하게 묶인 6개 요구사항도 보충했다. [1.0 요구사항 기준](reference-product-requirements-20261201.md)에 직접 본 화면과 공식 문서에서만 확인한 동작을 구분했다. [행별 등록부](reference-requirements-20261201.json)에는 기존 범위와 이번 관찰·동등성 미판정 상태를 남겼다.
 

@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.184.0",
+  "version": "0.185.0",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -29,6 +29,10 @@
     "onCommand:rocketbrain.cloneAuthenticate",
     "onCommand:rocketbrain.cloneListRepositories",
     "onCommand:rocketbrain.cloneKnownAccounts",
+    "onCommand:rocketbrain.connections.dialogOpen",
+    "onCommand:rocketbrain.connections.dialogAction",
+    "onCommand:rocketbrain.java.runConfigDialog.open",
+    "onCommand:rocketbrain.java.runConfigDialog.action",
     "onCommand:rocketbrain.cloneDefaultParent",
     "onCommand:rocketbrain.pickCloneDestination",
     "onCommand:rocketbrain.openClonedProject",
@@ -2469,6 +2473,7 @@
       ]
     },
     "keybindings": [
+      { "command": "rocketbrain.desktop.dataSourcesDialog", "key": "ctrl+alt+shift+s", "when": "rocketbrain.workspaceMode == database && !inputFocus && !inQuickOpen && !terminalFocus" },
       { "command": "rocketbrain.contextActions", "key": "ctrl+shift+f8 a", "mac": "cmd+shift+f8 a", "when": "rocketbrain.keyboardProfile.enabled && workspaceFolderCount > 0 && !inQuickOpen && !terminalFocus && (!inputFocus || editorTextFocus)" },
       { "command": "rocketbrain.searchEverywhere", "key": "ctrl+shift+f8 s", "mac": "cmd+shift+f8 s", "when": "rocketbrain.keyboardProfile.enabled && workspaceFolderCount > 0 && !inQuickOpen && !terminalFocus && (!inputFocus || editorTextFocus)" },
       { "command": "rocketbrain.recentFiles", "key": "ctrl+shift+f8 r", "mac": "cmd+shift+f8 r", "when": "rocketbrain.keyboardProfile.enabled && workspaceFolderCount > 0 && !inQuickOpen && !terminalFocus && (!inputFocus || editorTextFocus) && workspaceFolderCount > 0" },

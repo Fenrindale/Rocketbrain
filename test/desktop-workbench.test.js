@@ -7,6 +7,7 @@ const { setImmediate: flush } = require('node:timers/promises');
 const test = require('node:test');
 const vm = require('node:vm');
 const { compiledRegistration, patchListContextMenu, patchJavaDefinitionPreview } = require('../desktop/patch-workbench.cjs');
+const { createDataSourceDialogSession } = require('../src/db/data-source-dialog-session');
 
 const exclusiveNativeCommands = [
   'workbench.action.showCommands', 'workbench.view.extensions', 'workbench.extensions.installExtension',
@@ -1707,13 +1708,175 @@ test('Home stays hidden in Database mode and when a projectless editor is open',
   assert.equal(database.databaseHomeEditor.hidden, false);
   const newDataSource = database.databaseHomeEditor.querySelector('.rb-database-home-actions').children[0];
   assert.equal(newDataSource.attributes.get('aria-label'), 'New Data Source');
-  newDataSource.click();
-  await flush();
-  assert.ok(database.events.some(event => event[1] === 'rocketbrain.connections.add'));
   const file = createWorkbench('intellij', false, 0, [], { activeEditor: { resource: { scheme: 'file' } } });
   assert.equal(file.homeSidebar.hidden, true);
   assert.equal(file.homeEditor.hidden, true);
   assert.equal(file.databaseHomeEditor.hidden, true);
+});
+
+test('File Data Sources and the Windows settings chord route to the central dialog', async () => {
+  let session;
+  const manager = { list: () => [], async test() {}, async save() {}, async remove() {} };
+  const workbench = createWorkbench('datagrip', false, 0, [], { externalCommands: {
+    'rocketbrain.connections.dialogOpen'() {
+      session = createDataSourceDialogSession(manager);
+      return { sessionId: 'file-route-session', ...session.snapshot() };
+    },
+    'rocketbrain.connections.dialogAction'(request) { return session.dispatch(request); }
+  } });
+  const menuRows = id => workbench.menus.filter(row => (row.id?.id ?? row.id) === id);
+  assert.ok(menuRows('RocketbrainFileNewMenu').some(row =>
+    row.item.command?.id === 'rocketbrain.desktop.newDataSourceDialog'));
+  assert.ok(menuRows('file').some(row => row.item.command?.id === 'rocketbrain.desktop.dataSourcesDialog'));
+  const key = require('../package.json').contributes.keybindings.find(binding =>
+    binding.command === 'rocketbrain.desktop.dataSourcesDialog');
+  assert.equal(key.key, 'ctrl+alt+shift+s');
+  await workbench.commands.executeCommand('rocketbrain.desktop.dataSourcesDialog');
+  assert.ok(workbench.events.some(event => event[1] === 'rocketbrain.connections.dialogOpen'));
+  const close = workbench.root.children.find(child => child.className.includes('rb-datasources-backdrop'))
+    .children[0].children[0].children[1];
+  close.click(); await flush();
+  await workbench.commands.executeCommand('rocketbrain.desktop.newDataSourceDialog');
+  assert.ok(workbench.events.some(event => event[1] === 'rocketbrain.connections.dialogOpen' &&
+    event[2]?.startAdd === true));
+});
+
+test('Data Sources and Drivers keeps provider, settings, problems, and commit controls in one dialog', async () => {
+  const stored = new Map(), operations = [];
+  const manager = {
+    list: () => [...stored.values()].map(row => structuredClone(row)),
+    async test(request) {
+      operations.push(['test', request.profile.name]);
+      if (request.password === 'wrong') throw Object.assign(Error('Authentication failed.'), { code: 'ROCKETBRAIN_PROFILE' });
+      return { database: request.profile.database, serverVersion: '8.4' };
+    },
+    async save(request) {
+      operations.push(['save', request.profile.name, request.rememberPassword]);
+      const row = { id: request.profile.id, profile: structuredClone(request.profile),
+        revision: (stored.get(request.profile.id)?.revision || 0) + 1,
+        hasSavedPassword: request.rememberPassword };
+      stored.set(row.id, row); return row;
+    },
+    async remove(request) { operations.push(['remove', request.id]); stored.delete(request.id); }
+  };
+  let session;
+  const externalCommands = {
+    'rocketbrain.connections.dialogOpen'(options) {
+      session = createDataSourceDialogSession(manager, { engine: options?.engine, selectedId: options?.selectedId });
+      return { sessionId: 'desktop-test-session', ...session.snapshot() };
+    },
+    'rocketbrain.connections.dialogAction'(request) {
+      assert.equal(request.sessionId, 'desktop-test-session');
+      return session.dispatch(request);
+    }
+  };
+  const workbench = createWorkbench('datagrip', false, 0, [], { externalCommands });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.children.find(child => child.className.includes('rb-datasources-backdrop'))?.children[0];
+  const button = label => descendants(dialog()).find(child => child.tag === 'button' && child.textContent === label);
+  const input = label => descendants(dialog()).find(child => child.attributes.get('aria-label') === label);
+  workbench.databaseHomeEditor.querySelector('.rb-database-home-actions').children[0].click();
+  await flush();
+  assert.equal(dialog().attributes.get('aria-label'), 'Data Sources and Drivers');
+  assert.ok(button('Data Sources'));
+  assert.ok(button('Drivers'));
+  assert.ok(button('Test Connection'));
+  assert.ok(button('Apply'));
+  assert.ok(button('OK'));
+  assert.ok(button('Cancel'));
+  assert.equal(descendants(dialog()).filter(child => child.className === 'rb-datasources-list-item').length, 51);
+  assert.equal(button('Apply').disabled, true);
+  assert.equal(button('Oracle').disabled, true);
+  button('Drivers').click(); await flush();
+  button('Oracle').click(); await flush();
+  assert.equal(descendants(dialog()).some(child => String(child.textContent || '').includes('no central dialog connection adapter')), true);
+  button('Data Sources').click(); await flush();
+  const add = descendants(dialog()).find(child => child.attributes.get('aria-label') === 'Add data source');
+  add.click(); await flush();
+  button('MySQL').click(); await flush();
+  assert.equal(button('General').classList.contains('rb-datasources-selected'), true);
+  assert.ok(button('SSH/SSL'));
+  for (const [label, value] of [['Name', 'Local source'], ['User', 'dev'], ['Database', 'app'], ['Password', 'wrong']]) {
+    const field = input(label); field.value = value; field.listeners.get('input')();
+  }
+  button('Test Connection').click(); await flush(); await flush();
+  assert.equal(operations.filter(item => item[0] === 'test').length, 1);
+  assert.equal(stored.size, 0);
+  assert.equal(descendants(dialog()).some(child => child.textContent === 'Authentication failed.'), true);
+  assert.equal(descendants(dialog()).some(child => String(child.textContent || '').includes('wrong')), false);
+  const password = input('Password'); password.value = 'correct'; password.listeners.get('input')();
+  button('Test Connection').click(); await flush(); await flush();
+  assert.equal(operations.filter(item => item[0] === 'test').length, 2);
+  assert.equal(stored.size, 0);
+  button('Apply').click(); await flush(); await flush();
+  assert.equal(stored.size, 1);
+  assert.equal(operations.find(item => item[0] === 'save')[2], false);
+  assert.equal(input('Password').value, '');
+  button('SSH/SSL').click(); await flush();
+  const tls = input('TLS'); tls.value = 'verify'; tls.listeners.get('change')();
+  await flush(); await flush();
+  assert.ok(input('Certificate DNS name'));
+  button('General').click(); await flush();
+  const unsavedName = input('Name'); unsavedName.value = 'Unapplied rename'; unsavedName.listeners.get('input')();
+  assert.equal(button('Apply').disabled, false);
+  button('Cancel').click(); await flush();
+  assert.equal(dialog(), undefined);
+  assert.equal(stored.size, 1);
+  assert.equal([...stored.values()][0].profile.name, 'Local source');
+  await workbench.commands.executeCommand('rocketbrain.desktop.newDataSourceDialog'); await flush();
+  button('MariaDB').click(); await flush();
+  for (const [label, value] of [['Name', 'Unapplied source'], ['User', 'dev'], ['Database', 'sample']]) {
+    const field = input(label); field.value = value; field.listeners.get('input')();
+  }
+  const policy = input('Save password'); policy.value = 'forSession'; policy.listeners.get('change')();
+  button('Apply').click(); await flush(); await flush();
+  assert.equal(descendants(dialog()).some(child => String(child.textContent || '').includes('password lifetime is not implemented')), true);
+  assert.equal(stored.size, 1);
+  button('Cancel').click(); await flush();
+  assert.equal(dialog(), undefined);
+  assert.equal(stored.size, 1);
+});
+
+test('Data Sources dialog shows a partial Apply instead of implying atomic success', async () => {
+  const stored = new Map(); let session;
+  const manager = {
+    list: () => [...stored.values()].map(row => structuredClone(row)),
+    async test() { return { database: 'app', serverVersion: '8.4' }; },
+    async save(request) {
+      if (request.profile.name === 'Second') throw Object.assign(Error('Second source failed to save.'),
+        { code: 'ROCKETBRAIN_PROFILE' });
+      const row = { id: request.profile.id, profile: structuredClone(request.profile), revision: 1,
+        hasSavedPassword: false };
+      stored.set(row.id, row); return row;
+    },
+    async remove() {}
+  };
+  const workbench = createWorkbench('datagrip', false, 0, [], { externalCommands: {
+    'rocketbrain.connections.dialogOpen'() {
+      session = createDataSourceDialogSession(manager);
+      return { sessionId: 'partial-session', ...session.snapshot() };
+    },
+    'rocketbrain.connections.dialogAction'(request) { return session.dispatch(request); }
+  } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.children.find(child => child.className.includes('rb-datasources-backdrop'))?.children[0];
+  const button = label => descendants(dialog()).find(child => child.tag === 'button' && child.textContent === label);
+  const input = label => descendants(dialog()).find(child => child.attributes.get('aria-label') === label);
+  const enter = name => {
+    for (const [label, value] of [['Name', name], ['User', 'dev'], ['Database', 'app']]) {
+      const field = input(label); field.value = value; field.listeners.get('input')();
+    }
+  };
+  await workbench.commands.executeCommand('rocketbrain.desktop.newDataSourceDialog');
+  button('MySQL').click(); await flush(); enter('First');
+  descendants(dialog()).find(child => child.attributes.get('aria-label') === 'Add data source').click();
+  await flush(); button('MariaDB').click(); await flush(); enter('Second');
+  button('Apply').click(); await flush(); await flush();
+  assert.equal(stored.size, 1);
+  assert.equal(descendants(dialog()).some(child => String(child.textContent || '').includes('1 of 2 changes were applied')), true);
+  assert.equal(descendants(dialog()).some(child => String(child.textContent || '').includes('Second source failed')), true);
+  button('Cancel').click(); await flush();
+  assert.equal(dialog(), undefined);
 });
 
 test('first-run Import Settings shows source outcomes and persists manual Settings choice', async () => {

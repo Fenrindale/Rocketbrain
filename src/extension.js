@@ -166,6 +166,8 @@ async function activate(context) {
   context.subscriptions.push(docker);
   const kubernetes = require('./infra/kubernetes-vscode').registerKubernetesExplorer(context, vscode);
   const java = registerJavaFeatures(context, vscode, { backgroundTasks });
+  if (desktop) context.subscriptions.push(require('./java/run-configuration-dialog-vscode')
+    .registerRunConfigurationDialog(vscode, java.workbench));
   const javaRunTools = desktop && require('./java/run-tools').registerJavaRunTools(vscode,
     { workbench: java.workbench, getMode: () => workspaceMode, backgroundTasks });
   if (javaRunTools) context.subscriptions.push(javaRunTools);

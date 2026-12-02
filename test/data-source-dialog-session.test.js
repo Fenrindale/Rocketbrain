@@ -200,3 +200,35 @@ test('extension command bridge opens, mutates, applies, and closes one dialog se
   assert.deepEqual(closed,{closed:true,applied:true});
  }finally{await api.dispose();}
 });
+
+test('Desktop Explorer Add and Edit commands route to the central dialog',async()=>{
+ const commands=new Map(),dialogCalls=[],settings=new Map([
+  ['rocketbrain.database.profiles.v1',[{profile:base(),revision:1,rememberPassword:false}]]
+ ]);
+ const noOp=()=>({dispose(){}});
+ const view={visible:true,activeItem:{kind:'profile',profileId:base().id,id:'profile-row'},
+  onDidChangeActiveItem:noOp,onDidChangeVisibility:noOp,dispose(){}};
+ const vscode={workspace:{isTrusted:true},EventEmitter:class{event=noOp;fire(){}dispose(){}},
+  TreeItemCollapsibleState:{Expanded:2,Collapsed:1,None:0},
+  commands:{registerCommand(id,handler){commands.set(id,handler);return noOp();},
+   executeCommand(id,...args){
+    if(id==='setContext')return;
+    if(id==='rocketbrain.desktop.dataSourcesDialog'){dialogCalls.push(args[0]);return {opened:true};}
+    return commands.get(id)?.(...args);
+   }},
+  window:{createTreeView:()=>view,showErrorMessage(message){assert.fail(message);}}
+ };
+ const context={subscriptions:[],workspaceState:{get:(key,fallback)=>settings.get(key)??fallback,
+  async update(key,value){settings.set(key,structuredClone(value));}},
+  secrets:{async get(){},async store(){},async delete(){}}};
+ const database={connectMysql(){},disconnectMysql(){},activeConnectionProfile:()=>null,
+  onDidChangeDatabase:noOp,selectedDatabaseProfileId:()=>base().id};
+ const api=registerConnectionProfiles(context,vscode,{database,desktop:true});
+ try{
+  await vscode.commands.executeCommand('rocketbrain.connections.add','mysql');
+  await vscode.commands.executeCommand('rocketbrain.connections.edit',base().id);
+  await vscode.commands.executeCommand('rocketbrain.connections.editSelectedSource');
+  assert.deepEqual(dialogCalls,[{startAdd:true,engine:'mysql'},
+   {selectedId:base().id},{selectedId:base().id}]);
+ }finally{await api.dispose();}
+});

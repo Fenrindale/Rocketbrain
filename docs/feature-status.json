@@ -1,5 +1,5 @@
 {
-  "version": "0.184.0",
+  "version": "0.185.0",
   "asOf": "2026-12-02",
   "total": 216,
   "fullProductParityVerified": false,
@@ -11,8 +11,8 @@
     "summary": "docs/functional-parity-audit-20261201.md",
     "baselineInstalledRowEvidence": 2,
     "latestInstalledVersion": "0.28.1",
-    "newestIsolatedInstallation": "0.30.0",
-    "newestIsolatedInstallationScope": "설치 종료 코드 0, 격리 표시 파일, 내장 확장 0.184.0 및 패치된 workbench 해시 일치. 메뉴·대화창 클릭은 미검증.",
+    "newestIsolatedInstallation": "0.31.0",
+    "newestIsolatedInstallationScope": "설치 종료 코드 0, 격리 표시 파일, 내장 확장 0.185.0 및 패치된 workbench 해시 일치. 메뉴·대화창 클릭은 미검증.",
     "latestInstalledScopeRows": ["IDEA-015"],
     "latestInstalledEvidence": "docs/java-ctrl-click-0281-installed-verification-20261202.md",
     "previousInstalledVersion": "0.28.0",
@@ -56,12 +56,30 @@
     "installedDialogInputVerified": false,
     "originalProductParityVerified": false
   },
+  "dataSourceDialogUiAudit": {
+    "date": "2026-12-02",
+    "sourceVersion": "0.185.0",
+    "desktopVersion": "0.31.0",
+    "evidence": "docs/data-source-dialog-ui-round-20261202.md",
+    "centralDialogAdapters": ["mysql", "mariadb"],
+    "sourceAndFocusedTestsPassed": true,
+    "installedDialogInputVerified": false,
+    "originalProductParityVerified": false
+  },
+  "runConfigurationDialogModelAudit": {
+    "date": "2026-12-02",
+    "sourceVersion": "0.185.0",
+    "evidence": "docs/run-config-dialog-model-round-20261202.md",
+    "centralDialogUiImplemented": false,
+    "installedDialogInputVerified": false,
+    "originalProductParityVerified": false
+  },
   "p0ScreenContractAudit": {
     "date": "2026-12-02",
-    "documentedScreens": 10,
-    "sevenCheckpointSlots": 70,
+    "documentedScreens": 25,
+    "sevenCheckpointSlots": 175,
     "sameFlowOriginalAndInstalledVerified": 0,
-    "evidence": ["docs/p0-screen-contracts-provider-audit-20261202.md", "docs/p0-screen-contracts-round2-20261202.md"]
+    "evidence": ["docs/p0-screen-contracts-provider-audit-20261202.md", "docs/p0-screen-contracts-round2-20261202.md", "docs/p0-screen-contracts-round3-20261202.md", "docs/p0-screen-contracts-round4-20261202.md", "docs/p0-screen-contracts-round5-20261202.md"]
   },
   "projectImportAudit": {
     "date": "2026-12-02",

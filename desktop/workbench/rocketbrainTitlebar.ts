@@ -107,6 +107,22 @@ type CloneCommandResult = { status: string; code?: string; message?: string; des
 	accounts?: { provider: CloneProvider; server: string; accountLabel: string }[];
 	phase?: string; percent?: number };
 
+interface DataSourceDialogState {
+	sessionId?: string;
+	section: 'Data Sources' | 'Drivers'; tab: string; selectedId: string | null; driverId: string | null;
+	restricted: boolean; busy: boolean; appliedChanges: number;
+	lastApply: { attempted: number; applied: number; partial: boolean; failed: boolean } | null;
+	dataSources: { id: string; name: string; engine: string; dirty: boolean; created: boolean; hasSavedPassword: boolean }[];
+	drivers: { id: string; name: string; referenceTier: string; dialogAdapter: string | null;
+		rocketbrainDialogStatus: string }[];
+	selected: { profile: Record<string, unknown>; engine: string; passwordPolicy: string;
+		hasSavedPassword: boolean; test: { ok: boolean; database?: string; serverVersion?: string } | null;
+		problems: { kind: string; message: string }[] } | null;
+	passwordPolicies: { id: string; enabled: boolean }[];
+	actions: { test: boolean; apply: boolean; ok: boolean; cancel: boolean };
+	problem: { kind: string; message: string } | null;
+}
+
 const shellStyles = ''; // ROCKETBRAIN WORKBENCH CSS
 const modeKey = 'rocketbrain.workspaceMode';
 const firstRunKey = 'rocketbrain.workbench.firstRunComplete.v1';
@@ -322,6 +338,10 @@ MenuRegistry.appendMenuItems([
 		command: { id: 'rocketbrain.desktop.newProjectDialog', title: 'New Project…' } } },
 	{ id: fileNewMenu, item: { group: 'file', order: 0,
 		command: { id: 'workbench.action.files.newUntitledFile', title: 'New Text File' } } },
+	{ id: fileNewMenu, item: { group: 'database', order: 0,
+		command: { id: 'rocketbrain.desktop.newDataSourceDialog', title: 'Data Source…' } } },
+	{ id: MenuId.MenubarFileMenu, item: { group: '4_database', order: 0,
+		command: { id: 'rocketbrain.desktop.dataSourcesDialog', title: 'Data Sources…' } } },
 	{ id: gitMenu, item: { group: 'repository', order: 0,
 		command: { id: 'rocketbrain.desktop.cloneRepositoryDialog', title: 'Clone…' } } },
 	{ id: vcsMenu, item: { group: 'repository', order: 0,
@@ -555,7 +575,7 @@ class RocketbrainWorkbench {
 			action.label === 'Build' || action.label === 'Test' || action.label === 'Java Setup');
 
 		this.databaseActions = [
-			{ label: 'New Connection', icon: 'plug', command: 'rocketbrain.connections.add', enabled: trusted },
+			{ label: 'New Connection', icon: 'plug', run: () => this.openDataSourcesAndDrivers({ startAdd: true }), enabled: trusted },
 			{ label: 'Open SQL Console', icon: 'terminal', command: 'rocketbrain.openConsole' },
 			{ label: 'Run SQL', icon: 'play', command: 'rocketbrain.runQuery', enabled: () => trusted() && this.context.getContextKeyValue('rocketbrain.sqlToolbarRunnable') === true, primary: true },
 			{ label: 'Run SQL Script…', icon: 'file-code', command: 'rocketbrain.sql.runPickedFile', enabled: trusted },
@@ -740,6 +760,10 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.promptForm', (_, request: DialogRequest) => this.promptForm(request)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.cloneRepositoryDialog', () => this.openCloneRepository()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.newProjectDialog', () => this.openNewProject()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.dataSourcesDialog', (_, options?: { selectedId?: string; engine?: string; startAdd?: boolean }) =>
+			this.openDataSourcesAndDrivers(options)));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.newDataSourceDialog', () =>
+			this.openDataSourcesAndDrivers({ startAdd: true })));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.compareOptions', () => this.compareOptions()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.acceptRightDiff', () => this.acceptRightDiff()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.showSelectedChange', () => this.showSelectedChange()));
@@ -914,6 +938,280 @@ class RocketbrainWorkbench {
 			});
 			(controls.values().next().value ?? buttons[0]).focus();
 		});
+	}
+
+	private async openDataSourcesAndDrivers(options: { selectedId?: string; engine?: string; startAdd?: boolean } = {}): Promise<void> {
+		if (this.closeDialog || this.disposed) return;
+		let state: DataSourceDialogState | undefined;
+		try {
+			state = await this.commands.executeCommand<DataSourceDialogState>('rocketbrain.connections.dialogOpen', options);
+		} catch (error) {
+			this.notifications.error(error); return;
+		}
+		if (!state?.sessionId) { this.notifications.error('Data Sources and Drivers is unavailable.'); return; }
+		if (this.closeDialog || this.disposed) {
+			void this.commands.executeCommand('rocketbrain.connections.dialogAction',
+				{ sessionId: state.sessionId, action: 'cancel' }).then(undefined, () => {});
+			return;
+		}
+		const sessionId = state.sessionId;
+		const document = this.root.ownerDocument;
+		const previous = document.activeElement as HTMLElement | null;
+		const backdrop = this.element('div', 'rb-clone-backdrop rb-datasources-backdrop');
+		const dialog = this.element('div', 'rb-clone-dialog rb-datasources-dialog');
+		dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true');
+		dialog.setAttribute('aria-label', 'Data Sources and Drivers');
+		const header = this.element('div', 'rb-clone-header');
+		const title = this.element('h2', 'rb-clone-title'); title.textContent = 'Data Sources and Drivers';
+		const closeButton = this.element('button', 'rb-clone-close'); closeButton.type = 'button';
+		closeButton.textContent = '×'; closeButton.setAttribute('aria-label', 'Close');
+		header.append(title, closeButton);
+		const body = this.element('div', 'rb-clone-body rb-datasources-body');
+		const sidebar = this.element('div', 'rb-datasources-sidebar');
+		const content = this.element('div', 'rb-datasources-content');
+		body.append(sidebar, content);
+		const footer = this.element('div', 'rb-clone-footer rb-datasources-footer');
+		const status = this.element('div', 'rb-datasources-status');
+		status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
+		const actions = this.element('div', 'rb-clone-actions'); footer.append(status, actions);
+		dialog.append(header, body, footer); backdrop.append(dialog); this.root.append(backdrop);
+		let closed = false, busy = false, showingProviders = options.startAdd === true && !options.engine;
+		let localError = '', pendingPolicy: string | undefined;
+		let pendingPatch: Record<string, unknown> = {};
+		const passwords = new Map<string, string>();
+		const finish = () => {
+			if (closed) return;
+			closed = true; passwords.clear(); pendingPatch = {}; pendingPolicy = undefined;
+			this.closeDialog = undefined; backdrop.remove(); previous?.focus?.();
+		};
+		const cancel = async () => {
+			if (closed || busy) return;
+			busy = true;
+			try { await this.commands.executeCommand('rocketbrain.connections.dialogAction', { sessionId, action: 'cancel' }); }
+			catch { /* Close the native dialog even if the extension has stopped. */ }
+			finally { busy = false; finish(); }
+		};
+		this.closeDialog = () => { void cancel(); };
+		const command = async (action: string, details: Record<string, unknown> = {}): Promise<boolean> => {
+			if (closed) return false;
+			try {
+				const result = await this.commands.executeCommand<DataSourceDialogState | { closed: boolean }>(
+					'rocketbrain.connections.dialogAction', { sessionId, action, ...details });
+				if (!result) { localError = 'The data source action did not return a result.';
+					status.textContent = localError; status.classList.add('rb-datasources-error'); return false; }
+				if ('closed' in result) { finish(); return true; }
+				state = result; localError = ''; render(); return true;
+			} catch (error) {
+				localError = error instanceof Error ? error.message : 'The data source action failed.';
+				status.textContent = localError; status.classList.add('rb-datasources-error'); return false;
+			}
+		};
+		const flush = async (): Promise<boolean> => {
+			const values = pendingPatch, policy = pendingPolicy;
+			pendingPatch = {}; pendingPolicy = undefined;
+			if (Object.keys(values).length) {
+				if (!await command('edit', { values })) return false;
+			}
+			if (policy !== undefined) {
+				if (!await command('passwordPolicy', { value: policy })) return false;
+			}
+			return true;
+		};
+		const act = async (action: string, details: Record<string, unknown> = {}) => {
+			if (busy || closed || !await flush()) return;
+			busy = true;
+			if (action === 'test') status.textContent = 'Testing connection…';
+			if (action === 'apply' || action === 'ok') status.textContent = 'Applying data sources…';
+			const credentialsById: Record<string, { password: string }> = {};
+			if (action === 'apply' || action === 'ok') {
+				for (const [id, password] of passwords) credentialsById[id] = { password };
+			}
+			try {
+				await command(action, action === 'test' ? { password: passwords.get(state?.selectedId ?? '') } :
+					(action === 'apply' || action === 'ok') ? { credentialsById } : details);
+				if (action === 'apply' || action === 'ok') {
+					for (const id of [...passwords.keys()]) if (!state?.dataSources.some(row => row.id === id && row.dirty)) passwords.delete(id);
+				}
+			} finally { busy = false; if (!closed) render(); }
+		};
+		const makeButton = (label: string, callback: () => void, primary = false, disabled = false) => {
+			const button = this.element('button', 'rb-clone-button' + (primary ? ' rb-clone-primary' : ''));
+			button.type = 'button'; button.textContent = label; button.disabled = disabled;
+			button.addEventListener('click', callback); return button;
+		};
+		const markPending = () => {
+			const apply = [...actions.children].find(child => child.textContent === 'Apply') as HTMLButtonElement | undefined;
+			if (apply && !state?.restricted && !busy) apply.disabled = false;
+		};
+		const makeField = (label: string, value: string, changed: (next: string) => void,
+			type: 'text' | 'password' | 'number' = 'text', options?: { value: string; label: string }[]) => {
+			const row = this.element('label', 'rb-datasources-field');
+			const caption = this.element('span', 'rb-datasources-field-label'); caption.textContent = label;
+			const input = this.element(options ? 'select' : 'input', 'rb-datasources-input') as HTMLInputElement | HTMLSelectElement;
+			input.setAttribute('aria-label', label);
+			if (options) {
+				for (const item of options) {
+					const choice = this.element('option', ''); choice.setAttribute('value', item.value);
+					choice.textContent = item.label; input.append(choice);
+				}
+				input.value = value;
+				input.addEventListener('change', () => { changed(input.value); markPending(); });
+			} else {
+				(input as HTMLInputElement).type = type; input.value = value;
+				input.addEventListener('input', () => { changed(input.value); if (type !== 'password') markPending(); });
+			}
+			row.append(caption, input); return row;
+		};
+		const render = () => {
+			if (closed || !state) return;
+			sidebar.replaceChildren(); content.replaceChildren(); actions.replaceChildren();
+			pendingPatch = {}; pendingPolicy = undefined;
+			const sectionTabs = this.element('div', 'rb-datasources-section-tabs');
+			for (const section of ['Data Sources', 'Drivers'] as const) {
+				const button = makeButton(section, () => { void (async () => {
+					if (!await flush()) return; showingProviders = false; await command('section', { value: section });
+				})(); });
+				button.classList.toggle('rb-datasources-selected', state.section === section);
+				sectionTabs.append(button);
+			}
+			sidebar.append(sectionTabs);
+			const tools = this.element('div', 'rb-datasources-tools');
+			const add = makeButton('+', () => { void (async () => { if (!await flush()) return;
+				showingProviders = !showingProviders; render(); })(); }, false, state.restricted || busy);
+			add.setAttribute('aria-label', 'Add data source');
+			const duplicate = makeButton('⧉', () => { void (async () => { if (await flush()) await command('duplicate'); })(); },
+				false, !state.selected || state.restricted || busy);
+			duplicate.setAttribute('aria-label', 'Duplicate data source');
+			const remove = makeButton('−', () => { void command('remove'); }, false,
+				!state.selected || state.restricted || busy);
+			remove.setAttribute('aria-label', 'Remove data source');
+			tools.append(add, duplicate, remove); sidebar.append(tools);
+			const list = this.element('div', 'rb-datasources-list');
+			if (showingProviders || state.section === 'Drivers') {
+				for (const provider of state.drivers) {
+					const item = this.element('button', 'rb-datasources-list-item'); item.type = 'button';
+					item.textContent = provider.name;
+					item.setAttribute('aria-label', provider.name + ' driver');
+					item.disabled = showingProviders && !provider.dialogAdapter;
+					item.classList.toggle('rb-datasources-selected', state.driverId === provider.id);
+					item.addEventListener('click', () => { void (async () => {
+						if (!await flush()) return;
+						if (showingProviders && provider.dialogAdapter) {
+							showingProviders = false; await command('add', { provider: provider.name });
+						} else { showingProviders = false; await command('driver', { id: provider.id }); }
+					})(); });
+					if (!provider.dialogAdapter) item.setAttribute('title', 'Central dialog connection is unavailable');
+					list.append(item);
+				}
+			} else {
+				for (const row of state.dataSources) {
+					const item = this.element('button', 'rb-datasources-list-item'); item.type = 'button';
+					item.textContent = row.name + (row.dirty ? ' *' : '');
+					item.setAttribute('aria-label', row.name + ' data source');
+					item.classList.toggle('rb-datasources-selected', state.selectedId === row.id);
+					item.addEventListener('click', () => { void (async () => { if (await flush()) await command('select', { id: row.id }); })(); });
+					list.append(item);
+				}
+			}
+			sidebar.append(list);
+			if (state.section === 'Drivers') {
+				const provider = state.drivers.find(row => row.id === state.driverId);
+				const heading = this.element('h3', 'rb-datasources-heading'); heading.textContent = provider?.name || 'Drivers';
+				content.append(heading);
+				const description = this.element('p', 'rb-datasources-note');
+				description.textContent = provider ? provider.dialogAdapter ?
+					'Connection settings are available for this provider.' :
+					'This provider has no central dialog connection adapter yet.' :
+					'Select a driver to inspect its connection availability.';
+				content.append(description);
+				if (provider?.dialogAdapter) content.append(makeButton('Add Data Source', () => { void command('add', { provider: provider.name }); }));
+			} else if (state.selected) {
+				const profile = state.selected.profile;
+				const heading = this.element('h3', 'rb-datasources-heading');
+				heading.textContent = String(profile.name || 'Data Source'); content.append(heading);
+				const tabs = this.element('nav', 'rb-datasources-settings-tabs'); tabs.setAttribute('role', 'tablist');
+				for (const tab of ['General', 'Options', 'SSH/SSL', 'Schemas', 'Advanced']) {
+					const button = makeButton(tab, () => { void (async () => { if (await flush()) await command('tab', { value: tab }); })(); });
+					button.classList.toggle('rb-datasources-selected', state.tab === tab); tabs.append(button);
+				}
+				content.append(tabs);
+				const fields = this.element('div', 'rb-datasources-fields');
+				const field = (name: string, key: string, type: 'text' | 'password' | 'number' = 'text') =>
+					fields.append(makeField(name, type === 'password' ? passwords.get(state!.selectedId || '') || '' :
+						String(profile[key] ?? ''), value => {
+							if (type === 'password') passwords.set(state!.selectedId || '', value);
+							else pendingPatch[key] = type === 'number' ? Number(value) : value;
+						}, type));
+				if (state.tab === 'General') {
+					field('Name', 'name'); field('Host', 'host'); field('Port', 'port', 'number');
+					field('User', 'user'); field('Password', 'password', 'password'); field('Database', 'database');
+					fields.append(makeField('Save password', state.selected.passwordPolicy, value => { pendingPolicy = value; }, 'text',
+						state.passwordPolicies.map(policy => ({ value: policy.id,
+							label: policy.id === 'forSession' ? 'For session (unavailable)' :
+								policy.id === 'untilRestart' ? 'Until restart (unavailable)' :
+								policy.id === 'forever' ? 'Forever' : 'Never' }))));
+				} else if (state.tab === 'Options') {
+					field('Group', 'group');
+					fields.append(makeField('Color', String(profile.color || 'none'), value => { pendingPatch.color = value; }, 'text',
+						['none', 'red', 'orange', 'yellow', 'green', 'blue', 'purple'].map(value => ({ value, label: value }))));
+				} else if (state.tab === 'SSH/SSL') {
+					const tls = profile.tls as Record<string, unknown> | undefined;
+					fields.append(makeField('TLS', String(tls?.mode || 'disabled'), value => {
+						pendingPatch.tls = value === 'verify' ? { mode: 'verify', serverName: String(tls?.serverName || '') } : { mode: 'disabled' };
+						void flush();
+					}, 'text', [{ value: 'disabled', label: 'Disabled' }, { value: 'verify', label: 'Verify server' }]));
+					if (tls?.mode === 'verify') fields.append(makeField('Certificate DNS name', String(tls.serverName || ''),
+						value => { pendingPatch.tls = { ...tls, serverName: value }; }));
+					const note = this.element('p', 'rb-datasources-note');
+					note.textContent = 'Additional SSH and certificate settings require further integration.'; fields.append(note);
+				} else if (state.tab === 'Schemas') {
+					field('Database', 'database');
+					const note = this.element('p', 'rb-datasources-note');
+					note.textContent = 'Additional schema selection is not available in this dialog yet.'; fields.append(note);
+				} else {
+					const note = this.element('p', 'rb-datasources-note');
+					note.textContent = 'Driver files, URL-only connection and advanced properties are not available in this dialog yet.';
+					fields.append(note);
+				}
+				content.append(fields);
+			} else {
+				const empty = this.element('p', 'rb-datasources-note');
+				empty.textContent = 'Select or add a data source.'; content.append(empty);
+			}
+			const problems = [state.problem, ...(state.selected?.problems || [])].filter(Boolean) as { kind: string; message: string }[];
+			const problemPane = this.element('div', 'rb-datasources-problems');
+			problemPane.setAttribute('aria-label', 'Problems');
+			const problemTitle = this.element('strong', ''); problemTitle.textContent = 'Problems'; problemPane.append(problemTitle);
+			for (const item of problems) { const row = this.element('p', ''); row.textContent = item.message; problemPane.append(row); }
+			if (state.lastApply?.partial) {
+				const row = this.element('p', ''); row.textContent =
+					`${state.lastApply.applied} of ${state.lastApply.attempted} changes were applied. Review the remaining changes.`;
+				problemPane.append(row);
+			}
+			problemPane.hidden = !problems.length && !state.lastApply?.partial; content.append(problemPane);
+			status.textContent = localError || state.problem?.message || state.selected?.problems[0]?.message ||
+				(state.selected?.test?.ok ? `Verified ${state.selected.test.database || ''} · ${state.selected.test.serverVersion || ''}` :
+					state.restricted ? 'Trust this project before managing data sources.' : '');
+			status.classList.toggle('rb-datasources-error', Boolean(localError || state.problem || state.selected?.problems.length));
+			actions.append(makeButton('Test Connection', () => { void act('test'); }, false,
+				!state.actions.test || busy || state.section === 'Drivers'));
+			actions.append(makeButton('Cancel', () => { void cancel(); }, false, !state.actions.cancel || busy));
+			actions.append(makeButton('Apply', () => { void act('apply'); }, false, !state.actions.apply || busy));
+			actions.append(makeButton('OK', () => { void act('ok'); }, true, !state.actions.ok || busy));
+		};
+		closeButton.addEventListener('click', () => { void cancel(); });
+		dialog.addEventListener('keydown', event => {
+			if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); void cancel(); }
+			else if (event.key === 'Tab') {
+				const focusable = [...dialog.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]), select:not([disabled])')];
+				const first = focusable[0], last = focusable.at(-1);
+				if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+				else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+			}
+		});
+		render();
+		const win = document.defaultView;
+		win?.requestAnimationFrame(() => sidebar.querySelector<HTMLElement>('.rb-datasources-list-item')?.focus() || closeButton.focus());
 	}
 
 	private openNewProject(): void {
@@ -1939,7 +2237,7 @@ class RocketbrainWorkbench {
 		this.databaseHomeEditor.setAttribute('aria-label', 'Database Home');
 		const databaseQuickActions = this.group('Database quick actions', 'rb-database-home-actions');
 		databaseQuickActions.append(this.button({
-			label: 'New Data Source', icon: 'database', command: 'rocketbrain.connections.add'
+			label: 'New Data Source', icon: 'database', run: () => this.openDataSourcesAndDrivers({ startAdd: true })
 		}));
 		this.databaseHomeEditor.append(databaseQuickActions);
 		editor.append(this.databaseHomeEditor);
