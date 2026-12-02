@@ -5,26 +5,27 @@
 | 대상 | 조사한 범위 | 현재 확인 수준 |
 | --- | ---: | --- |
 | 이전 기능표 | IntelliJ IDEA 120행, DataGrip 96행 | 216행 모두 기존 소스·인용 근거와 대조. 원본과 같은 전체 작업 흐름을 설치본에서 검증한 행은 0개. |
-| 공식 문서 목차 | IntelliJ IDEA 2026.3 문서 1,244개, DataGrip 2026.3 문서 557개 | IntelliJ 1,244개는 모두 본문·SHA를 확보해 제목·도입부·조건과 필요한 절차를 선별 대조했다. 모든 절차를 상세 검증한 뜻은 아니다. DataGrip은 557개 HTML·SHA를 확보했고 본문 전체 295개·도입부 104개·제목만 158개로 구분한다. |
+| 공식 문서 목차 | IntelliJ IDEA 2026.3 문서 1,244개, DataGrip 2026.3 문서 557개 | IntelliJ 1,244개는 모두 본문·SHA를 확보해 제목·도입부·조건과 필요한 절차를 선별 대조했다. DataGrip 557개도 HTML·SHA를 확보하고 본문 전체 537개·관련 절차 부분 검토 20개로 선별했다. 두 제품 모두 모든 절차를 설치본에서 재생한 뜻은 아니다. |
 | 원본 설치본 조작 | IntelliJ Clone Repository 진입·URL 입력·취소 등 3행의 일부, DataGrip 기능 클릭 0행 | 결과 화면과 오류·성공·재시작까지 완료된 원본 흐름은 0행. |
-| 독립 흐름 후보 | IntelliJ 순신규 124작업군, DataGrip 33작업군 | 공식 문서 기반 후보. 기존 보충 요구·서로 다른 제품의 공통 동작과 중복을 제거한 뒤 수용 기준을 확정한다. |
+| 독립 흐름 후보 | IntelliJ 순신규 124작업군, DataGrip 40작업군 | 공식 문서 기반 후보. 기존 보충 요구·서로 다른 제품의 공통 동작과 중복을 제거한 뒤 수용 기준을 확정한다. |
 | DataGrip 공급자 | [Complete Support 29종, Basic Support 22종](https://www.jetbrains.com/help/datagrip/managing-data-sources.html) | 51종의 연결·탐색·질의·그리드 단계를 공급자별 적용 가능 범위로 판정한다. Complete도 모든 단계 지원을 뜻하지 않는다. 공식 2026.3 문서상 Couchbase Query Service·Redis는 데이터 보기만 안내한다. Basic은 JDBC 메타데이터·SQL 2016 중심 계약이다. MySQL/MariaDB의 과거 시험 범위도 전 기능 동등성으로 확장하지 않는다. |
 | Windows 키맵 | 공식 Windows 요약표의 고유 할당 400개와 상세 문서의 표 밖 후보 최소 34개 | 0.28.1 설치본에서 같은 화면과 결과까지 다시 누른 항목은 0개. Settings의 전체 Keymap 수는 아직 확인하지 못했다. |
 
 ## 확인된 높은 우선순위 차이
 
 - IntelliJ Home의 Clone Repository는 중앙 대화상자와 `Repository URL`·`GitHub`·`GitHub Enterprise`·`GitLab` 분기, 대상 폴더와 얕은 복제 입력을 제공한다. Rocketbrain 0.28.1의 같은 위치 버튼은 상단 Quick Pick을 연다. 실제 Enterprise 인증·복제의 성공 또는 실패는 아직 Rocketbrain 설치본에서 재현하지 않았다. [원본 관찰](idea-functional-inventory-20261202.md) · [설치본 비교](desktop-ui-parity-baseline-20261202.md)
+- IntelliJ 신규 P0 후보 14개와 기존 Enterprise 복제·View 하위 흐름 2개에 진입·조건·팝업·취소·오류·성공·재시작 수용 기준을 각각 적었다. 원본의 전체 작업 흐름 또는 Rocketbrain 동등성이 완료된 항목은 0개다. [P0 수용 기준](idea-p0-acceptance-20261202.md)
 - IDEA-015 Java Ctrl+클릭은 0.28.1 격리 표본에서 작동했지만 사용자의 실제 환경에서는 모든 메서드가 반응하지 않는다는 보고가 있다. 실제 환경의 실패 원인과 해결은 미확인이다. [격리 시험 범위](java-ctrl-click-0281-installed-verification-20261202.md) · [행별 미해결 보고](idea-functional-inventory-20261202.json)
 - DataGrip 빈 화면의 Database Explorer와 중앙 시작 동선에는 여러 DBMS, 클라우드·데모 데이터베이스, 세션·도움말·둘러보기 버튼이 있다. Rocketbrain 0.28.1의 기본 화면에는 그 위치와 구성이 다르다. 원본 버튼을 눌렀을 때의 내부 화면은 아직 미관찰이다. [원본 목록](datagrip-functional-inventory-20261202.md) · [설치본 비교](desktop-ui-parity-baseline-20261202.md)
 - Rocketbrain의 DataGrip 경로는 중앙 `New Data Source` 한 버튼, 7개 연결 선택지, TreeView 탐색기, SQL 편집기와 하단 결과 웹뷰로 나뉜다. 원본의 같은 버튼 위치와 데이터 소스 설정·결과·셀 메뉴·View 전환 결과는 현재 소스만으로 판정할 수 없다. [주요 화면 정적 대조](datagrip-ui-route-audit-20261202.md)
 - Rocketbrain의 `Import Project…`는 로컬 폴더·빌드 파일을 받는 경로이며, Home의 `Clone`은 Code OSS `git.clone` 명령을 호출한다. 로컬 Import가 작업공간 밖 폴더를 연 뒤 반환하는 `requiresContinuation`도 호출부에서 소비되지 않는다. 이 정적 단절이 사용자의 GitHub Enterprise 실패 원인인지는 미확인이다. 하나의 통합된 복제 → 신뢰 → 프로젝트 모델·JDK → 준비 완료 흐름은 설치본에서 검증되지 않았다. [가져오기 소스 경로](idea-import-route-audit-20261202.md) · [잠금 화면 상태의 재현 조사](ghe-clone-installed-repro-20261202.md)
-- IntelliJ의 View 상태 전환 10개와 DataGrip의 DG-095 상태 14개를 메뉴·설정·재시작 관문으로 나눴다. Rocketbrain 소스에는 일부 토글과 레이아웃 저장 명령이 있으나, 세 가지 Main Menu 배치와 도구창별 모드·크기 등의 원본 결과는 아직 대조되지 않았다. [현재 진입 경로 정적 대조](view-customization-route-audit-20261202.md)
+- IntelliJ의 View 상태 전환 10개와 DataGrip의 DG-095 상태 15개를 메뉴·설정·재시작 관문으로 나눴다. Rocketbrain 소스에는 일부 토글과 레이아웃 저장 명령이 있으나, 세 가지 Main Menu 배치와 도구창별 모드·크기 등의 원본 결과는 아직 대조되지 않았다. [현재 진입 경로 정적 대조](view-customization-route-audit-20261202.md)
 - DataGrip 상세 문서는 `Ctrl+Alt+Shift+F`에 Database Explorer의 전체 검색, 데이터 그리드의 WHERE/ORDER BY 필터 표시, 같은 그리드의 Full-Text Search를 각각 적는다. 그리드 안의 두 설명이 어떤 상태에서 갈리는지는 문서만으로 확정되지 않는다. 현재 Rocketbrain `desktop/keyboard-defaults.cjs`는 데이터베이스 작업공간에서 이 키를 전체 검색 명령 하나에 연결한다. [키맵 후속 조사](keymap-scope-followup-20261202.md)
 - Craft Anything CLI 0.6.1의 클린룸 화면·UI 트리·입력 기록 명령은 확인했다. 현재 원본 프로그램 프로세스가 없고 잠금 화면 상태라 이번 회차의 새 원본 클릭은 0건이다. [CLI 점검](craft-cli-observation-20261202.md)
 
 ## 다음 판정 관문
 
-1. IntelliJ 공식 문서의 본문 선별 판정에서 절차를 깊게 보지 않은 항목은 진입점·대상·결과를 다시 확인한다. DataGrip의 도입부·제목 단계 262개도 전체 본문을 확인한다.
+1. IntelliJ 공식 문서의 본문 선별 판정에서 절차를 깊게 보지 않은 항목은 진입점·대상·결과를 다시 확인한다. DataGrip의 부분 검토 20개도 남은 절차와 제품·플러그인 조건을 확인한다.
 2. Craft Anything CLI로 원본 메뉴·설정·대화창을 사용자 작업을 방해하지 않는 격리 상태에서 직접 누르고, 입력·취소·오류·성공 결과를 기록한다.
 3. 요구사항 ID와 제품·플러그인·DBMS별 범위를 확정한 뒤 Rocketbrain의 같은 위치·동작을 구현하고 현재 설치본에서 다시 누른다. GitHub Enterprise 대형 프로젝트는 기존 CLI 인증으로 확보한 시험 사본을 사용 중이지만, Rocketbrain 자체 Clone UI 검증과 구분한다.
 

@@ -1,6 +1,6 @@
 # View 설정: 현재 Rocketbrain 진입 경로 대조
 
-2026-12-02 소스 `desktop/workbench/rocketbrainTitlebar.ts`와 IntelliJ IDEA·DataGrip 2026.3의 공식 문서 요구를 정적으로 대조했다. [IntelliJ 10개 상태 전환](idea-view-customization-20261202.md)과 [DataGrip DG-095의 14개 상태](datagrip-functional-inventory-20261202.json)를 기준으로 한다. 이 표는 현재 설치본에서 버튼을 누른 결과가 아니다. 원본 앱에서 직접 누른 결과도 이 범위에서는 없다.
+2026-12-02 소스 `desktop/workbench/rocketbrainTitlebar.ts`와 IntelliJ IDEA·DataGrip 2026.3의 공식 문서 요구를 정적으로 대조했다. [IntelliJ 10개 상태 전환](idea-view-customization-20261202.md)과 [DataGrip DG-095의 15개 상태](datagrip-functional-inventory-20261202.json)를 기준으로 한다. 이 표는 현재 설치본에서 버튼을 누른 결과가 아니다. 원본 앱에서 직접 누른 결과도 이 범위에서는 없다.
 
 | 원본의 작업 | Rocketbrain 현재 소스에서 찾은 경로 | 아직 판정할 부분 |
 | --- | --- | --- |

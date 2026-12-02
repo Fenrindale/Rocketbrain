@@ -456,6 +456,29 @@
         "historicalScope": "Unix 도메인 소켓과 Windows 명명된 파이프를 지원한다. 운영체제별 주소와 인증을 연결 프로필로 검토하고 공유 주소·비밀번호를 제거한다.",
         "installedEvidence": null,
         "directParityAssessment": "not-verified"
+      },
+      "localTransportAcceptance": {
+        "sourceUrls": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/how-to-connect-to-mysql-with-named-pipes.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/how-to-connect-to-mysql-with-unix-sockets.html"
+        ],
+        "states": [
+          {
+            "id": "DG-MYSQL-PIPE",
+            "platform": "Windows",
+            "conditions": "Same host and server named-pipe enabled",
+            "entry": "File | New | Data Source | MySQL; pipe protocol/path or Unix Socket connection type",
+            "result": "Test Connection then save and introspect selected schemas"
+          },
+          {
+            "id": "DG-MYSQL-UNIX-SOCKET",
+            "platform": "Linux",
+            "conditions": "Same host, junixsocket JAR dependencies, duplicated MySQL driver and socketFactory/file properties",
+            "entry": "Drivers custom JARs then MySQL data source with custom driver",
+            "result": "Test Connection then save and introspect selected schemas"
+          }
+        ],
+        "originalUIVerified": false
       }
     },
     {
@@ -1238,6 +1261,23 @@
         "historicalScope": "현재 SQL 범위의 별칭 및 열을 약어로 완성한다. 관찰된 MySQL·MariaDB 버전에 맞춰 지원 함수의 편집 가능한 템플릿과 활성 인수 안내를 제공한다.",
         "installedEvidence": null,
         "directParityAssessment": "not-verified"
+      },
+      "postfixAcceptance": {
+        "sourceUrls": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/settings-postfix-completion.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/postfix-code-completion.html"
+        ],
+        "states": [
+          {
+            "entry": "SQL editor expression followed by dot; Ctrl+J suggestions or expansion key",
+            "result": "Built-in or custom template transforms expression according to dialect and type context"
+          },
+          {
+            "entry": "Settings | Editor | General | Postfix Completion",
+            "result": "Enable/disable templates, choose expansion key and edit user SQL templates"
+          }
+        ],
+        "originalUIVerified": false
       }
     },
     {
@@ -2264,6 +2304,34 @@
         "historicalScope": "저장한 SQL을 검색·즐겨찾기·태그로 관리하고 선택적으로 저장한 연결 프로필에 바인딩한다. 현재 원래 연결을 확인하고 읽기 전용 콘솔에서 다시 실행한다. SQL 편집기 우클릭의 Query에서 저장 쿼리를 연다.",
         "installedEvidence": null,
         "directParityAssessment": "not-verified"
+      },
+      "queryStorageAcceptance": {
+        "sourceUrls": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/store-your-queries.html"
+        ],
+        "states": [
+          {
+            "id": "DG-QUERY-STORE-VIEW",
+            "entry": "Explorer schema | New | Virtual View",
+            "result": "Named SELECT appears under schema in Explorer"
+          },
+          {
+            "id": "DG-QUERY-STORE-TEMPLATE",
+            "entry": "Settings | Editor | Live Templates",
+            "result": "Abbreviation expands SQL in matching context; parameters can prompt at execution"
+          },
+          {
+            "id": "DG-QUERY-STORE-FILE",
+            "entry": "Files | Attach Directory to Project",
+            "result": "Indexed SQL file opens in editor and can be linked to a data source"
+          },
+          {
+            "id": "DG-QUERY-STORE-RUN",
+            "entry": "Run | Edit Configurations | Database Script",
+            "result": "Saved SQL executes against chosen source and SELECT result appears in Database Output"
+          }
+        ],
+        "originalUIVerified": false
       }
     },
     {
@@ -3746,6 +3814,30 @@
         "historicalScope": "독립 stdio MCP에서 승인 파일로 지정한 로컬 MySQL·MariaDB 테이블·열의 메타데이터와 형식 보존 행 표본을 읽는다. 명시한 도구와 읽기 전용 권한으로 제한하며 취소와 크기 제한을 적용한다.",
         "installedEvidence": null,
         "directParityAssessment": "not-verified"
+      },
+      "mcpUiAcceptance": {
+        "sourceUrls": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/mcp-server.html"
+        ],
+        "states": [
+          {
+            "id": "DG-MCP-ENABLE",
+            "entry": "Settings | AI | MCP Server",
+            "result": "Enable checkbox opens access consent, Apply persists server state"
+          },
+          {
+            "id": "DG-MCP-CLIENT",
+            "entry": "Client auto-configuration or manual transport copy",
+            "result": "Client or project config changes and client restart required"
+          },
+          {
+            "id": "DG-MCP-POLICY",
+            "entry": "Command execution and Exposed Tools settings",
+            "result": "Confirmation mode and enabled/router-only tool list vary by settings"
+          }
+        ],
+        "reviewScope": "UI setup and tool categories only; parameter catalog not fully reviewed",
+        "originalUIVerified": false
       }
     },
     {
@@ -3782,6 +3874,31 @@
         "historicalScope": "OpenCode ACP 에이전트의 DB 작업을 각각 검토하고 허용한 스키마 범위로 SQL 초안과 예상 계획을 확인한다.",
         "installedEvidence": null,
         "directParityAssessment": "not-verified"
+      },
+      "aiToolPermissionAcceptance": {
+        "sourceUrls": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/settings-database-ai-tools.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/use-ai-agents-with-datagrip.html"
+        ],
+        "states": [
+          {
+            "permission": "read database data",
+            "scope": "all databases when enabled without confirmation; disabled behavior requires installed UI check"
+          },
+          {
+            "permission": "modify database data",
+            "scope": "all databases when enabled without confirmation; disabled behavior requires installed UI check"
+          },
+          {
+            "permission": "read database schemas",
+            "scope": "all databases when enabled without confirmation; disabled behavior requires installed UI check"
+          },
+          {
+            "permission": "modify database schemas",
+            "scope": "all databases when enabled without confirmation; disabled behavior requires installed UI check"
+          }
+        ],
+        "originalUIVerified": false
       }
     },
     {
@@ -4150,6 +4267,12 @@
             "applyResult": "Chosen bars and widgets appear in selected location; status widgets can be dragged",
             "cancelResult": "menu dismissal needs direct observation",
             "restartAcceptance": "status widget layout is documented to persist; other placements need direct test"
+          },
+          {
+            "id": "DG-095-VIEW-15",
+            "entry": "View | Appearance | Presentation Assistant",
+            "result": "Keyboard shortcut overlays follow enabled state and are visible during presentations",
+            "originalUIVerified": false
           }
         ]
       },
@@ -4425,7 +4548,28 @@
       "pluginCondition": "Provider-dependent; Azure Cloud Explorer is separate plugin",
       "relationToBaseline": [
         "DG-012"
-      ]
+      ],
+      "providerCatalogAcceptance": {
+        "sourceUrls": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/clouds-aws.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/clouds-azure.html"
+        ],
+        "states": [
+          {
+            "provider": "AWS",
+            "entry": "Database Explorer | New | Data Source from Cloud Provider | AWS",
+            "condition": "Provider plugin available; regions and AWS credential mode configured",
+            "result": "Test account connection, select catalog database, prefill DB source, enter DB credentials and test again"
+          },
+          {
+            "provider": "Azure",
+            "entry": "Database Explorer | New | Data Source from Cloud Provider | Azure",
+            "condition": "Azure Cloud Explorer plugin installed; CLI, browser OAuth2 or device code sign-in",
+            "result": "Test account connection, select catalog database, prefill DB source, enter DB credentials and test again"
+          }
+        ],
+        "originalUIVerified": false
+      }
     },
     {
       "id": "DG-GAP-SESSION-TEMPLATE-001",
@@ -4563,7 +4707,45 @@
           }
         ]
       },
-      "fileTemplateIncludeSource": "https://www.jetbrains.com/help/datagrip/2026.3/parse-directive.html"
+      "fileTemplateIncludeSource": "https://www.jetbrains.com/help/datagrip/2026.3/parse-directive.html",
+      "fileTypeAssociationAcceptance": {
+        "sourceUrls": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/creating-and-registering-file-types.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/register-new-file-type-association-dialog.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/select-path-dialog.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/settings-file-and-code-templates.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/share-file-templates.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/templates-with-multiple-files.html"
+        ],
+        "states": [
+          {
+            "id": "DG-FILETYPE-01",
+            "entry": "Editor | File Types or unrecognized extension prompt",
+            "result": "Associate filename/shebang with language type, custom syntax or system application"
+          },
+          {
+            "id": "DG-FILETYPE-02",
+            "entry": "Files > Override File Type",
+            "result": "Per-file override or revert without changing global pattern"
+          },
+          {
+            "id": "DG-FILETYPE-03",
+            "entry": "Select Path dialog",
+            "result": "Caller controls file/folder/multiple selection, path completion and refresh"
+          },
+          {
+            "id": "DG-FILETEMPLATE-01",
+            "entry": "Editor | File and Code Templates",
+            "result": "Project/IDE scheme, Includes, child templates and output names create one or multiple files"
+          },
+          {
+            "id": "DG-FILETEMPLATE-02",
+            "entry": "Backup and Sync or Manage IDE Settings archive",
+            "result": "Shared templates follow project scope or appear after archive import/restart"
+          }
+        ],
+        "originalUIVerified": false
+      }
     },
     {
       "id": "DG-GAP-ADDITIONAL-UI-001",
@@ -4611,7 +4793,30 @@
         "DG-061",
         "DG-094",
         "DG-095"
-      ]
+      ],
+      "bookmarkAcceptance": {
+        "sourceUrls": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/bookmarks.html"
+        ],
+        "states": [
+          {
+            "id": "DG-BOOKMARK-ADD",
+            "entry": "Editor gutter, Files or tab | F11/Ctrl+F11",
+            "result": "Anonymous or mnemonic marker; duplicate mnemonic asks replacement"
+          },
+          {
+            "id": "DG-BOOKMARK-NAV",
+            "entry": "View | Tool Windows | Bookmarks or Shift+F11",
+            "result": "Lists, jump shortcuts, rename, grouping and delete"
+          },
+          {
+            "id": "DG-BOOKMARK-BRANCH",
+            "entry": "Advanced Settings | Restore bookmark context on branch switching",
+            "result": "Separate per-branch bookmark context or shared context"
+          }
+        ],
+        "originalUIVerified": false
+      }
     },
     {
       "id": "DG-GAP-PER-VENDOR-CAPABILITY-001",
@@ -4627,7 +4832,33 @@
         "DG-031",
         "DG-059",
         "DG-062"
-      ]
+      ],
+      "googleCloudSqlAcceptance": {
+        "sourceUrls": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/connect-to-google-cloud-sql-instances.html"
+        ],
+        "states": [
+          {
+            "id": "DG-GCLOUD-SQL-PROXY",
+            "entry": "External Cloud SQL Proxy then Data Sources and Drivers > vendor source",
+            "condition": "Google SDK/ADC and proxy running",
+            "result": "Local host/port DB credentials, Test Connection, save source"
+          },
+          {
+            "id": "DG-GCLOUD-SQL-JDBC",
+            "entry": "Data Sources and Drivers > CloudSQL Proxy driver and JDBC URL",
+            "condition": "Google SDK/ADC and connector JAR available",
+            "result": "Cloud SQL instance URL, Test Connection, save source"
+          },
+          {
+            "id": "DG-GCLOUD-SQL-NETWORK",
+            "entry": "Cloud authorized network then vendor source",
+            "condition": "Network range allowed; TLS must be configured separately for encryption",
+            "result": "Public host/IP DB credentials, Test Connection, save source"
+          }
+        ],
+        "originalUIVerified": false
+      }
     },
     {
       "id": "DG-GAP-DATABASE-TESTING-001",
@@ -4642,7 +4873,48 @@
       "relationToBaseline": [
         "DG-045",
         "DG-053"
-      ]
+      ],
+      "configurationAcceptance": {
+        "sourceUrls": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/tsqlt-test.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/utplsql-test.html"
+        ],
+        "states": [
+          {
+            "id": "DG-DBTEST-TSQLT",
+            "product": "SQL Server",
+            "entry": "Run | Edit Configurations | tSQLt Test",
+            "fields": [
+              "Data source",
+              "Database",
+              "qualified test path"
+            ]
+          },
+          {
+            "id": "DG-DBTEST-UTPLSQL",
+            "product": "Oracle",
+            "entry": "Run | Edit Configurations | utPLSQL Test",
+            "fields": [
+              "Data source",
+              "qualified test path",
+              "optional tags"
+            ]
+          },
+          {
+            "id": "DG-DBTEST-COMMON",
+            "product": "both",
+            "entry": "Run configuration common settings",
+            "fields": [
+              "parallel instances",
+              "project file persistence",
+              "ordered Before Launch tasks",
+              "tool window open/focus",
+              "logs and console output"
+            ]
+          }
+        ],
+        "originalUIVerified": false
+      }
     },
     {
       "id": "DG-GAP-IDE-SHELL-TOOLS-001",
@@ -4652,10 +4924,18 @@
         "https://www.jetbrains.com/help/datagrip/2026.3/terminal-emulator.html",
         "https://www.jetbrains.com/help/datagrip/2026.3/using-database-cli-tools.html",
         "https://www.jetbrains.com/help/datagrip/2026.3/running-anything.html",
-        "https://www.jetbrains.com/help/datagrip/2026.3/scratches.html"
+        "https://www.jetbrains.com/help/datagrip/2026.3/scratches.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/built-in-macros.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/configuring-third-party-tools.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/ide-scripting-console.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/integrated-tools.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/run-debug-configuration-shell-script.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-external-diff-tools.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-external-tools.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/shell-scripts.html"
       ],
       "scope": "메뉴·도구창·프로젝트 경로·세션·설정·재시작, 파일/DB 문맥에서 도구 진입",
-      "pluginCondition": "Terminal plugin bundled and enabled by default; individual external tools configured by user",
+      "pluginCondition": "Terminal is described as bundled and enabled by default in the Terminal article; its settings article still contains a generic install instruction. Shell Script requires separate installation. Direct 2026.3 UI confirmation remains open.",
       "relationToBaseline": [
         "DG-074",
         "DG-094",
@@ -4666,7 +4946,7 @@
         "sourceUrls": [
           "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-terminal.html"
         ],
-        "pluginCondition": "Terminal plugin separately installable and may require restart",
+        "pluginCondition": "Terminal is described as bundled and enabled by default in the Terminal article; its settings article still contains a generic install instruction. Shell Script requires separate installation. Direct 2026.3 UI confirmation remains open.",
         "states": [
           {
             "id": "DG-TERMINAL-01",
@@ -4684,6 +4964,110 @@
             "result": "Shell-specific keys or IDE keys take precedence according to setting; Reworked completion local Bash/Zsh/PowerShell only"
           }
         ]
+      },
+      "shellToolsAcceptance": {
+        "sourceUrls": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/built-in-macros.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/configuring-third-party-tools.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/ide-scripting-console.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/integrated-tools.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/run-debug-configuration-shell-script.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/running-anything.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/scratches.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-external-diff-tools.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-external-tools.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/shell-scripts.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/terminal-emulator.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/using-database-cli-tools.html"
+        ],
+        "originalUIVerified": false,
+        "states": [
+          {
+            "id": "DG-SHELL-TERMINAL-01",
+            "entry": "View | Tool Windows | Terminal or Alt+F12",
+            "condition": "Terminal plugin enabled",
+            "result": "New/local/predefined shell session; split or editor-tab move, close confirmation, and tab state on project reopen"
+          },
+          {
+            "id": "DG-SHELL-TERMINAL-02",
+            "entry": "Settings | Tools | Terminal",
+            "condition": "Reworked or Classic engine selected",
+            "result": "Shell, start directory, font, focus, key precedence and local-only completion follow chosen engine and environment"
+          },
+          {
+            "id": "DG-SHELL-RUN-ANYTHING",
+            "entry": "Press Ctrl twice or add toolbar action",
+            "condition": "Available suggestions depend on enabled plugins and project context",
+            "result": "Popup runs configuration, recent project or command; unmatched command uses terminal and working-directory choice"
+          },
+          {
+            "id": "DG-SHELL-EXTERNAL-TOOL",
+            "entry": "Settings | Tools | External Tools then Find Action or file context menu",
+            "condition": "Executable and absolute paths configured",
+            "result": "Macro prompts resolve or cancel; output and hyperlinks appear in Run according to tool settings"
+          },
+          {
+            "id": "DG-SHELL-DB-CLI",
+            "entry": "External Tools action on SQL file",
+            "condition": "Vendor CLI executable configured; script may use vendor meta-commands",
+            "result": "CLI executes script and Run shows output; DataGrip syntax highlighting alone does not translate meta-commands"
+          },
+          {
+            "id": "DG-SHELL-SCRATCH",
+            "entry": "File | New | Scratch File or Ctrl+Alt+Shift+Insert; buffer via Find Action",
+            "condition": "SQL scratch needs a data-source attachment to resolve and execute",
+            "result": "Language chooser or data-source popup; scratch persists across projects, empty scratch closes without storage, buffers rotate"
+          },
+          {
+            "id": "DG-SHELL-SCRIPTING",
+            "entry": "Find Action | IDE Scripting Console",
+            "condition": "Scripting engine available",
+            "result": "Ctrl+Enter executes selection/current line, Run receives output, stored console/profile affect later sessions"
+          },
+          {
+            "id": "DG-SHELL-SHELL-SCRIPT",
+            "entry": "Plugins | Shell Script then Run | Edit Configurations | Shell Script",
+            "condition": "Separate plugin installed and enabled; interpreter available",
+            "result": "Script file or text executes in Terminal or Run with configured env and before-launch tasks"
+          },
+          {
+            "id": "DG-SHELL-EXTERNAL-DIFF",
+            "entry": "Settings | Tools | Diff & Merge | External Diff Tools",
+            "condition": "External executable and file-type association configured",
+            "result": "Compare/merge delegates to tool; merge completion follows exit code or explicit confirmation"
+          }
+        ],
+        "unknown": [
+          "Exact shell-tools menu geometry",
+          "All popup cancellation and error screens",
+          "Settings persistence and plugin restart in the installed 2026.3 reference"
+        ]
+      },
+      "runtimeMaintenanceAcceptance": {
+        "sourceUrls": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/increasing-memory-heap.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/switching-boot-jdk.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/tuning-the-ide.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/directories-used-by-the-ide-to-store-settings-caches-plugins-and-logs.html"
+        ],
+        "states": [
+          {
+            "id": "DG-RUNTIME-HEAP",
+            "entry": "Help | Change Memory Settings",
+            "result": "Memory setting applies after IDE restart"
+          },
+          {
+            "id": "DG-RUNTIME-BOOT-JDK",
+            "entry": "Find Action | Choose Boot Java Runtime",
+            "result": "Selected runtime applies after restart"
+          },
+          {
+            "id": "DG-RUNTIME-DIAGNOSTIC-PATH",
+            "entry": "Help | Diagnostic Tools or settings/log directories",
+            "result": "Opens or gathers support material according to selected action"
+          }
+        ],
+        "originalUIVerified": false
       }
     },
     {
@@ -4727,6 +5111,225 @@
             "result": "View files, Always Add or Don’t Ask Again controls VCS scheduling; personal workspace.xml ignored"
           }
         ]
+      },
+      "backendAndToolWindowAcceptance": {
+        "sourceUrls": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/gitlab.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/using-git-integration.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/using-mercurial-integration.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/using-perforce-integration.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/using-subversion-integration.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/settings-version-control-gitlab.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/settings-version-control-directory-mappings.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/version-control-tool-window.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/version-control-tool-window-console-tab.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/version-control-tool-window-history-tab.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/version-control-tool-window-integrate-to-branch-info-view.html"
+        ],
+        "states": [
+          {
+            "id": "DG-VCS-BACKEND-01",
+            "condition": "Git bundled; GitHub/GitLab or Mercurial/Perforce/Subversion plugin availability differs",
+            "result": "Backend/account and VCS mapping actions appear only when corresponding plugin enabled"
+          },
+          {
+            "id": "DG-VCS-BACKEND-02",
+            "condition": "VCS enabled and directory mapped",
+            "result": "Version Control tool window tabs vary by backend and commands run"
+          },
+          {
+            "id": "DG-VCS-BACKEND-03",
+            "condition": "History command invoked",
+            "result": "Per-file/directory History tab with branch filter, diff and affected paths"
+          },
+          {
+            "id": "DG-VCS-BACKEND-04",
+            "condition": "VCS command executed",
+            "result": "Console tab shows command/output; closing it loses previous input"
+          },
+          {
+            "id": "DG-VCS-BACKEND-05",
+            "condition": "Run status after update setting enabled and integration performed",
+            "result": "Integrate-to-branch result groups affected files"
+          }
+        ],
+        "originalUIVerified": false
+      },
+      "additionalWorkflowAcceptance": {
+        "sourceUrls": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/share-code-with-gists.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/commit-dialog.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/use-ai-agents-with-datagrip.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/settings-version-control-changelist-conflicts.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/set-up-a-gitlab-account.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/fork-github-projects.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/share-code-with-gitlab-snippets.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/settings-version-control-log.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/managing-changelists.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/handling-issues.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/settings-version-control-confirmation.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/edit-project-history.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/set-up-GPG-commit-signing.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/using-patches.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/use-tags-to-mark-specific-commits.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/sync-with-a-remote-repository.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/create-and-merge-gitlab-merge-requests.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/undo-changes.html"
+        ],
+        "states": [
+          {
+            "id": "DG-VCS-CHANGESET",
+            "entry": "Commit Alt+0 or Git Log Alt+9",
+            "result": "Stage/changelist, commit checks, amend and push status remain distinct"
+          },
+          {
+            "id": "DG-VCS-REMOTE",
+            "entry": "Git | Fetch, Git | Pull, Git | Update Project Ctrl+T",
+            "result": "Fetch leaves local files alone; pull/update merge or rebase and may open Update Info"
+          },
+          {
+            "id": "DG-VCS-HISTORY",
+            "entry": "Git Log/History context menus",
+            "result": "Message edit, fixup/squash, revert, drop, split, reset and tags have separate dialogs and protected-branch restrictions"
+          },
+          {
+            "id": "DG-VCS-PATCH",
+            "entry": "Commit/Log/History Create Patch; Git | Patch | Apply Patch",
+            "result": "File or clipboard patch, base-path mapping, conflict preview and target changelist"
+          },
+          {
+            "id": "DG-VCS-GITLAB",
+            "entry": "Settings | Version Control | GitLab and Git | GitLab | View Merge Requests",
+            "condition": "Separate GitLab plugin/account and project permissions",
+            "result": "Token account, MR draft/review/comment/merge/close, snippets"
+          },
+          {
+            "id": "DG-VCS-GITHUB-FORK",
+            "entry": "Git | GitHub | Sync Fork",
+            "condition": "GitHub account, origin points to fork and usable upstream",
+            "result": "Fetch/rebase fork or show account/remote mismatch"
+          },
+          {
+            "id": "DG-VCS-GPG",
+            "entry": "Settings | Version Control | Git | Configure GPG Key",
+            "condition": "External GPG/key and signing environment available",
+            "result": "Signed commit and Log signature state"
+          },
+          {
+            "id": "DG-VCS-CONFIRM",
+            "entry": "Settings | Version Control | Confirmation",
+            "result": "Create/delete/update/patch/unlock prompts reflect configured policy"
+          }
+        ],
+        "originalUIVerified": false
+      },
+      "branchConflictAndWorktreeAcceptance": {
+        "sourceUrls": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/manage-branches.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/resolve-conflicts.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/shelving-and-unshelving-changes.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/use-git-worktrees.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/investigate-changes.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/version-control-tool-window-repository-and-incoming-tabs.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/version-control-tool-window-update-info-tab.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/work-with-gitlab-merge-requests.html"
+        ],
+        "states": [
+          {
+            "id": "DG-VCS-BRANCH-DIRTY",
+            "entry": "VCS widget | Checkout branch",
+            "result": "Clean checkout or Force/Smart Checkout and shelve/merge path if local changes conflict"
+          },
+          {
+            "id": "DG-VCS-MULTIROOT",
+            "entry": "Settings | Version Control | Git | Execute branch operations on all roots",
+            "result": "Failure on one root offers rollback; divergent branches show warning"
+          },
+          {
+            "id": "DG-VCS-MERGE-RESOLVE",
+            "entry": "Conflicts dialog and three-pane Merge",
+            "result": "Accept Yours/Theirs, manual result, Save and Close, Abort, or Accept and Finish affect worktree differently"
+          },
+          {
+            "id": "DG-VCS-SHELF-STASH",
+            "entry": "Commit Alt+0 | Shelf or Stash",
+            "result": "Shelf selective changes or Git stash all; unshelve/apply/pop and conflicts have separate result states"
+          },
+          {
+            "id": "DG-VCS-WORKTREE",
+            "entry": "Git | Worktrees or header VCS widget",
+            "result": "New Worktree dialog, local setup copy/script, open, lock, delete and prune vary by branch and repository state"
+          },
+          {
+            "id": "DG-VCS-HISTORY-VIEW",
+            "entry": "Git tool window Alt+9 | Log/History",
+            "result": "Commit, file, selection, folder, merge-parent and blame investigations have separate tabs/panes"
+          },
+          {
+            "id": "DG-VCS-NONDISTRIBUTED",
+            "entry": "Version Control | Repository/Incoming",
+            "condition": "Non-distributed VCS only; not Git or Mercurial",
+            "result": "History cache and SVN merge-info panes visible only when backend supports them"
+          },
+          {
+            "id": "DG-VCS-UPDATE-INFO",
+            "entry": "Git | Update Project Ctrl+T",
+            "result": "Update Info tab and changed files appear after synchronization, subject to auto-open setting"
+          },
+          {
+            "id": "DG-VCS-GITLAB-REVIEW",
+            "entry": "Git | GitLab | View Merge Requests",
+            "condition": "GitLab plugin, login, repository and review permission",
+            "result": "Review mode, comments/drafts, approval, optional worktree, merge/close"
+          }
+        ],
+        "originalUIVerified": false
+      },
+      "commitLogMergeAcceptance": {
+        "sourceUrls": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/adding-files-to-version-control.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/commit-and-push-changes.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/log-tab.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/apply-changes-from-one-branch-to-another.html"
+        ],
+        "states": [
+          {
+            "id": "DG-VCS-ADD-STATUS",
+            "entry": "Commit Alt+0 | Unversioned Files | Add to VCS or Ctrl+Alt+A",
+            "result": "File becomes tracked; gutter/status and rollback local-copy choice depend on state"
+          },
+          {
+            "id": "DG-VCS-COMMIT",
+            "entry": "Commit Alt+0 or Ctrl+K; Commit and Push Ctrl+Alt+K",
+            "result": "Whole-file, hunk or line selection, checks and amend produce a local commit or leave changes for correction"
+          },
+          {
+            "id": "DG-VCS-PUSH",
+            "entry": "Git | Push Ctrl+Shift+K",
+            "result": "Push dialog reviews repositories, commits, destination and tags; rejected push offers merge/rebase; protected branch restricts force"
+          },
+          {
+            "id": "DG-VCS-LOG-SCREEN",
+            "entry": "Git tool window Alt+9 | Log",
+            "result": "Branch pane, graph/commit list, changed files and commit details update with root, filters and selection"
+          },
+          {
+            "id": "DG-VCS-MERGE",
+            "entry": "Git | Merge or VCS widget branch action",
+            "result": "Merge options and conflict flow; Abort or successful merge have different history"
+          },
+          {
+            "id": "DG-VCS-REBASE",
+            "entry": "Git | Rebase or interactive rebase from Log",
+            "result": "Commit ordering/actions and conflicts can Continue/Abort; completed rebase rewrites commits"
+          },
+          {
+            "id": "DG-VCS-CHERRY-PICK",
+            "entry": "Log selected commit | Cherry-pick",
+            "result": "Applies selected commit or shows conflict/changelist choices; already-contained commit may disable action"
+          }
+        ],
+        "originalUIVerified": false
       }
     },
     {

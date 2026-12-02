@@ -24,6 +24,7 @@ const ideaUiReview = read('idea-ui-reference-body-review-20261202.json');
 const ideaViewReview = read('idea-view-customization-20261202.json');
 const datagripTopics = read('datagrip-p0-topic-triage-20261202.json');
 const ideaGaps = read('idea-official-gap-triage-20261202.json');
+const ideaP0 = read('idea-p0-acceptance-20261202.json');
 const keymap = read('keymap-current-audit-20261202.json');
 const keymapScope = read('keymap-complete-scope-audit-20261202.json');
 const ledger = read('functional-parity-ledger-20261202.json');
@@ -103,6 +104,17 @@ for (const row of ideaGaps.candidates) {
   assert.ok(row.workflow && row.priority && row.acceptanceCheckpoints?.length, `incomplete IntelliJ candidate: ${row.id}`);
   assert.ok(row.officialUrls?.length && row.officialUrls.every(url => ideaSourceUrls.has(url)), `unindexed IntelliJ source: ${row.id}`);
   assert.ok((row.relatedRows || []).every(id => ideaRequirementIds.has(id)), `broken IntelliJ relation: ${row.id}`);
+}
+sameIds(ideaGaps.candidates.filter(row => row.priority === 'P0').map(row => row.id), ideaP0.candidates.map(row => row.id), 'IntelliJ P0 acceptance coverage');
+sameIds(['IDEA-001', 'IDEA-GAP-GHE-IMPORT-001'], ideaP0.supplementalExistingSubflows.map(row => row.id), 'IntelliJ P0 supplemental flows');
+for (const row of [...ideaP0.candidates, ...ideaP0.supplementalExistingSubflows]) {
+  sameIds(requiredCheckpoints, Object.keys(row.acceptance).filter(key => key !== 'scope'), `IntelliJ P0 acceptance checkpoints: ${row.id}`);
+  sameIds(requiredCheckpoints, Object.keys(row.verification.originalInstalledCheckpoints), `IntelliJ P0 original checkpoints: ${row.id}`);
+  assert.ok(Object.values(row.acceptance).every(value => typeof value === 'string' && value.length), `empty IntelliJ P0 acceptance: ${row.id}`);
+  for (const evidence of row.officialEvidence) {
+    assert.ok(typeof evidence.url === 'string' && evidence.url.startsWith('https://'), `missing IntelliJ P0 source URL: ${row.id}`);
+    if (evidence.bodySha256) assert.equal(bodyByUrl.get(evidence.url), evidence.bodySha256, `IntelliJ P0 body evidence drift: ${row.id}`);
+  }
 }
 const datagripSourceUrls = new Set(datagripTopics.rows.map(row => row.url));
 for (const row of datagripTopics.newIndependentCandidates) {
