@@ -3836,8 +3836,33 @@
             "result": "Confirmation mode and enabled/router-only tool list vary by settings"
           }
         ],
-        "reviewScope": "UI setup and tool categories only; parameter catalog not fully reviewed",
-        "originalUIVerified": false
+        "reviewScope": "Full official article reviewed: setup and visible controls separated from external MCP API catalog; no original UI interaction.",
+        "originalUIVerified": false,
+        "acceptanceCheckpoints": {
+          "entryPoint": "Settings | AI | MCP Server; Settings | Plugins if bundled MCP Server plugin was disabled.",
+          "enabledConditions": "Bundled MCP Server plugin enabled and user authorizes IDE project access in the consent dialog.",
+          "dialogOrPopup": "Enable consent; client auto-configuration transport menu; exposed-tool and router-only checkboxes.",
+          "inputAndCancel": "Enable or disable server, choose client/global or project configuration and transport; cancellation of access consent and configuration writes needs installed UI observation.",
+          "errorOutcome": "Missing/disabled plugin or failed client configuration behavior is not specified in the article and needs installed UI observation.",
+          "successOutcome": "Client configuration is written/copied; external client can invoke enabled tools under configured confirmation and router policies.",
+          "restartOrPersistence": "Client restart is required after configuration; server and tool settings are applied in Settings. IDE restart behavior is not stated."
+        },
+        "apiOnlyContract": {
+          "categories": [
+            "Database connection/schema/query and result pagination",
+            "Analysis and code insight",
+            "Run/build/inspection",
+            "File/refactor/search",
+            "Terminal and VCS"
+          ],
+          "distinction": "These are external MCP tool signatures and results, not additional DataGrip buttons or dialogs.",
+          "limits": [
+            "Recent SQL query listing unavailable on free plan",
+            "Read-only database access depends on restricted DB user privileges",
+            "Terminal/run confirmation policy changes only when explicitly configured"
+          ],
+          "originalApiExecutionVerified": false
+        }
       }
     },
     {
@@ -5370,7 +5395,8 @@
       "feature": "수동 트랜잭션 UI 상태와 공유 세션 동기화",
       "source": "DataGrip 2026.3 What is New",
       "officialUrls": [
-        "https://www.jetbrains.com/datagrip/whatsnew/"
+        "https://www.jetbrains.com/datagrip/whatsnew/",
+        "https://www.jetbrains.com/help/datagrip/2026.3/release-notes-datagrip.html"
       ],
       "scope": "SQL COMMIT/ROLLBACK 이후 버튼 활성, 공유 세션의 Tx 일치, savepoint 및 암묵 DDL commit의 DBMS별 조건",
       "pluginCondition": "DBMS-dependent",
@@ -5379,6 +5405,10 @@
         "DG-047",
         "DG-048",
         "DG-049"
+      ],
+      "documentedLimits": [
+        "DataGrip 2026.3 release note says implicit DDL commits in MySQL and MariaDB are not tracked by the manual-transaction button state.",
+        "SQL Server transaction statements do not update manual-transaction buttons; server state and UI state require separate checks."
       ]
     },
     {
@@ -5891,5 +5921,148 @@
       "Couchbase Query Service",
       "Redis"
     ]
-  }
+  },
+  "optionalPluginContracts": [
+    {
+      "id": "DG-OPTIONAL-HTTP-CLIENT",
+      "feature": "HTTP Client request editor, execution and response inspection",
+      "sourceUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/exploring-http-syntax.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/http-client-crypto-api-reference.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/http-client-in-product-code-editor.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/http-client-variables.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/http-response-handling-examples.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/http-response-reference.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/javascript-api-supported-by-http-client.html"
+      ],
+      "pluginCondition": "HTTP Client plugin must be installed or enabled; restart if plugin manager prompts. GraphQL language support may require a separate plugin.",
+      "scope": "Conditional DataGrip plugin workflow, not baseline database SQL functionality. Script API reference pages are method contracts, not individual UI buttons.",
+      "originalUIVerified": false,
+      "rocketbrainParityVerified": false,
+      "acceptanceCheckpoints": {
+        "entryPoint": "File | New request file or scratch; Tools | HTTP Client | Create Request; .http/.rest editor gutter Run or run configuration.",
+        "enabledConditions": "HTTP Client plugin enabled; request target reachable; chosen environment and variables resolved.",
+        "dialogOrPopup": "Request template and environment chooser, cURL/Postman conversion/import, run configuration editor, Services Response/Tests/Console panels.",
+        "inputAndCancel": "Edit request and body, choose environment, run or cancel; exact cancellation state for a running request needs installed UI observation.",
+        "errorOutcome": "Unresolved variable notification and failed response/tests are shown; network/proxy/certificate errors require installed UI observation.",
+        "successOutcome": "Response and tests appear in Services, request history is retained, and response links/files can be opened or saved.",
+        "restartOrPersistence": "Plugin install may require IDE restart; physical .http files and environment files persist, while request history retains a bounded set. Scratchpad persistence needs installed UI observation."
+      },
+      "apiOnlyReferences": [
+        "http-client-crypto-api-reference.html",
+        "http-response-handling-examples.html",
+        "http-response-reference.html",
+        "javascript-api-supported-by-http-client.html"
+      ]
+    },
+    {
+      "id": "DG-OPTIONAL-KUBERNETES",
+      "feature": "Kubernetes",
+      "sourceUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/kubernetes.html"
+      ],
+      "pluginCondition": "Kubernetes plugin, Docker plugin and kubectl; Kubernetes API versions 1.26–1.34; kubeconfig and cluster rights; YAML richer than JSON resource assistance.",
+      "scope": "Track seven conditional subflows; do not count a generic plugin bucket as their completion.",
+      "documentedSubflows": [
+        "K8S-01: plugin/kubectl/kubeconfig setup and cluster connection",
+        "K8S-02: resource file assistance, apply, compare and delete",
+        "K8S-03: port forwarding and session lifecycle",
+        "K8S-04: workload-to-database source with secret/env credentials",
+        "K8S-05: Secret create/edit and permission-gated reveal/copy",
+        "K8S-06: live logs/filter/download and cache state",
+        "K8S-07: CRD schemas, reload and validation limits"
+      ],
+      "originalUIVerified": false,
+      "rocketbrainParityVerified": false,
+      "acceptanceCheckpoints": {
+        "entryPoint": "Settings > Tools > Build > Kubernetes; Services > Kubernetes > Add Clusters/Connect; resource editor floating toolbar and workload Connect to Database.",
+        "enabledConditions": "Kubernetes plugin, Docker plugin and kubectl; Kubernetes API versions 1.26–1.34; kubeconfig and cluster rights; YAML richer than JSON resource assistance.",
+        "dialogOrPopup": "Add Clusters source chooser, Forward Ports dialog, Data Sources and Drivers dialog, Create New Secret dialog and permission tooltips.",
+        "inputAndCancel": "Port forwarding can Stop/Restart; resource apply/delete confirmation and Add Clusters cancellation are not specified in this article.",
+        "errorOutcome": "Invalid kubeconfig is reported; unavailable kubectl prompts install; busy local port warns; RBAC can block secret reveal or auto-refresh; CRD validation has documented unsupported schema keywords.",
+        "successOutcome": "Cluster resources appear in Services; apply modifies/creates objects; port forwarding sessions show state; DB source opens or is reused; logs and secrets follow permissions.",
+        "restartOrPersistence": "Plugin install may prompt restart; kubeconfig changes usually reload automatically, while CRD refresh can require cache reset/model reload."
+      }
+    },
+    {
+      "id": "DG-OPTIONAL-TERRAFORM",
+      "feature": "Terraform",
+      "sourceUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/terraform.html"
+      ],
+      "pluginCondition": "Terraform/HCL plugin; executable for CLI actions; Terraform 1.6+ for test files; provider metadata depends on configured provider version and init.",
+      "scope": "Separate Terraform/HCL plugin contract with run modes, editor assistance and provider metadata; not a base SQL feature.",
+      "documentedSubflows": [
+        "TF-01: plugin/executable setup",
+        "TF-02: file templates and HCL code assistance",
+        "TF-03: init/validate/plan/apply/destroy/custom run configurations",
+        "TF-04: formatter selection and metadata refresh"
+      ],
+      "originalUIVerified": false,
+      "rocketbrainParityVerified": false,
+      "acceptanceCheckpoints": {
+        "entryPoint": "Settings > Plugins and Tools > Terraform Tools; Files > New > Terraform File; gutter Plan/Apply; Run > Edit Configurations > Terraform; Terraform Tools > Generate Providers Metadata.",
+        "enabledConditions": "Terraform/HCL plugin; executable for CLI actions; Terraform 1.6+ for test files; provider metadata depends on configured provider version and init.",
+        "dialogOrPopup": "File template chooser, run configuration type/arguments/environment dialog, executable Detect and Test/Install result.",
+        "inputAndCancel": "Run configuration cancellation and cancelling Apply/Destroy are not specified; direct UI and safe fixture observation required.",
+        "errorOutcome": "Uninitialized directory warns before Plan/Apply; missing executable offers install; provider metadata may be stale until init or manual refresh.",
+        "successOutcome": "Selected command runs with configured working directory; formatter changes file; metadata refresh updates completion/inspection for provider version.",
+        "restartOrPersistence": "Plugin installation may prompt restart; ordinary executable/run settings do not state restart."
+      }
+    },
+    {
+      "id": "DG-OPTIONAL-MARKDOWN-EDITOR",
+      "feature": "Markdown",
+      "sourceUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/markdown.html"
+      ],
+      "pluginCondition": "Markdown plugin installed; PDF/HTML export uses rendered preview; DOCX needs Pandoc; Mermaid/PlantUML and shell command actions have separate prerequisites.",
+      "scope": "Track Markdown plugin subflows separately from SQL notebook/editor acceptance.",
+      "documentedSubflows": [
+        "MD-01: plugin/file recognition and selected-text floating toolbar",
+        "MD-02: links/images, Ctrl+Click/Find Usages/Rename",
+        "MD-03: table insertion and row/column markers",
+        "MD-04: editor/preview split, scroll/font/CSS preferences",
+        "MD-05: code fence injection, runnable command gutter and shell plugin condition",
+        "MD-06: HTML/PDF export, Pandoc-based DOCX import/export and optional Mermaid/PlantUML"
+      ],
+      "originalUIVerified": false,
+      "rocketbrainParityVerified": false,
+      "acceptanceCheckpoints": {
+        "entryPoint": "Settings > Plugins > Markdown; Files > New > File; selected text floating toolbar; editor Preview controls; Alt+Insert insert actions; Tools > Markdown export/import.",
+        "enabledConditions": "Markdown plugin installed; PDF/HTML export uses rendered preview; DOCX needs Pandoc; Mermaid/PlantUML and shell command actions have separate prerequisites.",
+        "dialogOrPopup": "Insert Link/Image/Table and Export Markdown dialogs; context actions for heading TOC omission and table quick fixes.",
+        "inputAndCancel": "Dialog dismissal and unsaved preview changes are not specified in the article.",
+        "errorOutcome": "Export options are disabled without preview; shell command execution unavailable without Shell Script plugin; invalid table formatting offers previewable quick fix.",
+        "successOutcome": "Source and preview update; links navigate; table marker actions modify rows/columns; export produces chosen format and optional Pandoc imports DOCX.",
+        "restartOrPersistence": "Plugin installation may prompt restart; preview, CSS and formatting settings are applied from Settings without a documented restart."
+      }
+    },
+    {
+      "id": "DG-OPTIONAL-CONTAINER-TOOLS",
+      "feature": "Run the PostgreSQL Sakila database in a Docker container",
+      "sourceUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/run_postgresql_sakila_database_in_docker_container.html"
+      ],
+      "pluginCondition": "Docker plugin/daemon, Compose file and database image, JDBC driver, attached SQL dump files and chosen target source/schema.",
+      "scope": "No new top-level feature; this is an end-to-end Docker-to-database fixture flow refining existing UI contracts.",
+      "documentedSubflows": [
+        "Compose connection/configuration and Services result",
+        "PostgreSQL Data Sources dialog, optional password prompt and Test Connection",
+        "Attach Directory to Files",
+        "SQL dump context Run and target data source/schema selection"
+      ],
+      "originalUIVerified": false,
+      "rocketbrainParityVerified": false,
+      "acceptanceCheckpoints": {
+        "entryPoint": "Services > Docker; Run > Edit Configurations > Docker Compose; File > Data Sources; Files > Attach Directory; SQL file context Run or Ctrl+Shift+F10.",
+        "enabledConditions": "Docker plugin/daemon, Compose file and database image, JDBC driver, attached SQL dump files and chosen target source/schema.",
+        "dialogOrPopup": "Docker configuration, Data Sources and Drivers, possible Connecting to URL password dialog, Attach Directory chooser and SQL Run target dialog.",
+        "inputAndCancel": "Dialog cancellation and stopping container are separate; tutorial does not specify a rollback for partially executed dump SQL.",
+        "errorOutcome": "Docker connection Test can fail; database Test Connection can fail; SQL run may fail after schema/data partial execution.",
+        "successOutcome": "Container appears in Services; data source appears in Explorer; attached files appear in Files; schema/data scripts execute against selected target.",
+        "restartOrPersistence": "Docker plugin install may prompt restart; container/data-source/run changes do not state restart."
+      }
+    }
+  ]
 }

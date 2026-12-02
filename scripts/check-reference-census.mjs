@@ -82,6 +82,9 @@ assert.equal(datagripTopics.rows.length, 557);
 unique(datagripTopics.rows.map(row => row.url), 'DataGrip documentation URLs');
 assert.equal(Object.values(datagripTopics.counts.byVerdict).reduce((sum, count) => sum + count, 0), datagripTopics.rows.length);
 assert.equal(datagripTopics.counts.officialBodyChecked + datagripTopics.counts.officialLeadOnlyChecked + datagripTopics.counts.titleOnly, datagripTopics.rows.length);
+assert.equal(datagripTopics.counts.officialBodyChecked, datagripTopics.rows.length);
+assert.equal(datagripTopics.counts.officialLeadOnlyChecked, 0);
+assert.equal(datagripTopics.counts.titleOnly, 0);
 for (const row of datagripTopics.rows) {
   assert.equal(row.officialHtmlCached, true, `missing official DataGrip HTML: ${row.url}`);
   assert.match(row.officialHtmlSha256, /^[0-9a-f]{64}$/, `missing official DataGrip HTML SHA: ${row.url}`);

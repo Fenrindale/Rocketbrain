@@ -16,22 +16,22 @@
     "earlierP0": 187,
     "backlogFollowUp": 370,
     "byVerdict": {
-      "new-independent-flow": 73,
+      "new-independent-flow": 75,
       "existing-gap-group": 160,
       "existing-96-row": 172,
-      "settings-vendor-plugin": 102,
-      "documentation-only": 50
+      "settings-vendor-plugin": 101,
+      "documentation-only": 49
     },
-    "officialBodyChecked": 537,
+    "officialBodyChecked": 557,
     "originalUiInteractionChecked": 0,
-    "officialLeadOnlyChecked": 20,
+    "officialLeadOnlyChecked": 0,
     "titleOnly": 0,
     "officialVendorTypes": 51,
     "completeSupportVendors": 29,
     "basicSupportVendors": 22,
     "officialHtmlCached": 557,
-    "officialStructuredPartialChecked": 19,
-    "newIndependentCandidateGroups": 40
+    "officialStructuredPartialChecked": 0,
+    "newIndependentCandidateGroups": 42
   },
   "confidence": {
     "titleOnly": "low-to-medium: title/slug indicates likely scope, not actual action semantics",
@@ -1272,6 +1272,74 @@
         "originalUI": "not-observed",
         "rocketbrainInstalledParity": "not-verified"
       }
+    },
+    {
+      "id": "DG-CAND-REGEX-EDITOR-TOOLS",
+      "priority": "P2",
+      "title": "Editor regular-expression check, explanation and fragment editing",
+      "surface": "application-ui",
+      "sourceUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/regular-expression-syntax-reference.html"
+      ],
+      "officialBodyConfirmed": true,
+      "originalUIVerified": false,
+      "rocketbrainParityVerified": false,
+      "duplicateCheck": "Search/replace and custom regex inspections do not cover the editor intentions and synchronized fragment scratchpad.",
+      "acceptanceCheckpoints": {
+        "entryPoint": "Place caret on regular-expression fragment in editor and press Alt+Enter.",
+        "enabledConditions": "A recognized regular-expression fragment is under the caret; optional AI explanation additionally requires a JetBrains AI license.",
+        "dialogOrPopup": "Check RegExp opens pattern/sample dialog; Explain opens tooltip; Edit RegExp Fragment opens split scratchpad editor.",
+        "inputAndCancel": "Type sample text in check dialog; scratchpad edits synchronize to original. Dialog cancellation and undo behavior are not specified and require installed UI observation.",
+        "errorOutcome": "Nonmatching sample is indicated; malformed-pattern behavior is not specified and requires installed UI observation.",
+        "successOutcome": "Matching sample is indicated, tooltip explains fragments, and scratchpad changes update original expression; Ctrl+F4 closes scratchpad.",
+        "restartOrPersistence": "No physical scratchpad file is created; restart behavior is not documented and requires installed UI observation."
+      },
+      "acceptanceEvidence": {
+        "kind": "official-documentation-expectation-or-explicit-unknown",
+        "sourceUrls": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/regular-expression-syntax-reference.html"
+        ],
+        "originalUI": "not-observed",
+        "rocketbrainInstalledParity": "not-verified"
+      }
+    },
+    {
+      "id": "DG-CAND-YAML-EDITOR",
+      "priority": "P2",
+      "title": "YAML schema navigation and structural editing",
+      "surface": "application-ui",
+      "sourceUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/yaml.html"
+      ],
+      "officialBodyConfirmed": true,
+      "originalUIVerified": false,
+      "rocketbrainParityVerified": false,
+      "duplicateCheck": "Generic Smart Keys and SQL navigation rows do not cover YAML anchors, schema mapping, sequence edits and structural moves.",
+      "acceptanceCheckpoints": {
+        "entryPoint": "Open .yaml/.yml; Settings > Editor > Code Style/Smart Keys > YAML; status-bar schema switcher; Alt+Enter schema actions; Ctrl+B/Shift+F6; Alt+7 Structure.",
+        "enabledConditions": "YAML file and suitable schema for schema actions; remote schema access or local mapping; typing behavior depends on caret context and settings.",
+        "dialogOrPopup": "Schema chooser/New Schema Mapping and Alt+Enter missing/all properties; Structure tree and completion list.",
+        "inputAndCancel": "Schema mapping/action cancellation is not specified; leaving an unfinished edit should not be counted as success.",
+        "errorOutcome": "Duplicate keys/unused anchors are inspected; unsupported schema or failed remote download outcome is not specified.",
+        "successOutcome": "Anchor navigation/rename updates references; selected schema drives completion and property insertion; Enter/paste/move preserve YAML structure per context.",
+        "restartOrPersistence": "No restart requirement stated; setting persistence and schema cache refresh need direct verification."
+      },
+      "acceptanceEvidence": {
+        "kind": "official-documentation-expectation-or-explicit-unknown",
+        "sourceUrls": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/yaml.html"
+        ],
+        "originalUI": "not-observed",
+        "rocketbrainInstalledParity": "not-verified"
+      },
+      "documentedSubflows": [
+        "YAML-01: anchor/alias completion, Ctrl+B and Shift+F6",
+        "YAML-02: JSON schema autodetect/mapping and missing-property fixes",
+        "YAML-03: structure view and key/reference search",
+        "YAML-04: sequence/indent/quote typing and paste transformation",
+        "YAML-05: whole-entry movement and code style"
+      ],
+      "pluginCondition": "Article does not establish whether YAML support is bundled or separately installed; installed DataGrip check required."
     }
   ],
   "gapRefinements": {
@@ -7490,16 +7558,16 @@
       "workGroup": "backlog-follow-up",
       "verdict": "settings-vendor-plugin",
       "target": "DG-OPTIONAL-HTTP-CLIENT",
-      "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "official-page-lead",
-      "confidence": "low-to-medium: targeted article sections checked; original UI not operated",
+      "reason": "Official article body manually reviewed; original UI interaction not observed",
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
       "firstPassKind": "unclear",
       "officialHtmlSha256": "50e9fcf7ad9b73e8d3b7f8ce1c852c8ae93b2de8045224de77ba27949ee5e40c",
       "officialHtmlCached": true,
-      "bodyReviewScope": "title-lead-headings-and-targeted-action-lines",
+      "bodyReviewScope": "full-official-article-text",
       "bodySourceSha256": "50e9fcf7ad9b73e8d3b7f8ce1c852c8ae93b2de8045224de77ba27949ee5e40c",
       "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/exploring-http-syntax.html",
-      "bodyFinding": "HTTP Client plugin supports request files, execution and response views; API-reference pages describe scripting rather than separate UI entry points.",
+      "bodyFinding": "Optional HTTP Client request files define request line, headers, body, multipart/file input, redirects/cookies/timeouts, response handlers and output redirection; editor actions and execution belong to the conditional client workflow.",
       "targetRefinement": {
         "previousTarget": "Settings page, named DBMS/connector, or optional plugin scope",
         "newTarget": "DG-OPTIONAL-HTTP-CLIENT",
@@ -7545,22 +7613,47 @@
       "title": "FAQ about DataGrip | DataGrip Documentation",
       "workGroup": "backlog-follow-up",
       "verdict": "documentation-only",
-      "target": "JetBrains product or license information",
-      "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "official-page-lead",
-      "confidence": "low-to-medium: targeted article sections checked; original UI not operated",
+      "target": "Existing provider, Explorer, grid, file and VCS contracts",
+      "reason": "Official article body manually reviewed; original UI interaction not observed",
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
       "firstPassKind": "documentation-or-troubleshooting",
       "officialHtmlSha256": "2fc77b8ab86ad5982a9866779dc3a7c001546d42755463c7912d045cdce83318",
       "officialHtmlCached": true,
-      "bodyReviewScope": "title-lead-headings-and-targeted-action-lines",
+      "bodyReviewScope": "full-official-article-text",
       "bodySourceSha256": "2fc77b8ab86ad5982a9866779dc3a7c001546d42755463c7912d045cdce83318",
       "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/faq-about-datagrip.html",
-      "bodyFinding": "Product-specific licensing/FAQ material does not define Rocketbrain feature parity.",
+      "bodyFinding": "FAQ answers specify multiple concrete UI controls and limits but do not form one independent screen. VCS and Clojure extractor require separate plugins.",
       "targetRefinement": {
-        "previousTarget": "Reference, tutorial, installation, issue report, or troubleshooting article",
-        "newTarget": "JetBrains product or license information",
-        "reason": "Keep vendor commercial material outside functional parity counts."
-      }
+        "previousTarget": "JetBrains product or license information",
+        "newTarget": "Existing provider, Explorer, grid, file and VCS contracts",
+        "reason": "FAQ contains concrete controls and vendor limits, but no independent FAQ workflow."
+      },
+      "relatedTargets": [
+        "DG-003",
+        "DG-004",
+        "DG-014",
+        "DG-015",
+        "DG-059",
+        "DG-069",
+        "DG-071",
+        "DG-086",
+        "DG-GAP-PROJECT-FILES-001",
+        "DG-GAP-VCS-FULL-001"
+      ],
+      "sourceCaveat": "FAQ includes dated product claims; each capability must be confirmed against its dedicated 2026.3 article and installed UI.",
+      "targetRefinementHistory": [
+        {
+          "previousTarget": "Reference, tutorial, installation, issue report, or troubleshooting article",
+          "newTarget": "JetBrains product or license information",
+          "reason": "Keep vendor commercial material outside functional parity counts."
+        },
+        {
+          "previousTarget": "JetBrains product or license information",
+          "newTarget": "Existing provider, Explorer, grid, file and VCS contracts",
+          "reason": "FAQ contains concrete controls and vendor limits, but no independent FAQ workflow."
+        }
+      ]
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/feature-trainer.html",
@@ -8000,16 +8093,16 @@
       "workGroup": "backlog-follow-up",
       "verdict": "documentation-only",
       "target": "Reference index",
-      "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "official-page-lead",
-      "confidence": "low-to-medium: targeted article sections checked; original UI not operated",
+      "reason": "Official article body manually reviewed; original UI interaction not observed",
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
       "firstPassKind": "documentation-or-troubleshooting",
       "officialHtmlSha256": "586cb1e58b3a7506f6c923fe255aec4ee5b1102fa06d5ab40426a46e03692295",
       "officialHtmlCached": true,
-      "bodyReviewScope": "title-lead-headings-and-targeted-action-lines",
+      "bodyReviewScope": "full-official-article-text",
       "bodySourceSha256": "586cb1e58b3a7506f6c923fe255aec4ee5b1102fa06d5ab40426a46e03692295",
       "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/glossary.html",
-      "bodyFinding": "Terms or troubleshooting links explain existing topics without a distinct action outcome.",
+      "bodyFinding": "Reference definitions distinguish data source, database session, query console/file, introspection, DDL source and routine; they do not add an independent control.",
       "targetRefinement": {
         "previousTarget": "Reference, tutorial, installation, issue report, or troubleshooting article",
         "newTarget": "Reference index",
@@ -8368,16 +8461,16 @@
       "workGroup": "backlog-follow-up",
       "verdict": "settings-vendor-plugin",
       "target": "DG-OPTIONAL-HTTP-CLIENT",
-      "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "official-page-lead",
-      "confidence": "low-to-medium: targeted article sections checked; original UI not operated",
+      "reason": "Official article body manually reviewed; original UI interaction not observed",
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
       "firstPassKind": "vendor-or-plugin-specific",
       "officialHtmlSha256": "54f856dd109874a157dc57072257bed746e91be03d7068834314d340d8005ac0",
       "officialHtmlCached": true,
-      "bodyReviewScope": "title-lead-headings-and-targeted-action-lines",
+      "bodyReviewScope": "full-official-article-text",
       "bodySourceSha256": "54f856dd109874a157dc57072257bed746e91be03d7068834314d340d8005ac0",
       "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/http-client-crypto-api-reference.html",
-      "bodyFinding": "HTTP Client plugin supports request files, execution and response views; API-reference pages describe scripting rather than separate UI entry points.",
+      "bodyFinding": "Reference of script crypto and JWT helpers for optional HTTP Client handlers; API calls have no separate in-app entry point.",
       "targetRefinement": {
         "previousTarget": "Settings page, named DBMS/connector, or optional plugin scope",
         "newTarget": "DG-OPTIONAL-HTTP-CLIENT",
@@ -8390,16 +8483,16 @@
       "workGroup": "backlog-follow-up",
       "verdict": "settings-vendor-plugin",
       "target": "DG-OPTIONAL-HTTP-CLIENT",
-      "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "official-page-lead",
-      "confidence": "low-to-medium: targeted article sections checked; original UI not operated",
+      "reason": "Official article body manually reviewed; original UI interaction not observed",
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
       "firstPassKind": "vendor-or-plugin-specific",
       "officialHtmlSha256": "faaf54f0d0b41fedd80a17b2e3909b8a1cdb9c97b1d6acced4ea518d24b4b93f",
       "officialHtmlCached": true,
-      "bodyReviewScope": "title-lead-headings-and-targeted-action-lines",
+      "bodyReviewScope": "full-official-article-text",
       "bodySourceSha256": "faaf54f0d0b41fedd80a17b2e3909b8a1cdb9c97b1d6acced4ea518d24b4b93f",
       "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/http-client-in-product-code-editor.html",
-      "bodyFinding": "HTTP Client plugin supports request files, execution and response views; API-reference pages describe scripting rather than separate UI entry points.",
+      "bodyFinding": "Optional HTTP Client plugin: create .http/.rest file or scratch, use editor gutter/template/cURL/Postman actions and run configurations; Services shows response, tests and console, with request history and response links.",
       "targetRefinement": {
         "previousTarget": "Settings page, named DBMS/connector, or optional plugin scope",
         "newTarget": "DG-OPTIONAL-HTTP-CLIENT",
@@ -8434,16 +8527,16 @@
       "workGroup": "backlog-follow-up",
       "verdict": "settings-vendor-plugin",
       "target": "DG-OPTIONAL-HTTP-CLIENT",
-      "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "official-page-lead",
-      "confidence": "low-to-medium: targeted article sections checked; original UI not operated",
+      "reason": "Official article body manually reviewed; original UI interaction not observed",
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
       "firstPassKind": "vendor-or-plugin-specific",
       "officialHtmlSha256": "307c66d0426b1a57b4ba858de423b10fec82b9d37706a4f30f96dbca27bcb83c",
       "officialHtmlCached": true,
-      "bodyReviewScope": "title-lead-headings-and-targeted-action-lines",
+      "bodyReviewScope": "full-official-article-text",
       "bodySourceSha256": "307c66d0426b1a57b4ba858de423b10fec82b9d37706a4f30f96dbca27bcb83c",
       "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/http-client-variables.html",
-      "bodyFinding": "HTTP Client plugin supports request files, execution and response views; API-reference pages describe scripting rather than separate UI entry points.",
+      "bodyFinding": "Optional HTTP Client run menu chooses environment; public/private environment files and request-local/dynamic variables resolve before send, while unresolved variables produce notification and Alt+Enter initialization.",
       "targetRefinement": {
         "previousTarget": "Settings page, named DBMS/connector, or optional plugin scope",
         "newTarget": "DG-OPTIONAL-HTTP-CLIENT",
@@ -8478,16 +8571,16 @@
       "workGroup": "backlog-follow-up",
       "verdict": "settings-vendor-plugin",
       "target": "DG-OPTIONAL-HTTP-CLIENT",
-      "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "official-page-lead",
-      "confidence": "low-to-medium: targeted article sections checked; original UI not operated",
+      "reason": "Official article body manually reviewed; original UI interaction not observed",
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
       "firstPassKind": "vendor-or-plugin-specific",
       "officialHtmlSha256": "eb0729e36faa3b4c92c5017eab52d7f6b8f93e2e33f42eca34a35541fdd83085",
       "officialHtmlCached": true,
-      "bodyReviewScope": "title-lead-headings-and-targeted-action-lines",
+      "bodyReviewScope": "full-official-article-text",
       "bodySourceSha256": "eb0729e36faa3b4c92c5017eab52d7f6b8f93e2e33f42eca34a35541fdd83085",
       "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/http-response-handling-examples.html",
-      "bodyFinding": "HTTP Client plugin supports request files, execution and response views; API-reference pages describe scripting rather than separate UI entry points.",
+      "bodyFinding": "Optional HTTP Client script examples populate response Tests/Handler tabs, global variables and output; scripting examples are API contracts under the request workflow.",
       "targetRefinement": {
         "previousTarget": "Settings page, named DBMS/connector, or optional plugin scope",
         "newTarget": "DG-OPTIONAL-HTTP-CLIENT",
@@ -8500,16 +8593,16 @@
       "workGroup": "backlog-follow-up",
       "verdict": "settings-vendor-plugin",
       "target": "DG-OPTIONAL-HTTP-CLIENT",
-      "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "official-page-lead",
-      "confidence": "low-to-medium: targeted article sections checked; original UI not operated",
+      "reason": "Official article body manually reviewed; original UI interaction not observed",
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
       "firstPassKind": "vendor-or-plugin-specific",
       "officialHtmlSha256": "1af9ee73c3298d9c1b7853873394f15ebe94b1d94996d1a06a61ef12da415400",
       "officialHtmlCached": true,
-      "bodyReviewScope": "title-lead-headings-and-targeted-action-lines",
+      "bodyReviewScope": "full-official-article-text",
       "bodySourceSha256": "1af9ee73c3298d9c1b7853873394f15ebe94b1d94996d1a06a61ef12da415400",
       "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/http-response-reference.html",
-      "bodyFinding": "HTTP Client plugin supports request files, execution and response views; API-reference pages describe scripting rather than separate UI entry points.",
+      "bodyFinding": "Request/response object, header, body, cookie and stream methods are optional HTTP Client handler APIs, not a separate UI command.",
       "targetRefinement": {
         "previousTarget": "Settings page, named DBMS/connector, or optional plugin scope",
         "newTarget": "DG-OPTIONAL-HTTP-CLIENT",
@@ -8783,21 +8876,26 @@
       "workGroup": "backlog-follow-up",
       "verdict": "documentation-only",
       "target": "Operating-system installation lifecycle",
-      "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "official-page-lead",
-      "confidence": "low-to-medium: targeted article sections checked; original UI not operated",
+      "reason": "Official article body manually reviewed; original UI interaction not observed",
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
       "firstPassKind": "documentation-or-troubleshooting",
       "officialHtmlSha256": "5fed87d0abbd7a1da047209be4d4a2acb63934b07a629e1cb8520163cd00064f",
       "officialHtmlCached": true,
-      "bodyReviewScope": "title-lead-headings-and-targeted-action-lines",
+      "bodyReviewScope": "full-official-article-text",
       "bodySourceSha256": "5fed87d0abbd7a1da047209be4d4a2acb63934b07a629e1cb8520163cd00064f",
       "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/installation-guide.html",
-      "bodyFinding": "The page describes installing or removing DataGrip from the host OS, outside the in-app UI comparison.",
+      "bodyFinding": "Describes external Toolbox/standalone/silent/snap distribution and bundled runtime; no Java installation is required for DataGrip itself.",
       "targetRefinement": {
         "previousTarget": "Reference, tutorial, installation, issue report, or troubleshooting article",
         "newTarget": "Operating-system installation lifecycle",
         "reason": "Do not count host installation steps as editor controls."
-      }
+      },
+      "relatedTargets": [
+        "DG-NEW-UPDATE-UX",
+        "DG-GAP-CROSS-IDE-001"
+      ],
+      "sourceCaveat": "JetBrains Runtime/Toolbox packaging cannot be transplanted as Rocketbrain implementation requirements."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/integrated-tools.html",
@@ -8934,16 +9032,16 @@
       "workGroup": "backlog-follow-up",
       "verdict": "settings-vendor-plugin",
       "target": "DG-OPTIONAL-HTTP-CLIENT",
-      "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "official-page-lead",
-      "confidence": "low-to-medium: targeted article sections checked; original UI not operated",
+      "reason": "Official article body manually reviewed; original UI interaction not observed",
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
       "firstPassKind": "unclear",
       "officialHtmlSha256": "0cba1b6185cbf5f6df584e9e452540a1e2d7ecb16f495d176e5f2bb3f5194adf",
       "officialHtmlCached": true,
-      "bodyReviewScope": "title-lead-headings-and-targeted-action-lines",
+      "bodyReviewScope": "full-official-article-text",
       "bodySourceSha256": "0cba1b6185cbf5f6df584e9e452540a1e2d7ecb16f495d176e5f2bb3f5194adf",
       "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/javascript-api-supported-by-http-client.html",
-      "bodyFinding": "HTTP Client plugin supports request files, execution and response views; API-reference pages describe scripting rather than separate UI entry points.",
+      "bodyFinding": "Optional HTTP Client handler runtime supports selected JavaScript objects and host utilities; this is a scripting API reference, not a new UI flow.",
       "targetRefinement": {
         "previousTarget": "Settings page, named DBMS/connector, or optional plugin scope",
         "newTarget": "DG-OPTIONAL-HTTP-CLIENT",
@@ -9005,22 +9103,41 @@
       "title": "Kubernetes | DataGrip Documentation",
       "workGroup": "backlog-follow-up",
       "verdict": "settings-vendor-plugin",
-      "target": "DG-OPTIONAL-INFRA-TOOLS",
-      "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "official-page-lead",
-      "confidence": "low-to-medium: targeted article sections checked; original UI not operated",
+      "target": "DG-OPTIONAL-KUBERNETES",
+      "reason": "Official article body manually reviewed; original UI interaction not observed",
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
       "firstPassKind": "vendor-or-plugin-specific",
       "officialHtmlSha256": "4eb213968c5a31431289229b0b05811d6273861e018465754824a07aaa5799fb",
       "officialHtmlCached": true,
-      "bodyReviewScope": "title-lead-headings-and-targeted-action-lines",
+      "bodyReviewScope": "full-official-article-text",
       "bodySourceSha256": "4eb213968c5a31431289229b0b05811d6273861e018465754824a07aaa5799fb",
       "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/kubernetes.html",
-      "bodyFinding": "Infrastructure tooling has plugin, CLI and external cluster/runtime prerequisites; file editing, deployment and Services results require separate checks.",
+      "bodyFinding": "Kubernetes and Docker plugin prerequisites; kubectl and kubeconfig. Services shows clusters/resources. Database connection action fills a Data Sources dialog from a workload and starts port forwarding; same target can reuse an existing source.",
       "targetRefinement": {
-        "previousTarget": "Settings page, named DBMS/connector, or optional plugin scope",
-        "newTarget": "DG-OPTIONAL-INFRA-TOOLS",
-        "reason": "Scope infrastructure flows as conditional plugin capabilities."
-      }
+        "previousTarget": "DG-OPTIONAL-INFRA-TOOLS",
+        "newTarget": "DG-OPTIONAL-KUBERNETES",
+        "reason": "Full article separates this conditional plugin workflow from generic plugin settings."
+      },
+      "relatedTargets": [
+        "DG-OPTIONAL-INFRA-TOOLS",
+        "DG-003",
+        "DG-012",
+        "DG-095"
+      ],
+      "sourceCaveat": "Secret value reveal/copy is permission-sensitive; no real kubeconfig, token, secret or live cluster was examined.",
+      "targetRefinementHistory": [
+        {
+          "previousTarget": "Settings page, named DBMS/connector, or optional plugin scope",
+          "newTarget": "DG-OPTIONAL-INFRA-TOOLS",
+          "reason": "Scope infrastructure flows as conditional plugin capabilities."
+        },
+        {
+          "previousTarget": "DG-OPTIONAL-INFRA-TOOLS",
+          "newTarget": "DG-OPTIONAL-KUBERNETES",
+          "reason": "Full article separates this conditional plugin workflow from generic plugin settings."
+        }
+      ]
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/language-and-region.html",
@@ -9436,22 +9553,40 @@
       "title": "Markdown | DataGrip Documentation",
       "workGroup": "backlog-follow-up",
       "verdict": "settings-vendor-plugin",
-      "target": "DG-OPTIONAL-FILE-LANGUAGES",
-      "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "official-page-lead",
-      "confidence": "low-to-medium: targeted article sections checked; original UI not operated",
+      "target": "DG-OPTIONAL-MARKDOWN-EDITOR",
+      "reason": "Official article body manually reviewed; original UI interaction not observed",
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
       "firstPassKind": "unclear",
       "officialHtmlSha256": "bfb50f9ba161a5ed219bbd8dbf6b067ed2b4e6206eda60cf3ededb669563b30c",
       "officialHtmlCached": true,
-      "bodyReviewScope": "title-lead-headings-and-targeted-action-lines",
+      "bodyReviewScope": "full-official-article-text",
       "bodySourceSha256": "bfb50f9ba161a5ed219bbd8dbf6b067ed2b4e6206eda60cf3ededb669563b30c",
       "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/markdown.html",
-      "bodyFinding": "Non-SQL file editing or run configuration is described under a language plugin or editor-specific setting; it does not prove built-in SQL/DB capability.",
+      "bodyFinding": "Markdown requires a separately enabled plugin. Its editor has a floating formatting toolbar, preview modes, link navigation, table controls and import/export; shell commands require Shell Script plugin, diagrams have extra plugin/extension conditions.",
       "targetRefinement": {
-        "previousTarget": "Settings page, named DBMS/connector, or optional plugin scope",
-        "newTarget": "DG-OPTIONAL-FILE-LANGUAGES",
-        "reason": "Scope language-specific tooling apart from the core SQL editor."
-      }
+        "previousTarget": "DG-OPTIONAL-FILE-LANGUAGES",
+        "newTarget": "DG-OPTIONAL-MARKDOWN-EDITOR",
+        "reason": "Full article separates this conditional plugin workflow from generic plugin settings."
+      },
+      "relatedTargets": [
+        "DG-NEW-PLUGIN-MANAGEMENT",
+        "DG-NEW-SMART-KEYS",
+        "DG-CAND-CODE-STYLE-SCHEMES"
+      ],
+      "sourceCaveat": "Do not interpret this optional Markdown editor as evidence of SQL notebook parity.",
+      "targetRefinementHistory": [
+        {
+          "previousTarget": "Settings page, named DBMS/connector, or optional plugin scope",
+          "newTarget": "DG-OPTIONAL-FILE-LANGUAGES",
+          "reason": "Scope language-specific tooling apart from the core SQL editor."
+        },
+        {
+          "previousTarget": "DG-OPTIONAL-FILE-LANGUAGES",
+          "newTarget": "DG-OPTIONAL-MARKDOWN-EDITOR",
+          "reason": "Full article separates this conditional plugin workflow from generic plugin settings."
+        }
+      ]
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/mastering-keyboard-shortcuts.html",
@@ -9474,15 +9609,15 @@
       "workGroup": "backlog-follow-up",
       "verdict": "existing-96-row",
       "target": "DG-090",
-      "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "official-page-lead",
-      "confidence": "low-to-medium: UI procedure and tool categories checked; full parameter catalog not reviewed; original UI not operated",
+      "reason": "Official article body manually reviewed; original UI interaction not observed",
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
       "firstPassKind": "existing-96-reference",
       "bodySourceSha256": "40cc204eba5c88a35a8f2e95fa6ade87855bf1029ab5c76ff5c5e8f980f3327e",
-      "bodyReviewScope": "UI setup and tool-category structured scan; exhaustive tool parameter list not checked",
+      "bodyReviewScope": "full-official-article-text-including-api-catalog",
       "officialHtmlSha256": "40cc204eba5c88a35a8f2e95fa6ade87855bf1029ab5c76ff5c5e8f980f3327e",
       "officialHtmlCached": true,
-      "bodyFinding": "Bundled MCP Server plugin is enabled through Settings | AI | MCP Server with a consent dialog; client auto/manual setup, project scope, command confirmation and exposed-tool toggles are distinct. API parameter list remains unreviewed.",
+      "bodyFinding": "Bundled MCP plugin: Settings | AI | MCP Server enables with access consent; client auto/project/manual transport setup, command confirmation, terminal suggestions, exposed-tool and router-only controls are UI. The long DB/analysis/code/file/terminal/VCS catalog is an external MCP API contract; recent SQL queries require a paid plan and read-only DB access needs a restricted DB user.",
       "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/mcp-server.html"
     },
     {
@@ -10325,21 +10460,25 @@
       "workGroup": "backlog-follow-up",
       "verdict": "documentation-only",
       "target": "macOS keymap reference",
-      "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "official-page-lead",
-      "confidence": "low-to-medium: targeted article sections checked; original UI not operated",
+      "reason": "Official article body manually reviewed; original UI interaction not observed",
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
       "firstPassKind": "documentation-or-troubleshooting",
       "officialHtmlSha256": "be04fc97694c1ac727bef936282f4121c4db4e77cf882e8f059b01a8296c49a4",
       "officialHtmlCached": true,
-      "bodyReviewScope": "title-lead-headings-and-targeted-action-lines",
+      "bodyReviewScope": "full-official-article-text",
       "bodySourceSha256": "be04fc97694c1ac727bef936282f4121c4db4e77cf882e8f059b01a8296c49a4",
       "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/reference-keymap-mac-default.html",
-      "bodyFinding": "This is a macOS shortcut list and does not alter the Windows default-keymap acceptance.",
+      "bodyFinding": "Enumerates macOS bindings across editing, navigation, debugger, VCS and tool windows. It does not establish Windows default key assignments.",
       "targetRefinement": {
         "previousTarget": "Reference, tutorial, installation, issue report, or troubleshooting article",
         "newTarget": "macOS keymap reference",
         "reason": "Keep platform-specific reference separate from the Windows keyboard target."
-      }
+      },
+      "relatedTargets": [
+        "DG-096"
+      ],
+      "sourceCaveat": "Do not mix ⌘/⌥/⌃ mappings with Windows Ctrl/Alt/Shift completion counts."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/reference-keymap-win-default.html",
@@ -10428,65 +10567,105 @@
       "workGroup": "backlog-follow-up",
       "verdict": "documentation-only",
       "target": "JetBrains product or license information",
-      "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "official-page-lead",
-      "confidence": "low-to-medium: targeted article sections checked; original UI not operated",
+      "reason": "Official article body manually reviewed; original UI interaction not observed",
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
       "firstPassKind": "documentation-or-troubleshooting",
       "officialHtmlSha256": "7ad1b8dba69d02b01f41343137e781d4e7637dc5a4a980162decbbf85c216a53",
       "officialHtmlCached": true,
-      "bodyReviewScope": "title-lead-headings-and-targeted-action-lines",
+      "bodyReviewScope": "full-official-article-text",
       "bodySourceSha256": "7ad1b8dba69d02b01f41343137e781d4e7637dc5a4a980162decbbf85c216a53",
       "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/register.html",
-      "bodyFinding": "Product-specific licensing/FAQ material does not define Rocketbrain feature parity.",
+      "bodyFinding": "The page defines JetBrains account and paid/non-commercial license activation, with browser/token fallback and account switching. It is vendor-specific commercial logic.",
       "targetRefinement": {
         "previousTarget": "Reference, tutorial, installation, issue report, or troubleshooting article",
         "newTarget": "JetBrains product or license information",
         "reason": "Keep vendor commercial material outside functional parity counts."
-      }
+      },
+      "relatedTargets": [],
+      "sourceCaveat": "Commercial/legal terms and brand identity are excluded from clean-room functional copying."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/regular-expression-syntax-reference.html",
       "title": "Regular expression syntax reference | DataGrip Documentation",
       "workGroup": "backlog-follow-up",
-      "verdict": "documentation-only",
-      "target": "Regex syntax reference",
-      "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "official-page-lead",
-      "confidence": "low-to-medium: targeted article sections checked; original UI not operated",
+      "verdict": "new-independent-flow",
+      "target": "DG-CAND-REGEX-EDITOR-TOOLS",
+      "reason": "Official article body manually reviewed; original UI interaction not observed",
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
       "firstPassKind": "unclear",
       "officialHtmlSha256": "a3dcc98dfb8f66e82dfb81ae03e908a26fec24943dc247c6b72955aabe475a5e",
       "officialHtmlCached": true,
-      "bodyReviewScope": "title-lead-headings-and-targeted-action-lines",
+      "bodyReviewScope": "full-official-article-text",
       "bodySourceSha256": "a3dcc98dfb8f66e82dfb81ae03e908a26fec24943dc247c6b72955aabe475a5e",
       "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/regular-expression-syntax-reference.html",
-      "bodyFinding": "The page defines expression syntax used by search and replace; the UI flow is elsewhere.",
-      "targetRefinement": {
-        "previousTarget": "Reference, tutorial, installation, issue report, or troubleshooting article",
-        "newTarget": "Regex syntax reference",
-        "reason": "Do not count syntax reference as another search feature."
-      }
+      "bodyFinding": "Besides regex syntax, editor Alt+Enter intentions open Check RegExp match dialog, Explain regular expression tooltip, and Edit RegExp Fragment synchronized split scratchpad; close with Ctrl+F4.",
+      "previousTriage": {
+        "verdict": "documentation-only",
+        "target": "Regex syntax reference",
+        "reviewBasis": "official-page-lead"
+      },
+      "correctionReason": "The syntax page also documents three triggered editor intentions with a dialog, tooltip and synchronized split editor.",
+      "targetRefinementHistory": [
+        {
+          "previousTarget": "Reference, tutorial, installation, issue report, or troubleshooting article",
+          "newTarget": "Regex syntax reference",
+          "reason": "Do not count syntax reference as another search feature."
+        }
+      ]
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/release-notes-datagrip.html",
       "title": "Release notes | DataGrip Documentation",
       "workGroup": "backlog-follow-up",
       "verdict": "documentation-only",
-      "target": "Release notes",
-      "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "official-page-lead",
-      "confidence": "low-to-medium: targeted article sections checked; original UI not operated",
+      "target": "Existing 2026.3 rows and gap contracts",
+      "reason": "Official article body manually reviewed; original UI interaction not observed",
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
       "firstPassKind": "existing-96-reference",
       "officialHtmlSha256": "bd23dfbb07dcc0afc6c13c24d8a3d14d715a2e16f1698b116d3eb85a8d1b0ae0",
       "officialHtmlCached": true,
-      "bodyReviewScope": "title-lead-headings-and-targeted-action-lines",
+      "bodyReviewScope": "full-official-article-text",
       "bodySourceSha256": "bd23dfbb07dcc0afc6c13c24d8a3d14d715a2e16f1698b116d3eb85a8d1b0ae0",
       "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/release-notes-datagrip.html",
-      "bodyFinding": "Version change descriptions are source context, not a separate control or result.",
+      "bodyFinding": "Current-version change log supplies concrete entry/result details and explicit limits: MySQL/MariaDB implicit DDL commits are not tracked; SQL Server transaction statements do not update buttons.",
       "targetRefinement": {
-        "previousTarget": "Reference, tutorial, installation, issue report, or troubleshooting article",
-        "newTarget": "Release notes",
-        "reason": "Keep release notes out of the interaction inventory."
-      }
+        "previousTarget": "Release notes",
+        "newTarget": "Existing 2026.3 rows and gap contracts",
+        "reason": "Release notes describe deltas in existing flows, not a standalone action."
+      },
+      "relatedTargets": [
+        "DG-024",
+        "DG-048",
+        "DG-054",
+        "DG-058",
+        "DG-068",
+        "DG-091",
+        "DG-092",
+        "DG-093",
+        "DG-095",
+        "DG-GAP-2026-3-RESULT-UI-001",
+        "DG-GAP-2026-3-COLUMNS-001",
+        "DG-GAP-2026-3-TX-STATE-001",
+        "DG-GAP-2026-3-TOOL-BAR-001",
+        "DG-GAP-2026-3-WORKSPACE-DATA-SOURCE-001",
+        "DG-GAP-PROJECT-FILES-001"
+      ],
+      "sourceCaveat": "Treat this as version delta evidence, not proof that Rocketbrain implements or that every result is editable.",
+      "targetRefinementHistory": [
+        {
+          "previousTarget": "Reference, tutorial, installation, issue report, or troubleshooting article",
+          "newTarget": "Release notes",
+          "reason": "Keep release notes out of the interaction inventory."
+        },
+        {
+          "previousTarget": "Release notes",
+          "newTarget": "Existing 2026.3 rows and gap contracts",
+          "reason": "Release notes describe deltas in existing flows, not a standalone action."
+        }
+      ]
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/rename-dialog-for-a-directory.html",
@@ -10738,22 +10917,30 @@
       "workGroup": "backlog-follow-up",
       "verdict": "settings-vendor-plugin",
       "target": "DG-OPTIONAL-CONTAINER-TOOLS",
-      "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "official-page-lead",
-      "confidence": "low-to-medium: targeted article sections checked; original UI not operated",
+      "reason": "Official article body manually reviewed; original UI interaction not observed",
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
       "firstPassKind": "documentation-or-troubleshooting",
       "officialHtmlSha256": "a2cfce48d4efed22d69c56696880eaa7e63bb2249916aa0daaf7891daac62bd5",
       "officialHtmlCached": true,
-      "bodyReviewScope": "title-lead-headings-and-targeted-action-lines",
+      "bodyReviewScope": "full-official-article-text",
       "bodySourceSha256": "a2cfce48d4efed22d69c56696880eaa7e63bb2249916aa0daaf7891daac62bd5",
       "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/run_postgresql_sakila_database_in_docker_container.html",
-      "bodyFinding": "The tutorial runs a PostgreSQL fixture through the Docker plugin and belongs to conditional container tooling.",
+      "bodyFinding": "Docker plugin/engine and Git prerequisites; Compose run configuration starts container, source connection tests it, Files attaches dump directory, SQL file Run chooses target and executes.",
       "previousTriage": {
         "verdict": "documentation-only",
         "target": "Reference, tutorial, installation, issue report, or troubleshooting article",
         "reviewBasis": "manual-title-slug"
       },
-      "correctionReason": "A procedural Docker example is not merely documentation-only."
+      "correctionReason": "A procedural Docker example is not merely documentation-only.",
+      "relatedTargets": [
+        "DG-003",
+        "DG-015",
+        "DG-044",
+        "DG-045",
+        "DG-GAP-PROJECT-FILES-001"
+      ],
+      "sourceCaveat": "The tutorial contains unrelated Go project/file creation steps and sample connection credentials; neither is copied as a DataGrip requirement or audit value."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/run-a-query.html",
@@ -13326,22 +13513,39 @@
       "title": "Terraform | DataGrip Documentation",
       "workGroup": "backlog-follow-up",
       "verdict": "settings-vendor-plugin",
-      "target": "DG-OPTIONAL-INFRA-TOOLS",
-      "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "official-page-lead",
-      "confidence": "low-to-medium: targeted article sections checked; original UI not operated",
+      "target": "DG-OPTIONAL-TERRAFORM",
+      "reason": "Official article body manually reviewed; original UI interaction not observed",
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
       "firstPassKind": "vendor-or-plugin-specific",
       "officialHtmlSha256": "58bf868de79bcededc492bec551a3859a0323a09f762e75797d2bca9bda2ea3e",
       "officialHtmlCached": true,
-      "bodyReviewScope": "title-lead-headings-and-targeted-action-lines",
+      "bodyReviewScope": "full-official-article-text",
       "bodySourceSha256": "58bf868de79bcededc492bec551a3859a0323a09f762e75797d2bca9bda2ea3e",
       "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/terraform.html",
-      "bodyFinding": "Infrastructure tooling has plugin, CLI and external cluster/runtime prerequisites; file editing, deployment and Services results require separate checks.",
+      "bodyFinding": "Terraform and HCL plugin plus local executable enable file templates, Ctrl+B navigation, Shift+F6 rename, code completion, inspections, run configurations and metadata regeneration after init.",
       "targetRefinement": {
-        "previousTarget": "Settings page, named DBMS/connector, or optional plugin scope",
-        "newTarget": "DG-OPTIONAL-INFRA-TOOLS",
-        "reason": "Scope infrastructure flows as conditional plugin capabilities."
-      }
+        "previousTarget": "DG-OPTIONAL-INFRA-TOOLS",
+        "newTarget": "DG-OPTIONAL-TERRAFORM",
+        "reason": "Full article separates this conditional plugin workflow from generic plugin settings."
+      },
+      "relatedTargets": [
+        "DG-OPTIONAL-INFRA-TOOLS",
+        "DG-GAP-IDE-SHELL-TOOLS-001"
+      ],
+      "sourceCaveat": "Apply/Destroy can change external infrastructure; no real cloud or Terraform command was executed.",
+      "targetRefinementHistory": [
+        {
+          "previousTarget": "Settings page, named DBMS/connector, or optional plugin scope",
+          "newTarget": "DG-OPTIONAL-INFRA-TOOLS",
+          "reason": "Scope infrastructure flows as conditional plugin capabilities."
+        },
+        {
+          "previousTarget": "DG-OPTIONAL-INFRA-TOOLS",
+          "newTarget": "DG-OPTIONAL-TERRAFORM",
+          "reason": "Full article separates this conditional plugin workflow from generic plugin settings."
+        }
+      ]
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/testing.html",
@@ -14617,23 +14821,38 @@
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/yaml.html",
       "title": "YAML | DataGrip Documentation",
       "workGroup": "backlog-follow-up",
-      "verdict": "settings-vendor-plugin",
-      "target": "DG-OPTIONAL-FILE-LANGUAGES",
-      "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "official-page-lead",
-      "confidence": "low-to-medium: targeted article sections checked; original UI not operated",
+      "verdict": "new-independent-flow",
+      "target": "DG-CAND-YAML-EDITOR",
+      "reason": "Official article body manually reviewed; original UI interaction not observed",
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
       "firstPassKind": "unclear",
       "officialHtmlSha256": "c8a26e7f94896c85c8611a68dd57265bb65ed5ef036379030f24410db0cb52c5",
       "officialHtmlCached": true,
-      "bodyReviewScope": "title-lead-headings-and-targeted-action-lines",
+      "bodyReviewScope": "full-official-article-text",
       "bodySourceSha256": "c8a26e7f94896c85c8611a68dd57265bb65ed5ef036379030f24410db0cb52c5",
       "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/yaml.html",
-      "bodyFinding": "Non-SQL file editing or run configuration is described under a language plugin or editor-specific setting; it does not prove built-in SQL/DB capability.",
-      "targetRefinement": {
-        "previousTarget": "Settings page, named DBMS/connector, or optional plugin scope",
-        "newTarget": "DG-OPTIONAL-FILE-LANGUAGES",
-        "reason": "Scope language-specific tooling apart from the core SQL editor."
-      }
+      "bodyFinding": "YAML editor supports anchors/aliases, schema switching, schema-based fill actions, Ctrl+B navigation, Shift+F6 rename, Structure, smart typing/paste and moving nested entries.",
+      "relatedTargets": [
+        "DG-NEW-SMART-KEYS",
+        "DG-034",
+        "DG-037",
+        "DG-039"
+      ],
+      "sourceCaveat": "The article makes no explicit bundled-versus-optional plugin claim; installed DataGrip availability remains unverified.",
+      "previousTriage": {
+        "verdict": "settings-vendor-plugin",
+        "target": "DG-OPTIONAL-FILE-LANGUAGES",
+        "reviewBasis": "official-page-lead"
+      },
+      "correctionReason": "YAML navigation, schema mapping and structural editing form a separate user workflow; plugin availability remains unverified.",
+      "targetRefinementHistory": [
+        {
+          "previousTarget": "Settings page, named DBMS/connector, or optional plugin scope",
+          "newTarget": "DG-OPTIONAL-FILE-LANGUAGES",
+          "reason": "Scope language-specific tooling apart from the core SQL editor."
+        }
+      ]
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/zooming-in-the-editor.html",
@@ -14655,10 +14874,10 @@
   "bodyReviewMethod": {
     "source": "JetBrains DataGrip 2026.3 official article HTML",
     "cachedOutsideRepository": true,
-    "fullArticle": "Read all extracted article text for listed full-body entries",
-    "leadOnly": "Partial review: 19 articles checked by title, lead, headings and relevant action lines; MCP Server checked for UI setup and tool categories but not its full API parameter catalog",
+    "fullArticle": "All 557 extracted official article texts read for user-visible actions, conditions and API-only limits; this is not an installed-app parity test.",
+    "leadOnly": "None remaining; all 557 official articles received a full-body contract review.",
     "fullBodyOrUIParityNotInferredFromLead": true,
-    "htmlCacheCoverage": "All 557 official HTML articles downloaded and SHA-256 checked; cached outside repository; not equivalent to a full-body human review"
+    "htmlCacheCoverage": "All 557 official article HTML files cached outside repository with URL and SHA-256; cache coverage is distinct from original UI verification."
   },
   "workflowContractFindings": [
     {

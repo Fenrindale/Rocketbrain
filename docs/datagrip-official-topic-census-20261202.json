@@ -1727,7 +1727,7 @@
       "manualTriage": {
         "verdict": "settings-vendor-plugin",
         "target": "DG-OPTIONAL-CONTAINER-TOOLS",
-        "reviewBasis": "official-page-lead",
+        "reviewBasis": "official-page-body",
         "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/run_postgresql_sakila_database_in_docker_container.html",
         "correctionReason": "A procedural Docker example is not merely documentation-only.",
         "previousTriage": {
@@ -2949,7 +2949,7 @@
       "manualTriage": {
         "verdict": "settings-vendor-plugin",
         "target": "DG-OPTIONAL-HTTP-CLIENT",
-        "reviewBasis": "official-page-lead",
+        "reviewBasis": "official-page-body",
         "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/exploring-http-syntax.html"
       },
       "officialHtmlSha256": "50e9fcf7ad9b73e8d3b7f8ce1c852c8ae93b2de8045224de77ba27949ee5e40c",
@@ -3002,8 +3002,8 @@
       "reviewLevel": "automated first-pass, not a functional parity determination",
       "manualTriage": {
         "verdict": "documentation-only",
-        "target": "JetBrains product or license information",
-        "reviewBasis": "official-page-lead",
+        "target": "Existing provider, Explorer, grid, file and VCS contracts",
+        "reviewBasis": "official-page-body",
         "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/faq-about-datagrip.html"
       },
       "officialHtmlSha256": "2fc77b8ab86ad5982a9866779dc3a7c001546d42755463c7912d045cdce83318",
@@ -3509,7 +3509,7 @@
       "manualTriage": {
         "verdict": "settings-vendor-plugin",
         "target": "DG-OPTIONAL-HTTP-CLIENT",
-        "reviewBasis": "official-page-lead",
+        "reviewBasis": "official-page-body",
         "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/http-client-variables.html"
       },
       "officialHtmlSha256": "307c66d0426b1a57b4ba858de423b10fec82b9d37706a4f30f96dbca27bcb83c",
@@ -3541,7 +3541,7 @@
       "manualTriage": {
         "verdict": "settings-vendor-plugin",
         "target": "DG-OPTIONAL-HTTP-CLIENT",
-        "reviewBasis": "official-page-lead",
+        "reviewBasis": "official-page-body",
         "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/http-client-crypto-api-reference.html"
       },
       "officialHtmlSha256": "54f856dd109874a157dc57072257bed746e91be03d7068834314d340d8005ac0",
@@ -3573,7 +3573,7 @@
       "manualTriage": {
         "verdict": "settings-vendor-plugin",
         "target": "DG-OPTIONAL-HTTP-CLIENT",
-        "reviewBasis": "official-page-lead",
+        "reviewBasis": "official-page-body",
         "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/http-response-handling-examples.html"
       },
       "officialHtmlSha256": "eb0729e36faa3b4c92c5017eab52d7f6b8f93e2e33f42eca34a35541fdd83085",
@@ -3605,7 +3605,7 @@
       "manualTriage": {
         "verdict": "settings-vendor-plugin",
         "target": "DG-OPTIONAL-HTTP-CLIENT",
-        "reviewBasis": "official-page-lead",
+        "reviewBasis": "official-page-body",
         "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/http-response-reference.html"
       },
       "officialHtmlSha256": "1af9ee73c3298d9c1b7853873394f15ebe94b1d94996d1a06a61ef12da415400",
@@ -3755,7 +3755,7 @@
       "manualTriage": {
         "verdict": "settings-vendor-plugin",
         "target": "DG-OPTIONAL-HTTP-CLIENT",
-        "reviewBasis": "official-page-lead",
+        "reviewBasis": "official-page-body",
         "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/http-client-in-product-code-editor.html"
       },
       "officialHtmlSha256": "faaf54f0d0b41fedd80a17b2e3909b8a1cdb9c97b1d6acced4ea518d24b4b93f",
@@ -4013,7 +4013,7 @@
       "manualTriage": {
         "verdict": "documentation-only",
         "target": "Operating-system installation lifecycle",
-        "reviewBasis": "official-page-lead",
+        "reviewBasis": "official-page-body",
         "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/installation-guide.html"
       },
       "officialHtmlSha256": "5fed87d0abbd7a1da047209be4d4a2acb63934b07a629e1cb8520163cd00064f",
@@ -4169,7 +4169,7 @@
       "manualTriage": {
         "verdict": "settings-vendor-plugin",
         "target": "DG-OPTIONAL-HTTP-CLIENT",
-        "reviewBasis": "official-page-lead",
+        "reviewBasis": "official-page-body",
         "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/javascript-api-supported-by-http-client.html"
       },
       "officialHtmlSha256": "0cba1b6185cbf5f6df584e9e452540a1e2d7ecb16f495d176e5f2bb3f5194adf",
@@ -4206,8 +4206,8 @@
       "reviewLevel": "automated first-pass, not a functional parity determination",
       "manualTriage": {
         "verdict": "settings-vendor-plugin",
-        "target": "DG-OPTIONAL-INFRA-TOOLS",
-        "reviewBasis": "official-page-lead",
+        "target": "DG-OPTIONAL-KUBERNETES",
+        "reviewBasis": "official-page-body",
         "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/kubernetes.html"
       },
       "officialHtmlSha256": "4eb213968c5a31431289229b0b05811d6273861e018465754824a07aaa5799fb",
@@ -4391,7 +4391,7 @@
       "manualTriage": {
         "verdict": "existing-96-row",
         "target": "DG-090",
-        "reviewBasis": "official-page-lead",
+        "reviewBasis": "official-page-body",
         "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/mcp-server.html"
       },
       "officialHtmlSha256": "40cc204eba5c88a35a8f2e95fa6ade87855bf1029ab5c76ff5c5e8f980f3327e",
@@ -4572,8 +4572,8 @@
       "reviewLevel": "automated first-pass, not a functional parity determination",
       "manualTriage": {
         "verdict": "settings-vendor-plugin",
-        "target": "DG-OPTIONAL-FILE-LANGUAGES",
-        "reviewBasis": "official-page-lead",
+        "target": "DG-OPTIONAL-MARKDOWN-EDITOR",
+        "reviewBasis": "official-page-body",
         "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/markdown.html"
       },
       "officialHtmlSha256": "bfb50f9ba161a5ed219bbd8dbf6b067ed2b4e6206eda60cf3ededb669563b30c",
@@ -5349,7 +5349,7 @@
       "manualTriage": {
         "verdict": "documentation-only",
         "target": "macOS keymap reference",
-        "reviewBasis": "official-page-lead",
+        "reviewBasis": "official-page-body",
         "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/reference-keymap-mac-default.html"
       },
       "officialHtmlSha256": "be04fc97694c1ac727bef936282f4121c4db4e77cf882e8f059b01a8296c49a4",
@@ -5429,7 +5429,7 @@
       "manualTriage": {
         "verdict": "documentation-only",
         "target": "JetBrains product or license information",
-        "reviewBasis": "official-page-lead",
+        "reviewBasis": "official-page-body",
         "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/register.html"
       },
       "officialHtmlSha256": "7ad1b8dba69d02b01f41343137e781d4e7637dc5a4a980162decbbf85c216a53",
@@ -5459,9 +5459,9 @@
       "reason": "Title alone does not establish a distinct feature or an existing-row mapping",
       "reviewLevel": "automated first-pass, not a functional parity determination",
       "manualTriage": {
-        "verdict": "documentation-only",
-        "target": "Regex syntax reference",
-        "reviewBasis": "official-page-lead",
+        "verdict": "new-independent-flow",
+        "target": "DG-CAND-REGEX-EDITOR-TOOLS",
+        "reviewBasis": "official-page-body",
         "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/regular-expression-syntax-reference.html"
       },
       "officialHtmlSha256": "a3dcc98dfb8f66e82dfb81ae03e908a26fec24943dc247c6b72955aabe475a5e",
@@ -5476,8 +5476,8 @@
       "reviewLevel": "automated first-pass, not a functional parity determination",
       "manualTriage": {
         "verdict": "documentation-only",
-        "target": "Release notes",
-        "reviewBasis": "official-page-lead",
+        "target": "Existing 2026.3 rows and gap contracts",
+        "reviewBasis": "official-page-body",
         "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/release-notes-datagrip.html"
       },
       "officialHtmlSha256": "bd23dfbb07dcc0afc6c13c24d8a3d14d715a2e16f1698b116d3eb85a8d1b0ae0",
@@ -9255,9 +9255,9 @@
       "reason": "Title alone does not establish a distinct feature or an existing-row mapping",
       "reviewLevel": "automated first-pass, not a functional parity determination",
       "manualTriage": {
-        "verdict": "settings-vendor-plugin",
-        "target": "DG-OPTIONAL-FILE-LANGUAGES",
-        "reviewBasis": "official-page-lead",
+        "verdict": "new-independent-flow",
+        "target": "DG-CAND-YAML-EDITOR",
+        "reviewBasis": "official-page-body",
         "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/yaml.html"
       },
       "officialHtmlSha256": "c8a26e7f94896c85c8611a68dd57265bb65ed5ef036379030f24410db0cb52c5",
@@ -9563,7 +9563,7 @@
       "manualTriage": {
         "verdict": "documentation-only",
         "target": "Reference index",
-        "reviewBasis": "official-page-lead",
+        "reviewBasis": "official-page-body",
         "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/glossary.html"
       },
       "officialHtmlSha256": "586cb1e58b3a7506f6c923fe255aec4ee5b1102fa06d5ab40426a46e03692295",
@@ -9594,8 +9594,8 @@
       "reviewLevel": "automated first-pass, not a functional parity determination",
       "manualTriage": {
         "verdict": "settings-vendor-plugin",
-        "target": "DG-OPTIONAL-INFRA-TOOLS",
-        "reviewBasis": "official-page-lead",
+        "target": "DG-OPTIONAL-TERRAFORM",
+        "reviewBasis": "official-page-body",
         "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/terraform.html"
       },
       "officialHtmlSha256": "58bf868de79bcededc492bec551a3859a0323a09f762e75797d2bca9bda2ea3e",
@@ -9642,19 +9642,19 @@
   ],
   "manualTriageSummary": {
     "totalReviewed": 557,
-    "officialBodyChecked": 537,
+    "officialBodyChecked": 557,
     "byVerdict": {
-      "new-independent-flow": 73,
+      "new-independent-flow": 75,
       "existing-gap-group": 160,
       "existing-96-row": 172,
-      "settings-vendor-plugin": 102,
-      "documentation-only": 50
+      "settings-vendor-plugin": 101,
+      "documentation-only": 49
     },
     "sourceFile": "datagrip-p0-topic-triage-20261202.json",
     "firstPassCountsRemainHistorical": true,
-    "officialLeadOnlyChecked": 20,
+    "officialLeadOnlyChecked": 0,
     "titleOnly": 0,
     "officialHtmlCached": 557,
-    "officialStructuredPartialChecked": 19
+    "officialStructuredPartialChecked": 0
   }
 }
