@@ -125,6 +125,11 @@ async function launch() {
     assert.equal(fs.realpathSync(ready.executable).toLowerCase(), executable.toLowerCase());
     assert.equal(fs.realpathSync(ready.appRoot).toLowerCase(), path.join(installation, 'resources', 'app').toLowerCase());
     assert.equal(ready.command, true, 'The installed app did not register its desktop updater.');
+    const importSettings = page.getByRole('dialog', { name: 'Import Settings' });
+    if (await importSettings.isVisible().catch(() => false)) {
+      await importSettings.getByRole('button', { name: 'Skip Import' }).click({ timeout: 10000 });
+      await importSettings.waitFor({ state: 'hidden', timeout: 10000 });
+    }
     await page.locator('.rb-workbench-header button[aria-label="Check for Updates"]').click({ timeout: 10000 });
 
     receipt = { installedVersion, storageScheme: ready.storageScheme, entryPoint: 'Rocketbrain header → Check for Updates' };
