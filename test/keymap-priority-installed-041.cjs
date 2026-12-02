@@ -73,11 +73,18 @@ if (mode === 'java') {
     'java-engine', 'rocketbrain-java-settings.json');
   engineSettings = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
   engineSettings = {
-    javaHome: engineSettings.javaHome || engineSettings.settings?.['rocketbrain.java.javaHome'],
-    serverPath: engineSettings.serverPath || engineSettings.settings?.['rocketbrain.java.serverPath']
+    javaHome: engineSettings.javaHome || engineSettings['rocketbrain.java.javaHome'] ||
+      engineSettings.settings?.['rocketbrain.java.javaHome'],
+    serverPath: engineSettings.serverPath || engineSettings['rocketbrain.java.serverPath'] ||
+      engineSettings.settings?.['rocketbrain.java.serverPath']
   };
-  assert.ok(fs.existsSync(path.join(engineSettings.javaHome, 'bin', 'java.exe')));
-  assert.ok(fs.existsSync(engineSettings.serverPath));
+  assert.ok(typeof engineSettings.javaHome === 'string' && engineSettings.javaHome,
+    'Managed Java home is missing.');
+  assert.ok(typeof engineSettings.serverPath === 'string' && engineSettings.serverPath,
+    'Managed Java server path is missing.');
+  assert.ok(fs.existsSync(path.join(engineSettings.javaHome, 'bin', 'java.exe')),
+    'Managed Java executable is missing.');
+  assert.ok(fs.existsSync(engineSettings.serverPath), 'Managed Java server path does not exist.');
 } else {
   const configPath = fs.realpathSync(process.env.ROCKETBRAIN_TEST_MYSQL_CONFIG ||
     process.env.ROCKETBRAIN_MYSQL_TEST_CONFIG || '');
