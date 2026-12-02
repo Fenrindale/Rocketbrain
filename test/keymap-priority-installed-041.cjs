@@ -1,0 +1,308 @@
+'use strict';
+
+// Exercise the installed Desktop with real key presses. DB setup uses only an
+// explicitly owned local fixture; the commands under test are never invoked here.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { spawn } = require('node:child_process');
+const { randomBytes } = require('node:crypto');
+const { setTimeout: delay } = require('node:timers/promises');
+const mysql = require('mysql2/promise');
+const { browserRuntime } = require('./helpers/browser-runtime');
+
+const [mode, executable, evidenceParent, expectedVersion] = process.argv.slice(2);
+assert.ok(['java', 'mysql', 'mariadb'].includes(mode) && executable && evidenceParent,
+  'Usage: node test/keymap-priority-installed-041.cjs <java|mysql|mariadb> <Rocketbrain.exe> <private evidence dir> [version]');
+const exe = fs.realpathSync(executable);
+assert.equal(path.basename(exe).toLowerCase(), 'rocketbrain.exe');
+const product = JSON.parse(fs.readFileSync(path.join(path.dirname(exe), 'resources', 'app', 'product.json'), 'utf8'));
+assert.equal(product.nameShort, 'Rocketbrain');
+const desktopVersion = product.rocketbrainDesktop?.version;
+assert.match(desktopVersion || '', /^\d+\.\d+\.\d+$/);
+if (expectedVersion) assert.equal(desktopVersion, expectedVersion);
+const { chromium } = browserRuntime();
+assert.ok(chromium, 'A local Playwright runtime is required.');
+fs.mkdirSync(evidenceParent, { recursive: true });
+const evidence = fs.mkdtempSync(path.join(fs.realpathSync(evidenceParent), 'keymap-041-' + mode + '-'));
+const profile = path.join(evidence, 'profile');
+const driver = path.join(evidence, 'driver');
+const monitor = path.join(evidence, 'monitor.json');
+const quit = path.join(evidence, 'quit');
+fs.mkdirSync(path.join(profile, 'User'), { recursive: true });
+fs.mkdirSync(driver);
+const readMonitor = () => fs.existsSync(monitor) ? JSON.parse(fs.readFileSync(monitor, 'utf8')) : null;
+const waitFor = async (probe, timeout, message) => {
+  const deadline = Date.now() + timeout;
+  while (Date.now() < deadline) {
+    const value = await probe();
+    if (value) return value;
+    await delay(250);
+  }
+  throw Error(message + '\nLast monitor: ' + JSON.stringify(readMonitor()));
+};
+
+let dbConfig, sourceName, tableName, javaFile, engineSettings;
+if (mode === 'java') {
+  const project = path.join(evidence, 'java-project');
+  const testDir = path.join(project, 'src', 'test', 'java', 'fixture');
+  fs.mkdirSync(testDir, { recursive: true });
+  fs.writeFileSync(path.join(project, 'pom.xml'), [
+    '<project xmlns="http://maven.apache.org/POM/4.0.0">',
+    '  <modelVersion>4.0.0</modelVersion>',
+    '  <groupId>fixture</groupId><artifactId>keymap-041</artifactId><version>1.0.0</version>',
+    '  <properties><maven.compiler.release>17</maven.compiler.release></properties>',
+    '  <dependencies><dependency><groupId>junit</groupId><artifactId>junit</artifactId>',
+    '    <version>4.13.2</version><scope>test</scope></dependency></dependencies>',
+    '</project>'
+  ].join('\n'));
+  javaFile = path.join(testDir, 'ShortcutProbeTest.java');
+  fs.writeFileSync(javaFile, [
+    'package fixture;',
+    'import org.junit.Test;',
+    'import static org.junit.Assert.assertEquals;',
+    'public class ShortcutProbeTest {',
+    '  @Test public void passesAtCaret() {',
+    '    assertEquals(42, 6 * 7);',
+    '  }',
+    '}'
+  ].join('\n') + '\n');
+  const settingsPath = process.env.RB_KEYMAP_JAVA_ENGINE_SETTINGS || path.join(
+    process.env.APPDATA || path.join(process.env.USERPROFILE, 'AppData', 'Roaming'),
+    'Rocketbrain', 'User', 'globalStorage', 'rocketbrain-local.rocketbrain',
+    'java-engine', 'rocketbrain-java-settings.json');
+  engineSettings = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
+  engineSettings = {
+    javaHome: engineSettings.javaHome || engineSettings.settings?.['rocketbrain.java.javaHome'],
+    serverPath: engineSettings.serverPath || engineSettings.settings?.['rocketbrain.java.serverPath']
+  };
+  assert.ok(fs.existsSync(path.join(engineSettings.javaHome, 'bin', 'java.exe')));
+  assert.ok(fs.existsSync(engineSettings.serverPath));
+} else {
+  const configPath = fs.realpathSync(process.env.ROCKETBRAIN_TEST_MYSQL_CONFIG ||
+    process.env.ROCKETBRAIN_MYSQL_TEST_CONFIG || '');
+  const owner = JSON.parse(fs.readFileSync(path.join(path.dirname(configPath), 'owner.json'), 'utf8'));
+  assert.equal(owner.kind, mode === 'mysql' ? 'RocketbrainDisposableOracleMysqlFixture-v1' :
+    'RocketbrainDisposableMariaDbFixture-v1');
+  dbConfig = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+  assert.equal(dbConfig.host, '127.0.0.1');
+  assert.equal(dbConfig.database, 'rocketbrain_fixture');
+  sourceName = 'Keymap 041 ' + randomBytes(4).toString('hex');
+  tableName = 'rb_keymap_041_' + randomBytes(4).toString('hex');
+}
+fs.writeFileSync(path.join(profile, 'User', 'settings.json'), JSON.stringify({
+  ...(engineSettings && {
+    'rocketbrain.java.enabled': true,
+    'rocketbrain.java.javaHome': engineSettings.javaHome,
+    'rocketbrain.java.serverPath': engineSettings.serverPath
+  }),
+  'security.workspace.trust.enabled': false,
+  'telemetry.telemetryLevel': 'off',
+  'update.mode': 'none'
+}, null, 2));
+fs.writeFileSync(path.join(driver, 'package.json'), JSON.stringify({
+  publisher: 'rocketbrain-smoke', name: 'keymap-priority-driver-041', version: '1.0.0',
+  engines: { vscode: '^1.100.0' }, main: './driver.cjs', activationEvents: ['onStartupFinished'],
+  extensionDependencies: ['rocketbrain-local.rocketbrain']
+}));
+fs.writeFileSync(path.join(driver, 'driver.cjs'), `
+const fs = require('node:fs');
+const vscode = require('vscode');
+const read = file => JSON.parse(fs.readFileSync(file, 'utf8'));
+exports.activate = async context => {
+  const extension = vscode.extensions.getExtension('rocketbrain-local.rocketbrain');
+  const api = await extension.activate();
+  const mode = process.env.RB_KEYMAP_MODE;
+  let sourceId;
+  if (mode === 'java') {
+    await vscode.commands.executeCommand('rocketbrain.mode.intellij');
+    const uri = vscode.Uri.file(process.env.RB_KEYMAP_JAVA_FILE);
+    const document = await vscode.workspace.openTextDocument(uri);
+    const editor = await vscode.window.showTextDocument(document);
+    const line = document.getText().split(/\\r?\\n/).findIndex(value => value.includes('passesAtCaret'));
+    editor.selection = new vscode.Selection(line, 29, line, 29);
+    await api.java.start();
+    await api.javaTesting.discover();
+  } else {
+    await vscode.commands.executeCommand('rocketbrain.mode.datagrip');
+    const config = read(process.env.RB_KEYMAP_DB_CONFIG);
+    const saved = await api.dbConnections.save({
+      profile: { name: process.env.RB_KEYMAP_SOURCE_NAME, group: 'Owned keymap fixture', color: 'blue',
+        host: config.host, port: config.port, user: config.user, database: config.database,
+        tls: { mode: 'disabled' }, ssh: null },
+      password: config.password, rememberPassword: true, connectAfterSave: true
+    });
+    sourceId = saved.id;
+    await api.dbConnections.revealSource(sourceId, undefined, () => {});
+  }
+  let busy = false;
+  const timer = setInterval(async () => {
+    if (fs.existsSync(process.env.RB_KEYMAP_QUIT)) {
+      clearInterval(timer);
+      await vscode.commands.executeCommand('workbench.action.quit');
+      return;
+    }
+    if (busy) return;
+    busy = true;
+    try {
+      const snapshot = mode === 'java' ? api.javaTesting.snapshot() : null;
+      const report = { extensionVersion: extension.packageJSON.version, mode,
+        activeUri: vscode.window.activeTextEditor?.document.uri.toString(),
+        activeLanguage: vscode.window.activeTextEditor?.document.languageId,
+        ...(mode === 'java' ? {
+          javaReady: api.java.getState().ready,
+          testState: snapshot.state,
+          tests: snapshot.tests.map(item => ({ className: item.className, methodName: item.methodName,
+            nativeId: item.nativeId, uri: item.uri })),
+          lastReport: snapshot.lastReport
+        } : {
+          sourceId,
+          activeSourceId: api.activeConnectionProfile()?.id,
+          tables: api.schema().map(item => item.name),
+          sources: api.dbConnections.list().map(item => ({ id: item.id, name: item.profile.name,
+            hasSavedPassword: item.hasSavedPassword })),
+          clipboard: await vscode.env.clipboard.readText(),
+          editorText: vscode.window.activeTextEditor?.document.getText() || ''
+        }) };
+      const tmp = process.env.RB_KEYMAP_MONITOR + '.tmp';
+      fs.writeFileSync(tmp, JSON.stringify(report));
+      fs.renameSync(tmp, process.env.RB_KEYMAP_MONITOR);
+    } catch (error) {
+      fs.writeFileSync(process.env.RB_KEYMAP_MONITOR, JSON.stringify({ error: error.stack || String(error) }));
+    } finally { busy = false; }
+  }, 450);
+  context.subscriptions.push({ dispose: () => clearInterval(timer) });
+};
+`);
+const allowed = new Set(['SYSTEMROOT', 'WINDIR', 'SYSTEMDRIVE', 'PATH', 'PATHEXT', 'COMSPEC',
+  'TEMP', 'TMP', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'PROGRAMDATA', 'PROGRAMFILES',
+  'PROGRAMFILES(X86)', 'COMMONPROGRAMFILES', 'OS', 'PROCESSOR_ARCHITECTURE', 'NUMBER_OF_PROCESSORS']);
+const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => allowed.has(name.toUpperCase())));
+Object.assign(env, { RB_KEYMAP_MODE: mode, RB_KEYMAP_MONITOR: monitor, RB_KEYMAP_QUIT: quit,
+  ...(dbConfig ? { RB_KEYMAP_DB_CONFIG: fs.realpathSync(process.env.ROCKETBRAIN_TEST_MYSQL_CONFIG ||
+    process.env.ROCKETBRAIN_MYSQL_TEST_CONFIG), RB_KEYMAP_SOURCE_NAME: sourceName } :
+    { RB_KEYMAP_JAVA_FILE: javaFile }),
+  GIT_CONFIG_GLOBAL: 'NUL', GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0' });
+
+async function main() {
+  console.log('Private evidence: ' + evidence);
+  const isolated = ['extensions-dir', 'shared-data-dir', 'agents-user-data-dir', 'agents-extensions-dir',
+    'agent-plugins-dir', 'extensions-download-dir'].map(name => '--' + name + '=' + path.join(evidence, name));
+  const args = [...(mode === 'java' ? [path.dirname(path.dirname(path.dirname(path.dirname(path.dirname(javaFile)))))] : []),
+    '--new-window', '--user-data-dir=' + profile, ...isolated,
+    '--extensionDevelopmentPath=' + driver, '--disable-workspace-trust', '--disable-updates',
+    '--disable-telemetry', '--disable-gpu', '--remote-debugging-address=127.0.0.1',
+    '--remote-debugging-port=0'];
+  const child = spawn(exe, args, { windowsHide: true, env });
+  let endpoint, exit, browser, page, output = '';
+  const rendererErrors = [];
+  const onData = data => {
+    output = (output + data).slice(-16000);
+    endpoint ||= output.match(/DevTools listening on (ws:\/\/127\.0\.0\.1:\d+\/devtools\/browser\/[\da-f-]+)/i)?.[1];
+  };
+  for (const stream of [child.stdout, child.stderr]) stream.on('data', onData);
+  child.on('error', error => { exit = { error: error.message }; });
+  child.on('exit', code => { exit = { code }; });
+  let actor, tableCreated = false;
+  try {
+    await waitFor(() => endpoint || exit, 90000, 'Desktop did not expose DevTools.');
+    if (exit) throw Error('Desktop exited during startup: ' + JSON.stringify(exit));
+    browser = await chromium.connectOverCDP(endpoint);
+    page = await waitFor(async () => {
+      for (const context of browser.contexts()) for (const candidate of context.pages()) {
+        if (await candidate.locator('.rb-workbench-tool-rail:visible').count()) return candidate;
+      }
+    }, 90000, 'Desktop workbench did not appear.');
+    page.on('pageerror', error => rendererErrors.push(String(error.stack || error)));
+    const importDialog = page.getByRole('dialog', { name: 'Import Settings' });
+    if (await importDialog.count()) {
+      await importDialog.getByRole('button', { name: 'Skip Import' }).click();
+      await importDialog.waitFor({ state: 'hidden' });
+    } else {
+      const overlay = page.locator('.rb-first-run-backdrop:visible');
+      if (await overlay.count()) await overlay.getByRole('button', { name: /Skip Import/i }).click();
+    }
+    const ready = await waitFor(() => {
+      const current = readMonitor();
+      if (current?.error) throw Error(current.error);
+      return mode === 'java' ? current?.javaReady && current.testState === 'ready' &&
+        current.tests?.some(item => item.methodName === 'passesAtCaret') && current :
+        current?.activeSourceId === current?.sourceId && current?.sources?.some(item => item.id === current.sourceId) && current;
+    }, 180000, 'Installed extension did not prepare the owned fixture.');
+    assert.equal(ready.extensionVersion, product.rocketbrainDesktop?.extensionVersion);
+    await page.screenshot({ path: path.join(evidence, 'before.png') });
+    if (mode === 'java') {
+      const editor = page.locator('.editor-instance:visible .monaco-editor textarea').first();
+      await editor.focus();
+      await editor.press('Control+Shift+F10');
+      const result = await waitFor(() => {
+        const current = readMonitor();
+        return current?.lastReport?.state === 'completed' && current;
+      }, 180000, 'Ctrl+Shift+F10 did not complete a Java test run.');
+      assert.ok(result.lastReport.projects?.some(item => item.summary?.testsSucceeded >= 1 &&
+        item.summary?.testsFailed === 0),
+      'The completed Java run did not pass the selected test.');
+      fs.writeFileSync(path.join(evidence, 'assertions.json'), JSON.stringify({
+        mode, desktopVersion, extensionVersion: ready.extensionVersion,
+        javaTestShortcutPressed: true, testClass: 'ShortcutProbeTest',
+        selectedMethod: 'passesAtCaret', report: result.lastReport
+      }, null, 2));
+    } else {
+      actor = await mysql.createConnection(dbConfig);
+      assert.equal(ready.tables.includes(tableName), false);
+      await actor.query('CREATE TABLE `' + tableName + '` (id INT PRIMARY KEY, label VARCHAR(32))');
+      tableCreated = true;
+      const tree = page.getByRole('tree', { name: 'Database Explorer' });
+      const source = tree.getByRole('treeitem', { name: new RegExp(sourceName) });
+      await source.waitFor({ state: 'visible', timeout: 30000 });
+      const press = async key => { await source.click(); await tree.focus(); await tree.press(key); };
+      await press('Control+Shift+F5');
+      const refreshed = await waitFor(() => readMonitor()?.tables?.includes(tableName) && readMonitor(),
+        30000, 'Ctrl+Shift+F5 did not load newly created table metadata.');
+      await page.screenshot({ path: path.join(evidence, 'after-force-refresh.png') });
+      await press('Control+Alt+Shift+G');
+      const copied = await waitFor(() => {
+        const current = readMonitor();
+        return current?.clipboard?.includes(tableName) && current.clipboard.includes('CREATE TABLE') && current;
+      }, 30000, 'Ctrl+Alt+Shift+G did not copy live schema DDL.');
+      await press('Control+Alt+Shift+B');
+      const inserted = await waitFor(() => {
+        const current = readMonitor();
+        return current?.activeLanguage === 'sql' && current.editorText?.includes(tableName) &&
+          current.editorText.includes('CREATE TABLE') && current;
+      }, 30000, 'Ctrl+Alt+Shift+B did not open a query console with DDL.');
+      await page.screenshot({ path: path.join(evidence, 'after-ddl-console.png') });
+      await press('Control+D');
+      const duplicated = await waitFor(() => {
+        const current = readMonitor();
+        return current?.sources?.find(item => item.name === sourceName + ' (copy)') && current;
+      }, 30000, 'Ctrl+D did not duplicate the selected data source.');
+      assert.equal(duplicated.sources.find(item => item.name === sourceName + ' (copy)').hasSavedPassword, false);
+      await page.screenshot({ path: path.join(evidence, 'after-duplicate.png') });
+      fs.writeFileSync(path.join(evidence, 'assertions.json'), JSON.stringify({
+        mode, desktopVersion, extensionVersion: ready.extensionVersion, sourceName, tableName,
+        forceRefreshLoadedNewTable: refreshed.tables.includes(tableName),
+        ddlCopiedFromServer: copied.clipboard.includes(tableName),
+        ddlInsertedInNewConsole: inserted.editorText.includes(tableName),
+        duplicateCreatedWithoutPassword: true,
+        keysPressed: ['Control+Shift+F5', 'Control+Alt+Shift+G', 'Control+Alt+Shift+B', 'Control+D']
+      }, null, 2));
+    }
+    console.log('PASS installed ' + mode + ' keymap shortcuts');
+  } catch (error) {
+    fs.writeFileSync(path.join(evidence, 'failure.json'), JSON.stringify({
+      mode, desktopVersion, message: error.stack || String(error),
+      monitor: readMonitor(), rendererErrors, output
+    }, null, 2));
+    if (page && !page.isClosed()) await page.screenshot({ path: path.join(evidence, 'failure.png') }).catch(() => {});
+    throw error;
+  } finally {
+    if (tableCreated && actor) await actor.query('DROP TABLE IF EXISTS `' + tableName + '`').catch(() => {});
+    if (actor) await actor.end().catch(() => {});
+    fs.writeFileSync(quit, '');
+    await Promise.race([new Promise(resolve => child.once('exit', resolve)), delay(15000)]);
+    if (child.exitCode === null) child.kill();
+    if (browser) await browser.close().catch(() => {});
+  }
+}
+main().catch(error => { console.error(error.stack || error); process.exitCode = 1; });
