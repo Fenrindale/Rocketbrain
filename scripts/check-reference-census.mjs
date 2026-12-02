@@ -1,0 +1,66 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const read = name => JSON.parse(readFileSync(path.join(root, 'docs', name), 'utf8'));
+const unique = (values, label) => {
+  assert.equal(new Set(values).size, values.length, `${label}: duplicate identifiers`);
+};
+const sameIds = (expected, actual, label) => {
+  assert.deepEqual([...expected].sort(), [...actual].sort(), `${label}: baseline IDs changed`);
+};
+
+const baseline = read('reference-requirements-20261201.json').rows;
+const idea = read('idea-functional-inventory-20261202.json');
+const datagrip = read('datagrip-functional-inventory-20261202.json');
+const ideaTopics = read('idea-official-topic-classification-20261202.json');
+const ideaBodyReview = read('idea-official-body-review-20261202.json');
+const datagripTopics = read('datagrip-p0-topic-triage-20261202.json');
+const ideaGaps = read('idea-official-gap-triage-20261202.json');
+const keymap = read('keymap-current-audit-20261202.json');
+const keymapScope = read('keymap-complete-scope-audit-20261202.json');
+const ledger = read('functional-parity-ledger-20261202.json');
+
+assert.equal(baseline.length, 216);
+unique(baseline.map(row => row.id), 'baseline');
+sameIds(baseline.filter(row => row.product === 'IntelliJ IDEA').map(row => row.id), idea.rows.map(row => row.id), 'IntelliJ');
+sameIds(baseline.filter(row => row.product === 'DataGrip').map(row => row.id), datagrip.rows.map(row => row.id), 'DataGrip');
+assert.equal(idea.rows.length, 120);
+assert.equal(datagrip.rows.length, 96);
+assert.equal(ledger.rows.length, 216);
+sameIds(baseline.map(row => row.id), ledger.rows.map(row => row.id), 'code evidence ledger');
+
+assert.equal(ideaTopics.entries.length, 1244);
+unique(ideaTopics.entries.map(row => row.url), 'IntelliJ documentation URLs');
+assert.equal(Object.values(ideaTopics.classCounts).reduce((sum, count) => sum + count, 0), ideaTopics.entries.length);
+assert.equal(ideaBodyReview.checkedBodyCount, ideaBodyReview.entries.length);
+assert.equal(ideaBodyReview.entries.length, 255);
+unique(ideaBodyReview.entries.map(row => row.officialUrl), 'IntelliJ second-pass documentation URLs');
+assert.equal(datagripTopics.rows.length, 557);
+unique(datagripTopics.rows.map(row => row.url), 'DataGrip documentation URLs');
+assert.equal(Object.values(datagripTopics.counts.byVerdict).reduce((sum, count) => sum + count, 0), datagripTopics.rows.length);
+assert.ok(datagripTopics.newIndependentCandidates.length >= 23);
+unique(datagripTopics.newIndependentCandidates.map(row => row.id), 'DataGrip candidates');
+assert.equal(datagripTopics.gapRefinements['DG-GAP-ADDITIONAL-UI-001'].subflows.length, 9);
+assert.equal(datagripTopics.gapRefinements['DG-GAP-PER-VENDOR-CAPABILITY-001'].vendors.length, 29);
+assert.equal(ideaGaps.deduplication.newIndependentCandidateGroupsComparedWithBaselineAndPriorSupplementalRequirements, 68);
+
+assert.equal(keymap.rows.length, 400);
+unique(keymap.rows.map(row => row.id), 'selected Windows keymap rows');
+assert.equal(keymap.counts.latestDesktopPhysicalInputVerified, 0);
+assert.equal(keymap.counts.originalProductContextParityVerified, 0);
+assert.equal(keymapScope.selectedSet.count, keymap.rows.length);
+assert.equal(keymapScope.candidates.length, keymapScope.candidateCount);
+assert.equal(keymapScope.candidateCount, 34);
+unique(keymapScope.candidates.map(row => row.id), 'outside-summary keymap candidates');
+assert.equal(idea.summary.originalFullFlowParityVerified, 0);
+assert.equal(datagrip.summary.originalFullFlowParityVerified, 0);
+
+console.log(`Reference census consistent: ${idea.rows.length}+${datagrip.rows.length} baseline rows; ` +
+  `${ideaTopics.entries.length}+${datagripTopics.rows.length} official topics; ` +
+  `${ideaGaps.deduplication.newIndependentCandidateGroupsComparedWithBaselineAndPriorSupplementalRequirements}+` +
+  `${datagripTopics.newIndependentCandidates.length} current DataGrip workflow candidates; ` +
+  `${datagripTopics.gapRefinements['DG-GAP-PER-VENDOR-CAPABILITY-001'].vendors.length} DataGrip providers; ` +
+  `${keymap.rows.length} summary keys and ${keymapScope.candidateCount} outside-summary candidates.`);

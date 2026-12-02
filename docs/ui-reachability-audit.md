@@ -1,5 +1,7 @@
 # 설치 후 화면과 기능 진입점 점검
 
+> 이 문서는 0.179.0까지의 과거 진입점 기록이다. 0.28.1 독립 앱과 IntelliJ IDEA·DataGrip 2026.3의 현재 화면·팝업·결과 동등성은 [전수조사 현황](reference-audit-status-20261202.md)과 [현재 근거 원장](functional-parity-ledger-20261202.md)에서 별도로 판정한다.
+
 2026-11-27 기준 Rocketbrain 0.179.0 설치 패키지와 216개 기능표를 대조했다. 각 행은 화면, 팔레트, 단축키, VS Code 기본 UI 또는 별도 실행 경로를 기록한다. 마지막 열은 이전 버전의 검증 이력을 포함한다. 현재 설치 패키지에서 확인한 버튼과 입력은 아래의 v0.179 절에 기록한다. 명령은 팔레트에서 `Rocketbrain:`을 앞에 붙여 검색할 수 있다.
 
 0.177.0의 [배포 소스](https://github.com/Fenrindale/Rocketbrain/tree/ff17d43aba142984c7ff917b184dbfd2ada6ab14), [확장 메뉴 정의](../package.json), [기능별 판정](feature-status.json), [설치 검증 요약](verification.json)을 근거로 삼았다. Craft Anything CLI로 확인한 0.177.0 패키지는 39개 파일을 담고 있다.

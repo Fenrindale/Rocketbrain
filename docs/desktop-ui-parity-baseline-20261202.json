@@ -1,0 +1,124 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-02",
+  "scope": "empty Java Home, Clone entry, empty Database Mode",
+  "sourceBuild": {
+    "desktopVersion": "0.28.1",
+    "executable": "D:/Workspace/Rocketbrain-Desktop-0281-final3/installed-isolated/Rocketbrain.exe",
+    "receipt": "D:/Workspace/Rocketbrain-Desktop-0281-final3/desktop-package-receipt.json",
+    "installerSha256Verified": "cbfcb77f2e57f281f553169d5fe21ac0431db5d2a806b80352be995b09a5e4b2",
+    "embeddedExtensionVersion": "0.182.1",
+    "isolatedProfile": true,
+    "privateProjectOpened": false
+  },
+  "grades": {
+    "E1": "direct click and screenshot of isolated installed Rocketbrain",
+    "E2": "clean-room screenshot of installed IntelliJ IDEA or DataGrip; IntelliJ Cancel outcome also follows the direct observation in idea-functional-inventory-20261202.md",
+    "U": "not exercised or not visible in available capture"
+  },
+  "localEvidence": {
+    "rocketbrainDir": "D:/Workspace/Rocketbrain-UI-Census-20261202",
+    "intellijDir": "D:/Workspace/Rocketbrain-GHE-Reference-20261202",
+    "datagripDir": "D:/Workspace/Rocketbrain-Reference-Audit-20261202",
+    "rocketbrain": ["02-java-home.png", "03-clone-entry.png", "03a-clone-synthetic-url.png", "04-database-home.png"],
+    "intellij": ["interactive-home.png", "clone-entry.png", "clone-ghe-tab.png", "repo-url-typed-correct.png"],
+    "datagrip": ["datagrip-after-skip-craft.png"],
+    "binaryEvidenceCommitted": false
+  },
+  "states": [
+    {
+      "id": "java-empty-home",
+      "referenceProduct": "IntelliJ IDEA",
+      "referenceGrade": "E2",
+      "rocketbrainGrade": "E1",
+      "sameState": "no project open; Rocketbrain first-run import skipped",
+      "reference": {
+        "entryLocation": "left Projects and Files panel",
+        "visibleActions": ["Open", "New with dropdown", "Clone Repository", "Search projects", "New Markdown File", "Open File", "Open Terminal", "Plugins", "Theme"],
+        "activation": "Open, New and Clone visible without a project"
+      },
+      "rocketbrain": {
+        "entryLocation": "left Projects and Files panel",
+        "visibleActions": ["Open", "New", "Clone", "Import", "Search Recent Projects", "New File", "Open File", "Terminal"],
+        "activation": "Open, New and Clone visible without a project"
+      },
+      "gaps": [
+        {"priority": "P0", "area": "Clone button leads to different popup", "observed": true},
+        {"priority": "P1", "area": "Home and New dropdowns, recent-project structure, central New action, bottom Plugins/Theme, left rail", "observed": true}
+      ],
+      "successResult": "U"
+    },
+    {
+      "id": "clone-entry",
+      "referenceProduct": "IntelliJ IDEA",
+      "referenceGrade": "E2",
+      "rocketbrainGrade": "E1",
+      "sameState": "empty Home; click left Clone Repository or Clone; no credentials used",
+      "reference": {
+        "entryLocation": "left Projects and Files panel",
+        "activation": "enabled with no project",
+        "popup": "central Clone Repository dialog",
+        "tabs": ["Repository URL", "GitHub", "GitHub Enterprise", "GitLab"],
+        "repositoryUrlFields": ["Version control", "URL", "Clone into", "destination picker", "Shallow clone", "commits"],
+        "gheFields": ["Server", "Token", "Generate", "Log In"],
+        "cancel": "Cancel clicked and returned to Home; window close button also visible",
+        "success": "Clone button enabled for synthetic URL; outcome U"
+      },
+      "rocketbrain": {
+        "entryLocation": "left Projects and Files panel",
+        "activation": "enabled with no project",
+        "popup": "top Code OSS Quick Pick",
+        "tabs": [],
+        "initialCandidates": ["Clone from GitHub"],
+        "syntheticUrlCandidates": ["Clone from URL", "Clone from GitHub"],
+        "syntheticUrl": "https://ghe.example.test/team/sample.git",
+        "repositoryUrlFieldsVisible": ["URL input"],
+        "gheFieldsVisible": [],
+        "cancel": "Escape dismissed Quick Pick; no visible Cancel button",
+        "success": "U: Enter, authentication, network, destination and clone not attempted"
+      },
+      "gaps": [
+        {"priority": "P0", "area": "popup structure and placement", "observed": true},
+        {"priority": "P0", "area": "explicit GHE and GitLab branches", "observed": true},
+        {"priority": "P0", "area": "destination, shallow-clone and dedicated GHE login fields on initial popup", "observed": true}
+      ],
+      "limitations": ["absence of an explicit GHE tab does not prove downstream GHE clone is impossible", "actual GHE authentication and clone were not attempted"]
+    },
+    {
+      "id": "database-empty-home",
+      "referenceProduct": "DataGrip",
+      "referenceGrade": "E2",
+      "rocketbrainGrade": "E1",
+      "sameState": "no data sources configured; Rocketbrain switched from Java Home via Database Mode",
+      "reference": {
+        "entryLocation": "Database Explorer left pane and center start area",
+        "activation": "empty project",
+        "visibleSourceActions": ["PostgreSQL", "MySQL", "Microsoft SQL Server", "All Data Sources"],
+        "visibleCloudActions": ["Google Cloud", "AWS", "Azure Cloud Explorer"],
+        "visibleDemoActions": ["Demo PostgreSQL", "Demo MySQL", "Demo SQLite"],
+        "visibleCenterActions": ["New Agent Session", "New Data Source", "Online Help", "Quick Tour"],
+        "visibleBottomActions": ["Plugins", "Theme", "Keymap"],
+        "popupAfterClick": "U",
+        "successResult": "U"
+      },
+      "rocketbrain": {
+        "entryLocation": "Database Explorer left pane and center start area",
+        "activation": "empty project",
+        "visibleSourceActions": ["MySQL", "MariaDB", "Choose Data Source"],
+        "visibleCloudActions": [],
+        "visibleDemoActions": [],
+        "visibleCenterActions": ["New Data Source"],
+        "visibleBottomActions": [],
+        "popupAfterClick": "U",
+        "successResult": "U"
+      },
+      "gaps": [
+        {"priority": "P0", "area": "initial data-source buttons and ordering", "observed": true},
+        {"priority": "P0", "area": "Cloud Provider and Demo Database groups", "observed": true},
+        {"priority": "P0", "area": "central quick actions and Quick Tour", "observed": true},
+        {"priority": "P1", "area": "top New Session and bottom Plugins/Theme/Keymap placement", "observed": true}
+      ],
+      "limitations": ["Choose Data Source contents not observed", "hidden functionality cannot be ruled out from this empty screen"]
+    }
+  ]
+}

@@ -1,0 +1,152 @@
+{
+  "asOf": "2026-12-02",
+  "product": "IntelliJ IDEA 2026.3",
+  "officialIndex": "https://www.jetbrains.com/help/idea/2026.3/llms.txt",
+  "baseline": "research/feature-matrix/feature-matrix.json",
+  "method": "Match each baseline IDEA row primary jbSource URL to the official 2026.3 topic index after normalizing version and markdown suffix.",
+  "interpretation": "Documentation topics are not feature counts or observed UI actions. Unreferenced pages need triage; they are not automatically missing features.",
+  "totals": {
+    "officialCategories": 27,
+    "officialTopicPages": 1244,
+    "baselineFeatureRows": 120,
+    "uniqueBaselinePrimarySourceUrls": 97,
+    "officialTopicPagesReferencedByBaseline": 87
+  },
+  "categories": [
+    {
+      "name": "Install IntelliJ IDEA",
+      "officialTopicPages": 4,
+      "pagesReferencedByBaseline": 0
+    },
+    {
+      "name": "Getting started",
+      "officialTopicPages": 12,
+      "pagesReferencedByBaseline": 0
+    },
+    {
+      "name": "Configure the IDE",
+      "officialTopicPages": 36,
+      "pagesReferencedByBaseline": 4
+    },
+    {
+      "name": "Configure projects",
+      "officialTopicPages": 42,
+      "pagesReferencedByBaseline": 4
+    },
+    {
+      "name": "AI",
+      "officialTopicPages": 3,
+      "pagesReferencedByBaseline": 3
+    },
+    {
+      "name": "Write and edit source code",
+      "officialTopicPages": 54,
+      "pagesReferencedByBaseline": 7
+    },
+    {
+      "name": "Understand code",
+      "officialTopicPages": 17,
+      "pagesReferencedByBaseline": 4
+    },
+    {
+      "name": "Code refactoring",
+      "officialTopicPages": 35,
+      "pagesReferencedByBaseline": 8
+    },
+    {
+      "name": "Manage code changes",
+      "officialTopicPages": 2,
+      "pagesReferencedByBaseline": 1
+    },
+    {
+      "name": "Get to know the editor",
+      "officialTopicPages": 4,
+      "pagesReferencedByBaseline": 0
+    },
+    {
+      "name": "Run code",
+      "officialTopicPages": 16,
+      "pagesReferencedByBaseline": 2
+    },
+    {
+      "name": "Compile and build applications with IntelliJ IDEA",
+      "officialTopicPages": 9,
+      "pagesReferencedByBaseline": 2
+    },
+    {
+      "name": "Build tools",
+      "officialTopicPages": 29,
+      "pagesReferencedByBaseline": 2
+    },
+    {
+      "name": "Debug code",
+      "officialTopicPages": 20,
+      "pagesReferencedByBaseline": 4
+    },
+    {
+      "name": "Testing",
+      "officialTopicPages": 24,
+      "pagesReferencedByBaseline": 2
+    },
+    {
+      "name": "Analysis",
+      "officialTopicPages": 31,
+      "pagesReferencedByBaseline": 9
+    },
+    {
+      "name": "Version control",
+      "officialTopicPages": 49,
+      "pagesReferencedByBaseline": 6
+    },
+    {
+      "name": "Deployment",
+      "officialTopicPages": 48,
+      "pagesReferencedByBaseline": 3
+    },
+    {
+      "name": "Remote development",
+      "officialTopicPages": 12,
+      "pagesReferencedByBaseline": 1
+    },
+    {
+      "name": "Dev Containers",
+      "officialTopicPages": 17,
+      "pagesReferencedByBaseline": 1
+    },
+    {
+      "name": "JVM frameworks",
+      "officialTopicPages": 150,
+      "pagesReferencedByBaseline": 14
+    },
+    {
+      "name": "Get started with Kotlin",
+      "officialTopicPages": 10,
+      "pagesReferencedByBaseline": 1
+    },
+    {
+      "name": "Integrated tools",
+      "officialTopicPages": 64,
+      "pagesReferencedByBaseline": 2
+    },
+    {
+      "name": "Web development",
+      "officialTopicPages": 91,
+      "pagesReferencedByBaseline": 5
+    },
+    {
+      "name": "Database Tools and SQL",
+      "officialTopicPages": 122,
+      "pagesReferencedByBaseline": 1
+    },
+    {
+      "name": "Non-JVM technologies",
+      "officialTopicPages": 60,
+      "pagesReferencedByBaseline": 1
+    },
+    {
+      "name": "UI Reference",
+      "officialTopicPages": 283,
+      "pagesReferencedByBaseline": 0
+    }
+  ]
+}

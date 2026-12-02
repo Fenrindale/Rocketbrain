@@ -2,6 +2,8 @@
 
 Rocketbrain 확장 0.182.1과 Desktop 0.28.1 소스 기준. IntelliJ IDEA 120개와 DataGrip 96개, 총 216개 항목을 유지한다. [0.28.1 개발 채널 릴리스](https://github.com/Fenrindale/Rocketbrain/releases/tag/desktop-v0.28.1)를 공개했고, 최신 안정 릴리스는 0.26.0이다.
 
+**216개는 원본 제품의 전체 기능 목록이 아니라 이전에 선정한 주요 작업 주제다.** 현재 원본 화면·팝업·결과의 전수 관찰과 독립 앱의 같은 흐름 검증을 다시 진행한다. 과거 `implemented` 및 키맵 `linked` 표시를 전체 완성률로 해석하지 않는다. [전수조사 현황](reference-audit-status-20261202.md) · [목표와 완료 조건](parity-goal-plan-20261202.md) · [216행 정적 근거 원장](functional-parity-ledger-20261202.md) · [IDEA 120행 원본 관찰](idea-functional-inventory-20261202.md) · [DataGrip 96행 원본 관찰](datagrip-functional-inventory-20261202.md)
+
 아래 합계는 이전 확장과 제한된 범위 검증의 기록이다. 현재 독립 앱에서 쓸 수 있는 기능과 원본 제품의 동등성 판정은 [Desktop 기능 재점검](functional-parity-audit-20261201.md)에서 별도로 확인한다. 지원 범위와 공개 소스 경로는 [전체 판정 데이터](feature-status.json)에 있다.
 
 미변경 행의 수치와 인용된 최종 VSIX 표현은 이전 검증 이력을 보존한다. [확장 검증](verification.json)과 [Desktop 0.24.0 Windows 실행 검증](desktop-keymap-0240-verification.json)에 릴리스별 집계와 실행 근거가 있다.
@@ -16,7 +18,7 @@ IntelliJ 프로젝트 가져오기는 기존 기능표에 독립 흐름으로 �
 
 IDEA-015의 Ctrl+클릭 실패를 0.28.1에서 다시 조사했다. 설치된 IntelliJ IDEA 2026.3의 링크·선언 미리보기·새 탭 이동·뒤로 가기를 [직접 관찰](idea-ctrl-click-observation-20261202.md)했다. Rocketbrain에서는 Gradle 8.4를 Java 25로 가져오던 호환성 문제와 시작 중 첫 클릭이 인덱싱 전에 소멸하는 문제를 수정했다. **0.28.1 격리 설치본의 17모듈 Gradle 프로젝트에서 시작 중 한 번 누른 Ctrl+클릭이 추가 입력 없이 82.2초 후 선언으로 이동했다.** 준비 후 링크·소스 선언 팝업·모듈 간 이동·뒤로 가기·JDK 정의 열기와 Database 모드로 연 Spring Maven 프로젝트의 Java 선언 이동도 확인했다. [실제 설치본 검증과 남은 범위](java-ctrl-click-0281-installed-verification-20261202.md)
 
-Desktop Windows 키맵은 JetBrains 2026.3 공식 자료에서 선정한 400개 입력·동작 쌍을 추적한다. 기존 릴리스 기록은 이 400개가 연결되고 설치본에서 검증됐다고 판정했다. 새 작업 화면의 메뉴·도구창 흐름과 함께 다시 대조할 범위는 남아 있다. [키맵 목록과 근거](windows-keymap-audit.json)
+Desktop Windows 키맵은 JetBrains 2026.3 공식 Windows 요약표의 고유 입력·동작 400쌍을 추적한다. 이 요약표 밖의 공식 도움말 입력 후보도 최소 34개다. 기존 릴리스의 연결·입력 기록은 400개지만 **현재 0.28.1 설치본에서 같은 400개를 다시 눌러 열린 화면과 결과까지 확인한 수는 0개**다. Settings의 전체 Keymap 수와 포커스별 충돌·원본 UI 결과를 다시 대조한다. [키맵 목록](windows-keymap-audit.json) · [현재 설치본 재감사](keymap-current-audit-20261202.md) · [요약표 밖 키 조사](keymap-complete-scope-audit-20261202.md)
 
 | 이전 확장 범위 판정 | 항목 수 |
 | --- | ---: |

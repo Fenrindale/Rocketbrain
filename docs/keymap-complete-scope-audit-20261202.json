@@ -1,0 +1,705 @@
+{
+  "asOf": "2026-12-02",
+  "conclusion": "The prior 400 rows are the unique assigned action/input pairs in two official predefined Windows reference tables; they are a selected documented set, not the complete Settings > Keymap list.",
+  "countingUnit": "product + action + key + context; same physical key with a different contextual action is a distinct candidate",
+  "officialReferenceTables": [
+    {
+      "product": "idea",
+      "url": "https://www.jetbrains.com/help/idea/reference-keymap-win-default.html?keymap=primary_default_for_windows",
+      "displayedRows": 234,
+      "uniqueRows": 206,
+      "unassignedRows": 0,
+      "uniqueAssignedRows": 206,
+      "selected400Rows": 206,
+      "keyMultiplicityMismatchCount": 0,
+      "actionTranslationParityVerified": false
+    },
+    {
+      "product": "datagrip",
+      "url": "https://www.jetbrains.com/help/datagrip/reference-keymap-win-default.html?keymap=primary_default_for_windows",
+      "displayedRows": 220,
+      "uniqueRows": 195,
+      "unassignedRows": 1,
+      "uniqueAssignedRows": 194,
+      "selected400Rows": 194,
+      "keyMultiplicityMismatchCount": 0,
+      "actionTranslationParityVerified": false
+    }
+  ],
+  "selectedSet": {
+    "count": 400,
+    "idea": 206,
+    "datagrip": 194,
+    "supplementalSeparateCount": 33,
+    "latestDesktop400PhysicalInputVerified": 0,
+    "fullInstalledDefaultKeymapCount": null,
+    "fullCompletionPercent": null
+  },
+  "sourceScope": {
+    "officialTableSummary": "https://www.jetbrains.com/help/idea/reference-keymap-win-default.html?keymap=primary_default_for_windows",
+    "officialAllShortcutsInstruction": "https://www.jetbrains.com/help/idea/configuring-keyboard-and-mouse-shortcuts.html",
+    "installedKeymapUi": "not observed: no IntelliJ/DataGrip process was running; Craft runtime-ui-read needs an existing PID; launching a GUI would intrude on the user foreground",
+    "craftHeadlessHelpScreenshotEvidence": [
+      "ev_877f8258b7978cc1c8e5841771aca2e35115e78467fc40f686cd15333f999b2a",
+      "ev_6b3e5402f11f930e4517868358a8b11dd02c335ef6898c93c23cfbc9b2bd4b33"
+    ],
+    "craftOriginalAppLaunchPerformed": false,
+    "limitation": "Detailed help topics reveal more default shortcuts, but their union is not proven exhaustive; plugin/project conditions change the visible Keymap list."
+  },
+  "candidateCount": 34,
+  "candidateCounts": {
+    "idea": 11,
+    "datagrip": 23
+  },
+  "candidates": [
+    {
+      "product": "idea",
+      "key": "F5",
+      "action": "Copy refactoring",
+      "context": "Project tree: selected class, file or directory",
+      "officialUrl": "https://www.jetbrains.com/help/idea/refactoring-source-code.html?keymap=primary_default_for_windows",
+      "condition": "core; selection required",
+      "priority": "P1",
+      "id": "KX-I-001",
+      "officialReference400Included": false,
+      "selected400SameKey": [],
+      "supplementalSameKey": [],
+      "originalInstalledKeymapUiObserved": false,
+      "rocketbrainLatestInstalledBehaviorVerified": false,
+      "sourceGrade": "official-topic-documentation"
+    },
+    {
+      "product": "idea",
+      "key": "Ctrl+Alt+C",
+      "action": "Extract Constant",
+      "context": "Java editor: expression or value selected",
+      "officialUrl": "https://www.jetbrains.com/help/idea/refactoring-source-code.html?keymap=primary_default_for_windows",
+      "condition": "core; Java source context",
+      "priority": "P1",
+      "id": "KX-I-002",
+      "officialReference400Included": false,
+      "selected400SameKey": [],
+      "supplementalSameKey": [],
+      "originalInstalledKeymapUiObserved": false,
+      "rocketbrainLatestInstalledBehaviorVerified": false,
+      "sourceGrade": "official-topic-documentation"
+    },
+    {
+      "product": "idea",
+      "key": "Ctrl+H",
+      "action": "Type Hierarchy",
+      "context": "Editor or Project tree: class selected",
+      "officialUrl": "https://www.jetbrains.com/help/idea/viewing-structure-and-hierarchy-of-the-source-code.html?keymap=primary_default_for_windows",
+      "condition": "core; resolved class required",
+      "priority": "P1",
+      "id": "KX-I-003",
+      "officialReference400Included": false,
+      "selected400SameKey": [],
+      "supplementalSameKey": [],
+      "originalInstalledKeymapUiObserved": false,
+      "rocketbrainLatestInstalledBehaviorVerified": false,
+      "sourceGrade": "official-topic-documentation"
+    },
+    {
+      "product": "idea",
+      "key": "Ctrl+Shift+H",
+      "action": "Method Hierarchy",
+      "context": "Editor or Project tree: method selected",
+      "officialUrl": "https://www.jetbrains.com/help/idea/viewing-structure-and-hierarchy-of-the-source-code.html?keymap=primary_default_for_windows",
+      "condition": "core; resolved method required",
+      "priority": "P1",
+      "id": "KX-I-004",
+      "officialReference400Included": false,
+      "selected400SameKey": [],
+      "supplementalSameKey": [],
+      "originalInstalledKeymapUiObserved": false,
+      "rocketbrainLatestInstalledBehaviorVerified": false,
+      "sourceGrade": "official-topic-documentation"
+    },
+    {
+      "product": "idea",
+      "key": "Ctrl+Alt+H",
+      "action": "Call Hierarchy",
+      "context": "Editor or Project tree: method or field selected",
+      "officialUrl": "https://www.jetbrains.com/help/idea/viewing-structure-and-hierarchy-of-the-source-code.html?keymap=primary_default_for_windows",
+      "condition": "core; resolved symbol required",
+      "priority": "P1",
+      "id": "KX-I-005",
+      "officialReference400Included": false,
+      "selected400SameKey": [],
+      "supplementalSameKey": [],
+      "originalInstalledKeymapUiObserved": false,
+      "rocketbrainLatestInstalledBehaviorVerified": false,
+      "sourceGrade": "official-topic-documentation"
+    },
+    {
+      "product": "idea",
+      "key": "Ctrl+Shift+F10",
+      "action": "Run test at caret or selected test scope",
+      "context": "Java editor, Structure or Project tree: JUnit/TestNG test class, method or folder selected",
+      "officialUrl": "https://www.jetbrains.com/help/idea/performing-tests.html?keymap=primary_default_for_windows",
+      "condition": "test framework and project runner required; Gradle runner may be default",
+      "priority": "P1",
+      "id": "KX-I-006",
+      "officialReference400Included": false,
+      "selected400SameKey": [],
+      "supplementalSameKey": [],
+      "originalInstalledKeymapUiObserved": false,
+      "rocketbrainLatestInstalledBehaviorVerified": false,
+      "sourceGrade": "official-topic-documentation"
+    },
+    {
+      "product": "idea",
+      "key": "Ctrl+Alt+F6",
+      "action": "Manage Coverage Reports",
+      "context": "Run menu: choose coverage suites",
+      "officialUrl": "https://www.jetbrains.com/help/idea/code-coverage.html?keymap=primary_default_for_windows",
+      "condition": "bundled Code Coverage for Java plugin, enabled by default; available suites vary",
+      "priority": "P1",
+      "id": "KX-I-007",
+      "officialReference400Included": false,
+      "selected400SameKey": [],
+      "supplementalSameKey": [],
+      "originalInstalledKeymapUiObserved": false,
+      "rocketbrainLatestInstalledBehaviorVerified": false,
+      "sourceGrade": "official-topic-documentation"
+    },
+    {
+      "product": "idea",
+      "key": "Ctrl+F10",
+      "action": "Update Running Application",
+      "context": "Services tool window: running application-server configuration selected",
+      "officialUrl": "https://www.jetbrains.com/help/idea/services-tool-window.html?keymap=primary_default_for_windows",
+      "condition": "application-server configuration/integration required",
+      "priority": "P2",
+      "id": "KX-I-008",
+      "officialReference400Included": false,
+      "selected400SameKey": [],
+      "supplementalSameKey": [],
+      "originalInstalledKeymapUiObserved": false,
+      "rocketbrainLatestInstalledBehaviorVerified": false,
+      "sourceGrade": "official-topic-documentation"
+    },
+    {
+      "product": "idea",
+      "key": "Ctrl+Alt+J",
+      "action": "Surround with Live Template",
+      "context": "HTML/XML editor: selected code for Emmet live template",
+      "officialUrl": "https://www.jetbrains.com/help/idea/using-zen-coding-support.html?keymap=primary_default_for_windows",
+      "condition": "Emmet/HTML/XML feature context; not universal Java action",
+      "priority": "P2",
+      "id": "KX-I-009",
+      "officialReference400Included": false,
+      "selected400SameKey": [],
+      "supplementalSameKey": [],
+      "originalInstalledKeymapUiObserved": false,
+      "rocketbrainLatestInstalledBehaviorVerified": false,
+      "sourceGrade": "official-topic-documentation"
+    },
+    {
+      "product": "idea",
+      "key": "Ctrl+J",
+      "action": "Insert Live Template",
+      "context": "HTTP Client editor: request template list at caret",
+      "officialUrl": "https://www.jetbrains.com/help/idea/http-client-in-product-code-editor.html?keymap=primary_default_for_windows",
+      "condition": "HTTP Client plugin and .http/.rest file context",
+      "priority": "P1",
+      "id": "KX-I-010",
+      "officialReference400Included": false,
+      "selected400SameKey": [],
+      "supplementalSameKey": [],
+      "originalInstalledKeymapUiObserved": false,
+      "rocketbrainLatestInstalledBehaviorVerified": false,
+      "sourceGrade": "official-topic-documentation"
+    },
+    {
+      "product": "idea",
+      "key": "Ctrl+Enter",
+      "action": "Send WebSocket message",
+      "context": "HTTP Client Services tool window: message to be sent selected",
+      "officialUrl": "https://www.jetbrains.com/help/idea/http-client-in-product-code-editor.html?keymap=primary_default_for_windows",
+      "condition": "HTTP Client plugin and open WebSocket connection",
+      "priority": "P2",
+      "id": "KX-I-011",
+      "officialReference400Included": false,
+      "selected400SameKey": [],
+      "supplementalSameKey": [],
+      "originalInstalledKeymapUiObserved": false,
+      "rocketbrainLatestInstalledBehaviorVerified": false,
+      "sourceGrade": "official-topic-documentation"
+    },
+    {
+      "product": "datagrip",
+      "key": "Ctrl+Alt+Shift+G",
+      "action": "Generate DDL to Clipboard",
+      "context": "Database Explorer: data source or database object selected",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/database-explorer.html?keymap=primary_default_for_windows",
+      "condition": "core database object action; selected source required",
+      "priority": "P1",
+      "id": "KX-D-001",
+      "officialReference400Included": false,
+      "selected400SameKey": [],
+      "supplementalSameKey": [],
+      "originalInstalledKeymapUiObserved": false,
+      "rocketbrainLatestInstalledBehaviorVerified": false,
+      "sourceGrade": "official-topic-documentation"
+    },
+    {
+      "product": "datagrip",
+      "key": "Ctrl+Alt+Shift+B",
+      "action": "Generate DDL to Query Console",
+      "context": "Database Explorer: data source or database object selected",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/database-explorer.html?keymap=primary_default_for_windows",
+      "condition": "core database object action; selected source required",
+      "priority": "P1",
+      "id": "KX-D-002",
+      "officialReference400Included": false,
+      "selected400SameKey": [],
+      "supplementalSameKey": [],
+      "originalInstalledKeymapUiObserved": false,
+      "rocketbrainLatestInstalledBehaviorVerified": false,
+      "sourceGrade": "official-topic-documentation"
+    },
+    {
+      "product": "datagrip",
+      "key": "F5",
+      "action": "Copy Table to another schema or source",
+      "context": "Database Explorer: table or view selected",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/database-explorer.html?keymap=primary_default_for_windows",
+      "condition": "core database object action; compatible target required",
+      "priority": "P1",
+      "id": "KX-D-003",
+      "officialReference400Included": false,
+      "selected400SameKey": [],
+      "supplementalSameKey": [],
+      "originalInstalledKeymapUiObserved": false,
+      "rocketbrainLatestInstalledBehaviorVerified": false,
+      "sourceGrade": "official-topic-documentation"
+    },
+    {
+      "product": "datagrip",
+      "key": "Ctrl+Alt+Shift+U",
+      "action": "Show Diagram in editor tab",
+      "context": "Database Explorer: data source or database object selected",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/database-explorer.html?keymap=primary_default_for_windows",
+      "condition": "diagram feature; selected DB object required",
+      "priority": "P1",
+      "id": "KX-D-004",
+      "officialReference400Included": false,
+      "selected400SameKey": [],
+      "supplementalSameKey": [],
+      "originalInstalledKeymapUiObserved": false,
+      "rocketbrainLatestInstalledBehaviorVerified": false,
+      "sourceGrade": "official-topic-documentation"
+    },
+    {
+      "product": "datagrip",
+      "key": "Ctrl+Alt+U",
+      "action": "Show Diagram Popup",
+      "context": "Database Explorer: data source or database object selected",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/database-explorer.html?keymap=primary_default_for_windows",
+      "condition": "diagram feature; selected DB object required",
+      "priority": "P1",
+      "id": "KX-D-005",
+      "officialReference400Included": false,
+      "selected400SameKey": [],
+      "supplementalSameKey": [],
+      "originalInstalledKeymapUiObserved": false,
+      "rocketbrainLatestInstalledBehaviorVerified": false,
+      "sourceGrade": "official-topic-documentation"
+    },
+    {
+      "product": "datagrip",
+      "key": "Ctrl+Shift+F5",
+      "action": "Force Refresh",
+      "context": "Database Explorer: data source node selected",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/database-explorer.html?keymap=primary_default_for_windows",
+      "condition": "core diagnostic action; source required",
+      "priority": "P1",
+      "id": "KX-D-006",
+      "officialReference400Included": false,
+      "selected400SameKey": [],
+      "supplementalSameKey": [],
+      "originalInstalledKeymapUiObserved": false,
+      "rocketbrainLatestInstalledBehaviorVerified": false,
+      "sourceGrade": "official-topic-documentation"
+    },
+    {
+      "product": "datagrip",
+      "key": "Alt+Delete",
+      "action": "Delete Row from context menu",
+      "context": "Data editor grid: one or more rows selected",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/data-editor-and-viewer.html?keymap=primary_default_for_windows",
+      "condition": "editable result/table; selected rows required",
+      "priority": "P1",
+      "id": "KX-D-007",
+      "officialReference400Included": false,
+      "selected400SameKey": [],
+      "supplementalSameKey": [],
+      "originalInstalledKeymapUiObserved": false,
+      "rocketbrainLatestInstalledBehaviorVerified": false,
+      "sourceGrade": "official-topic-documentation"
+    },
+    {
+      "product": "datagrip",
+      "key": "Ctrl+Y",
+      "action": "Delete Row from toolbar",
+      "context": "Data editor grid: row gutter selection",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/data-editor-and-viewer.html?keymap=primary_default_for_windows",
+      "condition": "editable result/table; selected rows required",
+      "priority": "P1",
+      "id": "KX-D-008",
+      "officialReference400Included": false,
+      "selected400SameKey": [
+        {
+          "id": "D032",
+          "action": "현재 줄 삭제"
+        }
+      ],
+      "supplementalSameKey": [],
+      "originalInstalledKeymapUiObserved": false,
+      "rocketbrainLatestInstalledBehaviorVerified": false,
+      "sourceGrade": "official-topic-documentation"
+    },
+    {
+      "product": "datagrip",
+      "key": "Ctrl+Alt+Up",
+      "action": "Previous result page",
+      "context": "Data editor grid: paged results and grid toolbar active",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/data-editor-and-viewer.html?keymap=primary_default_for_windows",
+      "condition": "pagination toolbar position must be enabled; previous page required",
+      "priority": "P1",
+      "id": "KX-D-009",
+      "officialReference400Included": false,
+      "selected400SameKey": [
+        {
+          "id": "D124",
+          "action": "활성 검색 또는 사용처의 이전 결과로 이동"
+        }
+      ],
+      "supplementalSameKey": [],
+      "originalInstalledKeymapUiObserved": false,
+      "rocketbrainLatestInstalledBehaviorVerified": false,
+      "sourceGrade": "official-topic-documentation"
+    },
+    {
+      "product": "datagrip",
+      "key": "Ctrl+Alt+Down",
+      "action": "Next result page",
+      "context": "Data editor grid: paged results and grid toolbar active",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/data-editor-and-viewer.html?keymap=primary_default_for_windows",
+      "condition": "pagination toolbar position must be enabled; next page required",
+      "priority": "P1",
+      "id": "KX-D-010",
+      "officialReference400Included": false,
+      "selected400SameKey": [
+        {
+          "id": "D123",
+          "action": "활성 검색 또는 사용처의 다음 결과로 이동"
+        }
+      ],
+      "supplementalSameKey": [],
+      "originalInstalledKeymapUiObserved": false,
+      "rocketbrainLatestInstalledBehaviorVerified": false,
+      "sourceGrade": "official-topic-documentation"
+    },
+    {
+      "product": "datagrip",
+      "key": "Ctrl+Shift+C",
+      "action": "Copy grid aggregation result",
+      "context": "Data editor grid: range of cells selected",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/data-editor-and-viewer.html?keymap=primary_default_for_windows",
+      "condition": "aggregator widget enabled; selected cells required",
+      "priority": "P2",
+      "id": "KX-D-011",
+      "officialReference400Included": false,
+      "selected400SameKey": [
+        {
+          "id": "D022",
+          "action": "파일 경로 복사"
+        }
+      ],
+      "supplementalSameKey": [],
+      "originalInstalledKeymapUiObserved": false,
+      "rocketbrainLatestInstalledBehaviorVerified": false,
+      "sourceGrade": "official-topic-documentation"
+    },
+    {
+      "product": "datagrip",
+      "key": "Ctrl+D",
+      "action": "Duplicate selected data source",
+      "context": "Database Explorer: one data source selected",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/database-explorer.html?keymap=primary_default_for_windows",
+      "condition": "core source action; source selected",
+      "priority": "P1",
+      "id": "KX-D-012",
+      "officialReference400Included": false,
+      "selected400SameKey": [
+        {
+          "id": "D034",
+          "action": "현재 줄 또는 선택 영역 복제"
+        },
+        {
+          "id": "D178",
+          "action": "변경 비교 열기"
+        },
+        {
+          "id": "D179",
+          "action": "파일 두 개 비교"
+        }
+      ],
+      "supplementalSameKey": [],
+      "originalInstalledKeymapUiObserved": false,
+      "rocketbrainLatestInstalledBehaviorVerified": false,
+      "sourceGrade": "official-topic-documentation"
+    },
+    {
+      "product": "datagrip",
+      "key": "Ctrl+D",
+      "action": "Compare structure of two objects",
+      "context": "Database Explorer: two same-kind database objects selected",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/database-explorer.html?keymap=primary_default_for_windows",
+      "condition": "two compatible database objects required",
+      "priority": "P1",
+      "id": "KX-D-013",
+      "officialReference400Included": false,
+      "selected400SameKey": [
+        {
+          "id": "D034",
+          "action": "현재 줄 또는 선택 영역 복제"
+        },
+        {
+          "id": "D178",
+          "action": "변경 비교 열기"
+        },
+        {
+          "id": "D179",
+          "action": "파일 두 개 비교"
+        }
+      ],
+      "supplementalSameKey": [],
+      "originalInstalledKeymapUiObserved": false,
+      "rocketbrainLatestInstalledBehaviorVerified": false,
+      "sourceGrade": "official-topic-documentation"
+    },
+    {
+      "product": "datagrip",
+      "key": "F6",
+      "action": "Move data source into folder",
+      "context": "Database Explorer: source or DDL source selected",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/database-explorer.html?keymap=primary_default_for_windows",
+      "condition": "source selected; creates folder if none exists",
+      "priority": "P1",
+      "id": "KX-D-014",
+      "officialReference400Included": false,
+      "selected400SameKey": [
+        {
+          "id": "D167",
+          "action": "선언이나 파일 이동 리팩터링"
+        }
+      ],
+      "supplementalSameKey": [],
+      "originalInstalledKeymapUiObserved": false,
+      "rocketbrainLatestInstalledBehaviorVerified": false,
+      "sourceGrade": "official-topic-documentation"
+    },
+    {
+      "product": "datagrip",
+      "key": "Alt+Shift+Up",
+      "action": "Move source/folder upward",
+      "context": "Database Explorer: folder or data source selected",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/database-explorer.html?keymap=primary_default_for_windows",
+      "condition": "reorderable tree item required",
+      "priority": "P2",
+      "id": "KX-D-015",
+      "officialReference400Included": false,
+      "selected400SameKey": [
+        {
+          "id": "D102",
+          "action": "현재 줄을 위로 이동"
+        }
+      ],
+      "supplementalSameKey": [],
+      "originalInstalledKeymapUiObserved": false,
+      "rocketbrainLatestInstalledBehaviorVerified": false,
+      "sourceGrade": "official-topic-documentation"
+    },
+    {
+      "product": "datagrip",
+      "key": "Alt+Shift+Down",
+      "action": "Move source/folder downward",
+      "context": "Database Explorer: folder or data source selected",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/database-explorer.html?keymap=primary_default_for_windows",
+      "condition": "reorderable tree item required",
+      "priority": "P2",
+      "id": "KX-D-016",
+      "officialReference400Included": false,
+      "selected400SameKey": [
+        {
+          "id": "D103",
+          "action": "현재 줄을 아래로 이동"
+        }
+      ],
+      "supplementalSameKey": [],
+      "originalInstalledKeymapUiObserved": false,
+      "rocketbrainLatestInstalledBehaviorVerified": false,
+      "sourceGrade": "official-topic-documentation"
+    },
+    {
+      "product": "datagrip",
+      "key": "Ctrl+C",
+      "action": "Copy data-source connection snippet",
+      "context": "Database Explorer: data source node selected",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/database-explorer.html?keymap=primary_default_for_windows",
+      "condition": "core source action; selected data source required",
+      "priority": "P2",
+      "id": "KX-D-017",
+      "officialReference400Included": false,
+      "selected400SameKey": [
+        {
+          "id": "D018",
+          "action": "선택 영역 복사"
+        }
+      ],
+      "supplementalSameKey": [],
+      "originalInstalledKeymapUiObserved": false,
+      "rocketbrainLatestInstalledBehaviorVerified": false,
+      "sourceGrade": "official-topic-documentation"
+    },
+    {
+      "product": "datagrip",
+      "key": "Delete",
+      "action": "Drop object or remove data source",
+      "context": "Database Explorer: object or data source selected",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/database-explorer.html?keymap=primary_default_for_windows",
+      "condition": "destructive action; selection and confirmation required",
+      "priority": "P1",
+      "id": "KX-D-018",
+      "officialReference400Included": false,
+      "selected400SameKey": [],
+      "supplementalSameKey": [],
+      "originalInstalledKeymapUiObserved": false,
+      "rocketbrainLatestInstalledBehaviorVerified": false,
+      "sourceGrade": "official-topic-documentation"
+    },
+    {
+      "product": "datagrip",
+      "key": "F4",
+      "action": "Open related rows",
+      "context": "Data editor grid: row referencing or referenced by another row",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/data-editor-and-viewer.html?keymap=primary_default_for_windows",
+      "condition": "foreign-key relationship required; unavailable without related records",
+      "priority": "P1",
+      "id": "KX-D-019",
+      "officialReference400Included": false,
+      "selected400SameKey": [],
+      "supplementalSameKey": [
+        {
+          "id": "S03",
+          "action": "선택한 소스의 콘솔 열기"
+        },
+        {
+          "id": "S04",
+          "action": "선택한 테이블 데이터 열기"
+        },
+        {
+          "id": "S17",
+          "action": "SQL 참조에서 테이블 데이터 열기"
+        }
+      ],
+      "originalInstalledKeymapUiObserved": false,
+      "rocketbrainLatestInstalledBehaviorVerified": false,
+      "sourceGrade": "official-topic-documentation"
+    },
+    {
+      "product": "datagrip",
+      "key": "F4",
+      "action": "Open selected URL",
+      "context": "Data editor grid: URL value selected",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/data-editor-and-viewer.html?keymap=primary_default_for_windows",
+      "condition": "URL Click Settings enabled",
+      "priority": "P2",
+      "id": "KX-D-020",
+      "officialReference400Included": false,
+      "selected400SameKey": [],
+      "supplementalSameKey": [
+        {
+          "id": "S03",
+          "action": "선택한 소스의 콘솔 열기"
+        },
+        {
+          "id": "S04",
+          "action": "선택한 테이블 데이터 열기"
+        },
+        {
+          "id": "S17",
+          "action": "SQL 참조에서 테이블 데이터 열기"
+        }
+      ],
+      "originalInstalledKeymapUiObserved": false,
+      "rocketbrainLatestInstalledBehaviorVerified": false,
+      "sourceGrade": "official-topic-documentation"
+    },
+    {
+      "product": "datagrip",
+      "key": "F4",
+      "action": "Open selected file URI",
+      "context": "Data editor grid: file URI selected",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/data-editor-and-viewer.html?keymap=primary_default_for_windows",
+      "condition": "URL Click Settings enabled",
+      "priority": "P2",
+      "id": "KX-D-021",
+      "officialReference400Included": false,
+      "selected400SameKey": [],
+      "supplementalSameKey": [
+        {
+          "id": "S03",
+          "action": "선택한 소스의 콘솔 열기"
+        },
+        {
+          "id": "S04",
+          "action": "선택한 테이블 데이터 열기"
+        },
+        {
+          "id": "S17",
+          "action": "SQL 참조에서 테이블 데이터 열기"
+        }
+      ],
+      "originalInstalledKeymapUiObserved": false,
+      "rocketbrainLatestInstalledBehaviorVerified": false,
+      "sourceGrade": "official-topic-documentation"
+    },
+    {
+      "product": "datagrip",
+      "key": "Alt+Home",
+      "action": "Jump to navigation bar",
+      "context": "Editor or data-grid context",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/using-code-editor.html?keymap=primary_default_for_windows",
+      "condition": "core navigation action",
+      "priority": "P2",
+      "id": "KX-D-022",
+      "officialReference400Included": false,
+      "selected400SameKey": [],
+      "supplementalSameKey": [],
+      "originalInstalledKeymapUiObserved": false,
+      "rocketbrainLatestInstalledBehaviorVerified": false,
+      "sourceGrade": "official-topic-documentation"
+    },
+    {
+      "product": "datagrip",
+      "key": "Ctrl+`",
+      "action": "Open appearance Switch menu",
+      "context": "DataGrip main editor",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/using-code-editor.html?keymap=primary_default_for_windows",
+      "condition": "core UI action; Windows keymap",
+      "priority": "P2",
+      "id": "KX-D-023",
+      "officialReference400Included": false,
+      "selected400SameKey": [],
+      "supplementalSameKey": [],
+      "originalInstalledKeymapUiObserved": false,
+      "rocketbrainLatestInstalledBehaviorVerified": false,
+      "sourceGrade": "official-topic-documentation"
+    }
+  ]
+}

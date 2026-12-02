@@ -1,0 +1,3785 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-02",
+  "product": "DataGrip",
+  "baselineVersion": "DG-001..DG-096",
+  "source": {
+    "helpVersion": "2026.3",
+    "sitemap": "https://www.jetbrains.com/help/datagrip/2026.3/sitemap.xml",
+    "sitemapUrlCount": 557,
+    "sitemapSnapshotSha256": "94e8617c3c86a0de0bd73f6a67308caedba3c1e6a3a2b2ddc03882204f8d057d",
+    "previousWorkflowAudit": "docs/reference-datagrip-audit-20261201.md",
+    "previousRequirements": "docs/reference-requirements-20261201.json"
+  },
+  "directReferenceScreens": [
+    {
+      "state": "fresh isolated profile import settings",
+      "craftEvidence": "ev_939981b244a015ac02e09f39ea50d10f3afc1ca86a86b7a0072a149b7fbd1b63",
+      "screenshotLocalOnly": "D:/Workspace/Rocketbrain-Reference-Audit-20261202/datagrip-first.png",
+      "visible": [
+        "JetBrains IDEs",
+        "Visual Studio Code",
+        "Skip Import",
+        "Other Options"
+      ],
+      "interactionObserved": false,
+      "uiAutomationNodes": 6
+    },
+    {
+      "state": "fresh isolated profile default project",
+      "craftEvidence": "ev_f44a0581e6b09c868d977b63b863f5a2c18b32a980166ef7baa35d28479ff3a9",
+      "screenshotLocalOnly": "D:/Workspace/Rocketbrain-Reference-Audit-20261202/datagrip-after-skip-craft.png",
+      "visible": [
+        "project widget",
+        "VCS widget",
+        "Database Explorer",
+        "PostgreSQL",
+        "MySQL",
+        "Microsoft SQL Server",
+        "All Data Sources",
+        "Google Cloud",
+        "AWS",
+        "Azure Cloud Explorer",
+        "New Agent Session",
+        "New Data Source",
+        "IntelliJ (Windows) keymap"
+      ],
+      "interactionObserved": false,
+      "uiAutomationNodes": 8
+    }
+  ],
+  "interpretation": "Historical implementation and official documentation are not direct observation of original UI behavior or product parity.",
+  "dimensions": [
+    "entryPoint",
+    "enabledConditions",
+    "dialogOrPopup",
+    "inputAndCancel",
+    "errorOutcome",
+    "successOutcome",
+    "restartOrPersistence"
+  ],
+  "summary": {
+    "baselineRows": 96,
+    "mappedWorkflowGroups": 25,
+    "sourceTopicsMatchedToVersionedSitemap": 91,
+    "originalStaticScreensAvailableForRows": 5,
+    "originalFeatureInteractionsObserved": 0,
+    "originalFullFlowParityVerified": 0,
+    "historicalRocketbrainStatus": {
+      "implemented": 92,
+      "partial": 3,
+      "host-provided": 1
+    },
+    "independentGapGroups": 20,
+    "listedOfficialVendorTypes": 29,
+    "desktopEndToEndVendorScopesObserved": 2
+  },
+  "rows": [
+    {
+      "id": "DG-001",
+      "category": "연결·드라이버",
+      "feature": "MySQL 데이터 소스 생성·연결 검사",
+      "priority": "P0",
+      "workflowIds": [
+        "DB-02"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/mysql.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/mysql.html"
+      },
+      "originalObservation": {
+        "screen": {
+          "scope": "빈 Database Explorer의 MySQL 추가 버튼과 중앙 New Data Source 진입점만 확인",
+          "craftEvidence": "ev_f44a0581e6b09c868d977b63b863f5a2c18b32a980166ef7baa35d28479ff3a9"
+        },
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "MySQL 8 및 9 시험 서버의 연결과 인증 오류를 확인하고 utf8mb4, 시간대·정밀 수 및 해당 서버의 실제 VECTOR를 결과 모델에 보존한다. 왼쪽 Database 헤더와 빈 Database Connections에 연결 추가 진입점이 있다. Database 왼쪽 도구 창에서 연결과 콘솔을 열고 Database Connections 헤더에서 설정을 선택한다.",
+        "installedEvidence": "docs/desktop-0280-installed-verification-20261202.md",
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-002",
+      "category": "연결·드라이버",
+      "feature": "MariaDB 전용 지원",
+      "priority": "P0",
+      "workflowIds": [
+        "DB-02"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/mariadb.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/mariadb.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "MariaDB 주요 지원 계열의 시퀀스·패키지·JSON·메타데이터와 엔진별 세션 차이를 처리한다.",
+        "installedEvidence": "docs/desktop-0280-installed-verification-20261202.md",
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-003",
+      "category": "연결·드라이버",
+      "feature": "다중 SQL·NoSQL DBMS 드라이버",
+      "priority": "P2",
+      "workflowIds": [
+        "DB-02"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/managing-data-sources.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/managing-data-sources.html"
+      },
+      "originalObservation": {
+        "screen": {
+          "scope": "빈 화면의 PostgreSQL·MySQL·Microsoft SQL Server·All Data Sources 선택 진입점만 확인; 전체 드라이버 목록은 열지 않음",
+          "craftEvidence": "ev_f44a0581e6b09c868d977b63b863f5a2c18b32a980166ef7baa35d28479ff3a9"
+        },
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "MySQL·MariaDB와 지원하는 PostgreSQL·SQLite·MongoDB 연결 및 결과에서 읽기·타입·검토한 편집을 제공한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-004",
+      "category": "연결·드라이버",
+      "feature": "사용자 JDBC JAR·드라이버 클래스 추가",
+      "priority": "P2",
+      "workflowIds": [
+        "DB-02"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/jdbc-drivers.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "사용자가 지정한 JDBC JAR와 드라이버 클래스를 해시로 승인한다. 연결마다 독립 JVM에서 타입 카탈로그와 범위 제한 읽기·취소를 제공한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-005",
+      "category": "연결·드라이버",
+      "feature": "드라이버 버전 교체·추가 라이브러리",
+      "priority": "P2",
+      "workflowIds": [
+        "DB-03"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/jdbc-drivers.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "JDBC 프로필별로 드라이버 버전과 추가 JAR를 해시로 승인한다. 버전 전환과 롤백을 같은 프로필에서 하고 JVM은 승인한 JAR만 로드한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-006",
+      "category": "연결·드라이버",
+      "feature": "사용자·비밀번호·무인증 모드",
+      "priority": "P0",
+      "workflowIds": [
+        "DB-03"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/mariadb.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/mariadb.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "MySQL·MariaDB의 사용자 암호와 명시적 무암호를 처리한다. 서버가 반환한 실제 계정을 대조하고, 무암호로 전환하면 이전 저장 암호를 제거한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-007",
+      "category": "연결·드라이버",
+      "feature": "비밀정보 저장·저장하지 않기",
+      "priority": "P0",
+      "workflowIds": [
+        "DB-03"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/reference-ide-settings-password-safe.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/reference-ide-settings-password-safe.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "비밀을 VS Code의 저장소에 보관하거나 일회 사용으로 선택한다. 검토한 OpenBao HTTPS 경로에서 SQL 자격 증명을 받아 연결하고 다시 발급할 수 있다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-008",
+      "category": "연결·드라이버",
+      "feature": "TLS CA·호스트 검증",
+      "priority": "P0",
+      "workflowIds": [
+        "DB-03"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/configuring-ssh-and-ssl.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/configuring-ssh-and-ssl.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "MySQL·MariaDB의 서버 TLS 호스트와 실측 인증서 유효성을 검증하고, CA·인증서가 바뀌면 새 검토 후 해당 피어로 재연결한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-009",
+      "category": "연결·드라이버",
+      "feature": "클라이언트 인증서·truststore",
+      "priority": "P1",
+      "workflowIds": [
+        "DB-03"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/data-sources-and-drivers-dialog.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "암호화 PEM·PKCS#12 클라이언트 인증과 검증된 JKS CA 저장소를 지원한다. 서버 신뢰와 클라이언트 키의 암호를 연결 시 따로 입력한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-010",
+      "category": "연결·드라이버",
+      "feature": "SSH 터널·키·agent 인증",
+      "priority": "P0",
+      "workflowIds": [
+        "DB-03"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/configuring-ssh-and-ssl.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/configuring-ssh-and-ssl.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "고정 호스트 키를 확인한 SSH 터널에서 agent·키 파일·암호화된 키 암호·비밀번호 자격 증명으로 SQL 연결을 연다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-011",
+      "category": "연결·드라이버",
+      "feature": "Unix socket·Windows named pipe",
+      "priority": "P1",
+      "workflowIds": [
+        "DB-03"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/mysql.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/mysql.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "Unix 도메인 소켓과 Windows 명명된 파이프를 지원한다. 운영체제별 주소와 인증을 연결 프로필로 검토하고 공유 주소·비밀번호를 제거한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-012",
+      "category": "연결·드라이버",
+      "feature": "클라우드 DB 접속·토큰 인증 범위",
+      "priority": "P1",
+      "workflowIds": [
+        "DB-02",
+        "DB-03"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/managing-data-sources.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/managing-data-sources.html"
+      },
+      "originalObservation": {
+        "screen": {
+          "scope": "빈 화면의 Google Cloud·AWS·Azure Cloud Explorer 연결 진입점만 확인; 계정/클라우드 목록은 열지 않음",
+          "craftEvidence": "ev_f44a0581e6b09c868d977b63b863f5a2c18b32a980166ef7baa35d28479ff3a9"
+        },
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "partial",
+        "historicalScope": "기존 AWS RDS IAM과 Azure MySQL Entra 연결에 실제 환경을 대상으로 하는 읽기 전용 연결 검증 명령을 추가했다. AWS 만료 확인은 별도 명시 승인된 테스트 설정과 제한 시간에서 동작한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-013",
+      "category": "연결·드라이버",
+      "feature": "초기 SQL·keep-alive·idle timeout",
+      "priority": "P1",
+      "workflowIds": [
+        "DB-03"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/data-sources-and-drivers-dialog.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "저장 프로필에서 제한된 SET SESSION 초기 SQL과 keep-alive·idle timeout을 지정한다. 새 물리 연결마다 초기화를 한 번 하고 자동 커밋 유휴 세션을 안전하게 종료한다. 명시 재접속으로 다시 초기화한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-014",
+      "category": "연결·드라이버",
+      "feature": "연결 그룹·환경 색상",
+      "priority": "P1",
+      "workflowIds": [
+        "DB-03"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/database-explorer.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/database-explorer.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "저장한 연결을 그룹·환경 색상으로 구분하고 동시에 열린 전용 SQL 세션의 상태를 표시한다. 원래 편집기를 다시 열고 각 연결의 읽기 전용 카탈로그를 확인한다. 미해결 거래 또는 공유 편집기의 영향은 세션 닫기 전에 확인한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-015",
+      "category": "연결·드라이버",
+      "feature": "연결 복제·가져오기·공유",
+      "priority": "P1",
+      "workflowIds": [
+        "DB-03"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/managing-data-sources.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/managing-data-sources.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "연결 프로필을 별도 ID의 편집 화면으로 복제하고 이름 충돌을 검토해 건너뛰거나 새 이름으로 가져온다. 공유 파일은 접속·세션 설정을 보존하며 자격 증명은 별도로 입력한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-016",
+      "category": "연결·드라이버",
+      "feature": "연결·테이블 읽기 전용 보호",
+      "priority": "P0",
+      "workflowIds": [
+        "DB-03"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/data-sources-and-drivers-dialog.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "연결 전체와 선택한 테이블의 쓰기를 잠근다. 보호된 쓰기는 InnoDB 트랜잭션에 대상과 연쇄 변경 의존성의 메타데이터를 고정한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-017",
+      "category": "메타데이터·탐색",
+      "feature": "introspection 대상 schema 선택",
+      "priority": "P0",
+      "workflowIds": [
+        "DB-04"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/introspection.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/introspection.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "현재 계정이 볼 수 있는 스키마를 최대 16개 골라 유형별 목록과 서버 DDL을 탐색한다. 연결별 선택과 객체 숨김을 저장하며 선택된 스키마를 통합 검색에서 미리 고른다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-018",
+      "category": "메타데이터·탐색",
+      "feature": "로컬 메타데이터 cache·오프라인 재사용",
+      "priority": "P0",
+      "workflowIds": [
+        "DB-04"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/introspection.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/introspection.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "스키마·계정·연결 경로에 묶인 구조 메타데이터를 버전과 캡처 시각과 함께 저장한다. 연결 없이 선택해 탐색·완성하고, 같은 연결의 구조가 달라지면 캐시를 무효화한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-019",
+      "category": "메타데이터·탐색",
+      "feature": "전체·증분·객체별 refresh",
+      "priority": "P0",
+      "workflowIds": [
+        "DB-04"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/introspection.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/introspection.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "전체, 지정한 테이블·뷰, 변경된 메타데이터만 갱신할 수 있다. 한 객체 갱신 실패 시 이전 메타데이터를 보존하며 성공한 형제 객체는 갱신한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-020",
+      "category": "메타데이터·탐색",
+      "feature": "이름 우선·지연 상세 로딩",
+      "priority": "P1",
+      "workflowIds": [
+        "DB-04"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/introspection.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/introspection.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "활성 계정에 보이는 스키마의 테이블·뷰 이름과 종류를 먼저 페이지로 표시한다. 한 객체를 열 때 정확한 열과 인덱스 상세를 조회한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-021",
+      "category": "메타데이터·탐색",
+      "feature": "시스템 schema minicatalog",
+      "priority": "P2",
+      "workflowIds": [
+        "DB-04"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/introspection.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/introspection.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "계정에 보이는 information_schema, performance_schema, mysql, sys 시스템 카탈로그를 탐색한다. 제품·버전·계측 상태와 객체의 관찰된 열을 보여준다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-022",
+      "category": "메타데이터·탐색",
+      "feature": "객체 이름·DDL·파일 검색",
+      "priority": "P0",
+      "workflowIds": [
+        "DB-05"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/database-object-and-file-navigation.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/database-object-and-file-navigation.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "한 검색에서 선택한 스키마의 객체·열·인덱스 이름과 보이는 DDL, 선택한 작업 폴더의 SQL 파일 이름·내용을 찾는다. 검색 결과에서 해당 소스 위치를 열 수 있다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-023",
+      "category": "메타데이터·탐색",
+      "feature": "DDL·object source 보기",
+      "priority": "P0",
+      "workflowIds": [
+        "DB-05"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/modifying-source-code-of-database-objects.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/modifying-source-code-of-database-objects.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "보이는 스키마와 객체를 탐색해 실제 SHOW CREATE 원문을 읽기 전용 SQL 문서로 연다. DB 트리에서 바로 열고 갱신할 수 있으며, 연결 전환 시 이전 문서는 무효화한다. Database와 Schema Catalog 개체 행에서 이름 복사와 원문 보기를 연다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-024",
+      "category": "메타데이터·탐색",
+      "feature": "루틴·인덱스·트리거·MariaDB package",
+      "priority": "P0",
+      "workflowIds": [
+        "DB-05"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/mariadb.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/mariadb.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "관찰한 인덱스·루틴·트리거와 MariaDB 패키지를 탐색·갱신하고 명시적으로 검토한 스칼라 패키지 함수의 반환과 출력값을 확인한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-025",
+      "category": "메타데이터·탐색",
+      "feature": "실제 FK 없는 관계 정의",
+      "priority": "P1",
+      "workflowIds": [
+        "DB-05"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/virtual-foreign-keys.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/virtual-foreign-keys.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "저장한 데이터 소스의 작업 공간에서 실제 FK가 없는 열 사이의 논리 관계를 만든다. 두 테이블·열 대응과 저장 범위를 검증하고 다이어그램에서 물리 키와 구별한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-026",
+      "category": "메타데이터·탐색",
+      "feature": "virtual view·virtual column",
+      "priority": "P2",
+      "workflowIds": [
+        "DB-05"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/virtual-views.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/virtual-views.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "연결·스키마·DB 방언마다 가상 뷰와 가상 열을 저장하고 해당 문서에 적용한다. 생성 열과 확인 가능한 외부 뷰 종속 관계를 실제 메타데이터에 대조한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-027",
+      "category": "SQL 의미 분석·편집",
+      "feature": "schema-aware 이름·열 완성",
+      "priority": "P0",
+      "workflowIds": [
+        "DB-07"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/auto-completing-code.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/auto-completing-code.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "관찰한 스키마와 이름 범위를 이용해 SELECT·CTE·하위 쿼리와 단일 변경문을 완성한다. 조인 UPDATE의 쓰기 열·필터와 두 명시적 다중 DELETE 문법의 정확한 대상 별칭을 구분한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-028",
+      "category": "SQL 의미 분석·편집",
+      "feature": "FK 기반 JOIN/ON 자동 생성",
+      "priority": "P0",
+      "workflowIds": [
+        "DB-07"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/auto-completing-code.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/auto-completing-code.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "현재 문장의 CTE·파생 테이블·중첩 쿼리에서 직접 열 계보를 확인한다. 교차 스키마의 양방향 복합 외래 키와 저장한 가상 관계의 JOIN을 해당 SQL 위치에 완성한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-029",
+      "category": "SQL 의미 분석·편집",
+      "feature": "SELECT·INSERT·GROUP BY 필드 목록 완성",
+      "priority": "P0",
+      "workflowIds": [
+        "DB-07"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/auto-completing-code.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/auto-completing-code.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "현재 SELECT 범위, INSERT 쓰기 대상, GROUP BY 직접 참조 열의 목록을 편집기에서 완성한다. 자동 생성 열을 INSERT에서 제외하고 기존 필드를 덮어쓰지 않는다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-030",
+      "category": "SQL 의미 분석·편집",
+      "feature": "alias·약어·함수 구문 완성",
+      "priority": "P1",
+      "workflowIds": [
+        "DB-07"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/auto-completing-code.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/auto-completing-code.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "현재 SQL 범위의 별칭 및 열을 약어로 완성한다. 관찰된 MySQL·MariaDB 버전에 맞춰 지원 함수의 편집 가능한 템플릿과 활성 인수 안내를 제공한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-031",
+      "category": "SQL 의미 분석·편집",
+      "feature": "MySQL/MariaDB dialect별 구문·키워드",
+      "priority": "P0",
+      "workflowIds": [
+        "DB-07"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-languages-sql-dialects.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/settings-languages-sql-dialects.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "지원하는 SQL 문서 모드와 MySQL·MariaDB의 버전별 RETURNING을 진단하고, MariaDB 반환 열을 현재 대상 DDL에 연결한다. SQL 편집기 상단 Analyze Current SQL Document에서 분석 결과를 출력 채널에 표시한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-032",
+      "category": "SQL 의미 분석·편집",
+      "feature": "파일·폴더별 SQL resolution scope",
+      "priority": "P0",
+      "workflowIds": [
+        "DB-07"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-languages-sql-resolution-scopes.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/settings-languages-sql-resolution-scopes.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "작업 공간의 특정 SQL 파일 또는 폴더에 로컬 DDL·스키마 이름·방언을 연결한다. 더 구체적인 경로가 우선하고 연결이 없는 편집기에서도 해당 타입과 완성을 사용한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-033",
+      "category": "SQL 의미 분석·편집",
+      "feature": "현재 스크립트의 DDL 변화 인식",
+      "priority": "P0",
+      "workflowIds": [
+        "DB-07"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/auto-completing-code.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/auto-completing-code.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "SQL 편집기에서 앞 문장의 CREATE·ALTER·RENAME·DROP이 이후 문장의 테이블·열·인덱스 분석에 반영된다. 실제 변경 작업은 분석 중인 가상 범위와 분리한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-034",
+      "category": "SQL 의미 분석·편집",
+      "feature": "실시간·범위별 정적 검사",
+      "priority": "P0",
+      "workflowIds": [
+        "DB-07"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/running-inspections.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/running-inspections.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "카탈로그 기반 식별자·모호성·정적 타입 진단과 현재 방언의 구문, 콜레이션, JSON, 윈도, 비트 연산을 검사한다. 알려진 문제와 값을 실행해야 확인할 경우를 구분한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-035",
+      "category": "SQL 의미 분석·편집",
+      "feature": "위험한 UPDATE/DELETE 경고",
+      "priority": "P0",
+      "workflowIds": [
+        "DB-07"
+      ],
+      "officialReference": {
+        "url": "https://lp.jetbrains.com/datagrip/sql-support/",
+        "checkedAgainst2026_3Sitemap": false,
+        "originalRegisterUrl": "https://lp.jetbrains.com/datagrip/sql-support/"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "바깥쪽 WHERE 없는 UPDATE·DELETE를 편집기에 표시한다. 단일 실행과 검토한 스크립트에서 승인하기 전 서버 전송을 막는다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-036",
+      "category": "SQL 의미 분석·편집",
+      "feature": "schema-aware quick-fix·의도 동작",
+      "priority": "P0",
+      "workflowIds": [
+        "DB-07"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/running-inspections.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/running-inspections.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "실제 외래 키로 제거된 JOIN 조건 후보를 제안하며 단일·연쇄 JOIN, 복합 키, 확인한 교차 스키마를 처리한다. 문맥에 확인된 테이블과 열의 쓰기 전 변경을 검토하며, 현재 범위의 별칭과 명시적 스키마 오타를 교정한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-037",
+      "category": "SQL 의미 분석·편집",
+      "feature": "테이블·열·alias 의미적 Rename",
+      "priority": "P0",
+      "workflowIds": [
+        "DB-07"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/refactoring-source-code.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/refactoring-source-code.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "확정된 SQL 파일과 명시적으로 포함한 Java 정적 SQL의 이름을 의미 관계에 따라 변경하도록 검토하며 실제 스키마 DDL을 별도로 확인한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-038",
+      "category": "SQL 의미 분석·편집",
+      "feature": "의미적 Find Usages·영향 추적",
+      "priority": "P0",
+      "workflowIds": [
+        "DB-07"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/code-editor-navigation.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/code-editor-navigation.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "스키마와 개체 종류를 구분해 참조를 찾고 루틴과 작업 영역 SQL의 정확한 위치로 이동한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-039",
+      "category": "SQL 의미 분석·편집",
+      "feature": "SQL 참조→정의·DDL·빠른 설명",
+      "priority": "P0",
+      "workflowIds": [
+        "DB-07"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/code-editor-navigation.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/code-editor-navigation.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "일반 별칭 정의 탐색과 원본 열 탐색을 제공한다. CTE·파생표의 통과 열을 연결하고 확인 가능한 실제 뷰 정의에서 물리 DDL의 열과 설명을 연다. SQL 편집기 우클릭의 탐색 메뉴에 열 원본과 SQL 참조 진입점을 배치한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-040",
+      "category": "SQL 의미 분석·편집",
+      "feature": "dialect별 SQL formatting",
+      "priority": "P1",
+      "workflowIds": [
+        "DB-07"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/configure-the-sql-code-style.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/configure-the-sql-code-style.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "MySQL·MariaDB SQL 및 DELIMITER 저장 프로그램을 펼침·압축, 블록 들여쓰기, 키워드 대소문자 스타일로 포맷한다. 포맷 문서와 명령에서 같은 구문 분석을 사용한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-041",
+      "category": "SQL 의미 분석·편집",
+      "feature": "live template·snippet·문맥 변수",
+      "priority": "P1",
+      "workflowIds": [
+        "DB-07"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/using-live-templates.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/using-live-templates.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "현재 연결의 관찰한 테이블·열을 사용하는 SQL 템플릿과 사용자 정의 템플릿을 편집 가능한 자리표시자로 삽입한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-042",
+      "category": "SQL 의미 분석·편집",
+      "feature": "문자열 안 SQL/JSON 언어 주입",
+      "priority": "P0",
+      "workflowIds": [
+        "DB-07"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/using-language-injections.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/using-language-injections.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "Java 리터럴의 SQL·JSON, 정적 MyBatis SQL 및 SQL 문자열의 JSON을 해당 언어 편집기로 연다. 연결한 DB의 SQL 완성과 정의 이동을 이용하고, 검토한 범위의 내용과 이스케이프만 원본에 반영한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-043",
+      "category": "SQL 의미 분석·편집",
+      "feature": "쿼리 parameter 입력·재사용",
+      "priority": "P0",
+      "workflowIds": [
+        "DB-07",
+        "DB-08"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/query-execution.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/query-execution.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "명명·위치 기반 파라미터를 typed 값으로 저장하고 연결·인증 계정·SQL 원문·열 타입이 일치하면 새 검토에 불러온다. 값은 Secret Storage에 보관한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-044",
+      "category": "쿼리 실행·세션",
+      "feature": "현재 문장·선택 SQL 실행",
+      "priority": "P0",
+      "workflowIds": [
+        "DB-06",
+        "DB-08"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/query-execution.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/query-execution.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "각 문장 또는 선택 SQL을 실행한다. 지원하는 DELIMITER 스크립트의 커서 위치나 완전히 선택한 BEGIN–END DDL은 연결의 SQL 모드로 분리해 한 문장만 검토·실행한다. 실행 가능한 SQL 편집기 상단에서 쿼리를 실행한다. SQL을 세미콜론으로 끝낸 줄의 맨 끝에서도 Ctrl+Enter로 해당 문장을 실행한다.",
+        "installedEvidence": "docs/desktop-0280-installed-verification-20261202.md",
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-045",
+      "category": "쿼리 실행·세션",
+      "feature": "전체 스크립트·batch·오류 처리",
+      "priority": "P0",
+      "workflowIds": [
+        "DB-08"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/query-execution.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/query-execution.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "검토한 SQL 스크립트의 문장 경계·트랜잭션·실행 상태를 관리한다. 지원 읽기 전용 프로시저의 결과 집합과 입력·출력 매개변수 결과를 같은 콘솔에서 분리한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-046",
+      "category": "쿼리 실행·세션",
+      "feature": "같은 세션·temporary table 상태 유지",
+      "priority": "P0",
+      "workflowIds": [
+        "DB-06",
+        "DB-09"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/managing-connection-sessions.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/managing-connection-sessions.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "콘솔별 실제 연결을 고정해 임시 테이블·변수·트랜잭션 상태를 유지한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-047",
+      "category": "쿼리 실행·세션",
+      "feature": "세션 공유·전용·introspection 분리",
+      "priority": "P1",
+      "workflowIds": [
+        "DB-06",
+        "DB-09"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/managing-connection-sessions.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/managing-connection-sessions.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "일반·공유·저장 프로필 전용 콘솔을 제공한다. 같은 프로필 공유 편집기는 물리 연결과 트랜잭션을 유지하고, 다른 프로필의 전용 세션과 활성 introspection 연결을 분리한다. 저장 프로필 행에서 전용 콘솔을 열고 SQL Session 문맥 메뉴에서 공유 세션을 선택한다. SQL 편집기의 Session 메뉴에 연결 프로필 사용과 연결 해제를 배치한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-048",
+      "category": "쿼리 실행·세션",
+      "feature": "수동 commit/rollback·auto-commit 전환",
+      "priority": "P0",
+      "workflowIds": [
+        "DB-09"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/release-notes-datagrip.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/release-notes-datagrip.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "begin/commit/rollback·auto-commit 모드와 실제 트랜잭션 상태/implicit commit을 관리한다. 현재 콘솔의 세션 상태에 따라 SQL 상단 또는 SQL Session 메뉴의 트랜잭션 동작을 표시한다.",
+        "installedEvidence": "docs/desktop-0280-installed-verification-20261202.md",
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-049",
+      "category": "쿼리 실행·세션",
+      "feature": "트랜잭션 격리 수준 선택",
+      "priority": "P1",
+      "workflowIds": [
+        "DB-09"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/data-editor-and-viewer.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/data-editor-and-viewer.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "SQL 콘솔에서 네 가지 트랜잭션 격리 수준을 선택한다. 적용은 현재 서버 세션에 한정하며 다시 읽은 서버 값을 표시한다. 열린 트랜잭션 및 그리드 초안의 상태를 보호한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-050",
+      "category": "쿼리 실행·세션",
+      "feature": "실행 취소·connection 종료",
+      "priority": "P0",
+      "workflowIds": [
+        "DB-08",
+        "DB-09"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/data-editor-and-viewer.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/data-editor-and-viewer.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "콘솔 취소·연결 종료·재연결과 중단된 write의 unknown outcome을 처리한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-051",
+      "category": "쿼리 실행·세션",
+      "feature": "쿼리 이력·검색·재실행",
+      "priority": "P1",
+      "workflowIds": [
+        "DB-09"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/find-recent-queries-and-files.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/find-recent-queries-and-files.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "선택적으로 작업 공간에 성공한 읽기 전용 편집기 SQL의 이력을 저장한다. SQL·날짜·연결 범위를 검색하고 항목을 삭제하거나 원래 연결의 새 콘솔에서 다시 실행한다. 하단 Query Results에서 쿼리 기록을 연다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-052",
+      "category": "쿼리 실행·세션",
+      "feature": "전체 SQL 로그·메타데이터 요청 기록",
+      "priority": "P1",
+      "workflowIds": [
+        "DB-09"
+      ],
+      "officialReference": {
+        "url": "https://lp.jetbrains.com/datagrip/running-queries/",
+        "checkedAgainst2026_3Sitemap": false,
+        "originalRegisterUrl": "https://lp.jetbrains.com/datagrip/running-queries/"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "관리되는 MySQL·MariaDB 콘솔, 카탈로그와 드라이버 작업, 트랜잭션, 검토된 DDL·권한 활동을 한 곳에서 추적한다. 선택한 워크스페이스에서 최근 이력을 로컬에 보관하거나 끄고 비울 수 있다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-053",
+      "category": "쿼리 실행·세션",
+      "feature": "즐겨찾기·저장 쿼리·다시 실행",
+      "priority": "P2",
+      "workflowIds": [
+        "DB-06",
+        "DB-09"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/find-recent-queries-and-files.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/find-recent-queries-and-files.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "저장한 SQL을 검색·즐겨찾기·태그로 관리하고 선택적으로 저장한 연결 프로필에 바인딩한다. 현재 원래 연결을 확인하고 읽기 전용 콘솔에서 다시 실행한다. SQL 편집기 우클릭의 Query에서 저장 쿼리를 연다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-054",
+      "category": "쿼리 실행·세션",
+      "feature": "여러 result set·탭 유지·고정",
+      "priority": "P0",
+      "workflowIds": [
+        "DB-09",
+        "DB-10"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/viewing-query-results.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/viewing-query-results.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "현재 작업 공간의 결과 탭에 이름과 고정을 적용한다. 스크립트의 각 문장 캡처를 요약에서 다시 열고 이미 열린 탭을 재사용한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-055",
+      "category": "실행 계획",
+      "feature": "EXPLAIN 원본·tree/table",
+      "priority": "P0",
+      "workflowIds": [
+        "DB-10",
+        "DB-11"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/query-execution-plan.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/query-execution-plan.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "지원하는 읽기 쿼리의 서버 원본 EXPLAIN JSON과 트리·표를 표시하고 정확한 SQL로 돌아간다. MySQL의 서버 TREE 원문도 요청할 수 있다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-056",
+      "category": "실행 계획",
+      "feature": "시각 실행 계획·cost graph",
+      "priority": "P1",
+      "workflowIds": [
+        "DB-10",
+        "DB-11"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/query-execution-plan.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/query-execution-plan.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "계획 비교의 후보 결정과 캡처 정보를 저장한다. 작성한 프로필은 서명을 확인해 다시 적용할 수 있고, 다른 프로필은 같은 측정 시리즈를 열어 후보마다 다시 승인한다. 실행 카탈로그가 있는 SQL 편집기 상단에 시각 실행 계획 버튼을 표시한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-057",
+      "category": "실행 계획",
+      "feature": "EXPLAIN ANALYZE 실제 실행 통계",
+      "priority": "P0",
+      "workflowIds": [
+        "DB-10",
+        "DB-11"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/query-execution-plan.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/query-execution-plan.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "저장한 반복 실측 표본을 열어 실측값과 원본 계획을 복원하고 같은 두 캡처에 대해 다른 프로필의 후보 결정도 검토한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-058",
+      "category": "쿼리 실행·세션",
+      "feature": "편집기 안 결과·SQL notebook 대안",
+      "priority": "P1",
+      "workflowIds": [
+        "DB-10"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/viewing-query-results.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/viewing-query-results.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "VS Code SQL 노트북 안에 Markdown과 독립 SQL 셀을 구성한다. 읽기 전용 실행 결과를 셀에 표시하고, 고정한 결과만 .rbsql 파일에 저장해 연결 없이 다시 볼 수 있다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-059",
+      "category": "데이터 그리드",
+      "feature": "페이지 이동·row limit·지연 조회",
+      "priority": "P0",
+      "workflowIds": [
+        "DB-12"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/data-editor-and-viewer.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/data-editor-and-viewer.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "서버 페이지의 행 한도와 키셋 탐색을 제공한다. 읽기 전용 InnoDB 스냅샷에서 이전·다음 연속 스크롤을 켜고 페이지를 필요한 만큼 조회한다. DB의 실제 ENUM 순서와 SET 비트 정렬을 유지한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-060",
+      "category": "데이터 그리드",
+      "feature": "서버 정렬·다중 column 정렬",
+      "priority": "P0",
+      "workflowIds": [
+        "DB-12"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/tables-sort.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/tables-sort.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "서버 정렬·다중 열 규칙을 적용한다. 정수·불리언·텍스트 JSON 스칼라 경로, NULL 위치, 문자 정렬 규칙 및 기본 키로 보통 탐색과 InnoDB 키셋을 정렬한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-061",
+      "category": "데이터 그리드",
+      "feature": "WHERE·column filter·검색·저장 filter",
+      "priority": "P0",
+      "workflowIds": [
+        "DB-12"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/tables-filter.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/tables-filter.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "열별 검색과 타입이 있는 중첩 AND/OR 필터를 서버 매개변수로 실행한다. 이름 붙인 조건을 같은 연결과 테이블에서 새 탭으로 불러온다.",
+        "installedEvidence": "docs/desktop-0280-installed-verification-20261202.md",
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-062",
+      "category": "데이터 그리드",
+      "feature": "셀 직접 편집·저장·충돌 확인",
+      "priority": "P0",
+      "workflowIds": [
+        "DB-13"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/data-editor-and-viewer.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/data-editor-and-viewer.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "실제 InnoDB table의 셀 수정·typed value·복합 PK/충돌 검토·원자적 변경을 검증했다. 그리드와 레코드의 셀 편집을 취소하거나 스테이징하면 같은 셀로 돌아가며, SQL NULL로 시작할 때는 체크박스에 포커스를 둔다. 선택한 셀이 편집 가능하면 결과 도구막대와 셀 메뉴에서 편집을 시작할 수 있다.",
+        "installedEvidence": "docs/desktop-0280-installed-verification-20261202.md",
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-063",
+      "category": "데이터 그리드",
+      "feature": "pending DML 미리보기·변경 되돌리기",
+      "priority": "P0",
+      "workflowIds": [
+        "DB-13"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/tables-view-data.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/tables-view-data.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "pending DML 검토·단계별 revert·apply·commit/rollback 상태를 구현했다.",
+        "installedEvidence": "docs/desktop-0280-installed-verification-20261202.md",
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-064",
+      "category": "데이터 그리드",
+      "feature": "행 추가·삭제·복제·일괄 붙여넣기",
+      "priority": "P0",
+      "workflowIds": [
+        "DB-13"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/rows.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/rows.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "그리드에서 행 추가·삭제·복제·붙여넣기를 지원한다. 여러 페이지에 걸쳐 실제 식별자가 확인된 행과 기존 초안을 한 SQL 검토로 적용한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-065",
+      "category": "데이터 그리드",
+      "feature": "NULL·긴 text·JSON·binary 값 편집",
+      "priority": "P0",
+      "workflowIds": [
+        "DB-13"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/cells.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/cells.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "결과의 멀티라인 텍스트, JSON 원문, Hex·Base64 바이너리, 빈 값과 SQL NULL을 명시적으로 편집한다. 기존 변경 초안과 검토·커밋 흐름을 사용한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-066",
+      "category": "데이터 그리드",
+      "feature": "FK 따라 관련 행으로 이동",
+      "priority": "P1",
+      "workflowIds": [
+        "DB-13"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/rows.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/rows.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "캡처한 테이블·SQL 행에서 검증된 복합 물리·논리 관계를 양방향으로 따라간다. 여러 스키마에서 검토한 논리 관계를 같은 프로필에 저장하고 읽기 전용 탐색 뒤 출발 행으로 돌아간다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-067",
+      "category": "데이터 그리드",
+      "feature": "record·tree·text·transpose 보기",
+      "priority": "P1",
+      "workflowIds": [
+        "DB-14"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/tables-view-data.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/tables-view-data.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "Grid·Record·Tree·Text·Transpose로 같은 결과를 표시한다. Grid와 Record는 같은 변경 초안, 행 추가·삭제, NULL 입력과 SQL 검토를 공유한다. 선택한 행을 결과 그리드 도구막대나 셀 메뉴에서 레코드로 열 수 있다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-068",
+      "category": "데이터 그리드",
+      "feature": "컬럼 고정·숨김·순서·폭 조절",
+      "priority": "P1",
+      "workflowIds": [
+        "DB-14"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/tables-view-data.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/tables-view-data.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "열 고정·숨김·순서·너비를 연결·스키마·테이블 단위로 저장한다. 이름이 유지된 열의 배치를 새 결과에서 복원하며 저장 프로필은 논리적인 연결 식별값을 사용한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-069",
+      "category": "가져오기·내보내기",
+      "feature": "CSV/TSV·clipboard 내보내기",
+      "priority": "P0",
+      "workflowIds": [
+        "DB-15"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/export-data.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/export-data.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "현재 결과를 TSV/CSV·clipboard로 내보내고 quote/줄바꿈·수식형 문자열을 처리한다. 선택한 셀과 행을 결과 그리드 도구막대 및 셀 메뉴에서 복사한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-070",
+      "category": "가져오기·내보내기",
+      "feature": "INSERT/JSON/Excel 등 출력 형식",
+      "priority": "P1",
+      "workflowIds": [
+        "DB-15"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/data-extractors.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/data-extractors.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "캡처한 결과를 JSON, XLSX 또는 검토용 MySQL/MariaDB INSERT 파일로 내보낸다. 내보내기에서 열 순서·정밀 숫자·NULL과 빈 문자열을 보존하고 별도 대상에 대한 INSERT 생성을 지원한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-071",
+      "category": "가져오기·내보내기",
+      "feature": "사용자 data extractor 스크립트",
+      "priority": "P2",
+      "workflowIds": [
+        "DB-15"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/data-extractors.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/data-extractors.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "사용자 정의 추출기에서 캡처된 DB 결과의 스키마·타입·열·행을 읽어 자체 형식으로 스트리밍한다. 전체 출력의 바이트 수와 SHA-256을 검토한 후 다른 파일로 저장한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-072",
+      "category": "가져오기·내보내기",
+      "feature": "CSV/Excel import·column/type mapping",
+      "priority": "P0",
+      "workflowIds": [
+        "DB-16"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/import-data.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/import-data.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "CSV·TSV·XLSX에서 열과 타입을 매핑해 트랜잭션으로 적재한다. UTF-16 LE·BE 및 중복키 시 중단 또는 해당 행 건너뛰기를 선택한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-073",
+      "category": "가져오기·내보내기",
+      "feature": "다른 DB/table로 데이터 복사",
+      "priority": "P1",
+      "workflowIds": [
+        "DB-16"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/data-editor-and-viewer.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/data-editor-and-viewer.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "암호화된 전송 스냅샷의 모든 키를 여러 배치로 대조하고 실행 진행과 종료 상태를 기록한다. 최신 결과를 운영자가 검토한 뒤 한 키에 대한 매개변수 조회와 조건부 복구 SQL을 미리 본다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-074",
+      "category": "가져오기·내보내기",
+      "feature": "native dump·restore 도구 통합",
+      "priority": "P1",
+      "workflowIds": [
+        "DB-16"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/export-data.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/export-data.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "네이티브 테이블과 데이터에 뷰, 정적 프로시저, 함수와 트리거를 함께 백업한다. 승인한 파일을 빈 스키마에 복원하고 객체 정의와 의존성을 검증한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-075",
+      "category": "데이터 비교",
+      "feature": "table·view·materialized view·query result 데이터 차이 보기",
+      "priority": "P1",
+      "workflowIds": [
+        "DB-17"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/compare-data.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/compare-data.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "같은 서버와 별도 서버의 테이블을 저장·비교해 승인할 행 변경 SQL을 만든다. 여러 테이블 대조의 집계와 완료 상태를 한 보고서에 확인하며, 저장 쿼리 캡처를 오프라인에서 비교한다. Query Results의 작업 메뉴에서 결과 스냅샷 동작을 연다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-076",
+      "category": "데이터 시각화",
+      "feature": "그리드 결과 차트·집계",
+      "priority": "P2",
+      "workflowIds": [
+        "DB-14"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/tables-view-data.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/tables-view-data.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "캡처한 DB 결과를 막대·선 그래프로 보고 범주별 개수·합계·평균·최소·최대를 집계한다. 소수와 유리수 결과, 페이지 범위와 그룹 JSON 내보내기를 지원한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-077",
+      "category": "데이터 시각화",
+      "feature": "지리 데이터 지도 보기",
+      "priority": "P3",
+      "workflowIds": [
+        "DB-14"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/tables-view-data.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/tables-view-data.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "MySQL과 MariaDB의 공간 결과 열을 캡처한 뒤 지도에 표시한다. 지리 좌표와 평면 좌표를 분리하고 도형과 결과 행을 연결한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-078",
+      "category": "스키마·DDL",
+      "feature": "table create/alter 시각 designer",
+      "priority": "P0",
+      "workflowIds": [
+        "DB-05",
+        "DB-18"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/create-and-modify-dialogs.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/create-and-modify-dialogs.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "테이블 디자이너에서 타입·콜레이션·기본값·생성 열과 복합 외래 키를 검토하여 생성·재구성하고 원본을 복구한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-079",
+      "category": "스키마·DDL",
+      "feature": "PK·FK·index·제약조건 편집",
+      "priority": "P0",
+      "workflowIds": [
+        "DB-05",
+        "DB-18"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/database-objects.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/database-objects.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "기존 PK·FK 동작·CHECK 및 일반·unique·prefix·복합 인덱스 편집에 MySQL 함수 키와 MariaDB의 이름 있는 생성 열 인덱스를 추가한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-080",
+      "category": "스키마·DDL",
+      "feature": "사용자·역할·권한 관리",
+      "priority": "P2",
+      "workflowIds": [
+        "DB-05",
+        "DB-18"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/database-users-and-roles.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/database-users-and-roles.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "사용자·역할·직접 권한과 정확한 DEFINER 영향 범위를 검토하고 신규 로그인 계정을 잠그거나 다시 연다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-081",
+      "category": "스키마·DDL",
+      "feature": "routine·view source 수정·deploy",
+      "priority": "P0",
+      "workflowIds": [
+        "DB-05",
+        "DB-18"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/modifying-source-code-of-database-objects.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/modifying-source-code-of-database-objects.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "MySQL·MariaDB의 함수·뷰 정의 변경을 검토·배포하며, 기존 역할과 종속 뷰의 권한을 확인해 검토한 정의에 복구한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-082",
+      "category": "스키마 비교·이행",
+      "feature": "서로 다른 서버 schema/object 구조 diff",
+      "priority": "P0",
+      "workflowIds": [
+        "DB-19"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/schema-comparison-and-migration.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/schema-comparison-and-migration.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "저장 스냅샷 두 개를 연결 없이 비교하고, 저장된 원본 프로필을 읽기 전용으로 캡처해 현재 대상과 비교한다. 테이블·열·인덱스·FK·뷰와 관찰한 저장 객체를 비교하며 기존 대소문자·DEFINER 옵션을 계속 지원한다. Database와 Schema Catalog에서 스키마 스냅샷과 비교 도구를 연다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-083",
+      "category": "스키마 비교·이행",
+      "feature": "선택 변경의 migration DDL 생성·검토·실행",
+      "priority": "P0",
+      "workflowIds": [
+        "DB-19"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/schema-comparison-and-migration.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/schema-comparison-and-migration.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "partial",
+        "historicalScope": "선택한 추가 변경을 편집 가능한 SQL 초안으로 열고 별도의 적용 검토를 유지한다. 같은 스키마에서 컬럼을 매핑해 기존 종속 트리거의 확인 가능한 NEW·OLD 참조를 검토한다. 종속 뷰 변경은 기존 검토 흐름에서 지원한다. 추가 변경을 고를 때 필요한 변경을 함께 확인하며, 편집 초안과 적용 확인에 관찰된 대상 서버를 표시한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-084",
+      "category": "오프라인 schema·버전 관리",
+      "feature": "DDL 파일을 가상 DB 의미 모델로 사용",
+      "priority": "P0",
+      "workflowIds": [
+        "DB-20"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/ddl-data-sources.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/ddl-data-sources.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "지정한 MySQL·MariaDB UTF-8 DDL 파일에서 제한된 가상 스키마를 만들고, 연결이 끊긴 SQL 편집기의 열 타입·완성·진단과 스크립트 문맥에 적용한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-085",
+      "category": "오프라인 schema·버전 관리",
+      "feature": "DB schema→정렬된 DDL 파일·VCS",
+      "priority": "P1",
+      "workflowIds": [
+        "DB-20"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/ddl-data-sources.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/ddl-data-sources.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "지원되는 테이블·FK·뷰와 저장 프로시저·스칼라 함수·트리거를 의존 순서의 검토 SQL로 저장한다. 객체의 생성 문맥과 실행 순서를 보존하고 보이는 의존성에 변경이 생기면 저장을 거부한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-086",
+      "category": "ERD·모델",
+      "feature": "live schema ERD 생성·관계 탐색",
+      "priority": "P1",
+      "workflowIds": [
+        "DB-20"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/creating-diagrams.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/creating-diagrams.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "활성 MySQL·MariaDB 스키마의 ERD를 열고 테이블, 키, 관계와 인접 테이블을 탐색한다. 접근 가능한 범위와 복합 FK 순서를 표시한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-087",
+      "category": "ERD·모델",
+      "feature": "diagram 출력·레이아웃 보존",
+      "priority": "P2",
+      "workflowIds": [
+        "DB-20"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/creating-diagrams.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/creating-diagrams.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "스키마 ERD의 자동 배치, 위치 편집·저장, JSON 배치 가져오기·내보내기, 정적 PNG 내보내기를 제공한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-088",
+      "category": "오프라인 schema·버전 관리",
+      "feature": "SQL 파일 Git·diff·변경 검토",
+      "priority": "P1",
+      "workflowIds": [
+        "DB-20"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/work-with-sql-code.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/work-with-sql-code.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "host-provided",
+        "historicalScope": "SQL 파일의 Git·diff·변경 검토는 VS Code 기본 기능을 사용한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-089",
+      "category": "AI·도구 연결",
+      "feature": "schema 문맥의 자연어 SQL·설명",
+      "priority": "P1",
+      "workflowIds": [
+        "DB-21"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/ai-assistant-in-jetbrains-ides.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/ai-assistant-in-jetbrains-ides.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "검토한 FK·컬럼의 로컬 모델 SQL 초안을 닫은 뒤 같은 관계로 이어서 질문하고 두 계획의 차이를 본다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-090",
+      "category": "AI·도구 연결",
+      "feature": "외부 AI용 DB MCP·권한·결과 제공",
+      "priority": "P1",
+      "workflowIds": [
+        "DB-21"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/mcp-server.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/mcp-server.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "독립 stdio MCP에서 승인 파일로 지정한 로컬 MySQL·MariaDB 테이블·열의 메타데이터와 형식 보존 행 표본을 읽는다. 명시한 도구와 읽기 전용 권한으로 제한하며 취소와 크기 제한을 적용한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-091",
+      "category": "AI·도구 연결",
+      "feature": "2026.3 Air·여러 agent 작업 검토",
+      "priority": "P2",
+      "workflowIds": [
+        "DB-21"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/datagrip/whatsnew/",
+        "checkedAgainst2026_3Sitemap": false,
+        "originalRegisterUrl": "https://www.jetbrains.com/datagrip/whatsnew/"
+      },
+      "originalObservation": {
+        "screen": {
+          "scope": "기본 화면의 New Agent Session 진입점만 확인",
+          "craftEvidence": "ev_f44a0581e6b09c868d977b63b863f5a2c18b32a980166ef7baa35d28479ff3a9"
+        },
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "OpenCode ACP 에이전트의 DB 작업을 각각 검토하고 허용한 스키마 범위로 SQL 초안과 예상 계획을 확인한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-092",
+      "category": "2026.3 추가 범위",
+      "feature": "서로 다른 data source의 cross-database SQL",
+      "priority": "P2",
+      "workflowIds": [
+        "DB-22"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/datagrip/whatsnew/",
+        "checkedAgainst2026_3Sitemap": false,
+        "originalRegisterUrl": "https://www.jetbrains.com/datagrip/whatsnew/"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "서로 다른 두 저장 연결에서 SELECT의 열·필터를 읽기 전용으로 서버에 보내고, 정수 키를 사용한 INNER·LEFT JOIN을 로컬에서 실행한다. 출처별 필터, 투영 열과 읽은 행 수를 표시한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-093",
+      "category": "2026.3 추가 범위",
+      "feature": "DuckDB dialect·함수·introspection",
+      "priority": "P3",
+      "workflowIds": [
+        "DB-22"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/datagrip/whatsnew/",
+        "checkedAgainst2026_3Sitemap": false,
+        "originalRegisterUrl": "https://www.jetbrains.com/datagrip/whatsnew/"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "공식 DuckDB CLI의 SQL과 실제 카탈로그·함수를 탐색한다. 사용자가 선택한 로컬 CSV·Parquet를 읽기 전용으로 표본 조회하며 공식 서명된 워크스페이스 확장을 설치·활성화·갱신·제거한다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-094",
+      "category": "복원·작업 연속성",
+      "feature": "미실행 SQL·최근 파일·Local History 복원",
+      "priority": "P1",
+      "workflowIds": [
+        "DB-01",
+        "DB-23",
+        "DB-26"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/find-recent-queries-and-files.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/find-recent-queries-and-files.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "SQL 초안과 이전 버전, 읽기 전용 결과 그리드와 테이블 편집 검토를 로컬에 보관하고 새 VS Code 프로세스에서 다시 연다. 편집 제안은 같은 서버와 원본 행을 대조한 뒤 로컬 그리드에 다시 올린다.",
+        "installedEvidence": null,
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-095",
+      "category": "화면·조작",
+      "feature": "DataGrip 전체 창·도구창의 정확한 배치",
+      "priority": "P0",
+      "workflowIds": [
+        "DB-01",
+        "DB-10",
+        "DB-24",
+        "DB-26"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/guided-tour-around-the-user-interface.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/guided-tour-around-the-user-interface.html"
+      },
+      "originalObservation": {
+        "screen": {
+          "scope": "기본 창의 헤더·Database Explorer·편집기 배치만 확인; 이전 SQL 편집기 화면은 과거 기록",
+          "craftEvidence": "ev_f44a0581e6b09c868d977b63b863f5a2c18b32a980166ef7baa35d28479ff3a9"
+        },
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "partial",
+        "historicalScope": "독립 Windows 앱의 왼쪽 Database Explorer에 저장 데이터 소스와 JDBC 프로필을 함께 표시한다. SQL 콘솔은 중앙에, 실행 결과 그리드는 아래에 열린다. View > Tool Windows에서 Database Explorer·Database Output·Files를 열거나 숨길 수 있다. 기본 사이드바 위치 변경은 모드 전환과 재시작 뒤에도 유지된다.",
+        "installedEvidence": "docs/desktop-0280-installed-verification-20261202.md",
+        "directParityAssessment": "not-verified"
+      }
+    },
+    {
+      "id": "DG-096",
+      "category": "화면·조작",
+      "feature": "SQL 단축키·명령·결과 panel 이동",
+      "priority": "P0",
+      "workflowIds": [
+        "DB-01",
+        "DB-10",
+        "DB-24"
+      ],
+      "officialReference": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/mastering-keyboard-shortcuts.html",
+        "checkedAgainst2026_3Sitemap": true,
+        "originalRegisterUrl": "https://www.jetbrains.com/help/datagrip/mastering-keyboard-shortcuts.html"
+      },
+      "originalObservation": {
+        "screen": null,
+        "interaction": "not-observed",
+        "checkpointResults": {
+          "entryPoint": "not-verified",
+          "enabledConditions": "not-verified",
+          "dialogOrPopup": "not-verified",
+          "inputAndCancel": "not-verified",
+          "errorOutcome": "not-verified",
+          "successOutcome": "not-verified",
+          "restartOrPersistence": "not-verified"
+        }
+      },
+      "rocketbrain": {
+        "historicalStatus": "implemented",
+        "historicalScope": "언어와 편집 컨텍스트에 맞춰 실행 키를 연결하고, 결과 탭의 접근 가능한 키보드 선택과 원래 SQL 편집기로 돌아가는 명령을 제공한다. 결과 그리드의 데이터 셀에는 단일 Tab 진입점이 있으며, 방향키와 Home·End로 보이는 셀을 이동한다. SQL 편집기 상단의 쿼리 실행과 결과 열기, 셀의 메뉴 진입을 각각 제공한다. 하단 Query Results의 Show Result SQL에서 선택한 결과의 캡처 SQL을 열 수 있다.",
+        "installedEvidence": "docs/desktop-0280-installed-verification-20261202.md",
+        "directParityAssessment": "not-verified"
+      }
+    }
+  ],
+  "gaps": [
+    {
+      "id": "DG-GAP-REMOTE-VCS-001",
+      "feature": "일반 Git URL·GitHub Enterprise 계정·프로젝트 복제 및 열기/첨부",
+      "source": "2026.3 sitemap/current official docs; independent workflow missing from DG-088",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/set-up-a-git-repository.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/set-up-a-github-account.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/create-open-and-move-projects.html"
+      ],
+      "scope": "Git/VCS/File 진입, URL 또는 GitHub 계정 목록, 서버 주소·토큰·SSH/HTTPS, clone 대상·shallow/submodule, Trust/Preview/Do not Open, 새 프로젝트·기존 프로젝트 첨부, 실패·재시도",
+      "pluginCondition": "Git bundled; GitHub integration requires separate GitHub plugin",
+      "relationToBaseline": [
+        "DG-088",
+        "DG-094",
+        "DG-095"
+      ]
+    },
+    {
+      "id": "DG-GAP-DATA-SOURCE-TEMPLATE-001",
+      "feature": "JetBrains Account의 데이터 소스 템플릿 저장·재사용",
+      "source": "2026.3 sitemap/current official docs",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/data-source-templates.html"
+      ],
+      "scope": "Save as Template, 이름·비밀정보 제외, Create Data Source, 계정/Backup and Sync 상태",
+      "pluginCondition": "Bundled Backup and Sync plugin and JetBrains Account",
+      "relationToBaseline": [
+        "DG-015"
+      ]
+    },
+    {
+      "id": "DG-GAP-CLOUD-CATALOG-001",
+      "feature": "클라우드 계정의 데이터베이스 탐색 후 데이터 소스 생성",
+      "source": "2026.3 sitemap/current official docs",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/clouds.html"
+      ],
+      "scope": "New > Data Source from Cloud Provider, 계정 연결, 목록 검색·선택, 연결값 자동 채움, 공급자별 지원",
+      "pluginCondition": "Provider-dependent; Azure Cloud Explorer is separate plugin",
+      "relationToBaseline": [
+        "DG-012"
+      ]
+    },
+    {
+      "id": "DG-GAP-SESSION-TEMPLATE-001",
+      "feature": "데이터 소스 세션 템플릿",
+      "source": "2026.3 Data Sources and Drivers reference",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html"
+      ],
+      "scope": "Session Templates에서 인증·읽기 전용·시작 스크립트·드라이버를 정의하고 세션 생성 시 적용",
+      "pluginCondition": null,
+      "relationToBaseline": [
+        "DG-013",
+        "DG-016",
+        "DG-047"
+      ]
+    },
+    {
+      "id": "DG-GAP-BEFORE-CONNECTION-001",
+      "feature": "연결 전 작업과 드라이버 JVM 설정",
+      "source": "2026.3 Data Sources and Drivers reference",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html"
+      ],
+      "scope": "Before connection 작업 순서·실패, 드라이버 VM Options/환경변수, 연결과 격리된 실행 결과",
+      "pluginCondition": null,
+      "relationToBaseline": [
+        "DG-004",
+        "DG-013"
+      ]
+    },
+    {
+      "id": "DG-GAP-ORACLE-DEBUG-001",
+      "feature": "Oracle PL/SQL 디버거의 독립 작업 흐름",
+      "source": "previous audit; 2026.3 official docs",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/debugging-code.html"
+      ],
+      "scope": "Debug 컴파일·중단점·step·evaluate·watch·오류·종료",
+      "pluginCondition": "Oracle database and debug privileges",
+      "relationToBaseline": []
+    },
+    {
+      "id": "DG-GAP-PROJECT-FILES-001",
+      "feature": "프로젝트 New/Open/Recent/Attach와 Files 작업 흐름",
+      "source": "previous audit; 2026.3 official docs",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/create-open-and-move-projects.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/files-tool-window.html"
+      ],
+      "scope": "프로젝트별 파일/데이터 소스 보존, 첨부 디렉터리, Scratch·Consoles, 현재/새 창 결과",
+      "pluginCondition": null,
+      "relationToBaseline": [
+        "DG-094",
+        "DG-095"
+      ]
+    },
+    {
+      "id": "DG-GAP-ADDITIONAL-UI-001",
+      "feature": "기존 96행에 묻힌 9개 독립 화면 흐름",
+      "source": "previous audit; 2026.3 official docs",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/full-text-search-for-databases.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/run-sql-files.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/data-loaders.html"
+      ],
+      "scope": "DB 전체 검색, SQL 파일 실행 구성, Database Changes, SQL Generator, 파일 표 보기, JOIN 결과 편집, Services 세션, View 화면 모드, Data Loader",
+      "pluginCondition": "Feature-dependent",
+      "relationToBaseline": [
+        "DG-061",
+        "DG-096",
+        "DG-045",
+        "DG-081",
+        "DG-083",
+        "DG-023",
+        "DG-085",
+        "DG-067",
+        "DG-072",
+        "DG-062",
+        "DG-063",
+        "DG-047",
+        "DG-050",
+        "DG-052",
+        "DG-095",
+        "DG-071"
+      ]
+    },
+    {
+      "id": "DG-GAP-CROSS-IDE-001",
+      "feature": "첫 실행 설정 가져오기·파일 검색/바꾸기·북마크",
+      "source": "previous cross-product gap audit; 2026.3 official docs",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/finding-and-replacing-text-in-project.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/bookmarks.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/sharing-your-ide-settings.html"
+      ],
+      "scope": "첫 실행/설정 ZIP 가져오기, 파일·프로젝트 범위 찾기·바꾸기, 북마크 도구창·단축키·복원",
+      "pluginCondition": null,
+      "relationToBaseline": [
+        "DG-038",
+        "DG-061",
+        "DG-094",
+        "DG-095"
+      ]
+    },
+    {
+      "id": "DG-GAP-PER-VENDOR-CAPABILITY-001",
+      "feature": "DBMS별 연결·탐색·방언·실행·편집 지원 단위",
+      "source": "2026.3 Data Sources and Drivers reference; baseline DG-003 is too broad",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html"
+      ],
+      "scope": "공식 연결 목록의 각 DBMS를 데이터 소스 생성, 드라이버·인증, 메타데이터, SQL 편집·실행, 결과 편집·트랜잭션별 독립 상태로 분리",
+      "pluginCondition": "Vendor/driver-dependent",
+      "relationToBaseline": [
+        "DG-003",
+        "DG-031",
+        "DG-059",
+        "DG-062"
+      ]
+    },
+    {
+      "id": "DG-GAP-DATABASE-TESTING-001",
+      "feature": "tSQLt·utPLSQL DB 테스트의 구성·실행·결과 흐름",
+      "source": "2026.3 sitemap/current official docs",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/run-tsqlt-tests.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/run-utplsql-tests.html"
+      ],
+      "scope": "Run/Edit Configurations, 서버·패키지·태그 선택, 편집기 gutter 실행, Run 도구창 결과, 실패 재실행",
+      "pluginCondition": "SQL Server tSQLt or Oracle utPLSQL framework installed",
+      "relationToBaseline": [
+        "DG-045",
+        "DG-053"
+      ]
+    },
+    {
+      "id": "DG-GAP-IDE-SHELL-TOOLS-001",
+      "feature": "Terminal·외부 도구·Run Anything·Scratch 등 기본 IDE 도구의 DataGrip 배치",
+      "source": "2026.3 sitemap/current official docs",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/terminal-emulator.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/using-database-cli-tools.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/running-anything.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/scratches.html"
+      ],
+      "scope": "메뉴·도구창·프로젝트 경로·세션·설정·재시작, 파일/DB 문맥에서 도구 진입",
+      "pluginCondition": "Terminal plugin bundled and enabled by default; individual external tools configured by user",
+      "relationToBaseline": [
+        "DG-074",
+        "DG-094",
+        "DG-095",
+        "DG-096"
+      ]
+    },
+    {
+      "id": "DG-GAP-VCS-FULL-001",
+      "feature": "DataGrip의 Git/GitHub/GitLab 및 다른 VCS 작업 흐름",
+      "source": "2026.3 sitemap/current official docs",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/version-control-integration.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/create-and-merge-github-pull-requests.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/use-git-worktrees.html"
+      ],
+      "scope": "clone 이후 브랜치·diff·merge·commit·push·PR·worktree·충돌·원격 동기화와 메뉴/도구창 결과",
+      "pluginCondition": "VCS provider/plugin-dependent",
+      "relationToBaseline": [
+        "DG-088"
+      ]
+    },
+    {
+      "id": "DG-GAP-2026-3-RESULT-UI-001",
+      "feature": "Database Output의 결과를 편집기 탭으로 열기와 결과 SQL 팝업",
+      "source": "DataGrip 2026.3 What is New; current official UI docs",
+      "officialUrls": [
+        "https://www.jetbrains.com/datagrip/whatsnew/",
+        "https://www.jetbrains.com/help/datagrip/2026.3/guided-tour-around-the-user-interface.html"
+      ],
+      "scope": "Result/Open in Editor Tab, SQL 팝업의 재실행·복사·편집기 이동, 활성 편집기 따라가기, Services로 되돌리기",
+      "pluginCondition": null,
+      "relationToBaseline": [
+        "DG-051",
+        "DG-054",
+        "DG-058",
+        "DG-095",
+        "DG-096"
+      ]
+    },
+    {
+      "id": "DG-GAP-2026-3-COLUMNS-001",
+      "feature": "그리드 Pin Column·Fit Columns·Manage Columns 팝업",
+      "source": "DataGrip 2026.3 What is New; current official data view docs",
+      "officialUrls": [
+        "https://www.jetbrains.com/datagrip/whatsnew/",
+        "https://www.jetbrains.com/help/datagrip/2026.3/tables-view-data.html"
+      ],
+      "scope": "헤더 우클릭 pin/unpin, Fit Columns to Window/Reset, Ctrl+F12 팝업의 검색·가시성·재정렬·타입·선택 이동·재열기 보존",
+      "pluginCondition": null,
+      "relationToBaseline": [
+        "DG-068",
+        "DG-096"
+      ]
+    },
+    {
+      "id": "DG-GAP-2026-3-TX-STATE-001",
+      "feature": "수동 트랜잭션 UI 상태와 공유 세션 동기화",
+      "source": "DataGrip 2026.3 What is New",
+      "officialUrls": [
+        "https://www.jetbrains.com/datagrip/whatsnew/"
+      ],
+      "scope": "SQL COMMIT/ROLLBACK 이후 버튼 활성, 공유 세션의 Tx 일치, savepoint 및 암묵 DDL commit의 DBMS별 조건",
+      "pluginCondition": "DBMS-dependent",
+      "relationToBaseline": [
+        "DG-046",
+        "DG-047",
+        "DG-048",
+        "DG-049"
+      ]
+    },
+    {
+      "id": "DG-GAP-2026-3-TOOL-BAR-001",
+      "feature": "2026.3 헤더 도구창과 기본 단축키·Services 전환",
+      "source": "DataGrip 2026.3 What is New; current official UI docs",
+      "officialUrls": [
+        "https://www.jetbrains.com/datagrip/whatsnew/",
+        "https://www.jetbrains.com/help/datagrip/2026.3/guided-tour-around-the-user-interface.html"
+      ],
+      "scope": "Database Explorer/Output/Files/Agent Sessions 헤더 아이콘, Output Alt+8, Agent Sessions Alt+2, Files Alt+4, Run 기본 단축키 없음, Output/Services 설정 전환",
+      "pluginCondition": "Agent Sessions availability depends on installed agents/account",
+      "relationToBaseline": [
+        "DG-054",
+        "DG-091",
+        "DG-095",
+        "DG-096"
+      ]
+    },
+    {
+      "id": "DG-GAP-2026-3-WORKSPACE-DATA-SOURCE-001",
+      "feature": "Workspace Data Source를 통한 서버 간 질의",
+      "source": "DataGrip 2026.3 What is New",
+      "officialUrls": [
+        "https://www.jetbrains.com/datagrip/whatsnew/",
+        "https://www.jetbrains.com/help/datagrip/2026.3/cross-database-queries.html"
+      ],
+      "scope": "Explorer Add > Workspace Data Source, 자동 콘솔, 프로젝트당 한 소스, #data_source 참조·#filter·#query·완성·실행·결과",
+      "pluginCondition": "DuckDB-based in-memory Workspace source",
+      "relationToBaseline": [
+        "DG-092",
+        "DG-093"
+      ]
+    },
+    {
+      "id": "DG-GAP-2026-3-AIR-DB-TOOLS-001",
+      "feature": "Air 채팅에서 SQL·DB 객체·표 결과를 다루는 UI",
+      "source": "DataGrip 2026.3 What is New",
+      "officialUrls": [
+        "https://www.jetbrains.com/datagrip/whatsnew/",
+        "https://www.jetbrains.com/help/datagrip/2026.3/use-ai-agents-with-datagrip.html"
+      ],
+      "scope": "SQL 실행 데이터 소스 선택, @dbObject 참조·완성·Quick Definition, CSV 결과 그리드·검색, MCP 객체 링크·권한",
+      "pluginCondition": "Agent/account/provider availability",
+      "relationToBaseline": [
+        "DG-089",
+        "DG-090",
+        "DG-091"
+      ]
+    },
+    {
+      "id": "DG-GAP-2026-3-MARIADB-OBJECTS-001",
+      "feature": "MariaDB sequence·package·package body의 탐색·DDL·편집",
+      "source": "DataGrip 2026.3 What is New",
+      "officialUrls": [
+        "https://www.jetbrains.com/datagrip/whatsnew/"
+      ],
+      "scope": "sequence 전용 그룹, package/body introspection·source·DDL·drop·개별 refresh, MariaDB 구문 완성",
+      "pluginCondition": "MariaDB server version and object privileges",
+      "relationToBaseline": [
+        "DG-002",
+        "DG-024",
+        "DG-031"
+      ]
+    }
+  ],
+  "vendorCoverage": [
+    {
+      "name": "Amazon DocumentDB",
+      "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+      "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
+      "fullReferenceProductParityVerified": false
+    },
+    {
+      "name": "Amazon DynamoDB",
+      "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+      "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
+      "fullReferenceProductParityVerified": false
+    },
+    {
+      "name": "Amazon Redshift",
+      "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+      "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
+      "fullReferenceProductParityVerified": false
+    },
+    {
+      "name": "Apache Cassandra",
+      "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+      "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
+      "fullReferenceProductParityVerified": false
+    },
+    {
+      "name": "Apache Derby",
+      "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+      "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
+      "fullReferenceProductParityVerified": false
+    },
+    {
+      "name": "Apache Hive",
+      "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+      "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
+      "fullReferenceProductParityVerified": false
+    },
+    {
+      "name": "Azure SQL Database",
+      "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+      "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
+      "fullReferenceProductParityVerified": false
+    },
+    {
+      "name": "ClickHouse",
+      "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+      "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
+      "fullReferenceProductParityVerified": false
+    },
+    {
+      "name": "CockroachDB",
+      "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+      "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
+      "fullReferenceProductParityVerified": false
+    },
+    {
+      "name": "Couchbase Query Service",
+      "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+      "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
+      "fullReferenceProductParityVerified": false
+    },
+    {
+      "name": "DuckDB",
+      "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+      "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
+      "fullReferenceProductParityVerified": false
+    },
+    {
+      "name": "Exasol",
+      "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+      "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
+      "fullReferenceProductParityVerified": false
+    },
+    {
+      "name": "Google BigQuery",
+      "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+      "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
+      "fullReferenceProductParityVerified": false
+    },
+    {
+      "name": "Greenplum",
+      "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+      "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
+      "fullReferenceProductParityVerified": false
+    },
+    {
+      "name": "H2",
+      "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+      "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
+      "fullReferenceProductParityVerified": false
+    },
+    {
+      "name": "HSQLDB",
+      "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+      "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
+      "fullReferenceProductParityVerified": false
+    },
+    {
+      "name": "IBM Db2 LUW",
+      "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+      "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
+      "fullReferenceProductParityVerified": false
+    },
+    {
+      "name": "MariaDB",
+      "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+      "desktopInstalledScope": "0.28.0: MariaDB 11.4.8 connection, SQL, grid edit, commit, external lookup",
+      "fullReferenceProductParityVerified": false
+    },
+    {
+      "name": "Microsoft SQL Server",
+      "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+      "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
+      "fullReferenceProductParityVerified": false
+    },
+    {
+      "name": "Microsoft SQL Server LocalDB",
+      "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+      "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
+      "fullReferenceProductParityVerified": false
+    },
+    {
+      "name": "MongoDB",
+      "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+      "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
+      "fullReferenceProductParityVerified": false
+    },
+    {
+      "name": "MySQL",
+      "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+      "desktopInstalledScope": "0.28.0: MySQL 8.4.13 connection, SQL, grid edit, commit, external lookup",
+      "fullReferenceProductParityVerified": false
+    },
+    {
+      "name": "Oracle",
+      "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+      "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
+      "fullReferenceProductParityVerified": false
+    },
+    {
+      "name": "PostgreSQL",
+      "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+      "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
+      "fullReferenceProductParityVerified": false
+    },
+    {
+      "name": "Redis",
+      "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+      "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
+      "fullReferenceProductParityVerified": false
+    },
+    {
+      "name": "Snowflake",
+      "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+      "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
+      "fullReferenceProductParityVerified": false
+    },
+    {
+      "name": "SQLite",
+      "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+      "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
+      "fullReferenceProductParityVerified": false
+    },
+    {
+      "name": "Sybase ASE",
+      "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+      "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
+      "fullReferenceProductParityVerified": false
+    },
+    {
+      "name": "Vertica",
+      "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+      "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
+      "fullReferenceProductParityVerified": false
+    }
+  ]
+}

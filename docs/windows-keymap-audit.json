@@ -34,6 +34,14 @@
       "MariaDB 11.4.8"
     ]
   },
+  "currentDesktopVerification": {
+    "version": "0.28.1",
+    "officialRowsPhysicallyReplayedWithOutcome": 0,
+    "officialRows": 400,
+    "originalProductContextParityVerified": 0,
+    "audit": "docs/keymap-current-audit-20261202.json",
+    "interpretation": "The 100 percent linked figure below is historical connection tracking, not a current installed-build or original-product parity result."
+  },
   "connectionStates": {
     "linked": "같은 기본 입력으로 해당 화면의 공식 작업에 접근 가능",
     "partial": "같은 입력으로 일부 동작만 가능하거나 포커스 범위가 다름",

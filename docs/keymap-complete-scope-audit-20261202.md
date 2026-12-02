@@ -1,0 +1,58 @@
+# Windows 기본 키맵 범위 재조사 (2026-12-02)
+
+기존 400개는 IntelliJ IDEA·DataGrip 2026.3 공식 **Predefined Windows keymap 요약표에서 선정한 집합**이다. 두 표의 고유 할당 행은 IDEA 206개, DataGrip 194개로 기존 집합과 수가 같다. 공식 문서는 전체 단축키를 `Settings | Keymap`에서 찾으라고 안내한다. 따라서 400개를 제품 전체 기본 키맵의 분모로 쓰거나 전체 연결률 100%로 표시할 수 없다.
+
+## 근거와 미관찰
+
+- 공식 요약표: [IntelliJ IDEA](https://www.jetbrains.com/help/idea/reference-keymap-win-default.html?keymap=primary_default_for_windows), [DataGrip](https://www.jetbrains.com/help/datagrip/reference-keymap-win-default.html?keymap=primary_default_for_windows). 표시행 234·220개에서 중복 28·25개를 제거했고, DataGrip의 단축키 미할당 `N/A` 1개를 제외했다. 정규화한 키의 출현 횟수는 두 제품 모두 기존 400개 원장과 일치한다(불일치 0). 영문 동작 이름과 기존 한국어 원장의 의미를 400행 모두 재검증한 결과는 아니다.
+- [IntelliJ 단축키 설정](https://www.jetbrains.com/help/idea/configuring-keyboard-and-mouse-shortcuts.html)과 [DataGrip 단축키 설정](https://www.jetbrains.com/help/datagrip/configuring-keyboard-and-mouse-shortcuts.html)은 Keymap이 동작·키보드·마우스 입력과 사용자 정의/플러그인 상태에 따라 달라짐을 설명한다.
+- Craft Anything CLI 0.6.1의 clean-room 모드로 전경 창을 건드리지 않는 headless 브라우저에서 두 공식 요약표 제목·Windows 선택을 촬영했다. 로컬 증거는 `D:/Workspace/Rocketbrain-Keymap-Scope-20261202/`의 `idea-craft-page.png` (`ev_877f8258b7978cc1c8e5841771aca2e35115e78467fc40f686cd15333f999b2a`)와 `datagrip-craft-page.png` (`ev_6b3e5402f11f930e4517868358a8b11dd02c335ef6898c93c23cfbc9b2bd4b33`)이다. 행 집계는 공식 웹 문서를 별도 스크립트로 읽어 대조했다.
+- 실제 IntelliJ·DataGrip 설치본의 `Settings | Keymap` UI는 **미관찰**이다. 조사 당시 원본 IDE 프로세스가 없었고 Craft의 `runtime-ui-read`는 실행 중인 PID를 요구한다. 사용자 전경 보호를 위해 GUI를 새로 열지 않았다. 원본 앱의 내부 파일·코드는 읽지 않았다.
+- 아래 후보는 공식 상세 도움말에서 400개 요약표 밖으로 확인한 **최소 범위**다. 설치본 기본 키맵의 전체 동작 수와 완성률은 아직 산정할 수 없다. 기존 33개 보충 입력은 별도 원장에 남겨 두었다.
+
+## 400개 요약표 밖의 공식 문서 후보
+
+| ID | 제품 | 키 | 동작과 활성 문맥 | 400개 같은 키 | 조건 | 공식 근거 |
+| --- | --- | --- | --- | --- | --- | --- |
+| KX-I-001 | IDEA | `F5` | Copy refactoring; Project tree: selected class, file or directory | 없음 | core; selection required | [도움말](https://www.jetbrains.com/help/idea/refactoring-source-code.html?keymap=primary_default_for_windows) |
+| KX-I-002 | IDEA | `Ctrl+Alt+C` | Extract Constant; Java editor: expression or value selected | 없음 | core; Java source context | [도움말](https://www.jetbrains.com/help/idea/refactoring-source-code.html?keymap=primary_default_for_windows) |
+| KX-I-003 | IDEA | `Ctrl+H` | Type Hierarchy; Editor or Project tree: class selected | 없음 | core; resolved class required | [도움말](https://www.jetbrains.com/help/idea/viewing-structure-and-hierarchy-of-the-source-code.html?keymap=primary_default_for_windows) |
+| KX-I-004 | IDEA | `Ctrl+Shift+H` | Method Hierarchy; Editor or Project tree: method selected | 없음 | core; resolved method required | [도움말](https://www.jetbrains.com/help/idea/viewing-structure-and-hierarchy-of-the-source-code.html?keymap=primary_default_for_windows) |
+| KX-I-005 | IDEA | `Ctrl+Alt+H` | Call Hierarchy; Editor or Project tree: method or field selected | 없음 | core; resolved symbol required | [도움말](https://www.jetbrains.com/help/idea/viewing-structure-and-hierarchy-of-the-source-code.html?keymap=primary_default_for_windows) |
+| KX-I-006 | IDEA | `Ctrl+Shift+F10` | Run test at caret or selected test scope; Java editor, Structure or Project tree: JUnit/TestNG test class, method or folder selected | 없음 | test framework and project runner required; Gradle runner may be default | [도움말](https://www.jetbrains.com/help/idea/performing-tests.html?keymap=primary_default_for_windows) |
+| KX-I-007 | IDEA | `Ctrl+Alt+F6` | Manage Coverage Reports; Run menu: choose coverage suites | 없음 | bundled Code Coverage for Java plugin, enabled by default; available suites vary | [도움말](https://www.jetbrains.com/help/idea/code-coverage.html?keymap=primary_default_for_windows) |
+| KX-I-008 | IDEA | `Ctrl+F10` | Update Running Application; Services tool window: running application-server configuration selected | 없음 | application-server configuration/integration required | [도움말](https://www.jetbrains.com/help/idea/services-tool-window.html?keymap=primary_default_for_windows) |
+| KX-I-009 | IDEA | `Ctrl+Alt+J` | Surround with Live Template; HTML/XML editor: selected code for Emmet live template | 없음 | Emmet/HTML/XML feature context; not universal Java action | [도움말](https://www.jetbrains.com/help/idea/using-zen-coding-support.html?keymap=primary_default_for_windows) |
+| KX-I-010 | IDEA | `Ctrl+J` | Insert Live Template; HTTP Client editor: request template list at caret | 없음 | HTTP Client plugin and .http/.rest file context | [도움말](https://www.jetbrains.com/help/idea/http-client-in-product-code-editor.html?keymap=primary_default_for_windows) |
+| KX-I-011 | IDEA | `Ctrl+Enter` | Send WebSocket message; HTTP Client Services tool window: message to be sent selected | 없음 | HTTP Client plugin and open WebSocket connection | [도움말](https://www.jetbrains.com/help/idea/http-client-in-product-code-editor.html?keymap=primary_default_for_windows) |
+| KX-D-001 | DataGrip | `Ctrl+Alt+Shift+G` | Generate DDL to Clipboard; Database Explorer: data source or database object selected | 없음 | core database object action; selected source required | [도움말](https://www.jetbrains.com/help/datagrip/database-explorer.html?keymap=primary_default_for_windows) |
+| KX-D-002 | DataGrip | `Ctrl+Alt+Shift+B` | Generate DDL to Query Console; Database Explorer: data source or database object selected | 없음 | core database object action; selected source required | [도움말](https://www.jetbrains.com/help/datagrip/database-explorer.html?keymap=primary_default_for_windows) |
+| KX-D-003 | DataGrip | `F5` | Copy Table to another schema or source; Database Explorer: table or view selected | 없음 | core database object action; compatible target required | [도움말](https://www.jetbrains.com/help/datagrip/database-explorer.html?keymap=primary_default_for_windows) |
+| KX-D-004 | DataGrip | `Ctrl+Alt+Shift+U` | Show Diagram in editor tab; Database Explorer: data source or database object selected | 없음 | diagram feature; selected DB object required | [도움말](https://www.jetbrains.com/help/datagrip/database-explorer.html?keymap=primary_default_for_windows) |
+| KX-D-005 | DataGrip | `Ctrl+Alt+U` | Show Diagram Popup; Database Explorer: data source or database object selected | 없음 | diagram feature; selected DB object required | [도움말](https://www.jetbrains.com/help/datagrip/database-explorer.html?keymap=primary_default_for_windows) |
+| KX-D-006 | DataGrip | `Ctrl+Shift+F5` | Force Refresh; Database Explorer: data source node selected | 없음 | core diagnostic action; source required | [도움말](https://www.jetbrains.com/help/datagrip/database-explorer.html?keymap=primary_default_for_windows) |
+| KX-D-007 | DataGrip | `Alt+Delete` | Delete Row from context menu; Data editor grid: one or more rows selected | 없음 | editable result/table; selected rows required | [도움말](https://www.jetbrains.com/help/datagrip/data-editor-and-viewer.html?keymap=primary_default_for_windows) |
+| KX-D-008 | DataGrip | `Ctrl+Y` | Delete Row from toolbar; Data editor grid: row gutter selection | D032 | editable result/table; selected rows required | [도움말](https://www.jetbrains.com/help/datagrip/data-editor-and-viewer.html?keymap=primary_default_for_windows) |
+| KX-D-009 | DataGrip | `Ctrl+Alt+Up` | Previous result page; Data editor grid: paged results and grid toolbar active | D124 | pagination toolbar position must be enabled; previous page required | [도움말](https://www.jetbrains.com/help/datagrip/data-editor-and-viewer.html?keymap=primary_default_for_windows) |
+| KX-D-010 | DataGrip | `Ctrl+Alt+Down` | Next result page; Data editor grid: paged results and grid toolbar active | D123 | pagination toolbar position must be enabled; next page required | [도움말](https://www.jetbrains.com/help/datagrip/data-editor-and-viewer.html?keymap=primary_default_for_windows) |
+| KX-D-011 | DataGrip | `Ctrl+Shift+C` | Copy grid aggregation result; Data editor grid: range of cells selected | D022 | aggregator widget enabled; selected cells required | [도움말](https://www.jetbrains.com/help/datagrip/data-editor-and-viewer.html?keymap=primary_default_for_windows) |
+| KX-D-012 | DataGrip | `Ctrl+D` | Duplicate selected data source; Database Explorer: one data source selected | D034, D178, D179 | core source action; source selected | [도움말](https://www.jetbrains.com/help/datagrip/database-explorer.html?keymap=primary_default_for_windows) |
+| KX-D-013 | DataGrip | `Ctrl+D` | Compare structure of two objects; Database Explorer: two same-kind database objects selected | D034, D178, D179 | two compatible database objects required | [도움말](https://www.jetbrains.com/help/datagrip/database-explorer.html?keymap=primary_default_for_windows) |
+| KX-D-014 | DataGrip | `F6` | Move data source into folder; Database Explorer: source or DDL source selected | D167 | source selected; creates folder if none exists | [도움말](https://www.jetbrains.com/help/datagrip/database-explorer.html?keymap=primary_default_for_windows) |
+| KX-D-015 | DataGrip | `Alt+Shift+Up` | Move source/folder upward; Database Explorer: folder or data source selected | D102 | reorderable tree item required | [도움말](https://www.jetbrains.com/help/datagrip/database-explorer.html?keymap=primary_default_for_windows) |
+| KX-D-016 | DataGrip | `Alt+Shift+Down` | Move source/folder downward; Database Explorer: folder or data source selected | D103 | reorderable tree item required | [도움말](https://www.jetbrains.com/help/datagrip/database-explorer.html?keymap=primary_default_for_windows) |
+| KX-D-017 | DataGrip | `Ctrl+C` | Copy data-source connection snippet; Database Explorer: data source node selected | D018 | core source action; selected data source required | [도움말](https://www.jetbrains.com/help/datagrip/database-explorer.html?keymap=primary_default_for_windows) |
+| KX-D-018 | DataGrip | `Delete` | Drop object or remove data source; Database Explorer: object or data source selected | 없음 | destructive action; selection and confirmation required | [도움말](https://www.jetbrains.com/help/datagrip/database-explorer.html?keymap=primary_default_for_windows) |
+| KX-D-019 | DataGrip | `F4` | Open related rows; Data editor grid: row referencing or referenced by another row | 없음 | foreign-key relationship required; unavailable without related records | [도움말](https://www.jetbrains.com/help/datagrip/data-editor-and-viewer.html?keymap=primary_default_for_windows) |
+| KX-D-020 | DataGrip | `F4` | Open selected URL; Data editor grid: URL value selected | 없음 | URL Click Settings enabled | [도움말](https://www.jetbrains.com/help/datagrip/data-editor-and-viewer.html?keymap=primary_default_for_windows) |
+| KX-D-021 | DataGrip | `F4` | Open selected file URI; Data editor grid: file URI selected | 없음 | URL Click Settings enabled | [도움말](https://www.jetbrains.com/help/datagrip/data-editor-and-viewer.html?keymap=primary_default_for_windows) |
+| KX-D-022 | DataGrip | `Alt+Home` | Jump to navigation bar; Editor or data-grid context | 없음 | core navigation action | [도움말](https://www.jetbrains.com/help/datagrip/using-code-editor.html?keymap=primary_default_for_windows) |
+| KX-D-023 | DataGrip | `` Ctrl+` `` | Open appearance Switch menu; DataGrip main editor | 없음 | core UI action; Windows keymap | [도움말](https://www.jetbrains.com/help/datagrip/using-code-editor.html?keymap=primary_default_for_windows) |
+
+후보 34개(IDEA 11, DataGrip 23)는 **연결 완료 수가 아니다**. 같은 키가 400개에 있어도 다른 화면·선택 조건의 동작이면 별개로 기록했다. 각 후보의 33개 보충 원장 키 중복과 현재 설치본 미검증 여부는 [행별 JSON](keymap-complete-scope-audit-20261202.json)에 있다.
+
+## 다음 확인
+
+1. 사용자가 작업하지 않는 격리 GUI 세션에서 두 제품의 `Settings | Keymap` 목록을 제품·기본 키맵·활성 플러그인별로 직접 읽고 전체 할당 동작 수를 산정한다.
+2. 후보마다 동일한 프로젝트·포커스·선택 상태에서 원본과 Rocketbrain 설치본의 입력, 팝업, 취소, 성공 결과를 대조한다.
+3. 전체 목록과 설치본 확인이 끝나기 전에는 400개 선정 집합 연결률과 전체 기본 키맵 완성률을 분리해 표기한다.

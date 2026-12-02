@@ -1,0 +1,1763 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-02",
+  "product": "IntelliJ IDEA",
+  "referenceVersion": "2026.3",
+  "sourceIndex": "https://www.jetbrains.com/help/idea/2026.3/llms.txt",
+  "sourceIndexPages": 1244,
+  "baselineInventory": "docs/idea-functional-inventory-20261202.json",
+  "baselineRows": 120,
+  "existingGapGroups": 7,
+  "method": "Official topic titles were screened against the 120 baseline rows and seven existing gap groups. A candidate is an independent user workflow with a distinct entry point and observable outcome, not each documentation page. Selected pages were read for entry points, conditions, and expected behavior. This is documentation triage, not installed-product observation or Rocketbrain implementation verification. The 255 formerly unresolved topic bodies were then downloaded, hashed, and screened by headings, opening text, and support conditions; selected procedures were read more deeply. This is still documentation triage.",
+  "candidateStatus": "inventory-gap-candidates-only",
+  "fullTopicClassification": "docs/idea-official-topic-classification-20261202.json",
+  "candidates": [
+    {
+      "id": "IDEA-OFFICIAL-GAP-001",
+      "workflow": "Java 테스트 클래스와 메서드 생성",
+      "priority": "P0",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/create-tests.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-084",
+        "IDEA-085"
+      ],
+      "whySeparate": "기존 행은 테스트 발견·실행·결과에 집중하며 Create Test 대화창과 소스 생성 결과를 명시하지 않는다.",
+      "conditions": "프로젝트에 적절한 테스트 프레임워크와 테스트 소스 루트가 필요하다.",
+      "acceptanceCheckpoints": [
+        "프로덕션 클래스에서 Create Test 진입점 확인",
+        "프레임워크·대상 디렉터리·생성 메서드 선택과 취소 확인",
+        "생성된 테스트 클래스와 의존성 수정 결과를 열고 재실행 확인"
+      ]
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-002",
+      "workflow": "파일·폴더·클립보드의 명시적 비교",
+      "priority": "P0",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/comparing-files-and-folders.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-002",
+        "IDEA-090"
+      ],
+      "whySeparate": "Git 변경 비교 외에도 임의의 파일 두세 개, 폴더, 현재 편집기와 클립보드를 비교하는 진입점과 뷰어가 있다.",
+      "conditions": "파일·폴더 비교는 선택한 대상 종류에 따라 메뉴가 달라진다.",
+      "acceptanceCheckpoints": [
+        "Project 문맥 메뉴에서 Compare Files와 Compare With 진입",
+        "2방향·3방향 diff 및 폴더 비교 결과",
+        "편집기 Compare with Clipboard와 취소·수정 적용 결과"
+      ]
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-003",
+      "workflow": "프로젝트별 단계적 IDE 복구와 캐시 재색인",
+      "priority": "P0",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/repair-ide.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/invalidate-caches.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-015",
+        "IDEA-071"
+      ],
+      "whySeparate": "언어 탐색·인덱스 자체를 사용하는 기능과 달리 탐색 실패 시 사용자가 실행하는 복구 절차다.",
+      "conditions": "현재 프로젝트 복구와 전체 IDE 캐시 무효화의 범위를 구분한다.",
+      "acceptanceCheckpoints": [
+        "File > Cache Recovery > Repair IDE 진입",
+        "파일 시스템 새로고침·인덱스 재검사·재동기화 단계와 각 단계 종료",
+        "현재 프로젝트와 전체 캐시 영향 범위 및 재시작 후 결과"
+      ]
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-004",
+      "workflow": "Java Type Migration",
+      "priority": "P1",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/type-migration.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-029",
+        "IDEA-033"
+      ],
+      "whySeparate": "Change Signature와 다른 데이터 흐름 의존 타입 변경과 프로젝트 범위 전파 대화창이다.",
+      "conditions": "대상 Java 타입과 선택 범위의 참조가 분석 가능해야 한다.",
+      "acceptanceCheckpoints": [
+        "Refactor > Type Migration 진입",
+        "새 타입·범위·충돌·미리보기 확인",
+        "필드·매개변수·반환 타입 및 사용처 변경과 단일 undo 확인"
+      ]
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-005",
+      "workflow": "필드 캡슐화 리팩터링",
+      "priority": "P1",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/encapsulate-fields.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-025",
+        "IDEA-035"
+      ],
+      "whySeparate": "접근자 생성과 함께 기존 외부 필드 읽기·쓰기를 메서드 호출로 치환한다. 단순 getter/setter 생성과 결과가 다르다.",
+      "conditions": "대상 필드와 참조를 안전하게 수정할 수 있어야 한다.",
+      "acceptanceCheckpoints": [
+        "Refactor > Encapsulate Fields 진입",
+        "필드·getter/setter·가시성·기존 접근자 사용 옵션",
+        "외부 참조 미리보기·충돌·변경 후 빌드 확인"
+      ]
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-006",
+      "workflow": "생성자 호출을 Builder로 치환",
+      "priority": "P2",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/replace-constructor-with-builder.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-035",
+        "IDEA-037"
+      ],
+      "whySeparate": "생성자·접근자 생성과 달리 호출부를 새 또는 기존 Builder로 바꾸는 intention·검토 흐름이다.",
+      "conditions": "적용 가능한 생성자 호출에 caret가 있어야 한다.",
+      "acceptanceCheckpoints": [
+        "생성자 호출에서 intention 표시",
+        "Builder 이름·위치·setter·기본값 선택",
+        "호출부 변경과 원래 생성자 보존 확인"
+      ]
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-007",
+      "workflow": "구조 검색 템플릿을 사용자 정의 검사로 등록",
+      "priority": "P1",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/creating-custom-inspections.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-021",
+        "IDEA-038"
+      ],
+      "whySeparate": "일회성 구조 검색 또는 기존 검사 실행과 달리 사용자 규칙을 검사 프로필에 저장·활성화한다.",
+      "conditions": "구조 검색·치환 템플릿을 구성해야 한다.",
+      "acceptanceCheckpoints": [
+        "Settings > Editor > Inspections에서 사용자 검사 추가",
+        "구조 패턴·심각도·스코프·suppression ID 저장",
+        "소스 강조·수정 제안·재시작 뒤 유지 확인"
+      ]
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-008",
+      "workflow": "외부 스택 트레이스·스레드 덤프 붙여넣기 분석",
+      "priority": "P1",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/analyzing-external-stacktraces.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-085",
+        "IDEA-089"
+      ],
+      "whySeparate": "IDE에서 수집한 테스트 실패·스레드 덤프와 달리 외부 텍스트를 입력해 정규화하고 소스로 이동한다.",
+      "conditions": "옵션인 난독화 해제에는 별도 플러그인·에디션 조건이 있다. 일반 붙여넣기 분석과 분리한다.",
+      "acceptanceCheckpoints": [
+        "Code > Analyze Stack Trace or Thread Dump 진입",
+        "외부 텍스트·정규화·취소 입력",
+        "Run 도구창의 프레임 링크가 정확한 소스를 열거나 미해결 상태를 설명"
+      ]
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-009",
+      "workflow": "Flyway 마이그레이션 작성·탐색·실행",
+      "priority": "P1",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/flyway.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-059",
+        "IDEA-060",
+        "IDEA-105"
+      ],
+      "whySeparate": "DB 스키마 편집과 달리 버전 관리되는 Flyway 마이그레이션 파일·콜백·실행 구성의 수명주기다.",
+      "conditions": "Flyway 플러그인은 번들 제공. 프로젝트 의존성·설정에 따라 기능이 활성화된다.",
+      "acceptanceCheckpoints": [
+        "엔티티 또는 DB 모델에서 migration/callback 생성",
+        "파일 이름·대상·SQL 미리보기·취소",
+        "마이그레이션과 엔티티 사이 이동 및 실행 결과·오류"
+      ]
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-010",
+      "workflow": "Liquibase changelog 작성·미리보기·실행",
+      "priority": "P1",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/liquibase.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-059",
+        "IDEA-060",
+        "IDEA-105"
+      ],
+      "whySeparate": "Flyway와 파일 형식·changeset·changelog 구조 및 실행 흐름이 다른 독립 도구다.",
+      "conditions": "Liquibase 플러그인은 번들 제공. 프로젝트 Liquibase 의존성이 필요하다.",
+      "acceptanceCheckpoints": [
+        "모델에서 changelog/changeset 생성",
+        "변경 내용·생성 SQL·취소 확인",
+        "실행 구성과 적용·실패 결과 및 소스 왕복 이동"
+      ]
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-011",
+      "workflow": "Spring Modulith 구조 탐색·경계 검사",
+      "priority": "P1",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/spring-modulith.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-051",
+        "IDEA-053",
+        "IDEA-054"
+      ],
+      "whySeparate": "일반 Bean 그래프와 달리 application module·공개 인터페이스·허용 의존성 경계를 다룬다.",
+      "conditions": "Spring Modulith 플러그인 번들·활성 및 해당 프로젝트 의존성이 전제된다.",
+      "acceptanceCheckpoints": [
+        "Spring Boot 생성기에서 Modulith 선택",
+        "Project·Structure 도구창의 모듈·내부 요소 탐색",
+        "경계 위반 진단과 quick fix 미리보기·취소"
+      ]
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-012",
+      "workflow": "JMS·Spring 메시지 목적지 참조 탐색과 리팩터링",
+      "priority": "P1",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/message-queues.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-053",
+        "IDEA-065"
+      ],
+      "whySeparate": "HTTP endpoint 탐색과 달리 큐·토픽·교환기 이름을 송신·수신 코드 사이의 기호로 연결한다.",
+      "conditions": "번들 Jakarta EE: Messaging 또는 Spring Messaging 플러그인과 프로젝트 브로커 API가 필요하다.",
+      "acceptanceCheckpoints": [
+        "목적지 문자열 완성과 Ctrl+click 선언 이동",
+        "수신자 gutter에서 송신 사용처 목록·소스 이동",
+        "목적지 이름 변경의 영향 검토"
+      ]
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-013",
+      "workflow": "Jakarta Data 저장소·JDQL 개발",
+      "priority": "P2",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/jakarta-data.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-059",
+        "IDEA-060",
+        "IDEA-068"
+      ],
+      "whySeparate": "Spring Data 저장소와 API·파생 메서드·JDQL 계약이 다른 별도 프레임워크다.",
+      "conditions": "Jakarta EE: Data 플러그인은 Ultimate 구독에서 번들 제공되며 해당 프로젝트 API·구현체가 필요하다.",
+      "acceptanceCheckpoints": [
+        "저장소 메서드명·인자 진단과 완성",
+        "JDQL 편집·검증·소스 이동",
+        "JPA Console 실행 및 Beans 도구창 연결"
+      ]
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-014",
+      "workflow": "GitHub Actions와 GitLab CI 구성 작성",
+      "priority": "P1",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/github-actions.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/gitlab-ci-cd.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-041",
+        "IDEA-095"
+      ],
+      "whySeparate": "CI 품질 게이트 결과와 PR/MR 리뷰 외에 파이프라인 YAML 자체를 만들고 검증하는 편집 작업이다.",
+      "conditions": "GitHub·GitLab 플러그인은 각각 번들·기본 활성. GitHub Actions authoring 고급 설정과 GitLab CI 스키마 매핑을 확인한다.",
+      "acceptanceCheckpoints": [
+        ".github/workflows New GitHub Workflow 및 .gitlab-ci.yml 열기",
+        "키·문맥 완성, 잘못된 job/stage 경고와 선언 이동",
+        "이름 변경·스크립트 주입·문서 팝업과 저장 뒤 유지"
+      ]
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-015",
+      "workflow": "Bazel 프로젝트 가져오기·동기화·대상 실행",
+      "priority": "P2",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/bazel.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-069",
+        "IDEA-070",
+        "IDEA-071"
+      ],
+      "whySeparate": "Maven·Gradle·sbt와 다른 .bazelproject 프로젝트 뷰와 Bazel 대상·Starlark 흐름이다.",
+      "conditions": "Bazel 및 BSP 플러그인 설치·활성이 필요하다.",
+      "acceptanceCheckpoints": [
+        "Home/Open에서 Bazel 폴더 또는 .bazelproject 선택",
+        "프로젝트 부분 뷰·sync 팝업·Bazel 도구창 결과",
+        "Starlark 완성·대상 실행/디버그와 취소"
+      ]
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-016",
+      "workflow": "여러 프로젝트를 하나의 Workspace로 결합",
+      "priority": "P2",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/workspaces.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-001",
+        "IDEA-002",
+        "IDEA-071"
+      ],
+      "whySeparate": "단일 프로젝트의 다중 모듈과 달리 독립 프로젝트를 추가·제거·선택 체크아웃하는 Workspace 수명주기다.",
+      "conditions": "Multi-Project Workspace 플러그인 설치·활성이 필요하다.",
+      "acceptanceCheckpoints": [
+        "Home의 New Workspace 생성",
+        "기존·복제 프로젝트 추가와 Project 트리 그룹",
+        "프로젝트 unload/reload 및 Workspace 재열기 결과"
+      ]
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-017",
+      "workflow": "웹 UI 테스트 자동화 프로젝트·실행 흐름",
+      "priority": "P2",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/ui-test-automation.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/playwright.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/selenium.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-084",
+        "IDEA-106"
+      ],
+      "whySeparate": "JUnit/TestNG 단위 테스트와 달리 브라우저·웹 UI 자동화용 생성·실행·디버그 흐름이다.",
+      "conditions": "프레임워크별 플러그인과 런타임 조건을 실제 설치본에서 구분해야 한다. Playwright 고급 지원은 Test Automation 플러그인 조건이다.",
+      "acceptanceCheckpoints": [
+        "지원 프레임워크별 새 프로젝트/테스트 생성",
+        "브라우저·실행 구성·결과 및 디버그 팝업",
+        "플러그인 미설치 시 진입점·오류 차이"
+      ]
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-018",
+      "workflow": "외부 테스트 관리 시스템 연결",
+      "priority": "P2",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/test-management-systems.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-084",
+        "IDEA-085"
+      ],
+      "whySeparate": "로컬 테스트 실행 결과와 달리 원격 테스트 케이스·계층·링크를 동기화한다.",
+      "conditions": "Test Management 플러그인 설치·활성 및 지원 서버·인증이 필요하다.",
+      "acceptanceCheckpoints": [
+        "Settings > Tools > TMS 연결",
+        "TMS 도구창의 케이스 계층·링크·테스트 생성",
+        "인증 실패·연결 해제·재시작 후 상태"
+      ]
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-019",
+      "workflow": "테스트 데이터 생성기",
+      "priority": "P2",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/generate-test-data.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-084"
+      ],
+      "whySeparate": "테스트 실행·생성과 별도로 리터럴, 정규식, 사용자 사전 및 대량 CSV/JSON 예시 데이터를 만든다.",
+      "conditions": "Test Data 플러그인 설치·활성이 필요하다.",
+      "acceptanceCheckpoints": [
+        "편집기 Generate 메뉴의 데이터 종류",
+        "사용자 사전·regex·복수 행 템플릿과 미리보기",
+        "삽입·대량 생성 결과와 취소"
+      ]
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-020",
+      "workflow": "Services 도구창에서 실행 구성·DB 세션 통합 관리",
+      "priority": "P0",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/using-services-tool-window.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-001",
+        "IDEA-073",
+        "IDEA-074",
+        "IDEA-105"
+      ],
+      "whySeparate": "실행 구성과 SQL 결과가 각각 작동하는 것 외에 Services 도구창의 추가·그룹·상태·탭이라는 통합 진입점과 배치가 있다.",
+      "conditions": "DB 세션·결과 탭은 Database Tools and SQL 플러그인 조건이다.",
+      "acceptanceCheckpoints": [
+        "View > Tool Windows > Services에서 열기",
+        "Add service > Run Configuration과 유형별 노드·실행/중지",
+        "DB 세션 이름 변경·닫기와 Result/Output 탭, 재시작 후 배치"
+      ]
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-021",
+      "workflow": "디버그 중 실행 흐름 변경",
+      "priority": "P1",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/altering-the-program-s-execution-flow.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-076",
+        "IDEA-079",
+        "IDEA-080"
+      ],
+      "whySeparate": "변수 수정·Smart Step과 별도로 Reset Frame, Force Return, Throw Exception 등 실행 흐름을 바꾸는 명령과 확인 대화창이다.",
+      "conditions": "지원하는 JVM 디버그 세션이 중단 상태여야 한다. Reset Frame은 전역 상태를 되돌리지 않는다.",
+      "acceptanceCheckpoints": [
+        "Threads/Frames의 Reset Frame·Force Return·Throw Exception 진입",
+        "반환값·finally 처리·예외 입력 및 취소",
+        "실제 다음 실행 위치·반환값·오류 결과와 부작용 설명"
+      ]
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-022",
+      "workflow": "Git 변경을 patch 파일·클립보드로 내보내고 적용",
+      "priority": "P1",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/using-patches.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-090",
+        "IDEA-092"
+      ],
+      "whySeparate": "Shelf/Stash 보관과 달리 저장소 밖으로 전달 가능한 patch를 만들고 외부 patch를 충돌 검토 후 적용한다.",
+      "conditions": "로컬 변경 또는 커밋이 내보내기 원본이며, 적용 대상 경로·인코딩이 일치해야 한다.",
+      "acceptanceCheckpoints": [
+        "Commit/Git Log에서 Create Patch 및 Copy as Patch",
+        "저장 위치·base path·reverse patch·인코딩",
+        "Git > Patch > Apply Patch에서 diff·충돌·취소·적용 결과"
+      ]
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-023",
+      "workflow": "Mercurial·Perforce·Subversion VCS 플러그인 호환 흐름",
+      "priority": "P2",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/using-mercurial-integration.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/using-perforce-integration.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/using-subversion-integration.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-090",
+        "IDEA-093"
+      ],
+      "whySeparate": "기존 VCS 행은 Git 중심이며 세 공급자의 저장소 인식·상태·커밋·동기화 계약을 다루지 않는다.",
+      "conditions": "세 플러그인 모두 2026.3 기본 번들이 아니다. 설치 가능한 플러그인과 해당 CLI·서버가 필요하다. 현행 도움말은 각 기능의 이전 버전 문서로 안내한다.",
+      "acceptanceCheckpoints": [
+        "각 플러그인 설치·활성 후 Directory Mappings",
+        "공급자별 checkout·상태·변경 기록·충돌 화면",
+        "CLI/서버 부재·인증 오류와 플러그인 비활성 결과"
+      ]
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-024",
+      "workflow": "기존 로컬 프로젝트의 폴더·pom.xml·Gradle 모델 선택",
+      "priority": "P0",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/import-project-or-module-wizard.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-002",
+        "IDEA-069",
+        "IDEA-070",
+        "IDEA-071"
+      ],
+      "whySeparate": "기존 행은 빌드 모델 사용·인덱스 결과를 설명하지만 Home Open에서 모델을 감지해 선택하고 창을 정하는 전체 가져오기 흐름을 명시하지 않는다.",
+      "conditions": "폴더에 여러 설정(Eclipse·Gradle 등)이 있으면 모델 선택 팝업이 뜬다. 신뢰한 프로젝트에서만 빌드 스크립트를 실행한다.",
+      "acceptanceCheckpoints": [
+        "Home Open과 File > Open의 폴더·pom.xml·Gradle 선택",
+        "복수 모델 감지·선택·취소와 새 창/현재 창 결정",
+        "가져온 의존성·소스 루트·도구창 및 실패/재시도 결과"
+      ]
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-025",
+      "workflow": "기존 소스에서 프로젝트 생성 및 외부 모델 가져오기 마법사",
+      "priority": "P0",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/import-project-or-module-wizard.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-002",
+        "IDEA-042",
+        "IDEA-071"
+      ],
+      "whySeparate": "단순 Open과 다른 File > New > Project from Existing Sources 마법사로 소스·라이브러리·SDK와 외부 모델을 지정한다.",
+      "conditions": "선택한 원본 구조와 외부 모델 플러그인에 따라 단계가 다르다.",
+      "acceptanceCheckpoints": [
+        "Project from Existing Sources 진입",
+        "소스에서 생성과 외부 모델(Eclipse/Maven/Gradle) 선택 분기",
+        "SDK·라이브러리·모듈 검토·취소·생성 결과"
+      ]
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-026",
+      "workflow": "Eclipse 프로젝트·Workspace 모델 가져오기",
+      "priority": "P1",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/import-project-from-eclipse-page-1.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/migrating-from-eclipse-to-intellij-idea.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-002",
+        "IDEA-042",
+        "IDEA-071"
+      ],
+      "whySeparate": "Eclipse .classpath/.project와 여러 Eclipse 프로젝트를 IDEA 모듈로 변환하는 전용 단계가 있다.",
+      "conditions": "Eclipse 파일이 있는 실제 프로젝트가 필요하다. Maven/Gradle 모델이 있으면 공식 문서는 해당 빌드 모델 선택을 권한다.",
+      "acceptanceCheckpoints": [
+        "Eclipse 프로젝트 디렉터리·Workspace 선택",
+        "모듈 파일 위치·동기화·테스트 소스·대상 프로젝트·코드 스타일·SDK",
+        "기존 Eclipse 파일 보존과 IDEA 모듈 생성·취소·오류"
+      ]
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-027",
+      "workflow": "NetBeans 프로젝트 디렉터리 열기",
+      "priority": "P2",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/netbeans.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-002",
+        "IDEA-071"
+      ],
+      "whySeparate": "공식 이주 문서는 NetBeans 전용 변환 마법사를 주장하지 않고 폴더 또는 pom.xml 열기와 원래 .nbproject·build.xml 보존을 설명한다.",
+      "conditions": "NetBeans 소스가 있는 폴더; Maven 프로젝트라면 pom.xml 선택이 제시된다.",
+      "acceptanceCheckpoints": [
+        "폴더와 pom.xml 각각의 Open 경로",
+        "새 창 선택과 .idea 생성",
+        ".nbproject·build.xml 보존 및 소스·의존성 인식"
+      ]
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-028",
+      "workflow": "VS Code 환경 설정 가져오기",
+      "priority": "P2",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/how-to-move-to-intellij-idea-from-vs-code.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-112",
+        "IDEA-113",
+        "IDEA-114"
+      ],
+      "whySeparate": "공식 이주 문서는 첫 실행 Import Settings에서 키맵·테마·확장·최근 프로젝트를 선택하는 흐름이다. 프로젝트 소스 변환과 구분한다.",
+      "conditions": "Windows에 감지 가능한 VS Code 사용자 설정이 있어야 한다. 일부 확장 대체는 해당 플러그인 가용성에 좌우된다.",
+      "acceptanceCheckpoints": [
+        "첫 실행 Import Settings에서 VS Code 감지",
+        "항목별 선택·취소·나중에 가져오기",
+        "키맵·테마·확장·최근 프로젝트 적용 확인"
+      ]
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-029",
+      "workflow": "Cursor 환경 설정 가져오기",
+      "priority": "P2",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/migrate-from-cursor.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-112",
+        "IDEA-113",
+        "IDEA-114"
+      ],
+      "whySeparate": "공식 이주 문서는 Cursor 키맵·테마·확장·최근 프로젝트 선택을 설명한다. 소스 저장소 clone을 의미하지 않는다.",
+      "conditions": "감지 가능한 Cursor 사용자 설정과 적용할 플러그인의 가용성이 필요하다.",
+      "acceptanceCheckpoints": [
+        "Import Settings에서 Cursor 감지",
+        "Show all 세부 항목·선택·취소",
+        "가져온 설정·최근 프로젝트 목록과 실패 항목 표시"
+      ]
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-030",
+      "workflow": "Windsurf 환경 설정 가져오기",
+      "priority": "P2",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/migrate-from-windsurf.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-112",
+        "IDEA-113",
+        "IDEA-114"
+      ],
+      "whySeparate": "공식 이주 문서는 Windsurf 키맵·테마·확장·최근 프로젝트 선택을 설명한다. 프로젝트 소스 변환과 다르다.",
+      "conditions": "감지 가능한 Windsurf 사용자 설정과 적용할 플러그인의 가용성이 필요하다.",
+      "acceptanceCheckpoints": [
+        "Import Settings에서 Windsurf 감지",
+        "Show all 세부 항목·선택·취소",
+        "가져온 설정·최근 프로젝트 목록과 실패 항목 표시"
+      ]
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-031",
+      "workflow": "일반 Git URL·GitHub·GitLab 계정에서 저장소 복제",
+      "priority": "P0",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/set-up-a-git-repository.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/manage-projects-hosted-on-github.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/clone-gitlab-project.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-090",
+        "IDEA-095",
+        "IDEA-071",
+        "IDEA-GAP-GHE-IMPORT-001"
+      ],
+      "whySeparate": "Git 변경 관리·PR 리뷰와 다른 Home Clone Repository의 URL 또는 호스트 계정 선택, 인증, 대상 디렉터리, shallow clone, 프로젝트 열기 흐름이다. GitHub Enterprise 전용 검수는 기존 gap에서 따로 유지한다.",
+      "conditions": "Git 설치, 서버 접근·인증, 호스트 플러그인 및 쓰기 가능한 대상 디렉터리가 필요하다.",
+      "acceptanceCheckpoints": [
+        "Home Clone Repository·Git/VCS 메뉴의 진입점",
+        "일반 HTTPS/SSH URL과 GitHub/GitLab 계정·저장소 목록",
+        "디렉터리·shallow clone·취소·인증/네트워크 실패·clone 성공 후 프로젝트 열기"
+      ]
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-032",
+      "workflow": "가져오기 이후 신뢰·창·JDK·분석 준비 상태 전환",
+      "priority": "P0",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/project-security.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/project-analysis.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/import-project-or-module-wizard.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-042",
+        "IDEA-071",
+        "IDEA-118",
+        "IDEA-015"
+      ],
+      "whySeparate": "파일 다운로드나 폴더 열기 성공만으로 사용 가능한 프로젝트가 되지 않는다. Trust·새/현재 창·SDK·빌드·인덱스와 탐색 준비 상태를 이어서 확인해야 한다.",
+      "conditions": "Safe Mode는 빌드 도구 import·스크립트 실행을 제한한다. 분석 중 navigation·completion 등이 일부 비활성일 수 있다.",
+      "acceptanceCheckpoints": [
+        "Trust Project/Preview in Safe Mode/Don't Open과 창 선택",
+        "JDK·빌드 모델 선택 및 분석 진행·실패·재시도",
+        "분석 완료 뒤 Ctrl+click·완성·테스트·실행이 가능한 실제 파일 검증"
+      ]
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-033",
+      "workflow": "일반 Java·Kotlin 신규 프로젝트 생성 마법사",
+      "priority": "P0",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/new-project-wizard.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-042",
+        "IDEA-051",
+        "IDEA-069",
+        "IDEA-070"
+      ],
+      "relatedPriorRequirement": "IDEA-WF-IMPORT-001",
+      "whySeparate": "Spring Initializr 생성(IDEA-051)과 달리 프레임워크 없는 Java/Kotlin 프로젝트·빈 프로젝트의 범용 New Project 흐름이다. 2026-12-01의 IDEA-WF-IMPORT-001이 이를 넓게 묶었지만 120행에는 독립 행이 없고 마법사 단계가 직접 검증되지 않았다.",
+      "conditions": "선택한 언어·빌드 시스템·JDK의 가용성에 따라 옵션과 설치 안내가 달라진다.",
+      "acceptanceCheckpoints": [
+        "Home New > Project·File > New Project·Project widget 진입",
+        "언어·Maven/Gradle/IDE 빌더·JDK 추가/다운로드·샘플 코드·Git 설정",
+        "빈 프로젝트와 일반 프로젝트 생성·취소·경로 충돌·열린 프로젝트 창 선택"
+      ]
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-034",
+      "workflow": "GraalVM Native Image 소스 디버깅",
+      "priority": "P2",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/debug-graalvm-native.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-066",
+        "IDEA-067",
+        "IDEA-075"
+      ],
+      "whySeparate": "Quarkus·Micronaut 네이티브 이미지 빌드와 일반 JVM 디버깅 행은 Native Image의 소스 중단점·변수 검사를 다루지 않는다.",
+      "conditions": "GraalVM Native Debugger 플러그인 추가 설치와 Ultimate 구독, Linux 디버그 심볼이 필요하다. Windows에서는 WSL 또는 Linux 컨테이너 경로다.",
+      "acceptanceCheckpoints": [
+        "플러그인·구독 및 디버그 심볼 조건",
+        "Native Image 실행 구성과 소스 중단점",
+        "Windows WSL/컨테이너 연결·변수·오류 결과"
+      ]
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-035",
+      "workflow": "MCP 에이전트의 JVM 디버거 제어",
+      "priority": "P2",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/agentic-debugging.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-075",
+        "IDEA-080",
+        "IDEA-116",
+        "IDEA-117"
+      ],
+      "whySeparate": "기존 MCP 행은 프로젝트·품질·SQL 도구를 열거하지만 외부 에이전트의 디버그 세션·중단점·스텝·평가 도구 호출은 포함하지 않는다.",
+      "conditions": "Debugger MCP Toolset 번들 플러그인·MCP 서버 활성, 클라이언트 재시작과 도구 권한 설정이 필요하다.",
+      "acceptanceCheckpoints": [
+        "MCP 서버에서 Debugger toolset 노출·비활성",
+        "에이전트의 세션 시작·중단점·스텝·프레임·식 평가",
+        "권한 거부·세션 종료·클라이언트 재접속"
+      ]
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-036",
+      "workflow": "디버거 오버헤드 계측·기능별 비활성",
+      "priority": "P2",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/monitor-debugger-overhead.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-076",
+        "IDEA-080",
+        "IDEA-087"
+      ],
+      "whySeparate": "JFR 프로파일링과 다른 디버거 자체의 중단점·평가 비용을 Debug 도구창 Overhead 탭에서 계측한다.",
+      "conditions": "실행 중인 디버그 세션이 있어야 값이 갱신된다.",
+      "acceptanceCheckpoints": [
+        "Debug Layout options > Overhead 탭 표시·숨김",
+        "기능별 hit count·CPU 시간 변화",
+        "비용이 큰 기능 체크 해제·복원과 실행 결과"
+      ]
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-037",
+      "workflow": "자연어 맞춤법·문법 검사와 사용자 사전",
+      "priority": "P2",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/proofreading.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/spellchecking.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/grammar.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-037",
+        "IDEA-038"
+      ],
+      "whySeparate": "코드 오류 검사와 달리 식별자·문자열·주석·문서·커밋 메시지의 자연어 검사 및 사전 관리다.",
+      "conditions": "Natural Languages 번들 플러그인 활성. 영어 외 언어는 모델 다운로드가 필요할 수 있다.",
+      "acceptanceCheckpoints": [
+        "Editor > Natural Languages에서 언어·범위 설정",
+        "오타·문법 진단과 quick fix·사전 추가",
+        "언어 모델 부재·오프라인·프로젝트 사전 재시작 상태"
+      ]
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-038",
+      "workflow": "Ktor 프로젝트 생성·라우트 개발·실행",
+      "priority": "P2",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/ktor.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-043",
+        "IDEA-044",
+        "IDEA-065"
+      ],
+      "whySeparate": "일반 Kotlin JVM과 Spring HTTP 엔드포인트 분석이 아닌 Ktor 프로젝트 생성기·라우트·전용 실행 구성이다.",
+      "conditions": "번들 Kotlin·Ktor 플러그인 활성 및 프로젝트 Ktor 의존성이 필요하다.",
+      "acceptanceCheckpoints": [
+        "New Project > Ktor 생성 단계",
+        "라우트 완성·선언 이동·테스트 생성",
+        "Ktor 실행/디버그 구성과 실패 결과"
+      ]
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-039",
+      "workflow": "Kotlin Exposed SQL DSL·DAO와 DB 스키마 연결",
+      "priority": "P2",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/exposed.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-044",
+        "IDEA-059",
+        "IDEA-105"
+      ],
+      "whySeparate": "JPA·Spring Data와 다른 Kotlin Exposed의 타입 안전 SQL DSL·DAO·테이블 생성과 DB 스키마 대조다.",
+      "conditions": "Exposed 플러그인 추가 설치와 Ultimate 구독이 필요하다. 스키마 기반 기능에는 DB 연결이 필요하다.",
+      "acceptanceCheckpoints": [
+        "플러그인/구독·데이터 소스 연결",
+        "Exposed 테이블·DAO 완성·생성·스키마 진단",
+        "코드↔DB 이동과 다중 데이터 소스 선택"
+      ]
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-040",
+      "workflow": "Terraform·OpenTofu·Terragrunt IaC 편집·실행",
+      "priority": "P2",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/terraform.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/opentofu.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/terragrunt.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-099",
+        "IDEA-100"
+      ],
+      "whySeparate": "Docker/Kubernetes 관리와 다른 HCL·Terraform 계열 인프라 코드 편집 및 각 CLI 실행 구성이다.",
+      "conditions": "Terraform and HCL 플러그인 추가 설치 및 도구별 CLI 설치가 필요하다.",
+      "acceptanceCheckpoints": [
+        "HCL 템플릿·완성·진단",
+        "Terraform/OpenTofu/Terragrunt 실행 파일 탐지·설정",
+        "각 실행 구성의 명령·출력·실패·취소"
+      ]
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-041",
+      "workflow": "IDE Scripting Console 자동화",
+      "priority": "P2",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/ide-scripting-console.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-049",
+        "IDEA-117"
+      ],
+      "whySeparate": "JShell 스크래치와 달리 IDE 동작을 Kotlin/Groovy 스크립트에서 호출하고 결과를 Run 도구창에 내보낸다.",
+      "conditions": "IntelliJ Platform API에 의존하는 원본 스크립트는 Rocketbrain의 독립 구현에서 호환 범위를 별도로 정해야 한다. 플랫폼 내부 코드를 복사하지 않는다.",
+      "acceptanceCheckpoints": [
+        "Find Action > IDE Scripting Console 진입",
+        "현재 줄/선택 블록 실행·출력·오류",
+        "스크립트 저장·재열기와 지원 API 경계 표시"
+      ]
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-042",
+      "workflow": "Gant 스크립트·타깃 실행",
+      "priority": "P2",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/adding-gant-scripts.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/gant.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/running-gant-targets.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-047",
+        "IDEA-073"
+      ],
+      "whySeparate": "Gant file creation and target execution are an actionable build-tool flow.",
+      "conditions": "Gant 및 Groovy/Grails 프로젝트가 필요하다.",
+      "acceptanceCheckpoints": [
+        "Project에서 .gant 생성",
+        "스크립트와 개별 target의 임시 실행 구성 선택",
+        "Run 출력과 구성 저장 확인"
+      ],
+      "reviewEvidence": "official-2026.3-page-body",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-043",
+      "workflow": "정적 메서드를 인스턴스 메서드로 변환",
+      "priority": "P1",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/convert-to-instance-method.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-028",
+        "IDEA-033"
+      ],
+      "whySeparate": "Static-to-instance conversion has a dedicated refactoring dialog and call-site rewrite.",
+      "conditions": "변환 가능한 Java 메서드와 대상 매개변수 타입이 필요하다.",
+      "acceptanceCheckpoints": [
+        "Refactor 진입과 대상 인스턴스 선택",
+        "호출부 미리보기·충돌 확인",
+        "메서드와 호출부 변경·undo 확인"
+      ],
+      "reviewEvidence": "official-2026.3-page-body",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-044",
+      "workflow": "필드·메서드·매개변수를 새 클래스로 추출",
+      "priority": "P1",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/extract-into-class-refactorings.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-025",
+        "IDEA-026",
+        "IDEA-033"
+      ],
+      "whySeparate": "Extract Into Class creates a new object and redirects selected members.",
+      "conditions": "선택한 멤버와 사용처를 안전하게 분석해야 한다.",
+      "acceptanceCheckpoints": [
+        "Extract Into Class 진입",
+        "대상 멤버·새 클래스·위임 선택",
+        "생성 파일·참조 갱신·undo 확인"
+      ],
+      "reviewEvidence": "official-2026.3-page-body",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-045",
+      "workflow": "Superclass 추출",
+      "priority": "P1",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/extract-superclass.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-031",
+        "IDEA-032",
+        "IDEA-033"
+      ],
+      "whySeparate": "Extract Superclass changes the hierarchy and creates a source class.",
+      "conditions": "상속 변경의 충돌을 검토해야 한다.",
+      "acceptanceCheckpoints": [
+        "클래스에서 Extract Superclass 진입",
+        "이름·멤버·가시성 선택과 미리보기",
+        "새 상위 클래스·하위 참조·undo 확인"
+      ],
+      "reviewEvidence": "official-2026.3-page-body",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-046",
+      "workflow": "Boolean 의미 반전 리팩터링",
+      "priority": "P2",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/invert-boolean-refactoring.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-029",
+        "IDEA-033"
+      ],
+      "whySeparate": "Invert Boolean updates a declaration and dependent uses.",
+      "conditions": "Boolean 선언과 관련 참조가 분석 가능해야 한다.",
+      "acceptanceCheckpoints": [
+        "Invert Boolean 진입",
+        "이름·사용처·충돌 검토",
+        "조건식과 호출부 변화·undo 확인"
+      ],
+      "reviewEvidence": "official-2026.3-page-body",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-047",
+      "workflow": "내부 클래스·인스턴스 메서드를 static으로 변환",
+      "priority": "P1",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/make-method-static.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-028",
+        "IDEA-033"
+      ],
+      "whySeparate": "Make Static transforms an inner class or method and updates access.",
+      "conditions": "인스턴스 상태 접근은 별도 처리 또는 충돌 안내가 필요하다.",
+      "acceptanceCheckpoints": [
+        "Make Static 진입",
+        "필요한 인스턴스 매개변수와 사용처 검토",
+        "선언·호출부·undo 확인"
+      ],
+      "reviewEvidence": "official-2026.3-page-body",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-048",
+      "workflow": "클래스·패키지 마이그레이션 규칙 적용",
+      "priority": "P2",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/migrate.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-024",
+        "IDEA-033"
+      ],
+      "whySeparate": "Migrate applies a configured class/package migration mapping.",
+      "conditions": "매핑 규칙과 라이브러리 버전이 필요하다.",
+      "acceptanceCheckpoints": [
+        "Refactor > Migrate 진입",
+        "기존·신규 클래스 또는 패키지 매핑 선택",
+        "대상 범위 미리보기와 일괄 undo 확인"
+      ],
+      "reviewEvidence": "official-2026.3-page-body",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-049",
+      "workflow": "생성자를 팩터리 메서드로 치환",
+      "priority": "P2",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/replace-constructor-with-factory-method.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-035",
+        "IDEA-033"
+      ],
+      "whySeparate": "Constructor-to-factory conversion rewrites construction sites.",
+      "conditions": "생성자 가시성과 호출부를 분석해야 한다.",
+      "acceptanceCheckpoints": [
+        "Replace Constructor with Factory Method 진입",
+        "메서드 이름·위치·호출부 선택",
+        "팩터리와 호출부 변경·undo 확인"
+      ],
+      "reviewEvidence": "official-2026.3-page-body",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-050",
+      "workflow": "상속을 위임으로 치환",
+      "priority": "P2",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/replace-inheritance-with-delegation.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-032",
+        "IDEA-033"
+      ],
+      "whySeparate": "Inheritance-to-delegation conversion changes class structure and references.",
+      "conditions": "상속 계층과 생성자 사용을 분석해야 한다.",
+      "acceptanceCheckpoints": [
+        "Replace Inheritance with Delegation 진입",
+        "위임 필드·메서드 선택과 충돌 검토",
+        "계층·호출부 변경·undo 확인"
+      ],
+      "reviewEvidence": "official-2026.3-page-body",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-051",
+      "workflow": "가능한 참조를 인터페이스 타입으로 치환",
+      "priority": "P2",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/use-interface-where-possible.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-031",
+        "IDEA-033"
+      ],
+      "whySeparate": "Use Interface Where Possible changes declarations and usages.",
+      "conditions": "인터페이스가 필요한 메서드를 제공해야 한다.",
+      "acceptanceCheckpoints": [
+        "Use Interface Where Possible 진입",
+        "변경 범위·충돌 미리보기",
+        "선언·사용처 타입 변경·undo 확인"
+      ],
+      "reviewEvidence": "official-2026.3-page-body",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-052",
+      "workflow": "기존 모듈에 프레임워크 Facet 추가",
+      "priority": "P1",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/adding-support-for-frameworks-and-technologies.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-051",
+        "IDEA-068",
+        "IDEA-071"
+      ],
+      "whySeparate": "Facets add framework support to an already opened module.",
+      "conditions": "프레임워크별 Facet은 플러그인·구독 조건을 따른다.",
+      "acceptanceCheckpoints": [
+        "Project Structure > Facets 또는 Add Framework Support 진입",
+        "모듈·라이브러리·설정 선택",
+        "모델 파일·프로젝트 트리·재열기 결과 확인"
+      ],
+      "reviewEvidence": "official-2026.3-page-body",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-053",
+      "workflow": "소스 파일·선택 영역을 HTML로 내보내기",
+      "priority": "P2",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/export-files-to-html.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-002",
+        "IDEA-010"
+      ],
+      "whySeparate": "Export to HTML creates a separate rendered file.",
+      "conditions": "내보낼 파일 또는 선택 영역이 필요하다.",
+      "acceptanceCheckpoints": [
+        "Export to HTML 진입",
+        "범위·출력 경로·문법 색상 선택",
+        "생성 HTML 열기와 취소 확인"
+      ],
+      "reviewEvidence": "official-2026.3-page-body",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-054",
+      "workflow": "파일·선택 영역 인쇄 및 PDF 저장",
+      "priority": "P2",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/print.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-002",
+        "IDEA-010"
+      ],
+      "whySeparate": "Print and Save as PDF have their own output dialog.",
+      "conditions": "OS 인쇄 대화창 또는 PDF 출력이 필요하다.",
+      "acceptanceCheckpoints": [
+        "Print 진입과 범위 선택",
+        "미리보기·프린터/PDF·취소",
+        "생성 문서의 페이지·텍스트 확인"
+      ],
+      "reviewEvidence": "official-2026.3-page-body",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-055",
+      "workflow": "접근성·스크린리더 설정",
+      "priority": "P1",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/accessibility.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-001",
+        "IDEA-112"
+      ],
+      "whySeparate": "Accessibility settings change focus, narration, and visual behavior.",
+      "conditions": "OS 스크린리더 지원 조건은 플랫폼별로 확인해야 한다.",
+      "acceptanceCheckpoints": [
+        "첫 실행 감지 또는 Settings 진입",
+        "키보드 초점·화면 낭독·색상·글꼴 설정",
+        "대화창·도구창에서 변경 결과 확인"
+      ],
+      "reviewEvidence": "official-2026.3-page-body",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-056",
+      "workflow": "UI 언어·지역 변경",
+      "priority": "P2",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/language-and-region.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-001",
+        "IDEA-112"
+      ],
+      "whySeparate": "Language and region settings change the application UI.",
+      "conditions": "번들 언어팩과 OS 언어에 따라 선택지가 달라진다.",
+      "acceptanceCheckpoints": [
+        "Language and Region 설정 진입",
+        "언어·지역 선택과 재시작",
+        "메뉴·대화창·설정의 적용 결과 확인"
+      ],
+      "reviewEvidence": "official-2026.3-page-body",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-057",
+      "workflow": "알림 표시·기록·설정",
+      "priority": "P1",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/notifications.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-001"
+      ],
+      "whySeparate": "Notifications have a dedicated history and configuration flow.",
+      "conditions": "이벤트별 알림 제공 여부를 확인해야 한다.",
+      "acceptanceCheckpoints": [
+        "상태 이벤트에서 알림 표시",
+        "Notifications 도구창 기록 열기",
+        "종류별 끄기·복원·재시작 후 설정 확인"
+      ],
+      "reviewEvidence": "official-2026.3-page-body",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-058",
+      "workflow": "프로젝트 경로 변수 관리",
+      "priority": "P2",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/absolute-path-variables.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-071",
+        "IDEA-112"
+      ],
+      "whySeparate": "Path variables are a user-managed project portability setting.",
+      "conditions": "공유 설정의 절대 경로를 치환할 때 필요하다.",
+      "acceptanceCheckpoints": [
+        "Path Variables 설정 진입",
+        "이름·경로 추가·수정·삭제",
+        "프로젝트 재열기와 미해결 변수 안내 확인"
+      ],
+      "reviewEvidence": "official-2026.3-page-body",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-059",
+      "workflow": "애플리케이션 업데이트 확인·적용",
+      "priority": "P0",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/update.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-001",
+        "IDEA-112"
+      ],
+      "whySeparate": "Update checks, channels, downloads, restart, and release notes form a lifecycle workflow.",
+      "conditions": "Rocketbrain은 별도 GitHub Releases 업데이트 정책을 적용한다. JetBrains 배포 체계를 복제하지 않는다.",
+      "acceptanceCheckpoints": [
+        "Help 업데이트 확인 진입",
+        "채널·버전·릴리스 정보·다운로드 상태",
+        "재시작·실패·롤백 또는 복구 결과 확인"
+      ],
+      "reviewEvidence": "official-2026.3-page-body",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-060",
+      "workflow": "IntelliJ 프로젝트를 Eclipse 형식으로 내보내기",
+      "priority": "P2",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/exporting-an-intellij-idea-project-to-eclipse.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-OFFICIAL-GAP-026"
+      ],
+      "whySeparate": "Eclipse export writes Eclipse project metadata; it differs from importing Eclipse.",
+      "conditions": "Eclipse Integration 플러그인 활성화가 필요하다. 가져오기와 별개다.",
+      "acceptanceCheckpoints": [
+        "File > Export > Project to Eclipse 진입",
+        "모듈·라이브러리 옵션과 제한 표시",
+        "project/classpath 산출물과 취소 확인"
+      ],
+      "reviewEvidence": "official-2026.3-page-body",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-061",
+      "workflow": "IDE 명령행 진입점",
+      "priority": "P2",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/command-line-differences-viewer.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/command-line-formatter.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/install-plugins-from-the-command-line.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/command-line-merge-tool.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/opening-files-from-command-line.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/command-line-code-inspector.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-002",
+        "IDEA-010",
+        "IDEA-038"
+      ],
+      "whySeparate": "The IDE exposes a command-line entry for editor, diff, merge, formatting, inspection, or plugins.",
+      "conditions": "CLI 실행 파일과 OS별 인수 처리가 필요하다.",
+      "acceptanceCheckpoints": [
+        "파일 열기·위치 지정·diff·merge 명령 실행",
+        "format·inspect·plugin 설치 명령 실행",
+        "종료 코드·출력·실패 상태 확인"
+      ],
+      "reviewEvidence": "official-2026.3-page-body",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-062",
+      "workflow": "외부 Language Server 연결·파일 매핑",
+      "priority": "P2",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/language-servers.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-007",
+        "IDEA-015",
+        "IDEA-036"
+      ],
+      "whySeparate": "Bundled LSP Connection Manager maps files to a configured language server.",
+      "conditions": "원본은 번들 LSP Connection Manager를 사용하며 실제 지원은 서버 기능에 따른다.",
+      "acceptanceCheckpoints": [
+        "Language Servers 설정 진입",
+        "서버 명령·파일 패턴·시작/중지",
+        "완성·진단·탐색과 서버 오류 표시 확인"
+      ],
+      "reviewEvidence": "official-2026.3-page-body",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-063",
+      "workflow": "TextMate 문법 번들 가져오기",
+      "priority": "P2",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/textmate.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-010",
+        "IDEA-106"
+      ],
+      "whySeparate": "Bundled TextMate support imports and assigns grammar bundles.",
+      "conditions": "원본의 TextMate Bundles 플러그인은 번들이다.",
+      "acceptanceCheckpoints": [
+        "Editor > TextMate Bundles 진입",
+        "사용자 번들 가져오기·파일 확장자 매핑",
+        "강조 표시와 제거·재시작 후 상태 확인"
+      ],
+      "reviewEvidence": "official-2026.3-page-body",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-064",
+      "workflow": "Spring 예약 작업·cron 지원",
+      "priority": "P1",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/scheduled-tasks.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-053",
+        "IDEA-056",
+        "IDEA-065"
+      ],
+      "whySeparate": "Spring scheduled method triggering and cron expression help have distinct editor actions.",
+      "conditions": "Cron Expressions 플러그인 및 Spring 프로젝트 조건을 확인한다.",
+      "acceptanceCheckpoints": [
+        "@Scheduled cron 설명·완성·검사",
+        "메서드 실행/트리거 진입과 결과",
+        "잘못된 cron·비활성 Bean 처리 확인"
+      ],
+      "reviewEvidence": "official-2026.3-page-body",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-065",
+      "workflow": "Thymeleaf 템플릿 편집·미리보기",
+      "priority": "P1",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/thymeleaf.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-053",
+        "IDEA-065",
+        "IDEA-108"
+      ],
+      "whySeparate": "Thymeleaf templates have dedicated Spring-aware navigation and preview behavior.",
+      "conditions": "번들 Thymeleaf 플러그인과 Ultimate 기능 범위를 구분한다.",
+      "acceptanceCheckpoints": [
+        "템플릿 속성·표현식 완성 및 참조 탐색",
+        "Spring 모델과 템플릿 연결",
+        "브라우저 프로토타입 미리보기·오류 확인"
+      ],
+      "reviewEvidence": "official-2026.3-page-body",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-066",
+      "workflow": "XML에서 DTD 생성·XSD 변환",
+      "priority": "P2",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/generating-dtd.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-036",
+        "IDEA-108"
+      ],
+      "whySeparate": "The XML action generates a DTD or converts it to XSD.",
+      "conditions": "유효한 XML 입력이 필요하다.",
+      "acceptanceCheckpoints": [
+        "Tools > XML Actions > Generate DTD 진입",
+        "생성 위치와 DTD 내용 확인",
+        "DTD to XSD 변환과 실패·undo 확인"
+      ],
+      "reviewEvidence": "official-2026.3-page-body",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-067",
+      "workflow": "HTML·XML 전체 구조 검증",
+      "priority": "P2",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/validating-web-content-files.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-036",
+        "IDEA-038"
+      ],
+      "whySeparate": "Full web-content validation has a separate invocation and results view.",
+      "conditions": "스키마와 문서 유형에 따라 검증 범위가 달라진다.",
+      "acceptanceCheckpoints": [
+        "편집 중 기본 진단과 전체 검증 진입",
+        "스키마·문서 유형 지정",
+        "검사 결과 창에서 위치 이동·재검증 확인"
+      ],
+      "reviewEvidence": "official-2026.3-page-body",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-068",
+      "workflow": "Java shebang 스크립트 실행",
+      "priority": "P2",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/shebang-scripts.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-042",
+        "IDEA-073"
+      ],
+      "whySeparate": "A bundled Shell Script plugin enables Java shebang script execution.",
+      "conditions": "원본은 번들 Shell Script 플러그인과 Java 11 이상이 필요하다. Windows 동작은 별도 확인한다.",
+      "acceptanceCheckpoints": [
+        "확장자 없는 스크립트 인식",
+        "실행 구성·JDK·인자 선택",
+        "Run 출력·오류·재실행 확인"
+      ],
+      "reviewEvidence": "official-2026.3-page-body",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-069",
+      "workflow": "웹 패키지·작업 러너 통합",
+      "priority": "P2",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/using-bower-package-manager.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/using-grunt-task-runner.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/using-gulp-task-runner.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/installing-and-removing-external-software-using-node-package-manager.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/vite.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/using-webpack.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-106",
+        "IDEA-107"
+      ],
+      "whySeparate": "Package managers and task runners expose project tasks and run results.",
+      "conditions": "Node/npm/pnpm/Yarn, Grunt/Gulp, Vite/Webpack 등은 프로젝트 의존성에 따른다.",
+      "acceptanceCheckpoints": [
+        "package/tasks 탐색기와 명령 선택",
+        "스크립트 실행·중지·출력",
+        "설정 파일 변경 후 작업 목록 갱신 확인"
+      ],
+      "reviewEvidence": "official-2026.3-page-body",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-070",
+      "workflow": "웹 린터·포맷터 통합",
+      "priority": "P2",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/closure-linter.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/eslint.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/linters.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/jshint.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/jslint.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/prettier.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/using-stylelint-code-quality-tool.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-010",
+        "IDEA-036",
+        "IDEA-108"
+      ],
+      "whySeparate": "Web linters and formatters have settings, diagnostics, and fix/format actions.",
+      "conditions": "도구별 설치·설정 파일·Ultimate 범위를 확인한다.",
+      "acceptanceCheckpoints": [
+        "ESLint/JSHint/JSLint/Stylelint/Prettier 구성",
+        "편집 중 진단·빠른 수정·저장 시 포맷",
+        "도구 부재·잘못된 설정 오류 확인"
+      ],
+      "reviewEvidence": "official-2026.3-page-body",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-071",
+      "workflow": "JavaScript 테스트 프레임워크 실행·디버깅",
+      "priority": "P2",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/running-unit-tests-on-jest.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/running-tests-on-jstestdriver.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/running-unit-tests-on-karma.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/running-unit-tests-on-mocha.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/protractor.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/test-react-applications.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/vitest.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-084",
+        "IDEA-085",
+        "IDEA-106"
+      ],
+      "whySeparate": "Web test launchers expose test discovery, run/debug, and results.",
+      "conditions": "Jest/Mocha/Karma/Vitest 등 외부 패키지와 Ultimate 플러그인 조건을 확인한다.",
+      "acceptanceCheckpoints": [
+        "테스트 탐지와 gutter·문맥 메뉴 진입",
+        "단일/전체 실행·디버그·재실행",
+        "결과 트리·실패 diff·커버리지 확인"
+      ],
+      "reviewEvidence": "official-2026.3-page-body",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-072",
+      "workflow": "CSS·JavaScript 압축 산출물 생성",
+      "priority": "P3",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/compressing-css.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/minifying-javascript.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-010",
+        "IDEA-108"
+      ],
+      "whySeparate": "CSS/JS minification generates a compressed artifact through a configured action.",
+      "conditions": "프로젝트 minifier 또는 파일 감시기가 필요하다.",
+      "acceptanceCheckpoints": [
+        "minifier 설정과 원본 파일 선택",
+        "압축 산출물 생성 위치·변경 감지",
+        "원본 보존·오류·중지 확인"
+      ],
+      "reviewEvidence": "official-2026.3-page-body",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-073",
+      "workflow": "Next.js 프로젝트·라우트 개발",
+      "priority": "P2",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/next.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-106",
+        "IDEA-107"
+      ],
+      "whySeparate": "Next.js project, routing, and run actions are distinct framework workflow.",
+      "conditions": "Next.js와 Node 프로젝트 의존성 및 Ultimate 범위를 확인한다.",
+      "acceptanceCheckpoints": [
+        "새/기존 Next.js 프로젝트 진입",
+        "라우트·구성 완성·탐색",
+        "개발 서버 실행·디버그 결과 확인"
+      ],
+      "reviewEvidence": "official-2026.3-page-body",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-074",
+      "workflow": "Nuxt 프로젝트·라우트 개발",
+      "priority": "P2",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/nuxt.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-106",
+        "IDEA-107"
+      ],
+      "whySeparate": "Nuxt project and run actions are distinct framework workflow.",
+      "conditions": "Nuxt와 Node 프로젝트 의존성 및 Ultimate 범위를 확인한다.",
+      "acceptanceCheckpoints": [
+        "새/기존 Nuxt 프로젝트 진입",
+        "페이지·구성 완성·탐색",
+        "개발 서버 실행·디버그 결과 확인"
+      ],
+      "reviewEvidence": "official-2026.3-page-body",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-075",
+      "workflow": "Tailwind CSS 클래스 지원",
+      "priority": "P2",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/tailwind-css.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-107",
+        "IDEA-108"
+      ],
+      "whySeparate": "Tailwind class completion and configuration go beyond generic CSS editing.",
+      "conditions": "Tailwind 설정과 프로젝트 패키지에 따라 동작한다.",
+      "acceptanceCheckpoints": [
+        "설정 파일·클래스 인식",
+        "완성·문서·색상 미리보기",
+        "오류 강조와 구성 변경 후 재분석 확인"
+      ],
+      "reviewEvidence": "official-2026.3-page-body",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-076",
+      "workflow": "저작권 프로필과 파일 헤더 적용",
+      "priority": "P2",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/copyright.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-014",
+        "IDEA-038"
+      ],
+      "whySeparate": "Copyright profiles and file notices are a generated-content workflow.",
+      "conditions": "프로젝트 파일 형식별 주석 규칙이 필요하다.",
+      "acceptanceCheckpoints": [
+        "Copyright 프로필·범위 설정",
+        "새/기존 파일에 헤더 적용",
+        "중복 방지·미리보기·undo 확인"
+      ],
+      "reviewEvidence": "official-2026.3-page-body",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-077",
+      "workflow": "Java 문자열 국제화와 Resource Bundle 편집",
+      "priority": "P1",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/hard-coded-string-literals.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/internationalization-and-localization.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/properties-files.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/resource-bundle.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-036",
+        "IDEA-037",
+        "IDEA-056"
+      ],
+      "whySeparate": "Hard-coded strings, properties, and bundles form the localization workflow.",
+      "conditions": "Java 프로젝트와 locale별 properties 파일이 필요하다.",
+      "acceptanceCheckpoints": [
+        "hard-coded 문자열 검사·i18nize 진입",
+        "키·번들·locale 선택과 코드 치환",
+        "bundle 편집·누락 번역 진단·undo 확인"
+      ],
+      "reviewEvidence": "official-2026.3-page-body",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-078",
+      "workflow": "텍스트 기본 방향 설정",
+      "priority": "P3",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/text-direction.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-001",
+        "IDEA-108"
+      ],
+      "whySeparate": "Base text direction is an editor setting with visible rendering effect.",
+      "conditions": "RTL 언어 파일 또는 토큰이 필요하다.",
+      "acceptanceCheckpoints": [
+        "편집기 텍스트 방향 설정 진입",
+        "LTR/RTL 렌더링과 caret 이동",
+        "재열기 후 설정 유지 확인"
+      ],
+      "reviewEvidence": "official-2026.3-page-body",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false
+    }
+  ],
+  "deduplication": {
+    "candidateRecords": 78,
+    "variantGroups": [
+      {
+        "group": "local-open",
+        "members": [
+          "IDEA-OFFICIAL-GAP-024",
+          "IDEA-OFFICIAL-GAP-027"
+        ],
+        "priorRequirement": "IDEA-WF-IMPORT-001"
+      },
+      {
+        "group": "external-source-wizard",
+        "members": [
+          "IDEA-OFFICIAL-GAP-025",
+          "IDEA-OFFICIAL-GAP-026"
+        ],
+        "priorRequirement": "IDEA-WF-IMPORT-001"
+      },
+      {
+        "group": "other-IDE-settings-import",
+        "members": [
+          "IDEA-OFFICIAL-GAP-028",
+          "IDEA-OFFICIAL-GAP-029",
+          "IDEA-OFFICIAL-GAP-030"
+        ],
+        "priorRequirement": "BOTH-WF-FIRST-RUN-001"
+      },
+      {
+        "group": "VCS-clone",
+        "members": [
+          "IDEA-OFFICIAL-GAP-031"
+        ],
+        "priorRequirement": "IDEA-WF-IMPORT-001",
+        "existingGapOverlap": "IDEA-GAP-GHE-IMPORT-001"
+      },
+      {
+        "group": "new-project",
+        "members": [
+          "IDEA-OFFICIAL-GAP-033"
+        ],
+        "priorRequirement": "IDEA-WF-IMPORT-001"
+      }
+    ],
+    "acceptanceGatesNotIndependentFlows": [
+      "IDEA-OFFICIAL-GAP-032"
+    ],
+    "independentFlowGroupsAmongRecords": 73,
+    "newIndependentCandidateGroupsComparedWithBaselineAndPriorSupplementalRequirements": 68,
+    "note": "These are requirement candidates, not implemented or directly observed features. Source-specific import variants and the existing GHE gap are not counted again as separate independent workflows. The second pass added 37 candidate groups; grouped web tools and CLI operations contain multiple variants. These counts are planning units, not an exact count of individual product commands."
+  },
+  "exclusions": [
+    {
+      "title": "Ant",
+      "url": "https://www.jetbrains.com/help/idea/2026.3/ant.html.md",
+      "reason": "공식 문서의 최신 호환 Ant 플러그인은 2023.2까지라 현행 2026.3 지원 기능으로 세지 않는다."
+    },
+    {
+      "title": "Package Search",
+      "url": "https://www.jetbrains.com/help/idea/2026.3/package-search.html.md",
+      "reason": "공식 문서에 플러그인 폐기 및 기본 미번들이 명시되어 현행 기본 기능으로 세지 않는다."
+    },
+    {
+      "title": "Run Anything",
+      "url": "https://www.jetbrains.com/help/idea/2026.3/running-anything.html.md",
+      "reason": "기존 IDEA-073과 별도 키맵·실행 기록 요구의 하위 검증으로 다룬다."
+    }
+  ],
+  "notYetScreenedDeeply": [
+    "The other 989 topic pages retain their first-pass title/exact-URL mapping; the 356 provisional family links need body review, especially P0/P1.",
+    "No original installed IntelliJ UI flow or Rocketbrain parity was checked in this document audit."
+  ],
+  "nextAuditAction": "기존 989개 제목 분류 중 잠정 매핑을 본문으로 재검증하고, 원본 설치본과 Rocketbrain에서 진입점·팝업·취소·결과를 순차 관찰한다.",
+  "bodyReview": "docs/idea-official-body-review-20261202.json",
+  "bodyReviewedFromFormerUnknown": 255
+}
