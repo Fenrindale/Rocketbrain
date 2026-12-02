@@ -6,6 +6,8 @@ const docs = path.join(root, 'docs');
 const read = name => JSON.parse(fs.readFileSync(path.join(docs, name), 'utf8'));
 const index = read('idea-official-topic-classification-20261202.json');
 const review = read('idea-official-body-review-20261202.json');
+const provisional = read('idea-official-provisional-body-review-20261202.json');
+const view = read('idea-view-customization-20261202.json');
 const gap = read('idea-official-gap-triage-20261202.json');
 const c = index.classCounts;
 const row = (name, key, note) => `| ${name} | ${c[key] || 0} | ${note} |`;
@@ -17,17 +19,17 @@ const category = x => {
 const main = [
   '# IntelliJ IDEA 2026.3 공식 목차 판정',
   '',
-  `2026-12-02 기준 [공식 목차](${index.sourceIndex})의 27개 대분류, **1,244개 URL**을 모두 제목으로 1차 분류했다. 그중 제목만으로 미판정이던 **255개 공식 본문을 추가로 확인**했다. 문서 페이지 수는 기능 수가 아니다. [URL별 판정 JSON](idea-official-topic-classification-20261202.json)과 [본문 검토 원장](idea-official-body-review-20261202.json)에 근거와 불확실성을 남겼다.`,
+  `2026-12-02 기준 [공식 목차](${index.sourceIndex})의 27개 대분류, **1,244개 URL**을 모두 제목으로 1차 분류했다. 이후 미판정 255개, 잠정 매핑 338개, View·도구창 18개의 공식 본문을 확인해 **${index.bodyReviewedCount}개**를 본문 수준으로 선별했다. 문서 페이지 수는 기능 수가 아니다. [URL별 판정 JSON](idea-official-topic-classification-20261202.json), [255개 판정](idea-official-body-review-20261202.json), [338개 판정](idea-official-provisional-body-review-20261202.json), [View 판정](idea-view-customization-20261202.json)에 근거와 불확실성을 남겼다.`,
   '',
   '| 판정 | 문서 수 | 의미 |', '| --- | ---: | --- |',
-  row('기존 IDEA/DataGrip 행', 'existing-row', '기존 작업 범위와 연결. 이 중 초기 356개는 여전히 제목·범주 기반 잠정 연결이다.'),
+  row('기존 IDEA/DataGrip 행', 'existing-row', '기존 작업 범위와 연결. 본문을 읽은 일부도 설치본 동작은 미확인이다.'),
   row('기존 보충 요구·gap', 'existing-gap-group', '이미 기록된 요구에 속하며 새 후보로 중복 계수하지 않는다.'),
   row('신규 작업 후보 문서', 'new-candidate', '여러 페이지가 한 작업군을 설명할 수 있다. 독립 작업군은 아래에서 별도 집계한다.'),
   row('플러그인·에디션·플랫폼 조건', 'plugin-or-edition-condition', '현재 기본 설치의 보편 기능으로 단정할 수 없다.'),
   row('참조·문제해결', 'reference-or-troubleshooting', '독립 진입점으로 세지 않는다. UI 세부는 후속 관찰 대상이다.'),
   row('미판정', 'unknown', '본문 판정 후 남은 항목이다.'),
   '',
-  `초기 제목 분류에서 기존 행으로 연결한 **356개 잠정 매핑**은 이번 255건 본문 판정에 포함되지 않았다. 나머지 **989개 문서의 본문은 전수 확인하지 않았다.** 전체 설치본의 메뉴·팝업·동작 확인과 Rocketbrain 동등성 확인 건수는 이 조사에서 **0개**다. DataGrip과 같은 slug의 문서는 주제 교차 근거로만 사용했다.`,
+  `초기 제목 분류의 잠정 family 연결 338개를 본문으로 다시 선별했지만, 그중 **${provisional.retainedProvisional}개는 절차까지 깊게 확인하지 못해 잠정 연결 상태**다. 다른 **${1244-index.bodyReviewedCount}개 문서의 본문은 이 세 배치에서 확인하지 않았다.** 전체 설치본의 메뉴·팝업·동작 확인과 Rocketbrain 동등성 확인 건수는 이 조사에서 **0개**다. DataGrip과 같은 slug의 문서는 주제 교차 근거로만 사용했다.`,
   '',
   '## 대분류별 집계', '',
   '| 공식 대분류 | 전체 | 기존 행 | 기존 gap | 새 후보 문서 | 조건 | 참조 | 미판정 |',
@@ -38,10 +40,18 @@ const main = [
   '## 255개 본문 재판정', '',
   `초기 미판정 255개는 기존 행 ${review.counts['existing-row']||0}, 기존 gap ${review.counts['existing-gap-group']||0}, 신규 후보 문서 ${review.counts['new-candidate']||0}, 조건 ${review.counts['plugin-or-edition-condition']||0}, 참조 ${review.counts['reference-or-troubleshooting']||0}개로 분류했다. AspectJ는 [공식 본문](https://www.jetbrains.com/help/idea/2026.3/aspectj.html.md)에 2021.2부터 플러그인 별도 설치가 필요하다고 명시되어 조건으로 판정했다.`,
   '',
-  `후보 문서 ${c['new-candidate']||0}건은 [요구 후보 원장](idea-official-gap-triage-20261202.json)의 **${gap.candidates.length}개 기록**을 뒷받침한다. 소스별 변형을 합친 작업군은 **${gap.deduplication.independentFlowGroupsAmongRecords}개**, 이미 있던 보충 요구와 겹치는 5개 그룹을 제외한 새 후보는 **${gap.deduplication.newIndependentCandidateGroupsComparedWithBaselineAndPriorSupplementalRequirements}개 그룹**이다. 이 수는 구현률이나 제품 기능 수가 아니다.`,
+  '255개 문서에서 새 후보 근거 65개를 37개 작업군으로 묶었다. 앞선 후보와 합쳐 78개 기록, 73개 작업군, 이전 보충 요구 5개 그룹 제외 순신규 68개 그룹이었다. 이 수는 구현률이나 제품 기능 수가 아니다.',
+  '',
+  '## 잠정 매핑 338개 본문 재판정', '',
+  `잠정 매핑 338개는 기존 행 ${provisional.counts['existing-row']||0}, 기존 gap ${provisional.counts['existing-gap-group']||0}, 새 후보 근거 문서 ${provisional.counts['new-candidate']||0}, 조건 ${provisional.counts['plugin-or-edition-condition']||0}, 참조 ${provisional.counts['reference-or-troubleshooting']||0}개로 판정했다. 수정된 연결과 보존한 잠정 연결을 [문서별 원장](idea-official-provisional-body-review-20261202.json)에 구분했다.`,
+  '',
+  `현재 후보 문서 ${c['new-candidate']||0}건은 [요구 후보 원장](idea-official-gap-triage-20261202.json)의 **${gap.candidates.length}개 기록**을 뒷받침한다. 소스별 변형을 합친 작업군은 **${gap.deduplication.independentFlowGroupsAmongRecords}개**, 이전 보충 요구와 겹치는 5개를 제외한 순신규 후보는 **${gap.deduplication.newIndependentCandidateGroupsComparedWithBaselineAndPriorSupplementalRequirements}개 그룹**이다.`,
+  '',
+  '## View·도구창 18개 본문 판정', '',
+  `[View·도구창 요구 원장](idea-view-customization-20261202.json)에 표시 토글, 도킹·크기·모드, 레이아웃, 메뉴·툴바 동작, 플러그인 상태를 **${view.flows.length}개 상태 전환 흐름**으로 기록했다. 새 독립 후보는 메뉴·툴바 액션 구성 1개다. 종료 뒤 복원처럼 공식 본문만으로 확정되지 않는 결과는 설치본 검증 관문으로 남겼다.`,
   '',
   '## 남은 검수', '',
-  '1. 기존 행에 잠정 연결한 356개와 그 외 제목 분류 문서의 본문을 우선순위대로 다시 확인한다.',
+  `1. 남은 제목 수준 ${1244-index.bodyReviewedCount}개와 본문 첫 단계만 확인한 ${provisional.retainedProvisional}개의 절차를 우선순위대로 다시 확인한다.`,
   '2. 실제 IntelliJ 설치본에서 메뉴·도구창·팝업·취소·실패·성공을 직접 기록한다.',
   '3. 같은 시나리오를 Rocketbrain 설치본에서 실행하고 차이를 기록한다.',
   ''
@@ -50,19 +60,34 @@ fs.writeFileSync(path.join(docs, 'idea-official-topic-classification-20261202.md
 
 const originalMd = fs.readFileSync(path.join(docs, 'idea-official-gap-triage-20261202.md'), 'utf8');
 let before = originalMd.split('\n## 255개 본문 추가 판정')[0];
-before = before.replace('추가 검수 항목 41개', `추가 검수 항목 ${gap.candidates.length}개`)
-  .replace('새 독립 작업 후보는 **31개 그룹**', `새 독립 작업 후보는 **${gap.deduplication.newIndependentCandidateGroupsComparedWithBaselineAndPriorSupplementalRequirements}개 그룹**`)
+before = before.replace(/추가 검수 항목 \d+개/, `추가 검수 항목 ${gap.candidates.length}개`)
+  .replace(/새 독립 작업 후보는 \*\*\d+개 그룹\*\*/, `새 독립 작업 후보는 **${gap.deduplication.newIndependentCandidateGroupsComparedWithBaselineAndPriorSupplementalRequirements}개 그룹**`)
   .replace('중복 판정은 41개 기록 중', '초기 1차 중복 판정은 41개 기록 중')
   .replace('따라서 **이번에 새로 드러난 독립 작업 후보는 31개 그룹**이다. 31은', '따라서 **1차에서 새로 드러난 독립 작업 후보는 31개 그룹**이었다. 31은')
-  .replace(/이번 선별은 프로젝트·빌드·테스트·분석·VCS·Spring\/JPA 중심이다\.[\s\S]*$/, '이번 기록에는 255개 공식 본문 재판정이 추가됐다. 989개는 제목 분류 수준이며, 실제 설치본의 화면·동작은 이 조사에서 직접 확인하지 않았다.');
-const candidates = gap.candidates.slice(41);
+  .replace(/이번 기록에는 \d+개 공식 본문 재판정이 추가됐다\.[^\n]*/, `이번 기록에는 ${index.bodyReviewedCount}개 공식 본문 재판정이 추가됐다. ${1244-index.bodyReviewedCount}개는 제목 분류 수준이며, 실제 설치본의 화면·동작은 이 조사에서 직접 확인하지 않았다.`)
+  .replace(/이번 선별은 프로젝트·빌드·테스트·분석·VCS·Spring\/JPA 중심이다\.[\s\S]*$/, `이번 기록에는 ${index.bodyReviewedCount}개 공식 본문 재판정이 추가됐다. ${1244-index.bodyReviewedCount}개는 제목 분류 수준이며, 실제 설치본의 화면·동작은 이 조사에서 직접 확인하지 않았다.`);
+const candidates = gap.candidates.slice(41,78);
+const nextCandidates = gap.candidates.slice(78,117);
+const viewCandidate = gap.candidates.find(x=>x.id==='IDEA-OFFICIAL-GAP-118');
 const lines = [
   '', '## 255개 본문 추가 판정', '',
   `기존 미판정 255개 중 ${review.counts['new-candidate']||0}개 문서에서 새 검수 항목 ${candidates.length}개를 묶었다. 기존 31개 순신규 작업군과 진입·결과를 대조해 별도 작업군으로 판정했다. 원래의 가져오기 5개 보충 요구는 다시 세지 않았다. 아래 항목은 문서 기반 후보이며 원본 설치본에서 직접 누른 결과가 아니다.`,
   '', '| 우선 | 추가 검수 항목 | 공식 근거 | 수용 기준 |', '| --- | --- | --- | --- |',
   ...candidates.map(x => `| ${x.priority} | ${x.workflow} | ${x.officialUrls.map((u,i)=>`[${i+1}](${u})`).join(' · ')} | ${x.acceptanceCheckpoints.join(' → ')} |`),
   '',
-  `전체 ${gap.candidates.length}개 후보 기록은 ${gap.deduplication.independentFlowGroupsAmongRecords}개 작업군이다. 종전 보충 요구와 중복된 5개를 빼면 새 검수 작업군은 ${gap.deduplication.newIndependentCandidateGroupsComparedWithBaselineAndPriorSupplementalRequirements}개다. 진입·결과 수용 기준은 [후보 JSON](idea-official-gap-triage-20261202.json), 본문 해시와 문서 판정은 [본문 JSON](idea-official-body-review-20261202.json)에 기록했다.`,
+  '이 단계까지 후보 78개 기록은 73개 작업군이었고, 종전 보충 요구와 중복된 5개를 빼면 순신규 68개였다. 진입·결과 수용 기준은 [후보 JSON](idea-official-gap-triage-20261202.json), 본문 해시와 문서 판정은 [255개 본문 JSON](idea-official-body-review-20261202.json)에 기록했다.',
+  '', '## 잠정 연결 338개 본문 재판정', '',
+  `기존 행으로 잠정 연결했던 338개 중 ${provisional.counts['new-candidate']||0}개 문서가 새 후보의 근거가 됐다. IDE CLI 개요는 앞선 후보 061과 합쳤고, 나머지 49개 문서는 ${nextCandidates.length}개 새 작업군으로 묶었다. 기존 행 재연결·플러그인 조건·참조 문서의 판단은 [338개 본문 원장](idea-official-provisional-body-review-20261202.json)에 URL별로 기록했다.`,
+  '', '| 우선 | 추가 검수 항목 | 공식 근거 | 수용 기준 |', '| --- | --- | --- | --- |',
+  ...nextCandidates.map(x=>`| ${x.priority} | ${x.workflow} | ${x.officialUrls.map((u,i)=>`[${i+1}](${u})`).join(' · ')} | ${x.acceptanceCheckpoints.join(' → ')} |`),
+  '',
+  '잠정 연결 338개 재판정까지 후보 117개 기록은 112개 작업군이었고, 이전 보충 요구 5개를 제외한 순신규는 107개 그룹이었다.',
+  '', '## View·도구창 동작 18개 본문', '',
+  `정적 화면 대신 [View 상태 전환 요구](idea-view-customization-20261202.md) ${view.flows.length}개를 IDEA-001, 설정 동기화 IDEA-112, 플러그인 IDEA-114에 연결했다. 메뉴·툴바의 사용자 액션 구성은 Quick Lists 팝업과 구분했다.`,
+  '', '| 우선 | 추가 검수 항목 | 공식 근거 | 수용 기준 |', '| --- | --- | --- | --- |',
+  `| ${viewCandidate.priority} | ${viewCandidate.workflow} | ${viewCandidate.officialUrls.map((u,i)=>`[${i+1}](${u})`).join(' · ')} | ${viewCandidate.acceptanceCheckpoints.join(' → ')} |`,
+  '',
+  `현재 후보 ${gap.candidates.length}개 기록은 ${gap.deduplication.independentFlowGroupsAmongRecords}개 작업군이고, 이전 보충 요구 5개를 제외한 순신규는 ${gap.deduplication.newIndependentCandidateGroupsComparedWithBaselineAndPriorSupplementalRequirements}개 그룹이다. 원본 IntelliJ 화면과 Rocketbrain 동작 일치는 이번 문서 조사에서 확인하지 않았다.`,
   ''
 ];
 fs.writeFileSync(path.join(docs, 'idea-official-gap-triage-20261202.md'), `${before.trimEnd()}\n${lines.join('\n')}`);

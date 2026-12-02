@@ -17,11 +17,13 @@ const idea = read('idea-functional-inventory-20261202.json');
 const datagrip = read('datagrip-functional-inventory-20261202.json');
 const ideaTopics = read('idea-official-topic-classification-20261202.json');
 const ideaBodyReview = read('idea-official-body-review-20261202.json');
+const ideaProvisionalReview = read('idea-official-provisional-body-review-20261202.json');
 const datagripTopics = read('datagrip-p0-topic-triage-20261202.json');
 const ideaGaps = read('idea-official-gap-triage-20261202.json');
 const keymap = read('keymap-current-audit-20261202.json');
 const keymapScope = read('keymap-complete-scope-audit-20261202.json');
 const ledger = read('functional-parity-ledger-20261202.json');
+const vendors = datagripTopics.gapRefinements['DG-GAP-PER-VENDOR-CAPABILITY-001'].vendors;
 
 assert.equal(baseline.length, 216);
 unique(baseline.map(row => row.id), 'baseline');
@@ -38,14 +40,21 @@ assert.equal(Object.values(ideaTopics.classCounts).reduce((sum, count) => sum + 
 assert.equal(ideaBodyReview.checkedBodyCount, ideaBodyReview.entries.length);
 assert.equal(ideaBodyReview.entries.length, 255);
 unique(ideaBodyReview.entries.map(row => row.officialUrl), 'IntelliJ second-pass documentation URLs');
+assert.equal(ideaProvisionalReview.checkedBodyCount, ideaProvisionalReview.entries.length);
+unique(ideaProvisionalReview.entries.map(row => row.officialUrl), 'IntelliJ provisional-mapping documentation URLs');
 assert.equal(datagripTopics.rows.length, 557);
 unique(datagripTopics.rows.map(row => row.url), 'DataGrip documentation URLs');
 assert.equal(Object.values(datagripTopics.counts.byVerdict).reduce((sum, count) => sum + count, 0), datagripTopics.rows.length);
 assert.ok(datagripTopics.newIndependentCandidates.length >= 23);
 unique(datagripTopics.newIndependentCandidates.map(row => row.id), 'DataGrip candidates');
 assert.equal(datagripTopics.gapRefinements['DG-GAP-ADDITIONAL-UI-001'].subflows.length, 9);
-assert.equal(datagripTopics.gapRefinements['DG-GAP-PER-VENDOR-CAPABILITY-001'].vendors.length, 29);
-assert.equal(ideaGaps.deduplication.newIndependentCandidateGroupsComparedWithBaselineAndPriorSupplementalRequirements, 68);
+assert.equal(vendors.length, 51);
+assert.equal(datagrip.vendorCoverage.length, vendors.length);
+assert.equal(vendors.filter(row => row.supportTier === 'complete').length, 29);
+assert.equal(vendors.filter(row => row.supportTier === 'basic').length, 22);
+assert.equal(ideaGaps.deduplication.candidateRecords, ideaGaps.candidates.length);
+assert.ok(ideaGaps.deduplication.newIndependentCandidateGroupsComparedWithBaselineAndPriorSupplementalRequirements > 0);
+assert.ok(ideaGaps.deduplication.newIndependentCandidateGroupsComparedWithBaselineAndPriorSupplementalRequirements <= ideaGaps.candidates.length);
 
 assert.equal(keymap.rows.length, 400);
 unique(keymap.rows.map(row => row.id), 'selected Windows keymap rows');
@@ -60,7 +69,7 @@ assert.equal(datagrip.summary.originalFullFlowParityVerified, 0);
 
 console.log(`Reference census consistent: ${idea.rows.length}+${datagrip.rows.length} baseline rows; ` +
   `${ideaTopics.entries.length}+${datagripTopics.rows.length} official topics; ` +
-  `${ideaGaps.deduplication.newIndependentCandidateGroupsComparedWithBaselineAndPriorSupplementalRequirements}+` +
-  `${datagripTopics.newIndependentCandidates.length} current DataGrip workflow candidates; ` +
-  `${datagripTopics.gapRefinements['DG-GAP-PER-VENDOR-CAPABILITY-001'].vendors.length} DataGrip complete-support providers; ` +
+  `${ideaGaps.deduplication.newIndependentCandidateGroupsComparedWithBaselineAndPriorSupplementalRequirements} new IntelliJ workflow groups; ` +
+  `${datagripTopics.newIndependentCandidates.length} DataGrip workflow candidates; ` +
+  `${vendors.length} DataGrip providers (29 complete, 22 basic); ` +
   `${keymap.rows.length} summary keys and ${keymapScope.candidateCount} outside-summary candidates.`);

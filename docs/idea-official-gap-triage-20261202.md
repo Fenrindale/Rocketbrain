@@ -1,6 +1,6 @@
 # IntelliJ IDEA 2026.3 공식 목차 추가 대조
 
-2026-12-02 기준 [공식 문서 목차](https://www.jetbrains.com/help/idea/2026.3/llms.txt)의 1,244개 페이지 제목을 기존 [120개 IDEA 행](idea-functional-inventory-20261202.json)과 대조하고, 대표 문서를 읽어 **추가 검수 항목 78개**를 기록했다. 소스별 변형과 이미 있던 가져오기 요구를 합치면 새 독립 작업 후보는 **68개 그룹**이다. 기존 누락 후보 7개와 별개로 비교했으며 GitHub Enterprise는 일반 Git clone의 특수 사례로 중복 계수하지 않았다. 문서 페이지 수를 기능 수로 환산하지 않았다.
+2026-12-02 기준 [공식 문서 목차](https://www.jetbrains.com/help/idea/2026.3/llms.txt)의 1,244개 페이지 제목을 기존 [120개 IDEA 행](idea-functional-inventory-20261202.json)과 대조하고, 대표 문서를 읽어 **추가 검수 항목 118개**를 기록했다. 소스별 변형과 이미 있던 가져오기 요구를 합치면 새 독립 작업 후보는 **108개 그룹**이다. 기존 누락 후보 7개와 별개로 비교했으며 GitHub Enterprise는 일반 Git clone의 특수 사례로 중복 계수하지 않았다. 문서 페이지 수를 기능 수로 환산하지 않았다.
 
 아래는 **기능표의 누락 후보**다. 설치된 IntelliJ에서 동작을 직접 관찰했다거나 Rocketbrain에서 구현되지 않았음을 확인했다는 뜻은 아니다. 각 후보의 진입점, 활성 조건, 대화창, 취소, 실패·성공 결과, 재시작 후 상태를 원본 설치본에서 관찰한 다음 Rocketbrain의 같은 흐름을 비교해야 한다. 세부 검수 지점과 기존 행의 관계는 [JSON 기록](idea-official-gap-triage-20261202.json)에 있다.
 
@@ -54,11 +54,11 @@
 
 일반 New Project는 이전 [IDEA-WF-IMPORT-001](reference-requirements-20261201.json)에 넓게 포함됐지만 120행의 독립 항목은 아니며, 마법사 단계도 직접 검증되지 않았다. Spring Initializr(IDEA-051), 기존 소스 가져오기, Git clone, 다른 IDE의 설정 이주는 서로 다른 진입과 결과로 판정한다.
 
-초기 1차 초기 1차 중복 판정은 41개 기록 중 `NetBeans`를 로컬 Open의 변형, `Eclipse`를 외부 모델 마법사의 변형, VS Code·Cursor·Windsurf를 한 설정 가져오기 흐름의 세 소스, 가져오기 뒤 신뢰·JDK·인덱스를 독립 진입점이 아닌 완료 검수 관문으로 묶었다. 이렇게 36개 작업 그룹이 남고, 그중 로컬 Open·외부 소스·설정 가져오기·Git clone·일반 New Project 5개 그룹은 2026-12-01 보충 요구에 이미 들어 있었다. 따라서 **1차에서 새로 드러난 독립 작업 후보는 31개 그룹**이었다. 31은 원본 설치본의 기능·Rocketbrain 구현·동작 일치가 검증된 수가 아니다.
+초기 1차 초기 1차 초기 1차 초기 1차 중복 판정은 41개 기록 중 `NetBeans`를 로컬 Open의 변형, `Eclipse`를 외부 모델 마법사의 변형, VS Code·Cursor·Windsurf를 한 설정 가져오기 흐름의 세 소스, 가져오기 뒤 신뢰·JDK·인덱스를 독립 진입점이 아닌 완료 검수 관문으로 묶었다. 이렇게 36개 작업 그룹이 남고, 그중 로컬 Open·외부 소스·설정 가져오기·Git clone·일반 New Project 5개 그룹은 2026-12-01 보충 요구에 이미 들어 있었다. 따라서 **1차에서 새로 드러난 독립 작업 후보는 31개 그룹**이었다. 31은 원본 설치본의 기능·Rocketbrain 구현·동작 일치가 검증된 수가 아니다.
 
 ## 이어서 조사할 범위
 
-이번 기록에는 255개 공식 본문 재판정이 추가됐다. 989개는 제목 분류 수준이며, 실제 설치본의 화면·동작은 이 조사에서 직접 확인하지 않았다.
+이번 기록에는 606개 공식 본문 재판정이 추가됐다. 638개는 제목 분류 수준이며, 실제 설치본의 화면·동작은 이 조사에서 직접 확인하지 않았다.
 
 ## 255개 본문 추가 판정
 
@@ -104,4 +104,62 @@
 | P1 | Java 문자열 국제화와 Resource Bundle 편집 | [1](https://www.jetbrains.com/help/idea/2026.3/hard-coded-string-literals.html.md) · [2](https://www.jetbrains.com/help/idea/2026.3/internationalization-and-localization.html.md) · [3](https://www.jetbrains.com/help/idea/2026.3/properties-files.html.md) · [4](https://www.jetbrains.com/help/idea/2026.3/resource-bundle.html.md) | hard-coded 문자열 검사·i18nize 진입 → 키·번들·locale 선택과 코드 치환 → bundle 편집·누락 번역 진단·undo 확인 |
 | P3 | 텍스트 기본 방향 설정 | [1](https://www.jetbrains.com/help/idea/2026.3/text-direction.html.md) | 편집기 텍스트 방향 설정 진입 → LTR/RTL 렌더링과 caret 이동 → 재열기 후 설정 유지 확인 |
 
-전체 78개 후보 기록은 73개 작업군이다. 종전 보충 요구와 중복된 5개를 빼면 새 검수 작업군은 68개다. 진입·결과 수용 기준은 [후보 JSON](idea-official-gap-triage-20261202.json), 본문 해시와 문서 판정은 [본문 JSON](idea-official-body-review-20261202.json)에 기록했다.
+이 단계까지 후보 78개 기록은 73개 작업군이었고, 종전 보충 요구와 중복된 5개를 빼면 순신규 68개였다. 진입·결과 수용 기준은 [후보 JSON](idea-official-gap-triage-20261202.json), 본문 해시와 문서 판정은 [255개 본문 JSON](idea-official-body-review-20261202.json)에 기록했다.
+
+## 잠정 연결 338개 본문 재판정
+
+기존 행으로 잠정 연결했던 338개 중 50개 문서가 새 후보의 근거가 됐다. IDE CLI 개요는 앞선 후보 061과 합쳤고, 나머지 49개 문서는 39개 새 작업군으로 묶었다. 기존 행 재연결·플러그인 조건·참조 문서의 판단은 [338개 본문 원장](idea-official-provisional-body-review-20261202.json)에 URL별로 기록했다.
+
+| 우선 | 추가 검수 항목 | 공식 근거 | 수용 기준 |
+| --- | --- | --- | --- |
+| P1 | 파일 유형·확장자 연결과 파일별 재정의 | [1](https://www.jetbrains.com/help/idea/2026.3/creating-and-registering-file-types.html.md) | Editor > File Types에서 유형·패턴 추가 → 파일별 유형 재정의와 우선순위 확인 → 재열기 후 완성·진단·아이콘 변경과 취소 |
+| P1 | 사용자 파일 범위와 색상 | [1](https://www.jetbrains.com/help/idea/2026.3/configuring-scopes-and-file-colors.html.md) | scope 식 생성·편집·삭제 → Project·검색·검사의 범위 선택 → 파일 색상·저장·재열기 결과 |
+| P2 | Presentation Assistant 명령·단축키 팝업 | [1](https://www.jetbrains.com/help/idea/2026.3/presentation-assistant.html.md) | View > Appearance 토글 → 명령 실행 시 이름·단축키 팝업 → 크기·표시 시간·끄기·재시작 상태 |
+| P1 | 도구창 트리 Speed Search | [1](https://www.jetbrains.com/help/idea/2026.3/speed-search-in-the-tool-windows.html.md) | Project·Structure·Commit·Database 트리에서 입력 → 일치 강조·선택 이동·Esc → 검색과 트리 필터 전환 결과 |
+| P2 | GitHub fork 생성·upstream 동기화 | [1](https://www.jetbrains.com/help/idea/2026.3/fork-github-projects.html.md) | 원본 저장소 fork·복제 → upstream과 Sync Fork → PR 경로·권한·인증 실패 결과 |
+| P2 | 커밋 이슈 링크 규칙 | [1](https://www.jetbrains.com/help/idea/2026.3/handling-issues.html.md) | Issue Navigation 정규식·URL 템플릿 → Git Log에서 이슈 링크 표시·열기 → 잘못된 패턴·재시작 상태 |
+| P2 | GitHub Gist·GitLab Snippet 공유 | [1](https://www.jetbrains.com/help/idea/2026.3/share-code-with-gists.html.md) · [2](https://www.jetbrains.com/help/idea/2026.3/share-code-with-gitlab-snippets.html.md) | 소스·파일·폴더·콘솔에서 공유 진입 → 공개 범위·설명·프로젝트·계정 선택 → 생성 URL·취소·인증 실패 결과 |
+| P1 | GPG 커밋 서명 | [1](https://www.jetbrains.com/help/idea/2026.3/set-up-GPG-commit-signing.html.md) | GPG 경로·키·서명 설정 → 커밋 시 passphrase·서명 처리 → 로그 서명 상태·실패·재시작 확인 |
+| P1 | Git 태그 생성·조회·전송·삭제 | [1](https://www.jetbrains.com/help/idea/2026.3/use-tags-to-mark-specific-commits.html.md) | Git widget/Log에서 태그 생성·재배정 → 태그 checkout·fetch·push → 삭제·충돌·원격 결과 확인 |
+| P0 | 프로젝트별 VCS 활성화와 루트 매핑 | [1](https://www.jetbrains.com/help/idea/2026.3/enabling-version-control.html.md) | VCS 메뉴 활성화·루트 지정/해제 → 하위 폴더별 VCS와 Commit/Log 전환 → 재열기 후 매핑·잘못된 루트 상태 |
+| P2 | XML 인스턴스·XSD 상호 생성 | [1](https://www.jetbrains.com/help/idea/2026.3/generating-instance-document-from-xml-schema.html.md) · [2](https://www.jetbrains.com/help/idea/2026.3/generating-xml-schema-from-instance-document.html.md) | Tools > XML Actions에서 두 생성 대화창 → 입력 경로·이름·옵션·미리보기 → 생성 파일·취소·오류·undo |
+| P1 | JSON·JSON5·JSON Schema 편집 | [1](https://www.jetbrains.com/help/idea/2026.3/json.html.md) | JSON/JSON5 파싱·포맷·완성 → 사용자 JSON Schema 연결·해제·충돌 → 검사 결과와 재열기 상태 |
+| P2 | Markdown 편집·미리보기 | [1](https://www.jetbrains.com/help/idea/2026.3/markdown.html.md) | 전용 편집·서식·링크/이미지 삽입 → 편집기/미리보기 배치·스크롤 → 설정·재열기·오류 상태 |
+| P1 | XML 편집과 XSD·DTD 참조 연결 | [1](https://www.jetbrains.com/help/idea/2026.3/referencing-xml-schemas-and-dtds.html.md) · [2](https://www.jetbrains.com/help/idea/2026.3/working-with-xml.html.md) | XML namespace·구조 완성·검사 → 알 수 없는 스키마 quick fix로 로컬/원격 연결 → 참조 이동·오프라인·재열기 상태 |
+| P2 | Shell 스크립트 편집·검사·실행 | [1](https://www.jetbrains.com/help/idea/2026.3/shell-scripts.html.md) | .sh 완성·문서·rename → ShellCheck/shfmt 설정·진단·실패 → run/debug 구성·출력·재열기 상태 |
+| P2 | XML 전용 리팩터링 | [1](https://www.jetbrains.com/help/idea/2026.3/xml-refactorings.html.md) | Refactor > XML Refactorings 진입 → 프로젝트·모듈·디렉터리·파일 범위 → preview·충돌·변경·undo |
+| P1 | YAML 스키마 기반 편집 | [1](https://www.jetbrains.com/help/idea/2026.3/yaml.html.md) | anchor·alias·스키마 연결 → 완성·중복 키 검사·key 복사 → 서식·들여쓰기·재열기 결과 |
+| P1 | 컴파일된 클래스 Bytecode Viewer | [1](https://www.jetbrains.com/help/idea/2026.3/bytecode-viewer.html.md) | class 파일에서 View > Show Bytecode → 디컴파일 보기와 bytecode 보기 전환 → 재컴파일·소스 이동·플러그인 비활성 결과 |
+| P1 | 디버거 Memory 탭의 실시간 객체 분석 | [1](https://www.jetbrains.com/help/idea/2026.3/analyze-objects-in-the-jvm-heap.html.md) | Debug > Memory에서 클래스·인스턴스 선택 → 참조·retained 경로 탐색 → 중단/재시작·메모리 증가·덤프 비교 |
+| P1 | Extract Parameter·Functional Parameter | [1](https://www.jetbrains.com/help/idea/2026.3/extract-parameter.html.md) | Refactor > Extract > Parameter/Functional Parameter → 새 인자·기본값·부작용·충돌 검토 → 호출부 갱신·빌드·undo |
+| P1 | 중복 코드 검색 후 호출부 치환 | [1](https://www.jetbrains.com/help/idea/2026.3/find-and-replace-code-duplicates.html.md) | 메서드·상수에서 Find and Replace Code Duplicates → 범위 선택·후보별 교체 승인/거절 → 호출부 치환·실패·undo |
+| P1 | Maven POM Extract Managed Dependency·Property | [1](https://www.jetbrains.com/help/idea/2026.3/maven-refactorings.html.md) | POM 의존성·값에서 Extract/Introduce 진입 → 대상 부모·프로퍼티 이름·범위 선택 → POM 참조 갱신·동기화·undo |
+| P0 | Run Anything 팝업과 명령 라우팅 | [1](https://www.jetbrains.com/help/idea/2026.3/running-anything.html.md) | Ctrl 두 번으로 팝업 표시 → 구성·명령·작업·최근 프로젝트·HTTP 제안 → 실행기 위임·취소·오류·재호출 상태 |
+| P1 | 코드·프로젝트 항목 북마크 | [1](https://www.jetbrains.com/help/idea/2026.3/bookmarks.html.md) | 줄·파일·폴더 북마크 및 mnemonic → Bookmarks 창에서 목록·순서·이동·삭제 → 브랜치 전환과 재시작 후 유지 |
+| P1 | Javadoc 작성·렌더링·API 문서 생성 | [1](https://www.jetbrains.com/help/idea/2026.3/javadocs.html.md) | Javadoc stub·태그·검사·렌더링 → Generate JavaDoc 범위·출력·옵션 → 생성 API 문서·오류·재열기 |
+| P2 | 편집기 Command Completion | [1](https://www.jetbrains.com/help/idea/2026.3/command-completion.html.md) | 편집 문맥에서 command completion 진입 → 코드 동작 제안·필터·미리보기 → 선택 적용·취소·undo |
+| P2 | 로컬 모델 Full Line Completion | [1](https://www.jetbrains.com/help/idea/2026.3/full-line-code-completion.html.md) | Inline 완성 설정·언어별 활성화 → 제안 표시·Tab 수락·무시 → 모델 부재·성능·설정 지속 |
+| P2 | 편집기 매크로 기록·편집·재생 | [1](https://www.jetbrains.com/help/idea/2026.3/using-macros-in-the-editor.html.md) | Edit > Macros 시작·중지·이름 부여 → 편집·단축키 지정·재생 → 지원하지 않는 동작·공유·재시작 결과 |
+| P2 | RegExp Search Inspection 사용자 정의 | [1](https://www.jetbrains.com/help/idea/2026.3/regex-search-and-replace-inspections.html.md) | Inspections > Add RegExp Search Inspection → 검색·치환 regex·범위·심각도 설정 → 실시간 강조·quick fix·저장·삭제 |
+| P1 | 편집기 Sticky Lines 표시·이동 | [1](https://www.jetbrains.com/help/idea/2026.3/sticky-lines.html.md) | View/Editor 설정에서 켜기·최대 줄 수 → 중첩 클래스·메서드 스크롤 결과 → 고정 줄 클릭·끄기·재시작 지속 |
+| P1 | 자동 저장 트리거와 파일 되돌리기 | [1](https://www.jetbrains.com/help/idea/2026.3/saving-and-reverting-changes.html.md) | 자동 저장 트리거와 수동 저장 설정 → 저장 시 동작·컴파일/실행 이벤트 → Revert·취소·Local History와 차이 |
+| P1 | 파일 인코딩·줄 끝 형식 관리 | [1](https://www.jetbrains.com/help/idea/2026.3/encoding.html.md) · [2](https://www.jetbrains.com/help/idea/2026.3/configuring-line-endings-and-line-separators.html.md) | BOM·선언·기본값의 인코딩 판정 → 상태바/Settings에서 파일·프로젝트 변환 → 문자 손실 경고·줄 끝 변경·재열기 |
+| P2 | Smart Keys의 괄호·인용부호 자동 짝 | [1](https://www.jetbrains.com/help/idea/2026.3/completing-punctuation.html.md) | Smart Keys 개별 토글 → 괄호·quote·JSP 짝 자동 삽입 → 덮어쓰기·삭제·undo·재시작 |
+| P1 | 상속 메서드 Implement·Override 생성 | [1](https://www.jetbrains.com/help/idea/2026.3/implementing-methods-of-an-interface.html.md) · [2](https://www.jetbrains.com/help/idea/2026.3/overriding-methods-of-a-superclass.html.md) | Implement/Override chooser 진입 → 상위 타입·다중 메서드·기본 본문 선택 → 생성 서명·import·충돌·undo |
+| P1 | 선택 코드 Surround With | [1](https://www.jetbrains.com/help/idea/2026.3/surrounding-blocks-of-code-with-language-constructs.html.md) | 선택 코드에서 Surround With 진입 → 언어·문맥별 템플릿 목록·미리보기 → 삽입·caret·undo·부적합 문맥 |
+| P2 | Kubernetes Pod 원격 디버깅 | [1](https://www.jetbrains.com/help/idea/2026.3/debugging-in-kubernetes.html.md) | Pod 선택·ephemeral/agent 디버그 진입 → 컨테이너·포트·소스 매핑·연결 → 중단점·세션 종료·권한 실패 |
+| P1 | Docker·Compose의 Java/Spring 실행·디버깅 | [1](https://www.jetbrains.com/help/idea/2026.3/deploying-a-web-app-into-an-app-server-container.html.md) · [2](https://www.jetbrains.com/help/idea/2026.3/docker-tutorial-tomcat-debug.html.md) · [3](https://www.jetbrains.com/help/idea/2026.3/running-a-java-app-in-a-container.html.md) · [4](https://www.jetbrains.com/help/idea/2026.3/run-and-debug-a-spring-boot-application-using-docker-compose.html.md) | Java·Spring 실행 구성의 Docker 대상 선택 → 빌드·기동·포트·소스 매핑 → 중단점·로그·재기동·실패 복구 |
+| P2 | 브라우저·Node Live Edit와 실제 DOM 검사 | [1](https://www.jetbrains.com/help/idea/2026.3/live-editing.html.md) · [2](https://www.jetbrains.com/help/idea/2026.3/live-editing-in-node-js-applications.html.md) · [3](https://www.jetbrains.com/help/idea/2026.3/viewing-actual-html-dom.html.md) | 디버그 세션에서 편집 즉시 반영 → Debug > Elements 실제 DOM·소스 이동 → 종료·재시작·동기화 실패 결과 |
+| P2 | CSS 전처리 컴파일과 File Watcher | [1](https://www.jetbrains.com/help/idea/2026.3/transpiling-sass-less-and-scss-to-css.html.md) | 전처리기/File Watcher 템플릿 설정 → 원본 저장 후 CSS 출력과 경로 확인 → 컴파일 오류·중지·재열기 상태 |
+
+잠정 연결 338개 재판정까지 후보 117개 기록은 112개 작업군이었고, 이전 보충 요구 5개를 제외한 순신규는 107개 그룹이었다.
+
+## View·도구창 동작 18개 본문
+
+정적 화면 대신 [View 상태 전환 요구](idea-view-customization-20261202.md) 10개를 IDEA-001, 설정 동기화 IDEA-112, 플러그인 IDEA-114에 연결했다. 메뉴·툴바의 사용자 액션 구성은 Quick Lists 팝업과 구분했다.
+
+| 우선 | 추가 검수 항목 | 공식 근거 | 수용 기준 |
+| --- | --- | --- | --- |
+| P1 | 메인 메뉴·툴바 액션 구성 | [1](https://www.jetbrains.com/help/idea/2026.3/customize-actions-menus-and-toolbars.html.md) · [2](https://www.jetbrains.com/help/idea/2026.3/menus-and-toolbars-appearance-settings.html.md) | Main Toolbar와 Main Menu에 Add Action·구분선을 추가하고 순서를 바꾼다. → 숨김·삭제·아이콘 교체 뒤 실제 상단 위치와 메뉴 팝업을 확인한다. → Restore로 기본 배치를 되돌리고 설정 저장·재시작 결과를 확인한다. |
+
+현재 후보 118개 기록은 113개 작업군이고, 이전 보충 요구 5개를 제외한 순신규는 108개 그룹이다. 원본 IntelliJ 화면과 Rocketbrain 동작 일치는 이번 문서 조사에서 확인하지 않았다.

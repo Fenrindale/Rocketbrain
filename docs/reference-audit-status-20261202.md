@@ -5,10 +5,10 @@
 | 대상 | 조사한 범위 | 현재 확인 수준 |
 | --- | ---: | --- |
 | 이전 기능표 | IntelliJ IDEA 120행, DataGrip 96행 | 216행 모두 기존 소스·인용 근거와 대조. 원본과 같은 전체 작업 흐름을 설치본에서 검증한 행은 0개. |
-| 공식 문서 목차 | IntelliJ IDEA 2026.3 문서 1,244개, DataGrip 2026.3 문서 557개 | 제목과 URL을 모두 1차 분류. IntelliJ는 이전 미판정 255개 본문을 재검토했고 989개는 본문 전수 확인 전이다. DataGrip은 본문 전체 101개·도입부 271개·제목만 185개로 구분한다. |
+| 공식 문서 목차 | IntelliJ IDEA 2026.3 문서 1,244개, DataGrip 2026.3 문서 557개 | 제목과 URL을 모두 1차 분류. IntelliJ는 고유 본문 606개를 선별 검토했고 638개는 제목 수준이다. DataGrip은 본문 전체 179개·도입부 213개·제목만 165개로 구분한다. |
 | 원본 설치본 조작 | IntelliJ Clone Repository 진입·URL 입력·취소 등 3행의 일부, DataGrip 기능 클릭 0행 | 결과 화면과 오류·성공·재시작까지 완료된 원본 흐름은 0행. |
-| 독립 흐름 후보 | IntelliJ 순신규 68작업군, DataGrip 현재 27작업군 | 공식 문서 기반 후보. DataGrip의 본문 재검토가 진행 중이며, 기존 보충 요구·서로 다른 제품의 공통 동작과 중복을 제거한 뒤 수용 기준을 확정한다. |
-| DataGrip 공급자 | [Complete Support 29종](https://www.jetbrains.com/help/datagrip/managing-data-sources.html), Basic Support 22종 | 기존 29종×4단계 원장은 Complete 범위만 다룬다. Basic 22종은 JDBC 메타데이터·SQL 2016 중심의 다른 계약으로 분리 중이다. MySQL/MariaDB의 과거 시험 범위도 전 기능 동등성으로 확장하지 않는다. |
+| 독립 흐름 후보 | IntelliJ 순신규 108작업군, DataGrip 28작업군 | 공식 문서 기반 후보. 기존 보충 요구·서로 다른 제품의 공통 동작과 중복을 제거한 뒤 수용 기준을 확정한다. |
+| DataGrip 공급자 | [Complete Support 29종, Basic Support 22종](https://www.jetbrains.com/help/datagrip/managing-data-sources.html) | 51종 각각 연결·탐색·질의·그리드 4단계를 구분한다. Basic의 JDBC 메타데이터·SQL 2016 중심 수용 기준은 Complete와 다르다. MySQL/MariaDB의 과거 시험 범위도 전 기능 동등성으로 확장하지 않는다. |
 | Windows 키맵 | 공식 Windows 요약표의 고유 할당 400개와 상세 문서의 표 밖 후보 최소 34개 | 0.28.1 설치본에서 같은 화면과 결과까지 다시 누른 항목은 0개. Settings의 전체 Keymap 수는 아직 확인하지 못했다. |
 
 ## 확인된 높은 우선순위 차이
@@ -19,10 +19,10 @@
 
 ## 다음 판정 관문
 
-1. 공식 문서의 제목만으로 연결한 항목은 본문에서 실제 진입점·대상·결과를 확인한다. IntelliJ의 나머지 989개와 DataGrip의 도입부·제목 단계 456개 중 사용자 조작 문서를 계속 검토한다.
+1. 공식 문서의 제목만으로 연결한 항목은 본문에서 실제 진입점·대상·결과를 확인한다. IntelliJ의 제목 수준 638개와 DataGrip의 도입부·제목 단계 378개 중 사용자 조작 문서를 계속 검토한다.
 2. Craft Anything CLI로 원본 메뉴·설정·대화창을 사용자 작업을 방해하지 않는 격리 상태에서 직접 누르고, 입력·취소·오류·성공 결과를 기록한다.
 3. 요구사항 ID와 제품·플러그인·DBMS별 범위를 확정한 뒤 Rocketbrain의 같은 위치·동작을 구현하고 현재 설치본에서 다시 누른다. GitHub Enterprise 대형 프로젝트는 기존 CLI 인증으로 확보한 시험 사본을 사용 중이지만, Rocketbrain 자체 Clone UI 검증과 구분한다.
 
-[완료 조건과 조사 순서](parity-goal-plan-20261202.md) · [기존 216행 원장](functional-parity-ledger-20261202.md) · [IntelliJ 공식 주제 분류](idea-official-topic-classification-20261202.md) · [DataGrip 공식 주제 분류](datagrip-functional-inventory-20261202.md) · [현재 키맵 재감사](keymap-current-audit-20261202.md) · [요약표 밖 키 조사](keymap-complete-scope-audit-20261202.md)
+[완료 조건과 조사 순서](parity-goal-plan-20261202.md) · [기존 216행 원장](functional-parity-ledger-20261202.md) · [IntelliJ 공식 주제 분류](idea-official-topic-classification-20261202.md) · [IntelliJ View 설정 계약](idea-view-customization-20261202.md) · [DataGrip 공식 주제 분류](datagrip-functional-inventory-20261202.md) · [현재 키맵 재감사](keymap-current-audit-20261202.md) · [요약표 밖 키 조사](keymap-complete-scope-audit-20261202.md)
 
 원장 간 ID·합계 일치는 `node scripts/check-reference-census.mjs`로 다시 확인한다.

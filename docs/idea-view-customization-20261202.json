@@ -1,0 +1,508 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-02",
+  "product": "IntelliJ IDEA 2026.3",
+  "method": "18 official View/Appearance/Tool Windows/Plugins pages were read for entries and state transitions. Acceptance checkpoints are documentation-derived; original installed UI and Rocketbrain parity have not been observed.",
+  "officialPages": 18,
+  "flowCount": 10,
+  "independentNewCandidate": "IDEA-OFFICIAL-GAP-118",
+  "directInstalledObservationCount": 0,
+  "rocketbrainParityVerifiedCount": 0,
+  "pages": [
+    {
+      "number": 152,
+      "title": "Arrange tool windows",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/manipulating-the-tool-windows.html.md",
+      "bodySha256": "aa3c0ee5d4752dfb9876e8111cbdaaa80bca85d6f3f4280bc0d4c43c66d84948",
+      "relatedIds": [
+        "IDEA-001"
+      ],
+      "flowIds": [
+        "IDEA-UI-VIEW-03"
+      ],
+      "previousClass": "existing-row",
+      "reviewDepth": "official-body-actions-and-settings-passages",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false
+    },
+    {
+      "number": 158,
+      "title": "IDE settings backup and sync",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/sharing-your-ide-settings.html.md",
+      "bodySha256": "4d9f82547c0d7c08fd7eee1bde5ecfa926a77aeaeb5040b6338b496aa3bcc44e",
+      "relatedIds": [
+        "IDEA-112"
+      ],
+      "flowIds": [
+        "IDEA-UI-VIEW-10"
+      ],
+      "previousClass": "existing-row",
+      "reviewDepth": "official-body-actions-and-settings-passages",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false
+    },
+    {
+      "number": 159,
+      "title": "IDE viewing modes",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/ide-viewing-modes.html.md",
+      "bodySha256": "f6955d4e46613844c21ab7ff10b34eb36aa9532b3ce1d893a956d25a27f966bb",
+      "relatedIds": [
+        "IDEA-001"
+      ],
+      "flowIds": [
+        "IDEA-UI-VIEW-06"
+      ],
+      "previousClass": "existing-row",
+      "reviewDepth": "official-body-actions-and-settings-passages",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false
+    },
+    {
+      "number": 165,
+      "title": "Layouts",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/tool-window-layouts.html.md",
+      "bodySha256": "f4a47b703caba76ee1215b52d5ce42cae4d278a9b28e40b9836feb092600a3a9",
+      "relatedIds": [
+        "IDEA-001"
+      ],
+      "flowIds": [
+        "IDEA-UI-VIEW-05"
+      ],
+      "previousClass": "existing-row",
+      "reviewDepth": "official-body-actions-and-settings-passages",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false
+    },
+    {
+      "number": 167,
+      "title": "Menus and toolbars",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/customize-actions-menus-and-toolbars.html.md",
+      "bodySha256": "c2813b8c43030e40009e467d87c784415b7e8fbef08ea9f001eceffe8175ddee",
+      "relatedIds": [
+        "IDEA-001",
+        "IDEA-GAP-QUICK-LISTS-001",
+        "IDEA-OFFICIAL-GAP-118"
+      ],
+      "flowIds": [
+        "IDEA-UI-VIEW-01",
+        "IDEA-UI-VIEW-08"
+      ],
+      "previousClass": "new-candidate",
+      "reviewDepth": "official-body-actions-and-settings-passages",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false
+    },
+    {
+      "number": 169,
+      "title": "New UI",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/new-ui.html.md",
+      "bodySha256": "9953604a39e6d30a6ffe03c4552c50097c341037c14981d84b9ef124e0fc59d0",
+      "relatedIds": [
+        "IDEA-001"
+      ],
+      "flowIds": [
+        "IDEA-UI-VIEW-01",
+        "IDEA-UI-VIEW-02",
+        "IDEA-UI-VIEW-06"
+      ],
+      "previousClass": "existing-row",
+      "reviewDepth": "official-body-actions-and-settings-passages",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false
+    },
+    {
+      "number": 172,
+      "title": "Plugins",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/managing-plugins.html.md",
+      "bodySha256": "b4b69ac5d076069b435b3c6d1abdf4306dca0ddeb3efc034566feef3b6a06f2d",
+      "relatedIds": [
+        "IDEA-114"
+      ],
+      "flowIds": [
+        "IDEA-UI-VIEW-09"
+      ],
+      "previousClass": "existing-row",
+      "reviewDepth": "official-body-actions-and-settings-passages",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false
+    },
+    {
+      "number": 178,
+      "title": "Tool window view modes",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/viewing-modes.html.md",
+      "bodySha256": "caec0b401a5db6d19ea96e4460ae0dea63f71ebde3e4dd28c943bba971232bf6",
+      "relatedIds": [
+        "IDEA-001"
+      ],
+      "flowIds": [
+        "IDEA-UI-VIEW-04"
+      ],
+      "previousClass": "existing-row",
+      "reviewDepth": "official-body-actions-and-settings-passages",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false
+    },
+    {
+      "number": 179,
+      "title": "Tool windows",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/tool-windows.html.md",
+      "bodySha256": "7d147ff1f4fa75ee51c12aa805d9e58c41e201bfd416672f0748dd3677ccf109",
+      "relatedIds": [
+        "IDEA-001"
+      ],
+      "flowIds": [
+        "IDEA-UI-VIEW-02",
+        "IDEA-UI-VIEW-04"
+      ],
+      "previousClass": "existing-row",
+      "reviewDepth": "official-body-actions-and-settings-passages",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false
+    },
+    {
+      "number": 406,
+      "title": "Tutorial: Customize Editor",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/customize-editor.html.md",
+      "bodySha256": "bee8fc9435033b66c8e647bf8e6cef819e2e920bc3a428445b9c697d7f74a89e",
+      "relatedIds": [
+        "IDEA-001",
+        "IDEA-012"
+      ],
+      "flowIds": [
+        "IDEA-UI-VIEW-07"
+      ],
+      "previousClass": "reference-or-troubleshooting",
+      "reviewDepth": "official-body-actions-and-settings-passages",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false
+    },
+    {
+      "number": 757,
+      "title": "Appearance",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/settings-appearance.html.md",
+      "bodySha256": "cd42e171f71b103074b42d4db448df56df051c31d7421cbdd136ee6c3cdfd78e",
+      "relatedIds": [
+        "IDEA-001"
+      ],
+      "flowIds": [
+        "IDEA-UI-VIEW-01",
+        "IDEA-UI-VIEW-03"
+      ],
+      "previousClass": "reference-or-troubleshooting",
+      "reviewDepth": "official-body-actions-and-settings-passages",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false
+    },
+    {
+      "number": 758,
+      "title": "Appearance",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/settings-editor-appearance.html.md",
+      "bodySha256": "b85200d71d7e114cb6844e6ea658e067fb787f6bc94ec893ae61db47e04a108a",
+      "relatedIds": [
+        "IDEA-001",
+        "IDEA-012",
+        "IDEA-037"
+      ],
+      "flowIds": [
+        "IDEA-UI-VIEW-07"
+      ],
+      "previousClass": "reference-or-troubleshooting",
+      "reviewDepth": "official-body-actions-and-settings-passages",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false
+    },
+    {
+      "number": 759,
+      "title": "Appearance & Behavior",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/appearance-and-behavior.html.md",
+      "bodySha256": "4343b636145cfd6fad28bab0b375a6bdaf45db2670e20adfc19c1d96a0d45223",
+      "relatedIds": [
+        "IDEA-001"
+      ],
+      "flowIds": [],
+      "previousClass": "reference-or-troubleshooting",
+      "reviewDepth": "official-body-actions-and-settings-passages",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false
+    },
+    {
+      "number": 808,
+      "title": "Custom Plugin Repositories Dialog",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/custom-plugin-repositories.html.md",
+      "bodySha256": "1200af91d67b3c800dc161f223735576b06a24b61c7525d0ae6dfc204d8ed74a",
+      "relatedIds": [
+        "IDEA-114"
+      ],
+      "flowIds": [
+        "IDEA-UI-VIEW-09"
+      ],
+      "previousClass": "reference-or-troubleshooting",
+      "reviewDepth": "official-body-actions-and-settings-passages",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false
+    },
+    {
+      "number": 835,
+      "title": "Editor Tabs",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/settings-editor-tabs.html.md",
+      "bodySha256": "7b46eb59fd8adff7ebe7106c8154588446cca33d72bee6d59de08afbed7081a9",
+      "relatedIds": [
+        "IDEA-001"
+      ],
+      "flowIds": [
+        "IDEA-UI-VIEW-07"
+      ],
+      "previousClass": "reference-or-troubleshooting",
+      "reviewDepth": "official-body-actions-and-settings-passages",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false
+    },
+    {
+      "number": 916,
+      "title": "Menus and Toolbars",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/menus-and-toolbars-appearance-settings.html.md",
+      "bodySha256": "ccbda9bb5010413174c19d2af935bd7c56d14a5cbbdd13e766b3558e87ccb6ee",
+      "relatedIds": [
+        "IDEA-OFFICIAL-GAP-118"
+      ],
+      "flowIds": [
+        "IDEA-UI-VIEW-01",
+        "IDEA-UI-VIEW-08"
+      ],
+      "previousClass": "new-candidate",
+      "reviewDepth": "official-body-actions-and-settings-passages",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false
+    },
+    {
+      "number": 937,
+      "title": "Plugins",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/plugins-settings.html.md",
+      "bodySha256": "65b03bd425e271a0addc83fe03d3f13f2427f24c9aeef743427f0defed825bd8",
+      "relatedIds": [
+        "IDEA-114"
+      ],
+      "flowIds": [
+        "IDEA-UI-VIEW-09"
+      ],
+      "previousClass": "reference-or-troubleshooting",
+      "reviewDepth": "official-body-actions-and-settings-passages",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false
+    },
+    {
+      "number": 960,
+      "title": "Required Plugins",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/settings-required-plugins.html.md",
+      "bodySha256": "2d68375091ff524fa5ad40438c3bd044578432be06425820b9e7aefd3e25260a",
+      "relatedIds": [
+        "IDEA-114"
+      ],
+      "flowIds": [
+        "IDEA-UI-VIEW-09"
+      ],
+      "previousClass": "reference-or-troubleshooting",
+      "reviewDepth": "official-body-actions-and-settings-passages",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false
+    }
+  ],
+  "flows": [
+    {
+      "id": "IDEA-UI-VIEW-01",
+      "priority": "P0",
+      "name": "View > Appearance 요소 표시·숨김",
+      "relatedIds": [
+        "IDEA-001"
+      ],
+      "pageNumbers": [
+        167,
+        169,
+        757,
+        916
+      ],
+      "entry": "View | Appearance and Settings | Appearance",
+      "checkpoints": [
+        "Toolbar, Navigation Bar, Tool Window Bars, Status Bar, Status Bar Widgets를 각각 켜고 끈다.",
+        "Main Menu의 Hamburger, Merge with Main Toolbar, Show above Main Toolbar 세 상태의 배치와 메뉴 진입을 대조한다.",
+        "Navigation Bar 위치 및 필드·메서드 표시 하위 선택, Keep popups open for toggle items의 연속 토글·Esc·포커스 이탈 결과를 확인한다."
+      ],
+      "persistence": "원본 문서가 재시작 상태를 확정하지 않으므로 저장 후 재시작을 설치본에서 검증한다."
+    },
+    {
+      "id": "IDEA-UI-VIEW-02",
+      "priority": "P0",
+      "name": "도구창 버튼·열기·숨김·복원",
+      "relatedIds": [
+        "IDEA-001"
+      ],
+      "pageNumbers": [
+        179,
+        169
+      ],
+      "entry": "View | Tool Windows, left/right stripes, More tool windows",
+      "checkpoints": [
+        "조건부 Project/Run/Database 창을 표시하고 stripe 버튼의 생성·위치·이름·미배치 창 More 메뉴를 확인한다.",
+        "활성 창 숨기기, 모든 창 숨기기, 직전 열린 창 집합 복원의 전환 결과를 확인한다.",
+        "에디터와 도구창 포커스 이동, 헤더 Group Tabs의 탭·드롭다운 상태를 확인한다."
+      ],
+      "persistence": "설치본을 재시작해 열린 창 집합과 버튼 위치의 저장 결과를 검증한다."
+    },
+    {
+      "id": "IDEA-UI-VIEW-03",
+      "priority": "P0",
+      "name": "도구창 위치·크기·프레임",
+      "relatedIds": [
+        "IDEA-001"
+      ],
+      "pageNumbers": [
+        152,
+        757
+      ],
+      "entry": "Tool window header Move to, drag, Window | Active Tool Window | Resize",
+      "checkpoints": [
+        "좌우·상하 도킹 이동, splitter 드래그와 키보드 Resize 결과를 비교한다.",
+        "Remember size for each tool window와 widescreen/side-by-side를 켠 상태의 크기·배치를 확인한다.",
+        "별도 에디터 프레임으로 이동하고 메인 프레임으로 복귀한다."
+      ],
+      "persistence": "창별 크기 및 프레임 위치가 종료·재시작 후 어떻게 복구되는지는 설치본에서 확인한다."
+    },
+    {
+      "id": "IDEA-UI-VIEW-04",
+      "priority": "P0",
+      "name": "도구창 View Mode",
+      "relatedIds": [
+        "IDEA-001"
+      ],
+      "pageNumbers": [
+        178,
+        179
+      ],
+      "entry": "Window | Active Tool Window | View Mode or header menu",
+      "checkpoints": [
+        "Dock Pinned과 Dock Unpinned의 비활성 시 표시 차이를 확인한다.",
+        "Undock, Float, Window 각각에서 에디터 덮기·메인 창 동행·독립 창 결과를 확인한다.",
+        "모드 변경 중 포커스, 다른 도구창 열기, 닫기·취소의 상태 전이를 확인한다."
+      ],
+      "persistence": "모드 상태의 종료·재시작 유지 여부는 설치본에서 확인한다."
+    },
+    {
+      "id": "IDEA-UI-VIEW-05",
+      "priority": "P0",
+      "name": "사용자 도구창 레이아웃",
+      "relatedIds": [
+        "IDEA-001"
+      ],
+      "pageNumbers": [
+        165
+      ],
+      "entry": "Window | Layouts and Quick Switch Scheme",
+      "checkpoints": [
+        "Save Current Layout as New, Save Changes, Apply를 각각 실행한다.",
+        "Rename/Delete와 Default 복원을 확인하며 Default·현재 사용 레이아웃의 제한을 표시한다.",
+        "Quick Switch Scheme과 메뉴에서 같은 레이아웃을 적용해 위치·크기·모드를 비교한다."
+      ],
+      "persistence": "저장한 레이아웃의 재시작 후 복원과 실패를 설치본에서 검증한다."
+    },
+    {
+      "id": "IDEA-UI-VIEW-06",
+      "priority": "P0",
+      "name": "IDE 화면 모드 전환",
+      "relatedIds": [
+        "IDEA-001"
+      ],
+      "pageNumbers": [
+        159,
+        169
+      ],
+      "entry": "View | Appearance, Quick Switch Scheme, Find Action",
+      "checkpoints": [
+        "Full Screen, Distraction Free, Presentation, Zen, Compact 각각의 진입·해제를 확인한다.",
+        "도구창·메뉴·편집기 글꼴·상태바의 각 모드 표시 결과를 대조한다.",
+        "다른 모드와 순차 전환하고 원래 배치로 복원한다."
+      ],
+      "persistence": "마지막 모드의 재시작 정책은 설치본에서 확인한다."
+    },
+    {
+      "id": "IDEA-UI-VIEW-07",
+      "priority": "P1",
+      "name": "편집기 탭·표시 세부 설정",
+      "relatedIds": [
+        "IDEA-001",
+        "IDEA-012",
+        "IDEA-037"
+      ],
+      "pageNumbers": [
+        406,
+        758,
+        835
+      ],
+      "entry": "Settings | Editor | General | Editor Tabs and Appearance",
+      "checkpoints": [
+        "탭 위치·숨김·스크롤·압축·다중행·pinned 별도 행을 변경한다.",
+        "preview tab, 탭 한도, 닫기 뒤 다음 탭 선택 결과를 확인한다.",
+        "코드 전구·인레이·미리보기 표시와 설정 적용을 대조한다."
+      ],
+      "persistence": "설정 저장·재열기와 다중 편집기 그룹 결과를 확인한다."
+    },
+    {
+      "id": "IDEA-UI-VIEW-08",
+      "priority": "P1",
+      "name": "메뉴·툴바 액션 구성",
+      "relatedIds": [
+        "IDEA-001",
+        "IDEA-OFFICIAL-GAP-118"
+      ],
+      "pageNumbers": [
+        167,
+        916
+      ],
+      "entry": "Settings | Appearance & Behavior | Menus and Toolbars",
+      "checkpoints": [
+        "Main Toolbar와 Main Menu에 Add Action·구분선을 추가하고 순서를 바꾼다.",
+        "숨김·삭제·아이콘 교체 뒤 실제 상단 위치와 메뉴 팝업을 확인한다.",
+        "Restore로 기본 배치를 되돌리고 설정 저장·재시작 결과를 확인한다."
+      ],
+      "persistence": "사용자 구성을 저장하고 재시작 뒤 위치·동작을 설치본에서 검증한다."
+    },
+    {
+      "id": "IDEA-UI-VIEW-09",
+      "priority": "P1",
+      "name": "플러그인 설치·활성·업데이트와 UI 조건",
+      "relatedIds": [
+        "IDEA-114"
+      ],
+      "pageNumbers": [
+        172,
+        808,
+        937,
+        960
+      ],
+      "entry": "Settings | Plugins and Required Plugins",
+      "checkpoints": [
+        "Installed/Bundled/Suggested/Marketplace/사용자 저장소에서 검색·정렬·상세·의존성을 확인한다.",
+        "Marketplace/ZIP 설치, 활성·비활성, 업데이트, 제거와 번들 제거 제한을 확인한다.",
+        "재시작 요구, 프로젝트별 필수 버전 하한·상한, 누락 알림 및 메뉴·도구창 표시 변화와 저장소 URL 추가·제거를 확인한다."
+      ],
+      "persistence": "재시작 후 활성 상태와 기능 메뉴·도구창의 표시 결과를 확인한다."
+    },
+    {
+      "id": "IDEA-UI-VIEW-10",
+      "priority": "P1",
+      "name": "UI 설정 백업·복원",
+      "relatedIds": [
+        "IDEA-112"
+      ],
+      "pageNumbers": [
+        158
+      ],
+      "entry": "Backup and Sync settings or manual ZIP export/import",
+      "checkpoints": [
+        "메뉴·툴바·도구창·플러그인 활성 상태의 저장 범위를 확인한다.",
+        "ZIP export/import 및 이전 버전 설정 가져오기의 결과를 확인한다.",
+        "동기화 실패·충돌·오프라인 상황과 복구 이력을 표시한다."
+      ],
+      "persistence": "JetBrains 계정 서비스 대신 Rocketbrain 자체 저장·동기 방식의 UI 결과를 검증한다."
+    }
+  ]
+}

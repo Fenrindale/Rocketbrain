@@ -16,16 +16,19 @@
     "earlierP0": 187,
     "backlogFollowUp": 370,
     "byVerdict": {
-      "settings-vendor-plugin": 154,
-      "new-independent-flow": 39,
-      "existing-gap-group": 155,
-      "existing-96-row": 163,
-      "documentation-only": 46
+      "settings-vendor-plugin": 143,
+      "new-independent-flow": 43,
+      "existing-gap-group": 156,
+      "existing-96-row": 166,
+      "documentation-only": 49
     },
-    "officialBodyChecked": 101,
+    "officialBodyChecked": 179,
     "originalUiInteractionChecked": 0,
-    "officialLeadOnlyChecked": 271,
-    "titleOnly": 185
+    "officialLeadOnlyChecked": 213,
+    "titleOnly": 165,
+    "officialVendorTypes": 51,
+    "completeSupportVendors": 29,
+    "basicSupportVendors": 22
   },
   "confidence": {
     "titleOnly": "low-to-medium: title/slug indicates likely scope, not actual action semantics",
@@ -384,6 +387,23 @@
       "officialBodyConfirmed": true,
       "originalUIVerified": false,
       "rocketbrainParityVerified": false
+    },
+    {
+      "id": "DG-NEW-PLUGIN-MANAGEMENT",
+      "priority": "P1",
+      "title": "Plugin install, update, repository and project requirements",
+      "surface": "application-ui",
+      "sourceUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/managing-plugins.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/plugins-settings.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-required-plugins.html"
+      ],
+      "entryPoint": "Settings | Plugins; Settings | Appearance & Behavior | Required Plugins",
+      "result": "Marketplace/local/custom plugin installed or enabled after required restart; project requirement validates plugin/version",
+      "relatedExistingGap": "DG-GAP-REMOTE-VCS-001: GitHub Enterprise account/repository views require the separate GitHub plugin",
+      "officialBodyConfirmed": true,
+      "originalUIVerified": false,
+      "rocketbrainParityVerified": false
     }
   ],
   "gapRefinements": {
@@ -547,10 +567,13 @@
             "View/Window > tool window layout"
           ],
           "dialogOrScreen": "Appearance menu, quick switch popup, mode/layout controls",
-          "expectedResult": "Full Screen, Distraction-free, Presentation, Zen and Compact each switch on/off; toolbar and tool-window layout reflect the choice",
+          "expectedResult": "Full Screen, Distraction-free, Presentation, Zen and Compact each switch on/off; toolbar and tool-window layout reflect the choice; tool windows switch among five view modes and named layouts can be saved, applied and restored",
           "officialUrls": [
             "https://www.jetbrains.com/help/datagrip/2026.3/ide-viewing-modes.html",
-            "https://www.jetbrains.com/help/datagrip/2026.3/customize-actions-menus-and-toolbars.html"
+            "https://www.jetbrains.com/help/datagrip/2026.3/customize-actions-menus-and-toolbars.html",
+            "https://www.jetbrains.com/help/datagrip/2026.3/viewing-modes.html",
+            "https://www.jetbrains.com/help/datagrip/2026.3/tool-window-layouts.html",
+            "https://www.jetbrains.com/help/datagrip/2026.3/manipulating-the-tool-windows.html"
           ],
           "relatedRows": [
             "DG-095"
@@ -584,7 +607,7 @@
       ]
     },
     "DG-GAP-PER-VENDOR-CAPABILITY-001": {
-      "description": "Each listed provider has four separate capability stages; NoSQL query applicability still requires vendor-specific documentation review",
+      "description": "29 Complete Support and 22 Basic Support providers have four separate stages with tier-specific acceptance; no row/edit parity is inferred from a vendor name",
       "vendors": [
         {
           "id": "DG-VENDOR-01",
@@ -618,7 +641,8 @@
             }
           },
           "vendorSpecificQueryLanguage": "not-assessed",
-          "fullParityVerified": false
+          "fullParityVerified": false,
+          "supportTier": "complete"
         },
         {
           "id": "DG-VENDOR-02",
@@ -652,7 +676,8 @@
             }
           },
           "vendorSpecificQueryLanguage": "not-assessed",
-          "fullParityVerified": false
+          "fullParityVerified": false,
+          "supportTier": "complete"
         },
         {
           "id": "DG-VENDOR-03",
@@ -686,7 +711,8 @@
             }
           },
           "vendorSpecificQueryLanguage": "not-assessed",
-          "fullParityVerified": false
+          "fullParityVerified": false,
+          "supportTier": "complete"
         },
         {
           "id": "DG-VENDOR-04",
@@ -720,7 +746,8 @@
             }
           },
           "vendorSpecificQueryLanguage": "not-assessed",
-          "fullParityVerified": false
+          "fullParityVerified": false,
+          "supportTier": "complete"
         },
         {
           "id": "DG-VENDOR-05",
@@ -754,7 +781,8 @@
             }
           },
           "vendorSpecificQueryLanguage": "not-assessed",
-          "fullParityVerified": false
+          "fullParityVerified": false,
+          "supportTier": "complete"
         },
         {
           "id": "DG-VENDOR-06",
@@ -788,7 +816,8 @@
             }
           },
           "vendorSpecificQueryLanguage": "not-assessed",
-          "fullParityVerified": false
+          "fullParityVerified": false,
+          "supportTier": "complete"
         },
         {
           "id": "DG-VENDOR-07",
@@ -822,7 +851,8 @@
             }
           },
           "vendorSpecificQueryLanguage": "not-assessed",
-          "fullParityVerified": false
+          "fullParityVerified": false,
+          "supportTier": "complete"
         },
         {
           "id": "DG-VENDOR-08",
@@ -856,7 +886,8 @@
             }
           },
           "vendorSpecificQueryLanguage": "not-assessed",
-          "fullParityVerified": false
+          "fullParityVerified": false,
+          "supportTier": "complete"
         },
         {
           "id": "DG-VENDOR-09",
@@ -890,7 +921,8 @@
             }
           },
           "vendorSpecificQueryLanguage": "not-assessed",
-          "fullParityVerified": false
+          "fullParityVerified": false,
+          "supportTier": "complete"
         },
         {
           "id": "DG-VENDOR-10",
@@ -924,7 +956,8 @@
             }
           },
           "vendorSpecificQueryLanguage": "not-assessed",
-          "fullParityVerified": false
+          "fullParityVerified": false,
+          "supportTier": "complete"
         },
         {
           "id": "DG-VENDOR-11",
@@ -958,7 +991,8 @@
             }
           },
           "vendorSpecificQueryLanguage": "not-assessed",
-          "fullParityVerified": false
+          "fullParityVerified": false,
+          "supportTier": "complete"
         },
         {
           "id": "DG-VENDOR-12",
@@ -992,7 +1026,8 @@
             }
           },
           "vendorSpecificQueryLanguage": "not-assessed",
-          "fullParityVerified": false
+          "fullParityVerified": false,
+          "supportTier": "complete"
         },
         {
           "id": "DG-VENDOR-13",
@@ -1026,7 +1061,8 @@
             }
           },
           "vendorSpecificQueryLanguage": "not-assessed",
-          "fullParityVerified": false
+          "fullParityVerified": false,
+          "supportTier": "complete"
         },
         {
           "id": "DG-VENDOR-14",
@@ -1060,7 +1096,8 @@
             }
           },
           "vendorSpecificQueryLanguage": "not-assessed",
-          "fullParityVerified": false
+          "fullParityVerified": false,
+          "supportTier": "complete"
         },
         {
           "id": "DG-VENDOR-15",
@@ -1094,7 +1131,8 @@
             }
           },
           "vendorSpecificQueryLanguage": "not-assessed",
-          "fullParityVerified": false
+          "fullParityVerified": false,
+          "supportTier": "complete"
         },
         {
           "id": "DG-VENDOR-16",
@@ -1128,7 +1166,8 @@
             }
           },
           "vendorSpecificQueryLanguage": "not-assessed",
-          "fullParityVerified": false
+          "fullParityVerified": false,
+          "supportTier": "complete"
         },
         {
           "id": "DG-VENDOR-17",
@@ -1162,7 +1201,8 @@
             }
           },
           "vendorSpecificQueryLanguage": "not-assessed",
-          "fullParityVerified": false
+          "fullParityVerified": false,
+          "supportTier": "complete"
         },
         {
           "id": "DG-VENDOR-18",
@@ -1196,7 +1236,8 @@
             }
           },
           "vendorSpecificQueryLanguage": "not-assessed",
-          "fullParityVerified": false
+          "fullParityVerified": false,
+          "supportTier": "complete"
         },
         {
           "id": "DG-VENDOR-19",
@@ -1230,7 +1271,8 @@
             }
           },
           "vendorSpecificQueryLanguage": "not-assessed",
-          "fullParityVerified": false
+          "fullParityVerified": false,
+          "supportTier": "complete"
         },
         {
           "id": "DG-VENDOR-20",
@@ -1264,7 +1306,8 @@
             }
           },
           "vendorSpecificQueryLanguage": "not-assessed",
-          "fullParityVerified": false
+          "fullParityVerified": false,
+          "supportTier": "complete"
         },
         {
           "id": "DG-VENDOR-21",
@@ -1298,7 +1341,8 @@
             }
           },
           "vendorSpecificQueryLanguage": "not-assessed",
-          "fullParityVerified": false
+          "fullParityVerified": false,
+          "supportTier": "complete"
         },
         {
           "id": "DG-VENDOR-22",
@@ -1332,7 +1376,8 @@
             }
           },
           "vendorSpecificQueryLanguage": "not-assessed",
-          "fullParityVerified": false
+          "fullParityVerified": false,
+          "supportTier": "complete"
         },
         {
           "id": "DG-VENDOR-23",
@@ -1366,7 +1411,8 @@
             }
           },
           "vendorSpecificQueryLanguage": "not-assessed",
-          "fullParityVerified": false
+          "fullParityVerified": false,
+          "supportTier": "complete"
         },
         {
           "id": "DG-VENDOR-24",
@@ -1400,7 +1446,8 @@
             }
           },
           "vendorSpecificQueryLanguage": "not-assessed",
-          "fullParityVerified": false
+          "fullParityVerified": false,
+          "supportTier": "complete"
         },
         {
           "id": "DG-VENDOR-25",
@@ -1434,7 +1481,8 @@
             }
           },
           "vendorSpecificQueryLanguage": "not-assessed",
-          "fullParityVerified": false
+          "fullParityVerified": false,
+          "supportTier": "complete"
         },
         {
           "id": "DG-VENDOR-26",
@@ -1468,7 +1516,8 @@
             }
           },
           "vendorSpecificQueryLanguage": "not-assessed",
-          "fullParityVerified": false
+          "fullParityVerified": false,
+          "supportTier": "complete"
         },
         {
           "id": "DG-VENDOR-27",
@@ -1502,7 +1551,8 @@
             }
           },
           "vendorSpecificQueryLanguage": "not-assessed",
-          "fullParityVerified": false
+          "fullParityVerified": false,
+          "supportTier": "complete"
         },
         {
           "id": "DG-VENDOR-28",
@@ -1536,7 +1586,8 @@
             }
           },
           "vendorSpecificQueryLanguage": "not-assessed",
-          "fullParityVerified": false
+          "fullParityVerified": false,
+          "supportTier": "complete"
         },
         {
           "id": "DG-VENDOR-29",
@@ -1564,6 +1615,909 @@
             },
             "resultGridEditAndCommit": {
               "phase": "result-grid-edit-and-commit",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            }
+          },
+          "vendorSpecificQueryLanguage": "not-assessed",
+          "fullParityVerified": false,
+          "supportTier": "complete"
+        },
+        {
+          "id": "DG-VENDOR-30",
+          "vendor": "Amazon Athena",
+          "supportTier": "basic",
+          "officialReference": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+          "supportDefinitionReference": "https://www.jetbrains.com/help/datagrip/2026.3/managing-data-sources.html",
+          "installedEvidenceSummary": "not-assessed-in-current-desktop-end-to-end-audit",
+          "stages": {
+            "connectionAndAuthentication": {
+              "phase": "connection-and-authentication",
+              "expectedContract": "Other submenu or user JDBC driver, details/URL, missing-driver download, Test Connection and OK",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "explorerAndIntrospection": {
+              "phase": "explorer-and-introspection",
+              "expectedContract": "Standard JDBC metadata only; DBMS-specific objects may be absent",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "queryDialectAndExecution": {
+              "phase": "query-editor-and-execution",
+              "expectedContract": "SQL:2016 highlighting; no dialect-specific error detection; execution through driver subject to capability",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "resultGridEditAndCommit": {
+              "phase": "result-grid-edit-and-commit",
+              "expectedContract": "View result set where JDBC permits; editability/commit must be checked per driver and server, not assumed",
+              "applicability": "vendor-and-driver-dependent",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            }
+          },
+          "vendorSpecificQueryLanguage": "not-assessed",
+          "fullParityVerified": false
+        },
+        {
+          "id": "DG-VENDOR-31",
+          "vendor": "Apache Ignite",
+          "supportTier": "basic",
+          "officialReference": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+          "supportDefinitionReference": "https://www.jetbrains.com/help/datagrip/2026.3/managing-data-sources.html",
+          "installedEvidenceSummary": "not-assessed-in-current-desktop-end-to-end-audit",
+          "stages": {
+            "connectionAndAuthentication": {
+              "phase": "connection-and-authentication",
+              "expectedContract": "Other submenu or user JDBC driver, details/URL, missing-driver download, Test Connection and OK",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "explorerAndIntrospection": {
+              "phase": "explorer-and-introspection",
+              "expectedContract": "Standard JDBC metadata only; DBMS-specific objects may be absent",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "queryDialectAndExecution": {
+              "phase": "query-editor-and-execution",
+              "expectedContract": "SQL:2016 highlighting; no dialect-specific error detection; execution through driver subject to capability",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "resultGridEditAndCommit": {
+              "phase": "result-grid-edit-and-commit",
+              "expectedContract": "View result set where JDBC permits; editability/commit must be checked per driver and server, not assumed",
+              "applicability": "vendor-and-driver-dependent",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            }
+          },
+          "vendorSpecificQueryLanguage": "not-assessed",
+          "fullParityVerified": false
+        },
+        {
+          "id": "DG-VENDOR-32",
+          "vendor": "Apache Phoenix",
+          "supportTier": "basic",
+          "officialReference": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+          "supportDefinitionReference": "https://www.jetbrains.com/help/datagrip/2026.3/managing-data-sources.html",
+          "installedEvidenceSummary": "not-assessed-in-current-desktop-end-to-end-audit",
+          "stages": {
+            "connectionAndAuthentication": {
+              "phase": "connection-and-authentication",
+              "expectedContract": "Other submenu or user JDBC driver, details/URL, missing-driver download, Test Connection and OK",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "explorerAndIntrospection": {
+              "phase": "explorer-and-introspection",
+              "expectedContract": "Standard JDBC metadata only; DBMS-specific objects may be absent",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "queryDialectAndExecution": {
+              "phase": "query-editor-and-execution",
+              "expectedContract": "SQL:2016 highlighting; no dialect-specific error detection; execution through driver subject to capability",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "resultGridEditAndCommit": {
+              "phase": "result-grid-edit-and-commit",
+              "expectedContract": "View result set where JDBC permits; editability/commit must be checked per driver and server, not assumed",
+              "applicability": "vendor-and-driver-dependent",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            }
+          },
+          "vendorSpecificQueryLanguage": "not-assessed",
+          "fullParityVerified": false
+        },
+        {
+          "id": "DG-VENDOR-33",
+          "vendor": "Apache Spark",
+          "supportTier": "basic",
+          "officialReference": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+          "supportDefinitionReference": "https://www.jetbrains.com/help/datagrip/2026.3/managing-data-sources.html",
+          "installedEvidenceSummary": "not-assessed-in-current-desktop-end-to-end-audit",
+          "stages": {
+            "connectionAndAuthentication": {
+              "phase": "connection-and-authentication",
+              "expectedContract": "Other submenu or user JDBC driver, details/URL, missing-driver download, Test Connection and OK",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "explorerAndIntrospection": {
+              "phase": "explorer-and-introspection",
+              "expectedContract": "Standard JDBC metadata only; DBMS-specific objects may be absent",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "queryDialectAndExecution": {
+              "phase": "query-editor-and-execution",
+              "expectedContract": "SQL:2016 highlighting; no dialect-specific error detection; execution through driver subject to capability",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "resultGridEditAndCommit": {
+              "phase": "result-grid-edit-and-commit",
+              "expectedContract": "View result set where JDBC permits; editability/commit must be checked per driver and server, not assumed",
+              "applicability": "vendor-and-driver-dependent",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            }
+          },
+          "vendorSpecificQueryLanguage": "not-assessed",
+          "fullParityVerified": false
+        },
+        {
+          "id": "DG-VENDOR-34",
+          "vendor": "Databricks",
+          "supportTier": "basic",
+          "officialReference": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+          "supportDefinitionReference": "https://www.jetbrains.com/help/datagrip/2026.3/managing-data-sources.html",
+          "installedEvidenceSummary": "not-assessed-in-current-desktop-end-to-end-audit",
+          "stages": {
+            "connectionAndAuthentication": {
+              "phase": "connection-and-authentication",
+              "expectedContract": "Other submenu or user JDBC driver, details/URL, missing-driver download, Test Connection and OK",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "explorerAndIntrospection": {
+              "phase": "explorer-and-introspection",
+              "expectedContract": "Standard JDBC metadata only; DBMS-specific objects may be absent",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "queryDialectAndExecution": {
+              "phase": "query-editor-and-execution",
+              "expectedContract": "SQL:2016 highlighting; no dialect-specific error detection; execution through driver subject to capability",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "resultGridEditAndCommit": {
+              "phase": "result-grid-edit-and-commit",
+              "expectedContract": "View result set where JDBC permits; editability/commit must be checked per driver and server, not assumed",
+              "applicability": "vendor-and-driver-dependent",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            }
+          },
+          "vendorSpecificQueryLanguage": "not-assessed",
+          "fullParityVerified": false
+        },
+        {
+          "id": "DG-VENDOR-35",
+          "vendor": "Denodo",
+          "supportTier": "basic",
+          "officialReference": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+          "supportDefinitionReference": "https://www.jetbrains.com/help/datagrip/2026.3/managing-data-sources.html",
+          "installedEvidenceSummary": "not-assessed-in-current-desktop-end-to-end-audit",
+          "stages": {
+            "connectionAndAuthentication": {
+              "phase": "connection-and-authentication",
+              "expectedContract": "Other submenu or user JDBC driver, details/URL, missing-driver download, Test Connection and OK",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "explorerAndIntrospection": {
+              "phase": "explorer-and-introspection",
+              "expectedContract": "Standard JDBC metadata only; DBMS-specific objects may be absent",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "queryDialectAndExecution": {
+              "phase": "query-editor-and-execution",
+              "expectedContract": "SQL:2016 highlighting; no dialect-specific error detection; execution through driver subject to capability",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "resultGridEditAndCommit": {
+              "phase": "result-grid-edit-and-commit",
+              "expectedContract": "View result set where JDBC permits; editability/commit must be checked per driver and server, not assumed",
+              "applicability": "vendor-and-driver-dependent",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            }
+          },
+          "vendorSpecificQueryLanguage": "not-assessed",
+          "fullParityVerified": false
+        },
+        {
+          "id": "DG-VENDOR-36",
+          "vendor": "Elasticsearch",
+          "supportTier": "basic",
+          "officialReference": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+          "supportDefinitionReference": "https://www.jetbrains.com/help/datagrip/2026.3/managing-data-sources.html",
+          "installedEvidenceSummary": "not-assessed-in-current-desktop-end-to-end-audit",
+          "stages": {
+            "connectionAndAuthentication": {
+              "phase": "connection-and-authentication",
+              "expectedContract": "Other submenu or user JDBC driver, details/URL, missing-driver download, Test Connection and OK",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "explorerAndIntrospection": {
+              "phase": "explorer-and-introspection",
+              "expectedContract": "Standard JDBC metadata only; DBMS-specific objects may be absent",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "queryDialectAndExecution": {
+              "phase": "query-editor-and-execution",
+              "expectedContract": "SQL:2016 highlighting; no dialect-specific error detection; execution through driver subject to capability",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "resultGridEditAndCommit": {
+              "phase": "result-grid-edit-and-commit",
+              "expectedContract": "View result set where JDBC permits; editability/commit must be checked per driver and server, not assumed",
+              "applicability": "vendor-and-driver-dependent",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            }
+          },
+          "vendorSpecificQueryLanguage": "not-assessed",
+          "fullParityVerified": false
+        },
+        {
+          "id": "DG-VENDOR-37",
+          "vendor": "Firebird",
+          "supportTier": "basic",
+          "officialReference": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+          "supportDefinitionReference": "https://www.jetbrains.com/help/datagrip/2026.3/managing-data-sources.html",
+          "installedEvidenceSummary": "not-assessed-in-current-desktop-end-to-end-audit",
+          "stages": {
+            "connectionAndAuthentication": {
+              "phase": "connection-and-authentication",
+              "expectedContract": "Other submenu or user JDBC driver, details/URL, missing-driver download, Test Connection and OK",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "explorerAndIntrospection": {
+              "phase": "explorer-and-introspection",
+              "expectedContract": "Standard JDBC metadata only; DBMS-specific objects may be absent",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "queryDialectAndExecution": {
+              "phase": "query-editor-and-execution",
+              "expectedContract": "SQL:2016 highlighting; no dialect-specific error detection; execution through driver subject to capability",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "resultGridEditAndCommit": {
+              "phase": "result-grid-edit-and-commit",
+              "expectedContract": "View result set where JDBC permits; editability/commit must be checked per driver and server, not assumed",
+              "applicability": "vendor-and-driver-dependent",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            }
+          },
+          "vendorSpecificQueryLanguage": "not-assessed",
+          "fullParityVerified": false
+        },
+        {
+          "id": "DG-VENDOR-38",
+          "vendor": "Google Cloud Spanner",
+          "supportTier": "basic",
+          "officialReference": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+          "supportDefinitionReference": "https://www.jetbrains.com/help/datagrip/2026.3/managing-data-sources.html",
+          "installedEvidenceSummary": "not-assessed-in-current-desktop-end-to-end-audit",
+          "stages": {
+            "connectionAndAuthentication": {
+              "phase": "connection-and-authentication",
+              "expectedContract": "Other submenu or user JDBC driver, details/URL, missing-driver download, Test Connection and OK",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "explorerAndIntrospection": {
+              "phase": "explorer-and-introspection",
+              "expectedContract": "Standard JDBC metadata only; DBMS-specific objects may be absent",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "queryDialectAndExecution": {
+              "phase": "query-editor-and-execution",
+              "expectedContract": "SQL:2016 highlighting; no dialect-specific error detection; execution through driver subject to capability",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "resultGridEditAndCommit": {
+              "phase": "result-grid-edit-and-commit",
+              "expectedContract": "View result set where JDBC permits; editability/commit must be checked per driver and server, not assumed",
+              "applicability": "vendor-and-driver-dependent",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            }
+          },
+          "vendorSpecificQueryLanguage": "not-assessed",
+          "fullParityVerified": false
+        },
+        {
+          "id": "DG-VENDOR-39",
+          "vendor": "IBM Informix",
+          "supportTier": "basic",
+          "officialReference": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+          "supportDefinitionReference": "https://www.jetbrains.com/help/datagrip/2026.3/managing-data-sources.html",
+          "installedEvidenceSummary": "not-assessed-in-current-desktop-end-to-end-audit",
+          "stages": {
+            "connectionAndAuthentication": {
+              "phase": "connection-and-authentication",
+              "expectedContract": "Other submenu or user JDBC driver, details/URL, missing-driver download, Test Connection and OK",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "explorerAndIntrospection": {
+              "phase": "explorer-and-introspection",
+              "expectedContract": "Standard JDBC metadata only; DBMS-specific objects may be absent",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "queryDialectAndExecution": {
+              "phase": "query-editor-and-execution",
+              "expectedContract": "SQL:2016 highlighting; no dialect-specific error detection; execution through driver subject to capability",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "resultGridEditAndCommit": {
+              "phase": "result-grid-edit-and-commit",
+              "expectedContract": "View result set where JDBC permits; editability/commit must be checked per driver and server, not assumed",
+              "applicability": "vendor-and-driver-dependent",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            }
+          },
+          "vendorSpecificQueryLanguage": "not-assessed",
+          "fullParityVerified": false
+        },
+        {
+          "id": "DG-VENDOR-40",
+          "vendor": "InterSystems IRIS",
+          "supportTier": "basic",
+          "officialReference": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+          "supportDefinitionReference": "https://www.jetbrains.com/help/datagrip/2026.3/managing-data-sources.html",
+          "installedEvidenceSummary": "not-assessed-in-current-desktop-end-to-end-audit",
+          "stages": {
+            "connectionAndAuthentication": {
+              "phase": "connection-and-authentication",
+              "expectedContract": "Other submenu or user JDBC driver, details/URL, missing-driver download, Test Connection and OK",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "explorerAndIntrospection": {
+              "phase": "explorer-and-introspection",
+              "expectedContract": "Standard JDBC metadata only; DBMS-specific objects may be absent",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "queryDialectAndExecution": {
+              "phase": "query-editor-and-execution",
+              "expectedContract": "SQL:2016 highlighting; no dialect-specific error detection; execution through driver subject to capability",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "resultGridEditAndCommit": {
+              "phase": "result-grid-edit-and-commit",
+              "expectedContract": "View result set where JDBC permits; editability/commit must be checked per driver and server, not assumed",
+              "applicability": "vendor-and-driver-dependent",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            }
+          },
+          "vendorSpecificQueryLanguage": "not-assessed",
+          "fullParityVerified": false
+        },
+        {
+          "id": "DG-VENDOR-41",
+          "vendor": "Mimer SQL",
+          "supportTier": "basic",
+          "officialReference": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+          "supportDefinitionReference": "https://www.jetbrains.com/help/datagrip/2026.3/managing-data-sources.html",
+          "installedEvidenceSummary": "not-assessed-in-current-desktop-end-to-end-audit",
+          "stages": {
+            "connectionAndAuthentication": {
+              "phase": "connection-and-authentication",
+              "expectedContract": "Other submenu or user JDBC driver, details/URL, missing-driver download, Test Connection and OK",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "explorerAndIntrospection": {
+              "phase": "explorer-and-introspection",
+              "expectedContract": "Standard JDBC metadata only; DBMS-specific objects may be absent",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "queryDialectAndExecution": {
+              "phase": "query-editor-and-execution",
+              "expectedContract": "SQL:2016 highlighting; no dialect-specific error detection; execution through driver subject to capability",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "resultGridEditAndCommit": {
+              "phase": "result-grid-edit-and-commit",
+              "expectedContract": "View result set where JDBC permits; editability/commit must be checked per driver and server, not assumed",
+              "applicability": "vendor-and-driver-dependent",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            }
+          },
+          "vendorSpecificQueryLanguage": "not-assessed",
+          "fullParityVerified": false
+        },
+        {
+          "id": "DG-VENDOR-42",
+          "vendor": "OpenEdge",
+          "supportTier": "basic",
+          "officialReference": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+          "supportDefinitionReference": "https://www.jetbrains.com/help/datagrip/2026.3/managing-data-sources.html",
+          "installedEvidenceSummary": "not-assessed-in-current-desktop-end-to-end-audit",
+          "stages": {
+            "connectionAndAuthentication": {
+              "phase": "connection-and-authentication",
+              "expectedContract": "Other submenu or user JDBC driver, details/URL, missing-driver download, Test Connection and OK",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "explorerAndIntrospection": {
+              "phase": "explorer-and-introspection",
+              "expectedContract": "Standard JDBC metadata only; DBMS-specific objects may be absent",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "queryDialectAndExecution": {
+              "phase": "query-editor-and-execution",
+              "expectedContract": "SQL:2016 highlighting; no dialect-specific error detection; execution through driver subject to capability",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "resultGridEditAndCommit": {
+              "phase": "result-grid-edit-and-commit",
+              "expectedContract": "View result set where JDBC permits; editability/commit must be checked per driver and server, not assumed",
+              "applicability": "vendor-and-driver-dependent",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            }
+          },
+          "vendorSpecificQueryLanguage": "not-assessed",
+          "fullParityVerified": false
+        },
+        {
+          "id": "DG-VENDOR-43",
+          "vendor": "Presto",
+          "supportTier": "basic",
+          "officialReference": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+          "supportDefinitionReference": "https://www.jetbrains.com/help/datagrip/2026.3/managing-data-sources.html",
+          "installedEvidenceSummary": "not-assessed-in-current-desktop-end-to-end-audit",
+          "stages": {
+            "connectionAndAuthentication": {
+              "phase": "connection-and-authentication",
+              "expectedContract": "Other submenu or user JDBC driver, details/URL, missing-driver download, Test Connection and OK",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "explorerAndIntrospection": {
+              "phase": "explorer-and-introspection",
+              "expectedContract": "Standard JDBC metadata only; DBMS-specific objects may be absent",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "queryDialectAndExecution": {
+              "phase": "query-editor-and-execution",
+              "expectedContract": "SQL:2016 highlighting; no dialect-specific error detection; execution through driver subject to capability",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "resultGridEditAndCommit": {
+              "phase": "result-grid-edit-and-commit",
+              "expectedContract": "View result set where JDBC permits; editability/commit must be checked per driver and server, not assumed",
+              "applicability": "vendor-and-driver-dependent",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            }
+          },
+          "vendorSpecificQueryLanguage": "not-assessed",
+          "fullParityVerified": false
+        },
+        {
+          "id": "DG-VENDOR-44",
+          "vendor": "SAP HANA",
+          "supportTier": "basic",
+          "officialReference": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+          "supportDefinitionReference": "https://www.jetbrains.com/help/datagrip/2026.3/managing-data-sources.html",
+          "installedEvidenceSummary": "not-assessed-in-current-desktop-end-to-end-audit",
+          "stages": {
+            "connectionAndAuthentication": {
+              "phase": "connection-and-authentication",
+              "expectedContract": "Other submenu or user JDBC driver, details/URL, missing-driver download, Test Connection and OK",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "explorerAndIntrospection": {
+              "phase": "explorer-and-introspection",
+              "expectedContract": "Standard JDBC metadata only; DBMS-specific objects may be absent",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "queryDialectAndExecution": {
+              "phase": "query-editor-and-execution",
+              "expectedContract": "SQL:2016 highlighting; no dialect-specific error detection; execution through driver subject to capability",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "resultGridEditAndCommit": {
+              "phase": "result-grid-edit-and-commit",
+              "expectedContract": "View result set where JDBC permits; editability/commit must be checked per driver and server, not assumed",
+              "applicability": "vendor-and-driver-dependent",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            }
+          },
+          "vendorSpecificQueryLanguage": "not-assessed",
+          "fullParityVerified": false
+        },
+        {
+          "id": "DG-VENDOR-45",
+          "vendor": "SingleStore",
+          "supportTier": "basic",
+          "officialReference": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+          "supportDefinitionReference": "https://www.jetbrains.com/help/datagrip/2026.3/managing-data-sources.html",
+          "installedEvidenceSummary": "not-assessed-in-current-desktop-end-to-end-audit",
+          "stages": {
+            "connectionAndAuthentication": {
+              "phase": "connection-and-authentication",
+              "expectedContract": "Other submenu or user JDBC driver, details/URL, missing-driver download, Test Connection and OK",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "explorerAndIntrospection": {
+              "phase": "explorer-and-introspection",
+              "expectedContract": "Standard JDBC metadata only; DBMS-specific objects may be absent",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "queryDialectAndExecution": {
+              "phase": "query-editor-and-execution",
+              "expectedContract": "SQL:2016 highlighting; no dialect-specific error detection; execution through driver subject to capability",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "resultGridEditAndCommit": {
+              "phase": "result-grid-edit-and-commit",
+              "expectedContract": "View result set where JDBC permits; editability/commit must be checked per driver and server, not assumed",
+              "applicability": "vendor-and-driver-dependent",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            }
+          },
+          "vendorSpecificQueryLanguage": "not-assessed",
+          "fullParityVerified": false
+        },
+        {
+          "id": "DG-VENDOR-46",
+          "vendor": "Tarantool",
+          "supportTier": "basic",
+          "officialReference": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+          "supportDefinitionReference": "https://www.jetbrains.com/help/datagrip/2026.3/managing-data-sources.html",
+          "installedEvidenceSummary": "not-assessed-in-current-desktop-end-to-end-audit",
+          "stages": {
+            "connectionAndAuthentication": {
+              "phase": "connection-and-authentication",
+              "expectedContract": "Other submenu or user JDBC driver, details/URL, missing-driver download, Test Connection and OK",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "explorerAndIntrospection": {
+              "phase": "explorer-and-introspection",
+              "expectedContract": "Standard JDBC metadata only; DBMS-specific objects may be absent",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "queryDialectAndExecution": {
+              "phase": "query-editor-and-execution",
+              "expectedContract": "SQL:2016 highlighting; no dialect-specific error detection; execution through driver subject to capability",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "resultGridEditAndCommit": {
+              "phase": "result-grid-edit-and-commit",
+              "expectedContract": "View result set where JDBC permits; editability/commit must be checked per driver and server, not assumed",
+              "applicability": "vendor-and-driver-dependent",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            }
+          },
+          "vendorSpecificQueryLanguage": "not-assessed",
+          "fullParityVerified": false
+        },
+        {
+          "id": "DG-VENDOR-47",
+          "vendor": "Teradata Vantage",
+          "supportTier": "basic",
+          "officialReference": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+          "supportDefinitionReference": "https://www.jetbrains.com/help/datagrip/2026.3/managing-data-sources.html",
+          "installedEvidenceSummary": "not-assessed-in-current-desktop-end-to-end-audit",
+          "stages": {
+            "connectionAndAuthentication": {
+              "phase": "connection-and-authentication",
+              "expectedContract": "Other submenu or user JDBC driver, details/URL, missing-driver download, Test Connection and OK",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "explorerAndIntrospection": {
+              "phase": "explorer-and-introspection",
+              "expectedContract": "Standard JDBC metadata only; DBMS-specific objects may be absent",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "queryDialectAndExecution": {
+              "phase": "query-editor-and-execution",
+              "expectedContract": "SQL:2016 highlighting; no dialect-specific error detection; execution through driver subject to capability",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "resultGridEditAndCommit": {
+              "phase": "result-grid-edit-and-commit",
+              "expectedContract": "View result set where JDBC permits; editability/commit must be checked per driver and server, not assumed",
+              "applicability": "vendor-and-driver-dependent",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            }
+          },
+          "vendorSpecificQueryLanguage": "not-assessed",
+          "fullParityVerified": false
+        },
+        {
+          "id": "DG-VENDOR-48",
+          "vendor": "TiDB",
+          "supportTier": "basic",
+          "officialReference": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+          "supportDefinitionReference": "https://www.jetbrains.com/help/datagrip/2026.3/managing-data-sources.html",
+          "installedEvidenceSummary": "not-assessed-in-current-desktop-end-to-end-audit",
+          "stages": {
+            "connectionAndAuthentication": {
+              "phase": "connection-and-authentication",
+              "expectedContract": "Other submenu or user JDBC driver, details/URL, missing-driver download, Test Connection and OK",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "explorerAndIntrospection": {
+              "phase": "explorer-and-introspection",
+              "expectedContract": "Standard JDBC metadata only; DBMS-specific objects may be absent",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "queryDialectAndExecution": {
+              "phase": "query-editor-and-execution",
+              "expectedContract": "SQL:2016 highlighting; no dialect-specific error detection; execution through driver subject to capability",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "resultGridEditAndCommit": {
+              "phase": "result-grid-edit-and-commit",
+              "expectedContract": "View result set where JDBC permits; editability/commit must be checked per driver and server, not assumed",
+              "applicability": "vendor-and-driver-dependent",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            }
+          },
+          "vendorSpecificQueryLanguage": "not-assessed",
+          "fullParityVerified": false
+        },
+        {
+          "id": "DG-VENDOR-49",
+          "vendor": "TmaxTibero",
+          "supportTier": "basic",
+          "officialReference": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+          "supportDefinitionReference": "https://www.jetbrains.com/help/datagrip/2026.3/managing-data-sources.html",
+          "installedEvidenceSummary": "not-assessed-in-current-desktop-end-to-end-audit",
+          "stages": {
+            "connectionAndAuthentication": {
+              "phase": "connection-and-authentication",
+              "expectedContract": "Other submenu or user JDBC driver, details/URL, missing-driver download, Test Connection and OK",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "explorerAndIntrospection": {
+              "phase": "explorer-and-introspection",
+              "expectedContract": "Standard JDBC metadata only; DBMS-specific objects may be absent",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "queryDialectAndExecution": {
+              "phase": "query-editor-and-execution",
+              "expectedContract": "SQL:2016 highlighting; no dialect-specific error detection; execution through driver subject to capability",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "resultGridEditAndCommit": {
+              "phase": "result-grid-edit-and-commit",
+              "expectedContract": "View result set where JDBC permits; editability/commit must be checked per driver and server, not assumed",
+              "applicability": "vendor-and-driver-dependent",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            }
+          },
+          "vendorSpecificQueryLanguage": "not-assessed",
+          "fullParityVerified": false
+        },
+        {
+          "id": "DG-VENDOR-50",
+          "vendor": "Trino",
+          "supportTier": "basic",
+          "officialReference": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+          "supportDefinitionReference": "https://www.jetbrains.com/help/datagrip/2026.3/managing-data-sources.html",
+          "installedEvidenceSummary": "not-assessed-in-current-desktop-end-to-end-audit",
+          "stages": {
+            "connectionAndAuthentication": {
+              "phase": "connection-and-authentication",
+              "expectedContract": "Other submenu or user JDBC driver, details/URL, missing-driver download, Test Connection and OK",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "explorerAndIntrospection": {
+              "phase": "explorer-and-introspection",
+              "expectedContract": "Standard JDBC metadata only; DBMS-specific objects may be absent",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "queryDialectAndExecution": {
+              "phase": "query-editor-and-execution",
+              "expectedContract": "SQL:2016 highlighting; no dialect-specific error detection; execution through driver subject to capability",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "resultGridEditAndCommit": {
+              "phase": "result-grid-edit-and-commit",
+              "expectedContract": "View result set where JDBC permits; editability/commit must be checked per driver and server, not assumed",
+              "applicability": "vendor-and-driver-dependent",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            }
+          },
+          "vendorSpecificQueryLanguage": "not-assessed",
+          "fullParityVerified": false
+        },
+        {
+          "id": "DG-VENDOR-51",
+          "vendor": "YugabyteDB",
+          "supportTier": "basic",
+          "officialReference": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+          "supportDefinitionReference": "https://www.jetbrains.com/help/datagrip/2026.3/managing-data-sources.html",
+          "installedEvidenceSummary": "not-assessed-in-current-desktop-end-to-end-audit",
+          "stages": {
+            "connectionAndAuthentication": {
+              "phase": "connection-and-authentication",
+              "expectedContract": "Other submenu or user JDBC driver, details/URL, missing-driver download, Test Connection and OK",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "explorerAndIntrospection": {
+              "phase": "explorer-and-introspection",
+              "expectedContract": "Standard JDBC metadata only; DBMS-specific objects may be absent",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "queryDialectAndExecution": {
+              "phase": "query-editor-and-execution",
+              "expectedContract": "SQL:2016 highlighting; no dialect-specific error detection; execution through driver subject to capability",
+              "rocketbrainInstalledScope": "not-assessed",
+              "originalProductSameFlowVerified": false,
+              "evidence": null
+            },
+            "resultGridEditAndCommit": {
+              "phase": "result-grid-edit-and-commit",
+              "expectedContract": "View result set where JDBC permits; editability/commit must be checked per driver and server, not assumed",
+              "applicability": "vendor-and-driver-dependent",
               "rocketbrainInstalledScope": "not-assessed",
               "originalProductSameFlowVerified": false,
               "evidence": null
@@ -1633,10 +2587,12 @@
       "workGroup": "project-clone",
       "verdict": "existing-gap-group",
       "target": "DG-GAP-PROJECT-FILES-001",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "04a40e23043521d440e389fe3c4e6a39a544a3e5c447a1878140043a6a37009b",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/add-items-to-project.html",
+      "bodyFinding": "Files New Directory/File, unsupported extension opens file-type association; drag/copy/paste imports project files, not DB data."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/adding-files-to-version-control.html",
@@ -2106,8 +3062,12 @@
       "workGroup": "connection-auth",
       "verdict": "documentation-only",
       "target": "TLS troubleshooting",
-      "confidence": "title-and-slug-only; page body and UI path require verification",
-      "reviewBasis": "manual-title-slug"
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
+      "bodyReviewScope": "full-official-article-text",
+      "bodySourceSha256": "57dff7b337ecd2abdf6ff24e9ce67b4363da7f9f77407bcff3102b319d0e5657",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/cannot-connect-to-a-database-because-of-sslhandshakeexception.html",
+      "bodyFinding": "Legacy TLS handshake failure can show Test Connection recovery actions (edit disabled algorithms, enable TLSv1/TLSv1.1/all) in source properties; article is troubleshooting, not universal default behavior."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/cannot-connect-to-mysql-5-1.html",
@@ -2133,8 +3093,12 @@
       "workGroup": "schema-objects",
       "verdict": "documentation-only",
       "target": "object lookup troubleshooting",
-      "confidence": "title-and-slug-only; page body and UI path require verification",
-      "reviewBasis": "manual-title-slug"
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
+      "bodyReviewScope": "full-official-article-text",
+      "bodySourceSha256": "eb4d0a45d315c99fef36e634d96139fa0a43e656763e20596e3d5ea2721ecbd8",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/cannot-find-a-database-object-in-the-database-tree-view.html",
+      "bodyFinding": "Explorer diagnostics generate introspector files; recovery checks refresh, schema selection, introspection level, tree filter, force refresh, cache clearing and JDBC metadata fallback."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/cells.html",
@@ -2204,10 +3168,12 @@
       "workGroup": "project-clone",
       "verdict": "existing-gap-group",
       "target": "DG-GAP-VCS-FULL-001",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "224ab1470f58e30c4c44b5a5d6b2337e9208beb99710b2d2298702ad68d9b4e5",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/clone-gitlab-project.html",
+      "bodyFinding": "GitLab plugin optional; Git | Clone/File | New | Project from Version Control; URL or account repository list, directory and shallow clone; Share Project is separate."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/clouds-aws.html",
@@ -2241,10 +3207,12 @@
       "workGroup": "connection-auth",
       "verdict": "existing-gap-group",
       "target": "DG-GAP-CLOUD-CATALOG-001",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "8e70079a461de464e1e529dfa1bd22c7a2ce654ca850fc2423b9942fa0fa9ecf",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/clouds-google-cloud.html",
+      "bodyFinding": "Explorer New > Cloud Provider > Google Cloud; browser/credential-file authentication, test, database selection, auto-filled source form, second DB Test Connection and OK."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/clouds.html",
@@ -2252,10 +3220,12 @@
       "workGroup": "connection-auth",
       "verdict": "existing-gap-group",
       "target": "DG-GAP-CLOUD-CATALOG-001",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "87b5ef00ba1519c5192766c6830f5c6a3c2850678eadf7efa99e4e5664eee94f",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/clouds.html",
+      "bodyFinding": "Explorer New | Data Source from Cloud Provider; AWS/GCP/Azure account first, then provider database list and filled Data Sources connection form."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/cockroachdb.html",
@@ -2294,11 +3264,13 @@
       "verdict": "existing-96-row",
       "target": "DG-039",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "official-page-lead",
-      "confidence": "low: official article lead read; action mapping remains provisional",
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
       "firstPassKind": "existing-96-reference",
       "bodySourceSha256": "29870c99cb49caf2cbeae5706e1e59d34bd8ed79bbd02ed0c0ef8ee792ba98cb",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/code-editor-navigation.html",
+      "bodyFinding": "Editor Ctrl+B opens object DDL/declaration; Alt+Shift+B locates in Explorer; Ctrl+F12 Structure popup; caret, errors, bookmarks and Ctrl+Tab switcher have separate UI."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/code-editor.html",
@@ -2306,10 +3278,12 @@
       "workGroup": "sql-editor",
       "verdict": "existing-96-row",
       "target": "DG-027,DG-034,DG-040",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "8a70d4af2c9406146515842057a7f642fc8b5bb70844d76c5b0a4e46225a4f6d",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/code-editor.html",
+      "bodyFinding": "SQL editor context and toolbar expose Execute, Explain, parameters, result location, Tx, cancel, resolve mode, schema and source selectors; feature availability varies by file type/vendor/plugin."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/code-folding-settings.html",
@@ -2578,10 +3552,12 @@
       "workGroup": "results-grid",
       "verdict": "existing-96-row",
       "target": "DG-075",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "9701ef2c20f3e8d0a7595f4ec228b298c64a0aaeaaa8143149ca579092698d1b",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/compare-data.html",
+      "bodyFinding": "Explorer two objects > Tools | Compare Data or open grids > Compare Data; Diff Viewer uses Tolerance and Detect column insertion, bounded by page-size setting."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/comparing-file-versions.html",
@@ -2836,10 +3812,12 @@
       "workGroup": "connection-auth",
       "verdict": "existing-96-row",
       "target": "DG-001,DG-003",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "9432a56ba776d3158e7a9dae5c4d7fc6df44fad722cfcb53d2de6f3429602cf9",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/connecting-to-a-database.html",
+      "bodyFinding": "Data source stores connection details; sessions wrap connections and clients. On startup cached metadata loads without connecting; console connects on query, table opens with connection."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/connecting-to-sql-server-express-localdb.html",
@@ -2858,8 +3836,12 @@
       "workGroup": "connection-auth",
       "verdict": "documentation-only",
       "target": "connection troubleshooting",
-      "confidence": "title-and-slug-only; page body and UI path require verification",
-      "reviewBasis": "manual-title-slug"
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
+      "bodyReviewScope": "full-official-article-text",
+      "bodySourceSha256": "9f07bccb57164a82cfe56f7ef987f3466b6406b9c3571c1eb0705de4b46a535b",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/connectivity-problems.html",
+      "bodyFinding": "Connection troubleshooting distinguishes network, credentials/port, JDBC version/custom driver, Windows temp path, SSH/SSL; Test Connection and driver settings are user UI."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/context-live-templates.html",
@@ -2976,10 +3958,12 @@
       "workGroup": "sql-editor",
       "verdict": "existing-96-row",
       "target": "DG-084",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "cbc050765cbbeba36124f06db3e5ed941b7d11787b688f7abce351f1451b7b4b",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/create-ddl-data-source-using-sql-files.html",
+      "bodyFinding": "Files SQL DDL can be dragged to Explorer to make a virtual DDL data source; no live DB connection implied."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/create-open-and-move-projects.html",
@@ -3180,10 +4164,12 @@
       "workGroup": "connection-auth",
       "verdict": "existing-gap-group",
       "target": "DG-GAP-DATA-SOURCE-TEMPLATE-001",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "6b486f8504c43caa4d9df071d8c463808f0dd9bba0234f55ee79db957c50535c",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/data-source-templates.html",
+      "bodyFinding": "Bundled Backup and Sync plugin plus JetBrains Account; Save as Template excludes User/Password but URL-only credentials are a separate risk; Create Data Source produces local source."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
@@ -3228,23 +4214,39 @@
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/database-object-and-file-navigation.html",
       "title": "Database object and file navigation | DataGrip Documentation",
       "workGroup": "sql-editor",
-      "verdict": "existing-96-row",
-      "target": "DG-039",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "verdict": "existing-gap-group",
+      "target": "DG-GAP-PROJECT-FILES-001",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "3e3090356436f44da752a765d5cb60e1bd3f67a135a3a071b1177d6be1bf256a",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/database-object-and-file-navigation.html",
+      "bodyFinding": "Alt+F1 Select In locates console, file or database object in Files/Explorer; Alt+Home navigation bar and Ctrl+Alt+F12 file path popup. Does not describe SQL reference-to-definition.",
+      "previousTriage": {
+        "verdict": "existing-96-row",
+        "target": "DG-039",
+        "reviewBasis": "official-page-lead"
+      },
+      "correctionReason": "Select In and file-path navigation, not SQL reference-to-definition."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/database-objects.html",
       "title": "Database objects | DataGrip Documentation",
       "workGroup": "schema-objects",
-      "verdict": "existing-96-row",
-      "target": "DG-023,DG-024,DG-078",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "verdict": "documentation-only",
+      "target": "Section landing page",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "2bee99a9cab88cf7ffd328ce0a4bdacfcf04903ac4d14cc73fe3ce6eae64a95f",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/database-objects.html",
+      "bodyFinding": "Landing page of links to object topics, not an independent object creation/modify operation.",
+      "previousTriage": {
+        "verdict": "existing-96-row",
+        "target": "DG-023,DG-024,DG-078",
+        "reviewBasis": "official-page-lead"
+      },
+      "correctionReason": "Index of object documentation, not a separate create/modify operation."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/database-output-tool-window.html",
@@ -3268,11 +4270,13 @@
       "verdict": "existing-96-row",
       "target": "DG-080",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "official-page-lead",
-      "confidence": "low: official article lead read; action mapping remains provisional",
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
       "firstPassKind": "existing-96-reference",
       "bodySourceSha256": "c02ee20f2842404d804ec903474e2e71dc501b6548d299d33181e2276127277b",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/database-users-and-roles.html",
+      "bodyFinding": "Explorer Server Objects user/role nodes use New | User/Role, vendor-specific Create Preview and Modify Role | Grants. BigQuery, Couchbase Query Service, HSQLDB, MongoDB and Redis do not support this Users/Roles UI."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/databases-in-the-version-control-system.html",
@@ -3568,9 +4572,13 @@
       "verdict": "settings-vendor-plugin",
       "target": "Settings page, named DBMS/connector, or optional plugin scope",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "manual-title-slug",
-      "confidence": "low-to-medium: title/slug interpretation, except noted page-body checks",
-      "firstPassKind": "vendor-or-plugin-specific"
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
+      "firstPassKind": "vendor-or-plugin-specific",
+      "bodyReviewScope": "full-official-article-text",
+      "bodySourceSha256": "d67efa6fae3a3a4bf9212eafd95d5978091a4b685672dec56bcbc15d928f2991",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/docker.html",
+      "bodyFinding": "Bundled Docker plugin plus Docker daemon prerequisite; Settings | Tools | Build | Docker Test Connection then Services manages images/containers/Compose."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/dockerfile-run-configuration.html",
@@ -3613,8 +4621,12 @@
       "workGroup": "connection-auth",
       "verdict": "documentation-only",
       "target": "driver troubleshooting",
-      "confidence": "title-and-slug-only; page body and UI path require verification",
-      "reviewBasis": "manual-title-slug"
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
+      "bodyReviewScope": "full-official-article-text",
+      "bodySourceSha256": "2ec0ae962063f18d267eb273886a4051d5213d656ad8b8da1979c631160c3225",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/driver-is-incompatible-with-the-current-jvm-or-processor-architecture.html",
+      "bodyFinding": "Data source driver runs in separate JVM; Drivers > Duplicate > Advanced > VM home path selects compatible JVM/architecture; reconnect/test after binding driver."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/duckdb.html",
@@ -3657,21 +4669,33 @@
       "workGroup": "results-grid",
       "verdict": "existing-gap-group",
       "target": "DG-GAP-ADDITIONAL-UI-001",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "702c1db55c43040f628d486b1c50379b914d9f84b8d36608b1e9a86b45dc74da",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/editing-csv-and-tsv-files.html",
+      "bodyFinding": "DSV Text/Data tabs; Edit as Table opens Configure CSV Format with 10-row preview, format/header/quote options; Data tab edits file and can import to DB."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/editing-data-in-mongodb.html",
       "title": "Editing data in MongoDB | DataGrip Documentation",
       "workGroup": "backlog-follow-up",
-      "verdict": "settings-vendor-plugin",
-      "target": "Settings page, named DBMS/connector, or optional plugin scope",
+      "verdict": "existing-gap-group",
+      "target": "DG-GAP-PER-VENDOR-CAPABILITY-001",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "manual-title-slug",
-      "confidence": "low-to-medium: title/slug interpretation, except noted page-body checks",
-      "firstPassKind": "unclear"
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
+      "firstPassKind": "unclear",
+      "bodyReviewScope": "full-official-article-text",
+      "bodySourceSha256": "5401aac54f2995fbf9808fbc65d041170d8bd65273e182208442a2db94046eb4",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/editing-data-in-mongodb.html",
+      "bodyFinding": "MongoDB collection grid adds document with <unset> fields and optional new columns, pending-change preview and Submit; value editor supports JSON/type changes.",
+      "previousTriage": {
+        "verdict": "settings-vendor-plugin",
+        "target": "Settings page, named DBMS/connector, or optional plugin scope",
+        "reviewBasis": "manual-title-slug"
+      },
+      "correctionReason": "MongoDB-specific grid/document editing refines vendor capability, not a generic settings page."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/editor-gutter.html",
@@ -3747,10 +4771,12 @@
       "workGroup": "results-grid",
       "verdict": "existing-96-row",
       "target": "DG-059,DG-061,DG-067",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "c4933cf07e34fa36df0391d1123d09a3b5db6113b315e22423f275896d88e4da",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/explore-data-in-data-editor.html",
+      "bodyFinding": "Grid Ctrl+F/local filter stay client-side; Filter by/WHERE send SELECT only for database object data, not query results; sort can be client/server; chart/value/record/FK navigation are separate panes."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/exploring-http-syntax.html",
@@ -3824,10 +4850,12 @@
       "workGroup": "project-clone",
       "verdict": "existing-gap-group",
       "target": "DG-GAP-PROJECT-FILES-001",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "aadbbf285664e6b57963eaf3057735d49c49b11d7719d50b893ba308be231e8d",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/file-nesting-dialog.html",
+      "bodyFinding": "Files > Appearance > File Nesting dialog groups same-name/suffix files visually; no multilevel nesting and no file move."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/file-template-variables.html",
@@ -3846,10 +4874,12 @@
       "workGroup": "project-clone",
       "verdict": "existing-gap-group",
       "target": "DG-GAP-PROJECT-FILES-001",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "220752427139a75292f923b9f79534d9a1ce206d486839f42d41bedce679be87",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/files-tool-window.html",
+      "bodyFinding": "Files has Files/Open/Changed/Scratches views, preview and layout options; Detach keeps disk files, Exclude removes analysis, Delete removes files physically."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/find-highlight-usages.html",
@@ -3869,11 +4899,19 @@
       "title": "Find recent queries and files | DataGrip Documentation",
       "workGroup": "sql-editor",
       "verdict": "existing-96-row",
-      "target": "DG-051,DG-094",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "target": "DG-051,DG-052,DG-094",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "1d5d45155bb26dfc2065b0db24372a7b1f3b5f55d9ce7f97a1c3e76f86a1d29d",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/find-recent-queries-and-files.html",
+      "bodyFinding": "Console Ctrl+Alt+E Query History, Help | Show SQL Log, Local History and Ctrl+E recent files are distinct persistence/recovery surfaces.",
+      "previousTriage": {
+        "verdict": "existing-96-row",
+        "target": "DG-051,DG-094",
+        "reviewBasis": "official-page-lead"
+      },
+      "correctionReason": "Official body includes separate Help | Show SQL Log surface."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/find-tool-window.html",
@@ -3907,10 +4945,12 @@
       "workGroup": "sql-editor",
       "verdict": "existing-gap-group",
       "target": "DG-GAP-CROSS-IDE-001",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "e6fb5501b99435c22f24b28b871bd4010398b805b4df26db188c9d8ebf9f8bc9",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/finding-and-replacing-text-in-file.html",
+      "bodyFinding": "Ctrl+F in-file search, selection/regex/scope; Ctrl+R replacement offers one-by-one, all and exclude; usages actions open separate popup/tool window."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/finding-and-replacing-text-in-project.html",
@@ -3918,10 +4958,12 @@
       "workGroup": "sql-editor",
       "verdict": "existing-gap-group",
       "target": "DG-GAP-CROSS-IDE-001",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "7b286083771ca42cd94f0b717714a286179730ec8d6f0b1210adcd6c9c98e67d",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/finding-and-replacing-text-in-project.html",
+      "bodyFinding": "Ctrl+Shift+F/R project Find/Replace dialog with scope, file mask, preview, Find tool window and exclusion choices."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/finding-word-at-caret.html",
@@ -4038,21 +5080,31 @@
       "workGroup": "project-clone",
       "verdict": "existing-gap-group",
       "target": "DG-GAP-REMOTE-VCS-001",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "b8aeff83f73e60763204d2edc4c2c343055cab1d863a6dbfa3f80a907d0c1af4",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/github-add-cloned-repositories-and-share-directories.html",
+      "bodyFinding": "Bundled Git plus optional GitHub plugin; clone URL/directory then Do not Open, attach directory and add VCS mapping; sharing adds Git remote/commit/push."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/github.html",
       "title": "GitHub | DataGrip Documentation",
       "workGroup": "project-clone",
-      "verdict": "existing-gap-group",
-      "target": "DG-GAP-REMOTE-VCS-001",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "verdict": "documentation-only",
+      "target": "landing-page",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "c2e4e801d564fb581250e67b1ab87b30508a622b06965b168b0dd59d4f75c546",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/github.html",
+      "bodyFinding": "GitHub landing page points to account setup, project clone/share and pull request pages; no independent action or dialog is described on this page.",
+      "previousTriage": {
+        "verdict": "existing-gap-group",
+        "target": "DG-GAP-REMOTE-VCS-001",
+        "reviewBasis": "official-page-lead"
+      },
+      "correctionReason": "Full body contains only links to specific workflows; it is not itself a user action."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/gitlab-ci-cd.html",
@@ -4116,11 +5168,13 @@
       "verdict": "existing-96-row",
       "target": "DG-095",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "official-page-lead",
-      "confidence": "low: official article lead read; action mapping remains provisional",
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
       "firstPassKind": "existing-96-reference",
       "bodySourceSha256": "1b2df3a43d7f0171554dd68ffc017b77e053c646304fc05755285747a04c0105",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/guided-tour-around-the-user-interface.html",
+      "bodyFinding": "Guided UI enumerates header toolbar, explorer, Files, console, grid, popups, Database Output, result tabs, nav/status bars. View | Appearance positions nav/status bar and toolbar; status widgets are draggable/persistent. Settings can be non-modal or made modal in Advanced Settings."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/h2.html",
@@ -4788,10 +5842,12 @@
       "workGroup": "project-clone",
       "verdict": "existing-gap-group",
       "target": "DG-GAP-VCS-FULL-001",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "bc058cddc8a3f0ff2cf10e64e57e368c48a1f603a2ddf0dd8a30710cb20de7cb",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/main-version-control-shortcuts.html",
+      "bodyFinding": "Git Operations popup Alt+` differs with VCS enabled state and is configurable in Menus and Toolbars; Commit/Push/Rollback/tool-window shortcuts listed."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/manage-branches.html",
@@ -4810,10 +5866,12 @@
       "workGroup": "project-clone",
       "verdict": "existing-gap-group",
       "target": "DG-GAP-PROJECT-FILES-001",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "7f8bf66de2becd488f6205c3dfc2323047d74230d3e8b1029e452c4ed1165bb9",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/manage-multiple-projects.html",
+      "bodyFinding": "Window menu and Ctrl+Alt+[ / ] switch project windows; macOS merge tab behavior is platform-only."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/manage-projects-hosted-on-github.html",
@@ -4860,21 +5918,33 @@
       "workGroup": "connection-auth",
       "verdict": "existing-96-row",
       "target": "DG-014,DG-015,DG-016",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "92108acd61f75ed3d30f530c600a4bab71b835664b1e62f330a6a0af8653c47b",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/managing-data-sources.html",
+      "bodyFinding": "Official source distinguishes 29 Complete and 22 Basic DBMS; source duplicate preserves password, global/project move, clipboard/XML/ZIP import each have distinct credential and restart behavior."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/managing-plugins.html",
       "title": "Plugins | DataGrip Documentation",
       "workGroup": "backlog-follow-up",
-      "verdict": "settings-vendor-plugin",
-      "target": "Settings page, named DBMS/connector, or optional plugin scope",
+      "verdict": "new-independent-flow",
+      "target": "DG-NEW-PLUGIN-MANAGEMENT",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "manual-title-slug",
-      "confidence": "low-to-medium: title/slug interpretation, except noted page-body checks",
-      "firstPassKind": "unclear"
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
+      "firstPassKind": "unclear",
+      "bodyReviewScope": "full-official-article-text",
+      "bodySourceSha256": "8cc20a448cff6b9e6489f67a47ca73f7b286c280473b3f9ec3fdc6b4b9cd71a4",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/managing-plugins.html",
+      "bodyFinding": "Settings | Plugins handles bundled/Marketplace/local ZIP-JAR/custom repositories, enable/disable, update source, required project plugins, proxy/certificates and restart prompts.",
+      "previousTriage": {
+        "verdict": "settings-vendor-plugin",
+        "target": "Settings page, named DBMS/connector, or optional plugin scope",
+        "reviewBasis": "manual-title-slug"
+      },
+      "correctionReason": "Plugin installation/update/restart and required project plugins form a separate user workflow."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/managing-tasks-and-context.html",
@@ -4894,11 +5964,13 @@
       "verdict": "existing-96-row",
       "target": "DG-095",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "official-page-lead",
-      "confidence": "low: official article lead read; action mapping remains provisional",
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
       "firstPassKind": "unclear",
       "bodySourceSha256": "af66a12e6f2205d399fc2133fb9f390590900e04cafc12ff87b8916a2ed3a769",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/manipulating-the-tool-windows.html",
+      "bodyFinding": "Tool windows move via icon/header drag or Move to; resize via border or Ctrl+Alt+Shift+Arrow; Window | Layouts | Default/Shift+F12 restores default. Appearance options remember individual sizes and control widescreen/side-by-side; separate frames supported."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/mariadb.html",
@@ -4907,11 +5979,13 @@
       "verdict": "existing-96-row",
       "target": "DG-002,DG-024",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "official-page-lead",
-      "confidence": "low: official article lead read; action mapping remains provisional",
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
       "firstPassKind": "existing-96-reference",
       "bodySourceSha256": "04c9812822871e05c98bc78980857898e58a084cb7081a0aeac6f3aeced8650b",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/mariadb.html",
+      "bodyFinding": "MariaDB data source offers default, Unix Socket and URL-only forms, driver download, Test Connection, optional schema selection and OK. URL-only credentials are plain-text. Explorer adds MariaDB sequences and package bodies."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/markdown-reference.html",
@@ -4998,12 +6072,22 @@
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/mongodb.html",
       "title": "MongoDB | DataGrip Documentation",
       "workGroup": "backlog-follow-up",
-      "verdict": "settings-vendor-plugin",
-      "target": "Settings page, named DBMS/connector, or optional plugin scope",
+      "verdict": "existing-gap-group",
+      "target": "DG-GAP-PER-VENDOR-CAPABILITY-001",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "manual-title-slug",
-      "confidence": "low-to-medium: title/slug interpretation, except noted page-body checks",
-      "firstPassKind": "vendor-or-plugin-specific"
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
+      "firstPassKind": "vendor-or-plugin-specific",
+      "bodyReviewScope": "full-official-article-text",
+      "bodySourceSha256": "5c2723cc2e8b2624f90839aab8e76ce667dd3cc51cf25879c10e8f8160273486",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/mongodb.html",
+      "bodyFinding": "MongoDB source has standard/Atlas SRV/URL-only modes and SCRAM/AWS IAM/x509/Kerberos/LDAP/OIDC auth; OAuth opens browser; selected databases introspected after Test Connection.",
+      "previousTriage": {
+        "verdict": "settings-vendor-plugin",
+        "target": "Settings page, named DBMS/connector, or optional plugin scope",
+        "reviewBasis": "manual-title-slug"
+      },
+      "correctionReason": "MongoDB connection/authentication procedure is vendor-specific."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/move-file-dialog.html",
@@ -5011,10 +6095,12 @@
       "workGroup": "project-clone",
       "verdict": "existing-gap-group",
       "target": "DG-GAP-PROJECT-FILES-001",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "47a3c6add86b7c5f6abde28f259597277a54f8fe57b51041c98e006a2da19f5d",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/move-file-dialog.html",
+      "bodyFinding": "Refactor | Move/F6 dialog includes destination, Search for references and Open in editor."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/multicursor.html",
@@ -5035,10 +6121,12 @@
       "workGroup": "connection-auth",
       "verdict": "existing-96-row",
       "target": "DG-001",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "68f3e6cbfb59d04accb7e2829c9cda099af9faaaee1ceefedc47dc03c5816ec3",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/mysql.html",
+      "bodyFinding": "MySQL data source offers default, Unix Socket and URL-only forms plus named-pipe guide, driver download, Test Connection, optional schema selection and OK. URL-only credentials are plain-text."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/notifications.html",
@@ -5111,10 +6199,12 @@
       "workGroup": "results-grid",
       "verdict": "existing-96-row",
       "target": "DG-052,DG-054,DG-058",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "b8711d20cc3d41a44747dcd423eda4504b89be66946c1f5f3c40b609cca4ca31",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/output-and-results.html",
+      "bodyFinding": "Settings | Database | Query Execution | Output and Results selects Editor, Services or Database Output, auto-open trigger and focus; session-client selection and custom result title are configurable."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/parse-directive.html",
@@ -5186,12 +6276,22 @@
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/plugins-settings.html",
       "title": "Plugins | DataGrip Documentation",
       "workGroup": "backlog-follow-up",
-      "verdict": "settings-vendor-plugin",
-      "target": "Settings page, named DBMS/connector, or optional plugin scope",
+      "verdict": "new-independent-flow",
+      "target": "DG-NEW-PLUGIN-MANAGEMENT",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "manual-title-slug",
-      "confidence": "low-to-medium: title/slug interpretation, except noted page-body checks",
-      "firstPassKind": "unclear"
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
+      "firstPassKind": "unclear",
+      "bodyReviewScope": "full-official-article-text",
+      "bodySourceSha256": "8851f9ca79e4f6d67fc06148ff515529b571b898cf0fd504b77c3934dd78cebb",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/plugins-settings.html",
+      "bodyFinding": "Plugins page has Installed/Bundled/Suggested/Marketplace categories, filter, repository/proxy/certificates/disk install and automatic update controls.",
+      "previousTriage": {
+        "verdict": "settings-vendor-plugin",
+        "target": "Settings page, named DBMS/connector, or optional plugin scope",
+        "reviewBasis": "manual-title-slug"
+      },
+      "correctionReason": "Plugins page provides separate Marketplace/local/custom repository controls."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/podman.html",
@@ -5234,10 +6334,12 @@
       "workGroup": "schema-objects",
       "verdict": "existing-96-row",
       "target": "DG-021",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "11f70823cb4262b48b045d7158c7bbb955586c582c8e489038f3eb2b8cef9d40",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/pre-introspected-objects-from-system-catalogs.html",
+      "bodyFinding": "System catalog completion can use cached pre-introspected objects while Explorer hides them; Options toggle and schema selector lightning icon control it."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/presentation-assistant.html",
@@ -5344,10 +6446,12 @@
       "workGroup": "sql-editor",
       "verdict": "existing-96-row",
       "target": "DG-055,DG-056,DG-057",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "81fe2bf8140fe2c4c8f3f1e99c7ed6a299e63a7929dc83e8d7ec86135af22ef8",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/query-execution-plan.html",
+      "bodyFinding": "Editor Explain Plan dropdown/context; Explain Analyse executes only for supporting DBMS; Query Plan tab offers tree/raw/diagram/flame graph and copy native plan for seven named vendors."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/query-execution.html",
@@ -5430,10 +6534,12 @@
       "workGroup": "project-clone",
       "verdict": "existing-96-row",
       "target": "DG-094",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "1f79b9546f17d22b58d2edf5ca2d72aa564ef8581c7c29eac5fc0bf00fada874",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/recent-files-and-changes.html",
+      "bodyFinding": "Ctrl+E files, Ctrl+Shift+E locations, View | Recent Changes local-history diff/revert; Delete in location popup removes history entry."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/redis.html",
@@ -5584,11 +6690,13 @@
       "verdict": "existing-gap-group",
       "target": "DG-GAP-PROJECT-FILES-001",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "official-page-lead",
-      "confidence": "low: official article lead read; action mapping remains provisional",
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
       "firstPassKind": "unclear",
       "bodySourceSha256": "8a72e420ff5df4cba70756558421dae5168a30fa88b81f714f63132ce602630a",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/rename-dialog-for-a-directory.html",
+      "bodyFinding": "Directory Rename dialog includes Search for references, comments/strings, scope, Preview and Refactor."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/rename-dialog-for-a-file.html",
@@ -5596,10 +6704,12 @@
       "workGroup": "project-clone",
       "verdict": "existing-gap-group",
       "target": "DG-GAP-PROJECT-FILES-001",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "36bb305a5b7fe9272ec1a3608d0f4aa7ec30b5e7ddc8641afddf45d8225e7318",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/rename-dialog-for-a-file.html",
+      "bodyFinding": "File Rename dialog chooses references/comments/text/loaded sources and scope; Preview or Refactor applies rename."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/rename-dialog-for-a-table-or-column.html",
@@ -5607,10 +6717,12 @@
       "workGroup": "schema-objects",
       "verdict": "existing-96-row",
       "target": "DG-037",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "cfcd50c8790689868d7f5dc4fc113a4d85d2b374929e0faea0663e67eab922ca",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/rename-dialog-for-a-table-or-column.html",
+      "bodyFinding": "DB Rename dialog includes loaded sources/text/comments and scope, editable SQL preview, Preview and Refactor."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/rename-dialogs.html",
@@ -5879,10 +6991,12 @@
       "workGroup": "sql-editor",
       "verdict": "existing-gap-group",
       "target": "DG-GAP-DATABASE-TESTING-001",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "9006b038170cfa9bd0bb5c9a71c4ad08ab100f61c1df619f1c5115fc23bb643b",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/run-tsqlt-tests.html",
+      "bodyFinding": "Microsoft SQL Server tSQLt schema/install prerequisite; Run/Debug Config tSQLt Test, source/database/paths, gutter run and failed-test rerun."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/run-utplsql-tests.html",
@@ -5890,10 +7004,12 @@
       "workGroup": "sql-editor",
       "verdict": "existing-gap-group",
       "target": "DG-GAP-DATABASE-TESTING-001",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "aca34605d7c3b958187a2567d2f1dc1105b7ec99d3d91607dfa5777b7f69203c",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/run-utplsql-tests.html",
+      "bodyFinding": "Oracle utPLSQL install/schema prerequisite; Run/Debug Config utPLSQL Test source/paths/tags, gutter run and failed-test rerun."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/running-a-dbms-image.html",
@@ -5981,10 +7097,12 @@
       "workGroup": "schema-objects",
       "verdict": "existing-96-row",
       "target": "DG-017",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "22810ebf79469d993ce7a22676221652fa88f1149aadc6ccebd028795f9f8d77",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/schemas.html",
+      "bodyFinding": "N of M selector and Tools | Manage Shown Schemas toggle introspection; nested regex filtering, All Namespaces, default console schema, compare Ctrl+D, and PostgreSQL/Redshift search path persistence are distinct conditions."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/scope-language-syntax-reference.html",
@@ -6136,12 +7254,22 @@
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-appearance.html",
       "title": "Appearance | DataGrip Documentation",
       "workGroup": "backlog-follow-up",
-      "verdict": "settings-vendor-plugin",
-      "target": "Settings page, named DBMS/connector, or optional plugin scope",
+      "verdict": "existing-96-row",
+      "target": "DG-095",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "manual-title-slug",
-      "confidence": "low-to-medium: title/slug interpretation, except noted page-body checks",
-      "firstPassKind": "new-candidate"
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
+      "firstPassKind": "new-candidate",
+      "bodyReviewScope": "full-official-article-text",
+      "bodySourceSha256": "9bbee8c4a99ef46c5a6ba4f339585bf59c3c6b1fb8015ee99d1c53e656ca4242",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-appearance.html",
+      "bodyFinding": "Appearance settings control compact mode, main-menu placement, tool-window bars/names, widescreen and side-by-side layout, per-window size, popup toggle persistence and tree indent.",
+      "previousTriage": {
+        "verdict": "settings-vendor-plugin",
+        "target": "Settings page, named DBMS/connector, or optional plugin scope",
+        "reviewBasis": "manual-title-slug"
+      },
+      "correctionReason": "Main-menu and tool-window layout settings directly refine DG-095 UI placement."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-auto-import.html",
@@ -6334,23 +7462,43 @@
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-editor-appearance.html",
       "title": "Appearance | DataGrip Documentation",
       "workGroup": "backlog-follow-up",
-      "verdict": "settings-vendor-plugin",
-      "target": "Settings page, named DBMS/connector, or optional plugin scope",
+      "verdict": "existing-96-row",
+      "target": "DG-095",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "manual-title-slug",
-      "confidence": "low-to-medium: title/slug interpretation, except noted page-body checks",
-      "firstPassKind": "new-candidate"
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
+      "firstPassKind": "new-candidate",
+      "bodyReviewScope": "full-official-article-text",
+      "bodySourceSha256": "8ab33518b2bf5d3dc2ca7fbe9a95f531ec6aa0334249f07cfb857a15dcbd301e",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-editor-appearance.html",
+      "bodyFinding": "Editor appearance settings include caret/line numbers/whitespace/indent guides, intention bulb and preview, scrollbar lens and inlay font.",
+      "previousTriage": {
+        "verdict": "settings-vendor-plugin",
+        "target": "Settings page, named DBMS/connector, or optional plugin scope",
+        "reviewBasis": "manual-title-slug"
+      },
+      "correctionReason": "Editor visual placement and indicators refine DG-095 UI states."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-editor-breadcrumbs.html",
       "title": "Breadcrumbs | DataGrip Documentation",
       "workGroup": "backlog-follow-up",
-      "verdict": "settings-vendor-plugin",
-      "target": "Settings page, named DBMS/connector, or optional plugin scope",
+      "verdict": "existing-96-row",
+      "target": "DG-095",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "manual-title-slug",
-      "confidence": "low-to-medium: title/slug interpretation, except noted page-body checks",
-      "firstPassKind": "new-candidate"
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
+      "firstPassKind": "new-candidate",
+      "bodyReviewScope": "full-official-article-text",
+      "bodySourceSha256": "c9d28a00e1b1b0c38235527496b4bb7f38fae01e15c63ca83a105819ec7e9022",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-editor-breadcrumbs.html",
+      "bodyFinding": "Editor | General | Breadcrumbs toggles SQL breadcrumbs and top/bottom placement; crumbs navigate within file, unlike project navigation bar.",
+      "previousTriage": {
+        "verdict": "settings-vendor-plugin",
+        "target": "Settings page, named DBMS/connector, or optional plugin scope",
+        "reviewBasis": "manual-title-slug"
+      },
+      "correctionReason": "Breadcrumb placement and navigation refine DG-095 editor UI."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-editor-font.html",
@@ -6378,23 +7526,41 @@
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-editor-general.html",
       "title": "General | DataGrip Documentation",
       "workGroup": "backlog-follow-up",
-      "verdict": "settings-vendor-plugin",
-      "target": "Settings page, named DBMS/connector, or optional plugin scope",
+      "verdict": "existing-96-row",
+      "target": "DG-095",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "manual-title-slug",
-      "confidence": "low-to-medium: title/slug interpretation, except noted page-body checks",
-      "firstPassKind": "new-candidate"
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
+      "firstPassKind": "new-candidate",
+      "bodyReviewScope": "full-official-article-text",
+      "bodySourceSha256": "0bf1fc19d14a4370b1fb8ed352d6ecd8de34ec5016533438962c601a36dc255c",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-editor-general.html",
+      "bodyFinding": "Editor | General controls Ctrl+wheel font scope, soft wraps, caret/scroll behavior, rich copy and on-save whitespace policy.",
+      "previousTriage": {
+        "verdict": "settings-vendor-plugin",
+        "target": "Settings page, named DBMS/connector, or optional plugin scope",
+        "reviewBasis": "manual-title-slug"
+      },
+      "correctionReason": "Editor behavior and visual settings refine DG-095 UI states."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-editor-tabs.html",
       "title": "Editor Tabs | DataGrip Documentation",
       "workGroup": "settings-keymap",
       "verdict": "existing-96-row",
-      "target": "DG-054,DG-095",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "target": "DG-095",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "0326c826bd4ecd89b7812c41d711731b90d198b53edc4616e2f89dacaf3a5850",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-editor-tabs.html",
+      "bodyFinding": "Settings | Editor | General | Editor Tabs controls placement/preview/limit/closing and database object title shortening; layout changes from View must preserve this setting.",
+      "previousTriage": {
+        "verdict": "existing-96-row",
+        "target": "DG-054,DG-095",
+        "reviewBasis": "official-page-lead"
+      },
+      "correctionReason": "Editor tab layout and policy refine DG-095, not SQL result tabs alone."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-editor.html",
@@ -6463,12 +7629,22 @@
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-gutter-icons.html",
       "title": "Gutter Icons | DataGrip Documentation",
       "workGroup": "backlog-follow-up",
-      "verdict": "settings-vendor-plugin",
-      "target": "Settings page, named DBMS/connector, or optional plugin scope",
+      "verdict": "existing-96-row",
+      "target": "DG-095",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "manual-title-slug",
-      "confidence": "low-to-medium: title/slug interpretation, except noted page-body checks",
-      "firstPassKind": "new-candidate"
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
+      "firstPassKind": "new-candidate",
+      "bodyReviewScope": "full-official-article-text",
+      "bodySourceSha256": "9150e7f9d2c7226cb9a2e3894b61836a78d585446b9893a9af61d10c4e38d9d1",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-gutter-icons.html",
+      "bodyFinding": "Editor | General | Gutter Icons can hide/show actions; technology icons depend on enabled plugin.",
+      "previousTriage": {
+        "verdict": "settings-vendor-plugin",
+        "target": "Settings page, named DBMS/connector, or optional plugin scope",
+        "reviewBasis": "manual-title-slug"
+      },
+      "correctionReason": "Gutter icon visibility refines DG-095 editor UI."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-http-proxy.html",
@@ -6477,9 +7653,13 @@
       "verdict": "settings-vendor-plugin",
       "target": "Settings page, named DBMS/connector, or optional plugin scope",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "manual-title-slug",
-      "confidence": "low-to-medium: title/slug interpretation, except noted page-body checks",
-      "firstPassKind": "new-candidate"
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
+      "firstPassKind": "new-candidate",
+      "bodyReviewScope": "full-official-article-text",
+      "bodySourceSha256": "95f0de473a4174a67d70c5a24650804b3e170ed15a847636f3f8a4e9fa4a12d0",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-http-proxy.html",
+      "bodyFinding": "Global HTTP/SOCKS proxy controls IDE driver/plugin/update/license traffic, not database JDBC proxy; PAC/manual auth, remembered password and Check Connection."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-keymap.html",
@@ -6487,10 +7667,12 @@
       "workGroup": "settings-keymap",
       "verdict": "existing-96-row",
       "target": "DG-096",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "f9bda0354ea09de09418b425c8d85148b09a065c17630587bce8c7319fcbbe32",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-keymap.html",
+      "bodyFinding": "Settings | Keymap searches actions or keystrokes; editing a predefined keymap creates a child copy. Keyboard and mouse shortcut dialogs, conflict visibility, custom rename/restore/delete and national-layout behavior are separate states."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-languages-sql-dialects.html",
@@ -6498,10 +7680,12 @@
       "workGroup": "sql-editor",
       "verdict": "existing-96-row",
       "target": "DG-031",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "553c56a28f58058941ec072c600ba56c22c6e4100095e091814d88a6f62d385e",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-languages-sql-dialects.html",
+      "bodyFinding": "Settings | Database | SQL Dialects has Global/Project/Path precedence; Generic SQL disables error highlighting; editor dialect change described for Oracle."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-languages-sql-resolution-scopes.html",
@@ -6509,10 +7693,12 @@
       "workGroup": "sql-editor",
       "verdict": "existing-96-row",
       "target": "DG-032",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "faabf763010a83e6aec6347447e8224454b72bd06cc43bbdce090db4a0b49901",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-languages-sql-resolution-scopes.html",
+      "bodyFinding": "Settings | Database | SQL Resolution Scopes maps file/directory to data source; adding parent mapping over child opens inherit-or-preserve notification."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-notifications.html",
@@ -6521,9 +7707,13 @@
       "verdict": "settings-vendor-plugin",
       "target": "Settings page, named DBMS/connector, or optional plugin scope",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "manual-title-slug",
-      "confidence": "low-to-medium: title/slug interpretation, except noted page-body checks",
-      "firstPassKind": "new-candidate"
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
+      "firstPassKind": "new-candidate",
+      "bodyReviewScope": "full-official-article-text",
+      "bodySourceSha256": "7d07877f048d92b9b28931dbbfdcd26c4cf6e0cac4c1a763017ac35ec1abe199",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-notifications.html",
+      "bodyFinding": "Appearance & Behavior | Notifications selects balloon/system/tool-window behavior, location, sound and logging by event; tool window still stores current-session notifications."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-postfix-completion.html",
@@ -6544,10 +7734,12 @@
       "workGroup": "settings-keymap",
       "verdict": "existing-96-row",
       "target": "DG-095",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "debc05b1d8bee9bd9e092898ef8a8845f6be20229996aa1b996793d6c371534d",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-preferences-dialog.html",
+      "bodyFinding": "Settings search/category tree includes global and project-specific options. OK applies and closes, Apply applies but remains open, Cancel discards pending changes and closes."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-proofreading.html",
@@ -6577,12 +7769,22 @@
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-required-plugins.html",
       "title": "Required Plugins | DataGrip Documentation",
       "workGroup": "backlog-follow-up",
-      "verdict": "settings-vendor-plugin",
-      "target": "Settings page, named DBMS/connector, or optional plugin scope",
+      "verdict": "new-independent-flow",
+      "target": "DG-NEW-PLUGIN-MANAGEMENT",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "manual-title-slug",
-      "confidence": "low-to-medium: title/slug interpretation, except noted page-body checks",
-      "firstPassKind": "new-candidate"
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
+      "firstPassKind": "new-candidate",
+      "bodyReviewScope": "full-official-article-text",
+      "bodySourceSha256": "86593f010d61a62067eead1c114dd1efd36351ddb18abd1007332cdea34dfaf3",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-required-plugins.html",
+      "bodyFinding": "Appearance & Behavior | Required Plugins sets project plugin/version bounds; IDE warns if required plugin is absent, disabled or outdated.",
+      "previousTriage": {
+        "verdict": "settings-vendor-plugin",
+        "target": "Settings page, named DBMS/connector, or optional plugin scope",
+        "reviewBasis": "manual-title-slug"
+      },
+      "correctionReason": "Per-project required plugin/version dialog is part of plugin lifecycle."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-scopes.html",
@@ -6686,12 +7888,22 @@
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-todo.html",
       "title": "TODO | DataGrip Documentation",
       "workGroup": "backlog-follow-up",
-      "verdict": "settings-vendor-plugin",
-      "target": "Settings page, named DBMS/connector, or optional plugin scope",
+      "verdict": "new-independent-flow",
+      "target": "DG-NEW-TODO",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "manual-title-slug",
-      "confidence": "low-to-medium: title/slug interpretation, except noted page-body checks",
-      "firstPassKind": "new-candidate"
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
+      "firstPassKind": "new-candidate",
+      "bodyReviewScope": "full-official-article-text",
+      "bodySourceSha256": "de456490d4f8df2a0074122cf42311e06fe2614adfc114a911676ecd0a8cc19d",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-todo.html",
+      "bodyFinding": "Editor | TODO patterns and filters open Add/Edit Pattern/Filter dialogs; recognition, icon and multiline rules feed TODO tool window.",
+      "previousTriage": {
+        "verdict": "settings-vendor-plugin",
+        "target": "Settings page, named DBMS/connector, or optional plugin scope",
+        "reviewBasis": "manual-title-slug"
+      },
+      "correctionReason": "TODO patterns/filter settings belong to the existing TODO candidate."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-database-csv-formats.html",
@@ -6737,9 +7949,13 @@
       "verdict": "settings-vendor-plugin",
       "target": "Settings page, named DBMS/connector, or optional plugin scope",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "manual-title-slug",
-      "confidence": "low-to-medium: title/slug interpretation, except noted page-body checks",
-      "firstPassKind": "new-candidate"
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
+      "firstPassKind": "new-candidate",
+      "bodyReviewScope": "full-official-article-text",
+      "bodySourceSha256": "2da97a2bbe92c172eb334e0faa518131d32d33e37505e3016a3ecaeedac5f29e",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-database-other.html",
+      "bodyFinding": "Database | Other controls Modify dialog cancellation confirmation, Object Migration preview, DDL mapping suggestion, console resolve mode and statement delimiter."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-database-user-parameters.html",
@@ -6761,9 +7977,13 @@
       "verdict": "settings-vendor-plugin",
       "target": "Settings page, named DBMS/connector, or optional plugin scope",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "manual-title-slug",
-      "confidence": "low-to-medium: title/slug interpretation, except noted page-body checks",
-      "firstPassKind": "new-candidate"
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
+      "firstPassKind": "new-candidate",
+      "bodyReviewScope": "full-official-article-text",
+      "bodySourceSha256": "d47e1d37f56321378e40e36e166737c53058754d6eaf44dba01c6feffe17184a",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-database.html",
+      "bodyFinding": "Database settings section is an index of Query Execution, Output and Results, User Parameters, Data Editor, CSV Formats, Dialects, Resolution Scopes and Other."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-diff-and-merge.html",
@@ -7098,10 +8318,12 @@
       "workGroup": "schema-objects",
       "verdict": "existing-96-row",
       "target": "DG-017",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "f44b6126382d6d6d26cf090efe5c46a1d38600f1eb2c688eb9773020f7176650",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/show-all-databases-or-schemas.html",
+      "bodyFinding": "Explorer N of M selects introspection; View Options | All Namespaces shows gray un-introspected schemas; Refresh loads chosen one."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/snowflake.html",
@@ -7454,11 +8676,13 @@
       "verdict": "existing-96-row",
       "target": "DG-095",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "official-page-lead",
-      "confidence": "low: official article lead read; action mapping remains provisional",
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
       "firstPassKind": "new-candidate",
       "bodySourceSha256": "97bf9033abc01d935f90bec9983e59c7088ab9811dbe52d4173f9c3fa4ad3574",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/tool-window-layouts.html",
+      "bodyFinding": "Window | Layouts creates, names, applies, updates, renames or deletes custom layouts; Default cannot be edited/deleted and active layout cannot be deleted. Quick Switch Scheme Ctrl+Backtick switches layouts."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/tool-windows-reference.html",
@@ -7480,11 +8704,13 @@
       "verdict": "existing-96-row",
       "target": "DG-095",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "official-page-lead",
-      "confidence": "low: official article lead read; action mapping remains provisional",
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
       "firstPassKind": "new-candidate",
       "bodySourceSha256": "fd5143b9cdacbfd0f72ec1051dc76b5ec640b08afbee78b1a3eb98aca0b74e6b",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/tool-windows.html",
+      "bodyFinding": "View | Tool Windows, shortcut, header bar or More tool windows opens panels; pin/unpin controls icon visibility. Use Single Tool Window Bar switches header vs side bars; side bars can appear by double-press/hold Alt. Ctrl+Shift+F12 hides/restores all; F12/Escape traverse panel/editor."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/troubleshooting-materials.html",
@@ -7604,10 +8830,12 @@
       "workGroup": "results-grid",
       "verdict": "existing-96-row",
       "target": "DG-062,DG-063,DG-064",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "a227d36a415d5d6719db1ee106ac508eb7177f671a74b08ced3beee8f657f9d7",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/update-data-in-data-editor.html",
+      "bodyFinding": "Grid copy/paste detects CSV format through extractors and fills selected grid cells; pending edit submission is separate."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/update-source-code-of-database-objects.html",
@@ -7652,10 +8880,12 @@
       "workGroup": "project-clone",
       "verdict": "existing-gap-group",
       "target": "DG-GAP-PROJECT-FILES-001",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "7030e108364ff8050dd009b02ac17a175bbe5f7c80eaca8bf8675f78e98eedec",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/use-files-tool-window.html",
+      "bodyFinding": "Files Alt+4 has attached directories, project root, consoles, scripts and scratches; attach/open/create/run/import and Git directory actions vary by node."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/use-git-worktrees.html",
@@ -7708,11 +8938,19 @@
       "title": "Editor basics | DataGrip Documentation",
       "workGroup": "sql-editor",
       "verdict": "existing-96-row",
-      "target": "DG-027,DG-034",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "target": "DG-095",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "4660d675cb468e5d7b7c02192aa68510945d157f867ee9e9da6c22958a7919dd",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/using-code-editor.html",
+      "bodyFinding": "Editor tabs, preview, split, breadcrumbs, popups, scroll markers, tab limit and Ctrl+Shift+F12 are general layout/editor behavior, not SQL name completion or inspection.",
+      "previousTriage": {
+        "verdict": "existing-96-row",
+        "target": "DG-027,DG-034",
+        "reviewBasis": "official-page-lead"
+      },
+      "correctionReason": "General editor layout/tabs/splits, not SQL completion or static inspection."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/using-database-cli-tools.html",
@@ -7914,12 +9152,20 @@
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/version-control-integration.html",
       "title": "Version control | DataGrip Documentation",
       "workGroup": "project-clone",
-      "verdict": "existing-gap-group",
-      "target": "DG-GAP-VCS-FULL-001",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "verdict": "documentation-only",
+      "target": "landing-page",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "1d8ff2d92bbc3a63d475d7b0e9f045649aa9aecf5c8498fcba44cc682cc6dd79",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/version-control-integration.html",
+      "bodyFinding": "VCS landing page points to Git, shortcuts and review pages; no independent action or dialog is described on this page.",
+      "previousTriage": {
+        "verdict": "existing-gap-group",
+        "target": "DG-GAP-VCS-FULL-001",
+        "reviewBasis": "official-page-lead"
+      },
+      "correctionReason": "Full body contains only links to specific workflows; it is not itself a user action."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/version-control-tool-window-console-tab.html",
@@ -8026,11 +9272,13 @@
       "verdict": "existing-gap-group",
       "target": "DG-GAP-ADDITIONAL-UI-001",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "official-page-lead",
-      "confidence": "low: official article lead read; action mapping remains provisional",
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
       "firstPassKind": "unclear",
       "bodySourceSha256": "85b89932ef958639fd45e64f5ba644c6013f1b8d2dd89ede8d6329d8fc929b79",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/viewing-modes.html",
+      "bodyFinding": "Window | Active Tool Window | View Mode (or header options) exposes Dock Pinned, Dock Unpinned, Undock, Float and Window, each with distinct overlay/independence behavior."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/viewing-query-results.html",
@@ -8075,10 +9323,12 @@
       "workGroup": "results-grid",
       "verdict": "existing-96-row",
       "target": "DG-026",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "a5a843f67bb2d0dc938536326a99a9d359181cf5c264ef277cf1d4c319249ec3",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/virtual-columns.html",
+      "bodyFinding": "Explorer table > New | Virtual Column; expression stored in external-data XML; Save external data dialog may appear."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/virtual-foreign-keys.html",
@@ -8134,10 +9384,12 @@
       "workGroup": "sql-editor",
       "verdict": "existing-96-row",
       "target": "DG-027,DG-030,DG-034",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "c40c9f6dc38395294a3537bcd1eef86c091e64a4cddca4532a6cbac7ce0caf03",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/work-with-sql-code.html",
+      "bodyFinding": "SQL editing includes read-only toggle, floating toolbar (Advanced Settings and Menus/Toolbars), line/statement actions, complete statement, clipboard history and fold regions."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/working-offline.html",
@@ -8185,10 +9437,12 @@
       "workGroup": "project-clone",
       "verdict": "existing-gap-group",
       "target": "DG-GAP-PROJECT-FILES-001",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "4313283613addfc0200b7fd61ade16929bcb0898ea6021e3d3fcb9a8438d5042",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/working-with-projects.html",
+      "bodyFinding": "A DataGrip project combines data sources, query consoles, attached local directories and settings; attached directories stay at their disk path. Project settings live in .idea, while themes/plugins are global. Cloned VCS directories appear in Files as attached directories."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/working-with-the-data-editor.html",
@@ -8196,10 +9450,12 @@
       "workGroup": "results-grid",
       "verdict": "existing-96-row",
       "target": "DG-059,DG-062,DG-067",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "60810d583d9e42c19fda3735926207656df64f7bf40120cecdd9646290ce4f0f",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/working-with-the-data-editor.html",
+      "bodyFinding": "Table opens in editor by double-click; Create/Modify/Drop use object dialog and SQL Preview. Read-only toggle protects data editor only, not console/Explorer. Copy Table via drag, F5 or grid Copy to Database opens Import Table mapping."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/working-with-the-ide-features-from-command-line.html",
@@ -8220,10 +9476,12 @@
       "workGroup": "project-clone",
       "verdict": "existing-gap-group",
       "target": "DG-GAP-PROJECT-FILES-001",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "17f8802a7dfbecfe0078fff32588a31dfeef5f42f7c0029ce3ea0ed3db23f72e",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/working-with-user-files.html",
+      "bodyFinding": "Files attach directory, SQL New, Exclude/Include/Detach/Delete have different disk/index results; detach requires confirmation."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/xslt-run-configurations.html",
@@ -8400,6 +9658,83 @@
       "error": "DBMS-specific fields and DDL errors; drop dependencies and SQL preview must be surfaced before destructive execution",
       "success": "OK applies object create/modify/drop; Migration Execute applies selected generated changes to Target",
       "requirementDelta": "Create/modify, drop confirmation and comparison/migration each have distinct dialog, preview and execution states.",
+      "originalUIVerified": false
+    },
+    {
+      "id": "DG-WF-VIEW-CUSTOMIZATION",
+      "relatedBaseline": [
+        "DG-095"
+      ],
+      "sourceUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-appearance.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-editor-tabs.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/files-tool-window.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/tool-windows.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/manipulating-the-tool-windows.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/tool-window-layouts.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/viewing-modes.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/guided-tour-around-the-user-interface.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-preferences-dialog.html"
+      ],
+      "entry": "Settings | Appearance & Behavior | Appearance, Settings | Editor | General | Editor Tabs, View | Tool Windows and tool-window header options",
+      "settings": "Fourteen independent DG-095-VIEW states cover header, menu, tool window bars, modes, layouts, movement, sizing, navigation/status and editor views",
+      "cancel": "Settings Cancel discards pending edits, Apply keeps dialog open, OK applies and closes; other popup/drag cancellation still needs direct original UI test",
+      "error": "Unsupported combinations and restart persistence are not established by official body and require direct test",
+      "success": "Each of fourteen settings or actions changes the documented screen layout; only status-widget persistence is directly documented, remaining restart results are acceptance checks",
+      "requirementDelta": "Do not accept one screenshot as View parity; traverse each option and restoration state.",
+      "originalUIVerified": false
+    },
+    {
+      "id": "DG-WF-PLUGIN-MANAGEMENT",
+      "relatedBaseline": [
+        "DG-GAP-REMOTE-VCS-001",
+        "DG-NEW-PLUGIN-MANAGEMENT"
+      ],
+      "sourceUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/managing-plugins.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/plugins-settings.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-required-plugins.html"
+      ],
+      "entry": "Settings | Plugins; Settings | Appearance & Behavior | Required Plugins",
+      "settings": "Bundled/Marketplace/Suggested/Installed, local ZIP or JAR, custom repository, update source, auto-update, project required plugin/version",
+      "cancel": "Dismiss install or Settings before apply; official body does not establish all cancellation states",
+      "error": "Missing/incompatible plugin, unknown update source, disabled required plugin and proxy/certificate failure surface separate recovery",
+      "success": "Plugin installed/enabled after prompt/restart; required plugin check can notify and enable/install/update when project opens",
+      "requirementDelta": "Enterprise GitHub flow needs Git plugin plus separately installable GitHub plugin and account setup; plugin lifecycle is also an independent UI flow.",
+      "originalUIVerified": false
+    },
+    {
+      "id": "DG-WF-PROJECT-MODEL",
+      "relatedBaseline": [
+        "DG-GAP-PROJECT-FILES-001",
+        "DG-GAP-REMOTE-VCS-001"
+      ],
+      "sourceUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/working-with-projects.html"
+      ],
+      "entry": "Project widget / File | New Project, File | Open, File | New | Project from Version Control",
+      "settings": "Project consists of data sources, consoles, attached directories and .idea settings; attached files stay in place, cloned files appear in Files",
+      "cancel": "Project creation/clone cancellation not established by this article",
+      "error": "Trust/security errors require separate project-security contract",
+      "success": "Project keeps DB sources and attached files while global themes/plugins apply across projects",
+      "requirementDelta": "Git clone must be evaluated as project attachment and opening flow, not only repository URL acceptance",
+      "originalUIVerified": false
+    },
+    {
+      "id": "DG-WF-KEYMAP-CUSTOMIZATION",
+      "relatedBaseline": [
+        "DG-096"
+      ],
+      "sourceUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-keymap.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-preferences-dialog.html"
+      ],
+      "entry": "Settings | Keymap and keyboard/mouse shortcut dialogs",
+      "settings": "Predefined keymap copies into child when edited; action search, shortcut search, conflict inspection, scheme restore/delete",
+      "cancel": "Settings Cancel discards unapplied edits; shortcut dialog cancellation needs direct observation",
+      "error": "System shortcut conflicts are flagged on macOS; Windows national layout behavior documented",
+      "success": "Custom child scheme binds action and can be restored, renamed or removed",
+      "requirementDelta": "Check both physical keystroke behavior and customizable keymap UI flow",
       "originalUIVerified": false
     }
   ]

@@ -87,6 +87,92 @@
         "historicalStatus": "partial",
         "historicalScope": "독립 Windows 앱의 상단에 프로젝트·Git 브랜치·실행 구성·Run·Debug를 배치한다. 왼쪽 Project 도구창과 중앙 편집기를 사용하며, View > Tool Windows와 Window > Active Tool Window에서 도구창을 열고 숨긴다. 도구창 버튼 우클릭과 헤더 Options에서 Move·Hide를 선택하고 버튼을 끌어 가장자리를 바꾼다. 사용자 배치는 모드 전환과 재시작 뒤에도 유지된다.",
         "directParityAssessment": "not-verified"
+      },
+      "official2026_3ViewAcceptance": {
+        "source": "docs/idea-view-customization-20261202.json",
+        "directInstalledObservation": false,
+        "flows": [
+          {
+            "flowId": "IDEA-UI-VIEW-01",
+            "entry": "View | Appearance and Settings | Appearance",
+            "checkpoints": [
+              "Toolbar, Navigation Bar, Tool Window Bars, Status Bar, Status Bar Widgets를 각각 켜고 끈다.",
+              "Main Menu의 Hamburger, Merge with Main Toolbar, Show above Main Toolbar 세 상태의 배치와 메뉴 진입을 대조한다.",
+              "Navigation Bar 위치 및 필드·메서드 표시 하위 선택, Keep popups open for toggle items의 연속 토글·Esc·포커스 이탈 결과를 확인한다."
+            ],
+            "persistence": "원본 문서가 재시작 상태를 확정하지 않으므로 저장 후 재시작을 설치본에서 검증한다."
+          },
+          {
+            "flowId": "IDEA-UI-VIEW-02",
+            "entry": "View | Tool Windows, left/right stripes, More tool windows",
+            "checkpoints": [
+              "조건부 Project/Run/Database 창을 표시하고 stripe 버튼의 생성·위치·이름·미배치 창 More 메뉴를 확인한다.",
+              "활성 창 숨기기, 모든 창 숨기기, 직전 열린 창 집합 복원의 전환 결과를 확인한다.",
+              "에디터와 도구창 포커스 이동, 헤더 Group Tabs의 탭·드롭다운 상태를 확인한다."
+            ],
+            "persistence": "설치본을 재시작해 열린 창 집합과 버튼 위치의 저장 결과를 검증한다."
+          },
+          {
+            "flowId": "IDEA-UI-VIEW-03",
+            "entry": "Tool window header Move to, drag, Window | Active Tool Window | Resize",
+            "checkpoints": [
+              "좌우·상하 도킹 이동, splitter 드래그와 키보드 Resize 결과를 비교한다.",
+              "Remember size for each tool window와 widescreen/side-by-side를 켠 상태의 크기·배치를 확인한다.",
+              "별도 에디터 프레임으로 이동하고 메인 프레임으로 복귀한다."
+            ],
+            "persistence": "창별 크기 및 프레임 위치가 종료·재시작 후 어떻게 복구되는지는 설치본에서 확인한다."
+          },
+          {
+            "flowId": "IDEA-UI-VIEW-04",
+            "entry": "Window | Active Tool Window | View Mode or header menu",
+            "checkpoints": [
+              "Dock Pinned과 Dock Unpinned의 비활성 시 표시 차이를 확인한다.",
+              "Undock, Float, Window 각각에서 에디터 덮기·메인 창 동행·독립 창 결과를 확인한다.",
+              "모드 변경 중 포커스, 다른 도구창 열기, 닫기·취소의 상태 전이를 확인한다."
+            ],
+            "persistence": "모드 상태의 종료·재시작 유지 여부는 설치본에서 확인한다."
+          },
+          {
+            "flowId": "IDEA-UI-VIEW-05",
+            "entry": "Window | Layouts and Quick Switch Scheme",
+            "checkpoints": [
+              "Save Current Layout as New, Save Changes, Apply를 각각 실행한다.",
+              "Rename/Delete와 Default 복원을 확인하며 Default·현재 사용 레이아웃의 제한을 표시한다.",
+              "Quick Switch Scheme과 메뉴에서 같은 레이아웃을 적용해 위치·크기·모드를 비교한다."
+            ],
+            "persistence": "저장한 레이아웃의 재시작 후 복원과 실패를 설치본에서 검증한다."
+          },
+          {
+            "flowId": "IDEA-UI-VIEW-06",
+            "entry": "View | Appearance, Quick Switch Scheme, Find Action",
+            "checkpoints": [
+              "Full Screen, Distraction Free, Presentation, Zen, Compact 각각의 진입·해제를 확인한다.",
+              "도구창·메뉴·편집기 글꼴·상태바의 각 모드 표시 결과를 대조한다.",
+              "다른 모드와 순차 전환하고 원래 배치로 복원한다."
+            ],
+            "persistence": "마지막 모드의 재시작 정책은 설치본에서 확인한다."
+          },
+          {
+            "flowId": "IDEA-UI-VIEW-07",
+            "entry": "Settings | Editor | General | Editor Tabs and Appearance",
+            "checkpoints": [
+              "탭 위치·숨김·스크롤·압축·다중행·pinned 별도 행을 변경한다.",
+              "preview tab, 탭 한도, 닫기 뒤 다음 탭 선택 결과를 확인한다.",
+              "코드 전구·인레이·미리보기 표시와 설정 적용을 대조한다."
+            ],
+            "persistence": "설정 저장·재열기와 다중 편집기 그룹 결과를 확인한다."
+          },
+          {
+            "flowId": "IDEA-UI-VIEW-08",
+            "entry": "Settings | Appearance & Behavior | Menus and Toolbars",
+            "checkpoints": [
+              "Main Toolbar와 Main Menu에 Add Action·구분선을 추가하고 순서를 바꾼다.",
+              "숨김·삭제·아이콘 교체 뒤 실제 상단 위치와 메뉴 팝업을 확인한다.",
+              "Restore로 기본 배치를 되돌리고 설정 저장·재시작 결과를 확인한다."
+            ],
+            "persistence": "사용자 구성을 저장하고 재시작 뒤 위치·동작을 설치본에서 검증한다."
+          }
+        ]
       }
     },
     {
@@ -5082,6 +5168,22 @@
         "historicalStatus": "host-provided",
         "historicalScope": "VS Code 설정·프로필 동기화 기반을 재사용한다.",
         "directParityAssessment": "not-verified"
+      },
+      "official2026_3ViewAcceptance": {
+        "source": "docs/idea-view-customization-20261202.json",
+        "directInstalledObservation": false,
+        "flows": [
+          {
+            "flowId": "IDEA-UI-VIEW-10",
+            "entry": "Backup and Sync settings or manual ZIP export/import",
+            "checkpoints": [
+              "메뉴·툴바·도구창·플러그인 활성 상태의 저장 범위를 확인한다.",
+              "ZIP export/import 및 이전 버전 설정 가져오기의 결과를 확인한다.",
+              "동기화 실패·충돌·오프라인 상황과 복구 이력을 표시한다."
+            ],
+            "persistence": "JetBrains 계정 서비스 대신 Rocketbrain 자체 저장·동기 방식의 UI 결과를 검증한다."
+          }
+        ]
       }
     },
     {
@@ -5170,6 +5272,22 @@
         "historicalStatus": "host-provided",
         "historicalScope": "VS Code의 확장 설치·갱신 기능과 Rocketbrain VSIX 배포를 사용한다.",
         "directParityAssessment": "not-verified"
+      },
+      "official2026_3ViewAcceptance": {
+        "source": "docs/idea-view-customization-20261202.json",
+        "directInstalledObservation": false,
+        "flows": [
+          {
+            "flowId": "IDEA-UI-VIEW-09",
+            "entry": "Settings | Plugins and Required Plugins",
+            "checkpoints": [
+              "Installed/Bundled/Suggested/Marketplace/사용자 저장소에서 검색·정렬·상세·의존성을 확인한다.",
+              "Marketplace/ZIP 설치, 활성·비활성, 업데이트, 제거와 번들 제거 제한을 확인한다.",
+              "재시작 요구, 프로젝트별 필수 버전 하한·상한, 누락 알림 및 메뉴·도구창 표시 변화와 저장소 URL 추가·제거를 확인한다."
+            ],
+            "persistence": "재시작 후 활성 상태와 기능 메뉴·도구창의 표시 결과를 확인한다."
+          }
+        ]
       }
     },
     {

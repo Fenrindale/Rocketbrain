@@ -71,8 +71,10 @@
       "host-provided": 1
     },
     "independentGapGroups": 20,
-    "listedOfficialVendorTypes": 29,
-    "desktopEndToEndVendorScopesObserved": 2
+    "listedOfficialVendorTypes": 51,
+    "desktopEndToEndVendorScopesObserved": 2,
+    "completeSupportVendorTypes": 29,
+    "basicSupportVendorTypes": 22
   },
   "rows": [
     {
@@ -3243,6 +3245,222 @@
         "historicalScope": "독립 Windows 앱의 왼쪽 Database Explorer에 저장 데이터 소스와 JDBC 프로필을 함께 표시한다. SQL 콘솔은 중앙에, 실행 결과 그리드는 아래에 열린다. View > Tool Windows에서 Database Explorer·Database Output·Files를 열거나 숨길 수 있다. 기본 사이드바 위치 변경은 모드 전환과 재시작 뒤에도 유지된다.",
         "installedEvidence": "docs/desktop-0280-installed-verification-20261202.md",
         "directParityAssessment": "not-verified"
+      },
+      "viewCustomizationAcceptance": {
+        "sourceUrls": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/settings-appearance.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/settings-editor-tabs.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/files-tool-window.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/tool-windows.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/manipulating-the-tool-windows.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/tool-window-layouts.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/viewing-modes.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/guided-tour-around-the-user-interface.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/settings-preferences-dialog.html"
+        ],
+        "evidenceKind": "official-documentation-contract; original UI clicks and Rocketbrain installed parity unverified",
+        "states": [
+          {
+            "id": "DG-095-VIEW-01",
+            "name": "Main menu placement",
+            "entry": "Settings | Appearance & Behavior | Appearance | Main menu (Windows/Linux)",
+            "options": [
+              "Hide under Hamburger Button",
+              "Merge with Main Toolbar",
+              "Show above Main Toolbar"
+            ],
+            "applyResult": "Menu moves to selected header position",
+            "cancelResult": "not documented; direct test required",
+            "restartAcceptance": "selected mode should be restored after app restart; direct test required",
+            "settingsCancelResult": "Settings Cancel discards pending changes; Apply keeps the dialog open and OK applies then closes (official Settings dialog); original UI not clicked"
+          },
+          {
+            "id": "DG-095-VIEW-02",
+            "name": "Compact mode",
+            "entry": "Settings | Appearance & Behavior | Appearance | Compact mode",
+            "options": [
+              "off",
+              "on"
+            ],
+            "applyResult": "Toolbar/header heights and spacing change",
+            "cancelResult": "not documented; direct test required",
+            "restartAcceptance": "selected density should be restored; direct test required",
+            "settingsCancelResult": "Settings Cancel discards pending changes; Apply keeps the dialog open and OK applies then closes (official Settings dialog); original UI not clicked"
+          },
+          {
+            "id": "DG-095-VIEW-03",
+            "name": "Tool window bars and names",
+            "entry": "Settings | Appearance & Behavior | Appearance | Tool Windows",
+            "options": [
+              "Show tool window bars",
+              "Show tool window names"
+            ],
+            "applyResult": "Edge bars and names show or hide according to toggles",
+            "cancelResult": "not documented; direct test required",
+            "restartAcceptance": "bar/name visibility should be restored; direct test required",
+            "settingsCancelResult": "Settings Cancel discards pending changes; Apply keeps the dialog open and OK applies then closes (official Settings dialog); original UI not clicked"
+          },
+          {
+            "id": "DG-095-VIEW-04",
+            "name": "Widescreen layout",
+            "entry": "Settings | Appearance & Behavior | Appearance | Tool Windows",
+            "options": [
+              "Widescreen tool window layout"
+            ],
+            "applyResult": "Vertical windows use full height with horizontal window width constrained",
+            "cancelResult": "not documented; direct test required",
+            "restartAcceptance": "selected geometry should be restored; direct test required",
+            "settingsCancelResult": "Settings Cancel discards pending changes; Apply keeps the dialog open and OK applies then closes (official Settings dialog); original UI not clicked"
+          },
+          {
+            "id": "DG-095-VIEW-05",
+            "name": "Side-by-side layout",
+            "entry": "Settings | Appearance & Behavior | Appearance | Tool Windows",
+            "options": [
+              "Side-by-side layout on the left",
+              "Side-by-side layout on the right"
+            ],
+            "applyResult": "Top and bottom attached windows share left/right side in two columns",
+            "cancelResult": "not documented; direct test required",
+            "restartAcceptance": "selected side arrangement should be restored; direct test required",
+            "settingsCancelResult": "Settings Cancel discards pending changes; Apply keeps the dialog open and OK applies then closes (official Settings dialog); original UI not clicked"
+          },
+          {
+            "id": "DG-095-VIEW-06",
+            "name": "Remember tool window size",
+            "entry": "Settings | Appearance & Behavior | Appearance | Tool Windows",
+            "options": [
+              "Remember size for each tool window"
+            ],
+            "applyResult": "Each tool window keeps its individual width when switched/reopened",
+            "cancelResult": "not documented; direct test required",
+            "restartAcceptance": "individual sizes should be restored; direct test required",
+            "settingsCancelResult": "Settings Cancel discards pending changes; Apply keeps the dialog open and OK applies then closes (official Settings dialog); original UI not clicked"
+          },
+          {
+            "id": "DG-095-VIEW-07",
+            "name": "Toggle menu persistence",
+            "entry": "Settings | Appearance & Behavior | Appearance | UI Options",
+            "options": [
+              "Keep popups open for toggle items"
+            ],
+            "applyResult": "Toggle menus stay open until focus changes or Escape",
+            "cancelResult": "Escape closes menu per official docs",
+            "restartAcceptance": "preference should be restored; direct test required",
+            "settingsCancelResult": "Settings Cancel discards pending changes; Apply keeps the dialog open and OK applies then closes (official Settings dialog); original UI not clicked"
+          },
+          {
+            "id": "DG-095-VIEW-08",
+            "name": "Editor tabs",
+            "entry": "Settings | Editor | General | Editor Tabs",
+            "options": [
+              "tab placement",
+              "preview tab",
+              "tab limit",
+              "opening/closing policy",
+              "database title shortening"
+            ],
+            "applyResult": "Editor tab position, preview and close behavior follow settings",
+            "cancelResult": "not documented; direct test required",
+            "restartAcceptance": "tab policy should be restored; direct test required",
+            "settingsCancelResult": "Settings Cancel discards pending changes; Apply keeps the dialog open and OK applies then closes (official Settings dialog); original UI not clicked"
+          },
+          {
+            "id": "DG-095-VIEW-09",
+            "name": "Files views and sidebar",
+            "entry": "Files tool window header options / View | Tool Windows | Files",
+            "options": [
+              "Files",
+              "Open Files",
+              "Changed Files",
+              "Scratches and Consoles",
+              "Group Tabs",
+              "View Mode",
+              "Move to"
+            ],
+            "applyResult": "Files content and sidebar placement switch; Remove from Sidebar hides button",
+            "cancelResult": "not documented; direct test required",
+            "restartAcceptance": "view and placement should be restored; direct test required"
+          },
+          {
+            "id": "DG-095-VIEW-10",
+            "name": "Tool window pinning and bar location",
+            "entry": "Tool window bar right-click / More tool windows; Ctrl+Shift+A > Use Single Tool Window Bar; View | Appearance | Tool Window Bars",
+            "options": [
+              "pin icon",
+              "unpin icon",
+              "header single bar",
+              "side tool window bars",
+              "show tool window names"
+            ],
+            "applyResult": "Header or side bars and chosen pinned icons appear; unpinned items remain in More tool windows",
+            "cancelResult": "popup dismissal behavior not documented; direct test required",
+            "restartAcceptance": "bar location and pin states should be restored; direct test required"
+          },
+          {
+            "id": "DG-095-VIEW-11",
+            "name": "Tool window view mode",
+            "entry": "Window | Active Tool Window | View Mode or tool window header > View Mode",
+            "options": [
+              "Dock Pinned",
+              "Dock Unpinned",
+              "Undock",
+              "Float",
+              "Window"
+            ],
+            "applyResult": "Panel occupies dock, overlay, floating or independent window according to mode",
+            "cancelResult": "popup dismissal behavior not documented; direct test required",
+            "restartAcceptance": "chosen view mode should be restored; direct test required"
+          },
+          {
+            "id": "DG-095-VIEW-12",
+            "name": "Saved tool window layouts",
+            "entry": "Window | Layouts; Ctrl+Backtick > Layout",
+            "options": [
+              "Save Current Layout as New",
+              "Save Changes in Current Layout",
+              "Apply",
+              "Rename",
+              "Delete",
+              "Default / Shift+F12"
+            ],
+            "applyResult": "Named layout stores tool window position, size and mode; Default restores factory arrangement",
+            "cancelResult": "Save dialog cancellation needs direct observation; Default and current layout deletion are disallowed per official docs",
+            "restartAcceptance": "named layouts and selected arrangement should be restored; direct test required"
+          },
+          {
+            "id": "DG-095-VIEW-13",
+            "name": "Move, resize and separate frames",
+            "entry": "Drag panel icon/header or Window | Active Tool Window | Move to/Resize",
+            "options": [
+              "move to edge",
+              "drag to split",
+              "border resize",
+              "Ctrl+Alt+Shift+Arrow",
+              "Maximize Tool Window",
+              "move to separate frame"
+            ],
+            "applyResult": "Panel changes dock, geometry or frame as selected; individual size follows Remember size setting",
+            "cancelResult": "drag cancellation needs direct observation",
+            "restartAcceptance": "saved layout geometry should be restored; direct test required"
+          },
+          {
+            "id": "DG-095-VIEW-14",
+            "name": "Navigation bar, status bar and toolbar",
+            "entry": "View | Appearance | Navigation Bar / Status Bar / Toolbar; status bar context menu",
+            "options": [
+              "navigation top",
+              "navigation in status bar",
+              "navigation hidden",
+              "status bar show/hide",
+              "toolbar show/hide",
+              "status widget order and visibility"
+            ],
+            "applyResult": "Chosen bars and widgets appear in selected location; status widgets can be dragged",
+            "cancelResult": "menu dismissal needs direct observation",
+            "restartAcceptance": "status widget layout is documented to persist; other placements need direct test"
+          }
+        ]
       }
     },
     {
@@ -3278,6 +3496,32 @@
         "historicalScope": "언어와 편집 컨텍스트에 맞춰 실행 키를 연결하고, 결과 탭의 접근 가능한 키보드 선택과 원래 SQL 편집기로 돌아가는 명령을 제공한다. 결과 그리드의 데이터 셀에는 단일 Tab 진입점이 있으며, 방향키와 Home·End로 보이는 셀을 이동한다. SQL 편집기 상단의 쿼리 실행과 결과 열기, 셀의 메뉴 진입을 각각 제공한다. 하단 Query Results의 Show Result SQL에서 선택한 결과의 캡처 SQL을 열 수 있다.",
         "installedEvidence": "docs/desktop-0280-installed-verification-20261202.md",
         "directParityAssessment": "not-verified"
+      },
+      "keymapCustomizationAcceptance": {
+        "sourceUrls": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/settings-keymap.html"
+        ],
+        "evidenceKind": "official-documentation-contract; original UI and Rocketbrain parity unverified",
+        "states": [
+          {
+            "id": "DG-096-KEYMAP-01",
+            "entry": "Settings | Keymap",
+            "action": "Edit predefined keymap shortcut",
+            "result": "Child custom keymap created; predefined keymap unchanged"
+          },
+          {
+            "id": "DG-096-KEYMAP-02",
+            "entry": "Settings | Keymap | Find Action by Shortcut",
+            "action": "Search keystroke, open Keyboard Shortcut or Mouse Shortcut dialog, assign or remove shortcut",
+            "result": "Action binding changes in selected custom keymap"
+          },
+          {
+            "id": "DG-096-KEYMAP-03",
+            "entry": "Settings | Keymap | keymap actions",
+            "action": "Duplicate, Rename, Restore Defaults or Delete custom keymap",
+            "result": "Custom scheme changes; base scheme remains available"
+          }
+        ]
       }
     }
   ],
@@ -3611,175 +3855,412 @@
       "name": "Amazon DocumentDB",
       "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
       "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
-      "fullReferenceProductParityVerified": false
+      "fullReferenceProductParityVerified": false,
+      "supportTier": "complete"
     },
     {
       "name": "Amazon DynamoDB",
       "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
       "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
-      "fullReferenceProductParityVerified": false
+      "fullReferenceProductParityVerified": false,
+      "supportTier": "complete"
     },
     {
       "name": "Amazon Redshift",
       "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
       "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
-      "fullReferenceProductParityVerified": false
+      "fullReferenceProductParityVerified": false,
+      "supportTier": "complete"
     },
     {
       "name": "Apache Cassandra",
       "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
       "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
-      "fullReferenceProductParityVerified": false
+      "fullReferenceProductParityVerified": false,
+      "supportTier": "complete"
     },
     {
       "name": "Apache Derby",
       "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
       "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
-      "fullReferenceProductParityVerified": false
+      "fullReferenceProductParityVerified": false,
+      "supportTier": "complete"
     },
     {
       "name": "Apache Hive",
       "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
       "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
-      "fullReferenceProductParityVerified": false
+      "fullReferenceProductParityVerified": false,
+      "supportTier": "complete"
     },
     {
       "name": "Azure SQL Database",
       "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
       "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
-      "fullReferenceProductParityVerified": false
+      "fullReferenceProductParityVerified": false,
+      "supportTier": "complete"
     },
     {
       "name": "ClickHouse",
       "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
       "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
-      "fullReferenceProductParityVerified": false
+      "fullReferenceProductParityVerified": false,
+      "supportTier": "complete"
     },
     {
       "name": "CockroachDB",
       "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
       "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
-      "fullReferenceProductParityVerified": false
+      "fullReferenceProductParityVerified": false,
+      "supportTier": "complete"
     },
     {
       "name": "Couchbase Query Service",
       "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
       "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
-      "fullReferenceProductParityVerified": false
+      "fullReferenceProductParityVerified": false,
+      "supportTier": "complete"
     },
     {
       "name": "DuckDB",
       "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
       "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
-      "fullReferenceProductParityVerified": false
+      "fullReferenceProductParityVerified": false,
+      "supportTier": "complete"
     },
     {
       "name": "Exasol",
       "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
       "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
-      "fullReferenceProductParityVerified": false
+      "fullReferenceProductParityVerified": false,
+      "supportTier": "complete"
     },
     {
       "name": "Google BigQuery",
       "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
       "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
-      "fullReferenceProductParityVerified": false
+      "fullReferenceProductParityVerified": false,
+      "supportTier": "complete"
     },
     {
       "name": "Greenplum",
       "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
       "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
-      "fullReferenceProductParityVerified": false
+      "fullReferenceProductParityVerified": false,
+      "supportTier": "complete"
     },
     {
       "name": "H2",
       "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
       "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
-      "fullReferenceProductParityVerified": false
+      "fullReferenceProductParityVerified": false,
+      "supportTier": "complete"
     },
     {
       "name": "HSQLDB",
       "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
       "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
-      "fullReferenceProductParityVerified": false
+      "fullReferenceProductParityVerified": false,
+      "supportTier": "complete"
     },
     {
       "name": "IBM Db2 LUW",
       "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
       "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
-      "fullReferenceProductParityVerified": false
+      "fullReferenceProductParityVerified": false,
+      "supportTier": "complete"
     },
     {
       "name": "MariaDB",
       "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
       "desktopInstalledScope": "0.28.0: MariaDB 11.4.8 connection, SQL, grid edit, commit, external lookup",
-      "fullReferenceProductParityVerified": false
+      "fullReferenceProductParityVerified": false,
+      "supportTier": "complete"
     },
     {
       "name": "Microsoft SQL Server",
       "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
       "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
-      "fullReferenceProductParityVerified": false
+      "fullReferenceProductParityVerified": false,
+      "supportTier": "complete"
     },
     {
       "name": "Microsoft SQL Server LocalDB",
       "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
       "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
-      "fullReferenceProductParityVerified": false
+      "fullReferenceProductParityVerified": false,
+      "supportTier": "complete"
     },
     {
       "name": "MongoDB",
       "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
       "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
-      "fullReferenceProductParityVerified": false
+      "fullReferenceProductParityVerified": false,
+      "supportTier": "complete"
     },
     {
       "name": "MySQL",
       "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
       "desktopInstalledScope": "0.28.0: MySQL 8.4.13 connection, SQL, grid edit, commit, external lookup",
-      "fullReferenceProductParityVerified": false
+      "fullReferenceProductParityVerified": false,
+      "supportTier": "complete"
     },
     {
       "name": "Oracle",
       "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
       "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
-      "fullReferenceProductParityVerified": false
+      "fullReferenceProductParityVerified": false,
+      "supportTier": "complete"
     },
     {
       "name": "PostgreSQL",
       "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
       "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
-      "fullReferenceProductParityVerified": false
+      "fullReferenceProductParityVerified": false,
+      "supportTier": "complete"
     },
     {
       "name": "Redis",
       "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
       "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
-      "fullReferenceProductParityVerified": false
+      "fullReferenceProductParityVerified": false,
+      "supportTier": "complete"
     },
     {
       "name": "Snowflake",
       "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
       "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
-      "fullReferenceProductParityVerified": false
+      "fullReferenceProductParityVerified": false,
+      "supportTier": "complete"
     },
     {
       "name": "SQLite",
       "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
       "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
-      "fullReferenceProductParityVerified": false
+      "fullReferenceProductParityVerified": false,
+      "supportTier": "complete"
     },
     {
       "name": "Sybase ASE",
       "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
       "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
-      "fullReferenceProductParityVerified": false
+      "fullReferenceProductParityVerified": false,
+      "supportTier": "complete"
     },
     {
       "name": "Vertica",
       "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
       "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
-      "fullReferenceProductParityVerified": false
+      "fullReferenceProductParityVerified": false,
+      "supportTier": "complete"
+    },
+    {
+      "name": "Amazon Athena",
+      "supportTier": "basic",
+      "reference": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "supportDefinitionReference": "https://www.jetbrains.com/help/datagrip/2026.3/managing-data-sources.html",
+      "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
+      "fullReferenceProductParityVerified": false,
+      "acceptanceScope": "JDBC connection and standard metadata, SQL:2016 highlighting without dialect error inspections; query and grid edit depend on driver/server capability"
+    },
+    {
+      "name": "Apache Ignite",
+      "supportTier": "basic",
+      "reference": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "supportDefinitionReference": "https://www.jetbrains.com/help/datagrip/2026.3/managing-data-sources.html",
+      "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
+      "fullReferenceProductParityVerified": false,
+      "acceptanceScope": "JDBC connection and standard metadata, SQL:2016 highlighting without dialect error inspections; query and grid edit depend on driver/server capability"
+    },
+    {
+      "name": "Apache Phoenix",
+      "supportTier": "basic",
+      "reference": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "supportDefinitionReference": "https://www.jetbrains.com/help/datagrip/2026.3/managing-data-sources.html",
+      "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
+      "fullReferenceProductParityVerified": false,
+      "acceptanceScope": "JDBC connection and standard metadata, SQL:2016 highlighting without dialect error inspections; query and grid edit depend on driver/server capability"
+    },
+    {
+      "name": "Apache Spark",
+      "supportTier": "basic",
+      "reference": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "supportDefinitionReference": "https://www.jetbrains.com/help/datagrip/2026.3/managing-data-sources.html",
+      "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
+      "fullReferenceProductParityVerified": false,
+      "acceptanceScope": "JDBC connection and standard metadata, SQL:2016 highlighting without dialect error inspections; query and grid edit depend on driver/server capability"
+    },
+    {
+      "name": "Databricks",
+      "supportTier": "basic",
+      "reference": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "supportDefinitionReference": "https://www.jetbrains.com/help/datagrip/2026.3/managing-data-sources.html",
+      "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
+      "fullReferenceProductParityVerified": false,
+      "acceptanceScope": "JDBC connection and standard metadata, SQL:2016 highlighting without dialect error inspections; query and grid edit depend on driver/server capability"
+    },
+    {
+      "name": "Denodo",
+      "supportTier": "basic",
+      "reference": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "supportDefinitionReference": "https://www.jetbrains.com/help/datagrip/2026.3/managing-data-sources.html",
+      "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
+      "fullReferenceProductParityVerified": false,
+      "acceptanceScope": "JDBC connection and standard metadata, SQL:2016 highlighting without dialect error inspections; query and grid edit depend on driver/server capability"
+    },
+    {
+      "name": "Elasticsearch",
+      "supportTier": "basic",
+      "reference": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "supportDefinitionReference": "https://www.jetbrains.com/help/datagrip/2026.3/managing-data-sources.html",
+      "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
+      "fullReferenceProductParityVerified": false,
+      "acceptanceScope": "JDBC connection and standard metadata, SQL:2016 highlighting without dialect error inspections; query and grid edit depend on driver/server capability"
+    },
+    {
+      "name": "Firebird",
+      "supportTier": "basic",
+      "reference": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "supportDefinitionReference": "https://www.jetbrains.com/help/datagrip/2026.3/managing-data-sources.html",
+      "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
+      "fullReferenceProductParityVerified": false,
+      "acceptanceScope": "JDBC connection and standard metadata, SQL:2016 highlighting without dialect error inspections; query and grid edit depend on driver/server capability"
+    },
+    {
+      "name": "Google Cloud Spanner",
+      "supportTier": "basic",
+      "reference": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "supportDefinitionReference": "https://www.jetbrains.com/help/datagrip/2026.3/managing-data-sources.html",
+      "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
+      "fullReferenceProductParityVerified": false,
+      "acceptanceScope": "JDBC connection and standard metadata, SQL:2016 highlighting without dialect error inspections; query and grid edit depend on driver/server capability"
+    },
+    {
+      "name": "IBM Informix",
+      "supportTier": "basic",
+      "reference": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "supportDefinitionReference": "https://www.jetbrains.com/help/datagrip/2026.3/managing-data-sources.html",
+      "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
+      "fullReferenceProductParityVerified": false,
+      "acceptanceScope": "JDBC connection and standard metadata, SQL:2016 highlighting without dialect error inspections; query and grid edit depend on driver/server capability"
+    },
+    {
+      "name": "InterSystems IRIS",
+      "supportTier": "basic",
+      "reference": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "supportDefinitionReference": "https://www.jetbrains.com/help/datagrip/2026.3/managing-data-sources.html",
+      "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
+      "fullReferenceProductParityVerified": false,
+      "acceptanceScope": "JDBC connection and standard metadata, SQL:2016 highlighting without dialect error inspections; query and grid edit depend on driver/server capability"
+    },
+    {
+      "name": "Mimer SQL",
+      "supportTier": "basic",
+      "reference": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "supportDefinitionReference": "https://www.jetbrains.com/help/datagrip/2026.3/managing-data-sources.html",
+      "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
+      "fullReferenceProductParityVerified": false,
+      "acceptanceScope": "JDBC connection and standard metadata, SQL:2016 highlighting without dialect error inspections; query and grid edit depend on driver/server capability"
+    },
+    {
+      "name": "OpenEdge",
+      "supportTier": "basic",
+      "reference": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "supportDefinitionReference": "https://www.jetbrains.com/help/datagrip/2026.3/managing-data-sources.html",
+      "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
+      "fullReferenceProductParityVerified": false,
+      "acceptanceScope": "JDBC connection and standard metadata, SQL:2016 highlighting without dialect error inspections; query and grid edit depend on driver/server capability"
+    },
+    {
+      "name": "Presto",
+      "supportTier": "basic",
+      "reference": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "supportDefinitionReference": "https://www.jetbrains.com/help/datagrip/2026.3/managing-data-sources.html",
+      "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
+      "fullReferenceProductParityVerified": false,
+      "acceptanceScope": "JDBC connection and standard metadata, SQL:2016 highlighting without dialect error inspections; query and grid edit depend on driver/server capability"
+    },
+    {
+      "name": "SAP HANA",
+      "supportTier": "basic",
+      "reference": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "supportDefinitionReference": "https://www.jetbrains.com/help/datagrip/2026.3/managing-data-sources.html",
+      "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
+      "fullReferenceProductParityVerified": false,
+      "acceptanceScope": "JDBC connection and standard metadata, SQL:2016 highlighting without dialect error inspections; query and grid edit depend on driver/server capability"
+    },
+    {
+      "name": "SingleStore",
+      "supportTier": "basic",
+      "reference": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "supportDefinitionReference": "https://www.jetbrains.com/help/datagrip/2026.3/managing-data-sources.html",
+      "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
+      "fullReferenceProductParityVerified": false,
+      "acceptanceScope": "JDBC connection and standard metadata, SQL:2016 highlighting without dialect error inspections; query and grid edit depend on driver/server capability"
+    },
+    {
+      "name": "Tarantool",
+      "supportTier": "basic",
+      "reference": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "supportDefinitionReference": "https://www.jetbrains.com/help/datagrip/2026.3/managing-data-sources.html",
+      "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
+      "fullReferenceProductParityVerified": false,
+      "acceptanceScope": "JDBC connection and standard metadata, SQL:2016 highlighting without dialect error inspections; query and grid edit depend on driver/server capability"
+    },
+    {
+      "name": "Teradata Vantage",
+      "supportTier": "basic",
+      "reference": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "supportDefinitionReference": "https://www.jetbrains.com/help/datagrip/2026.3/managing-data-sources.html",
+      "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
+      "fullReferenceProductParityVerified": false,
+      "acceptanceScope": "JDBC connection and standard metadata, SQL:2016 highlighting without dialect error inspections; query and grid edit depend on driver/server capability"
+    },
+    {
+      "name": "TiDB",
+      "supportTier": "basic",
+      "reference": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "supportDefinitionReference": "https://www.jetbrains.com/help/datagrip/2026.3/managing-data-sources.html",
+      "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
+      "fullReferenceProductParityVerified": false,
+      "acceptanceScope": "JDBC connection and standard metadata, SQL:2016 highlighting without dialect error inspections; query and grid edit depend on driver/server capability"
+    },
+    {
+      "name": "TmaxTibero",
+      "supportTier": "basic",
+      "reference": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "supportDefinitionReference": "https://www.jetbrains.com/help/datagrip/2026.3/managing-data-sources.html",
+      "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
+      "fullReferenceProductParityVerified": false,
+      "acceptanceScope": "JDBC connection and standard metadata, SQL:2016 highlighting without dialect error inspections; query and grid edit depend on driver/server capability"
+    },
+    {
+      "name": "Trino",
+      "supportTier": "basic",
+      "reference": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "supportDefinitionReference": "https://www.jetbrains.com/help/datagrip/2026.3/managing-data-sources.html",
+      "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
+      "fullReferenceProductParityVerified": false,
+      "acceptanceScope": "JDBC connection and standard metadata, SQL:2016 highlighting without dialect error inspections; query and grid edit depend on driver/server capability"
+    },
+    {
+      "name": "YugabyteDB",
+      "supportTier": "basic",
+      "reference": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "supportDefinitionReference": "https://www.jetbrains.com/help/datagrip/2026.3/managing-data-sources.html",
+      "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
+      "fullReferenceProductParityVerified": false,
+      "acceptanceScope": "JDBC connection and standard metadata, SQL:2016 highlighting without dialect error inspections; query and grid edit depend on driver/server capability"
     }
-  ]
+  ],
+  "vendorSupportTierEvidence": {
+    "sourceUrls": [
+      "https://www.jetbrains.com/help/datagrip/2026.3/managing-data-sources.html",
+      "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html"
+    ],
+    "completeSupport": "29 named DBMS: enhanced introspection, code completion, inspections and quick fixes according to the official Data sources article",
+    "basicSupport": "22 named DBMS: JDBC metadata introspection and SQL:2016 highlighting; vendor-specific objects may be absent and SQL errors are not highlighted",
+    "fullParityOrGridEditInferredFromListing": false,
+    "originalUIVerified": false
+  }
 }
