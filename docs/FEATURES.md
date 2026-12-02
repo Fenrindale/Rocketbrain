@@ -18,6 +18,8 @@ IntelliJ 프로젝트 가져오기는 기존 기능표에 독립 흐름으로 �
 
 IDEA-015의 Ctrl+클릭 실패를 0.28.1에서 다시 조사했다. 설치된 IntelliJ IDEA 2026.3의 링크·선언 미리보기·새 탭 이동·뒤로 가기를 [직접 관찰](idea-ctrl-click-observation-20261202.md)했다. Rocketbrain에서는 Gradle 8.4를 Java 25로 가져오던 호환성 문제와 시작 중 첫 클릭이 인덱싱 전에 소멸하는 문제를 수정했다. **0.28.1 격리 설치본의 17모듈 Gradle 프로젝트에서 시작 중 한 번 누른 Ctrl+클릭이 추가 입력 없이 82.2초 후 선언으로 이동했다.** 준비 후 링크·소스 선언 팝업·모듈 간 이동·뒤로 가기·JDK 정의 열기와 Database 모드로 연 Spring Maven 프로젝트의 Java 선언 이동도 확인했다. [실제 설치본 검증과 남은 범위](java-ctrl-click-0281-installed-verification-20261202.md)
 
+사용자의 실제 Rocketbrain 환경에서는 **모든 Java 메서드 Ctrl+클릭이 반응하지 않는다**는 보고가 남아 있다. 위 격리 표본의 성공으로 이 문제를 해결 판정하지 않는다. 같은 환경에서 실패 상태, 엔진·프로젝트 준비 상태, 포커스와 입력 경로를 재현해 원인을 확인해야 한다.
+
 Desktop Windows 키맵은 JetBrains 2026.3 공식 Windows 요약표의 고유 입력·동작 400쌍을 추적한다. 이 요약표 밖의 공식 도움말 입력 후보도 최소 34개다. 기존 릴리스의 연결·입력 기록은 400개지만 **현재 0.28.1 설치본에서 같은 400개를 다시 눌러 열린 화면과 결과까지 확인한 수는 0개**다. Settings의 전체 Keymap 수와 포커스별 충돌·원본 UI 결과를 다시 대조한다. [키맵 목록](windows-keymap-audit.json) · [현재 설치본 재감사](keymap-current-audit-20261202.md) · [요약표 밖 키 조사](keymap-complete-scope-audit-20261202.md)
 
 | 이전 확장 범위 판정 | 항목 수 |
