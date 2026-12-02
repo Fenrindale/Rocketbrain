@@ -7,6 +7,7 @@
 - 기존 기능표 216행은 주요 작업 주제다. 각 행의 `implemented`는 과거에 제한된 범위가 구현됐다는 기록이며, 현재 Desktop 설치본의 원본 제품 동등성 판정이 아니다. [현재 코드·근거 원장](functional-parity-ledger-20261202.md)
 - 원본 IntelliJ 120행 가운데 일부 입력 결과가 직접 확인된 행은 3개이고, DataGrip 96행의 기능 클릭 결과 직접 확인은 0개다. 전체 동등성 판정은 두 제품 모두 0개다. [IntelliJ 원장](idea-functional-inventory-20261202.md) · [DataGrip 원장](datagrip-functional-inventory-20261202.md)
 - 기존 216행 밖에서 첫 원본 대조로 IntelliJ 7개와 DataGrip 20개의 gap 묶음을 기록했다. 공식 문서 목차·본문을 더 검토해 IntelliJ 순신규 124개와 DataGrip 42개의 작업 후보 그룹을 추가로 분류했다. 서로 중복되거나 제품·플러그인 조건이 다른 항목이 있어 이 합계를 곧바로 새 총 기능 수로 쓰지 않는다.
+- IntelliJ 공식 신규 후보 기록 134개와 DataGrip 신규 후보 42개에는 각각 진입점·활성 조건·팝업·취소·오류·성공·재시작의 7개 수용 칸을 만들었다. 원본 설치본에서 확인하지 못한 결과는 미확인으로 남겼다. [IntelliJ P0](idea-p0-acceptance-20261202.md) · [P1 A](idea-p1-acceptance-a-20261202.md) · [P1 B](idea-p1-acceptance-b-20261202.md) · [P2 A](idea-p2-acceptance-a-20261202.md) · [P2/P3 B](idea-p2-acceptance-b-20261202.md) · [DataGrip 후보](datagrip-p0-topic-triage-20261202.json)
 - 공식 IntelliJ 2026.3 문서 목차는 27개 분류에 1,244개 주제를 제공한다. 기존 IDEA 120행의 대표 출처가 이 목차에서 직접 가리키는 문서는 87개다. 문서 주제 수는 기능 수나 직접 관찰 수가 아니다. [문서 목차 대조](idea-official-index-audit-20261202.json)
 - DataGrip 2026.3 공식 도움말 사이트맵에는 557개 문서가 있고, 기존 DG 96행 중 91행의 대표 문서가 버전 고정 도움말과 연결된다. 공식 [Data sources](https://www.jetbrains.com/help/datagrip/managing-data-sources.html)는 Complete Support 29종과 Basic Support 22종을 나눈다. 51종의 연결·탐색·질의·그리드 단계를 각각 적용 가능한 기능과 제한으로 판정한다. Complete 등급도 모든 공급자의 그리드 편집을 뜻하지 않는다.
 

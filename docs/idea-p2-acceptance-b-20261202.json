@@ -1,0 +1,1520 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-02",
+  "product": "IntelliJ IDEA 2026.3 reference / Rocketbrain parity",
+  "scope": "last 32 of 64 P2 candidates in source-array order plus all 3 P3 candidates",
+  "sourceLedgers": [
+    "idea-official-gap-triage-20261202.json",
+    "idea-official-topic-classification-20261202.json",
+    "idea-p0-acceptance-20261202.json"
+  ],
+  "checkpointKeys": [
+    "entryPoint",
+    "enabledConditions",
+    "dialogOrPopup",
+    "inputAndCancel",
+    "errorOutcome",
+    "successOutcome",
+    "restartOrPersistence"
+  ],
+  "interpretation": "Each checkpoint is an acceptance question from public official-document screening. It is not an installed original observation or Rocketbrain parity result. Unknown error or persistence behavior is explicitly reserved for installed reproduction.",
+  "counts": {
+    "officialP2CandidatesPart": 32,
+    "officialP3Candidates": 3,
+    "originalFullFlowsVerified": 0,
+    "rocketbrainInstalledParityVerified": 0
+  },
+  "candidates": [
+    {
+      "id": "IDEA-OFFICIAL-GAP-062",
+      "kind": "official-new-candidate",
+      "title": "외부 Language Server 연결·파일 매핑",
+      "priority": "P2",
+      "relatedRows": [
+        "IDEA-007",
+        "IDEA-015",
+        "IDEA-036"
+      ],
+      "scope": "원본은 번들 LSP Connection Manager를 사용하며 실제 지원은 서버 기능에 따른다.",
+      "officialEvidence": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/language-servers.html.md",
+          "bodySha256": "a52230f405900e62be995bcb89b3edc51928afacde103ee269eb3a6dde9332d5"
+        }
+      ],
+      "acceptance": {
+        "entryPoint": "Language Servers 설정 진입",
+        "enabledConditions": "원본은 번들 LSP Connection Manager를 사용하며 실제 지원은 서버 기능에 따른다.",
+        "dialogOrPopup": "Settings의 Language Servers 목록에서 서버별 명령·파일 매핑·상태와 진단 또는 재시작 제어가 나타나는지 확인한다.",
+        "inputAndCancel": "서버 실행 파일·인자·대상 파일 패턴을 설정하고 시작/중지/취소 뒤 프로세스와 편집기 상태를 비교한다.",
+        "errorOutcome": "미확인: 실행 파일 없음, 프로토콜 오류, 서버 종료 때 알림·로그·재시도 경로를 원본에서 기록한다.",
+        "successOutcome": "매핑된 파일에서 서버가 제공하는 완성·진단·정의 이동이 실제로 작동하고 다른 파일 유형에는 적용되지 않는지 확인한다.",
+        "restartOrPersistence": "설정을 저장해 재시작한 뒤 파일 매핑·서버 시작 조건과 변경된 상태를 다시 확인한다."
+      },
+      "verification": {
+        "originalInstalledCheckpoints": {
+          "entryPoint": "not-observed",
+          "enabledConditions": "not-observed",
+          "dialogOrPopup": "not-observed",
+          "inputAndCancel": "not-observed",
+          "errorOutcome": "not-observed",
+          "successOutcome": "not-observed",
+          "restartOrPersistence": "not-observed"
+        },
+        "originalEvidenceDocuments": [],
+        "rocketbrainStaticAudit": null,
+        "rocketbrainInstalledParityVerified": false
+      }
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-063",
+      "kind": "official-new-candidate",
+      "title": "TextMate 문법 번들 가져오기",
+      "priority": "P2",
+      "relatedRows": [
+        "IDEA-010",
+        "IDEA-106"
+      ],
+      "scope": "원본의 TextMate Bundles 플러그인은 번들이다.",
+      "officialEvidence": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/textmate.html.md",
+          "bodySha256": "d3ec8ee559d0f10db71dfc43c8bac39908a1bb28fda64309e969322ac097b9cb"
+        }
+      ],
+      "acceptance": {
+        "entryPoint": "Editor > TextMate Bundles 진입",
+        "enabledConditions": "원본의 TextMate Bundles 플러그인은 번들이다.",
+        "dialogOrPopup": "Settings > Editor > TextMate Bundles의 추가·삭제 목록과 파일 형식 연결 설정을 확인한다.",
+        "inputAndCancel": "시험 번들 경로를 추가하고 확장자 연결을 바꾼 뒤 Apply/Cancel 및 번들 제거 결과를 비교한다.",
+        "errorOutcome": "미확인: 손상된 번들·중복 확장자 연결 때 오류 표시와 기존 강조 유지 여부를 확인한다.",
+        "successOutcome": "연결된 텍스트 파일에 번들 문법 강조가 적용되고 제거 시 이전 인식으로 되돌아가는지 확인한다.",
+        "restartOrPersistence": "IDE 재시작 뒤 번들 경로·확장자 매핑·강조 상태가 유지되는지 확인한다."
+      },
+      "verification": {
+        "originalInstalledCheckpoints": {
+          "entryPoint": "not-observed",
+          "enabledConditions": "not-observed",
+          "dialogOrPopup": "not-observed",
+          "inputAndCancel": "not-observed",
+          "errorOutcome": "not-observed",
+          "successOutcome": "not-observed",
+          "restartOrPersistence": "not-observed"
+        },
+        "originalEvidenceDocuments": [],
+        "rocketbrainStaticAudit": null,
+        "rocketbrainInstalledParityVerified": false
+      }
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-066",
+      "kind": "official-new-candidate",
+      "title": "XML에서 DTD 생성·XSD 변환",
+      "priority": "P2",
+      "relatedRows": [
+        "IDEA-036",
+        "IDEA-108"
+      ],
+      "scope": "유효한 XML 입력이 필요하다.",
+      "officialEvidence": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/generating-dtd.html.md",
+          "bodySha256": "04eb7fe5528c1c3c4b895e55ea373f75557963a0c7b16e82cc9af2bb5f103bfc"
+        }
+      ],
+      "acceptance": {
+        "entryPoint": "Tools > XML Actions > Generate DTD 진입",
+        "enabledConditions": "유효한 XML 입력이 필요하다.",
+        "dialogOrPopup": "XML 파일의 Tools > XML Actions > Generate DTD와 DTD to XSD 변환 입력 창·대상 경로를 확인한다.",
+        "inputAndCancel": "유효한 XML/DTD를 각각 선택해 출력 이름·경로를 지정하고 취소 시 새 파일이 없는지 비교한다.",
+        "errorOutcome": "미확인: 잘못된 XML 또는 DTD를 변환할 때 오류 위치·부분 산출물·재시도 결과를 확인한다.",
+        "successOutcome": "생성된 DTD와 XSD 파일이 입력 구조를 반영하고 프로젝트에서 열리며 Undo나 수동 삭제 결과를 확인한다.",
+        "restartOrPersistence": "프로젝트를 재열어 출력 파일과 연결 관계가 그대로 남는지 확인한다."
+      },
+      "verification": {
+        "originalInstalledCheckpoints": {
+          "entryPoint": "not-observed",
+          "enabledConditions": "not-observed",
+          "dialogOrPopup": "not-observed",
+          "inputAndCancel": "not-observed",
+          "errorOutcome": "not-observed",
+          "successOutcome": "not-observed",
+          "restartOrPersistence": "not-observed"
+        },
+        "originalEvidenceDocuments": [],
+        "rocketbrainStaticAudit": null,
+        "rocketbrainInstalledParityVerified": false
+      }
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-067",
+      "kind": "official-new-candidate",
+      "title": "HTML·XML 전체 구조 검증",
+      "priority": "P2",
+      "relatedRows": [
+        "IDEA-036",
+        "IDEA-038"
+      ],
+      "scope": "스키마와 문서 유형에 따라 검증 범위가 달라진다.",
+      "officialEvidence": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/validating-web-content-files.html.md",
+          "bodySha256": "7f0bdbc2cd38e55e704bf7e0446a4c799362330dcc543e137f4ce29bcb9e7165"
+        }
+      ],
+      "acceptance": {
+        "entryPoint": "편집 중 기본 진단과 전체 검증 진입",
+        "enabledConditions": "스키마와 문서 유형에 따라 검증 범위가 달라진다.",
+        "dialogOrPopup": "편집기 진단과 전체 HTML/XML 검증 액션, 스키마 연결 입력, Problems 또는 검증 결과 목록을 확인한다.",
+        "inputAndCancel": "문서 유형·스키마를 바꿔 전체 검증을 실행하고 취소하거나 스키마를 해제했을 때 진단 목록 변화를 비교한다.",
+        "errorOutcome": "미확인: 잘못된 스키마 주소·구문·네트워크 실패 때 위치와 오류 메시지·재시도 결과를 기록한다.",
+        "successOutcome": "결과에서 문제를 선택하면 해당 파일·행으로 이동하고 수정 후 재검증 목록이 갱신되는지 확인한다.",
+        "restartOrPersistence": "스키마 지정과 검사 설정을 저장한 뒤 프로젝트 재열기에서 같은 진단 범위가 적용되는지 확인한다."
+      },
+      "verification": {
+        "originalInstalledCheckpoints": {
+          "entryPoint": "not-observed",
+          "enabledConditions": "not-observed",
+          "dialogOrPopup": "not-observed",
+          "inputAndCancel": "not-observed",
+          "errorOutcome": "not-observed",
+          "successOutcome": "not-observed",
+          "restartOrPersistence": "not-observed"
+        },
+        "originalEvidenceDocuments": [],
+        "rocketbrainStaticAudit": null,
+        "rocketbrainInstalledParityVerified": false
+      }
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-068",
+      "kind": "official-new-candidate",
+      "title": "Java shebang 스크립트 실행",
+      "priority": "P2",
+      "relatedRows": [
+        "IDEA-042",
+        "IDEA-073"
+      ],
+      "scope": "원본은 번들 Shell Script 플러그인과 Java 11 이상이 필요하다. Windows 동작은 별도 확인한다.",
+      "officialEvidence": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/shebang-scripts.html.md",
+          "bodySha256": "94b7e5c194bdd5f4a039d35cb097e01338187dc4054795ae9d2e136b207f3ea5"
+        }
+      ],
+      "acceptance": {
+        "entryPoint": "확장자 없는 스크립트 인식",
+        "enabledConditions": "원본은 번들 Shell Script 플러그인과 Java 11 이상이 필요하다. Windows 동작은 별도 확인한다.",
+        "dialogOrPopup": "확장자 없는 Java shebang 파일의 실행 gutter 또는 문맥 메뉴와 Run Configuration의 JDK·인자 입력을 확인한다.",
+        "inputAndCancel": "시험 shebang 스크립트와 인자를 지정해 실행/중지하고 취소 시 프로세스가 시작되지 않는지 확인한다.",
+        "errorOutcome": "미확인: Windows의 실행 지원, JDK 부족, 잘못된 shebang·권한 오류 때 안내와 복구 경로를 기록한다.",
+        "successOutcome": "지원 환경에서 Run 출력·종료 코드·구성 재실행과 소스 편집 후 결과를 확인한다.",
+        "restartOrPersistence": "재시작 뒤 파일 인식과 저장된 실행 구성이 유지되는지 확인한다."
+      },
+      "verification": {
+        "originalInstalledCheckpoints": {
+          "entryPoint": "not-observed",
+          "enabledConditions": "not-observed",
+          "dialogOrPopup": "not-observed",
+          "inputAndCancel": "not-observed",
+          "errorOutcome": "not-observed",
+          "successOutcome": "not-observed",
+          "restartOrPersistence": "not-observed"
+        },
+        "originalEvidenceDocuments": [],
+        "rocketbrainStaticAudit": null,
+        "rocketbrainInstalledParityVerified": false
+      }
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-069",
+      "kind": "official-new-candidate",
+      "title": "웹 패키지·작업 러너 통합",
+      "priority": "P2",
+      "relatedRows": [
+        "IDEA-106",
+        "IDEA-107"
+      ],
+      "scope": "Node/npm/pnpm/Yarn, Grunt/Gulp, Vite/Webpack 등은 프로젝트 의존성에 따른다.",
+      "officialEvidence": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/using-bower-package-manager.html.md",
+          "bodySha256": "c82693c303d4a010374b949ca1d699cdcbfdf5d06302ff85cf93becab6a4369a"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/using-grunt-task-runner.html.md",
+          "bodySha256": "a154c0a85d3e2e1dc3f0df3483cc2661f74a5649d8cdb5bb0167c22a9a7fa571"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/using-gulp-task-runner.html.md",
+          "bodySha256": "c38eaa82e427990d78e584579fd875377ede13fddf70585294df033cec7b1b20"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/installing-and-removing-external-software-using-node-package-manager.html.md",
+          "bodySha256": "9acbff8a852faa5f9e00049f4dec91ff37957743a5bef026c5d6778ff7201d16"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/vite.html.md",
+          "bodySha256": "74c0f2a1d37a2c1700337c4cdd0ded437225973d942b8cfd90321f01e2aaa7b2"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/using-webpack.html.md",
+          "bodySha256": "1e934b5812f48b431bfa0f36282b218a7f3036be8623b7fa3020b19686304532"
+        }
+      ],
+      "acceptance": {
+        "entryPoint": "package/tasks 탐색기와 명령 선택",
+        "enabledConditions": "Node/npm/pnpm/Yarn, Grunt/Gulp, Vite/Webpack 등은 프로젝트 의존성에 따른다.",
+        "dialogOrPopup": "package 스크립트와 각 작업 러너의 목록·Run Configuration 또는 문맥 메뉴가 도구별 조건에 따라 열리는지 확인한다.",
+        "inputAndCancel": "npm/pnpm/Yarn과 Grunt/Gulp/Vite/Webpack의 설치된 도구별 작업을 실행·중지하고 목록 선택을 취소한다.",
+        "errorOutcome": "미확인: 패키지 미설치·설정 구문 오류·작업 종료 실패 때 오류 패널과 재실행 결과를 확인한다.",
+        "successOutcome": "선택한 작업의 명령·출력·종료 상태가 프로젝트 구성과 일치하고 설정 변경 후 작업 목록이 갱신되는지 확인한다.",
+        "restartOrPersistence": "프로젝트를 다시 열어 도구 선택·저장된 실행 구성과 작업 발견 상태가 유지되는지 확인한다."
+      },
+      "verification": {
+        "originalInstalledCheckpoints": {
+          "entryPoint": "not-observed",
+          "enabledConditions": "not-observed",
+          "dialogOrPopup": "not-observed",
+          "inputAndCancel": "not-observed",
+          "errorOutcome": "not-observed",
+          "successOutcome": "not-observed",
+          "restartOrPersistence": "not-observed"
+        },
+        "originalEvidenceDocuments": [],
+        "rocketbrainStaticAudit": null,
+        "rocketbrainInstalledParityVerified": false
+      }
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-070",
+      "kind": "official-new-candidate",
+      "title": "웹 린터·포맷터 통합",
+      "priority": "P2",
+      "relatedRows": [
+        "IDEA-010",
+        "IDEA-036",
+        "IDEA-108"
+      ],
+      "scope": "도구별 설치·설정 파일·Ultimate 범위를 확인한다.",
+      "officialEvidence": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/closure-linter.html.md",
+          "bodySha256": "e4afc0ea2469f5988ea98dbfa1ece00a351ab00fca345341211a74ae02fff8c5"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/eslint.html.md",
+          "bodySha256": "25b0717528ef9a426d1d3329670c06e139130b2a34d3c3ffef956047799fea21"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/linters.html.md",
+          "bodySha256": "9381e37af86841093bcd902073a6b7efac00efcf2d854a7211c3ac3061e23e03"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/jshint.html.md",
+          "bodySha256": "4dfd34d2c9540b3fb7d10580cf5ebc15dfae9c586f950bc8e81c6d2519a29b92"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/jslint.html.md",
+          "bodySha256": "da5aceeb55a6a89504023849522784d10ba32345650957b84f294b672e36181e"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/prettier.html.md",
+          "bodySha256": "6d0662a34d388a2d9ffb7ba6d1051edccccf30f2c72e67de3fcee3dde518cdf8"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/using-stylelint-code-quality-tool.html.md",
+          "bodySha256": "af217b7ff1760566c62c65fcfe6bf0f6d011cdb6d60e5ecaae5aa8d1c7a44ff9"
+        }
+      ],
+      "acceptance": {
+        "entryPoint": "ESLint/JSHint/JSLint/Stylelint/Prettier 구성",
+        "enabledConditions": "도구별 설치·설정 파일·Ultimate 범위를 확인한다.",
+        "dialogOrPopup": "Settings 또는 프로젝트 설정에서 각 린터·Prettier 실행 파일과 규칙 파일을 지정하는 화면을 확인한다.",
+        "inputAndCancel": "ESLint/JSHint/JSLint/Stylelint/Prettier를 각각 활성화해 편집 중 진단·빠른 수정·저장 시 포맷을 실행하고 취소한다.",
+        "errorOutcome": "미확인: 도구 미설치·잘못된 규칙·실행 실패 때 경고 위치와 기존 파일 보존·재시도 결과를 기록한다.",
+        "successOutcome": "파일 유형과 설정 파일별로 진단·수정·포맷 결과가 달라지고 의도한 텍스트만 바뀌는지 확인한다.",
+        "restartOrPersistence": "재시작 뒤 도구 경로·규칙 적용·저장 시 포맷 조건이 유지되는지 확인한다."
+      },
+      "verification": {
+        "originalInstalledCheckpoints": {
+          "entryPoint": "not-observed",
+          "enabledConditions": "not-observed",
+          "dialogOrPopup": "not-observed",
+          "inputAndCancel": "not-observed",
+          "errorOutcome": "not-observed",
+          "successOutcome": "not-observed",
+          "restartOrPersistence": "not-observed"
+        },
+        "originalEvidenceDocuments": [],
+        "rocketbrainStaticAudit": null,
+        "rocketbrainInstalledParityVerified": false
+      }
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-071",
+      "kind": "official-new-candidate",
+      "title": "JavaScript 테스트 프레임워크 실행·디버깅",
+      "priority": "P2",
+      "relatedRows": [
+        "IDEA-084",
+        "IDEA-085",
+        "IDEA-106"
+      ],
+      "scope": "Jest/Mocha/Karma/Vitest 등 외부 패키지와 Ultimate 플러그인 조건을 확인한다.",
+      "officialEvidence": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/running-unit-tests-on-jest.html.md",
+          "bodySha256": "74ca730c8855c0b01ce3d4165171f5d6bc3f7080821794df2b6e9aaf2883d333"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/running-tests-on-jstestdriver.html.md",
+          "bodySha256": "81c2be6e79b9593a6c45d8c23487c08dda766fa679d2bc99eb66bb43f9a51ca6"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/running-unit-tests-on-karma.html.md",
+          "bodySha256": "e994890c67f118d2a8c4e0d84f4c6d936f39070f3035dbb9df255c873e99eab1"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/running-unit-tests-on-mocha.html.md",
+          "bodySha256": "15f5fa3665798f4cd9f3ded87bf850b2138e5961e4e2d110ced48b02f9ee6f9f"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/protractor.html.md",
+          "bodySha256": "ea69d29dcaf859e61e1efbfbdeeab3f787b3f3ff62f3f430a018ed859f6bea6a"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/test-react-applications.html.md",
+          "bodySha256": "59e583b0ead5bf12f65181eec156e6844fabb777d360380dd17d50bb1134e8fb"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/vitest.html.md",
+          "bodySha256": "611c6b32e70c8d4ed984bc50dc48292903140c1b98c91d9d73f8ccf1230c9ac0"
+        }
+      ],
+      "acceptance": {
+        "entryPoint": "테스트 탐지와 gutter·문맥 메뉴 진입",
+        "enabledConditions": "Jest/Mocha/Karma/Vitest 등 외부 패키지와 Ultimate 플러그인 조건을 확인한다.",
+        "dialogOrPopup": "테스트 gutter·문맥 메뉴와 프레임워크별 Run/Debug Configuration 및 결과 도구창을 확인한다.",
+        "inputAndCancel": "Jest/Mocha/Karma/Vitest 등 설치된 프레임워크의 단일·모음 실행, 디버그, 중지, 재실행과 구성 취소를 비교한다.",
+        "errorOutcome": "미확인: 테스트 패키지 부재·구성 오류·실패 assertion 때 오류 트리·diff·재시도 상태를 기록한다.",
+        "successOutcome": "테스트 결과 트리·실패 diff·디버그 중단점·지원되는 커버리지 결과가 선택한 테스트와 일치하는지 확인한다.",
+        "restartOrPersistence": "프로젝트 재열기 뒤 프레임워크 인식·실행 구성·테스트 탐색과 이전 결과 표시 정책을 확인한다."
+      },
+      "verification": {
+        "originalInstalledCheckpoints": {
+          "entryPoint": "not-observed",
+          "enabledConditions": "not-observed",
+          "dialogOrPopup": "not-observed",
+          "inputAndCancel": "not-observed",
+          "errorOutcome": "not-observed",
+          "successOutcome": "not-observed",
+          "restartOrPersistence": "not-observed"
+        },
+        "originalEvidenceDocuments": [],
+        "rocketbrainStaticAudit": null,
+        "rocketbrainInstalledParityVerified": false
+      }
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-073",
+      "kind": "official-new-candidate",
+      "title": "Next.js 프로젝트·라우트 개발",
+      "priority": "P2",
+      "relatedRows": [
+        "IDEA-106",
+        "IDEA-107"
+      ],
+      "scope": "Next.js와 Node 프로젝트 의존성 및 Ultimate 범위를 확인한다.",
+      "officialEvidence": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/next.html.md",
+          "bodySha256": "e3aea1232ba965486064422fd2e08d94b40d6ce2a6a38b1ca5b59684dbb4982e"
+        }
+      ],
+      "acceptance": {
+        "entryPoint": "새/기존 Next.js 프로젝트 진입",
+        "enabledConditions": "Next.js와 Node 프로젝트 의존성 및 Ultimate 범위를 확인한다.",
+        "dialogOrPopup": "New Project의 Next.js 선택 또는 기존 프로젝트 열기, 라우트 파일의 편집기 지원과 개발 서버 실행 진입을 확인한다.",
+        "inputAndCancel": "프로젝트 의존성·라우트를 바꾸고 완성·탐색을 사용하며 개발 서버 실행/중지와 생성 취소를 비교한다.",
+        "errorOutcome": "미확인: 패키지 미설치·라우트 충돌·서버 포트 오류 때 설정 안내와 재실행 결과를 확인한다.",
+        "successOutcome": "파일 시스템 라우트와 구성에 맞는 코드 완성·탐색 및 개발 서버 출력·디버그 연결을 확인한다.",
+        "restartOrPersistence": "프로젝트 재열기 뒤 프레임워크 인식과 저장된 서버 실행 구성이 유지되는지 확인한다."
+      },
+      "verification": {
+        "originalInstalledCheckpoints": {
+          "entryPoint": "not-observed",
+          "enabledConditions": "not-observed",
+          "dialogOrPopup": "not-observed",
+          "inputAndCancel": "not-observed",
+          "errorOutcome": "not-observed",
+          "successOutcome": "not-observed",
+          "restartOrPersistence": "not-observed"
+        },
+        "originalEvidenceDocuments": [],
+        "rocketbrainStaticAudit": null,
+        "rocketbrainInstalledParityVerified": false
+      }
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-074",
+      "kind": "official-new-candidate",
+      "title": "Nuxt 프로젝트·라우트 개발",
+      "priority": "P2",
+      "relatedRows": [
+        "IDEA-106",
+        "IDEA-107"
+      ],
+      "scope": "Nuxt와 Node 프로젝트 의존성 및 Ultimate 범위를 확인한다.",
+      "officialEvidence": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/nuxt.html.md",
+          "bodySha256": "9359037d80ce36e5a104d27184ccbdb43625aea9a8bf1f9c97c69f086494a0da"
+        }
+      ],
+      "acceptance": {
+        "entryPoint": "새/기존 Nuxt 프로젝트 진입",
+        "enabledConditions": "Nuxt와 Node 프로젝트 의존성 및 Ultimate 범위를 확인한다.",
+        "dialogOrPopup": "New Project의 Nuxt 선택 또는 기존 프로젝트 열기, 페이지·라우트 파일 지원과 개발 서버 실행 진입을 확인한다.",
+        "inputAndCancel": "Nuxt 구성·페이지를 바꿔 완성·탐색을 사용하며 개발 서버 실행/중지와 생성 취소를 비교한다.",
+        "errorOutcome": "미확인: Nuxt 패키지 부재·구성 오류·포트 충돌 때 진단·재시도 결과를 확인한다.",
+        "successOutcome": "페이지/라우트 구조에 맞는 코드 완성·탐색과 개발 서버 출력·디버그 결과를 확인한다.",
+        "restartOrPersistence": "재열기 뒤 Nuxt 인식·저장된 실행 구성과 페이지 탐색 결과를 확인한다."
+      },
+      "verification": {
+        "originalInstalledCheckpoints": {
+          "entryPoint": "not-observed",
+          "enabledConditions": "not-observed",
+          "dialogOrPopup": "not-observed",
+          "inputAndCancel": "not-observed",
+          "errorOutcome": "not-observed",
+          "successOutcome": "not-observed",
+          "restartOrPersistence": "not-observed"
+        },
+        "originalEvidenceDocuments": [],
+        "rocketbrainStaticAudit": null,
+        "rocketbrainInstalledParityVerified": false
+      }
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-075",
+      "kind": "official-new-candidate",
+      "title": "Tailwind CSS 클래스 지원",
+      "priority": "P2",
+      "relatedRows": [
+        "IDEA-107",
+        "IDEA-108"
+      ],
+      "scope": "Tailwind 설정과 프로젝트 패키지에 따라 동작한다.",
+      "officialEvidence": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/tailwind-css.html.md",
+          "bodySha256": "d958489e48c0858daee948c92f8bae432e8c7910ced70178689dea262580db44"
+        }
+      ],
+      "acceptance": {
+        "entryPoint": "설정 파일·클래스 인식",
+        "enabledConditions": "Tailwind 설정과 프로젝트 패키지에 따라 동작한다.",
+        "dialogOrPopup": "Tailwind 설정 파일과 클래스 문자열 편집기에서 완성 목록·문서·색상 미리보기 팝업을 확인한다.",
+        "inputAndCancel": "설정 파일의 테마와 클래스 문자열을 변경하고 제안 수락·취소 뒤 진단/미리보기를 비교한다.",
+        "errorOutcome": "미확인: 패키지·설정 파일 없음 또는 잘못된 클래스 때 강조·복구 안내를 기록한다.",
+        "successOutcome": "프로젝트 설정에 맞는 유효 클래스 완성, CSS 문서, 색상 미리보기와 오류 강조를 확인한다.",
+        "restartOrPersistence": "설정 저장과 재시작 뒤 클래스 분석·완성 결과가 갱신된 구성과 일치하는지 확인한다."
+      },
+      "verification": {
+        "originalInstalledCheckpoints": {
+          "entryPoint": "not-observed",
+          "enabledConditions": "not-observed",
+          "dialogOrPopup": "not-observed",
+          "inputAndCancel": "not-observed",
+          "errorOutcome": "not-observed",
+          "successOutcome": "not-observed",
+          "restartOrPersistence": "not-observed"
+        },
+        "originalEvidenceDocuments": [],
+        "rocketbrainStaticAudit": null,
+        "rocketbrainInstalledParityVerified": false
+      }
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-076",
+      "kind": "official-new-candidate",
+      "title": "저작권 프로필과 파일 헤더 적용",
+      "priority": "P2",
+      "relatedRows": [
+        "IDEA-014",
+        "IDEA-038"
+      ],
+      "scope": "프로젝트 파일 형식별 주석 규칙이 필요하다.",
+      "officialEvidence": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/copyright.html.md",
+          "bodySha256": "3a386fdb1d28fdc10adc890ac5fec392c8fc59f76681de43fe8b41977b84a4ca"
+        }
+      ],
+      "acceptance": {
+        "entryPoint": "Copyright 프로필·범위 설정",
+        "enabledConditions": "프로젝트 파일 형식별 주석 규칙이 필요하다.",
+        "dialogOrPopup": "Settings > Editor > Copyright의 프로필·범위·파일 유형별 주석 서식과 파일 헤더 미리보기를 확인한다.",
+        "inputAndCancel": "프로필과 범위를 선택해 새/기존 파일에 헤더를 적용하고 미리보기·취소·Undo·중복 적용 결과를 비교한다.",
+        "errorOutcome": "미확인: 읽기 전용 파일·미지원 주석 문법·잘못된 프로필 때 오류 및 기존 내용 보존을 확인한다.",
+        "successOutcome": "선택 범위의 파일에만 올바른 헤더가 들어가며 재적용 시 중복되지 않는지 확인한다.",
+        "restartOrPersistence": "프로젝트 재열기 뒤 프로필·범위·서식과 헤더가 유지되는지 확인한다."
+      },
+      "verification": {
+        "originalInstalledCheckpoints": {
+          "entryPoint": "not-observed",
+          "enabledConditions": "not-observed",
+          "dialogOrPopup": "not-observed",
+          "inputAndCancel": "not-observed",
+          "errorOutcome": "not-observed",
+          "successOutcome": "not-observed",
+          "restartOrPersistence": "not-observed"
+        },
+        "originalEvidenceDocuments": [],
+        "rocketbrainStaticAudit": null,
+        "rocketbrainInstalledParityVerified": false
+      }
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-081",
+      "kind": "official-new-candidate",
+      "title": "Presentation Assistant 명령·단축키 팝업",
+      "priority": "P2",
+      "relatedRows": [
+        "IDEA-001",
+        "IDEA-113"
+      ],
+      "scope": "원본은 기본 포함되지만 초기 비활성 상태다.",
+      "officialEvidence": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/presentation-assistant.html.md",
+          "bodySha256": "9db4834394131910e5a73a31fd62ba5d83deefc7f5a73e7510116e6e8dd90579"
+        }
+      ],
+      "acceptance": {
+        "entryPoint": "View > Appearance 토글",
+        "enabledConditions": "원본은 기본 포함되지만 초기 비활성 상태다.",
+        "dialogOrPopup": "View > Appearance의 Presentation Assistant 토글과 별도 설정의 크기·표시 시간 제어를 확인한다.",
+        "inputAndCancel": "토글을 켜고 메뉴 명령·단축키를 실행한 뒤 팝업 크기/시간을 바꾸고 끄기·취소 결과를 비교한다.",
+        "errorOutcome": "미확인: 명령에 단축키가 없거나 팝업이 화면 밖에 있을 때 표시·복구 결과를 확인한다.",
+        "successOutcome": "명령 이름과 실제 입력 키가 현재 키맵을 반영한 팝업으로 표시되고 설정에 따라 사라지는지 확인한다.",
+        "restartOrPersistence": "IDE 재시작 뒤 활성화 여부와 팝업 설정이 유지되는지 확인한다."
+      },
+      "verification": {
+        "originalInstalledCheckpoints": {
+          "entryPoint": "not-observed",
+          "enabledConditions": "not-observed",
+          "dialogOrPopup": "not-observed",
+          "inputAndCancel": "not-observed",
+          "errorOutcome": "not-observed",
+          "successOutcome": "not-observed",
+          "restartOrPersistence": "not-observed"
+        },
+        "originalEvidenceDocuments": [],
+        "rocketbrainStaticAudit": null,
+        "rocketbrainInstalledParityVerified": false
+      }
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-083",
+      "kind": "official-new-candidate",
+      "title": "GitHub fork 생성·upstream 동기화",
+      "priority": "P2",
+      "relatedRows": [
+        "IDEA-095",
+        "IDEA-OFFICIAL-GAP-031"
+      ],
+      "scope": "GitHub 계정과 저장소 권한이 필요하다.",
+      "officialEvidence": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/fork-github-projects.html.md",
+          "bodySha256": "289f9e48b24713c893e32eef067d77f2cf5b2c613a351da29a162f771afed8af"
+        }
+      ],
+      "acceptance": {
+        "entryPoint": "원본 저장소 fork·복제",
+        "enabledConditions": "GitHub 계정과 저장소 권한이 필요하다.",
+        "dialogOrPopup": "GitHub 저장소의 fork 생성 화면과 VCS 원격 목록, upstream Sync Fork 진입을 확인한다.",
+        "inputAndCancel": "권한 있는 시험 저장소를 fork·복제하고 upstream 추가/동기화, 취소와 대상 선택을 비교한다.",
+        "errorOutcome": "미확인: 로그인 만료·fork 권한 없음·upstream 충돌 때 안내와 원격 상태·복구 결과를 확인한다.",
+        "successOutcome": "fork 원격과 upstream이 올바르게 연결되고 동기화 커밋/브랜치와 PR 진입이 원본 저장소 관계를 반영하는지 확인한다.",
+        "restartOrPersistence": "프로젝트 재열기 뒤 계정 선택·원격 주소·동기화 상태가 보존되는지 확인한다."
+      },
+      "verification": {
+        "originalInstalledCheckpoints": {
+          "entryPoint": "not-observed",
+          "enabledConditions": "not-observed",
+          "dialogOrPopup": "not-observed",
+          "inputAndCancel": "not-observed",
+          "errorOutcome": "not-observed",
+          "successOutcome": "not-observed",
+          "restartOrPersistence": "not-observed"
+        },
+        "originalEvidenceDocuments": [],
+        "rocketbrainStaticAudit": null,
+        "rocketbrainInstalledParityVerified": false
+      }
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-084",
+      "kind": "official-new-candidate",
+      "title": "커밋 이슈 링크 규칙",
+      "priority": "P2",
+      "relatedRows": [
+        "IDEA-090",
+        "IDEA-091"
+      ],
+      "scope": "이슈 추적기 URL과 커밋 메시지 규칙이 필요하다.",
+      "officialEvidence": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/handling-issues.html.md",
+          "bodySha256": "e794ac6a7b8b96fff3cd4cbae8c8b290e4191e793f652ecc618c687dbe8b0a07"
+        }
+      ],
+      "acceptance": {
+        "entryPoint": "Issue Navigation 정규식·URL 템플릿",
+        "enabledConditions": "이슈 추적기 URL과 커밋 메시지 규칙이 필요하다.",
+        "dialogOrPopup": "Settings > Version Control > Issue Navigation에서 정규식·URL 템플릿을 편집하고 Git Log 메시지에 적용한다.",
+        "inputAndCancel": "규칙을 추가·수정·삭제하고 미리보기/취소 후 시험 커밋의 이슈 텍스트를 클릭한다.",
+        "errorOutcome": "미확인: 잘못된 정규식·URL 템플릿에서 검증 오류 및 기존 규칙 보존 여부를 확인한다.",
+        "successOutcome": "매칭 메시지만 이슈 링크가 되고 클릭 시 설정한 목적지로 열리며 다른 메시지는 일반 텍스트인지 확인한다.",
+        "restartOrPersistence": "IDE 재시작 뒤 규칙과 Git Log 링크 생성 결과가 유지되는지 확인한다."
+      },
+      "verification": {
+        "originalInstalledCheckpoints": {
+          "entryPoint": "not-observed",
+          "enabledConditions": "not-observed",
+          "dialogOrPopup": "not-observed",
+          "inputAndCancel": "not-observed",
+          "errorOutcome": "not-observed",
+          "successOutcome": "not-observed",
+          "restartOrPersistence": "not-observed"
+        },
+        "originalEvidenceDocuments": [],
+        "rocketbrainStaticAudit": null,
+        "rocketbrainInstalledParityVerified": false
+      }
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-085",
+      "kind": "official-new-candidate",
+      "title": "GitHub Gist·GitLab Snippet 공유",
+      "priority": "P2",
+      "relatedRows": [
+        "IDEA-095"
+      ],
+      "scope": "GitLab은 번들 Git/GitLab 플러그인과 계정이 필요하다.",
+      "officialEvidence": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/share-code-with-gists.html.md",
+          "bodySha256": "227bb7024d62c8c428f61792ca9f382957921dc160c0aa198e9ee2537113d1b4"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/share-code-with-gitlab-snippets.html.md",
+          "bodySha256": "08849c4f4987b36f8b294ad605a9f425e6d4ec6aabd9330754fac27ea2412361"
+        }
+      ],
+      "acceptance": {
+        "entryPoint": "소스·파일·폴더·콘솔에서 공유 진입",
+        "enabledConditions": "GitLab은 번들 Git/GitLab 플러그인과 계정이 필요하다.",
+        "dialogOrPopup": "선택 소스·파일·폴더·콘솔의 Share 메뉴에서 GitHub Gist와 GitLab Snippet 대화창을 각각 확인한다.",
+        "inputAndCancel": "계정·프로젝트·공개 범위·설명·파일을 선택하고 생성/취소를 비교하되 비밀값은 시험 데이터만 사용한다.",
+        "errorOutcome": "미확인: 로그인 실패·공유 권한 없음·네트워크 오류 때 재시도·로컬 파일 잔여 상태를 확인한다.",
+        "successOutcome": "생성 URL이 선택한 파일 내용·공개 범위와 일치하고 복사/열기 동선이 동작하는지 확인한다.",
+        "restartOrPersistence": "재시작 뒤 계정 선택과 최근 공유 상태의 보존 범위를 확인한다."
+      },
+      "verification": {
+        "originalInstalledCheckpoints": {
+          "entryPoint": "not-observed",
+          "enabledConditions": "not-observed",
+          "dialogOrPopup": "not-observed",
+          "inputAndCancel": "not-observed",
+          "errorOutcome": "not-observed",
+          "successOutcome": "not-observed",
+          "restartOrPersistence": "not-observed"
+        },
+        "originalEvidenceDocuments": [],
+        "rocketbrainStaticAudit": null,
+        "rocketbrainInstalledParityVerified": false
+      }
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-089",
+      "kind": "official-new-candidate",
+      "title": "XML 인스턴스·XSD 상호 생성",
+      "priority": "P2",
+      "relatedRows": [
+        "IDEA-OFFICIAL-GAP-066"
+      ],
+      "scope": "기존 DTD 생성과 다른 XML/XSD 산출물을 만든다.",
+      "officialEvidence": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/generating-instance-document-from-xml-schema.html.md",
+          "bodySha256": "5ade8af533658132327444c0633428816f39301fd3f8ec98ea8da2ef402abfb2"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/generating-xml-schema-from-instance-document.html.md",
+          "bodySha256": "dee7745e40b6370853deb7b843a9ae55bc04d5e5304112824eb52ecf3ff93a2f"
+        }
+      ],
+      "acceptance": {
+        "entryPoint": "Tools > XML Actions에서 두 생성 대화창",
+        "enabledConditions": "기존 DTD 생성과 다른 XML/XSD 산출물을 만든다.",
+        "dialogOrPopup": "XML 또는 XSD 파일의 Tools > XML Actions에서 인스턴스 생성과 스키마 생성 대화창을 각각 확인한다.",
+        "inputAndCancel": "입력 문서·출력 파일 이름/경로·옵션을 바꾸고 생성/취소·미리보기를 비교한다.",
+        "errorOutcome": "미확인: 유효하지 않은 XML/XSD나 이름 충돌 때 메시지와 부분 파일 보존 여부를 확인한다.",
+        "successOutcome": "생성된 XML 인스턴스 또는 XSD가 입력 구조를 반영하며 프로젝트에 열리고 Undo/삭제가 가능한지 확인한다.",
+        "restartOrPersistence": "재열기 뒤 산출물·스키마 연결과 편집기 검증 결과를 확인한다."
+      },
+      "verification": {
+        "originalInstalledCheckpoints": {
+          "entryPoint": "not-observed",
+          "enabledConditions": "not-observed",
+          "dialogOrPopup": "not-observed",
+          "inputAndCancel": "not-observed",
+          "errorOutcome": "not-observed",
+          "successOutcome": "not-observed",
+          "restartOrPersistence": "not-observed"
+        },
+        "originalEvidenceDocuments": [],
+        "rocketbrainStaticAudit": null,
+        "rocketbrainInstalledParityVerified": false
+      }
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-091",
+      "kind": "official-new-candidate",
+      "title": "Markdown 편집·미리보기",
+      "priority": "P2",
+      "relatedRows": [
+        "IDEA-001",
+        "IDEA-010"
+      ],
+      "scope": "번들 Markdown 플러그인이 필요하다.",
+      "officialEvidence": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/markdown.html.md",
+          "bodySha256": "465d7471587e43e39e134bb3cbc5ce50142c5384425cfb918ffe62aba8797216"
+        }
+      ],
+      "acceptance": {
+        "entryPoint": "전용 편집·서식·링크/이미지 삽입",
+        "enabledConditions": "번들 Markdown 플러그인이 필요하다.",
+        "dialogOrPopup": "Markdown 편집기의 서식/링크/이미지 입력과 편집·미리보기·분할 레이아웃 선택을 확인한다.",
+        "inputAndCancel": "텍스트·링크·이미지를 편집하고 미리보기 배치/스크롤 옵션을 바꾼 뒤 취소·되돌리기를 비교한다.",
+        "errorOutcome": "미확인: 손상된 링크·누락 이미지·렌더링 확장 오류 때 표시와 재시도 결과를 기록한다.",
+        "successOutcome": "미리보기가 저장 또는 입력된 Markdown을 반영하고 링크 이동·이미지 경로가 올바르게 처리되는지 확인한다.",
+        "restartOrPersistence": "파일 재열기와 IDE 재시작 뒤 선택한 레이아웃·미리보기 설정·내용 유지 범위를 확인한다."
+      },
+      "verification": {
+        "originalInstalledCheckpoints": {
+          "entryPoint": "not-observed",
+          "enabledConditions": "not-observed",
+          "dialogOrPopup": "not-observed",
+          "inputAndCancel": "not-observed",
+          "errorOutcome": "not-observed",
+          "successOutcome": "not-observed",
+          "restartOrPersistence": "not-observed"
+        },
+        "originalEvidenceDocuments": [],
+        "rocketbrainStaticAudit": null,
+        "rocketbrainInstalledParityVerified": false
+      }
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-093",
+      "kind": "official-new-candidate",
+      "title": "Shell 스크립트 편집·검사·실행",
+      "priority": "P2",
+      "relatedRows": [
+        "IDEA-073",
+        "IDEA-101"
+      ],
+      "scope": "번들 Shell Script 플러그인과 ShellCheck/shfmt 외부 도구 조건을 분리한다.",
+      "officialEvidence": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/shell-scripts.html.md",
+          "bodySha256": "7fbea62d62285f8d5dea5c0ebaca747cf191636993be437a27af37d303fafaa5"
+        }
+      ],
+      "acceptance": {
+        "entryPoint": ".sh 완성·문서·rename",
+        "enabledConditions": "번들 Shell Script 플러그인과 ShellCheck/shfmt 외부 도구 조건을 분리한다.",
+        "dialogOrPopup": ".sh 편집기의 완성·문서·Rename과 ShellCheck/shfmt 설정, Run/Debug Configuration을 확인한다.",
+        "inputAndCancel": "도구 경로를 설정해 진단·서식을 실행하고 스크립트 Run/Debug·중지·설정 취소를 비교한다.",
+        "errorOutcome": "미확인: ShellCheck/shfmt 부재·권한 오류·스크립트 실패 때 메시지와 원본 보존을 확인한다.",
+        "successOutcome": "스크립트 진단·서식·실행 출력과 디버그 중단점이 파일과 구성에 맞게 동작하는지 확인한다.",
+        "restartOrPersistence": "재열기 뒤 외부 도구 경로·서식/검사 옵션·실행 구성이 유지되는지 확인한다."
+      },
+      "verification": {
+        "originalInstalledCheckpoints": {
+          "entryPoint": "not-observed",
+          "enabledConditions": "not-observed",
+          "dialogOrPopup": "not-observed",
+          "inputAndCancel": "not-observed",
+          "errorOutcome": "not-observed",
+          "successOutcome": "not-observed",
+          "restartOrPersistence": "not-observed"
+        },
+        "originalEvidenceDocuments": [],
+        "rocketbrainStaticAudit": null,
+        "rocketbrainInstalledParityVerified": false
+      }
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-094",
+      "kind": "official-new-candidate",
+      "title": "XML 전용 리팩터링",
+      "priority": "P2",
+      "relatedRows": [
+        "IDEA-024",
+        "IDEA-033"
+      ],
+      "scope": "번들 Refactor-XML 플러그인과 DTD 제한을 확인한다.",
+      "officialEvidence": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/xml-refactorings.html.md",
+          "bodySha256": "b3490d5eabb3fa82187d506193f83f3e44bb2363bd8363948e8f1735d89d3e1e"
+        }
+      ],
+      "acceptance": {
+        "entryPoint": "Refactor > XML Refactorings 진입",
+        "enabledConditions": "번들 Refactor-XML 플러그인과 DTD 제한을 확인한다.",
+        "dialogOrPopup": "XML 요소/속성에 커서를 둔 Refactor > XML Refactorings 메뉴와 범위/Preview 팝업을 확인한다.",
+        "inputAndCancel": "프로젝트·모듈·디렉터리·파일 범위를 바꾸고 Preview/Apply/Cancel을 비교한다.",
+        "errorOutcome": "미확인: 이름 충돌·DTD 제약·쓰기 불가 파일 때 경고와 적용 중단/복구 결과를 확인한다.",
+        "successOutcome": "선택 범위의 XML 참조가 일관되게 바뀌고 Preview에서 제외한 항목과 Undo 결과가 맞는지 확인한다.",
+        "restartOrPersistence": "프로젝트 재열기 뒤 변경 파일과 XML 검사 상태가 유지되는지 확인한다."
+      },
+      "verification": {
+        "originalInstalledCheckpoints": {
+          "entryPoint": "not-observed",
+          "enabledConditions": "not-observed",
+          "dialogOrPopup": "not-observed",
+          "inputAndCancel": "not-observed",
+          "errorOutcome": "not-observed",
+          "successOutcome": "not-observed",
+          "restartOrPersistence": "not-observed"
+        },
+        "originalEvidenceDocuments": [],
+        "rocketbrainStaticAudit": null,
+        "rocketbrainInstalledParityVerified": false
+      }
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-104",
+      "kind": "official-new-candidate",
+      "title": "편집기 Command Completion",
+      "priority": "P2",
+      "relatedRows": [
+        "IDEA-007",
+        "IDEA-037"
+      ],
+      "scope": "식별자 완성과 달리 문맥 IDE 동작을 제안한다.",
+      "officialEvidence": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/command-completion.html.md",
+          "bodySha256": "db46ad9e7061d4606818fa3a4b657f66c0fb7111adc314f157f19d70675027ac"
+        }
+      ],
+      "acceptance": {
+        "entryPoint": "편집 문맥에서 command completion 진입",
+        "enabledConditions": "식별자 완성과 달리 문맥 IDE 동작을 제안한다.",
+        "dialogOrPopup": "편집 문맥의 Command Completion 호출에서 코드 동작 목록과 설명·미리보기가 나타나는지 확인한다.",
+        "inputAndCancel": "제안 필터링·선택 적용·취소를 비교하고 소스 변경 후 Undo를 확인한다.",
+        "errorOutcome": "미확인: 적용 불가능한 문맥 또는 충돌하는 코드 동작에서 안내·원본 보존을 확인한다.",
+        "successOutcome": "선택한 IDE 동작이 문맥에 맞는 변경만 수행하고 일반 식별자 완성과 다른 목록을 보이는지 확인한다.",
+        "restartOrPersistence": "재열기 뒤 명령 완성 설정과 실제 소스 변경 결과를 확인한다."
+      },
+      "verification": {
+        "originalInstalledCheckpoints": {
+          "entryPoint": "not-observed",
+          "enabledConditions": "not-observed",
+          "dialogOrPopup": "not-observed",
+          "inputAndCancel": "not-observed",
+          "errorOutcome": "not-observed",
+          "successOutcome": "not-observed",
+          "restartOrPersistence": "not-observed"
+        },
+        "originalEvidenceDocuments": [],
+        "rocketbrainStaticAudit": null,
+        "rocketbrainInstalledParityVerified": false
+      }
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-105",
+      "kind": "official-new-candidate",
+      "title": "로컬 모델 Full Line Completion",
+      "priority": "P2",
+      "relatedRows": [
+        "IDEA-007",
+        "IDEA-115"
+      ],
+      "scope": "Ultimate 기능과 AI Assistant 제안의 출처를 구분한다.",
+      "officialEvidence": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/full-line-code-completion.html.md",
+          "bodySha256": "9f2dc0a0c2c980fb60e10086d8de1a95bdc810be909e4ab9bd70d26153d70c55"
+        }
+      ],
+      "acceptance": {
+        "entryPoint": "Inline 완성 설정·언어별 활성화",
+        "enabledConditions": "Ultimate 기능과 AI Assistant 제안의 출처를 구분한다.",
+        "dialogOrPopup": "Settings의 Inline/Full Line Completion 언어별 활성화와 편집기 제안 표시 제어를 확인한다.",
+        "inputAndCancel": "언어·설정을 바꿔 제안의 Tab 수락/무시를 실행하고 수락 전 텍스트가 변경되지 않는지 확인한다.",
+        "errorOutcome": "미확인: 로컬 모델 다운로드 실패·자원 부족·비활성 조건 때 오류·성능·복구 안내를 확인한다.",
+        "successOutcome": "AI Assistant 원격 제안과 구분된 로컬 모델의 전체 행 제안이 현재 언어 문맥에 맞게 삽입되는지 확인한다.",
+        "restartOrPersistence": "IDE 재시작 뒤 모델 상태·언어별 설정과 제안 수락 동작을 확인한다."
+      },
+      "verification": {
+        "originalInstalledCheckpoints": {
+          "entryPoint": "not-observed",
+          "enabledConditions": "not-observed",
+          "dialogOrPopup": "not-observed",
+          "inputAndCancel": "not-observed",
+          "errorOutcome": "not-observed",
+          "successOutcome": "not-observed",
+          "restartOrPersistence": "not-observed"
+        },
+        "originalEvidenceDocuments": [],
+        "rocketbrainStaticAudit": null,
+        "rocketbrainInstalledParityVerified": false
+      }
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-106",
+      "kind": "official-new-candidate",
+      "title": "편집기 매크로 기록·편집·재생",
+      "priority": "P2",
+      "relatedRows": [
+        "IDEA-009",
+        "IDEA-113"
+      ],
+      "scope": "원본은 팝업/도구창 클릭 기록을 지원하지 않는다.",
+      "officialEvidence": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/using-macros-in-the-editor.html.md",
+          "bodySha256": "02d7aed4c361f6facff98833503d642c7d5c9114c91417498a95b13a0f05f30f"
+        }
+      ],
+      "acceptance": {
+        "entryPoint": "Edit > Macros 시작·중지·이름 부여",
+        "enabledConditions": "원본은 팝업/도구창 클릭 기록을 지원하지 않는다.",
+        "dialogOrPopup": "Edit > Macros의 기록 시작/중지·이름 지정, 기존 매크로 편집과 단축키 지정 화면을 확인한다.",
+        "inputAndCancel": "편집기 키 입력을 기록하고 이름·바인딩을 저장한 뒤 재생·취소·삭제를 비교한다.",
+        "errorOutcome": "미확인: 지원되지 않는 팝업/도구창 클릭이나 중첩 재생 때 경고·부분 변경·복구 결과를 확인한다.",
+        "successOutcome": "같은 문맥에서 매크로가 기록한 편집 동작을 순서대로 재생하며 파일 변경과 Undo 범위를 확인한다.",
+        "restartOrPersistence": "IDE 재시작 뒤 저장된 매크로·단축키가 남고 다른 프로젝트에서의 범위를 확인한다."
+      },
+      "verification": {
+        "originalInstalledCheckpoints": {
+          "entryPoint": "not-observed",
+          "enabledConditions": "not-observed",
+          "dialogOrPopup": "not-observed",
+          "inputAndCancel": "not-observed",
+          "errorOutcome": "not-observed",
+          "successOutcome": "not-observed",
+          "restartOrPersistence": "not-observed"
+        },
+        "originalEvidenceDocuments": [],
+        "rocketbrainStaticAudit": null,
+        "rocketbrainInstalledParityVerified": false
+      }
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-107",
+      "kind": "official-new-candidate",
+      "title": "RegExp Search Inspection 사용자 정의",
+      "priority": "P2",
+      "relatedRows": [
+        "IDEA-021",
+        "IDEA-038",
+        "IDEA-OFFICIAL-GAP-007"
+      ],
+      "scope": "구조 검색 기반 사용자 검사와 별도 정규식 규칙이다.",
+      "officialEvidence": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/regex-search-and-replace-inspections.html.md",
+          "bodySha256": "21c3eb3b6c83e649080bdf631544ea1ab247ce076506570ad297e7bdc33483f0"
+        }
+      ],
+      "acceptance": {
+        "entryPoint": "Inspections > Add RegExp Search Inspection",
+        "enabledConditions": "구조 검색 기반 사용자 검사와 별도 정규식 규칙이다.",
+        "dialogOrPopup": "Settings > Editor > Inspections의 Add RegExp Search Inspection 입력창에서 검색/치환 regex·범위·심각도를 확인한다.",
+        "inputAndCancel": "패턴·치환·범위를 바꿔 미리보기/저장/취소와 검사 삭제를 비교한다.",
+        "errorOutcome": "미확인: 잘못된 정규식·치환 그룹·대량 매칭 때 검증 메시지와 변경 미적용을 확인한다.",
+        "successOutcome": "저장 규칙의 일치 부분이 편집기에서 강조되고 Quick Fix가 의도한 텍스트만 바꾸는지 확인한다.",
+        "restartOrPersistence": "IDE 재시작 뒤 검사 프로필·심각도·범위와 규칙이 유지되는지 확인한다."
+      },
+      "verification": {
+        "originalInstalledCheckpoints": {
+          "entryPoint": "not-observed",
+          "enabledConditions": "not-observed",
+          "dialogOrPopup": "not-observed",
+          "inputAndCancel": "not-observed",
+          "errorOutcome": "not-observed",
+          "successOutcome": "not-observed",
+          "restartOrPersistence": "not-observed"
+        },
+        "originalEvidenceDocuments": [],
+        "rocketbrainStaticAudit": null,
+        "rocketbrainInstalledParityVerified": false
+      }
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-111",
+      "kind": "official-new-candidate",
+      "title": "Smart Keys의 괄호·인용부호 자동 짝",
+      "priority": "P2",
+      "relatedRows": [
+        "IDEA-007",
+        "IDEA-010"
+      ],
+      "scope": "완성 목록과 다른 입력·caret 편집 규칙이다.",
+      "officialEvidence": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/completing-punctuation.html.md",
+          "bodySha256": "31ee2f91f19dfada187e77ca95b6bdeea16858cc3e699673ef30d083d5b3813c"
+        }
+      ],
+      "acceptance": {
+        "entryPoint": "Smart Keys 개별 토글",
+        "enabledConditions": "완성 목록과 다른 입력·caret 편집 규칙이다.",
+        "dialogOrPopup": "Settings > Editor > General > Smart Keys의 괄호·인용부호 개별 옵션과 편집기 언어 조건을 확인한다.",
+        "inputAndCancel": "각 옵션을 켜고 끈 뒤 괄호·따옴표·JSP 문자를 입력하고 닫는 문자 덮어쓰기·삭제·Undo를 비교한다.",
+        "errorOutcome": "미확인: 문자열/주석 문맥과 짝이 이미 있는 경우 잘못된 자동 삽입을 막는 규칙을 원본에서 기록한다.",
+        "successOutcome": "활성 옵션과 문맥에 맞게 짝 문자가 삽입되고 캐럿 위치·덮어쓰기·삭제 결과가 일관되는지 확인한다.",
+        "restartOrPersistence": "IDE 재시작 뒤 Smart Keys 옵션과 언어별 입력 결과가 유지되는지 확인한다."
+      },
+      "verification": {
+        "originalInstalledCheckpoints": {
+          "entryPoint": "not-observed",
+          "enabledConditions": "not-observed",
+          "dialogOrPopup": "not-observed",
+          "inputAndCancel": "not-observed",
+          "errorOutcome": "not-observed",
+          "successOutcome": "not-observed",
+          "restartOrPersistence": "not-observed"
+        },
+        "originalEvidenceDocuments": [],
+        "rocketbrainStaticAudit": null,
+        "rocketbrainInstalledParityVerified": false
+      }
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-114",
+      "kind": "official-new-candidate",
+      "title": "Kubernetes Pod 원격 디버깅",
+      "priority": "P2",
+      "relatedRows": [
+        "IDEA-075",
+        "IDEA-100"
+      ],
+      "scope": "Kubernetes 플러그인과 클러스터 권한이 필요하다.",
+      "officialEvidence": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/debugging-in-kubernetes.html.md",
+          "bodySha256": "6b3e12dac79a41ae7bcd124c9c2d4b297c203ef8de4bca58bde47b8303528a36"
+        }
+      ],
+      "acceptance": {
+        "entryPoint": "Pod 선택·ephemeral/agent 디버그 진입",
+        "enabledConditions": "Kubernetes 플러그인과 클러스터 권한이 필요하다.",
+        "dialogOrPopup": "Kubernetes 도구창 또는 Pod 문맥 메뉴의 원격 디버그 진입과 컨테이너·포트·소스 매핑 구성을 확인한다.",
+        "inputAndCancel": "권한 있는 시험 Pod를 선택해 ephemeral/agent 방식의 연결·중단·취소를 비교한다.",
+        "errorOutcome": "미확인: Pod 권한 부족·포트 충돌·agent 주입 실패 때 오류·잔여 컨테이너·재시도 경로를 기록한다.",
+        "successOutcome": "매핑한 소스의 중단점이 원격 프로세스에 걸리고 변수·스택·종료 상태가 대상 Pod와 일치하는지 확인한다.",
+        "restartOrPersistence": "세션 종료와 IDE 재시작 뒤 Pod/실행 구성·주입 자원·연결 상태의 정리 범위를 확인한다."
+      },
+      "verification": {
+        "originalInstalledCheckpoints": {
+          "entryPoint": "not-observed",
+          "enabledConditions": "not-observed",
+          "dialogOrPopup": "not-observed",
+          "inputAndCancel": "not-observed",
+          "errorOutcome": "not-observed",
+          "successOutcome": "not-observed",
+          "restartOrPersistence": "not-observed"
+        },
+        "originalEvidenceDocuments": [],
+        "rocketbrainStaticAudit": null,
+        "rocketbrainInstalledParityVerified": false
+      }
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-116",
+      "kind": "official-new-candidate",
+      "title": "브라우저·Node Live Edit와 실제 DOM 검사",
+      "priority": "P2",
+      "relatedRows": [
+        "IDEA-106",
+        "IDEA-108"
+      ],
+      "scope": "Ultimate, 별도 Live Edit 플러그인, Chromium 조건을 기본 설치와 구분한다.",
+      "officialEvidence": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/live-editing.html.md",
+          "bodySha256": "06b6d32ef30cfb7a67e5273bb4d7b01a1b9f98240febfd75afa5d9c42bd5e15e"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/live-editing-in-node-js-applications.html.md",
+          "bodySha256": "898c1a374e04253d02016333617904963916a8e4d194a637ef08cdb36249df34"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/viewing-actual-html-dom.html.md",
+          "bodySha256": "3dcb64bb035569b2109984f8f9955ef7cfbfd0ba9db3d9bbb5ceae64105d365c"
+        }
+      ],
+      "acceptance": {
+        "entryPoint": "디버그 세션에서 편집 즉시 반영",
+        "enabledConditions": "Ultimate, 별도 Live Edit 플러그인, Chromium 조건을 기본 설치와 구분한다.",
+        "dialogOrPopup": "브라우저/Node 디버그 구성에서 Live Edit 활성화와 Debug > Elements의 DOM 검사 화면을 확인한다.",
+        "inputAndCancel": "실행 중 HTML/CSS/JS를 수정해 반영·일시정지·종료하고 Elements에서 DOM 선택과 소스 이동을 실행한다.",
+        "errorOutcome": "미확인: 브라우저 확장/플러그인 부재·동기화 실패·프로세스 연결 해제 때 경고와 재연결을 확인한다.",
+        "successOutcome": "실제 DOM 선택이 소스 위치와 연결되고 지원되는 변경이 재시작 없이 브라우저/Node 결과에 반영되는지 확인한다.",
+        "restartOrPersistence": "디버그 세션 종료·재시작 후 Live Edit 설정과 새 세션의 적용 범위를 확인한다."
+      },
+      "verification": {
+        "originalInstalledCheckpoints": {
+          "entryPoint": "not-observed",
+          "enabledConditions": "not-observed",
+          "dialogOrPopup": "not-observed",
+          "inputAndCancel": "not-observed",
+          "errorOutcome": "not-observed",
+          "successOutcome": "not-observed",
+          "restartOrPersistence": "not-observed"
+        },
+        "originalEvidenceDocuments": [],
+        "rocketbrainStaticAudit": null,
+        "rocketbrainInstalledParityVerified": false
+      }
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-117",
+      "kind": "official-new-candidate",
+      "title": "CSS 전처리 컴파일과 File Watcher",
+      "priority": "P2",
+      "relatedRows": [
+        "IDEA-108"
+      ],
+      "scope": "외부 컴파일러와 Ultimate의 File Watchers·Less/Sass/PostCSS 플러그인이 필요하다.",
+      "officialEvidence": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/transpiling-sass-less-and-scss-to-css.html.md",
+          "bodySha256": "db23c7db1650d49f76c9d7c972bad979379c2ae5bcbf618aec3eda92dc06c857"
+        }
+      ],
+      "acceptance": {
+        "entryPoint": "전처리기/File Watcher 템플릿 설정",
+        "enabledConditions": "외부 컴파일러와 Ultimate의 File Watchers·Less/Sass/PostCSS 플러그인이 필요하다.",
+        "dialogOrPopup": "Settings > Tools > File Watchers의 Sass/Less/SCSS 템플릿과 원본 파일·컴파일러·출력 경로 설정을 확인한다.",
+        "inputAndCancel": "전처리기 설정을 저장한 뒤 원본을 수정/저장해 Watcher를 실행·중지하고 취소 시 출력이 바뀌지 않는지 비교한다.",
+        "errorOutcome": "미확인: 컴파일러 부재·구문 오류·출력 경로 쓰기 실패 때 오류 표시와 기존 CSS 보존 여부를 확인한다.",
+        "successOutcome": "생성 CSS·소스 맵이 지정 경로에 생기고 원본 변경 후 최신 내용으로 갱신되는지 확인한다.",
+        "restartOrPersistence": "프로젝트 재열기 뒤 Watcher·컴파일러 경로·출력 설정과 재빌드 결과를 확인한다."
+      },
+      "verification": {
+        "originalInstalledCheckpoints": {
+          "entryPoint": "not-observed",
+          "enabledConditions": "not-observed",
+          "dialogOrPopup": "not-observed",
+          "inputAndCancel": "not-observed",
+          "errorOutcome": "not-observed",
+          "successOutcome": "not-observed",
+          "restartOrPersistence": "not-observed"
+        },
+        "originalEvidenceDocuments": [],
+        "rocketbrainStaticAudit": null,
+        "rocketbrainInstalledParityVerified": false
+      }
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-123",
+      "kind": "official-new-candidate",
+      "title": "프로젝트 이미지 미리보기·외부 편집",
+      "priority": "P2",
+      "relatedRows": [
+        "IDEA-002",
+        "IDEA-015"
+      ],
+      "scope": "WebP는 번들 플러그인 활성화가 필요하며 AVIF는 공식 문서상 미지원이다.",
+      "officialEvidence": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/view-images-in-ide.html.md",
+          "bodySha256": "e5c9e3688c8b5fc4b16d132f7fac8e72d0f87f534d048cdc20c241c7a8e7b178"
+        }
+      ],
+      "acceptance": {
+        "entryPoint": "Project 트리와 이미지 참조에서 열기·Quick Definition 팝업을 확인한다.",
+        "enabledConditions": "WebP는 번들 플러그인 활성화가 필요하며 AVIF는 공식 문서상 미지원이다.",
+        "dialogOrPopup": "Project 트리의 이미지 열기/Quick Definition 미리보기와 이미지 편집기의 Jump to External Editor 입력을 확인한다.",
+        "inputAndCancel": "이미지 참조와 파일을 각각 열고 외부 편집기 경로를 지정·취소하며 Resources Root 가져오기/경로 붙여넣기를 비교한다.",
+        "errorOutcome": "미확인: 외부 편집기 실행 실패·이미지 손상·미지원 AVIF 때 오류·대체 보기·원본 보존을 확인한다.",
+        "successOutcome": "지원 이미지의 치수·줌·미리보기가 올바르고 외부 편집 후 갱신되며 리소스 경로가 파일 위치를 반영하는지 확인한다.",
+        "restartOrPersistence": "재열기 뒤 외부 편집기 경로·Resources Root 설정·이미지 표시 상태를 확인한다."
+      },
+      "verification": {
+        "originalInstalledCheckpoints": {
+          "entryPoint": "not-observed",
+          "enabledConditions": "not-observed",
+          "dialogOrPopup": "not-observed",
+          "inputAndCancel": "not-observed",
+          "errorOutcome": "not-observed",
+          "successOutcome": "not-observed",
+          "restartOrPersistence": "not-observed"
+        },
+        "originalEvidenceDocuments": [],
+        "rocketbrainStaticAudit": null,
+        "rocketbrainInstalledParityVerified": false
+      }
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-125",
+      "kind": "official-new-candidate",
+      "title": "Learn 도구창의 IDE 기능 교육",
+      "priority": "P2",
+      "relatedRows": [
+        "IDEA-001"
+      ],
+      "scope": "번들 IDE Features Trainer 플러그인이 활성화된 경우에만 진입한다.",
+      "officialEvidence": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/feature-trainer.html.md",
+          "bodySha256": "88f746aab4c0c11e30ee0f8bcba55db6112127e9fa6a89d3dfd1ca5693fc7218"
+        }
+      ],
+      "acceptance": {
+        "entryPoint": "View > Tool Windows > Learn 및 Help > Learn IDE Features 진입을 확인한다.",
+        "enabledConditions": "번들 IDE Features Trainer 플러그인이 활성화된 경우에만 진입한다.",
+        "dialogOrPopup": "View > Tool Windows > Learn 및 Help > Learn IDE Features 진입, 수업 선택·교육 프로젝트 화면을 확인한다.",
+        "inputAndCancel": "수업을 시작해 단계를 진행·중단하고 알림 설정·진행 초기화를 실행/취소한다.",
+        "errorOutcome": "미확인: 교육 콘텐츠 다운로드 실패·플러그인 비활성·프로젝트 충돌 때 복구 화면을 확인한다.",
+        "successOutcome": "완료 단계가 진행 기록에 반영되고 수업 전환과 교육 프로젝트의 원본 파일 복원이 일관되는지 확인한다.",
+        "restartOrPersistence": "IDE 재시작 뒤 진행 기록·알림 설정과 플러그인 비활성 시 Learn 표시 상태를 확인한다."
+      },
+      "verification": {
+        "originalInstalledCheckpoints": {
+          "entryPoint": "not-observed",
+          "enabledConditions": "not-observed",
+          "dialogOrPopup": "not-observed",
+          "inputAndCancel": "not-observed",
+          "errorOutcome": "not-observed",
+          "successOutcome": "not-observed",
+          "restartOrPersistence": "not-observed"
+        },
+        "originalEvidenceDocuments": [],
+        "rocketbrainStaticAudit": null,
+        "rocketbrainInstalledParityVerified": false
+      }
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-128",
+      "kind": "official-new-candidate",
+      "title": "HTTP Client CLI로 .http 요청·테스트 실행",
+      "priority": "P2",
+      "relatedRows": [
+        "IDEA-102",
+        "IDEA-OFFICIAL-GAP-061"
+      ],
+      "scope": "별도 배포 CLI는 IDE 플러그인과 실행·결과·CI 진입이 다르다. 공식 문서상 CLI는 Ultimate가 불필요하고 SSL 인증서 설정과 OAuth2 인증이 미지원이다.",
+      "officialEvidence": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/http-client-cli.html.md",
+          "bodySha256": "500ff8dfa50ff3e92ad41991a8c759a41e286ca60648ee3320b9f2b5d9dece29"
+        }
+      ],
+      "acceptance": {
+        "entryPoint": "CLI 또는 컨테이너에서 .http 파일을 실행하고 환경·비밀 변수 선택을 확인한다.",
+        "enabledConditions": "별도 배포 CLI는 IDE 플러그인과 실행·결과·CI 진입이 다르다. 공식 문서상 CLI는 Ultimate가 불필요하고 SSL 인증서 설정과 OAuth2 인증이 미지원이다.",
+        "dialogOrPopup": "별도 HTTP Client CLI의 명령행/컨테이너에서 .http 파일·환경·비밀 변수·출력 옵션 입력을 확인한다.",
+        "inputAndCancel": "시험 요청과 테스트를 실행·중단하고 환경 선택/변수 지정·응답 저장 옵션을 바꿔 취소와 비교한다.",
+        "errorOutcome": "미확인: 연결 실패·테스트 assertion 실패·문서상 미지원 SSL 인증서 설정/OAuth2 사용 때 종료 코드·진단을 확인한다.",
+        "successOutcome": "요청·응답·테스트 상태·출력 레벨과 응답 파일이 입력에 맞고 IDE HTTP Client 실행 결과와 차이를 구분한다.",
+        "restartOrPersistence": "CLI 재실행/컨테이너 재생에서 저장된 환경 파일·비밀 변수 노출 여부와 산출물 보존을 확인한다."
+      },
+      "verification": {
+        "originalInstalledCheckpoints": {
+          "entryPoint": "not-observed",
+          "enabledConditions": "not-observed",
+          "dialogOrPopup": "not-observed",
+          "inputAndCancel": "not-observed",
+          "errorOutcome": "not-observed",
+          "successOutcome": "not-observed",
+          "restartOrPersistence": "not-observed"
+        },
+        "originalEvidenceDocuments": [],
+        "rocketbrainStaticAudit": null,
+        "rocketbrainInstalledParityVerified": false
+      }
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-132",
+      "kind": "official-new-candidate",
+      "title": "Swing GUI Designer 폼 설정과 생성 산출물",
+      "priority": "P2",
+      "relatedRows": [
+        "IDEA-014",
+        "IDEA-120"
+      ],
+      "scope": "Swing UI Designer plugin must be separately installed and enabled; Gradle delegated builds have the documented source-generation constraint.",
+      "officialEvidence": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/gui-designer.html.md",
+          "bodySha256": "29f42106896a8dd7079b478b6bf4903377ab167c848c491d763d6355577e9050"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/design-gui-using-swing.html.md",
+          "bodySha256": "ac1b52450942034d80b568094db03bfce6103ab8528690be243f174e2d64b98a"
+        }
+      ],
+      "acceptance": {
+        "entryPoint": "Swing GUI form 생성·열기와 레이아웃 매니저 선택",
+        "enabledConditions": "Swing UI Designer plugin must be separately installed and enabled; Gradle delegated builds have the documented source-generation constraint.",
+        "dialogOrPopup": "Swing UI Designer 플러그인에서 GUI form 생성·열기, 레이아웃 매니저 및 생성 코드 방식 설정을 확인한다.",
+        "inputAndCancel": "폼 구성과 바이너리/Java 소스 생성 옵션을 바꿔 빌드·취소하고 Gradle 위임 빌드와 IDE 빌드를 비교한다.",
+        "errorOutcome": "미확인: 플러그인 부재·폼 오류·Gradle 위임 제약 때 오류와 기존 산출물 보존 여부를 확인한다.",
+        "successOutcome": "선택한 방식의 클래스 또는 Java 소스가 생성되고 폼 레이아웃과 빌드 출력이 일치하는지 확인한다.",
+        "restartOrPersistence": "프로젝트 재열기 뒤 폼·설정·생성 산출물과 다시 빌드한 결과를 확인한다."
+      },
+      "verification": {
+        "originalInstalledCheckpoints": {
+          "entryPoint": "not-observed",
+          "enabledConditions": "not-observed",
+          "dialogOrPopup": "not-observed",
+          "inputAndCancel": "not-observed",
+          "errorOutcome": "not-observed",
+          "successOutcome": "not-observed",
+          "restartOrPersistence": "not-observed"
+        },
+        "originalEvidenceDocuments": [],
+        "rocketbrainStaticAudit": null,
+        "rocketbrainInstalledParityVerified": false
+      }
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-072",
+      "kind": "official-new-candidate",
+      "title": "CSS·JavaScript 압축 산출물 생성",
+      "priority": "P3",
+      "relatedRows": [
+        "IDEA-010",
+        "IDEA-108"
+      ],
+      "scope": "프로젝트 minifier 또는 파일 감시기가 필요하다.",
+      "officialEvidence": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/compressing-css.html.md",
+          "bodySha256": "fc74d56e5251279cf8ef545836a08a8cecc2e31474957f0b2d3342be1dbf72dd"
+        },
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/minifying-javascript.html.md",
+          "bodySha256": "057f622c57a93db560f55c76c7a96aeb8d4b66e16074504869a1703a658ccf6c"
+        }
+      ],
+      "acceptance": {
+        "entryPoint": "minifier 설정과 원본 파일 선택",
+        "enabledConditions": "프로젝트 minifier 또는 파일 감시기가 필요하다.",
+        "dialogOrPopup": "CSS/JavaScript 원본의 압축 설정 또는 File Watcher/도구 설정에서 minifier와 출력 경로를 확인한다.",
+        "inputAndCancel": "시험 원본을 압축해 출력 위치를 바꾸고 변경 감지·작업 중지·취소를 비교한다.",
+        "errorOutcome": "미확인: minifier 부재·구문 오류·출력 덮어쓰기 실패 때 진단과 원본/기존 산출물 보존을 확인한다.",
+        "successOutcome": "압축 파일이 설정 경로에 생성·갱신되고 원본 텍스트와 소스 맵 정책이 유지되는지 확인한다.",
+        "restartOrPersistence": "프로젝트 재열기 뒤 도구 설정·압축 산출물과 자동 실행 조건을 확인한다."
+      },
+      "verification": {
+        "originalInstalledCheckpoints": {
+          "entryPoint": "not-observed",
+          "enabledConditions": "not-observed",
+          "dialogOrPopup": "not-observed",
+          "inputAndCancel": "not-observed",
+          "errorOutcome": "not-observed",
+          "successOutcome": "not-observed",
+          "restartOrPersistence": "not-observed"
+        },
+        "originalEvidenceDocuments": [],
+        "rocketbrainStaticAudit": null,
+        "rocketbrainInstalledParityVerified": false
+      }
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-078",
+      "kind": "official-new-candidate",
+      "title": "텍스트 기본 방향 설정",
+      "priority": "P3",
+      "relatedRows": [
+        "IDEA-001",
+        "IDEA-108"
+      ],
+      "scope": "RTL 언어 파일 또는 토큰이 필요하다.",
+      "officialEvidence": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/text-direction.html.md",
+          "bodySha256": "713c05a8d44f64466a8af5b2264f687523fe2836d3d521fbcaa4d56480ec3b7b"
+        }
+      ],
+      "acceptance": {
+        "entryPoint": "편집기 텍스트 방향 설정 진입",
+        "enabledConditions": "RTL 언어 파일 또는 토큰이 필요하다.",
+        "dialogOrPopup": "편집기의 Text Direction 또는 관련 설정에서 LTR/RTL 기본 방향 선택과 현재 파일 적용 범위를 확인한다.",
+        "inputAndCancel": "RTL·LTR 입력과 혼합 텍스트에서 방향을 바꾸고 취소·Undo 뒤 캐럿 이동·선택 범위를 비교한다.",
+        "errorOutcome": "미확인: 방향 미지원 파일 유형이나 혼합 스크립트에서 표시 오류·복구 방법을 확인한다.",
+        "successOutcome": "텍스트가 선택 방향으로 렌더링되고 캐럿/선택/복사 결과가 실제 문자 순서를 훼손하지 않는지 확인한다.",
+        "restartOrPersistence": "파일 재열기와 IDE 재시작 뒤 기본 방향 및 파일별 설정의 보존 범위를 확인한다."
+      },
+      "verification": {
+        "originalInstalledCheckpoints": {
+          "entryPoint": "not-observed",
+          "enabledConditions": "not-observed",
+          "dialogOrPopup": "not-observed",
+          "inputAndCancel": "not-observed",
+          "errorOutcome": "not-observed",
+          "successOutcome": "not-observed",
+          "restartOrPersistence": "not-observed"
+        },
+        "originalEvidenceDocuments": [],
+        "rocketbrainStaticAudit": null,
+        "rocketbrainInstalledParityVerified": false
+      }
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-126",
+      "kind": "official-new-candidate",
+      "title": "레거시 프로젝트 형식을 디렉터리 기반으로 변환",
+      "priority": "P3",
+      "relatedRows": [
+        "IDEA-OFFICIAL-GAP-024"
+      ],
+      "scope": "구형 .ipr/.iws 프로젝트에서만 의미가 있는 호환 흐름이다.",
+      "officialEvidence": [
+        {
+          "url": "https://www.jetbrains.com/help/idea/2026.3/creating-and-managing-projects.html.md",
+          "bodySha256": "3ced936ba7861d1071435ad61dd7d448e894d2d7506e99c987711c59b25f1d13"
+        }
+      ],
+      "acceptance": {
+        "entryPoint": ".ipr 프로젝트를 열고 현재 파일 기반 형식을 확인한다.",
+        "enabledConditions": "구형 .ipr/.iws 프로젝트에서만 의미가 있는 호환 흐름이다.",
+        "dialogOrPopup": "구형 .ipr/.iws 프로젝트를 연 뒤 File > Manage IDE Settings > Save as Directory-Based Format의 변환 확인 창을 확인한다.",
+        "inputAndCancel": "격리 복사본에서 변환을 실행/취소하고 저장 전 파일 변경·기존 .ipr 보존 여부를 비교한다.",
+        "errorOutcome": "미확인: 읽기 전용 경로·손상된 프로젝트·이름 충돌 때 오류·부분 .idea 산출물·복구 결과를 확인한다.",
+        "successOutcome": ".idea 디렉터리 기반 설정이 생성되고 프로젝트를 재열어 모듈·라이브러리·VCS 설정이 이전 상태와 일치하는지 확인한다.",
+        "restartOrPersistence": "재시작과 VCS 공유 시험에서 새 설정 파일의 추적 범위와 구형 파일 처리 결과를 확인한다."
+      },
+      "verification": {
+        "originalInstalledCheckpoints": {
+          "entryPoint": "not-observed",
+          "enabledConditions": "not-observed",
+          "dialogOrPopup": "not-observed",
+          "inputAndCancel": "not-observed",
+          "errorOutcome": "not-observed",
+          "successOutcome": "not-observed",
+          "restartOrPersistence": "not-observed"
+        },
+        "originalEvidenceDocuments": [],
+        "rocketbrainStaticAudit": null,
+        "rocketbrainInstalledParityVerified": false
+      }
+    }
+  ]
+}

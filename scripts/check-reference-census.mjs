@@ -27,6 +27,8 @@ const ideaGaps = read('idea-official-gap-triage-20261202.json');
 const ideaP0 = read('idea-p0-acceptance-20261202.json');
 const ideaP1A = read('idea-p1-acceptance-a-20261202.json');
 const ideaP1B = read('idea-p1-acceptance-b-20261202.json');
+const ideaP2A = read('idea-p2-acceptance-a-20261202.json');
+const ideaP2B = read('idea-p2-acceptance-b-20261202.json');
 const keymap = read('keymap-current-audit-20261202.json');
 const keymapScope = read('keymap-complete-scope-audit-20261202.json');
 const ledger = read('functional-parity-ledger-20261202.json');
@@ -134,6 +136,22 @@ for (const row of ideaP1) {
     if (evidence.bodySha256) assert.equal(bodyByUrl.get(evidence.url), evidence.bodySha256, `IntelliJ P1 body evidence drift: ${row.id}`);
   }
 }
+assert.equal(ideaP2A.candidates.length, 32);
+assert.equal(ideaP2B.candidates.length, 35);
+const ideaP2P3 = [...ideaP2A.candidates, ...ideaP2B.candidates];
+for (const priority of ['P2', 'P3']) {
+  assert.deepEqual(ideaP2P3.filter(row => row.priority === priority).map(row => row.id), ideaGaps.candidates.filter(row => row.priority === priority).map(row => row.id), `IntelliJ ${priority} acceptance order and coverage`);
+}
+for (const row of ideaP2P3) {
+  sameIds(requiredCheckpoints, Object.keys(row.acceptance), `IntelliJ P2/P3 acceptance checkpoints: ${row.id}`);
+  sameIds(requiredCheckpoints, Object.keys(row.verification.originalInstalledCheckpoints), `IntelliJ P2/P3 original checkpoints: ${row.id}`);
+  assert.ok(Object.values(row.acceptance).every(value => typeof value === 'string' && value.length), `empty IntelliJ P2/P3 acceptance: ${row.id}`);
+  for (const evidence of row.officialEvidence) {
+    assert.ok(typeof evidence.url === 'string' && evidence.url.startsWith('https://'), `missing IntelliJ P2/P3 source URL: ${row.id}`);
+    if (evidence.bodySha256) assert.equal(bodyByUrl.get(evidence.url), evidence.bodySha256, `IntelliJ P2/P3 body evidence drift: ${row.id}`);
+  }
+}
+sameIds(ideaGaps.candidates.map(row => row.id), [...ideaP0.candidates, ...ideaP1, ...ideaP2P3].map(row => row.id), 'all IntelliJ candidate acceptance coverage');
 const datagripSourceUrls = new Set(datagripTopics.rows.map(row => row.url));
 for (const row of datagripTopics.newIndependentCandidates) {
   assert.ok(row.title && row.priority && row.sourceUrls?.length, `incomplete DataGrip candidate: ${row.id}`);
