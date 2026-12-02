@@ -8,7 +8,7 @@
 | 공식 문서 목차 | IntelliJ IDEA 2026.3 문서 1,244개, DataGrip 2026.3 문서 557개 | 제목과 URL을 모두 1차 분류. IntelliJ는 이전 미판정 255개 본문을 재검토했고 989개는 본문 전수 확인 전이다. DataGrip은 본문 전체 101개·도입부 271개·제목만 185개로 구분한다. |
 | 원본 설치본 조작 | IntelliJ Clone Repository 진입·URL 입력·취소 등 3행의 일부, DataGrip 기능 클릭 0행 | 결과 화면과 오류·성공·재시작까지 완료된 원본 흐름은 0행. |
 | 독립 흐름 후보 | IntelliJ 순신규 68작업군, DataGrip 현재 27작업군 | 공식 문서 기반 후보. DataGrip의 본문 재검토가 진행 중이며, 기존 보충 요구·서로 다른 제품의 공통 동작과 중복을 제거한 뒤 수용 기준을 확정한다. |
-| DataGrip 공급자 | 공식 목록 29종 | 공급자마다 연결·탐색·질의·그리드 4단계를 따로 판정. MySQL/MariaDB의 과거 시험 범위도 전 기능 동등성으로 확장하지 않는다. |
+| DataGrip 공급자 | [Complete Support 29종](https://www.jetbrains.com/help/datagrip/managing-data-sources.html), Basic Support 22종 | 기존 29종×4단계 원장은 Complete 범위만 다룬다. Basic 22종은 JDBC 메타데이터·SQL 2016 중심의 다른 계약으로 분리 중이다. MySQL/MariaDB의 과거 시험 범위도 전 기능 동등성으로 확장하지 않는다. |
 | Windows 키맵 | 공식 Windows 요약표의 고유 할당 400개와 상세 문서의 표 밖 후보 최소 34개 | 0.28.1 설치본에서 같은 화면과 결과까지 다시 누른 항목은 0개. Settings의 전체 Keymap 수는 아직 확인하지 못했다. |
 
 ## 확인된 높은 우선순위 차이

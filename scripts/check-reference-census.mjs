@@ -62,5 +62,5 @@ console.log(`Reference census consistent: ${idea.rows.length}+${datagrip.rows.le
   `${ideaTopics.entries.length}+${datagripTopics.rows.length} official topics; ` +
   `${ideaGaps.deduplication.newIndependentCandidateGroupsComparedWithBaselineAndPriorSupplementalRequirements}+` +
   `${datagripTopics.newIndependentCandidates.length} current DataGrip workflow candidates; ` +
-  `${datagripTopics.gapRefinements['DG-GAP-PER-VENDOR-CAPABILITY-001'].vendors.length} DataGrip providers; ` +
+  `${datagripTopics.gapRefinements['DG-GAP-PER-VENDOR-CAPABILITY-001'].vendors.length} DataGrip complete-support providers; ` +
   `${keymap.rows.length} summary keys and ${keymapScope.candidateCount} outside-summary candidates.`);
