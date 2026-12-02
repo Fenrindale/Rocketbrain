@@ -231,6 +231,133 @@ test('File, header, native Settings command and Windows shortcut share a staged 
   action('Cancel').click();
 });
 
+test('Appearance settings stage View changes, Apply persists them, and View keeps the page in sync', async () => {
+  const profileStorage = new Map();
+  const workbench = createWorkbench('intellij', false, 1, [], { profileStorage });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
+  const find = predicate => descendants(dialog()).find(predicate);
+  const button = label => find(element => element.tag === 'button' && element.textContent === label);
+  const field = label => find(element => element.attributes.get('aria-label') === label);
+  await flush();
+  assert.equal(workbench.activityBarVisible, true);
+  assert.ok(workbench.menus.some(row => row.item.command?.id === 'rocketbrain.desktop.appearanceSettings'));
+  await workbench.commands.executeCommand('rocketbrain.desktop.appearanceSettings');
+  assert.equal(field('Compact mode').checked, false);
+  assert.equal(field('Show tool window bars').checked, true);
+  field('Compact mode').checked = true; field('Compact mode').listeners.get('change')();
+  field('Show tool window bars').checked = false; field('Show tool window bars').listeners.get('change')();
+  button('Cancel').click();
+  assert.equal(workbench.root.classList.contains('rb-compact-mode'), false);
+  assert.equal(workbench.activityBarVisible, true);
+  assert.equal(profileStorage.get('rocketbrain.workbench.compactMode'), undefined);
+
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'appearance' });
+  field('Compact mode').checked = true; field('Compact mode').listeners.get('change')();
+  field('Show tool window bars').checked = false; field('Show tool window bars').listeners.get('change')();
+  button('Apply').click(); await flush();
+  assert.ok(dialog(), 'Apply keeps Settings open');
+  assert.equal(workbench.root.classList.contains('rb-compact-mode'), true);
+  assert.equal(workbench.activityBarVisible, false);
+  assert.equal(profileStorage.get('rocketbrain.workbench.compactMode'), 'true');
+  assert.equal(profileStorage.get('rocketbrain.workbench.toolWindowBarsHidden.java'), 'true');
+  button('Cancel').click();
+
+  const restoredApplied = createWorkbench('intellij', false, 1,
+    [[0, 'workbench.view.extension.rocketbrain']], { profileStorage });
+  await flush();
+  assert.equal(restoredApplied.root.classList.contains('rb-compact-mode'), true);
+  assert.equal(restoredApplied.activityBarVisible, false);
+
+  await workbench.commands.executeCommand('rocketbrain.desktop.toggleCompactMode');
+  await workbench.commands.executeCommand('rocketbrain.desktop.toggleToolWindowBars');
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'appearance' });
+  assert.equal(field('Compact mode').checked, false);
+  assert.equal(field('Show tool window bars').checked, true);
+  button('Cancel').click();
+  const restored = createWorkbench('intellij', false, 1,
+    [[0, 'workbench.view.extension.rocketbrain']], { profileStorage });
+  await flush();
+  assert.equal(restored.root.classList.contains('rb-compact-mode'), false);
+  assert.equal(restored.activityBarVisible, true);
+});
+
+test('Editor Appearance and Editor Tabs keep the original hierarchy and persist supported controls', async () => {
+  const defaults = new Map([
+    ['editor.fontSize', 14], ['editor.tabSize', 4],
+    ['editor.lineNumbers', 'on'], ['editor.guides.indentation', true], ['editor.selectionHighlight', true],
+    ['workbench.editor.wrapTabs', false], ['workbench.editor.tabSizing', 'fit'],
+    ['workbench.editor.pinnedTabsOnSeparateRow', false], ['workbench.editor.showIcons', true],
+    ['workbench.editor.enablePreview', true],
+  ]);
+  const user = new Map(), writes = [];
+  const configurationService = {
+    keys: () => ({ default: [...defaults.keys()] }),
+    inspect: key => ({ defaultValue: defaults.get(key), userValue: user.get(key) }),
+    async updateValue(key, value, target) { writes.push([key, value, target]); user.set(key, value); },
+  };
+  const workbench = createWorkbench('intellij', false, 1, [], { configurationService });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
+  const find = predicate => descendants(dialog()).find(predicate);
+  const button = label => find(element => element.tag === 'button' && element.textContent === label);
+  const field = label => find(element => element.attributes.get('aria-label') === label);
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'editor-appearance' });
+  assert.ok(find(element => element.attributes.get('aria-label') === 'Editor > General > Appearance'));
+  assert.equal(button('Editor Tabs').attributes.get('aria-label'), 'Editor > General > Editor Tabs');
+  assert.equal(button('Code Style').attributes.get('aria-label'), 'Editor > Code Style');
+  assert.equal(field('Show line numbers').value, 'on');
+  field('Show line numbers').value = 'relative'; field('Show line numbers').listeners.get('change')();
+  field('Show indent guides').checked = false; field('Show indent guides').listeners.get('change')();
+  button('Cancel').click();
+  assert.deepEqual(writes, []);
+
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'editor-appearance' });
+  field('Show line numbers').value = 'relative'; field('Show line numbers').listeners.get('change')();
+  field('Highlight occurrences of selected text').checked = false;
+  field('Highlight occurrences of selected text').listeners.get('change')();
+  button('Apply').click(); await flush();
+  assert.deepEqual(writes.slice(0, 2), [
+    ['editor.lineNumbers', 'relative', 2], ['editor.selectionHighlight', false, 2],
+  ]);
+  button('Editor Tabs').click();
+  assert.equal(field('Show tabs in').value, 'false');
+  field('Show tabs in').value = 'true'; field('Show tabs in').listeners.get('change')();
+  field('When one row does not fit').value = 'shrink'; field('When one row does not fit').listeners.get('change')();
+  field('Show pinned tabs in a separate row').checked = true;
+  field('Show pinned tabs in a separate row').listeners.get('change')();
+  field('Enable preview tab').checked = false; field('Enable preview tab').listeners.get('change')();
+  button('OK').click(); await flush();
+  assert.equal(dialog(), undefined);
+  assert.deepEqual(writes.slice(2), [
+    ['workbench.editor.wrapTabs', true, 2], ['workbench.editor.tabSizing', 'shrink', 2],
+    ['workbench.editor.pinnedTabsOnSeparateRow', true, 2], ['workbench.editor.enablePreview', false, 2],
+  ]);
+
+  const restored = createWorkbench('intellij', false, 1, [], { configurationService });
+  await restored.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'editor-tabs' });
+  const restoredDialog = restored.root.querySelector('.rb-settings-backdrop')?.children[0];
+  const restoredFields = descendants(restoredDialog);
+  assert.equal(restoredFields.find(element => element.attributes.get('aria-label') === 'Show tabs in').value, 'true');
+  assert.equal(restoredFields.find(element => element.attributes.get('aria-label') === 'Enable preview tab').checked, false);
+});
+
+test('unimplemented Keymap, Menus and Toolbars, and Advanced Settings pages report their limits', async () => {
+  const workbench = createWorkbench('intellij');
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
+  const find = predicate => descendants(dialog()).find(predicate);
+  const button = label => find(element => element.tag === 'button' && element.textContent === label);
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'keymap' });
+  assert.ok(descendants(dialog()).some(element => String(element.textContent).includes('Editing keymap schemes')));
+  assert.equal(button('Apply').disabled, true);
+  button('Menus and Toolbars').click();
+  assert.ok(descendants(dialog()).some(element => String(element.textContent).includes('Editing menu and toolbar actions')));
+  button('Advanced Settings').click();
+  assert.ok(descendants(dialog()).some(element => String(element.textContent).includes('Advanced Settings is not available')));
+  assert.equal(button('Apply').disabled, true);
+});
+
 test('Search Everywhere header and Navigate entry open one central popup with tabs, scope, filters and Find transfer', async () => {
   const queries = [], opened = [], closed = [];
   let workbench;

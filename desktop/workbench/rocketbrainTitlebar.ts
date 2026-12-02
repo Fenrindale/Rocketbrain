@@ -192,9 +192,10 @@ interface ProjectStructureDialogState {
 interface SettingField {
 	key: string; label: string; kind: 'checkbox' | 'number' | 'select';
 	description: string; options?: { value: string; label: string }[]; min?: number; max?: number;
+	source?: 'layout'; valueType?: 'boolean';
 }
 interface SettingsPage {
-	id: string; path: string[]; fields: SettingField[];
+	id: string; path: string[]; fields: SettingField[]; note?: string;
 }
 
 type SearchEverywhereTab = 'all' | 'classes' | 'files' | 'symbols' | 'actions' | 'text' | 'git' | 'database';
@@ -207,9 +208,13 @@ interface SearchEverywhereResponse {
 
 const settingsPages: SettingsPage[] = [
 	{ id: 'appearance', path: ['Appearance & Behavior', 'Appearance'], fields: [
-		{ key: 'window.zoomLevel', label: 'Interface scale', kind: 'number', min: -2, max: 5,
-			description: 'Adjust the size of the application interface.' },
-	] },
+		{ key: 'rocketbrain.workbench.compactMode', label: 'Compact mode', kind: 'checkbox', source: 'layout',
+			description: 'Reduce toolbar, tool window header, and button spacing.' },
+		{ key: 'rocketbrain.workbench.toolWindowBarsVisible', label: 'Show tool window bars', kind: 'checkbox', source: 'layout',
+			description: 'Show the tool window buttons in the current Java or Database mode.' },
+	], note: 'Theme, main menu arrangement, and individual tool window sizing are not available on this page yet.' },
+	{ id: 'menus-toolbars', path: ['Appearance & Behavior', 'Menus and Toolbars'], fields: [],
+		note: 'View > Appearance can show and hide existing bars. Editing menu and toolbar actions, order, and icons is not available yet.' },
 	{ id: 'editor-general', path: ['Editor', 'General'], fields: [
 		{ key: 'editor.fontSize', label: 'Font size', kind: 'number', min: 8, max: 72,
 			description: 'Editor text size in pixels.' },
@@ -217,7 +222,31 @@ const settingsPages: SettingsPage[] = [
 			options: [{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' },
 				{ value: 'wordWrapColumn', label: 'At wrap column' }, { value: 'bounded', label: 'Bounded' }] },
 	] },
-	{ id: 'editor-tabs', path: ['Editor', 'Code Style'], fields: [
+	{ id: 'editor-appearance', path: ['Editor', 'General', 'Appearance'], fields: [
+		{ key: 'editor.lineNumbers', label: 'Show line numbers', kind: 'select',
+			description: 'Absolute and relative numbering are available. Hybrid numbering is not available yet.',
+			options: [{ value: 'on', label: 'Absolute' }, { value: 'relative', label: 'Relative' },
+				{ value: 'off', label: 'Off' }] },
+		{ key: 'editor.guides.indentation', label: 'Show indent guides', kind: 'checkbox',
+			description: 'Display vertical indentation guides in the editor.' },
+		{ key: 'editor.selectionHighlight', label: 'Highlight occurrences of selected text', kind: 'checkbox',
+			description: 'Highlight other occurrences of the selected text in the active file.' },
+	], note: 'Caret animation, method separators, and detailed whitespace options are not available yet.' },
+	{ id: 'editor-tabs', path: ['Editor', 'General', 'Editor Tabs'], fields: [
+		{ key: 'workbench.editor.wrapTabs', label: 'Show tabs in', kind: 'select', valueType: 'boolean',
+			description: 'Arrange editor tabs in one row or multiple rows.',
+			options: [{ value: 'false', label: 'One row' }, { value: 'true', label: 'Multiple rows' }] },
+		{ key: 'workbench.editor.tabSizing', label: 'When one row does not fit', kind: 'select',
+			description: 'Scroll the tab row or squeeze tabs to fit.',
+			options: [{ value: 'fit', label: 'Scroll tabs panel' }, { value: 'shrink', label: 'Squeeze tabs' }] },
+		{ key: 'workbench.editor.pinnedTabsOnSeparateRow', label: 'Show pinned tabs in a separate row', kind: 'checkbox',
+			description: 'Keep pinned editor tabs above other tabs.' },
+		{ key: 'workbench.editor.showIcons', label: 'Show file icon', kind: 'checkbox',
+			description: 'Display file type icons in editor tabs.' },
+		{ key: 'workbench.editor.enablePreview', label: 'Enable preview tab', kind: 'checkbox',
+			description: 'Reuse a preview tab while browsing files.' },
+	], note: 'Tab placement, tab limits, close policy, and database title options are not available yet.' },
+	{ id: 'editor-code-style', path: ['Editor', 'Code Style'], fields: [
 		{ key: 'editor.tabSize', label: 'Tab size', kind: 'number', min: 1, max: 16,
 			description: 'Number of spaces displayed for a tab.' },
 		{ key: 'editor.insertSpaces', label: 'Use spaces instead of tabs', kind: 'checkbox',
@@ -242,6 +271,10 @@ const settingsPages: SettingsPage[] = [
 			options: [{ value: 'preserve', label: 'Preserve' }, { value: 'upper', label: 'Uppercase' },
 				{ value: 'lower', label: 'Lowercase' }] },
 	] },
+	{ id: 'keymap', path: ['Keymap'], fields: [],
+		note: 'The Windows shortcut bindings are active. Editing keymap schemes, keyboard or mouse shortcuts, and conflicts in this Settings page is not available yet.' },
+	{ id: 'advanced-settings', path: ['Advanced Settings'], fields: [],
+		note: 'Advanced Settings is not available yet. Supported Java, Database, and editor settings appear in their own categories.' },
 	{ id: 'plugins', path: ['Plugins'], fields: [] },
 ];
 
@@ -531,6 +564,8 @@ MenuRegistry.appendMenuItems([
 	{ id: MenuId.MenubarAppearanceMenu, item: { group: '2_view_mode', order: 0, command: { id: 'rocketbrain.desktop.toggleDistractionFreeMode', title: 'Distraction Free Mode' } } },
 	{ id: MenuId.MenubarAppearanceMenu, item: { group: '2_view_mode', order: 1, command: { id: 'rocketbrain.desktop.togglePresentationMode', title: 'Presentation Mode' } } },
 	{ id: MenuId.MenubarAppearanceMenu, item: { group: '2_view_mode', order: 2, command: { id: 'rocketbrain.desktop.toggleCompactMode', title: 'Compact Mode' } } },
+	{ id: MenuId.MenubarAppearanceMenu, item: { group: '3_settings', order: 0,
+		command: { id: 'rocketbrain.desktop.appearanceSettings', title: 'Appearance Settings…' } } },
 	{ id: quickSwitchSchemeMenu, item: { group: 'navigation', order: 1, command: { id: 'rocketbrain.desktop.quickSwitchViewMode', title: 'View Mode' } } },
 	{ id: MenuId.CommandPalette, item: { command: { id: 'rocketbrain.desktop.toggleSingleToolWindowBar', title: 'Use Single Tool Window Bar' } } },
 	{ id: MenuId.MenubarMainMenu, item: { order: 7.5, submenu: windowMenu,
@@ -929,6 +964,8 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toggleDistractionFreeMode', () => this.toggleFocusViewMode('distraction')));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.togglePresentationMode', () => this.toggleFocusViewMode('presentation')));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toggleCompactMode', () => this.toggleCompactMode()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.appearanceSettings', () =>
+			this.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'appearance' })));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.hideActiveToolWindow', () => this.hideActiveToolWindow()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.resetToolWindowLayout', () => this.resetToolWindowLayout()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.saveNewLayout', () => this.saveNewLayout()));
@@ -5527,7 +5564,20 @@ class RocketbrainWorkbench {
 		actions.append(restart, cancel, apply, ok); footer.append(status, actions);
 		dialog.append(header, body, footer); backdrop.append(dialog); this.root.append(backdrop);
 		const available = new Set(configuration.keys().default);
-		const pages = settingsPages.filter(page => page.id === 'plugins' || page.fields.some(field => available.has(field.key)));
+		const fieldAvailable = (field: SettingField) => field.source === 'layout' || available.has(field.key);
+		const pages = settingsPages.filter(page => page.id === 'plugins' || page.note || page.fields.some(fieldAvailable));
+		const layoutValue = (key: string): boolean => {
+			if (key === 'rocketbrain.workbench.compactMode') return this.compactMode;
+			if (key === 'rocketbrain.workbench.toolWindowBarsVisible') return this.layout.isVisible(Parts.ACTIVITYBAR_PART);
+			throw new Error(`Unknown layout setting: ${key}`);
+		};
+		const applyLayoutValue = (key: string, value: boolean): void => {
+			if (key === 'rocketbrain.workbench.compactMode') {
+				if (this.compactMode !== value) this.toggleCompactMode();
+			} else if (key === 'rocketbrain.workbench.toolWindowBarsVisible') {
+				if (this.layout.isVisible(Parts.ACTIVITYBAR_PART) !== value) this.toggleToolWindowBars();
+			} else throw new Error(`Unknown layout setting: ${key}`);
+		};
 		type Target = ConfigurationTarget.USER | ConfigurationTarget.WORKSPACE;
 		type SettingDraft = { field: SettingField; value: string | boolean; target: Target };
 		type PluginDraft = { kind: 'enable' | 'disable' | 'install' | 'disk'; extension?: IExtension; uri?: URI };
@@ -5612,12 +5662,14 @@ class RocketbrainWorkbench {
 			let currentGroup = '';
 			for (const page of visible) {
 				const group = page.path[0];
-				if (group !== currentGroup) {
+				if (page.path.length > 1 && group !== currentGroup) {
 					currentGroup = group;
 					const heading = this.element('div', 'rb-settings-group'); heading.textContent = group; tree.append(heading);
 				}
 				const item = this.element('button', 'rb-settings-page'); item.type = 'button';
-				item.textContent = page.path[1] || page.path[0]; item.setAttribute('role', 'treeitem');
+				item.textContent = page.path[page.path.length - 1]; item.setAttribute('role', 'treeitem');
+				item.setAttribute('aria-label', page.path.join(' > '));
+				item.classList.toggle('rb-settings-page-nested', page.path.length > 2);
 				item.setAttribute('aria-selected', String(page.id === selectedPage));
 				item.classList.toggle('rb-settings-page-selected', page.id === selectedPage);
 				item.addEventListener('click', () => { selectedPage = page.id; renderNavigation(); renderPage(); });
@@ -5746,6 +5798,12 @@ class RocketbrainWorkbench {
 			if (page.id === 'plugins') { renderPluginPage(); return; }
 			const heading = this.element('h3', 'rb-settings-heading'); heading.textContent = page.path.join(' › ');
 			content.append(heading);
+			if (page.note) {
+				const note = this.element('p', 'rb-settings-note'); note.textContent = page.note;
+				content.append(note);
+			}
+			const fields = page.fields.filter(fieldAvailable);
+			if (!fields.length) return;
 			const scope = this.element('label', 'rb-settings-scope');
 			const caption = this.element('span', ''); caption.textContent = 'Settings for';
 			const select = this.element('select', 'rb-clone-select'); select.setAttribute('aria-label', 'Settings scope');
@@ -5757,13 +5815,15 @@ class RocketbrainWorkbench {
 			}
 			select.value = String(target);
 			select.addEventListener('change', () => { target = Number(select.value) as Target; renderPage(); });
-			scope.append(caption, select); content.append(scope);
-			for (const field of page.fields.filter(item => available.has(item.key))) {
-				const inspected = configuration.inspect<unknown>(field.key);
-				const value = target === ConfigurationTarget.USER
-					? inspected.userValue ?? inspected.defaultValue
-					: inspected.workspaceValue ?? inspected.userValue ?? inspected.defaultValue;
-				const draftKey = `${target}:${field.key}`;
+			scope.append(caption, select);
+			if (fields.some(field => field.source !== 'layout')) content.append(scope);
+			for (const field of fields) {
+				const inspected = field.source === 'layout' ? undefined : configuration.inspect<unknown>(field.key);
+				const fieldTarget = field.source === 'layout' ? ConfigurationTarget.USER : target;
+				const value = field.source === 'layout' ? layoutValue(field.key) : target === ConfigurationTarget.USER
+					? inspected?.userValue ?? inspected?.defaultValue
+					: inspected?.workspaceValue ?? inspected?.userValue ?? inspected?.defaultValue;
+				const draftKey = `${fieldTarget}:${field.key}`;
 				const current = drafts.get(draftKey)?.value ?? value;
 				const row = this.element('label', 'rb-settings-field');
 				const label = this.element('span', 'rb-settings-field-name'); label.textContent = field.label;
@@ -5787,14 +5847,14 @@ class RocketbrainWorkbench {
 				}
 				control.setAttribute('aria-label', field.label);
 				if (field.key === options.settingKey) initialSettingFocus = control;
-				control.disabled = inspected.policyValue !== undefined;
+				control.disabled = inspected?.policyValue !== undefined;
 				const saveDraft = () => {
 					const next = field.kind === 'checkbox' ? (control as HTMLInputElement).checked : control.value;
-					drafts.set(draftKey, { field, value: next, target }); message = ''; updateFooter();
+					drafts.set(draftKey, { field, value: next, target: fieldTarget }); message = ''; updateFooter();
 				};
 				control.addEventListener(field.kind === 'number' ? 'input' : 'change', saveDraft);
 				const description = this.element('small', 'rb-settings-field-description');
-				description.textContent = inspected.policyValue !== undefined ? 'Managed by policy' : field.description;
+				description.textContent = inspected?.policyValue !== undefined ? 'Managed by policy' : field.description;
 				row.append(label, control, description); content.append(row);
 			}
 		};
@@ -5814,8 +5874,10 @@ class RocketbrainWorkbench {
 			let applied = 0, failed = 0;
 			for (const [id, draft] of [...drafts]) {
 				try {
-					const value = draft.field.kind === 'number' ? Number(draft.value) : draft.value;
-					await configuration.updateValue(draft.field.key, value, draft.target);
+					const value = draft.field.kind === 'number' ? Number(draft.value)
+						: draft.field.valueType === 'boolean' ? draft.value === 'true' : draft.value;
+					if (draft.field.source === 'layout') applyLayoutValue(draft.field.key, Boolean(value));
+					else await configuration.updateValue(draft.field.key, value, draft.target);
 					drafts.delete(id); applied++;
 				} catch (error) { failed++; message = `${draft.field.label}: ${String(error)}`; }
 			}
