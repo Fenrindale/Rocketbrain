@@ -7,3 +7,5 @@ DataGrip 2026.3의 [Data Sources and Drivers 창](https://www.jetbrains.com/help
 공식 공급자 51종을 표시하는 [목록](../src/db/data-source-provider-catalog.js)은 원본의 Complete 29종·Basic 22종과 Rocketbrain의 **실제 어댑터 상태**를 별개로 기록한다. 중앙 창 어댑터는 현재 MySQL·MariaDB만 지원한다. PostgreSQL·SQLite·DuckDB·MongoDB는 기존의 분리된 화면 경로가 있고, 다른 공급자는 이 창에서 연결 가능한 것으로 표시하지 않는다. 범용 JDBC 읽기 경로도 공급자별 전체 기능 지원으로 세지 않는다.
 
 세션 모델 집중 테스트 10건, 관련 DB 테스트 33건과 전체 오프라인 회귀 2,876건의 실패 0건을 확인했다. 중앙 대화창 UI와 51종 공급자의 연결·탐색·질의·그리드 동등성은 미구현 또는 미검증이다. `For session`과 `Until restart` 암호 수명도 현재 모델이 지원하지 않아 해당 선택은 명시적으로 거부한다.
+
+이후 [일회용 실서버 시험](../test/data-source-dialog-live.integration.test.js)을 MySQL과 MariaDB 각각 한 번씩 실행해 Test Connection, 비밀번호 저장을 포함한 Apply, 저장된 연결로 다시 Test, Apply 이후 초안 Cancel을 확인했다. 두 서버의 하위 시험과 상위 시험 **3/3 통과**. 첫 실행의 실패는 Apply 뒤 Cancel의 의미를 시험 코드가 잘못 기대한 것이어서 기대값을 고친 뒤 같은 서버별 흐름을 다시 통과시켰다. 이 검사는 화면 버튼 위치·팝업과 다른 공급자 동등성을 확인하지 않는다.

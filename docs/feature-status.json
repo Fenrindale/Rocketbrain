@@ -51,6 +51,7 @@
     "sourceVersion": "0.184.0",
     "evidence": "docs/data-source-dialog-model-round-20261202.md",
     "centralDialogAdapters": ["mysql", "mariadb"],
+    "liveServerModelCheck": "MySQL·MariaDB 일회용 서버에서 Test·Apply·재시험·Apply 후 Cancel 3/3 통과. test/data-source-dialog-live.integration.test.js",
     "centralDialogUiImplemented": false,
     "installedDialogInputVerified": false,
     "originalProductParityVerified": false
