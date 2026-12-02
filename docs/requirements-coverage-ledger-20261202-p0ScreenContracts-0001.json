@@ -333,44 +333,7 @@
           "S: Rocketbrain static source"
         ]
       },
-      "currentVerification": {
-        "referenceInstalled": {
-          "entryPoint": "not-observed",
-          "enabledConditions": "not-observed",
-          "dialogOrPopup": "blocked",
-          "inputAndCancel": "not-observed",
-          "errorOutcome": "not-observed",
-          "successOutcome": "not-observed",
-          "restartOrPersistence": "not-observed"
-        },
-        "rocketbrainInstalled": {
-          "entryPoint": "not-observed",
-          "enabledConditions": "not-observed",
-          "dialogOrPopup": "not-observed",
-          "inputAndCancel": "not-observed",
-          "errorOutcome": "not-observed",
-          "successOutcome": "not-observed",
-          "restartOrPersistence": "not-observed"
-        },
-        "pairedSameConditions": {
-          "entryPoint": "not-observed",
-          "enabledConditions": "not-observed",
-          "dialogOrPopup": "not-observed",
-          "inputAndCancel": "not-observed",
-          "errorOutcome": "not-observed",
-          "successOutcome": "not-observed",
-          "restartOrPersistence": "not-observed"
-        }
-      },
-      "currentEvidence": {
-        "referenceInstalled": {
-          "dialogOrPopup": {
-            "version": "DataGrip 2026.3",
-            "fixtureId": "isolated-empty-profile-20261203",
-            "recordPath": "docs/datagrip-data-source-entry-observation-20261203.md"
-          }
-        }
-      }
+      "currentVerification": "not-observed"
     },
     {
       "id": "P0-SCREEN-010",

@@ -1194,7 +1194,9 @@ class RocketbrainWorkbench {
 			if (action === 'apply' || action === 'ok') status.textContent = 'Applying data sources…';
 			const credentialsById: Record<string, { password: string }> = {};
 			if (action === 'apply' || action === 'ok') {
-				for (const [id, password] of passwords) credentialsById[id] = { password };
+				for (const [id, password] of passwords) {
+					if (state?.dataSources.find(row => row.id === id)?.engine !== 'postgresql') credentialsById[id] = { password };
+				}
 			}
 			try {
 				await command(action, action === 'test' ? { password: passwords.get(state?.selectedId ?? '') } :
@@ -1317,6 +1319,7 @@ class RocketbrainWorkbench {
 					() => { void openSeparateSetup(provider); }, false, state.restricted || busy));
 			} else if (state.selected) {
 				const profile = state.selected.profile;
+				const postgreSql = state.selected.engine === 'postgresql';
 				const heading = this.element('h3', 'rb-datasources-heading');
 				heading.textContent = String(profile.name || 'Data Source'); content.append(heading);
 				const tabs = this.element('nav', 'rb-datasources-settings-tabs'); tabs.setAttribute('role', 'tablist');
@@ -1336,15 +1339,31 @@ class RocketbrainWorkbench {
 					field('Name', 'name'); field('Host', 'host'); field('Port', 'port', 'number');
 					field('User', 'user'); field('Password', 'password', 'password'); field('Database', 'database');
 					fields.append(makeField('Save password', state.selected.passwordPolicy, value => { pendingPolicy = value; }, 'text',
-						state.passwordPolicies.map(policy => ({ value: policy.id,
+						state.passwordPolicies.filter(policy => !postgreSql || policy.id === 'never').map(policy => ({ value: policy.id,
 							label: policy.id === 'forSession' ? 'For session (unavailable)' :
 								policy.id === 'untilRestart' ? 'Until restart (unavailable)' :
 								policy.id === 'forever' ? 'Forever' : 'Never' }))));
 				} else if (state.tab === 'Options') {
-					field('Group', 'group');
-					fields.append(makeField('Color', String(profile.color || 'none'), value => { pendingPatch.color = value; }, 'text',
-						['none', 'red', 'orange', 'yellow', 'green', 'blue', 'purple'].map(value => ({ value, label: value }))));
+					if (postgreSql) {
+						const note = this.element('p', 'rb-datasources-note');
+						note.textContent = 'This PostgreSQL adapter uses an independently approved JDBC driver. Group, color, and additional driver properties are not stored yet.';
+						fields.append(note);
+					} else {
+						field('Group', 'group');
+						fields.append(makeField('Color', String(profile.color || 'none'), value => { pendingPatch.color = value; }, 'text',
+							['none', 'red', 'orange', 'yellow', 'green', 'blue', 'purple'].map(value => ({ value, label: value }))));
+					}
 				} else if (state.tab === 'SSH/SSL') {
+					if (postgreSql) {
+						fields.append(makeField('TLS', String(profile.postgresqlTls || 'loopback'), value => {
+							pendingPatch.postgresqlTls = value; void flush();
+						}, 'text', [{ value: 'loopback', label: 'Loopback only, no TLS' },
+							{ value: 'verify-full', label: 'Verify certificate and hostname' }]));
+						if (profile.postgresqlTls === 'verify-full') field('Root CA file', 'ca');
+						const note = this.element('p', 'rb-datasources-note');
+							note.textContent = 'Non-loopback PostgreSQL connections require a local CA file and verified TLS. SSH tunnel settings are unavailable here.';
+						fields.append(note);
+					} else {
 					const tls = profile.tls as Record<string, unknown> | undefined;
 					fields.append(makeField('TLS', String(tls?.mode || 'disabled'), value => {
 						pendingPatch.tls = value === 'verify' ? { mode: 'verify', serverName: String(tls?.serverName || '') } : { mode: 'disabled' };
@@ -1354,14 +1373,37 @@ class RocketbrainWorkbench {
 						value => { pendingPatch.tls = { ...tls, serverName: value }; }));
 					const note = this.element('p', 'rb-datasources-note');
 					note.textContent = 'Additional SSH and certificate settings require further integration.'; fields.append(note);
+					}
 				} else if (state.tab === 'Schemas') {
 					field('Database', 'database');
+					if (postgreSql) field('Schema', 'schema');
 					const note = this.element('p', 'rb-datasources-note');
-					note.textContent = 'Additional schema selection is not available in this dialog yet.'; fields.append(note);
+					note.textContent = postgreSql ? 'The approved PostgreSQL profile uses this one schema.' :
+						'Additional schema selection is not available in this dialog yet.'; fields.append(note);
 				} else {
+					if (postgreSql) {
+						const created = state.dataSources.find(row => row.id === state?.selectedId)?.created === true;
+						if (created) field('Driver JAR', 'jar');
+						else {
+							const jar = this.element('p', 'rb-datasources-note');
+							jar.textContent = 'Approved driver JAR: ' + String(profile.jar || 'unavailable');
+							fields.append(jar);
+						}
+						const browse = makeButton('Choose local JAR...', () => { void (async () => {
+							if (!await flush()) return;
+							const picked = await this.commands.executeCommand<string>('rocketbrain.jdbc.dialogPickDriverJar');
+							if (picked) { pendingPatch.jar = picked; await flush(); }
+						})(); });
+						browse.disabled = state.restricted || busy || !created;
+						fields.append(browse);
+						const note = this.element('p', 'rb-datasources-note');
+							note.textContent = 'Test and Apply review the exact local driver JAR and require approval. Existing profiles keep their approved JAR; use Driver Versions to change it.';
+						fields.append(note);
+					} else {
 					const note = this.element('p', 'rb-datasources-note');
 					note.textContent = 'Driver files, URL-only connection and advanced properties are not available in this dialog yet.';
 					fields.append(note);
+					}
 				}
 				content.append(fields);
 			} else {
@@ -1929,6 +1971,11 @@ class RocketbrainWorkbench {
 			button.addEventListener('click', action);
 			return button;
 		};
+		const setBrowseIcon = (button: HTMLButtonElement) => {
+			const icon = this.element('span', 'codicon codicon-folder');
+			icon.setAttribute('aria-hidden', 'true');
+			button.replaceChildren(icon);
+		};
 		const makeInput = (value: string, label: string, onInput: (value: string) => void, type = 'text') => {
 			const input = this.element('input', 'rb-clone-input');
 			input.type = type;
@@ -2208,6 +2255,7 @@ class RocketbrainWorkbench {
 					});
 					tabs.append(button);
 				}
+				const cloneButton = makeButton('Clone', () => { void startClone(); }, true, true);
 				if (state.provider === 'url') {
 					const version = this.element('div', 'rb-clone-version');
 					const versionLabel = this.element('span', '');
@@ -2239,7 +2287,7 @@ class RocketbrainWorkbench {
 						if (!closed && parent) { state.parent = parent; state.destinationEdited = false; updateDestination(); destinationInput.value = state.destination; cloneButton.disabled = !validClone(); }
 					})().catch(error => setError(error instanceof Error ? error.message : String(error))); });
 					browse.classList.add('rb-clone-browse');
-					browse.innerHTML = '<span class="codicon codicon-folder" aria-hidden="true"></span>';
+					setBrowseIcon(browse);
 					browse.setAttribute('aria-label', 'Choose parent folder');
 					destinationRow.append(destinationInput, browse);
 					content.append(makeRow('Clone into:', destinationRow));
@@ -2253,8 +2301,8 @@ class RocketbrainWorkbench {
 					const commits = this.element('span', ''); commits.textContent = 'commits';
 					shallow.append(checkbox, shallowText, depth, commits);
 					content.append(shallow);
-					actions.append(makeButton('Clone', () => { void startClone(); }, true, !validClone()), makeButton('Cancel', finish));
-					const cloneButton = actions.firstElementChild as HTMLButtonElement;
+					cloneButton.disabled = !validClone();
+					actions.append(cloneButton, makeButton('Cancel', finish));
 				} else if (!state.accountLabels[state.provider]) {
 					const heading = this.element('h3', 'rb-clone-provider-heading');
 					heading.textContent = `Log In to ${tabItems.find(item => item.provider === state.provider)?.label}`;
@@ -2309,7 +2357,7 @@ class RocketbrainWorkbench {
 								}
 							})().catch(error => setError(error instanceof Error ? error.message : String(error))); });
 							browse.classList.add('rb-clone-browse'); browse.setAttribute('aria-label', 'Choose parent folder');
-							browse.innerHTML = '<span class="codicon codicon-folder" aria-hidden="true"></span>';
+							setBrowseIcon(browse);
 							destinationRow.append(destinationInput, browse); direct.append(makeRow('Clone into:', destinationRow));
 							const hint = this.element('p', 'rb-clone-hint');
 							hint.textContent = 'Installed Git credentials will be used. Sign in below only to browse repositories.';
@@ -2345,8 +2393,9 @@ class RocketbrainWorkbench {
 						tokenOption.classList.add('rb-clone-link');
 						content.append(tokenOption);
 					}
-					actions.append(makeButton('Clone', () => { void startClone(); }, true, !validClone()), makeButton('Cancel', finish));
-					if (state.provider === 'githubEnterprise') enterpriseCloneButton = actions.firstElementChild as HTMLButtonElement;
+					cloneButton.disabled = !validClone();
+					actions.append(cloneButton, makeButton('Cancel', finish));
+					if (state.provider === 'githubEnterprise') enterpriseCloneButton = cloneButton;
 				} else {
 					const heading = this.element('h3', 'rb-clone-provider-heading');
 					heading.textContent = `Repositories · ${state.accountLabels[state.provider]}`;
@@ -2426,7 +2475,7 @@ class RocketbrainWorkbench {
 						if (!closed && parent) { state.parent = parent; state.destinationEdited = false; updateDestination(); destinationInput.value = state.destination; cloneButton.disabled = !validClone(); }
 					})().catch(error => setError(error instanceof Error ? error.message : String(error))); });
 					browse.classList.add('rb-clone-browse');
-					browse.innerHTML = '<span class="codicon codicon-folder" aria-hidden="true"></span>';
+					setBrowseIcon(browse);
 					browse.setAttribute('aria-label', 'Choose parent folder');
 					destinationRow.append(destinationInput, browse);
 					content.append(makeRow('Clone into:', destinationRow));
@@ -2439,8 +2488,8 @@ class RocketbrainWorkbench {
 					const commits = this.element('span', ''); commits.textContent = 'commits';
 					shallow.append(checkbox, text, depth, commits);
 					content.append(shallow);
-					actions.append(makeButton('Clone', () => { void startClone(); }, true, !validClone()), makeButton('Cancel', finish));
-					const cloneButton = actions.firstElementChild as HTMLButtonElement;
+					cloneButton.disabled = !validClone();
+					actions.append(cloneButton, makeButton('Cancel', finish));
 				}
 			}
 			renderStatus();

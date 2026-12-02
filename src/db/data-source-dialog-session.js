@@ -7,6 +7,7 @@ const {providers,providerFor}=require('./data-source-provider-catalog');
 const tabs=Object.freeze(['General','Options','SSH/SSL','Schemas','Advanced']);
 const editable=new Set(['name','group','color','host','port','user','database','tls','ssh',
  'transport','auth','writeProtection','sessionLifecycle']);
+const postgresEditable=new Set(['name','host','port','user','database','schema','postgresqlTls','ca','jar']);
 const passwordPolicies=new Set(['never','forSession','untilRestart','forever']);
 const clone=value=>structuredClone(value);
 const dialogFail=message=>Object.assign(new Error(message),{code:'ROCKETBRAIN_DIALOG'});
@@ -15,14 +16,14 @@ const providerProblem=provider=>({kind:'provider',message:provider.name+
  'Open its separate setup to use the existing Rocketbrain backend. Test, Apply, and Cancel are not shared with this dialog.':
  'Its documented DataGrip tier does not imply Rocketbrain support.')});
 
-function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,engine}={}) {
+function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,engine,jdbcAdapter}={}) {
  if(!manager||typeof manager.list!=='function'||typeof manager.test!=='function'||
     typeof manager.save!=='function'||typeof manager.remove!=='function')throw Error('A connection profile manager is required.');
  const drafts=new Map(),removed=new Map(),engineLabels=new Map();
  let section='Data Sources',tab='General',selected=selectedId||manager.list()[0]?.id||null;
  let driverId=null,closed=false,busy=false,dialogProblem=null,appliedChanges=0,lastApply=null;
 
- function savedRows(){return manager.list();}
+ function savedRows(){return manager.list().concat(jdbcAdapter&&isTrusted()?jdbcAdapter.list():[]);}
  function existing(id){return savedRows().find(row=>row.id===id)||null;}
  function entry(id){
   if(removed.has(id))return null;
@@ -30,14 +31,14 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
   if(draft)return draft;
   const saved=existing(id);
   if(!saved)return null;
-  return {profile:clone(saved.profile),revision:saved.revision,created:false,dirty:false,
+  return {profile:clone(saved.profile),revision:saved.revision,engine:saved.engine||'mysql-family',created:false,dirty:false,
    passwordPolicy:saved.hasSavedPassword?'forever':'never',hasSavedPassword:saved.hasSavedPassword,
    test:null,problems:[]};
  }
  function current(){return selected?entry(selected):null;}
  function rows(){
   const known=savedRows().filter(row=>!removed.has(row.id)).map(row=>drafts.get(row.id)||{
-   profile:row.profile,revision:row.revision,created:false,dirty:false,
+   profile:row.profile,revision:row.revision,engine:row.engine||'mysql-family',created:false,dirty:false,
    hasSavedPassword:row.hasSavedPassword,passwordPolicy:row.hasSavedPassword?'forever':'never',
    test:null,problems:[]});
   return known.concat([...drafts.values()].filter(row=>row.created&&!removed.has(row.profile.id)));
@@ -58,16 +59,17 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
    section,tab,selectedId:selected,driverId,restricted:!isTrusted(),busy,appliedChanges,
    lastApply:lastApply?clone(lastApply):null,
    dataSources:rows().map(row=>({id:row.profile.id,name:row.profile.name,
-    engine:engineLabels.get(row.profile.id)||'mysql-family',created:row.created,
+    engine:engineLabels.get(row.profile.id)||row.engine||'mysql-family',created:row.created,
     dirty:row.dirty,hasSavedPassword:row.hasSavedPassword===true,
     pendingRemoval:false})),
-   drivers:providers,
+   drivers:jdbcAdapter?providers:providers.map(provider=>provider.name==='PostgreSQL'
+    ?{...provider,dialogAdapter:null,rocketbrainDialogStatus:'separate-flow'}:provider),
    passwordPolicies:[
     {id:'never',enabled:true},{id:'forSession',enabled:false},
     {id:'untilRestart',enabled:false},{id:'forever',enabled:true}
    ],
    selected:chosen?{profile:clone(chosen.profile),revision:chosen.revision??null,
-    engine:engineLabels.get(chosen.profile.id)||'mysql-family',
+    engine:engineLabels.get(chosen.profile.id)||chosen.engine||'mysql-family',
     passwordPolicy:chosen.passwordPolicy,hasSavedPassword:chosen.hasSavedPassword===true,
     test:chosen.test?clone(chosen.test):null,problems:clone(chosen.problems)}:null,
    pendingRemovals:[...removed.keys()],problem:dialogProblem,
@@ -77,7 +79,8 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
   };
  }
  function problem(error,kind){
-  const message=['ROCKETBRAIN_PROFILE','ROCKETBRAIN_DIALOG'].includes(error?.code)?String(error.message).slice(0,500):
+  const message=['ROCKETBRAIN_PROFILE','ROCKETBRAIN_DIALOG','ROCKETBRAIN_POSTGRESQL'].includes(error?.code)||
+   /^ROCKETBRAIN_JDBC_[A-Z_]+$/.test(error?.code||'')?String(error.message).slice(0,500):
    'The data source operation failed. Review the connection settings and try again.';
   return {kind,message};
  }
@@ -114,22 +117,26 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
   if(action==='add'){
    const provider=providerFor(request.provider||request.engine);
    if(!provider)throw Error('Choose a documented database provider.');
-   if(!provider.dialogAdapter){
+   if(!provider.dialogAdapter||provider.dialogAdapter==='postgresql'&&!jdbcAdapter){
     section='Drivers';driverId=provider.id;
     dialogProblem=providerProblem(provider);
     return snapshot();
    }
    if(rows().length>=32)throw Error('At most 32 data sources are supported.');
    const id=randomUUID(),label=provider.name;
-   const row={profile:{id,name:'New '+label,group:'',color:'none',host:'127.0.0.1',
-    port:3306,user:'',database:'',tls:{mode:'disabled'},ssh:null},created:true,dirty:true,
+   const profile=provider.dialogAdapter==='postgresql'
+    ?{id,name:'New '+label,host:'127.0.0.1',port:5432,user:'',database:'postgres',schema:'public',
+      postgresqlTls:'loopback',ca:'',jar:''}
+    :{id,name:'New '+label,group:'',color:'none',host:'127.0.0.1',
+      port:3306,user:'',database:'',tls:{mode:'disabled'},ssh:null};
+   const row={profile,engine:provider.dialogAdapter,created:true,dirty:true,
     passwordPolicy:'never',hasSavedPassword:false,test:null,problems:[]};
    drafts.set(id,row);engineLabels.set(id,provider.dialogAdapter);selected=id;
    section='Data Sources';tab='General';return snapshot();
   }
   if(action==='edit'){
    if(!request.values||typeof request.values!=='object'||Array.isArray(request.values)||
-      Object.keys(request.values).some(key=>!editable.has(key))||
+      Object.keys(request.values).some(key=>!(current()?.engine==='postgresql'?postgresEditable:editable).has(key))||
       JSON.stringify(request.values).length>16384)throw Error('The data source edit contains unsupported or oversized fields.');
    const row=editableEntry();
    row.profile={...row.profile,...clone(request.values)};row.dirty=true;
@@ -147,16 +154,16 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
    const id=randomUUID();let name=source.profile.name+' (copy)',number=2;
    const taken=new Set(rows().map(row=>row.profile.name.toLocaleLowerCase()));
    while(taken.has(name.toLocaleLowerCase()))name=source.profile.name+` (copy ${number++})`;
-   const row={profile:{...clone(source.profile),id,name},created:true,dirty:true,
+   const row={profile:{...clone(source.profile),id,name},engine:source.engine,created:true,dirty:true,
     passwordPolicy:'never',hasSavedPassword:false,test:null,problems:[]};
-   drafts.set(id,row);engineLabels.set(id,engineLabels.get(source.profile.id)||'mysql-family');
+   drafts.set(id,row);engineLabels.set(id,engineLabels.get(source.profile.id)||source.engine||'mysql-family');
    selected=id;section='Data Sources';return snapshot();
   }
   if(action==='remove'){
    const row=current();if(!row)throw Error('Select a data source to remove.');
    const id=row.profile.id;
    if(row.created){drafts.delete(id);engineLabels.delete(id);}
-   else{removed.set(id,{revision:row.revision});drafts.delete(id);}
+   else{removed.set(id,{revision:row.revision,engine:row.engine});drafts.delete(id);}
    chooseNext();return snapshot();
   }
   if(!['test','apply','ok'].includes(action))throw Error('Choose a data source dialog action.');
@@ -166,8 +173,9 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
    if(action==='test'){
     const row=current();if(!row)throw Error('Select a data source to test.');
     try{
-     const profile=normalizeProfile(row.profile);
-     const result=await manager.test({profile,password:request.password,
+     const postgres=row.engine==='postgresql';
+     const profile=postgres?jdbcAdapter.normalize(row.profile):normalizeProfile(row.profile);
+     const result=await (postgres?jdbcAdapter:manager).test({profile:postgres?row.profile:profile,password:request.password,
       openBaoToken:request.openBaoToken,clientIdentityPassphrase:request.clientIdentityPassphrase,
       trustStorePassphrase:request.trustStorePassphrase,sshCredential:request.sshCredential});
      if(!isTrusted())throw Error('Trust changed while testing the data source.');
@@ -189,19 +197,22 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
     }
     for(const [id,row] of drafts){
      if(!row.dirty)continue;
-     if(!['never','forever'].includes(row.passwordPolicy))throw dialogFail('The selected password lifetime is not implemented. Choose Never or Forever.');
-     normalizeProfile(row.profile);
+     if(row.engine==='postgresql'&&row.passwordPolicy!=='never')throw dialogFail('PostgreSQL passwords are never stored by this dialog. Choose Never.');
+     if(row.engine!=='postgresql'&&!['never','forever'].includes(row.passwordPolicy))throw dialogFail('The selected password lifetime is not implemented. Choose Never or Forever.');
+     if(row.engine==='postgresql')jdbcAdapter.normalize(row.profile);else normalizeProfile(row.profile);
      if(!row.created&&existing(id)?.revision!==row.revision)throw dialogFail('A data source changed since this dialog opened. Reopen it.');
     }
     for(const [id,removal] of removed){
-     await manager.remove({id,expectedRevision:removal.revision,disconnect:false});
+     const backend=removal.engine==='postgresql'?jdbcAdapter:manager;
+     await backend.remove({id,expectedRevision:removal.revision,disconnect:false});
      removed.delete(id);engineLabels.delete(id);appliedChanges++;batchApplied++;
     }
     for(const [id,row] of drafts){
      if(!row.dirty){drafts.delete(id);continue;}
-     const profile=normalizeProfile(row.profile);
+     const postgres=row.engine==='postgresql';
+     const profile=postgres?row.profile:normalizeProfile(row.profile);
      const credential=credentials[id]||{};
-     const result=await manager.save({profile,expectedRevision:row.revision,
+     const result=await (postgres?jdbcAdapter:manager).save({profile,expectedRevision:row.revision,
       password:credential.password,openBaoToken:credential.openBaoToken,
       clientIdentityPassphrase:credential.clientIdentityPassphrase,
       trustStorePassphrase:credential.trustStorePassphrase,sshCredential:credential.sshCredential,
@@ -222,10 +233,13 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
  if(selectedId&&!existing(selectedId))selected=null;
  if(!selectedId&&engine){
   const provider=providerFor(engine);
-  if(provider?.dialogAdapter){
+  if(provider?.dialogAdapter&&(provider.dialogAdapter!=='postgresql'||jdbcAdapter)){
    const id=randomUUID();
-   drafts.set(id,{profile:{id,name:'New '+provider.name,group:'',color:'none',
-    host:'127.0.0.1',port:3306,user:'',database:'',tls:{mode:'disabled'},ssh:null},
+   drafts.set(id,{profile:provider.dialogAdapter==='postgresql'
+    ?{id,name:'New '+provider.name,host:'127.0.0.1',port:5432,user:'',database:'postgres',schema:'public',
+      postgresqlTls:'loopback',ca:'',jar:''}
+    :{id,name:'New '+provider.name,group:'',color:'none',host:'127.0.0.1',port:3306,
+      user:'',database:'',tls:{mode:'disabled'},ssh:null},engine:provider.dialogAdapter,
     created:true,dirty:true,passwordPolicy:'never',hasSavedPassword:false,test:null,problems:[]});
    engineLabels.set(id,provider.dialogAdapter);selected=id;
   }else if(provider){

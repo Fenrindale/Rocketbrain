@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.190.0",
+  "version": "0.191.0",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -24,6 +24,7 @@
     "onCommand:rocketbrain.findAction",
     "onCommand:rocketbrain.java.showUsagesPopup",
     "onCommand:rocketbrain.java.thirdBasicCompletion",
+    "onCommand:rocketbrain.editor.quickDefinition",
     "onCommand:rocketbrain.java.testing.showResults",
     "onCommand:rocketbrain.vcs.log.show",
     "onCommand:rocketbrain.vcs.commit.show",
@@ -1185,6 +1186,7 @@
       { "command": "rocketbrain.editor.expandSelection", "title": "Expand Semantic Selection", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && editorLangId =~ /^(java|kotlin|sql|rocketbrain-jdbc)$/" },
       { "command": "rocketbrain.editor.shrinkSelection", "title": "Shrink Semantic Selection", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && editorLangId =~ /^(java|kotlin|sql|rocketbrain-jdbc)$/" },
       { "command": "rocketbrain.editor.quickDocumentation", "title": "Quick Code Documentation", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && editorLangId =~ /^(java|kotlin)$/" },
+      { "command": "rocketbrain.editor.quickDefinition", "title": "Quick Definition", "category": "View", "enablement": "isWorkspaceTrusted && resourceScheme == file && editorLangId == java" },
       { "command": "rocketbrain.editor.callSignatures", "title": "Show Call Signatures", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && editorLangId =~ /^(java|kotlin)$/" },
       { "command": "rocketbrain.editor.configureCodeHints", "title": "Configure Code Hints", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && editorLangId =~ /^(java|kotlin)$/" },
       { "command": "rocketbrain.java.configureNullChecks", "title": "Configure Java Null Checks", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && workspaceFolderCount > 0" },
@@ -2109,7 +2111,8 @@
         { "command": "rocketbrain.editor.configureCodeHints", "group": "editing@2" },
         { "command": "rocketbrain.editor.callSignatures", "group": "editing@3" },
         { "command": "rocketbrain.editor.quickDocumentation", "group": "analysis@1" },
-        { "command": "rocketbrain.editor.inspectSemanticToken", "group": "analysis@2" }
+        { "command": "rocketbrain.editor.quickDefinition", "group": "analysis@2" },
+        { "command": "rocketbrain.editor.inspectSemanticToken", "group": "analysis@3" }
       ],
       "rocketbrain.idea.analysis": [
         { "command": "rocketbrain.java.traceDataFlow", "group": "flow@1" },

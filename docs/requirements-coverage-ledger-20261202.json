@@ -42,20 +42,20 @@
     ],
     "counts": {
       "baselineFeatureRows": 216,
-      "existingSupplementalWorkflowGroups": 6,
+      "existingSupplementalWorkflowGroups": 7,
       "independentIdeaNewWorkflowGroups": 124,
       "independentDataGripNewWorkflowGroups": 42,
-      "totalDistinctWorkflowGroups": 172,
+      "totalDistinctWorkflowGroups": 173,
       "mergedIdeaCandidateAliasRecords": 10,
       "p0ScreenAcceptanceOverlays": 25,
       "p0ScreenGateContracts": 175,
-      "heterogeneousRequirementUnits": 413,
+      "heterogeneousRequirementUnits": 414,
       "baselineDetailedContractsDocumented": 216,
       "baselineDetailedContractsPending": 0,
-      "supplementalDetailedContractsDocumented": 6,
+      "supplementalDetailedContractsDocumented": 7,
       "supplementalDetailedContractsPending": 0,
       "historicalReferenceObservedGateCells": 11,
-      "appliedObservationRecords": 3,
+      "appliedObservationRecords": 4,
       "appliedProviderObservationRecords": 0,
       "currentReferenceObservedGateCells": 0,
       "currentRocketbrainObservedGateCells": 0,
@@ -90,14 +90,14 @@
     },
     "workflowGroups": {
       "kind": "array",
-      "count": 172,
+      "count": 173,
       "shards": [
         {
           "path": "docs/requirements-coverage-ledger-20261202-workflowGroups-0001.json",
           "start": 0,
-          "count": 172,
-          "bytes": 377956,
-          "sha256": "0ae65796cf1ece40f793113b1c78abf16dc3a8f69a0d6893a41dacf9dc852ed6"
+          "count": 173,
+          "bytes": 382999,
+          "sha256": "9418bf7394f835d7f2a0eff7ae38f2d6cf7f3c6acbe07007d4d3f6c9984ff48d"
         }
       ]
     },
@@ -122,8 +122,8 @@
           "path": "docs/requirements-coverage-ledger-20261202-p0ScreenContracts-0001.json",
           "start": 0,
           "count": 25,
-          "bytes": 53637,
-          "sha256": "6199749801c67bb7256792931298fd03da7fc65bbec8bc584fe1c8ca7d96d5ce"
+          "bytes": 52283,
+          "sha256": "37f00324be4eebe7702ec466f2c8151b8eb2324091a33c5c702ced7ccb4cef4f"
         }
       ]
     },

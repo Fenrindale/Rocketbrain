@@ -523,6 +523,8 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
     }
   });
   subscriptions.push(api.codeInformation);
+  api.quickDefinition=require('./quick-definition-vscode').registerQuickDefinition(vscode);
+  subscriptions.push(api.quickDefinition);
   api.codeHints=require('./code-hints-vscode').registerCodeHints(vscode,{
     output,
     readJava:async (document,range,token)=>{

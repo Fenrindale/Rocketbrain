@@ -160,7 +160,7 @@ async function runJpaCollectionRelationshipChecks(api, vscode, checks) {
     assert.deepEqual(isolation, { people: 2, departments: 1, rolledBackNames: 0 });
     checks.push('Generated inverse @OneToMany resolves the existing child mappedBy owner without editing it. Hibernate reads both directions and adds a many-to-many link using the verified composite FK, then rolls back.');
     checks.push('Changes to the mappedBy source and the join-table column set invalidate the reviewed collection mappings.');
-    const report = { version: process.env.ROCKETBRAIN_RELEASE_VERSION || '0.36.0', engine: runtime.dbEngine,
+    const report = { version: process.env.ROCKETBRAIN_RELEASE_VERSION || '0.37.0', engine: runtime.dbEngine,
       inverseOneToMany: true, mappedByVerified: true, joinTableManyToMany: true, usedExactForeignKeys: true,
       ownedSourceOnly: true, hibernateReadAndWrite: true, rolledBack: true, staleChildRefused: true, staleJoinTableRefused: true, isolation };
     const output = path.resolve(__dirname, '../test-output', (process.env.ROCKETBRAIN_TEST_REPORT_PREFIX || 'v0.35') +

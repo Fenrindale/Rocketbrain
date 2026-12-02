@@ -43,6 +43,10 @@ function profile(item, legacy) {
   if (!versions.every(Boolean) || new Set(versions.map(entry => entry.id)).size !== versions.length ||
       !versions.some(entry => entry.id === item.selectedVersion)) return null;
   const result = { id: item.id, name: item.name, selectedVersion: item.selectedVersion, versions };
+  if (item.user !== undefined) {
+    if (typeof item.user !== 'string' || item.user.length > 128 || /[\x00-\x1f\x7f]/.test(item.user)) return null;
+    result.user = item.user;
+  }
   if (item.postgresql !== undefined) {
     try { result.postgresql = postgresqlRoute(item.postgresql); }
     catch { return null; }
@@ -99,9 +103,12 @@ function createJdbcProfiles({ state, isTrusted, getJavaHome }) {
     }
     return active;
   }
-  function prepare(target, { name, jar, driverClass, libraries, postgresql, postgresqlGridEditing }, signal) {
+  function prepare(target, { name, jar, driverClass, libraries, postgresql, postgresqlGridEditing, user }, signal) {
     return run(async cancellation => {
       if (!validName(name)) throw fail('Enter a JDBC profile or version name up to 80 characters.');
+      if (user !== undefined && (typeof user !== 'string' || user.length > 128 || /[\x00-\x1f\x7f]/.test(user))) {
+        throw fail('Enter a JDBC user name without control characters.');
+      }
       const current = target && profiles().find(item => item.id === target);
       if (target && !current) throw fail('Select a current approved JDBC profile.');
       const route = target ? current.postgresql : postgresql === undefined ? undefined : postgresqlRoute(postgresql);
@@ -114,7 +121,8 @@ function createJdbcProfiles({ state, isTrusted, getJavaHome }) {
       const id = randomUUID(), proposal = { id, name: name.trim(), ...data };
       for (const [saved, value] of approvals) if (value.expires <= Date.now()) approvals.delete(saved);
       while (approvals.size >= 8) approvals.delete(approvals.keys().next().value);
-      approvals.set(id, { expires: Date.now() + approvalLifetime, target, proposal, route, gridEditing });
+      approvals.set(id, { expires: Date.now() + approvalLifetime, target, proposal, route, gridEditing,
+        user: target ? current.user : user });
       return structuredClone({ ...proposal, ...(route && { postgresql: route }), ...(gridEditing && { postgresqlGridEditing: true }) });
     }, signal);
   }
@@ -149,16 +157,44 @@ function createJdbcProfiles({ state, isTrusted, getJavaHome }) {
       if (!validId(profileId)) return Promise.reject(fail('Select a current approved JDBC profile.'));
       return prepare(profileId, draft, signal);
     },
+    testPrepared(id, input, approved, { signal } = {}) {
+      return run(async cancellation => {
+        const { proposal, route } = approval(id, approved, false);
+        if (!route) throw fail('Choose a reviewed PostgreSQL profile.');
+        const credential = credentials({ user: input?.user, password: input?.password, url: postgresJdbcUrl(route) });
+        return runJdbc({ javaHome: getJavaHome(), profile: { ...proposal, postgresql: route },
+          credential, operation: 'catalog', signal: cancellation });
+      }, signal);
+    },
     save(id, approved) {
       return run(async () => {
-        const { proposal, route, gridEditing } = approval(id, approved, false), catalog = profiles();
+        const { proposal, route, gridEditing, user } = approval(id, approved, false), catalog = profiles();
         if (catalog.length >= 20) throw fail('Remove a JDBC profile before adding another.');
         if (catalog.some(item => item.name.toLowerCase() === proposal.name.toLowerCase())) throw fail('Choose a unique JDBC profile name.');
         const item = { id: proposal.id, name: proposal.name, selectedVersion: proposal.id,
           versions: [{ ...proposal, name: 'Initial driver' }], ...(route && { postgresql: route }),
+          ...(user !== undefined && { user }),
           ...(gridEditing && { postgresqlGridEditing: true }) };
         await persist([...catalog, item]);
         approvals.delete(id);
+        return view(item);
+      });
+    },
+    updatePostgreSql(id, { name, user, postgresql, expectedRevision }) {
+      return run(async () => {
+        const catalog = profiles(), item = catalog.find(entry => entry.id === id && entry.postgresql);
+        if (!item) throw fail('Choose a current PostgreSQL profile.');
+        const revision = JSON.stringify([item.name, item.user || '', item.postgresql, item.selectedVersion]);
+        if (expectedRevision !== revision) throw fail('The PostgreSQL profile changed. Reopen the dialog.');
+        if (!validName(name) || typeof user !== 'string' || user.length > 128 || /[\x00-\x1f\x7f]/.test(user)) {
+          throw fail('Enter a valid PostgreSQL profile and user name.');
+        }
+        if (catalog.some(entry => entry.id !== id && entry.name.toLowerCase() === name.trim().toLowerCase())) {
+          throw fail('Choose a unique JDBC profile name.');
+        }
+        item.name = name.trim(); item.user = user; item.postgresql = postgresqlRoute(postgresql);
+        await persist(catalog);
+        if (active?.profile.id === id) { active = undefined; clearSessionWork(); }
         return view(item);
       });
     },

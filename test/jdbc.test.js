@@ -36,6 +36,30 @@ test('JDBC classpath identity changes with driver class and explicit library ord
   assert.notEqual(ordered, classpathFingerprint('org.demo.OtherDriver', [driver, first, second]));
 });
 
+test('approved PostgreSQL route and user persist while stale central edits are rejected', async () => {
+  const id = '00000000-0000-4000-a000-000000000010';
+  let value = { version: 2, profiles: [{ id, name: 'Local PostgreSQL', user: 'reader',
+    selectedVersion: id, versions: [{ id, name: 'Initial driver', jar: path.resolve('postgresql.jar'),
+      driverClass: 'org.postgresql.Driver', sha256: 'a'.repeat(64), size: 1024, libraries: [] }],
+    postgresql: { host: '127.0.0.1', port: 5432, database: 'postgres', schema: 'public', tls: 'loopback' } }] };
+  const state = { get: () => structuredClone(value), async update(_, next) { value = structuredClone(next); } };
+  const api = createJdbcProfiles({ state, isTrusted: () => true, getJavaHome: () => null });
+  const original = api.list()[0];
+  const revision = JSON.stringify([original.name, original.user, original.postgresql, original.selectedVersion]);
+  await assert.rejects(api.updatePostgreSql(id, { name: 'Changed', user: 'reader',
+    postgresql: original.postgresql, expectedRevision: 'stale' }), /changed/);
+  const changed = await api.updatePostgreSql(id, { name: 'Local renamed', user: 'analyst',
+    postgresql: { ...original.postgresql, database: 'warehouse' }, expectedRevision: revision });
+  assert.equal(changed.user, 'analyst');
+  assert.equal(changed.postgresql.database, 'warehouse');
+  assert.equal(value.profiles[0].user, 'analyst');
+  assert.equal(JSON.stringify(value).includes('password'), false);
+  const reopened = createJdbcProfiles({ state, isTrusted: () => true, getJavaHome: () => null });
+  assert.equal(reopened.list()[0].name, 'Local renamed');
+  assert.equal(reopened.list()[0].postgresql.database, 'warehouse');
+  api.dispose(); reopened.dispose();
+});
+
 test('JDBC profile consent, workspace trust and SQL policy are checked before JVM launch', async () => {
   let trusted = false, updates = 0;
   const api = createJdbcProfiles({ state: { get: () => undefined, async update() { updates++; } },
@@ -44,6 +68,8 @@ test('JDBC profile consent, workspace trust and SQL policy are checked before JV
   await assert.rejects(api.prepare({ name: 'Driver', jar: 'driver.jar', driverClass: 'lab.fixture.Driver' }), /Trust the workspace/);
   trusted = true;
   await assert.rejects(api.save('unreviewed', true), /explicitly approve/);
+  await assert.rejects(api.testPrepared('unreviewed', { user: 'reader', password: 'temporary' }, true),
+    /explicitly approve/);
   await assert.rejects(api.open('unreviewed', { url: 'jdbc:fixture:', user: '', password: '' }), /approved JDBC profile/);
   assert.equal(updates, 0);
   await assert.rejects(examineJdbcDriver('driver.jar', 'no/slash'), { code: 'ROCKETBRAIN_JDBC_CLASS' });

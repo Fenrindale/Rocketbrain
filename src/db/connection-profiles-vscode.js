@@ -232,7 +232,7 @@ async function promptProfileCredentials(vscode, record) {
  }
  return credentials;
 }
-function registerConnectionProfiles(context,vscode,{database,desktop=false,getMode=()=>undefined,
+function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,getMode=()=>undefined,
  createService=config=>new MysqlService(config,{reportActivity:database.activityLog?.createReporter()})}){
  const manager=createConnectionProfiles({state:context.workspaceState,secrets:context.secrets,connect:database.connectMysql,disconnect:database.disconnectMysql,getActiveProfile:database.activeConnectionProfile,isTrusted:()=>vscode.workspace.isTrusted,createService,openProfileConsole:database.openProfileConsole,hasProfileConsole:database.hasProfileConsole,getJavaHome:()=>vscode.workspace.getConfiguration?.('rocketbrain.java')?.get('javaHome')}),editors=new Map(),dialogSessions=new Map(),subscriptions=[];let closed=false;
  const events=new vscode.EventEmitter();
@@ -283,7 +283,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,getMo
   if(dialogSessions.size>=8)throw Error('Close an existing Data Sources and Drivers dialog first.');
   const session=createDataSourceDialogSession(manager,{
    isTrusted:()=>vscode.workspace.isTrusted,
-   selectedId:options?.selectedId,engine:options?.engine
+   selectedId:options?.selectedId,engine:options?.engine,jdbcAdapter:jdbc?.dialogAdapter
   });
   const sessionId=randomUUID();dialogSessions.set(sessionId,session);
   return {sessionId,...session.snapshot()};

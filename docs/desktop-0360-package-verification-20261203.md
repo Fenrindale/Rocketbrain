@@ -6,7 +6,9 @@
 
 설치본을 호스트로 사용한 추출 VSIX 시험은 확장 활성화, SQL 작업자·WASM, 데모 콘솔·쿼리, SQL 완성, 쓰기 거부, 테이블 미리보기 6개 항목을 통과했다. 첫 설치 후보에서 Code OSS의 중복 Diagrams 하위 메뉴 경고를 발견해 메뉴 선언을 한 곳으로 합쳤다. 최종 설치본에서는 해당 경고가 0건이다. 일반 VS Code 실행은 독립 앱의 `treeViewActiveItem` 허용 설정이 없어 실패했으므로 설치본 시험으로 대신했다.
 
-실제 최종 설치본의 격리 Maven 프로젝트에서 Java 엔진 준비, `greeter.greet`의 정의 공급자 응답, Ctrl+호버 링크·선언 미리보기, Ctrl+클릭 뒤 `Greeter.java` 탭 이동을 확인했다. 기본 편집기 입력 설정은 `multiCursorModifier=alt`였고 사용자 설정으로 수정하지 않았다. 이는 **이 합성 Maven 호출 한 곳**의 결과다. 사용자 대형 Gradle 프로젝트의 모든 호출과 인덱싱 중 클릭, 복수 정의, 되돌아가기, 원본 IntelliJ와 같은 위치·결과는 아직 확인하지 않았다.
+실제 최종 설치본의 격리 Maven 프로젝트에서 Java 엔진 준비, `greeter.greet`의 정의 공급자 응답, Ctrl+호버 링크·선언 미리보기, Ctrl+클릭 뒤 `Greeter.java` 탭 이동을 확인했다. 기본 편집기 입력 설정은 `multiCursorModifier=alt`였고 사용자 설정으로 수정하지 않았다. 이는 **이 합성 Maven 호출 한 곳**의 결과다. 사용자 대형 Gradle 프로젝트의 모든 호출과 인덱싱 중 클릭, 복수 정의, 원본 IntelliJ와 같은 위치·결과는 아직 확인하지 않았다.
+
+같은 설치본의 새 격리 Maven 프로필에서 Ctrl+클릭 뒤 Ctrl+Alt+Left로 호출 파일로 돌아오고, 호출 위치에서 Ctrl+B로 다시 선언 파일을 여는 입력도 통과했다. `RB_CTRL_CLICK_VERIFY_BACK=1`을 준 [설치본 재현 하네스](../test/java-ctrl-click-installed.cjs)의 결과는 `research/captures/installed-0360-final/ctrl-click-68Pgv3/result.json`에 보존했다. 다른 프로젝트·복수 정의·인덱싱 중 동작을 대신하지 않는다.
 
 같은 격리 설치본에서 단일 POM 프로젝트를 대상으로 신뢰 창의 실제 입력 세 갈래를 확인했다. `Don't Open`은 폴더와 Java 엔진을 열지 않았고, `Preview in Safe Mode`는 폴더를 제한 모드로 열되 Java 엔진을 시작하지 않았다. `Trust Project` 뒤에는 Windows 기본 `Review Java project import` 대화상자의 Continue·Open Java Setup·Cancel 버튼이 나타났다. 이 검토창에서 Cancel을 누르면 폴더는 열리지 않았다. Playwright CDP에는 Windows 기본 대화상자가 나타나지 않아 Win32 창·버튼 조회와 클릭을 함께 사용했다. 증거는 제외된 `research/captures/project-trust-installed/`의 세 모드 `assertions.json`과 [설치본 입력 하네스](../test/project-trust-installed.cjs)다. Continue 뒤 JDT 가져오기 완료와 원본 IntelliJ의 동일 입력 결과는 확인하지 않았다.
 

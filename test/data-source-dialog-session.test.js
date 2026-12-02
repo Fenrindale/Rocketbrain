@@ -41,8 +41,8 @@ test('51 official provider tiers remain separate from central dialog implementat
   official.map(row=>[row.id,row.vendor,row.supportTier]));
  assert.equal(providers.filter(row=>row.referenceTier==='complete').length,29);
  assert.equal(providers.filter(row=>row.referenceTier==='basic').length,22);
- assert.deepEqual(providers.filter(row=>row.dialogAdapter).map(row=>row.name),['MariaDB','MySQL']);
- assert.equal(providerFor('PostgreSQL').rocketbrainDialogStatus,'separate-flow');
+ assert.deepEqual(providers.filter(row=>row.dialogAdapter).map(row=>row.name),['MariaDB','MySQL','PostgreSQL']);
+ assert.equal(providerFor('PostgreSQL').rocketbrainDialogStatus,'jdbc-central');
  assert.equal(providerFor('Oracle').rocketbrainDialogStatus,'unavailable');
 });
 
@@ -123,6 +123,58 @@ test('provider selection never makes unsupported providers connectable',async()=
  assert.match(state.problem.message,/no central dialog adapter/);
  assert.equal(state.driverId,'DG-VENDOR-24');
  assert.equal(profiles.calls.length,0);
+});
+
+test('PostgreSQL stays in the central draft, tests without persistence, and survives reopening after Apply',async()=>{
+ const mysql=manager(),saved=new Map(),calls=[];
+ const jdbc={
+  list:()=>[...saved.values()].map(row=>structuredClone(row)),
+  normalize(profile){
+   if(!profile.jar||!profile.user||!profile.schema)throw Error('Enter an approved PostgreSQL driver and route.');
+   return profile;
+  },
+  async test({profile,password}){calls.push(['test',profile.name,password]);
+   return{database:profile.database,serverVersion:'17.0'};},
+  async save({profile,expectedRevision}){
+   calls.push(['save',profile.name,expectedRevision]);
+   const row={id:profile.id,profile:structuredClone(profile),revision:(expectedRevision||0)+1,
+    engine:'postgresql',hasSavedPassword:false};saved.set(row.id,row);return row;
+  },
+  async remove({id}){saved.delete(id);return{removed:true};}
+ };
+ const dialog=createDataSourceDialogSession(mysql,{jdbcAdapter:jdbc,engine:'PostgreSQL'});
+ let state=dialog.snapshot();
+ assert.equal(state.selected.engine,'postgresql');
+ assert.equal(state.selected.profile.port,5432);
+ assert.equal(state.selected.profile.schema,'public');
+ assert.equal(state.drivers.find(row=>row.name==='PostgreSQL').dialogAdapter,'postgresql');
+ await dialog.dispatch({action:'edit',values:{name:'Local PostgreSQL',user:'dev',jar:'C:\\driver.jar'}});
+ state=await dialog.dispatch({action:'test',password:'temporary-secret'});
+ assert.deepEqual(state.selected.test,{ok:true,database:'postgres',serverVersion:'17.0'});
+ assert.equal(saved.size,0);
+ assert.doesNotMatch(JSON.stringify(state),/temporary-secret/);
+ state=await dialog.dispatch({action:'apply'});
+ assert.equal(saved.size,1);
+ assert.equal(state.selected.engine,'postgresql');
+ assert.equal(state.actions.apply,false);
+ const id=state.selectedId;
+ await dialog.dispatch({action:'edit',values:{host:'127.0.0.2'}});
+ await dialog.dispatch({action:'cancel'});
+ assert.equal(saved.get(id).profile.host,'127.0.0.1');
+ const reopened=createDataSourceDialogSession(mysql,{jdbcAdapter:jdbc,selectedId:id});
+ assert.equal(reopened.snapshot().selected.profile.name,'Local PostgreSQL');
+ assert.equal(reopened.snapshot().selected.profile.host,'127.0.0.1');
+ assert.deepEqual(calls.map(row=>row[0]),['test','save']);
+});
+
+test('PostgreSQL central dialog refuses password persistence and unsupported driver fields',async()=>{
+ const jdbc={list:()=>[],normalize:profile=>profile,async test(){throw Error('No server');},
+  async save(){throw Error('Apply must not reach storage.');},async remove(){}};
+ const dialog=createDataSourceDialogSession(manager(),{jdbcAdapter:jdbc,engine:'PostgreSQL'});
+ await assert.rejects(dialog.dispatch({action:'edit',values:{group:'hidden'}}),/unsupported/);
+ await dialog.dispatch({action:'passwordPolicy',value:'forever'});
+ const state=await dialog.dispatch({action:'apply'});
+ assert.match(state.problem.message,/never stored/);
 });
 
 test('trust loss blocks every write and Test; stale edits retain a visible problem',async()=>{

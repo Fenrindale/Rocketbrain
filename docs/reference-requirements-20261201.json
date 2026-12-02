@@ -28,7 +28,7 @@
     "referenceDirectInteractionNotAssessedThisRound": 216,
     "rocketbrainDirectInteractionNotAssessedThisRound": 204,
     "workflowAcceptancePendingReview": 216,
-    "supplementalRequirementsOutsideHistoricalRows": 6,
+    "supplementalRequirementsOutsideHistoricalRows": 7,
     "rocketbrainDirectInteractionPartiallyObservedThisRound": 12,
     "note": "Historical implementation counts and zero verified full-product parity are inherited records. Bounded 0.27.0 and 0.28.0 installed interactions do not establish a complete original-product workflow."
   },
@@ -5841,6 +5841,36 @@
           "test/oracle-probe-workbench.test.js",
           "test/oracle-probe-session.test.js",
           "test/oracle-probe-live.test.js"
+        ]
+      }
+    },
+    {
+      "id": "DG-WF-DATASOURCES-001",
+      "product": "DataGrip",
+      "kind": "under-specified-user-workflow",
+      "priority": "P0",
+      "feature": "Data Sources and Drivers 중앙 창의 생성·검사·적용·취소·재열기 흐름",
+      "relatedHistoricalRows": [
+        "DG-001",
+        "DG-002",
+        "DG-007"
+      ],
+      "referenceSource": "https://www.jetbrains.com/help/datagrip/data-sources-and-drivers-dialog.html",
+      "requirement": "Home·Database Explorer·File 메뉴·단축키·기존 소스 Properties에서 같은 Data Sources and Drivers 창을 열고 공급자·드라이버·연결 입력·Test·Apply/OK·Cancel·재시작 상태를 판정한다. 공급자별 연결 가능 범위는 별도로 판정한다.",
+      "detailedChecklist": "docs/datagrip-central-datasource-requirement-20261203.md",
+      "directReferenceInteractionObservation": "entry-location-only-dialog-not-observed",
+      "directReferenceInteractionEvidence": "docs/datagrip-data-source-entry-observation-20261203.md",
+      "rocketbrainDirectInteractionObservation": "not-assessed",
+      "rocketbrainParityAssessmentThisRound": "not-assessed",
+      "currentSourceProgress": {
+        "state": "partial-source-wired",
+        "evidence": [
+          "src/db/data-source-dialog-session.js",
+          "src/db/data-source-provider-catalog.js",
+          "src/db/jdbc-vscode.js",
+          "desktop/workbench/rocketbrainTitlebar.ts",
+          "test/data-source-dialog-session.test.js",
+          "test/postgresql-dialog-adapter.test.js"
         ]
       }
     },

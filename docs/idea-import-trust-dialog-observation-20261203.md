@@ -19,3 +19,5 @@ Craft Anything CLI 0.6.1을 클린룸 모드로 사용했다. 격리 IntelliJ ID
 ## 확인되지 않은 단계
 
 Craft CLI의 Windows UI Automation 트리는 대화창 `Pane` **1개**만 보여 내부 버튼을 이름으로 찾지 못했다. 따라서 세 버튼이나 체크박스를 누르지 않았고, 안전 모드 편집기·프로젝트 동기화·JDK 설정·Defender 권한 요청·취소 후 상태는 관찰하지 않았다. Home/File 메뉴에서 폴더를 고르는 진입도 이번 실행에서는 거치지 않았다. 이 기록은 `IDEA-WF-IMPORT-001`의 **신뢰 대화창 화면 한 장**의 원본 근거이며 전체 가져오기 흐름이나 Rocketbrain 설치본 동등성 검증은 아니다.
+
+이후 동일한 격리 방식에 대상 창을 확인한 CLI 키 입력을 결합해 Escape·Enter·Tab 후 Enter의 결과를 [별도 관찰 기록](idea-trust-cli-input-observation-20261203.md)에 추가했다. 이 화면 캡처 자체의 관찰 범위는 위와 같다.

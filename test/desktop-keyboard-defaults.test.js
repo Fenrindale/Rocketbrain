@@ -119,6 +119,15 @@ test('DataGrip Explorer Alt+Insert opens node-aware New, while SQL editor keeps 
     row[1] === 'rocketbrain.database.generate' && row[3] === '"explorer"'));
 });
 
+test('IntelliJ Java Ctrl+Shift+I uses Quick Definition in an editor', () => {
+  const manifest = require('../package.json');
+  assert.ok(manifest.activationEvents.includes('onCommand:rocketbrain.editor.quickDefinition'));
+  assert.ok(manifest.contributes.commands.some(row => row.command === 'rocketbrain.editor.quickDefinition'));
+  const binding = evaluateProfile(false).find(row => row[0] === 'ctrl+shift+i' &&
+    row[1] === 'rocketbrain.editor.quickDefinition');
+  assert.match(binding?.[2] ?? '', /editorTextFocus.*rocketbrain.workspaceMode == intellij.*editorLangId == java.*isWorkspaceTrusted/);
+});
+
 test('Desktop source and bundled resolvers select the same familiar defaults', () => {
   const source = evaluateProfile(false);
   assert.deepEqual(source, evaluateProfile(true));

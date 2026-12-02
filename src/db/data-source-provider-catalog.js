@@ -22,7 +22,7 @@ const documented = [
  ['TiDB','basic'],['TmaxTibero','basic'],['Trino','basic'],['YugabyteDB','basic']
 ];
 
-const executable = new Map([['MySQL','mysql'],['MariaDB','mariadb']]);
+const executable = new Map([['MySQL','mysql'],['MariaDB','mariadb'],['PostgreSQL','postgresql']]);
 const delegated = new Map([
  ['PostgreSQL','rocketbrain.jdbc.addDriver'],['SQLite','rocketbrain.sqlite.open'],
  ['DuckDB','rocketbrain.duckdb.open'],['MongoDB','rocketbrain.mongodb.open']
@@ -32,7 +32,7 @@ const providers = Object.freeze(documented.map(([name,referenceTier],index)=>Obj
  id:`DG-VENDOR-${String(index+1).padStart(2,'0')}`,name,referenceTier,
  dialogAdapter:executable.get(name)||null,
  legacyCommand:delegated.get(name)||null,
- rocketbrainDialogStatus:executable.has(name)?'mysql-family-draft':delegated.has(name)?'separate-flow':'unavailable'
+ rocketbrainDialogStatus:name==='PostgreSQL'?'jdbc-central':executable.has(name)?'mysql-family-draft':delegated.has(name)?'separate-flow':'unavailable'
 })));
 
 function providerFor(value) {

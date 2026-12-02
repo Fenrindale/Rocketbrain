@@ -12,6 +12,7 @@ const [executable, evidenceParent] = process.argv.slice(2);
 const databaseMode = process.env.RB_CTRL_CLICK_MODE === 'datagrip';
 const expectBlocked = process.env.RB_CTRL_CLICK_EXPECT_BLOCKED === '1';
 const earlyClick = process.env.RB_CTRL_CLICK_EARLY === '1';
+const verifyBackAndShortcut = process.env.RB_CTRL_CLICK_VERIFY_BACK === '1';
 const gradle84 = process.env.RB_CTRL_CLICK_FIXTURE === 'gradle84';
 const coldGradle = gradle84 && process.env.RB_CTRL_CLICK_COLD_GRADLE === '1';
 const gradleDelayMs = Number(process.env.RB_CTRL_CLICK_GRADLE_DELAY_MS || 0);
@@ -314,6 +315,20 @@ async function main() {
     const result = { installedVersion: product.rocketbrainDesktop?.extensionVersion,
       modifier: before.modifier, directDefinition: before.definitionTargets, hover,
       activeAfterClick };
+    if (verifyBackAndShortcut) {
+      await page.keyboard.press('Control+Alt+ArrowLeft');
+      result.activeAfterBack = await waitFor(() => {
+        const active = readMonitor()?.active;
+        return active?.endsWith('/' + path.basename(sourceFile)) && active;
+      }, 15000, 'Ctrl+Alt+Left did not return to the method call.');
+      const returnPoint = await invocationPoint(page);
+      await page.mouse.click(returnPoint.x, returnPoint.y);
+      await page.keyboard.press('Control+b');
+      result.activeAfterCtrlB = await waitFor(() => {
+        const active = readMonitor()?.active;
+        return active?.endsWith('/' + definitionFile) && active;
+      }, 15000, 'Ctrl+B did not navigate to the method declaration.');
+    }
     fs.writeFileSync(path.join(evidence, 'result.json'), JSON.stringify(result, null, 2));
     await page.screenshot({ path: path.join(evidence, 'after.png') });
     console.log('PASS: ' + JSON.stringify(result));

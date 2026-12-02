@@ -1,0 +1,207 @@
+'use strict';
+
+// Click the installed Desktop's central PostgreSQL data-source flow in an isolated profile.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { spawn } = require('node:child_process');
+const { setTimeout: delay } = require('node:timers/promises');
+const { browserRuntime } = require('./helpers/browser-runtime');
+
+const [executable, evidenceParent, expectedVersion] = process.argv.slice(2);
+assert.ok(executable && evidenceParent,
+  'Usage: node test/postgresql-dialog-installed.cjs <installed Rocketbrain.exe> <evidence directory> [expected desktop version]');
+const exe = fs.realpathSync(executable);
+assert.equal(path.basename(exe).toLowerCase(), 'rocketbrain.exe');
+const productPath = path.join(path.dirname(exe), 'resources', 'app', 'product.json');
+const product = JSON.parse(fs.readFileSync(productPath, 'utf8'));
+assert.equal(product.nameShort, 'Rocketbrain');
+const desktopVersion = product.rocketbrainDesktop?.version;
+assert.match(desktopVersion || '', /^\d+\.\d+\.\d+$/);
+if (expectedVersion) assert.equal(desktopVersion, expectedVersion);
+const { chromium } = browserRuntime();
+assert.ok(chromium, 'A local Playwright runtime is required.');
+
+fs.mkdirSync(evidenceParent, { recursive: true });
+const evidence = fs.mkdtempSync(path.join(fs.realpathSync(evidenceParent), 'postgresql-dialog-'));
+const profile = path.join(evidence, 'profile');
+const driver = path.join(evidence, 'driver');
+const monitor = path.join(evidence, 'monitor.json');
+const quit = path.join(evidence, 'quit');
+for (const folder of [path.join(profile, 'User'), driver]) fs.mkdirSync(folder, { recursive: true });
+fs.writeFileSync(path.join(profile, 'User', 'settings.json'), JSON.stringify({
+  'security.workspace.trust.enabled': false,
+  'telemetry.telemetryLevel': 'off',
+  'update.mode': 'none'
+}, null, 2));
+fs.writeFileSync(path.join(driver, 'package.json'), JSON.stringify({
+  publisher: 'rocketbrain-smoke', name: 'postgresql-dialog-driver', version: '1.0.0',
+  engines: { vscode: '^1.100.0' }, main: './driver.cjs',
+  activationEvents: ['onStartupFinished'], extensionDependencies: ['rocketbrain-local.rocketbrain']
+}));
+fs.writeFileSync(path.join(driver, 'driver.cjs'), [
+  "const fs = require('node:fs');",
+  "const vscode = require('vscode');",
+  "exports.activate = async context => {",
+  "  const extension = vscode.extensions.getExtension('rocketbrain-local.rocketbrain');",
+  "  await extension.activate();",
+  "  await vscode.commands.executeCommand('workbench.action.closeAllEditors');",
+  "  fs.writeFileSync(process.env.RB_PG_DIALOG_MONITOR, JSON.stringify({",
+  "    extensionVersion: extension.packageJSON.version, isTrusted: vscode.workspace.isTrusted,",
+  "    folders: (vscode.workspace.workspaceFolders || []).map(item => item.uri.fsPath)",
+  "  }));",
+  "  const timer = setInterval(async () => {",
+  "    if (!fs.existsSync(process.env.RB_PG_DIALOG_QUIT)) return;",
+  "    clearInterval(timer);",
+  "    await vscode.commands.executeCommand('workbench.action.quit');",
+  "  }, 400);",
+  "  context.subscriptions.push({ dispose: () => clearInterval(timer) });",
+  "};"
+].join('\n'));
+// Keep database, cloud, and Git credentials out of the launched Desktop process.
+const requiredEnvironment = new Set(['SYSTEMROOT', 'WINDIR', 'SYSTEMDRIVE', 'PATH', 'PATHEXT',
+  'COMSPEC', 'TEMP', 'TMP', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'PROGRAMDATA',
+  'PROGRAMFILES', 'PROGRAMFILES(X86)', 'COMMONPROGRAMFILES', 'OS',
+  'PROCESSOR_ARCHITECTURE', 'NUMBER_OF_PROCESSORS']);
+const env = Object.fromEntries(Object.entries(process.env).filter(([name]) =>
+  requiredEnvironment.has(name.toUpperCase())));
+Object.assign(env, { RB_PG_DIALOG_MONITOR: monitor, RB_PG_DIALOG_QUIT: quit,
+  GIT_CONFIG_GLOBAL: 'NUL', GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0' });
+const readJson = file => fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null;
+async function waitFor(probe, milliseconds, message) {
+  const deadline = Date.now() + milliseconds;
+  while (Date.now() < deadline) {
+    const value = await probe();
+    if (value) return value;
+    await delay(250);
+  }
+  throw Error(message);
+}
+
+async function main() {
+  console.log('Evidence: ' + evidence);
+  const isolated = ['extensions-dir', 'shared-data-dir', 'agents-user-data-dir',
+    'agents-extensions-dir', 'agent-plugins-dir', 'extensions-download-dir']
+    .map(name => '--' + name + '=' + path.join(evidence, name));
+  const child = spawn(exe, ['--new-window', '--user-data-dir=' + profile, ...isolated,
+    '--extensionDevelopmentPath=' + driver, '--disable-updates', '--disable-telemetry',
+    '--disable-gpu', '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0'],
+  { windowsHide: true, env });
+  let endpoint, exit, browser, page, output = '';
+  const onData = data => {
+    output = (output + data).slice(-16000);
+    endpoint ||= output.match(/DevTools listening on (ws:\/\/127\.0\.0\.1:\d+\/devtools\/browser\/[\da-f-]+)/i)?.[1];
+  };
+  for (const stream of [child.stdout, child.stderr]) stream.on('data', onData);
+  child.on('error', error => { exit = { error: error.message }; });
+  child.on('exit', code => { exit = { code }; });
+  try {
+    await waitFor(() => endpoint || exit, 90000, 'Desktop did not expose DevTools.');
+    if (exit) throw Error('Desktop exited during startup: ' + JSON.stringify(exit));
+    browser = await chromium.connectOverCDP(endpoint);
+    page = await waitFor(async () => {
+      for (const context of browser.contexts()) for (const candidate of context.pages()) {
+        if (await candidate.locator('.rb-workbench-modes button[aria-label="Database Mode"]:visible').count()) return candidate;
+      }
+    }, 90000, 'Desktop workbench did not appear.');
+    const importSettings = page.getByRole('dialog', { name: 'Import Settings' });
+    if (await importSettings.count()) {
+      await importSettings.getByRole('button', { name: 'Skip Import' }).click();
+      await importSettings.waitFor({ state: 'hidden' });
+    } else {
+      const overlay = page.locator('.rb-first-run-backdrop:visible');
+      if (await overlay.count()) await overlay.getByRole('button', { name: /Skip Import/i }).click();
+    }
+    const activated = await waitFor(() => readJson(monitor), 30000,
+      'The isolated extension did not activate.');
+    assert.deepEqual(activated.folders, []);
+    assert.equal(activated.isTrusted, true);
+    await page.locator('.rb-workbench-modes button[aria-label="Database Mode"]').click();
+    const databaseHome = page.locator('.rb-database-home-editor:visible');
+    await databaseHome.waitFor({ state: 'visible', timeout: 30000 });
+    const newSource = databaseHome.getByRole('button', { name: 'New Data Source' });
+    await newSource.click();
+    const dialog = page.getByRole('dialog', { name: 'Data Sources and Drivers' });
+    await dialog.waitFor({ state: 'visible', timeout: 30000 });
+    const provider = dialog.getByRole('button', { name: 'PostgreSQL driver' });
+    await provider.click();
+    const name = dialog.getByRole('textbox', { name: 'Name' });
+    await name.waitFor({ state: 'visible', timeout: 30000 });
+    assert.equal(await dialog.count(), 1, 'Provider selection closed the central dialog.');
+    assert.equal(await dialog.getByRole('button', { name: 'Open PostgreSQL setup' }).count(), 0,
+      'PostgreSQL was delegated to the separate setup.');
+    const initial = {
+      name: await name.inputValue(),
+      host: await dialog.getByRole('textbox', { name: 'Host' }).inputValue(),
+      port: await dialog.getByRole('spinbutton', { name: 'Port' }).inputValue(),
+      database: await dialog.getByRole('textbox', { name: 'Database' }).inputValue(),
+      tabs: [], actions: []
+    };
+    assert.equal(initial.name, 'New PostgreSQL');
+    assert.equal(initial.host, '127.0.0.1');
+    assert.equal(initial.port, '5432');
+    assert.equal(initial.database, 'postgres');
+    for (const label of ['General', 'Options', 'SSH/SSL', 'Schemas', 'Advanced']) {
+      assert.equal(await dialog.getByRole('button', { name: label, exact: true }).count(), 1);
+      initial.tabs.push(label);
+    }
+    for (const label of ['Test Connection', 'Apply', 'Cancel']) {
+      const button = dialog.getByRole('button', { name: label, exact: true });
+      assert.equal(await button.count(), 1);
+      assert.equal(await button.isEnabled(), true);
+      initial.actions.push(label);
+    }
+    await page.screenshot({ path: path.join(evidence, 'postgresql-general.png') });
+    await dialog.getByRole('button', { name: 'SSH/SSL', exact: true }).click();
+    const tls = dialog.getByRole('combobox', { name: 'TLS' });
+    assert.equal(await tls.inputValue(), 'loopback');
+    assert.deepEqual(await tls.locator('option').evaluateAll(options => options.map(option => option.value)),
+      ['loopback', 'verify-full']);
+    await dialog.getByRole('button', { name: 'Schemas', exact: true }).click();
+    assert.equal(await dialog.getByRole('textbox', { name: 'Schema', exact: true }).inputValue(), 'public');
+    await dialog.getByRole('button', { name: 'Advanced', exact: true }).click();
+    await dialog.getByRole('textbox', { name: 'Driver JAR' }).waitFor({ state: 'visible' });
+    assert.equal(await dialog.getByRole('textbox', { name: 'Driver JAR' }).count(), 1);
+    await dialog.getByRole('button', { name: 'Choose local JAR...' }).waitFor({ state: 'visible' });
+    assert.equal(await dialog.getByRole('button', { name: 'Choose local JAR...' }).count(), 1);
+    await page.screenshot({ path: path.join(evidence, 'postgresql-advanced.png') });
+    await dialog.getByRole('button', { name: 'General', exact: true }).click();
+    await dialog.getByRole('textbox', { name: 'Name' }).fill('Disposable PostgreSQL draft');
+    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await dialog.waitFor({ state: 'hidden', timeout: 15000 });
+    await newSource.click();
+    const reopened = page.getByRole('dialog', { name: 'Data Sources and Drivers' });
+    await reopened.waitFor({ state: 'visible', timeout: 30000 });
+    // New Data Source opens the provider list, so inspect the saved data-source list explicitly.
+    await reopened.getByRole('button', { name: 'Data Sources', exact: true }).click();
+    await reopened.getByRole('button', { name: 'PostgreSQL driver' }).waitFor({ state: 'hidden' });
+    assert.equal(await reopened.getByRole('button', { name: 'Disposable PostgreSQL draft data source' }).count(), 0,
+      'Cancel persisted the unsaved PostgreSQL draft.');
+    assert.equal(await reopened.getByRole('button', { name: 'New PostgreSQL data source' }).count(), 0,
+      'Cancel persisted the default unsaved PostgreSQL draft.');
+    await reopened.getByRole('button', { name: 'Add data source' }).click();
+    await reopened.getByRole('button', { name: 'PostgreSQL driver' }).waitFor({ state: 'visible' });
+    assert.equal(await reopened.getByRole('button', { name: 'PostgreSQL driver' }).count(), 1);
+    await page.screenshot({ path: path.join(evidence, 'after-cancel-reopen.png') });
+    await reopened.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await reopened.waitFor({ state: 'hidden', timeout: 15000 });
+    fs.writeFileSync(path.join(evidence, 'assertions.json'), JSON.stringify({
+      desktopVersion, extensionVersion: activated.extensionVersion, initial,
+      providerStayedCentral: true, cancelDiscardedDraft: true, noServerConnectionAttempted: true
+    }, null, 2));
+    console.log('PASS PostgreSQL central dialog, tabs, actions, and Cancel discard');
+  } catch (error) {
+    fs.writeFileSync(path.join(evidence, 'failure.json'), JSON.stringify({
+      desktopVersion, message: error.stack || String(error), monitor: readJson(monitor), output
+    }, null, 2));
+    if (page && !page.isClosed()) await page.screenshot({ path: path.join(evidence, 'failure.png') }).catch(() => {});
+    throw error;
+  } finally {
+    fs.writeFileSync(quit, '');
+    await Promise.race([new Promise(resolve => child.once('exit', resolve)), delay(15000)]);
+    if (child.exitCode === null) child.kill();
+    if (browser) await browser.close().catch(() => {});
+  }
+}
+
+main().catch(error => { console.error(error.stack || error); process.exitCode = 1; });

@@ -142,7 +142,7 @@ public class ${external} {
     assert.deepEqual(isolation, { people: 2, departments: 1, rolledBackNames: 0 });
     checks.push('Generated self-reference and explicit cross-schema associations use actual foreign keys. Hibernate reads both and writes through the reviewed self/remote owners, then rolls back.');
     checks.push('The same-named local table is distinguished from the explicitly mapped remote catalog; substituted targets and stale remote metadata/source are rejected.');
-    const report = { version: process.env.ROCKETBRAIN_RELEASE_VERSION || '0.36.0', engine: runtime.dbEngine,
+    const report = { version: process.env.ROCKETBRAIN_RELEASE_VERSION || '0.37.0', engine: runtime.dbEngine,
       selfReference: true, crossSchemaAssociation: true, qualifiedSameNameTarget: true, readBackBoth: true, writeModes: true, rolledBack: true,
       staleCrossCatalogRejected: true, staleTargetSourceRejected: true, wrongFkTargetRefused: true, isolation };
     const output = path.resolve(__dirname, '../test-output', (process.env.ROCKETBRAIN_TEST_REPORT_PREFIX || 'v0.36') +

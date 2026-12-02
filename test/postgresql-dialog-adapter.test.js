@@ -1,0 +1,47 @@
+'use strict';
+
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const { registerJdbc } = require('../src/db/jdbc-vscode');
+
+test('central PostgreSQL adapter lists and edits an approved profile without storing credentials', async () => {
+  const id = '00000000-0000-4000-a000-000000000023';
+  let saved = { version: 2, profiles: [{ id, name: 'Postgres', user: 'reader', selectedVersion: id,
+    versions: [{ id, name: 'Initial driver', jar: path.resolve('postgresql.jar'),
+      driverClass: 'org.postgresql.Driver', sha256: 'b'.repeat(64), size: 1024, libraries: [] }],
+    postgresql: { host: '127.0.0.1', port: 5432, database: 'postgres', schema: 'public', tls: 'loopback' } }] };
+  const commands = new Map(), disposable = { dispose() {} };
+  let refreshes = 0;
+  const vscode = {
+    workspace: { isTrusted: true, getConfiguration: () => ({ get: () => null }),
+      registerTextDocumentContentProvider: () => disposable },
+    commands: { registerCommand(name, handler) { commands.set(name, handler); return disposable; },
+      executeCommand: () => undefined },
+    window: { async showOpenDialog() { return [{ scheme: 'file', authority: '', fsPath: path.resolve('selected.jar') }]; },
+      async showErrorMessage(message) { assert.fail(message); } },
+    TreeItemCollapsibleState: { Collapsed: 1, None: 0 }, ThemeIcon: class {}, TreeItem: class {}
+  };
+  const context = { workspaceState: { get: () => structuredClone(saved),
+    async update(_, value) { saved = structuredClone(value); } }, subscriptions: [] };
+  const api = registerJdbc(vscode, context, { attachJdbcSource() {}, refreshDatabaseExplorer() { refreshes++; } });
+  const adapter = api.dialogAdapter;
+  assert.equal(adapter.list().length, 1);
+  const original = adapter.list()[0];
+  assert.equal(original.profile.user, 'reader');
+  assert.equal(original.profile.jar, path.resolve('postgresql.jar'));
+  assert.equal(await commands.get('rocketbrain.jdbc.dialogPickDriverJar')(), path.resolve('selected.jar'));
+  const beforeSaveRefreshes = refreshes;
+  assert.throws(() => adapter.normalize({ ...original.profile, host: 'remote.example.com' }), /verified PostgreSQL TLS/);
+  assert.throws(() => adapter.normalize({ ...original.profile, jar: 'driver.jar' }), /absolute local driver JAR/);
+  const changed = await adapter.save({ profile: { ...original.profile, name: 'Warehouse', database: 'warehouse' },
+    expectedRevision: original.revision });
+  assert.equal(changed.profile.name, 'Warehouse');
+  assert.equal(changed.profile.database, 'warehouse');
+  assert.equal(saved.profiles[0].postgresql.database, 'warehouse');
+  assert.equal(refreshes, beforeSaveRefreshes + 1);
+  assert.equal(JSON.stringify(saved).includes('password'), false);
+  await assert.rejects(adapter.save({ profile: { ...changed.profile, name: 'Stale' },
+    expectedRevision: original.revision }), /changed/);
+  api.dispose();
+});

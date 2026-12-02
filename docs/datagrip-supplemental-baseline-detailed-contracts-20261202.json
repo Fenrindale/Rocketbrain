@@ -18,6 +18,22 @@
       }
     },
     {
+      "id": "DG-WF-DATASOURCES-001",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/managing-data-sources.html"
+      ],
+      "acceptance": {
+        "entryPoint": "빈 Home의 New Data Source, Database Explorer의 + > Data Source > 공급자, File > Data Sources, Ctrl+Alt+Shift+S, 기존 소스의 Properties에서 같은 중앙 관리 창으로 진입하는지 확인한다.",
+        "enabledConditions": "데이터 소스가 없는/있는 프로젝트, 새/기존 소스, 프로젝트/전역 소스, 공급자별 드라이버 상태, 신뢰·연결 상태에 따라 선택지와 편집 가능 상태를 확인한다.",
+        "dialogOrPopup": "왼쪽 Data Sources/Drivers 목록과 Add·Remove·Duplicate·Go to Driver, 오른쪽 General·Options·SSH/SSL·Schemas·Advanced, Test Connection·Apply·OK·Cancel의 위치와 공급자별 차이를 기록한다.",
+        "inputAndCancel": "공급자 선택, 호스트·포트·DB·사용자·비밀번호, 드라이버, 인증·TLS·스키마를 바꾸고 Test와 Apply/OK를 분리한다. 새 소스·기존 소스 변경에서 Cancel과 Escape 뒤 저장 상태를 확인한다.",
+        "errorOutcome": "드라이버 부재·인증 실패·연결 거부·TLS 오류·잘못된 주소와 서버 응답을 구분하고, 오류 뒤 입력과 이전 연결이 어떻게 남는지 확인한다.",
+        "successOutcome": "Test 성공 뒤 중앙 창 상태, Apply/OK 뒤 Explorer 노드·콘솔·그리드로 이어지는 연결, 선택된 공급자와 세션을 확인한다.",
+        "restartOrPersistence": "프로젝트/전역 소스, 비밀번호 정책, 드라이버, 선택 스키마와 Explorer 표시가 앱 재시작 뒤 어떻게 복원되는지 확인한다."
+      }
+    },
+    {
       "id": "DG-WF-PROJECT-001",
       "officialUrls": [
         "https://www.jetbrains.com/help/datagrip/2026.3/create-open-and-move-projects.html",

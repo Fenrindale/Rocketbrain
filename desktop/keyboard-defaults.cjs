@@ -195,6 +195,7 @@ const newBindings = [
   ['ctrl+q', 'editor.action.showHover', editor + ' && !codeActionMenuVisible'],
   ['ctrl+q', 'toggleSuggestionDetails', 'editorTextFocus && suggestWidgetVisible && rocketbrain.workspaceMode == intellij && editorLangId == java'],
   ['ctrl+q', 'rocketbrain.desktop.previewIntention', 'codeActionMenuVisible && rocketbrain.workspaceMode == intellij'],
+  ['ctrl+shift+i', 'rocketbrain.editor.quickDefinition', editorJava + ' && editorLangId == java && isWorkspaceTrusted && workspaceFolderCount > 0 && !codeActionMenuVisible'],
   ['ctrl+shift+b', 'editor.action.goToTypeDefinition', editor + ' && editorHasTypeDefinitionProvider'],
   ['ctrl+alt+b', 'editor.action.goToImplementation', editor + ' && editorHasImplementationProvider'],
   ['ctrl+p', 'editor.action.triggerParameterHints', editor + ' && editorHasSignatureHelpProvider'],

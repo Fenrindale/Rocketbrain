@@ -1,6 +1,7 @@
 'use strict';
 
 const { randomUUID } = require('node:crypto');
+const path = require('node:path');
 const { createJdbcProfiles } = require('./jdbc-profiles');
 const { maxLibraries } = require('./jdbc');
 const { postgresqlRoute } = require('./postgresql-jdbc');
@@ -9,6 +10,7 @@ const { openPostgreSqlGrid } = require('./postgresql-grid-vscode');
 
 const language = 'rocketbrain-jdbc';
 const scheme = 'rocketbrain-jdbc-output';
+const dialogError = message => Object.assign(Error(message), { code: 'ROCKETBRAIN_DIALOG' });
 
 function registerJdbc(vscode, context, database) {
   const api = createJdbcProfiles({ state: context.workspaceState, isTrusted: () => vscode.workspace.isTrusted,
@@ -144,7 +146,7 @@ function registerJdbc(vscode, context, database) {
   async function openProfile(profile) {
     const url = profile.postgresql ? '' : await vscode.window.showInputBox({ title: 'JDBC Connection URL', password: true });
     if (url === undefined) return;
-    const user = await vscode.window.showInputBox({ title: 'JDBC User Name' });
+    const user = await vscode.window.showInputBox({ title: 'JDBC User Name', value: profile.user || '' });
     if (user === undefined) return;
     const password = await vscode.window.showInputBox({ title: 'JDBC Password', password: true });
     if (password === undefined) return;
@@ -220,6 +222,80 @@ function registerJdbc(vscode, context, database) {
     }
     const plan = await progress('Reviewing JDBC Driver JARs', signal => api.prepare(draft, { signal }));
     if (await approve(plan)) return api.save(plan.id, true);
+  });
+  api.dialogAdapter = {
+    list() {
+      return api.list().filter(item => item.postgresql).map(item => ({
+        id: item.id,
+        profile: {
+          id: item.id, name: item.name, host: item.postgresql.host, port: item.postgresql.port,
+          user: item.user || '', database: item.postgresql.database, schema: item.postgresql.schema,
+          postgresqlTls: item.postgresql.tls, ca: item.postgresql.ca || '', jar: item.jar,
+          postgresqlGridEditing: item.postgresqlGridEditing === true
+        },
+        revision: JSON.stringify([item.name, item.user || '', item.postgresql, item.selectedVersion]),
+        hasSavedPassword: false, engine: 'postgresql'
+      }));
+    },
+    normalize(profile) {
+      if (typeof profile?.name !== 'string' || !profile.name.trim() || profile.name.length > 80 ||
+          typeof profile.user !== 'string' || !profile.user.trim() || profile.user.length > 128 ||
+          typeof profile.jar !== 'string' || !path.isAbsolute(profile.jar) ||
+          !/\.jar$/i.test(profile.jar) || profile.jar.length > 4096) {
+        throw dialogError('Enter a PostgreSQL profile name, user, and absolute local driver JAR path.');
+      }
+      return {
+        id: profile.id, name: profile.name.trim(), user: profile.user.trim(), jar: profile.jar,
+        route: postgresqlRoute({ host: profile.host, port: profile.port, database: profile.database,
+          schema: profile.schema, tls: profile.postgresqlTls, ca: profile.ca || undefined }),
+        postgresqlGridEditing: profile.postgresqlGridEditing === true
+      };
+    },
+    async test({ profile, password }) {
+      const draft = this.normalize(profile);
+      if (typeof password !== 'string') throw dialogError('Enter a PostgreSQL password for this test.');
+      const existing = api.list().find(item => item.id === draft.id);
+      const plan = await api.prepare({ name: draft.name, user: draft.user, jar: draft.jar,
+        driverClass: 'org.postgresql.Driver', libraries: existing?.libraries.map(item => item.jar) || [], postgresql: draft.route,
+        postgresqlGridEditing: draft.postgresqlGridEditing });
+      if (!await approve(plan)) throw dialogError('The PostgreSQL driver approval was cancelled.');
+      const catalog = await api.testPrepared(plan.id, { user: draft.user, password }, true);
+      return { database: catalog.connection.catalog || draft.route.database,
+        serverVersion: catalog.connection.version };
+    },
+    async save({ profile, expectedRevision }) {
+      const draft = this.normalize(profile);
+      const existing = this.list().find(row => row.id === draft.id);
+      if (existing) {
+        if (existing.revision !== expectedRevision || existing.profile.jar !== draft.jar ||
+            existing.profile.postgresqlGridEditing !== draft.postgresqlGridEditing) {
+          throw dialogError('The PostgreSQL driver approval or profile changed. Reopen the data source.');
+        }
+        await api.updatePostgreSql(draft.id, { name: draft.name, user: draft.user,
+          postgresql: draft.route, expectedRevision });
+      } else {
+        if (expectedRevision !== undefined && expectedRevision !== null) throw dialogError('The PostgreSQL source changed. Reopen it.');
+        const plan = await api.prepare({ name: draft.name, user: draft.user, jar: draft.jar,
+          driverClass: 'org.postgresql.Driver', libraries: [], postgresql: draft.route,
+          postgresqlGridEditing: draft.postgresqlGridEditing });
+        if (!await approve(plan)) throw dialogError('The PostgreSQL driver approval was cancelled.');
+        await api.save(plan.id, true);
+      }
+      database?.refreshDatabaseExplorer();
+      return this.list().find(row => row.profile.name === draft.name);
+    },
+    async remove({ id, expectedRevision }) {
+      const existing = this.list().find(row => row.id === id);
+      if (!existing || existing.revision !== expectedRevision) throw dialogError('The PostgreSQL source changed. Reopen it.');
+      await api.remove(id);
+      database?.refreshDatabaseExplorer();
+      return { removed: true };
+    }
+  };
+  command('dialogPickDriverJar', async () => {
+    const [picked] = await vscode.window.showOpenDialog({ title: 'Select PostgreSQL JDBC driver JAR',
+      canSelectFiles: true, canSelectFolders: false, canSelectMany: false, filters: { JAR: ['jar'] } }) || [];
+    return picked?.scheme === 'file' && !picked.authority ? picked.fsPath : undefined;
   });
   command('profiles', async () => {
     const items = api.list();

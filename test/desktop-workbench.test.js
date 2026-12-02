@@ -759,6 +759,9 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
           this.parentElement = undefined;
         },
       };
+      if (settings.rejectRawHtml) Object.defineProperty(element, 'innerHTML', {
+        set() { throw new TypeError('This document requires TrustedHTML assignment.'); },
+      });
       if (tag === 'input') Object.setPrototypeOf(element, MockInputElement.prototype);
       if (tag === 'button') Object.setPrototypeOf(element, MockButtonElement.prototype);
       return element;
@@ -2083,6 +2086,71 @@ test('GitHub Enterprise accepts a direct matching repository URL without an API 
   assert.equal(requests[0].server, 'https://git.example.invalid');
 });
 
+test('Clone dialog shows destination and commit controls before accepting a repository URL', async () => {
+  const workbench = createWorkbench('intellij', false, 0, [], { externalCommands: {
+    'rocketbrain.cloneKnownAccounts': () => ({ status: 'listed', accounts: [] }),
+    'rocketbrain.cloneDefaultParent': () => 'C:\\Projects',
+  } });
+  await workbench.commands.executeCommand('rocketbrain.desktop.cloneRepositoryDialog');
+  await flush(); await flush();
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = descendants(workbench.root).find(element => element.className === 'rb-clone-dialog');
+  assert.ok(dialog, 'Clone command opens a central dialog');
+  const field = label => descendants(dialog).find(element => element.attributes.get('aria-label') === label);
+  const action = label => descendants(dialog).find(element => element.tag === 'button' && element.textContent === label);
+  assert.ok(field('URL'), 'Repository URL field is present');
+  assert.ok(field('Clone into'), 'Destination field is present before input');
+  assert.ok(field('Commits to clone'), 'Shallow history field is present before input');
+  assert.ok(action('Clone'), 'Clone action is present before input');
+  assert.ok(action('Cancel'), 'Cancel action is present before input');
+  assert.equal(action('Clone').disabled, true);
+  field('URL').value = 'file:///C:/remote.git'; field('URL').listeners.get('input')();
+  field('Clone into').value = 'C:\\Projects\\local-copy'; field('Clone into').listeners.get('input')();
+  assert.equal(action('Clone').disabled, false);
+  action('Cancel').click();
+  assert.equal(descendants(workbench.root).some(element => element.className === 'rb-clone-dialog'), false);
+});
+
+test('Clone destination buttons render in a TrustedHTML-restricted workbench', async () => {
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialogOf = workbench => descendants(workbench.root).find(element => element.className === 'rb-clone-dialog');
+  const find = (dialog, label) => descendants(dialog).find(element => element.attributes.get('aria-label') === label);
+  const assertDestination = dialog => {
+    assert.ok(find(dialog, 'Clone into'), 'The destination is rendered without a raw HTML sink');
+    const browse = find(dialog, 'Choose parent folder');
+    assert.ok(browse);
+    assert.equal(browse.children[0].className, 'codicon codicon-folder');
+    assert.equal(browse.children[0].attributes.get('aria-hidden'), 'true');
+    assert.ok(descendants(dialog).some(element => element.tag === 'button' && element.textContent === 'Cancel'));
+  };
+  const unconnected = createWorkbench('intellij', false, 0, [], { rejectRawHtml: true,
+    externalCommands: { 'rocketbrain.cloneKnownAccounts': () => ({ status: 'listed', accounts: [] }) } });
+  await unconnected.commands.executeCommand('rocketbrain.desktop.cloneRepositoryDialog');
+  await flush();
+  assertDestination(dialogOf(unconnected));
+  const enterprise = descendants(dialogOf(unconnected)).find(element => element.className === 'rb-clone-tab' &&
+    descendants(element).some(child => child.textContent === 'GitHub Enterprise'));
+  enterprise.click();
+  assertDestination(dialogOf(unconnected));
+  assert.ok(find(dialogOf(unconnected), 'Enterprise repository URL'));
+
+  const connected = createWorkbench('intellij', false, 0, [], { rejectRawHtml: true,
+    externalCommands: {
+      'rocketbrain.cloneKnownAccounts': () => ({ status: 'listed', accounts: [{
+        provider: 'githubEnterprise', server: 'https://git.example.invalid', accountLabel: 'Fixture Account'
+      }] }),
+      'rocketbrain.cloneListRepositories': () => ({ status: 'listed', repositories: [] }),
+    } });
+  await connected.commands.executeCommand('rocketbrain.desktop.cloneRepositoryDialog');
+  await flush();
+  const connectedEnterprise = descendants(dialogOf(connected)).find(element => element.className === 'rb-clone-tab' &&
+    descendants(element).some(child => child.textContent === 'GitHub Enterprise'));
+  connectedEnterprise.click();
+  await flush(); await flush();
+  assertDestination(dialogOf(connected));
+  assert.ok(find(dialogOf(connected), 'Search repositories'));
+});
+
 test('View modes hide and restore workbench parts while Compact persists independently', async () => {
   const profileStorage = new Map();
   const workbench = createWorkbench('intellij', false, 1,
@@ -2537,6 +2605,53 @@ test('Data Sources offers separate PostgreSQL and SQLite setup without discardin
   assert.equal(calls.length, 2);
   assert.ok(descendants(dialog()).some(child => String(child.textContent || '').includes('Apply or cancel pending')));
   button('Cancel').click(); await flush();
+});
+
+test('PostgreSQL with a JDBC adapter stays in Data Sources and exposes driver selection in Advanced', async () => {
+  const manager = { list: () => [], async test() {}, async save() {}, async remove() {} };
+  const stored = new Map();
+  const jdbc = { list: () => [...stored.values()].map(row => structuredClone(row)), normalize: value => value,
+    async test({ profile, password }) { assert.equal(password, 'temporary');
+      return { database: profile.database, serverVersion: '17.0' }; },
+    async save({ profile }) { const row = { id: profile.id, profile: structuredClone(profile),
+      revision: 1, engine: 'postgresql', hasSavedPassword: false };
+      stored.set(row.id, row); return row; }, async remove() {} };
+  let session, legacyOpened = false;
+  const workbench = createWorkbench('datagrip', false, 0, [], { externalCommands: {
+    'rocketbrain.connections.dialogOpen'(options) {
+      session = createDataSourceDialogSession(manager, { engine: options?.engine, jdbcAdapter: jdbc });
+      return { sessionId: 'postgres-central-session', ...session.snapshot() };
+    },
+    'rocketbrain.connections.dialogAction'(request) { return session.dispatch(request); },
+    'rocketbrain.jdbc.dialogPickDriverJar'() { return 'C:\\drivers\\postgresql.jar'; },
+    'rocketbrain.jdbc.addDriver'() { legacyOpened = true; }
+  } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.children.find(child => child.className.includes('rb-datasources-backdrop'))?.children[0];
+  const button = label => descendants(dialog()).find(child => child.tag === 'button' && child.textContent === label);
+  const input = label => descendants(dialog()).find(child => child.attributes.get('aria-label') === label);
+  await workbench.commands.executeCommand('rocketbrain.desktop.newDataSourceDialog');
+  button('PostgreSQL').click(); await flush();
+  assert.ok(dialog());
+  assert.equal(legacyOpened, false);
+  assert.equal(session.snapshot().selected.engine, 'postgresql');
+  assert.equal(session.snapshot().selected.profile.port, 5432);
+  assert.equal(button('Test Connection').disabled, false);
+  button('Advanced').click(); await flush();
+  assert.ok(descendants(dialog()).some(child => child.attributes.get('aria-label') === 'Driver JAR'));
+  button('Choose local JAR...').click(); await flush(); await flush();
+  assert.equal(session.snapshot().selected.profile.jar, 'C:\\drivers\\postgresql.jar');
+  button('General').click(); await flush();
+  input('User').value = 'reader'; input('User').listeners.get('input')();
+  input('Password').value = 'temporary'; input('Password').listeners.get('input')();
+  button('Test Connection').click(); await flush(); await flush();
+  assert.equal(session.snapshot().selected.test.ok, true);
+  assert.equal(stored.size, 0);
+  button('Apply').click(); await flush(); await flush();
+  assert.equal(stored.size, 1);
+  assert.equal(JSON.stringify([...stored.values()]).includes('temporary'), false);
+  button('Cancel').click(); await flush();
+  assert.equal(dialog(), undefined);
 });
 
 test('Data Sources and Drivers keeps provider, settings, problems, and commit controls in one dialog', async () => {

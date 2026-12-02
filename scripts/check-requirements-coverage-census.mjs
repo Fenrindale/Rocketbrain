@@ -33,20 +33,20 @@ const gateKeys = [
 ];
 assert.deepEqual(ledger.gateKeys, gateKeys);
 assert.equal(ledger.baselineFeatures.length, 216);
-assert.equal(ledger.workflowGroups.filter((row) => row.unit === 'existing-supplemental-workflow-group').length, 6);
+assert.equal(ledger.workflowGroups.filter((row) => row.unit === 'existing-supplemental-workflow-group').length, 7);
 assert.equal(ledger.workflowGroups.filter((row) => row.unit === 'new-workflow-group'
   && row.product === 'IntelliJ IDEA').length, 124);
 assert.equal(ledger.workflowGroups.filter((row) => row.unit === 'new-workflow-group'
   && row.product === 'DataGrip').length, 42);
-assert.equal(ledger.workflowGroups.length, 172);
+assert.equal(ledger.workflowGroups.length, 173);
 assert.equal(ledger.mergedAliases.length, 10);
 assert.equal(ledger.p0ScreenContracts.length, 25);
 assert.equal(ledger.counts.p0ScreenGateContracts, 175);
-assert.equal(ledger.counts.heterogeneousRequirementUnits, 413);
+assert.equal(ledger.counts.heterogeneousRequirementUnits, 414);
 assert.equal(ledger.counts.baselineDetailedContractsDocumented
   + ledger.counts.baselineDetailedContractsPending, 216);
 assert.equal(ledger.counts.supplementalDetailedContractsDocumented
-  + ledger.counts.supplementalDetailedContractsPending, 6);
+  + ledger.counts.supplementalDetailedContractsPending, 7);
 assert.equal(ledger.counts.baselineDetailedContractsDocumented,
   ledger.baselineFeatures.filter((row) => row.detailedContractState
     === 'documented-acceptance-pending-installed-comparison').length);
@@ -214,6 +214,6 @@ const overlay = JSON.parse(fs.readFileSync(path.join(root,
 assert.equal(ledger.counts.appliedObservationRecords, overlay.observations.length);
 assert.equal(ledger.counts.appliedProviderObservationRecords, overlay.providerObservations.length);
 
-console.log('Requirements census valid: 216 baseline features; 172 distinct workflow groups; '
+console.log('Requirements census valid: 216 baseline features; 173 distinct workflow groups; '
   + '25 P0 screen overlays; 10 merged aliases; 51 providers × 4 stages. '
   + `Current installed paired gate observations: ${observedCount('pairedSameConditions')}.`);
