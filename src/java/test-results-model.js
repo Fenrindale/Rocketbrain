@@ -2,7 +2,7 @@
 
 const {randomUUID} = require('node:crypto');
 
-const MAX_SESSIONS = 8;
+const MAX_SESSIONS = 10;
 const MAX_NODES = 15000;
 const MAX_VIEW_NODES = 6000;
 const MAX_OUTPUT = 262144;
@@ -44,7 +44,8 @@ function createTestResultsStore() {
       id: randomUUID(), title: bounded(title, 256), startedAt: Date.now(), endedAt: null,
       state: 'running', projects: projects.map(item => ({id:item.id, label:bounded(item.label,256),
         framework:item.framework === 'testng' ? 'testng' : 'junit'})),
-      nodes: new Map(), output: '', selectionNativeIds: [...new Set(selectionNativeIds)], omittedNodes: 0
+      nodes: new Map(), output: '', selectionNativeIds: [...new Set(selectionNativeIds)], omittedNodes: 0,
+      activeTests: new Map(), runningNodeId: null
     };
     for (const project of run.projects) run.nodes.set(nodeId(project.id, '@project'), {
       id: nodeId(project.id, '@project'), projectId: project.id, testId: '@project', nativeId: null,
@@ -64,7 +65,14 @@ function createTestResultsStore() {
     const node = addNode(run, projectId, data, nativeId);
     if (!node) return false;
     if (nativeId) node.nativeId = nativeId;
-    if (event.type === 'start' || event.type === 'started') node.status = 'running';
+    if (event.type === 'start' || event.type === 'started') {
+      node.status = 'running';
+      if (node.kind === 'test') {
+        run.activeTests.delete(node.id);
+        run.activeTests.set(node.id,true);
+        run.runningNodeId = node.id;
+      }
+    }
     else if (event.type === 'skipped') node.status = 'skipped';
     else if (event.type === 'finish' || event.type === 'finished') {
       const result = event.status || event.state;
@@ -82,6 +90,10 @@ function createTestResultsStore() {
           })) : []
         };
       }
+    }
+    if (event.type === 'skipped' || event.type === 'finish' || event.type === 'finished') {
+      run.activeTests.delete(node.id);
+      if (run.runningNodeId === node.id) run.runningNodeId = [...run.activeTests.keys()].at(-1) || null;
     }
     changed();
     return true;
@@ -103,6 +115,8 @@ function createTestResultsStore() {
     if (!run || run.state !== 'running') return false;
     run.state = state === 'cancelled' ? 'cancelled' : state === 'completed' ? 'completed' : 'errored';
     run.endedAt = Date.now();
+    run.activeTests.clear();
+    run.runningNodeId = null;
     for (const node of run.nodes.values()) if (node.kind === 'test' && ['running','pending'].includes(node.status)) {
       node.status = run.state === 'completed' ? 'skipped' : 'terminated';
     }
@@ -142,7 +156,7 @@ function createTestResultsStore() {
       status:statusOf(run,node,children)
     }));
     return {id:run.id,title:run.title,state:run.state,startedAt:run.startedAt,endedAt:run.endedAt,
-      projects:run.projects,selectionNativeIds:[...run.selectionNativeIds],nodes,
+      projects:run.projects,selectionNativeIds:[...run.selectionNativeIds],runningNodeId:run.runningNodeId,nodes,
       omittedNodes:Math.max(0,run.nodes.size - nodes.length),output:run.output};
   }
   function targets(id, kind, targetId) {

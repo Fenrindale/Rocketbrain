@@ -68,3 +68,28 @@ test('diagram browser draws and navigates FKs, moves cards, round-trips position
     assert.deepEqual(requests, []);
   } finally { await browser.close(); }
 });
+
+test('diagram preview keeps write controls disabled and Escape requests transient close', {
+  skip: runtime.skip, timeout: 15000
+}, async () => {
+  const diagram = buildDiagram({ database: 'fixture', tables: [
+    { name: 'orders', kind: 'table', columns: [{ name: 'id', type: 'int', primaryKey: true }] }
+  ], views: [], coverage: { foreignKeys: 'loaded' } }, { focus: 'orders' });
+  const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
+  try {
+    const page = await browser.newPage();
+    const sent = [];
+    await page.exposeFunction('hostMessage', message => sent.push(message));
+    await page.evaluate(() => { window.acquireVsCodeApi = () => ({ postMessage: message => window.hostMessage(message) }); });
+    await page.setContent(diagramHtml('diagramPreviewTest'));
+    const layout = defaultLayout(diagram);
+    await page.evaluate(message => window.dispatchEvent(new MessageEvent('message', { data: message })),
+      { type: 'diagram', token: 'preview', diagram, layout, defaultLayout: layout, popup: true, logicalAvailable: false });
+    assert.equal(await page.getByRole('button', { name: 'Save Layout' }).isDisabled(), true);
+    assert.match(await page.getByRole('status').textContent(), /Esc to close/);
+    await page.keyboard.press('Escape');
+    const deadline = Date.now() + 3000;
+    while (!sent.some(message => message.type === 'closePopup') && Date.now() < deadline) await page.waitForTimeout(20);
+    assert.deepEqual(sent.filter(message => message.type !== 'ready'), [{ type: 'closePopup', token: 'preview' }]);
+  } finally { await browser.close(); }
+});

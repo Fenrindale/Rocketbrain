@@ -19,22 +19,34 @@
           "pairedSameConditions": "not-observed"
         },
         "explorer": {
-          "referenceApplicability": "undetermined",
-          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/documentdb.html",
+            "claim": "The provider article directs users to find the new source in Database Explorer."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"
         },
         "query": {
-          "referenceApplicability": "undetermined",
-          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/documentdb.html",
+            "claim": "The provider article directs users to open its default query console with F4 to write and run queries."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"
         },
         "grid": {
-          "referenceApplicability": "undetermined",
-          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/documentdb.html",
+            "claim": "The provider article describes opening the Data editor and viewer by double-clicking an object to view and edit data; object-level write support is not established."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"
@@ -55,22 +67,34 @@
           "pairedSameConditions": "not-observed"
         },
         "explorer": {
-          "referenceApplicability": "undetermined",
-          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/dynamodb.html",
+            "claim": "The provider article directs users to find the new source in Database Explorer."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"
         },
         "query": {
-          "referenceApplicability": "undetermined",
-          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/dynamodb.html",
+            "claim": "The provider article directs users to open its default query console with F4 to write and run queries."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"
         },
         "grid": {
-          "referenceApplicability": "undetermined",
-          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/dynamodb.html",
+            "claim": "The provider article describes opening the Data editor and viewer by double-clicking an object to view and edit data; object-level write support is not established."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"
@@ -113,8 +137,12 @@
           "pairedSameConditions": "not-observed"
         },
         "grid": {
-          "referenceApplicability": "undetermined",
-          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/amazon-redshift.html",
+            "claim": "The provider article describes opening the Data editor and viewer by double-clicking an object to view and edit data; object-level write support is not established."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"
@@ -135,22 +163,34 @@
           "pairedSameConditions": "not-observed"
         },
         "explorer": {
-          "referenceApplicability": "undetermined",
-          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/apache-cassandra.html",
+            "claim": "The provider article directs users to find the new source in Database Explorer."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"
         },
         "query": {
-          "referenceApplicability": "undetermined",
-          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/apache-cassandra.html",
+            "claim": "The provider article directs users to open its default query console with F4 to write and run queries."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"
         },
         "grid": {
-          "referenceApplicability": "undetermined",
-          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/apache-cassandra.html",
+            "claim": "The provider article describes opening the Data editor and viewer by double-clicking an object to view and edit data; object-level write support is not established."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"
@@ -171,22 +211,34 @@
           "pairedSameConditions": "not-observed"
         },
         "explorer": {
-          "referenceApplicability": "undetermined",
-          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/apache-derby.html",
+            "claim": "The provider article directs users to find the new source in Database Explorer."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"
         },
         "query": {
-          "referenceApplicability": "undetermined",
-          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/apache-derby.html",
+            "claim": "The provider article directs users to open its default query console with F4 to write and run queries."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"
         },
         "grid": {
-          "referenceApplicability": "undetermined",
-          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/apache-derby.html",
+            "claim": "The provider article describes opening the Data editor and viewer by double-clicking an object to view and edit data; object-level write support is not established."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"
@@ -207,22 +259,34 @@
           "pairedSameConditions": "not-observed"
         },
         "explorer": {
-          "referenceApplicability": "undetermined",
-          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/apache-hive.html",
+            "claim": "The provider article directs users to find the new source in Database Explorer."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"
         },
         "query": {
-          "referenceApplicability": "undetermined",
-          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/apache-hive.html",
+            "claim": "The provider article directs users to open its default query console with F4 to write and run queries."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"
         },
         "grid": {
-          "referenceApplicability": "undetermined",
-          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/apache-hive.html",
+            "claim": "The provider article describes opening the Data editor and viewer by double-clicking an object to view and edit data; object-level write support is not established."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"
@@ -254,15 +318,23 @@
           "pairedSameConditions": "not-observed"
         },
         "query": {
-          "referenceApplicability": "undetermined",
-          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/azure-sql-database.html",
+            "claim": "The provider article directs users to open its default query console with F4 to write and run queries."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"
         },
         "grid": {
-          "referenceApplicability": "undetermined",
-          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/azure-sql-database.html",
+            "claim": "The provider article describes opening the Data editor and viewer by double-clicking an object to view and edit data; object-level write support is not established."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"
@@ -283,22 +355,34 @@
           "pairedSameConditions": "not-observed"
         },
         "explorer": {
-          "referenceApplicability": "undetermined",
-          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/clickhouse.html",
+            "claim": "The provider article directs users to find the new source in Database Explorer."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"
         },
         "query": {
-          "referenceApplicability": "undetermined",
-          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/clickhouse.html",
+            "claim": "The provider article directs users to open its default query console with F4 to write and run queries."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"
         },
         "grid": {
-          "referenceApplicability": "undetermined",
-          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/clickhouse.html",
+            "claim": "The provider article describes opening the Data editor and viewer by double-clicking an object to view and edit data; object-level write support is not established."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"
@@ -319,22 +403,34 @@
           "pairedSameConditions": "not-observed"
         },
         "explorer": {
-          "referenceApplicability": "undetermined",
-          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/cockroachdb.html",
+            "claim": "The provider article directs users to find the new source in Database Explorer."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"
         },
         "query": {
-          "referenceApplicability": "undetermined",
-          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/cockroachdb.html",
+            "claim": "The provider article directs users to open its default query console with F4 to write and run queries."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"
         },
         "grid": {
-          "referenceApplicability": "undetermined",
-          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/cockroachdb.html",
+            "claim": "The provider article describes opening the Data editor and viewer by double-clicking an object to view and edit data; object-level write support is not established."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"
@@ -410,22 +506,34 @@
           "pairedSameConditions": "not-observed"
         },
         "explorer": {
-          "referenceApplicability": "undetermined",
-          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/duckdb.html",
+            "claim": "The provider article directs users to find the new source in Database Explorer."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"
         },
         "query": {
-          "referenceApplicability": "undetermined",
-          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/duckdb.html",
+            "claim": "The provider article directs users to open its default query console with F4 to write and run queries."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"
         },
         "grid": {
-          "referenceApplicability": "undetermined",
-          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/duckdb.html",
+            "claim": "The provider article describes opening the Data editor and viewer by double-clicking an object to view and edit data; object-level write support is not established."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"
@@ -446,22 +554,34 @@
           "pairedSameConditions": "not-observed"
         },
         "explorer": {
-          "referenceApplicability": "undetermined",
-          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/exasol.html",
+            "claim": "The provider article directs users to find the new source in Database Explorer."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"
         },
         "query": {
-          "referenceApplicability": "undetermined",
-          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/exasol.html",
+            "claim": "The provider article directs users to open its default query console with F4 to write and run queries."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"
         },
         "grid": {
-          "referenceApplicability": "undetermined",
-          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/exasol.html",
+            "claim": "The provider article describes opening the Data editor and viewer by double-clicking an object to view and edit data; object-level write support is not established."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"
@@ -482,22 +602,34 @@
           "pairedSameConditions": "not-observed"
         },
         "explorer": {
-          "referenceApplicability": "undetermined",
-          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/bigquery.html",
+            "claim": "The provider article directs users to find the new source in Database Explorer."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"
         },
         "query": {
-          "referenceApplicability": "undetermined",
-          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/bigquery.html",
+            "claim": "The provider article directs users to open its default query console with F4 to write and run queries."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"
         },
         "grid": {
-          "referenceApplicability": "undetermined",
-          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/bigquery.html",
+            "claim": "The provider article describes opening the Data editor and viewer by double-clicking an object to view and edit data; object-level write support is not established."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"
@@ -529,15 +661,23 @@
           "pairedSameConditions": "not-observed"
         },
         "query": {
-          "referenceApplicability": "undetermined",
-          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/greenplum.html",
+            "claim": "The provider article directs users to open its default query console with F4 to write and run queries."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"
         },
         "grid": {
-          "referenceApplicability": "undetermined",
-          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/greenplum.html",
+            "claim": "The provider article describes opening the Data editor and viewer by double-clicking an object to view and edit data; object-level write support is not established."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"
@@ -558,22 +698,34 @@
           "pairedSameConditions": "not-observed"
         },
         "explorer": {
-          "referenceApplicability": "undetermined",
-          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/h2.html",
+            "claim": "The provider article directs users to find the new source in Database Explorer."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"
         },
         "query": {
-          "referenceApplicability": "undetermined",
-          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/h2.html",
+            "claim": "The provider article directs users to open its default query console with F4 to write and run queries."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"
         },
         "grid": {
-          "referenceApplicability": "undetermined",
-          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/h2.html",
+            "claim": "The provider article describes opening the Data editor and viewer by double-clicking an object to view and edit data; object-level write support is not established."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"
@@ -594,22 +746,34 @@
           "pairedSameConditions": "not-observed"
         },
         "explorer": {
-          "referenceApplicability": "undetermined",
-          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/hsqldb.html",
+            "claim": "The provider article directs users to find the new source in Database Explorer."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"
         },
         "query": {
-          "referenceApplicability": "undetermined",
-          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/hsqldb.html",
+            "claim": "The provider article directs users to open its default query console with F4 to write and run queries."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"
         },
         "grid": {
-          "referenceApplicability": "undetermined",
-          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/hsqldb.html",
+            "claim": "The provider article describes opening the Data editor and viewer by double-clicking an object to view and edit data; object-level write support is not established."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"
@@ -630,22 +794,34 @@
           "pairedSameConditions": "not-observed"
         },
         "explorer": {
-          "referenceApplicability": "undetermined",
-          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/ibm-db2-luw.html",
+            "claim": "The provider article directs users to find the new source in Database Explorer."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"
         },
         "query": {
-          "referenceApplicability": "undetermined",
-          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/ibm-db2-luw.html",
+            "claim": "The provider article directs users to open its default query console with F4 to write and run queries."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"
         },
         "grid": {
-          "referenceApplicability": "undetermined",
-          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/ibm-db2-luw.html",
+            "claim": "The provider article describes opening the Data editor and viewer by double-clicking an object to view and edit data; object-level write support is not established."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"
@@ -689,7 +865,11 @@
         },
         "grid": {
           "referenceApplicability": "documented-applicable",
-          "applicabilityBasis": "2026.3-provider-and-baseline-workflow-docs",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/mariadb.html",
+            "claim": "The provider article describes opening the Data editor and viewer by double-clicking an object to view and edit data; object-level write support is not established."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"
@@ -732,8 +912,12 @@
           "pairedSameConditions": "not-observed"
         },
         "grid": {
-          "referenceApplicability": "undetermined",
-          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/microsoft-sql-server.html",
+            "claim": "The provider article describes opening the Data editor and viewer by double-clicking an object to view and edit data; object-level write support is not established."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"
@@ -754,22 +938,34 @@
           "pairedSameConditions": "not-observed"
         },
         "explorer": {
-          "referenceApplicability": "undetermined",
-          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/connecting-to-sql-server-express-localdb.html",
+            "claim": "The provider article directs users to find the new source in Database Explorer."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"
         },
         "query": {
-          "referenceApplicability": "undetermined",
-          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/connecting-to-sql-server-express-localdb.html",
+            "claim": "The provider article directs users to open its default query console with F4 to write and run queries."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"
         },
         "grid": {
-          "referenceApplicability": "undetermined",
-          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/connecting-to-sql-server-express-localdb.html",
+            "claim": "The provider article describes opening the Data editor and viewer by double-clicking an object to view and edit data; object-level write support is not established."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"
@@ -793,22 +989,34 @@
           "pairedSameConditions": "not-observed"
         },
         "explorer": {
-          "referenceApplicability": "undetermined",
-          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/mongodb.html",
+            "claim": "The provider article directs users to find the new source in Database Explorer."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"
         },
         "query": {
-          "referenceApplicability": "undetermined",
-          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/mongodb.html",
+            "claim": "The provider article directs users to open its default query console with F4 to write and run queries."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"
         },
         "grid": {
-          "referenceApplicability": "undetermined",
-          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/mongodb.html",
+            "claim": "The provider article describes opening the Data editor and viewer by double-clicking an object to view and edit data; object-level write support is not established."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"
@@ -852,7 +1060,11 @@
         },
         "grid": {
           "referenceApplicability": "documented-applicable",
-          "applicabilityBasis": "2026.3-provider-and-baseline-workflow-docs",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/mysql.html",
+            "claim": "The provider article describes opening the Data editor and viewer by double-clicking an object to view and edit data; object-level write support is not established."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"
@@ -895,8 +1107,12 @@
           "pairedSameConditions": "not-observed"
         },
         "grid": {
-          "referenceApplicability": "undetermined",
-          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/oracle.html",
+            "claim": "The provider article describes opening the Data editor and viewer by double-clicking an object to view and edit data; object-level write support is not established."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"
@@ -939,8 +1155,12 @@
           "pairedSameConditions": "not-observed"
         },
         "grid": {
-          "referenceApplicability": "undetermined",
-          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/postgresql.html",
+            "claim": "The provider article describes opening the Data editor and viewer by double-clicking an object to view and edit data; object-level write support is not established."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"
@@ -1016,8 +1236,12 @@
           "pairedSameConditions": "not-observed"
         },
         "explorer": {
-          "referenceApplicability": "undetermined",
-          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/snowflake.html",
+            "claim": "The provider article directs users to find the new source in Database Explorer."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"
@@ -1034,8 +1258,12 @@
           "pairedSameConditions": "not-observed"
         },
         "grid": {
-          "referenceApplicability": "undetermined",
-          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/snowflake.html",
+            "claim": "The provider article describes opening the Data editor and viewer by double-clicking an object to view and edit data; object-level write support is not established."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"
@@ -1056,22 +1284,34 @@
           "pairedSameConditions": "not-observed"
         },
         "explorer": {
-          "referenceApplicability": "undetermined",
-          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/sqlite.html",
+            "claim": "The provider article directs users to find the new source in Database Explorer."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"
         },
         "query": {
-          "referenceApplicability": "undetermined",
-          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/sqlite.html",
+            "claim": "The provider article directs users to open its default query console with F4 to write and run queries."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"
         },
         "grid": {
-          "referenceApplicability": "undetermined",
-          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/sqlite.html",
+            "claim": "The provider article describes opening the Data editor and viewer by double-clicking an object to view and edit data; object-level write support is not established."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"
@@ -1092,22 +1332,34 @@
           "pairedSameConditions": "not-observed"
         },
         "explorer": {
-          "referenceApplicability": "undetermined",
-          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/sybase-ase.html",
+            "claim": "The provider article directs users to find the new source in Database Explorer."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"
         },
         "query": {
-          "referenceApplicability": "undetermined",
-          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/sybase-ase.html",
+            "claim": "The provider article directs users to open its default query console with F4 to write and run queries."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"
         },
         "grid": {
-          "referenceApplicability": "undetermined",
-          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/sybase-ase.html",
+            "claim": "The provider article describes opening the Data editor and viewer by double-clicking an object to view and edit data; object-level write support is not established."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"
@@ -1128,22 +1380,34 @@
           "pairedSameConditions": "not-observed"
         },
         "explorer": {
-          "referenceApplicability": "undetermined",
-          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/vertica.html",
+            "claim": "The provider article directs users to find the new source in Database Explorer."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"
         },
         "query": {
-          "referenceApplicability": "undetermined",
-          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/vertica.html",
+            "claim": "The provider article directs users to open its default query console with F4 to write and run queries."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"
         },
         "grid": {
-          "referenceApplicability": "undetermined",
-          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/vertica.html",
+            "claim": "The provider article directs users to open the Data editor and viewer by double-clicking an object to view data; editing is not established by this article."
+          },
           "referenceInstalled": "not-observed",
           "rocketbrainInstalled": "not-observed",
           "pairedSameConditions": "not-observed"

@@ -47,3 +47,21 @@ test('host refuses browse while drafts, reviewed changes, active transactions or
  }
  record.hasDraft=false;record.review=undefined;Object.assign(h.state,{inTransaction:false,outcomeUnknown:false,needsReconnect:false});await h.controller.handle(1,{type:'browseTable',query});assert.equal(h.calls(),1);assert.equal(h.controller.contexts.get(1).query.page,1);assert.deepEqual(h.browseLog,[{id:1,sql:'SELECT ...'}]);
 });
+
+test('Tx mode switch leaves an active session untouched when rollback confirmation is cancelled', async () => {
+ const h=fakeHost(),record=h.results.history[0],context=h.controller.contexts.get(1),calls=[];
+ record.readOnly=false;record.result.edit.canEdit=true;
+ Object.assign(h.state,{readOnly:false,autocommit:false,inTransaction:true,transactionState:'active'});
+ h.results.vscode={window:{showWarningMessage:async()=>undefined}};
+ context.db.rollback=async()=>{calls.push('rollback');h.state.inTransaction=false;h.state.transactionState='idle';};
+ context.db.setAutocommit=async enabled=>{calls.push('autocommit:'+enabled);h.state.autocommit=enabled;};
+ await h.controller.handle(1,{type:'setTransactionMode',mode:'auto'});
+ assert.match(record.editError,/unchanged/);
+ assert.deepEqual(calls,[]);
+ assert.equal(h.state.inTransaction,true);
+ h.results.vscode.window.showWarningMessage=async()=> 'Roll Back and Switch';
+ await h.controller.handle(1,{type:'setTransactionMode',mode:'auto'});
+ assert.equal(record.editError,undefined);
+ assert.deepEqual(calls,['rollback','autocommit:true']);
+ assert.equal(h.state.autocommit,true);
+});

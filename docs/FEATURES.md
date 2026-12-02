@@ -1,10 +1,18 @@
 # 기능별 현재 상태
 
-Rocketbrain 확장 0.189.0과 Desktop 0.35.0 소스 기준. IntelliJ IDEA 120개와 DataGrip 96개, 총 216개 항목을 유지한다. [0.28.1 개발 채널 릴리스](https://github.com/Fenrindale/Rocketbrain/releases/tag/desktop-v0.28.1)를 공개했고, 최신 안정 릴리스는 0.26.0이다.
+Rocketbrain 확장 0.190.0과 Desktop 0.36.0 소스 기준. IntelliJ IDEA 120개와 DataGrip 96개, 총 216개 항목을 유지한다. [0.28.1 개발 채널 릴리스](https://github.com/Fenrindale/Rocketbrain/releases/tag/desktop-v0.28.1)를 공개했고, 최신 안정 릴리스는 0.26.0이다.
 
 0.34.0 첫·세 번째 격리 후보에서는 Settings·DB 콘솔·Java 저장소의 시작 오류를 발견해 수정했다. 네 번째 후보는 설치·해시와 시작 로그 오류 0건을 확인했다. 화면 잠금 때문에 원본 제품과 설치본의 버튼·키 입력 대조는 아직 0건이며 GitHub Releases에는 게시하지 않았다. [0.32.0 검사](desktop-0320-package-verification-20261202.md) · [0.33.0 검사](desktop-0330-package-verification-20261202.md) · [0.34.0 검사](desktop-0340-package-verification-20261203.md)
 
 0.35.0도 별도 설치·내장 확장 해시·시작 로그 범위에서 확인했다. 전체 오프라인 회귀는 3,036건 중 2,728건 통과·실패 0건이며, 임시 MySQL·MariaDB의 설계 DDL 백엔드 테스트도 각각 통과했다. 잠금 상태라 새 메뉴·팝업·키 입력의 설치본 직접 조작과 원본 대조는 아직 없다. [0.35.0 검사](desktop-0350-package-verification-20261203.md)
+
+0.36.0 소스에서는 프로젝트 신뢰 창, Java 실행 구성·테스트 결과, Project 미리보기와 검색 범위, DataGrip 탐색기 다중 스키마·다이어그램 메뉴, 그리드 제출 흐름을 보강했다. [소스 화면 원장](p0-source-gap-audit-20261202.json)에는 25개 화면 중 제한적 소스 구현 13개와 부분 구현 12개를 기록했다. 원본 IntelliJ의 신뢰 창과 DataGrip의 데이터 소스 진입 화면은 Craft Anything CLI로 촬영했으나 내부 버튼 입력은 확인하지 못했다. [IntelliJ 관찰](idea-import-trust-dialog-observation-20261203.md) · [DataGrip 관찰](datagrip-data-source-entry-observation-20261203.md)
+
+DB 공급자 51종의 선택 목록 중 중앙 연결 화면의 실제 어댑터는 MySQL·MariaDB 2종이다. PostgreSQL·SQLite·DuckDB·MongoDB 4종은 별도 제한적 흐름이며, 나머지 45종에는 전용 연결 경로가 없다. 범용 JDBC 시도는 개별 공급자 지원으로 계산하지 않는다. [DBMS 단계별 소스 판정](dbms-stage-support-source-20261203.md) · [Java 편집기 팝업 누락 판정](java-editor-popup-gap-20261203.md)
+
+0.36.0은 격리 설치, 내장 확장 해시, 설치본 호스트 시험 6건과 합성 Maven 메서드의 실제 Ctrl+호버·클릭·선언 탭 이동을 확인했다. 전체 오프라인 회귀는 3,069건 중 2,761건 통과·실패 0건이다. 이 입력은 사용자 프로젝트 전체와 원본 IntelliJ의 동일 조건 대조가 아니다. [0.36.0 설치 검사](desktop-0360-package-verification-20261203.md)
+
+같은 설치본에서 프로젝트 신뢰 창의 열지 않기·안전 모드·프로젝트 신뢰를 각각 눌렀다. 프로젝트 신뢰 뒤 Windows 기본 Java 가져오기 검토창과 취소 결과까지 확인했다. Continue 이후 가져오기 완료와 원본 IntelliJ에서 같은 입력의 결과는 아직 대조하지 않았다.
 
 **216개는 원본 제품의 전체 기능 목록이 아니라 이전에 선정한 주요 작업 주제다.** 현재 원본 화면·팝업·결과의 전수 관찰과 독립 앱의 같은 흐름 검증을 다시 진행한다. 과거 `implemented` 및 키맵 `linked` 표시를 전체 완성률로 해석하지 않는다. [전수조사 현황](reference-audit-status-20261202.md) · [목표와 완료 조건](parity-goal-plan-20261202.md) · [216행 정적 근거 원장](functional-parity-ledger-20261202.md) · [IDEA 120행 원본 관찰](idea-functional-inventory-20261202.md) · [DataGrip 96행 원본 관찰](datagrip-functional-inventory-20261202.md)
 
@@ -14,7 +22,7 @@ Rocketbrain 확장 0.189.0과 Desktop 0.35.0 소스 기준. IntelliJ IDEA 120개
 
 0.26.0 설치본에서는 Project 도구창의 우클릭 이동·숨김과 재시작 보존, Java 첫 실행의 엔진 설치·자동 시작, MySQL·MariaDB의 콘솔별 출력과 큰 파일 가져오기 버튼 진입을 확인했다. [설치본 판정](product-parity-baseline.md)과 [기능별 재점검](functional-parity-audit-20261201.md)에 이 범위와 남은 작업을 적었다.
 
-IntelliJ 프로젝트 가져오기는 기존 기능표에 독립 흐름으로 기록되지 않았다. Home 진입점과 이미 열린 Project 창만 직접 관찰했고, 선택·신뢰·JDK·동기화·완료 화면은 [프로젝트 가져오기 재점검](idea-project-import-audit-20261201.md)에 개발·검증 항목으로 분리했다.
+IntelliJ 프로젝트 가져오기는 기존 기능표에 독립 흐름으로 기록되지 않았다. Home·모델 선택·단일 Maven 프로젝트 신뢰 창과 이미 열린 Project 창을 직접 관찰했고, 신뢰 버튼 입력·JDK·동기화·완료 화면은 [프로젝트 가져오기 재점검](idea-project-import-audit-20261201.md)에 개발·검증 항목으로 분리했다.
 
 Clone 중앙 창과 실제 Git 복제, 창 전환 뒤 Java Import 재개를 새 소스에 연결했다. **현재 설치본에서 직접 누른 결과는 아직 없고** 원본과의 동등성도 판정하지 않았다. [구현·테스트 범위와 남은 확인](clone-import-source-round-20261202.md)
 
@@ -33,6 +41,8 @@ Enterprise Clone은 계정 목록에 없는 직접 URL도 Git 자격 증명 또�
 Database Output 헤더에 Output·Result·Query Plan과 session client 메뉴를 연결했다. 계획의 원문·연산자·복사와 세션 관리 진입은 DOM 검사로 확인했다. 설치본 SQL 실행과 원본 화면 대조는 남았다. [이번 화면 범위](database-output-ui-round-20261202.md)
 
 이번 소스에서는 Run/Debug Configurations의 Application·Spring Boot 템플릿 선택과 Java main CodeLens 임시 구성 저장, Search Everywhere Text의 대소문자·전체 단어·정규식 옵션, DataGrip 탐색기의 New Column·Index·Primary Key·Foreign Key, Services에서 선택한 클라이언트의 Database Output 표시를 추가했다. 소스·DOM 집중 검사는 통과했으며 원본·설치본의 같은 입력 대조는 아직 없다. [실행 구성](idea-run-config-source-round-2026-12-03.md) · [검색](idea-search-everywhere-2026-12-03.md) · [탐색기](datagrip-explorer-node-actions-20261203.md) · [출력](datagrip-output-client-selection-source-20261203.md)
+
+이어서 Project의 `Space` 미리보기, JUnit·TestNG·Maven·Gradle 실행 구성, Search Everywhere의 절대 경로·결과 제한 전 필터, 테스트 결과의 선택 Debug·실패 값 비교·실행 이력, Database Explorer의 다중 스키마, 그리드의 Submit·Preview·Auto/Manual·Commit·Roll Back, 다이어그램의 선택 테이블 범위·임시 미리보기·저장 좌표 재열기를 소스에 연결했다. MySQL·MariaDB의 그리드 트랜잭션은 일회용 실서버에서 외부 조회로 확인했다. **이 추가 범위의 원본·Rocketbrain 설치본 같은 입력 대조는 0건이다.** [Project](idea-project-preview-popup-source-20261203.md) · [실행 구성](idea-run-configuration-templates-source-20261203.md) · [검색](idea-search-everywhere-scope-source-20261203.md) · [테스트 결과](idea-test-run-results-source-2026-12-03.md) · [탐색기](datagrip-explorer-multi-schema-source-20261203.md) · [그리드](datagrip-grid-submit-source-20261203.md) · [다이어그램](datagrip-diagram-explorer-flow-20261203.md)
 
 Java 시작 실패 뒤 정의 요청 재시도를 고쳤고 디버거 팩터리의 manifest 선언을 회귀 검사에 넣었다. 12월 1일 한 사용자 세션의 확장 활성화 실패 로그는 확인했으나 현재 신고와 같은 세션인지는 미확인이다. [로그·소스 판정](java-navigation-activation-audit-20261202.md)
 

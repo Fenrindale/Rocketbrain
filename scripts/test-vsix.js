@@ -5,6 +5,11 @@ const path = require('node:path');
 const { createRequire } = require('node:module');
 const root = path.resolve(__dirname, '..');
 const manifest = require('../package.json');
+if (!process.env.ROCKETBRAIN_VSCODE ||
+    path.basename(process.env.ROCKETBRAIN_VSCODE).toLowerCase() !== 'rocketbrain.exe' ||
+    !fs.existsSync(process.env.ROCKETBRAIN_VSCODE)) {
+  throw new Error('Set ROCKETBRAIN_VSCODE to an installed Rocketbrain.exe to test the VSIX in the supported standalone host.');
+}
 const yauzl = createRequire(require.resolve('@vscode/vsce/package.json'))('yauzl');
 const archive = path.resolve(process.argv[2] || path.join(root, `${manifest.name}-${manifest.version}.vsix`));
 const parent = path.join(root, '.vscode-test', 'packages');
@@ -13,7 +18,7 @@ const destination = fs.mkdtempSync(path.join(parent, `${manifest.version}-`));
 const expected = new Set(['[Content_Types].xml', 'extension.vsixmanifest', ...[
   'package.json', 'readme.md', 'NOTICE.txt', 'THIRD-PARTY-LICENSES.txt',
   'dist/java-quality-gate.js', 'dist/ide-mcp-server.js',
-  'dist/extension.js', 'dist/worker.js', 'dist/sqlite-edit-worker.js', 'dist/sql-wasm.wasm', 'dist/results.js', 'dist/results.css',
+  'dist/extension.js', 'dist/engine-install-worker.js', 'dist/worker.js', 'dist/sqlite-edit-worker.js', 'dist/sql-wasm.wasm', 'dist/results.js', 'dist/results.css',
   'dist/java-async/TaskTrace.java', 'dist/java-async/ReactorTaskTrace.java',
   'dist/spring-registration/RegistrationTrace.java', 'dist/spring-registration/BootServletRegistrationTrace.java',
   'dist/java-debug/LocalValueInspection.java', 'dist/java-debug/CoroutineFrameWatch.java',
@@ -39,7 +44,7 @@ async function extract() {
       zip.on('error', fail);
       zip.on('entry', entry => {
         const target = path.resolve(destination, entry.fileName);
-        const maximumMiB = entry.fileName === 'extension/dist/extension.js' ? 17 : 16;
+        const maximumMiB = entry.fileName === 'extension/dist/extension.js' ? 18 : 16;
         if (!expected.has(entry.fileName) || seen.has(entry.fileName) || !target.startsWith(destination + path.sep) || entry.uncompressedSize > maximumMiB * 1024 * 1024 || ((entry.externalFileAttributes >>> 16) & 0xF000) === 0xA000) return fail(new Error(`Invalid VSIX payload: ${entry.fileName}`));
         seen.add(entry.fileName);
         zip.openReadStream(entry, (error, stream) => {

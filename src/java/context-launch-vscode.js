@@ -131,6 +131,17 @@ function registerJavaContextLaunch(vscode,{java,testing,getMode = ()=>'intellij'
           const unchanged = () => !cancellation.isCancellationRequested && isCurrent();
           await java.start();
           if (!unchanged()) return;
+          if (target?.kind === 'test') {
+            let found=testing.snapshot();
+            if (found.state === 'stale') {await testing.discover({cancellation});found=testing.snapshot();}
+            if (!unchanged() || found.state !== 'ready') return;
+            const exact=sourceTests(found.tests,uri).find(item=>item.nativeId===target.nativeId &&
+              item.id===target.testId && item.projectId===target.projectId &&
+              item.className===target.className && item.methodName===target.methodName &&
+              item.line===target.line);
+            if (!exact) throw Error('The selected test changed. Refresh Java test discovery and choose its current editor action.');
+            return ()=>testing.run({includeIds:[exact.nativeId],debug});
+          }
           const symbols = await vscode.commands.executeCommand('vscode.executeDocumentSymbolProvider',uri);
           if (!unchanged()) return;
           let known = sourceTests(testing.snapshot().tests,uri);
@@ -199,14 +210,35 @@ function registerJavaContextLaunch(vscode,{java,testing,getMode = ()=>'intellij'
   const lenses = vscode.languages?.registerCodeLensProvider?.({language:'java',scheme:'file'}, {
     provideCodeLenses(document) {
       if (disposed || !vscode.workspace.isTrusted || getMode()!=='intellij') return [];
-      const found=mainCodeLensOffsets(document.getText());
-      return found.flatMap(offset=>{
+      const source=document.getText(),found=mainCodeLensOffsets(source);
+      const mainLenses=found.flatMap(offset=>{
         const point=document.positionAt(offset),target={uri:document.uri.toString(),version:document.version,
           line:point.line,character:point.character};
         const range=new vscode.Range(point,point);
         return [new vscode.CodeLens(range,{title:'Run',command:RUN_CONTEXT,arguments:[target]}),
           new vscode.CodeLens(range,{title:'Debug',command:DEBUG_CONTEXT,arguments:[target]})];
       });
+      const state=testing.snapshot();
+      if(state.state!=='ready'||source.length>MAX_SOURCE)return mainLenses;
+      const lineStarts=[0];
+      for(let i=0;i<source.length;i++)if(source[i]==='\n')lineStarts.push(i+1);
+      const observed=new Map();
+      for(const item of sourceTests(state.tests,document.uri)){
+        if(!Number.isInteger(item.line)||item.line<0||item.line>=lineStarts.length||
+            typeof item.nativeId!=='string'||typeof item.id!=='string')continue;
+        const key=[item.line,item.className,item.methodName||''].join('\0');
+        if(!observed.has(key)||item.kind==='container')observed.set(key,item);
+      }
+      const testLenses=[...observed.values()].flatMap(item=>{
+        const point=document.positionAt(lineStarts[item.line]);
+        const target={kind:'test',uri:document.uri.toString(),version:document.version,
+          line:point.line,character:point.character,nativeId:item.nativeId,testId:item.id,
+          projectId:item.projectId,className:item.className,methodName:item.methodName};
+        const range=new vscode.Range(point,point),label=item.methodName||item.className||item.label||'test';
+        return [new vscode.CodeLens(range,{title:`Run '${label}'`,command:RUN_CONTEXT,arguments:[target]}),
+          new vscode.CodeLens(range,{title:`Debug '${label}'`,command:DEBUG_CONTEXT,arguments:[target]})];
+      });
+      return [...mainLenses,...testLenses].sort((a,b)=>a.range.start.line-b.range.start.line);
     }
   });
   return {dispose() { disposed = true; lenses?.dispose(); for (const item of commands) item.dispose(); }};

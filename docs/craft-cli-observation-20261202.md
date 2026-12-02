@@ -24,6 +24,19 @@
 
 네 번째 격리 후보에서도 새 사용자 데이터로 실행한 뒤 같은 CLI 명령이 창 수준 요소 14개를 읽었다. 앱 시작 오류는 없었지만 내부 기능 버튼은 접근성 트리에 나타나지 않았으므로 직접 입력 검증 건수는 0개다.
 
+## 2026-12-03 원본 화면 재시도
+
+`LockApp` 프로세스가 남아 있는 상태에서도 Craft CLI `0.6.1`의 `--clean-room --allow-run native-window-capture`로 기존 격리 시험 프로필의 두 원본 프로그램을 각각 시작·촬영·종료했다. 따라서 `LockApp` 프로세스의 존재만으로 화면 렌더링 불가를 단정하지 않는다.
+
+- IntelliJ IDEA Home: 증거 `ev_917452990681ab909b6c5b88a3510c0b1203116b981df827443f1ad5542a6666`, 1379×982 PNG `research/captures/idea-20261203-recheck.png`. 왼쪽 Projects and Files 아래 Open·New·Clone Repository, 중앙 빈 작업 영역, 위 검색·설정과 아래 Plugins·Theme의 위치가 보인다.
+- DataGrip 빈 `default` 프로젝트: 증거 `ev_4a9e678fa1cca89b0d701700877d62d0b3dada3d1ce6eb6779898a3e51662e63`, 1379×982 PNG `research/captures/datagrip-20261203-recheck.png`. 왼쪽 Database Explorer의 빠른 데이터 소스·클라우드·데모 진입과 중앙 New Data Source가 보인다.
+
+두 캡처의 Windows UI Automation 트리는 각각 창 수준 **8노드**였다. 내부 Open·Clone·데이터 소스 버튼은 접근성 대상으로 드러나지 않았고, 이 재시도에서 클릭·단축키·팝업 전환은 수행하지 않았다. 초기 화면의 배치 관찰만 보강했으며 동일 조건 Rocketbrain 설치본 비교 관문은 여전히 0개다. PNG와 원시 CLI 출력은 공개 저장소의 제외된 `research/`에 둔다.
+
+CLI 0.6.1의 `runtime-ui-walkthrough-record`는 실행 중인 PID에서 접근성 트리에 나온 정확한 이름·식별자만 조작한다. 현재 JetBrains 창의 8노드 트리로는 내부 버튼을 선택할 수 없다. `native-window-capture`에는 키·좌표 입력 인자가 없고, `runtime-walkthrough-record`는 터미널용이다. `--clean-room ai list`는 빈 목록을 반환했고 `--clean-room chat`은 AI 미설정으로 종료됐다. 따라서 Craft 자체의 입력·AI 채널로 내부 메뉴를 전수 탐색할 수 있다고 가정하지 않는다. 다음 원본 입력 관찰은 별도의 CLI 입력 자동화와 Craft 캡처를 같은 격리 세션에 결합한 뒤 결과를 기록한다.
+
+이어서 작은 Maven 시험 폴더를 CLI 실행 인자로 열었을 때 IntelliJ의 **Open or Import Project** 모델 후보 창 한 개를 촬영했다. [별도 관찰 기록](idea-import-model-choice-observation-20261203.md)에 Maven/Eclipse 선택지와 OK/Cancel만 확정했다. 창의 입력·후속 단계와 원본·Rocketbrain 동일 조건 비교는 수행하지 않았다.
+
 ## 전수 관찰에 필요한 다음 증거
 
 사용자가 세션을 사용할 수 있는 상태에서 독립 시험 프로필로 원본을 열고, 각 기능에 대해 진입 위치 → 입력 → 팝업 → 확인/취소 결과 → 상태 변화의 다섯 단계를 기록해야 한다. Craft의 접근성 트리에 JetBrains 내부 컨트롤이 노출되지 않는 기능은 주 창 캡처만으로 완료로 판정할 수 없다. 이 제한은 공식 설명서 기반 요구사항과 실제 원본 UI 재생 결과를 원장에서 구분해야 하는 이유다.

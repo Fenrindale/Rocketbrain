@@ -50,6 +50,25 @@ test('dynamic TestNG invocation and old session cannot be mistaken for a newer r
   store.dispose();
 });
 
+test('running-test focus follows the latest active test, survives parallel completion, and stops on finish',()=>{
+  const store=createTestResultsStore();
+  try {
+    const id=store.begin({title:'parallel',projects:[project],tests:[
+      {projectId:'one',data:passing,nativeId:'native-pass'},
+      {projectId:'one',data:failing,nativeId:'native-fail'}]});
+    store.record(id,'one',{type:'started',test:passing},'native-pass');
+    assert.equal(store.detail(id).runningNodeId,nodeId('one','pass'));
+    store.record(id,'one',{type:'started',test:failing},'native-fail');
+    assert.equal(store.detail(id).runningNodeId,nodeId('one','fail'));
+    store.record(id,'one',{type:'finished',state:'passed',test:failing},'native-fail');
+    assert.equal(store.detail(id).runningNodeId,nodeId('one','pass'));
+    store.record(id,'one',{type:'finished',state:'passed',test:passing},'native-pass');
+    assert.equal(store.detail(id).runningNodeId,null);
+    store.finish(id,'completed');
+    assert.equal(store.detail(id).runningNodeId,null);
+  }finally{store.dispose();}
+});
+
 test('console, sessions, and rendered nodes stay bounded', () => {
   const store=createTestResultsStore();
   let latest;

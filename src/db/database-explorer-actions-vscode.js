@@ -24,11 +24,12 @@ const commands = Object.freeze({
   copyReference: 'rocketbrain.db.explorer.copyReference',
   importData: 'rocketbrain.db.explorer.importData',
   diagram: 'rocketbrain.db.explorer.diagram',
+  diagramPopup: 'rocketbrain.db.explorer.diagramPopup',
   sqlGenerator: 'rocketbrain.db.explorer.sqlGenerator',
   exportDdl: 'rocketbrain.db.explorer.exportDdl'
 });
 
-function createDatabaseExplorerActions(vscode, { database, dbConnections, getMode = () => 'datagrip' }) {
+function createDatabaseExplorerActions(vscode, { database, dbConnections, schemaCatalog, getMode = () => 'datagrip' }) {
   const list = () => dbConnections?.list?.() || [];
   const execute = (command, ...args) => vscode.commands.executeCommand(command, ...args);
   function trusted() {
@@ -55,6 +56,20 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, getMod
   }
   function capture(item, { live = false, object = false, writable = false, allowStaleObject = false } = {}) {
     const kind = kindOf(item);
+    if (kind === 'catalogSchema' || kind === 'catalogObject') {
+      if (writable) throw Error('Choose the active schema for database changes.');
+      trusted();
+      const row = savedSource(item);
+      const catalog = database.liveCatalogIdentity?.();
+      if (!catalog || !database.liveCatalogSnapshot?.() || item.catalogConnection !== catalog.connection ||
+          item.catalogEpoch !== catalog.epoch || item.catalogDatabase !== catalog.database ||
+          !schemaCatalog?.selection?.()?.schemas.includes(item.schemaName)) {
+        throw Error('The selected schema is no longer shown in this connection. Select it again.');
+      }
+      if (kind === 'catalogObject' && (item.object?.schema !== item.schemaName ||
+          !item.object?.name || !item.object?.kind)) throw Error('Choose a current catalog object.');
+      return { kind, row, catalog };
+    }
     if (!['profile', 'database', 'schema', 'table', 'column'].includes(kind)) {
       throw Error('Select a data source, schema, table, view, or column in Database Explorer.');
     }
@@ -119,7 +134,15 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, getMod
   const connectSource = item => sourceCommand(item, 'rocketbrain.connections.connect');
   const properties = item => sourceCommand(item, 'rocketbrain.connections.edit');
   const duplicateSource = item => sourceCommand(item, 'rocketbrain.connections.duplicate');
-  const selectSchema = item => sourceCommand(item, 'rocketbrain.connections.selectSchema');
+  async function selectSchema(item) {
+    const context = requireKind(capture(item), 'profile');
+    trusted();
+    const live = database.liveCatalogIdentity?.();
+    if (schemaCatalog && live && database.activeConnectionProfile?.()?.id === context.row.id) {
+      return execute('rocketbrain.schemaCatalog.select');
+    }
+    return execute('rocketbrain.connections.selectSchema', item);
+  }
   const disconnectSource = item => sourceCommand(item, 'rocketbrain.connections.disconnectSelectedSource');
   const removeSource = item => sourceCommand(item, 'rocketbrain.connections.remove');
   async function newConsole(item) {
@@ -133,6 +156,9 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, getMod
   }
   async function refresh(item) {
     const context = active(item, { allowStaleObject: true });
+    if (context.kind === 'catalogSchema' || context.kind === 'catalogObject') {
+      return execute('rocketbrain.schemaCatalog.refresh');
+    }
     if (context.kind === 'table' || context.kind === 'column') {
       return execute('rocketbrain.db.refreshObjectMetadata', { table: item.table });
     }
@@ -143,6 +169,10 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, getMod
     return execute('rocketbrain.openTable', item);
   }
   async function goToDdl(item) {
+    if (kindOf(item) === 'catalogObject') {
+      capture(item);
+      return schemaCatalog.open(item.object);
+    }
     requireKind(active(item), 'table', 'column');
     return execute('rocketbrain.db.openObjectSource', item);
   }
@@ -210,6 +240,10 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, getMod
   async function copyReference(item) {
     const context = capture(item, { allowStaleObject: true });
     if (context.kind === 'profile') return vscode.env.clipboard.writeText(context.row.profile.name);
+    if (context.kind === 'catalogSchema' || context.kind === 'catalogObject') {
+      return vscode.env.clipboard.writeText(qualifiedSqlName('mysql', item.schemaName,
+        ...(context.kind === 'catalogObject' ? [item.object.name] : [])));
+    }
     const activeContext = active(item, { allowStaleObject: true });
     const parts = [activeContext.catalog.database];
     if (activeContext.table) parts.push(activeContext.table.name);
@@ -223,9 +257,16 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, getMod
       connectionEpoch: context.catalog.epoch });
   }
   async function diagram(item) {
-    const context = active(item);
+    const selected = item ?? database.selectedDatabaseExplorerItem?.();
+    const context = active(selected);
     requireKind(context, 'profile', 'database', 'schema', 'table', 'column');
-    return execute('rocketbrain.schema.diagram', item);
+    return execute('rocketbrain.schema.diagram', selected);
+  }
+  async function diagramPopup(item) {
+    const selected = item ?? database.selectedDatabaseExplorerItem?.();
+    const context = active(selected);
+    requireKind(context, 'profile', 'database', 'schema', 'table', 'column');
+    return execute('rocketbrain.schema.diagramPopup', selected);
   }
   async function sqlGenerator(item) {
     requireKind(active(item), 'table');
@@ -238,7 +279,7 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, getMod
   return { capture, connectSource, properties, duplicateSource, selectSchema, disconnectSource,
     removeSource, newConsole, refresh, editData, goToDdl, newObject, newTable,
     newColumn, newIndex, newPrimaryKey, newForeignKey, modifyTable, rename,
-    copyReference, importData, diagram, sqlGenerator, exportDdl };
+    copyReference, importData, diagram, diagramPopup, sqlGenerator, exportDdl };
 }
 
 function registerDatabaseExplorerActions(context, vscode, dependencies) {

@@ -16,6 +16,17 @@ class SchemaTree {
     this.refresh();
   }
   attachJdbcSource(source) { this.jdbcSource = source; this.refresh(); }
+  attachSchemaCatalog(catalog) {
+    this.catalogChanges?.dispose();
+    this.schemaCatalog = catalog;
+    this.catalogCountKey = undefined;
+    this.catalogCount = undefined;
+    this.catalogChanges = catalog?.onDidChange?.(() => {
+      this.catalogCountKey = undefined;
+      this.refresh();
+    });
+    this.refresh();
+  }
   getTreeItem(item) { return item; }
   getParent(item) { return item.parent; }
   catalogBinding() {
@@ -38,25 +49,130 @@ class SchemaTree {
   readOnlyCatalog() {
     return Boolean(this.state.mysql && this.state.profile?.writeProtection?.connectionReadOnly);
   }
-  schemaItem(parent) {
+  selectedSchemaNames() {
+    const active = this.catalogBinding().catalogDatabase;
+    const selected = this.schemaCatalog?.selection?.()?.schemas;
+    return Array.isArray(selected) ? [...new Set(selected.filter(name => typeof name === 'string' && name))] :
+      active ? [active] : [];
+  }
+  selectedCatalogNode(item) {
+    return this.currentCatalogNode(item) && this.selectedSchemaNames().includes(item.schemaName);
+  }
+  ensureCatalogCount() {
+    const binding = this.catalogBinding();
+    const key = JSON.stringify([binding.catalogConnection, binding.catalogEpoch, binding.catalogDatabase]);
+    if (!this.schemaCatalog || !binding.catalogConnection || this.catalogCountKey === key) return;
+    this.catalogCountKey = key;
+    this.catalogCount = undefined;
+    void Promise.resolve().then(() => this.schemaCatalog.visibleSchemas()).then(visible => {
+      if (this.catalogCountKey !== key) return;
+      this.catalogCount = visible.truncated ? `${visible.names.length}+` : visible.names.length;
+      this.refresh();
+    }).catch(() => { /* A disconnected source has no schema inventory. */ });
+  }
+  schemaSelectorItem(parent) {
+    if (!this.schemaCatalog || !this.state.mysql || this.state.offlineMetadata ||
+        !this.catalogBinding().catalogConnection) return null;
+    this.ensureCatalogCount();
+    const selected = this.selectedSchemaNames().length;
+    const item = new this.vscode.TreeItem('Manage Shown Schemas', this.vscode.TreeItemCollapsibleState.None);
+    item.id = JSON.stringify([this.catalogBinding().catalogConnection, 'schema-selector']);
+    item.kind = 'schemaSelector';
+    item.contextValue = 'rocketbrain.schemaSelector';
+    item.parent = parent;
+    item.description = `${selected} of ${this.catalogCount ?? '?'} shown`;
+    item.iconPath = new this.vscode.ThemeIcon('list-selection');
+    item.command = { command: 'rocketbrain.schemaCatalog.select', title: 'Manage Shown Schemas' };
+    return item;
+  }
+  schemaItem(parent, name = this.catalogBinding().catalogDatabase) {
     const { vscode } = this;
     const binding = this.catalogBinding();
-    if (!binding.catalogDatabase) return null;
-    const node = new vscode.TreeItem(binding.catalogDatabase, vscode.TreeItemCollapsibleState.Collapsed);
-    node.id = JSON.stringify([binding.catalogConnection ?? 'database', 'schema', binding.catalogDatabase]);
+    if (!name) return null;
+    const active = name === binding.catalogDatabase;
+    const node = new vscode.TreeItem(name, vscode.TreeItemCollapsibleState.Collapsed);
+    node.id = JSON.stringify([binding.catalogConnection ?? 'database', 'schema', name]);
     node.parent = parent;
-    node.kind = 'schema';
-    node.contextValue = this.readOnlyCatalog() ? 'rocketbrain.schemaReadOnly' : 'rocketbrain.schema';
-    node.schemaName = binding.catalogDatabase;
+    node.kind = active ? 'schema' : 'catalogSchema';
+    node.contextValue = active ? (this.readOnlyCatalog() ? 'rocketbrain.schemaReadOnly' : 'rocketbrain.schema') :
+      'rocketbrain.catalogSchema';
+    node.schemaName = name;
     node.iconPath = new vscode.ThemeIcon('symbol-namespace');
-    node.description = binding.catalogOffline ? 'offline metadata active' : undefined;
+    node.description = binding.catalogOffline ? 'offline metadata active' : active ? 'SQL default' : undefined;
     Object.assign(node, binding);
     if (parent.kind === 'profile') node.catalogProfileRevision = parent.profileRevision;
     return node;
   }
+  schemaItems(parent) {
+    const names = this.selectedSchemaNames();
+    const selector = this.schemaSelectorItem(parent);
+    return [...(selector ? [selector] : []), ...names.map(name => this.schemaItem(parent, name))];
+  }
+  async catalogKindItems(parent) {
+    if (!this.selectedCatalogNode(parent)) return [];
+    let visible;
+    try { visible = await this.schemaCatalog.visibleSchemas(); }
+    catch { return this.selectedCatalogNode(parent) ? [this.catalogMessage(parent, 'Catalog unavailable · refresh to retry')] : []; }
+    if (!this.selectedCatalogNode(parent)) return [];
+    if (!visible.names.includes(parent.schemaName)) return [this.catalogMessage(parent, 'Schema unavailable to this account')];
+    return visible.kinds.map(({ kind, label }) => {
+      const item = new this.vscode.TreeItem(label, this.vscode.TreeItemCollapsibleState.Collapsed);
+      item.id = JSON.stringify([parent.catalogConnection, parent.schemaName, kind]);
+      item.kind = 'catalogKind';
+      item.objectKind = kind;
+      item.parent = parent;
+      item.schemaName = parent.schemaName;
+      Object.assign(item, this.catalogBinding());
+      item.catalogProfileRevision = parent.catalogProfileRevision;
+      return item;
+    });
+  }
+  catalogMessage(parent, label) {
+    const item = new this.vscode.TreeItem(label, this.vscode.TreeItemCollapsibleState.None);
+    item.parent = parent;
+    return item;
+  }
+  async catalogObjects(parent) {
+    if (!this.selectedCatalogNode(parent)) return [];
+    const schema = parent.schemaName;
+    let page;
+    try { page = await this.schemaCatalog.list(schema, parent.objectKind, parent.after ?? ''); }
+    catch { return this.selectedCatalogNode(parent) ? [this.catalogMessage(parent, 'Catalog unavailable · refresh to retry')] : []; }
+    const { items, next } = page;
+    if (!this.selectedCatalogNode(parent)) return [];
+    const result = items.map(object => {
+      const item = new this.vscode.TreeItem(object.name, this.vscode.TreeItemCollapsibleState.None);
+      item.id = JSON.stringify([parent.catalogConnection, schema, object.kind, object.name]);
+      item.kind = 'catalogObject';
+      item.contextValue = 'rocketbrain.catalogObject';
+      item.parent = parent;
+      item.schemaName = schema;
+      item.object = object;
+      item.iconPath = new this.vscode.ThemeIcon(object.kind === 'view' ? 'eye' : 'database');
+      Object.assign(item, this.catalogBinding());
+      item.catalogProfileRevision = parent.catalogProfileRevision;
+      item.command = { command: 'rocketbrain.db.explorer.goToDdl', title: 'Go to DDL', arguments: [item] };
+      return item;
+    });
+    if (next && next !== parent.after) {
+      const more = new this.vscode.TreeItem('More…', this.vscode.TreeItemCollapsibleState.Collapsed);
+      more.id = JSON.stringify([parent.catalogConnection, schema, parent.objectKind, next]);
+      more.kind = 'catalogMore';
+      more.parent = parent;
+      more.schemaName = schema;
+      more.objectKind = parent.objectKind;
+      more.after = next;
+      Object.assign(more, this.catalogBinding());
+      more.catalogProfileRevision = parent.catalogProfileRevision;
+      result.push(more);
+    }
+    return result;
+  }
   getChildren(parent) {
     const { state, vscode } = this;
     if (parent?.kind?.startsWith('jdbc-')) return this.jdbcSource?.getChildren(parent) || [];
+    if (parent?.kind === 'catalogSchema') return this.catalogKindItems(parent);
+    if (parent?.kind === 'catalogKind' || parent?.kind === 'catalogMore') return this.catalogObjects(parent);
     if (parent?.kind === 'group') return (this.connectionTree?.getChildren(parent) || []).map(item => {
       if (state.mysql && item.profileId === state.profile?.id) {
         item.collapsibleState = vscode.TreeItemCollapsibleState.Collapsed;
@@ -65,8 +181,8 @@ class SchemaTree {
     });
     if (parent?.kind === 'profile') {
       const sessions = this.connectionTree?.getChildren(parent) || [];
-      const schema = state.mysql && state.profile?.id === parent.profileId && this.schemaItem(parent);
-      return schema ? [...sessions, schema] : sessions;
+      return state.mysql && state.profile?.id === parent.profileId
+        ? [...this.schemaItems(parent), ...sessions] : sessions;
     }
     if (!parent) {
       const groups = this.connectionTree?.getChildren() || [];
@@ -85,8 +201,7 @@ class SchemaTree {
     }
     if (parent.kind === 'database') {
       if (!state.mysql) return this.tableItems(parent);
-      const schema = this.schemaItem(parent);
-      return schema ? [schema] : [];
+      return this.schemaItems(parent);
     }
     if (parent.kind === 'schema') return this.currentCatalogNode(parent) ? this.tableItems(parent) : [];
     if (parent.kind !== 'table') return [];
@@ -133,7 +248,7 @@ class SchemaTree {
     });
   }
   refresh() { this.events.fire(); }
-  dispose() { this.connectionChanges?.dispose(); this.events.dispose(); }
+  dispose() { this.connectionChanges?.dispose(); this.catalogChanges?.dispose(); this.events.dispose(); }
 }
 
 module.exports = { SchemaTree };

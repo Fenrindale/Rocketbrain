@@ -2,6 +2,7 @@
 
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const crypto = require('node:crypto');
 const { newInDirectory } = require('./desktop-new-resource');
 const { checkPackage } = require('./java/file-templates');
 
@@ -37,7 +38,31 @@ const OPTION_CHOICES = Object.freeze([
 ]);
 const PACKAGE_NAME = /^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$/u;
 const PREVIEW_MAX_BYTES = 256 * 1024;
-const PREVIEW_MAX_LINES = 120;
+const escapeHtml = value => String(value).replace(/[&<>"']/gu, character => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+})[character]);
+function previewHtml(title, text) {
+  const nonce = crypto.randomBytes(16).toString('base64');
+  const lines = text.replace(/\r\n/g, '\n').split('\n');
+  const content = lines.map((line, index) => `<div class="line"><span class="number">${index + 1}</span>` +
+    `<span class="code">${escapeHtml(line) || ' '}</span></div>`).join('');
+  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}';"><style nonce="${nonce}">
+    html,body{height:100%;margin:0;background:var(--vscode-editor-background);color:var(--vscode-editor-foreground)}
+    body{display:flex;flex-direction:column;font-family:var(--vscode-editor-font-family,monospace)}
+    header{display:flex;align-items:center;gap:12px;padding:8px 12px;border-bottom:1px solid var(--vscode-panel-border);font-family:var(--vscode-font-family,sans-serif)}
+    header strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-right:auto}
+    button{color:var(--vscode-button-foreground);background:var(--vscode-button-background);border:0;padding:5px 10px;cursor:pointer}
+    button.secondary{color:var(--vscode-button-secondaryForeground);background:var(--vscode-button-secondaryBackground)}
+    main{overflow:auto;flex:1;font-size:var(--vscode-editor-font-size,13px);line-height:var(--vscode-editor-line-height,20px)}
+    .line{display:flex;min-height:1.4em;white-space:pre}.number{position:sticky;left:0;min-width:4em;box-sizing:border-box;padding-right:1em;text-align:right;user-select:none;color:var(--vscode-editorLineNumber-foreground);background:var(--vscode-editor-background)}
+    .code{padding-right:16px}
+  </style></head><body><header><strong>${escapeHtml(title)}</strong><button id="open">Open in Editor</button><button id="close" class="secondary">Close</button></header><main aria-label="File preview">${content}</main><script nonce="${nonce}">
+    const vscode = acquireVsCodeApi();
+    document.getElementById('open').addEventListener('click', () => vscode.postMessage({ type: 'open' }));
+    document.getElementById('close').addEventListener('click', () => vscode.postMessage({ type: 'close' }));
+    window.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); vscode.postMessage({ type: 'close' }); } });
+  </script></body></html>`;
+}
 const validPackage = value => {
   if (!PACKAGE_NAME.test(value || '')) return false;
   try { checkPackage(value); return true; } catch { return false; }
@@ -95,6 +120,7 @@ function registerProjectWindow(context, vscode, { project, projectView }) {
   if (!project || !projectView) throw Error('The Project tree and view are required.');
   const subscriptions = [];
   let disposed = false, activation, revealGeneration = 0;
+  let previewPanel, previewUri, previewGeneration = 0, previewListeners = [];
   project.restoreState(context.workspaceState?.get(STORAGE_KEY));
   project.setActivateCommand(COMMANDS.activate);
   const persist = () => context.workspaceState?.update(STORAGE_KEY, project.getState());
@@ -105,6 +131,13 @@ function registerProjectWindow(context, vscode, { project, projectView }) {
     return item;
   };
   const reportError = error => void vscode.window.showErrorMessage('Project: ' + error.message);
+  const closePreview = () => {
+    const panel = previewPanel;
+    previewPanel = undefined;
+    previewUri = undefined;
+    panel?.dispose();
+    for (const listener of previewListeners.splice(0)) listener.dispose();
+  };
   const command = (id, action) => subscriptions.push(vscode.commands.registerCommand(id, async (...args) => {
     try { return await action(...args); }
     catch (error) { reportError(error); return null; }
@@ -112,6 +145,7 @@ function registerProjectWindow(context, vscode, { project, projectView }) {
   const publishSelection = () => {
     const item = projectView.activeItem;
     const current = projectView.visible && item?.viewMode === project.viewMode;
+    if (previewPanel && (!current || item.resourceUri?.toString() !== previewUri?.toString())) closePreview();
     void vscode.commands.executeCommand('setContext', 'rocketbrain.project.directorySelected',
       Boolean(current && item.contextValue === 'rocketbrain.project.directory'));
     void vscode.commands.executeCommand('setContext', 'rocketbrain.project.fileSelected',
@@ -206,30 +240,49 @@ function registerProjectWindow(context, vscode, { project, projectView }) {
     const selected = requireCurrent(current(item));
     if (selected.contextValue !== 'rocketbrain.project.file') throw Error('Select a Project file to preview.');
     const uri = selected.resourceUri, mode = project.viewMode;
+    if (previewPanel && previewUri?.toString() === uri.toString()) {
+      previewPanel.reveal(vscode.ViewColumn?.Beside, false);
+      return { uri };
+    }
+    const generation = ++previewGeneration;
     const stat = await fs.lstat(uri.fsPath);
     if (!stat.isFile() || stat.isSymbolicLink()) throw Error('Preview requires a plain local file.');
-    if (stat.size > PREVIEW_MAX_BYTES) throw Error('This file is too large for the quick preview. Open it in the editor.');
+    if (stat.size > PREVIEW_MAX_BYTES) throw Error('This file is too large for the preview. Open it in the editor.');
+    const folder = vscode.workspace.getWorkspaceFolder(uri);
+    if (!localUri(folder?.uri) || !inside(await fs.realpath(folder.uri.fsPath), await fs.realpath(uri.fsPath))) {
+      throw Error('The preview file left the workspace.');
+    }
     const document = await vscode.workspace.openTextDocument(uri);
-    if (disposed || mode !== project.viewMode || !projectView.visible || !project.containingFolder(uri) || document.isClosed) {
+    if (disposed || generation !== previewGeneration || mode !== project.viewMode || !projectView.visible ||
+        !project.containingFolder(uri) || document.isClosed ||
+        (projectView.activeItem && projectView.activeItem.resourceUri?.toString() !== uri.toString())) {
       throw Error('The Project file changed before previewing.');
     }
     const text = document.getText();
-    if (text.length > PREVIEW_MAX_BYTES || text.includes('\0')) throw Error('This file cannot be shown in the quick preview.');
-    const lines = text.replace(/\r\n/g, '\n').split('\n');
-    const items = [{ label: 'Open in Editor', description: selected.label, action: 'open' },
-      ...lines.slice(0, PREVIEW_MAX_LINES).map((line, index) => ({
-        label: `${String(index + 1).padStart(4)}  ${line.slice(0, 180) || ' '}`,
-        description: line.length > 180 ? 'Line truncated' : undefined,
-        action: 'line'
-      }))];
-    if (lines.length > PREVIEW_MAX_LINES) items.push({ label: `… ${lines.length - PREVIEW_MAX_LINES} more lines`, action: 'line' });
-    const picked = await vscode.window.showQuickPick(items, {
-      title: `Preview: ${selected.label}`, placeHolder: 'Esc closes the preview without opening a tab'
-    });
-    if (picked?.action === 'open' && !disposed && mode === project.viewMode && projectView.visible) {
-      return open(selected);
+    if (Buffer.byteLength(text, 'utf8') > PREVIEW_MAX_BYTES || text.includes('\0')) {
+      throw Error('This file cannot be shown in the preview.');
     }
-    return picked ? { uri, previewLines: Math.min(lines.length, PREVIEW_MAX_LINES) } : undefined;
+    closePreview();
+    const panel = vscode.window.createWebviewPanel('rocketbrain.projectPreview', `Preview: ${selected.label}`,
+      { viewColumn: vscode.ViewColumn?.Beside, preserveFocus: false },
+      { enableScripts: true, retainContextWhenHidden: false, localResourceRoots: [] });
+    previewPanel = panel;
+    previewUri = uri;
+    panel.webview.html = previewHtml(selected.label, text);
+    previewListeners = [panel.onDidDispose(() => {
+      if (previewPanel !== panel) return;
+      previewPanel = undefined;
+      previewUri = undefined;
+      for (const listener of previewListeners.splice(0)) listener.dispose();
+    }), panel.webview.onDidReceiveMessage(message => {
+      if (previewPanel !== panel) return;
+      if (message?.type === 'close') closePreview();
+      if (message?.type === 'open') {
+        closePreview();
+        return open(selected).catch(reportError);
+      }
+    })];
+    return { uri };
   }
   async function contextMenu(item) {
     const selected = requireCurrent(current(item));
@@ -280,6 +333,7 @@ function registerProjectWindow(context, vscode, { project, projectView }) {
   }));
   const api = { chooseView, cycleView, options, newItem, open, preview, contextMenu,
     dispose() { if (disposed) return; disposed = true; revealGeneration++;
+      closePreview();
       void vscode.commands.executeCommand('setContext', 'rocketbrain.project.directorySelected', false);
       void vscode.commands.executeCommand('setContext', 'rocketbrain.project.fileSelected', false);
       for (const subscription of subscriptions) subscription.dispose(); } };

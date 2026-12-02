@@ -9,7 +9,7 @@
   let gridTabCell;
   let menuCell;
   let sqlPreviewResultId;
-  let columnPicker, rowPicker, resultFind, keyboardReview;
+  let columnPicker, rowPicker, resultFind;
   const cellPositions = new WeakMap(), selectedCells = new Map(), selectedRows = new Map();
   const drafts = new Map(), browseForms = new Map(),bulkForms=new Map(), layouts = new Map();
   const localFilters = new Map();
@@ -930,6 +930,18 @@
     $('enable-edit').disabled = blocked || !model.canEdit;
     $('restore-browsing').hidden = record.readOnly;
     $('restore-browsing').disabled = blocked || dirty || cellOpen;
+    $('transaction-mode-label').hidden = $('transaction-mode').hidden = record.readOnly;
+    $('transaction-mode').value = session?.autocommit === false ? 'manual' : 'auto';
+    $('transaction-mode').disabled = !enabled || dirty || Boolean(record.review) || cellOpen;
+    $('transaction-mode').title = session?.inTransaction
+      ? 'Changing mode asks to roll back this session\'s active transaction.'
+      : 'Choose automatic commit on Submit or manual Commit and Roll Back.';
+    $('submit-changes').disabled = !enabled || !dirty || cellOpen;
+    $('submit-commit').hidden = session?.autocommit !== false;
+    $('submit-commit').disabled = !enabled || cellOpen || (!dirty && !session?.inTransaction);
+    $('commit').hidden = $('rollback').hidden = session?.autocommit !== false;
+    $('revert-selected').disabled = !enabled || !dirty || cellOpen;
+    $('revert-selected').title = 'Revert the selected cell or row; use Discard Draft to revert all local edits.';
     $('add-row').disabled = !enabled || cellOpen || model.insertable === false || count(item) >= 500;
     $('add-row').title = model.insertable === false ? 'A required column cannot be inserted safely.' : 'Stage a new row';
     $('paste-cells').disabled = !enabled || cellOpen || Boolean(record.review);
@@ -939,8 +951,6 @@
     $('discard').disabled = !dirty || cellOpen || record.editBusy || Boolean(item.pendingRequestId);
     $('review').disabled = !enabled || !dirty || cellOpen;
     $('apply').disabled = !enabled || !record.review || cellOpen;
-    $('submit-commit').hidden = $('submit-commit-scope').hidden = session?.autocommit !== false;
-    $('submit-commit').disabled = $('apply').disabled || !dirty;
     $('commit').disabled = !enabled || dirty || !session?.inTransaction || cellOpen;
     $('rollback').disabled = !enabled || dirty || !session?.inTransaction || cellOpen;
     $('reload').disabled = blocked || dirty || cellOpen;
@@ -950,10 +960,15 @@
     } else $('copy').title = $('export').title = 'Use all captured rows and columns, including hidden columns.';
     $('draft-count').textContent = `${count(item)} staged row changes`;
     $('edit-status').className = record.editError || session?.outcomeUnknown ? 'error' : '';
-    $('edit-status').textContent = record.editError || record.editMessage || model.reason || (record.readOnly ? 'Enable Editing to stage changes. Apply and Commit are separate actions.' : 'Use Enter to edit a cell and Ctrl+Enter to review pending SQL.');
+    $('edit-status').textContent = record.editError || record.editMessage || model.reason || (record.readOnly ? 'Enable Editing to stage changes.' : 'Use Enter to edit a cell and Ctrl+Enter to submit pending changes. Preview Pending Changes shows the SQL first.');
     if (session?.outcomeUnknown) $('edit-status').textContent += ' Write outcome unknown. Inspect the server before retrying.';
     if (session?.needsReconnect) $('edit-status').textContent += ' Reconnect this console explicitly; then discard drafts and reload.';
-    if (record.review) $('review-sql').textContent = record.review.statements.map((statement, index) => `${index + 1}. ${statement.sql}\nBound values: ${JSON.stringify(statement.parameters)}\n`).join('\n');
+    if (record.review) {
+      $('review-sql').textContent = record.review.statements.map((statement, index) => `${index + 1}. ${statement.sql}\nBound values: ${JSON.stringify(statement.parameters)}\n`).join('\n');
+      const toolbar = $('edit-tools').getBoundingClientRect();
+      $('review-panel').style.top = Math.max(4, Math.min(toolbar.bottom + 4, window.innerHeight - 210)) + 'px';
+      $('review-panel').style.left = Math.max(4, toolbar.left + 4) + 'px';
+    }
     return enabled;
   }
   function resultLayout(record) {
@@ -2579,7 +2594,6 @@
     if (resultFind && (!active?.result || active.id !== resultFind.id)) closeGridFind();
     if (columnPicker && (active?.id !== columnPicker.id || active?.state !== 'done')) closeColumnPicker();
     if (rowPicker && (active?.id !== rowPicker.id || active?.chart?.revision !== rowPicker.revision)) closeRowPicker();
-    if (active?.id !== keyboardReview?.id) keyboardReview = undefined;
     closeCellMenu();
     closeLocalFilterPopup();
     const anchor = renderedWindow === windowId && windowId ? visibleScrollAnchor(grid) : null;
@@ -2681,12 +2695,6 @@
     if (!rows.length) $('message').textContent = result.columns.length ? 'Query completed. No rows returned.' : `Statement completed. ${result.affectedRows || 0} rows affected.`;
     if (result.state?.needsReconnect) $('message').textContent += ' Session closed; reconnect explicitly before running another statement.';
     if (!editingCell) restoreCellFocus(returnFocus);
-    if (keyboardReview && !item.pendingRequestId && !active.editBusy) {
-      const position = cellPositions.get(document.activeElement);
-      if (active.review && document.hasFocus() && (sameCellRow(position, keyboardReview.position) &&
-          position.column === keyboardReview.position.column || document.activeElement === grid)) $('review-panel').focus();
-      keyboardReview = undefined;
-    }
   }
 
   function visibleScrollAnchor(grid) {
@@ -2945,13 +2953,34 @@
   };
   $('bulk-cancel').onclick=()=>{bulkForm(current()).open=false;render();};
   $('discard').onclick = () => { const record = current(), item = draft(record); item.updates.clear(); item.deletes.clear(); item.inserts = []; changed(record); };
+  $('revert-selected').onclick = () => {
+    const record = current(), position = selectedCells.get(record?.id);
+    if (!record || $('revert-selected').disabled) return;
+    if (position) revertGridChange(record, position);
+    else $('discard').click();
+  };
+  $('transaction-mode').onchange = () => send('setTransactionMode', { mode: $('transaction-mode').value });
   $('review').onclick = () => send('reviewChanges', { changes: changes(draft(current())) });
+  $('submit-changes').onclick = () => send('submitChanges', { changes: changes(draft(current())) });
   $('apply').onclick = () => send('applyChanges', { reviewId: current()?.review?.reviewId });
-  $('submit-commit').onclick = () => send('submitCommitChanges', { reviewId: current()?.review?.reviewId });
+  $('submit-commit').onclick = () => send('submitCommitChanges', { changes: changes(draft(current())) });
+  $('close-review').onclick = () => {
+    const record = current(); if (!record) return;
+    record.review = undefined;
+    vscode.postMessage({ type: 'invalidateReview', id: record.id });
+    render();
+  };
   $('review-panel').onkeydown = event => {
     if (event.isComposing || event.defaultPrevented || !submitShortcut(event)) return;
     const button = $(event.altKey ? 'submit-commit' : 'apply');
     if (button.hidden || button.disabled || $('review-panel').hidden) return;
+    event.preventDefault(); event.stopPropagation();
+    if (!event.repeat) button.click();
+  };
+  $('edit-tools').onkeydown = event => {
+    if (event.isComposing || event.defaultPrevented || !submitShortcut(event)) return;
+    const button = $(event.altKey ? 'submit-commit' : 'submit-changes');
+    if (button.hidden || button.disabled) return;
     event.preventDefault(); event.stopPropagation();
     if (!event.repeat) button.click();
   };
@@ -3242,15 +3271,7 @@
     let action;
     if (event.ctrlKey && event.altKey && event.shiftKey && key === 'enter') {
       const session = record.sessionState || record.result.state;
-      if (session?.autocommit === false && !$('edit-tools').hidden && !$('review').disabled) {
-        action = () => {
-          if (!$('review-panel').hidden) $('review-panel').focus();
-          else {
-            keyboardReview = { id: record.id, position };
-            $('review').click();
-          }
-        };
-      }
+      if (session?.autocommit === false && !$('edit-tools').hidden && !$('submit-commit').disabled) action = () => $('submit-commit').click();
     } else if (event.ctrlKey && !event.shiftKey) {
       if (event.altKey) {
         if (key === 'z') action = () => revertGridChange(record, position);
@@ -3268,11 +3289,7 @@
         else if (key === 'f5') action = () => { if (!$('edit-tools').hidden) $('reload').click(); };
         else if (key === 'y') action = () => row?.querySelector('button[aria-label^="Delete "]')?.click();
         else if (key === 'enter') action = () => {
-          if (!$('review-panel').hidden) $('review-panel').focus();
-          else if (!$('edit-tools').hidden && !$('review').disabled) {
-            keyboardReview = { id: record.id, position };
-            $('review').click();
-          }
+          if (!$('edit-tools').hidden && !$('submit-changes').disabled) $('submit-changes').click();
         };
       }
     } else if (event.altKey && event.shiftKey && !event.ctrlKey && key === 'b') {

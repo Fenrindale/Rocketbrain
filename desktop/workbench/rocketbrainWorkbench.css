@@ -892,6 +892,83 @@
 	-webkit-app-region: no-drag;
 }
 
+.monaco-workbench.rb-workbench .rb-project-trust-dialog {
+	box-sizing: border-box;
+	width: min(637px, 100%);
+	min-height: 237px;
+	display: flex;
+	flex-direction: column;
+	padding: 18px 20px 14px;
+	color: var(--vscode-foreground);
+	background: var(--vscode-editor-background);
+	border: 1px solid var(--vscode-panel-border, var(--rb-border));
+	border-radius: 8px;
+	box-shadow: 0 20px 70px rgba(0, 0, 0, .48);
+}
+.monaco-workbench.rb-workbench .rb-project-trust-heading {
+	display: flex;
+	align-items: center;
+	gap: 18px;
+}
+.monaco-workbench.rb-workbench .rb-project-trust-warning {
+	font-size: 24px;
+	color: var(--vscode-editorWarning-foreground, #e3af35);
+}
+.monaco-workbench.rb-workbench .rb-project-trust-title {
+	margin: 0;
+	font-size: 14px;
+	font-weight: 600;
+}
+.monaco-workbench.rb-workbench .rb-project-trust-body {
+	margin-left: 43px;
+	font-size: 12px;
+}
+.monaco-workbench.rb-workbench .rb-project-trust-description {
+	margin: 6px 0 12px;
+	line-height: 1.35;
+}
+.monaco-workbench.rb-workbench .rb-project-trust-choice {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 27px;
+}
+.monaco-workbench.rb-workbench .rb-project-trust-choice input {
+	margin: 0;
+}
+.monaco-workbench.rb-workbench .rb-project-trust-unavailable {
+	opacity: .65;
+}
+.monaco-workbench.rb-workbench .rb-project-trust-note {
+	margin: 0 0 0 24px;
+	color: var(--vscode-descriptionForeground);
+}
+.monaco-workbench.rb-workbench .rb-project-trust-footer {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	margin-top: auto;
+	padding-top: 16px;
+}
+.monaco-workbench.rb-workbench .rb-project-trust-help {
+	width: 28px;
+	height: 28px;
+	border-radius: 50%;
+	background: transparent;
+	color: var(--vscode-foreground);
+	border: 1px solid var(--vscode-panel-border, var(--rb-border));
+	cursor: pointer;
+}
+.monaco-workbench.rb-workbench .rb-project-trust-status {
+	font-size: 11px;
+	color: var(--vscode-descriptionForeground);
+}
+.monaco-workbench.rb-workbench .rb-project-trust-actions {
+	display: flex;
+	gap: 8px;
+	margin-left: auto;
+}
+
 .monaco-workbench.rb-workbench .rb-clone-dialog {
 	box-sizing: border-box;
 	display: flex;

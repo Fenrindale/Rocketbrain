@@ -1,9 +1,9 @@
 # Project 창의 Space 미리보기 (2026-12-03)
 
-[IntelliJ IDEA 2026.3 Project 창 설명](https://www.jetbrains.com/help/idea/project-tool-window.html)은 파일을 선택하고 `Space`를 누르는 **파일 미리보기 팝업**과 `Behavior | Enable Preview Tab`의 **편집기 미리보기 탭**을 별개 동작으로 설명한다. [편집기 탭 설명](https://www.jetbrains.com/help/idea/using-code-editor.html)은 미리보기 탭의 파일 선택과 더블클릭 시 영구 탭 전환을 설명한다.
+[IntelliJ IDEA 2026.3 Project 창 설명](https://www.jetbrains.com/help/idea/2026.3/project-tool-window.html)은 선택한 파일의 `Space` 미리보기 팝업과 `Behavior | Enable Preview Tab`을 별개로 정의한다. `Group Tabs`를 끄면 Project 창 헤더의 보기 목록이 개별 탭으로 바뀐다.
 
-기존 Rocketbrain에서는 `Space`가 편집기 preview 탭을 열어 이 두 동작이 합쳐져 있었다. 이제 `Space`는 현재 Project 파일을 읽기 전용 선택 팝업에 보여 주고, `Esc`로 닫으면 편집기 탭을 만들지 않는다. 팝업에서 `Open in Editor`를 선택하면 파일을 일반 탭으로 연다. 팝업은 256 KiB 이하의 일반 로컬 텍스트 파일에서 처음 120줄까지 보여 준다. `Enable Preview Tab`을 켠 경우의 파일 단일 클릭은 편집기 preview 탭을 열고 같은 파일의 두 번째 클릭은 일반 탭으로 연다. 해당 옵션을 켜 둔 동안 단일 클릭 열기를 끄는 선택은 제한한다.
+Rocketbrain의 기존 `Space` 구현은 Quick Pick 목록에 파일의 처음 120줄을 나열했다. 현재 구현은 256 KiB 이하 로컬 텍스트 파일의 전체 본문을 줄 번호와 함께 오른쪽 Webview 패널에 보여 준다. `Esc` 또는 Close는 이 임시 패널을 폐기하고 일반 파일 탭을 만들지 않는다. Open in Editor는 패널을 닫고 일반 편집기 탭을 연다. 선택 파일이 바뀌거나 Project 창이 숨겨져도 임시 패널이 닫힌다. `Enable Preview Tab`의 단일 클릭 동작은 기존의 별도 경로를 유지한다.
 
-`node --test --test-reporter=dot test/project-window.test.js test/project-tree.test.js`에서 14개 검사가 통과했다. 검사에는 `Space` 취소 시 탭이 열리지 않는 조건과 미리보기 탭 더블클릭 결과가 들어 있다.
+Code OSS 확장 API의 WebviewPanel은 열려 있는 동안 편집기 그룹에 임시 탭을 표시한다. IntelliJ의 떠 있는 팝업과 동일한 위치·크기·포커스 복귀는 아직 구현되지 않았다. 이 차이는 Code OSS 워크벤치 자체를 수정해야 해소할 수 있다. `Group Tabs`도 기본 TreeView의 헤더를 개별 탭으로 재배치할 수 없어 현재 옵션으로 노출하지 않았다.
 
-현재 팝업은 Code OSS의 Quick Pick을 쓰므로 IntelliJ의 파일 미리보기 팝업과 **배치·본문 렌더링·스크롤·강조 표시가 같지는 않다**. Project 창 전체 노드 메뉴, 설치본의 `Space` 입력, 원본과의 위치 비교도 아직 검증하지 않았다. P0-SCREEN-001은 계속 partial이다.
+소스 기반 검사: `node --test --test-reporter=dot test/project-window.test.js test/project-tree.test.js`에서 Space 미리보기 생성·닫기·편집기 열기·선택 변경·본문 이스케이프를 확인했다. 설치본의 실제 Space/Esc 입력과 IntelliJ 화면 비교는 이 기록에 포함되지 않는다.

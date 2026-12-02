@@ -56,8 +56,6 @@ async function activate(context) {
   const dbConnections=require('./db/connection-profiles-vscode').registerConnectionProfiles(context,vscode,
     {database,desktop,getMode:()=>workspaceMode});activeDbConnections=dbConnections;
   database.attachSavedConnectionTree(dbConnections.tree);
-  require('./db/database-explorer-actions-vscode').registerDatabaseExplorerActions(context, vscode,
-    { database, dbConnections, getMode: () => workspaceMode });
   require('./db/services-vscode').registerDatabaseServices(context, vscode,
     { database, dbConnections, getMode: () => workspaceMode });
   const dataGripProjects = require('./db/datagrip-projects-vscode').registerDataGripProjects(context, vscode,
@@ -82,6 +80,9 @@ async function activate(context) {
   context.subscriptions.push(routineCalls);
   const schemaCatalog = require('./db/schema-catalog-vscode').registerSchemaCatalog(context, vscode, { database, objectSources, desktop });
   database.setCatalogReveal(schemaCatalog.reveal);
+  database.attachSchemaCatalog(schemaCatalog);
+  require('./db/database-explorer-actions-vscode').registerDatabaseExplorerActions(context, vscode,
+    { database, dbConnections, schemaCatalog, getMode: () => workspaceMode });
   const databaseSearch = require('./db/unified-search-vscode').registerUnifiedSearch(context, vscode, { database, objectSources, schemaCatalog, desktop });
   const explainPlans=require('./db/explain-plan-vscode').registerExplainPlans(context,vscode,{database});
   let localSqlAssistant, sqlProposalReview;
@@ -139,7 +140,8 @@ async function activate(context) {
   }
   const temporaryJavaRuns = desktop && require('./java/temporary-run-configurations').createTemporaryRunConfigurations();
   if (desktop) context.subscriptions.push(require('./java/run-configuration-dialog-vscode')
-    .registerRunConfigurationDialog(vscode, java.workbench, temporaryJavaRuns));
+    .registerRunConfigurationDialog(vscode, java.workbench, temporaryJavaRuns,
+      {workspaceState:context.workspaceState,testing:()=>activeJavaTesting}));
   const javaRunTools = desktop && require('./java/run-tools').registerJavaRunTools(vscode,
     { workbench: java.workbench, getMode: () => workspaceMode, backgroundTasks });
   if (javaRunTools) context.subscriptions.push(javaRunTools);

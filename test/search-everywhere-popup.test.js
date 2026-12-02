@@ -103,6 +103,80 @@ test('popup Text tab returns bounded line matches and type filters are applied b
   navigation.dispose();
 });
 
+test('Files tab resolves a typed absolute path outside the project without searching its directory', async () => {
+  const f = fixture();
+  const navigation = registerNavigation(f.vscode, f.context, { desktop: true });
+  const collect = f.handlers.get('rocketbrain.searchEverywhere.collect');
+  try {
+    const result = await collect({ sessionId: 'popup:absolute', revision: 0,
+      query: '/outside/Info.java', tab: 'files', scope: 'project' });
+    assert.equal(result.items.length, 1);
+    assert.equal(result.items[0].label, 'Info.java');
+    assert.equal(result.items[0].external, true);
+    assert.equal(f.calls.filter(call => call[0] === 'findFiles').length, 0);
+    await f.handlers.get('rocketbrain.searchEverywhere.openResult')({
+      sessionId: 'popup:absolute', id: result.items[0].id });
+    assert.equal(f.opened[0][0].fsPath, '/outside/Info.java');
+    const windowsPath = await collect({ sessionId: 'popup:absolute', revision: 1,
+      query: 'C:\\outside\\Other.java', tab: 'all', scope: 'project' });
+    assert.equal(windowsPath.items[0].label, 'Other.java');
+    assert.equal(windowsPath.items[0].external, true);
+  } finally { navigation.dispose(); }
+});
+
+test('Text file-type filter keeps a later SQL hit after more than 120 Java hits', async () => {
+  const f = fixture();
+  f.vscode.workspace.findFiles = async () => [
+    ...Array.from({ length: 120 }, (_, index) => f.vscode.Uri.file(`/work/src/Java${index}.java`)),
+    f.vscode.Uri.file('/work/sql/Target.sql')
+  ];
+  const navigation = registerNavigation(f.vscode, f.context, { desktop: true });
+  try {
+    const result = await f.handlers.get('rocketbrain.searchEverywhere.collect')({
+      sessionId: 'popup:filtered-text', revision: 0, query: 'needle', tab: 'text',
+      scope: 'project', fileTypes: ['sql'] });
+    assert.deepEqual(result.items.map(item => item.label), ['Target.sql']);
+  } finally { navigation.dispose(); }
+});
+
+test('Files tab reaches a named file beyond the large project first 1500 entries', async () => {
+  const f = fixture();
+  let requestedMax = 0;
+  f.vscode.workspace.findFiles = async (_include, _exclude, max) => {
+    requestedMax = max;
+    return [
+      ...Array.from({ length: 5765 }, (_, index) => f.vscode.Uri.file(`/work/src/Other${index}.java`)),
+      f.vscode.Uri.file('/work/src/TailOnly.java')
+    ].slice(0, max);
+  };
+  const navigation = registerNavigation(f.vscode, f.context, { desktop: true });
+  try {
+    const result = await f.handlers.get('rocketbrain.searchEverywhere.collect')({
+      sessionId: 'popup:large-files', revision: 0, query: 'TailOnly',
+      tab: 'files', scope: 'project' });
+    assert.ok(requestedMax >= 5766);
+    assert.deepEqual(result.items.map(item => item.label), ['TailOnly.java']);
+  } finally { navigation.dispose(); }
+});
+
+test('project scope keeps a later workspace symbol after external symbol candidates', async () => {
+  const f = fixture();
+  const symbol = (name, uri) => ({ name, kind: f.vscode.SymbolKind.Method,
+    location: { uri, range: { start: { line: 0, character: 0 } } } });
+  f.setSymbols(() => [
+    ...Array.from({ length: 120 }, (_, index) =>
+      symbol(`needleExternal${index}`, f.vscode.Uri.file(`/library/External${index}.java`))),
+    symbol('needleInternal', f.source)
+  ]);
+  const navigation = registerNavigation(f.vscode, f.context, { desktop: true });
+  try {
+    const result = await f.handlers.get('rocketbrain.searchEverywhere.collect')({
+      sessionId: 'popup:filtered-symbol', revision: 0, query: 'needle',
+      tab: 'symbols', scope: 'project' });
+    assert.deepEqual(result.items.map(item => item.label), ['needleInternal']);
+  } finally { navigation.dispose(); }
+});
+
 test('Text tab passes case, whole-word and regex options through to bounded file matches', async () => {
   const f = fixture();
   const navigation = registerNavigation(f.vscode, f.context, { desktop: true });

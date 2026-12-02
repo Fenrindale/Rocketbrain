@@ -262,7 +262,7 @@ function registerSchemaCatalog(context, vscode, { database, objectSources, deskt
     if (view.visible && item?.object) return open(item.object, item.offer);
   }));
 
-  return { select, list, open, setExcluded, reveal,
+  return { select, list, open, setExcluded, reveal, onDidChange: events.event,
     captureFocusedSchema() {
       const item = view?.visible && view.activeItem;
       if (!item?.offer || !item.object && !item.objectKind && item.contextValue !== 'rocketbrain.schemaCatalogSchema') return;

@@ -253,8 +253,9 @@ test('actual result Webview renders database values as text and routes history/c
     if (message.type === 'reviewChanges') host.editState(id, {
       editResponseId: message.requestId, review: { reviewId: 'fixture-sql-review', statements: [{ sql: 'UPDATE fixture SET note = ?', parameters: [null] }] }
     });
-    if (message.type === 'applyChanges') host.editState(id, {
-      editResponseId: message.requestId, review: undefined, hasDraft: false, lastAppliedReviewId: message.reviewId
+    if (['applyChanges', 'submitChanges', 'submitCommitChanges'].includes(message.type)) host.editState(id, {
+      editResponseId: message.requestId, review: undefined, hasDraft: false,
+      lastAppliedReviewId: message.reviewId || 'fixture-direct-submit'
     });
     if (message.type === 'browseTable') {
       const record = host.history.find(item => item.id === id), result = record.result, prior = result.edit;
@@ -675,7 +676,7 @@ test('actual result Webview renders database values as text and routes history/c
     assert.equal(await cell.and(page.locator('[tabindex="0"]')).count(), 1);
   });
 
-  await t.test('Windows grid shortcuts preserve cell scope and require SQL review before applying', async () => {
+  await t.test('Windows grid shortcuts submit staged cells and keep SQL preview optional', async () => {
     const catalogIdentity = { connection: 'grid-keys', database: 'sample', epoch: 1 };
     const id = host.begin('SELECT id, label, note FROM grid_keys', 'Grid shortcuts', { readOnly: false, catalogIdentity });
     host.finish(id, { columns: ['id', 'label', 'note'], rows: [[1, 'Apple', 'First'], [2, 'Pear', 'Second']],
@@ -809,14 +810,12 @@ test('actual result Webview renders database values as text and routes history/c
     await lastPost;
 
     await keyboard.press('Control+Enter');
-    await page.locator('#review-panel:focus').waitFor();
-    assert.equal((await sent('applyChanges')).length, 0);
-    assert.deepEqual((await sent('reviewChanges'))[0].changes.updates, [
+    await page.waitForFunction(id => window.__completed.some(message => message.id === id && message.type === 'submitChanges'), id);
+    assert.equal((await sent('reviewChanges')).length, 0);
+    assert.deepEqual((await sent('submitChanges'))[0].changes.updates, [
       { rowId: 'one', values: { note: { kind: 'value', text: 'Stays staged' } } }
     ]);
-    await keyboard.press('Control+Enter');
-    await page.waitForFunction(id => window.__completed.some(message => message.id === id && message.type === 'applyChanges'), id);
-    assert.equal((await sent('applyChanges'))[0].reviewId, 'fixture-sql-review');
+    assert.equal((await sent('applyChanges')).length, 0);
     assert.equal((await sent('commitChanges')).length, 0);
     await lastPost;
 
@@ -1360,7 +1359,7 @@ test('actual result Webview renders database values as text and routes history/c
     await page.getByRole('button', { name: 'Sort label' }).click();
     assert.equal(await sentBrowse(), beforeLocalSort, 'sorting during a staged edit remains local');
     assert.equal(await page.getByRole('button', { name: 'Apply WHERE and ORDER BY' }).isDisabled(), true);
-    await page.getByRole('button', { name: 'Review SQL' }).click();
+    await page.getByRole('button', { name: 'Preview Pending Changes' }).click();
     await page.waitForFunction(resultId => window.__sent.some(message =>
       message.id === resultId && message.type === 'reviewChanges' &&
       message.changes.updates.some(update => update.rowId === 'one' && update.values.label.text === 'aardvark')), id);
@@ -1421,7 +1420,7 @@ test('actual result Webview renders database values as text and routes history/c
     await page.getByRole('button', { name: 'Apply', exact: true }).click();
     assert.equal(await visibleRows(), 1, 'the staged row remains visible after changing the local filter');
     assert.equal(await page.locator('#grid tbody tr:visible').first().locator('td').nth(2).textContent(), 'Other');
-    await page.getByRole('button', { name: 'Review SQL' }).click();
+    await page.getByRole('button', { name: 'Preview Pending Changes' }).click();
     await page.waitForFunction(resultId => window.__sent.some(message =>
       message.id === resultId && message.type === 'reviewChanges' &&
       message.changes.updates.some(update => update.rowId === 'one' && update.values.label.text === 'Other')), tableId);

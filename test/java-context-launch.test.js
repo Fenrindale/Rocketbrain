@@ -101,6 +101,31 @@ test('main CodeLens targets its own source line and still requires a JDT-confirm
   assert.deepEqual(f.fallbacks,[]);
 });
 
+test('discovered Java test class and method editor actions run and debug their exact native selectors',async t=>{
+  const root=path.resolve('context-launch-fixture');
+  const f=fixture(root,path.join(root,'src','test','java','fixture','Cases.java'));
+  t.after(()=>f.handler.dispose());
+  f.document.getText=()=>['package fixture;','import org.junit.jupiter.api.Test;',
+    'class Cases {','  @Test void chosen() {}','}'].join('\n');
+  const uri=f.document.uri.toString();
+  f.state.tests={state:'ready',tests:[
+    {id:'class',nativeId:'native-class',projectId:'junit-project',kind:'container',
+      uri,className:'fixture.Cases',line:2},
+    {id:'method',nativeId:'native-method',projectId:'junit-project',parentId:'class',kind:'container',
+      uri,className:'fixture.Cases',methodName:'chosen',line:3}]};
+  const lenses=f.state.provider.provideCodeLenses(f.document);
+  assert.deepEqual(lenses.map(lens=>lens.range.start.line),[2,2,3,3]);
+  assert.match(lenses[2].command.title,/Run 'chosen'/);
+  await f.commands.get(lenses[2].command.command)(lenses[2].command.arguments[0]);
+  await f.commands.get(lenses[3].command.command)(lenses[3].command.arguments[0]);
+  assert.deepEqual(f.testRuns,[{includeIds:['native-method'],debug:false},
+    {includeIds:['native-method'],debug:true}]);
+  f.state.tests.tests[1]={...f.state.tests.tests[1],nativeId:'changed-native'};
+  await f.commands.get(lenses[2].command.command)(lenses[2].command.arguments[0]);
+  assert.equal(f.testRuns.length,2);
+  assert.match(f.errors.at(-1),/selected test changed/);
+});
+
 test('main CodeLens rejects a clicked source line outside every JDT main range when symbols are unavailable', async t=>{
   const f=fixture(); t.after(()=>f.handler.dispose());
   f.document.getText=()=>['class First {','  public static void main(String[] args) {}','}'].join('\n');

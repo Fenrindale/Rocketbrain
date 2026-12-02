@@ -136,7 +136,7 @@ class TableEditor {
     if (logBrowse) this.results.recordTableBrowse?.(id, result);
     context.bulkSource=undefined;
     context.xlsxWorkbook=undefined;
-    this.results.editState(id, { readOnly: result.state.readOnly, review: undefined,hasDraft:false,draftRevision:0,bulkSource:undefined,xlsxWorkbook:undefined,bulkDraft:undefined,editMessage: message, editError: undefined, ...(result.browse?.sql ? { sql: result.browse.sql } : {}) });
+    this.results.editState(id, { readOnly: result.state.readOnly, sessionState: result.state, review: undefined,hasDraft:false,draftRevision:0,bulkSource:undefined,xlsxWorkbook:undefined,bulkDraft:undefined,editMessage: message, editError: undefined, ...(result.browse?.sql ? { sql: result.browse.sql } : {}) });
   }
   async _scroll(id, context, record, message) {
     const page = record.result, window = context.scroll;
@@ -245,7 +245,7 @@ class TableEditor {
         this.results.editState(id, { hasDraft: message.count > 0, draftCount: message.count, draftRevision: message.draftRevision, ...(!record.editBusy ? { review: undefined } : {}) }); return;
       }
       if (message.type === 'invalidateReview') { if (!record.editBusy) this.results.editState(id, { review: undefined }); return; }
-      if (!['enableEdit', 'reviewChanges', 'applyChanges', 'submitCommitChanges', 'commitChanges', 'rollbackChanges', 'reloadTable', 'browseTable', 'restoreBrowsing','inspectBulk','inspectXlsx','inspectXlsxSheet','prepareBulk'].includes(message.type)) return;
+      if (!['enableEdit', 'setTransactionMode', 'reviewChanges', 'submitChanges', 'applyChanges', 'submitCommitChanges', 'commitChanges', 'rollbackChanges', 'reloadTable', 'browseTable', 'restoreBrowsing','inspectBulk','inspectXlsx','inspectXlsxSheet','prepareBulk'].includes(message.type)) return;
       if (context.relation && !['reloadTable', 'browseTable', 'restoreBrowsing'].includes(message.type)) {
         throw new Error('Related table previews are read-only.');
       }
@@ -326,7 +326,23 @@ class TableEditor {
         } else if (message.type === 'enableEdit') {
           await context.db.setReadOnly(false, { sessionId: context.sessionId });
           await context.db.setAutocommit(false, { sessionId: context.sessionId });
-          await this._load(id, context, 'Editing enabled. Stage changes, review SQL, apply, then commit or roll back.');
+          await this._load(id, context, 'Editing enabled in manual transaction mode. Submit changes, then commit or roll back.');
+        } else if (message.type === 'setTransactionMode') {
+          if (message.mode !== 'auto' && message.mode !== 'manual') throw new Error('Choose Auto or Manual transaction mode.');
+          const session = context.db.getSessionState(context.sessionId);
+          if (record.readOnly || session.readOnly || !record.result.edit.canEdit) throw new Error('Enable editing before changing the transaction mode.');
+          if (record.hasDraft || record.review || session.outcomeUnknown || session.needsReconnect || session.transactionState === 'unknown') {
+            throw new Error('Discard or submit local edits and resolve any uncertain transaction before changing mode.');
+          }
+          if (session.inTransaction) {
+            const choice = await this.results.vscode?.window?.showWarningMessage?.(
+              'Changing Tx mode will roll back this session\'s active transaction, including changes submitted outside this grid.',
+              { modal: true }, 'Roll Back and Switch');
+            if (choice !== 'Roll Back and Switch') throw new Error('Transaction mode unchanged. Commit or roll back the active transaction first.');
+            await context.db.rollback({ sessionId: context.sessionId });
+          }
+          await context.db.setAutocommit(message.mode === 'auto', { sessionId: context.sessionId });
+          await this._load(id, context, 'Tx: ' + (message.mode === 'auto' ? 'Auto. Submit commits each change set.' : 'Manual. Submit stages server changes until Commit or Roll Back.'));
         } else if (message.type === 'reloadTable') {
           await this._load(id, context, 'Table reloaded in the current session.');
         } else if (message.type === 'reviewChanges') {
@@ -336,21 +352,46 @@ class TableEditor {
           // No identifiers, source values or SQL supplied by the Webview are trusted.
           const review = await context.db.reviewChangeSet({ sessionId: context.sessionId, modelId: record.result.edit.modelId, updates: changes.updates, inserts: changes.inserts, deletes: changes.deletes });
           this.results.editState(id, { review: { ...review, draftRevision: message.draftRevision }, editMessage: 'Review the parameterized statements and values. Apply runs them; Commit persists the transaction.' });
-        } else if (message.type === 'applyChanges' || message.type === 'submitCommitChanges') {
-          if (!record.review || record.review.reviewId !== message.reviewId || record.review.draftRevision !== message.draftRevision) throw new Error('Review the current changes before applying them.');
+        } else if (message.type === 'submitChanges' || message.type === 'applyChanges' || message.type === 'submitCommitChanges') {
           const submitAndCommit = message.type === 'submitCommitChanges';
-          if (submitAndCommit && (record.draftRevision !== message.draftRevision || !record.hasDraft)) {
-            throw new Error('The staged edits changed. Review them again before committing.');
+          const session = context.db.getSessionState(context.sessionId);
+          if (submitAndCommit && session.autocommit !== false) throw new Error('Submit and Commit requires manual transaction mode.');
+          if (submitAndCommit && !record.hasDraft) {
+            if (record.review) throw new Error('Resolve the pending SQL preview before committing.');
+            if (!session.inTransaction) throw new Error('There is no pending transaction to commit.');
+            await context.db.commit({ sessionId: context.sessionId });
+            completed = 'Transaction committed.';
+            await this._load(id, context, 'Transaction committed. Table reloaded.');
+            return;
           }
-          const reviewId = record.review.reviewId;
+          if (record.draftRevision !== message.draftRevision || !record.hasDraft) throw new Error('The staged edits changed. Submit them again.');
+          let reviewId;
+          if (message.type === 'applyChanges') {
+            if (!record.review || record.review.reviewId !== message.reviewId || record.review.draftRevision !== message.draftRevision) {
+              throw new Error('Preview the current changes before submitting them.');
+            }
+            reviewId = record.review.reviewId;
+          } else if (record.review && record.review.draftRevision === message.draftRevision) {
+            reviewId = record.review.reviewId;
+          } else {
+            const changes = message.changes;
+            if (!changes || Buffer.byteLength(JSON.stringify(changes), 'utf8') > 1024 * 1024 ||
+                !Array.isArray(changes.updates) || !Array.isArray(changes.inserts) || !Array.isArray(changes.deletes) ||
+                changes.updates.length + changes.inserts.length + changes.deletes.length > 500) {
+              throw new Error('The change set is invalid or exceeds the table editing limit.');
+            }
+            const review = context.db.reviewChangeSet({ sessionId: context.sessionId, modelId: record.result.edit.modelId,
+              updates: changes.updates, inserts: changes.inserts, deletes: changes.deletes });
+            reviewId = review.reviewId;
+          }
           this.results.editState(id, { review: undefined });
           const applied = await context.db.applyChangeSet({ sessionId: context.sessionId, reviewId, submitAndCommit });
           if (applied.committed) completed = 'Changes committed.';
           if (applied.result) { this._retain(context, applied.result); this.results.finish(id, applied.result); }
           else await this._load(id, context);
-          const session = context.db.getSessionState(context.sessionId);
           context.bulkSource=undefined;
-          this.results.editState(id, { readOnly: session.readOnly, sessionState: session, hasDraft: false,draftRevision:0,bulkSource:undefined,bulkDraft:undefined,lastAppliedReviewId: reviewId, editMessage: applied.committed ? 'Changes committed.' : 'Changes applied in this session. Commit or roll back the transaction.' });
+          const updatedSession = context.db.getSessionState(context.sessionId);
+          this.results.editState(id, { readOnly: updatedSession.readOnly, sessionState: updatedSession, hasDraft: false,draftRevision:0,bulkSource:undefined,bulkDraft:undefined,lastAppliedReviewId: reviewId, editMessage: applied.committed ? 'Changes submitted and committed.' : 'Changes submitted in this session. Commit or roll back the transaction.' });
         } else {
           if (message.type === 'commitChanges') await context.db.commit({ sessionId: context.sessionId });
           else await context.db.rollback({ sessionId: context.sessionId });

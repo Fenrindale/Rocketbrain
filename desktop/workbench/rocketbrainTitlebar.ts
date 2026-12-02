@@ -134,6 +134,8 @@ interface RunConfigurationDialogState {
 	configurations: { id: string; name: string; type: string; dirty: boolean; created: boolean; temporary?: boolean; invalid: boolean }[];
 	selected: { id: string; type: string; name: string; projectUri: string; mainClass: string;
 		projectName: string; javaHome: string; args: string[]; vmArgs: string[]; created: boolean; temporary?: boolean;
+		testKind: string; className: string; methodName: string; packageName: string; taskName: string;
+		buildTaskChoices: { id: string; name: string; tool: string }[];
 		springProfiles: string[]; springProfileSource: string;
 		environmentKeys: string[]; beforeLaunch: { tool?: string; name?: string } | null; beforeLaunchTaskId: string | null;
 		beforeLaunchChoices: { id: string; name: string; tool: string }[] } | null;
@@ -141,7 +143,7 @@ interface RunConfigurationDialogState {
 	projects: { uri: string; name: string; tool: string; jdk: string | null; buildOnly: boolean }[];
 	problem: { step: string; message: string } | null;
 	lastApply: { attempted: number; applied: number; partial: boolean } | null;
-	actions: { add: boolean; apply: boolean; ok: boolean; run: boolean; saveTemporary?: boolean; cancel: boolean };
+	actions: { add: boolean; apply: boolean; ok: boolean; run: boolean; debug: boolean; saveTemporary?: boolean; cancel: boolean };
 }
 
 interface ProjectStructureDialogState {
@@ -596,7 +598,7 @@ class RocketbrainWorkbench {
 	private closeToolWindowMenu: (() => void) | undefined;
 	private closeToolWindowDrag: (() => void) | undefined;
 	private draggingToolWindow: string | undefined;
-	private selectedRunConfiguration: { id: string; name: string } | null = null;
+	private selectedRunConfiguration: { id: string; name: string; type?: string } | null = null;
 	private headerRefresh = 0;
 
 	constructor(
@@ -906,6 +908,8 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.focusLastTool', () => this.focusLastTool()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.stretchTool', (_, direction: StretchDirection) => this.stretchTool(direction)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.promptForm', (_, request: DialogRequest) => this.promptForm(request)));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.projectTrustDialog',
+			(_, request: { path: string }) => this.projectTrustDialog(request)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.cloneRepositoryDialog', () => this.openCloneRepository()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.newProjectDialog', () => this.openNewProject()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.projectStructureDialog', () => this.openProjectStructure()));
@@ -1398,6 +1402,121 @@ class RocketbrainWorkbench {
 		render();
 		const win = document.defaultView;
 		win?.requestAnimationFrame(() => sidebar.querySelector<HTMLElement>('.rb-datasources-list-item')?.focus() || closeButton.focus());
+	}
+
+	private async projectTrustDialog(request: { path: string }): Promise<{ status: 'trusted' | 'safe-mode' | 'cancelled'; path: string }> {
+		const raw = request?.path;
+		if (typeof raw !== 'string' || raw.length < 4 || raw.length > 4096 ||
+			(isWindows ? !/^(?:[a-z]:[\\/]|\\\\[^\\/]+[\\/][^\\/]+[\\/])/i.test(raw) : !raw.startsWith('/'))) {
+			throw new Error('Choose an absolute local project folder before reviewing trust.');
+		}
+		const target = URI.file(raw);
+		const projectPath = target.fsPath.replace(/[\\/]+$/, '');
+		const projectName = projectPath.split(/[\\/]/).at(-1) || 'Project';
+		const parentPath = projectPath.slice(0, projectPath.length - projectName.length).replace(/[\\/]+$/, '') +
+			(isWindows && /^[a-z]:$/i.test(projectPath.slice(0, projectPath.length - projectName.length).replace(/[\\/]+$/, '')) ? '\\' : '');
+		const parentName = parentPath.split(/[\\/]/).filter(Boolean).at(-1) || parentPath;
+		const current = await this.workspaceTrust.getUriTrustInfo(target);
+		if (current.trusted) return { status: 'trusted', path: projectPath };
+		if (this.closeDialog || this.disposed) throw new Error('Finish the current dialog before opening a project.');
+
+		const document = this.root.ownerDocument;
+		const previous = document.activeElement as HTMLElement | null;
+		const backdrop = this.element('div', 'rb-clone-backdrop rb-project-trust-backdrop');
+		const dialog = this.element('div', 'rb-project-trust-dialog');
+		dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true');
+		dialog.setAttribute('aria-label', "Trust and Open Project '" + projectName + "'?");
+		const heading = this.element('div', 'rb-project-trust-heading');
+		const warning = this.element('span', 'rb-project-trust-warning');
+		warning.textContent = '⚠'; warning.setAttribute('aria-hidden', 'true');
+		const title = this.element('h2', 'rb-project-trust-title');
+		title.textContent = "Trust and Open Project '" + projectName + "'?";
+		heading.append(warning, title);
+		const body = this.element('div', 'rb-project-trust-body');
+		const explanation = this.element('p', 'rb-project-trust-description');
+		explanation.textContent = 'Projects can run build scripts and other code. Trust this folder to enable all IDE features, or preview it in Safe Mode.';
+		body.append(explanation);
+		const parentLabel = this.element('label', 'rb-project-trust-choice');
+		const parentCheck = this.element('input', '');
+		parentCheck.type = 'checkbox'; parentCheck.checked = false;
+		const parentText = this.element('span', '');
+		parentText.textContent = "Trust all projects in '" + parentName + "' folder";
+		parentLabel.append(parentCheck, parentText); body.append(parentLabel);
+		const defenderLabel = this.element('label', 'rb-project-trust-choice rb-project-trust-unavailable');
+		const defenderCheck = this.element('input', '');
+		defenderCheck.type = 'checkbox'; defenderCheck.checked = false; defenderCheck.disabled = true;
+		const defenderText = this.element('span', '');
+		defenderText.textContent = 'Add IDE and project folders to Microsoft Defender exclusions list';
+		defenderLabel.append(defenderCheck, defenderText); body.append(defenderLabel);
+		const defenderNote = this.element('p', 'rb-project-trust-note');
+		defenderNote.textContent = 'Defender exclusion management is unavailable in this build.';
+		body.append(defenderNote);
+		const footer = this.element('div', 'rb-project-trust-footer');
+		const help = this.element('button', 'rb-project-trust-help');
+		help.type = 'button'; help.textContent = '?'; help.setAttribute('aria-label', 'Project trust help');
+		const status = this.element('span', 'rb-project-trust-status');
+		status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
+		const actions = this.element('div', 'rb-project-trust-actions');
+		const button = (label: string, primary = false) => {
+			const item = this.element('button', 'rb-clone-button' + (primary ? ' rb-clone-primary' : ''));
+			item.type = 'button'; item.textContent = label; return item;
+		};
+		const trustButton = button('Trust Project', true);
+		const safeButton = button('Preview in Safe Mode');
+		const cancelButton = button("Don't Open");
+		actions.append(trustButton, safeButton, cancelButton);
+		footer.append(help, status, actions);
+		dialog.append(heading, body, footer); backdrop.append(dialog); this.root.append(backdrop);
+		return new Promise(resolve => {
+			let done = false, working = false;
+			const finish = (result: 'trusted' | 'safe-mode' | 'cancelled') => {
+				if (done) return;
+				done = true; this.closeDialog = undefined; backdrop.remove(); previous?.focus?.();
+				resolve({ status: result, path: projectPath });
+			};
+			this.closeDialog = () => { if (!working) finish('cancelled'); };
+			const choose = async (choice: 'trusted' | 'safe-mode') => {
+				if (done || working) return;
+				working = true; trustButton.disabled = safeButton.disabled = cancelButton.disabled = true;
+				status.textContent = 'Checking project trust…';
+				try {
+					const trusted = choice === 'trusted';
+					const scope = trusted && parentCheck.checked ? URI.file(parentPath) : target;
+					await this.workspaceTrust.setUrisTrust([scope], trusted);
+					const effective = await this.workspaceTrust.getUriTrustInfo(target);
+					if (effective.trusted !== trusted) throw new Error(trusted
+						? 'Project trust could not be confirmed.'
+						: 'Safe Mode is unavailable because this folder is trusted through a parent location.');
+					finish(choice);
+				} catch (error) {
+					if (done) return;
+					status.textContent = error instanceof Error ? error.message : String(error);
+				} finally {
+					working = false; trustButton.disabled = safeButton.disabled = cancelButton.disabled = false;
+				}
+			};
+			trustButton.addEventListener('click', () => { void choose('trusted'); });
+			safeButton.addEventListener('click', () => { void choose('safe-mode'); });
+			cancelButton.addEventListener('click', () => finish('cancelled'));
+			help.addEventListener('click', () => {
+				status.textContent = 'Trust allows project code and build scripts to run. Safe Mode opens the folder without Java import.';
+			});
+			dialog.addEventListener('keydown', event => {
+				if (event.key === 'Escape') {
+					event.preventDefault(); event.stopPropagation();
+					if (!working) finish('cancelled');
+				} else if (event.key === 'Tab') {
+					const focusable = [parentCheck, help, trustButton, safeButton, cancelButton];
+					const first = focusable[0], last = focusable.at(-1);
+					if (event.shiftKey && document.activeElement === first) {
+						event.preventDefault(); last?.focus();
+					} else if (!event.shiftKey && document.activeElement === last) {
+						event.preventDefault(); first?.focus();
+					}
+				}
+			});
+			document.defaultView?.requestAnimationFrame(() => trustButton.focus());
+		});
 	}
 
 	private openNewProject(): void {
@@ -2838,8 +2957,10 @@ class RocketbrainWorkbench {
 	}
 
 	private async selectRunConfiguration(): Promise<void> {
-		const configurations = await this.commands.executeCommand<Array<{ id: string; name: string }>>(
-			'rocketbrain.java.workbench.listRunConfigurations') ?? [];
+		const configurations = await this.commands.executeCommand<Array<{ id: string; name: string; type?: string }>>(
+			'rocketbrain.java.runConfigDialog.list') ??
+			await this.commands.executeCommand<Array<{ id: string; name: string }>>(
+				'rocketbrain.java.workbench.listRunConfigurations') ?? [];
 		const selection = await this.quickInput.pick([
 			{ label: 'Current File', id: null as string | null },
 			...configurations.map(configuration => ({ label: configuration.name, id: configuration.id })),
@@ -2850,7 +2971,10 @@ class RocketbrainWorkbench {
 			await this.commands.executeCommand('rocketbrain.desktop.runConfigurationsDialog',
 				this.selectedRunConfiguration ? { selectedId: this.selectedRunConfiguration.id } : undefined);
 		} else {
-			await this.commands.executeCommand('rocketbrain.java.workbench.selectRunConfiguration', selection.id);
+			const selectedThroughBridge = await this.commands.executeCommand(
+				'rocketbrain.java.runConfigDialog.select', selection.id);
+			if (!selectedThroughBridge) await this.commands.executeCommand(
+				'rocketbrain.java.workbench.selectRunConfiguration', selection.id);
 		}
 		await this.refreshHeaderWidgets();
 	}
@@ -2859,10 +2983,12 @@ class RocketbrainWorkbench {
 		if (this.currentMode() !== 'java' || this.disposed || this.context.getContextKeyValue('isWorkspaceTrusted') !== true ||
 			Number(this.context.getContextKeyValue('workspaceFolderCount')) < 1) return;
 		type Choice = IQuickPickItem & { id: string | null | 'edit' };
-		let configurations: { id: string; name: string }[];
+		let configurations: { id: string; name: string; type?: string }[];
 		try {
-			configurations = await this.commands.executeCommand<Array<{ id: string; name: string }>>(
-				'rocketbrain.java.workbench.listRunConfigurations') ?? [];
+			configurations = await this.commands.executeCommand<Array<{ id: string; name: string; type?: string }>>(
+				'rocketbrain.java.runConfigDialog.list') ??
+				await this.commands.executeCommand<Array<{ id: string; name: string }>>(
+					'rocketbrain.java.workbench.listRunConfigurations') ?? [];
 		} catch (error) { this.notifications.error(error); return; }
 		if (this.disposed || this.currentMode() !== 'java') return;
 		const contextFile = this.context.getContextKeyValue('editorLangId') === 'java' &&
@@ -2889,12 +3015,19 @@ class RocketbrainWorkbench {
 					await this.commands.executeCommand('rocketbrain.desktop.runConfigurationsDialog',
 						this.selectedRunConfiguration ? { selectedId: this.selectedRunConfiguration.id } : undefined);
 				} else if (choice.id === null) {
+					await this.commands.executeCommand('rocketbrain.java.runConfigDialog.select', null);
+					this.selectedRunConfiguration = null;
+					this.setHeaderLabel(this.runConfigurationWidget, 'Current File');
 					this.dockPanelAtBottom();
 					await this.views.openView('rocketbrain.java.runTool');
 					await this.commands.executeCommand('rocketbrain.java.runContextConfiguration');
 				} else {
-					await this.commands.executeCommand('rocketbrain.java.workbench.selectRunConfiguration', choice.id);
-					this.selectedRunConfiguration = { id: choice.id, name: choice.label };
+					const selected = configurations.find(item => item.id === choice.id);
+					const selectedThroughBridge = await this.commands.executeCommand(
+						'rocketbrain.java.runConfigDialog.select', choice.id);
+					if (!selectedThroughBridge) await this.commands.executeCommand(
+						'rocketbrain.java.workbench.selectRunConfiguration', choice.id);
+					this.selectedRunConfiguration = { id: choice.id, name: choice.label, type: selected?.type };
 					this.setHeaderLabel(this.runConfigurationWidget, choice.label);
 					await this.launchJava(false);
 				}
@@ -3147,6 +3280,22 @@ class RocketbrainWorkbench {
 		const flushFields = async () => {
 			if (!state?.selected || !fields) return;
 			const selected = state.selected;
+			if (['junit', 'testng', 'maven', 'gradle'].includes(selected.type)) {
+				const values = ['junit', 'testng'].includes(selected.type)
+					? { name: fields.name.value, projectUri: fields.projectUri.value,
+						testKind: fields.testKind.value, className: fields.className.value,
+						methodName: fields.methodName.value, packageName: fields.packageName.value }
+					: { name: fields.name.value, projectUri: fields.projectUri.value, taskName: fields.taskName.value };
+				const old = ['junit', 'testng'].includes(selected.type)
+					? { name: selected.name, projectUri: selected.projectUri, testKind: selected.testKind,
+						className: selected.className, methodName: selected.methodName, packageName: selected.packageName }
+					: { name: selected.name, projectUri: selected.projectUri, taskName: selected.taskName };
+				if (JSON.stringify(values) !== JSON.stringify(old)) {
+					const result = await command('edit', { values });
+					if (result && !('closed' in result)) state = { ...result, sessionId: state.sessionId };
+				}
+				return;
+			}
 			const values: Record<string, string | string[]> = {
 				name: fields.name.value, javaHome: fields.javaHome.value,
 				args: fields.args.value.split(/\r?\n/).filter(value => value.length > 0),
@@ -3258,6 +3407,19 @@ class RocketbrainWorkbench {
 					item.setAttribute('aria-label', configuration.name); sidebar.append(item);
 				}
 			}
+			for (const [kind, label] of [['junit', 'JUnit'], ['testng', 'TestNG'],
+				['maven', 'Maven'], ['gradle', 'Gradle']] as const) {
+				const configured = state.configurations.filter(item => item.type === kind);
+				if (!configured.length) continue;
+				const group = this.element('div', 'rb-run-config-tree-heading'); group.textContent = label; sidebar.append(group);
+				for (const configuration of configured) {
+					const item = button(configuration.name + (configuration.dirty ? ' *' : ''), () => {
+						void perform('select', { id: configuration.id });
+					});
+					item.className = 'rb-run-config-tree-item' + (configuration.id === state.selectedId ? ' rb-run-config-selected' : '');
+					item.setAttribute('aria-label', configuration.name); sidebar.append(item);
+				}
+			}
 			const temporary = state.configurations.filter(item => item.temporary);
 			if (temporary.length) {
 				const temporaryHeading = this.element('div', 'rb-run-config-tree-heading'); temporaryHeading.textContent = 'Temporary'; sidebar.append(temporaryHeading);
@@ -3273,6 +3435,61 @@ class RocketbrainWorkbench {
 				const note = this.element('p', 'rb-run-config-note'); note.textContent = `${selection.mainClass} · This configuration is kept only for the current Rocketbrain session.`; content.append(note);
 				const save = button('Save configuration', () => { void perform('saveTemporary', {}, false); }, true);
 				save.disabled = !state.actions.saveTemporary; content.append(save);
+			} else if (selection && ['junit', 'testng', 'maven', 'gradle'].includes(selection.type)) {
+				const heading = this.element('h3', 'rb-run-config-heading');
+				heading.textContent = selection.type === 'testng' ? 'TestNG' :
+					selection.type === 'junit' ? 'JUnit' : selection.type === 'maven' ? 'Maven' : 'Gradle';
+				content.append(heading);
+				const controls: Record<string, HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement> = {};
+				const name = input('Name', selection.name) as HTMLInputElement;
+				name.disabled = state.restricted; controls.name = name; content.append(row('Name', name));
+				const project = this.element('select', 'rb-run-config-input');
+				project.setAttribute('aria-label', 'Project'); project.disabled = state.restricted;
+				for (const candidate of state.projects.filter(candidate =>
+					['junit', 'testng'].includes(selection.type) ? !candidate.buildOnly : candidate.tool === selection.type)) {
+					const option = this.element('option', ''); option.value = candidate.uri;
+					option.textContent = candidate.name; project.append(option);
+				}
+				project.value = selection.projectUri; controls.projectUri = project; content.append(row('Project', project));
+				if (['junit', 'testng'].includes(selection.type)) {
+					const kind = this.element('select', 'rb-run-config-input'); kind.setAttribute('aria-label', 'Test kind');
+					for (const [value, label] of [['package', 'All in package'],
+						['class', 'Class'], ['method', 'Method']] as const) {
+						const option = this.element('option', ''); option.value = value; option.textContent = label; kind.append(option);
+					}
+					kind.value = selection.testKind; kind.disabled = state.restricted;
+					controls.testKind = kind; content.append(row('Test kind', kind));
+					for (const [key, label] of [['packageName', 'Package'], ['className', 'Class'],
+						['methodName', 'Method']] as const) {
+						const field = input(label, selection[key]) as HTMLInputElement;
+						field.disabled = state.restricted; controls[key] = field; content.append(row(label, field));
+					}
+					const note = this.element('p', 'rb-run-config-note');
+					note.textContent = selection.type === 'junit'
+						? 'Uses the imported project JDK and discovered classpath. Directory, Pattern, Category, Tags and UniqueId are not available here.'
+						: 'Uses the imported project JDK and discovered classpath. Pattern, Group and Suite are not available here.';
+					content.append(note);
+				} else {
+					const task = this.element('select', 'rb-run-config-input');
+					task.setAttribute('aria-label', selection.type === 'maven' ? 'Run goal' : 'Run task');
+					const empty = this.element('option', ''); empty.value = ''; empty.textContent = 'Choose an observed task'; task.append(empty);
+					if (selection.taskName && !selection.buildTaskChoices.some(item => item.name === selection.taskName)) {
+						const current = this.element('option', ''); current.value = selection.taskName;
+						current.textContent = selection.taskName + ' (saved; discover to review)'; task.append(current);
+					}
+					for (const choice of selection.buildTaskChoices) {
+						const option = this.element('option', ''); option.value = choice.name;
+						option.textContent = choice.name; task.append(option);
+					}
+					task.value = selection.taskName; task.disabled = state.restricted;
+					controls.taskName = task; content.append(row(selection.type === 'maven' ? 'Run goal' : 'Run task', task));
+					const discover = button('Discover tasks and goals', () => { void perform('listBuildTasks'); });
+					discover.disabled = state.restricted; content.append(discover);
+					const note = this.element('p', 'rb-run-config-note');
+					note.textContent = 'Runs one observed task in the imported project. Additional arguments, profiles, remote targets and build-script debugging are not available here.';
+					content.append(note);
+				}
+				fields = controls;
 			} else if (selection) {
 				const heading = this.element('h3', 'rb-run-config-heading'); heading.textContent = selection.type === 'spring-boot' ? 'Spring Boot' : 'Application';
 				content.append(heading);
@@ -3364,7 +3581,7 @@ class RocketbrainWorkbench {
 			const apply = button('Apply', () => { void perform('apply'); });
 			const ok = button('OK', () => { void perform('ok'); }, true);
 			const cancelButton = button('Cancel', () => { void cancel(); });
-			run.disabled = debug.disabled = !state.actions.run;
+			run.disabled = !state.actions.run; debug.disabled = !state.actions.debug;
 			apply.disabled = ok.disabled = state.restricted;
 			actions.append(run, debug, apply, ok, cancelButton); statusMessage();
 		};
@@ -3402,8 +3619,10 @@ class RocketbrainWorkbench {
 				Number(this.context.getContextKeyValue('workspaceFolderCount')) > 0;
 			const [branch, selected] = await Promise.all([
 				this.commands.executeCommand<{ label?: string; available?: boolean }>('rocketbrain.desktop.gitBranch'),
-				canReadRun ? this.commands.executeCommand<{ id: string; name: string } | null>(
-					'rocketbrain.java.workbench.getSelectedRunConfiguration') : Promise.resolve(null),
+				canReadRun ? (async () => await this.commands.executeCommand<{ id: string; name: string; type?: string } | null>(
+					'rocketbrain.java.runConfigDialog.selected') ??
+					await this.commands.executeCommand<{ id: string; name: string } | null>(
+						'rocketbrain.java.workbench.getSelectedRunConfiguration'))() : Promise.resolve(null),
 			]);
 			if (this.disposed || ticket !== this.headerRefresh) return;
 			this.setHeaderLabel(this.branchWidget, branch?.label || 'Version Control');
@@ -5654,8 +5873,13 @@ class RocketbrainWorkbench {
 			await this.views.openView('rocketbrain.java.runTool');
 		}
 		if (this.selectedRunConfiguration) {
-			await this.commands.executeCommand(debug ? 'rocketbrain.java.workbench.debug' : 'rocketbrain.java.workbench.run',
-				{ id: this.selectedRunConfiguration.id });
+			if (['junit', 'testng', 'maven', 'gradle'].includes(this.selectedRunConfiguration.type || '')) {
+				await this.commands.executeCommand('rocketbrain.java.runConfigDialog.run',
+					{ id: this.selectedRunConfiguration.id, debug });
+			} else {
+				await this.commands.executeCommand(debug ? 'rocketbrain.java.workbench.debug' : 'rocketbrain.java.workbench.run',
+					{ id: this.selectedRunConfiguration.id });
+			}
 		} else {
 			await this.commands.executeCommand(debug ? 'rocketbrain.java.debugContextConfiguration' : 'rocketbrain.java.runContextConfiguration');
 		}

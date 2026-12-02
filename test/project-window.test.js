@@ -27,7 +27,7 @@ async function host(t) {
   await fs.mkdir(path.join(root, 'target'));
   const file = path.join(packagePath, 'Service.java');
   await fs.writeFile(file, 'package com.example; class Service {}');
-  const selection = [], opened = [], quickPicks = [], commands = new Map(), errors = [], stored = new Map(), contextKeys = new Map();
+  const selection = [], opened = [], previews = [], quickPicks = [], commands = new Map(), errors = [], stored = new Map(), contextKeys = new Map();
   class EventEmitter {
     listeners = new Set();
     event = listener => { this.listeners.add(listener); return { dispose: () => this.listeners.delete(listener) }; };
@@ -61,6 +61,16 @@ async function host(t) {
       async showTextDocument(document, options) { opened.push({ document, options }); return document; },
       async showErrorMessage(message) { errors.push(message); },
       async showQuickPick(items, options) { quickPicks.push({ items, options }); return selection.shift()?.(items); },
+      createWebviewPanel(viewType, title, column, options) {
+        const messages = new EventEmitter(), disposed = new EventEmitter();
+        const panel = { viewType, title, column, options, webview: { html: '', onDidReceiveMessage: messages.event },
+          onDidDispose: disposed.event, disposed: false, reveals: 0,
+          reveal() { this.reveals++; },
+          dispose() { if (this.disposed) return; this.disposed = true; void disposed.fire(); },
+          send: message => messages.fire(message) };
+        previews.push(panel);
+        return panel;
+      },
       async showInputBox() { return selection.shift()?.(); }
     },
     commands: { registerCommand(id, action) { commands.set(id, action);
@@ -78,8 +88,8 @@ async function host(t) {
   const context = { subscriptions: [], workspaceState: {
     get: key => stored.get(key), update: async (key, value) => stored.set(key, value) } };
   const controller = registerProjectWindow(context, vscode, { project, projectView });
-  return { root, source, packagePath, file, project, projectView, controller, vscode, selection, quickPicks,
-    opened, commands, errors, stored, contextKeys, activeItems, activeEditors, tabs };
+  return { root, source, packagePath, file, project, projectView, controller, vscode, selection, previews, quickPicks,
+    opened, commands, errors, stored, contextKeys, activeItems, visibility, activeEditors, tabs };
 }
 
 test('Project and Packages views project real roots and files, then restore persisted options', async t => {
@@ -108,7 +118,7 @@ test('Project and Packages views project real roots and files, then restore pers
   assert.equal(restored.options.flattenPackages, true);
 });
 
-test('Open Files scope tracks editor tabs and Space opens a popup without creating a tab', async t => {
+test('Open Files scope tracks editor tabs and Space opens a temporary editor-adjacent preview', async t => {
   const h = await host(t);
   h.project.setViewMode('openFiles');
   const [workspace] = await h.project.getChildren();
@@ -116,8 +126,14 @@ test('Open Files scope tracks editor tabs and Space opens a popup without creati
   h.projectView.activeItem = file;
   await h.commands.get(COMMANDS.preview)(file);
   assert.equal(h.opened.length, 0);
-  assert.match(h.quickPicks.at(-1).options.title, /Preview: .*Service\.java/);
-  assert.ok(h.quickPicks.at(-1).items.some(item => item.label.includes('class Service')));
+  assert.equal(h.previews.length, 1);
+  assert.equal(h.previews[0].column.viewColumn, h.vscode.ViewColumn.Beside);
+  assert.match(h.previews[0].webview.html, /class Service/);
+  assert.match(h.previews[0].webview.html, /event\.key === 'Escape'/);
+  assert.equal(h.quickPicks.length, 0);
+  await h.previews[0].send({ type: 'close' });
+  assert.equal(h.previews[0].disposed, true);
+  assert.equal(h.opened.length, 0);
   await h.commands.get(COMMANDS.activate)(uri(h.file));
   assert.equal(h.opened.length, 0);
   await h.commands.get(COMMANDS.activate)(uri(h.file));
@@ -127,12 +143,13 @@ test('Open Files scope tracks editor tabs and Space opens a popup without creati
   assert.deepEqual(await h.project.getChildren(), []);
 });
 
-test('Preview popup Open in Editor and preview-tab double click have separate results', async t => {
+test('Preview Open in Editor and preview-tab double click have separate results', async t => {
   const h = await host(t);
   const file = await h.project.findFile(uri(h.file));
-  h.selection.push(items => items.find(item => item.action === 'open'));
   await h.commands.get(COMMANDS.preview)(file);
-  assert.equal(h.opened.length, 1);
+  await h.previews[0].send({ type: 'open' });
+  assert.equal(h.previews[0].disposed, true);
+  assert.equal(h.opened.length, 1, h.errors.join('; '));
   assert.deepEqual(h.opened[0].options, { preview: false, preserveFocus: false });
   h.project.setOption('previewTab', true);
   assert.throws(() => h.project.setOption('openSingleClick', false), /Disable Preview Tab/);
@@ -143,6 +160,43 @@ test('Preview popup Open in Editor and preview-tab double click have separate re
   h.selection.push(items => items.find(item => item.name === 'openSingleClick'));
   await h.commands.get(COMMANDS.options)();
   assert.equal(h.quickPicks.at(-1).items.some(item => item.name === 'openSingleClick'), false);
+});
+
+test('Space reuses the preview and a changed Project selection closes it', async t => {
+  const h = await host(t);
+  const file = await h.project.findFile(uri(h.file));
+  h.projectView.activeItem = file;
+  await h.commands.get(COMMANDS.preview)(file);
+  await h.commands.get(COMMANDS.preview)(file);
+  assert.equal(h.previews.length, 1);
+  assert.equal(h.previews[0].reveals, 1);
+  const [workspace] = await h.project.getChildren();
+  h.projectView.activeItem = workspace;
+  await h.activeItems.fire();
+  assert.equal(h.previews[0].disposed, true);
+  assert.equal(h.opened.length, 0);
+});
+
+test('Preview shows the full small file and closes when the Project tool window hides', async t => {
+  const h = await host(t);
+  await fs.writeFile(h.file, Array.from({ length: 140 }, (_, index) => `line ${index + 1}`).join('\n'));
+  const file = await h.project.findFile(uri(h.file));
+  h.projectView.activeItem = file;
+  await h.commands.get(COMMANDS.preview)(file);
+  assert.match(h.previews[0].webview.html, /line 140/);
+  h.projectView.visible = false;
+  await h.visibility.fire(false);
+  assert.equal(h.previews[0].disposed, true);
+  assert.equal(h.opened.length, 0);
+});
+
+test('Preview escapes file text before rendering it in the webview', async t => {
+  const h = await host(t);
+  await fs.writeFile(h.file, 'class Service { String x = "<script>bad()</script>"; }');
+  const file = await h.project.findFile(uri(h.file));
+  await h.commands.get(COMMANDS.preview)(file);
+  assert.match(h.previews[0].webview.html, /&lt;script&gt;bad\(\)&lt;\/script&gt;/);
+  assert.doesNotMatch(h.previews[0].webview.html, /<script>bad\(\)<\/script>/);
 });
 
 test('Always Select Opened File reveals only the current editor and preview requires single click', async t => {

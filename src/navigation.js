@@ -1,13 +1,14 @@
 'use strict';
 
 const { randomUUID } = require('node:crypto');
+const path = require('node:path');
 const { settingsIndex, actionsIndex, gitIndex, gitSummary, rankItems } = require('./navigation-index');
 const { createDeclarationOrUsages } = require('./declaration-or-usages');
 const { createTextMatcher, textSearchOptions } = require('./navigation-text-search');
 
 const HISTORY_KEY = 'rocketbrain.recentFiles';
 const MAX_RECENT_FILES = 30;
-const MAX_FILES = 1500;
+const MAX_FILES = 20000;
 const MAX_RESULTS = 120;
 const MAX_POPUP_SESSIONS = 4;
 const MAX_TEXT_FILES = 600;
@@ -71,8 +72,9 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
     return { type: 'file', label: name, description: relativePath, uri, alwaysShow: true };
   }
 
-  async function textResults(term, token, options) {
+  async function textResults(term, token, options, acceptedFileTypes) {
     if (term.length < 2 || token.isCancellationRequested) return [];
+    if (acceptedFileTypes?.size === 0) return [];
     const uris = await vscode.workspace.findFiles('**/*', EXCLUDED_FILES, MAX_TEXT_FILES, token);
     const results = [];
     let next = 0, inspectedBytes = 0;
@@ -81,6 +83,7 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
       while (!token.isCancellationRequested && next < uris.length && results.length < MAX_RESULTS && inspectedBytes < MAX_TEXT_BYTES) {
         const uri = uris[next++];
         if (!/\.(?:java|kt|kts|sql|xml|json|ya?ml|properties|gradle|md|txt|js|jsx|ts|tsx|html|css|scss|py|sh)$/i.test(uri.path)) continue;
+        if (acceptedFileTypes && !acceptedFileTypes.has(fileFamily(uri))) continue;
         let text;
         try {
           const stat = await vscode.workspace.fs.stat(uri);
@@ -182,7 +185,7 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
 
   function searchSession(lifetime, fixedMode = '') {
     let settings, actions, git, files;
-    return async (input, token) => {
+    return async (input, token, filters = {}) => {
       const value = input.trim();
       const prefix = !fixedMode && ['#', '>', '@', '%', '$'].includes(value[0]) ? value[0] : '';
       const mode = fixedMode || prefix;
@@ -194,7 +197,9 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
         const matches = await vscode.commands.executeCommand('vscode.executeWorkspaceSymbolProvider', term);
         const classKinds = [vscode.SymbolKind?.Class, vscode.SymbolKind?.Interface, vscode.SymbolKind?.Enum];
         return (matches ?? []).filter(symbol => symbol.location?.uri &&
-          (mode !== 'class' || classKinds.includes(symbol.kind) && /\.(?:java|kt|kts)$/i.test(symbol.location.uri.path)))
+          (mode !== 'class' || classKinds.includes(symbol.kind) && /\.(?:java|kt|kts)$/i.test(symbol.location.uri.path)) &&
+          (filters.scope !== 'project' || isWorkspaceFile(symbol.location.uri)) &&
+          (!filters.symbolKinds || filters.symbolKinds.has(symbolFamily(symbol.kind))))
           .slice(0, MAX_RESULTS).map(symbol => ({
           type: 'symbol', label: symbol.name,
           description: ['Symbol', symbol.containerName, vscode.workspace.asRelativePath(symbol.location.uri, true)].filter(Boolean).join(' · '),
@@ -203,7 +208,23 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
         }));
       }
 
-      if (mode === 'text') return textResults(term, token);
+      if (mode === 'text') return textResults(term, token, filters.textOptions, filters.fileTypes);
+
+      // Search Everywhere accepts a typed absolute path even when the file is
+      // outside the project. Resolve only that exact path; do not enumerate
+      // directories outside the active workspace.
+      if ((!mode || mode === 'files') && (path.isAbsolute(term) || path.win32.isAbsolute(term))) {
+        try {
+          const uri = vscode.Uri.file(term);
+          const stat = await vscode.workspace.fs.stat(uri);
+          if (!token?.isCancellationRequested && (stat.type & vscode.FileType.File) !== 0) {
+            if (filters.fileTypes && !filters.fileTypes.has(fileFamily(uri))) return [];
+            return [{ ...fileItem(uri), description: uri.fsPath || term,
+              external: !isWorkspaceFile(uri) }];
+          }
+        } catch { /* A mistyped or inaccessible path has no search result. */ }
+        return [];
+      }
 
       if (mode === '$') {
         if (term.length < 2 || term.length > 128 || !hasLiveDatabase() || !vscode.workspace.isTrusted) return [];
@@ -221,7 +242,8 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
       if (mode === '#' || mode === 'class' || !mode && term.length >= 2) sources.push(symbols());
       const resolved = await Promise.allSettled(sources);
       if (token?.isCancellationRequested) return [];
-      const items = resolved.flatMap(result => result.status === 'fulfilled' ? result.value : []);
+      const items = resolved.flatMap(result => result.status === 'fulfilled' ? result.value : [])
+        .filter(item => item.type !== 'file' || !filters.fileTypes || filters.fileTypes.has(fileFamily(item.uri)));
       return (mode === '#' ? items : rankItems(items, term)).slice(0, MAX_RESULTS);
     };
   }
@@ -272,6 +294,15 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
     if (!Object.hasOwn(modes, tab) || !Number.isSafeInteger(revision) || revision < 0 ||
       typeof query !== 'string' || query.length > 200) throw Error('Invalid search request.');
     const textOptions = textSearchOptions(request?.textOptions);
+    const filterFiles = Array.isArray(request?.fileTypes);
+    const acceptedFileTypes = new Set(filterFiles ? request.fileTypes.filter(type =>
+      ['java', 'kotlin', 'sql', 'other'].includes(type)) : []);
+    const filterSymbols = Array.isArray(request?.symbolKinds);
+    const acceptedSymbolKinds = new Set(filterSymbols ? request.symbolKinds.filter(type =>
+      ['class', 'method', 'field', 'other'].includes(type)) : []);
+    const filters = { scope, textOptions,
+      fileTypes: filterFiles ? acceptedFileTypes : undefined,
+      symbolKinds: filterSymbols ? acceptedSymbolKinds : undefined };
     const session = popupSession(sessionId);
     if (revision <= session.revision) return { revision, stale: true, items: [] };
     session.revision = revision;
@@ -290,21 +321,16 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
       } else {
         let search = session.searches.get(tab);
         if (!search) { search = searchSession(session.lifetime.token, modes[tab]); session.searches.set(tab, search); }
-        items = tab === 'text' ? await textResults(term, active.token, textOptions) : await search(term, active.token);
+        items = tab === 'text' ? await textResults(term, active.token, textOptions, filters.fileTypes)
+          : await search(term, active.token, filters);
       }
       if (active.token.isCancellationRequested || session.revision !== revision || !popupSessions.has(sessionId)) {
         return { revision, stale: true, items: [] };
       }
       if (tab === 'all' && !term.startsWith('/') && term.length >= 2 && term.length <= 128 && items.length < 5) {
-        const text = await textResults(term, active.token);
+        const text = await textResults(term, active.token, undefined, filters.fileTypes);
         items = [...items, ...text].slice(0, MAX_RESULTS);
       }
-      const filterFiles = Array.isArray(request.fileTypes);
-      const acceptedFileTypes = new Set(filterFiles ? request.fileTypes.filter(type =>
-        ['java', 'kotlin', 'sql', 'other'].includes(type)) : []);
-      const filterSymbols = Array.isArray(request.symbolKinds);
-      const acceptedSymbolKinds = new Set(filterSymbols ? request.symbolKinds.filter(type =>
-        ['class', 'method', 'field', 'other'].includes(type)) : []);
       if (scope !== 'all') items = items.filter(item => item.type !== 'symbol' || !item.external);
       if (filterFiles) items = items.filter(item => !['file', 'text'].includes(item.type) || acceptedFileTypes.has(fileFamily(item.uri)));
       if (filterSymbols) items = items.filter(item => item.type !== 'symbol' || acceptedSymbolKinds.has(symbolFamily(item.symbolKind)));

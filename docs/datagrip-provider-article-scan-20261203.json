@@ -1,0 +1,212 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-03",
+  "sourceIndex": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+  "interpretation": "Official provider article entry points only. Grid edit wording does not prove every object is writable, Rocketbrain support, or installed UI parity.",
+  "dedicatedProviderArticles": 29,
+  "records": [
+    {
+      "provider": "Amazon DocumentDB",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/documentdb.html",
+      "explorer": true,
+      "query": true,
+      "grid": "edit-mentioned"
+    },
+    {
+      "provider": "Amazon DynamoDB",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/dynamodb.html",
+      "explorer": true,
+      "query": true,
+      "grid": "edit-mentioned"
+    },
+    {
+      "provider": "Amazon Redshift",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/amazon-redshift.html",
+      "explorer": true,
+      "query": true,
+      "grid": "edit-mentioned"
+    },
+    {
+      "provider": "Apache Cassandra",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/apache-cassandra.html",
+      "explorer": true,
+      "query": true,
+      "grid": "edit-mentioned"
+    },
+    {
+      "provider": "Apache Derby",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/apache-derby.html",
+      "explorer": true,
+      "query": true,
+      "grid": "edit-mentioned"
+    },
+    {
+      "provider": "Apache Hive",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/apache-hive.html",
+      "explorer": true,
+      "query": true,
+      "grid": "edit-mentioned"
+    },
+    {
+      "provider": "Azure SQL Database",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/azure-sql-database.html",
+      "explorer": true,
+      "query": true,
+      "grid": "edit-mentioned"
+    },
+    {
+      "provider": "ClickHouse",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/clickhouse.html",
+      "explorer": true,
+      "query": true,
+      "grid": "edit-mentioned"
+    },
+    {
+      "provider": "CockroachDB",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/cockroachdb.html",
+      "explorer": true,
+      "query": true,
+      "grid": "edit-mentioned"
+    },
+    {
+      "provider": "Couchbase Query Service",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/couchbase-query.html",
+      "explorer": true,
+      "query": true,
+      "grid": "view-only"
+    },
+    {
+      "provider": "DuckDB",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/duckdb.html",
+      "explorer": true,
+      "query": true,
+      "grid": "edit-mentioned"
+    },
+    {
+      "provider": "Exasol",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/exasol.html",
+      "explorer": true,
+      "query": true,
+      "grid": "edit-mentioned"
+    },
+    {
+      "provider": "Google BigQuery",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/bigquery.html",
+      "explorer": true,
+      "query": true,
+      "grid": "edit-mentioned"
+    },
+    {
+      "provider": "Greenplum",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/greenplum.html",
+      "explorer": true,
+      "query": true,
+      "grid": "edit-mentioned"
+    },
+    {
+      "provider": "H2",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/h2.html",
+      "explorer": true,
+      "query": true,
+      "grid": "edit-mentioned"
+    },
+    {
+      "provider": "HSQLDB",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/hsqldb.html",
+      "explorer": true,
+      "query": true,
+      "grid": "edit-mentioned"
+    },
+    {
+      "provider": "IBM Db2 LUW",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/ibm-db2-luw.html",
+      "explorer": true,
+      "query": true,
+      "grid": "edit-mentioned"
+    },
+    {
+      "provider": "MariaDB",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/mariadb.html",
+      "explorer": true,
+      "query": true,
+      "grid": "edit-mentioned"
+    },
+    {
+      "provider": "Microsoft SQL Server",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/microsoft-sql-server.html",
+      "explorer": true,
+      "query": true,
+      "grid": "edit-mentioned"
+    },
+    {
+      "provider": "Microsoft SQL Server LocalDB",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/connecting-to-sql-server-express-localdb.html",
+      "explorer": true,
+      "query": true,
+      "grid": "edit-mentioned"
+    },
+    {
+      "provider": "MongoDB",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/mongodb.html",
+      "explorer": true,
+      "query": true,
+      "grid": "edit-mentioned"
+    },
+    {
+      "provider": "MySQL",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/mysql.html",
+      "explorer": true,
+      "query": true,
+      "grid": "edit-mentioned"
+    },
+    {
+      "provider": "Oracle",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/oracle.html",
+      "explorer": true,
+      "query": true,
+      "grid": "edit-mentioned"
+    },
+    {
+      "provider": "PostgreSQL",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/postgresql.html",
+      "explorer": true,
+      "query": true,
+      "grid": "edit-mentioned"
+    },
+    {
+      "provider": "Redis",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/redis.html",
+      "explorer": true,
+      "query": true,
+      "grid": "view-only"
+    },
+    {
+      "provider": "Snowflake",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/snowflake.html",
+      "explorer": true,
+      "query": true,
+      "grid": "edit-mentioned"
+    },
+    {
+      "provider": "SQLite",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/sqlite.html",
+      "explorer": true,
+      "query": true,
+      "grid": "edit-mentioned"
+    },
+    {
+      "provider": "Sybase ASE",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/sybase-ase.html",
+      "explorer": true,
+      "query": true,
+      "grid": "edit-mentioned"
+    },
+    {
+      "provider": "Vertica",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/vertica.html",
+      "explorer": true,
+      "query": true,
+      "grid": "view-only"
+    }
+  ]
+}

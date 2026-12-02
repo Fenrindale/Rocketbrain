@@ -297,6 +297,24 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
     return { status: 'edited', action: action.kind, projectUri: project.uri, directory };
   }
 
+  async function projectTrustChoice(root) {
+    if (typeof vscode.commands.executeCommand !== 'function') return null;
+    let choice;
+    try {
+      choice = await vscode.commands.executeCommand('rocketbrain.desktop.projectTrustDialog', { path: root });
+    } catch (error) {
+      // The extension can also run outside the standalone Desktop shell.
+      if (!/command .* not found|not a registered command/i.test(String(error?.message || error))) throw error;
+      return null;
+    }
+    if (choice === undefined) return null;
+    if (!choice || !['trusted', 'safe-mode', 'cancelled'].includes(choice.status) ||
+        !choice.path || !same(choice.path, root)) {
+      throw Error('The project trust choice does not match the reviewed folder.');
+    }
+    return choice;
+  }
+
   async function importProject(argument, pending, { silentUntrusted = false } = {}) {
     const selected = argument?.resourceUri || argument?.uri || argument;
     const picked = selected || (await window.showOpenDialog({
@@ -343,6 +361,29 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
       .filter(item => item.model === selectedModel.model).length > 1) {
       await window.showWarningMessage('Both Gradle build.gradle and build.gradle.kts are present. The Java engine cannot confirm which script it used. Choose a project with one Gradle build script.');
       return { status: 'descriptor-ambiguous', root: review.root };
+    }
+    if (!pending) {
+      const trust = await projectTrustChoice(review.root);
+      if (trust?.status === 'cancelled') return { status: 'cancelled', step: 'trust', root: review.root };
+      if (trust?.status === 'safe-mode') {
+        verifyReviewedProject(review, pending);
+        const roots = workspaceRoots();
+        if (roots.some(root => inside(root, review.root))) {
+          return { status: 'opened', root: review.root, safeMode: true, requiresContinuation: false };
+        }
+        const explicitWindow = typeof argument?.openInNewWindow === 'boolean';
+        const choice = explicitWindow ? { newWindow: argument.openInNewWindow } : !roots.length
+          ? { newWindow: false } : await window.showQuickPick([
+            { label: 'Open in Current Window', newWindow: false },
+            { label: 'Open in New Window', newWindow: true }
+          ], { title: 'Open ' + review.name, placeHolder: 'Choose where to preview this project' });
+        if (!choice) return { status: 'cancelled', step: 'window', root: review.root };
+        const opened = await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(review.root),
+          { forceNewWindow: choice.newWindow });
+        return opened === false ? { status: 'cancelled', step: 'open-folder', root: review.root } :
+          { status: 'opened', root: review.root, safeMode: true, requiresContinuation: false };
+      }
+      verifyReviewedProject(review, pending);
     }
 
     const engineJdk = java.getState().javaHome || null;
@@ -493,6 +534,8 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
       return importProject({ uri: vscode.Uri.file(selectedPath),
         ...(typeof argument?.openInNewWindow === 'boolean' && { openInNewWindow: argument.openInNewWindow }) });
     }
+    const trust = await projectTrustChoice(selectedPath);
+    if (trust?.status === 'cancelled') return { status: 'cancelled', step: 'trust', root: selectedPath };
     const roots = workspaceRoots();
     const explicitWindow = typeof argument?.openInNewWindow === 'boolean';
     const choice = explicitWindow ? { newWindow: argument.openInNewWindow } : !roots.length
@@ -507,7 +550,8 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
     if (!review || review.existingSources?.nestedBuildFile) {
       await window.showInformationMessage('Project opened. Choose its build file with Import Project to configure Java.');
     }
-    return { status: 'opened', root: selectedPath, model: 'folder' };
+    return { status: 'opened', root: selectedPath, model: 'folder',
+      ...(trust?.status === 'safe-mode' && { safeMode: true }) };
   }
 
   async function reviewSourceRoots(argument) {

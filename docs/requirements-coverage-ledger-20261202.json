@@ -3,7 +3,7 @@
   "storage": "sharded-json",
   "ledgerMetadata": {
     "schemaVersion": 1,
-    "asOf": "2026-12-02",
+    "asOf": "2026-12-03",
     "purpose": "Deduplicated requirements census and observation gates; not a parity or completion score.",
     "gateKeys": [
       "entryPoint",
@@ -37,6 +37,7 @@
       "docs/datagrip-supplemental-baseline-detailed-contracts-20261202.json",
       "docs/idea-baseline-detailed-contracts-20261202.json",
       "docs/datagrip-provider-stage-evidence-20261202.json",
+      "docs/datagrip-provider-article-scan-20261203.json",
       "docs/requirements-observations-20261202.json"
     ],
     "counts": {
@@ -54,7 +55,7 @@
       "supplementalDetailedContractsDocumented": 6,
       "supplementalDetailedContractsPending": 0,
       "historicalReferenceObservedGateCells": 11,
-      "appliedObservationRecords": 0,
+      "appliedObservationRecords": 3,
       "appliedProviderObservationRecords": 0,
       "currentReferenceObservedGateCells": 0,
       "currentRocketbrainObservedGateCells": 0,
@@ -62,8 +63,8 @@
       "providers": 51,
       "providerStages": 4,
       "providerApplicabilityCells": 204,
-      "providerDirectEvidenceCells": 21,
-      "providerDocumentedApplicableCells": 74
+      "providerDirectEvidenceCells": 87,
+      "providerDocumentedApplicableCells": 138
     }
   },
   "sections": {
@@ -95,8 +96,8 @@
           "path": "docs/requirements-coverage-ledger-20261202-workflowGroups-0001.json",
           "start": 0,
           "count": 172,
-          "bytes": 376376,
-          "sha256": "52e31e56d21c1d5e270e4e165931d389d6bc8bfbe1cf099c985c3b7c19e188f6"
+          "bytes": 377956,
+          "sha256": "0ae65796cf1ece40f793113b1c78abf16dc3a8f69a0d6893a41dacf9dc852ed6"
         }
       ]
     },
@@ -121,8 +122,8 @@
           "path": "docs/requirements-coverage-ledger-20261202-p0ScreenContracts-0001.json",
           "start": 0,
           "count": 25,
-          "bytes": 52283,
-          "sha256": "37f00324be4eebe7702ec466f2c8151b8eb2324091a33c5c702ced7ccb4cef4f"
+          "bytes": 53637,
+          "sha256": "6199749801c67bb7256792931298fd03da7fc65bbec8bc584fe1c8ca7d96d5ce"
         }
       ]
     },
@@ -136,15 +137,15 @@
           "query",
           "grid"
         ],
-        "interpretation": "Connection is documented for all listed providers. Explorer/query/grid are documented for MySQL and MariaDB plus the direct provider-stage evidence file. Other stage applicability is undetermined; support tier is not a stage guarantee. Grid applicability can be view-only and never implies editing."
+        "interpretation": "Connection is documented for all listed providers. Explorer/query/grid are documented for 29 dedicated provider articles plus the direct provider-stage evidence file. The remaining 22 providers have undetermined stage applicability; support tier is not a stage guarantee. Grid applicability can be view-only and never implies editing."
       },
       "shards": [
         {
           "path": "docs/requirements-coverage-ledger-20261202-providerApplicability-0001.json",
           "start": 0,
           "count": 51,
-          "bytes": 85342,
-          "sha256": "c3484cd2278dc9dc2b93137a7097894651a197859a0cfb77a2e10e5058b64ec0"
+          "bytes": 103967,
+          "sha256": "6f919431a7f00bbc856a1ed09e58dd01d104dce43fd5b64a4889ba85a4de2429"
         }
       ]
     }

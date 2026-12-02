@@ -1906,6 +1906,45 @@ test('Run menu and header picker open one central configuration dialog with draf
   assert.deepEqual(Array.from(calls.find(row => row[0] === 'setSpringProfiles')[1].profiles), ['dev', 'local']);
 });
 
+test('JUnit template fields in the central run dialog flush before launching the selected test configuration',async()=>{
+  const calls=[];
+  const snapshot={sessionId:'test-config-session',selectedId:'junit-1',restricted:false,busy:false,
+    configurations:[{id:'junit-1',name:'Target test',type:'junit',dirty:false,created:false,invalid:false}],
+    selected:{id:'junit-1',type:'junit',name:'Target test',projectUri:'file:///project',
+      testKind:'method',className:'demo.Cases',methodName:'selected',packageName:'',
+      taskName:'',buildTaskChoices:[],created:false},
+    templates:[{id:'junit',label:'JUnit',create:true},{id:'testng',label:'TestNG',create:true},
+      {id:'maven',label:'Maven',create:true},{id:'gradle',label:'Gradle',create:true}],
+    projects:[{uri:'file:///project',name:'project',tool:'maven',jdk:'C:\\jdk',buildOnly:false}],
+    problem:null,lastApply:null,actions:{add:true,apply:false,ok:true,run:true,debug:true,cancel:true}};
+  const externalCommands={
+    'rocketbrain.java.runConfigDialog.open':()=>structuredClone(snapshot),
+    'rocketbrain.java.runConfigDialog.action':request=>{
+      calls.push(request);
+      if(request.action==='run')return {closed:true};
+      if(request.action==='edit')Object.assign(snapshot.selected,request.values);
+      return structuredClone(snapshot);
+    }};
+  const workbench=createWorkbench('intellij',false,1,[],{externalCommands});
+  await workbench.commands.executeCommand('rocketbrain.desktop.runConfigurationsDialog');
+  await flush();
+  const descendants=element=>element.children.flatMap(child=>[child,...descendants(child)]);
+  const dialog=descendants(workbench.root).find(element=>element.className.includes('rb-run-config-dialog'));
+  assert.ok(dialog);
+  const find=label=>descendants(dialog).find(element=>element.attributes.get('aria-label')===label);
+  const button=label=>descendants(dialog).find(element=>element.tag==='button'&&element.textContent===label);
+  assert.equal(find('Test kind').value,'method');
+  assert.equal(find('Class').value,'demo.Cases');
+  assert.equal(find('Method').value,'selected');
+  find('Method').value='changed';
+  button('Run').click();
+  await flush();await flush();
+  assert.equal(calls[0].action,'edit');
+  assert.equal(calls[0].values.methodName,'changed');
+  assert.equal(calls[1].action,'run');
+  assert.equal(calls[1].debug,false);
+});
+
 test('File Project Structure and Windows chord open one staged Java module editor', async () => {
   const calls = [];
   const project = { id: 'module-1', uri: 'file:///project', root: 'C:\\project', name: 'project',
@@ -1990,6 +2029,24 @@ test('Alt+Shift+F10 picker runs a chosen configuration and 0 opens Edit Configur
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
   assert.ok(descendants(workbench.root).some(element => element.className.includes('rb-run-config-dialog')));
   assert.equal(run.length, 1, '0 opens editing without launching a second run');
+});
+
+test('run widget routes a saved JUnit choice through the test configuration runner',async()=>{
+  const selected=[],runs=[];
+  const workbench=createWorkbench('intellij',false,1,[],{externalCommands:{
+    'rocketbrain.java.runConfigDialog.list':()=>[{id:'junit-1',name:'One test',type:'junit'}],
+    'rocketbrain.java.runConfigDialog.select':id=>{selected.push(id);return {id,name:'One test',type:'junit'};},
+    'rocketbrain.java.runConfigDialog.selected':()=>selected.length?{id:'junit-1',name:'One test',type:'junit'}:null,
+    'rocketbrain.java.runConfigDialog.run':request=>{runs.push(request);return {state:'completed'};},
+    'rocketbrain.java.workbench.run':()=>assert.fail('JUnit must not launch Application'),
+  }});
+  await workbench.commands.executeCommand('rocketbrain.desktop.pickRunConfiguration');
+  assert.equal(workbench.picker.items[0].label,'One test');
+  workbench.picker.selectedItems=[workbench.picker.items[0]];
+  workbench.picker.accept();
+  await flush();await flush();
+  assert.deepEqual(selected,['junit-1']);
+  assert.deepEqual(JSON.parse(JSON.stringify(runs)),[{id:'junit-1',debug:false}]);
 });
 
 test('GitHub Enterprise accepts a direct matching repository URL without an API account', async () => {
@@ -2274,6 +2331,85 @@ test('Clone opens a trusted project only after the native trust transition and e
   const opened = workbench.events.find(event => event[1] === 'rocketbrain.openClonedProject');
   assert.ok(opened);
   assert.equal(opened[2].safeMode, false);
+});
+
+test('Open Project trust dialog follows observed choices and confirms the chosen scope', async () => {
+  const state = new Map(), calls = [];
+  const workbench = createWorkbench('intellij', false, 0, [], {
+    trustService: {
+      async setUrisTrust(uris, trusted) { calls.push(['set', uris[0].fsPath, trusted]); state.set(uris[0].fsPath, trusted); },
+      async getUriTrustInfo(uri) { calls.push(['get', uri.fsPath]); return { uri,
+        trusted: [...state].some(([scope, value]) => value === true &&
+          (scope === uri.fsPath || uri.fsPath.startsWith(scope + '\\'))) }; },
+    },
+  });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const pending = workbench.commands.executeCommand('rocketbrain.desktop.projectTrustDialog',
+    { path: 'C:\\Projects\\maven-one' });
+  await flush();
+  const dialog = descendants(workbench.root).find(item => item.className === 'rb-project-trust-dialog');
+  assert.ok(dialog);
+  const all = descendants(dialog);
+  assert.equal(dialog.attributes.get('aria-label'), "Trust and Open Project 'maven-one'?");
+  assert.ok(all.some(item => item.textContent === "Trust all projects in 'Projects' folder"));
+  assert.ok(all.some(item => String(item.textContent || '').includes('Safe Mode')));
+  const buttons = all.filter(item => item.tag === 'button').map(item => item.textContent);
+  assert.deepEqual(buttons, ['?', 'Trust Project', 'Preview in Safe Mode', "Don't Open"]);
+  const check = all.find(item => item.tag === 'input' && !item.disabled);
+  assert.equal(check.checked, false);
+  check.checked = true;
+  all.find(item => item.textContent === 'Trust Project').click();
+  const result = await pending;
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), { status: 'trusted', path: 'C:\\Projects\\maven-one' });
+  assert.ok(calls.some(call => call[0] === 'set' && call[1] === 'C:\\Projects' && call[2] === true));
+  assert.equal(descendants(workbench.root).includes(dialog), false);
+});
+
+test('Open Project trust dialog keeps cancel free of trust changes and supports Safe Mode', async () => {
+  const calls = [];
+  const workbench = createWorkbench('intellij', false, 0, [], {
+    trustService: {
+      async setUrisTrust(uris, trusted) { calls.push([uris[0].fsPath, trusted]); },
+      async getUriTrustInfo(uri) { return { uri, trusted: false }; },
+    },
+  });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  let pending = workbench.commands.executeCommand('rocketbrain.desktop.projectTrustDialog',
+    { path: 'C:\\Projects\\maven-one' });
+  await flush();
+  let dialog = descendants(workbench.root).find(item => item.className === 'rb-project-trust-dialog');
+  descendants(dialog).find(item => item.textContent === "Don't Open").click();
+  assert.equal((await pending).status, 'cancelled');
+  assert.deepEqual(calls, []);
+
+  pending = workbench.commands.executeCommand('rocketbrain.desktop.projectTrustDialog',
+    { path: 'C:\\Projects\\maven-two' });
+  await flush();
+  dialog = descendants(workbench.root).find(item => item.className === 'rb-project-trust-dialog');
+  descendants(dialog).find(item => item.textContent === 'Preview in Safe Mode').click();
+  assert.equal((await pending).status, 'safe-mode');
+  assert.deepEqual(calls, [['C:\\Projects\\maven-two', false]]);
+});
+
+test('Open Project trust dialog keeps the project closed if a parent remains trusted in Safe Mode', async () => {
+  let checks = 0;
+  const workbench = createWorkbench('intellij', false, 0, [], {
+    trustService: {
+      async setUrisTrust() {},
+      async getUriTrustInfo(uri) { return { uri, trusted: ++checks > 1 }; },
+    },
+  });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const pending = workbench.commands.executeCommand('rocketbrain.desktop.projectTrustDialog',
+    { path: 'C:\\Projects\\maven-three' });
+  await flush();
+  const dialog = descendants(workbench.root).find(item => item.className === 'rb-project-trust-dialog');
+  descendants(dialog).find(item => item.textContent === 'Preview in Safe Mode').click();
+  await flush();
+  assert.ok(descendants(dialog).some(item =>
+    String(item.textContent || '').includes('Safe Mode is unavailable')));
+  descendants(dialog).find(item => item.textContent === "Don't Open").click();
+  assert.equal((await pending).status, 'cancelled');
 });
 
 test('Clone Safe Mode refuses to open when parent trust keeps the cloned folder trusted', async () => {

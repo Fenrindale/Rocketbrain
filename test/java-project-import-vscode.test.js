@@ -41,6 +41,128 @@ test('Project tree context item opens its Java import review from resourceUri', 
   }
 });
 
+test('single-model Maven Open and Import ask project trust before review or Java execution', async () => {
+  const root = path.join(__dirname, 'fixtures', 'java', 'maven');
+  for (const status of ['cancelled', 'safe-mode', 'trusted']) {
+    const events = [];
+    const vscode = {
+      Uri: { file: fsPath => ({ fsPath }) },
+      workspace: { isTrusted: false },
+      window: {
+        async showWarningMessage(title) { events.push(['warning', title]); return undefined; },
+        async showQuickPick() { throw Error('A single Maven model must not show a model picker.'); },
+      },
+      commands: {
+        registerCommand() { return { dispose() {} }; },
+        async executeCommand(command, ...args) {
+          events.push([command, ...args]);
+          if (command === 'rocketbrain.desktop.projectTrustDialog') {
+            return { status, path: root };
+          }
+          if (command === 'vscode.openFolder') return true;
+          throw Error('Unexpected command ' + command);
+        },
+      },
+    };
+    const importer = registerProjectImport(vscode, {
+      java: { getState: () => ({ javaHome: 'test JDK' }),
+        async start() { throw Error('Trust decision must precede Java engine startup.'); } },
+      workspaceRoots: () => [], configuredJdks: () => [],
+      resyncProject() { throw Error('Trust decision must precede project import.'); },
+    });
+    try {
+      const result = await importer.openProject({ uri: { fsPath: root } });
+      assert.equal(events[0][0], 'rocketbrain.desktop.projectTrustDialog');
+      assert.equal(events[0][1].path, root);
+      if (status === 'cancelled') {
+        assert.deepEqual(result, { status: 'cancelled', step: 'trust', root });
+        assert.equal(events.length, 1);
+      } else if (status === 'safe-mode') {
+        assert.equal(result.status, 'opened');
+        assert.equal(result.safeMode, true);
+        assert.equal(result.requiresContinuation, false);
+        assert.deepEqual(events.map(item => item[0]), [
+          'rocketbrain.desktop.projectTrustDialog', 'vscode.openFolder'
+        ]);
+      } else {
+        assert.deepEqual(result, { status: 'cancelled', step: 'review' });
+        assert.deepEqual(events.map(item => item[0]), [
+          'rocketbrain.desktop.projectTrustDialog', 'warning'
+        ]);
+        assert.equal(events[1][1], 'Review Java project import');
+      }
+    } finally {
+      importer.dispose();
+    }
+  }
+});
+
+test('plain folder Open asks trust before opening and preserves Safe Mode without import', async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rb-plain-open-'));
+  t.after(() => {
+    assert.ok(root.startsWith(os.tmpdir() + path.sep));
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+  fs.writeFileSync(path.join(root, 'README.md'), 'plain project');
+  const events = [];
+  const vscode = {
+    Uri: { file: fsPath => ({ fsPath }) },
+    window: {
+      async showQuickPick() { throw Error('No window picker is needed without an open workspace.'); },
+      async showInformationMessage(message) { events.push(['information', message]); },
+    },
+    commands: {
+      registerCommand() { return { dispose() {} }; },
+      async executeCommand(command, ...args) {
+        events.push([command, ...args]);
+        if (command === 'rocketbrain.desktop.projectTrustDialog') return { status: 'safe-mode', path: root };
+        if (command === 'vscode.openFolder') return true;
+        throw Error('Unexpected command ' + command);
+      },
+    },
+  };
+  const importer = registerProjectImport(vscode, {
+    workspaceRoots: () => [], configuredJdks: () => [], java: { getState: () => ({}) },
+  });
+  try {
+    const result = await importer.openProject({ uri: { fsPath: root } });
+    assert.equal(result.status, 'opened');
+    assert.equal(result.safeMode, true);
+    assert.deepEqual(events.slice(0, 2).map(item => item[0]),
+      ['rocketbrain.desktop.projectTrustDialog', 'vscode.openFolder']);
+  } finally {
+    importer.dispose();
+  }
+});
+
+test('project trust bridge refuses a choice for a different folder', async () => {
+  const root = path.join(__dirname, 'fixtures', 'java', 'maven');
+  let opened = false;
+  const vscode = {
+    Uri: { file: fsPath => ({ fsPath }) },
+    window: {
+      async showWarningMessage() { throw Error('Wrong project trust must stop before review.'); },
+      async showQuickPick() { throw Error('Wrong project trust must stop before model selection.'); },
+    },
+    commands: {
+      registerCommand() { return { dispose() {} }; },
+      async executeCommand(command) {
+        if (command === 'rocketbrain.desktop.projectTrustDialog')
+          return { status: 'trusted', path: path.join(root, 'other') };
+        if (command === 'vscode.openFolder') opened = true;
+      },
+    },
+  };
+  const importer = registerProjectImport(vscode, {
+    java: { getState: () => ({}) }, workspaceRoots: () => [], configuredJdks: () => [],
+  });
+  try {
+    await assert.rejects(importer.openProject({ uri: { fsPath: root } }),
+      /trust choice does not match/);
+    assert.equal(opened, false);
+  } finally { importer.dispose(); }
+});
+
 test('JDT Eclipse metadata does not invalidate an unchanged Maven import review', t => {
   const parent = fs.mkdtempSync(path.join(os.tmpdir(), 'rb-import-review-'));
   t.after(() => {

@@ -129,6 +129,72 @@ test('diagram API persists layout and logical profile scope while rejecting stal
   await tools.dispose();
 });
 
+test('Explorer diagram opens exact table scope, reuses it, and keeps popup separate from saved editor layout', async () => {
+  const stored = new Map(), panels = [], commands = new Map(), errors = [];
+  const profile = { id: 'profile-1', host: 'private.example', database: 'example', port: 3306 };
+  let onCatalog, liveMetadata = true;
+  const database = { catalogSnapshot: () => diagramCatalog, activeConnectionProfile: () => profile,
+    liveCatalogIdentity: () => ({ connection: 'connection-1', epoch: 4, database: 'example' }),
+    liveCatalogSnapshot: () => liveMetadata ? diagramCatalog : null,
+    onDidChangeDatabase(callback) { onCatalog = callback; return { dispose() {} }; } };
+  const vscode = { workspace: { isTrusted: true, workspaceFolders: [{}] },
+    ViewColumn: { One: 1, Beside: 2 },
+    commands: { registerCommand(name, handler) { commands.set(name, handler); return { dispose() {} }; } },
+    window: { async showErrorMessage(message) { errors.push(message); }, createWebviewPanel(type, title, column) {
+      const panel = { type, title, column, revealed: 0, disposed: false, sent: [],
+        webview: { html: '', onDidReceiveMessage(callback) { panel.receive = callback; return { dispose() {} }; },
+          postMessage(message) { panel.sent.push(message); } },
+        onDidDispose(callback) { panel.onDispose = callback; return { dispose() {} }; },
+        reveal() { this.revealed++; },
+        dispose() { if (this.disposed) return; this.disposed = true; this.onDispose?.(); } };
+      panels.push(panel);
+      return panel;
+    } } };
+  const tools = registerSchemaDiagrams({ workspaceState: {
+    get: (key, fallback) => stored.get(key) ?? fallback,
+    async update(key, value) { stored.set(key, structuredClone(value)); }
+  } }, vscode, { database });
+  onCatalog({ epoch: 4 });
+  const node = { kind: 'table', table: child, catalogConnection: 'connection-1', catalogEpoch: 4,
+    catalogDatabase: 'example', catalogProfileId: 'profile-1', catalogTableFingerprint: JSON.stringify(child) };
+  const opened = await commands.get('rocketbrain.schema.diagram')(node);
+  assert.deepEqual(opened.diagram.nodes.map(item => item.name), ['child', 'parent']);
+  assert.match(panels[0].title, /child/);
+  const reused = await commands.get('rocketbrain.schema.diagram')(node);
+  assert.equal(reused.token, opened.token);
+  assert.equal(panels.length, 1);
+  assert.equal(panels[0].revealed, 1);
+  const popup = await commands.get('rocketbrain.schema.diagramPopup')(node);
+  assert.equal(popup.diagram.focus, 'child');
+  assert.equal(panels[1].type, 'rocketbrain.schemaDiagramPopup');
+  assert.equal(panels[1].column.viewColumn, 2);
+  await panels[1].receive({ type: 'ready' });
+  assert.equal(panels[1].sent[0].popup, true);
+  await panels[1].receive({ type: 'closePopup', token: popup.token });
+  assert.equal(panels[1].disposed, true);
+  assert.equal(panels[0].disposed, false);
+  const custom = structuredClone(opened.layout);
+  custom.positions.find(item => item.name === 'child').x += 33;
+  await tools.saveLayout(opened.token, custom);
+  panels[0].dispose();
+  const reopened = await tools.openDiagram({ focus: 'child' });
+  assert.notEqual(reopened.token, opened.token);
+  assert.deepEqual(reopened.layout, custom);
+  assert.equal(panels.length, 3);
+  await commands.get('rocketbrain.schema.diagram')({ ...node, catalogEpoch: 3 });
+  assert.match(errors.at(-1), /selected database object changed/);
+  await commands.get('rocketbrain.schema.diagram')({ ...node, table: { ...child, columns: [] } });
+  assert.match(errors.at(-1), /selected table or view changed/);
+  liveMetadata = false;
+  await commands.get('rocketbrain.schema.diagram')(node);
+  assert.match(errors.at(-1), /selected database object changed/);
+  await commands.get('rocketbrain.schema.diagram')({ kind: 'profile', profileId: 'another' });
+  assert.match(errors.at(-1), /selected data source/);
+  await commands.get('rocketbrain.schema.diagram')({ kind: 'catalogObject', object: { schema: 'audit', name: 'events' } });
+  assert.match(errors.at(-1), /active schema/);
+  await tools.dispose();
+});
+
 test('PNG payload validator rejects unframed or malformed messages', () => {
   for (const bad of ['', 'not%base64', Buffer.alloc(64).toString('base64')]) {
     assert.throws(() => parseDiagramPng(bad), /PNG/);

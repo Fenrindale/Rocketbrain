@@ -12,6 +12,7 @@ const shardTargetBytes = 512 * 1024;
 const publicationFileLimit = 1024 * 1024;
 const observationFile = 'docs/requirements-observations-20261202.json';
 const providerStageEvidenceFile = 'docs/datagrip-provider-stage-evidence-20261202.json';
+const providerArticleScanFile = 'docs/datagrip-provider-article-scan-20261203.json';
 const gateKeys = [
   'entryPoint',
   'enabledConditions',
@@ -444,6 +445,32 @@ export function buildRequirementsLedger() {
       evidenceByStage.set(key, { officialUrl: evidence.officialUrl, claim: evidence.claim });
     }
   }
+  const articleScan = readJson(providerArticleScanFile);
+  if (articleScan.schemaVersion !== 1 || !Array.isArray(articleScan.records)
+    || articleScan.records.length !== 29) {
+    throw new Error(`${providerArticleScanFile}: expected 29 dedicated provider articles`);
+  }
+  for (const article of articleScan.records) {
+    if (!vendorNames.has(article.provider)
+      || !article.officialUrl?.startsWith('https://www.jetbrains.com/help/datagrip/2026.3/')
+      || article.explorer !== true || article.query !== true
+      || !['view-only', 'edit-mentioned'].includes(article.grid)) {
+      throw new Error(`${providerArticleScanFile}: invalid provider stage record`);
+    }
+    const claims = {
+      explorer: 'The provider article directs users to find the new source in Database Explorer.',
+      query: 'The provider article directs users to open its default query console with F4 to write and run queries.',
+      grid: article.grid === 'view-only'
+        ? 'The provider article directs users to open the Data editor and viewer by double-clicking an object to view data; editing is not established by this article.'
+        : 'The provider article describes opening the Data editor and viewer by double-clicking an object to view and edit data; object-level write support is not established.',
+    };
+    for (const [stage, claim] of Object.entries(claims)) {
+      const key = `${article.provider}/${stage}`;
+      if (!evidenceByStage.has(key)) {
+        evidenceByStage.set(key, { officialUrl: article.officialUrl, claim });
+      }
+    }
+  }
   const providerCells = dgInventory.vendorCoverage.map((vendor) => ({
     provider: vendor.name,
     officialSupportTier: vendor.supportTier,
@@ -479,13 +506,13 @@ export function buildRequirementsLedger() {
 
   return {
     schemaVersion: 1,
-    asOf: '2026-12-02',
+    asOf: '2026-12-03',
     purpose: 'Deduplicated requirements census and observation gates; not a parity or completion score.',
     gateKeys,
     observationRule: 'Current installed/reference workflow gates default to not-observed. Historical source and partial UI observations are retained separately and cannot satisfy paired same-condition verification.',
     sourceFiles: [originalMatrixFile, baselineFile, ideaInventoryFile, dgInventoryFile, ideaCandidateFile,
       ...ideaAcceptanceFiles, dgCandidateFile, ...screenFiles, ...detailedContracts.files,
-      providerStageEvidenceFile, observationFile],
+      providerStageEvidenceFile, providerArticleScanFile, observationFile],
     counts: {
       baselineFeatureRows: baselineFeatures.length,
       existingSupplementalWorkflowGroups: supplemental.length,
@@ -521,7 +548,7 @@ export function buildRequirementsLedger() {
     p0ScreenContracts: screens,
     providerApplicability: {
       stages,
-      interpretation: 'Connection is documented for all listed providers. Explorer/query/grid are documented for MySQL and MariaDB plus the direct provider-stage evidence file. Other stage applicability is undetermined; support tier is not a stage guarantee. Grid applicability can be view-only and never implies editing.',
+      interpretation: 'Connection is documented for all listed providers. Explorer/query/grid are documented for 29 dedicated provider articles plus the direct provider-stage evidence file. The remaining 22 providers have undetermined stage applicability; support tier is not a stage guarantee. Grid applicability can be view-only and never implies editing.',
       providers: providerCells,
     },
   };

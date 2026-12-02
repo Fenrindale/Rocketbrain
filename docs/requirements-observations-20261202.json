@@ -1,7 +1,41 @@
 {
   "schemaVersion": 1,
-  "asOf": "2026-12-02",
+  "asOf": "2026-12-03",
   "purpose": "Direct installed reference and Rocketbrain gate observations; append one evidence-backed record per canonical requirement ID, channel and gate.",
-  "observations": [],
+  "observations": [
+    {
+      "requirementId": "IDEA-WF-IMPORT-001",
+      "channel": "referenceInstalled",
+      "gate": "dialogOrPopup",
+      "status": "blocked",
+      "evidence": {
+        "version": "IntelliJ IDEA 2026.3",
+        "fixtureId": "synthetic-single-pom-20261203",
+        "recordPath": "docs/idea-import-trust-dialog-observation-20261203.md"
+      }
+    },
+    {
+      "requirementId": "IDEA-WF-IMPORT-001",
+      "channel": "referenceInstalled",
+      "gate": "inputAndCancel",
+      "status": "blocked",
+      "evidence": {
+        "version": "IntelliJ IDEA 2026.3",
+        "fixtureId": "synthetic-single-pom-20261203",
+        "recordPath": "docs/idea-import-trust-dialog-observation-20261203.md"
+      }
+    },
+    {
+      "requirementId": "P0-SCREEN-009",
+      "channel": "referenceInstalled",
+      "gate": "dialogOrPopup",
+      "status": "blocked",
+      "evidence": {
+        "version": "DataGrip 2026.3",
+        "fixtureId": "isolated-empty-profile-20261203",
+        "recordPath": "docs/datagrip-data-source-entry-observation-20261203.md"
+      }
+    }
+  ],
   "providerObservations": []
 }

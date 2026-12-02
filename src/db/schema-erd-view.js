@@ -12,6 +12,12 @@ function diagramClient({ card, maxPosition }) {
   function send(type, more = {}) {
     if (current) vscode.postMessage({ type, token: current.token, ...more });
   }
+  window.addEventListener('keydown', event => {
+    if (current?.popup && event.key === 'Escape') {
+      event.preventDefault();
+      send('closePopup');
+    }
+  });
 
   function colors() {
     const styles = getComputedStyle(document.body);
@@ -203,6 +209,7 @@ function diagramClient({ card, maxPosition }) {
     const hit = [...layout.positions].reverse().find(item => x >= item.x && x <= item.x + card.width && y >= item.y && y <= item.y + card.height);
     if (!hit) return;
     choose(hit.name, false);
+    if (current.popup) return;
     drag = { name: hit.name, dx: x - hit.x, dy: y - hit.y, x, y };
     canvas.setPointerCapture(event.pointerId);
   });
@@ -258,8 +265,8 @@ function diagramClient({ card, maxPosition }) {
       byId('scope').textContent = ['Visible to the connected account', message.diagram.nodes.length + ' entities',
         message.diagram.foreignKeysLoaded ? '' : 'Foreign key metadata unavailable'].filter(Boolean).join(' · ');
       byId('logical').hidden = !message.logicalAvailable;
-      status.textContent = '';
-      byId('controls').disabled = false;
+      status.textContent = message.popup ? 'Preview · Esc to close' : '';
+      byId('controls').disabled = message.popup === true;
       draw(); showDetails();
     } else if (message?.token === current?.token && message.type === 'layout') {
       layout = structuredClone(message.layout);

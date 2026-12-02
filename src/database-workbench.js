@@ -1832,6 +1832,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     refreshProjectTree() { project.refresh(); },
     attachSavedConnectionTree(tree) { schemaTree.attachConnectionTree(tree); },
     attachJdbcSource(source) { schemaTree.attachJdbcSource(source); },
+    attachSchemaCatalog(catalog) { schemaTree.attachSchemaCatalog(catalog); },
     refreshDatabaseExplorer() { schemaTree.refresh(); },
     selectedDatabaseProfileId() {
       const node = databaseTreeView?.visible && databaseTreeView.activeItem;

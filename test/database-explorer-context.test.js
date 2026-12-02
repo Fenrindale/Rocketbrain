@@ -96,6 +96,72 @@ test('Explorer keeps unsaved source and SQLite demo tree behavior', () => {
   f.tree.dispose();
 });
 
+test('Explorer projects selected schemas and paged object kinds into the same data-source tree', async () => {
+  const f = fixture();
+  let selected = ['app', 'audit'];
+  const catalog = { selection: () => ({ schemas: selected }),
+    onDidChange: () => ({ dispose() {} }),
+    async visibleSchemas() { return { names: ['app', 'audit', 'reporting'],
+      kinds: [{ kind: 'table', label: 'Tables' }, { kind: 'view', label: 'Views' }] }; },
+    async list(schema, kind, after) {
+      assert.equal(schema, 'audit');
+      assert.equal(kind, 'table');
+      return after ? { items: [{ schema, kind, name: 'events_archive' }], next: '' } :
+        { items: [{ schema, kind, name: 'events' }], next: 'page-2' };
+    } };
+  f.tree.attachSchemaCatalog(catalog);
+  const children = f.tree.getChildren(f.saved);
+  assert.deepEqual(children.map(item => item.kind), ['schemaSelector', 'schema', 'catalogSchema']);
+  assert.equal(children[0].command.command, 'rocketbrain.schemaCatalog.select');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(f.tree.getChildren(f.saved)[0].description, '2 of 3 shown');
+  const audit = children[2];
+  assert.equal(audit.schemaName, 'audit');
+  const groups = await f.tree.getChildren(audit);
+  assert.deepEqual(groups.map(item => item.label), ['Tables', 'Views']);
+  const first = await f.tree.getChildren(groups[0]);
+  assert.deepEqual(first.map(item => item.label), ['events', 'More…']);
+  assert.deepEqual((await f.tree.getChildren(first[1])).map(item => item.label), ['events_archive']);
+  assert.equal(first[0].command.command, commands.goToDdl);
+  assert.equal(first[0].command.arguments[0], first[0]);
+  selected = ['app'];
+  assert.deepEqual(await f.tree.getChildren(audit), []);
+  f.tree.dispose();
+});
+
+test('Explorer routes selected external schema inspection and rejects stale catalog nodes', async () => {
+  const f = fixture();
+  let selected = ['app', 'audit'];
+  const opened = [];
+  const catalog = { selection: () => ({ schemas: selected }),
+    onDidChange: () => ({ dispose() {} }),
+    async visibleSchemas() { return { names: ['app', 'audit'], kinds: [{ kind: 'table', label: 'Tables' }] }; },
+    async list(schema, kind) { return { items: [{ schema, kind, name: 'events' }], next: '' }; },
+    async open(object) { opened.push(object); return object; } };
+  f.tree.attachSchemaCatalog(catalog);
+  const audit = f.tree.getChildren(f.saved).find(item => item.kind === 'catalogSchema');
+  const [kind] = await f.tree.getChildren(audit);
+  const [object] = await f.tree.getChildren(kind);
+  const actions = createDatabaseExplorerActions(f.vscode,
+    { database: f.database, dbConnections: f.dbConnections, schemaCatalog: catalog });
+  await actions.selectSchema(f.saved);
+  await actions.refresh(audit);
+  await actions.goToDdl(object);
+  await actions.copyReference(audit);
+  await actions.copyReference(object);
+  assert.deepEqual(f.calls.map(call => call[0]), [
+    'rocketbrain.schemaCatalog.select', 'rocketbrain.schemaCatalog.refresh', 'clipboard', 'clipboard'
+  ]);
+  assert.deepEqual(opened, [{ schema: 'audit', kind: 'table', name: 'events' }]);
+  assert.equal(f.calls[2][1], '`audit`');
+  assert.equal(f.calls[3][1], '`audit`.`events`');
+  selected = ['app'];
+  await assert.rejects(actions.copyReference(object), /no longer shown/);
+  f.state.epoch++;
+  await assert.rejects(actions.goToDdl(object), /no longer shown/);
+  f.tree.dispose();
+});
+
 test('Explorer routes each supported action to the selected node and preserves review flows', async () => {
   const f = fixture();
   await f.actions.newConsole(f.saved);
@@ -249,6 +315,35 @@ test('Explorer source management preserves the exact saved profile selection', a
   await assert.rejects(f.actions.connectSource(f.schema), /correct Database Explorer node/);
 });
 
+test('Explorer diagram submenu and shortcuts route the focused table to editor or popup', async () => {
+  const f = fixture();
+  f.database.selectedDatabaseExplorerItem = () => f.tableNode;
+  await f.actions.diagram();
+  await f.actions.diagramPopup();
+  assert.deepEqual(f.calls.map(call => call[0]), [
+    'rocketbrain.schema.diagram', 'rocketbrain.schema.diagramPopup'
+  ]);
+  assert.ok(f.calls.every(call => call[1] === f.tableNode));
+  f.state.epoch++;
+  await assert.rejects(f.actions.diagramPopup(), /changed/);
+
+  const parent = manifest.contributes.menus['view/item/context'].filter(item =>
+    item.submenu === 'rocketbrain.db.explorer.diagramsMenu');
+  assert.equal(parent.length, 1, 'Code OSS accepts each submenu only once per parent menu');
+  assert.ok(parent.some(item => menuMatchesNode(item, f.tableNode.contextValue)));
+  assert.ok(parent.some(item => menuMatchesNode(item, f.saved.contextValue)));
+  assert.ok(parent.every(item => item.when.includes('!rocketbrain.offlineMetadataActive')));
+  assert.deepEqual(manifest.contributes.menus['rocketbrain.db.explorer.diagramsMenu']
+    .map(item => item.command), [commands.diagram, commands.diagramPopup]);
+  for (const [command, key] of [[commands.diagram, 'ctrl+alt+shift+u'],
+    [commands.diagramPopup, 'ctrl+alt+u']]) {
+    assert.ok(manifest.contributes.keybindings.some(binding =>
+      binding.command === command && binding.key === key &&
+      binding.when.includes('focusedView == rocketbrain.databases') &&
+      binding.when.includes('listFocus')));
+  }
+});
+
 test('Explorer rejects stale source, switched connection, stale object, offline metadata, and untrusted workspace', async () => {
   const f = fixture();
   f.row.revision++;
@@ -317,6 +412,11 @@ test('Explorer manifest contributes each command at its supported node and remov
   assert.ok(placed(commands.goToDdl, 'rocketbrain.tableColumn'));
   assert.ok(placed(commands.rename, 'rocketbrain.tableColumn'));
   assert.ok(placed(commands.copyReference, 'rocketbrain.tableColumn'));
+  for (const node of ['rocketbrain.catalogSchema', 'rocketbrain.catalogObject']) {
+    assert.ok(placed(commands.refresh, node));
+    assert.ok(placed(commands.copyReference, node));
+  }
+  assert.ok(placed(commands.goToDdl, 'rocketbrain.catalogObject'));
   assert.ok(!menus.some(item => item.command === 'rocketbrain.schema.renameColumn' &&
     item.when.includes('viewItem == rocketbrain.table')));
   assert.ok(!menus.some(item => item.command === 'rocketbrain.schema.editTable' &&

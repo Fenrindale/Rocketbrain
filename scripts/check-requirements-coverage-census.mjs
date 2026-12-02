@@ -154,13 +154,21 @@ assert.equal(providerMatrix.providers.length, 51);
 assert.equal(new Set(providerMatrix.providers.map((row) => row.provider)).size, 51);
 const cells = providerMatrix.providers.flatMap((row) => Object.values(row.stages));
 assert.equal(cells.length, 204);
-assert.equal(cells.filter((cell) => cell.referenceApplicability === 'documented-applicable').length, 74);
-assert.equal(cells.filter((cell) => cell.referenceApplicability === 'undetermined').length, 130);
+assert.equal(cells.filter((cell) => cell.referenceApplicability === 'documented-applicable').length, 138);
+assert.equal(cells.filter((cell) => cell.referenceApplicability === 'undetermined').length, 66);
 const providerEvidence = JSON.parse(fs.readFileSync(path.join(root,
   'docs/datagrip-provider-stage-evidence-20261202.json'), 'utf8'));
 const evidenceKeys = new Set(providerEvidence.evidence.flatMap((record) =>
   record.providers.map((provider) => `${provider}/${record.stage}`)));
-assert.equal(evidenceKeys.size, 21);
+const articleScan = JSON.parse(fs.readFileSync(path.join(root,
+  'docs/datagrip-provider-article-scan-20261203.json'), 'utf8'));
+assert.equal(articleScan.records.length, 29);
+for (const record of articleScan.records) {
+  for (const stage of ['explorer', 'query', 'grid']) {
+    evidenceKeys.add(`${record.provider}/${stage}`);
+  }
+}
+assert.equal(evidenceKeys.size, 87);
 assert.equal(ledger.counts.providerDirectEvidenceCells, evidenceKeys.size);
 for (const provider of providerMatrix.providers) {
   assert.deepEqual(Object.keys(provider.stages), providerMatrix.stages, `${provider.provider} stage coverage`);

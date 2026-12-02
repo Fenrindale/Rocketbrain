@@ -28,6 +28,7 @@ function parseDiagramPng(value) {
 
 function registerSchemaDiagrams(context, vscode, { database }) {
   let frame, panel, epoch, generation = 0, disposed = false, pending, refreshing = false;
+  let popupFrame, popupPanel;
   const subscriptions = [];
   const crossReviews = new Map();
 
@@ -90,6 +91,38 @@ function registerSchemaDiagrams(context, vscode, { database }) {
       keepPositions, logicalAvailable: Boolean(current.profileScope) });
   }
 
+  function focusFromExplorer(item) {
+    if (!item) return undefined;
+    if (item.kind && !['profile', 'database', 'schema', 'table', 'column'].includes(item.kind)) {
+      throw new Error('Select an object from the active schema for this diagram.');
+    }
+    const catalog = database.catalogSnapshot();
+    tableInventory(catalog);
+    const profile = database.activeConnectionProfile?.();
+    if (item.kind === 'profile' && (item.profileId !== profile?.id ||
+        item.profileDatabase !== undefined && item.profileDatabase !== catalog.database)) {
+      throw new Error('Connect to the selected data source before opening its diagram.');
+    }
+    if (item.catalogConnection !== undefined) {
+      const live = database.liveCatalogIdentity?.();
+      if (!live || !database.liveCatalogSnapshot?.() ||
+          item.catalogConnection !== live.connection || item.catalogEpoch !== live.epoch ||
+          item.catalogDatabase !== live.database || item.schemaName && item.schemaName !== live.database ||
+          item.catalogProfileId !== (profile?.id ?? undefined)) {
+        throw new Error('The selected database object changed. Select it again.');
+      }
+    }
+    if (!item.table) return undefined;
+    const observed = tableInventory(catalog).find(value => value.name === item.table.name &&
+      (!item.table.kind || value.kind === item.table.kind));
+    if (!observed || item.catalogTableFingerprint &&
+        (JSON.stringify(observed) !== item.catalogTableFingerprint ||
+          JSON.stringify(item.table) !== item.catalogTableFingerprint)) {
+      throw new Error('The selected table or view changed. Refresh and select it again.');
+    }
+    return observed.name;
+  }
+
   function status(token, text) {
     if (frame?.token === token) post({ type: 'status', token, text });
   }
@@ -122,6 +155,13 @@ function registerSchemaDiagrams(context, vscode, { database }) {
       if (!current) return;
       trusted();
       if (current.generation !== generation) throw new Error('The catalog changed while opening the diagram.');
+      if (panel && frame?.generation === generation && frame.diagram.identity === current.diagram.identity &&
+          frame.diagram.focus === current.diagram.focus && frame.layoutRevision === current.layoutRevision &&
+          frame.logicalRevision === current.logicalRevision &&
+          digest(frame.diagram.edges) === digest(current.diagram.edges)) {
+        panel.reveal?.();
+        return { token: frame.token, diagram: structuredClone(frame.diagram), layout: structuredClone(frame.layout) };
+      }
       frame = current;
       if (!panel) {
         panel = vscode.window.createWebviewPanel('rocketbrain.schemaDiagram', 'Schema Diagram', vscode.ViewColumn.One, {
@@ -135,6 +175,36 @@ function registerSchemaDiagrams(context, vscode, { database }) {
         });
         shown.webview.html = diagramHtml(randomBytes(24).toString('hex'));
       } else { panel.reveal?.(); publish(current); }
+      panel.title = `Schema Diagram · ${current.diagram.focus || current.diagram.database}`;
+      return { token: current.token, diagram: structuredClone(current.diagram), layout: structuredClone(current.layout) };
+    });
+  }
+
+  async function openPopup({ focus, allowPrompt = false } = {}) {
+    return exclusive(async () => {
+      const current = await selectFocus(focus, allowPrompt);
+      if (!current) return;
+      trusted();
+      if (current.generation !== generation) throw new Error('The catalog changed while opening the diagram.');
+      popupPanel?.dispose();
+      popupFrame = current;
+      const shown = vscode.window.createWebviewPanel('rocketbrain.schemaDiagramPopup',
+        `Diagram Preview · ${current.diagram.focus || current.diagram.database}`,
+        { viewColumn: vscode.ViewColumn?.Beside ?? vscode.ViewColumn?.One, preserveFocus: false },
+        { enableScripts: true, retainContextWhenHidden: false, localResourceRoots: [] });
+      popupPanel = shown;
+      const messages = shown.webview.onDidReceiveMessage(message => {
+        if (shown !== popupPanel) return;
+        if (message?.type === 'ready') {
+          void shown.webview.postMessage({ type: 'diagram', token: current.token, diagram: current.diagram,
+            layout: current.layout, defaultLayout: current.placement, popup: true, logicalAvailable: false });
+        } else if (message?.type === 'closePopup' && message.token === popupFrame?.token) shown.dispose();
+      });
+      shown.onDidDispose(() => {
+        messages.dispose();
+        if (popupPanel === shown) { popupPanel = undefined; popupFrame = undefined; }
+      });
+      shown.webview.html = diagramHtml(randomBytes(24).toString('hex'));
       return { token: current.token, diagram: structuredClone(current.diagram), layout: structuredClone(current.layout) };
     });
   }
@@ -414,10 +484,15 @@ function registerSchemaDiagrams(context, vscode, { database }) {
     generation++;
     crossReviews.clear();
     frame = undefined;
+    popupPanel?.dispose();
     if (!refreshing) post({ type: 'stale', text: 'The connection or catalog changed. Reopen Schema Diagram.' });
   }));
   subscriptions.push(vscode.commands.registerCommand('rocketbrain.schema.diagram', async item => {
-    try { return await openDiagram({ focus: item?.table?.name, allowPrompt: true }); }
+    try { return await openDiagram({ focus: focusFromExplorer(item), allowPrompt: true }); }
+    catch (error) { if (!disposed) await vscode.window.showErrorMessage('Rocketbrain Diagram: ' + error.message); }
+  }));
+  subscriptions.push(vscode.commands.registerCommand('rocketbrain.schema.diagramPopup', async item => {
+    try { return await openPopup({ focus: focusFromExplorer(item), allowPrompt: true }); }
     catch (error) { if (!disposed) await vscode.window.showErrorMessage('Rocketbrain Diagram: ' + error.message); }
   }));
   subscriptions.push(vscode.commands.registerCommand('rocketbrain.schema.logicalAcrossSchemas', async () => {
@@ -425,7 +500,7 @@ function registerSchemaDiagrams(context, vscode, { database }) {
     catch (error) { if (!disposed) await vscode.window.showErrorMessage('Rocketbrain Relationships: ' + error.message); }
   }));
 
-  return { openDiagram, saveLayout: (token, layout) => exclusive(() => saveLayout(token, layout)), layoutDocument, importLayout,
+  return { openDiagram, openPopup, saveLayout: (token, layout) => exclusive(() => saveLayout(token, layout)), layoutDocument, importLayout,
     addRelation: (token, input) => exclusive(() => addRelation(token, input)),
     removeRelation: (token, id) => exclusive(() => removeRelation(token, id)),
     listCrossRelations,
@@ -437,6 +512,7 @@ function registerSchemaDiagrams(context, vscode, { database }) {
       disposed = true;
       for (const subscription of subscriptions) subscription.dispose();
       panel?.dispose();
+      popupPanel?.dispose();
       crossReviews.clear();
       await pending?.catch(() => {});
     } };
