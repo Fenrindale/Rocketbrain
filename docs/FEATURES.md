@@ -1,6 +1,6 @@
 # 기능별 현재 상태
 
-Rocketbrain 확장 0.182.0과 Desktop 0.28.0 소스 기준. IntelliJ IDEA 120개와 DataGrip 96개, 총 216개 항목을 유지한다. [0.28.0 개발 채널 릴리스](https://github.com/Fenrindale/Rocketbrain/releases/tag/desktop-v0.28.0)를 공개했고, 최신 안정 릴리스는 0.26.0이다.
+Rocketbrain 확장 0.182.1과 Desktop 0.28.1 소스 기준. IntelliJ IDEA 120개와 DataGrip 96개, 총 216개 항목을 유지한다. [0.28.1 개발 채널 릴리스](https://github.com/Fenrindale/Rocketbrain/releases/tag/desktop-v0.28.1)를 공개했고, 최신 안정 릴리스는 0.26.0이다.
 
 아래 합계는 이전 확장과 제한된 범위 검증의 기록이다. 현재 독립 앱에서 쓸 수 있는 기능과 원본 제품의 동등성 판정은 [Desktop 기능 재점검](functional-parity-audit-20261201.md)에서 별도로 확인한다. 지원 범위와 공개 소스 경로는 [전체 판정 데이터](feature-status.json)에 있다.
 
@@ -13,6 +13,8 @@ IntelliJ 프로젝트 가져오기는 기존 기능표에 독립 흐름으로 �
 두 제품의 설치본 초기 화면을 다시 관찰하고 216개 항목을 사용자 흐름에 매핑했다. 독립 흐름이 빠졌거나 과도하게 묶인 6개 요구사항도 보충했다. [1.0 요구사항 기준](reference-product-requirements-20261201.md)에 직접 본 화면과 공식 문서에서만 확인한 동작을 구분했다. [행별 등록부](reference-requirements-20261201.json)에는 기존 범위와 이번 관찰·동등성 미판정 상태를 남겼다.
 
 현재 소스에서는 Java Home·프로젝트 가져오기·소스 루트 검토, 첫 실행의 검토 후 VS Code 편집기 설정 일부 가져오기, Edit/View 메뉴의 찾기·북마크·화면 설정, DataGrip 프로젝트·Files, SQL 파일 실행·SQL Generator·파일을 표로 열기·전체 행 검색을 연결했다. **0.28.0 격리 설치본에서는 Spring Maven·Gradle 프로젝트 가져오기와 MySQL 8.4.13·MariaDB 11.4.8의 연결→SQL→그리드 편집·커밋→외부 조회를 직접 확인했다.** DataGrip 기본 오른쪽의 별도 OUTLINE 탭을 제거하고 기본 결과 패널의 첫 행 가시성을 고쳤다. 원본 제품의 전체 화면·팝업·기능 동등성 판정은 없다. [이번 구현 범위](reference-implementation-20261201.md) · [0.28.0 설치본 검증](desktop-0280-installed-verification-20261202.md)
+
+IDEA-015의 Ctrl+클릭 실패를 0.28.1에서 다시 조사했다. 설치된 IntelliJ IDEA 2026.3의 링크·선언 미리보기·새 탭 이동·뒤로 가기를 [직접 관찰](idea-ctrl-click-observation-20261202.md)했다. Rocketbrain에서는 Gradle 8.4를 Java 25로 가져오던 호환성 문제와 시작 중 첫 클릭이 인덱싱 전에 소멸하는 문제를 수정했다. **0.28.1 격리 설치본의 17모듈 Gradle 프로젝트에서 시작 중 한 번 누른 Ctrl+클릭이 추가 입력 없이 82.2초 후 선언으로 이동했다.** 준비 후 링크·소스 선언 팝업·모듈 간 이동·뒤로 가기·JDK 정의 열기와 Database 모드로 연 Spring Maven 프로젝트의 Java 선언 이동도 확인했다. [실제 설치본 검증과 남은 범위](java-ctrl-click-0281-installed-verification-20261202.md)
 
 Desktop Windows 키맵은 JetBrains 2026.3 공식 자료에서 선정한 400개 입력·동작 쌍을 추적한다. 기존 릴리스 기록은 이 400개가 연결되고 설치본에서 검증됐다고 판정했다. 새 작업 화면의 메뉴·도구창 흐름과 함께 다시 대조할 범위는 남아 있다. [키맵 목록과 근거](windows-keymap-audit.json)
 

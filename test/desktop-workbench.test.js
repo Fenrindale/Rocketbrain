@@ -6,7 +6,7 @@ const path = require('node:path');
 const { setImmediate: flush } = require('node:timers/promises');
 const test = require('node:test');
 const vm = require('node:vm');
-const { compiledRegistration, patchListContextMenu } = require('../desktop/patch-workbench.cjs');
+const { compiledRegistration, patchListContextMenu, patchJavaDefinitionPreview } = require('../desktop/patch-workbench.cjs');
 
 const exclusiveNativeCommands = [
   'workbench.action.showCommands', 'workbench.view.extensions', 'workbench.extensions.installExtension',
@@ -24,6 +24,16 @@ test('list context menus keep Shift+F10 and let chords with other modifiers reac
     assert.equal([...result.matchAll(/!\w+\.ctrlKey\s*&&\s*!\w+\.altKey\s*&&\s*!\w+\.metaKey/g)].length, 2);
     assert.throws(() => patchListContextMenu(result, compiled), /insertion point/);
   }
+});
+
+test('Java definition hover keeps the link but avoids a second one-word preview when a hover provider exists', () => {
+  const compiled = 'this.addDecoration(n,u?new ve().appendCodeblock(p||"",u):void 0)';
+  const patched = patchJavaDefinitionPreview(compiled, true);
+  assert.match(patched, /p==="java"&&this\.languageFeaturesService\.hoverProvider\.has\(this\.editor\.getModel\(\)\)/);
+  assert.match(patched, /:u\?new ve\(\)\.appendCodeblock/);
+  assert.throws(() => patchJavaDefinitionPreview(patched, true), /insertion point/);
+  const source = "previewValue ? new MarkdownString().appendCodeblock(languageId ? languageId : '', previewValue) : undefined";
+  assert.match(patchJavaDefinitionPreview(source), /languageId === 'java'.*hoverProvider\.has/);
 });
 
 test('compiled desktop file commands resolve native explorer and clipboard services', async () => {

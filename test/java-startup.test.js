@@ -2,9 +2,23 @@
 
 const assert=require('node:assert/strict');
 const {test}=require('node:test');
-const {registerJavaAutostart, registerJavaDefinitionStartup, createDefinitionReadiness}=require('../src/java/startup');
+const {registerJavaAutostart, registerJavaDefinitionStartup, createDefinitionReadiness,
+  javaEngineAllowed}=require('../src/java/startup');
 
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
+
+test('Database layout keeps Java definition navigation available only when a local Java editor is open', () => {
+  const java = { languageId: 'java', uri: { scheme: 'file' }, isClosed: false };
+  const sql = { languageId: 'sql', uri: { scheme: 'file' }, isClosed: false };
+  assert.equal(javaEngineAllowed(true, 'datagrip', []), false);
+  assert.equal(javaEngineAllowed(true, 'datagrip', [sql]), false);
+  assert.equal(javaEngineAllowed(true, 'datagrip', [{ ...java, isClosed: true }]), false);
+  assert.equal(javaEngineAllowed(true, 'datagrip', [{ ...java, uri: { scheme: 'untitled' } }]), false);
+  assert.equal(javaEngineAllowed(true, 'datagrip', [sql, java]), true);
+  assert.equal(javaEngineAllowed(true, 'intellij', []), true);
+  assert.equal(javaEngineAllowed(true, undefined, [java]), false);
+  assert.equal(javaEngineAllowed(false, undefined, []), true);
+});
 
 test('global extension startup leaves unrelated workspaces idle and admits local JVM context',async () => {
   const events=new Map(),errors=[];
@@ -158,19 +172,55 @@ test('Java definitions wait for the project import signal and stop waiting on ca
       return { dispose() { live--; } };
     }
   };
-  const request = readiness.wait(token).then(() => { settled = true; });
+  const request = readiness.wait(token).then(result => { settled = true; return result; });
   await tick();
   assert.equal(settled, false);
   cancel();
-  await request;
+  assert.equal(await request, false);
   assert.equal(live, 0);
 
   settled = false;
-  const next = readiness.wait(token).then(() => { settled = true; });
+  const next = readiness.wait(token).then(result => { settled = true; return result; });
   await tick();
   assert.equal(settled, false);
   readiness.complete();
-  await next;
-  await readiness.wait(token);
+  assert.equal(await next, true);
+  assert.equal(await readiness.wait(token), true);
   assert.equal(live, 0);
+});
+
+test('Java definition readiness keeps slow imports pending and does not query after timeout or stop', async () => {
+  const token = { isCancellationRequested: false,
+    onCancellationRequested() { return { dispose() {} }; } };
+  const slow = createDefinitionReadiness(80);
+  const pending = slow.wait(token);
+  await new Promise(resolve => setTimeout(resolve, 35));
+  slow.complete();
+  assert.equal(await pending, true);
+
+  const expired = createDefinitionReadiness(2);
+  assert.equal(await expired.wait(token), false);
+  expired.complete();
+  assert.equal(await expired.wait(token), true);
+
+  const stopped = createDefinitionReadiness(80);
+  const abandoned = stopped.wait(token);
+  stopped.stop();
+  stopped.complete();
+  assert.equal(await abandoned, false);
+  assert.equal(await stopped.wait(token), false);
+});
+
+test('default Java import wait still accepts a definition after thirty seconds', async () => {
+  let time = 0;
+  const token = { isCancellationRequested: false,
+    onCancellationRequested() { return { dispose() {} }; } };
+  const readiness = createDefinitionReadiness(undefined, () => time);
+  time = 31000;
+  let settled = false;
+  const waiting = readiness.wait(token).then(value => { settled = true; return value; });
+  await tick();
+  assert.equal(settled, false);
+  readiness.complete();
+  assert.equal(await waiting, true);
 });

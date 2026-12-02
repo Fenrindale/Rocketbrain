@@ -8558,9 +8558,10 @@
       "priorityItem": "J01",
       "officialSource": "https://resources.jetbrains.com/storage/products/intellij-idea/docs/IntelliJIDEA_ReferenceCard.pdf",
       "windowsEvidence": {
-        "record": "docs/desktop-keymap-080-verification.json",
-        "step": "Java editor → Ctrl+Click"
-      }
+        "record": "docs/java-ctrl-click-0281-installed-verification-20261202.md",
+        "step": "17-module Gradle 8.4 Java editor → one Ctrl+Click during startup → definition after indexing; ready-state Ctrl+hover and Ctrl+Click; Spring Maven Java editor in Database mode → Ctrl+Click"
+      },
+      "previousWindowsEvidence": "docs/desktop-keymap-080-verification.json"
     },
     {
       "id": "S03",

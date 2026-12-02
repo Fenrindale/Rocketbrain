@@ -14,7 +14,9 @@ const { resolveNullChecks, nullCheckUpdates } = require('./null-checks');
 const { configureNullChecks } = require('./null-checks-vscode');
 const { hash, indexScope, indexStorage, readGeneration } = require('./workspace-index');
 const { registerWorkspaceIndex } = require('./workspace-index-vscode');
-const { registerJavaAutostart, registerJavaDefinitionStartup, createDefinitionReadiness } = require('./startup');
+const { registerJavaAutostart, registerJavaDefinitionStartup, createDefinitionReadiness, javaEngineAllowed } = require('./startup');
+const { resolveGradleImportJdk, inspectJdk } = require('./gradle-runtime-compat');
+const { compactJavaDefinitionHover } = require('./definition-hover');
 const { registerBasicCompletionCycle, registerSecondBasicCompletion } = require('./second-basic-completion');
 
 function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
@@ -37,7 +39,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
   let client, lastSettings, fileWatcher, debuggerController, disposing, containerOwner, definitionReadiness, epoch = 0;
   let workspaceMode, setup, autostart;
   let setupPrompted = false;
-  const javaModeActive = () => !desktop || (workspaceMode !== undefined && workspaceMode !== 'datagrip');
+  const javaModeActive = () => javaEngineAllowed(desktop, workspaceMode, vscode.workspace.textDocuments);
   const canStartDesktop = () => javaModeActive() && Boolean(vscode.workspace.workspaceFolders?.length ||
     vscode.workspace.textDocuments.some(document => document.uri.scheme === 'file' && ['java', 'kotlin', 'groovy'].includes(document.languageId)));
   status.command = desktop ? 'rocketbrain.java.setup' : 'rocketbrain.javaSupport';
@@ -53,11 +55,11 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
   }
   function showStatus() {
     const next = state.state;
-    const indexing = next === 'running' && definitionReadiness && !definitionReadiness.isReady;
-    const label = indexing ? 'Indexing' : next === 'running' ? 'Ready' : next === 'starting' ? 'Starting' :
+    const indexing = (next === 'starting' || next === 'running') && definitionReadiness && !definitionReadiness.isReady;
+    const label = indexing ? next === 'starting' ? 'Importing' : 'Indexing' : next === 'running' ? state.gradleImportIssue ? 'Gradle JVM needed' : 'Ready' : next === 'starting' ? 'Starting' :
       next === 'configuration-required' ? 'Setup' : next;
     status.text = `$(coffee) Rocketbrain Java · ${label}`;
-    status.tooltip = indexing ? 'Java is connected. Wait for project indexing before navigating to definitions.' : state.message;
+    status.tooltip = indexing ? 'Java project import is in progress. Definition links become available when indexing finishes; requests wait up to three minutes.' : state.message;
     if (javaModeActive()) status.show(); else status.hide();
     void vscode.commands.executeCommand('setContext', 'rocketbrain.javaEngineState', indexing ? 'indexing' : next);
     setup?.refresh();
@@ -137,15 +139,24 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
       const gradleAnnotationProcessing = config.get('annotationProcessing.gradleEnabled',false) === true;
       const bundle = desktop ? await updateManagedDebugger(managedEngine, { javaHome, serverPath, debugBundlePath },
         message => output.appendLine(message)) : debugBundlePath;
+      const gradleImport = resolveGradleImportJdk({ workspaceFolders: vscode.workspace.workspaceFolders || [],
+        engineJavaHome: javaHome, configuredGradleJavaHome: config.get('gradleJavaHome') });
+      const gradleJavaHome = gradleImport.javaHome;
+      if (gradleImport.selectedAutomatically) {
+        const version = inspectJdk(gradleJavaHome)?.major;
+        output.appendLine(`Gradle import: selected installed Java ${version || 'compatible'} for wrapper ${
+          gradleImport.findings.map(item => item.gradleVersion).join(', ')}. The JDT language server keeps its configured JDK.`);
+      }
+      if (gradleImport.issue) output.appendLine(`Gradle import: ${gradleImport.issue}`);
       const launch = resolveLaunch({
         serverPath,javaHome,debugBundlePath:bundle,
         storagePath:index.storage,trustedWorkspace:vscode.workspace.isTrusted,
         lombokJar:config.get('annotationProcessing.lombokJar',''),gradleAnnotationProcessing,
-        cacheContext:{projectJdks:config.get('projectJdks',[]),gradleHome:config.get('gradleHome',''),gradleJavaHome:config.get('gradleJavaHome','')}
+        cacheContext:{projectJdks:config.get('projectJdks',[]),gradleHome:config.get('gradleHome',''),gradleJavaHome:gradleJavaHome || ''}
       });
       const extractInterfaceReplaceUsages = config.get('extractInterface.replaceUsages', false) === true;
       const settings = serverSettings(config.get('projectJdks', []), { gradleHome: config.get('gradleHome'),
-        gradleJavaHome: config.get('gradleJavaHome'),extractInterfaceReplaceUsages,gradleAnnotationProcessing,
+        gradleJavaHome,extractInterfaceReplaceUsages,gradleAnnotationProcessing,
         favoriteStaticMembers:config.get('staticImport.favorites'),includeSourceMethodDeclarations:desktop });
       const {profile:nullChecks,...nullAnalysis}=readNullChecks(config);
       settings.java.compile.nullAnalysis=nullAnalysis;
@@ -161,10 +172,19 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
         initializationOptions: { bundles: launch.bundles, workspaceFolders: (vscode.workspace.workspaceFolders || []).map(folder => folder.uri.toString()), settings, extendedClientCapabilities: { progressReportProvider: true, classFileContentsSupport: true, overrideMethodsPromptSupport: false, hashCodeEqualsPromptSupport: false, advancedOrganizeImportsSupport: false,advancedExtractRefactoringSupport:false } },
         synchronize: { fileEvents: fileWatcher },
         middleware: {
+          async provideHover(document, position, token, provide) {
+            const version = document.version;
+            const hover = await provide(document, position, token);
+            if (token.isCancellationRequested || document.isClosed || document.version !== version || client !== next) return;
+            if (!desktop || !hover) return hover;
+            const compact = await compactJavaDefinitionHover(vscode, hover);
+            if (token.isCancellationRequested || document.isClosed || document.version !== version || client !== next) return;
+            return compact;
+          },
           async provideDefinition(document, position, token, provide) {
             const version = document.version;
-            await readiness.wait(token);
-            if (token.isCancellationRequested || client !== next || document.isClosed ||
+            const indexed = await readiness.wait(token);
+            if (!indexed || token.isCancellationRequested || client !== next || document.isClosed ||
                 document.version !== version || !vscode.workspace.isTrusted) return;
             return provide(document, position, token);
           },
@@ -205,7 +225,8 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
         markdown: { isTrusted: false }
       });
       state = { ...state, serverPath: launch.serverPath, javaHome: launch.javaHome, debugBundlePath: launch.bundles[0], debugBuild: launch.debugBuild, runtimeIdentity: launch.identity,
-        workspaceData: launch.data,indexGeneration:index.generation,extractInterfaceReplaceUsages,annotationProcessing:launch.annotationProcessing,nullChecks };
+        workspaceData: launch.data,indexGeneration:index.generation,extractInterfaceReplaceUsages,annotationProcessing:launch.annotationProcessing,nullChecks,
+        gradleJavaHome,gradleImportIssue:gradleImport.issue };
       client = next;
       definitionReadiness = readiness;
       update('starting', 'Starting the independent Eclipse JDT Language Server.');
@@ -225,7 +246,8 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
       const processing = launch.annotationProcessing;
       output.appendLine('Java editor annotation processing: Maven follows the POM, Gradle processor sync '+
         (processing.gradle ? 'enabled' : 'disabled')+', Lombok editor agent '+(processing.lombok?.version || 'disabled')+'.');
-      update('running', 'Eclipse JDT LS is connected. Java completion, diagnostics, navigation and rename use this engine. Spring endpoints/settings currently use Rocketbrain source analysis, not Spring LS.');
+      update('running', 'Eclipse JDT LS is connected. Java completion, diagnostics, navigation and rename use this engine. Spring endpoints/settings currently use Rocketbrain source analysis, not Spring LS.' +
+        (gradleImport.issue ? ` Gradle project import needs attention: ${gradleImport.issue}` : ''));
       api.codeHints?.refresh();
     } catch (error) {
       const failed = client; client = undefined; lastSettings = undefined;
@@ -274,7 +296,9 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
         else update(priorState.state, priorState.message);
       } };
     }),
-    getState: () => ({ ...state, ready: state.state === 'running' && Boolean(definitionReadiness?.isReady), springMode: 'local-semantic-index', springLimit: 'Local source/configuration model; runtime and custom Conditions remain unknown. This is not the full Spring Language Server.' }),
+    getState: () => ({ ...state, ready: state.state === 'running' && Boolean(definitionReadiness?.isReady) && !state.gradleImportIssue,
+      indexingPending: (state.state === 'starting' || state.state === 'running') && Boolean(definitionReadiness && !definitionReadiness.isReady),
+      springMode: 'local-semantic-index', springLimit: 'Local source/configuration model; runtime and custom Conditions remain unknown. This is not the full Spring Language Server.' }),
     executeWorkspaceCommand: async (command, ...args) => {
       await api.start();
       if (!client || state.state !== 'running') throw new Error(state.message);
@@ -316,7 +340,9 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
       throw Error('Start the independent Java language server in a trusted workspace.');
     }
     const server=client;
-    await definitionReadiness?.wait(cancellation);
+    if (!await definitionReadiness?.wait(cancellation)) {
+      throw Error('Java project indexing has not finished. Check Rocketbrain Java status and try again.');
+    }
     if(client!==server||!vscode.workspace.isTrusted||cancellation?.isCancellationRequested) {
       throw Error('Java navigation changed or was cancelled while waiting for project indexing.');
     }
@@ -329,7 +355,9 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
     const server=client;
     const available=()=>server&&server===client&&state.state==='running'&&vscode.workspace.isTrusted&&!cancellation?.isCancellationRequested;
     if (!available()) throw Error('Start the independent Java language server before completing a Java expression.');
-    await definitionReadiness?.wait(cancellation);
+    if (!await definitionReadiness?.wait(cancellation)) {
+      throw Error('Java project indexing has not finished. Check Rocketbrain Java status and try again.');
+    }
     if (!available()) throw Error('Java completion was cancelled while waiting for indexing.');
     const result=await server.sendRequest('textDocument/completion',{...position,context:{triggerKind:1}},...(cancellation?[cancellation]:[]));
     if (!available()) throw Error('The Java language server changed during completion.');
@@ -394,7 +422,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
       const available = () => server && server === client && state.state === 'running' &&
         vscode.workspace.isTrusted && !token?.isCancellationRequested;
       if (!available()) return [];
-      await definitionReadiness?.wait(token);
+      if (!await definitionReadiness?.wait(token)) return [];
       if (!available()) return [];
       const result = await server.sendRequest(method, parameters, ...(token ? [token] : []));
       return available() ? result : [];
@@ -597,7 +625,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
   subscriptions.push(registerJavaDefinitionStartup(vscode, {
     async start(token) {
       await api.start();
-      await definitionReadiness?.wait(token);
+      return Boolean(await definitionReadiness?.wait(token));
     },
     provider: document => client?.getFeature('textDocument/definition')?.getProvider(document),
     isAvailable: () => {
@@ -621,6 +649,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
     }
   }, error => output.appendLine(error.message), javaModeActive);
   subscriptions.push(autostart);
+  subscriptions.push(vscode.workspace.onDidCloseTextDocument(showStatus));
   return api;
 }
 

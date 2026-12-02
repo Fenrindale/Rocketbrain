@@ -294,10 +294,10 @@ async function activate(context) {
   await require('./desktop-updater-vscode').registerDesktopUpdater(context, vscode);
   await require('./workspace-mode').registerWorkspaceMode(context, vscode, mode => {
     workspaceMode = mode;
-    agentSessions?.refresh();
+    agentSessions?.refresh?.();
     java.setWorkspaceMode(mode);
-    javaRunTools?.refresh();
-    void oracleDebugger?.refresh();
+    javaRunTools?.refresh?.();
+    void oracleDebugger?.refresh?.();
   }, { showAllTools: allows('allTools') });
   if (contextActions) context.subscriptions.push(contextActions);
   if (keyboardProfile) context.subscriptions.push(keyboardProfile);

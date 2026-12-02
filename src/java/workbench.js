@@ -9,6 +9,7 @@ const {registerSharedRuns}=require('./shared-run-vscode');
 const {createRuntimeReview}=require('./module-runtimes-vscode');
 const {registerMavenResolution}=require('./maven-resolution-vscode');
 const {registerSourceTarget}=require('./source-target-vscode');
+const {resolveGradleImportJdk,inspectJdk}=require('./gradle-runtime-compat');
 const { createRunAnything } = require('./run-anything');
 const { registerProjectImport } = require('./project-import-vscode');
 const IMPORT_BUDGET_MS=180000;
@@ -19,7 +20,15 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
  const trusted=()=>{if(disposed||!vscode.workspace.isTrusted)throw M.fail('Trust the local workspace before using Java project tools.');};
  const track=fn=>{const p=Promise.resolve().then(fn);operations.add(p);void p.finally(()=>operations.delete(p)).catch(()=>{});return p;};
  const config=()=>vscode.workspace.getConfiguration('rocketbrain.java'),roots=()=>M.workspaceRoots(vscode.workspace.workspaceFolders||[]),storage=path.join((context.storageUri||context.globalStorageUri).fsPath,'java-workbench');
- const tasks=new BuildTasks({runner:runner||nativeTaskRunner(vscode,{output,backgroundTasks}),storagePath:storage,roots,tools:p=>({javaHome:p.jdk||java.getState().javaHome,gradleHome:config().get('gradleHome'),mavenHome:config().get('mavenHome')})});
+ const tasks=new BuildTasks({runner:runner||nativeTaskRunner(vscode,{output,backgroundTasks}),storagePath:storage,roots,tools:p=>{
+  const engineJavaHome=java.getState().javaHome;
+  const gradle=p.tool==='gradle' ? resolveGradleImportJdk({workspaceFolders:roots(),engineJavaHome,
+   configuredGradleJavaHome:config().get('gradleJavaHome')}) : undefined;
+  const projectJdk=inspectJdk(p.jdk);
+  if(gradle?.issue&&(gradle.javaHome||!projectJdk||gradle.findings.some(item=>projectJdk.major>item.maxJava)))throw M.fail(gradle.issue);
+  return {javaHome:gradle?.javaHome||p.jdk||engineJavaHome,
+   gradleHome:config().get('gradleHome'),mavenHome:config().get('mavenHome')};
+ }});
  async function requestOnce(name,args,cancellation,operation){trusted();if(!ALLOWED.has(name))throw M.fail('Unsupported Java project command.');if(M.cancelled(cancellation))throw M.fail('Java project operation cancelled.');const explicit=operation?.kind==='explicit-project-configuration',timeout=explicit?Math.min(IMPORT_BUDGET_MS,operation.deadline-Date.now()):M.LIMITS.metadataMs,timeoutError=()=>M.fail(explicit?'Java project configuration exceeded its 180-second limit. Its job may still be running. Check Java output, then refresh project metadata instead of replaying import.':'Java project metadata timed out. Wait for import to finish and refresh again.');if(timeout<=0)throw timeoutError();const source=new vscode.CancellationTokenSource();let sub,timer,rejectCancelled;const interrupted=new Promise((_,reject)=>{rejectCancelled=reject;}),cancel=()=>{source.cancel();rejectCancelled(M.fail(explicit?'Java project configuration wait cancelled. Its job may still be running; inspect Java output and refresh metadata instead of replaying import.':'Java project operation cancelled.'));};if(cancellation?.onCancellationRequested)sub=cancellation.onCancellationRequested(cancel);else if(cancellation?.addEventListener){cancellation.addEventListener('abort',cancel,{once:true});sub={dispose:()=>cancellation.removeEventListener('abort',cancel)};}try{return await Promise.race([java.requestWorkspaceCommand?java.requestWorkspaceCommand(name,args,source.token):java.executeWorkspaceCommand(name,...args),interrupted,new Promise((_,reject)=>{timer=setTimeout(()=>{source.cancel();reject(timeoutError());},timeout);})]);}finally{clearTimeout(timer);sub?.dispose();source.dispose();}}
 
  async function request(name,args,cancellation,operation){for(;;){try{return await requestOnce(name,args,cancellation,operation);}catch(error){if(operation?.kind!=='explicit-project-configuration'||name!=='java.project.getSettings'||error?.code!==-32001||!/^Path must include project and resource name: \/[^/\r\n]{1,255}$/.test(error.message||''))throw error;await new Promise(resolve=>setTimeout(resolve,200));}}}

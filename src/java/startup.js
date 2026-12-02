@@ -4,6 +4,10 @@ const jvmLanguages = new Set(['java','kotlin','groovy']);
 const projectFiles = '**/{pom.xml,build.gradle,build.gradle.kts,build.sbt,*.java}';
 const excluded = '**/{.git,.gradle,node_modules,build,target,out,bin}/**';
 const javaSource = document => !document.isClosed && document.uri?.scheme==='file' && jvmLanguages.has(document.languageId);
+const javaEditorOpen = documents => documents.some(document =>
+  !document.isClosed && document.uri?.scheme === 'file' && document.languageId === 'java');
+const javaEngineAllowed = (desktop, workspaceMode, documents) =>
+  !desktop || (workspaceMode !== undefined && (workspaceMode !== 'datagrip' || javaEditorOpen(documents)));
 
 function registerJavaAutostart(vscode,start,reportError,allowsStart=()=>true) {
   let closed=false, admitted=false, generation=0;
@@ -48,7 +52,7 @@ function registerJavaDefinitionStartup(vscode, { start, provider, isAvailable })
       if (token.isCancellationRequested || !isAvailable() || provider(document)) return;
       const version = document.version;
       try {
-        await start(token);
+        if (await start(token) === false) return;
       } catch {
         // Java startup already publishes the failure and recovery action in its status item.
         return;
@@ -59,29 +63,32 @@ function registerJavaDefinitionStartup(vscode, { start, provider, isAvailable })
   });
 }
 
-function createDefinitionReadiness(timeout = 30000) {
+function createDefinitionReadiness(timeout = 180000, now = Date.now) {
   const { promise, resolve } = Promise.withResolvers();
-  const deadline = Date.now() + timeout;
-  let ready = false;
+  const deadline = now() + timeout;
+  let ready = false, stopped = false;
   return {
     get isReady() { return ready; },
-    complete() { ready = true; resolve(); },
-    stop: resolve,
+    complete() { if (!stopped) ready = true; resolve(); },
+    stop() { stopped = true; resolve(); },
     async wait(token) {
-      const remaining = deadline - Date.now();
-      if (ready || remaining <= 0 || token?.isCancellationRequested) return;
-      let timer, subscription;
+      const remaining = deadline - now();
+      if (ready || stopped || remaining <= 0 || token?.isCancellationRequested) {
+        return ready && !stopped && !token?.isCancellationRequested;
+      }
+      let timer, subscription, cancelled = false;
       try {
         await Promise.race([promise, new Promise(done => {
           timer = setTimeout(done, remaining);
-          subscription = token?.onCancellationRequested(done);
+          subscription = token?.onCancellationRequested(() => { cancelled = true; done(); });
         })]);
       } finally {
         clearTimeout(timer);
         subscription?.dispose();
       }
+      return ready && !stopped && !cancelled && !token?.isCancellationRequested;
     }
   };
 }
 
-module.exports = {registerJavaAutostart, registerJavaDefinitionStartup, createDefinitionReadiness};
+module.exports = {registerJavaAutostart, registerJavaDefinitionStartup, createDefinitionReadiness, javaEngineAllowed};

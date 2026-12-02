@@ -8,6 +8,8 @@ const { sourcePath: keyboardService, sourceSha256: keyboardServiceSha256, patchK
 const { patchCaretKeys, patchMouseController, patchMouseHandler, viewControllerPath, viewControllerSha256,
   mouseHandlerPath, mouseHandlerSha256 } = require('./editor-input.cjs');
 const { debugEditorActionsPath, debugEditorActionsSha256, patchDebugEditorActions } = require('./java-debug-shortcuts.cjs');
+const javaDefinitionPreviewPath = 'src/vs/editor/contrib/gotoSymbol/browser/link/goToDefinitionAtPosition.ts';
+const javaDefinitionPreviewSha256 = 'cbaefd41550a066fe7b88908bbbf855645290bd5cd4941f7790dc4cd3d43099f';
 
 const sourceEntry = 'src/vs/workbench/workbench.desktop.main.ts';
 const compiledEntry = 'out/vs/workbench/workbench.desktop.main.js';
@@ -89,6 +91,18 @@ function removeWelcomeRegistration(source, compiled = false) {
   return source;
 }
 
+function patchJavaDefinitionPreview(source, compiled = false) {
+  // The Java hover provider already includes the declaration signature. The
+  // generic Code OSS link contribution adds a second, often one-word preview.
+  // Retain its link decoration and all non-Java previews.
+  if (compiled) return replaceOriginal(source,
+    'this.addDecoration(n,u?new ve().appendCodeblock(p||"",u):void 0)',
+    'this.addDecoration(n,p==="java"&&this.languageFeaturesService.hoverProvider.has(this.editor.getModel())?void 0:u?new ve().appendCodeblock(p||"",u):void 0)');
+  return replaceOriginal(source,
+    "previewValue ? new MarkdownString().appendCodeblock(languageId ? languageId : '', previewValue) : undefined",
+    "languageId === 'java' && this.languageFeaturesService.hoverProvider.has(this.editor.getModel()) ? undefined :\n\t\t\t\t\tpreviewValue ? new MarkdownString().appendCodeblock(languageId ? languageId : '', previewValue) : undefined");
+}
+
 function installSourcePatch(checkout) {
   const entry = path.join(checkout, sourceEntry);
   const original = fs.readFileSync(entry, 'utf8').replaceAll('\r\n', '\n');
@@ -102,6 +116,7 @@ function installSourcePatch(checkout) {
   const viewControllerFile = path.join(checkout, viewControllerPath);
   const mouseHandlerFile = path.join(checkout, mouseHandlerPath);
   const debugEditorFile = path.join(checkout, debugEditorActionsPath);
+  const javaDefinitionFile = path.join(checkout, javaDefinitionPreviewPath);
   const browser = fs.readFileSync(browserFile, 'utf8').replaceAll('\r\n', '\n');
   const native = fs.readFileSync(nativeFile, 'utf8').replaceAll('\r\n', '\n');
   const welcome = fs.readFileSync(welcomeFile, 'utf8').replaceAll('\r\n', '\n');
@@ -110,6 +125,7 @@ function installSourcePatch(checkout) {
   const viewController = fs.readFileSync(viewControllerFile, 'utf8').replaceAll('\r\n', '\n');
   const mouseHandler = fs.readFileSync(mouseHandlerFile, 'utf8').replaceAll('\r\n', '\n');
   const debugEditor = fs.readFileSync(debugEditorFile, 'utf8').replaceAll('\r\n', '\n');
+  const javaDefinition = fs.readFileSync(javaDefinitionFile, 'utf8').replaceAll('\r\n', '\n');
   verify(browserTitlebar, digest(browser), base.browserTitlebarSha256);
   verify(nativeTitlebar, digest(native), base.nativeTitlebarSha256);
   verify(gettingStarted, digest(welcome), base.gettingStartedSha256);
@@ -118,6 +134,7 @@ function installSourcePatch(checkout) {
   verify(viewControllerPath, digest(viewController), viewControllerSha256);
   verify(mouseHandlerPath, digest(mouseHandler), mouseHandlerSha256);
   verify(debugEditorActionsPath, digest(debugEditor), debugEditorActionsSha256);
+  verify(javaDefinitionPreviewPath, digest(javaDefinition), javaDefinitionPreviewSha256);
   const browserPatched = insertBefore(browser, '\t\treturn value / (this.preventZoom', `\t\tif (isNative && !isMacintosh && !this.isAuxiliary) { value = ${titlebarHeight}; }\n`);
   const nativePatched = replaceOriginal(native, 'Math.round(height * getZoomFactor(getWindow(this.element)))',
     `Math.round((this.getId() === Parts.TITLEBAR_PART ? Math.min(height, ${windowControlsHeight}) : height) * getZoomFactor(getWindow(this.element)))`);
@@ -136,6 +153,7 @@ function installSourcePatch(checkout) {
   fs.writeFileSync(viewControllerFile, viewControllerPatched);
   fs.writeFileSync(mouseHandlerFile, mouseHandlerPatched);
   fs.writeFileSync(debugEditorFile, debugEditorPatched);
+  fs.writeFileSync(javaDefinitionFile, patchJavaDefinitionPreview(javaDefinition));
   fs.writeFileSync(entry, patched);
   return { checkout, upstreamCommit: base.codeOssCommit, sourceSha256: digest(patched) };
 }
@@ -165,17 +183,18 @@ function patchCompiledWorkbench(appRoot) {
   const gesturesPatched = patchMouseHandler(patchMouseController(patchCaretKeys(listPatched, true), true), true);
   const patched = patchDebugEditorActions(
     removeWelcomeRegistration(patchKeyboardDefaults(gesturesPatched, { compiled: true }), true), true);
-  fs.writeFileSync(entry, patched);
+  const javaHoverPatched = patchJavaDefinitionPreview(patched, true);
+  fs.writeFileSync(entry, javaHoverPatched);
   return {
     entry: compiledEntry,
     upstreamCommit: base.codeOssCommit,
     originalSha256: base.bundleSha256,
-    patchedSha256: digest(patched),
-    productChecksum: digest(patched, 'base64').replace(/=+$/, ''),
+    patchedSha256: digest(javaHoverPatched),
+    productChecksum: digest(javaHoverPatched, 'base64').replace(/=+$/, ''),
   };
 }
 
-module.exports = { base, installSourcePatch, patchCompiledWorkbench, compiledRegistration, patchListContextMenu };
+module.exports = { base, installSourcePatch, patchCompiledWorkbench, compiledRegistration, patchListContextMenu, patchJavaDefinitionPreview };
 
 if (require.main === module) {
   const args = process.argv.slice(2);
