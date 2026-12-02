@@ -322,7 +322,11 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       menus.push(row);
       return { dispose() { const index = menus.indexOf(row); if (index >= 0) menus.splice(index, 1); } };
     },
-    getMenuItems(menu) { return menu === 'view' ? [...nativeMenus, ...nativeViewMenus] : nativeMenus; },
+    getMenuItems(menu) {
+      if (menu === 'view') return [...nativeMenus, ...nativeViewMenus];
+      if (menu === 'file') return [...nativeMenus, { command: { id: 'workbench.action.files.newUntitledFile' } }];
+      return nativeMenus;
+    },
   };
   const registeredCommands = new Map();
   const commandRegistry = {
@@ -356,10 +360,12 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     activeElement: null,
     addEventListener(name, listener) { documentListeners.set(name, listener); },
     removeEventListener(name) { documentListeners.delete(name); },
-    defaultView: { innerWidth: 1440, innerHeight: 900, getComputedStyle: () => ({ visibility: 'visible' }), localStorage: {
+    defaultView: { innerWidth: 1440, innerHeight: 900, getComputedStyle: () => ({ visibility: 'visible' }),
+      requestAnimationFrame(callback) { callback(); return 1; }, cancelAnimationFrame() {}, localStorage: {
       getItem: key => profileStorage.get(key) ?? null,
       setItem: (key, value) => profileStorage.set(key, value),
-    }, addEventListener(name, listener) { windowListeners.set(name, listener); },
+    }, setTimeout(callback, delay) { return setTimeout(callback, delay); }, clearTimeout(id) { clearTimeout(id); },
+      addEventListener(name, listener) { windowListeners.set(name, listener); },
       removeEventListener(name) { windowListeners.delete(name); } },
     createElement(tag) {
       const classes = new Set();
@@ -374,6 +380,11 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
         get lastElementChild() { return this.children.at(-1); },
         get firstElementChild() { return this.children[0] ?? null; },
         append(...elements) { for (const element of elements) { element.parentElement = this; this.children.push(element); } },
+        replaceChildren(...elements) {
+          for (const child of this.children) child.parentElement = undefined;
+          this.children = [];
+          this.append(...elements);
+        },
         prepend(...elements) { for (const element of elements) { element.parentElement = this; this.children.unshift(element); } },
         setAttribute(name, value) { this.attributes.set(name, value); },
         querySelector(selector) {
@@ -436,11 +447,13 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   const historyIdentifier = Symbol();
   const explorerIdentifier = Symbol();
   const clipboardIdentifier = Symbol();
+  const trustIdentifier = () => {};
   const editorIdentifier = () => {};
   const diffClass = settings.diffClass ?? class {};
   const contextIdentifier = () => {}, descriptorIdentifier = () => {}, viewsIdentifier = () => {};
   vm.runInNewContext(compiledRegistration(), {
     P: Store,
+    L: { file: path => ({ scheme: 'file', fsPath: path, path }), parse: value => ({ toString: () => value }) },
     F: {
       MenubarFileMenu: 'file', MenubarEditMenu: 'edit', MenubarHelpMenu: 'help', MenubarMainMenu: 'main',
       MenubarViewMenu: 'view', MenubarAppearanceMenu: 'appearance',
@@ -457,7 +470,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     ye: decorate, ne: contextIdentifier, Ae: decorate, Co: descriptorIdentifier,
     Tt: decorate, Ed: decorate, hi: viewsIdentifier,
     le: editorIdentifier, Dt: decorate, We: decorate, $o: decorate,
-    ym: diffClass, Zx: historyIdentifier, Tl: explorerIdentifier, so: clipboardIdentifier,
+    ym: diffClass, Zx: historyIdentifier, Tl: explorerIdentifier, so: clipboardIdentifier, Tr: trustIdentifier,
     Ne: class {
       token = { isCancellationRequested: false };
       cancel() { this.token.isCancellationRequested = true; }
@@ -529,6 +542,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   instance = new Workbench(
     {
       mainContainer: root,
+      layout() {},
       getContainer: (_window, part) => parts.get(part),
       isVisible: part => part === 'workbench.parts.activitybar' ? activityBarVisible
         : part === 'workbench.parts.statusbar' ? statusBarVisible : visible.has(locations.get(part)),
@@ -660,6 +674,10 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     { lastFocusedList: { getFocus: () => settings.focusedRows ?? [] } },
     { getRecentlyOpened: async () => ({ workspaces: settings.recentProjects ?? [], files: [] }),
       onDidChangeRecentlyOpened: () => ({ dispose() {} }) },
+    settings.trustService ?? {
+      async setUrisTrust(uris, trusted) { events.push(['set-trust', uris[0]?.fsPath, trusted]); },
+      async getUriTrustInfo(uri) { return { uri, trusted: false }; },
+    },
   );
 
   const header = title.querySelector('.rb-workbench-header');
@@ -699,6 +717,29 @@ function layoutDialog(root) {
   const input = form.children.find(child => child.tag === 'label')?.children.find(child => child.tag === 'input');
   const action = id => form.children.at(-1).children.find(child => child.dataset.action === id);
   return { overlay, dialog, input, action };
+}
+
+async function completeSyntheticClone(workbench) {
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const homeClone = descendants(workbench.homeSidebar).find(element => element.attributes.get('aria-label') === 'Clone');
+  homeClone.click();
+  await flush();
+  const dialog = descendants(workbench.root).find(element => element.className === 'rb-clone-dialog');
+  assert.ok(dialog);
+  const field = label => descendants(dialog).find(element => element.attributes.get('aria-label') === label);
+  const action = label => descendants(dialog).find(element => element.tag === 'button' && element.textContent === label);
+  field('URL').value = 'https://example.invalid/sample.git';
+  field('URL').listeners.get('input')();
+  field('Clone into').value = 'C:\\Projects\\sample';
+  field('Clone into').listeners.get('input')();
+  assert.equal(action('Clone').disabled, false);
+  action('Clone').click();
+  await flush();
+  await flush();
+  assert.ok(action('Yes'), 'Clone success asks whether to create a project');
+  action('Yes').click();
+  assert.ok(action('Trust Project'), 'Open confirmation leads to workspace trust');
+  return { dialog, action, descendants };
 }
 
 test('the native shell docks Java and database tools around the editor and restores each mode', async () => {
@@ -1326,6 +1367,47 @@ test('Edit exposes Find and Bookmarks routes backed by existing commands', () =>
     'rocketbrain.bookmarks.show']);
 });
 
+test('File > New and Git or VCS route Clone through the same central dialog', async () => {
+  const { menus, root, commands, updateContext, events, menuRegistry } = createWorkbench('intellij');
+  const menuRows = id => menus.filter(row => (row.id?.id ?? row.id) === id);
+  const topLevel = id => menuRows('main').find(row => row.item.submenu?.id === id);
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const openFromMenu = async (id, title) => {
+    const row = menuRows(id).find(row => row.item.command?.title === title);
+    assert.equal(row?.item.command?.id, 'rocketbrain.desktop.cloneRepositoryDialog');
+    await commands.executeCommand(row.item.command.id);
+    await flush();
+    const dialog = descendants(root).find(element => element.className === 'rb-clone-dialog');
+    assert.ok(dialog, `${title} opens the central Clone dialog`);
+    descendants(dialog).find(element => element.attributes.get('aria-label') === 'Close').click();
+  };
+
+  assert.ok(menuRows('file').some(row => row.item.submenu?.id === 'RocketbrainFileNewMenu'));
+  assert.equal(menuRows('file').some(row => row.item.command?.id === 'rocketbrain.desktop.cloneRepositoryDialog'), false,
+    'Project from Version Control belongs under File > New');
+  assert.equal(menuRows('RocketbrainFileNewMenu').some(row =>
+    row.item.command?.id === 'workbench.action.files.newUntitledFile'), true);
+  const filteredFileMenu = menuRegistry.getMenuItems('file');
+  assert.equal(filteredFileMenu.some(item => item.command?.id === 'workbench.action.files.newUntitledFile'), false,
+    'The native New Text File entry moves under File > New');
+  await openFromMenu('RocketbrainFileNewMenu', 'Project from Version Control…');
+
+  assert.ok(topLevel('RocketbrainVcsMenu'));
+  assert.equal(topLevel('RocketbrainGitMenu'), undefined);
+  await openFromMenu('RocketbrainVcsMenu', 'Get from Version Control…');
+
+  updateContext('gitOpenRepositoryCount', '1');
+  assert.equal(topLevel('RocketbrainVcsMenu'), undefined);
+  assert.ok(topLevel('RocketbrainGitMenu'));
+  await openFromMenu('RocketbrainGitMenu', 'Clone…');
+
+  updateContext('gitOpenRepositoryCount', '0');
+  assert.ok(topLevel('RocketbrainVcsMenu'));
+  assert.equal(topLevel('RocketbrainGitMenu'), undefined);
+  assert.equal(events.filter(event => event[0] === 'command' &&
+    event[1] === 'rocketbrain.desktop.cloneRepositoryDialog').length, 3);
+});
+
 test('View modes hide and restore workbench parts while Compact persists independently', async () => {
   const profileStorage = new Map();
   const workbench = createWorkbench('intellij', false, 1,
@@ -1417,12 +1499,18 @@ test('empty Java window shows Home actions and recent projects, then yields to a
 
   for (const [label, command] of [
     ['Open', 'workbench.action.files.openFolder'], ['New', 'rocketbrain.spring.createProject'],
-    ['Clone', 'git.clone'], ['Import', 'rocketbrain.java.importProject']
+    ['Import', 'rocketbrain.java.importProject']
   ]) {
     action(label).click();
     await flush();
     assert.ok(events.some(event => event[0] === 'command' && event[1] === command));
   }
+  action('Clone').click();
+  await flush();
+  const cloneDialog = descendants(workbench.root).find(element => element.className === 'rb-clone-dialog');
+  assert.ok(cloneDialog, 'Home Clone opens the central repository dialog');
+  assert.equal(events.some(event => event[0] === 'command' && event[1] === 'git.clone'), false);
+  descendants(cloneDialog).find(element => element.attributes.get('aria-label') === 'Close').click();
   const recentButtons = descendants(homeSidebar).filter(element => element.className === 'rb-home-recent');
   recentButtons[0].click();
   await flush();
@@ -1438,6 +1526,80 @@ test('empty Java window shows Home actions and recent projects, then yields to a
   assert.equal(homeSidebar.hidden, true);
   assert.equal(homeEditor.hidden, true);
   assert.equal(workbench.partSizes.get('workbench.parts.sidebar').width, 300);
+});
+
+test('Clone opens a trusted project only after the native trust transition and effective check', async () => {
+  let finishTrust;
+  const trustTransition = new Promise(resolve => { finishTrust = resolve; });
+  const trustEvents = [];
+  const workbench = createWorkbench('intellij', false, 0, [], {
+    externalCommands: {
+      'rocketbrain.cloneStatus': () => ({ status: 'running' }),
+      'rocketbrain.cloneRepository': () => ({ status: 'cloned', destination: 'C:\\Projects\\sample', opened: false }),
+      'rocketbrain.openClonedProject': () => ({ status: 'opening' }),
+    },
+    trustService: {
+      async setUrisTrust(uris, trusted) {
+        trustEvents.push(['set', uris[0].fsPath, trusted]);
+        await trustTransition;
+      },
+      async getUriTrustInfo(uri) { trustEvents.push(['check', uri.fsPath]); return { uri, trusted: true }; },
+    },
+  });
+  const { action } = await completeSyntheticClone(workbench);
+  action('Trust Project').click();
+  await flush();
+  assert.deepEqual(trustEvents, [['set', 'C:\\Projects\\sample', true]]);
+  assert.equal(workbench.events.some(event => event[1] === 'rocketbrain.openClonedProject'), false);
+  finishTrust();
+  await flush();
+  await flush();
+  assert.deepEqual(trustEvents.at(-1), ['check', 'C:\\Projects\\sample']);
+  const opened = workbench.events.find(event => event[1] === 'rocketbrain.openClonedProject');
+  assert.ok(opened);
+  assert.equal(opened[2].safeMode, false);
+});
+
+test('Clone Safe Mode refuses to open when parent trust keeps the cloned folder trusted', async () => {
+  const trustEvents = [];
+  const workbench = createWorkbench('intellij', false, 0, [], {
+    externalCommands: {
+      'rocketbrain.cloneStatus': () => ({ status: 'running' }),
+      'rocketbrain.cloneRepository': () => ({ status: 'cloned', destination: 'C:\\Projects\\sample', opened: false }),
+      'rocketbrain.openClonedProject': () => ({ status: 'opening' }),
+    },
+    trustService: {
+      async setUrisTrust(uris, trusted) { trustEvents.push(['set', uris[0].fsPath, trusted]); },
+      async getUriTrustInfo(uri) { trustEvents.push(['check', uri.fsPath]); return { uri, trusted: true }; },
+    },
+  });
+  const { dialog, action, descendants } = await completeSyntheticClone(workbench);
+  action('Preview in Safe Mode').click();
+  await flush();
+  assert.deepEqual(trustEvents, [['set', 'C:\\Projects\\sample', false], ['check', 'C:\\Projects\\sample']]);
+  assert.equal(workbench.events.some(event => event[1] === 'rocketbrain.openClonedProject'), false);
+  const message = descendants(dialog).find(element => element.className === 'rb-clone-status');
+  assert.match(message.textContent, /Safe Mode is unavailable/);
+});
+
+test('Clone passes Safe Mode to project opening only after effective untrusted status', async () => {
+  const workbench = createWorkbench('intellij', false, 0, [], {
+    externalCommands: {
+      'rocketbrain.cloneStatus': () => ({ status: 'running' }),
+      'rocketbrain.cloneRepository': () => ({ status: 'cloned', destination: 'C:\\Projects\\sample', opened: false }),
+      'rocketbrain.openClonedProject': () => ({ status: 'opening' }),
+    },
+    trustService: {
+      async setUrisTrust() {},
+      async getUriTrustInfo(uri) { return { uri, trusted: false }; },
+    },
+  });
+  const { action } = await completeSyntheticClone(workbench);
+  action('Preview in Safe Mode').click();
+  await flush();
+  const opened = workbench.events.find(event => event[1] === 'rocketbrain.openClonedProject');
+  assert.ok(opened);
+  assert.equal(opened[2].safeMode, true);
 });
 
 test('Home stays hidden in Database mode and when a projectless editor is open', async () => {

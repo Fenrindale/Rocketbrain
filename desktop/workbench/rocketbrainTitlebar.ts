@@ -15,6 +15,7 @@ import { Extensions as QuickAccessExtensions, IQuickAccessRegistry } from '../..
 import { IQuickInputService, IQuickPickItem } from '../../platform/quickinput/common/quickInput.js';
 import { Registry } from '../../platform/registry/common/platform.js';
 import { IWorkspaceContextService } from '../../platform/workspace/common/workspace.js';
+import { IWorkspaceTrustManagementService } from '../../platform/workspace/common/workspaceTrust.js';
 import { IWorkspacesService } from '../../platform/workspaces/common/workspaces.js';
 import { registerWorkbenchContribution2, WorkbenchPhase } from '../common/contributions.js';
 import { EditorsOrder } from '../common/editor.js';
@@ -100,6 +101,12 @@ interface DialogResult {
 	values: Record<string, string | boolean>;
 }
 
+type CloneProvider = 'url' | 'github' | 'githubEnterprise' | 'gitlab';
+type CloneCommandResult = { status: string; code?: string; message?: string; destination?: string; accountLabel?: string;
+	repositories?: { name: string; url: string }[];
+	accounts?: { provider: CloneProvider; server: string; accountLabel: string }[];
+	phase?: string; percent?: number };
+
 const shellStyles = ''; // ROCKETBRAIN WORKBENCH CSS
 const modeKey = 'rocketbrain.workspaceMode';
 const firstRunKey = 'rocketbrain.workbench.firstRunComplete.v1';
@@ -114,6 +121,9 @@ const debugContainer = 'workbench.view.debug';
 const resultsContainer = 'workbench.view.extension.rocketbrain-query-panel';
 const sourceControlContainer = 'workbench.view.scm';
 const toolWindowsMenu = MenuId.for('RocketbrainToolWindowsMenu');
+const fileNewMenu = MenuId.for('RocketbrainFileNewMenu');
+const gitMenu = MenuId.for('RocketbrainGitMenu');
+const vcsMenu = MenuId.for('RocketbrainVcsMenu');
 const findMenu = MenuId.for('RocketbrainFindMenu');
 const bookmarksMenu = MenuId.for('RocketbrainBookmarksMenu');
 const windowMenu = MenuId.for('RocketbrainWindowMenu');
@@ -133,6 +143,7 @@ const layoutViewIds = ['outline', databaseFilesView, 'rocketbrain.bookmarks.view
 	'terminal', 'rocketbrain.agentSessions.view'];
 const stateKeys = new Set([
 	modeKey, 'isWorkspaceTrusted', 'workspaceFolderCount', 'inDebugMode',
+	'gitOpenRepositoryCount',
 	'rocketbrain.sqlToolbarRunnable', 'rocketbrain.sqlToolbarPendingTransaction',
 ]);
 const modeStateKeys = new Set([modeKey]);
@@ -190,6 +201,8 @@ const nativeViewToolGroups = new Set(['3_sidebar', '4_auxbar', '5_panel']);
 const movedFindCommands = new Set(['actions.find', 'editor.action.startFindReplaceAction',
 	'workbench.action.findInFiles', 'workbench.action.replaceInFiles']);
 MenuRegistry.getMenuItems = menu => nativeMenuItems(menu)
+	.filter(item => menu !== MenuId.MenubarFileMenu ||
+		('submenu' in item || item.command.id !== 'workbench.action.files.newUntitledFile'))
 	.filter(item => menu !== MenuId.MenubarViewMenu ||
 		(!nativeViewToolGroups.has(item.group ?? '') &&
 			('submenu' in item || item.command.id !== 'workbench.action.openView')))
@@ -299,6 +312,16 @@ CommandsRegistry.registerCommand('rocketbrain.desktop.copySelectedFileReference'
 });
 
 MenuRegistry.appendMenuItems([
+	{ id: MenuId.MenubarFileMenu, item: { group: '1_new', order: 0,
+		submenu: fileNewMenu, title: 'New' } },
+	{ id: fileNewMenu, item: { group: 'project', order: 0,
+		command: { id: 'rocketbrain.desktop.cloneRepositoryDialog', title: 'Project from Version Control…' } } },
+	{ id: fileNewMenu, item: { group: 'file', order: 0,
+		command: { id: 'workbench.action.files.newUntitledFile', title: 'New Text File' } } },
+	{ id: gitMenu, item: { group: 'repository', order: 0,
+		command: { id: 'rocketbrain.desktop.cloneRepositoryDialog', title: 'Clone…' } } },
+	{ id: vcsMenu, item: { group: 'repository', order: 0,
+		command: { id: 'rocketbrain.desktop.cloneRepositoryDialog', title: 'Get from Version Control…' } } },
 	{ id: MenuId.MenubarFileMenu, item: { group: '5_autosave', order: 5, command: { id: 'rocketbrain.java.setup', title: 'Java Setup…' } } },
 	{ id: MenuId.MenubarHelpMenu, item: { group: '6_updates', order: 1, command: { id: 'rocketbrain.desktop.checkForUpdates', title: 'Check for Rocketbrain Updates…' } } },
 	{ id: MenuId.MenubarEditMenu, item: { group: '2_find', order: 0, submenu: findMenu, title: 'Find' } },
@@ -366,6 +389,8 @@ class RocketbrainWorkbench {
 	private readonly toolWindowMenuItems: { dispose(): void }[] = [];
 	private projectImportMenuItem: { dispose(): void } | undefined;
 	private databaseScriptMenuItem: { dispose(): void } | undefined;
+	private versionControlMenuItem: { dispose(): void } | undefined;
+	private versionControlMenuKind: 'git' | 'vcs' | undefined;
 	private homeSidebar: HTMLElement | undefined;
 	private homeEditor: HTMLElement | undefined;
 	private databaseHomeEditor: HTMLElement | undefined;
@@ -433,6 +458,7 @@ class RocketbrainWorkbench {
 		@IWorkspaceContextService private readonly workspace: IWorkspaceContextService,
 		@IListService private readonly lists: IListService,
 		@IWorkspacesService private readonly workspaces: IWorkspacesService,
+		@IWorkspaceTrustManagementService private readonly workspaceTrust: IWorkspaceTrustManagementService,
 	) {
 		this.root = layout.mainContainer;
 		const window = this.root.ownerDocument.defaultView!;
@@ -678,9 +704,11 @@ class RocketbrainWorkbench {
 		this.updateToolWindowMenu(this.currentMode());
 		this.disposables.add({ dispose: () => this.clearToolWindowMenu() });
 		this.updateModeMenus(this.currentMode());
+		this.updateVersionControlMenu();
 		this.disposables.add({ dispose: () => {
 			this.projectImportMenuItem?.dispose();
 			this.databaseScriptMenuItem?.dispose();
+			this.versionControlMenuItem?.dispose();
 		} });
 		this.updateNamedLayoutMenu(this.currentMode());
 		this.disposables.add({ dispose: () => this.clearNamedLayoutMenu() });
@@ -706,6 +734,7 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.focusLastTool', () => this.focusLastTool()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.stretchTool', (_, direction: StretchDirection) => this.stretchTool(direction)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.promptForm', (_, request: DialogRequest) => this.promptForm(request)));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.cloneRepositoryDialog', () => this.openCloneRepository()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.compareOptions', () => this.compareOptions()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.acceptRightDiff', () => this.acceptRightDiff()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.showSelectedChange', () => this.showSelectedChange()));
@@ -733,6 +762,7 @@ class RocketbrainWorkbench {
 			if (event.affectsSome(stateKeys)) {
 				this.updateActions();
 				this.updateHomeVisibility();
+				this.updateVersionControlMenu();
 				if (event.affectsSome(modeStateKeys)) {
 					this.updateToolWindowMenu(this.currentMode());
 					this.updateModeMenus(this.currentMode());
@@ -881,6 +911,614 @@ class RocketbrainWorkbench {
 		});
 	}
 
+	private openCloneRepository(): void {
+		if (this.closeDialog || this.disposed) return;
+		const document = this.root.ownerDocument;
+		const previous = document.activeElement as HTMLElement | null;
+		const backdrop = this.element('div', 'rb-clone-backdrop');
+		const dialog = this.element('div', 'rb-clone-dialog');
+		dialog.setAttribute('role', 'dialog');
+		dialog.setAttribute('aria-modal', 'true');
+		dialog.setAttribute('aria-label', 'Clone Repository');
+		const header = this.element('div', 'rb-clone-header');
+		const title = this.element('h2', 'rb-clone-title');
+		title.textContent = 'Clone Repository';
+		const closeButton = this.element('button', 'rb-clone-close');
+		closeButton.type = 'button';
+		closeButton.textContent = '×';
+		closeButton.setAttribute('aria-label', 'Close');
+		header.append(title, closeButton);
+		const body = this.element('div', 'rb-clone-body');
+		const tabs = this.element('nav', 'rb-clone-tabs');
+		tabs.setAttribute('role', 'tablist');
+		tabs.setAttribute('aria-label', 'Repository provider');
+		const content = this.element('div', 'rb-clone-content');
+		body.append(tabs, content);
+		const footer = this.element('div', 'rb-clone-footer');
+		const status = this.element('div', 'rb-clone-status');
+		status.setAttribute('role', 'status');
+		status.setAttribute('aria-live', 'polite');
+		const actions = this.element('div', 'rb-clone-actions');
+		footer.append(status, actions);
+		dialog.append(header, body, footer);
+		backdrop.append(dialog);
+		this.root.append(backdrop);
+
+		const state = {
+			provider: 'url' as CloneProvider,
+			stage: 'form' as 'form' | 'cloning' | 'confirmOpen' | 'trust' | 'windowChoice' | 'opening',
+			url: '', destination: '', parent: '', destinationEdited: false,
+			shallow: false, depth: 1, server: '', token: '', rememberToken: true,
+			serverByProvider: {} as Partial<Record<CloneProvider, string>>,
+			knownAccounts: [] as { provider: CloneProvider; server: string; accountLabel: string }[],
+			pendingTrust: 'trust' as 'trust' | 'safeMode',
+			accountLabels: {} as Partial<Record<CloneProvider, string>>,
+			repositories: {} as Partial<Record<CloneProvider, { name: string; url: string }[]>>,
+			selectedRepository: {} as Partial<Record<CloneProvider, string>>,
+			authMode: 'browser' as 'browser' | 'token',
+			busy: false, error: '', info: '', clonedPath: '', progress: ''
+		};
+		let closed = false;
+		let pollTimer: number | undefined;
+		const win = document.defaultView;
+		const stopPolling = () => {
+			if (pollTimer !== undefined) win?.clearTimeout(pollTimer);
+			pollTimer = undefined;
+		};
+		const finish = () => {
+			if (closed) return;
+			closed = true;
+			stopPolling();
+			state.token = '';
+			this.closeDialog = undefined;
+			backdrop.remove();
+			previous?.focus?.();
+		};
+		this.closeDialog = finish;
+		const command = async (name: string, payload?: unknown): Promise<CloneCommandResult> => {
+			try {
+				return await this.commands.executeCommand<CloneCommandResult>(name, payload) ??
+					{ status: 'failed', message: `${name} returned no result.` };
+			} catch (error) {
+				return { status: 'failed', message: error instanceof Error ? error.message : String(error) };
+			}
+		};
+		const setError = (message: string) => {
+			state.error = message;
+			state.info = '';
+			renderStatus();
+		};
+		const pathName = (url: string) => {
+			const last = url.trim().replace(/[\\/]+$/, '').split(/[\\/:]/).at(-1) ?? '';
+			return last.replace(/\.git$/i, '').replace(/[<>:"|?*]/g, '').replace(/[. ]+$/, '').slice(0, 120);
+		};
+		const destinationFrom = (parent: string, url: string) => {
+			const name = pathName(url);
+			if (!parent || !name) return parent;
+			return parent.replace(/[\\/]+$/, '') + (parent.includes('\\') ? '\\' : '/') + name;
+		};
+		const updateDestination = () => {
+			if (!state.destinationEdited && state.parent) state.destination = destinationFrom(state.parent, state.url);
+		};
+		const makeButton = (label: string, action: () => void, primary = false, disabled = false) => {
+			const button = this.element('button', 'rb-clone-button' + (primary ? ' rb-clone-primary' : ''));
+			button.type = 'button';
+			button.textContent = label;
+			button.disabled = disabled;
+			button.addEventListener('click', action);
+			return button;
+		};
+		const makeInput = (value: string, label: string, onInput: (value: string) => void, type = 'text') => {
+			const input = this.element('input', 'rb-clone-input');
+			input.type = type;
+			input.value = value;
+			input.setAttribute('aria-label', label);
+			input.addEventListener('input', () => onInput(input.value));
+			return input;
+		};
+		const makeRow = (label: string, control: HTMLElement) => {
+			const row = this.element('div', 'rb-clone-row');
+			const caption = this.element('span', 'rb-clone-label');
+			caption.textContent = label;
+			row.append(caption, control);
+			return row;
+		};
+		const renderStatus = () => {
+			status.classList.toggle('rb-clone-error', Boolean(state.error));
+			status.textContent = state.error || state.info || state.progress;
+		};
+		const validDestination = () => /^(?:[a-zA-Z]:[\\/]|\\\\|\/)/.test(state.destination.trim());
+		const validClone = () => !state.busy && Boolean(state.url.trim()) && validDestination() &&
+			(state.provider === 'url' || Boolean(state.accountLabels[state.provider] &&
+				state.selectedRepository[state.provider] === state.url)) &&
+			(!state.shallow || Number.isInteger(state.depth) && state.depth >= 1 && state.depth <= 1000000);
+		const pollStatus = async () => {
+			if (closed || state.stage !== 'cloning') return;
+			const result = await command('rocketbrain.cloneStatus');
+			if (closed || state.stage !== 'cloning') return;
+			if (result.status !== 'failed' && result.phase) {
+				state.progress = result.percent === undefined ? result.phase : `${result.phase} · ${result.percent}%`;
+				renderStatus();
+			}
+			pollTimer = win?.setTimeout(() => { void pollStatus(); }, 700);
+		};
+		const cancelClone = async () => {
+			state.info = 'Cancelling clone…';
+			renderStatus();
+			const result = await command('rocketbrain.cancelClone');
+			if (result.status === 'failed') setError(result.message || 'Could not cancel the clone.');
+		};
+		const startClone = async () => {
+			if (state.busy || !validClone()) return;
+			state.busy = true;
+			state.stage = 'cloning';
+			state.error = '';
+			state.info = 'Cloning repository…';
+			state.progress = '';
+			render();
+			void pollStatus();
+			const result = await command('rocketbrain.cloneRepository', {
+				provider: state.provider, url: state.url.trim(), destination: state.destination.trim(),
+				shallow: state.shallow, depth: state.depth, server: state.server.trim() || undefined,
+				openAfterClone: false
+			});
+			stopPolling();
+			if (closed) return;
+			state.busy = false;
+			state.progress = '';
+			if (result.status === 'cloned' && result.destination) {
+				state.clonedPath = result.destination;
+				state.stage = 'confirmOpen';
+				state.info = '';
+			} else {
+				state.stage = 'form';
+				state.info = result.status === 'cancelled' ? 'Clone cancelled.' : '';
+				state.error = result.status === 'cancelled' ? '' : result.message || 'The repository could not be cloned.';
+			}
+			render();
+		};
+		const reloadRepositories = async (provider: CloneProvider) => {
+			if (state.busy) return;
+			const server = state.server.trim();
+			state.busy = true;
+			state.error = '';
+			state.info = 'Loading repositories…';
+			render();
+			const listed = await command('rocketbrain.cloneListRepositories', { provider, server: server || undefined });
+			if (closed) return;
+			state.busy = false;
+			state.info = '';
+			if (listed.status === 'listed') {
+				state.repositories[provider] = listed.repositories ?? [];
+				const known = state.knownAccounts.find(account => account.provider === provider && account.server === server);
+				if (known) state.accountLabels[provider] = known.accountLabel;
+			}
+			else if (listed.status === 'cancelled') state.info = 'Repository listing cancelled.';
+			else {
+				state.error = listed.message || 'Repository list could not be loaded.';
+				if (listed.code === 'authentication-required' || listed.code === 'authentication-failed') {
+					state.accountLabels[provider] = undefined;
+				}
+			}
+			render();
+		};
+		const authenticate = async () => {
+			if (state.busy) return;
+			if (state.provider !== 'github' && !state.server.trim()) {
+				setError('Enter a server address.');
+				return;
+			}
+			const token = state.token;
+			state.token = '';
+			state.busy = true;
+			state.error = '';
+			state.info = 'Connecting account…';
+			render();
+			const provider = state.provider;
+			const result = await command('rocketbrain.cloneAuthenticate', {
+				provider, server: state.server.trim() || undefined,
+				token: token || undefined, rememberToken: state.rememberToken
+			});
+			if (closed) return;
+			state.busy = false;
+			if (result.status === 'connected') {
+				state.accountLabels[provider] = result.accountLabel || 'Connected';
+				const server = state.server.trim() || (provider === 'github' ? 'https://github.com' : '');
+				state.knownAccounts = state.knownAccounts.filter(account =>
+					account.provider !== provider || account.server !== server);
+				state.knownAccounts.push({ provider, server, accountLabel: state.accountLabels[provider]! });
+				state.info = '';
+				state.error = '';
+				await reloadRepositories(provider);
+				return;
+			} else {
+				if (result.status === 'cancelled') state.info = 'Account sign-in cancelled.';
+				else state.error = result.message || 'Account connection failed.';
+				if (result.code === 'browser-auth-unavailable') state.authMode = 'token';
+			}
+			render();
+		};
+		const openCloned = async (trust: 'trust' | 'safeMode', openInNewWindow: boolean) => {
+			state.stage = 'opening';
+			state.error = '';
+			state.info = 'Checking project trust…';
+			render();
+			try {
+				const requested = URI.file(state.destination);
+				const cloned = URI.file(state.clonedPath);
+				const normalize = (path: string) => {
+					const trimmed = path.replace(/[\\/]+$/, '');
+					return isWindows ? trimmed.toLowerCase() : trimmed;
+				};
+				if (!state.clonedPath || normalize(requested.fsPath) !== normalize(cloned.fsPath)) {
+					throw new Error('The cloned location differs from the selected destination.');
+				}
+				const expected = trust === 'trust';
+				await this.workspaceTrust.setUrisTrust([cloned], expected);
+				const actual = await this.workspaceTrust.getUriTrustInfo(cloned);
+				if (actual.trusted !== expected) {
+					throw new Error(expected ? 'Project trust could not be confirmed.' :
+						'Safe Mode is unavailable because this folder is already trusted through a parent location.');
+				}
+			} catch (error) {
+				if (closed) return;
+				state.stage = 'trust';
+				setError(error instanceof Error ? error.message : String(error));
+				render();
+				return;
+			}
+			state.info = 'Opening project…';
+			renderStatus();
+			const result = await command('rocketbrain.openClonedProject', { path: state.clonedPath,
+				openInNewWindow, safeMode: trust === 'safeMode' });
+			if (closed) return;
+			if (result.status === 'opening' || result.status === 'imported') finish();
+			else {
+				state.stage = 'trust';
+				const nextStep: Record<string, string> = {
+					'cancelled': 'Opening the project was cancelled. You can try again.',
+					'setup-needed': 'Finish Java Setup, then choose how to open the project again.',
+					'trust-needed': 'The project is waiting for workspace trust. Review the trust choice and try again.',
+					'engine-not-ready': 'The Java engine is not ready. Start it and try opening the project again.',
+					'model-ambiguous': 'Choose a project model in the import review, then try again.',
+					'descriptor-ambiguous': 'The project descriptor needs review before it can be opened.'
+				};
+				setError(result.message || nextStep[result.status] || 'The project could not be opened.');
+				render();
+			}
+		};
+		const render = () => {
+			tabs.replaceChildren();
+			content.replaceChildren();
+			actions.replaceChildren();
+			const followup = state.stage === 'confirmOpen' || state.stage === 'trust' ||
+				state.stage === 'windowChoice' || state.stage === 'opening';
+			dialog.classList.toggle('rb-clone-followup', followup);
+			tabs.hidden = followup;
+			if (state.stage === 'confirmOpen') {
+				const question = this.element('p', 'rb-clone-question');
+				question.textContent = 'Would you like to create a project from the cloned sources?';
+				content.append(question);
+				actions.append(makeButton('Yes', () => { state.stage = 'trust'; render(); }, true),
+					makeButton('No', finish));
+			} else if (state.stage === 'trust') {
+				const question = this.element('p', 'rb-clone-question');
+				question.textContent = 'Trust this project?';
+				content.append(question);
+				const chooseTrust = (trust: 'trust' | 'safeMode') => {
+					if (Number(this.context.getContextKeyValue('workspaceFolderCount')) > 0) {
+						state.pendingTrust = trust;
+						state.stage = 'windowChoice';
+						render();
+					} else void openCloned(trust, false);
+				};
+				actions.append(makeButton('Trust Project', () => chooseTrust('trust'), true),
+					makeButton('Preview in Safe Mode', () => chooseTrust('safeMode')),
+					makeButton("Don't Open", finish));
+			} else if (state.stage === 'windowChoice') {
+				const question = this.element('p', 'rb-clone-question');
+				question.textContent = 'Where would you like to open the cloned project?';
+				content.append(question);
+				actions.append(makeButton('This Window', () => { void openCloned(state.pendingTrust, false); }, true),
+					makeButton('New Window', () => { void openCloned(state.pendingTrust, true); }),
+					makeButton('Cancel', () => { state.stage = 'trust'; render(); }));
+			} else if (state.stage === 'opening') {
+				const message = this.element('p', 'rb-clone-question');
+				message.textContent = 'Opening project…';
+				content.append(message);
+			} else if (state.stage === 'cloning') {
+				const message = this.element('p', 'rb-clone-question');
+				message.textContent = 'Cloning repository…';
+				content.append(message);
+				actions.append(makeButton('Cancel', () => { void cancelClone(); }));
+			} else {
+				const tabItems: { provider: CloneProvider; label: string; icon: string }[] = [
+					{ provider: 'url', label: 'Repository URL', icon: 'repo' },
+					{ provider: 'github', label: 'GitHub', icon: 'github' },
+					{ provider: 'githubEnterprise', label: 'GitHub Enterprise', icon: 'github' },
+					{ provider: 'gitlab', label: 'GitLab', icon: 'repo' }
+				];
+				for (const item of tabItems) {
+					const button = this.element('button', 'rb-clone-tab');
+					button.type = 'button';
+					button.setAttribute('role', 'tab');
+					button.setAttribute('aria-selected', String(state.provider === item.provider));
+					button.classList.toggle('rb-clone-tab-selected', state.provider === item.provider);
+					const icon = this.element('span', `codicon codicon-${item.icon}`);
+					icon.setAttribute('aria-hidden', 'true');
+					const text = this.element('span', 'rb-clone-tab-text');
+					text.textContent = item.label;
+					button.append(icon, text);
+					if (item.provider !== 'url') {
+						const account = this.element('span', 'rb-clone-account');
+						const knownCount = state.knownAccounts.filter(saved => saved.provider === item.provider).length;
+						account.textContent = state.accountLabels[item.provider] ||
+							(knownCount ? `${knownCount} saved account${knownCount === 1 ? '' : 's'}` : 'No accounts');
+						button.append(account);
+					}
+					button.addEventListener('click', () => {
+						state.serverByProvider[state.provider] = state.server;
+						state.provider = item.provider;
+						const known = state.knownAccounts.find(saved => saved.provider === item.provider);
+						state.server = state.serverByProvider[item.provider] ?? known?.server ??
+							(item.provider === 'gitlab' ? 'https://gitlab.com' : '');
+						state.token = '';
+						state.error = ''; state.info = ''; render();
+						if (item.provider !== 'url' && known && !state.accountLabels[item.provider])
+							void reloadRepositories(item.provider);
+					});
+					tabs.append(button);
+				}
+				if (state.provider === 'url') {
+					const version = this.element('div', 'rb-clone-version');
+					const versionLabel = this.element('span', '');
+					versionLabel.textContent = 'Version control:';
+					const git = this.element('select', 'rb-clone-select');
+					const option = this.element('option', '');
+					option.value = 'git'; option.textContent = 'Git'; git.append(option);
+					const plugins = makeButton('More via plugins…', () =>
+						setError('Additional version control providers are not available yet.'));
+					plugins.classList.add('rb-clone-link');
+					version.append(versionLabel, git, plugins);
+					content.append(version);
+					const urlInput = makeInput(state.url, 'URL', value => {
+						state.url = value;
+						updateDestination();
+						destinationInput.value = state.destination;
+						cloneButton.disabled = !validClone();
+					});
+					urlInput.autocomplete = 'url';
+					content.append(makeRow('URL:', urlInput));
+					const destinationRow = this.element('div', 'rb-clone-destination');
+					const destinationInput = makeInput(state.destination, 'Clone into', value => {
+						state.destination = value;
+						state.destinationEdited = true;
+						cloneButton.disabled = !validClone();
+					});
+					const browse = makeButton('Browse', () => { void (async () => {
+						const parent = await this.commands.executeCommand<string | undefined>('rocketbrain.pickCloneDestination');
+						if (!closed && parent) { state.parent = parent; state.destinationEdited = false; updateDestination(); destinationInput.value = state.destination; cloneButton.disabled = !validClone(); }
+					})().catch(error => setError(error instanceof Error ? error.message : String(error))); });
+					browse.classList.add('rb-clone-browse');
+					browse.innerHTML = '<span class="codicon codicon-folder" aria-hidden="true"></span>';
+					browse.setAttribute('aria-label', 'Choose parent folder');
+					destinationRow.append(destinationInput, browse);
+					content.append(makeRow('Clone into:', destinationRow));
+					const shallow = this.element('label', 'rb-clone-shallow');
+					const checkbox = this.element('input', '');
+					checkbox.type = 'checkbox'; checkbox.checked = state.shallow;
+					checkbox.addEventListener('change', () => { state.shallow = checkbox.checked; depth.disabled = !state.shallow; cloneButton.disabled = !validClone(); });
+					const shallowText = this.element('span', ''); shallowText.textContent = 'Shallow clone with a history truncated to';
+					const depth = makeInput(String(state.depth), 'Commits to clone', value => { state.depth = Number(value); cloneButton.disabled = !validClone(); }, 'number');
+					depth.min = '1'; depth.max = '1000000'; depth.disabled = !state.shallow;
+					const commits = this.element('span', ''); commits.textContent = 'commits';
+					shallow.append(checkbox, shallowText, depth, commits);
+					content.append(shallow);
+					actions.append(makeButton('Clone', () => { void startClone(); }, true, !validClone()), makeButton('Cancel', finish));
+					const cloneButton = actions.firstElementChild as HTMLButtonElement;
+				} else if (!state.accountLabels[state.provider]) {
+					const heading = this.element('h3', 'rb-clone-provider-heading');
+					heading.textContent = `Log In to ${tabItems.find(item => item.provider === state.provider)?.label}`;
+					content.append(heading);
+					const savedAccounts = state.knownAccounts.filter(account => account.provider === state.provider);
+					if (savedAccounts.length) {
+						const saved = this.element('select', 'rb-clone-select rb-clone-saved-account');
+						for (const account of savedAccounts) {
+							const option = this.element('option', '');
+							option.value = account.server;
+							option.textContent = `${account.accountLabel} · ${account.server}`;
+							saved.append(option);
+						}
+						saved.value = savedAccounts.some(account => account.server === state.server) ? state.server : savedAccounts[0].server;
+						const useSaved = makeButton('Use saved account', () => {
+							state.server = saved.value;
+							state.serverByProvider[state.provider] = state.server;
+							void reloadRepositories(state.provider);
+						}, false, state.busy);
+						const savedRow = this.element('div', 'rb-clone-saved-accounts');
+						savedRow.append(saved, useSaved);
+						content.append(savedRow);
+					}
+					if (state.provider !== 'github') {
+						const serverInput = makeInput(state.server, 'Server', value => { state.server = value; generate.disabled = !/^https:\/\//i.test(value.trim()); });
+						const serverRow = makeRow('Server:', serverInput);
+						content.append(serverRow);
+						const tokenInput = makeInput(state.token, 'Token', value => { state.token = value; }, 'password');
+						const tokenRow = this.element('div', 'rb-clone-token-row');
+						const generate = makeButton('Generate…', () => {
+							try {
+								const target = new URL(state.server.trim());
+								if (target.protocol !== 'https:') throw new Error('Use an HTTPS server address.');
+								const path = state.provider === 'githubEnterprise' ? '/settings/tokens/new' : '/-/user_settings/personal_access_tokens';
+								void this.commands.executeCommand('vscode.open', URI.parse(new URL(path, target).toString())).catch(error => setError(String(error)));
+							} catch (error) { setError(error instanceof Error ? error.message : String(error)); }
+						}, false, !/^https:\/\//i.test(state.server.trim()));
+						generate.classList.add('rb-clone-generate');
+						tokenRow.append(tokenInput, generate);
+						content.append(makeRow('Token:', tokenRow));
+						if (state.provider === 'githubEnterprise') {
+							const hint = this.element('p', 'rb-clone-hint');
+							hint.textContent = 'The following scopes must be granted to the access token: [repo, gist, read:org, workflow, read:user, user:email]';
+							content.append(hint);
+						}
+					} else if (state.authMode === 'token') {
+						const tokenInput = makeInput(state.token, 'Token', value => { state.token = value; }, 'password');
+						content.append(makeRow('Token:', tokenInput));
+					}
+					const login = makeButton('Log In', () => { void authenticate(); }, false, state.busy);
+					login.classList.add('rb-clone-login');
+					content.append(login);
+					if (state.provider === 'github' && state.authMode === 'browser') {
+						const tokenOption = makeButton('Use a token', () => { state.authMode = 'token'; state.token = ''; state.error = ''; render(); });
+						tokenOption.classList.add('rb-clone-link');
+					content.append(tokenOption);
+					}
+					actions.append(makeButton('Clone', () => { void startClone(); }, true, true), makeButton('Cancel', finish));
+				} else {
+					const heading = this.element('h3', 'rb-clone-provider-heading');
+					heading.textContent = `Repositories · ${state.accountLabels[state.provider]}`;
+					content.append(heading);
+					const accounts = state.knownAccounts.filter(account => account.provider === state.provider);
+					if (accounts.length > 1) {
+						const accountSelect = this.element('select', 'rb-clone-select rb-clone-saved-account');
+						for (const account of accounts) {
+							const option = this.element('option', '');
+							option.value = account.server;
+							option.textContent = `${account.accountLabel} · ${account.server}`;
+							accountSelect.append(option);
+						}
+						accountSelect.value = state.server;
+						accountSelect.setAttribute('aria-label', 'Account server');
+						accountSelect.addEventListener('change', () => {
+							state.server = accountSelect.value;
+							state.serverByProvider[state.provider] = state.server;
+							state.selectedRepository[state.provider] = undefined;
+							state.url = '';
+							state.accountLabels[state.provider] = undefined;
+							void reloadRepositories(state.provider);
+						});
+						content.append(accountSelect);
+					}
+					const addAccount = makeButton('Add account…', () => {
+						state.accountLabels[state.provider] = undefined;
+						state.server = state.provider === 'gitlab' ? 'https://gitlab.com' : '';
+						state.token = '';
+						state.url = '';
+						state.selectedRepository[state.provider] = undefined;
+						render();
+					});
+					addAccount.classList.add('rb-clone-add-account');
+					content.append(addAccount);
+					if (state.error) {
+						const retry = makeButton('Retry', () => { void reloadRepositories(state.provider); });
+						retry.classList.add('rb-clone-retry');
+						content.append(retry);
+					}
+					const search = makeInput('', 'Search repositories', () => renderRepositories(search.value));
+					search.placeholder = 'Search repositories';
+					content.append(search);
+					const list = this.element('div', 'rb-clone-repository-list');
+					content.append(list);
+					const renderRepositories = (query: string) => {
+						list.replaceChildren();
+						for (const repository of (state.repositories[state.provider] ?? []).filter(item => item.name.toLowerCase().includes(query.toLowerCase()))) {
+							const item = makeButton(repository.name, () => {
+								state.selectedRepository[state.provider] = repository.url;
+								state.url = repository.url;
+								updateDestination();
+								render();
+							});
+							item.classList.toggle('rb-clone-repository-selected', state.selectedRepository[state.provider] === repository.url);
+							list.append(item);
+						}
+						if (!list.childElementCount) {
+							const empty = this.element('p', 'rb-clone-empty');
+							empty.textContent = state.busy ? 'Loading repositories…' : 'No repositories found.';
+							list.append(empty);
+						}
+					};
+					renderRepositories('');
+					const destinationInput = makeInput(state.destination, 'Clone into', value => { state.destination = value; state.destinationEdited = true; cloneButton.disabled = !validClone(); });
+					const destinationRow = this.element('div', 'rb-clone-destination');
+					const browse = makeButton('Browse', () => { void (async () => {
+						const parent = await this.commands.executeCommand<string | undefined>('rocketbrain.pickCloneDestination');
+						if (!closed && parent) { state.parent = parent; state.destinationEdited = false; updateDestination(); destinationInput.value = state.destination; cloneButton.disabled = !validClone(); }
+					})().catch(error => setError(error instanceof Error ? error.message : String(error))); });
+					browse.classList.add('rb-clone-browse');
+					browse.innerHTML = '<span class="codicon codicon-folder" aria-hidden="true"></span>';
+					browse.setAttribute('aria-label', 'Choose parent folder');
+					destinationRow.append(destinationInput, browse);
+					content.append(makeRow('Clone into:', destinationRow));
+					const shallow = this.element('label', 'rb-clone-shallow');
+					const checkbox = this.element('input', ''); checkbox.type = 'checkbox'; checkbox.checked = state.shallow;
+					const depth = makeInput(String(state.depth), 'Commits to clone', value => { state.depth = Number(value); cloneButton.disabled = !validClone(); }, 'number');
+					depth.min = '1'; depth.max = '1000000'; depth.disabled = !state.shallow;
+					checkbox.addEventListener('change', () => { state.shallow = checkbox.checked; depth.disabled = !state.shallow; cloneButton.disabled = !validClone(); });
+					const text = this.element('span', ''); text.textContent = 'Shallow clone with a history truncated to';
+					const commits = this.element('span', ''); commits.textContent = 'commits';
+					shallow.append(checkbox, text, depth, commits);
+					content.append(shallow);
+					actions.append(makeButton('Clone', () => { void startClone(); }, true, !validClone()), makeButton('Cancel', finish));
+					const cloneButton = actions.firstElementChild as HTMLButtonElement;
+				}
+			}
+			renderStatus();
+		};
+		closeButton.addEventListener('click', () => { if (state.stage === 'cloning') void cancelClone(); else finish(); });
+		dialog.addEventListener('keydown', event => {
+			if (event.key === 'Escape') {
+				event.preventDefault(); event.stopPropagation();
+				if (state.stage === 'cloning') void cancelClone(); else if (state.stage !== 'opening') finish();
+			} else if (event.key === 'Tab') {
+				const focusable = [...dialog.querySelectorAll<HTMLButtonElement | HTMLInputElement | HTMLSelectElement>('button:not([disabled]), input:not([disabled]), select:not([disabled])')];
+				const first = focusable[0], last = focusable.at(-1);
+				if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+				else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+			}
+		});
+		render();
+		void command('rocketbrain.cloneKnownAccounts').then(result => {
+			if (closed || result.status !== 'listed' || !Array.isArray(result.accounts)) return;
+			const accounts = result.accounts.filter(account =>
+				account && ['github', 'githubEnterprise', 'gitlab'].includes(account.provider) &&
+				typeof account.server === 'string' && /^https:\/\//i.test(account.server) &&
+				typeof account.accountLabel === 'string' && account.accountLabel.length > 0);
+			for (const account of accounts) {
+				if (!state.knownAccounts.some(existing =>
+					existing.provider === account.provider && existing.server === account.server)) {
+					state.knownAccounts.push(account);
+				}
+				state.serverByProvider[account.provider] ??= account.server;
+			}
+			if (state.provider !== 'url' && (!state.server || state.server === 'https://gitlab.com') &&
+				state.serverByProvider[state.provider] && !state.token)
+				state.server = state.serverByProvider[state.provider]!;
+			if (state.provider === 'url') {
+				for (const [index, provider] of (['github', 'githubEnterprise', 'gitlab'] as const).entries()) {
+					const account = tabs.querySelectorAll<HTMLElement>('.rb-clone-account')[index];
+					const count = state.knownAccounts.filter(saved => saved.provider === provider).length;
+					if (account) account.textContent = count ? `${count} saved account${count === 1 ? '' : 's'}` : 'No accounts';
+				}
+			} else render();
+			if (state.provider !== 'url' && !state.accountLabels[state.provider] && !state.busy &&
+				state.knownAccounts.some(account => account.provider === state.provider)) {
+				void reloadRepositories(state.provider);
+			}
+		});
+		void this.commands.executeCommand<string | undefined>('rocketbrain.cloneDefaultParent').then(parent => {
+			if (closed || !parent) return;
+			state.parent = parent;
+			updateDestination();
+			if (state.stage === 'form') {
+				const destination = content.querySelector<HTMLInputElement>('.rb-clone-destination .rb-clone-input');
+				if (destination) destination.value = state.destination;
+				const clone = actions.querySelector<HTMLButtonElement>('.rb-clone-primary');
+				if (clone) clone.disabled = !validClone();
+			}
+		}).catch(() => { /* The destination can still be chosen manually. */ });
+		win?.requestAnimationFrame(() => dialog.querySelector<HTMLElement>('.rb-clone-input, .rb-clone-tab')?.focus());
+	}
+
 	private element<K extends keyof HTMLElementTagNameMap>(tag: K, className: string): HTMLElementTagNameMap[K] {
 		const element = this.root.ownerDocument.createElement(tag);
 		element.className = className;
@@ -949,7 +1587,7 @@ class RocketbrainWorkbench {
 		projectActions.append(
 			this.button({ label: 'Open', icon: 'folder-opened', command: 'workbench.action.files.openFolder' }),
 			this.button({ label: 'New', icon: 'add', run: () => this.openHomeNew() }),
-			this.button({ label: 'Clone', icon: 'repo-clone', command: 'git.clone' }),
+			this.button({ label: 'Clone', icon: 'repo-clone', run: () => this.openCloneRepository() }),
 			this.button({ label: 'Import', icon: 'folder', command: 'rocketbrain.java.importProject' }),
 		);
 		const recentHeader = this.element('div', 'rb-home-recent-header');
@@ -1423,6 +2061,19 @@ class RocketbrainWorkbench {
 			group: '1_run', order: 2,
 			command: { id: 'rocketbrain.sql.runPickedFile', title: 'Run SQL Script…' },
 		}) : undefined;
+	}
+
+	private updateVersionControlMenu(): void {
+		const kind = Number(this.context.getContextKeyValue('gitOpenRepositoryCount')) > 0 ? 'git' : 'vcs';
+		if (this.versionControlMenuKind === kind) return;
+		this.versionControlMenuItem?.dispose();
+		this.versionControlMenuItem = MenuRegistry.appendMenuItem(MenuId.MenubarMainMenu, {
+			order: 7.25, submenu: kind === 'git' ? gitMenu : vcsMenu,
+			title: kind === 'git'
+				? { value: 'Git', original: 'Git', mnemonicTitle: '&&Git' }
+				: { value: 'VCS', original: 'VCS', mnemonicTitle: '&&VCS' },
+		});
+		this.versionControlMenuKind = kind;
 	}
 
 	private clearNamedLayoutMenu(): void {

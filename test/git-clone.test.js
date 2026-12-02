@@ -1,0 +1,182 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const { spawnSync } = require('node:child_process');
+const { EventEmitter } = require('node:events');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const test = require('node:test');
+const { validateCloneRequest, runGitClone, progressFromLine } = require('../src/git/clone-core');
+const { tokenGitEnvironment } = require('../src/git/clone-auth');
+
+function git(args, cwd, env = process.env) {
+  const result = spawnSync('git', args, { cwd, env, encoding: 'utf8', windowsHide: true });
+  assert.equal(result.status, 0, `Git test setup failed: ${args[0]} (${result.status})`);
+  return result.stdout.trim();
+}
+
+async function sandbox() {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-clone-test-'));
+  return {
+    root,
+    async dispose() {
+      assert.equal(path.dirname(root), path.resolve(os.tmpdir()));
+      assert.match(path.basename(root), /^rocketbrain-clone-test-/);
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  };
+}
+
+async function makeRemote(root, name = 'main') {
+  const source = path.join(root, `${name}-source`);
+  const remote = path.join(root, `${name}.git`);
+  await fs.mkdir(source);
+  git(['init', '-q'], source);
+  git(['config', 'user.email', 'test@example.invalid'], source);
+  git(['config', 'user.name', 'Rocketbrain Test'], source);
+  await fs.writeFile(path.join(source, 'README.md'), 'one\n');
+  git(['add', '.'], source);
+  git(['commit', '-qm', 'first'], source);
+  await fs.writeFile(path.join(source, 'README.md'), 'two\n');
+  git(['add', '.'], source);
+  git(['commit', '-qm', 'second'], source);
+  git(['clone', '--bare', '-q', source, remote], root);
+  return { source, remote, url: pathToFileURL(remote).href };
+}
+
+test('normal clone lands in final folder with complete history and no staging folder', async () => {
+  const box = await sandbox();
+  try {
+    const remote = await makeRemote(box.root);
+    const destination = path.join(box.root, 'checkout');
+    const result = await runGitClone({ provider: 'url', url: remote.url, destination });
+    assert.deepEqual(result, { status: 'cloned', destination, opened: false });
+    assert.equal(git(['rev-list', '--count', 'HEAD'], destination), '2');
+    assert.equal((await fs.readFile(path.join(destination, 'README.md'), 'utf8')).replace(/\r\n/g, '\n'), 'two\n');
+    assert.deepEqual((await fs.readdir(box.root)).filter(name => name.includes('.rocketbrain-clone-')), []);
+  } finally { await box.dispose(); }
+});
+
+test('shallow clone honors numeric depth', async () => {
+  const box = await sandbox();
+  try {
+    const remote = await makeRemote(box.root);
+    const destination = path.join(box.root, 'shallow');
+    const result = await runGitClone({ provider: 'url', url: remote.url, destination, shallow: true, depth: 1 });
+    assert.equal(result.status, 'cloned');
+    assert.equal(git(['rev-list', '--count', 'HEAD'], destination), '1');
+    assert.equal(await fs.readFile(path.join(destination, '.git', 'shallow'), 'utf8') !== '', true);
+  } finally { await box.dispose(); }
+});
+
+test('clone recursively checks out submodules', async () => {
+  const box = await sandbox();
+  try {
+    const moduleRemote = await makeRemote(box.root, 'module');
+    const main = await makeRemote(box.root, 'main');
+    git(['-c', 'protocol.file.allow=always', 'submodule', 'add', moduleRemote.url, 'modules/module'], main.source);
+    git(['commit', '-qam', 'add module'], main.source);
+    git(['push', '-q', main.remote, 'HEAD'], main.source);
+    const destination = path.join(box.root, 'with-module');
+    const result = await runGitClone({ provider: 'url', url: main.url, destination },
+      { env: { GIT_ALLOW_PROTOCOL: 'file' } });
+    assert.equal(result.status, 'cloned');
+    assert.equal((await fs.readFile(path.join(destination, 'modules/module/README.md'), 'utf8')).replace(/\r\n/g, '\n'), 'two\n');
+  } finally { await box.dispose(); }
+});
+
+test('existing destination and clone failure preserve final path and clean staging', async () => {
+  const box = await sandbox();
+  try {
+    const remote = await makeRemote(box.root);
+    const destination = path.join(box.root, 'existing');
+    await fs.mkdir(destination);
+    await fs.writeFile(path.join(destination, 'sentinel'), 'keep');
+    const collision = await runGitClone({ provider: 'url', url: remote.url, destination });
+    assert.equal(collision.code, 'destination-exists');
+    assert.equal(await fs.readFile(path.join(destination, 'sentinel'), 'utf8'), 'keep');
+    const missing = path.join(box.root, 'missing');
+    const failure = await runGitClone({ provider: 'url', url: pathToFileURL(path.join(box.root, 'absent.git')).href,
+      destination: missing });
+    assert.equal(failure.status, 'failed');
+    await assert.rejects(fs.stat(missing), { code: 'ENOENT' });
+    assert.deepEqual((await fs.readdir(box.root)).filter(name => name.includes('.rocketbrain-clone-')), []);
+  } finally { await box.dispose(); }
+});
+
+test('cancellation removes staging and never creates final path', async () => {
+  const box = await sandbox();
+  try {
+    const remote = await makeRemote(box.root);
+    const destination = path.join(box.root, 'cancelled');
+    const controller = new AbortController();
+    let launched = false;
+    function fakeSpawn() {
+      launched = true;
+      const child = new EventEmitter();
+      child.stderr = new EventEmitter();
+      child.kill = () => { setImmediate(() => child.emit('close', null)); return true; };
+      setImmediate(() => controller.abort());
+      return child;
+    }
+    const result = await runGitClone({ provider: 'url', url: remote.url, destination },
+      { spawn: fakeSpawn, signal: controller.signal });
+    assert.equal(launched, true);
+    assert.equal(result.status, 'cancelled');
+    await assert.rejects(fs.stat(destination), { code: 'ENOENT' });
+    assert.deepEqual((await fs.readdir(box.root)).filter(name => name.includes('.rocketbrain-clone-')), []);
+  } finally { await box.dispose(); }
+});
+
+test('server-scoped token cannot apply to another host and never enters argv', () => {
+  const token = 'example-token-only-for-test';
+  const { env, gitPrefixArgs } = tokenGitEnvironment({ provider: 'githubEnterprise',
+    server: 'https://enterprise.example.invalid', token });
+  assert.equal(gitPrefixArgs.join(' ').includes(token), false);
+  const same = spawnSync('git', [...gitPrefixArgs, 'config', '--get-urlmatch', 'http.extraHeader',
+    'https://enterprise.example.invalid/team/repo'], { env, encoding: 'utf8', windowsHide: true });
+  assert.equal(same.status, 0);
+  assert.match(same.stdout, /^AUTHORIZATION: Basic /);
+  const other = spawnSync('git', [...gitPrefixArgs, 'config', '--get-urlmatch', 'http.extraHeader',
+    'https://other.example.invalid/team/repo'], { env, encoding: 'utf8', windowsHide: true });
+  assert.notEqual(other.status, 0);
+  assert.equal(other.stdout, '');
+});
+
+test('account URL, destination, depth and progress validation are explicit', () => {
+  const destination = path.join(os.tmpdir(), 'rocketbrain-destination');
+  assert.throws(() => validateCloneRequest({ provider: 'githubEnterprise', server: 'https://ghe.example.invalid',
+    url: 'https://other.example.invalid/a.git', destination }), /selected account server/);
+  assert.throws(() => validateCloneRequest({ provider: 'url', url: 'https://user:secret@example.invalid/a.git',
+    destination }), /without embedded credentials/);
+  assert.throws(() => validateCloneRequest({ provider: 'url', url: 'https://example.invalid/a.git?token=secret',
+    destination }), /without embedded credentials/);
+  assert.throws(() => validateCloneRequest({ provider: 'github', server: 'https://ghe.example.invalid',
+    url: 'https://ghe.example.invalid/a.git', destination }), /GitHub Enterprise/);
+  assert.throws(() => validateCloneRequest({ provider: 'url', url: 'https://example.invalid/a.git',
+    destination, shallow: true, depth: 0 }), /1 to 1000000/);
+  assert.deepEqual(progressFromLine('Receiving objects: 42% (42/100)'), { phase: 'receiving', percent: 42 });
+});
+
+test('ordinary URL clone leaves installed Git Credential Manager available', async () => {
+  const box = await sandbox();
+  try {
+    const remote = await makeRemote(box.root);
+    const destination = path.join(box.root, 'gcm-path');
+    let observed;
+    function fakeSpawn(_program, args, options) {
+      observed = { args, env: options.env };
+      const child = new EventEmitter();
+      child.stderr = new EventEmitter();
+      child.kill = () => true;
+      setImmediate(() => child.emit('close', 1));
+      return child;
+    }
+    await runGitClone({ provider: 'url', url: remote.url, destination }, { spawn: fakeSpawn });
+    assert.equal(observed.args.includes('credential.helper='), false);
+    assert.equal(observed.env.GCM_INTERACTIVE, process.env.GCM_INTERACTIVE);
+    assert.equal(observed.env.GIT_TERMINAL_PROMPT, process.env.GIT_TERMINAL_PROMPT);
+  } finally { await box.dispose(); }
+});

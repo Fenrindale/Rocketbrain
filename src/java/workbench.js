@@ -574,7 +574,7 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
  handlers.runAnythingDebug = runAnything.debug;
  for(const [name,handler]of Object.entries(handlers))subscriptions.push(vscode.commands.registerCommand('rocketbrain.java.workbench.'+name,arg=>track(async()=>{try{trusted();return await handler(arg);}catch(error){output.appendLine('Java Projects: '+error.message);await vscode.window.showErrorMessage('Rocketbrain Java Projects: '+error.message);return null;}})));
  const importer=registerProjectImport(vscode,{java,workspaceRoots:roots,resyncProject,chooseProject,getSnapshot,refresh,
-  configuredJdks:()=>config().get('projectJdks',[])||[],output});
+  configuredJdks:()=>config().get('projectJdks',[])||[],output,pendingState:context.globalState});
  subscriptions.push(importer);
  if(vscode.workspace.onDidChangeWorkspaceFolders)subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(()=>{generation++;runAnything.close();sharedRuns.clear();mavenResolution.cancel();sourceTarget.clear();snapshot={...snapshot,projects:[]};tasks.catalog.clear();refreshTree();void stop().catch(()=>{});}));
  const mixed=registerMixedJvmWorkbench(vscode,{trusted,java,ensureProject,getProjects:()=>snapshot.projects,

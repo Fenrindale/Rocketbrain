@@ -32,13 +32,16 @@ function fakeVscode(root, options = {}) {
     id: 'project-id', uri: pathToFileURL(root).href, root, name: path.basename(root), tool: 'maven',
     sourceRoots: [{ path: path.join(root, 'src', 'main', 'java'), name: 'src/main/java', scope: 'main', packages: [] }]
   };
+  const trustListeners = new Set(), folderListeners = new Set();
   const vscode = {
     Uri: { file: file => ({ fsPath: file, scheme: 'file' }) },
     ProgressLocation: { Notification: 15 },
     workspace: { isTrusted: options.trusted !== false,
-      async openTextDocument(uri) { calls.push(['openTextDocument', uri.fsPath]); return { uri }; } },
+      async openTextDocument(uri) { calls.push(['openTextDocument', uri.fsPath]); return { uri }; },
+      onDidGrantWorkspaceTrust(listener) { trustListeners.add(listener); return { dispose() { trustListeners.delete(listener); } }; },
+      onDidChangeWorkspaceFolders(listener) { folderListeners.add(listener); return { dispose() { folderListeners.delete(listener); } }; } },
     commands: { registerCommand(id, fn) { commands.set(id, fn); return { dispose() { commands.delete(id); } }; },
-      async executeCommand(...args) { calls.push(args); } },
+      async executeCommand(...args) { calls.push(args); return options.executeCommand?.(...args); } },
     window: {
       async showOpenDialog(config) { return options.openDialog ? options.openDialog(config) : [{ fsPath: root }]; },
       async showQuickPick(items) { return options.quickPick === undefined ? items[0] : options.quickPick(items); },
@@ -52,7 +55,16 @@ function fakeVscode(root, options = {}) {
       async withProgress(_opts, operation) { return operation({}, options.cancellation || { isCancellationRequested: false }); }
     }
   };
-  return { vscode, commands, calls, project };
+  return { vscode, commands, calls, project,
+    grantTrust() { vscode.workspace.isTrusted = true; for (const listener of trustListeners) listener(); },
+    changeFolders() { for (const listener of folderListeners) listener(); } };
+}
+
+function pendingState() {
+  const values = new Map();
+  return { get: key => values.get(key), async update(key, value) {
+    if (value === undefined) values.delete(key); else values.set(key, value);
+  }, values };
 }
 
 test('reviews model candidates and conventional source roots without executing build files', t => {
@@ -488,7 +500,7 @@ test('cancellation, untrusted workspaces and unopened folders do not execute imp
       java: { getState: () => ({ state: 'running', javaHome: 'configured' }), start: async () => ({ state: 'running' }) },
       workspaceRoots, resyncProject: async () => { executed++; return { projects: [project] }; },
       chooseProject: async () => project, getSnapshot: () => ({ projects: [project] }), refresh: async () => {},
-      configuredJdks: () => [], output: { appendLine() {} }
+      configuredJdks: () => [], output: { appendLine() {} }, pendingState: pendingState()
     });
     const result = await controller.importProject({ uri: root });
     assert.equal(result.status, expected, label);
@@ -496,6 +508,231 @@ test('cancellation, untrusted workspaces and unopened folders do not execute imp
     if (label === 'outside') assert.ok(calls.some(call => call[0] === 'vscode.openFolder'));
     controller.dispose();
   }
+});
+
+test('an approved external Gradle import resumes once in the opened workspace without another model prompt', async t => {
+  const root = fixture(t, ['pom.xml', 'build.gradle']), outside = fixture(t);
+  const state = pendingState();
+  let picks = 0;
+  const first = fakeVscode(root, { quickPick: items => {
+    picks++;
+    return items.find(item => item.item?.model === 'gradle');
+  } });
+  const oldWindow = registerProjectImport(first.vscode, {
+    java: { getState: () => ({ state: 'stopped' }) }, workspaceRoots: () => [outside],
+    configuredJdks: () => [], pendingState: state, autoResume: false
+  });
+  const opened = await oldWindow.importProject({ uri: root, openInNewWindow: true });
+  assert.equal(opened.status, 'opened');
+  assert.equal(picks, 1, 'the explicit window choice does not request a second quick pick');
+  assert.deepEqual(first.calls.find(call => call[0] === 'vscode.openFolder')?.[2], { forceNewWindow: true });
+  assert.equal(state.values.size, 1);
+  oldWindow.dispose();
+
+  const next = fakeVscode(root, { quickPick: () => { throw Error('model should not be chosen again'); },
+    warning: () => { throw Error('review should not be repeated'); } });
+  next.project.tool = 'gradle';
+  const sync = [];
+  const newWindow = registerProjectImport(next.vscode, {
+    java: { getState: () => ({ state: 'running', javaHome: 'configured' }) },
+    workspaceRoots: () => [root], resyncProject: async options => {
+      sync.push(options); await new Promise(resolve => setImmediate(resolve));
+      return { projects: [next.project] };
+    }, chooseProject: async () => next.project, getSnapshot: () => ({ projects: [next.project] }),
+    refresh: async () => {}, configuredJdks: () => [], pendingState: state, autoResume: false
+  });
+  const [firstResume, duplicateResume] = await Promise.all([
+    newWindow.resumePendingImport(), newWindow.resumePendingImport()
+  ]);
+  assert.equal(firstResume.status, 'imported');
+  assert.equal(duplicateResume.status, 'imported');
+  assert.equal(sync.length, 1);
+  assert.equal(sync[0].configurationFile, path.join(root, 'build.gradle'));
+  assert.equal(sync[0].expectedModel, 'gradle');
+  assert.equal(state.values.size, 0);
+  newWindow.dispose();
+});
+
+test('pending import waits in Restricted Mode and resumes after trust is granted', async t => {
+  const root = fixture(t), outside = fixture(t), state = pendingState();
+  const first = fakeVscode(root);
+  const oldWindow = registerProjectImport(first.vscode, {
+    java: { getState: () => ({ state: 'stopped' }) }, workspaceRoots: () => [outside],
+    configuredJdks: () => [], pendingState: state, autoResume: false
+  });
+  assert.equal((await oldWindow.importProject({ uri: root, openInNewWindow: false })).status, 'opened');
+  oldWindow.dispose();
+
+  const next = fakeVscode(root, { trusted: false });
+  let starts = 0, syncs = 0;
+  const newWindow = registerProjectImport(next.vscode, {
+    java: { getState: () => ({ state: 'stopped' }), start: async () => {
+      starts++; return { state: 'running' };
+    } }, workspaceRoots: () => [root], resyncProject: async () => {
+      syncs++; return { projects: [next.project] };
+    }, chooseProject: async () => next.project, getSnapshot: () => ({ projects: [next.project] }),
+    refresh: async () => {}, configuredJdks: () => [], pendingState: state, autoResume: false
+  });
+  assert.equal((await newWindow.resumePendingImport()).status, 'trust-needed');
+  assert.equal(starts, 0);
+  assert.equal(syncs, 0);
+  assert.equal(state.values.size, 1);
+  next.grantTrust();
+  assert.equal((await newWindow.resumePendingImport()).status, 'imported');
+  assert.equal(starts, 1);
+  assert.equal(syncs, 1);
+  assert.equal(state.values.size, 0);
+  newWindow.dispose();
+});
+
+test('cancelling pending import in Restricted Mode prevents a later trust event from starting it', async t => {
+  const root = fixture(t), outside = fixture(t), state = pendingState();
+  const first = fakeVscode(root);
+  const oldWindow = registerProjectImport(first.vscode, {
+    java: { getState: () => ({ state: 'stopped' }) }, workspaceRoots: () => [outside],
+    configuredJdks: () => [], pendingState: state, autoResume: false
+  });
+  assert.equal((await oldWindow.importProject({ uri: root, openInNewWindow: false })).status, 'opened');
+  oldWindow.dispose();
+  const next = fakeVscode(root, { trusted: false,
+    warning: (_text, actions) => actions.includes('Cancel Import') ? 'Cancel Import' : undefined });
+  let starts = 0, syncs = 0;
+  const newWindow = registerProjectImport(next.vscode, {
+    java: { getState: () => ({ state: 'stopped' }), start: async () => {
+      starts++; return { state: 'running' };
+    } }, workspaceRoots: () => [root], resyncProject: async () => {
+      syncs++; return { projects: [next.project] };
+    }, configuredJdks: () => [], pendingState: state, autoResume: false
+  });
+  assert.equal((await next.commands.get(IMPORT_COMMAND)()).status, 'cancelled');
+  assert.equal(state.values.size, 0);
+  next.grantTrust();
+  assert.equal((await newWindow.resumePendingImport()).status, 'none');
+  assert.equal(starts, 0);
+  assert.equal(syncs, 0);
+  newWindow.dispose();
+});
+
+test('a changed build descriptor invalidates pending import before the engine runs', async t => {
+  const root = fixture(t), outside = fixture(t), state = pendingState();
+  const first = fakeVscode(root);
+  const oldWindow = registerProjectImport(first.vscode, {
+    java: { getState: () => ({ state: 'stopped' }) }, workspaceRoots: () => [outside],
+    configuredJdks: () => [], pendingState: state, autoResume: false
+  });
+  assert.equal((await oldWindow.importProject({ uri: root, openInNewWindow: true })).status, 'opened');
+  oldWindow.dispose();
+  fs.writeFileSync(path.join(root, 'pom.xml'), '<project>changed after review</project>');
+  const next = fakeVscode(root);
+  let starts = 0, syncs = 0;
+  const newWindow = registerProjectImport(next.vscode, {
+    java: { getState: () => ({ state: 'stopped' }), start: async () => {
+      starts++; return { state: 'running' };
+    } }, workspaceRoots: () => [root], resyncProject: async () => {
+      syncs++; return { projects: [next.project] };
+    }, configuredJdks: () => [], pendingState: state, autoResume: false
+  });
+  assert.equal((await newWindow.resumePendingImport()).status, 'error');
+  assert.equal(starts, 0);
+  assert.equal(syncs, 0);
+  assert.equal(state.values.size, 0);
+  newWindow.dispose();
+});
+
+test('engine failure holds pending import for an explicit retry and ignores unrelated workspaces', async t => {
+  const root = fixture(t), outside = fixture(t), state = pendingState();
+  const first = fakeVscode(root);
+  const oldWindow = registerProjectImport(first.vscode, {
+    java: { getState: () => ({ state: 'stopped' }) }, workspaceRoots: () => [outside],
+    configuredJdks: () => [], pendingState: state, autoResume: false
+  });
+  assert.equal((await oldWindow.importProject({ uri: root, openInNewWindow: true })).status, 'opened');
+  oldWindow.dispose();
+  const unrelated = fakeVscode(outside);
+  const otherWindow = registerProjectImport(unrelated.vscode, {
+    java: { getState: () => ({ state: 'stopped' }) }, workspaceRoots: () => [outside],
+    pendingState: state, autoResume: false
+  });
+  assert.equal((await otherWindow.resumePendingImport()).status, 'none');
+  assert.equal(state.values.size, 1);
+  otherWindow.dispose();
+
+  const next = fakeVscode(root);
+  let ready = false, syncs = 0;
+  const newWindow = registerProjectImport(next.vscode, {
+    java: { getState: () => ({ state: ready ? 'running' : 'stopped' }),
+      start: async () => ({ state: ready ? 'running' : 'stopped' }) },
+    workspaceRoots: () => [root], resyncProject: async () => {
+      syncs++; return { projects: [next.project] };
+    }, chooseProject: async () => next.project, getSnapshot: () => ({ projects: [next.project] }),
+    refresh: async () => {}, configuredJdks: () => [], pendingState: state, autoResume: false
+  });
+  assert.equal((await newWindow.resumePendingImport()).status, 'engine-not-ready');
+  assert.equal((await newWindow.resumePendingImport()).status, 'retry-required');
+  assert.equal(syncs, 0);
+  ready = true;
+  assert.equal((await next.commands.get(IMPORT_COMMAND)()).status, 'imported');
+  assert.equal(syncs, 1);
+  assert.equal(state.values.size, 0);
+  newWindow.dispose();
+});
+
+test('a newly activated trusted window automatically resumes the pending import', async t => {
+  const root = fixture(t), outside = fixture(t), state = pendingState();
+  const first = fakeVscode(root);
+  const oldWindow = registerProjectImport(first.vscode, {
+    java: { getState: () => ({ state: 'stopped' }) }, workspaceRoots: () => [outside],
+    configuredJdks: () => [], pendingState: state, autoResume: false
+  });
+  assert.equal((await oldWindow.importProject({ uri: root, openInNewWindow: true })).status, 'opened');
+  oldWindow.dispose();
+  const next = fakeVscode(root);
+  let syncs = 0;
+  const newWindow = registerProjectImport(next.vscode, {
+    java: { getState: () => ({ state: 'running' }) }, workspaceRoots: () => [root],
+    resyncProject: async () => { syncs++; return { projects: [next.project] }; },
+    chooseProject: async () => next.project, getSnapshot: () => ({ projects: [next.project] }),
+    refresh: async () => {}, configuredJdks: () => [], pendingState: state
+  });
+  const deadline = Date.now() + 1000;
+  while (state.values.size && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 5));
+  assert.equal(syncs, 1);
+  assert.equal(state.values.size, 0);
+  newWindow.dispose();
+});
+
+test('cancelled folder opening and expired approval do not run the Java engine', async t => {
+  const root = fixture(t), outside = fixture(t), state = pendingState();
+  const cancelled = fakeVscode(root, { executeCommand: command => command === 'vscode.openFolder' ? false : undefined });
+  const first = registerProjectImport(cancelled.vscode, {
+    java: { getState: () => ({ state: 'stopped' }) }, workspaceRoots: () => [outside],
+    configuredJdks: () => [], pendingState: state, autoResume: false
+  });
+  assert.equal((await first.importProject({ uri: root, openInNewWindow: true })).status, 'cancelled');
+  assert.equal(state.values.size, 0);
+  first.dispose();
+
+  const regular = fakeVscode(root);
+  const approved = registerProjectImport(regular.vscode, {
+    java: { getState: () => ({ state: 'stopped' }) }, workspaceRoots: () => [outside],
+    configuredJdks: () => [], pendingState: state, autoResume: false, now: () => 1000
+  });
+  assert.equal((await approved.importProject({ uri: root, openInNewWindow: true })).status, 'opened');
+  approved.dispose();
+  const next = fakeVscode(root);
+  let starts = 0, syncs = 0;
+  const expired = registerProjectImport(next.vscode, {
+    java: { getState: () => ({ state: 'stopped' }), start: async () => {
+      starts++; return { state: 'running' };
+    } }, workspaceRoots: () => [root], resyncProject: async () => {
+      syncs++; return { projects: [next.project] };
+    }, pendingState: state, autoResume: false, now: () => 1000 + 2 * 60 * 60 * 1000 + 1
+  });
+  assert.equal((await expired.resumePendingImport()).status, 'none');
+  assert.equal(state.values.size, 0);
+  assert.equal(starts, 0);
+  assert.equal(syncs, 0);
+  expired.dispose();
 });
 
 test('multiple build models import the explicitly selected Gradle descriptor', async t => {

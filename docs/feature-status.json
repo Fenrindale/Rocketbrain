@@ -1,5 +1,5 @@
 {
-  "version": "0.182.1",
+  "version": "0.183.0",
   "asOf": "2026-12-02",
   "total": 216,
   "fullProductParityVerified": false,
@@ -11,6 +11,8 @@
     "summary": "docs/functional-parity-audit-20261201.md",
     "baselineInstalledRowEvidence": 2,
     "latestInstalledVersion": "0.28.1",
+    "newestIsolatedInstallation": "0.29.0",
+    "newestIsolatedInstallationScope": "설치 종료 코드 0, 격리 표시 파일, 내장 확장 0.183.0 및 패치된 workbench 해시 일치. 메뉴·대화창 클릭은 미검증.",
     "latestInstalledScopeRows": ["IDEA-015"],
     "latestInstalledEvidence": "docs/java-ctrl-click-0281-installed-verification-20261202.md",
     "previousInstalledVersion": "0.28.0",
@@ -40,7 +42,7 @@
     "checklist": "docs/idea-project-import-audit-20261201.md",
     "directlyObserved": "IntelliJ Home의 Open/New/Clone과 Clone Repository의 일반 Git URL·GitHub Enterprise 입력 화면, 합성 URL 입력·취소, 이미 열린 Maven 프로젝트의 Project 창을 관찰했다. docs/idea-functional-inventory-20261202.md 참고.",
     "notDirectlyObserved": "실제 GitHub Enterprise 인증·복제, 복제 후 프로젝트 선택·구성 후보·신뢰·JDK·빌드 도구 선택·동기화·오류 처리, 새 프로젝트 마법사의 내부 화면과 결과",
-    "implementationAssessment": "Home·Project 트리의 Import Project 진입과 Maven·Gradle·Eclipse·일반 Java 소스 후보 검토가 있다. 0.28.0 격리 설치본에서 Project 트리 우클릭, 네이티브 검토 승인, Spring Maven 4개 구성요소·Gradle 2개 구성요소의 JDT 결과를 확인했다. Home Import는 네이티브 선택창 진입까지만 확인했다. New 마법사, 창·신뢰·JDK 선택과 IntelliJ 원본의 전체 대화창 흐름은 동등성 미판정이다.",
+    "implementationAssessment": "Home·Project 트리의 Import Project 진입과 Maven·Gradle·Eclipse·일반 Java 소스 후보 검토가 있다. 0.28.0 격리 설치본에서 Project 트리 우클릭, 네이티브 검토 승인, Spring Maven 4개 구성요소·Gradle 2개 구성요소의 JDT 결과를 확인했다. Home Import는 네이티브 선택창 진입까지만 확인했다. 2026-12-02 새 소스에서 중앙 Clone 창·Git 복제·신뢰 상태 확인·창 전환 뒤 Import 재개를 연결하고 모의 테스트를 통과했다(docs/clone-import-source-round-20261202.md). 새 설치본에서 직접 누른 결과와 실제 Enterprise Clone, New 마법사, 원본 전체 흐름 동등성은 미판정이다.",
     "relatedRows": ["IDEA-001", "IDEA-002", "IDEA-042", "IDEA-051", "IDEA-069", "IDEA-070", "IDEA-071", "IDEA-118"],
     "originalProductParityVerified": false
   },
