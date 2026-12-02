@@ -18,13 +18,13 @@
     "byVerdict": {
       "new-independent-flow": 46,
       "existing-gap-group": 159,
-      "existing-96-row": 166,
+      "existing-96-row": 165,
       "settings-vendor-plugin": 137,
-      "documentation-only": 49
+      "documentation-only": 50
     },
-    "officialBodyChecked": 208,
+    "officialBodyChecked": 225,
     "originalUiInteractionChecked": 0,
-    "officialLeadOnlyChecked": 191,
+    "officialLeadOnlyChecked": 174,
     "titleOnly": 158,
     "officialVendorTypes": 51,
     "completeSupportVendors": 29,
@@ -458,7 +458,18 @@
           "documented": true,
           "originalUiVerified": false,
           "rocketbrainParityVerified": false,
-          "cancelErrorPersistence": "not-observed"
+          "cancelErrorPersistence": "not-observed",
+          "contextualKeyCollision": {
+            "key": "Ctrl+Alt+Shift+F",
+            "explorerAction": "Database-wide full-text search",
+            "dataEditorAction": "Show Filter WHERE/ORDER BY",
+            "sourceUrls": [
+              "https://www.jetbrains.com/help/datagrip/2026.3/full-text-search-for-databases.html",
+              "https://www.jetbrains.com/help/datagrip/2026.3/tables-filter.html",
+              "https://www.jetbrains.com/help/datagrip/2026.3/tables-sort.html"
+            ],
+            "evidenceKind": "official-help static; installed physical keypress unverified"
+          }
         },
         {
           "id": "DG-AUI-02",
@@ -2655,11 +2666,13 @@
       "verdict": "existing-96-row",
       "target": "DG-027,DG-030",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "official-page-lead",
-      "confidence": "low: official article lead read; action mapping remains provisional",
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
       "firstPassKind": "unclear",
       "bodySourceSha256": "50c65919253d3393895d4a47202b4182fbc07da29ec1199800ce1f0d1c2664a5",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/advanced-code-completion.html",
+      "bodyFinding": "Ctrl+Shift+Space type matching, Ctrl+Shift+Enter statement completion, Alt+/ and Alt+Shift+/ cyclic word expansion; basic Ctrl+Space has different candidate filtering."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/advanced-settings.html",
@@ -2786,11 +2799,13 @@
       "verdict": "existing-96-row",
       "target": "DG-027,DG-030",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "official-page-lead",
-      "confidence": "low: official article lead read; action mapping remains provisional",
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
       "firstPassKind": "existing-96-reference",
       "bodySourceSha256": "861112eab4688d03a7848cf331fca5af1ac15cb78cb69c4a1fc216af98806800",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/auto-completing-code.html",
+      "bodyFinding": "Automatic or Ctrl+Space basic completion; Enter inserts before caret while Tab replaces suffix. SQL suggestions include SELECT fields, FK JOIN, window OVER, aliases. Power Save Mode or latency can suppress automatic popup; manual Ctrl+Space may still work."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/azure-sql-database.html",
@@ -3348,11 +3363,13 @@
       "verdict": "existing-96-row",
       "target": "DG-034",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "official-page-lead",
-      "confidence": "low: official article lead read; action mapping remains provisional",
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
       "firstPassKind": "new-candidate",
       "bodySourceSha256": "7edc933a546b5226bdccf081f9ac22c035552ed3e0318339ebb44cca7906f617",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/code-inspection.html",
+      "bodyFinding": "Inspection profiles and severity/scopes configured in Editor | Inspections; DELETE/UPDATE without WHERE opens execution warning with explicit Execute override."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/code-structure.html",
@@ -3702,10 +3719,12 @@
       "workGroup": "settings-keymap",
       "verdict": "existing-96-row",
       "target": "DG-096",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "2aace28caf806e755e9a7645bdb108501c72f0d27d93ebc1e29e8f9aaa68a4b9",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/configuring-keyboard-and-mouse-shortcuts.html",
+      "bodyFinding": "Settings Keymap creates child on editing preset; keyboard/mouse shortcut dialogs show conflicts, second stroke, inherited parent action and abbreviations; double modifier can be disabled in Advanced Settings."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/configuring-project-and-ide-settings.html",
@@ -4134,11 +4153,13 @@
       "verdict": "existing-96-row",
       "target": "DG-092",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "official-page-lead",
-      "confidence": "low: official article lead read; action mapping remains provisional",
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
       "firstPassKind": "new-candidate",
       "bodySourceSha256": "c4a7851550ab2ce78fb93c12cff3a903daa132626f2dee7ba4ba81a083c25446",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/cross-database-queries.html",
+      "bodyFinding": "Explorer Add | Workspace Data Source creates one per project, opens default console; DuckDB in-memory source parses #data_source[.database.schema].table and #filter/#query."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/custom-plugin-repositories.html",
@@ -4373,14 +4394,22 @@
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/datagrip-inspections.html",
       "title": "Inspections in DataGrip | DataGrip Documentation",
       "workGroup": "backlog-follow-up",
-      "verdict": "existing-96-row",
-      "target": "DG-034",
+      "verdict": "documentation-only",
+      "target": "landing-page",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "official-page-lead",
-      "confidence": "low: official article lead read; action mapping remains provisional",
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
       "firstPassKind": "unclear",
       "bodySourceSha256": "6161a90db57f006a60d982bd59fba6163d5198cf14cefe653bb3e60619f063df",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/datagrip-inspections.html",
+      "bodyFinding": "Index page links to Inspectopedia inspection list; no independent control, popup or result in article body.",
+      "previousTriage": {
+        "verdict": "existing-96-row",
+        "target": "DG-034",
+        "reviewBasis": "official-page-lead"
+      },
+      "correctionReason": "Full body is only a landing page, not an independent inspection action."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/date-formats-settings.html",
@@ -4967,11 +4996,13 @@
       "verdict": "existing-96-row",
       "target": "DG-038",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "official-page-lead",
-      "confidence": "low: official article lead read; action mapping remains provisional",
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
       "firstPassKind": "new-candidate",
       "bodySourceSha256": "8514809a7493cbab82ae4494d0d82cd615258e24f85fa91050041f6417ca1fcc",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/find-highlight-usages.html",
+      "bodyFinding": "Ctrl+F7 in-file, Alt+F7 project, Ctrl+Alt+Shift+F7 scope dialog, Ctrl+Alt+F7 quick usages; 100-hit pagination and preview clustering can appear. Article includes generic PHP method example not proof of DataGrip PHP support."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/find-recent-queries-and-files.html",
@@ -5012,11 +5043,13 @@
       "verdict": "existing-96-row",
       "target": "DG-038",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "official-page-lead",
-      "confidence": "low: official article lead read; action mapping remains provisional",
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
       "firstPassKind": "new-candidate",
       "bodySourceSha256": "7e50c158ed8382d189c3bc2da0b79ccebc6ce51cbdb0ff873d2c63dc299c347e",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/find-usages-dialog.html",
+      "bodyFinding": "Find Usages dialog has search scope, skip tab for one use, and open results in new tab options."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/finding-and-replacing-text-in-file.html",
@@ -6490,11 +6523,13 @@
       "verdict": "existing-96-row",
       "target": "DG-034",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "official-page-lead",
-      "confidence": "low: official article lead read; action mapping remains provisional",
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
       "firstPassKind": "unclear",
       "bodySourceSha256": "ebad8e6305b9dfb3353dec06f6cde1c538efa5ae08843d40b68ba3a27087faa6",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/problems-tool-window.html",
+      "bodyFinding": "Problems current-file tab updates on editor switch; F4 opens source; Alt+Enter quick fix, preview pane is editable; manual inspection results support rerun, suppress, disable, exclude/include and XML/HTML export."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/project-analysis.html",
@@ -6700,10 +6735,12 @@
       "workGroup": "settings-keymap",
       "verdict": "existing-96-row",
       "target": "DG-096",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "2340a02c165a3fe0521975456e518df2f573f5ad7a17699675fae2c132b55035",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/reference-keymap-win-default.html",
+      "bodyFinding": "Official Windows default reference includes Double Ctrl Run Anything, Ctrl+B Declaration, Alt+8 Database Output, but Database Explorer is N/A (no default shortcut). Page is reference mapping, not installed keystroke verification."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/reformat-and-rearrange-code.html",
@@ -7406,11 +7443,13 @@
       "verdict": "existing-96-row",
       "target": "DG-027,DG-030",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "official-page-lead",
-      "confidence": "low: official article lead read; action mapping remains provisional",
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
       "firstPassKind": "new-candidate",
       "bodySourceSha256": "d33859dc4ee9173f7c9a2e4b1cff4ce50eceee04901db08e84852f967d17ca12",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-code-completion.html",
+      "bodyFinding": "Popup settings set case matching, relevance/name ordering, suggestion delay, accept characters, parameter info, SQL schema scope/qualification, JOIN and table alias policy."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-code-style-html.html",
@@ -8039,11 +8078,13 @@
       "verdict": "existing-96-row",
       "target": "DG-072",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "official-page-lead",
-      "confidence": "low: official article lead read; action mapping remains provisional",
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
       "firstPassKind": "new-candidate",
       "bodySourceSha256": "8ee1c8872ea5776afe74f69aa7d51d87c124c9c0fbad59ca500b4d4aafd3700a",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-database-csv-formats.html",
+      "bodyFinding": "CSV Formats dialog handles view/edit DSV, export and clipboard, with ten-row preview, format add/copy/reorder, delimiters, NULL, quotation, trim and header options."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-database-data-views.html",
@@ -8534,10 +8575,12 @@
       "workGroup": "sql-editor",
       "verdict": "existing-gap-group",
       "target": "DG-GAP-PER-VENDOR-CAPABILITY-001",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "5f623803fb2c0d97876cc4a5571f337151b2b011831311710aebdf53326ac081",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/sql-for-mongodb.html",
+      "bodyFinding": "MongoDB/DocumentDB SQL is translated to JavaScript; Show Translated Script opens JS preview. SELECT/JOIN/WHERE/GROUP/HAVING/ORDER/LIMIT/OFFSET subset only; JOIN condition, alias and aggregation limits apply."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/sqlite.html",
@@ -8679,11 +8722,13 @@
       "verdict": "existing-96-row",
       "target": "DG-061",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "official-page-lead",
-      "confidence": "low: official article lead read; action mapping remains provisional",
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
       "firstPassKind": "existing-96-reference",
       "bodySourceSha256": "ad106c116603e69fb033c3fa626689eae5298358038a341669cb25adf72ab175",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/tables-filter.html",
+      "bodyFinding": "Table editor: local column filter retains conditions when toggled; Ctrl+F offers Filter Rows. Ctrl+Alt+Shift+F opens Show Filter with WHERE, Enter runs, history/clear actions. Server-side Filter by is table-object only, not query result."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/tables-sort.html",
@@ -8692,11 +8737,13 @@
       "verdict": "existing-96-row",
       "target": "DG-060",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "official-page-lead",
-      "confidence": "low: official article lead read; action mapping remains provisional",
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
       "firstPassKind": "existing-96-reference",
       "bodySourceSha256": "e6bf41cdb48f8c9042efa20adf5046a916ee08e1110b183797295a96571ba1b3",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/tables-sort.html",
+      "bodyFinding": "Table column sort sends ORDER BY to server by default; query-result set cannot use server-side sorting. Show Options Menu can disable Sort via ORDER BY. Alt+click stacks sort; Ctrl+Alt+Shift+F shows ORDER BY text filter with history and clear."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/tables-view-data.html",
@@ -9392,11 +9439,13 @@
       "verdict": "existing-96-row",
       "target": "DG-039",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "official-page-lead",
-      "confidence": "low: official article lead read; action mapping remains provisional",
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
       "firstPassKind": "unclear",
       "bodySourceSha256": "4d3fd66dbb2729c507594e669fcba76f66b1371fa6788e992e5a45e5b2d8b7bc",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/viewing-definition.html",
+      "bodyFinding": "Ctrl+Shift+I opens Quick Definition; Ctrl+hover turns symbol into link and tooltip, click jumps to definition. Popup F4 edits source and closes; Ctrl+Enter opens source but keeps popup; Open in Find Tool Window available."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/viewing-modes.html",
@@ -9431,11 +9480,13 @@
       "verdict": "existing-96-row",
       "target": "DG-039",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "official-page-lead",
-      "confidence": "low: official article lead read; action mapping remains provisional",
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
       "firstPassKind": "unclear",
       "bodySourceSha256": "55b3f8f267f9ccaaaf35c9596df6a933721a355a533361b51a44adecc7b455c2",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/viewing-reference-information.html",
+      "bodyFinding": "Ctrl+P parameter popup, Ctrl+Q quick documentation popup/tool window, Ctrl+Shift+P type info; hover and popup delay configurable. Documentation tab pin/auto-update/show-on-mouse options differ."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/views.html",
@@ -10021,6 +10072,101 @@
       "cancel": "Prompt and Settings Cancel outcome need installed UI test",
       "error": "Host screen reader/JAB requirements are environment dependent",
       "success": "Accessible focus, feedback and visuals follow settings",
+      "originalUIVerified": false
+    },
+    {
+      "id": "DG-WF-GRID-CONTEXT-KEYS",
+      "relatedBaseline": [
+        "DG-060",
+        "DG-061",
+        "DG-096",
+        "DG-AUI-01"
+      ],
+      "sourceUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/tables-filter.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/tables-sort.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/full-text-search-for-databases.html"
+      ],
+      "entry": "Ctrl+Alt+Shift+F with Explorer selection versus data-editor focus",
+      "settings": "Local filter, server WHERE and ORDER BY, client sorting, stacked sort and numeric-PK sort differ",
+      "cancel": "Clear WHERE/ORDER BY removes filter; local filter can toggle without losing condition",
+      "error": "Server-side filtering/sorting is unavailable for query-result sets",
+      "success": "Explorer opens whole-DB search while data editor opens filter bar; installed key collision is not yet tested",
+      "originalUIVerified": false,
+      "sourceStaticGap": {
+        "priority": "P0",
+        "findingKind": "source-static-only; installed physical key input and UI outcome unverified",
+        "referenceAction": "DataGrip Explorer full-text search vs data-editor Show Filter on Ctrl+Alt+Shift+F",
+        "rocketbrainSourceFindings": [
+          {
+            "path": "desktop/keyboard-defaults.cjs",
+            "line": 293,
+            "finding": "One databaseWorkspace && mysqlConnected binding routes the key to rocketbrain.db.searchRows without data-editor focus branch"
+          },
+          {
+            "path": "package.json",
+            "line": 472,
+            "finding": "Registered command rocketbrain.db.searchRows is Full-Text Search with mysqlConnected enablement"
+          },
+          {
+            "path": "src/database-workbench.js",
+            "line": 1157,
+            "finding": "Command handler begins database-wide row search flow"
+          }
+        ],
+        "missingBranch": "Data-editor focus should open Show Filter WHERE/ORDER BY in place of whole-database search",
+        "installedParityVerdict": "not-verified"
+      }
+    },
+    {
+      "id": "DG-WF-DEFINITION-POPUP",
+      "relatedBaseline": [
+        "DG-039",
+        "DG-096"
+      ],
+      "sourceUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/viewing-definition.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/viewing-reference-information.html"
+      ],
+      "entry": "Ctrl+hover/click, Ctrl+Shift+I, Ctrl+Q",
+      "settings": "Popup/tool-window and hover delay/pin options",
+      "cancel": "Quick Definition F4 closes popup while Ctrl+Enter keeps it open; Escape needs direct test",
+      "error": "Unresolved symbol and no metadata need installed UI comparison",
+      "success": "Definition link navigates to target and popup actions preserve documented focus",
+      "originalUIVerified": false
+    },
+    {
+      "id": "DG-WF-SQL-COMPLETION-MODES",
+      "relatedBaseline": [
+        "DG-027",
+        "DG-030"
+      ],
+      "sourceUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/advanced-code-completion.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/auto-completing-code.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-code-completion.html"
+      ],
+      "entry": "Ctrl+Space, Ctrl+Shift+Space, Ctrl+Shift+Enter, Alt+/",
+      "settings": "SQL schema scope, qualification, JOIN operand/alias, ML ranking, accept characters",
+      "cancel": "Popup dismissal and candidate selection needs direct UI test",
+      "error": "Power Save Mode or slow collection can suppress automatic popup; manual shortcut may still invoke",
+      "success": "Mode-specific list and Enter/Tab insertion result match official description",
+      "originalUIVerified": false
+    },
+    {
+      "id": "DG-WF-SQL-INSPECTION-PROBLEMS",
+      "relatedBaseline": [
+        "DG-034"
+      ],
+      "sourceUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/code-inspection.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/problems-tool-window.html"
+      ],
+      "entry": "Editor Inspections, SQL execution warning, Problems tool window",
+      "settings": "Profiles, severity, scope and manual inspection tabs",
+      "cancel": "DELETE/UPDATE warning dismissal should not execute; installed UI test required",
+      "error": "No WHERE warning and inspection severity vary by context",
+      "success": "Explicit Execute proceeds; Problems preview/quick fix/export states available",
       "originalUIVerified": false
     }
   ]

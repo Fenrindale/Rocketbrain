@@ -1059,6 +1059,40 @@
         "historicalScope": "관찰한 스키마와 이름 범위를 이용해 SELECT·CTE·하위 쿼리와 단일 변경문을 완성한다. 조인 UPDATE의 쓰기 열·필터와 두 명시적 다중 DELETE 문법의 정확한 대상 별칭을 구분한다.",
         "installedEvidence": null,
         "directParityAssessment": "not-verified"
+      },
+      "completionInteractionAcceptance": {
+        "sourceUrls": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/advanced-code-completion.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/auto-completing-code.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/settings-code-completion.html"
+        ],
+        "states": [
+          {
+            "id": "DG-027-COMPLETION-01",
+            "entry": "type or Ctrl+Space",
+            "result": "Basic popup offers SQL objects and keywords in configured scope; Enter inserts, Tab replaces suffix"
+          },
+          {
+            "id": "DG-027-COMPLETION-02",
+            "entry": "Ctrl+Shift+Space",
+            "result": "Type-matching popup filters applicable candidates"
+          },
+          {
+            "id": "DG-027-COMPLETION-03",
+            "entry": "Ctrl+Shift+Enter",
+            "result": "Current statement syntax completes and caret moves"
+          },
+          {
+            "id": "DG-027-COMPLETION-04",
+            "entry": "Alt+/ or Alt+Shift+/",
+            "result": "Cyclic word expansion scans visible/open text"
+          },
+          {
+            "id": "DG-027-COMPLETION-05",
+            "entry": "Settings | Editor | General | Code Completion | Popup",
+            "result": "Case, scope, qualification, JOIN and alias settings change suggestions"
+          }
+        ]
       }
     },
     {
@@ -1290,6 +1324,29 @@
         "historicalScope": "카탈로그 기반 식별자·모호성·정적 타입 진단과 현재 방언의 구문, 콜레이션, JSON, 윈도, 비트 연산을 검사한다. 알려진 문제와 값을 실행해야 확인할 경우를 구분한다.",
         "installedEvidence": null,
         "directParityAssessment": "not-verified"
+      },
+      "inspectionInteractionAcceptance": {
+        "sourceUrls": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/code-inspection.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/problems-tool-window.html"
+        ],
+        "states": [
+          {
+            "id": "DG-034-INSPECT-01",
+            "entry": "Editor | Inspections / Ctrl+Alt+Shift+H",
+            "result": "Profile, severity and scope control live and manual inspection"
+          },
+          {
+            "id": "DG-034-INSPECT-02",
+            "entry": "DELETE/UPDATE without WHERE execution",
+            "result": "Warning popup offers explicit Execute override; dismissal blocks execution"
+          },
+          {
+            "id": "DG-034-INSPECT-03",
+            "entry": "Problems tool window",
+            "result": "Current-file and manual-results tabs differ; Alt+Enter quick fix, editable preview, F4 source navigation and XML/HTML export"
+          }
+        ]
       }
     },
     {
@@ -1422,6 +1479,35 @@
         "historicalScope": "스키마와 개체 종류를 구분해 참조를 찾고 루틴과 작업 영역 SQL의 정확한 위치로 이동한다.",
         "installedEvidence": null,
         "directParityAssessment": "not-verified"
+      },
+      "usageInteractionAcceptance": {
+        "sourceUrls": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/find-usages-dialog.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/find-highlight-usages.html"
+        ],
+        "states": [
+          {
+            "id": "DG-038-USAGE-01",
+            "entry": "Alt+F7",
+            "result": "Find window groups usages; single-hit skip setting can navigate directly"
+          },
+          {
+            "id": "DG-038-USAGE-02",
+            "entry": "Ctrl+Alt+F7",
+            "result": "Quick usages popup shows scope/count and pages at 100 hits"
+          },
+          {
+            "id": "DG-038-USAGE-03",
+            "entry": "Ctrl+Alt+Shift+F7",
+            "result": "Find Usages dialog selects predefined/custom scope and result-tab policy"
+          },
+          {
+            "id": "DG-038-USAGE-04",
+            "entry": "Ctrl+F7 or Ctrl+Shift+F7",
+            "result": "In-file search or highlighted usages; F3/Shift+F3 navigates"
+          }
+        ],
+        "sharedDocumentationCaveat": "Generic PHP method example in official help is not proof that DataGrip ships a PHP engine."
       }
     },
     {
@@ -1455,6 +1541,39 @@
         "historicalScope": "일반 별칭 정의 탐색과 원본 열 탐색을 제공한다. CTE·파생표의 통과 열을 연결하고 확인 가능한 실제 뷰 정의에서 물리 DDL의 열과 설명을 연다. SQL 편집기 우클릭의 탐색 메뉴에 열 원본과 SQL 참조 진입점을 배치한다.",
         "installedEvidence": null,
         "directParityAssessment": "not-verified"
+      },
+      "definitionInteractionAcceptance": {
+        "sourceUrls": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/viewing-definition.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/viewing-reference-information.html"
+        ],
+        "evidenceKind": "official-documentation-contract; original app click and Rocketbrain parity unverified",
+        "states": [
+          {
+            "id": "DG-039-DEF-01",
+            "focus": "SQL editor symbol",
+            "entry": "Ctrl+hover",
+            "result": "Symbol becomes link and definition tooltip appears; click navigates to definition"
+          },
+          {
+            "id": "DG-039-DEF-02",
+            "focus": "SQL editor symbol",
+            "entry": "Ctrl+Shift+I",
+            "result": "Quick Definition popup opens; F4 opens editable source and closes; Ctrl+Enter opens source while popup stays"
+          },
+          {
+            "id": "DG-039-DEF-03",
+            "focus": "SQL editor symbol",
+            "entry": "Ctrl+Q once/twice",
+            "result": "Documentation popup then tool window; pin/auto-update options change future behavior"
+          },
+          {
+            "id": "DG-039-DEF-04",
+            "focus": "SQL editor symbol",
+            "entry": "Ctrl+P or Ctrl+Shift+P",
+            "result": "Parameter Info or Type Info popup according to action"
+          }
+        ]
       }
     },
     {
@@ -2193,6 +2312,38 @@
         "historicalScope": "서버 정렬·다중 열 규칙을 적용한다. 정수·불리언·텍스트 JSON 스칼라 경로, NULL 위치, 문자 정렬 규칙 및 기본 키로 보통 탐색과 InnoDB 키셋을 정렬한다.",
         "installedEvidence": null,
         "directParityAssessment": "not-verified"
+      },
+      "sortingInteractionAcceptance": {
+        "sourceUrls": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/tables-sort.html"
+        ],
+        "evidenceKind": "official-documentation-contract; installed input unverified",
+        "states": [
+          {
+            "id": "DG-060-SORT-01",
+            "focus": "table data editor",
+            "entry": "click column sort marker",
+            "result": "Server ORDER BY query executes by default; Database Output records sorting"
+          },
+          {
+            "id": "DG-060-SORT-02",
+            "focus": "query result grid",
+            "entry": "click column sort marker",
+            "result": "Client-side sort only; server-side sort not offered"
+          },
+          {
+            "id": "DG-060-SORT-03",
+            "focus": "table data editor",
+            "entry": "Alt+click sort marker",
+            "result": "Adds column to stacked sort; rank badge appears"
+          },
+          {
+            "id": "DG-060-SORT-04",
+            "focus": "table data editor",
+            "entry": "Ctrl+Alt+Shift+F or Show Filter > ORDER BY",
+            "result": "ORDER BY text applies on Enter; history and clear actions"
+          }
+        ]
       }
     },
     {
@@ -2226,6 +2377,38 @@
         "historicalScope": "열별 검색과 타입이 있는 중첩 AND/OR 필터를 서버 매개변수로 실행한다. 이름 붙인 조건을 같은 연결과 테이블에서 새 탭으로 불러온다.",
         "installedEvidence": "docs/desktop-0280-installed-verification-20261202.md",
         "directParityAssessment": "not-verified"
+      },
+      "filterInteractionAcceptance": {
+        "sourceUrls": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/tables-filter.html"
+        ],
+        "evidenceKind": "official-documentation-contract; installed keypress unverified",
+        "states": [
+          {
+            "id": "DG-061-FILTER-01",
+            "focus": "table data editor",
+            "entry": "Enable Local Filter then column header filter icon",
+            "result": "Column value filter applies locally and conditions remain when toggled off/on"
+          },
+          {
+            "id": "DG-061-FILTER-02",
+            "focus": "table data editor",
+            "entry": "Ctrl+F then Filter Rows",
+            "result": "Text search filters visible rows"
+          },
+          {
+            "id": "DG-061-FILTER-03",
+            "focus": "database object table data editor",
+            "entry": "Ctrl+Alt+Shift+F or Show Filter > WHERE",
+            "result": "WHERE condition applies on Enter; history and clear actions; query result has no server-side Filter by"
+          },
+          {
+            "id": "DG-061-FILTER-04",
+            "focus": "Database Explorer selection",
+            "entry": "Ctrl+Alt+Shift+F",
+            "result": "Database-wide full-text search dialog, separate from data editor Show Filter"
+          }
+        ]
       }
     },
     {
@@ -3722,6 +3905,67 @@
             "result": "Custom scheme changes; base scheme remains available"
           }
         ]
+      },
+      "keyContextCandidates": {
+        "evidenceKind": "static official documentation; no installed keystroke verification",
+        "relatedKeymapAudit": "docs/keymap-current-audit-20261202.json",
+        "relatedSupplementalId": "S16",
+        "outsideOfficial400Count": true,
+        "sharedKey": "Ctrl+Alt+Shift+F",
+        "contexts": [
+          {
+            "focus": "Database Explorer",
+            "action": "Database-wide full-text search",
+            "source": "https://www.jetbrains.com/help/datagrip/2026.3/full-text-search-for-databases.html"
+          },
+          {
+            "focus": "data editor",
+            "action": "Show Filter WHERE/ORDER BY",
+            "sourceUrls": [
+              "https://www.jetbrains.com/help/datagrip/2026.3/tables-filter.html",
+              "https://www.jetbrains.com/help/datagrip/2026.3/tables-sort.html"
+            ]
+          }
+        ],
+        "otherInputs": [
+          {
+            "focus": "data editor",
+            "key": "Ctrl+F",
+            "action": "Find > Filter Rows option",
+            "source": "https://www.jetbrains.com/help/datagrip/2026.3/tables-filter.html"
+          },
+          {
+            "focus": "SQL editor symbol",
+            "input": "Ctrl+hover then click",
+            "action": "Definition link and navigation",
+            "source": "https://www.jetbrains.com/help/datagrip/2026.3/viewing-definition.html"
+          }
+        ],
+        "officialWindowsExplorerDefaultShortcut": "N/A per predefined Windows keymap reference",
+        "rocketbrainStaticGap": {
+          "priority": "P0",
+          "findingKind": "source-static-only; installed physical key input and UI outcome unverified",
+          "referenceAction": "DataGrip Explorer full-text search vs data-editor Show Filter on Ctrl+Alt+Shift+F",
+          "rocketbrainSourceFindings": [
+            {
+              "path": "desktop/keyboard-defaults.cjs",
+              "line": 293,
+              "finding": "One databaseWorkspace && mysqlConnected binding routes the key to rocketbrain.db.searchRows without data-editor focus branch"
+            },
+            {
+              "path": "package.json",
+              "line": 472,
+              "finding": "Registered command rocketbrain.db.searchRows is Full-Text Search with mysqlConnected enablement"
+            },
+            {
+              "path": "src/database-workbench.js",
+              "line": 1157,
+              "finding": "Command handler begins database-wide row search flow"
+            }
+          ],
+          "missingBranch": "Data-editor focus should open Show Filter WHERE/ORDER BY in place of whole-database search",
+          "installedParityVerdict": "not-verified"
+        }
       }
     }
   ],
@@ -4056,7 +4300,10 @@
       "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
       "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
       "fullReferenceProductParityVerified": false,
-      "supportTier": "complete"
+      "supportTier": "complete",
+      "documentedCapabilityLimits": [
+        "SQL-to-JavaScript translation supports SELECT subset only; Show Translated Script/JS preview; JOIN and aggregate limitations per official SQL for MongoDB article"
+      ]
     },
     {
       "name": "Amazon DynamoDB",
@@ -4201,7 +4448,8 @@
       "fullReferenceProductParityVerified": false,
       "supportTier": "complete",
       "documentedCapabilityLimits": [
-        "Indexes on MongoDB 4.0+ can be displayed and dropped; DataGrip index creation is not supported by official Indexes article"
+        "Indexes on MongoDB 4.0+ can be displayed and dropped; DataGrip index creation is not supported by official Indexes article",
+        "SQL-to-JavaScript translation supports SELECT subset only; Show Translated Script/JS preview; JOIN and aggregate limitations per official SQL for MongoDB article"
       ]
     },
     {

@@ -139,8 +139,8 @@
       "manualTriage": {
         "verdict": "existing-96-row",
         "target": "DG-027,DG-030",
-        "reviewBasis": "official-page-lead",
-        "evidenceUrl": null
+        "reviewBasis": "official-page-body",
+        "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/advanced-code-completion.html"
       }
     },
     {
@@ -265,8 +265,8 @@
       "manualTriage": {
         "verdict": "existing-96-row",
         "target": "DG-027,DG-030",
-        "reviewBasis": "official-page-lead",
-        "evidenceUrl": null
+        "reviewBasis": "official-page-body",
+        "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/auto-completing-code.html"
       }
     },
     {
@@ -901,8 +901,8 @@
       "manualTriage": {
         "verdict": "existing-96-row",
         "target": "DG-034",
-        "reviewBasis": "official-page-lead",
-        "evidenceUrl": null
+        "reviewBasis": "official-page-body",
+        "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/code-inspection.html"
       }
     },
     {
@@ -1265,8 +1265,8 @@
       "manualTriage": {
         "verdict": "existing-96-row",
         "target": "DG-096",
-        "reviewBasis": "official-page-lead",
-        "evidenceUrl": null
+        "reviewBasis": "official-page-body",
+        "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/configuring-keyboard-and-mouse-shortcuts.html"
       }
     },
     {
@@ -1787,8 +1787,8 @@
       "manualTriage": {
         "verdict": "existing-96-row",
         "target": "DG-092",
-        "reviewBasis": "official-page-lead",
-        "evidenceUrl": null
+        "reviewBasis": "official-page-body",
+        "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/cross-database-queries.html"
       }
     },
     {
@@ -1903,10 +1903,16 @@
       "reason": "Title alone does not establish a distinct feature or an existing-row mapping",
       "reviewLevel": "automated first-pass, not a functional parity determination",
       "manualTriage": {
-        "verdict": "existing-96-row",
-        "target": "DG-034",
-        "reviewBasis": "official-page-lead",
-        "evidenceUrl": null
+        "verdict": "documentation-only",
+        "target": "landing-page",
+        "reviewBasis": "official-page-body",
+        "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/datagrip-inspections.html",
+        "correctionReason": "Full body is only a landing page, not an independent inspection action.",
+        "previousTriage": {
+          "verdict": "existing-96-row",
+          "target": "DG-034",
+          "reviewBasis": "official-page-lead"
+        }
       }
     },
     {
@@ -2635,8 +2641,8 @@
       "manualTriage": {
         "verdict": "existing-96-row",
         "target": "DG-038",
-        "reviewBasis": "official-page-lead",
-        "evidenceUrl": null
+        "reviewBasis": "official-page-body",
+        "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/find-usages-dialog.html"
       }
     },
     {
@@ -2649,8 +2655,8 @@
       "manualTriage": {
         "verdict": "existing-96-row",
         "target": "DG-038",
-        "reviewBasis": "official-page-lead",
-        "evidenceUrl": null
+        "reviewBasis": "official-page-body",
+        "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/find-highlight-usages.html"
       }
     },
     {
@@ -4285,8 +4291,8 @@
       "manualTriage": {
         "verdict": "existing-96-row",
         "target": "DG-034",
-        "reviewBasis": "official-page-lead",
-        "evidenceUrl": null
+        "reviewBasis": "official-page-body",
+        "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/problems-tool-window.html"
       }
     },
     {
@@ -4521,8 +4527,8 @@
       "manualTriage": {
         "verdict": "existing-96-row",
         "target": "DG-096",
-        "reviewBasis": "official-page-lead",
-        "evidenceUrl": null
+        "reviewBasis": "official-page-body",
+        "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/reference-keymap-win-default.html"
       }
     },
     {
@@ -5039,8 +5045,8 @@
       "manualTriage": {
         "verdict": "existing-gap-group",
         "target": "DG-GAP-PER-VENDOR-CAPABILITY-001",
-        "reviewBasis": "official-page-lead",
-        "evidenceUrl": null
+        "reviewBasis": "official-page-body",
+        "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/sql-for-mongodb.html"
       }
     },
     {
@@ -5345,8 +5351,8 @@
       "manualTriage": {
         "verdict": "existing-96-row",
         "target": "DG-027,DG-030",
-        "reviewBasis": "official-page-lead",
-        "evidenceUrl": null
+        "reviewBasis": "official-page-body",
+        "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-code-completion.html"
       }
     },
     {
@@ -6035,8 +6041,8 @@
       "manualTriage": {
         "verdict": "existing-96-row",
         "target": "DG-072",
-        "reviewBasis": "official-page-lead",
-        "evidenceUrl": null
+        "reviewBasis": "official-page-body",
+        "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-database-csv-formats.html"
       }
     },
     {
@@ -6733,8 +6739,8 @@
       "manualTriage": {
         "verdict": "existing-96-row",
         "target": "DG-061",
-        "reviewBasis": "official-page-lead",
-        "evidenceUrl": null
+        "reviewBasis": "official-page-body",
+        "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/tables-filter.html"
       }
     },
     {
@@ -6747,8 +6753,8 @@
       "manualTriage": {
         "verdict": "existing-96-row",
         "target": "DG-060",
-        "reviewBasis": "official-page-lead",
-        "evidenceUrl": null
+        "reviewBasis": "official-page-body",
+        "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/tables-sort.html"
       }
     },
     {
@@ -7473,8 +7479,8 @@
       "manualTriage": {
         "verdict": "existing-96-row",
         "target": "DG-039",
-        "reviewBasis": "official-page-lead",
-        "evidenceUrl": null
+        "reviewBasis": "official-page-body",
+        "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/viewing-definition.html"
       }
     },
     {
@@ -7515,8 +7521,8 @@
       "manualTriage": {
         "verdict": "existing-96-row",
         "target": "DG-039",
-        "reviewBasis": "official-page-lead",
-        "evidenceUrl": null
+        "reviewBasis": "official-page-body",
+        "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/viewing-reference-information.html"
       }
     },
     {
@@ -8072,17 +8078,17 @@
   ],
   "manualTriageSummary": {
     "totalReviewed": 557,
-    "officialBodyChecked": 208,
+    "officialBodyChecked": 225,
     "byVerdict": {
       "new-independent-flow": 46,
       "existing-gap-group": 159,
-      "existing-96-row": 166,
+      "existing-96-row": 165,
       "settings-vendor-plugin": 137,
-      "documentation-only": 49
+      "documentation-only": 50
     },
     "sourceFile": "datagrip-p0-topic-triage-20261202.json",
     "firstPassCountsRemainHistorical": true,
-    "officialLeadOnlyChecked": 191,
+    "officialLeadOnlyChecked": 174,
     "titleOnly": 158
   }
 }
