@@ -4,10 +4,11 @@ const {randomUUID}=require('node:crypto');
 const {normalizeProfile}=require('./connection-profiles');
 const {providers,providerFor}=require('./data-source-provider-catalog');
 const {postgresJdbcEndpointUrl,parsePostgresJdbcEndpoint}=require('./postgresql-jdbc');
+const {mysqlJdbcEndpointUrl,parseMysqlJdbcEndpoint}=require('./mysql-jdbc-endpoint');
 
 const tabs=Object.freeze(['General','Options','SSH/SSL','Schemas','Advanced']);
 const editable=new Set(['name','group','color','host','port','user','database','tls','ssh',
- 'transport','auth','writeProtection','sessionLifecycle']);
+ 'transport','auth','writeProtection','sessionLifecycle','connectionType','jdbcUrl','socketPath','authMode','provider']);
 const postgresEditable=new Set(['name','host','port','user','database','schema','postgresqlTls','ca','jar',
  'connectionType','jdbcUrl']);
 const passwordPolicies=new Set(['never','forSession','untilRestart','forever']);
@@ -17,6 +18,77 @@ const providerProblem=provider=>({kind:'provider',message:provider.name+
  ' has no central dialog adapter yet. '+(provider.legacyCommand?
  'Open its separate setup to use the existing Rocketbrain backend. Test, Apply, and Cancel are not shared with this dialog.':
  'Its documented DataGrip tier does not imply Rocketbrain support.')});
+const newProfile=(provider,id)=>provider.dialogAdapter==='postgresql'
+ ?{id,name:'New '+provider.name,host:'127.0.0.1',port:5432,user:'',database:'postgres',schema:'public',
+   postgresqlTls:'loopback',ca:'',jar:'',connectionType:'default'}
+ :{id,name:'@localhost',group:'',color:'none',host:'localhost',port:3306,user:'',database:'',
+   provider:provider.dialogAdapter,connectionType:'default',tls:{mode:'disabled'},ssh:null};
+const legacyProvider=saved=>{
+ if(saved.profile?.provider)return saved.profile.provider;
+ if(['mysql','mariadb','postgresql'].includes(saved.engine))return saved.engine;
+ const version=typeof saved.observed?.serverVersion==='string'?saved.observed.serverVersion:'';
+ return /mariadb/i.test(version)?'mariadb':/mysql/i.test(version)?'mysql':'mysql-family';
+};
+
+function editMysqlProfile(row,patch){
+ const values={...patch},profile=clone(row.profile);
+ if(Object.hasOwn(values,'provider')){
+  if(row.engine!=='mysql-family'||!['mysql','mariadb'].includes(values.provider))
+   throw dialogFail('Only an unclassified saved source can choose MySQL or MariaDB.');
+  profile.provider=values.provider;
+  delete values.provider;
+ }
+ const provider=profile.provider||(row.engine==='mariadb'?'mariadb':row.engine==='mysql'?'mysql':null);
+ const previousType=profile.connectionType||(profile.transport?'unix-socket':'default');
+ const connectionType=values.connectionType??(Object.hasOwn(values,'jdbcUrl')&&previousType==='default'
+  ?'url-only':previousType);
+ if(!['default','unix-socket','url-only'].includes(connectionType))
+  throw dialogFail('Choose default, Unix Socket or URL only connection type.');
+ if(connectionType==='url-only'&&!provider)
+  throw dialogFail('Choose MySQL or MariaDB as the driver before using URL only.');
+ if(connectionType!==previousType){
+  if(connectionType==='unix-socket'){
+   delete profile.host;delete profile.port;delete profile.jdbcUrl;
+   profile.transport={kind:'unix-socket'};
+  }else{
+   delete profile.transport;profile.host=profile.host||'localhost';profile.port=profile.port||3306;
+   if(connectionType==='url-only')profile.jdbcUrl=mysqlJdbcEndpointUrl({...profile,provider});
+   else delete profile.jdbcUrl;
+  }
+ }
+ if(provider)profile.provider=provider;
+ profile.connectionType=connectionType;
+ delete values.connectionType;
+ if(Object.hasOwn(values,'authMode')){
+  if(!['user-password','no-auth'].includes(values.authMode))throw dialogFail('Choose User & Password or No auth.');
+  if(Object.hasOwn(values,'auth'))throw dialogFail('Choose one authentication mode at a time.');
+  if(values.authMode==='no-auth')profile.auth={kind:'password-free'};
+  else delete profile.auth;
+  delete values.authMode;
+ }
+ if(Object.hasOwn(values,'socketPath')){
+  if(connectionType!=='unix-socket')throw dialogFail('Choose Unix Socket before entering a socket path.');
+  const path=values.socketPath;
+  if(typeof path!=='string')throw dialogFail('Enter a local socket or named pipe path.');
+  profile.transport=path?{kind:/^\\\\\.\\pipe\\/i.test(path)?'named-pipe':'unix-socket',address:path}:
+   {kind:'unix-socket'};
+  delete values.socketPath;
+ }
+ if(connectionType==='unix-socket'&&['host','port','jdbcUrl'].some(key=>Object.hasOwn(values,key)))
+  throw dialogFail('Edit the local socket path instead of Host, Port or URL in Unix Socket mode.');
+ if(connectionType==='url-only'){
+  if(['host','port','database'].some(key=>Object.hasOwn(values,key)))
+   throw dialogFail('Edit the JDBC URL instead of Host, Port or Database in URL only mode.');
+  if(Object.hasOwn(values,'jdbcUrl')){
+   const parsed=parseMysqlJdbcEndpoint(values.jdbcUrl,provider);
+   profile.jdbcUrl=values.jdbcUrl;
+   profile.host=parsed.host;profile.port=parsed.port;profile.database=parsed.database;
+   delete values.jdbcUrl;
+  }
+ }else if(Object.hasOwn(values,'jdbcUrl'))throw dialogFail('Choose URL only before editing the JDBC URL.');
+ Object.assign(profile,values);
+ return profile;
+}
 
 function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,engine,jdbcAdapter}={}) {
  if(!manager||typeof manager.list!=='function'||typeof manager.test!=='function'||
@@ -33,14 +105,14 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
   if(draft)return draft;
   const saved=existing(id);
   if(!saved)return null;
-  return {profile:clone(saved.profile),revision:saved.revision,engine:saved.engine||'mysql-family',created:false,dirty:false,
+  return {profile:clone(saved.profile),revision:saved.revision,engine:legacyProvider(saved),created:false,dirty:false,
    passwordPolicy:saved.hasSavedPassword?'forever':'never',hasSavedPassword:saved.hasSavedPassword,
    test:null,problems:[]};
  }
  function current(){return selected?entry(selected):null;}
  function rows(){
   const known=savedRows().filter(row=>!removed.has(row.id)).map(row=>drafts.get(row.id)||{
-   profile:row.profile,revision:row.revision,engine:row.engine||'mysql-family',created:false,dirty:false,
+   profile:row.profile,revision:row.revision,engine:legacyProvider(row),created:false,dirty:false,
    hasSavedPassword:row.hasSavedPassword,passwordPolicy:row.hasSavedPassword?'forever':'never',
    test:null,problems:[]});
   return known.concat([...drafts.values()].filter(row=>row.created&&!removed.has(row.profile.id)));
@@ -61,6 +133,15 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
    if(profile.connectionType==='default'){
     try{profile.jdbcUrl=postgresJdbcEndpointUrl(profile);}catch{profile.jdbcUrl='';}
    }
+  }else{
+   profile.provider=profile.provider||(row.engine==='mariadb'?'mariadb':row.engine==='mysql'?'mysql':'mysql-family');
+   profile.connectionType=profile.connectionType||(profile.transport?'unix-socket':'default');
+   profile.authMode=profile.auth?.kind==='password-free'?'no-auth':profile.auth?'advanced':'user-password';
+   profile.socketPath=profile.transport?.kind==='named-pipe'
+    ?'\\\\.\\pipe\\'+(profile.transport.address||''):profile.transport?.address||'';
+   if(profile.connectionType==='default'&&profile.provider!=='mysql-family'){
+    try{profile.jdbcUrl=mysqlJdbcEndpointUrl(profile);}catch{profile.jdbcUrl='';}
+   }
   }
   return profile;
  }
@@ -71,7 +152,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
    section,tab,selectedId:selected,driverId,restricted:!isTrusted(),busy,appliedChanges,
    lastApply:lastApply?clone(lastApply):null,
    dataSources:rows().map(row=>({id:row.profile.id,name:row.profile.name,
-    engine:engineLabels.get(row.profile.id)||row.engine||'mysql-family',created:row.created,
+    engine:engineLabels.get(row.profile.id)||row.engine||row.profile.provider||'mysql-family',created:row.created,
     dirty:row.dirty,hasSavedPassword:row.hasSavedPassword===true,
     pendingRemoval:false})),
    drivers:jdbcAdapter?providers:providers.map(provider=>provider.name==='PostgreSQL'
@@ -81,7 +162,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
     {id:'untilRestart',enabled:false},{id:'forever',enabled:true}
    ],
    selected:chosen?{profile:displayProfile(chosen),revision:chosen.revision??null,
-    engine:engineLabels.get(chosen.profile.id)||chosen.engine||'mysql-family',
+    engine:engineLabels.get(chosen.profile.id)||chosen.engine||chosen.profile.provider||'mysql-family',
     passwordPolicy:chosen.passwordPolicy,hasSavedPassword:chosen.hasSavedPassword===true,
     test:chosen.test?clone(chosen.test):null,problems:clone(chosen.problems)}:null,
    pendingRemovals:[...removed.keys()],problem:dialogProblem,
@@ -91,7 +172,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
   };
  }
  function problem(error,kind){
-  const message=['ROCKETBRAIN_PROFILE','ROCKETBRAIN_DIALOG','ROCKETBRAIN_POSTGRESQL'].includes(error?.code)||
+  const message=['ROCKETBRAIN_PROFILE','ROCKETBRAIN_DIALOG','ROCKETBRAIN_POSTGRESQL','ROCKETBRAIN_MYSQL_JDBC','ROCKETBRAIN_LOCAL_TRANSPORT'].includes(error?.code)||
    /^ROCKETBRAIN_JDBC_[A-Z_]+$/.test(error?.code||'')?String(error.message).slice(0,500):
    'The data source operation failed. Review the connection settings and try again.';
   return {kind,message};
@@ -135,14 +216,10 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
     return snapshot();
    }
    if(rows().length>=32)throw Error('At most 32 data sources are supported.');
-   const id=randomUUID(),label=provider.name;
-   const profile=provider.dialogAdapter==='postgresql'
-    ?{id,name:'New '+label,host:'127.0.0.1',port:5432,user:'',database:'postgres',schema:'public',
-      postgresqlTls:'loopback',ca:'',jar:'',connectionType:'default'}
-    :{id,name:'New '+label,group:'',color:'none',host:'127.0.0.1',
-      port:3306,user:'',database:'',tls:{mode:'disabled'},ssh:null};
+   const id=randomUUID();
+   const profile=newProfile(provider,id);
    const row={profile,engine:provider.dialogAdapter,created:true,dirty:true,
-    passwordPolicy:'never',hasSavedPassword:false,test:null,problems:[]};
+    passwordPolicy:provider.dialogAdapter==='postgresql'?'never':'forever',hasSavedPassword:false,test:null,problems:[]};
    drafts.set(id,row);engineLabels.set(id,provider.dialogAdapter);selected=id;
    section='Data Sources';tab='General';return snapshot();
   }
@@ -163,15 +240,19 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
     }else if(urlEdited)throw dialogFail('The default PostgreSQL JDBC URL is computed from Host, Port and Database.');
     values.connectionType=connectionType;
    }
-   row.profile={...row.profile,...values};
+   row.profile=row.engine==='postgresql'?{...row.profile,...values}:editMysqlProfile(row,values);
    if(row.engine==='postgresql'&&row.profile.connectionType==='default')delete row.profile.jdbcUrl;
+   if(row.engine!=='postgresql'&&row.profile.auth?.kind==='password-free')row.passwordPolicy='never';
    row.dirty=true;
    row.test=null;row.problems=[];
    return snapshot();
   }
   if(action==='passwordPolicy'){
    if(!passwordPolicies.has(request.value))throw Error('Choose a supported password policy.');
-   const row=editableEntry();row.passwordPolicy=request.value;row.dirty=true;
+   const row=editableEntry();
+   if(row.profile.auth?.kind==='password-free'&&request.value!=='never')
+    throw dialogFail('No auth cannot retain a database password. Choose Never.');
+   row.passwordPolicy=request.value;row.dirty=true;
    row.test=null;return snapshot();
   }
   if(action==='duplicate'){
@@ -261,12 +342,9 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
   const provider=providerFor(engine);
   if(provider?.dialogAdapter&&(provider.dialogAdapter!=='postgresql'||jdbcAdapter)){
    const id=randomUUID();
-   drafts.set(id,{profile:provider.dialogAdapter==='postgresql'
-    ?{id,name:'New '+provider.name,host:'127.0.0.1',port:5432,user:'',database:'postgres',schema:'public',
-      postgresqlTls:'loopback',ca:'',jar:'',connectionType:'default'}
-    :{id,name:'New '+provider.name,group:'',color:'none',host:'127.0.0.1',port:3306,
-      user:'',database:'',tls:{mode:'disabled'},ssh:null},engine:provider.dialogAdapter,
-    created:true,dirty:true,passwordPolicy:'never',hasSavedPassword:false,test:null,problems:[]});
+   drafts.set(id,{profile:newProfile(provider,id),engine:provider.dialogAdapter,
+    created:true,dirty:true,passwordPolicy:provider.dialogAdapter==='postgresql'?'never':'forever',
+    hasSavedPassword:false,test:null,problems:[]});
    engineLabels.set(id,provider.dialogAdapter);selected=id;
   }else if(provider){
    section='Drivers';driverId=provider.id;

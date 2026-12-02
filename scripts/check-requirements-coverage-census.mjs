@@ -261,6 +261,21 @@ assert.deepEqual(connectionContracts.map((row) => row.priority).reduce((counts, 
   counts[priority] += 1; return counts;
 }, { P0: 0, P1: 0, P2: 0 }), { P0: 7, P1: 16, P2: 28 });
 assert.equal(new Set(connectionContracts.map((row) => row.id)).size, 51);
+const p0DocumentedConnectionTypes = new Map([
+  ['MariaDB', ['tcp', 'unix-socket', 'url-only']],
+  ['Microsoft SQL Server', ['default', 'url-only']],
+  ['Microsoft SQL Server LocalDB', ['default', 'url-only']],
+  ['MySQL', ['tcp', 'unix-socket', 'url-only']],
+  ['Oracle', ['sid', 'service-name', 'tns', 'long', 'url-only']],
+  ['PostgreSQL', ['default', 'url-only']],
+  ['SQLite', ['default', 'url-only']],
+]);
+assert.equal(p0DocumentedConnectionTypes.size, 7);
+const p0DocumentedPorts = new Map([
+  ['MariaDB', 3306], ['Microsoft SQL Server', 1433],
+  ['Microsoft SQL Server LocalDB', null], ['MySQL', 3306],
+  ['Oracle', 1521], ['PostgreSQL', 5432], ['SQLite', null],
+]);
 for (const [index, contract] of connectionContracts.entries()) {
   const provider = providerMatrix.providers[index];
   assert.equal(contract.id, `DG-PROV-CONNECT-${String(index + 1).padStart(3, '0')}`);
@@ -288,6 +303,78 @@ for (const [index, contract] of connectionContracts.entries()) {
     assert.equal(contract.documentationScope, 'basic-generic-entry-only');
   }
   assert.ok(contract.unresolvedProviderDetails.length > 0);
+  const detail = contract.officialDocumentedConnectionDetails;
+  assert.equal(contract.priority === 'P0', p0DocumentedConnectionTypes.has(contract.provider),
+    `${contract.id} P0 source inventory mismatch`);
+  if (p0DocumentedConnectionTypes.has(contract.provider)) {
+    assert.equal(detail?.evidenceKind, 'official-2026.3-documentation');
+    assert.deepEqual(detail.connectionTypes.map((branch) => branch.key),
+      p0DocumentedConnectionTypes.get(contract.provider));
+    assert.deepEqual(Object.keys(detail.authenticationByConnectionType),
+      p0DocumentedConnectionTypes.get(contract.provider));
+    assert.ok(detail.providerSpecificBranches.length >= 3);
+    assert.equal(detail.defaultPort, p0DocumentedPorts.get(contract.provider));
+    assert.deepEqual(detail.commonDialogBranchSeeds.credentialStorage,
+      ['Never', 'Until restart', 'For session', 'Forever']);
+    assert.ok(detail.commonDialogBranchSeeds.ssh.length);
+    assert.ok(detail.commonDialogBranchSeeds.ssl.length);
+    assert.deepEqual(detail.unresolvedForInstalledComparison,
+      contract.unresolvedProviderDetails);
+    assert.ok(contract.provenance.officialUrls.includes(detail.commonSources[0]));
+    for (const url of Object.values(detail.branchSources ?? {})) {
+      assert.ok(contract.provenance.officialUrls.includes(url));
+    }
+    assert.ok(detail.connectionTypes.every((branch) => branch.uiLabel
+      && branch.fields.length && branch.urlBehavior));
+  } else {
+    assert.equal(detail, undefined, `${contract.id} unexpectedly claims a detailed P0 documentation pass`);
+  }
+  if (contract.provider === 'MySQL') {
+    assert.ok(contract.documentedVariantKeys.includes('windows-named-pipe'));
+    assert.ok(!detail.connectionTypes.some((branch) => branch.key === 'windows-named-pipe'),
+      'Named pipe is a recipe through documented connection types, not its own dropdown option');
+    assert.ok(contract.provenance.officialUrls.includes(detail.branchSources['windows-named-pipe']));
+    assert.ok(contract.provenance.officialUrls.includes(detail.branchSources['linux-unix-socket']));
+  }
+  if (contract.provider === 'PostgreSQL') {
+    assert.deepEqual(detail.authenticationByConnectionType.default,
+      ['pgpass', 'User & Password', 'No auth']);
+    assert.equal(detail.advancedAuthenticationRecipe.key, 'kerberos-gss');
+    assert.ok(!Object.values(detail.authenticationByConnectionType)
+      .flat().includes('Kerberos'), 'Kerberos is a documented advanced recipe');
+  }
+  if (contract.provider === 'Microsoft SQL Server') {
+    assert.ok(!Object.values(detail.authenticationByConnectionType)
+      .flat().includes('Windows credentials'));
+    assert.deepEqual(detail.authenticationRecipes.map((recipe) => recipe.key),
+      ['windows-credentials-jtds']);
+    assert.equal(detail.authenticationRecipes[0].connectionType,
+      'not-explicit-in-tutorial');
+    assert.deepEqual(detail.driverFamilies,
+      ['Microsoft SQL Server', 'Microsoft SQL Server (jTds)']);
+    assert.ok(contract.provenance.officialUrls.includes(
+      detail.branchSources['windows-credentials-jtds']));
+  }
+  if (contract.provider === 'Microsoft SQL Server LocalDB') {
+    assert.equal(detail.defaultPort, null);
+    assert.ok(detail.connectionTypes[0].fields.includes('Instance'));
+    assert.ok(detail.authenticationByConnectionType.default.includes('Windows credentials'));
+  }
+  if (contract.provider === 'Oracle') {
+    assert.deepEqual(detail.connectionTypes.map((branch) => branch.key),
+      ['sid', 'service-name', 'tns', 'long', 'url-only']);
+    assert.ok(detail.connectionTypes.find((branch) => branch.key === 'tns')
+      .fields.includes('TNSADMIN'));
+    assert.deepEqual(detail.documentedTransportModesForNonUrlTypes,
+      ['Thin', 'OCI', 'OCI8']);
+  }
+  if (contract.provider === 'SQLite') {
+    assert.equal(detail.defaultPort, null);
+    assert.ok(Object.values(detail.authenticationByConnectionType)
+      .every((methods) => methods.length === 0));
+    assert.ok(detail.authenticationEvidence.includes('does not enumerate'));
+    assert.ok(detail.urlExamples.includes('jdbc:sqlite::memory:'));
+  }
   for (const gate of gateKeys) {
     assert.ok(contract.gates[gate].requirement.includes(contract.provider));
     if (gate !== 'entryPoint') {

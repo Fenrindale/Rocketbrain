@@ -336,7 +336,7 @@ function registerCloneRepository(context, vscode, options = {}) {
     if (importResult?.status === 'unsupported') {
       await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(target),
         { forceNewWindow: newWindow });
-      return { status: 'opening', path: target, requiresContinuation: false };
+      return { status: 'opening', path: target, model: 'folder', requiresContinuation: false };
     }
     if (importResult?.status === 'opened') return { status: 'opening', path: target,
       requiresContinuation: importResult.requiresContinuation === true,

@@ -50,9 +50,11 @@ function limits(options = {}) {
 function connectionOptions(config) {
   if (!config || typeof config !== 'object') throw new Error('A MySQL connection is required.');
   const local = localDriverOptions(config);
-  for (const key of local ? ['user', 'database'] : ['host', 'user', 'database']) {
+  for (const key of local ? ['user'] : ['host', 'user']) {
     if (typeof config[key] !== 'string' || !config[key].trim() || config[key].length > 1024) throw new Error('Enter a valid MySQL ' + key + '.');
   }
+  if (typeof config.database !== 'string' || config.database.length > 1024 || /[\0\r\n]/u.test(config.database))
+    throw new Error('Enter a valid MySQL database or leave it empty to select a schema after connecting.');
   const port = config.port ?? 3306;
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Enter a port from 1 to 65535.');
   if (config.password !== undefined && typeof config.password !== 'string') throw new Error('The password must be text.');

@@ -1,0 +1,1681 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-03",
+  "product": "IntelliJ IDEA 2026.3",
+  "purpose": "Documented UI control labels to check in installed Settings; these rows are not implementation or parity results.",
+  "sourceReview": "docs/idea-ui-reference-body-review-20261202.json",
+  "scope": "Four priority Settings pages. Advanced Settings entries include optional plugin and platform conditions; applicability remains to be assessed per entry.",
+  "originalInstalledControlsObserved": 0,
+  "rocketbrainInstalledControlsPaired": 0,
+  "pageCount": 4,
+  "controlRows": 226,
+  "pages": [
+    {
+      "number": 755,
+      "title": "Advanced Settings",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/advanced-settings.html.md",
+      "bodySha256": "9fc48f4f4f3523f42137e4e6d5a9e43caf0ab3bc4a5d45593cca51a17829f01b",
+      "relatedIds": [
+        "IDEA-112",
+        "IDEA-113"
+      ],
+      "assessment": {
+        "kind": "actionable-settings-with-conditional-sections",
+        "applicability": "mixed-product-plugin-platform-project",
+        "documentedExamples": [
+          "Angular component navigation",
+          "Gradle project build behavior",
+          "Database actions",
+          "Docker and Dev Containers"
+        ]
+      },
+      "controlRows": 160,
+      "controls": [
+        {
+          "label": "Show navigation popup in editor",
+          "section": "Angular",
+          "sourceMarkdownLine": 26,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Enable Islands UI for custom themes",
+          "section": "Appearance",
+          "sourceMarkdownLine": 34,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Show only line bookmarks in popup",
+          "section": "Bookmarks",
+          "sourceMarkdownLine": 42,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Restore bookmark context on branch switching",
+          "section": "Bookmarks",
+          "sourceMarkdownLine": 43,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Run using Gradle",
+          "section": "Build Tools. Gradle",
+          "sourceMarkdownLine": 51,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Download sources",
+          "section": "Build Tools. Gradle",
+          "sourceMarkdownLine": 52,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Attach scripts dependencies sources",
+          "section": "Build Tools. Gradle",
+          "sourceMarkdownLine": 53,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Enable automatic completion on typing",
+          "section": "Code Completion",
+          "sourceMarkdownLine": 61,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "All-in-One Diff for Code Reviews",
+          "section": "Code Review Tools",
+          "sourceMarkdownLine": 69,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Keep increased margins for Diff threads",
+          "section": "Code Review Tools",
+          "sourceMarkdownLine": 70,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Allow auto-make to start even if developed application is currently running",
+          "section": "Compiler",
+          "sourceMarkdownLine": 80,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Run compilation with lower priority",
+          "section": "Compiler",
+          "sourceMarkdownLine": 81,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Enable unified Java/Kotlin incremental compilation implementation",
+          "section": "Compiler",
+          "sourceMarkdownLine": 82,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Collect a detailed debug log report in case of build failures",
+          "section": "Compiler",
+          "sourceMarkdownLine": 83,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Shell mode for fetching environment variables",
+          "section": "Container Environments WSL, Docker",
+          "sourceMarkdownLine": 91,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Open file as table if detected by scripted loader",
+          "section": "Database",
+          "sourceMarkdownLine": 99,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Related Rows action behavior",
+          "section": "Database",
+          "sourceMarkdownLine": 100,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Show Database tab in Search Everywhere",
+          "section": "Database",
+          "sourceMarkdownLine": 101,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Maximum number of recent expressions",
+          "section": "Debugger",
+          "sourceMarkdownLine": 109,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Show inlay Run to Cursor popup",
+          "section": "Debugger",
+          "sourceMarkdownLine": 110,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Highlight current element in browser on caret change",
+          "section": "Debugger",
+          "sourceMarkdownLine": 111,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Open devcontainer projects natively",
+          "section": "Dev Containers",
+          "sourceMarkdownLine": 119,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Clone sources with --depth=1",
+          "section": "Dev Containers",
+          "sourceMarkdownLine": 120,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Choose the backend version automatically",
+          "section": "Dev Containers",
+          "sourceMarkdownLine": 121,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Display notification if deployment of dev container backend/frontend takes more than 10 seconds",
+          "section": "Dev Containers",
+          "sourceMarkdownLine": 122,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Use '--no-recreate' when rebuild Docker Compose Dev Container. The Main service will always be recreated.",
+          "section": "Dev Containers",
+          "sourceMarkdownLine": 123,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Connect to Docker automatically at restart",
+          "section": "Docker",
+          "sourceMarkdownLine": 131,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Image registry entities loading limit",
+          "section": "Docker",
+          "sourceMarkdownLine": 132,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "The log tab should be the first tab for the docker container.",
+          "section": "Docker",
+          "sourceMarkdownLine": 133,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "The delay between periodic Docker status checks for automatic reconnection",
+          "section": "Docker",
+          "sourceMarkdownLine": 134,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Apply :z mount option to almost any bind volume for SELinux systems",
+          "section": "Docker",
+          "sourceMarkdownLine": 135,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Basic syntax highlighting of inline code",
+          "section": "Documentation Components",
+          "sourceMarkdownLine": 156,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Basic syntax highlighting of multiline code blocks",
+          "section": "Documentation Components",
+          "sourceMarkdownLine": 157,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Syntax highlighting of links on code elements",
+          "section": "Documentation Components",
+          "sourceMarkdownLine": 158,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Use undo transparent caret movement",
+          "section": "Editor",
+          "sourceMarkdownLine": 168,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Don't copy/cut the current line when invoking the Copy or Cut action with no selection",
+          "section": "Editor",
+          "sourceMarkdownLine": 169,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Don't select the copied line after invoking the Copy action with no selection",
+          "section": "Editor",
+          "sourceMarkdownLine": 170,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "When pasting a line copied with no selection",
+          "section": "Editor",
+          "sourceMarkdownLine": 171,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Render special characters, such as control codes, using their Unicode name abbreviations",
+          "section": "Editor",
+          "sourceMarkdownLine": 172,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Show zoom indicator",
+          "section": "Editor",
+          "sourceMarkdownLine": 173,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Tab character rendering",
+          "section": "Editor",
+          "sourceMarkdownLine": 174,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Left margin in distraction free mode",
+          "section": "Editor",
+          "sourceMarkdownLine": 175,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Line number's font delta",
+          "section": "Editor",
+          "sourceMarkdownLine": 176,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Force soft wrap in documents with lines longer than n characters",
+          "section": "Editor",
+          "sourceMarkdownLine": 177,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Select whitespace characters with 'Extend Selection'",
+          "section": "Editor",
+          "sourceMarkdownLine": 178,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Move caret down after Comment with Line Comment action",
+          "section": "Editor",
+          "sourceMarkdownLine": 179,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Hide floating toolbar for code editing",
+          "section": "Editor",
+          "sourceMarkdownLine": 180,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "When navigating to a file, prefer selecting existing tab in inactive split pane",
+          "section": "Editor Tabs",
+          "sourceMarkdownLine": 190,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Open declaration source in the same tab",
+          "section": "Editor Tabs",
+          "sourceMarkdownLine": 191,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Open declaration source called from a detached window in the main IDE window",
+          "section": "Editor Tabs",
+          "sourceMarkdownLine": 192,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Perform 'Hide All Tool Windows' / 'Restore Windows' with double-click on editor tab",
+          "section": "Editor Tabs",
+          "sourceMarkdownLine": 193,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Perform 'Maximize Editor' / 'Normalize Splits' with double-click on editor tab",
+          "section": "Editor Tabs",
+          "sourceMarkdownLine": 194,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Equalize proportions in nested splits",
+          "section": "Editor Tabs",
+          "sourceMarkdownLine": 195,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Keep pinned tabs on the left",
+          "section": "Editor Tabs",
+          "sourceMarkdownLine": 196,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Enable similar usages clustering in Find Usages view",
+          "section": "Find / Replace",
+          "sourceMarkdownLine": 206,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Maximum number of results to show in Find in Files/Show Usages preview",
+          "section": "Find / Replace",
+          "sourceMarkdownLine": 207,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Limit at which the \"Too many results found\" warning is shown",
+          "section": "Find / Replace",
+          "sourceMarkdownLine": 208,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Run using Gradle",
+          "section": "Frameworks. Micronaut",
+          "sourceMarkdownLine": 216,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Run using Gradle",
+          "section": "Frameworks. Spring Boot",
+          "sourceMarkdownLine": 224,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Open WSL projects natively as local projects (without Remote Development)",
+          "section": "Gateway WSL",
+          "sourceMarkdownLine": 232,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "GitHub host aliases",
+          "section": "GitHub",
+          "sourceMarkdownLine": 240,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "GitHub actions authoring support (requires IDE restart)",
+          "section": "GitHub actions",
+          "sourceMarkdownLine": 248,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Maximum number of recent projects",
+          "section": "IDE",
+          "sourceMarkdownLine": 258,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Maximum number of recent files",
+          "section": "IDE",
+          "sourceMarkdownLine": 259,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Maximum number of recent locations",
+          "section": "IDE",
+          "sourceMarkdownLine": 260,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Duration of storing changes in Local History",
+          "section": "IDE",
+          "sourceMarkdownLine": 261,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Semantic highlighting accuracy",
+          "section": "JavaScript and TypeScript",
+          "sourceMarkdownLine": 269,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Advanced JavaScript annotator",
+          "section": "JavaScript and TypeScript",
+          "sourceMarkdownLine": 270,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Highlight JSX client components",
+          "section": "JavaScript and TypeScript",
+          "sourceMarkdownLine": 271,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Advanced JSX annotator",
+          "section": "JavaScript and TypeScript",
+          "sourceMarkdownLine": 272,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Search in library files when 'Directory' is selected in Find in Files",
+          "section": "JavaScript and TypeScript",
+          "sourceMarkdownLine": 273,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Fallback to IDE type evaluator for files outside the current import graph",
+          "section": "JavaScript and TypeScript",
+          "sourceMarkdownLine": 274,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Process terminal output to find class names and highlight them",
+          "section": "JVM Languages",
+          "sourceMarkdownLine": 282,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Code Vision: Minimum usages required to show inlay hints",
+          "section": "Java",
+          "sourceMarkdownLine": 290,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Enable completion for static methods, which uses qualifier as a first argument",
+          "section": "Java",
+          "sourceMarkdownLine": 291,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Configure JDK with external tool files on project opening ('.sdkmanrc', '.tool-versions', …)",
+          "section": "Java",
+          "sourceMarkdownLine": 292,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Show irrelevant New File templates in Java source roots",
+          "section": "Java",
+          "sourceMarkdownLine": 293,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Max count of direct nodes",
+          "section": "Java Bytecode Decompiler",
+          "sourceMarkdownLine": 301,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Max count of variable nodes",
+          "section": "Java Bytecode Decompiler",
+          "sourceMarkdownLine": 302,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Compiler reference index",
+          "section": "Kotlin",
+          "sourceMarkdownLine": 310,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Show an empty Kubernetes node if no cluster available",
+          "section": "Kubernetes",
+          "sourceMarkdownLine": 318,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Maximum size of kubeconfig file to load",
+          "section": "Kubernetes",
+          "sourceMarkdownLine": 319,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Maximum size of CRD YAML file to load",
+          "section": "Kubernetes",
+          "sourceMarkdownLine": 320,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Timeout for kubectl cluster operations",
+          "section": "Kubernetes",
+          "sourceMarkdownLine": 321,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Timeout for HTTP requests",
+          "section": "Kubernetes",
+          "sourceMarkdownLine": 322,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Hide floating toolbar",
+          "section": "Markdown",
+          "sourceMarkdownLine": 330,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Squash multiple dashes in header anchors",
+          "section": "Markdown",
+          "sourceMarkdownLine": 331,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Maximum amount of requests in HTTP Client requests log",
+          "section": "Other",
+          "sourceMarkdownLine": 339,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Move focus to editor when Enter is pressed",
+          "section": "Project View",
+          "sourceMarkdownLine": 349,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "When collapsing a node, also collapse all expanded nodes under it",
+          "section": "Project View",
+          "sourceMarkdownLine": 350,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "When navigating to a library class, do not select it in the project tree",
+          "section": "Project View",
+          "sourceMarkdownLine": 351,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Increase font size in Project view",
+          "section": "Project View",
+          "sourceMarkdownLine": 352,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Enable Scratches and Consoles in the Project View",
+          "section": "Project View",
+          "sourceMarkdownLine": 353,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Load generators automatically",
+          "section": "Rails",
+          "sourceMarkdownLine": 361,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Load tasks automatically",
+          "section": "Rake",
+          "sourceMarkdownLine": 369,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Temporary configurations limit",
+          "section": "Run/debug",
+          "sourceMarkdownLine": 377,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Confirm rerun with process termination",
+          "section": "Run/debug",
+          "sourceMarkdownLine": 378,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Make configurations pinned by default",
+          "section": "Run/debug",
+          "sourceMarkdownLine": 379,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Maximum number of recent run configurations in the new UI",
+          "section": "Run/debug",
+          "sourceMarkdownLine": 380,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Configuration files parser",
+          "section": "SSH",
+          "sourceMarkdownLine": 388,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Custom path to an OpenSSH tool",
+          "section": "SSH",
+          "sourceMarkdownLine": 389,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Preferred SSH session backend",
+          "section": "SSH",
+          "sourceMarkdownLine": 390,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Show text search results in Search Everywhere",
+          "section": "Search Everywhere",
+          "sourceMarkdownLine": 398,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Wait for all contributors to finish before showing results",
+          "section": "Search Everywhere",
+          "sourceMarkdownLine": 399,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Show notifications above search results",
+          "section": "Search Everywhere",
+          "sourceMarkdownLine": 400,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Contributors waiting timeout (ms)",
+          "section": "Search Everywhere",
+          "sourceMarkdownLine": 401,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Show recent files at the top of results list",
+          "section": "Search Everywhere",
+          "sourceMarkdownLine": 402,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Enable typo-tolerant search in the Search Everywhere Action tab Support",
+          "section": "Search Everywhere",
+          "sourceMarkdownLine": 403,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Sort results in the Actions tab based on machine learning",
+          "section": "Search Everywhere",
+          "sourceMarkdownLine": 404,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Sort results in the Files tab based on machine learning",
+          "section": "Search Everywhere",
+          "sourceMarkdownLine": 405,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Sort results in the Classes tab based on machine learning",
+          "section": "Search Everywhere",
+          "sourceMarkdownLine": 406,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Sort results in the All tab based on machine learning",
+          "section": "Search Everywhere",
+          "sourceMarkdownLine": 407,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Enable semantic search in the Actions tab",
+          "section": "Search Everywhere",
+          "sourceMarkdownLine": 408,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Enable semantic search in the Files tab",
+          "section": "Search Everywhere",
+          "sourceMarkdownLine": 409,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Enable semantic search in the Symbols tab",
+          "section": "Search Everywhere",
+          "sourceMarkdownLine": 410,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Enable semantic search in the Classes tab",
+          "section": "Search Everywhere",
+          "sourceMarkdownLine": 411,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Keep last selected search scope",
+          "section": "Search Scope in Find, Replace, Rename",
+          "sourceMarkdownLine": 419,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Show Problem Tab",
+          "section": "Security Analysis",
+          "sourceMarkdownLine": 427,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Open README.md file if there are no open files on the first project startup",
+          "section": "Startup",
+          "sourceMarkdownLine": 435,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Show a hint for suggested refactoring in the editor",
+          "section": "Suggested refactoring",
+          "sourceMarkdownLine": 443,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Show application title",
+          "section": "Terminal",
+          "sourceMarkdownLine": 453,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Terminal scrollback buffer size",
+          "section": "Terminal",
+          "sourceMarkdownLine": 454,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Typeahead",
+          "section": "Terminal",
+          "sourceMarkdownLine": 455,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Typeahead latency threshold",
+          "section": "Terminal",
+          "sourceMarkdownLine": 456,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Use 1.0 line spacing for alternative screen buffer",
+          "section": "Terminal",
+          "sourceMarkdownLine": 457,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Fill character background including line spacing",
+          "section": "Terminal",
+          "sourceMarkdownLine": 458,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Terminal character encoding",
+          "section": "Terminal",
+          "sourceMarkdownLine": 459,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "New terminal output capacity",
+          "section": "Terminal",
+          "sourceMarkdownLine": 460,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Send Esc+CR on Shift+Enter",
+          "section": "Terminal",
+          "sourceMarkdownLine": 461,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Start SSH terminal in the deployment directory",
+          "section": "Terminal",
+          "sourceMarkdownLine": 462,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Always show tool window header icons",
+          "section": "Tool Windows",
+          "sourceMarkdownLine": 470,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Allow dragging tool windows by header to move to another location",
+          "section": "Tool Windows",
+          "sourceMarkdownLine": 471,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Use native file chooser dialog on Windows/macOS",
+          "section": "User Interface",
+          "sourceMarkdownLine": 479,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Show file type icon in IDE frame header",
+          "section": "User Interface",
+          "sourceMarkdownLine": 480,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Use words instead of symbols for macOS keyboard shortcuts",
+          "section": "User Interface",
+          "sourceMarkdownLine": 481,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Activate menu items on right mouse button release",
+          "section": "User Interface",
+          "sourceMarkdownLine": 482,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Cyclic scrolling in lists and trees",
+          "section": "User Interface",
+          "sourceMarkdownLine": 483,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Position mouse cursor on default button in dialogs",
+          "section": "User Interface",
+          "sourceMarkdownLine": 484,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Disable double modifier key shortcuts",
+          "section": "User Interface",
+          "sourceMarkdownLine": 485,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Show settings in a non-modal dialog",
+          "section": "User Interface",
+          "sourceMarkdownLine": 486,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Use simplified splash screen",
+          "section": "User Interface",
+          "sourceMarkdownLine": 487,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Open Diff as Editor Tab",
+          "section": "Version Control",
+          "sourceMarkdownLine": 495,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "All-in-One Diff",
+          "section": "Version Control",
+          "sourceMarkdownLine": 496,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Load file annotations from VCS when file is opened in editor",
+          "section": "Version Control",
+          "sourceMarkdownLine": 497,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Highlight ignored files",
+          "section": "Version Control",
+          "sourceMarkdownLine": 498,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Enable Commit tool window",
+          "section": "Version Control",
+          "sourceMarkdownLine": 499,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Toggle commit controls",
+          "section": "Version Control",
+          "sourceMarkdownLine": 500,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Automatically close the Commit tool window in Window/Float mode after committing",
+          "section": "Version Control",
+          "sourceMarkdownLine": 501,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Select all repositories with new commits for push",
+          "section": "Version Control",
+          "sourceMarkdownLine": 502,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Do not show a warning when force pushing",
+          "section": "Version Control",
+          "sourceMarkdownLine": 503,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Use modal commit interface for Git and Mercurial",
+          "section": "Version Control",
+          "sourceMarkdownLine": 504,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Recursively clone submodules in the project",
+          "section": "Version Control. Git",
+          "sourceMarkdownLine": 512,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Apply content transformation when reading from Git",
+          "section": "Version Control. Git",
+          "sourceMarkdownLine": 513,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Use Safe Force Push",
+          "section": "Version Control. Git",
+          "sourceMarkdownLine": 514,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Check for incoming and outgoing commits",
+          "section": "Version Control. Git",
+          "sourceMarkdownLine": 515,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Automatically open the 'Update info' tab after updating the project",
+          "section": "Version Control. Git",
+          "sourceMarkdownLine": 516,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Do not run Git commit hooks",
+          "section": "Version Control. Git",
+          "sourceMarkdownLine": 517,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Branch name cleanup symbol",
+          "section": "Version Control. Git",
+          "sourceMarkdownLine": 518,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Show branch names in the list of recent projects",
+          "section": "Version Control. Git",
+          "sourceMarkdownLine": 519,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Show Git tab in Search Everywhere",
+          "section": "Version Control. Git",
+          "sourceMarkdownLine": 520,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        }
+      ]
+    },
+    {
+      "number": 757,
+      "title": "Appearance",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/settings-appearance.html.md",
+      "bodySha256": "cd42e171f71b103074b42d4db448df56df051c31d7421cbdd136ee6c3cdfd78e",
+      "relatedIds": [
+        "IDEA-001",
+        "IDEA-113"
+      ],
+      "assessment": {
+        "kind": "actionable-settings",
+        "applicability": "some-theme-and-platform-conditions",
+        "documentedExamples": [
+          "Islands themes: different tool window background",
+          "Windows and Linux: main menu display"
+        ]
+      },
+      "controlRows": 27,
+      "controls": [
+        {
+          "label": "Theme",
+          "section": "Appearance",
+          "sourceMarkdownLine": 22,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Different tool window background (available only for Islands themes)",
+          "section": "Appearance",
+          "sourceMarkdownLine": 23,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Sync with OS",
+          "section": "Appearance",
+          "sourceMarkdownLine": 24,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Editor color scheme",
+          "section": "Appearance",
+          "sourceMarkdownLine": 25,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Use custom font",
+          "section": "Appearance",
+          "sourceMarkdownLine": 26,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Compact mode",
+          "section": "UI Options",
+          "sourceMarkdownLine": 34,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Always show full path in window header",
+          "section": "UI Options",
+          "sourceMarkdownLine": 35,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Use project colors in main toolbar",
+          "section": "UI Options",
+          "sourceMarkdownLine": 36,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Drag-and-drop with Alt pressed only",
+          "section": "UI Options",
+          "sourceMarkdownLine": 37,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Smooth scrolling",
+          "section": "UI Options",
+          "sourceMarkdownLine": 38,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Enable mnemonics in controls",
+          "section": "UI Options",
+          "sourceMarkdownLine": 39,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Enable mnemonics in menu",
+          "section": "UI Options",
+          "sourceMarkdownLine": 40,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Display icons in menu items",
+          "section": "UI Options",
+          "sourceMarkdownLine": 41,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Main menu",
+          "section": "UI Options",
+          "sourceMarkdownLine": 42,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Keep popups open for toggle items",
+          "section": "UI Options",
+          "sourceMarkdownLine": 43,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Background Image…",
+          "section": "UI Options",
+          "sourceMarkdownLine": 44,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Show indent guides",
+          "section": "Tree Views",
+          "sourceMarkdownLine": 52,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Use smaller indents",
+          "section": "Tree Views",
+          "sourceMarkdownLine": 53,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Show tool window bars",
+          "section": "Tool Windows",
+          "sourceMarkdownLine": 61,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Show tool window names",
+          "section": "Tool Windows",
+          "sourceMarkdownLine": 62,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Widescreen tool window layout",
+          "section": "Tool Windows",
+          "sourceMarkdownLine": 63,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Side-by-side layout on the left",
+          "section": "Tool Windows",
+          "sourceMarkdownLine": 64,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Side-by-side layout on the right",
+          "section": "Tool Windows",
+          "sourceMarkdownLine": 65,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Remember size for each tool window",
+          "section": "Tool Windows",
+          "sourceMarkdownLine": 66,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Zoom",
+          "section": "Presentation Mode",
+          "sourceMarkdownLine": 74,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "IDE",
+          "section": "Antialiasing",
+          "sourceMarkdownLine": 82,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Editor",
+          "section": "Antialiasing",
+          "sourceMarkdownLine": 83,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        }
+      ]
+    },
+    {
+      "number": 758,
+      "title": "Appearance",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/settings-editor-appearance.html.md",
+      "bodySha256": "b85200d71d7e114cb6844e6ea658e067fb787f6bc94ec893ae61db47e04a108a",
+      "relatedIds": [
+        "IDEA-001",
+        "IDEA-113"
+      ],
+      "assessment": {
+        "kind": "actionable-settings",
+        "applicability": "some-plugin-and-restart-conditions",
+        "documentedExamples": [
+          "CSS plugin: color preview",
+          "PHP plugin: PHP and Blade highlighting",
+          "Ruby plugin: RDoc highlighting applies after restart"
+        ]
+      },
+      "controlRows": 22,
+      "controls": [
+        {
+          "label": "Caret blinking (ms)",
+          "section": "Caret",
+          "sourceMarkdownLine": 24,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Use smooth caret blinking",
+          "section": "Caret",
+          "sourceMarkdownLine": 25,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Use block caret",
+          "section": "Caret",
+          "sourceMarkdownLine": 26,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Use full line height caret",
+          "section": "Caret",
+          "sourceMarkdownLine": 27,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Use smooth caret movement",
+          "section": "Caret",
+          "sourceMarkdownLine": 28,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Show hard wrap and visual guides (configured in Code Style options)",
+          "section": "Code Structure",
+          "sourceMarkdownLine": 36,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Show line numbers",
+          "section": "Code Structure",
+          "sourceMarkdownLine": 37,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Show method separators",
+          "section": "Code Structure",
+          "sourceMarkdownLine": 38,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Show indent guides",
+          "section": "Code Structure",
+          "sourceMarkdownLine": 39,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Highlight occurrences of selected text",
+          "section": "Presentation",
+          "sourceMarkdownLine": 47,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Show whitespaces",
+          "section": "Presentation",
+          "sourceMarkdownLine": 48,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Render documentation comments",
+          "section": "Presentation",
+          "sourceMarkdownLine": 49,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Use editor font for inlay hints",
+          "section": "Presentation",
+          "sourceMarkdownLine": 50,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Enable HTML/XML tag tree highlighting",
+          "section": "Presentation",
+          "sourceMarkdownLine": 51,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Show CSS color preview as background",
+          "section": "Presentation",
+          "sourceMarkdownLine": 52,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Show PHP class and namespace separators",
+          "section": "Presentation",
+          "sourceMarkdownLine": 53,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Always enable PHP code background highlighting",
+          "section": "Presentation",
+          "sourceMarkdownLine": 54,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Always enable Blade template highlighting",
+          "section": "Presentation",
+          "sourceMarkdownLine": 55,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Highlight RDoc syntax in comments",
+          "section": "Presentation",
+          "sourceMarkdownLine": 56,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Show intention bulb",
+          "section": "Code Assistance",
+          "sourceMarkdownLine": 64,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Show preview for intention actions when available",
+          "section": "Code Assistance",
+          "sourceMarkdownLine": 65,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Show code lens on scrollbar hover",
+          "section": "Code Assistance",
+          "sourceMarkdownLine": 66,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        }
+      ]
+    },
+    {
+      "number": 835,
+      "title": "Editor Tabs",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/settings-editor-tabs.html.md",
+      "bodySha256": "7b46eb59fd8adff7ebe7106c8154588446cca33d72bee6d59de08afbed7081a9",
+      "relatedIds": [
+        "IDEA-001"
+      ],
+      "assessment": {
+        "kind": "actionable-settings",
+        "applicability": "some-database-context-conditions",
+        "documentedExamples": [
+          "Database object title options require database objects"
+        ]
+      },
+      "controlRows": 17,
+      "controls": [
+        {
+          "label": "Tab placement",
+          "section": "Appearance",
+          "sourceMarkdownLine": 24,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Show tabs in",
+          "section": "Appearance",
+          "sourceMarkdownLine": 25,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Show pinned tabs in a separate row",
+          "section": "Appearance",
+          "sourceMarkdownLine": 26,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Show file icon",
+          "section": "Appearance",
+          "sourceMarkdownLine": 27,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Show file extension",
+          "section": "Appearance",
+          "sourceMarkdownLine": 28,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Show directory for non-unique file names",
+          "section": "Appearance",
+          "sourceMarkdownLine": 29,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Mark modified (*)",
+          "section": "Appearance",
+          "sourceMarkdownLine": 30,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Show full path on mouse hover",
+          "section": "Appearance",
+          "sourceMarkdownLine": 31,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Close button position",
+          "section": "Appearance",
+          "sourceMarkdownLine": 32,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Sort tabs alphabetically",
+          "section": "Tab Order",
+          "sourceMarkdownLine": 40,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Open new tabs at the end",
+          "section": "Tab Order",
+          "sourceMarkdownLine": 41,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Enable preview tab",
+          "section": "Opening Policy",
+          "sourceMarkdownLine": 49,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Tab limit",
+          "section": "Closing Policy",
+          "sourceMarkdownLine": 57,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "When tabs exceed the limit:",
+          "section": "Closing Policy",
+          "sourceMarkdownLine": 58,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "When the current tab is closed, activate",
+          "section": "Closing Policy",
+          "sourceMarkdownLine": 59,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Always show qualified names for database objects in tab titles",
+          "section": "Database",
+          "sourceMarkdownLine": 65,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        },
+        {
+          "label": "Shorten datasource and object names in tab titles",
+          "section": "Database",
+          "sourceMarkdownLine": 66,
+          "installedReferenceState": "not-observed",
+          "rocketbrainInstalledState": "not-observed"
+        }
+      ]
+    }
+  ]
+}

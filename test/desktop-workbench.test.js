@@ -2497,6 +2497,35 @@ test('Clone opens a trusted project only after the native trust transition and e
   assert.equal(opened[2].safeMode, false);
 });
 
+test('Clone distinguishes opened folders from Java import completion in its result notice', async () => {
+  for (const result of [
+    { status: 'opening', requiresContinuation: true },
+    { status: 'opening', model: 'folder', requiresContinuation: false },
+    { status: 'imported' },
+  ]) {
+    const workbench = createWorkbench('intellij', false, 0, [], {
+      externalCommands: {
+        'rocketbrain.cloneStatus': () => ({ status: 'running' }),
+        'rocketbrain.cloneRepository': () => ({ status: 'cloned', destination: 'C:\\Projects\\sample', opened: false }),
+        'rocketbrain.openClonedProject': () => result,
+      },
+      trustService: {
+        async setUrisTrust() {},
+        async getUriTrustInfo(uri) { return { uri, trusted: true }; },
+      },
+    });
+    const { action, dialog, descendants } = await completeSyntheticClone(workbench);
+    action('Trust Project').click();
+    await flush(); await flush();
+    assert.equal(descendants(workbench.root).includes(dialog), false);
+    const notice = workbench.events.find(event => event[0] === 'info')?.[1];
+    assert.ok(notice);
+    if (result.requiresContinuation) assert.match(notice, /Java import continues.*Java Projects/);
+    else if (result.model === 'folder') assert.match(notice, /build file with Import Project/);
+    else assert.match(notice, /Java project imported/);
+  }
+});
+
 test('Open Project trust dialog follows observed choices and confirms the chosen scope', async () => {
   const state = new Map(), calls = [];
   const workbench = createWorkbench('intellij', false, 0, [], {
@@ -2777,10 +2806,11 @@ test('PostgreSQL with a JDBC adapter stays in Data Sources and exposes driver se
   assert.equal(dialog(), undefined);
 });
 
-test('All Data Sources preserves the observed 31 rows and keeps Basic entries under Other', async () => {
+test('All Data Sources preserves observed Complete 31 and Other 23 menu rows', async () => {
   const calls = [];
-  const observed = JSON.parse(fs.readFileSync(path.join(__dirname,
-    '../docs/datagrip-provider-menu-overlay-20261203.json'), 'utf8')).entries;
+  const overlay = JSON.parse(fs.readFileSync(path.join(__dirname,
+    '../docs/datagrip-provider-menu-overlay-20261203.json'), 'utf8'));
+  const observed = overlay.entries;
   const manager = { list: () => [], async test() {}, async save() {}, async remove() {} };
   const jdbc = { list: () => [], normalize: value => value, async test() {}, async save() {}, async remove() {} };
   let session;
@@ -2807,6 +2837,7 @@ test('All Data Sources preserves the observed 31 rows and keeps Basic entries un
   const complete = popup().children[0].children.slice(1);
   assert.deepEqual(complete.map(item => item.dataset.menuLabel), observed.map(item => item.menuLabel));
   assert.equal(complete.length, 31);
+  assert.deepEqual(complete.map(item => item.textContent), observed.map(item => item.menuLabel));
   assert.equal(complete.find(item => item.dataset.menuLabel === 'Oracle').disabled, true);
   assert.equal(complete.find(item => item.dataset.menuLabel === 'Amazon Aurora MySQL').disabled, true,
     'A MySQL adapter alone does not make the Aurora variant available');
@@ -2815,8 +2846,12 @@ test('All Data Sources preserves the observed 31 rows and keeps Basic entries un
   assert.equal(popup().children.some(child => child.textContent === 'Basic Support'), false);
   popup().children[1].click();
   assert.equal(backdrop().children[1].attributes.get('aria-label'), 'Other');
+  assert.equal(backdrop().children[1].style.width, '174px');
   assert.deepEqual(backdrop().children[1].children[0].children.slice(1).map(item => item.dataset.menuLabel),
-    ['Amazon Athena', 'Trino']);
+    overlay.otherEntries.map(item => item.menuLabel));
+  assert.equal(backdrop().children[1].children[0].children.length - 1, 23);
+  assert.equal(backdrop().children[1].children[0].children[11].disabled, true,
+    'InfluxDB is a menu-only entry until its connection contract is observed');
   backdrop().listeners.get('keydown')({ key: 'ArrowLeft', target: backdrop().children[1],
     preventDefault() {}, stopPropagation() {} });
   assert.equal(backdrop().children.length, 1);
@@ -2896,6 +2931,29 @@ test('Data Sources and Drivers keeps provider, settings, problems, and commit co
   button('MySQL').click(); await flush();
   assert.equal(button('General').classList.contains('rb-datasources-selected'), true);
   assert.ok(button('SSH/SSL'));
+  assert.equal(input('Driver').value, 'mysql');
+  assert.equal(input('Driver').disabled, true);
+  assert.equal(input('Name').value, '@localhost');
+  assert.equal(input('Host').value, 'localhost');
+  assert.equal(input('Port').value, '3306');
+  assert.equal(input('Save').value, 'forever');
+  assert.equal(input('URL').value, 'jdbc:mysql://localhost:3306');
+  assert.ok(button('Unix Socket'));
+  assert.ok(button('URL only'));
+  const authentication = input('Authentication'); authentication.value = 'no-auth';
+  authentication.listeners.get('change')(); await flush(); await flush();
+  assert.equal(input('Password'), undefined);
+  assert.equal(session.snapshot().selected.passwordPolicy, 'never');
+  const userPassword = input('Authentication'); userPassword.value = 'user-password';
+  userPassword.listeners.get('change')(); await flush(); await flush();
+  assert.ok(input('Password'));
+  button('Unix Socket').click(); await flush();
+  assert.ok(input('Socket'));
+  assert.equal(input('Host'), undefined);
+  button('URL only').click(); await flush();
+  assert.equal(input('URL').value, 'jdbc:mysql://localhost:3306');
+  assert.equal(input('Database'), undefined);
+  button('default').click(); await flush();
   for (const [label, value] of [['Name', 'Local source'], ['User', 'dev'], ['Database', 'app'], ['Password', 'wrong']]) {
     const field = input(label); field.value = value; field.listeners.get('input')();
   }
@@ -2908,6 +2966,7 @@ test('Data Sources and Drivers keeps provider, settings, problems, and commit co
   button('Test Connection').click(); await flush(); await flush();
   assert.equal(operations.filter(item => item[0] === 'test').length, 2);
   assert.equal(stored.size, 0);
+  const save = input('Save'); save.value = 'never'; save.listeners.get('change')();
   button('Apply').click(); await flush(); await flush();
   assert.equal(stored.size, 1);
   assert.equal(operations.find(item => item[0] === 'save')[2], false);
@@ -2925,16 +2984,53 @@ test('Data Sources and Drivers keeps provider, settings, problems, and commit co
   assert.equal([...stored.values()][0].profile.name, 'Local source');
   await workbench.commands.executeCommand('rocketbrain.desktop.newDataSourceDialog'); await flush();
   button('MariaDB').click(); await flush();
+  assert.equal(input('Driver').value, 'mariadb');
+  assert.equal(input('URL').value, 'jdbc:mariadb://localhost:3306');
+  assert.equal(descendants(dialog()).some(child => String(child.textContent || '').includes('bundled MySQL-compatible driver')), true);
   for (const [label, value] of [['Name', 'Unapplied source'], ['User', 'dev'], ['Database', 'sample']]) {
     const field = input(label); field.value = value; field.listeners.get('input')();
   }
-  const policy = input('Save password'); policy.value = 'forSession'; policy.listeners.get('change')();
+  const policy = input('Save'); policy.value = 'forSession'; policy.listeners.get('change')();
   button('Apply').click(); await flush(); await flush();
   assert.equal(descendants(dialog()).some(child => String(child.textContent || '').includes('password lifetime is not implemented')), true);
   assert.equal(stored.size, 1);
   button('Cancel').click(); await flush();
   assert.equal(dialog(), undefined);
   assert.equal(stored.size, 1);
+});
+
+test('legacy unclassified database profile asks for a driver before showing a JDBC URL', async () => {
+  const legacy = { id: '11111111-1111-4111-8111-111111111111',
+    profile: { id: '11111111-1111-4111-8111-111111111111', name: 'Legacy source',
+      group: '', color: 'none', host: 'localhost', port: 3306, user: 'dev', database: 'app',
+      tls: { mode: 'disabled' }, ssh: null }, revision: 1, hasSavedPassword: false,
+    observed: { serverVersion: '8.4.13' } };
+  const manager = { list: () => [structuredClone(legacy)], async test() {}, async save() {}, async remove() {} };
+  let session;
+  const workbench = createWorkbench('datagrip', false, 0, [], { externalCommands: {
+    'rocketbrain.connections.dialogOpen'() {
+      session = createDataSourceDialogSession(manager, { selectedId: legacy.id });
+      return { sessionId: 'legacy-provider-session', ...session.snapshot() };
+    },
+    'rocketbrain.connections.dialogAction'(request) { return session.dispatch(request); }
+  } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.children.find(child => child.className.includes('rb-datasources-backdrop'))?.children[0];
+  const input = label => descendants(dialog()).find(child => child.attributes.get('aria-label') === label);
+  const button = label => descendants(dialog()).find(child => child.tag === 'button' && child.textContent === label);
+  await workbench.commands.executeCommand('rocketbrain.desktop.dataSourcesDialog'); await flush();
+  assert.equal(input('Driver').value, 'mysql-family');
+  assert.equal(input('Driver').disabled, false);
+  assert.equal(input('URL').value, '');
+  assert.equal(input('URL').disabled, true);
+  assert.equal(button('URL only').disabled, true);
+  const driver = input('Driver'); driver.value = 'mariadb'; driver.listeners.get('change')();
+  await flush(); await flush();
+  assert.equal(session.snapshot().selected.profile.provider, 'mariadb');
+  assert.equal(input('Driver').value, 'mariadb');
+  assert.equal(input('URL').value, 'jdbc:mariadb://localhost:3306/app');
+  button('Cancel').click(); await flush();
+  assert.equal(legacy.profile.provider, undefined);
 });
 
 test('Data Sources dialog shows a partial Apply instead of implying atomic success', async () => {

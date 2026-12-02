@@ -255,6 +255,41 @@ test('starts an already configured engine after trust instead of requiring setup
   controller.dispose();
 });
 
+test('project import waits for an already starting Java engine before deciding setup is required', async t => {
+  const root = fixture(t), { vscode, calls, project } = fakeVscode(root);
+  let engineState = 'starting', starts = 0, syncs = 0;
+  const controller = registerProjectImport(vscode, {
+    java: { getState: () => ({ state: engineState }),
+      async start() { starts++; setTimeout(() => { engineState = 'running'; }, 20);
+        return { state: 'starting' }; } },
+    workspaceRoots: () => [root], resyncProject: async () => { syncs++; return { projects: [project] }; },
+    configuredJdks: () => [], output: { appendLine() {} }
+  });
+  assert.equal((await controller.importProject({ uri: root })).status, 'imported');
+  assert.equal(starts, 1);
+  assert.equal(syncs, 1);
+  assert.equal(calls.some(call => call[0] === 'warning' &&
+    call[1].includes('Java language engine is not ready')), false);
+  controller.dispose();
+});
+
+test('new-window import waits for Java mode admission during extension activation', async t => {
+  const root = fixture(t), { vscode, project } = fakeVscode(root);
+  let admitted = false, starts = 0, syncs = 0;
+  setTimeout(() => { admitted = true; }, 20);
+  const controller = registerProjectImport(vscode, {
+    java: { getState: () => ({ state: admitted ? 'running' : 'stopped' }),
+      async start() { starts++; return admitted ? { state: 'running' } :
+        { state: 'stopped', message: 'Switch to Java mode to start the Java engine.' }; } },
+    workspaceRoots: () => [root], resyncProject: async () => { syncs++; return { projects: [project] }; },
+    configuredJdks: () => [], output: { appendLine() {} }
+  });
+  assert.equal((await controller.importProject({ uri: root })).status, 'imported');
+  assert.ok(starts >= 2);
+  assert.equal(syncs, 1);
+  controller.dispose();
+});
+
 test('opens an existing Java file and reports only source roots observed by the Java engine', async t => {
   const root = fixture(t, []), { vscode, calls, project } = fakeVscode(root);
   const javaFile = path.join(root, 'src', 'main', 'java', 'Example.java');
@@ -611,6 +646,7 @@ test('an approved external Gradle import resumes once in the opened workspace wi
 
   const next = fakeVscode(root, { quickPick: () => { throw Error('model should not be chosen again'); },
     warning: () => { throw Error('review should not be repeated'); } });
+  next.vscode.window.showInformationMessage = () => new Promise(() => {});
   next.project.tool = 'gradle';
   const sync = [];
   const newWindow = registerProjectImport(next.vscode, {
@@ -621,9 +657,11 @@ test('an approved external Gradle import resumes once in the opened workspace wi
     }, chooseProject: async () => next.project, getSnapshot: () => ({ projects: [next.project] }),
     refresh: async () => {}, configuredJdks: () => [], pendingState: state, autoResume: false
   });
-  const [firstResume, duplicateResume] = await Promise.all([
-    newWindow.resumePendingImport(), newWindow.resumePendingImport()
-  ]);
+  let noticeTimer;
+  const resumed = Promise.all([newWindow.resumePendingImport(), newWindow.resumePendingImport()]);
+  const [firstResume, duplicateResume] = await Promise.race([resumed,
+    new Promise((_, reject) => { noticeTimer = setTimeout(() => reject(Error('Import waited for a notification to be dismissed.')), 2000); })
+  ]).finally(() => clearTimeout(noticeTimer));
   assert.equal(firstResume.status, 'imported');
   assert.equal(duplicateResume.status, 'imported');
   assert.equal(sync.length, 1);
@@ -645,14 +683,18 @@ test('pending import waits in Restricted Mode and resumes after trust is granted
 
   const next = fakeVscode(root, { trusted: false });
   let starts = 0, syncs = 0;
+  const continuationStates = [];
   const newWindow = registerProjectImport(next.vscode, {
     java: { getState: () => ({ state: 'stopped' }), start: async () => {
       starts++; return { state: 'running' };
     } }, workspaceRoots: () => [root], resyncProject: async () => {
       syncs++; return { projects: [next.project] };
     }, chooseProject: async () => next.project, getSnapshot: () => ({ projects: [next.project] }),
-    refresh: async () => {}, configuredJdks: () => [], pendingState: state, autoResume: false
+    refresh: async () => {}, configuredJdks: () => [], pendingState: state, autoResume: false,
+    onContinuationState: value => continuationStates.push(value)
   });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(continuationStates.at(-1).state, 'trust-needed');
   assert.equal((await newWindow.resumePendingImport()).status, 'trust-needed');
   assert.equal(starts, 0);
   assert.equal(syncs, 0);
@@ -662,6 +704,8 @@ test('pending import waits in Restricted Mode and resumes after trust is granted
   assert.equal(starts, 1);
   assert.equal(syncs, 1);
   assert.equal(state.values.size, 0);
+  assert.ok(continuationStates.some(value => value?.state === 'syncing'));
+  assert.equal(continuationStates.at(-1), null);
   newWindow.dispose();
 });
 
@@ -738,22 +782,134 @@ test('engine failure holds pending import for an explicit retry and ignores unre
   otherWindow.dispose();
 
   const next = fakeVscode(root);
+  next.vscode.window.showWarningMessage = () => new Promise(() => {});
   let ready = false, syncs = 0;
+  const continuationStates = [];
   const newWindow = registerProjectImport(next.vscode, {
     java: { getState: () => ({ state: ready ? 'running' : 'stopped' }),
       start: async () => ({ state: ready ? 'running' : 'stopped' }) },
     workspaceRoots: () => [root], resyncProject: async () => {
       syncs++; return { projects: [next.project] };
     }, chooseProject: async () => next.project, getSnapshot: () => ({ projects: [next.project] }),
-    refresh: async () => {}, configuredJdks: () => [], pendingState: state, autoResume: false
+    refresh: async () => {}, configuredJdks: () => [], pendingState: state, autoResume: false,
+    onContinuationState: value => continuationStates.push(value)
   });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(continuationStates.at(-1), { root, model: 'maven', state: 'pending' });
   assert.equal((await newWindow.resumePendingImport()).status, 'engine-not-ready');
+  assert.equal(continuationStates.at(-1).state, 'setup-needed');
   assert.equal((await newWindow.resumePendingImport()).status, 'retry-required');
+  assert.equal(continuationStates.at(-1).state, 'setup-needed');
   assert.equal(syncs, 0);
   ready = true;
   assert.equal((await next.commands.get(IMPORT_COMMAND)()).status, 'imported');
   assert.equal(syncs, 1);
   assert.equal(state.values.size, 0);
+  assert.ok(continuationStates.some(value => value?.state === 'syncing'));
+  assert.equal(continuationStates.at(-1), null);
+  newWindow.dispose();
+});
+
+test('unmanaged Java sources remain visibly undiscovered until an explicit discovery retry succeeds', async t => {
+  const root = fixture(t, []), outside = fixture(t), state = pendingState();
+  fs.writeFileSync(path.join(root, 'src', 'main', 'java', 'Example.java'), 'class Example {}');
+  const first = fakeVscode(root);
+  const oldWindow = registerProjectImport(first.vscode, {
+    java: { getState: () => ({ state: 'stopped' }) }, workspaceRoots: () => [outside],
+    configuredJdks: () => [], pendingState: state, autoResume: false
+  });
+  assert.equal((await oldWindow.importProject({ uri: root, openInNewWindow: true })).status, 'opened');
+  oldWindow.dispose();
+  const next = fakeVscode(root);
+  let visible = false;
+  const statuses = [];
+  const newWindow = registerProjectImport(next.vscode, {
+    java: { getState: () => ({ state: 'running' }) }, workspaceRoots: () => [root],
+    refresh: async () => ({ projects: visible ? [next.project] : [] }),
+    configuredJdks: () => [], pendingState: state, autoResume: false, sourceDiscoveryMs: 0,
+    onContinuationState: value => statuses.push(value)
+  });
+  assert.equal((await newWindow.resumePendingImport()).status, 'not-discovered');
+  assert.equal(statuses.at(-1).state, 'not-discovered');
+  assert.equal(state.values.size, 1, 'the failed discovery remains actionable in the opened workspace');
+  assert.equal((await newWindow.resumePendingImport()).status, 'retry-required');
+  visible = true;
+  assert.equal((await next.commands.get(IMPORT_COMMAND)()).status, 'observed-sources');
+  assert.equal(state.values.size, 0);
+  assert.equal(statuses.at(-1), null);
+  newWindow.dispose();
+});
+
+test('failed Java synchronization stays retryable while its error notice remains open', async t => {
+  const root = fixture(t), outside = fixture(t), state = pendingState();
+  const first = fakeVscode(root);
+  const oldWindow = registerProjectImport(first.vscode, {
+    java: { getState: () => ({ state: 'stopped' }) }, workspaceRoots: () => [outside],
+    configuredJdks: () => [], pendingState: state, autoResume: false
+  });
+  assert.equal((await oldWindow.importProject({ uri: root, openInNewWindow: true })).status, 'opened');
+  oldWindow.dispose();
+  const next = fakeVscode(root);
+  next.vscode.window.showErrorMessage = () => new Promise(() => {});
+  let fail = true, syncs = 0;
+  const statuses = [];
+  const newWindow = registerProjectImport(next.vscode, {
+    java: { getState: () => ({ state: 'running' }) }, workspaceRoots: () => [root],
+    resyncProject: async () => { syncs++; if (fail) throw Error('Fixture sync failure');
+      return { projects: [next.project] }; },
+    configuredJdks: () => [], pendingState: state, autoResume: false,
+    onContinuationState: value => statuses.push(value)
+  });
+  let timer;
+  try {
+    const failed = await Promise.race([newWindow.resumePendingImport(), new Promise((_, reject) => {
+      timer = setTimeout(() => reject(Error('Error notice blocked Java import status.')), 2000);
+    })]);
+    assert.equal(failed.status, 'error');
+  } finally { clearTimeout(timer); }
+  assert.equal(statuses.at(-1).state, 'retry-required');
+  assert.equal(syncs, 1);
+  fail = false;
+  assert.equal((await next.commands.get(IMPORT_COMMAND)()).status, 'imported');
+  assert.equal(syncs, 2);
+  assert.equal(state.values.size, 0);
+  newWindow.dispose();
+});
+
+test('an indeterminate import timeout checks JDT metadata without dispatching the build again', async t => {
+  const root = fixture(t), outside = fixture(t), state = pendingState();
+  const first = fakeVscode(root);
+  const oldWindow = registerProjectImport(first.vscode, {
+    java: { getState: () => ({ state: 'stopped' }) }, workspaceRoots: () => [outside],
+    configuredJdks: () => [], pendingState: state, autoResume: false
+  });
+  assert.equal((await oldWindow.importProject({ uri: root, openInNewWindow: true })).status, 'opened');
+  oldWindow.dispose();
+  const next = fakeVscode(root);
+  let dispatched = 0, metadataReads = 0, observed = false;
+  const statuses = [];
+  const newWindow = registerProjectImport(next.vscode, {
+    java: { getState: () => ({ state: 'running' }) }, workspaceRoots: () => [root],
+    resyncProject: async () => { dispatched++; throw Error('Java project configuration exceeded its 180-second limit. Its job may still be running.'); },
+    refresh: async () => { metadataReads++; return { projects: observed ? [next.project] : [] }; },
+    configuredJdks: () => [], pendingState: state, autoResume: false,
+    onContinuationState: value => statuses.push(value)
+  });
+  assert.equal((await newWindow.resumePendingImport()).status, 'error');
+  assert.equal(dispatched, 1);
+  assert.equal(statuses.at(-1).state, 'review-required');
+  assert.equal((await next.commands.get(IMPORT_COMMAND)()).status, 'review-required');
+  assert.equal(dispatched, 1, 'checking the outcome cannot replay an uncertain build import');
+  assert.equal(metadataReads, 1);
+  assert.ok(next.calls.some(call => call[0] === 'warning' &&
+    call[1].includes('earlier import may still be running')));
+  observed = true;
+  const checked = await next.commands.get(IMPORT_COMMAND)();
+  assert.equal(checked.status, 'observed-after-timeout');
+  assert.equal(checked.sourceRoots, 1);
+  assert.equal(dispatched, 1);
+  assert.equal(state.values.size, 0);
+  assert.equal(statuses.at(-1), null);
   newWindow.dispose();
 });
 

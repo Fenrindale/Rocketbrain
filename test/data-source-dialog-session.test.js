@@ -6,6 +6,7 @@ const {providers,providerFor}=require('../src/db/data-source-provider-catalog');
 const {createDataSourceDialogSession}=require('../src/db/data-source-dialog-session');
 const {registerConnectionProfiles}=require('../src/db/connection-profiles-vscode');
 const {postgresqlRoute}=require('../src/db/postgresql-jdbc');
+const {mysqlJdbcEndpointUrl,parseMysqlJdbcEndpoint}=require('../src/db/mysql-jdbc-endpoint');
 
 const base=()=>({id:'11111111-1111-4111-8111-111111111111',name:'Local dev',group:'',color:'none',
  host:'127.0.0.1',port:3306,user:'dev',database:'app',tls:{mode:'disabled'},ssh:null});
@@ -47,6 +48,123 @@ test('51 official provider tiers remain separate from central dialog implementat
  assert.equal(providerFor('Oracle').rocketbrainDialogStatus,'unavailable');
 });
 
+test('MySQL and MariaDB start with their observed default General values without persisting a draft',()=>{
+ for(const engine of ['mysql','mariadb']){
+  const profiles=manager(),dialog=createDataSourceDialogSession(profiles,{engine});
+  const state=dialog.snapshot();
+  assert.equal(state.selected.engine,engine);
+  assert.equal(state.selected.profile.provider,engine);
+  assert.equal(state.selected.profile.name,'@localhost');
+  assert.equal(state.selected.profile.host,'localhost');
+  assert.equal(state.selected.profile.port,3306);
+  assert.equal(state.selected.profile.database,'');
+  assert.equal(state.selected.profile.connectionType,'default');
+  assert.equal(state.selected.profile.jdbcUrl,`jdbc:${engine}://localhost:3306`);
+  assert.equal(state.selected.profile.authMode,'user-password');
+  assert.equal(state.selected.passwordPolicy,'forever');
+  assert.equal(profiles.list().length,0);
+ }
+});
+
+test('legacy saved sources infer MariaDB only from an explicit server version and leave unknown providers unclassified',async()=>{
+ const old=base();
+ const mariadb=manager([{id:old.id,profile:old,revision:1,hasSavedPassword:false,
+  observed:{serverVersion:'11.4.8-MariaDB'}}]);
+ const observed=createDataSourceDialogSession(mariadb,{selectedId:old.id});
+ let state=observed.snapshot();
+ assert.equal(state.selected.engine,'mariadb');
+ assert.equal(state.selected.profile.jdbcUrl,'jdbc:mariadb://127.0.0.1:3306/app');
+ await observed.dispatch({action:'edit',values:{name:'Verified MariaDB'}});
+ state=await observed.dispatch({action:'apply'});
+ assert.equal(state.problem,null);
+ assert.equal(mariadb.list()[0].profile.provider,'mariadb');
+
+ const unknown=manager([{id:old.id,profile:old,revision:1,hasSavedPassword:false,
+  observed:{serverVersion:'8.4.13'}}]);
+ const unclassified=createDataSourceDialogSession(unknown,{selectedId:old.id});
+ state=unclassified.snapshot();
+ assert.equal(state.selected.engine,'mysql-family');
+ assert.equal(state.selected.profile.provider,'mysql-family');
+ assert.equal(state.selected.profile.jdbcUrl,undefined);
+ await assert.rejects(unclassified.dispatch({action:'edit',values:{connectionType:'url-only'}}),
+  /Choose MySQL or MariaDB/);
+ await unclassified.dispatch({action:'edit',values:{name:'Still unclassified'}});
+ state=await unclassified.dispatch({action:'apply'});
+ assert.equal(state.problem,null);
+ assert.equal(unknown.list()[0].profile.provider,undefined);
+ const reopen=createDataSourceDialogSession(unknown,{selectedId:old.id});
+ state=await reopen.dispatch({action:'edit',values:{provider:'mysql'}});
+ assert.equal(state.selected.profile.jdbcUrl,'jdbc:mysql://127.0.0.1:3306/app');
+ state=await reopen.dispatch({action:'apply'});
+ assert.equal(state.problem,null);
+ assert.equal(unknown.list()[0].profile.provider,'mysql');
+});
+
+test('MySQL URL only binds the parsed endpoint for Test, Apply and reopen without URL secrets',async()=>{
+ const profiles=manager(),dialog=createDataSourceDialogSession(profiles,{engine:'mysql'});
+ const id=dialog.snapshot().selectedId;
+ await dialog.dispatch({action:'edit',values:{user:'dev'}});
+ let state=await dialog.dispatch({action:'edit',values:{connectionType:'url-only'}});
+ assert.equal(state.selected.profile.jdbcUrl,'jdbc:mysql://localhost:3306');
+ state=await dialog.dispatch({action:'edit',values:{jdbcUrl:'jdbc:mysql://127.0.0.1:3307/app'}});
+ assert.equal(state.selected.profile.host,'127.0.0.1');
+ assert.equal(state.selected.profile.port,3307);
+ assert.equal(state.selected.profile.database,'app');
+ await assert.rejects(dialog.dispatch({action:'edit',values:{host:'elsewhere'}}),/Edit the JDBC URL/);
+ await assert.rejects(dialog.dispatch({action:'edit',values:{jdbcUrl:
+  'jdbc:mysql://127.0.0.1:3307/app?password=secret'}}),/without credentials or URL options/);
+ await assert.rejects(dialog.dispatch({action:'edit',values:{jdbcUrl:
+  'jdbc:mariadb://127.0.0.1:3307/app'}}),/jdbc:mysql/);
+ await dialog.dispatch({action:'passwordPolicy',value:'never'});
+ state=await dialog.dispatch({action:'test',password:'transient'});
+ assert.equal(state.selected.test.ok,true);
+ assert.equal(profiles.list().length,0);
+ state=await dialog.dispatch({action:'apply'});
+ assert.equal(state.problem,null);
+ assert.equal(profiles.list()[0].profile.provider,'mysql');
+ assert.equal(profiles.list()[0].profile.connectionType,'url-only');
+ assert.equal(profiles.list()[0].profile.jdbcUrl,'jdbc:mysql://127.0.0.1:3307/app');
+ const reopened=createDataSourceDialogSession(profiles,{selectedId:id});
+ assert.equal(reopened.snapshot().selected.engine,'mysql');
+ assert.equal(reopened.snapshot().selected.profile.jdbcUrl,'jdbc:mysql://127.0.0.1:3307/app');
+ await reopened.dispatch({action:'edit',values:{jdbcUrl:'jdbc:mysql://127.0.0.2:3307/app'}});
+ await reopened.dispatch({action:'cancel'});
+ assert.equal(profiles.list()[0].profile.host,'127.0.0.1');
+});
+
+test('MariaDB Unix Socket mode uses a named pipe only when selected and No auth never retains credentials',async()=>{
+ const profiles=manager(),dialog=createDataSourceDialogSession(profiles,{engine:'mariadb'});
+ await dialog.dispatch({action:'edit',values:{user:'dev',database:'app'}});
+ let state=await dialog.dispatch({action:'edit',values:{connectionType:'unix-socket'}});
+ assert.equal(state.selected.profile.host,undefined);
+ assert.equal(state.selected.profile.socketPath,'');
+ state=await dialog.dispatch({action:'edit',values:{socketPath:'\\\\.\\pipe\\MariaDB',authMode:'no-auth'}});
+ assert.equal(state.selected.profile.transport.kind,'named-pipe');
+ assert.equal(state.selected.profile.authMode,'no-auth');
+ assert.equal(state.selected.passwordPolicy,'never');
+ await assert.rejects(dialog.dispatch({action:'passwordPolicy',value:'forever'}),/No auth cannot retain/);
+ await assert.rejects(dialog.dispatch({action:'edit',values:{host:'localhost'}}),/socket path/);
+ state=await dialog.dispatch({action:'test'});
+ assert.equal(state.selected.test.ok,true);
+ state=await dialog.dispatch({action:'apply'});
+ assert.equal(state.problem,null);
+ assert.equal(profiles.list()[0].profile.transport.kind,'named-pipe');
+ assert.equal(profiles.list()[0].profile.auth.kind,'password-free');
+ const reopened=createDataSourceDialogSession(profiles,{selectedId:state.selectedId});
+ assert.equal(reopened.snapshot().selected.engine,'mariadb');
+ assert.equal(reopened.snapshot().selected.profile.socketPath,'\\\\.\\pipe\\MariaDB');
+});
+
+test('MySQL JDBC endpoint parser accepts only a matching simple single host URL',()=>{
+ assert.equal(mysqlJdbcEndpointUrl({provider:'mysql',host:'localhost',port:3306,database:''}),
+  'jdbc:mysql://localhost:3306');
+ assert.deepEqual(parseMysqlJdbcEndpoint('jdbc:mariadb://localhost:3306/app','mariadb'),
+  {provider:'mariadb',host:'localhost',port:3306,database:'app'});
+ for(const value of ['jdbc:mysql://user:pass@localhost:3306/app','jdbc:mysql://localhost:3306/app?sslMode=disable',
+  'jdbc:mysql://localhost:3306,other:3306/app','jdbc:mysql://localhost:3306/app#fragment'])
+  assert.throws(()=>parseMysqlJdbcEndpoint(value,'mysql'),/without credentials or URL options/);
+});
+
 test('new source Test does not persist; Apply stores metadata without connection for Never',async()=>{
  const profiles=manager(),dialog=createDataSourceDialogSession(profiles);
  let state=await dialog.dispatch({action:'add',provider:'MySQL'});
@@ -57,6 +175,7 @@ test('new source Test does not persist; Apply stores metadata without connection
  assert.deepEqual(state.selected.test,{ok:true,database:'app',serverVersion:'8.4'});
  assert.equal(profiles.list().length,0);
  assert.equal(JSON.stringify(state).includes('temporary-secret'),false);
+ await dialog.dispatch({action:'passwordPolicy',value:'never'});
  state=await dialog.dispatch({action:'apply',credentialsById:{[id]:{password:'temporary-secret'}}});
  assert.equal(profiles.list().length,1);
  assert.equal(profiles.calls.find(call=>call.type==='save').rememberPassword,false);
@@ -292,6 +411,8 @@ test('extension command bridge opens, mutates, applies, and closes one dialog se
   const id=opened.selectedId;
   await vscode.commands.executeCommand('rocketbrain.connections.dialogAction',
    {sessionId:opened.sessionId,action:'edit',values:{name:'Command source',user:'dev',database:'app'}});
+  await vscode.commands.executeCommand('rocketbrain.connections.dialogAction',
+   {sessionId:opened.sessionId,action:'passwordPolicy',value:'never'});
   const applied=await vscode.commands.executeCommand('rocketbrain.connections.dialogAction',
    {sessionId:opened.sessionId,action:'apply'});
   assert.equal(applied.dataSources.length,1);

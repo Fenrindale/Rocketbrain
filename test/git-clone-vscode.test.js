@@ -336,7 +336,9 @@ test('open handoff uses Java Open for trusted projects and plain folder for Safe
       assert.deepEqual(app.calls[0], ['vscode.openFolder', { fsPath: root }, { forceNewWindow: true }]);
       app.calls.length = 0;
       response = { status: 'unsupported' };
-      await app.execute('rocketbrain.openClonedProject', { path: root });
+      const unsupported = await app.execute('rocketbrain.openClonedProject', { path: root });
+      assert.deepEqual(unsupported, { status: 'opening', path: root,
+        model: 'folder', requiresContinuation: false });
       assert.equal(app.calls[0][0], 'rocketbrain.java.openProject');
       assert.equal(app.calls[1][0], 'vscode.openFolder');
       app.calls.length = 0;

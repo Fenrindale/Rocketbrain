@@ -44,7 +44,7 @@ test('central data source session tests and saves against owned MySQL and MariaD
             user: fixture.config.user, database: fixture.config.database
           } });
           const tested = await dialog.dispatch({ action: 'test', password: fixture.config.password });
-          assert.equal(tested.selected.test.ok, true);
+          assert.equal(tested.selected.test.ok, true, JSON.stringify(tested.selected.problems));
           assert.equal(tested.selected.test.database, fixture.config.database);
           await dialog.dispatch({ action: 'passwordPolicy', value: 'forever' });
           const applied = await dialog.dispatch({ action: 'apply',

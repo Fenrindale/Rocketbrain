@@ -26,3 +26,5 @@ DataGrip 2026.3의 연결이 없는 격리 `default` Home에서 Craft Anything C
 | 11 | CockroachDB | 22 | Microsoft SQL Server LocalDB | | |
 
 `Vertica` 다음에는 오른쪽 화살표가 있는 `Other` 항목이 있다. 별도 격리 실행에서 이 항목을 선택한 뒤 `Right` 키 메시지는 게시됐지만 독립된 하위 메뉴 창은 캡처되지 않았고, 이어서 보낸 Escape 뒤 원래 팝업도 남았다(Craft `ev_bd5983b064ff81a163a9bc1485e86d4121a4d65a05f2cf18f734be0ecf792216`, `research/captures/datagrip-provider-other-20261203/helper-result.json`). 따라서 `Other` 안의 공급자 종류·순서·개수, 31개 행 이외의 전체 공급자 수, 각 공급자 설정창 및 지원 기능은 **미관찰**이다. 이 기록으로 공급자 전체 지원 상태나 51종의 순서를 확정하지 않는다.
+
+후속 격리 실행에서는 이 실패 원인을 180px 이상 폭의 메뉴만 찾던 보조 검사로 좁혔고, 174px `Other` 하위 창의 23개 표시명을 직접 촬영했다. 후속 결과와 미확정 범위는 [별도 관찰](datagrip-other-submenu-cli-observation-20261203.md)에 기록한다. 위 실패 기록의 판정은 당시 실행에 한정한다.

@@ -111,7 +111,8 @@ type CloneProvider = 'url' | 'github' | 'githubEnterprise' | 'gitlab';
 type CloneCommandResult = { status: string; code?: string; message?: string; destination?: string; accountLabel?: string;
 	repositories?: { name: string; url: string }[];
 	accounts?: { provider: CloneProvider; server: string; accountLabel: string }[];
-	phase?: string; percent?: number; truncated?: boolean };
+	phase?: string; percent?: number; truncated?: boolean; requiresContinuation?: boolean;
+	model?: string; safeMode?: boolean };
 
 interface DataSourceDialogState {
 	sessionId?: string;
@@ -153,6 +154,13 @@ const completeDataSourceMenuEntries: readonly (readonly [label: string, family: 
 	['MongoDB', 'MongoDB'], ['MySQL', 'MySQL'], ['Oracle', 'Oracle'],
 	['PostgreSQL', 'PostgreSQL'], ['Redis', 'Redis'], ['SQLite', 'SQLite'],
 	['Snowflake', 'Snowflake'], ['Sybase ASE', 'Sybase ASE'], ['Vertica', 'Vertica']
+];
+const otherDataSourceMenuEntries: readonly string[] = [
+	'Amazon Athena', 'Apache Ignite', 'Apache Phoenix', 'Apache Spark',
+	'Databricks', 'Denodo', 'Elasticsearch', 'Firebird',
+	'Google Cloud Spanner', 'IBM Informix', 'InfluxDB', 'InterSystems IRIS',
+	'Mimer SQL', 'OpenEdge', 'Presto', 'SAP HANA', 'SingleStore',
+	'Tarantool', 'Teradata Vantage', 'TiDB', 'TmaxTibero', 'Trino', 'YugabyteDB'
 ];
 
 interface RunConfigurationDialogState {
@@ -1181,8 +1189,8 @@ class RocketbrainWorkbench {
 			const button = this.element('button', 'rb-datasources-provider-item');
 			button.type = 'button'; button.setAttribute('role', 'menuitem');
 			button.dataset.menuLabel = label;
-			button.textContent = label + (available ? '' : ' · unavailable');
-			button.setAttribute('aria-label', button.textContent);
+			button.textContent = label;
+			button.setAttribute('aria-label', label);
 			button.disabled = !available;
 			button.setAttribute('title', available ? 'Open data source settings' :
 				variant ? 'This connection variant has no dedicated setup yet' :
@@ -1204,16 +1212,19 @@ class RocketbrainWorkbench {
 			otherMenu.setAttribute('role', 'menu'); otherMenu.setAttribute('aria-label', 'Other');
 			otherMenu.tabIndex = -1;
 			const otherBounds = other.getBoundingClientRect();
-			const otherLeft = left + 242 + 4 <= width - 8 ? left + 242 : Math.max(8, left - 242);
-			const otherTop = Math.max(8, Math.min(otherBounds.top, height - 260));
+			const submenuWidth = 174;
+			const submenuHeight = Math.min(589, height - 16);
+			const otherLeft = left + 242 + submenuWidth <= width - 8 ? left + 242 : Math.max(8, left - submenuWidth);
+			const otherTop = Math.max(8, Math.min(otherBounds.top, height - submenuHeight - 8));
 			otherMenu.style.left = `${otherLeft}px`; otherMenu.style.top = `${otherTop}px`;
-			otherMenu.style.maxHeight = `${Math.max(240, height - otherTop - 12)}px`;
+			otherMenu.style.width = `${submenuWidth}px`;
+			otherMenu.style.maxHeight = `${Math.min(submenuHeight, height - otherTop - 8)}px`;
 			const group = this.element('div', 'rb-datasources-provider-group');
 			const title = this.element('div', 'rb-datasources-provider-group-title');
 			title.textContent = 'Basic Support'; group.append(title);
 			otherItems.length = 0;
-			for (const provider of state.providers.filter(item => item.referenceTier === 'basic')) {
-				const button = makeProviderItem(provider.name, provider.name);
+			for (const label of otherDataSourceMenuEntries) {
+				const button = makeProviderItem(label, label);
 				otherItems.push(button); group.append(button);
 			}
 			otherMenu.append(group); backdrop.append(otherMenu);
@@ -1579,13 +1590,90 @@ class RocketbrainWorkbench {
 							'URL preview only. Connection security and schema settings are applied when connecting.';
 						general.append(note); fields.append(general);
 					} else {
-						field('Host', 'host'); field('Port', 'port', 'number');
-						field('User', 'user'); field('Password', 'password', 'password'); field('Database', 'database');
-						fields.append(makeField('Save password', state.selected.passwordPolicy, value => { pendingPolicy = value; }, 'text',
-							state.passwordPolicies.map(policy => ({ value: policy.id,
-								label: policy.id === 'forSession' ? 'For session (unavailable)' :
-									policy.id === 'untilRestart' ? 'Until restart (unavailable)' :
-									policy.id === 'forever' ? 'Forever' : 'Never' }))));
+						const providerId = profile.provider === 'mariadb' || state.selected.engine === 'mariadb' ? 'mariadb' :
+							profile.provider === 'mysql' || state.selected.engine === 'mysql' ? 'mysql' : 'mysql-family';
+						const provider = providerId === 'mariadb' ? 'MariaDB' :
+							providerId === 'mysql' ? 'MySQL' : 'MySQL / MariaDB';
+						const connectionType = String(profile.connectionType || 'default');
+						const general = this.element('div', 'rb-datasources-general');
+						const row = (first: HTMLElement, second?: HTMLElement) => {
+							const line = this.element('div', 'rb-datasources-general-row');
+							line.append(first); if (second) { line.append(second); line.classList.add('rb-datasources-general-pair'); }
+							general.append(line); return line;
+						};
+						const driver = makeField('Driver', providerId, value => { pendingPatch.provider = value; void flush(); },
+							'text', providerId === 'mysql-family' ? [
+								{ value: 'mysql-family', label: 'MySQL / MariaDB' },
+								{ value: 'mysql', label: 'MySQL' }, { value: 'mariadb', label: 'MariaDB' }
+							] : [{ value: providerId, label: provider }]);
+						const driverSelect = driver.children[1] as HTMLSelectElement | undefined;
+						if (driverSelect) {
+							driverSelect.disabled = providerId !== 'mysql-family';
+							driverSelect.setAttribute('title', providerId === 'mysql-family' ?
+								'This saved source predates provider identity; choose its verified database engine' :
+								'Rocketbrain uses its bundled MySQL-compatible driver');
+						}
+						row(driver);
+						const connectionRow = this.element('div', 'rb-datasources-general-row rb-datasources-connection-row');
+						const connectionLabel = this.element('span', 'rb-datasources-field-label');
+						connectionLabel.textContent = 'Connection type';
+						const choices = this.element('div', 'rb-datasources-connection-choices');
+						for (const choice of [{ value: 'default', label: 'default' },
+							{ value: 'unix-socket', label: 'Unix Socket' }, { value: 'url-only', label: 'URL only' }]) {
+							const button = makeButton(choice.label, () => { void (async () => {
+								if (await flush()) await command('edit', { values: { connectionType: choice.value } });
+							})(); });
+							button.setAttribute('aria-pressed', String(connectionType === choice.value));
+							button.classList.toggle('rb-datasources-selected', connectionType === choice.value);
+							if (providerId === 'mysql-family' && choice.value === 'url-only') button.disabled = true;
+							choices.append(button);
+						}
+						connectionRow.append(connectionLabel, choices); general.append(connectionRow);
+						if (connectionType === 'default') row(profileField('Host', 'host'), profileField('Port', 'port', 'number'));
+						if (connectionType === 'unix-socket') row(makeField('Socket', String(profile.socketPath || ''),
+							value => { pendingPatch.socketPath = value; }));
+						const authMode = String(profile.authMode || 'user-password');
+						const authentication = makeField('Authentication', authMode, value => {
+							pendingPatch.authMode = value;
+							if (value === 'no-auth') passwords.delete(state!.selectedId || '');
+							void flush();
+						}, 'text', [
+							{ value: 'user-password', label: 'User & Password' },
+							{ value: 'no-auth', label: 'No auth' },
+							...(authMode === 'advanced' ? [{ value: 'advanced', label: 'Configured advanced auth' }] : [])
+						]);
+						const authSelect = authentication.children[1] as HTMLSelectElement | undefined;
+						if (authSelect && authMode === 'advanced') authSelect.disabled = true;
+						row(authentication);
+						row(profileField('User', 'user'));
+						if (authMode !== 'no-auth') {
+							const save = makeField('Save', state.selected.passwordPolicy, value => { pendingPolicy = value; }, 'text',
+								state.passwordPolicies.map(policy => ({ value: policy.id,
+									label: policy.id === 'forSession' ? 'For session (unavailable)' :
+										policy.id === 'untilRestart' ? 'Until restart (unavailable)' :
+										policy.id === 'forever' ? 'Forever' : 'Never' })));
+							row(profileField('Password', 'password', 'password'), save);
+						}
+						if (connectionType !== 'url-only') row(profileField('Database', 'database'));
+						if (connectionType !== 'unix-socket') {
+							const url = makeField('URL', String(profile.jdbcUrl || ''), value => { pendingPatch.jdbcUrl = value; });
+							if (providerId === 'mysql-family') {
+								const control = url.children[1] as HTMLInputElement | undefined; if (control) control.disabled = true;
+							}
+							row(url);
+							const override = this.element('p', 'rb-datasources-note');
+							override.textContent = providerId === 'mysql-family' ?
+								'Choose the verified MySQL or MariaDB driver to use a JDBC URL.' :
+								connectionType === 'default' ? 'Overrides settings above' :
+								'URL only accepts one host and port, with an optional database and no URL options.';
+							general.append(override);
+						}
+						if (provider === 'MariaDB') {
+							const driverNote = this.element('p', 'rb-datasources-note');
+							driverNote.textContent = 'Rocketbrain uses its bundled MySQL-compatible driver; no JDBC download is required.';
+							general.append(driverNote);
+						}
+						fields.append(general);
 					}
 				} else if (state.tab === 'Options') {
 					if (postgreSql) {
@@ -1645,7 +1733,7 @@ class RocketbrainWorkbench {
 						fields.append(note);
 					} else {
 					const note = this.element('p', 'rb-datasources-note');
-					note.textContent = 'Driver files, URL-only connection and advanced properties are not available in this dialog yet.';
+					note.textContent = 'Driver file management and advanced connection properties are not available in this dialog yet.';
 					fields.append(note);
 					}
 				}
@@ -2412,7 +2500,18 @@ class RocketbrainWorkbench {
 			const result = await command('rocketbrain.openClonedProject', { path: state.clonedPath,
 				openInNewWindow, safeMode: trust === 'safeMode' });
 			if (closed) return;
-			if (result.status === 'opening' || result.status === 'imported') finish();
+			if (result.status === 'opening' || result.status === 'imported') {
+				if (result.status === 'imported') {
+					this.notifications.info('Java project imported. Review its components in Java Projects.');
+				} else if (result.requiresContinuation) {
+					this.notifications.info('Project folder opened. Java import continues in the opened window; check Java Projects for its result.');
+				} else if (result.model === 'folder') {
+					this.notifications.info('Project folder opened. Select its build file with Import Project to configure Java.');
+				} else if (result.safeMode) {
+					this.notifications.info('Project opened in Safe Mode. Trust it before importing Java.');
+				}
+				finish();
+			}
 			else {
 				state.stage = 'trust';
 				const nextStep: Record<string, string> = {

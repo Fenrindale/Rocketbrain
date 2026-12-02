@@ -52,6 +52,13 @@ function publicPath(name) {
   if (name === 'scripts/verify-oracle-probe.sh') return true;
   if (name === 'scripts/build-requirements-coverage-ledger.mjs' ||
       name === 'scripts/check-requirements-coverage-census.mjs' ||
+      name === 'scripts/build-idea-ui-settings-controls.mjs' ||
+      name === 'scripts/build-datagrip-ui-reference-controls.mjs' ||
+      name === 'scripts/build-keymap-context-gap-20261203.mjs' ||
+      name === 'scripts/link-ui-control-requirements.mjs' ||
+      name === 'scripts/check-datagrip-provider-menu-overlay.mjs' ||
+      name === 'scripts/generate-provider-connection-source.mjs' ||
+      name === 'scripts/scan-datagrip-provider-stages.mjs' ||
       name === 'scripts/check-p0-source-gap-audit.mjs' ||
       name === 'scripts/audit-idea-priority-residual-20261202.mjs' ||
       name === 'scripts/audit-idea-provisional-20261202.mjs' ||

@@ -3,6 +3,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { createHash, randomUUID } = require('node:crypto');
+const { setTimeout: delay } = require('node:timers/promises');
 const { createRowSpool } = require('./table-transfer-spool');
 const { streamLimits } = require('./table-transfer-snapshot');
 const { destinationSummary } = require('./table-transfer-verification');
@@ -16,6 +17,16 @@ const missing = error => { if (error.code !== 'ENOENT') throw error; };
 const attributes = ['id', 'expiresAt', 'database', 'table', 'scope', 'engine', 'columns', 'omittedColumns', 'maxBufferedRows'];
 const fullAvailable = evidence => evidence?.version === 3 && Array.isArray(evidence.keys) &&
   evidence.keys.length > 0 && evidence.keys.every(index => Number.isInteger(index) && index >= 0);
+
+async function retireDirectory(directory, removed) {
+  for (let attempt = 0; ; attempt++) {
+    try { return await fs.rename(directory, removed); }
+    catch (error) {
+      if (process.platform !== 'win32' || !['EPERM', 'EACCES', 'EBUSY'].includes(error.code) || attempt >= 4) throw error;
+      await delay(40 * (2 ** attempt));
+    }
+  }
+}
 
 function createTransferRecovery({ storagePath, secrets, isTrusted }) {
   if (!storagePath || !secrets) return null;
@@ -43,7 +54,7 @@ function createTransferRecovery({ storagePath, secrets, isTrusted }) {
     if (!(await ownedDirectory(directory))) return false;
     const removed = path.join(root, '.discard-' + randomUUID());
     // Retire the original path before removing a commit marker. An older host can no longer commit from it.
-    await fs.rename(directory, removed);
+    await retireDirectory(directory, removed);
     await secrets.delete(secretKey(id));
     for (const name of ['rows.bin', 'commit.intent']) await fs.unlink(path.join(removed, name)).catch(missing);
     await fs.rmdir(removed);

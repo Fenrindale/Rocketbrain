@@ -835,7 +835,10 @@
       "supportTier": "complete",
       "priority": "P0",
       "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/mariadb.html",
-      "additionalOfficialUrls": [],
+      "additionalOfficialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/configuring-ssh-and-ssl.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html"
+      ],
       "documentedVariantKeys": [
         "tcp",
         "unix-socket",
@@ -843,11 +846,140 @@
       ],
       "documentationScope": "provider-article-with-selected-branch-seeds",
       "unresolvedProviderDetails": [
-        "complete-authentication-and-connection-branch-inventory",
-        "all-default-field-values",
-        "driver-acquisition",
-        "error-and-persistence-results"
+        "exact conditional tab and field visibility",
+        "whether a Database field is available in MariaDB Unix Socket mode",
+        "driver download failure and alternate-driver outcomes",
+        "Test/Apply/OK/Cancel/Escape and error-state retention",
+        "credential policy and selected-schema persistence after restart"
       ],
+      "officialDocumentedConnectionDetails": {
+        "evidenceKind": "official-2026.3-documentation",
+        "entryRoutes": [
+          "File > New > Data Source > provider",
+          "Database Explorer > New > Data Source > provider",
+          "Data Sources and Drivers > Add > provider"
+        ],
+        "dialogTabs": [
+          "General",
+          "Options",
+          "SSH/SSL",
+          "Schemas",
+          "Advanced"
+        ],
+        "driverPreparation": [
+          "select default or another configured driver",
+          "download missing driver files or add custom driver JAR files"
+        ],
+        "commonDialogBranchSeeds": {
+          "credentialStorage": [
+            "Never",
+            "Until restart",
+            "For session",
+            "Forever"
+          ],
+          "credentialStorageSemantics": {
+            "Never": "prompt on every database connection",
+            "Until restart": "retain for this DataGrip process only",
+            "For session": "retain until the database connection is deactivated",
+            "Forever": "retain in DataGrip password storage across restarts"
+          },
+          "credentialStorageSettingsAction": "IDE Passwords Settings",
+          "passwordInput": [
+            "blank password",
+            "Set Empty context action"
+          ],
+          "ssh": [
+            "Use SSH tunnel",
+            "SSH configuration",
+            "local port"
+          ],
+          "ssl": [
+            "Use SSL",
+            "CA file or truststore",
+            "client certificate and key",
+            "Require",
+            "Verify CA",
+            "Full Verification"
+          ],
+          "advanced": [
+            "driver properties",
+            "VM options",
+            "environment variables"
+          ],
+          "finish": [
+            "Test Connection",
+            "Schemas selection",
+            "OK",
+            "Database Explorer data source"
+          ]
+        },
+        "commonSources": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/configuring-ssh-and-ssl.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html"
+        ],
+        "scopeCaution": "Common-dialog controls are documented globally; exact provider-conditional visibility, defaults and outcomes require installed observation.",
+        "supportedServerVersions": "5-12",
+        "defaultPort": 3306,
+        "connectionTypes": [
+          {
+            "key": "tcp",
+            "uiLabel": "Default",
+            "fields": [
+              "Host",
+              "Port",
+              "Database",
+              "URL"
+            ],
+            "urlBehavior": "generated from separate fields and editable"
+          },
+          {
+            "key": "unix-socket",
+            "uiLabel": "Unix Socket",
+            "fields": [
+              "Socket",
+              "URL"
+            ],
+            "urlBehavior": "socket path entered directly or through file chooser"
+          },
+          {
+            "key": "url-only",
+            "uiLabel": "URL only",
+            "fields": [
+              "User",
+              "Password",
+              "URL"
+            ],
+            "urlBehavior": "URL used as entered"
+          }
+        ],
+        "authenticationByConnectionType": {
+          "tcp": [
+            "User & Password",
+            "No auth"
+          ],
+          "unix-socket": [
+            "User & Password",
+            "No auth"
+          ],
+          "url-only": [
+            "User & Password",
+            "No auth"
+          ]
+        },
+        "providerSpecificBranches": [
+          "Server connection information and running MariaDB instance are prerequisites.",
+          "Schemas tab selects databases beyond the initially introspected default.",
+          "URL only may persist credentials in plain text in settings, data source information and logs."
+        ],
+        "unresolvedForInstalledComparison": [
+          "exact conditional tab and field visibility",
+          "whether a Database field is available in MariaDB Unix Socket mode",
+          "driver download failure and alternate-driver outcomes",
+          "Test/Apply/OK/Cancel/Escape and error-state retention",
+          "credential policy and selected-schema persistence after restart"
+        ]
+      },
       "gates": {
         "entryPoint": {
           "requirement": "Open MariaDB from its provider entry and record the exact File, Database Explorer and central-dialog entry route.",
@@ -885,18 +1017,165 @@
       "supportTier": "complete",
       "priority": "P0",
       "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/microsoft-sql-server.html",
-      "additionalOfficialUrls": [],
+      "additionalOfficialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/db-tutorial-connecting-to-ms-sql-server.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/configuring-ssh-and-ssl.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html"
+      ],
       "documentedVariantKeys": [
+        "default",
+        "url-only",
         "domain-credentials",
-        "kerberos"
+        "kerberos",
+        "windows-credentials"
       ],
       "documentationScope": "provider-article-with-selected-branch-seeds",
       "unresolvedProviderDetails": [
-        "complete-authentication-and-connection-branch-inventory",
-        "all-default-field-values",
-        "driver-acquisition",
-        "error-and-persistence-results"
+        "Windows credentials visibility with each driver and connection type",
+        "instance discovery and SQL Server Browser or firewall error states",
+        "driver download and jTds/native driver differences",
+        "Test/Apply/OK/Cancel/Escape and error-state retention",
+        "credential policy and selected-database/schema persistence after restart"
       ],
+      "officialDocumentedConnectionDetails": {
+        "evidenceKind": "official-2026.3-documentation",
+        "entryRoutes": [
+          "File > New > Data Source > provider",
+          "Database Explorer > New > Data Source > provider",
+          "Data Sources and Drivers > Add > provider"
+        ],
+        "dialogTabs": [
+          "General",
+          "Options",
+          "SSH/SSL",
+          "Schemas",
+          "Advanced"
+        ],
+        "driverPreparation": [
+          "select default or another configured driver",
+          "download missing driver files or add custom driver JAR files"
+        ],
+        "commonDialogBranchSeeds": {
+          "credentialStorage": [
+            "Never",
+            "Until restart",
+            "For session",
+            "Forever"
+          ],
+          "credentialStorageSemantics": {
+            "Never": "prompt on every database connection",
+            "Until restart": "retain for this DataGrip process only",
+            "For session": "retain until the database connection is deactivated",
+            "Forever": "retain in DataGrip password storage across restarts"
+          },
+          "credentialStorageSettingsAction": "IDE Passwords Settings",
+          "passwordInput": [
+            "blank password",
+            "Set Empty context action"
+          ],
+          "ssh": [
+            "Use SSH tunnel",
+            "SSH configuration",
+            "local port"
+          ],
+          "ssl": [
+            "Use SSL",
+            "CA file or truststore",
+            "client certificate and key",
+            "Require",
+            "Verify CA",
+            "Full Verification"
+          ],
+          "advanced": [
+            "driver properties",
+            "VM options",
+            "environment variables"
+          ],
+          "finish": [
+            "Test Connection",
+            "Schemas selection",
+            "OK",
+            "Database Explorer data source"
+          ]
+        },
+        "commonSources": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/configuring-ssh-and-ssl.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html"
+        ],
+        "scopeCaution": "Common-dialog controls are documented globally; exact provider-conditional visibility, defaults and outcomes require installed observation.",
+        "supportedServerVersions": "10-17",
+        "defaultPort": 1433,
+        "connectionTypes": [
+          {
+            "key": "default",
+            "uiLabel": "Default",
+            "fields": [
+              "Host",
+              "Port",
+              "Instance",
+              "Database",
+              "URL"
+            ],
+            "urlBehavior": "generated from separate fields and editable"
+          },
+          {
+            "key": "url-only",
+            "uiLabel": "URL only",
+            "fields": [
+              "User",
+              "Password",
+              "URL"
+            ],
+            "urlBehavior": "URL used as entered"
+          }
+        ],
+        "authenticationByConnectionType": {
+          "default": [
+            "User & Password",
+            "Kerberos",
+            "No auth",
+            "Domain credentials"
+          ],
+          "url-only": [
+            "User & Password",
+            "Kerberos",
+            "No auth",
+            "Domain credentials"
+          ]
+        },
+        "driverFamilies": [
+          "Microsoft SQL Server",
+          "Microsoft SQL Server (jTds)"
+        ],
+        "authenticationRecipes": [
+          {
+            "key": "windows-credentials-jtds",
+            "connectionType": "not-explicit-in-tutorial",
+            "os": "Windows",
+            "driver": "Microsoft SQL Server (jTds)",
+            "source": "https://www.jetbrains.com/help/datagrip/2026.3/db-tutorial-connecting-to-ms-sql-server.html"
+          }
+        ],
+        "providerSpecificBranches": [
+          "TCP/IP and the chosen port must be enabled and reachable; SQL Server Browser permits instance-name routing when running.",
+          "Windows credentials is documented by the Windows SSO tutorial with the jTds driver; the main provider article omits it from its four-item Authentication list.",
+          "Domain credentials uses Domain, User and Password; Kerberos requires a ticket obtained or checked with kinit/klist.",
+          "The default database and schema are introspected first; Schemas can select others.",
+          "URL only may persist credentials in plain text in settings, data source information and logs."
+        ],
+        "branchSources": {
+          "windows-credentials-jtds": "https://www.jetbrains.com/help/datagrip/2026.3/db-tutorial-connecting-to-ms-sql-server.html",
+          "domain-credentials-jtds": "https://www.jetbrains.com/help/datagrip/2026.3/db-tutorial-connecting-to-ms-sql-server.html"
+        },
+        "unresolvedForInstalledComparison": [
+          "Windows credentials visibility with each driver and connection type",
+          "instance discovery and SQL Server Browser or firewall error states",
+          "driver download and jTds/native driver differences",
+          "Test/Apply/OK/Cancel/Escape and error-state retention",
+          "credential policy and selected-database/schema persistence after restart"
+        ]
+      },
       "gates": {
         "entryPoint": {
           "requirement": "Open Microsoft SQL Server from its provider entry and record the exact File, Database Explorer and central-dialog entry route.",
@@ -934,18 +1213,149 @@
       "supportTier": "complete",
       "priority": "P0",
       "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/connecting-to-sql-server-express-localdb.html",
-      "additionalOfficialUrls": [],
+      "additionalOfficialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/db-tutorial-connecting-to-ms-sql-server.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/configuring-ssh-and-ssl.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html"
+      ],
       "documentedVariantKeys": [
+        "default",
+        "url-only",
         "local-instance",
         "windows-credentials"
       ],
       "documentationScope": "provider-article-with-selected-branch-seeds",
       "unresolvedProviderDetails": [
-        "complete-authentication-and-connection-branch-inventory",
-        "all-default-field-values",
-        "driver-acquisition",
-        "error-and-persistence-results"
+        "actual supported driver choices and local-instance enumeration",
+        "LocalDB OS availability and domain/Kerberos branch enablement",
+        "driver download and custom-driver failures",
+        "Test/Apply/OK/Cancel/Escape and error-state retention",
+        "credential policy and selected-database/schema persistence after restart"
       ],
+      "officialDocumentedConnectionDetails": {
+        "evidenceKind": "official-2026.3-documentation",
+        "entryRoutes": [
+          "File > New > Data Source > provider",
+          "Database Explorer > New > Data Source > provider",
+          "Data Sources and Drivers > Add > provider"
+        ],
+        "dialogTabs": [
+          "General",
+          "Options",
+          "SSH/SSL",
+          "Schemas",
+          "Advanced"
+        ],
+        "driverPreparation": [
+          "select default or another configured driver",
+          "download missing driver files or add custom driver JAR files"
+        ],
+        "commonDialogBranchSeeds": {
+          "credentialStorage": [
+            "Never",
+            "Until restart",
+            "For session",
+            "Forever"
+          ],
+          "credentialStorageSemantics": {
+            "Never": "prompt on every database connection",
+            "Until restart": "retain for this DataGrip process only",
+            "For session": "retain until the database connection is deactivated",
+            "Forever": "retain in DataGrip password storage across restarts"
+          },
+          "credentialStorageSettingsAction": "IDE Passwords Settings",
+          "passwordInput": [
+            "blank password",
+            "Set Empty context action"
+          ],
+          "ssh": [
+            "Use SSH tunnel",
+            "SSH configuration",
+            "local port"
+          ],
+          "ssl": [
+            "Use SSL",
+            "CA file or truststore",
+            "client certificate and key",
+            "Require",
+            "Verify CA",
+            "Full Verification"
+          ],
+          "advanced": [
+            "driver properties",
+            "VM options",
+            "environment variables"
+          ],
+          "finish": [
+            "Test Connection",
+            "Schemas selection",
+            "OK",
+            "Database Explorer data source"
+          ]
+        },
+        "commonSources": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/configuring-ssh-and-ssl.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html"
+        ],
+        "scopeCaution": "Common-dialog controls are documented globally; exact provider-conditional visibility, defaults and outcomes require installed observation.",
+        "supportedServerVersions": null,
+        "defaultPort": null,
+        "connectionTypes": [
+          {
+            "key": "default",
+            "uiLabel": "Default",
+            "fields": [
+              "Instance",
+              "Database",
+              "URL"
+            ],
+            "urlBehavior": "generated from local instance and database fields and editable"
+          },
+          {
+            "key": "url-only",
+            "uiLabel": "URL only",
+            "fields": [
+              "User",
+              "Password",
+              "URL"
+            ],
+            "urlBehavior": "URL used as entered"
+          }
+        ],
+        "authenticationByConnectionType": {
+          "default": [
+            "User & Password",
+            "Windows credentials",
+            "Kerberos",
+            "No auth",
+            "Domain credentials"
+          ],
+          "url-only": [
+            "User & Password",
+            "Windows credentials",
+            "Kerberos",
+            "No auth",
+            "Domain credentials"
+          ]
+        },
+        "providerSpecificBranches": [
+          "Choose a LocalDB Instance from the list and enter the Database; the provider article supplies a jTds local JDBC URL example.",
+          "Windows credentials uses the current Windows user; Domain credentials uses Domain, User and Password; Kerberos requires a ticket.",
+          "The default database and schema are introspected first; Schemas can select others.",
+          "URL only may persist credentials in plain text in settings, data source information and logs."
+        ],
+        "urlExamples": [
+          "jdbc:jtds:sqlserver://./<database_name>"
+        ],
+        "unresolvedForInstalledComparison": [
+          "actual supported driver choices and local-instance enumeration",
+          "LocalDB OS availability and domain/Kerberos branch enablement",
+          "driver download and custom-driver failures",
+          "Test/Apply/OK/Cancel/Escape and error-state retention",
+          "credential policy and selected-database/schema persistence after restart"
+        ]
+      },
       "gates": {
         "entryPoint": {
           "requirement": "Open Microsoft SQL Server LocalDB from its provider entry and record the exact File, Database Explorer and central-dialog entry route.",
@@ -1039,7 +1449,10 @@
       "priority": "P0",
       "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/mysql.html",
       "additionalOfficialUrls": [
-        "https://www.jetbrains.com/help/datagrip/2026.3/how-to-connect-to-mysql-with-named-pipes.html"
+        "https://www.jetbrains.com/help/datagrip/2026.3/how-to-connect-to-mysql-with-named-pipes.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/how-to-connect-to-mysql-with-unix-sockets.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/configuring-ssh-and-ssl.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html"
       ],
       "documentedVariantKeys": [
         "tcp",
@@ -1049,11 +1462,147 @@
       ],
       "documentationScope": "provider-article-with-selected-branch-seeds",
       "unresolvedProviderDetails": [
-        "complete-authentication-and-connection-branch-inventory",
-        "all-default-field-values",
-        "driver-acquisition",
-        "error-and-persistence-results"
+        "exact conditional tab and field visibility",
+        "OS-specific named-pipe and Unix-socket failure and success states",
+        "driver download failure and alternate-driver outcomes",
+        "Test/Apply/OK/Cancel/Escape and error-state retention",
+        "credential policy and selected-schema persistence after restart"
       ],
+      "officialDocumentedConnectionDetails": {
+        "evidenceKind": "official-2026.3-documentation",
+        "entryRoutes": [
+          "File > New > Data Source > provider",
+          "Database Explorer > New > Data Source > provider",
+          "Data Sources and Drivers > Add > provider"
+        ],
+        "dialogTabs": [
+          "General",
+          "Options",
+          "SSH/SSL",
+          "Schemas",
+          "Advanced"
+        ],
+        "driverPreparation": [
+          "select default or another configured driver",
+          "download missing driver files or add custom driver JAR files"
+        ],
+        "commonDialogBranchSeeds": {
+          "credentialStorage": [
+            "Never",
+            "Until restart",
+            "For session",
+            "Forever"
+          ],
+          "credentialStorageSemantics": {
+            "Never": "prompt on every database connection",
+            "Until restart": "retain for this DataGrip process only",
+            "For session": "retain until the database connection is deactivated",
+            "Forever": "retain in DataGrip password storage across restarts"
+          },
+          "credentialStorageSettingsAction": "IDE Passwords Settings",
+          "passwordInput": [
+            "blank password",
+            "Set Empty context action"
+          ],
+          "ssh": [
+            "Use SSH tunnel",
+            "SSH configuration",
+            "local port"
+          ],
+          "ssl": [
+            "Use SSL",
+            "CA file or truststore",
+            "client certificate and key",
+            "Require",
+            "Verify CA",
+            "Full Verification"
+          ],
+          "advanced": [
+            "driver properties",
+            "VM options",
+            "environment variables"
+          ],
+          "finish": [
+            "Test Connection",
+            "Schemas selection",
+            "OK",
+            "Database Explorer data source"
+          ]
+        },
+        "commonSources": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/configuring-ssh-and-ssl.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html"
+        ],
+        "scopeCaution": "Common-dialog controls are documented globally; exact provider-conditional visibility, defaults and outcomes require installed observation.",
+        "supportedServerVersions": "5.1-9.x",
+        "defaultPort": 3306,
+        "connectionTypes": [
+          {
+            "key": "tcp",
+            "uiLabel": "Default",
+            "fields": [
+              "Host",
+              "Port",
+              "Database",
+              "URL"
+            ],
+            "urlBehavior": "generated from separate fields and editable"
+          },
+          {
+            "key": "unix-socket",
+            "uiLabel": "Unix Socket",
+            "fields": [
+              "Socket",
+              "Database",
+              "URL"
+            ],
+            "urlBehavior": "socket path entered in connection settings"
+          },
+          {
+            "key": "url-only",
+            "uiLabel": "URL only",
+            "fields": [
+              "User",
+              "Password",
+              "URL"
+            ],
+            "urlBehavior": "URL used as entered"
+          }
+        ],
+        "authenticationByConnectionType": {
+          "tcp": [
+            "User & Password",
+            "No auth"
+          ],
+          "unix-socket": [
+            "User & Password",
+            "No auth"
+          ],
+          "url-only": [
+            "User & Password",
+            "No auth"
+          ]
+        },
+        "providerSpecificBranches": [
+          "Server connection information and running MySQL instance are prerequisites.",
+          "Windows named pipe is a recipe through Default Host or Unix Socket, not a fourth Connection type; server named_pipe must be enabled and the client on the server machine.",
+          "The documented Linux Unix-socket recipe uses a duplicated driver plus Junixsocket JARs and socketFactory/junixsocket.file advanced properties.",
+          "Schemas tab selects databases beyond the initially introspected default.",
+          "URL only may persist credentials in plain text in settings, data source information and logs."
+        ],
+        "branchSources": {
+          "windows-named-pipe": "https://www.jetbrains.com/help/datagrip/2026.3/how-to-connect-to-mysql-with-named-pipes.html",
+          "linux-unix-socket": "https://www.jetbrains.com/help/datagrip/2026.3/how-to-connect-to-mysql-with-unix-sockets.html"
+        },
+        "unresolvedForInstalledComparison": [
+          "exact conditional tab and field visibility",
+          "OS-specific named-pipe and Unix-socket failure and success states",
+          "driver download failure and alternate-driver outcomes",
+          "Test/Apply/OK/Cancel/Escape and error-state retention",
+          "credential policy and selected-schema persistence after restart"
+        ]
+      },
       "gates": {
         "entryPoint": {
           "requirement": "Open MySQL from its provider entry and record the exact File, Database Explorer and central-dialog entry route.",
@@ -1091,7 +1640,10 @@
       "supportTier": "complete",
       "priority": "P0",
       "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/oracle.html",
-      "additionalOfficialUrls": [],
+      "additionalOfficialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/configuring-ssh-and-ssl.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html"
+      ],
       "documentedVariantKeys": [
         "sid",
         "service-name",
@@ -1101,11 +1653,202 @@
       ],
       "documentationScope": "provider-article-with-selected-branch-seeds",
       "unresolvedProviderDetails": [
-        "complete-authentication-and-connection-branch-inventory",
-        "all-default-field-values",
-        "driver-acquisition",
-        "error-and-persistence-results"
+        "OCI/OCI8 native library requirements and failure states",
+        "TNSADMIN missing-file and TNS name selection outcomes",
+        "driver family and transport-mode visibility per Connection type",
+        "Test/Apply/OK/Cancel/Escape and error-state retention",
+        "credential policy and selected-schema persistence after restart"
       ],
+      "officialDocumentedConnectionDetails": {
+        "evidenceKind": "official-2026.3-documentation",
+        "entryRoutes": [
+          "File > New > Data Source > provider",
+          "Database Explorer > New > Data Source > provider",
+          "Data Sources and Drivers > Add > provider"
+        ],
+        "dialogTabs": [
+          "General",
+          "Options",
+          "SSH/SSL",
+          "Schemas",
+          "Advanced"
+        ],
+        "driverPreparation": [
+          "select default or another configured driver",
+          "download missing driver files or add custom driver JAR files"
+        ],
+        "commonDialogBranchSeeds": {
+          "credentialStorage": [
+            "Never",
+            "Until restart",
+            "For session",
+            "Forever"
+          ],
+          "credentialStorageSemantics": {
+            "Never": "prompt on every database connection",
+            "Until restart": "retain for this DataGrip process only",
+            "For session": "retain until the database connection is deactivated",
+            "Forever": "retain in DataGrip password storage across restarts"
+          },
+          "credentialStorageSettingsAction": "IDE Passwords Settings",
+          "passwordInput": [
+            "blank password",
+            "Set Empty context action"
+          ],
+          "ssh": [
+            "Use SSH tunnel",
+            "SSH configuration",
+            "local port"
+          ],
+          "ssl": [
+            "Use SSL",
+            "CA file or truststore",
+            "client certificate and key",
+            "Require",
+            "Verify CA",
+            "Full Verification"
+          ],
+          "advanced": [
+            "driver properties",
+            "VM options",
+            "environment variables"
+          ],
+          "finish": [
+            "Test Connection",
+            "Schemas selection",
+            "OK",
+            "Database Explorer data source"
+          ]
+        },
+        "commonSources": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/configuring-ssh-and-ssl.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html"
+        ],
+        "scopeCaution": "Common-dialog controls are documented globally; exact provider-conditional visibility, defaults and outcomes require installed observation.",
+        "supportedServerVersions": "9-23",
+        "defaultPort": 1521,
+        "connectionTypes": [
+          {
+            "key": "sid",
+            "uiLabel": "SID",
+            "fields": [
+              "Host",
+              "Port",
+              "SID",
+              "URL"
+            ],
+            "urlBehavior": "generated SID URL and editable"
+          },
+          {
+            "key": "service-name",
+            "uiLabel": "Service name",
+            "fields": [
+              "Host",
+              "Port",
+              "Service",
+              "URL"
+            ],
+            "urlBehavior": "generated service-name URL and editable"
+          },
+          {
+            "key": "tns",
+            "uiLabel": "TNS",
+            "fields": [
+              "TNSADMIN",
+              "TNS name",
+              "URL"
+            ],
+            "urlBehavior": "tnsnames.ora directory and selected name generate URL"
+          },
+          {
+            "key": "long",
+            "uiLabel": "Long",
+            "fields": [
+              "Host",
+              "Port",
+              "Service",
+              "URL"
+            ],
+            "urlBehavior": "paste extended JDBC URL with advanced parameters"
+          },
+          {
+            "key": "url-only",
+            "uiLabel": "URL only",
+            "fields": [
+              "User",
+              "Password",
+              "URL"
+            ],
+            "urlBehavior": "URL used as entered"
+          }
+        ],
+        "authenticationByConnectionType": {
+          "sid": [
+            "User & Password",
+            "Kerberos",
+            "SYSDBA",
+            "SYSOPER",
+            "No auth"
+          ],
+          "service-name": [
+            "User & Password",
+            "Kerberos",
+            "SYSDBA",
+            "SYSOPER",
+            "No auth"
+          ],
+          "tns": [
+            "User & Password",
+            "Kerberos",
+            "SYSDBA",
+            "SYSOPER",
+            "No auth"
+          ],
+          "long": [
+            "User & Password",
+            "Kerberos",
+            "SYSDBA",
+            "SYSOPER",
+            "No auth"
+          ],
+          "url-only": [
+            "User & Password",
+            "Kerberos",
+            "SYSDBA",
+            "SYSOPER",
+            "No auth"
+          ]
+        },
+        "driverFamilies": [
+          "Oracle",
+          "Oracle for 9.X, 10.X, 11.1"
+        ],
+        "documentedTransportModesForNonUrlTypes": [
+          "Thin",
+          "OCI",
+          "OCI8"
+        ],
+        "providerSpecificBranches": [
+          "TNSADMIN selects the directory containing tnsnames.ora; TNS name chooses a service when more than one is present.",
+          "Thin connects directly; OCI and OCI8 require native libraries.",
+          "Kerberos requires a ticket; SYSDBA and SYSOPER are distinct Authentication dropdown options.",
+          "The default schema is introspected first; Schemas can select others.",
+          "URL only may persist credentials in plain text in settings, data source information and logs."
+        ],
+        "urlExamples": [
+          "jdbc:oracle:thin:@<host>:<port>:<sid>",
+          "jdbc:oracle:thin:@//<host>:<port>/<service>",
+          "jdbc:oracle:thin:@<tns_name>"
+        ],
+        "unresolvedForInstalledComparison": [
+          "OCI/OCI8 native library requirements and failure states",
+          "TNSADMIN missing-file and TNS name selection outcomes",
+          "driver family and transport-mode visibility per Connection type",
+          "Test/Apply/OK/Cancel/Escape and error-state retention",
+          "credential policy and selected-schema persistence after restart"
+        ]
+      },
       "gates": {
         "entryPoint": {
           "requirement": "Open Oracle from its provider entry and record the exact File, Database Explorer and central-dialog entry route.",
@@ -1143,18 +1886,151 @@
       "supportTier": "complete",
       "priority": "P0",
       "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/postgresql.html",
-      "additionalOfficialUrls": [],
+      "additionalOfficialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/configuring-ssh-and-ssl.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html"
+      ],
       "documentedVariantKeys": [
         "default",
         "url-only"
       ],
       "documentationScope": "provider-article-with-selected-branch-seeds",
       "unresolvedProviderDetails": [
-        "complete-authentication-and-connection-branch-inventory",
-        "all-default-field-values",
-        "driver-acquisition",
-        "error-and-persistence-results"
+        "pgpass file selection and failure states",
+        "exact URL-only pgpass availability and conditional field visibility",
+        "driver download failure and alternate-driver outcomes",
+        "Test/Apply/OK/Cancel/Escape and error-state retention",
+        "credential policy and multi-database/schema persistence after restart"
       ],
+      "officialDocumentedConnectionDetails": {
+        "evidenceKind": "official-2026.3-documentation",
+        "entryRoutes": [
+          "File > New > Data Source > provider",
+          "Database Explorer > New > Data Source > provider",
+          "Data Sources and Drivers > Add > provider"
+        ],
+        "dialogTabs": [
+          "General",
+          "Options",
+          "SSH/SSL",
+          "Schemas",
+          "Advanced"
+        ],
+        "driverPreparation": [
+          "select default or another configured driver",
+          "download missing driver files or add custom driver JAR files"
+        ],
+        "commonDialogBranchSeeds": {
+          "credentialStorage": [
+            "Never",
+            "Until restart",
+            "For session",
+            "Forever"
+          ],
+          "credentialStorageSemantics": {
+            "Never": "prompt on every database connection",
+            "Until restart": "retain for this DataGrip process only",
+            "For session": "retain until the database connection is deactivated",
+            "Forever": "retain in DataGrip password storage across restarts"
+          },
+          "credentialStorageSettingsAction": "IDE Passwords Settings",
+          "passwordInput": [
+            "blank password",
+            "Set Empty context action"
+          ],
+          "ssh": [
+            "Use SSH tunnel",
+            "SSH configuration",
+            "local port"
+          ],
+          "ssl": [
+            "Use SSL",
+            "CA file or truststore",
+            "client certificate and key",
+            "Require",
+            "Verify CA",
+            "Full Verification"
+          ],
+          "advanced": [
+            "driver properties",
+            "VM options",
+            "environment variables"
+          ],
+          "finish": [
+            "Test Connection",
+            "Schemas selection",
+            "OK",
+            "Database Explorer data source"
+          ]
+        },
+        "commonSources": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/configuring-ssh-and-ssl.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html"
+        ],
+        "scopeCaution": "Common-dialog controls are documented globally; exact provider-conditional visibility, defaults and outcomes require installed observation.",
+        "supportedServerVersions": "9.1-19",
+        "defaultPort": 5432,
+        "connectionTypes": [
+          {
+            "key": "default",
+            "uiLabel": "Default",
+            "fields": [
+              "Host",
+              "Port",
+              "Database",
+              "URL"
+            ],
+            "urlBehavior": "generated from separate fields and editable"
+          },
+          {
+            "key": "url-only",
+            "uiLabel": "URL only",
+            "fields": [
+              "User",
+              "Password",
+              "URL"
+            ],
+            "urlBehavior": "URL used as entered"
+          }
+        ],
+        "authenticationByConnectionType": {
+          "default": [
+            "pgpass",
+            "User & Password",
+            "No auth"
+          ],
+          "url-only": [
+            "User & Password",
+            "No auth"
+          ]
+        },
+        "providerSpecificBranches": [
+          "Server connection information and running PostgreSQL instance are prerequisites.",
+          "Kerberos is a separate ticket and Advanced/URL GSS configuration recipe, not a listed Authentication dropdown option.",
+          "Schemas tab can select other databases and schemas; default database and schema are introspected initially.",
+          "URL only may persist credentials in plain text in settings, data source information and logs."
+        ],
+        "advancedAuthenticationRecipe": {
+          "key": "kerberos-gss",
+          "prerequisites": [
+            "Kerberos ticket",
+            "Windows krb5.ini when applicable"
+          ],
+          "controls": [
+            "Advanced VM options for JAAS configuration",
+            "Advanced gsslib=sspi or URL parameter"
+          ],
+          "source": "https://www.jetbrains.com/help/datagrip/2026.3/postgresql.html"
+        },
+        "unresolvedForInstalledComparison": [
+          "pgpass file selection and failure states",
+          "exact URL-only pgpass availability and conditional field visibility",
+          "driver download failure and alternate-driver outcomes",
+          "Test/Apply/OK/Cancel/Escape and error-state retention",
+          "credential policy and multi-database/schema persistence after restart"
+        ]
+      },
       "gates": {
         "entryPoint": {
           "requirement": "Open PostgreSQL from its provider entry and record the exact File, Database Explorer and central-dialog entry route.",
@@ -1294,17 +2170,139 @@
       "supportTier": "complete",
       "priority": "P0",
       "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/sqlite.html",
-      "additionalOfficialUrls": [],
+      "additionalOfficialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/configuring-ssh-and-ssl.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html"
+      ],
       "documentedVariantKeys": [
-        "file"
+        "file",
+        "url-only",
+        "wsl-file",
+        "memory-url"
       ],
       "documentationScope": "provider-article-with-selected-branch-seeds",
       "unresolvedProviderDetails": [
-        "complete-authentication-and-connection-branch-inventory",
-        "all-default-field-values",
-        "driver-acquisition",
-        "error-and-persistence-results"
+        "whether Password/Save controls appear for either SQLite connection type",
+        "new-file creation, overwrite and drag-to-Explorer outcomes",
+        "WSL path and in-memory database lifecycle",
+        "custom-driver and missing-driver outcomes",
+        "Test/Apply/OK/Cancel/Escape and error-state retention",
+        "file path and schema persistence after restart"
       ],
+      "officialDocumentedConnectionDetails": {
+        "evidenceKind": "official-2026.3-documentation",
+        "entryRoutes": [
+          "File > New > Data Source > provider",
+          "Database Explorer > New > Data Source > provider",
+          "Data Sources and Drivers > Add > provider"
+        ],
+        "dialogTabs": [
+          "General",
+          "Options",
+          "SSH/SSL",
+          "Schemas",
+          "Advanced"
+        ],
+        "driverPreparation": [
+          "select default or another configured driver",
+          "download missing driver files or add custom driver JAR files"
+        ],
+        "commonDialogBranchSeeds": {
+          "credentialStorage": [
+            "Never",
+            "Until restart",
+            "For session",
+            "Forever"
+          ],
+          "credentialStorageSemantics": {
+            "Never": "prompt on every database connection",
+            "Until restart": "retain for this DataGrip process only",
+            "For session": "retain until the database connection is deactivated",
+            "Forever": "retain in DataGrip password storage across restarts"
+          },
+          "credentialStorageSettingsAction": "IDE Passwords Settings",
+          "passwordInput": [
+            "blank password",
+            "Set Empty context action"
+          ],
+          "ssh": [
+            "Use SSH tunnel",
+            "SSH configuration",
+            "local port"
+          ],
+          "ssl": [
+            "Use SSL",
+            "CA file or truststore",
+            "client certificate and key",
+            "Require",
+            "Verify CA",
+            "Full Verification"
+          ],
+          "advanced": [
+            "driver properties",
+            "VM options",
+            "environment variables"
+          ],
+          "finish": [
+            "Test Connection",
+            "Schemas selection",
+            "OK",
+            "Database Explorer data source"
+          ]
+        },
+        "commonSources": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/configuring-ssh-and-ssl.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html"
+        ],
+        "scopeCaution": "Common-dialog controls are documented globally; exact provider-conditional visibility, defaults and outcomes require installed observation.",
+        "supportedServerVersions": null,
+        "defaultPort": null,
+        "connectionTypes": [
+          {
+            "key": "default",
+            "uiLabel": "Default",
+            "fields": [
+              "File",
+              "URL"
+            ],
+            "urlBehavior": "file path generates an editable JDBC URL"
+          },
+          {
+            "key": "url-only",
+            "uiLabel": "URL only",
+            "fields": [
+              "URL"
+            ],
+            "urlBehavior": "URL used as entered, including file and in-memory examples"
+          }
+        ],
+        "authenticationByConnectionType": {
+          "default": [],
+          "url-only": []
+        },
+        "authenticationEvidence": "The SQLite provider article does not enumerate an Authentication dropdown or provider Password field; installed visibility remains unobserved.",
+        "providerSpecificBranches": [
+          "The database file must be accessible; choose an existing file or create a new one from the default identifier.sqlite name.",
+          "A database file can also be dragged into Database Explorer.",
+          "WSL database files use a documented UNC File path and a JDBC URL with nolock=1.",
+          "The URL-only article includes jdbc:sqlite::memory: as a separate input example.",
+          "The default schema is introspected first; Schemas can select others.",
+          "URL only is stored as entered in plain text and appears in settings, data source information and logs."
+        ],
+        "urlExamples": [
+          "jdbc:sqlite:<database-file-path>",
+          "jdbc:sqlite::memory:"
+        ],
+        "unresolvedForInstalledComparison": [
+          "whether Password/Save controls appear for either SQLite connection type",
+          "new-file creation, overwrite and drag-to-Explorer outcomes",
+          "WSL path and in-memory database lifecycle",
+          "custom-driver and missing-driver outcomes",
+          "Test/Apply/OK/Cancel/Escape and error-state retention",
+          "file path and schema persistence after restart"
+        ]
+      },
       "gates": {
         "entryPoint": {
           "requirement": "Open SQLite from its provider entry and record the exact File, Database Explorer and central-dialog entry route.",

@@ -1,6 +1,63 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),M=require('../src/java/workbench-model'),T=require('../src/java/workbench-tasks'),{registerJavaWorkbench,CONFIG_KEY,SELECTED_CONFIG_KEY}=require('../src/java/workbench'),F=require('./java-workbench-fixture');
 const {pathToFileURL}=require('node:url');
+const {createHash}=require('node:crypto');
+const {reviewProjectSelection}=require('../src/java/project-import');
+
+test('Java Projects shows a persisted clone import that needs setup and exposes safe continuation actions', async t => {
+ const f=F.fixture(t),s=F.fakeVscode(f),review=reviewProjectSelection(f.root),model=review.available[0];
+ const key='rocketbrain.java.pendingProjectImport.v1.'+
+  createHash('sha256').update(path.resolve(f.root).toLowerCase()).digest('hex');
+ const persisted=new Map([[key,{version:1,root:f.root,selected:review.selected,reviewId:review.reviewId,
+  model:{model:model.model,file:model.file,digest:model.digest},createdAt:Date.now(),
+  state:'retry-required',reason:'engine'}]]);
+ s.context.globalState={get:name=>persisted.get(name),async update(name,value){
+  if(value===undefined)persisted.delete(name);else persisted.set(name,value);
+ }};
+ s.vscode.Uri.file=file=>({scheme:'file',fsPath:file});
+ const api=registerJavaWorkbench(s.context,s.vscode,s.java,s.output,{runner:s.runner});
+ t.after(()=>api.dispose());
+ await new Promise(resolve=>setImmediate(resolve));
+ const status=api.getTreeChildren()[0];
+ assert.equal(status.kind,'importStatus');
+ assert.equal(status.state,'setup-needed');
+ assert.equal(s.provider.getTreeItem(status).label,'Java setup needed');
+ assert.equal(s.provider.getTreeItem(status).description,'Maven · Engine unavailable');
+ const actions=api.getTreeChildren(status.id).map(item=>s.provider.getTreeItem(item));
+ assert.deepEqual(actions.map(item=>[item.label,item.command.command]),[
+  ['Open Java Setup','rocketbrain.java.setup'],
+  ['Retry Java Import','rocketbrain.java.importProject']
+ ]);
+ assert.equal(actions[1].command.arguments[0].uri.fsPath,f.root);
+ assert.equal(persisted.size,1,'showing an import status must not execute or clear the pending import');
+});
+
+test('Java Projects checks an uncertain import outcome through metadata without replaying build configuration', async t => {
+ const f=F.fixture(t),s=F.fakeVscode(f),review=reviewProjectSelection(f.root),model=review.available[0];
+ s.vscode.window.showWarningMessage=async()=>undefined;
+ s.vscode.window.showInformationMessage=async()=>undefined;
+ const key='rocketbrain.java.pendingProjectImport.v1.'+
+  createHash('sha256').update(path.resolve(f.root).toLowerCase()).digest('hex');
+ const persisted=new Map([[key,{version:1,root:f.root,selected:review.selected,reviewId:review.reviewId,
+  model:{model:model.model,file:model.file,digest:model.digest},createdAt:Date.now(),
+  state:'retry-required',reason:'indeterminate'}]]);
+ s.context.globalState={get:name=>persisted.get(name),async update(name,value){
+  if(value===undefined)persisted.delete(name);else persisted.set(name,value);
+ }};
+ s.vscode.Uri.file=file=>({scheme:'file',fsPath:file});
+ const api=registerJavaWorkbench(s.context,s.vscode,s.java,s.output,{runner:s.runner});
+ t.after(()=>api.dispose());
+ await new Promise(resolve=>setImmediate(resolve));
+ const status=api.getTreeChildren()[0],action=api.getTreeChildren(status.id)[0];
+ assert.equal(s.provider.getTreeItem(status).label,'Java import outcome uncertain');
+ assert.equal(s.provider.getTreeItem(action).label,'Check Java Project Status');
+ assert.equal(api.getTreeChildren(status.id).length,1,'an uncertain import must not show Retry Import');
+ const checked=await s.commands.get('rocketbrain.java.importProject')({uri:s.vscode.Uri.file(f.root)});
+ assert.equal(checked.status,'observed-after-timeout');
+ assert.equal(persisted.size,0);
+ assert.ok(s.requests.some(request=>request.name==='java.project.getAll'));
+ assert.equal(s.requests.some(request=>request.name==='java.project.changeImportedProjects'),false);
+});
 
 test('Run and Debug in an empty project open configuration choices without starting a process', async t => {
  const f = F.fixture(t), s = F.fakeVscode(f);

@@ -1,0 +1,1077 @@
+{
+  "asOf": "2026-12-03",
+  "unit": "product + physical input + action + focus/selection context",
+  "scope": "official Windows summary selected set plus documented outside-summary and additional context inputs",
+  "fullInstalledDefaultKeymapDenominator": null,
+  "reasonDenominatorUnknown": "Both official summary pages direct readers to Settings > Keymap for all shortcuts; that installed list has not been enumerated.",
+  "sourceInputs": [
+    "docs/keymap-current-audit-20261202.json",
+    "docs/keymap-complete-scope-audit-20261202.json",
+    "docs/keymap-scope-followup-20261202.md",
+    "desktop/keyboard-defaults.cjs",
+    "package.json",
+    "src/ui/results.js"
+  ],
+  "counts": {
+    "selectedOfficialSummaryRows": 400,
+    "selectedSummaryHistoricalLinked": 400,
+    "selectedSummaryCurrentInstalledFullyReplayed": 0,
+    "selectedSummaryOriginalPaired": 0,
+    "outsideSummaryOfficialCandidates": 34,
+    "outsideSummaryTargetContextOwnedRouteLocated": 8,
+    "outsideSummaryTargetContextRouteNotLocatedInInspectedOwnedSurfaces": 26,
+    "additionalDocumentedContextInputs": 9,
+    "additionalContextOwnedRouteLocated": 2,
+    "additionalContextSettingsPageUnimplemented": 6,
+    "additionalContextOfficialConflictUnresolved": 1,
+    "latestInstalledReplaysOfTheseAdditionalRows": 0,
+    "originalSameConditionPairsOfTheseAdditionalRows": 0
+  },
+  "caveat": "An owned route in source is not installed input or behavioral parity. An unlocated route is an inspected-surface gap, not proof about every Code OSS inherited command.",
+  "candidates": [
+    {
+      "id": "KX-I-001",
+      "product": "idea",
+      "key": "F5",
+      "action": "Copy refactoring",
+      "context": "Project tree: selected class, file or directory",
+      "condition": "core; selection required",
+      "officialUrl": "https://www.jetbrains.com/help/idea/refactoring-source-code.html?keymap=primary_default_for_windows",
+      "selected400SameKey": [],
+      "targetContextOwnedRoute": "not-located-in-inspected-owned-routes",
+      "sameKeyOwnedBindings": [],
+      "originalInstalledResult": "not-observed",
+      "currentInstalledResult": "not-replayed",
+      "pairedSameConditions": "not-observed"
+    },
+    {
+      "id": "KX-I-002",
+      "product": "idea",
+      "key": "Ctrl+Alt+C",
+      "action": "Extract Constant",
+      "context": "Java editor: expression or value selected",
+      "condition": "core; Java source context",
+      "officialUrl": "https://www.jetbrains.com/help/idea/refactoring-source-code.html?keymap=primary_default_for_windows",
+      "selected400SameKey": [],
+      "targetContextOwnedRoute": "not-located-in-inspected-owned-routes",
+      "sameKeyOwnedBindings": [],
+      "originalInstalledResult": "not-observed",
+      "currentInstalledResult": "not-replayed",
+      "pairedSameConditions": "not-observed"
+    },
+    {
+      "id": "KX-I-003",
+      "product": "idea",
+      "key": "Ctrl+H",
+      "action": "Type Hierarchy",
+      "context": "Editor or Project tree: class selected",
+      "condition": "core; resolved class required",
+      "officialUrl": "https://www.jetbrains.com/help/idea/viewing-structure-and-hierarchy-of-the-source-code.html?keymap=primary_default_for_windows",
+      "selected400SameKey": [],
+      "targetContextOwnedRoute": "not-located-in-inspected-owned-routes",
+      "sameKeyOwnedBindings": [],
+      "originalInstalledResult": "not-observed",
+      "currentInstalledResult": "not-replayed",
+      "pairedSameConditions": "not-observed"
+    },
+    {
+      "id": "KX-I-004",
+      "product": "idea",
+      "key": "Ctrl+Shift+H",
+      "action": "Method Hierarchy",
+      "context": "Editor or Project tree: method selected",
+      "condition": "core; resolved method required",
+      "officialUrl": "https://www.jetbrains.com/help/idea/viewing-structure-and-hierarchy-of-the-source-code.html?keymap=primary_default_for_windows",
+      "selected400SameKey": [],
+      "targetContextOwnedRoute": "not-located-in-inspected-owned-routes",
+      "sameKeyOwnedBindings": [],
+      "originalInstalledResult": "not-observed",
+      "currentInstalledResult": "not-replayed",
+      "pairedSameConditions": "not-observed"
+    },
+    {
+      "id": "KX-I-005",
+      "product": "idea",
+      "key": "Ctrl+Alt+H",
+      "action": "Call Hierarchy",
+      "context": "Editor or Project tree: method or field selected",
+      "condition": "core; resolved symbol required",
+      "officialUrl": "https://www.jetbrains.com/help/idea/viewing-structure-and-hierarchy-of-the-source-code.html?keymap=primary_default_for_windows",
+      "selected400SameKey": [],
+      "targetContextOwnedRoute": "not-located-in-inspected-owned-routes",
+      "sameKeyOwnedBindings": [],
+      "originalInstalledResult": "not-observed",
+      "currentInstalledResult": "not-replayed",
+      "pairedSameConditions": "not-observed"
+    },
+    {
+      "id": "KX-I-006",
+      "product": "idea",
+      "key": "Ctrl+Shift+F10",
+      "action": "Run test at caret or selected test scope",
+      "context": "Java editor, Structure or Project tree: JUnit/TestNG test class, method or folder selected",
+      "condition": "test framework and project runner required; Gradle runner may be default",
+      "officialUrl": "https://www.jetbrains.com/help/idea/performing-tests.html?keymap=primary_default_for_windows",
+      "selected400SameKey": [],
+      "targetContextOwnedRoute": "not-located-in-inspected-owned-routes",
+      "sameKeyOwnedBindings": [
+        {
+          "key": "ctrl+shift+f10",
+          "command": "rocketbrain.connections.selectSourceConsole",
+          "file": "desktop/keyboard-defaults.cjs",
+          "line": 320
+        }
+      ],
+      "originalInstalledResult": "not-observed",
+      "currentInstalledResult": "not-replayed",
+      "pairedSameConditions": "not-observed"
+    },
+    {
+      "id": "KX-I-007",
+      "product": "idea",
+      "key": "Ctrl+Alt+F6",
+      "action": "Manage Coverage Reports",
+      "context": "Run menu: choose coverage suites",
+      "condition": "bundled Code Coverage for Java plugin, enabled by default; available suites vary",
+      "officialUrl": "https://www.jetbrains.com/help/idea/code-coverage.html?keymap=primary_default_for_windows",
+      "selected400SameKey": [],
+      "targetContextOwnedRoute": "not-located-in-inspected-owned-routes",
+      "sameKeyOwnedBindings": [],
+      "originalInstalledResult": "not-observed",
+      "currentInstalledResult": "not-replayed",
+      "pairedSameConditions": "not-observed"
+    },
+    {
+      "id": "KX-I-008",
+      "product": "idea",
+      "key": "Ctrl+F10",
+      "action": "Update Running Application",
+      "context": "Services tool window: running application-server configuration selected",
+      "condition": "application-server configuration/integration required",
+      "officialUrl": "https://www.jetbrains.com/help/idea/services-tool-window.html?keymap=primary_default_for_windows",
+      "selected400SameKey": [],
+      "targetContextOwnedRoute": "not-located-in-inspected-owned-routes",
+      "sameKeyOwnedBindings": [],
+      "originalInstalledResult": "not-observed",
+      "currentInstalledResult": "not-replayed",
+      "pairedSameConditions": "not-observed"
+    },
+    {
+      "id": "KX-I-009",
+      "product": "idea",
+      "key": "Ctrl+Alt+J",
+      "action": "Surround with Live Template",
+      "context": "HTML/XML editor: selected code for Emmet live template",
+      "condition": "Emmet/HTML/XML feature context; not universal Java action",
+      "officialUrl": "https://www.jetbrains.com/help/idea/using-zen-coding-support.html?keymap=primary_default_for_windows",
+      "selected400SameKey": [],
+      "targetContextOwnedRoute": "not-located-in-inspected-owned-routes",
+      "sameKeyOwnedBindings": [],
+      "originalInstalledResult": "not-observed",
+      "currentInstalledResult": "not-replayed",
+      "pairedSameConditions": "not-observed"
+    },
+    {
+      "id": "KX-I-010",
+      "product": "idea",
+      "key": "Ctrl+J",
+      "action": "Insert Live Template",
+      "context": "HTTP Client editor: request template list at caret",
+      "condition": "HTTP Client plugin and .http/.rest file context",
+      "officialUrl": "https://www.jetbrains.com/help/idea/http-client-in-product-code-editor.html?keymap=primary_default_for_windows",
+      "selected400SameKey": [],
+      "targetContextOwnedRoute": "not-located-in-inspected-owned-routes",
+      "sameKeyOwnedBindings": [],
+      "originalInstalledResult": "not-observed",
+      "currentInstalledResult": "not-replayed",
+      "pairedSameConditions": "not-observed"
+    },
+    {
+      "id": "KX-I-011",
+      "product": "idea",
+      "key": "Ctrl+Enter",
+      "action": "Send WebSocket message",
+      "context": "HTTP Client Services tool window: message to be sent selected",
+      "condition": "HTTP Client plugin and open WebSocket connection",
+      "officialUrl": "https://www.jetbrains.com/help/idea/http-client-in-product-code-editor.html?keymap=primary_default_for_windows",
+      "selected400SameKey": [],
+      "targetContextOwnedRoute": "not-located-in-inspected-owned-routes",
+      "sameKeyOwnedBindings": [
+        {
+          "key": "ctrl+enter",
+          "command": "rocketbrain.runQuery",
+          "file": "desktop/keyboard-defaults.cjs",
+          "line": 303
+        },
+        {
+          "key": "ctrl+enter",
+          "command": "rocketbrain.runQuery",
+          "when": "editorTextFocus && editorLangId == sql",
+          "file": "package.json"
+        },
+        {
+          "key": "ctrl+enter",
+          "command": "rocketbrain.jpa.console.run",
+          "when": "editorTextFocus && editorLangId == rocketbrain-jpql && isWorkspaceTrusted",
+          "file": "package.json"
+        },
+        {
+          "key": "ctrl+enter",
+          "command": "rocketbrain.duckdb.run",
+          "when": "editorTextFocus && editorLangId == duckdb-sql && rocketbrain.duckdbConnected && isWorkspaceTrusted",
+          "file": "package.json"
+        },
+        {
+          "key": "ctrl+enter",
+          "command": "rocketbrain.sqlite.run",
+          "when": "editorTextFocus && editorLangId == rocketbrain-sqlite && resourceScheme != rocketbrain-sqlite-snapshot && resourceScheme != rocketbrain-sqlite-edit && rocketbrain.sqliteConnected && isWorkspaceTrusted",
+          "file": "package.json"
+        },
+        {
+          "key": "ctrl+enter",
+          "command": "rocketbrain.jdbc.run",
+          "when": "editorTextFocus && editorLangId == rocketbrain-jdbc && rocketbrain.jdbcConnected && isWorkspaceTrusted",
+          "file": "package.json"
+        }
+      ],
+      "originalInstalledResult": "not-observed",
+      "currentInstalledResult": "not-replayed",
+      "pairedSameConditions": "not-observed"
+    },
+    {
+      "id": "KX-D-001",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+Shift+G",
+      "action": "Generate DDL to Clipboard",
+      "context": "Database Explorer: data source or database object selected",
+      "condition": "core database object action; selected source required",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/database-explorer.html?keymap=primary_default_for_windows",
+      "selected400SameKey": [],
+      "targetContextOwnedRoute": "not-located-in-inspected-owned-routes",
+      "sameKeyOwnedBindings": [],
+      "originalInstalledResult": "not-observed",
+      "currentInstalledResult": "not-replayed",
+      "pairedSameConditions": "not-observed"
+    },
+    {
+      "id": "KX-D-002",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+Shift+B",
+      "action": "Generate DDL to Query Console",
+      "context": "Database Explorer: data source or database object selected",
+      "condition": "core database object action; selected source required",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/database-explorer.html?keymap=primary_default_for_windows",
+      "selected400SameKey": [],
+      "targetContextOwnedRoute": "not-located-in-inspected-owned-routes",
+      "sameKeyOwnedBindings": [],
+      "originalInstalledResult": "not-observed",
+      "currentInstalledResult": "not-replayed",
+      "pairedSameConditions": "not-observed"
+    },
+    {
+      "id": "KX-D-003",
+      "product": "datagrip",
+      "key": "F5",
+      "action": "Copy Table to another schema or source",
+      "context": "Database Explorer: table or view selected",
+      "condition": "core database object action; compatible target required",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/database-explorer.html?keymap=primary_default_for_windows",
+      "selected400SameKey": [],
+      "targetContextOwnedRoute": "not-located-in-inspected-owned-routes",
+      "sameKeyOwnedBindings": [],
+      "originalInstalledResult": "not-observed",
+      "currentInstalledResult": "not-replayed",
+      "pairedSameConditions": "not-observed"
+    },
+    {
+      "id": "KX-D-004",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+Shift+U",
+      "action": "Show Diagram in editor tab",
+      "context": "Database Explorer: data source or database object selected",
+      "condition": "diagram feature; selected DB object required",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/database-explorer.html?keymap=primary_default_for_windows",
+      "selected400SameKey": [],
+      "targetContextOwnedRoute": "located-in-source-bounded-context",
+      "route": {
+        "file": "package.json",
+        "line": 2778,
+        "marker": "\"command\": \"rocketbrain.db.explorer.diagram\", \"key\": \"ctrl+alt+shift+u\""
+      },
+      "sameKeyOwnedBindings": [
+        {
+          "key": "ctrl+alt+shift+u",
+          "command": "rocketbrain.db.explorer.diagram",
+          "when": "rocketbrain.workspaceMode == datagrip && focusedView == rocketbrain.databases && listFocus && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive && isWorkspaceTrusted && !inputFocus",
+          "file": "package.json"
+        }
+      ],
+      "originalInstalledResult": "not-observed",
+      "currentInstalledResult": "not-replayed",
+      "pairedSameConditions": "not-observed"
+    },
+    {
+      "id": "KX-D-005",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+U",
+      "action": "Show Diagram Popup",
+      "context": "Database Explorer: data source or database object selected",
+      "condition": "diagram feature; selected DB object required",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/database-explorer.html?keymap=primary_default_for_windows",
+      "selected400SameKey": [],
+      "targetContextOwnedRoute": "located-in-source-bounded-context",
+      "route": {
+        "file": "package.json",
+        "line": 2779,
+        "marker": "\"command\": \"rocketbrain.db.explorer.diagramPopup\", \"key\": \"ctrl+alt+u\""
+      },
+      "sameKeyOwnedBindings": [
+        {
+          "key": "ctrl+alt+u",
+          "command": "rocketbrain.db.explorer.diagramPopup",
+          "when": "rocketbrain.workspaceMode == datagrip && focusedView == rocketbrain.databases && listFocus && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive && isWorkspaceTrusted && !inputFocus",
+          "file": "package.json"
+        }
+      ],
+      "originalInstalledResult": "not-observed",
+      "currentInstalledResult": "not-replayed",
+      "pairedSameConditions": "not-observed"
+    },
+    {
+      "id": "KX-D-006",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+F5",
+      "action": "Force Refresh",
+      "context": "Database Explorer: data source node selected",
+      "condition": "core diagnostic action; source required",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/database-explorer.html?keymap=primary_default_for_windows",
+      "selected400SameKey": [],
+      "targetContextOwnedRoute": "not-located-in-inspected-owned-routes",
+      "sameKeyOwnedBindings": [],
+      "originalInstalledResult": "not-observed",
+      "currentInstalledResult": "not-replayed",
+      "pairedSameConditions": "not-observed"
+    },
+    {
+      "id": "KX-D-007",
+      "product": "datagrip",
+      "key": "Alt+Delete",
+      "action": "Delete Row from context menu",
+      "context": "Data editor grid: one or more rows selected",
+      "condition": "editable result/table; selected rows required",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/data-editor-and-viewer.html?keymap=primary_default_for_windows",
+      "selected400SameKey": [],
+      "targetContextOwnedRoute": "located-in-source-bounded-context",
+      "route": {
+        "file": "src/ui/results.js",
+        "line": 3299,
+        "marker": "if (key === 'delete') action = () => row?.querySelector('button[aria-label^=\"Delete \"]')?.click()"
+      },
+      "sameKeyOwnedBindings": [
+        {
+          "key": "alt+delete",
+          "command": "rocketbrain.java.safeDelete",
+          "file": "desktop/keyboard-defaults.cjs",
+          "line": 258
+        }
+      ],
+      "originalInstalledResult": "not-observed",
+      "currentInstalledResult": "not-replayed",
+      "pairedSameConditions": "not-observed"
+    },
+    {
+      "id": "KX-D-008",
+      "product": "datagrip",
+      "key": "Ctrl+Y",
+      "action": "Delete Row from toolbar",
+      "context": "Data editor grid: row gutter selection",
+      "condition": "editable result/table; selected rows required",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/data-editor-and-viewer.html?keymap=primary_default_for_windows",
+      "selected400SameKey": [
+        {
+          "id": "D032",
+          "action": "현재 줄 삭제"
+        }
+      ],
+      "targetContextOwnedRoute": "located-in-source-bounded-context",
+      "route": {
+        "file": "src/ui/results.js",
+        "line": 3290,
+        "marker": "else if (key === 'y') action = () => row?.querySelector('button[aria-label^=\"Delete \"]')?.click()"
+      },
+      "sameKeyOwnedBindings": [
+        {
+          "key": "ctrl+y",
+          "command": "editor.action.deleteLines",
+          "file": "desktop/keyboard-defaults.cjs",
+          "line": 135
+        }
+      ],
+      "originalInstalledResult": "not-observed",
+      "currentInstalledResult": "not-replayed",
+      "pairedSameConditions": "not-observed"
+    },
+    {
+      "id": "KX-D-009",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+Up",
+      "action": "Previous result page",
+      "context": "Data editor grid: paged results and grid toolbar active",
+      "condition": "pagination toolbar position must be enabled; previous page required",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/data-editor-and-viewer.html?keymap=primary_default_for_windows",
+      "selected400SameKey": [
+        {
+          "id": "D124",
+          "action": "활성 검색 또는 사용처의 이전 결과로 이동"
+        }
+      ],
+      "targetContextOwnedRoute": "located-in-source-bounded-context",
+      "route": {
+        "file": "src/ui/results.js",
+        "line": 3281,
+        "marker": "else if (key === 'arrowup') action = () => { if (!$('browse-tools').hidden) $('page-previous').click(); }"
+      },
+      "sameKeyOwnedBindings": [
+        {
+          "key": "ctrl+alt+up",
+          "command": "search.action.focusPreviousSearchResult",
+          "file": "desktop/keyboard-defaults.cjs",
+          "line": 290
+        },
+        {
+          "key": "ctrl+alt+up",
+          "command": "goToPreviousReference",
+          "file": "desktop/keyboard-defaults.cjs",
+          "line": 292
+        }
+      ],
+      "originalInstalledResult": "not-observed",
+      "currentInstalledResult": "not-replayed",
+      "pairedSameConditions": "not-observed"
+    },
+    {
+      "id": "KX-D-010",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+Down",
+      "action": "Next result page",
+      "context": "Data editor grid: paged results and grid toolbar active",
+      "condition": "pagination toolbar position must be enabled; next page required",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/data-editor-and-viewer.html?keymap=primary_default_for_windows",
+      "selected400SameKey": [
+        {
+          "id": "D123",
+          "action": "활성 검색 또는 사용처의 다음 결과로 이동"
+        }
+      ],
+      "targetContextOwnedRoute": "located-in-source-bounded-context",
+      "route": {
+        "file": "src/ui/results.js",
+        "line": 3282,
+        "marker": "else if (key === 'arrowdown') action = () => { if (!$('browse-tools').hidden) $('page-next').click(); }"
+      },
+      "sameKeyOwnedBindings": [
+        {
+          "key": "ctrl+alt+down",
+          "command": "search.action.focusNextSearchResult",
+          "file": "desktop/keyboard-defaults.cjs",
+          "line": 289
+        },
+        {
+          "key": "ctrl+alt+down",
+          "command": "goToNextReference",
+          "file": "desktop/keyboard-defaults.cjs",
+          "line": 291
+        }
+      ],
+      "originalInstalledResult": "not-observed",
+      "currentInstalledResult": "not-replayed",
+      "pairedSameConditions": "not-observed"
+    },
+    {
+      "id": "KX-D-011",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+C",
+      "action": "Copy grid aggregation result",
+      "context": "Data editor grid: range of cells selected",
+      "condition": "aggregator widget enabled; selected cells required",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/data-editor-and-viewer.html?keymap=primary_default_for_windows",
+      "selected400SameKey": [
+        {
+          "id": "D022",
+          "action": "파일 경로 복사"
+        }
+      ],
+      "targetContextOwnedRoute": "not-located-in-inspected-owned-routes",
+      "sameKeyOwnedBindings": [
+        {
+          "key": "ctrl+shift+c",
+          "command": "rocketbrain.desktop.copyActiveFilePath",
+          "file": "desktop/keyboard-defaults.cjs",
+          "line": 171
+        },
+        {
+          "key": "ctrl+shift+c",
+          "command": "rocketbrain.desktop.copySelectedFilePath",
+          "file": "desktop/keyboard-defaults.cjs",
+          "line": 172
+        },
+        {
+          "key": "ctrl+shift+c",
+          "command": "rocketbrain.project.copyPath",
+          "file": "desktop/keyboard-defaults.cjs",
+          "line": 173
+        }
+      ],
+      "originalInstalledResult": "not-observed",
+      "currentInstalledResult": "not-replayed",
+      "pairedSameConditions": "not-observed"
+    },
+    {
+      "id": "KX-D-012",
+      "product": "datagrip",
+      "key": "Ctrl+D",
+      "action": "Duplicate selected data source",
+      "context": "Database Explorer: one data source selected",
+      "condition": "core source action; source selected",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/database-explorer.html?keymap=primary_default_for_windows",
+      "selected400SameKey": [
+        {
+          "id": "D034",
+          "action": "현재 줄 또는 선택 영역 복제"
+        },
+        {
+          "id": "D178",
+          "action": "변경 비교 열기"
+        },
+        {
+          "id": "D179",
+          "action": "파일 두 개 비교"
+        }
+      ],
+      "targetContextOwnedRoute": "not-located-in-inspected-owned-routes",
+      "sameKeyOwnedBindings": [
+        {
+          "key": "ctrl+d",
+          "command": "editor.action.duplicateSelection",
+          "file": "desktop/keyboard-defaults.cjs",
+          "line": 134
+        },
+        {
+          "key": "ctrl+d",
+          "command": "rocketbrain.desktop.showSelectedChange",
+          "file": "desktop/keyboard-defaults.cjs",
+          "line": 377
+        },
+        {
+          "key": "ctrl+d",
+          "command": "compareSelected",
+          "file": "desktop/keyboard-defaults.cjs",
+          "line": 378
+        },
+        {
+          "key": "ctrl+d",
+          "command": "rocketbrain.db.files.duplicateConsole",
+          "when": "rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted && focusedView == rocketbrain.dbFiles && rocketbrain.dbFiles.consoleSelected",
+          "file": "package.json"
+        }
+      ],
+      "originalInstalledResult": "not-observed",
+      "currentInstalledResult": "not-replayed",
+      "pairedSameConditions": "not-observed"
+    },
+    {
+      "id": "KX-D-013",
+      "product": "datagrip",
+      "key": "Ctrl+D",
+      "action": "Compare structure of two objects",
+      "context": "Database Explorer: two same-kind database objects selected",
+      "condition": "two compatible database objects required",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/database-explorer.html?keymap=primary_default_for_windows",
+      "selected400SameKey": [
+        {
+          "id": "D034",
+          "action": "현재 줄 또는 선택 영역 복제"
+        },
+        {
+          "id": "D178",
+          "action": "변경 비교 열기"
+        },
+        {
+          "id": "D179",
+          "action": "파일 두 개 비교"
+        }
+      ],
+      "targetContextOwnedRoute": "not-located-in-inspected-owned-routes",
+      "sameKeyOwnedBindings": [
+        {
+          "key": "ctrl+d",
+          "command": "editor.action.duplicateSelection",
+          "file": "desktop/keyboard-defaults.cjs",
+          "line": 134
+        },
+        {
+          "key": "ctrl+d",
+          "command": "rocketbrain.desktop.showSelectedChange",
+          "file": "desktop/keyboard-defaults.cjs",
+          "line": 377
+        },
+        {
+          "key": "ctrl+d",
+          "command": "compareSelected",
+          "file": "desktop/keyboard-defaults.cjs",
+          "line": 378
+        },
+        {
+          "key": "ctrl+d",
+          "command": "rocketbrain.db.files.duplicateConsole",
+          "when": "rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted && focusedView == rocketbrain.dbFiles && rocketbrain.dbFiles.consoleSelected",
+          "file": "package.json"
+        }
+      ],
+      "originalInstalledResult": "not-observed",
+      "currentInstalledResult": "not-replayed",
+      "pairedSameConditions": "not-observed"
+    },
+    {
+      "id": "KX-D-014",
+      "product": "datagrip",
+      "key": "F6",
+      "action": "Move data source into folder",
+      "context": "Database Explorer: source or DDL source selected",
+      "condition": "source selected; creates folder if none exists",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/database-explorer.html?keymap=primary_default_for_windows",
+      "selected400SameKey": [
+        {
+          "id": "D167",
+          "action": "선언이나 파일 이동 리팩터링"
+        }
+      ],
+      "targetContextOwnedRoute": "not-located-in-inspected-owned-routes",
+      "sameKeyOwnedBindings": [
+        {
+          "key": "f6",
+          "command": "rocketbrain.java.moveSelected",
+          "file": "desktop/keyboard-defaults.cjs",
+          "line": 244
+        },
+        {
+          "key": "f6",
+          "command": "rocketbrain.project.moveSelected",
+          "file": "desktop/keyboard-defaults.cjs",
+          "line": 245
+        },
+        {
+          "key": "f6",
+          "command": "rocketbrain.sql.moveFile",
+          "file": "desktop/keyboard-defaults.cjs",
+          "line": 246
+        },
+        {
+          "key": "f6",
+          "command": "rocketbrain.desktop.moveSelectedFile",
+          "file": "desktop/keyboard-defaults.cjs",
+          "line": 247
+        }
+      ],
+      "originalInstalledResult": "not-observed",
+      "currentInstalledResult": "not-replayed",
+      "pairedSameConditions": "not-observed"
+    },
+    {
+      "id": "KX-D-015",
+      "product": "datagrip",
+      "key": "Alt+Shift+Up",
+      "action": "Move source/folder upward",
+      "context": "Database Explorer: folder or data source selected",
+      "condition": "reorderable tree item required",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/database-explorer.html?keymap=primary_default_for_windows",
+      "selected400SameKey": [
+        {
+          "id": "D102",
+          "action": "현재 줄을 위로 이동"
+        }
+      ],
+      "targetContextOwnedRoute": "not-located-in-inspected-owned-routes",
+      "sameKeyOwnedBindings": [
+        {
+          "key": "alt+shift+up",
+          "command": "editor.action.moveLinesUpAction",
+          "file": "desktop/keyboard-defaults.cjs",
+          "line": 140
+        }
+      ],
+      "originalInstalledResult": "not-observed",
+      "currentInstalledResult": "not-replayed",
+      "pairedSameConditions": "not-observed"
+    },
+    {
+      "id": "KX-D-016",
+      "product": "datagrip",
+      "key": "Alt+Shift+Down",
+      "action": "Move source/folder downward",
+      "context": "Database Explorer: folder or data source selected",
+      "condition": "reorderable tree item required",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/database-explorer.html?keymap=primary_default_for_windows",
+      "selected400SameKey": [
+        {
+          "id": "D103",
+          "action": "현재 줄을 아래로 이동"
+        }
+      ],
+      "targetContextOwnedRoute": "not-located-in-inspected-owned-routes",
+      "sameKeyOwnedBindings": [
+        {
+          "key": "alt+shift+down",
+          "command": "editor.action.moveLinesDownAction",
+          "file": "desktop/keyboard-defaults.cjs",
+          "line": 141
+        }
+      ],
+      "originalInstalledResult": "not-observed",
+      "currentInstalledResult": "not-replayed",
+      "pairedSameConditions": "not-observed"
+    },
+    {
+      "id": "KX-D-017",
+      "product": "datagrip",
+      "key": "Ctrl+C",
+      "action": "Copy data-source connection snippet",
+      "context": "Database Explorer: data source node selected",
+      "condition": "core source action; selected data source required",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/database-explorer.html?keymap=primary_default_for_windows",
+      "selected400SameKey": [
+        {
+          "id": "D018",
+          "action": "선택 영역 복사"
+        }
+      ],
+      "targetContextOwnedRoute": "not-located-in-inspected-owned-routes",
+      "sameKeyOwnedBindings": [
+        {
+          "key": "ctrl+c",
+          "command": "rocketbrain.editor.copyWithHistory",
+          "file": "desktop/keyboard-defaults.cjs",
+          "line": 169
+        }
+      ],
+      "originalInstalledResult": "not-observed",
+      "currentInstalledResult": "not-replayed",
+      "pairedSameConditions": "not-observed"
+    },
+    {
+      "id": "KX-D-018",
+      "product": "datagrip",
+      "key": "Delete",
+      "action": "Drop object or remove data source",
+      "context": "Database Explorer: object or data source selected",
+      "condition": "destructive action; selection and confirmation required",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/database-explorer.html?keymap=primary_default_for_windows",
+      "selected400SameKey": [],
+      "targetContextOwnedRoute": "not-located-in-inspected-owned-routes",
+      "sameKeyOwnedBindings": [
+        {
+          "key": "delete",
+          "command": "rocketbrain.db.files.deleteConsole",
+          "when": "rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted && focusedView == rocketbrain.dbFiles && rocketbrain.dbFiles.consoleSelected",
+          "file": "package.json"
+        }
+      ],
+      "originalInstalledResult": "not-observed",
+      "currentInstalledResult": "not-replayed",
+      "pairedSameConditions": "not-observed"
+    },
+    {
+      "id": "KX-D-019",
+      "product": "datagrip",
+      "key": "F4",
+      "action": "Open related rows",
+      "context": "Data editor grid: row referencing or referenced by another row",
+      "condition": "foreign-key relationship required; unavailable without related records",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/data-editor-and-viewer.html?keymap=primary_default_for_windows",
+      "selected400SameKey": [],
+      "targetContextOwnedRoute": "located-in-source-bounded-context",
+      "route": {
+        "file": "src/ui/results.js",
+        "line": 3308,
+        "marker": "else if (key === 'f4' && !event.shiftKey) action = () => row?.querySelector('button[aria-label^=\"Open related rows \"]')?.click()"
+      },
+      "sameKeyOwnedBindings": [
+        {
+          "key": "f4",
+          "command": "rocketbrain.java.findUsages.jump",
+          "file": "desktop/keyboard-defaults.cjs",
+          "line": 260
+        },
+        {
+          "key": "f4",
+          "command": "rocketbrain.connections.openFocusedDatabaseObject",
+          "file": "desktop/keyboard-defaults.cjs",
+          "line": 306
+        },
+        {
+          "key": "f4",
+          "command": "rocketbrain.connections.openSelectedConsole",
+          "file": "desktop/keyboard-defaults.cjs",
+          "line": 307
+        },
+        {
+          "key": "f4",
+          "command": "rocketbrain.sql.openTableData",
+          "file": "desktop/keyboard-defaults.cjs",
+          "line": 308
+        }
+      ],
+      "originalInstalledResult": "not-observed",
+      "currentInstalledResult": "not-replayed",
+      "pairedSameConditions": "not-observed"
+    },
+    {
+      "id": "KX-D-020",
+      "product": "datagrip",
+      "key": "F4",
+      "action": "Open selected URL",
+      "context": "Data editor grid: URL value selected",
+      "condition": "URL Click Settings enabled",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/data-editor-and-viewer.html?keymap=primary_default_for_windows",
+      "selected400SameKey": [],
+      "targetContextOwnedRoute": "not-located-in-inspected-owned-routes",
+      "sameKeyOwnedBindings": [
+        {
+          "key": "f4",
+          "command": "rocketbrain.java.findUsages.jump",
+          "file": "desktop/keyboard-defaults.cjs",
+          "line": 260
+        },
+        {
+          "key": "f4",
+          "command": "rocketbrain.connections.openFocusedDatabaseObject",
+          "file": "desktop/keyboard-defaults.cjs",
+          "line": 306
+        },
+        {
+          "key": "f4",
+          "command": "rocketbrain.connections.openSelectedConsole",
+          "file": "desktop/keyboard-defaults.cjs",
+          "line": 307
+        },
+        {
+          "key": "f4",
+          "command": "rocketbrain.sql.openTableData",
+          "file": "desktop/keyboard-defaults.cjs",
+          "line": 308
+        }
+      ],
+      "originalInstalledResult": "not-observed",
+      "currentInstalledResult": "not-replayed",
+      "pairedSameConditions": "not-observed"
+    },
+    {
+      "id": "KX-D-021",
+      "product": "datagrip",
+      "key": "F4",
+      "action": "Open selected file URI",
+      "context": "Data editor grid: file URI selected",
+      "condition": "URL Click Settings enabled",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/data-editor-and-viewer.html?keymap=primary_default_for_windows",
+      "selected400SameKey": [],
+      "targetContextOwnedRoute": "not-located-in-inspected-owned-routes",
+      "sameKeyOwnedBindings": [
+        {
+          "key": "f4",
+          "command": "rocketbrain.java.findUsages.jump",
+          "file": "desktop/keyboard-defaults.cjs",
+          "line": 260
+        },
+        {
+          "key": "f4",
+          "command": "rocketbrain.connections.openFocusedDatabaseObject",
+          "file": "desktop/keyboard-defaults.cjs",
+          "line": 306
+        },
+        {
+          "key": "f4",
+          "command": "rocketbrain.connections.openSelectedConsole",
+          "file": "desktop/keyboard-defaults.cjs",
+          "line": 307
+        },
+        {
+          "key": "f4",
+          "command": "rocketbrain.sql.openTableData",
+          "file": "desktop/keyboard-defaults.cjs",
+          "line": 308
+        }
+      ],
+      "originalInstalledResult": "not-observed",
+      "currentInstalledResult": "not-replayed",
+      "pairedSameConditions": "not-observed"
+    },
+    {
+      "id": "KX-D-022",
+      "product": "datagrip",
+      "key": "Alt+Home",
+      "action": "Jump to navigation bar",
+      "context": "Editor or data-grid context",
+      "condition": "core navigation action",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/using-code-editor.html?keymap=primary_default_for_windows",
+      "selected400SameKey": [],
+      "targetContextOwnedRoute": "not-located-in-inspected-owned-routes",
+      "sameKeyOwnedBindings": [],
+      "originalInstalledResult": "not-observed",
+      "currentInstalledResult": "not-replayed",
+      "pairedSameConditions": "not-observed"
+    },
+    {
+      "id": "KX-D-023",
+      "product": "datagrip",
+      "key": "Ctrl+`",
+      "action": "Open appearance Switch menu",
+      "context": "DataGrip main editor",
+      "condition": "core UI action; Windows keymap",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/using-code-editor.html?keymap=primary_default_for_windows",
+      "selected400SameKey": [],
+      "targetContextOwnedRoute": "located-in-source-bounded-context",
+      "route": {
+        "file": "desktop/keyboard-defaults.cjs",
+        "line": 294,
+        "marker": "['ctrl+`', 'rocketbrain.desktop.quickSwitchScheme'"
+      },
+      "sameKeyOwnedBindings": [
+        {
+          "key": "ctrl+`",
+          "command": "rocketbrain.desktop.quickSwitchScheme",
+          "file": "desktop/keyboard-defaults.cjs",
+          "line": 294
+        }
+      ],
+      "originalInstalledResult": "not-observed",
+      "currentInstalledResult": "not-replayed",
+      "pairedSameConditions": "not-observed"
+    }
+  ],
+  "contextInputs": [
+    {
+      "id": "KC-I-001",
+      "product": "idea",
+      "context": "Settings > Keymap action tree",
+      "key": "Ctrl+NumPad +",
+      "action": "Expand all actions",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/settings-keymap.html",
+      "sourceState": "functional-settings-page-unimplemented",
+      "originalInstalledResult": "not-observed",
+      "currentInstalledResult": "not-replayed",
+      "pairedSameConditions": "not-observed"
+    },
+    {
+      "id": "KC-I-002",
+      "product": "idea",
+      "context": "Settings > Keymap action tree",
+      "key": "Ctrl+NumPad -",
+      "action": "Collapse all actions",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/settings-keymap.html",
+      "sourceState": "functional-settings-page-unimplemented",
+      "originalInstalledResult": "not-observed",
+      "currentInstalledResult": "not-replayed",
+      "pairedSameConditions": "not-observed"
+    },
+    {
+      "id": "KC-I-003",
+      "product": "idea",
+      "context": "Settings > Keymap selected action",
+      "key": "Enter",
+      "action": "Edit shortcut",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/settings-keymap.html",
+      "sourceState": "functional-settings-page-unimplemented",
+      "originalInstalledResult": "not-observed",
+      "currentInstalledResult": "not-replayed",
+      "pairedSameConditions": "not-observed"
+    },
+    {
+      "id": "KC-D-001",
+      "product": "datagrip",
+      "context": "Settings > Keymap action tree",
+      "key": "Ctrl+NumPad +",
+      "action": "Expand all actions",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-keymap.html",
+      "sourceState": "functional-settings-page-unimplemented",
+      "originalInstalledResult": "not-observed",
+      "currentInstalledResult": "not-replayed",
+      "pairedSameConditions": "not-observed"
+    },
+    {
+      "id": "KC-D-002",
+      "product": "datagrip",
+      "context": "Settings > Keymap action tree",
+      "key": "Ctrl+NumPad -",
+      "action": "Collapse all actions",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-keymap.html",
+      "sourceState": "functional-settings-page-unimplemented",
+      "originalInstalledResult": "not-observed",
+      "currentInstalledResult": "not-replayed",
+      "pairedSameConditions": "not-observed"
+    },
+    {
+      "id": "KC-D-003",
+      "product": "datagrip",
+      "context": "Settings > Keymap selected action",
+      "key": "Enter",
+      "action": "Edit shortcut",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-keymap.html",
+      "sourceState": "functional-settings-page-unimplemented",
+      "originalInstalledResult": "not-observed",
+      "currentInstalledResult": "not-replayed",
+      "pairedSameConditions": "not-observed"
+    },
+    {
+      "id": "KC-D-004",
+      "product": "datagrip",
+      "context": "Editable data grid",
+      "key": "Alt+Insert",
+      "action": "Add row",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/data-editor-and-viewer.html?keymap=primary_default_for_windows",
+      "sourceState": "located-in-source-bounded-context",
+      "route": {
+        "file": "src/ui/results.js",
+        "line": 3300,
+        "marker": "else if (key === 'insert') action = () => {"
+      },
+      "originalInstalledResult": "not-observed",
+      "currentInstalledResult": "not-replayed",
+      "pairedSameConditions": "not-observed"
+    },
+    {
+      "id": "KC-D-005",
+      "product": "datagrip",
+      "context": "Data grid filter and search",
+      "key": "Ctrl+Alt+Shift+F",
+      "action": "Show Filter or Full-Text Search depending on context",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/tables-filter.html?keymap=primary_default_for_windows",
+      "sourceState": "original-document-context-conflict-unresolved",
+      "rocketbrainGlobalRoute": {
+        "file": "desktop/keyboard-defaults.cjs",
+        "line": 305,
+        "marker": "['ctrl+alt+shift+f', 'rocketbrain.db.searchRows'"
+      },
+      "secondOfficialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/data-editor-and-viewer.html?keymap=primary_default_for_windows",
+      "originalInstalledResult": "not-observed",
+      "currentInstalledResult": "not-replayed",
+      "pairedSameConditions": "not-observed"
+    },
+    {
+      "id": "KC-D-006",
+      "product": "datagrip",
+      "context": "Editable data grid cell",
+      "key": "Enter",
+      "action": "Start cell edit",
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/data-editor-and-viewer.html?keymap=primary_default_for_windows",
+      "sourceState": "located-in-source-bounded-context",
+      "route": {
+        "file": "src/ui/results.js",
+        "line": 447,
+        "marker": "td.onkeydown = event => {"
+      },
+      "originalInstalledResult": "not-observed",
+      "currentInstalledResult": "not-replayed",
+      "pairedSameConditions": "not-observed"
+    }
+  ]
+}

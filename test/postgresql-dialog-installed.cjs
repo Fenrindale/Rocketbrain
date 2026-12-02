@@ -1,6 +1,6 @@
 'use strict';
 
-// Click the installed Desktop's central PostgreSQL data-source flow in an isolated profile.
+// Click the installed Desktop's central data-source flow in an isolated profile.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -19,9 +19,12 @@ assert.equal(product.nameShort, 'Rocketbrain');
 const desktopVersion = product.rocketbrainDesktop?.version;
 assert.match(desktopVersion || '', /^\d+\.\d+\.\d+$/);
 if (expectedVersion) assert.equal(desktopVersion, expectedVersion);
-const observedCompleteMenu = JSON.parse(fs.readFileSync(path.join(__dirname,
-  '../docs/datagrip-provider-menu-overlay-20261203.json'), 'utf8')).entries.map(entry => entry.menuLabel);
+const observedMenu = JSON.parse(fs.readFileSync(path.join(__dirname,
+  '../docs/datagrip-provider-menu-overlay-20261203.json'), 'utf8'));
+const observedCompleteMenu = observedMenu.entries.map(entry => entry.menuLabel);
+const observedOtherMenu = observedMenu.otherEntries.map(entry => entry.menuLabel);
 assert.equal(observedCompleteMenu.length, 31);
+assert.equal(observedOtherMenu.length, 23);
 const { chromium } = browserRuntime();
 assert.ok(chromium, 'A local Playwright runtime is required.');
 
@@ -92,6 +95,7 @@ async function main() {
   { windowsHide: true, env });
   let endpoint, exit, browser, page, output = '';
   const rendererErrors = [];
+  const liveSecrets = new Set();
   const onData = data => {
     output = (output + data).slice(-16000);
     endpoint ||= output.match(/DevTools listening on (ws:\/\/127\.0\.0\.1:\d+\/devtools\/browser\/[\da-f-]+)/i)?.[1];
@@ -141,9 +145,9 @@ async function main() {
       items.map(item => item.dataset.menuLabel));
     assert.deepEqual(installedCompleteMenu, observedCompleteMenu,
       'The installed Complete Support menu differs from the 31 captured DataGrip entries.');
-    assert.equal(await providerMenu.getByRole('menuitem', { name: /Oracle.*unavailable/ }).isDisabled(), true);
+    assert.equal(await providerMenu.getByRole('menuitem', { name: 'Oracle', exact: true }).isDisabled(), true);
     for (const label of ['Amazon Aurora MySQL', 'Azure Synapse Analytics', 'Couchbase Server']) {
-      assert.equal(await providerMenu.getByRole('menuitem', { name: `${label} · unavailable` }).isDisabled(), true);
+      assert.equal(await providerMenu.getByRole('menuitem', { name: label, exact: true }).isDisabled(), true);
     }
     assert.equal(await providerMenu.getByRole('menuitem', { name: 'PostgreSQL', exact: true }).isEnabled(), true);
     await page.screenshot({ path: path.join(evidence, 'all-data-sources-menu.png') });
@@ -157,7 +161,18 @@ async function main() {
     await otherMenu.waitFor({ state: 'visible', timeout: 15000 });
     assert.equal(await otherEntry.getAttribute('aria-expanded'), 'true');
     assert.equal(await otherMenu.getByText('Basic Support').count(), 1);
-    assert.equal(await otherMenu.getByRole('menuitem').count(), 22);
+    const installedOtherMenu = await otherMenu.getByRole('menuitem').evaluateAll(items =>
+      items.map(item => item.dataset.menuLabel));
+    assert.deepEqual(installedOtherMenu, observedOtherMenu,
+      'The installed Other submenu differs from the 23 captured DataGrip entries.');
+    assert.equal(await otherMenu.getByRole('menuitem', { name: 'InfluxDB', exact: true }).isDisabled(), true);
+    const otherBounds = await otherMenu.boundingBox();
+    assert.ok(otherBounds && Math.abs(otherBounds.width - 174) <= 1,
+      'The Other submenu width differs from the observed original menu.');
+    const viewportHeight = await page.evaluate(() => window.innerHeight);
+    assert.ok(otherBounds.height >= 500 && otherBounds.y >= 0 &&
+      otherBounds.y + otherBounds.height <= viewportHeight,
+    'The Other submenu should stay visible at the observed height.');
     await page.screenshot({ path: path.join(evidence, 'other-submenu.png') });
     await otherMenu.press('ArrowLeft');
     await otherMenu.waitFor({ state: 'hidden', timeout: 15000 });
@@ -266,18 +281,132 @@ async function main() {
     await page.screenshot({ path: path.join(evidence, 'after-cancel-reopen.png') });
     await reopened.getByRole('button', { name: 'Cancel', exact: true }).click();
     await reopened.waitFor({ state: 'hidden', timeout: 15000 });
+    await explorerTree.focus();
+    await explorerTree.press('Home');
+    await explorerTree.press('ArrowDown');
+    await explorerTree.press('Enter');
+    const mysqlDialog = page.getByRole('dialog', { name: 'Data Sources and Drivers' });
+    await mysqlDialog.waitFor({ state: 'visible', timeout: 15000 });
+    assert.equal(await mysqlDialog.getByRole('textbox', { name: 'Name' }).inputValue(), '@localhost');
+    assert.equal(await mysqlDialog.getByRole('textbox', { name: 'Host' }).inputValue(), 'localhost');
+    assert.equal(await mysqlDialog.getByRole('spinbutton', { name: 'Port' }).inputValue(), '3306');
+    const mysqlDriver = mysqlDialog.getByRole('combobox', { name: 'Driver' });
+    assert.equal(await mysqlDriver.inputValue(), 'mysql');
+    assert.equal(await mysqlDriver.locator('option:checked').textContent(), 'MySQL');
+    assert.equal(await mysqlDialog.getByRole('combobox', { name: 'Authentication' }).inputValue(), 'user-password');
+    assert.equal(await mysqlDialog.getByRole('combobox', { name: 'Save' }).inputValue(), 'forever');
+    assert.equal(await mysqlDialog.getByRole('textbox', { name: 'URL' }).inputValue(),
+      'jdbc:mysql://localhost:3306');
+    for (const type of ['default', 'Unix Socket', 'URL only']) {
+      assert.equal(await mysqlDialog.getByRole('button', { name: type, exact: true }).isEnabled(), true);
+    }
+    await page.screenshot({ path: path.join(evidence, 'mysql-general.png') });
+    await mysqlDialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await mysqlDialog.waitFor({ state: 'hidden', timeout: 15000 });
+    await explorerTree.focus();
+    await explorerTree.press('End');
+    await explorerTree.press('Enter');
+    await providerMenu.waitFor({ state: 'visible', timeout: 15000 });
+    await providerMenu.getByRole('menuitem', { name: 'MariaDB', exact: true }).click();
+    const mariaDialog = page.getByRole('dialog', { name: 'Data Sources and Drivers' });
+    await mariaDialog.waitFor({ state: 'visible', timeout: 15000 });
+    assert.equal(await mariaDialog.getByRole('textbox', { name: 'Name' }).inputValue(), '@localhost');
+    const mariaDriver = mariaDialog.getByRole('combobox', { name: 'Driver' });
+    assert.equal(await mariaDriver.inputValue(), 'mariadb');
+    assert.equal(await mariaDriver.locator('option:checked').textContent(), 'MariaDB');
+    assert.equal(await mariaDialog.getByRole('combobox', { name: 'Save' }).inputValue(), 'forever');
+    assert.equal(await mariaDialog.getByRole('textbox', { name: 'URL' }).inputValue(),
+      'jdbc:mariadb://localhost:3306');
+    await page.screenshot({ path: path.join(evidence, 'mariadb-general.png') });
+    await mariaDialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await mariaDialog.waitFor({ state: 'hidden', timeout: 15000 });
+    const liveResults = [];
+    if (process.env.RB_DIALOG_LIVE === '1') {
+      const fixtures = {
+        MySQL: require('../scripts/integration-mysql').startMysqlFixture,
+        MariaDB: require('../scripts/integration-db').startFixture
+      };
+      for (const [engine, startFixture] of Object.entries(fixtures)) {
+        const fixture = await startFixture();
+        if (fixture.config.password) liveSecrets.add(fixture.config.password);
+        try {
+          await newSource.click();
+          const liveDialog = page.getByRole('dialog', { name: 'Data Sources and Drivers' });
+          await liveDialog.waitFor({ state: 'visible', timeout: 15000 });
+          await liveDialog.getByRole('button', { name: engine + ' driver' }).click();
+          await waitFor(async () => await liveDialog.getByRole('combobox', { name: 'Driver' }).inputValue()
+            .catch(() => null) === engine.toLowerCase(), 15000,
+          engine + ' data-source draft did not become selected.');
+          const liveName = engine + ' installed live check';
+          await liveDialog.getByRole('textbox', { name: 'Name' }).fill(liveName);
+          await liveDialog.getByRole('textbox', { name: 'Host' }).fill(fixture.config.host);
+          await liveDialog.getByRole('spinbutton', { name: 'Port' }).fill(String(fixture.config.port));
+          await liveDialog.getByRole('textbox', { name: 'User' }).fill(fixture.config.user);
+          await liveDialog.getByRole('textbox', { name: 'Database' }).fill(fixture.config.database);
+          await liveDialog.getByLabel('Password', { exact: true }).fill(fixture.config.password);
+          await liveDialog.getByRole('button', { name: 'Test Connection' }).click();
+          await waitFor(async () => {
+            if (await liveDialog.locator('.rb-datasources-status.rb-datasources-error').count())
+              throw Error(engine + ' installed Test Connection reported a problem.');
+            return (await liveDialog.locator('.rb-datasources-status').textContent())
+              ?.includes('Verified ' + fixture.config.database);
+          }, 90000,
+          engine + ' installed Test Connection did not verify the owned server.');
+          assert.equal(await liveDialog.getByRole('textbox', { name: 'Name' }).inputValue(), liveName,
+            engine + ' name edit was lost before Apply.');
+          await liveDialog.getByRole('button', { name: 'Apply' }).click();
+          await waitFor(async () => {
+            const row = liveDialog.getByRole('button', { name: liveName + ' data source' });
+            return await row.count() === 1 && (await row.textContent())?.trim() === liveName &&
+              await liveDialog.getByRole('button', { name: 'Apply' }).isDisabled() &&
+              await liveDialog.locator('.rb-datasources-status.rb-datasources-error').count() === 0;
+          },
+            30000, engine + ' Apply did not retain its data source.');
+          await liveDialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+          await liveDialog.waitFor({ state: 'hidden', timeout: 15000 });
+          await newSource.click();
+          const reopenedLive = page.getByRole('dialog', { name: 'Data Sources and Drivers' });
+          await reopenedLive.waitFor({ state: 'visible', timeout: 15000 });
+          await reopenedLive.getByRole('button', { name: 'Data Sources', exact: true }).click();
+          await reopenedLive.getByRole('button', { name: liveName + ' data source' }).click();
+          assert.equal(await reopenedLive.getByRole('textbox', { name: 'Name' }).inputValue(), liveName);
+          await reopenedLive.getByRole('button', { name: 'Test Connection' }).click();
+          await waitFor(async () => {
+            if (await reopenedLive.locator('.rb-datasources-status.rb-datasources-error').count())
+              throw Error(engine + ' reopened installed source reported a problem.');
+            return (await reopenedLive.locator('.rb-datasources-status').textContent())
+              ?.includes('Verified ' + fixture.config.database);
+          }, 90000,
+          engine + ' reopened installed source did not retest with its saved credential.');
+          await reopenedLive.getByRole('button', { name: 'Cancel', exact: true }).click();
+          await reopenedLive.waitFor({ state: 'hidden', timeout: 15000 });
+          liveResults.push({ engine, test: true, apply: true, reopenAndRetest: true });
+        } finally { await fixture.stop(); }
+      }
+    }
     fs.writeFileSync(path.join(evidence, 'assertions.json'), JSON.stringify({
       desktopVersion, extensionVersion: activated.extensionVersion, initial,
       providerStayedCentral: true, cancelDiscardedDraft: true, quickEntryKeyboard: true,
       allDataSourcesKeyboardAndEscape: true, observedCompleteMenuEntriesInOrder: installedCompleteMenu.length,
-      otherSubmenuKeyboardAndEscape: true, originalOtherContentsCompared: false,
+      otherSubmenuKeyboardAndEscape: true, observedOtherMenuEntriesInOrder: installedOtherMenu.length,
+      originalOtherContentsCompared: true,
+      mysqlMariaDbDefaultGeneralAndCancel: true,
       urlOnlyModeAndEndpointProjection: true,
-      noServerConnectionAttempted: true
+      noServerConnectionAttempted: liveResults.length === 0,
+      ownedServerChecks: liveResults
     }, null, 2));
     console.log('PASS PostgreSQL central dialog, tabs, actions, and Cancel discard');
   } catch (error) {
+    const redact = value => {
+      let result = String(value);
+      for (const secret of liveSecrets) result = result.split(secret).join('[redacted]');
+      return result;
+    };
     fs.writeFileSync(path.join(evidence, 'failure.json'), JSON.stringify({
-      desktopVersion, message: error.stack || String(error), monitor: readJson(monitor), output, rendererErrors
+      desktopVersion, message: redact(error.stack || error), monitor: readJson(monitor),
+      ...(process.env.RB_DIALOG_LIVE === '1'
+        ? { rendererErrorCount: rendererErrors.length }
+        : { output, rendererErrors })
     }, null, 2));
     if (page && !page.isClosed()) await page.screenshot({ path: path.join(evidence, 'failure.png') }).catch(() => {});
     throw error;

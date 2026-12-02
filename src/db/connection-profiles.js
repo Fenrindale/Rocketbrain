@@ -5,6 +5,7 @@ const {openTunnel}=require('./connection-tunnel');
 const { agentSelection } = require('./connection-ssh-agent');
 const { userAuthModes, hostFingerprint, credentialFor } = require('./connection-ssh-credentials');
 const { normalizeLocalTransport, transportKey } = require('./local-transport');
+const { parseMysqlJdbcEndpoint } = require('./mysql-jdbc-endpoint');
 const { normalizeRdsIam, validateRdsIamRoute } = require('./rds-iam');
 const { usesAzureMysqlEntra, normalizeAzureMysqlEntra, validateAzureMysqlRoute } = require('./azure-mysql-entra');
 const { normalizeWriteProtection } = require('./write-protection');
@@ -68,9 +69,19 @@ function profileUsesJksTrust(profile) {
  return profile?.tls?.mode === 'verify' && profile.tls.serverTrust === 'jks';
 }
 function normalizeProfile(value,{allowUnconfigured=false}={}){
- exact(value,['id','name','group','color','host','port','user','database','tls','ssh','transport','auth','writeProtection','sessionLifecycle']);
+ exact(value,['id','name','group','color','host','port','user','database','tls','ssh','transport','auth','writeProtection','sessionLifecycle','provider','connectionType','jdbcUrl']);
  const id=value.id||crypto.randomUUID();if(!/^[a-f0-9-]{36}$/i.test(id))throw fail('The profile identity is invalid.');
  const transport=normalizeLocalTransport(value.transport,{allowUnconfigured});
+ if(value.provider!==undefined&&!['mysql','mariadb'].includes(value.provider))throw fail('Choose MySQL or MariaDB for this data source.');
+ const connectionType=value.connectionType??(transport?'unix-socket':'default');
+ if(!['default','unix-socket','url-only'].includes(connectionType)||
+    (connectionType==='unix-socket')!==Boolean(transport))throw fail('The connection type and transport do not match.');
+ if(connectionType==='url-only'){
+  const parsed=parseMysqlJdbcEndpoint(value.jdbcUrl,value.provider||'mysql');
+  if(parsed.host!==value.host||parsed.port!==(value.port??3306)||parsed.database!==value.database){
+   throw fail('The JDBC URL conflicts with its host, port or database fields.');
+  }
+ }else if(value.jdbcUrl!==undefined)throw fail('Edit the JDBC URL only in URL only mode.');
  let route;
  if(transport){
   if(value.host!==undefined||value.port!==undefined||value.tls&&value.tls.mode!=='disabled'||value.ssh!=null)throw fail('Local transports use OS permissions and cannot be combined with TCP, TLS, or SSH settings.');
@@ -82,7 +93,10 @@ function normalizeProfile(value,{allowUnconfigured=false}={}){
  }
  const {host}=route;
  const color=value.color||'none';if(!['none','red','orange','yellow','green','blue','purple'].includes(color))throw fail('Choose a supported connection color.');
- const p={id,name:text(value.name,'connection name',120),group:text(value.group,'group',80,true),color,...route,user:text(value.user,'database user',128),database:text(value.database,'database schema',64),tls:{mode:'disabled'},ssh:null};
+ const p={id,name:text(value.name,'connection name',120),group:text(value.group,'group',80,true),color,...route,user:text(value.user,'database user',128),database:text(value.database,'database schema',64,true),tls:{mode:'disabled'},ssh:null};
+ if(value.provider!==undefined)p.provider=value.provider;
+ if(value.connectionType!==undefined)p.connectionType=connectionType;
+ if(connectionType==='url-only')p.jdbcUrl=value.jdbcUrl;
  p.tls=normalizeProfileTls(value.tls,host,allowUnconfigured);
  if (value.ssh) {
   const ssh = value.ssh;

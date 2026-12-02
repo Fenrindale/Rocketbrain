@@ -1,6 +1,6 @@
 # 기능별 현재 상태
 
-Rocketbrain 확장 0.193.0과 Desktop 0.39.0 소스 기준. IntelliJ IDEA 120개와 DataGrip 96개, 총 216개 항목을 유지한다. [0.28.1 개발 채널 릴리스](https://github.com/Fenrindale/Rocketbrain/releases/tag/desktop-v0.28.1)를 공개했고, 최신 안정 릴리스는 0.26.0이다.
+Rocketbrain 확장 0.194.0과 Desktop 0.40.0 소스 기준. IntelliJ IDEA 120개와 DataGrip 96개, 총 216개 기존 항목을 유지한다. [0.40.0 개발 채널 릴리스](https://github.com/Fenrindale/Rocketbrain/releases/tag/desktop-v0.40.0)와 별도로 원본 제품의 전수 요구사항을 계속 조사한다.
 
 0.34.0 첫·세 번째 격리 후보에서는 Settings·DB 콘솔·Java 저장소의 시작 오류를 발견해 수정했다. 네 번째 후보는 설치·해시와 시작 로그 오류 0건을 확인했다. 화면 잠금 때문에 원본 제품과 설치본의 버튼·키 입력 대조는 아직 0건이며 GitHub Releases에는 게시하지 않았다. [0.32.0 검사](desktop-0320-package-verification-20261202.md) · [0.33.0 검사](desktop-0330-package-verification-20261202.md) · [0.34.0 검사](desktop-0340-package-verification-20261203.md)
 
@@ -19,6 +19,8 @@ DB 공급자 51종의 선택 목록 중 중앙 연결 화면의 실제 어댑터
 0.38.0 격리 설치본에서는 빈 Database Explorer의 PostgreSQL 빠른 행과 전체 공급자 메뉴를 트리 키 입력으로 열었다. 중앙 설정창의 왼쪽 목록·Problems, 오른쪽 입력과 하단 버튼의 위치를 원본 DataGrip 화면에 더 가깝게 바꾸고 `URL only` 입력·파생값·취소를 눌러 확인했다. PostgreSQL 실서버 연결과 원본의 동일 입력 비교는 아직 없다. 전체 오프라인 회귀 3,085건 중 2,777건 통과·실패 0건, MySQL·MariaDB 중앙 세션 서버 검사 3/3, 설치본 확장 호스트 6/6이다. 대형 Enterprise Java 표본의 내부 호출 4개·JDK 호출 1개 이동은 통과했으나 미분류 후보와 진단 시간 초과 때문에 전체 배치 시험은 실패했다. [0.38.0 격리 설치 검사](desktop-0380-package-verification-20261203.md)
 
 0.39.0 최종2 격리 설치본에서는 Home Clone의 Repository URL 경로로 권한 있는 Enterprise 저장소를 얕게 복제해 기존 시험 사본과 HEAD, 추적 파일 5,771개를 대조했다. 복제 뒤 Java 프로젝트 가져오기는 이 시험에서 진행하지 않았다. 원본 DataGrip의 Complete 메뉴 31개 순서에 맞춘 설치본 메뉴와 `Other` 열기·닫기, PostgreSQL `URL only`·Cancel을 직접 눌렀다. `Other` 내부·공급자별 설정 결과와 원본 IntelliJ Clone 입력 결과는 아직 미관찰이다. 오프라인 3,094건 중 2,786건 통과·실패 0건, MySQL·MariaDB 실서버 3/3, 설치본 확장 호스트 6/6이다. [0.39.0 설치 검사](desktop-0390-package-verification-20261203.md)
+
+0.40.0 최종 격리 설치본에서는 같은 비공개 Enterprise 저장소의 Clone → Open/Trust → Java 가져오기 Continue 뒤 JDT 프로젝트 16개·소스 루트 44개를 확인했다. 별도 Maven 표본에서 Ctrl+클릭 선언 이동과 뒤로 가기를 직접 눌렀다. 원본 DataGrip에서 관찰한 Complete 31행·Other 23행을 설치본 메뉴와 대조했고, MySQL·MariaDB 기본 General 창의 Cancel 및 소유 실서버의 Test·Apply·재시험을 확인했다. 원본 IntelliJ의 동일 Clone/Java 결과와 원본 DataGrip의 Test/Apply 결과는 아직 대조하지 않았다. 오프라인 3,106건 중 2,798건 통과·308건 건너뜀·실패 0건, 설치본 호스트 6/6이다. [0.40.0 설치 검사](desktop-0400-package-verification-20261203.md)
 
 **216개는 원본 제품의 전체 기능 목록이 아니라 이전에 선정한 주요 작업 주제다.** 현재 원본 화면·팝업·결과의 전수 관찰과 독립 앱의 같은 흐름 검증을 다시 진행한다. 과거 `implemented` 및 키맵 `linked` 표시를 전체 완성률로 해석하지 않는다. [전수조사 현황](reference-audit-status-20261202.md) · [목표와 완료 조건](parity-goal-plan-20261202.md) · [216행 정적 근거 원장](functional-parity-ledger-20261202.md) · [IDEA 120행 원본 관찰](idea-functional-inventory-20261202.md) · [DataGrip 96행 원본 관찰](datagrip-functional-inventory-20261202.md)
 
@@ -56,7 +58,15 @@ IntelliJ·DataGrip의 우선 화면 30개를 각각 일곱 개의 검증 관문�
 
 기존 216개 기능 주제, 독립 워크플로 181개, P0 화면 30개, 합계 427개 원장 항목과 DB 공급자 51종의 적용 단계를 [요구사항 전수 원장](requirements-coverage-ledger-20261202.md)에 분리했다. 기존 주제 216개와 보충 흐름 15개, 합계 231개에 공식 문서 기반 상세 7관문 계약을 작성했다. 가져오기 통합 항목은 다섯 작업 흐름으로 나누고 대체 이력에 보존했다. 공급자별 연결 계약 51개와 수용 관문 357칸을 별도 등록했으나 공급자별 필드·오류·보존까지 완전히 문서화한 계약은 0개이며 적용성 66칸도 미확정이다. 현재 설치본에서 원본과 같은 조건으로 관찰한 관문은 0개다.
 
-원본 DataGrip의 All Data Sources 메뉴에서는 Complete Support 행 **31개와 순서**를 직접 관찰했다. 공식 DB 계열 29개와 메뉴 행 31개는 같은 수가 아니며, Amazon Aurora MySQL·Azure Synapse Analytics는 별도 진입 변형이다. `Couchbase Server`는 공식 `Couchbase Query Service`와의 관계를 아직 화면으로 확인하지 못했다. `Other` 하위 메뉴와 설치본의 동일 조건 대조도 남았다. [메뉴 관찰·계열 매핑](datagrip-provider-menu-overlay-20261203.json)
+원본 DataGrip의 All Data Sources 메뉴에서는 Complete Support **31행**, `Other`의 Basic Support **23행**과 순서를 직접 관찰했다. 공식 DB 계열은 Complete 29종·Basic 22종이며, 메뉴에서 추가로 보인 `InfluxDB`는 연결 지원이 미확정이다. Amazon Aurora MySQL·Azure Synapse Analytics는 별도 진입 변형이고 `Couchbase Server`의 공식 계열 연결도 미확정이다. Rocketbrain 소스 메뉴는 31+23행을 이 순서로 표시하나 새 설치본에서의 동일 조건 입력 대조는 남았다. [메뉴 관찰·계열 매핑](datagrip-provider-menu-overlay-20261203.json) · [원본 Other 화면](datagrip-other-submenu-cli-observation-20261203.md)
+
+MariaDB·MySQL·PostgreSQL·Microsoft SQL Server·LocalDB·Oracle·SQLite의 연결 유형과 인증·드라이버 분기를 공식 2026.3 문서에서 읽어 [공급자 계약](datagrip-provider-connection-contracts-20261203.json)에 추가했다. 이 7종의 분기 목록은 구현·원본 화면 관찰·설치본 성공 판정이 아니다. 공급자별 완전 지정 계약 0/51, 같은 조건으로 원본과 설치본을 비교한 관문 0/357을 유지한다. [우선 7종 조사](datagrip-p0-connection-branches-20261203.md)
+
+원본 DataGrip의 MySQL·MariaDB 기본 연결창에서는 양쪽 모두 연결 유형 3개와 인증·Save·URL·하단 버튼을 직접 확인했다. MariaDB에는 드라이버 Download와 Problems 1이 표시됐고 MySQL에는 없었다. 각 선택지의 결과, Cancel, 실제 연결은 아직 관찰하지 않았다. [원본 기본 창](datagrip-mysql-mariadb-default-dialog-cli-observation-20261203.md)
+
+설정 화면의 세부 컨트롤은 기능 행과 분리했다. 공식 IntelliJ 우선 설정 4페이지에서 226행, DataGrip UI Reference 141페이지에서 1,462행을 해시 검증 원장에 기록했다. 두 원장의 1,688행 중 992행은 기존 요구사항 ID에 페이지 맥락으로 연결했고 696행은 연결 대상을 추정하지 않고 남겼다. 조건부 항목 374행은 표시 조건을 따로 확인해야 한다. 이 행들은 설치본 동등성 검증 건수가 아니다. [IntelliJ 설정 감사](idea-ui-settings-source-gap-20261203.md) · [DataGrip UI 감사](datagrip-ui-reference-source-gap-20261203.md) · [요구사항 연결](ui-control-requirement-links-20261203.md)
+
+Windows 기본 키맵의 과거 400개는 공식 요약 범위이며 전체 키 수가 아니다. 요약 밖 공식 후보 34개 중 대상 입력 경로 8개가 소스에서 확인됐고 26개는 조사한 경로에서 찾지 못했다. 현재 설치본에서 400개 전체를 같은 화면·결과로 다시 검증한 수는 0개다. [키맵 잔여 감사](keymap-context-gap-20261203.md)
 
 P0 화면 30개의 현재 **소스 경로**는 진입점·화면·결과가 제한된 범위에서 있는 것 13개, 주 화면 또는 결과가 빠진 것 17개로 판정했다. 이는 설치본 동등성 수치가 아니다. 이번 소스에는 Project 미리보기, Search Everywhere, Settings/Plugins, Java Debug·Test Results·Git Log·Commit·Maven·Gradle, DataGrip Services·탐색기·쿼리 콘솔 파일·Query Plan 화면을 연결했다. [화면별 소스 감사](p0-source-gap-audit-20261202.json) · [가져오기→탐색 연속 검수표](idea-import-navigation-journey-audit-20261203.md)
 

@@ -331,6 +331,39 @@ function providerConnectionContracts(vendors, articleRecords) {
         'provider-article-with-selected-branch-seeds'].includes(contract.documentationScope)) {
       throw new Error(`${providerConnectionSourceFile}: ${id} overstates its documentation`);
     }
+    const hasDetailedP0Source = [18, 19, 20, 22, 23, 24, 27].includes(index + 1);
+    const detail = contract.officialDocumentedConnectionDetails;
+    if (hasDetailedP0Source !== Boolean(detail)) {
+      throw new Error(`${providerConnectionSourceFile}: ${id} has unexpected detailed P0 source`);
+    }
+    if (detail) {
+      const connectionKeys = detail.connectionTypes?.map((type) => type.key);
+      const authenticationKeys = Object.keys(detail.authenticationByConnectionType ?? {});
+      if (detail.evidenceKind !== 'official-2026.3-documentation'
+        || !Array.isArray(detail.entryRoutes) || detail.entryRoutes.length !== 3
+        || !Array.isArray(detail.dialogTabs) || detail.dialogTabs.length !== 5
+        || !Array.isArray(detail.driverPreparation) || !detail.driverPreparation.length
+        || detail.defaultPort !== null
+          && (!Number.isInteger(detail.defaultPort) || detail.defaultPort <= 0)
+        || !Array.isArray(connectionKeys) || !connectionKeys.length
+        || new Set(connectionKeys).size !== connectionKeys.length
+        || JSON.stringify(authenticationKeys) !== JSON.stringify(connectionKeys)
+        || !authenticationKeys.every((key) => Array.isArray(detail.authenticationByConnectionType[key]))
+        || id !== 'DG-PROV-CONNECT-027'
+          && !authenticationKeys.every((key) => detail.authenticationByConnectionType[key].length)
+        || id === 'DG-PROV-CONNECT-027'
+          && (!authenticationKeys.every((key) => detail.authenticationByConnectionType[key].length === 0)
+            || !detail.authenticationEvidence)
+        || !Array.isArray(detail.unresolvedForInstalledComparison)
+        || !detail.unresolvedForInstalledComparison.length
+        || JSON.stringify(detail.unresolvedForInstalledComparison)
+          !== JSON.stringify(contract.unresolvedProviderDetails)
+        || !Array.isArray(detail.commonSources) || !detail.commonSources.every(officialUrl)
+        || !detail.commonSources.every((url) => contract.additionalOfficialUrls.includes(url)
+          || url === source.commonDialogOfficialUrl)) {
+        throw new Error(`${providerConnectionSourceFile}: ${id} has incomplete documented branches`);
+      }
+    }
     for (const [gate, value] of Object.entries(contract.gates)) {
       if (typeof value.requirement !== 'string' || !value.requirement.trim()
         || !value.requirement.includes(contract.provider)

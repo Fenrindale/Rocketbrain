@@ -6,8 +6,10 @@
   "observationRecord": "docs/datagrip-provider-menu-cli-observation-20261203.md",
   "officialFamilyCatalog": "docs/datagrip-provider-connection-contracts-20261203.json",
   "officialFamilySourceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/managing-data-sources.html",
-  "scope": "Isolated empty Home, All Data Sources popup, Complete Support group; Other submenu not observed.",
-  "otherSubmenu": "not-observed",
+  "scope": "Isolated empty Home, All Data Sources popup, Complete Support group and Other submenu; provider dialogs not observed.",
+  "otherSubmenu": "observed-menu-only",
+  "otherObservationRecord": "docs/datagrip-other-submenu-cli-observation-20261203.md",
+  "otherHeading": "Basic Support",
   "entries": [
     { "order": 1, "menuLabel": "Amazon Aurora MySQL", "familyId": "DG-PROV-CONNECT-022", "relation": "cloud-entry-variant", "mappingState": "official-cloud-family" },
     { "order": 2, "menuLabel": "Amazon DocumentDB", "familyId": "DG-PROV-CONNECT-001", "relation": "same-label", "mappingState": "documented-family" },
@@ -40,5 +42,30 @@
     { "order": 29, "menuLabel": "Snowflake", "familyId": "DG-PROV-CONNECT-026", "relation": "same-label", "mappingState": "documented-family" },
     { "order": 30, "menuLabel": "Sybase ASE", "familyId": "DG-PROV-CONNECT-028", "relation": "same-label", "mappingState": "documented-family" },
     { "order": 31, "menuLabel": "Vertica", "familyId": "DG-PROV-CONNECT-029", "relation": "same-label", "mappingState": "documented-family" }
+  ],
+  "otherEntries": [
+    { "order": 1, "menuLabel": "Amazon Athena", "familyId": "DG-PROV-CONNECT-030", "relation": "same-label", "mappingState": "documented-family" },
+    { "order": 2, "menuLabel": "Apache Ignite", "familyId": "DG-PROV-CONNECT-031", "relation": "same-label", "mappingState": "documented-family" },
+    { "order": 3, "menuLabel": "Apache Phoenix", "familyId": "DG-PROV-CONNECT-032", "relation": "same-label", "mappingState": "documented-family" },
+    { "order": 4, "menuLabel": "Apache Spark", "familyId": "DG-PROV-CONNECT-033", "relation": "same-label", "mappingState": "documented-family" },
+    { "order": 5, "menuLabel": "Databricks", "familyId": "DG-PROV-CONNECT-034", "relation": "same-label", "mappingState": "documented-family" },
+    { "order": 6, "menuLabel": "Denodo", "familyId": "DG-PROV-CONNECT-035", "relation": "same-label", "mappingState": "documented-family" },
+    { "order": 7, "menuLabel": "Elasticsearch", "familyId": "DG-PROV-CONNECT-036", "relation": "same-label", "mappingState": "documented-family" },
+    { "order": 8, "menuLabel": "Firebird", "familyId": "DG-PROV-CONNECT-037", "relation": "same-label", "mappingState": "documented-family" },
+    { "order": 9, "menuLabel": "Google Cloud Spanner", "familyId": "DG-PROV-CONNECT-038", "relation": "same-label", "mappingState": "documented-family" },
+    { "order": 10, "menuLabel": "IBM Informix", "familyId": "DG-PROV-CONNECT-039", "relation": "same-label", "mappingState": "documented-family" },
+    { "order": 11, "menuLabel": "InfluxDB", "familyId": null, "relation": "menu-only-unresolved", "mappingState": "pending-provider-dialog-observation" },
+    { "order": 12, "menuLabel": "InterSystems IRIS", "familyId": "DG-PROV-CONNECT-040", "relation": "same-label", "mappingState": "documented-family" },
+    { "order": 13, "menuLabel": "Mimer SQL", "familyId": "DG-PROV-CONNECT-041", "relation": "same-label", "mappingState": "documented-family" },
+    { "order": 14, "menuLabel": "OpenEdge", "familyId": "DG-PROV-CONNECT-042", "relation": "same-label", "mappingState": "documented-family" },
+    { "order": 15, "menuLabel": "Presto", "familyId": "DG-PROV-CONNECT-043", "relation": "same-label", "mappingState": "documented-family" },
+    { "order": 16, "menuLabel": "SAP HANA", "familyId": "DG-PROV-CONNECT-044", "relation": "same-label", "mappingState": "documented-family" },
+    { "order": 17, "menuLabel": "SingleStore", "familyId": "DG-PROV-CONNECT-045", "relation": "same-label", "mappingState": "documented-family" },
+    { "order": 18, "menuLabel": "Tarantool", "familyId": "DG-PROV-CONNECT-046", "relation": "same-label", "mappingState": "documented-family" },
+    { "order": 19, "menuLabel": "Teradata Vantage", "familyId": "DG-PROV-CONNECT-047", "relation": "same-label", "mappingState": "documented-family" },
+    { "order": 20, "menuLabel": "TiDB", "familyId": "DG-PROV-CONNECT-048", "relation": "same-label", "mappingState": "documented-family" },
+    { "order": 21, "menuLabel": "TmaxTibero", "familyId": "DG-PROV-CONNECT-049", "relation": "same-label", "mappingState": "documented-family" },
+    { "order": 22, "menuLabel": "Trino", "familyId": "DG-PROV-CONNECT-050", "relation": "same-label", "mappingState": "documented-family" },
+    { "order": 23, "menuLabel": "YugabyteDB", "familyId": "DG-PROV-CONNECT-051", "relation": "same-label", "mappingState": "documented-family" }
   ]
 }
