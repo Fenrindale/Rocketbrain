@@ -760,7 +760,10 @@
         "historicalStatus": "host-provided",
         "historicalScope": "VS Code Timeline·로컬 변경 이력 기능을 재사용한다.",
         "directParityAssessment": "not-verified"
-      }
+      },
+      "official2026_3UiReferenceCandidates": [
+        "IDEA-OFFICIAL-GAP-130"
+      ]
     },
     {
       "id": "IDEA-014",
@@ -821,7 +824,11 @@
         ],
         "directInstalledObservation": false,
         "rocketbrainParityVerified": false
-      }
+      },
+      "official2026_3UiReferenceCandidates": [
+        "IDEA-OFFICIAL-GAP-129",
+        "IDEA-OFFICIAL-GAP-132"
+      ]
     },
     {
       "id": "IDEA-015",
@@ -1444,7 +1451,10 @@
         "historicalStatus": "implemented",
         "historicalScope": "Java 클래스·내부 클래스·멤버 이동에 실제 Maven JPMS 서비스 패키지 이동을 추가했다. 원래 모듈과 제공자·소비자의 uses·provides·exports 연결을 보존한다. Java 편집기의 Refactor 문맥 메뉴에서 클래스·멤버 이동을 검토한다.",
         "directParityAssessment": "not-verified"
-      }
+      },
+      "official2026_3UiReferenceCandidates": [
+        "IDEA-OFFICIAL-GAP-129"
+      ]
     },
     {
       "id": "IDEA-029",
@@ -3272,6 +3282,15 @@
         "historicalStatus": "implemented",
         "historicalScope": "Tomcat WAR 배포, 갱신·디버그, 실행 중 WAR 추가와 HTTPS Manager의 이전 WAR 복구를 지원한다. 프로필 이력에서 복구하며 로컬 WildFly의 검토한 WAR·EAR를 배포한다.",
         "directParityAssessment": "not-verified"
+      },
+      "official2026_3ResidualBodyReview": {
+        "sourceReview": "docs/idea-residual-nonui-body-review-20261202.json",
+        "note": "Artifacts page was historically overlinked to server deployment. JAR/WAR artifact assembly is now independent candidate 127; server deployment remains this row.",
+        "acceptanceCheckpoints": [
+          "Check deployable artifact selection and server publish separately from Build Artifacts."
+        ],
+        "directInstalledObservation": false,
+        "rocketbrainParityVerified": false
       }
     },
     {
@@ -3506,7 +3525,19 @@
         "historicalStatus": "implemented",
         "historicalScope": "Java 시작 인수·VM 옵션·환경·작업 경로·사전 작업을 저장한다. 공유 명세를 검토하고 로컬 값을 채운 뒤 가져온다. 확인한 구성을 묶어 실행하며 개별 실행을 중지할 수 있다. Java 편집기 상단에 실행 구성 추가, 실행, 디버그가 있다. 구성 목록이 비어 있으면 생성 경로를 보여준다. Java Projects에 실행 구성 메뉴를 추가하고 저장한 실행 구성 행에 공유 내보내기를 배치한다.",
         "directParityAssessment": "not-verified"
-      }
+      },
+      "official2026_3ResidualBodyReview": {
+        "sourceReview": "docs/idea-residual-nonui-body-review-20261202.json",
+        "note": "Maven/Gradle/JUnit/TestNG/application configurations and Before Launch Build Artifacts are explicit official subflows.",
+        "acceptanceCheckpoints": [
+          "Choose configuration type and compare per-type options, environment, logs, before-launch tasks, and persistence."
+        ],
+        "directInstalledObservation": false,
+        "rocketbrainParityVerified": false
+      },
+      "official2026_3UiReferenceCandidates": [
+        "IDEA-OFFICIAL-GAP-134"
+      ]
     },
     {
       "id": "IDEA-074",
@@ -3550,7 +3581,10 @@
         "historicalStatus": "host-provided",
         "historicalScope": "VS Code compound 구성 기반을 사용할 수 있다.",
         "directParityAssessment": "not-verified"
-      }
+      },
+      "official2026_3UiReferenceCandidates": [
+        "IDEA-OFFICIAL-GAP-134"
+      ]
     },
     {
       "id": "IDEA-075",
@@ -4806,6 +4840,15 @@
         "historicalStatus": "implemented",
         "historicalScope": "HTTP 문서에서 환경·쿠키·OAuth 2.0과 검토한 같은 출처의 연속 요청을 사용할 수 있다. 앞 요청의 검증한 응답 필드를 후속 요청에 전달한다.",
         "directParityAssessment": "not-verified"
+      },
+      "official2026_3ResidualBodyReview": {
+        "sourceReview": "docs/idea-residual-nonui-body-review-20261202.json",
+        "note": "In-IDE HTTP Client and separately distributed HTTP Client CLI have distinct entry and result contracts.",
+        "acceptanceCheckpoints": [
+          "Keep editor gutter/tool-window execution separate from CLI/CI invocation and unsupported SSL/OAuth2 options."
+        ],
+        "directInstalledObservation": false,
+        "rocketbrainParityVerified": false
       }
     },
     {
@@ -5262,7 +5305,11 @@
             "persistence": "JetBrains 계정 서비스 대신 Rocketbrain 자체 저장·동기 방식의 UI 결과를 검증한다."
           }
         ]
-      }
+      },
+      "official2026_3UiReferenceCandidates": [
+        "IDEA-OFFICIAL-GAP-131",
+        "IDEA-OFFICIAL-GAP-133"
+      ]
     },
     {
       "id": "IDEA-113",
@@ -5637,7 +5684,10 @@
         "historicalStatus": "implemented",
         "historicalScope": "FXML 탐색과 내장·프로젝트 타입 자동완성, OpenJFX 미리보기, 내장 정적 속성과 장면 계층의 시각 검토·편집, Maven·Gradle jlink 패키징을 제공한다.",
         "directParityAssessment": "not-verified"
-      }
+      },
+      "official2026_3UiReferenceCandidates": [
+        "IDEA-OFFICIAL-GAP-132"
+      ]
     }
   ],
   "gaps": [
@@ -5796,5 +5846,20 @@
       "originalObservation": "official-document-only; no installed UI interaction",
       "baselineCoverage": "IDEA-008은 빠른 문서 팝업을 다루지만 도구창 전환·탭·도킹·조건부 메뉴 표시가 독립 흐름으로 기록되지 않았다."
     }
-  ]
+  ],
+  "official2026_3UiReferenceBodyReview": {
+    "sourceLedger": "docs/idea-ui-reference-body-review-20261202.json",
+    "officialPages": 283,
+    "overlapWithPriorViewPages": 8,
+    "newCandidateIds": [
+      "IDEA-OFFICIAL-GAP-129",
+      "IDEA-OFFICIAL-GAP-130",
+      "IDEA-OFFICIAL-GAP-131",
+      "IDEA-OFFICIAL-GAP-132",
+      "IDEA-OFFICIAL-GAP-133",
+      "IDEA-OFFICIAL-GAP-134"
+    ],
+    "directInstalledObservationCount": 0,
+    "rocketbrainParityVerifiedCount": 0
+  }
 }

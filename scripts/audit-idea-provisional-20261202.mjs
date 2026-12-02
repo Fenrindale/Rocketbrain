@@ -137,7 +137,7 @@ const reviewed=summary.map(x=>{
     previousClass:originalClass,previousRelatedIds:originalIds,
     verdict,relatedIds,decisionReason:correction?.reason||'Opening and action headings appear related to the stated existing row; installed entry and behavior remain to be checked.',
     correctionKind:correction?'explicit-body-recheck':'retained-provisional-after-body-screen',
-    evidence:{headings:x.headings.slice(0,5),procedureCount:x.procedureCount,conditionLines:x.conditionLines.slice(0,3)},
+    evidence:{headings:x.headings.slice(0,5),procedureCount:x.procedureCount},
     reviewDepth:byProjectNumber.has(x.number)?'official-body-selected-action-passages':'official-body-headings-opening-and-condition-passages',
     directInstalledObservation:false,rocketbrainParityVerified:false,
     uncertainty:'Original installed UI and Rocketbrain parity remain unverified; unmodified mappings may still need procedure-level review.'

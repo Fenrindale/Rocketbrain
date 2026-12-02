@@ -2,6 +2,8 @@
 
 기존 IDEA-001~IDEA-120 기능표를 [행별 기록](idea-functional-inventory-20261202.json)으로 다시 대조했다. 각 행에 원본 화면·입력·팝업·취소·오류·성공·재시작 결과의 확인 여부를 별도로 표시했다. 기존 Rocketbrain 구현 상태와 공식 문서가 있다는 사실은 원본 제품에서 그 흐름을 직접 확인했다는 뜻으로 사용하지 않는다.
 
+2026.3 공식 문서 [1,244개 고유 본문을 최소 1차로 선별](idea-official-topic-classification-20261202.md)했다. 기존 120행에 없거나 범위가 다른 요구는 [134개 후보 기록](idea-official-gap-triage-20261202.md)으로 연결했고, 중복된 가져오기 변형 등을 합친 순신규 작업군은 124개다. 문서별 제목·도입부·활성 조건 및 선별 절차의 판정이며 원본 설치본 동작과 Rocketbrain 동등성 검증은 아니다. IDEA-014 파일 템플릿, IDEA-040 취약 의존성, IDEA-059 Spring Data 파생 메서드의 과거 공식 문서 연결 오류와 IDEA-041 Qodana CI 근거 부족을 [행별 기록](idea-functional-inventory-20261202.json)에 표시했다.
+
 IDEA-001의 View·Appearance·도구창 배치와 IDEA-112/114의 설정·플러그인 상태 전환은 [공식 본문 18개를 바탕으로 한 10개 수용 흐름](idea-view-customization-20261202.md)에 구체화했다. 메뉴·툴바 액션 편집은 기존 Quick Lists와 다른 후보 IDEA-OFFICIAL-GAP-118로 분리했다. 이 추가 내용의 원본 설치본 조작과 Rocketbrain 동등성은 아직 확인하지 않았다.
 
 ## 근거와 현재 범위
@@ -14,7 +16,8 @@ IDEA-001의 View·Appearance·도구창 배치와 IDEA-112/114의 설정·플러
 | 원본의 일부 정적 화면을 가진 행 | 7 |
 | 원본 입력의 일부 결과까지 직접 확인한 행 | 3 |
 | 원본에서 기능 전체와 Rocketbrain의 동등성을 판정한 행 | 0 |
-| 기존 120행 밖의 독립 작업 흐름 후보 | 7 |
+| 초기 기능표 작성 때의 독립 작업 흐름 후보 | 7 |
+| 전체 공식 문서 선별 후 순신규 요구 작업군 | 124 |
 
 마지막 두 집계는 전체 기능 검증률이 아니다. 2026.3 인덱스에 없는 이전 주소 중 11개에는 제목이 관련된 새 페이지 *후보*만 적었다. 해당 페이지의 본문이나 기능 범위가 같다는 판정은 하지 않았다. 인덱스 원본은 `https://www.jetbrains.com/help/idea/2026.3/llms.txt`, 로컬 스냅샷은 `D:\Workspace\Rocketbrain-Reference-Audit-20261202\idea-doc-index.json`이다.
 

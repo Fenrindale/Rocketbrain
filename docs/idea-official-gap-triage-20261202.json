@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 6,
   "asOf": "2026-12-02",
   "product": "IntelliJ IDEA",
   "referenceVersion": "2026.3",
@@ -2632,11 +2632,11 @@
         "IDEA-GAP-GHE-IMPORT-001"
       ],
       "whySeparate": "IDE-specific certificate trust configuration and diagnostics are reusable across enterprise hosts, not a GHE-only clone step.",
-      "conditions": "운영체제·IDE/JDK 신뢰 저장소와 외부 Git CLI의 인증서 범위를 구분한다. IDE 저장소가 Git CLI에 적용된다고 가정하지 않는다.",
+      "conditions": "IDE/JDK trusted certificate storage can affect IDE-managed Maven/Gradle/HTTPS connections; external Git CLI certificate configuration is separate.",
       "acceptanceCheckpoints": [
-        "기업 TLS 연결에서 시스템 신뢰와 IDE Server Certificates 설정 경로를 확인한다.",
-        "IDE 로컬 인증서 추가·제거 뒤 IDE 관리 HTTPS 연결의 신뢰 결과를 확인한다.",
-        "외부 Git CLI 인증서 설정과의 분리, 인증 실패 진단, 취소·재시작 후 신뢰 상태를 확인한다."
+        "Settings > Appearance & Behavior > System Settings > Server Certificates에서 .crt/.cer/.pem 신뢰 루트를 추가·상세 조회·제거한다.",
+        "미신뢰 서버 안내에서 거부·재시도와 IDE 관리 Maven/Gradle/HTTPS 연결 결과를 확인한다.",
+        "재시작 뒤 IDE/JDK 신뢰와 외부 Git CLI 인증서 경로를 별도로 확인한다."
       ],
       "reviewEvidence": "official-2026.3-page-body",
       "directInstalledObservation": false,
@@ -2750,10 +2750,201 @@
       "reviewEvidence": "official-2026.3-page-body",
       "directInstalledObservation": false,
       "rocketbrainParityVerified": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-127",
+      "workflow": "JAR·WAR 등 Artifact 구성과 빌드",
+      "priority": "P1",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/working-with-artifacts.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/artifacts.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/create-jar-from-modules-dialog.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/output-layout-tab.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/project-structure-artifacts-java-fx-tab.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/maven-tab.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/validation-tab.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-068",
+        "IDEA-072",
+        "IDEA-073"
+      ],
+      "whySeparate": "Its Project Structure > Artifacts wizard, Build Artifacts action, run-config integration, and output are separate from application-server deployment.",
+      "conditions": "프로젝트 구조의 산출물 조립·Build Artifacts 명령·생성 파일은 서버 배포나 일반 증분 컴파일과 구분한다. JavaFX·WAR·서버 Validation은 조건부 변형이다.",
+      "acceptanceCheckpoints": [
+        "File > Project Structure > Artifacts에서 JAR from modules with dependencies, 시작 클래스, manifest, 출력 레이아웃을 설정한다.",
+        "Build > Build Artifacts에서 Build/Rebuild/Clean과 오류 결과 및 생성된 JAR/WAR 내용을 확인한다.",
+        "Run 구성의 Before Launch Build Artifacts, JAR 실행, 저장·재열기·취소를 확인한다."
+      ],
+      "reviewEvidence": "official-2026.3-page-body",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-128",
+      "workflow": "HTTP Client CLI로 .http 요청·테스트 실행",
+      "priority": "P2",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/http-client-cli.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-102",
+        "IDEA-OFFICIAL-GAP-061"
+      ],
+      "whySeparate": "The separately distributed HTTP Client CLI runs .http files and CI tests outside the in-IDE HTTP Client workflow.",
+      "conditions": "별도 배포 CLI는 IDE 플러그인과 실행·결과·CI 진입이 다르다. 공식 문서상 CLI는 Ultimate가 불필요하고 SSL 인증서 설정과 OAuth2 인증이 미지원이다.",
+      "acceptanceCheckpoints": [
+        "CLI 또는 컨테이너에서 .http 파일을 실행하고 환경·비밀 변수 선택을 확인한다.",
+        "요청·응답·테스트 상태·출력 레벨·응답 파일과 실패 종료 코드를 확인한다.",
+        "IDE HTTP Client와 결과를 대조하고 공식 미지원 SSL/OAuth2 상황의 안내를 확인한다."
+      ],
+      "reviewEvidence": "official-2026.3-page-body",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-129",
+      "workflow": "클래스·파일·패키지·디렉터리 Copy 리팩터링",
+      "priority": "P1",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/copy-dialog.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-014",
+        "IDEA-028"
+      ],
+      "whySeparate": "Refactor | Copy duplicates a source under a new name/location; Move changes ownership and references.",
+      "conditions": "Entry, cancellation, error behavior, and persisted result remain to be observed in the installed product.",
+      "acceptanceCheckpoints": [
+        "Project/Editor의 Refactor | Copy 진입과 취소",
+        "새 이름, 대상 디렉터리·패키지·소스 루트 선택 및 경로 생성",
+        "Open in editor와 대상 충돌·생성 결과 확인"
+      ],
+      "reviewEvidence": "official-2026.3-ui-reference-page-body",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false,
+      "sourceProposalId": "IDEA-UIREF-PROPOSAL-01"
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-130",
+      "workflow": "열린 파일의 외부 변경과 미저장 편집 충돌 해결",
+      "priority": "P0",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/file-cache-conflict.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-013",
+        "IDEA-OFFICIAL-GAP-109"
+      ],
+      "whySeparate": "External disk changes conflicting with an unsaved buffer trigger a choice/diff dialog beyond ordinary autosave/revert.",
+      "conditions": "Entry, cancellation, error behavior, and persisted result remain to be observed in the installed product.",
+      "acceptanceCheckpoints": [
+        "미저장 편집 중 외부 프로세스로 같은 파일 변경 시 충돌 대화창 표시",
+        "Load FS Changes와 Keep Memory Changes의 서로 다른 파일·편집기 결과",
+        "Show Difference에서 좌우 버전 비교·병합·취소 뒤 저장 결과 확인"
+      ],
+      "reviewEvidence": "official-2026.3-ui-reference-page-body",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false,
+      "sourceProposalId": "IDEA-UIREF-PROPOSAL-02"
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-131",
+      "workflow": "IDE HTTP/SOCKS 프록시 설정과 연결 검사",
+      "priority": "P1",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/settings-http-proxy.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-112",
+        "IDEA-GAP-GHE-IMPORT-001"
+      ],
+      "whySeparate": "Proxy routing, authentication, and Check Connection differ from TLS certificate trust and Git CLI settings.",
+      "conditions": "IDE HTTP proxy settings do not automatically configure external Git CLI networking.",
+      "acceptanceCheckpoints": [
+        "Settings | HTTP Proxy에서 No proxy/Auto-detect/PAC/Manual HTTP·SOCKS 전환",
+        "인증·예외 호스트·Remember와 Clear Passwords 상태 확인",
+        "Check Connection 성공·실패·취소 확인; Git CLI 경로에 동일 설정이 적용된다고 가정하지 않음"
+      ],
+      "reviewEvidence": "official-2026.3-ui-reference-page-body",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false,
+      "sourceProposalId": "IDEA-UIREF-PROPOSAL-03"
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-132",
+      "workflow": "Swing GUI Designer 폼 설정과 생성 산출물",
+      "priority": "P2",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/gui-designer.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/design-gui-using-swing.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-014",
+        "IDEA-120"
+      ],
+      "whySeparate": "Swing GUI form editing and generated classes are separate from JavaFX and ordinary new-file templates; plugin-gated.",
+      "conditions": "Swing UI Designer plugin must be separately installed and enabled; Gradle delegated builds have the documented source-generation constraint.",
+      "acceptanceCheckpoints": [
+        "Swing GUI form 생성·열기와 레이아웃 매니저 선택",
+        "바이너리 클래스/Java 소스 생성 방식 전환 및 빌드 결과 확인",
+        "Gradle 위임 시 Java 소스 생성 제한과 재열기 결과 확인"
+      ],
+      "reviewEvidence": "official-2026.3-ui-reference-page-body",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false,
+      "sourceProposalId": "IDEA-UIREF-PROPOSAL-04"
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-133",
+      "workflow": "버전 관리·DB 인증 정보 저장 방식 선택",
+      "priority": "P1",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/reference-ide-settings-password-safe.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-090",
+        "IDEA-105",
+        "IDEA-112"
+      ],
+      "whySeparate": "Protected-resource password persistence is a global credential policy, not VCS/DB account setup itself.",
+      "conditions": "Storage options and external credential store availability are platform-dependent; compare on Windows.",
+      "acceptanceCheckpoints": [
+        "Settings | Passwords에서 Windows에서 사용 가능한 KeePass/저장 안 함 선택",
+        "재시작 후 보호 리소스 재접속 시 기억·재입력 결과",
+        "자격 증명 갱신은 선택한 외부 저장소에서 수행되는 범위 표시; 비밀값 노출 없음"
+      ],
+      "reviewEvidence": "official-2026.3-ui-reference-page-body",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false,
+      "sourceProposalId": "IDEA-UIREF-PROPOSAL-05"
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-134",
+      "workflow": "프로젝트 열기 때 Run/Debug 구성 자동 시작",
+      "priority": "P1",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/settings-tools-startup-tasks.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-073",
+        "IDEA-074"
+      ],
+      "whySeparate": "Startup Tasks runs saved configurations at project open; ordinary Run and compound launch require an explicit launch.",
+      "conditions": "Entry, cancellation, error behavior, and persisted result remain to be observed in the installed product.",
+      "acceptanceCheckpoints": [
+        "Settings | Tools | Startup Tasks에서 기존 구성 추가·편집·제거",
+        "프로젝트 재열기 때 해당 실행 구성이 자동 시작되는지 확인",
+        "Shared 선택과 공유 가능 구성 제한·저장 범위 확인"
+      ],
+      "reviewEvidence": "official-2026.3-ui-reference-page-body",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false,
+      "sourceProposalId": "IDEA-UIREF-PROPOSAL-06"
     }
   ],
   "deduplication": {
-    "candidateRecords": 126,
+    "candidateRecords": 134,
     "variantGroups": [
       {
         "group": "local-open",
@@ -2799,8 +2990,8 @@
     "acceptanceGatesNotIndependentFlows": [
       "IDEA-OFFICIAL-GAP-032"
     ],
-    "independentFlowGroupsAmongRecords": 121,
-    "newIndependentCandidateGroupsComparedWithBaselineAndPriorSupplementalRequirements": 116,
+    "independentFlowGroupsAmongRecords": 129,
+    "newIndependentCandidateGroupsComparedWithBaselineAndPriorSupplementalRequirements": 124,
     "note": "These are requirement candidates, not implemented or directly observed features. Source-specific import variants and the existing GHE gap are not counted again as separate independent workflows. The second pass added 37 candidate groups; grouped web tools and CLI operations contain multiple variants. These counts are planning units, not an exact count of individual product commands.",
     "secondPassProvisional": {
       "newCandidatePageLinks": 50,
@@ -2813,6 +3004,24 @@
     "priorityResidualPass": {
       "newGroups": 8,
       "note": "Eight additional entry/result groups were separated from local project import, scratch files, global settings, and IDE repair. Counts remain planning units with no installed parity conclusion."
+    },
+    "residualNonuiPass": {
+      "newGroups": 2,
+      "note": "Artifact assembly and external HTTP Client CLI have distinct entry/results; the common Confirm Drop page is deduplicated to DG-NEW-DROP-OBJECT."
+    },
+    "uiReferencePass": {
+      "newGroups": 6,
+      "overlapWithPriorViewPages": [
+        757,
+        758,
+        759,
+        808,
+        835,
+        916,
+        937,
+        960
+      ],
+      "note": "Copy, external-file conflict, proxy, Swing GUI Designer, password storage, and startup tasks are six separate entry/result groups. Server Certificates is deduplicated to candidate 121."
     }
   },
   "exclusions": [
@@ -2832,7 +3041,7 @@
       "reason": "기존 IDEA-073과 별도 키맵·실행 기록 요구의 하위 검증으로 다룬다."
     }
   ],
-  "notYetScreenedDeeply": "493 official topic pages remain at title-level after this 145-page priority residual body pass. Additional 218 non-UI bodies were cached but not counted as reviewed; UI Reference 275 pages are assigned to a separate review.",
+  "notYetScreenedDeeply": "All 1244 unique official page bodies received a first screen. Many pages were read through headings/opening/condition passages rather than every procedure. Original installed UI and Rocketbrain parity remain unverified in this documentation audit.",
   "nextAuditAction": "View/Appearance/Tool Windows/Plugins의 실제 사용자 조작을 공식 본문과 원본 설치본에서 대조하고, 남은 제목 기반 문서의 P0/P1 연결을 재검증한다.",
   "bodyReview": "docs/idea-official-body-review-20261202.json",
   "bodyReviewedFromFormerUnknown": 255,
@@ -2841,5 +3050,9 @@
   "viewCustomizationReview": "docs/idea-view-customization-20261202.json",
   "viewCustomizationBodyReviewedCount": 18,
   "priorityResidualBodyReview": "docs/idea-priority-residual-body-review-20261202.json",
-  "priorityResidualBodyReviewedCount": 145
+  "priorityResidualBodyReviewedCount": 145,
+  "residualNonuiBodyReview": "docs/idea-residual-nonui-body-review-20261202.json",
+  "residualNonuiBodyReviewedCount": 218,
+  "uiReferenceBodyReview": "docs/idea-ui-reference-body-review-20261202.json",
+  "uiReferenceBodyReviewedCount": 283
 }

@@ -16,7 +16,7 @@ const inventory = read(inventoryFile);
 const summaries = read(path.join(cacheRoot, 'idea-residual-nonui-summaries.json')).summaries;
 if (fs.existsSync(reviewFile) && classification.priorityResidualBodyReview === 'docs/idea-priority-residual-body-review-20261202.json') {
   const prior = read(reviewFile);
-  if (prior.entries.length !== 145 || classification.bodyReviewedCount !== 751 || gaps.candidates.length !== 126) {
+  if (prior.entries.length !== 145 || classification.bodyReviewedCount < 751 || gaps.candidates.length < 126) {
     throw new Error('Existing priority review is incomplete or inconsistent');
   }
   console.log(JSON.stringify({ alreadyApplied: true, reviewed: prior.entries.length, bodyReviewed: classification.bodyReviewedCount }));
@@ -94,7 +94,7 @@ const reviewed = selected.map(page => {
     verdict: correction?.verdict ?? prior.class, relatedIds,
     decisionReason: correction?.reason ?? retainedReason(prior, page),
     condition: correction?.condition ?? null,
-    evidence: { headings: page.headings.slice(0, 6), procedureCount: page.procedureCount, opening: page.firstProse.slice(0, 360), conditionLines: page.conditionLines.slice(0, 3) },
+    evidence: { headings: page.headings.slice(0, 6), procedureCount: page.procedureCount },
     reviewDepth: correction ? 'official-body-action-and-condition-passages' : 'official-body-headings-opening-and-condition-passages',
     directInstalledObservation: false, rocketbrainParityVerified: false,
     uncertainty: 'Public documentation only. Original installed UI, enablement in a concrete project, and Rocketbrain parity remain unverified.'

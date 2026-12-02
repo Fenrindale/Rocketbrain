@@ -18,6 +18,10 @@ const datagrip = read('datagrip-functional-inventory-20261202.json');
 const ideaTopics = read('idea-official-topic-classification-20261202.json');
 const ideaBodyReview = read('idea-official-body-review-20261202.json');
 const ideaProvisionalReview = read('idea-official-provisional-body-review-20261202.json');
+const ideaPriorityReview = read('idea-priority-residual-body-review-20261202.json');
+const ideaResidualReview = read('idea-residual-nonui-body-review-20261202.json');
+const ideaUiReview = read('idea-ui-reference-body-review-20261202.json');
+const ideaViewReview = read('idea-view-customization-20261202.json');
 const datagripTopics = read('datagrip-p0-topic-triage-20261202.json');
 const ideaGaps = read('idea-official-gap-triage-20261202.json');
 const keymap = read('keymap-current-audit-20261202.json');
@@ -42,6 +46,27 @@ assert.equal(ideaBodyReview.entries.length, 255);
 unique(ideaBodyReview.entries.map(row => row.officialUrl), 'IntelliJ second-pass documentation URLs');
 assert.equal(ideaProvisionalReview.checkedBodyCount, ideaProvisionalReview.entries.length);
 unique(ideaProvisionalReview.entries.map(row => row.officialUrl), 'IntelliJ provisional-mapping documentation URLs');
+const ideaBodyEvidence = [
+  ...ideaBodyReview.entries,
+  ...ideaProvisionalReview.entries,
+  ...ideaPriorityReview.entries,
+  ...ideaResidualReview.entries,
+  ...ideaUiReview.entries,
+  ...ideaViewReview.pages,
+];
+const bodyByUrl = new Map();
+for (const row of ideaBodyEvidence) {
+  assert.match(row.bodySha256, /^[0-9a-f]{64}$/, `missing body SHA: ${row.officialUrl}`);
+  for (const evidence of [row.evidence, row.bodyEvidence]) {
+    if (!evidence) continue;
+    assert.ok(!Object.hasOwn(evidence, 'opening'), `raw official opening in public ledger: ${row.officialUrl}`);
+    assert.ok(!Object.hasOwn(evidence, 'conditionLines'), `raw official condition lines in public ledger: ${row.officialUrl}`);
+  }
+  const earlier = bodyByUrl.get(row.officialUrl);
+  if (earlier) assert.equal(earlier, row.bodySha256, `body SHA drift: ${row.officialUrl}`);
+  bodyByUrl.set(row.officialUrl, row.bodySha256);
+}
+sameIds(ideaTopics.entries.map(row => row.url), bodyByUrl.keys(), 'IntelliJ official body coverage');
 assert.equal(datagripTopics.rows.length, 557);
 unique(datagripTopics.rows.map(row => row.url), 'DataGrip documentation URLs');
 assert.equal(Object.values(datagripTopics.counts.byVerdict).reduce((sum, count) => sum + count, 0), datagripTopics.rows.length);
@@ -68,7 +93,7 @@ assert.equal(idea.summary.originalFullFlowParityVerified, 0);
 assert.equal(datagrip.summary.originalFullFlowParityVerified, 0);
 
 console.log(`Reference census consistent: ${idea.rows.length}+${datagrip.rows.length} baseline rows; ` +
-  `${ideaTopics.entries.length}+${datagripTopics.rows.length} official topics; ` +
+  `${bodyByUrl.size}/${ideaTopics.entries.length} IntelliJ official bodies captured; ${datagripTopics.rows.length} DataGrip topics; ` +
   `${ideaGaps.deduplication.newIndependentCandidateGroupsComparedWithBaselineAndPriorSupplementalRequirements} new IntelliJ workflow groups; ` +
   `${datagripTopics.newIndependentCandidates.length} DataGrip workflow candidates; ` +
   `${vendors.length} DataGrip providers (29 complete, 22 basic); ` +
