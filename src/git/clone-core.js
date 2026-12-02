@@ -25,7 +25,8 @@ function validateCloneRequest(input) {
   if (/^[a-z][a-z\d+.-]*:\/\//i.test(remote)) {
     remoteUrl = new URL(remote);
     if (!['https:', 'http:', 'ssh:', 'git:', 'file:'].includes(remoteUrl.protocol) ||
-        remoteUrl.username || remoteUrl.password || remoteUrl.hash || remoteUrl.search) {
+        (remoteUrl.username && !(remoteUrl.protocol === 'ssh:' && remoteUrl.username === 'git')) ||
+        remoteUrl.password || remoteUrl.hash || remoteUrl.search) {
       throw Error('Use a supported repository URL without embedded credentials.');
     }
   } else if (!/^[^@\s]+@[^:\s]+:.+/.test(remote) && !path.isAbsolute(remote)) {
@@ -47,9 +48,10 @@ function validateCloneRequest(input) {
   if (input.provider !== 'url' && server) {
     const scpHost = !remoteUrl && /^([^@\s]+)@([^:\s]+):(.+)$/.exec(remote)?.[2];
     const remoteHost = remoteUrl?.hostname || scpHost;
-    if (!remoteHost || remoteHost.toLowerCase() !== new URL(server).hostname.toLowerCase() ||
+    if ((remoteUrl && !['https:', 'ssh:'].includes(remoteUrl.protocol)) ||
+        !remoteHost || remoteHost.toLowerCase() !== new URL(server).hostname.toLowerCase() ||
         (remoteUrl?.protocol === 'https:' && remoteUrl.origin.toLowerCase() !== server.toLowerCase())) {
-      throw Error('The repository URL must belong to the selected account server.');
+      throw Error('Use an HTTPS or SSH repository URL on the selected account server.');
     }
   }
   if (input.token && (!remoteUrl || remoteUrl.protocol !== 'https:' || !server || remoteUrl.origin.toLowerCase() !== server.toLowerCase())) {

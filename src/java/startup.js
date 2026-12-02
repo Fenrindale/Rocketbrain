@@ -23,7 +23,12 @@ function registerJavaAutostart(vscode,start,reportError,allowsStart=()=>true) {
         admitted=false;
         check();
       }
-    }).catch(reportError);
+    }).catch(error => {
+      // A failed launch must not permanently consume the automatic start slot.
+      // A later Java document, workspace change, or trust grant can retry it.
+      admitted = false;
+      if (!closed) reportError(error);
+    });
   }
   async function inspect() {
     if (!eligible()) return;

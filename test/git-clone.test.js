@@ -157,6 +157,13 @@ test('account URL, destination, depth and progress validation are explicit', () 
     url: 'https://ghe.example.invalid/a.git', destination }), /GitHub Enterprise/);
   assert.throws(() => validateCloneRequest({ provider: 'url', url: 'https://example.invalid/a.git',
     destination, shallow: true, depth: 0 }), /1 to 1000000/);
+  assert.equal(validateCloneRequest({ provider: 'githubEnterprise', server: 'https://ghe.example.invalid',
+    url: 'ssh://git@ghe.example.invalid/team/repo.git', destination }).url,
+  'ssh://git@ghe.example.invalid/team/repo.git');
+  assert.throws(() => validateCloneRequest({ provider: 'githubEnterprise', server: 'https://ghe.example.invalid',
+    url: 'ssh://user:secret@ghe.example.invalid/team/repo.git', destination }), /without embedded credentials/);
+  assert.throws(() => validateCloneRequest({ provider: 'githubEnterprise', server: 'https://ghe.example.invalid',
+    url: 'http://ghe.example.invalid/team/repo.git', destination }), /HTTPS or SSH/);
   assert.deepEqual(progressFromLine('Receiving objects: 42% (42/100)'), { phase: 'receiving', percent: 42 });
 });
 

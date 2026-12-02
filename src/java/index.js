@@ -39,6 +39,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
   let client, lastSettings, fileWatcher, debuggerController, disposing, containerOwner, definitionReadiness, epoch = 0;
   let workspaceMode, setup, autostart;
   let setupPrompted = false;
+  let definitionRetryAt = 0;
   const javaModeActive = () => javaEngineAllowed(desktop, workspaceMode, vscode.workspace.textDocuments);
   const canStartDesktop = () => javaModeActive() && Boolean(vscode.workspace.workspaceFolders?.length ||
     vscode.workspace.textDocuments.some(document => document.uri.scheme === 'file' && ['java', 'kotlin', 'groovy'].includes(document.languageId)));
@@ -624,12 +625,20 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
   update('stopped', 'Java server is stopped.');
   subscriptions.push(registerJavaDefinitionStartup(vscode, {
     async start(token) {
-      await api.start();
-      return Boolean(await definitionReadiness?.wait(token));
+      // An unexpected JDT exit sets state to error. Let a subsequent native
+      // definition request recover the server without requiring a palette command.
+      if (state.state === 'error' && Date.now() < definitionRetryAt) return false;
+      try {
+        await api.start();
+        return Boolean(await definitionReadiness?.wait(token));
+      } catch (error) {
+        definitionRetryAt = Date.now() + 10000;
+        throw error;
+      }
     },
     provider: document => client?.getFeature('textDocument/definition')?.getProvider(document),
     isAvailable: () => {
-      if (disposed || containerOwner || state.state === 'error' || !javaModeActive() || !vscode.workspace.isTrusted) return false;
+      if (disposed || containerOwner || !javaModeActive() || !vscode.workspace.isTrusted) return false;
       if (!config().get('enabled', true)) return false;
       if (client) return true;
       const paths = enginePaths();

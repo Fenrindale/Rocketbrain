@@ -64,3 +64,42 @@ test('the Database Output command opens the native result container on its Outpu
   await results.focus();
   assert.equal(messages.at(-1).type, 'focusResults');
 });
+
+test('query plans follow their SQL editor and remain bounded in the shared Database Output view', async () => {
+  const commands = [], messages = [];
+  let activeEditorChanged, receive;
+  const vscode = {
+    Uri: { joinPath: (...parts) => path.posix.join(...parts) },
+    commands: { executeCommand: async name => commands.push(name) },
+    window: {
+      onDidChangeActiveTextEditor(handler) { activeEditorChanged = handler; return { dispose() {} }; },
+      showErrorMessage: message => assert.fail(message)
+    }
+  };
+  const results = new ResultsView(vscode, { extensionUri: '/extension', subscriptions: [] });
+  const view = { visible: true, show() {}, onDidDispose() {}, webview: {
+    cspSource: 'https://rocketbrain.test', asWebviewUri: uri => uri,
+    postMessage: message => messages.push(structuredClone(message)),
+    onDidReceiveMessage: handler => { receive = handler; return { dispose() {} }; }
+  } };
+  results.resolveWebviewView(view);
+  await receive({ type: 'ready' });
+  const first = await results.publishQueryPlan({ raw: '{"query_block":{}}', nodes: [{ id: 'n1', name: 'Table scan' }] },
+    { sourceUri: 'file:/a.sql', clientLabel: 'Console A' });
+  assert.equal(commands.at(-1), 'rocketbrain.results.focus');
+  assert.equal(messages.at(-1).type, 'focusQueryPlan');
+  assert.equal(messages.findLast(item => item.type === 'queryPlans').entries[0].id, first);
+  await results.publishQueryPlan({ raw: 'plan B' }, { sourceUri: 'file:/b.sql', clientLabel: 'Console B' });
+  const secondClientId = results.activeClientId;
+  activeEditorChanged({ document: { uri: { toString: () => 'file:/a.sql' } } });
+  assert.equal(results.activeClientId, results.queryPlans[0].clientId);
+  activeEditorChanged({ document: { uri: { toString: () => 'file:/b.sql' } } });
+  assert.equal(messages.findLast(item => item.type === 'queryPlans').activeClientId, secondClientId);
+  for (let index = 0; index < 8; index++) {
+    await results.publishQueryPlan({ raw: 'plan ' + index }, { sourceUri: 'file:/b.sql', clientLabel: 'Console B' });
+  }
+  assert.equal(results.queryPlans.length, 8);
+  assert.equal(results.queryPlans.some(item => item.id === first), false);
+  activeEditorChanged({ document: { uri: { toString: () => 'file:/a.sql' } } });
+  assert.equal(results.activeClientId, secondClientId);
+});

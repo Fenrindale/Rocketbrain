@@ -34,6 +34,7 @@ class ResultsView {
     this.canFocusQueryEditor = canFocusQueryEditor;
     this.selectedResultId = undefined;
     this.databaseOutput = createDatabaseOutput();
+    this.queryPlans = [];
     this.activeClientId = undefined;
     this.viewGeneration = 0;
     this.viewReady = false;
@@ -56,8 +57,9 @@ class ResultsView {
     const script = view.webview.asWebviewUri(v.Uri.joinPath(root, 'results.js'));
     const style = view.webview.asWebviewUri(v.Uri.joinPath(root, 'results.css'));
     view.webview.html = `<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${view.webview.cspSource}; script-src 'nonce-${nonce}';"><link rel="stylesheet" href="${style}"><title>Query Results</title></head><body data-result-object-definition="${Boolean(this.openObjectDefinition)}" data-stream-import="${Boolean(this.streamImportAction)}">
-<div id="database-output-tabs" role="group" aria-label="Database Output tabs"><button id="database-output-show-results" type="button" aria-controls="result-content" aria-pressed="true">Results</button><button id="database-output-show-output" type="button" aria-controls="database-output" aria-pressed="false" aria-keyshortcuts="Alt+8">Output</button><span class="spacer"></span><label for="database-output-client">Console</label><select id="database-output-client" aria-label="Database console"><option value="active">Current console</option><option value="all">All consoles</option></select></div>
+<div id="database-output-tabs" role="group" aria-label="Database Output tabs"><button id="database-output-show-output" type="button" aria-controls="database-output" aria-pressed="false" aria-keyshortcuts="Alt+8">Output</button><button id="database-output-show-results" type="button" aria-controls="result-content" aria-pressed="true">Result</button><button id="database-output-show-plan" type="button" aria-controls="database-query-plan" aria-pressed="false" disabled>Query Plan</button><span class="spacer"></span><label for="database-output-client">Session client</label><select id="database-output-client" aria-label="Session client"><option value="active">Active editor</option><option value="all">All clients</option></select></div>
 <section id="database-output" aria-label="Database execution output" tabindex="-1" hidden><div id="database-output-controls"><button id="database-output-clear" type="button" disabled>Clear Output</button></div><p id="database-output-empty">Run SQL to see its execution output here.</p><ol id="database-output-log" tabindex="0" aria-label="SQL execution log"></ol></section>
+<section id="database-query-plan" aria-label="Database query plan" tabindex="-1" hidden><div id="database-plan-controls"><span id="database-plan-title"></span><span class="spacer"></span><button id="database-plan-copy" type="button" disabled>Copy Original Query Plan</button><button id="database-plan-raw-toggle" type="button" aria-pressed="false" disabled>Raw</button></div><p id="database-plan-empty">Run Explain Plan or Explain Analyse to view a query plan.</p><ol id="database-plan-tree" aria-label="Query plan operators"></ol><pre id="database-plan-raw" hidden></pre></section>
 <header id="result-toolbar"><div class="brand">QUERY RESULTS</div><div id="source">Offline demo · SQLite</div><span class="spacer"></span><label for="result-view">View</label><select id="result-view" disabled><option value="grid">Grid</option><option value="record">Record</option><option value="tree">Tree</option><option value="text">Text</option><option value="transpose">Transpose</option><option value="chart">Chart</option><option value="compare">Compare</option><option value="map" disabled>Map</option></select><button id="copy" disabled>Copy TSV</button><label for="export-format">Format</label><select id="export-format" disabled><option value="csv">CSV</option><option value="json">JSON</option><option value="xlsx">Excel XLSX</option><option value="insert">SQL INSERT</option><option value="extractor">Custom Extractor</option></select><button id="export" disabled>Export CSV</button><button id="pin-result" aria-pressed="false" disabled>Pin Result</button><button id="rename-result" disabled>Rename Result</button><button id="close-result">Close Result</button><button id="focus-query-editor" hidden>Focus Query Editor</button></header>
 <nav id="tabs" role="tablist" aria-label="Query result history" tabindex="-1"></nav><section id="result-content" role="tabpanel" tabindex="0">
 <div id="result-query-tools" hidden><button id="show-result-sql" type="button" aria-expanded="false" aria-controls="result-sql" disabled>Show Result SQL</button></div>
@@ -90,6 +92,7 @@ class ResultsView {
         if (this.view !== view) return;
         this.viewReady = true;
         this.sendDatabaseOutput();
+        this.sendQueryPlans();
         this.send();
         await this.postFocus();
         return;
@@ -98,6 +101,17 @@ class ResultsView {
         if (this.view === view && this.viewReady && view.visible) {
           this.databaseOutput.clear();
           this.sendDatabaseOutput();
+        }
+        return;
+      }
+      if (msg.type === 'manageDatabaseSessions') {
+        if (this.view === view && this.viewReady && view.visible) await v.commands.executeCommand('rocketbrain.manageSessions');
+        return;
+      }
+      if (msg.type === 'copyDatabasePlan') {
+        if (this.view === view && this.viewReady && view.visible && typeof msg.id === 'string') {
+          const plan = this.queryPlans.find(item => item.id === msg.id);
+          if (plan) await v.env.clipboard.writeText(plan.raw);
         }
         return;
       }
@@ -295,15 +309,38 @@ class ResultsView {
     if (this.viewReady) this.view?.webview.postMessage({ type: 'databaseOutput', entries: this.databaseOutput.snapshot(),
       activeClientId: this.activeClientId });
   }
+  sendQueryPlans() {
+    if (this.viewReady) this.view?.webview.postMessage({ type: 'queryPlans', entries: this.queryPlans,
+      activeClientId: this.activeClientId });
+  }
+  async publishQueryPlan(report, { sourceUri, clientLabel } = {}) {
+    if (typeof report?.raw !== 'string' || !report.raw || Buffer.byteLength(report.raw, 'utf8') > 512 * 1024) {
+      throw Error('A captured query plan is required.');
+    }
+    const clientId = crypto.createHash('sha256').update(String(sourceUri || clientLabel || 'SQL console')).digest('hex').slice(0, 16);
+    const plan = { id: crypto.randomUUID(), clientId, clientLabel: String(clientLabel || 'SQL console').slice(0, 100),
+      engine: String(report.engine || ''), measured: Boolean(report.measured), capturedAt: new Date().toISOString(),
+      raw: report.raw, nodes: Array.isArray(report.nodes) ? report.nodes.slice(0, 400).map(node => ({
+        id: node.id, depth: node.depth, name: node.name, costs: node.costs, rows: node.rows, actual: node.actual
+      })) : [], warnings: Array.isArray(report.warnings) ? report.warnings.slice(0, 20) : [] };
+    this.queryPlans.push(plan);
+    if (this.queryPlans.length > 8) this.queryPlans.shift();
+    this.activeClientId = clientId;
+    this.sendQueryPlans();
+    await this.focus('focusQueryPlan');
+    return plan.id;
+  }
   followQueryEditor(editor) {
     const uri = editor?.document?.uri?.toString?.();
     if (!uri) return;
     const record = this.history.findLast(item => this.queryEditors.get(item)?.uri === uri);
-    if (record && record.clientId !== this.activeClientId) {
-      this.activeClientId = record.clientId;
+    const clientId = record?.clientId || crypto.createHash('sha256').update(uri).digest('hex').slice(0, 16);
+    if ((record || this.queryPlans.some(item => item.clientId === clientId)) && clientId !== this.activeClientId) {
+      this.activeClientId = clientId;
       this.sendDatabaseOutput();
+      this.sendQueryPlans();
       const selected = this.activeResult();
-      if (!selected?.hasDraft && !selected?.editBusy && selected?.state !== 'running') {
+      if (record && !selected?.hasDraft && !selected?.editBusy && selected?.state !== 'running') {
         this.selectedResultId = record.id;
         this.send();
       }

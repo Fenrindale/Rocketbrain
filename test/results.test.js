@@ -260,9 +260,31 @@ test('actual result Webview renders database values as text and routes history/c
     assert.equal(await page.locator('#database-output-log b').count(), 0);
     await page.getByRole('button', { name: 'Clear Output', exact: true }).click();
     await page.locator('#database-output-empty').waitFor();
-    await page.getByRole('button', { name: 'Results', exact: true }).click();
+    await page.getByRole('button', { name: 'Result', exact: true }).click();
     await page.locator('#grid').waitFor();
     assert.equal(await page.locator('tbody td').nth(1).textContent(), attack);
+  });
+
+  await t.test('Query Plan shares the Output header, keeps server text literal, and opens session management from the client selector', async () => {
+    const raw = '<svg onload="window.__xss=true">plan</svg>';
+    await host.publishQueryPlan({ raw, engine: 'mysql', nodes: [{ id: 'node-1', depth: 0,
+      name: '<img src=x onerror="window.__xss=true">', costs: [{ label: 'Cost', value: '1.25' }] }] },
+    { sourceUri: '<b>MySQL source</b>', clientLabel: 'Fixture console' });
+    await lastPost;
+    assert.equal(await page.locator('#database-query-plan').isVisible(), true);
+    assert.match(await page.locator('#database-plan-tree').textContent(), /Cost: 1\.25/);
+    assert.equal(await page.locator('#database-query-plan svg, #database-query-plan img').count(), 0);
+    await page.getByRole('button', { name: 'Raw', exact: true }).click();
+    assert.equal(await page.locator('#database-plan-raw').textContent(), raw);
+    await page.getByRole('button', { name: 'Copy Original Query Plan' }).click();
+    await page.waitForFunction(() => window.__completed.some(message => message.type === 'copyDatabasePlan'));
+    assert.equal(clipboard, raw);
+    await page.locator('#database-output-client').selectOption('__manage_sessions__');
+    await page.waitForFunction(() => window.__completed.some(message => message.type === 'manageDatabaseSessions'));
+    assert.equal(statementSelection.command, 'rocketbrain.manageSessions');
+    assert.equal(await page.locator('#database-output-client').inputValue(), 'active');
+    await page.getByRole('button', { name: 'Result', exact: true }).click();
+    assert.equal(await page.locator('#grid').isVisible(), true);
   });
 
   await t.test('the result toolbar shows captured SQL as literal text without rerunning it', async () => {
@@ -1151,7 +1173,7 @@ test('query result tabs support manual keyboard activation and route focus to th
   const last = host.begin('SELECT 2', 'MariaDB', { queryEditor: { uri: 'file:/last.sql', viewColumn: 2 } });
   host.finish(last, { columns: ['n'], rows: [[2]], rowCount: 1 });
   await host.focusDatabaseOutput();
-  const consoleChoice = page.getByRole('combobox', { name: 'Database console' });
+  const consoleChoice = page.getByRole('combobox', { name: 'Session client' });
   assert.equal(await page.locator('#database-output-log li').count(), 1);
   assert.match(await page.locator('#database-output-log').textContent(), /MariaDB/);
   await consoleChoice.selectOption('all');
@@ -1159,7 +1181,7 @@ test('query result tabs support manual keyboard activation and route focus to th
   await consoleChoice.selectOption(host.history.find(record => record.id === first).clientId);
   assert.equal(await page.locator('#database-output-log li').count(), 1);
   assert.match(await page.locator('#database-output-log').textContent(), /MySQL/);
-  await page.getByRole('button', { name: 'Results', exact: true }).click();
+  await page.getByRole('button', { name: 'Result', exact: true }).click();
   assert.equal(await page.locator('#query-result-' + first).getAttribute('aria-selected'), 'true');
   await consoleChoice.selectOption('active');
   activeEditorChanged({ document: { uri: { toString: () => 'file:/first.sql' } } });

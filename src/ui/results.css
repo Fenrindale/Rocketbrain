@@ -26,6 +26,14 @@
 .database-output-source { font-size: 11px; color: var(--vscode-descriptionForeground); overflow-wrap: anywhere; }
 .database-output-message { white-space: pre-wrap; overflow-wrap: anywhere; }
 #database-output-log [data-status="error"] .database-output-message { color: var(--vscode-errorForeground); }
+#database-query-plan { display:flex; flex-direction:column; flex:1; min-height:0; }
+#database-plan-controls { display:flex; align-items:center; gap:6px; padding:5px 12px; border-bottom:1px solid var(--vscode-panel-border); }
+#database-plan-title { font-size:11px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#database-plan-empty { padding:0 12px; color:var(--vscode-descriptionForeground); }
+#database-plan-tree, #database-plan-raw { flex:1; min-height:0; overflow:auto; margin:0; padding:8px 12px; }
+#database-plan-tree { list-style:none; }
+#database-plan-tree li { border-bottom:1px solid var(--vscode-panel-border); padding-top:4px; padding-bottom:4px; font-family:var(--vscode-editor-font-family, monospace); font-size:11px; white-space:pre-wrap; overflow-wrap:anywhere; }
+#database-plan-raw { font-family:var(--vscode-editor-font-family, monospace); font-size:11px; white-space:pre-wrap; overflow-wrap:anywhere; }
 #result-query-tools { padding: 5px 14px; }
 #running-result-tools { padding: 0 14px 6px; }
 #result-sql {

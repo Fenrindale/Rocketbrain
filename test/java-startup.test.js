@@ -113,6 +113,31 @@ test('standalone Java startup waits through Database mode and rechecks deferred 
   }
 });
 
+test('failed automatic Java startup is eligible again after a later Java file event', async () => {
+  let onOpen, starts = 0, errors = 0;
+  const workspace = { isTrusted: true, workspaceFolders: [], textDocuments: [],
+    onDidOpenTextDocument(fn) { onOpen = fn; return { dispose() {} }; },
+    onDidChangeWorkspaceFolders: () => ({ dispose() {} }),
+    onDidGrantWorkspaceTrust: () => ({ dispose() {} }) };
+  const startup = registerJavaAutostart({ workspace }, async () => {
+    starts++;
+    if (starts === 1) throw Error('JDT terminated before initialization');
+  }, () => { errors++; });
+  const java = { languageId: 'java', uri: { scheme: 'file' } };
+  try {
+    await tick();
+    onOpen(java);
+    await tick();
+    assert.equal(starts, 1);
+    assert.equal(errors, 1);
+    assert.equal(startup.admitted, false);
+    onOpen(java);
+    await tick();
+    assert.equal(starts, 2);
+    assert.equal(startup.admitted, true);
+  } finally { startup.dispose(); }
+});
+
 test('native definition requested during startup delegates once to the real provider', async () => {
   const document = { version: 1 };
   const position = { line: 2, character: 10 };
@@ -159,6 +184,29 @@ test('native definition abandons requests when setup is missing or source change
   allowed = true;
   assert.equal(await definition(document, {}, token), undefined);
   assert.equal(starts, 1);
+});
+
+test('a definition request can retry after a language server start error', async () => {
+  let definition, starts = 0, available = true;
+  const target = { uri: 'file:///Recovered.java' };
+  const document = { version: 1, isClosed: false };
+  const token = { isCancellationRequested: false };
+  registerJavaDefinitionStartup({ languages: {
+    registerDefinitionProvider(_selector, provider) { definition = provider.provideDefinition; }
+  } }, {
+    async start() {
+      starts++;
+      if (starts === 1) throw Error('JDT exited');
+    },
+    provider: () => starts > 1 && { provideDefinition: () => target },
+    isAvailable: () => available
+  });
+  assert.equal(await definition(document, {}, token), undefined);
+  assert.equal(starts, 1);
+  assert.equal(await definition(document, {}, token), target);
+  assert.equal(starts, 2);
+  available = false;
+  assert.equal(await definition(document, {}, token), undefined);
 });
 
 test('Java definitions wait for the project import signal and stop waiting on cancellation', async () => {

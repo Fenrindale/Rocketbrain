@@ -123,7 +123,10 @@ test('Desktop source and bundled resolvers select the same familiar defaults', (
   assert.deepEqual(keys('editor.action.smartSelect.shrink'), ['ctrl+shift+w']);
   assert.deepEqual(keys('workbench.action.debug.continue'), ['f9']);
   assert.deepEqual(keys('rocketbrain.java.workbench.debug'), ['shift+f9', 'alt+shift+f9']);
-  assert.deepEqual(keys('rocketbrain.java.workbench.run'), ['shift+f10', 'alt+shift+f10']);
+  assert.deepEqual(keys('rocketbrain.java.workbench.run'), ['shift+f10']);
+  assert.deepEqual(keys('rocketbrain.desktop.pickRunConfiguration'), ['alt+shift+f10']);
+  assert.match(source.find(row => row[1] === 'rocketbrain.desktop.pickRunConfiguration')[2],
+    /intellij.*!inQuickInput && !inDebugMode/);
   assert.deepEqual(keys('rocketbrain.java.debugContextConfiguration'), ['shift+f9']);
   assert.deepEqual(keys('rocketbrain.java.runContextConfiguration'), ['shift+f10']);
   assert.match(source.find(row => row[1] === 'rocketbrain.java.runContextConfiguration')[2], /intellij.*!inDebugMode.*editorTextFocus.*editorLangId == java/);

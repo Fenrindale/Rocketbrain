@@ -123,6 +123,19 @@ interface DataSourceDialogState {
 	problem: { kind: string; message: string } | null;
 }
 
+interface RunConfigurationDialogState {
+	sessionId: string; selectedId: string | null; restricted: boolean; busy: boolean;
+	configurations: { id: string; name: string; type: string; dirty: boolean; created: boolean; invalid: boolean }[];
+	selected: { id: string; type: string; name: string; projectUri: string; mainClass: string;
+		projectName: string; javaHome: string; args: string[]; vmArgs: string[];
+		environmentKeys: string[]; beforeLaunch: { tool?: string; name?: string } | null; beforeLaunchTaskId: string | null;
+		beforeLaunchChoices: { id: string; name: string; tool: string }[] } | null;
+	projects: { uri: string; name: string; tool: string; jdk: string | null; buildOnly: boolean }[];
+	problem: { step: string; message: string } | null;
+	lastApply: { attempted: number; applied: number; partial: boolean } | null;
+	actions: { add: boolean; apply: boolean; ok: boolean; run: boolean; cancel: boolean };
+}
+
 const shellStyles = ''; // ROCKETBRAIN WORKBENCH CSS
 const modeKey = 'rocketbrain.workspaceMode';
 const firstRunKey = 'rocketbrain.workbench.firstRunComplete.v1';
@@ -412,6 +425,7 @@ class RocketbrainWorkbench {
 	private readonly toolWindowHeaderButtons = new Map<ToolWindowPart, HTMLButtonElement>();
 	private readonly toolWindowMenuItems: { dispose(): void }[] = [];
 	private projectImportMenuItem: { dispose(): void } | undefined;
+	private runConfigurationMenuItem: { dispose(): void } | undefined;
 	private databaseScriptMenuItem: { dispose(): void } | undefined;
 	private versionControlMenuItem: { dispose(): void } | undefined;
 	private versionControlMenuKind: 'git' | 'vcs' | undefined;
@@ -760,6 +774,9 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.promptForm', (_, request: DialogRequest) => this.promptForm(request)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.cloneRepositoryDialog', () => this.openCloneRepository()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.newProjectDialog', () => this.openNewProject()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.runConfigurationsDialog', (_, options?: { selectedId?: string }) =>
+			this.openRunConfigurations(options)));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.pickRunConfiguration', () => this.pickRunConfiguration()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.dataSourcesDialog', (_, options?: { selectedId?: string; engine?: string; startAdd?: boolean }) =>
 			this.openDataSourcesAndDrivers(options)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.newDataSourceDialog', () =>
@@ -1644,8 +1661,24 @@ class RocketbrainWorkbench {
 			status.textContent = state.error || state.info || state.progress;
 		};
 		const validDestination = () => /^(?:[a-zA-Z]:[\\/]|\\\\|\/)/.test(state.destination.trim());
+		const validEnterpriseRemote = () => {
+			try {
+				const raw = state.server.trim();
+				const server = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`);
+				if (server.protocol !== 'https:' || server.username || server.password || server.search || server.hash || server.pathname !== '/') return false;
+				const remote = state.url.trim();
+				const scp = /^git@([^:\s]+):\S+/.exec(remote);
+				if (scp) return scp[1].toLowerCase() === server.hostname.toLowerCase();
+				const repository = new URL(remote);
+				return repository.hostname.toLowerCase() === server.hostname.toLowerCase() &&
+					(repository.protocol === 'ssh:' && (!repository.username || repository.username === 'git') ||
+						repository.protocol === 'https:' && repository.origin.toLowerCase() === server.origin.toLowerCase()) &&
+					!repository.password && !repository.search && !repository.hash &&
+					(repository.protocol === 'ssh:' || !repository.username);
+			} catch { return false; }
+		};
 		const validClone = () => !state.busy && Boolean(state.url.trim()) && validDestination() &&
-			(state.provider === 'url' || Boolean(state.accountLabels[state.provider] &&
+			(state.provider === 'url' || state.provider === 'githubEnterprise' && validEnterpriseRemote() || Boolean(state.accountLabels[state.provider] &&
 				state.selectedRepository[state.provider] === state.url)) &&
 			(!state.shallow || Number.isInteger(state.depth) && state.depth >= 1 && state.depth <= 1000000);
 		const pollStatus = async () => {
@@ -1676,6 +1709,8 @@ class RocketbrainWorkbench {
 			const result = await command('rocketbrain.cloneRepository', {
 				provider: state.provider, url: state.url.trim(), destination: state.destination.trim(),
 				shallow: state.shallow, depth: state.depth, server: state.server.trim() || undefined,
+				...(state.provider === 'githubEnterprise' && state.selectedRepository.githubEnterprise !== state.url
+					? { credentialMode: 'git' } : {}),
 				openAfterClone: false
 			});
 			stopPolling();
@@ -1955,10 +1990,43 @@ class RocketbrainWorkbench {
 						savedRow.append(saved, useSaved);
 						content.append(savedRow);
 					}
+					let enterpriseCloneButton: HTMLButtonElement | undefined;
 					if (state.provider !== 'github') {
-						const serverInput = makeInput(state.server, 'Server', value => { state.server = value; generate.disabled = !/^https:\/\//i.test(value.trim()); });
+						const serverInput = makeInput(state.server, 'Server', value => {
+							state.server = value; generate.disabled = !/^https:\/\//i.test(value.trim());
+							if (enterpriseCloneButton) enterpriseCloneButton.disabled = !validClone();
+						});
 						const serverRow = makeRow('Server:', serverInput);
 						content.append(serverRow);
+						if (state.provider === 'githubEnterprise') {
+							const direct = this.element('div', 'rb-clone-enterprise-direct');
+							const directHeading = this.element('h4', ''); directHeading.textContent = 'Clone by repository URL'; direct.append(directHeading);
+							const urlInput = makeInput(state.url, 'Enterprise repository URL', value => {
+								state.url = value; state.selectedRepository.githubEnterprise = undefined;
+								updateDestination(); destinationInput.value = state.destination;
+								if (enterpriseCloneButton) enterpriseCloneButton.disabled = !validClone();
+							});
+							urlInput.autocomplete = 'url'; direct.append(makeRow('URL:', urlInput));
+							const destinationRow = this.element('div', 'rb-clone-destination');
+							const destinationInput = makeInput(state.destination, 'Clone into', value => {
+								state.destination = value; state.destinationEdited = true;
+								if (enterpriseCloneButton) enterpriseCloneButton.disabled = !validClone();
+							});
+							const browse = makeButton('Browse', () => { void (async () => {
+								const parent = await this.commands.executeCommand<string | undefined>('rocketbrain.pickCloneDestination');
+								if (!closed && parent) {
+									state.parent = parent; state.destinationEdited = false; updateDestination();
+									destinationInput.value = state.destination;
+									if (enterpriseCloneButton) enterpriseCloneButton.disabled = !validClone();
+								}
+							})().catch(error => setError(error instanceof Error ? error.message : String(error))); });
+							browse.classList.add('rb-clone-browse'); browse.setAttribute('aria-label', 'Choose parent folder');
+							browse.innerHTML = '<span class="codicon codicon-folder" aria-hidden="true"></span>';
+							destinationRow.append(destinationInput, browse); direct.append(makeRow('Clone into:', destinationRow));
+							const hint = this.element('p', 'rb-clone-hint');
+							hint.textContent = 'Installed Git credentials will be used. Sign in below only to browse repositories.';
+							direct.append(hint); content.append(direct);
+						}
 						const tokenInput = makeInput(state.token, 'Token', value => { state.token = value; }, 'password');
 						const tokenRow = this.element('div', 'rb-clone-token-row');
 						const generate = makeButton('Generate…', () => {
@@ -1987,9 +2055,10 @@ class RocketbrainWorkbench {
 					if (state.provider === 'github' && state.authMode === 'browser') {
 						const tokenOption = makeButton('Use a token', () => { state.authMode = 'token'; state.token = ''; state.error = ''; render(); });
 						tokenOption.classList.add('rb-clone-link');
-					content.append(tokenOption);
+						content.append(tokenOption);
 					}
-					actions.append(makeButton('Clone', () => { void startClone(); }, true, true), makeButton('Cancel', finish));
+					actions.append(makeButton('Clone', () => { void startClone(); }, true, !validClone()), makeButton('Cancel', finish));
+					if (state.provider === 'githubEnterprise') enterpriseCloneButton = actions.firstElementChild as HTMLButtonElement;
 				} else {
 					const heading = this.element('h3', 'rb-clone-provider-heading');
 					heading.textContent = `Repositories · ${state.accountLabels[state.provider]}`;
@@ -2025,6 +2094,14 @@ class RocketbrainWorkbench {
 					});
 					addAccount.classList.add('rb-clone-add-account');
 					content.append(addAccount);
+					if (state.provider === 'githubEnterprise') {
+						const byUrl = makeButton('Clone by URL…', () => {
+							state.accountLabels.githubEnterprise = undefined;
+							state.selectedRepository.githubEnterprise = undefined;
+							state.url = ''; render();
+						});
+						byUrl.classList.add('rb-clone-link'); content.append(byUrl);
+					}
 					if (state.error) {
 						const retry = makeButton('Retry', () => { void reloadRepositories(state.provider); });
 						retry.classList.add('rb-clone-retry');
@@ -2600,11 +2677,311 @@ class RocketbrainWorkbench {
 		], { placeHolder: 'Run configuration' });
 		if (!selection) return;
 		if (selection.id === 'edit') {
-			await this.commands.executeCommand('rocketbrain.java.workbench.configureRun');
+			await this.commands.executeCommand('rocketbrain.desktop.runConfigurationsDialog',
+				this.selectedRunConfiguration ? { selectedId: this.selectedRunConfiguration.id } : undefined);
 		} else {
 			await this.commands.executeCommand('rocketbrain.java.workbench.selectRunConfiguration', selection.id);
 		}
 		await this.refreshHeaderWidgets();
+	}
+
+	private async pickRunConfiguration(): Promise<void> {
+		if (this.currentMode() !== 'java' || this.disposed || this.context.getContextKeyValue('isWorkspaceTrusted') !== true ||
+			Number(this.context.getContextKeyValue('workspaceFolderCount')) < 1) return;
+		type Choice = IQuickPickItem & { id: string | null | 'edit' };
+		let configurations: { id: string; name: string }[];
+		try {
+			configurations = await this.commands.executeCommand<Array<{ id: string; name: string }>>(
+				'rocketbrain.java.workbench.listRunConfigurations') ?? [];
+		} catch (error) { this.notifications.error(error); return; }
+		if (this.disposed || this.currentMode() !== 'java') return;
+		const contextFile = this.context.getContextKeyValue('editorLangId') === 'java' &&
+			this.context.getContextKeyValue('resourceScheme') === 'file';
+		const choices: Choice[] = [
+			...(contextFile ? [{ label: 'Current File', id: null }] : []),
+			...configurations.map(configuration => ({ label: configuration.name, id: configuration.id })),
+			{ label: 'Edit Configurations…', description: '0', id: 'edit' }
+		];
+		const picker = this.quickInput.createQuickPick<Choice>();
+		picker.title = 'Run Configuration';
+		picker.placeholder = 'Select a configuration to run · 0 Edit Configurations';
+		picker.items = choices;
+		picker.matchOnDescription = false;
+		picker.activeItems = [choices.find(choice => choice.id === this.selectedRunConfiguration?.id) ?? choices[0]];
+		const lifetime = new DisposableStore();
+		let settled = false;
+		const accept = (choice: Choice | undefined) => {
+			if (settled) return;
+			settled = true; picker.hide();
+			if (!choice || this.disposed || this.currentMode() !== 'java') return;
+			void (async () => {
+				if (choice.id === 'edit') {
+					await this.commands.executeCommand('rocketbrain.desktop.runConfigurationsDialog',
+						this.selectedRunConfiguration ? { selectedId: this.selectedRunConfiguration.id } : undefined);
+				} else if (choice.id === null) {
+					this.dockPanelAtBottom();
+					await this.views.openView('rocketbrain.java.runTool');
+					await this.commands.executeCommand('rocketbrain.java.runContextConfiguration');
+				} else {
+					await this.commands.executeCommand('rocketbrain.java.workbench.selectRunConfiguration', choice.id);
+					this.selectedRunConfiguration = { id: choice.id, name: choice.label };
+					this.setHeaderLabel(this.runConfigurationWidget, choice.label);
+					await this.launchJava(false);
+				}
+			})().catch(error => this.notifications.error(error));
+		};
+		lifetime.add(picker.onDidAccept(() => accept(picker.selectedItems[0] ?? picker.activeItems[0])));
+		lifetime.add(picker.onDidChangeValue(value => {
+			if (value === '0') accept(choices.find(choice => choice.id === 'edit'));
+		}));
+		lifetime.add(picker.onDidHide(() => this.disposables.delete(lifetime)));
+		lifetime.add(picker);
+		this.disposables.add(lifetime);
+		picker.show();
+	}
+
+	private openRunConfigurations(options?: { selectedId?: string }): void {
+		if (this.closeDialog || this.disposed) return;
+		const document = this.root.ownerDocument;
+		const previous = document.activeElement as HTMLElement | null;
+		const backdrop = this.element('div', 'rb-clone-backdrop');
+		const dialog = this.element('div', 'rb-clone-dialog rb-run-config-dialog');
+		dialog.setAttribute('role', 'dialog');
+		dialog.setAttribute('aria-modal', 'true');
+		dialog.setAttribute('aria-label', 'Run/Debug Configurations');
+		const header = this.element('div', 'rb-clone-header');
+		const title = this.element('h2', 'rb-clone-title'); title.textContent = 'Run/Debug Configurations';
+		const closeButton = this.element('button', 'rb-clone-close');
+		closeButton.type = 'button'; closeButton.textContent = '×'; closeButton.setAttribute('aria-label', 'Close');
+		header.append(title, closeButton);
+		const body = this.element('div', 'rb-clone-body');
+		const sidebar = this.element('div', 'rb-run-config-sidebar');
+		const content = this.element('div', 'rb-run-config-content');
+		body.append(sidebar, content);
+		const footer = this.element('div', 'rb-clone-footer');
+		const status = this.element('div', 'rb-clone-status');
+		status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
+		const actions = this.element('div', 'rb-clone-actions');
+		footer.append(status, actions); dialog.append(header, body, footer);
+		backdrop.append(dialog); this.root.append(backdrop);
+		let state: RunConfigurationDialogState | undefined;
+		let closed = false, working = false, error = '';
+		let fields: Record<string, HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement> | undefined;
+		const finish = () => {
+			if (closed) return;
+			closed = true; this.closeDialog = undefined; backdrop.remove(); previous?.focus?.();
+			void this.refreshHeaderWidgets();
+		};
+		const command = async (action: string, extra: Record<string, unknown> = {}) => {
+			if (!state) throw Error('Run configurations are still loading.');
+			return this.commands.executeCommand<RunConfigurationDialogState | { closed: true }>(
+				'rocketbrain.java.runConfigDialog.action', { sessionId: state.sessionId, action, ...extra });
+		};
+		const button = (label: string, onClick: () => void, primary = false) => {
+			const control = this.element('button', 'rb-clone-button' + (primary ? ' rb-clone-primary' : ''));
+			control.type = 'button'; control.textContent = label; control.addEventListener('click', onClick);
+			return control;
+		};
+		const statusMessage = () => {
+			const message = error || state?.problem?.message || (state?.lastApply?.partial
+				? 'Some changes were applied. Review the remaining edits before continuing.'
+				: state?.restricted ? 'Trust this workspace before editing run configurations.' : '');
+			status.textContent = message;
+			status.classList.toggle('rb-clone-error', Boolean(error || state?.problem));
+		};
+		const flushFields = async () => {
+			if (!state?.selected || !fields) return;
+			const selected = state.selected;
+			const values: Record<string, string | string[]> = {
+				name: fields.name.value, javaHome: fields.javaHome.value,
+				args: fields.args.value.split(/\r?\n/).filter(value => value.length > 0),
+				vmArgs: fields.vmArgs.value.split(/\r?\n/).filter(value => value.length > 0),
+			};
+			if (selected.type !== 'spring-boot') {
+				values.projectUri = fields.projectUri.value;
+				values.mainClass = fields.mainClass.value;
+				values.projectName = fields.projectName.value;
+			}
+			const old = { name: selected.name, javaHome: selected.javaHome,
+				args: selected.args, vmArgs: selected.vmArgs,
+				...(selected.type === 'spring-boot' ? {} : { projectUri: selected.projectUri,
+					mainClass: selected.mainClass, projectName: selected.projectName }) };
+			if (JSON.stringify(values) === JSON.stringify(old)) return;
+			const result = await command('edit', { values });
+			if (result && !('closed' in result)) state = { ...result, sessionId: state.sessionId };
+		};
+		const perform = async (action: string, extra: Record<string, unknown> = {}, flush = true) => {
+			if (closed || working || !state) return;
+			working = true; error = ''; statusMessage();
+			try {
+				if (flush) await flushFields();
+				const result = await command(action, extra);
+				if (closed) return;
+				if (result && 'closed' in result) { finish(); return; }
+				if (result) state = { ...result, sessionId: state.sessionId };
+			} catch (failure) { error = failure instanceof Error ? failure.message : String(failure); }
+			finally { working = false; if (!closed) render(); }
+		};
+		const cancel = async () => {
+			if (closed || working) return;
+			if (state) {
+				try { await command('cancel'); }
+				catch { /* Closing the local view is still safe if its session expired. */ }
+			}
+			finish();
+		};
+		this.closeDialog = () => { void cancel(); };
+		const row = (label: string, control: HTMLElement) => {
+			const wrapper = this.element('label', 'rb-run-config-field');
+			const caption = this.element('span', 'rb-run-config-label'); caption.textContent = label;
+			wrapper.append(caption, control); return wrapper;
+		};
+		const input = (name: string, value: string, tag: 'input' | 'textarea' = 'input') => {
+			const control = this.element(tag, 'rb-run-config-input');
+			control.value = value || ''; control.setAttribute('aria-label', name);
+			return control;
+		};
+		const render = () => {
+			sidebar.replaceChildren(); content.replaceChildren(); actions.replaceChildren(); fields = undefined;
+			if (!state) { const loading = this.element('p', 'rb-run-config-note'); loading.textContent = 'Loading configurations…'; content.append(loading); statusMessage(); return; }
+			const tools = this.element('div', 'rb-run-config-tools');
+			const add = button('+', () => { void perform('add', { template: 'application' }); });
+			add.title = 'Add Application'; add.setAttribute('aria-label', 'Add Application'); add.disabled = !state.actions.add;
+			const duplicate = button('⧉', () => { void perform('duplicate'); });
+			duplicate.title = 'Duplicate'; duplicate.setAttribute('aria-label', 'Duplicate'); duplicate.disabled = !state.selected || state.restricted;
+			const remove = button('−', () => { void perform('remove'); });
+			remove.title = 'Remove'; remove.setAttribute('aria-label', 'Remove'); remove.disabled = !state.selected || state.restricted;
+			tools.append(add, duplicate, remove); sidebar.append(tools);
+			const application = this.element('div', 'rb-run-config-tree-heading'); application.textContent = 'Application'; sidebar.append(application);
+			for (const configuration of state.configurations.filter(item => item.type === 'application')) {
+				const item = button(configuration.name + (configuration.dirty ? ' *' : ''), () => {
+					void perform('select', { id: configuration.id });
+				});
+				item.className = 'rb-run-config-tree-item' + (configuration.id === state.selectedId ? ' rb-run-config-selected' : '');
+				item.setAttribute('aria-label', configuration.name);
+				sidebar.append(item);
+			}
+			const spring = state.configurations.filter(item => item.type === 'spring-boot');
+			if (spring.length) {
+				const springHeading = this.element('div', 'rb-run-config-tree-heading'); springHeading.textContent = 'Spring Boot'; sidebar.append(springHeading);
+				for (const configuration of spring) {
+					const item = button(configuration.name + (configuration.dirty ? ' *' : ''), () => {
+						void perform('select', { id: configuration.id });
+					});
+					item.className = 'rb-run-config-tree-item' + (configuration.id === state.selectedId ? ' rb-run-config-selected' : '');
+					item.setAttribute('aria-label', configuration.name); sidebar.append(item);
+				}
+			}
+			const selection = state.selected;
+			if (selection) {
+				const heading = this.element('h3', 'rb-run-config-heading'); heading.textContent = selection.type === 'spring-boot' ? 'Spring Boot' : 'Application';
+				content.append(heading);
+				const controls: Record<string, HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement> = {};
+				for (const [name, label, value] of [
+					['name', 'Name', selection.name], ['mainClass', 'Main class', selection.mainClass],
+					['projectName', 'Module', selection.projectName], ['javaHome', 'JRE', selection.javaHome]
+				]) {
+					const field = input(label, value); field.disabled = state.restricted || selection.type === 'spring-boot' && (name === 'mainClass' || name === 'projectName');
+					controls[name] = field; content.append(row(label, field));
+				}
+				const project = this.element('select', 'rb-run-config-input');
+				project.setAttribute('aria-label', 'Project'); project.disabled = state.restricted || selection.type === 'spring-boot';
+				for (const candidate of state.projects) {
+					const option = this.element('option', ''); option.value = candidate.uri;
+					option.textContent = candidate.name + (candidate.buildOnly ? ' (build only)' : ''); option.disabled = candidate.buildOnly;
+					project.append(option);
+				}
+				project.value = selection.projectUri; controls.projectUri = project;
+					content.insertBefore(row('Project', project), content.children[2] || null);
+				for (const [name, label, values] of [
+					['args', 'Program arguments (one per line)', selection.args],
+					['vmArgs', 'VM options (one per line)', selection.vmArgs]
+				] as const) {
+					const field = input(label, values.join('\n'), 'textarea'); field.disabled = state.restricted;
+					controls[name] = field; content.append(row(label, field));
+				}
+				fields = controls;
+				const before = this.element('section', 'rb-run-config-section');
+				const beforeHeading = this.element('h4', ''); beforeHeading.textContent = 'Before launch'; before.append(beforeHeading);
+				const beforeText = this.element('p', 'rb-run-config-note');
+				const currentBefore = selection.beforeLaunch;
+				beforeText.textContent = currentBefore?.name ? `${currentBefore.tool || 'Build'} · ${currentBefore.name}` : 'No task selected.';
+				before.append(beforeText);
+				const beforeChoices = this.element('select', 'rb-run-config-input');
+				beforeChoices.setAttribute('aria-label', 'Before launch task');
+				const none = this.element('option', ''); none.value = ''; none.textContent = 'None'; beforeChoices.append(none);
+				for (const choice of selection.beforeLaunchChoices) {
+					const option = this.element('option', ''); option.value = choice.id;
+					option.textContent = `${choice.tool} · ${choice.name}`; beforeChoices.append(option);
+				}
+				beforeChoices.value = selection.beforeLaunchTaskId || '';
+				beforeChoices.disabled = state.restricted;
+				beforeChoices.addEventListener('change', () => { void perform('setBeforeLaunch', { taskId: beforeChoices.value || null }); });
+				const discover = button('Discover build tasks', () => { void perform('listBeforeLaunch'); });
+				discover.disabled = state.restricted;
+				before.append(beforeChoices, discover); content.append(before);
+				const environment = this.element('section', 'rb-run-config-section');
+				const environmentHeading = this.element('h4', ''); environmentHeading.textContent = 'Environment variables'; environment.append(environmentHeading);
+				const keys = this.element('p', 'rb-run-config-note');
+				keys.textContent = selection.environmentKeys.length ? `Saved names: ${selection.environmentKeys.join(', ')}. Values are hidden.` : 'No variables saved.';
+				environment.append(keys);
+				const editEnvironment = button('Replace values…', () => {
+					const editor = this.element('div', 'rb-run-config-environment-editor');
+					const pairs: { key: HTMLInputElement; value: HTMLInputElement }[] = [];
+					const addPair = () => {
+						const pair = this.element('div', 'rb-run-config-environment-pair');
+						const key = input('Variable name', '') as HTMLInputElement;
+						const value = input('Variable value', '') as HTMLInputElement; value.type = 'password';
+						pairs.push({ key, value }); pair.append(key, value); editor.append(pair);
+					};
+					addPair();
+					const addVariable = button('Add variable', addPair);
+					const replace = button('Replace all', () => {
+						const values: Record<string, string> = Object.create(null);
+						for (const pair of pairs) if (pair.key.value.trim()) values[pair.key.value.trim()] = pair.value.value;
+						void perform('setEnvironment', { values });
+						for (const pair of pairs) pair.value.value = '';
+					});
+					editor.append(addVariable, replace); environment.append(editor); editEnvironment.disabled = true;
+				});
+				editEnvironment.disabled = state.restricted; environment.append(editEnvironment); content.append(environment);
+			} else {
+				const empty = this.element('p', 'rb-run-config-note'); empty.textContent = 'Select a configuration or add an Application.'; content.append(empty);
+			}
+			const run = button('Run', () => { void perform('run', { debug: false }); }, true);
+			const debug = button('Debug', () => { void perform('run', { debug: true }); });
+			const apply = button('Apply', () => { void perform('apply'); });
+			const ok = button('OK', () => { void perform('ok'); }, true);
+			const cancelButton = button('Cancel', () => { void cancel(); });
+			run.disabled = debug.disabled = !state.actions.run;
+			apply.disabled = ok.disabled = state.restricted;
+			actions.append(run, debug, apply, ok, cancelButton); statusMessage();
+		};
+		closeButton.addEventListener('click', () => { void cancel(); });
+		dialog.addEventListener('keydown', event => {
+			if (event.altKey && event.key === 'Insert' && state?.actions.add) {
+				event.preventDefault(); event.stopPropagation(); void perform('add', { template: 'application' });
+			} else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); void cancel(); }
+			else if (event.key === 'Tab') {
+				const focusable = [...dialog.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])')];
+				const first = focusable[0], last = focusable.at(-1);
+				if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+				else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+			}
+		});
+		render();
+		void this.commands.executeCommand<RunConfigurationDialogState>('rocketbrain.java.runConfigDialog.open', options)
+			.then(result => {
+				if (closed) {
+					if (result?.sessionId) void this.commands.executeCommand('rocketbrain.java.runConfigDialog.action',
+						{ sessionId: result.sessionId, action: 'cancel' }).catch(() => {});
+					return;
+				}
+				if (!result?.sessionId) throw Error('Run configuration dialog did not return a session.');
+				state = result; render();
+				document.defaultView?.requestAnimationFrame(() => sidebar.querySelector<HTMLElement>('.rb-run-config-tree-item')?.focus() || closeButton.focus());
+			})
+			.catch(failure => { if (!closed) { error = failure instanceof Error ? failure.message : String(failure); render(); } });
 	}
 
 	private async refreshHeaderWidgets(): Promise<void> {
@@ -2673,6 +3050,11 @@ class RocketbrainWorkbench {
 		this.projectImportMenuItem = mode === 'java' ? MenuRegistry.appendMenuItem(MenuId.MenubarFileMenu, {
 			group: '2_open', order: 2,
 			command: { id: 'rocketbrain.java.importProject', title: 'Import Project…' },
+		}) : undefined;
+		this.runConfigurationMenuItem?.dispose();
+		this.runConfigurationMenuItem = mode === 'java' ? MenuRegistry.appendMenuItem(MenuId.MenubarDebugMenu, {
+			group: '1_run', order: 3,
+			command: { id: 'rocketbrain.desktop.runConfigurationsDialog', title: 'Edit Configurations…' },
 		}) : undefined;
 		this.databaseScriptMenuItem?.dispose();
 		this.databaseScriptMenuItem = mode === 'database' ? MenuRegistry.appendMenuItem(MenuId.MenubarDebugMenu, {

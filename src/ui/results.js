@@ -3,7 +3,7 @@
   const vscode = acquireVsCodeApi();
   const canOpenObjectDefinition = document.body.dataset.resultObjectDefinition === 'true';
   let history = [], currentId = null, editingCell = null, requestSequence = 0;
-  let databaseOutputEntries = [], activeClientId, clientFilter = 'active';
+  let databaseOutputEntries = [], queryPlans = [], activeClientId, clientFilter = 'active', planRaw = false;
   let renderedWindow, scrollTop = 0;
   let gridTabCell;
   let menuCell;
@@ -27,32 +27,37 @@
   const plainKey = event => !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey;
   const submitShortcut = event => event.key === 'Enter' && event.ctrlKey && !event.metaKey && event.altKey === event.shiftKey;
   function showDatabaseOutput(show, focus = false) {
-    if (show && editingCell) {
+    const tab = show === 'plan' ? 'plan' : show ? 'output' : 'result';
+    const showingPane = tab !== 'result';
+    if (showingPane && editingCell) {
       if (focus) focusCellEditor();
       return;
     }
-    if (show && columnPicker) closeColumnPicker();
-    if (show && rowPicker) closeRowPicker();
-    const opening = show && $('database-output').hidden;
-    for (const id of ['result-toolbar', 'tabs', 'result-content', 'status']) $(id).hidden = show;
-    $('database-output').hidden = !show;
-    $('database-output-show-results').setAttribute('aria-pressed', String(!show));
-    $('database-output-show-output').setAttribute('aria-pressed', String(show));
+    if (showingPane && columnPicker) closeColumnPicker();
+    if (showingPane && rowPicker) closeRowPicker();
+    const opening = tab === 'output' && $('database-output').hidden;
+    for (const id of ['result-toolbar', 'tabs', 'result-content', 'status']) $(id).hidden = showingPane;
+    $('database-output').hidden = tab !== 'output';
+    $('database-query-plan').hidden = tab !== 'plan';
+    $('database-output-show-results').setAttribute('aria-pressed', String(tab === 'result'));
+    $('database-output-show-output').setAttribute('aria-pressed', String(tab === 'output'));
+    $('database-output-show-plan').setAttribute('aria-pressed', String(tab === 'plan'));
     if (opening) $('database-output-log').scrollTop = $('database-output-log').scrollHeight;
-    if (show && focus) $('database-output').focus();
+    if (focus) (tab === 'output' ? $('database-output') : tab === 'plan' ? $('database-query-plan') : $('result-content')).focus();
   }
   function renderClientSelector() {
     const clients = new Map();
-    for (const record of [...history, ...databaseOutputEntries]) {
+    for (const record of [...history, ...databaseOutputEntries, ...queryPlans]) {
       if (record.clientId) clients.set(record.clientId, record.clientLabel || record.source || 'SQL console');
     }
     const selector = $('database-output-client');
     const selected = clientFilter === 'active' || clientFilter === 'all' || clients.has(clientFilter) ? clientFilter : 'active';
     clientFilter = selected;
     selector.replaceChildren(...[
-      { value: 'active', label: 'Current console' },
-      { value: 'all', label: 'All consoles' },
-      ...[...clients].map(([value, label]) => ({ value, label }))
+      { value: 'active', label: 'Active editor' },
+      { value: 'all', label: 'All clients' },
+      ...[...clients].map(([value, label]) => ({ value, label })),
+      { value: '__manage_sessions__', label: 'Manage Sessions…' }
     ].map(({ value, label }) => {
       const option = document.createElement('option');
       option.value = value;
@@ -90,11 +95,45 @@
     $('database-output-empty').hidden = entries.length > 0;
     $('database-output-clear').disabled = entries.length === 0;
   }
+  function renderQueryPlan() {
+    const clientId = selectedClientId();
+    const plans = clientId ? queryPlans.filter(item => item.clientId === clientId) : queryPlans;
+    const plan = plans.at(-1);
+    $('database-output-show-plan').disabled = !queryPlans.length;
+    $('database-plan-empty').hidden = Boolean(plan);
+    $('database-plan-copy').disabled = !plan;
+    $('database-plan-raw-toggle').disabled = !plan;
+    $('database-plan-title').textContent = plan ? `${plan.measured ? 'Explain Analyse' : 'Explain Plan'} · ${plan.clientLabel}` : '';
+    $('database-plan-raw').hidden = !plan || !planRaw;
+    $('database-plan-tree').hidden = !plan || planRaw;
+    $('database-plan-raw').textContent = plan?.raw || '';
+    $('database-plan-copy').dataset.planId = plan?.id || '';
+    const fragment = document.createDocumentFragment();
+    for (const node of plan?.nodes || []) {
+      const item = document.createElement('li');
+      item.style.paddingInlineStart = `${Math.min(24, Math.max(0, node.depth || 0)) * 14}px`;
+      const metrics = [...node.costs || [], ...node.rows || [], ...node.actual || []]
+        .filter(metric => metric && typeof metric.label === 'string' && typeof metric.value === 'string')
+        .slice(0, 6).map(metric => `${metric.label}: ${metric.value}`);
+      item.textContent = [node.name || 'Operator', ...metrics].join(' · ');
+      fragment.append(item);
+    }
+    $('database-plan-tree').replaceChildren(fragment);
+    $('database-plan-raw-toggle').setAttribute('aria-pressed', String(planRaw));
+  }
   $('database-output-show-results').onclick = () => showDatabaseOutput(false);
   $('database-output-show-output').onclick = () => showDatabaseOutput(true);
+  $('database-output-show-plan').onclick = () => showDatabaseOutput('plan');
   $('database-output-clear').onclick = () => vscode.postMessage({ type: 'clearDatabaseOutput' });
+  $('database-plan-copy').onclick = () => vscode.postMessage({ type: 'copyDatabasePlan', id: $('database-plan-copy').dataset.planId });
+  $('database-plan-raw-toggle').onclick = () => { planRaw = !planRaw; renderQueryPlan(); };
   $('database-output-client').onchange = event => {
     if (editingCell) return;
+    if (event.target.value === '__manage_sessions__') {
+      event.target.value = clientFilter;
+      vscode.postMessage({ type: 'manageDatabaseSessions' });
+      return;
+    }
     clientFilter = event.target.value;
     const clientId = selectedClientId();
     const last = clientId && history.findLast(record => record.clientId === clientId);
@@ -104,6 +143,7 @@
       render();
     }
     renderDatabaseOutput();
+    renderQueryPlan();
   };
   function options(control, values, selected) {
     control.replaceChildren(...values.map(({ value, label }) => {
@@ -2135,10 +2175,23 @@
       activeClientId = event.data.activeClientId;
       renderClientSelector();
       renderDatabaseOutput();
+      renderQueryPlan();
+      return;
+    }
+    if (event.data?.type === 'queryPlans') {
+      if (Array.isArray(event.data.entries)) queryPlans = event.data.entries;
+      activeClientId = event.data.activeClientId;
+      renderClientSelector();
+      renderQueryPlan();
       return;
     }
     if (event.data?.type === 'focusDatabaseOutput') {
       showDatabaseOutput(true, true);
+      return;
+    }
+    if (event.data?.type === 'focusQueryPlan') {
+      renderQueryPlan();
+      showDatabaseOutput('plan', true);
       return;
     }
     if (event.data?.type === 'resultQueryNoLongerCancellable') {
@@ -2213,6 +2266,7 @@
     activeClientId = event.data.activeClientId;
     renderClientSelector();
     renderDatabaseOutput();
+    renderQueryPlan();
     let returnFocus;
     if (editingCell && history.find(record => record.id === editingCell.id)?.result?.edit?.modelId !== editingCell.modelId) {
       const hadEditorFocus = $('cell-editor').contains(document.activeElement);

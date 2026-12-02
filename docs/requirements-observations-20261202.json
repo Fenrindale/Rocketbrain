@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-02",
+  "purpose": "Direct installed reference and Rocketbrain gate observations; append one evidence-backed record per canonical requirement ID, channel and gate.",
+  "observations": [],
+  "providerObservations": []
+}

@@ -381,6 +381,12 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
         get lastElementChild() { return this.children.at(-1); },
         get firstElementChild() { return this.children[0] ?? null; },
         append(...elements) { for (const element of elements) { element.parentElement = this; this.children.push(element); } },
+        insertBefore(element, reference) {
+          const index = reference ? this.children.indexOf(reference) : -1;
+          element.parentElement = this;
+          if (index < 0) this.children.push(element);
+          else this.children.splice(index, 0, element);
+        },
         replaceChildren(...elements) {
           for (const child of this.children) child.parentElement = undefined;
           this.children = [];
@@ -457,6 +463,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     L: { file: path => ({ scheme: 'file', fsPath: path, path }), parse: value => ({ toString: () => value }) },
     F: {
       MenubarFileMenu: 'file', MenubarEditMenu: 'edit', MenubarHelpMenu: 'help', MenubarMainMenu: 'main',
+      MenubarDebugMenu: 'run',
       MenubarViewMenu: 'view', MenubarAppearanceMenu: 'appearance',
       for(identifier) { return { id: identifier }; },
     },
@@ -480,6 +487,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     tt: decorate, he: { as(key) { assert.equal(key, 'workbench.contributions.quickaccess'); return quickAccess; } },
     lm: { Quickaccess: 'workbench.contributions.quickaccess' }, Ke: commandRegistry,
     HTMLInputElement: MockInputElement,
+    URL,
   });
   const startupCommands = [...commandRegistry.getCommands().keys()];
 
@@ -530,12 +538,14 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       return items.find(item => item.label === chosenLabel);
     },
     createQuickPick() {
-      let onAccept, onHide;
+      let onAccept, onHide, onChangeValue;
       picker = {
         activeItems: [], selectedItems: [], value: '',
         hide() { onHide?.(); }, show() {}, dispose() {}, accept() { onAccept?.(); },
+        changeValue(value) { this.value = value; onChangeValue?.(value); },
         onDidAccept(listener) { onAccept = listener; return { dispose() {} }; },
         onDidHide(listener) { onHide = listener; return { dispose() {} }; },
+        onDidChangeValue(listener) { onChangeValue = listener; return { dispose() {} }; },
       };
       return picker;
     },
@@ -1407,6 +1417,130 @@ test('File > New and Git or VCS route Clone through the same central dialog', as
   assert.equal(topLevel('RocketbrainGitMenu'), undefined);
   assert.equal(events.filter(event => event[0] === 'command' &&
     event[1] === 'rocketbrain.desktop.cloneRepositoryDialog').length, 3);
+});
+
+test('Run menu and header picker open one central configuration dialog with draft Apply and Cancel', async () => {
+  const calls = [];
+  const snapshot = {
+    sessionId: 'run-session', selectedId: 'cfg-1', restricted: false, busy: false,
+    configurations: [{ id: 'cfg-1', name: 'Main', type: 'application', dirty: false, created: false, invalid: false }],
+    selected: { id: 'cfg-1', type: 'application', name: 'Main', projectUri: 'file:///project',
+      mainClass: 'com.example.Main', projectName: 'project', javaHome: 'C:\\jdk', args: [], vmArgs: [],
+      environmentKeys: ['TOKEN'], beforeLaunch: null, beforeLaunchTaskId: null, beforeLaunchChoices: [] },
+    projects: [{ uri: 'file:///project', name: 'project', tool: 'maven', jdk: 'C:\\jdk', buildOnly: false }],
+    problem: null, lastApply: null, actions: { add: true, apply: false, ok: true, run: true, cancel: true }
+  };
+  const externalCommands = {
+    'rocketbrain.java.workbench.listRunConfigurations': () => [{ id: 'cfg-1', name: 'Main' }],
+    'rocketbrain.java.workbench.getSelectedRunConfiguration': () => ({ id: 'cfg-1', name: 'Main' }),
+    'rocketbrain.java.runConfigDialog.open': options => { calls.push(['open', options]); return structuredClone(snapshot); },
+    'rocketbrain.java.runConfigDialog.action': request => {
+      calls.push([request.action, request]);
+      if (request.action === 'cancel' || request.action === 'ok') return { closed: true };
+      if (request.action === 'edit') {
+        Object.assign(snapshot.selected, request.values);
+        snapshot.configurations[0].name = snapshot.selected.name;
+        snapshot.configurations[0].dirty = true;
+      }
+      if (request.action === 'apply') snapshot.lastApply = { attempted: 1, applied: 1, partial: false };
+      return structuredClone(snapshot);
+    }
+  };
+  const workbench = createWorkbench('intellij', false, 1, [], { externalCommands, pick: 'Edit Configurations…' });
+  await flush();
+  const menu = workbench.menus.find(row => row.id === 'run' && row.item.command?.title === 'Edit Configurations…');
+  assert.equal(menu?.item.command?.id, 'rocketbrain.desktop.runConfigurationsDialog');
+  await workbench.commands.executeCommand(menu.item.command.id);
+  await flush();
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = descendants(workbench.root).find(element => element.className.includes('rb-run-config-dialog'));
+  assert.ok(dialog);
+  const find = label => descendants(dialog).find(element => element.attributes.get('aria-label') === label);
+  const action = label => descendants(dialog).find(element => element.tag === 'button' && element.textContent === label);
+  assert.ok(find('Main class'));
+  assert.ok(find('Before launch task'));
+  assert.ok(action('Replace values…'));
+  let preventedAdd = false;
+  dialog.listeners.get('keydown')({ key: 'Insert', altKey: true,
+    preventDefault() { preventedAdd = true; }, stopPropagation() {} });
+  await flush();
+  assert.equal(preventedAdd, true);
+  assert.equal(calls.some(row => row[0] === 'add' && row[1].template === 'application'), true);
+  find('Name').value = 'Renamed';
+  action('Apply').click();
+  await flush(); await flush();
+  assert.equal(calls.find(row => row[0] === 'edit')[1].values.name, 'Renamed');
+  assert.equal(calls.some(row => row[0] === 'apply'), true);
+  find('Name').value = 'Discard this';
+  action('Cancel').click();
+  await flush();
+  assert.equal(calls.filter(row => row[0] === 'edit').length, 1, 'Cancel does not flush unsaved form values');
+  assert.equal(descendants(workbench.root).some(element => element.className.includes('rb-run-config-dialog')), false);
+  workbench.button('Main').click();
+  await flush(); await flush();
+  assert.equal(calls.filter(row => row[0] === 'open').length, 2, 'the header Edit Configurations route uses the same dialog');
+});
+
+test('Alt+Shift+F10 picker runs a chosen configuration and 0 opens Edit Configurations', async () => {
+  const run = [], selected = [];
+  const snapshot = { sessionId: 'shortcut-session', selectedId: null, restricted: false, busy: false,
+    configurations: [], selected: null, projects: [], problem: null, lastApply: null,
+    actions: { add: true, apply: false, ok: true, run: false, cancel: true } };
+  const workbench = createWorkbench('intellij', false, 1, [], { externalCommands: {
+    'rocketbrain.java.workbench.listRunConfigurations': () => [{ id: 'saved-1', name: 'Server' }],
+    'rocketbrain.java.workbench.selectRunConfiguration': id => { selected.push(id); },
+    'rocketbrain.java.workbench.run': request => { run.push(request); },
+    'rocketbrain.java.runConfigDialog.open': () => structuredClone(snapshot),
+    'rocketbrain.java.runConfigDialog.action': request => request.action === 'cancel' ? { closed: true } : structuredClone(snapshot),
+  } });
+  await workbench.commands.executeCommand('rocketbrain.desktop.pickRunConfiguration');
+  assert.equal(workbench.picker.title, 'Run Configuration');
+  assert.equal(workbench.picker.items[0].label, 'Server');
+  workbench.picker.selectedItems = [workbench.picker.items[0]];
+  workbench.picker.accept();
+  await flush(); await flush();
+  assert.deepEqual(selected, ['saved-1']);
+  assert.deepEqual(JSON.parse(JSON.stringify(run)), [{ id: 'saved-1' }]);
+  await workbench.commands.executeCommand('rocketbrain.desktop.pickRunConfiguration');
+  workbench.picker.changeValue('0');
+  await flush(); await flush();
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  assert.ok(descendants(workbench.root).some(element => element.className.includes('rb-run-config-dialog')));
+  assert.equal(run.length, 1, '0 opens editing without launching a second run');
+});
+
+test('GitHub Enterprise accepts a direct matching repository URL without an API account', async () => {
+  const requests = [];
+  const workbench = createWorkbench('intellij', false, 0, [], { externalCommands: {
+    'rocketbrain.cloneKnownAccounts': () => ({ status: 'listed', accounts: [] }),
+    'rocketbrain.cloneRepository': request => { requests.push(request); return { status: 'cancelled' }; },
+    'rocketbrain.cloneStatus': () => ({ status: 'progress', phase: 'connecting' })
+  } });
+  await workbench.commands.executeCommand('rocketbrain.desktop.cloneRepositoryDialog');
+  await flush();
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = descendants(workbench.root).find(element => element.className === 'rb-clone-dialog');
+  const tab = descendants(dialog).find(element => element.className === 'rb-clone-tab' &&
+    descendants(element).some(child => child.textContent === 'GitHub Enterprise'));
+  tab.click();
+  const field = label => descendants(dialog).find(element => element.attributes.get('aria-label') === label);
+  const action = label => descendants(dialog).find(element => element.tag === 'button' && element.textContent === label);
+  field('Server').value = 'https://git.example.invalid'; field('Server').listeners.get('input')();
+  field('Enterprise repository URL').value = 'https://user@git.example.invalid/group/repo.git';
+  field('Enterprise repository URL').listeners.get('input')();
+  field('Clone into').value = 'C:\\Projects\\repo'; field('Clone into').listeners.get('input')();
+  assert.equal(action('Clone').disabled, true, 'embedded usernames cannot reach the clone command');
+  field('Enterprise repository URL').value = 'https://another.example.invalid/group/repo.git';
+  field('Enterprise repository URL').listeners.get('input')();
+  assert.equal(action('Clone').disabled, true, 'repository host must match the Enterprise server');
+  field('Enterprise repository URL').value = 'https://git.example.invalid/group/repo.git';
+  field('Enterprise repository URL').listeners.get('input')();
+  assert.equal(action('Clone').disabled, false);
+  action('Clone').click();
+  await flush(); await flush();
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].credentialMode, 'git');
+  assert.equal(requests[0].server, 'https://git.example.invalid');
 });
 
 test('View modes hide and restore workbench parts while Compact persists independently', async () => {

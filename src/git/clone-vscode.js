@@ -24,7 +24,14 @@ function accountFrom(input) {
 }
 
 function apiBase(account) {
-  if (account.provider === 'github') return 'https://api.github.com';
+  if (account.provider === 'github' ||
+      (account.provider === 'githubEnterprise' && account.server === 'https://github.com')) {
+    return 'https://api.github.com';
+  }
+  if (account.provider === 'githubEnterprise' &&
+      /^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.ghe\.com$/i.test(new URL(account.server).hostname)) {
+    return `https://api.${new URL(account.server).hostname}`;
+  }
   return `${account.server}${account.provider === 'githubEnterprise' ? '/api/v3' : '/api/v4'}`;
 }
 
@@ -205,6 +212,15 @@ function registerCloneRepository(context, vscode, options = {}) {
     let request;
     try { request = validateCloneRequest(input); }
     catch (error) { return failed('invalid-request', error.message); }
+    if (input?.credentialMode !== undefined && !['git', 'account'].includes(input.credentialMode)) {
+      return failed('invalid-request', 'Choose a supported Git credential method.');
+    }
+    if (input?.credentialMode === 'git' && input?.token) {
+      return failed('invalid-request', 'Use either Git credentials or an account token for this clone.');
+    }
+    if (input?.credentialMode === 'account' && !/^https:\/\//i.test(request.url)) {
+      return failed('invalid-request', 'Account tokens require an HTTPS repository URL.');
+    }
     const controller = new AbortController();
     active = controller;
     state = { phase: 'starting' };
@@ -212,7 +228,8 @@ function registerCloneRepository(context, vscode, options = {}) {
       let gitOptions = { signal: controller.signal, onProgress: progress => {
         if (!controller.signal.aborted) state = progress;
       } };
-      if (request.provider !== 'url' && request.server) {
+      if (request.provider !== 'url' && request.server && /^https:\/\//i.test(request.url) &&
+          input?.credentialMode !== 'git') {
         const account = accountFrom(input);
         const token = await tokenFor(account, input?.token, false);
         if (token) gitOptions = { ...gitOptions, ...tokenGitEnvironment({
@@ -262,8 +279,11 @@ function registerCloneRepository(context, vscode, options = {}) {
     if (importResult?.status === 'trust-needed' || importResult?.status === 'setup-needed' ||
         importResult?.status === 'engine-not-ready' || importResult?.status === 'model-ambiguous' ||
         importResult?.status === 'descriptor-ambiguous' || importResult?.status === 'observed-sources' ||
-        importResult?.status === 'observed-in-parent') {
+        importResult?.status === 'observed-in-parent' || importResult?.status === 'not-discovered') {
       return { status: importResult.status, path: target };
+    }
+    if (importResult?.status === 'error') {
+      return failed('import-failed', String(importResult.message || 'The Java project import failed.'));
     }
     return failed('import-failed', 'The cloned project could not be opened by the Java importer.');
   }

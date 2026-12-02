@@ -5,7 +5,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
-const { registerCloneRepository } = require('../src/git/clone-vscode');
+const { registerCloneRepository, apiBase } = require('../src/git/clone-vscode');
 
 function harness(options = {}) {
   const commands = new Map();
@@ -58,6 +58,54 @@ test('account authentication and repository listing use token only in headers an
     assert.equal(requests[1].init.headers.Authorization, 'Bearer test-secret');
     assert.equal(JSON.stringify(auth).includes('test-secret'), false);
     assert.equal(JSON.stringify(listed).includes('test-secret'), false);
+  } finally { app.registration.dispose(); }
+});
+
+test('Enterprise Cloud account uses its cloud API while Enterprise Server keeps its own API', () => {
+  assert.equal(apiBase({ provider: 'githubEnterprise', server: 'https://github.com' }), 'https://api.github.com');
+  assert.equal(apiBase({ provider: 'githubEnterprise', server: 'https://octocorp.ghe.com' }),
+    'https://api.octocorp.ghe.com');
+  assert.equal(apiBase({ provider: 'githubEnterprise', server: 'https://ghe.example.invalid' }),
+    'https://ghe.example.invalid/api/v3');
+});
+
+test('direct Enterprise clone can use Git Credential Manager even when an older account token is stored', async () => {
+  const calls = [];
+  const app = harness({
+    fetch: async () => ({ ok: true, status: 200, json: async () => ({ login: 'tester' }) }),
+    runClone: async (request, options) => {
+      calls.push({ request, options });
+      return { status: 'cloned', destination: request.destination, opened: false };
+    }
+  });
+  try {
+    assert.equal((await app.execute('rocketbrain.cloneAuthenticate', {
+      provider: 'githubEnterprise', server: 'https://ghe.example.invalid',
+      token: 'old-test-token', rememberToken: true
+    })).status, 'connected');
+    const destination = path.join(os.tmpdir(), 'rocketbrain-enterprise-direct-clone');
+    const input = { provider: 'githubEnterprise', server: 'https://ghe.example.invalid',
+      url: 'https://ghe.example.invalid/team/project.git', destination, credentialMode: 'git' };
+    assert.equal((await app.execute('rocketbrain.cloneRepository', input)).status, 'cloned');
+    assert.equal(calls[0].request.server, input.server);
+    assert.equal(calls[0].options.gitPrefixArgs, undefined);
+    assert.equal(calls[0].options.env, undefined);
+    assert.equal(JSON.stringify(calls[0].request).includes('old-test-token'), false);
+    assert.equal((await app.execute('rocketbrain.cloneRepository', { ...input,
+      url: 'https://other.example.invalid/team/project.git' })).code, 'invalid-request');
+    assert.equal((await app.execute('rocketbrain.cloneRepository', { ...input,
+      credentialMode: 'git', token: 'test-token' })).code, 'invalid-request');
+    assert.equal(calls.length, 1);
+    assert.equal((await app.execute('rocketbrain.cloneRepository', { ...input,
+      credentialMode: 'account' })).status, 'cloned');
+    assert.deepEqual(calls[1].options.gitPrefixArgs,
+      ['-c', 'credential.helper=', '-c', 'http.followRedirects=false']);
+    assert.equal(JSON.stringify(calls[1].options.gitPrefixArgs).includes('old-test-token'), false);
+    const ssh = { ...input, url: 'git@ghe.example.invalid:team/project.git', credentialMode: 'git' };
+    assert.equal((await app.execute('rocketbrain.cloneRepository', ssh)).status, 'cloned');
+    assert.equal(calls[2].options.env, undefined);
+    assert.equal((await app.execute('rocketbrain.cloneRepository', { ...ssh,
+      credentialMode: 'account' })).code, 'invalid-request');
   } finally { app.registration.dispose(); }
 });
 
@@ -146,6 +194,14 @@ test('open handoff uses Java Import for trusted projects and plain folder for Sa
       const setup = await app.execute('rocketbrain.openClonedProject', { path: root });
       assert.equal(setup.status, 'setup-needed');
       assert.equal(app.calls.length, 1);
+      app.calls.length = 0;
+      response = { status: 'not-discovered' };
+      assert.equal((await app.execute('rocketbrain.openClonedProject', { path: root })).status,
+        'not-discovered');
+      response = { status: 'error', message: 'The reviewed build model changed.' };
+      assert.deepEqual(await app.execute('rocketbrain.openClonedProject', { path: root }), {
+        status: 'failed', code: 'import-failed', message: 'The reviewed build model changed.'
+      });
       app.calls.length = 0;
       const rejected = await app.execute('rocketbrain.openClonedProject', { path: root, trust: 'trust' });
       assert.equal(rejected.code, 'trust-managed-by-desktop');

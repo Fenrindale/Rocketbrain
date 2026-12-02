@@ -1,6 +1,8 @@
 # 기능별 현재 상태
 
-Rocketbrain 확장 0.185.0과 Desktop 0.31.0 소스 기준. IntelliJ IDEA 120개와 DataGrip 96개, 총 216개 항목을 유지한다. [0.28.1 개발 채널 릴리스](https://github.com/Fenrindale/Rocketbrain/releases/tag/desktop-v0.28.1)를 공개했고, 최신 안정 릴리스는 0.26.0이다.
+Rocketbrain 확장 0.186.0과 Desktop 0.32.0 소스 기준. IntelliJ IDEA 120개와 DataGrip 96개, 총 216개 항목을 유지한다. [0.28.1 개발 채널 릴리스](https://github.com/Fenrindale/Rocketbrain/releases/tag/desktop-v0.28.1)를 공개했고, 최신 안정 릴리스는 0.26.0이다.
+
+0.32.0은 전체 오프라인 회귀와 격리 설치 파일 일치 검사를 통과했다. 화면 잠금 때문에 새 설치본의 버튼·키 입력은 검증하지 못했고 GitHub Releases에는 아직 게시하지 않았다. [패키지 검증 범위](desktop-0320-package-verification-20261202.md)
 
 **216개는 원본 제품의 전체 기능 목록이 아니라 이전에 선정한 주요 작업 주제다.** 현재 원본 화면·팝업·결과의 전수 관찰과 독립 앱의 같은 흐름 검증을 다시 진행한다. 과거 `implemented` 및 키맵 `linked` 표시를 전체 완성률로 해석하지 않는다. [전수조사 현황](reference-audit-status-20261202.md) · [목표와 완료 조건](parity-goal-plan-20261202.md) · [216행 정적 근거 원장](functional-parity-ledger-20261202.md) · [IDEA 120행 원본 관찰](idea-functional-inventory-20261202.md) · [DataGrip 96행 원본 관찰](datagrip-functional-inventory-20261202.md)
 
@@ -20,9 +22,17 @@ DataGrip Data Sources and Drivers의 초안·Test·Apply·OK·Cancel 상태 모�
 
 Data Sources and Drivers 중앙 창을 Home·File·탐색기 진입점에 연결했다. 새 설치본 클릭은 아직 확인하지 않았다. [창 소스와 남은 기능](data-source-dialog-ui-round-20261202.md)
 
-IntelliJ Run/Debug Configurations는 영구 Application 구성의 대화창 상태 모델을 추가했다. 중앙 화면과 설치본 입력은 아직 연결·검증하지 않았다. [모델 범위](run-config-dialog-model-round-20261202.md)
+IntelliJ Run/Debug Configurations의 중앙 화면과 영구 Application 구성 편집·실행을 연결했다. `Alt+Shift+F10`의 선택 팝업과 `0`, 중앙 화면의 `Alt+Insert`도 소스 검사를 통과했다. 새 설치본 입력과 원본 동등성은 미검증이다. [모델 범위](run-config-dialog-model-round-20261202.md) · [중앙 화면 범위](run-config-dialog-ui-round-20261202.md)
+
+Enterprise Clone은 계정 목록에 없는 직접 URL도 Git 자격 증명 또는 SSH로 시작하도록 연결했다. 이 화면과 실제 Enterprise 원격 복제·Java 준비 완료를 새 설치본에서 검증하지 않았다. [변경 범위](enterprise-import-direct-url-round-20261202.md)
+
+Database Output 헤더에 Output·Result·Query Plan과 session client 메뉴를 연결했다. 계획의 원문·연산자·복사와 세션 관리 진입은 DOM 검사로 확인했다. 설치본 SQL 실행과 원본 화면 대조는 남았다. [이번 화면 범위](database-output-ui-round-20261202.md)
+
+Java 시작 실패 뒤 정의 요청 재시도를 고쳤고 디버거 팩터리의 manifest 선언을 회귀 검사에 넣었다. 12월 1일 한 사용자 세션의 확장 활성화 실패 로그는 확인했으나 현재 신고와 같은 세션인지는 미확인이다. [로그·소스 판정](java-navigation-activation-audit-20261202.md)
 
 IntelliJ·DataGrip의 우선 화면 25개를 각각 일곱 개의 검증 관문으로 세분화했다. 현재 동일 흐름의 원본·설치본 대조를 끝낸 관문은 없다. [화면·DB 공급자 감사](p0-screen-contracts-provider-audit-20261202.md) · [2차](p0-screen-contracts-round2-20261202.md) · [3차](p0-screen-contracts-round3-20261202.md) · [4차](p0-screen-contracts-round4-20261202.md) · [5차](p0-screen-contracts-round5-20261202.md)
+
+기존 216개 기능 주제, 독립 워크플로 172개, P0 화면 25개와 DB 공급자 51종의 적용 단계를 [요구사항 전수 원장](requirements-coverage-ledger-20261202.md)에 분리했다. 216개 기존 주제의 상세 7관문 계약과 현재 설치본 관찰은 아직 작성·검증되지 않았다.
 
 두 제품의 설치본 초기 화면을 다시 관찰하고 216개 항목을 사용자 흐름에 매핑했다. 독립 흐름이 빠졌거나 과도하게 묶인 6개 요구사항도 보충했다. [1.0 요구사항 기준](reference-product-requirements-20261201.md)에 직접 본 화면과 공식 문서에서만 확인한 동작을 구분했다. [행별 등록부](reference-requirements-20261201.json)에는 기존 범위와 이번 관찰·동등성 미판정 상태를 남겼다.
 

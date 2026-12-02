@@ -2094,6 +2094,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     saveResultSort: (id, modelId, name) => results.saveSortPreset(id, modelId, name),
     removeResultSort: (id, modelId, name) => results.removeSortPreset(id, modelId, name),
     showResults:()=>results.show(),
+    publishQueryPlan: (report, details) => results.publishQueryPlan(report, details),
     openTableData,
     openTableSnapshot,
     async configureConsoleSession(sessionId,{readOnly,autocommit}={}) {

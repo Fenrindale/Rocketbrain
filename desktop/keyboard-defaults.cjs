@@ -316,7 +316,7 @@ const newBindings = [
   ['shift+f10', 'rocketbrain.sql.runContextConfiguration', databaseWorkspace + ' && !inDebugMode && !rocketbrain.profileConsole && editorLangId == sql && ' + editorInput],
   ['shift+f9', 'rocketbrain.java.workbench.debug', javaLaunchWithoutContext],
   ['shift+f9', 'rocketbrain.java.debugContextConfiguration', javaContextLaunch],
-  ['alt+shift+f10', 'rocketbrain.java.workbench.run', javaWorkspace + ' && !inDebugMode'],
+  ['alt+shift+f10', 'rocketbrain.desktop.pickRunConfiguration', javaWorkspace + ' && !inQuickInput && !inDebugMode'],
   ['alt+shift+f10', 'rocketbrain.sql.pickRunConfiguration', databaseWorkspace + ' && !inDebugMode && ' + outsideResults],
   ['alt+shift+f9', 'rocketbrain.java.workbench.debug', javaWorkspace + ' && !inDebugMode'],
   ['ctrl+alt+f5', 'rocketbrain.java.attachProcess', javaWorkspace + ' && !inDebugMode'],
