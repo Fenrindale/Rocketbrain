@@ -20,13 +20,13 @@ Craft Anything CLI 0.6.1을 클린룸 모드로 실행하고 DataGrip 2026.3의 
 
 [공식 문서 제목 557개 1차 분류](datagrip-official-topic-census-20261202.json)도 별도로 기록했다. 기존 96행의 대표 도움말 49개, 신규 요구사항 검토 후보 193개, DBMS·플러그인 전용 99개, 문서·문제해결 38개, 제목만으로 판단할 수 없는 178개다. 이는 URL·제목의 **자동 선별** 결과이며 기능 수나 결손 수가 아니다.
 
-처음 검토한 P0 제목 187개에 이어 나머지 370개도 제목과 URL을 각각 검토했다. 그 뒤 기존 DG 행·gap에 연결됐으나 본문을 보지 않았던 공식 문서 313개의 HTML을 저장소 밖 시험 폴더에 수집했다. 313개 첫 두 문단을 읽고 사용자 조작 문서부터 본문 전체를 추가 확인했다. [전체 판정 원장](datagrip-p0-topic-triage-20261202.json)의 **557개 전부**에 현재 기존 DG 행 연결 166개, 기존 gap 연결 156개, 새 독립 흐름 후보 문서 43개, 설정·DBMS·플러그인 범위 143개, 문서·문제해결 49개를 배정했다. **미분류 0개**다. 이 중 첫 문단만 읽은 매핑은 잠정 탐색 결과이며 확정 기능 대응으로 세지 않는다. 자동 1차 분류의 193개 신규 후보 수는 이 판정과 구분해 보존했다.
+처음 검토한 P0 제목 187개에 이어 나머지 370개도 제목과 URL을 각각 검토했다. 그 뒤 기존 DG 행·gap에 연결됐으나 본문을 보지 않았던 공식 문서 313개의 HTML을 저장소 밖 시험 폴더에 수집했다. 313개 첫 두 문단을 읽고 사용자 조작 문서부터 본문 전체를 추가 확인했다. [전체 판정 원장](datagrip-p0-topic-triage-20261202.json)의 **557개 전부**에 현재 기존 DG 행 연결 166개, 기존 gap 연결 159개, 새 독립 흐름 후보 문서 46개, 설정·DBMS·플러그인 범위 137개, 문서·문제해결 49개를 배정했다. **미분류 0개**다. 이 중 첫 문단만 읽은 매핑은 잠정 탐색 결과이며 확정 기능 대응으로 세지 않는다. 자동 1차 분류의 193개 신규 후보 수는 이 판정과 구분해 보존했다.
 
-새 독립 흐름 문서 43개는 **28개 후보 작업군**으로 묶었다. 기존 23개 후보의 대표 본문을 확인했고 새로 Structure 창·팝업, Drop 확인창, 파일 scope·색상, 파일 저장·저장 시 동작, 플러그인 관리 5개를 추가했다. TODO 필터·패턴 문서는 이미 있던 TODO 후보에 연결해 중복 후보를 만들지 않았다. CLI 항목은 화면 기능과 구별해 별도 명령 계약으로 표시했다.
+새 독립 흐름 문서 46개는 **30개 후보 작업군**으로 묶었다. 기존 23개 후보의 대표 본문을 확인했고 새로 Structure 창·팝업, Drop 확인창, 파일 scope·색상, 파일 저장·저장 시 동작, 플러그인 관리, 편집기 Smart Keys, 접근성 설정 7개를 추가했다. TODO 필터·패턴 문서는 이미 있던 TODO 후보에 연결해 중복 후보를 만들지 않았다. CLI 항목은 화면 기능과 구별해 별도 명령 계약으로 표시했다.
 
-2026.3 공식 문서 **179/557개는 본문 전체**, **213/557개는 첫 두 문단만**, **165/557개는 제목·URL만** 확인했다. 본문 일부 213개는 진입점·팝업·설정·취소·오류·성공 결과를 확정한 것으로 세지 않는다. 원장의 각 URL에는 검토 깊이와 공식 HTML 해시를 남겼다. [연결·복제·실행·가져오기·그리드·스키마의 하위 흐름](datagrip-p0-topic-triage-20261202.json)은 공식 본문에서 확인한 진입점, 설정, 취소, 오류, 성공을 별도 필드로 기록한다. 이는 공식 문서의 설명이며 원본 앱 클릭이나 Rocketbrain 설치본의 동등성 판정이 아니다.
+2026.3 공식 문서 **208/557개는 본문 전체**, **191/557개는 첫 두 문단만**, **158/557개는 제목·URL만** 확인했다. 본문 일부 191개는 진입점·팝업·설정·취소·오류·성공 결과를 확정한 것으로 세지 않는다. 원장의 각 URL에는 검토 깊이와 공식 HTML 해시를 남겼다. [연결·복제·실행·가져오기·그리드·스키마의 하위 흐름](datagrip-p0-topic-triage-20261202.json)은 공식 본문에서 확인한 진입점, 설정, 취소, 오류, 성공을 별도 필드로 기록한다. 이는 공식 문서의 설명이며 원본 앱 클릭이나 Rocketbrain 설치본의 동등성 판정이 아니다.
 
-본문 확인으로 제목·앞부분 분류 오류 또는 불완전한 연결 37개 URL을 고쳤다. 각 URL의 `previousTriage`와 `correctionReason`을 원장에 보존했다. 대표 사례는 다음과 같다.
+본문 확인으로 제목·앞부분 분류 오류 또는 불완전한 연결 43개 URL을 고쳤다. 각 URL의 `previousTriage`와 `correctionReason`을 원장에 보존했다. 대표 사례는 다음과 같다.
 
 | 공식 문서 | 제목 단계의 잘못된 연결 | 본문 근거에 따른 연결 |
 | --- | --- | --- |
@@ -45,6 +45,10 @@ Craft Anything CLI 0.6.1을 클린룸 모드로 실행하고 DataGrip 2026.3의 
 [Appearance 설정](https://www.jetbrains.com/help/datagrip/2026.3/settings-appearance.html) 본문을 바탕으로 DG-095의 View 수용 기준을 **14개 상태**로 분해했다. 메인 메뉴의 3가지 위치, Compact, 도구창 막대·이름, Widescreen, 좌우 Side-by-side, 도구창별 크기, 토글 팝업 유지, 에디터 탭, Files 보기·위치, 도구창 고정·모드·저장 레이아웃·이동·크기, 탐색·상태 막대가 각각 진입점·옵션·적용 결과·취소·재시작 판정을 가진다. 공식 [Settings 창](https://www.jetbrains.com/help/datagrip/2026.3/settings-preferences-dialog.html)은 OK가 적용 후 닫기, Apply가 열린 채 적용, Cancel이 미적용 변경 폐기라고 설명한다. 개별 팝업·드래그의 취소와 대부분의 재시작 결과는 설치본에서 확인하기 전까지 미검증이다. [플러그인 관리](https://www.jetbrains.com/help/datagrip/2026.3/managing-plugins.html)도 Marketplace·로컬 파일·사용자 저장소·프로젝트 필수 플러그인·업데이트·재시작의 독립 흐름으로 올렸다. GitHub Enterprise 연동에는 별도 GitHub 플러그인 설치 조건이 연결되지만, 플러그인 관리 자체를 복제 기능 하나로 합치지 않는다.
 
 [도구창](https://www.jetbrains.com/help/datagrip/2026.3/tool-windows.html)과 [레이아웃](https://www.jetbrains.com/help/datagrip/2026.3/tool-window-layouts.html) 본문은 헤더 단일 막대와 측면 막대, 아이콘 고정·해제, Dock Pinned/Unpinned·Undock·Float·Window, 레이아웃 저장·적용·초기화, 다중 프레임을 서로 다른 흐름으로 설명한다. [키맵 설정](https://www.jetbrains.com/help/datagrip/2026.3/settings-keymap.html)은 기본 키맵 수정 시 하위 사용자 키맵 생성, 키·마우스 입력 대화창, 검색·충돌·복구 상태를 구분한다. DG-096에 3개 수용 상태로 추가했다. [프로젝트](https://www.jetbrains.com/help/datagrip/2026.3/working-with-projects.html)는 데이터 소스·콘솔·첨부 디렉터리·설정의 결합이며, Git 복제 디렉터리는 Files에 첨부 디렉터리로 나타난다. 따라서 복제 URL 제출만으로 프로젝트 가져오기를 완료로 판정하지 않는다.
+
+[SQL 파일 실행 구성](https://www.jetbrains.com/help/datagrip/2026.3/run-debug-configuration-database-script.html)은 대상 데이터 소스·스키마, SQL 텍스트·파일, 실행 전 작업, 결과창 자동 열기·포커스를 나눠 설정한다. [실행 구성](https://www.jetbrains.com/help/datagrip/2026.3/run-debug-configuration.html) 본문에 따르면 Run 위젯은 기본 툴바에 없으며 사용자가 추가한다. [인트로스펙션 깊이](https://www.jetbrains.com/help/datagrip/2026.3/introspection-levels.html)의 1·2·3단계 조절은 Oracle, MySQL, MariaDB, Microsoft SQL Server, PostgreSQL, Amazon Redshift에 한정된다. [객체 소스 수정](https://www.jetbrains.com/help/datagrip/2026.3/update-source-code-of-database-objects.html)은 유효한 마이그레이션의 미리보기가 기본으로 숨겨져 있고 설정을 켜야 표시된다. 서버 변경과 충돌하면 동기화·강제 적용·로컬 되돌리기·유지·병합이 갈린다. 각 상태는 DG-045·017·020·081의 별도 수용 기준으로 남겼다.
+
+[플러그인 저장소](https://www.jetbrains.com/help/datagrip/2026.3/custom-plugin-repositories.html)는 URL 추가·수정·삭제와 Check Now 검사를 수행한다. [프로젝트·IDE 설정](https://www.jetbrains.com/help/datagrip/2026.3/configuring-project-and-ide-settings.html)의 백업·기본값 복구·가져오기는 재시작 흐름이고, [파일 인코딩](https://www.jetbrains.com/help/datagrip/2026.3/encoding.html)의 Reload는 파일을 보존하지만 Convert는 파일을 덮어쓴다. [Smart Keys](https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys.html)와 [접근성](https://www.jetbrains.com/help/datagrip/2026.3/accessibility.html)은 기존 행에서 빠진 독립 후보로 기록했다. [OAuth 2.0](https://www.jetbrains.com/help/datagrip/2026.3/oauth-2-0-authorization.html) 문서는 HTTP Client 전용이므로 GitHub Enterprise 계정 로그인 근거로 사용하지 않는다.
 
 ## 96행 밖에서 확인한 독립 흐름
 
@@ -81,7 +85,7 @@ Craft Anything CLI 0.6.1을 클린룸 모드로 실행하고 DataGrip 2026.3의 
 | DG-AUI-08 | View 메뉴·빠른 전환 → 표시 모드·레이아웃 → 각 모드 진입·복귀 |
 | DG-AUI-09 | 로더 스크립트·파일 가져오기 → 표 보기·매핑 → 파일 행 표시 또는 DB 반영 |
 
-추가로 공식 본문에서 확인한 **새 후보 작업군 28개(P1 8, P2 20)**를 같은 원장의 `newIndependentCandidates`에 분리했다. 그리드 셀 SQL Expression 모드, 프로젝트 분석 준비 상태, 메뉴·도구막대 구성, Quick Lists, 업데이트 흐름, Structure 창, Drop 확인창 등이 포함된다. 그중 **4개는 CLI 명령 계약**으로 표시해 설치 화면의 버튼 수와 섞지 않았다. 후보 28개는 문서상 서로 다른 작업 흐름으로 확인했지만 설치본 작동·Rocketbrain 동등성은 모두 미검증이다.
+추가로 공식 본문에서 확인한 **새 후보 작업군 30개(P1 9, P2 21)**를 같은 원장의 `newIndependentCandidates`에 분리했다. 그리드 셀 SQL Expression 모드, 프로젝트 분석 준비 상태, 메뉴·도구막대 구성, Quick Lists, 업데이트 흐름, Structure 창, Drop 확인창 등이 포함된다. 그중 **4개는 CLI 명령 계약**으로 표시해 설치 화면의 버튼 수와 섞지 않았다. 후보 30개는 문서상 서로 다른 작업 흐름으로 확인했지만 설치본 작동·Rocketbrain 동등성은 모두 미검증이다.
 
 ## DBMS별 검증 단위
 

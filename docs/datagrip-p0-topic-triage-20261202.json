@@ -16,16 +16,16 @@
     "earlierP0": 187,
     "backlogFollowUp": 370,
     "byVerdict": {
-      "settings-vendor-plugin": 143,
-      "new-independent-flow": 43,
-      "existing-gap-group": 156,
+      "new-independent-flow": 46,
+      "existing-gap-group": 159,
       "existing-96-row": 166,
+      "settings-vendor-plugin": 137,
       "documentation-only": 49
     },
-    "officialBodyChecked": 179,
+    "officialBodyChecked": 208,
     "originalUiInteractionChecked": 0,
-    "officialLeadOnlyChecked": 213,
-    "titleOnly": 165,
+    "officialLeadOnlyChecked": 191,
+    "titleOnly": 158,
     "officialVendorTypes": 51,
     "completeSupportVendors": 29,
     "basicSupportVendors": 22
@@ -396,11 +396,40 @@
       "sourceUrls": [
         "https://www.jetbrains.com/help/datagrip/2026.3/managing-plugins.html",
         "https://www.jetbrains.com/help/datagrip/2026.3/plugins-settings.html",
-        "https://www.jetbrains.com/help/datagrip/2026.3/settings-required-plugins.html"
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-required-plugins.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/custom-plugin-repositories.html"
       ],
       "entryPoint": "Settings | Plugins; Settings | Appearance & Behavior | Required Plugins",
       "result": "Marketplace/local/custom plugin installed or enabled after required restart; project requirement validates plugin/version",
       "relatedExistingGap": "DG-GAP-REMOTE-VCS-001: GitHub Enterprise account/repository views require the separate GitHub plugin",
+      "officialBodyConfirmed": true,
+      "originalUIVerified": false,
+      "rocketbrainParityVerified": false
+    },
+    {
+      "id": "DG-NEW-SMART-KEYS",
+      "priority": "P1",
+      "title": "Editor Smart Keys behavior and settings",
+      "surface": "editor-and-settings",
+      "sourceUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys.html"
+      ],
+      "entryPoint": "Settings | Editor | General | Smart Keys",
+      "result": "Configured caret, selection, pair, paste and reformat key behavior applies in editor",
+      "officialBodyConfirmed": true,
+      "originalUIVerified": false,
+      "rocketbrainParityVerified": false
+    },
+    {
+      "id": "DG-NEW-ACCESSIBILITY",
+      "priority": "P2",
+      "title": "Accessibility setup, navigation and feedback",
+      "surface": "first-launch-and-settings",
+      "sourceUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/accessibility.html"
+      ],
+      "entryPoint": "First-launch screen reader prompt; Settings | Appearance & Behavior | Accessibility; keyboard focus commands",
+      "result": "Screen reader, auditory, contrast, zoom and keyboard navigation preferences take effect",
       "officialBodyConfirmed": true,
       "originalUIVerified": false,
       "rocketbrainParityVerified": false
@@ -440,9 +469,12 @@
             "Run > Edit Configurations > Database Script"
           ],
           "dialogOrScreen": "Run/Debug Configurations with target data source/schema and script files",
-          "expectedResult": "Run tool window shows script execution output; saved configuration can run later",
+          "expectedResult": "Run tool window shows script execution output; saved configuration can run later; temporary/permanent configuration, Before launch, hidden-by-default Run widget and output tab pin/split remain separate acceptance states",
           "officialUrls": [
-            "https://www.jetbrains.com/help/datagrip/2026.3/run-sql-files.html"
+            "https://www.jetbrains.com/help/datagrip/2026.3/run-sql-files.html",
+            "https://www.jetbrains.com/help/datagrip/2026.3/run-debug-configuration.html",
+            "https://www.jetbrains.com/help/datagrip/2026.3/run-debug-configuration-database-script.html",
+            "https://www.jetbrains.com/help/datagrip/2026.3/run-tool-window.html"
           ],
           "relatedRows": [
             "DG-045"
@@ -543,9 +575,10 @@
             "Database Output session menu"
           ],
           "dialogOrScreen": "Services data source, session, and client tree",
-          "expectedResult": "User can inspect session state and clients, switch or end sessions; nodes persist empty after restart",
+          "expectedResult": "User can inspect session state and clients, switch or end sessions; nodes persist empty after restart; Services Tx Auto/Manual, Commit/Rollback and Ctrl+F2 depend on selected source/session/client",
           "officialUrls": [
-            "https://www.jetbrains.com/help/datagrip/2026.3/managing-connection-sessions.html"
+            "https://www.jetbrains.com/help/datagrip/2026.3/managing-connection-sessions.html",
+            "https://www.jetbrains.com/help/datagrip/2026.3/services-tool-window.html"
           ],
           "relatedRows": [
             "DG-047",
@@ -2534,12 +2567,22 @@
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/accessibility.html",
       "title": "Accessibility | DataGrip Documentation",
       "workGroup": "backlog-follow-up",
-      "verdict": "settings-vendor-plugin",
-      "target": "Settings page, named DBMS/connector, or optional plugin scope",
+      "verdict": "new-independent-flow",
+      "target": "DG-NEW-ACCESSIBILITY",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "manual-title-slug",
-      "confidence": "low-to-medium: title/slug interpretation, except noted page-body checks",
-      "firstPassKind": "unclear"
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
+      "firstPassKind": "unclear",
+      "bodyReviewScope": "full-official-article-text",
+      "bodySourceSha256": "ade5b33210a443b829dc6a3ce6c050bbd555d1c501369707e70f41572f3d3db0",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/accessibility.html",
+      "bodyFinding": "Accessibility settings cover screen reader prompt/toggle, sound signals, high contrast, keyboard focus of menu/toolbar/status/gutter, zoom and smart-key/completion adjustments; keyboard focus paths are distinct UI acceptance.",
+      "previousTriage": {
+        "verdict": "settings-vendor-plugin",
+        "target": "Settings page, named DBMS/connector, or optional plugin scope",
+        "reviewBasis": "manual-title-slug"
+      },
+      "correctionReason": "Accessibility setup, focus navigation and settings are a separate user workflow."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/add-edit-filter.html",
@@ -3668,12 +3711,22 @@
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/configuring-project-and-ide-settings.html",
       "title": "Configure DataGrip | DataGrip Documentation",
       "workGroup": "backlog-follow-up",
-      "verdict": "settings-vendor-plugin",
-      "target": "Settings page, named DBMS/connector, or optional plugin scope",
+      "verdict": "existing-gap-group",
+      "target": "DG-GAP-CROSS-IDE-001",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "manual-title-slug",
-      "confidence": "low-to-medium: title/slug interpretation, except noted page-body checks",
-      "firstPassKind": "unclear"
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
+      "firstPassKind": "unclear",
+      "bodyReviewScope": "full-official-article-text",
+      "bodySourceSha256": "0f11ae13980f69bc99481dc96f615f5a5300c16eb7d702f33f78bdbb37eb5f7a",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/configuring-project-and-ide-settings.html",
+      "bodyFinding": "Global and project settings differ; File | Manage IDE Settings | Restore Default Settings backs up then Restore and Restart; Import Settings accepts backup directory/version or ZIP and restarts.",
+      "previousTriage": {
+        "verdict": "settings-vendor-plugin",
+        "target": "Settings page, named DBMS/connector, or optional plugin scope",
+        "reviewBasis": "manual-title-slug"
+      },
+      "correctionReason": "Import/restore and restart are existing cross-IDE settings gap, not a generic settings landing page."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/configuring-scopes-and-file-colors.html",
@@ -3921,10 +3974,12 @@
       "workGroup": "project-clone",
       "verdict": "existing-gap-group",
       "target": "DG-GAP-VCS-FULL-001",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "d2989e857fa9746c1e9a3f6e7d7318da7f3762e15cc5a86cb834300a2ad26a11",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/create-and-merge-github-pull-requests.html",
+      "bodyFinding": "Git | GitHub | Create Pull Request opens draft with base/head repositories, diff, title and reviewer/label; create or draft, then review feedback and merge/squash/rebase/close based on access."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/create-and-merge-gitlab-merge-requests.html",
@@ -4089,12 +4144,22 @@
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/custom-plugin-repositories.html",
       "title": "Custom Plugin Repositories Dialog | DataGrip Documentation",
       "workGroup": "backlog-follow-up",
-      "verdict": "settings-vendor-plugin",
-      "target": "Settings page, named DBMS/connector, or optional plugin scope",
+      "verdict": "new-independent-flow",
+      "target": "DG-NEW-PLUGIN-MANAGEMENT",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "manual-title-slug",
-      "confidence": "low-to-medium: title/slug interpretation, except noted page-body checks",
-      "firstPassKind": "unclear"
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
+      "firstPassKind": "unclear",
+      "bodyReviewScope": "full-official-article-text",
+      "bodySourceSha256": "074cb040e35c8d6ff0625bca4686b842576f45e41d1a235dd50cdcdf4c13479a",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/custom-plugin-repositories.html",
+      "bodyFinding": "Plugins | Manage Plugin Repositories opens URL list; Alt+Insert Add, Enter Edit, Alt+Delete Remove, and Check Now validates a repository URL.",
+      "previousTriage": {
+        "verdict": "settings-vendor-plugin",
+        "target": "Settings page, named DBMS/connector, or optional plugin scope",
+        "reviewBasis": "manual-title-slug"
+      },
+      "correctionReason": "Plugin repository list/check is part of independent plugin lifecycle."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/customize-actions-menus-and-toolbars.html",
@@ -4139,11 +4204,13 @@
       "verdict": "existing-96-row",
       "target": "DG-071",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "official-page-lead",
-      "confidence": "low: official article lead read; action mapping remains provisional",
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
       "firstPassKind": "existing-96-reference",
       "bodySourceSha256": "0121157646107d5f11e76bf2f359c24441433af6726a3abd7f36634ed2373281",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/data-extractors.html",
+      "bodyFinding": "Extractor dropdown near Export Data chooses built-in CSV/TSV/SQL/XLSX/JSON/HTML/Markdown or custom Groovy/JS; last choice persists for new tabs except MongoDB JSON default; CSV Formats dialog previews ten records."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/data-loaders.html",
@@ -4359,10 +4426,12 @@
       "workGroup": "sql-editor",
       "verdict": "existing-96-row",
       "target": "DG-084",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "e4334c3a92c8e5dd38ca80e81d2a0231532ffe795eacba57cc5f7862f0f0ef25",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/ddl-data-sources.html",
+      "bodyFinding": "DDL virtual source can come from dump of live source or local SQL files; dialect, scope, auto sync, extension to live source and file-generation layout are separately configured in Data Sources and Drivers."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/ddl-mappings.html",
@@ -4734,12 +4803,22 @@
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/encoding.html",
       "title": "Encoding | DataGrip Documentation",
       "workGroup": "backlog-follow-up",
-      "verdict": "settings-vendor-plugin",
-      "target": "Settings page, named DBMS/connector, or optional plugin scope",
+      "verdict": "existing-gap-group",
+      "target": "DG-GAP-PROJECT-FILES-001",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "manual-title-slug",
-      "confidence": "low-to-medium: title/slug interpretation, except noted page-body checks",
-      "firstPassKind": "unclear"
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
+      "firstPassKind": "unclear",
+      "bodyReviewScope": "full-official-article-text",
+      "bodySourceSha256": "ec8fa4bbcc001e5566894637ecd3726d2ebc946635ee00094b6df90dad86e61b",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/encoding.html",
+      "bodyFinding": "File Encoding status widget or File | File Properties | File Encoding opens selection; if bytes may change, Reload changes view only while Convert overwrites file; BOM and file declaration override project/global encoding.",
+      "previousTriage": {
+        "verdict": "settings-vendor-plugin",
+        "target": "Settings page, named DBMS/connector, or optional plugin scope",
+        "reviewBasis": "manual-title-slug"
+      },
+      "correctionReason": "File encoding popup and Reload/Convert are part of file operations gap."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/examining-suspended-program.html",
@@ -4985,11 +5064,13 @@
       "verdict": "existing-96-row",
       "target": "DG-079",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "official-page-lead",
-      "confidence": "low: official article lead read; action mapping remains provisional",
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
       "firstPassKind": "new-candidate",
       "bodySourceSha256": "2f4833e1b0760865a275fe47b7c00753447d30e1d8cd4f3a7cfb0c03b0ed6188",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/foreign-keys.html",
+      "bodyFinding": "Explorer table > New | Foreign Key opens Modify dialog with target table and child/target column mapping plus editable SQL Preview; explicit and virtual FK drive completion, related-row navigation and diagrams."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/fork-github-projects.html",
@@ -5511,11 +5592,13 @@
       "verdict": "existing-96-row",
       "target": "DG-079",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "official-page-lead",
-      "confidence": "low: official article lead read; action mapping remains provisional",
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
       "firstPassKind": "new-candidate",
       "bodySourceSha256": "eb369b864e3cb56bd20b6b556f87b95590163768edb6ae64072e26fe350f8ea5",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/indexes.html",
+      "bodyFinding": "Explorer table/column > New | Index opens columns and SQL Preview; MongoDB 4.0+ indexes can be displayed and dropped only in this UI, not created."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/inlay-hints.html",
@@ -5611,11 +5694,13 @@
       "verdict": "existing-96-row",
       "target": "DG-020",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "official-page-lead",
-      "confidence": "low: official article lead read; action mapping remains provisional",
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
       "firstPassKind": "new-candidate",
       "bodySourceSha256": "bfe1e9beb4a7819a690f1b32e367917a071070ea39a3463c84a44573a801bb3e",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/introspection-levels.html",
+      "bodyFinding": "Three metadata depths are available only for Oracle, MySQL, MariaDB, SQL Server, PostgreSQL and Redshift. Explorer context changes inherited/manual level; source Options sets default; Auto sync may refresh immediately; level 1 types are unknown."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/introspection.html",
@@ -5624,11 +5709,13 @@
       "verdict": "existing-96-row",
       "target": "DG-017,DG-019",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "official-page-lead",
-      "confidence": "low: official article lead read; action mapping remains provisional",
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
       "firstPassKind": "existing-96-reference",
       "bodySourceSha256": "43b369e4ab89e30158b90d74eccb24a403265ba2527279c5576eb432eaca8908",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/introspection.html",
+      "bodyFinding": "Only selected schemas are introspected; Object filter changes visible tree only, not introspection scope. Full/incremental/fragment support varies by DBMS; smart refresh after SQL and minicatalogs have distinct conditions."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/invalidate-caches.html",
@@ -6063,10 +6150,12 @@
       "workGroup": "schema-objects",
       "verdict": "existing-96-row",
       "target": "DG-081",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "8441f662eca1b59934d1e46368258efe672033758e631f1ec2d6856d349dd9e1",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/modifying-source-code-of-database-objects.html",
+      "bodyFinding": "DDL editor saves local version and Database Changes diff; submit generates Object Migration. External server edits trigger synchronize/disable check, force replace or abort/sync, then revert/keep/merge conflict paths."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/mongodb.html",
@@ -6146,9 +6235,13 @@
       "verdict": "settings-vendor-plugin",
       "target": "Settings page, named DBMS/connector, or optional plugin scope",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "manual-title-slug",
-      "confidence": "low-to-medium: title/slug interpretation, except noted page-body checks",
-      "firstPassKind": "vendor-or-plugin-specific"
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
+      "firstPassKind": "vendor-or-plugin-specific",
+      "bodyReviewScope": "full-official-article-text",
+      "bodySourceSha256": "cc47bd930acf80006709e2c801611ec99f4aca66880f2b61b887bbc196d9d6bf",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/oauth-2-0-authorization.html",
+      "bodyFinding": "This is HTTP Client OAuth in .http files with non-modal JCEF login, token variables and Authentication Log; it is not GitHub Enterprise account login or database-source OAuth."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/opening-files-from-command-line.html",
@@ -6171,12 +6264,22 @@
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/oracle.html",
       "title": "Oracle | DataGrip Documentation",
       "workGroup": "backlog-follow-up",
-      "verdict": "settings-vendor-plugin",
-      "target": "Settings page, named DBMS/connector, or optional plugin scope",
+      "verdict": "existing-gap-group",
+      "target": "DG-GAP-PER-VENDOR-CAPABILITY-001",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "manual-title-slug",
-      "confidence": "low-to-medium: title/slug interpretation, except noted page-body checks",
-      "firstPassKind": "vendor-or-plugin-specific"
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
+      "firstPassKind": "vendor-or-plugin-specific",
+      "bodyReviewScope": "full-official-article-text",
+      "bodySourceSha256": "d824f668d2ff91d61e314285b024ece34ed9c811aedefdbec7039bfe2a760e30",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/oracle.html",
+      "bodyFinding": "Oracle source offers SID, Service name, TNS, Long and URL-only; Thin/OCI drivers and User/Password, Kerberos, SYSDBA, SYSOPER or no auth; Test Connection and schema selection gate Explorer use.",
+      "previousTriage": {
+        "verdict": "settings-vendor-plugin",
+        "target": "Settings page, named DBMS/connector, or optional plugin scope",
+        "reviewBasis": "manual-title-slug"
+      },
+      "correctionReason": "Oracle-specific connection modes and authentication refine vendor capability."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
@@ -6359,11 +6462,13 @@
       "verdict": "existing-96-row",
       "target": "DG-079",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "official-page-lead",
-      "confidence": "low: official article lead read; action mapping remains provisional",
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
       "firstPassKind": "new-candidate",
       "bodySourceSha256": "f5a9c11bcbad1c7ba999f3689d5baf0ea7aade715353bf836f1b854ce2a9efb4",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/primary-keys.html",
+      "bodyFinding": "Explorer table > New | Primary Key opens Modify dialog for single/composite columns and SQL Preview; Modify Table column ellipsis also has Make Primary Key."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/print.html",
@@ -6868,11 +6973,13 @@
       "verdict": "existing-gap-group",
       "target": "DG-GAP-ADDITIONAL-UI-001",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "official-page-lead",
-      "confidence": "low: official article lead read; action mapping remains provisional",
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
       "firstPassKind": "new-candidate",
       "bodySourceSha256": "47462988fd457f60370c56676170b09136f4cc40600179123619d7b71a411e04",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/run-debug-configuration-database-script.html",
+      "bodyFinding": "Run | Edit Configurations | Database script has target source/schema, script text/files, schema-switch warning, parallel instances, project-file storage, ordered Before launch tasks (including disconnect source), Run/Debug window activation/focus and logs."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/run-debug-configuration-shell-script.html",
@@ -6905,11 +7012,13 @@
       "verdict": "existing-gap-group",
       "target": "DG-GAP-ADDITIONAL-UI-001",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "official-page-lead",
-      "confidence": "low: official article lead read; action mapping remains provisional",
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
       "firstPassKind": "new-candidate",
       "bodySourceSha256": "422c2179972ef9c30bc8b56546b26633b8d708141085fd4dc35b1fcc13ed1ab9",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/run-debug-configuration.html",
+      "bodyFinding": "Run configuration can be temporary (default cap five) or permanent, saved from context or template, shared in project file, run with Shift+F10 or Alt+Shift+F10; Run widget is not on default main toolbar."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/run-debug-configurations-dialog.html",
@@ -6918,11 +7027,13 @@
       "verdict": "existing-gap-group",
       "target": "DG-GAP-ADDITIONAL-UI-001",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "official-page-lead",
-      "confidence": "low: official article lead read; action mapping remains provisional",
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
       "firstPassKind": "new-candidate",
       "bodySourceSha256": "748c0ff3763f317cd6faff6969a236cbfc95263238f2daf03152fef2df8e41af",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/run-debug-configurations-dialog.html",
+      "bodyFinding": "Run/debug dialog edits templates and configurations, before-launch ordering, multiple instances, project-file storage, output focus and logs; not every generic template control implies SQL-specific support."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/run-debug-multiple.html",
@@ -6979,11 +7090,13 @@
       "verdict": "existing-gap-group",
       "target": "DG-GAP-ADDITIONAL-UI-001",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "official-page-lead",
-      "confidence": "low: official article lead read; action mapping remains provisional",
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
       "firstPassKind": "new-candidate",
       "bodySourceSha256": "6a02819c9e9c6cc5a807ea7a720a8e1152ee6181dd2a027bf31c5ca84930a15a",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/run-tool-window.html",
+      "bodyFinding": "SQL file Run window has per-configuration output tabs, pinning, splitting, rerun/stop, output clear and layout restore; generic shared documentation also mentions non-SQL actions, which require installed UI confirmation."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/run-tsqlt-tests.html",
@@ -7172,11 +7285,13 @@
       "verdict": "existing-gap-group",
       "target": "DG-GAP-ADDITIONAL-UI-001",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "official-page-lead",
-      "confidence": "low: official article lead read; action mapping remains provisional",
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
       "firstPassKind": "unclear",
       "bodySourceSha256": "82607d7fdb8310468e1d2fa37bdc46a437ac7ab7a253886cf3d0a92f0f4031f0",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/services-tool-window.html",
+      "bodyFinding": "Services shows database source/session/client and query logs; sessions expose Tx Auto/Manual, Commit/Rollback, Ctrl+F2 cancel or disconnect by selection. Docker/Kubernetes sections require their plugins and must not be counted as core DB UI."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/set-up-a-git-repository.html",
@@ -7517,10 +7632,12 @@
       "workGroup": "results-grid",
       "verdict": "existing-96-row",
       "target": "DG-052,DG-054",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "9c56bc11b40911aa5154cb8579e729517faeb8b7c886378514ef259f72684217",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-editor-general-output-console.html",
+      "bodyFinding": "Console Output settings control soft wrap, history, cycle buffer, encoding and fold-pattern exceptions; this concerns text output, not result grid."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-editor-general.html",
@@ -7855,12 +7972,22 @@
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys.html",
       "title": "Smart Keys | DataGrip Documentation",
       "workGroup": "backlog-follow-up",
-      "verdict": "settings-vendor-plugin",
-      "target": "Settings page, named DBMS/connector, or optional plugin scope",
+      "verdict": "new-independent-flow",
+      "target": "DG-NEW-SMART-KEYS",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "manual-title-slug",
-      "confidence": "low-to-medium: title/slug interpretation, except noted page-body checks",
-      "firstPassKind": "new-candidate"
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
+      "firstPassKind": "new-candidate",
+      "bodyReviewScope": "full-official-article-text",
+      "bodySourceSha256": "a04a845b1774c3763150acebee46b246a67ba893241ce9de9bbf4972b8fc6312",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys.html",
+      "bodyFinding": "Editor | General | Smart Keys controls Home/End, pair insertion, CamelHumps selection/movement, double-Ctrl multicaret, Tab out of pairs, Enter/Backspace, paste formatting and second-reformat dialog.",
+      "previousTriage": {
+        "verdict": "settings-vendor-plugin",
+        "target": "Settings page, named DBMS/connector, or optional plugin scope",
+        "reviewBasis": "manual-title-slug"
+      },
+      "correctionReason": "Editor smart-key behavior and settings form a separate keyboard interaction flow."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-spelling.html",
@@ -7964,11 +8091,13 @@
       "verdict": "existing-96-row",
       "target": "DG-043",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "official-page-lead",
-      "confidence": "low: official article lead read; action mapping remains provisional",
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
       "firstPassKind": "new-candidate",
       "bodySourceSha256": "aa3876f1db5278df478376162aeeaa3b145e5ca28d6031a3e6520980891b44d7",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-database-user-parameters.html",
+      "bodyFinding": "User Parameters settings toggle SQL files/consoles, injected literals and SQL strings; regex patterns have per-script/literal/language scope and ordered add/remove/reorder controls."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-database.html",
@@ -8175,10 +8304,12 @@
       "workGroup": "settings-keymap",
       "verdict": "existing-gap-group",
       "target": "DG-GAP-VCS-FULL-001",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "85bcdb375c1941eae62514e9954241c359e0c33a277ce0b530d2178cd6748033",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-version-control-git.html",
+      "bodyFinding": "Git settings distinguish executable Test, staging/changelists, rejected push, update merge/rebase, protected branch, fetch, tags and credential helper; enabling staging deletes existing changelists."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-version-control-github.html",
@@ -8843,10 +8974,12 @@
       "workGroup": "schema-objects",
       "verdict": "existing-96-row",
       "target": "DG-081",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "c6fd5e2f231e6156a8ba79812aaecba8574ae932d377ccf6b1c5ddf6a6b1b4d2",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/update-source-code-of-database-objects.html",
+      "bodyFinding": "DDL source edit supports one or many objects, Load Sources policy and Database Changes submit; valid migration preview is hidden by default unless Database | Other | Refactoring enables Show preview of valid script."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/update.html",
@@ -9311,11 +9444,13 @@
       "verdict": "existing-96-row",
       "target": "DG-024,DG-081",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "official-page-lead",
-      "confidence": "low: official article lead read; action mapping remains provisional",
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
       "firstPassKind": "unclear",
       "bodySourceSha256": "b4a7a2f34450a34266bf0c385ef1e8653e34656e7d5c2e881eee248431975a05",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/views.html",
+      "bodyFinding": "Explorer schema > New | View opens Source Text and SQL Preview; view DDL Ctrl+B can be edited and submitted Ctrl+K, while virtual views are separate client-side objects."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/virtual-columns.html",
@@ -9337,11 +9472,13 @@
       "verdict": "existing-96-row",
       "target": "DG-025",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "official-page-lead",
-      "confidence": "low: official article lead read; action mapping remains provisional",
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
       "firstPassKind": "existing-96-reference",
       "bodySourceSha256": "2102b1dd121e248553daf67961b8ecd40eb9be5212e8d94683937fbc2c3f0c01",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/virtual-foreign-keys.html",
+      "bodyFinding": "Virtual FK can be created via Explorer New, SQL ON relation Alt+Enter Store table relation, or Database | Other regex rule; external-data XML location/save dialog and Rule debugger are distinct states."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/virtual-views.html",
@@ -9350,11 +9487,13 @@
       "verdict": "existing-96-row",
       "target": "DG-026",
       "reason": "Manually interpreted the official title and slug; original UI interaction not observed",
-      "reviewBasis": "official-page-lead",
-      "confidence": "low: official article lead read; action mapping remains provisional",
+      "reviewBasis": "official-page-body",
+      "confidence": "medium: official article body read; original UI not operated",
       "firstPassKind": "existing-96-reference",
       "bodySourceSha256": "8cc1d0e787d624c5066199a57bcc2749db7370c1aacdfdd495d731dc0e9788d4",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/virtual-views.html",
+      "bodyFinding": "Explorer schema > New | Virtual View uses name/query and may prompt to save external-data XML. Virtual view result appears in Explorer but is neither stored on server nor SELECT-queryable."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/work-with-github-pull-requests.html",
@@ -9362,10 +9501,12 @@
       "workGroup": "project-clone",
       "verdict": "existing-gap-group",
       "target": "DG-GAP-VCS-FULL-001",
-      "confidence": "low: official article lead read; action mapping remains provisional",
-      "reviewBasis": "official-page-lead",
+      "confidence": "medium: official article body read; original UI not operated",
+      "reviewBasis": "official-page-body",
       "bodySourceSha256": "1d68baad9b60a767d9ba4a9ec359e257b2430486946bb8e56e132f089a162c4d",
-      "bodyReviewScope": "lead-paragraphs-only"
+      "bodyReviewScope": "full-official-article-text",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/work-with-github-pull-requests.html",
+      "bodyFinding": "Git | GitHub | View Pull Requests opens filter/sort/review UI; comments may be pending, reviewer submits Approve/Request changes/Comment, can checkout or open single-repo PR in worktree."
     },
     {
       "url": "https://www.jetbrains.com/help/datagrip/2026.3/work-with-gitlab-merge-requests.html",
@@ -9693,10 +9834,11 @@
       "sourceUrls": [
         "https://www.jetbrains.com/help/datagrip/2026.3/managing-plugins.html",
         "https://www.jetbrains.com/help/datagrip/2026.3/plugins-settings.html",
-        "https://www.jetbrains.com/help/datagrip/2026.3/settings-required-plugins.html"
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-required-plugins.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/custom-plugin-repositories.html"
       ],
       "entry": "Settings | Plugins; Settings | Appearance & Behavior | Required Plugins",
-      "settings": "Bundled/Marketplace/Suggested/Installed, local ZIP or JAR, custom repository, update source, auto-update, project required plugin/version",
+      "settings": "Bundled/Marketplace/Suggested/Installed, local ZIP or JAR, custom repository, update source, auto-update, project required plugin/version; custom repository URL Add/Edit/Remove and Check Now",
       "cancel": "Dismiss install or Settings before apply; official body does not establish all cancellation states",
       "error": "Missing/incompatible plugin, unknown update source, disabled required plugin and proxy/certificate failure surface separate recovery",
       "success": "Plugin installed/enabled after prompt/restart; required plugin check can notify and enable/install/update when project opens",
@@ -9735,6 +9877,150 @@
       "error": "System shortcut conflicts are flagged on macOS; Windows national layout behavior documented",
       "success": "Custom child scheme binds action and can be restored, renamed or removed",
       "requirementDelta": "Check both physical keystroke behavior and customizable keymap UI flow",
+      "originalUIVerified": false
+    },
+    {
+      "id": "DG-WF-INTROSPECTION-SCOPE",
+      "relatedBaseline": [
+        "DG-017",
+        "DG-020",
+        "DG-GAP-PER-VENDOR-CAPABILITY-001"
+      ],
+      "sourceUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/introspection.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/introspection-levels.html"
+      ],
+      "entry": "Explorer N of M / Properties Schemas / Options Introspection",
+      "settings": "Selected schemas, full/incremental/fragment support and level 1/2/3 differ by vendor",
+      "cancel": "Schema selector dismissal and pending settings cancellation need direct UI test",
+      "error": "Missing catalog permission or no selected schema can prevent resolve/completion",
+      "success": "Explorer and SQL resolution use selected metadata; detail loads on demand where supported",
+      "originalUIVerified": false
+    },
+    {
+      "id": "DG-WF-DDL-DATA-SOURCE",
+      "relatedBaseline": [
+        "DG-084"
+      ],
+      "sourceUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/ddl-data-sources.html"
+      ],
+      "entry": "Explorer Dump to DDL Data Source or Data Sources and Drivers | Add | DDL Data Source",
+      "settings": "SQL file paths, dialect, scope, auto sync, live-source extension and New File Layout",
+      "cancel": "File picker and settings cancel result needs direct UI test",
+      "error": "Invalid DDL/dialect and missing files need installed comparison",
+      "success": "Virtual Explorer source resolves SQL references and emits files in chosen layout",
+      "originalUIVerified": false
+    },
+    {
+      "id": "DG-WF-OBJECT-SOURCE-CONFLICT",
+      "relatedBaseline": [
+        "DG-081",
+        "DG-AUI-03"
+      ],
+      "sourceUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/modifying-source-code-of-database-objects.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/update-source-code-of-database-objects.html"
+      ],
+      "entry": "Ctrl+B DDL editor > local edit > Database Changes > Submit",
+      "settings": "Show preview of valid script when updating source text is off by default",
+      "cancel": "Abort Refactoring and Synchronize stops submit; local version can be reverted",
+      "error": "Server concurrent change opens synchronize/force/revert/keep/merge paths",
+      "success": "Verified migration runs and metadata refreshes; direct DBMS behavior unverified",
+      "originalUIVerified": false
+    },
+    {
+      "id": "DG-WF-VIRTUAL-RELATIONS",
+      "relatedBaseline": [
+        "DG-025",
+        "DG-026"
+      ],
+      "sourceUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/virtual-foreign-keys.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/virtual-views.html"
+      ],
+      "entry": "Explorer New Virtual Foreign Key/View or SQL relation Alt+Enter",
+      "settings": "External-data XML path and regex rule debugger for FK",
+      "cancel": "Save external data dialog cancellation needs direct UI test",
+      "error": "Invalid regex or missing target behavior needs direct UI test",
+      "success": "Client-side relation/view appears in Explorer without server DDL",
+      "originalUIVerified": false
+    },
+    {
+      "id": "DG-WF-GITHUB-PR",
+      "relatedBaseline": [
+        "DG-GAP-VCS-FULL-001"
+      ],
+      "sourceUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/create-and-merge-github-pull-requests.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/work-with-github-pull-requests.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-version-control-git.html"
+      ],
+      "entry": "Git | GitHub | Create Pull Request / View Pull Requests",
+      "settings": "Base/head, title, draft, filter/sort, checkout or single-repo worktree, review comments and merge options",
+      "cancel": "Draft and pending review retain state; closing PR is separate action",
+      "error": "Repository permission and missing plugin/account block actions; installed UI not observed",
+      "success": "PR creates or review submits Approve/Request changes/Comment; merge requires push access",
+      "originalUIVerified": false
+    },
+    {
+      "id": "DG-WF-SETTINGS-RESTORE",
+      "relatedBaseline": [
+        "DG-GAP-CROSS-IDE-001"
+      ],
+      "sourceUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/configuring-project-and-ide-settings.html"
+      ],
+      "entry": "File | Manage IDE Settings | Restore Default Settings / Import Settings",
+      "settings": "Global vs project scope; restore creates backup; import accepts backup/version/ZIP",
+      "cancel": "Confirmation popup and file chooser cancel need direct UI test",
+      "error": "Invalid or incompatible archive behavior needs direct UI test",
+      "success": "Restore or import restarts DataGrip with chosen settings",
+      "originalUIVerified": false
+    },
+    {
+      "id": "DG-WF-FILE-ENCODING",
+      "relatedBaseline": [
+        "DG-GAP-PROJECT-FILES-001"
+      ],
+      "sourceUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/encoding.html"
+      ],
+      "entry": "File Encoding status widget / File | File Properties | File Encoding",
+      "settings": "BOM and explicit file declaration override project/global defaults",
+      "cancel": "Reload leaves disk bytes unchanged; Convert overwrites file after dialog",
+      "error": "Encoding conversion data loss warning and invalid bytes need direct test",
+      "success": "Editor shows selected encoding; Convert persists new file encoding",
+      "originalUIVerified": false
+    },
+    {
+      "id": "DG-WF-SMART-KEYS",
+      "relatedBaseline": [
+        "DG-NEW-SMART-KEYS"
+      ],
+      "sourceUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys.html"
+      ],
+      "entry": "Settings | Editor | General | Smart Keys",
+      "settings": "Home/End, pairs, CamelHumps, multiple carets, Tab, Enter, Backspace, paste/reformat options",
+      "cancel": "Settings Cancel discards pending changes; second reformat may open confirmation",
+      "error": "Key conflicts with editor context need installed UI test",
+      "success": "Configured keystrokes produce documented caret/selection/text result",
+      "originalUIVerified": false
+    },
+    {
+      "id": "DG-WF-ACCESSIBILITY",
+      "relatedBaseline": [
+        "DG-NEW-ACCESSIBILITY"
+      ],
+      "sourceUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/accessibility.html"
+      ],
+      "entry": "First-launch screen reader prompt / Settings | Appearance & Behavior | Accessibility",
+      "settings": "Screen reader, sounds, contrast, zoom, toolbar/status/gutter focus and keyboard shortcuts",
+      "cancel": "Prompt and Settings Cancel outcome need installed UI test",
+      "error": "Host screen reader/JAB requirements are environment dependent",
+      "success": "Accessible focus, feedback and visuals follow settings",
       "originalUIVerified": false
     }
   ]

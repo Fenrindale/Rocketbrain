@@ -49,10 +49,16 @@
       "reason": "Title alone does not establish a distinct feature or an existing-row mapping",
       "reviewLevel": "automated first-pass, not a functional parity determination",
       "manualTriage": {
-        "verdict": "settings-vendor-plugin",
-        "target": "Settings page, named DBMS/connector, or optional plugin scope",
-        "reviewBasis": "manual-title-slug",
-        "evidenceUrl": null
+        "verdict": "new-independent-flow",
+        "target": "DG-NEW-ACCESSIBILITY",
+        "reviewBasis": "official-page-body",
+        "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/accessibility.html",
+        "correctionReason": "Accessibility setup, focus navigation and settings are a separate user workflow.",
+        "previousTriage": {
+          "verdict": "settings-vendor-plugin",
+          "target": "Settings page, named DBMS/connector, or optional plugin scope",
+          "reviewBasis": "manual-title-slug"
+        }
       }
     },
     {
@@ -1271,10 +1277,16 @@
       "reason": "Title alone does not establish a distinct feature or an existing-row mapping",
       "reviewLevel": "automated first-pass, not a functional parity determination",
       "manualTriage": {
-        "verdict": "settings-vendor-plugin",
-        "target": "Settings page, named DBMS/connector, or optional plugin scope",
-        "reviewBasis": "manual-title-slug",
-        "evidenceUrl": null
+        "verdict": "existing-gap-group",
+        "target": "DG-GAP-CROSS-IDE-001",
+        "reviewBasis": "official-page-body",
+        "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/configuring-project-and-ide-settings.html",
+        "correctionReason": "Import/restore and restart are existing cross-IDE settings gap, not a generic settings landing page.",
+        "previousTriage": {
+          "verdict": "settings-vendor-plugin",
+          "target": "Settings page, named DBMS/connector, or optional plugin scope",
+          "reviewBasis": "manual-title-slug"
+        }
       }
     },
     {
@@ -1565,8 +1577,8 @@
       "manualTriage": {
         "verdict": "existing-gap-group",
         "target": "DG-GAP-VCS-FULL-001",
-        "reviewBasis": "official-page-lead",
-        "evidenceUrl": null
+        "reviewBasis": "official-page-body",
+        "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/create-and-merge-github-pull-requests.html"
       }
     },
     {
@@ -1787,10 +1799,16 @@
       "reason": "Title alone does not establish a distinct feature or an existing-row mapping",
       "reviewLevel": "automated first-pass, not a functional parity determination",
       "manualTriage": {
-        "verdict": "settings-vendor-plugin",
-        "target": "Settings page, named DBMS/connector, or optional plugin scope",
-        "reviewBasis": "manual-title-slug",
-        "evidenceUrl": null
+        "verdict": "new-independent-flow",
+        "target": "DG-NEW-PLUGIN-MANAGEMENT",
+        "reviewBasis": "official-page-body",
+        "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/custom-plugin-repositories.html",
+        "correctionReason": "Plugin repository list/check is part of independent plugin lifecycle.",
+        "previousTriage": {
+          "verdict": "settings-vendor-plugin",
+          "target": "Settings page, named DBMS/connector, or optional plugin scope",
+          "reviewBasis": "manual-title-slug"
+        }
       }
     },
     {
@@ -1859,8 +1877,8 @@
       "manualTriage": {
         "verdict": "existing-96-row",
         "target": "DG-084",
-        "reviewBasis": "official-page-lead",
-        "evidenceUrl": null
+        "reviewBasis": "official-page-body",
+        "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/ddl-data-sources.html"
       }
     },
     {
@@ -1929,8 +1947,8 @@
       "manualTriage": {
         "verdict": "existing-96-row",
         "target": "DG-071",
-        "reviewBasis": "official-page-lead",
-        "evidenceUrl": null
+        "reviewBasis": "official-page-body",
+        "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/data-extractors.html"
       }
     },
     {
@@ -2421,10 +2439,16 @@
       "reason": "Title alone does not establish a distinct feature or an existing-row mapping",
       "reviewLevel": "automated first-pass, not a functional parity determination",
       "manualTriage": {
-        "verdict": "settings-vendor-plugin",
-        "target": "Settings page, named DBMS/connector, or optional plugin scope",
-        "reviewBasis": "manual-title-slug",
-        "evidenceUrl": null
+        "verdict": "existing-gap-group",
+        "target": "DG-GAP-PROJECT-FILES-001",
+        "reviewBasis": "official-page-body",
+        "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/encoding.html",
+        "correctionReason": "File encoding popup and Reload/Convert are part of file operations gap.",
+        "previousTriage": {
+          "verdict": "settings-vendor-plugin",
+          "target": "Settings page, named DBMS/connector, or optional plugin scope",
+          "reviewBasis": "manual-title-slug"
+        }
       }
     },
     {
@@ -2701,8 +2725,8 @@
       "manualTriage": {
         "verdict": "existing-96-row",
         "target": "DG-079",
-        "reviewBasis": "official-page-lead",
-        "evidenceUrl": null
+        "reviewBasis": "official-page-body",
+        "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/foreign-keys.html"
       }
     },
     {
@@ -3315,8 +3339,8 @@
       "manualTriage": {
         "verdict": "existing-96-row",
         "target": "DG-079",
-        "reviewBasis": "official-page-lead",
-        "evidenceUrl": null
+        "reviewBasis": "official-page-body",
+        "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/indexes.html"
       }
     },
     {
@@ -3427,8 +3451,8 @@
       "manualTriage": {
         "verdict": "existing-96-row",
         "target": "DG-017,DG-019",
-        "reviewBasis": "official-page-lead",
-        "evidenceUrl": null
+        "reviewBasis": "official-page-body",
+        "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/introspection.html"
       }
     },
     {
@@ -3441,8 +3465,8 @@
       "manualTriage": {
         "verdict": "existing-96-row",
         "target": "DG-020",
-        "reviewBasis": "official-page-lead",
-        "evidenceUrl": null
+        "reviewBasis": "official-page-body",
+        "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/introspection-levels.html"
       }
     },
     {
@@ -3887,8 +3911,8 @@
       "manualTriage": {
         "verdict": "existing-96-row",
         "target": "DG-081",
-        "reviewBasis": "official-page-lead",
-        "evidenceUrl": null
+        "reviewBasis": "official-page-body",
+        "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/modifying-source-code-of-database-objects.html"
       }
     },
     {
@@ -3991,8 +4015,8 @@
       "manualTriage": {
         "verdict": "settings-vendor-plugin",
         "target": "Settings page, named DBMS/connector, or optional plugin scope",
-        "reviewBasis": "manual-title-slug",
-        "evidenceUrl": null
+        "reviewBasis": "official-page-body",
+        "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/oauth-2-0-authorization.html"
       }
     },
     {
@@ -4023,10 +4047,16 @@
       "reason": "Vendor, external integration or plugin-specific topic; prerequisite and exact scope need review",
       "reviewLevel": "automated first-pass, not a functional parity determination",
       "manualTriage": {
-        "verdict": "settings-vendor-plugin",
-        "target": "Settings page, named DBMS/connector, or optional plugin scope",
-        "reviewBasis": "manual-title-slug",
-        "evidenceUrl": null
+        "verdict": "existing-gap-group",
+        "target": "DG-GAP-PER-VENDOR-CAPABILITY-001",
+        "reviewBasis": "official-page-body",
+        "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/oracle.html",
+        "correctionReason": "Oracle-specific connection modes and authentication refine vendor capability.",
+        "previousTriage": {
+          "verdict": "settings-vendor-plugin",
+          "target": "Settings page, named DBMS/connector, or optional plugin scope",
+          "reviewBasis": "manual-title-slug"
+        }
       }
     },
     {
@@ -4227,8 +4257,8 @@
       "manualTriage": {
         "verdict": "existing-96-row",
         "target": "DG-079",
-        "reviewBasis": "official-page-lead",
-        "evidenceUrl": null
+        "reviewBasis": "official-page-body",
+        "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/primary-keys.html"
       }
     },
     {
@@ -4785,8 +4815,8 @@
       "manualTriage": {
         "verdict": "existing-gap-group",
         "target": "DG-GAP-ADDITIONAL-UI-001",
-        "reviewBasis": "official-page-lead",
-        "evidenceUrl": null
+        "reviewBasis": "official-page-body",
+        "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/run-debug-configuration.html"
       }
     },
     {
@@ -4827,8 +4857,8 @@
       "manualTriage": {
         "verdict": "existing-gap-group",
         "target": "DG-GAP-ADDITIONAL-UI-001",
-        "reviewBasis": "official-page-lead",
-        "evidenceUrl": null
+        "reviewBasis": "official-page-body",
+        "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/run-debug-configurations-dialog.html"
       }
     },
     {
@@ -4869,8 +4899,8 @@
       "manualTriage": {
         "verdict": "existing-gap-group",
         "target": "DG-GAP-ADDITIONAL-UI-001",
-        "reviewBasis": "official-page-lead",
-        "evidenceUrl": null
+        "reviewBasis": "official-page-body",
+        "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/run-tool-window.html"
       }
     },
     {
@@ -4897,8 +4927,8 @@
       "manualTriage": {
         "verdict": "existing-gap-group",
         "target": "DG-GAP-ADDITIONAL-UI-001",
-        "reviewBasis": "official-page-lead",
-        "evidenceUrl": null
+        "reviewBasis": "official-page-body",
+        "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/run-debug-configuration-database-script.html"
       }
     },
     {
@@ -5169,8 +5199,8 @@
       "manualTriage": {
         "verdict": "existing-gap-group",
         "target": "DG-GAP-ADDITIONAL-UI-001",
-        "reviewBasis": "official-page-lead",
-        "evidenceUrl": null
+        "reviewBasis": "official-page-body",
+        "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/services-tool-window.html"
       }
     },
     {
@@ -5427,8 +5457,8 @@
       "manualTriage": {
         "verdict": "existing-96-row",
         "target": "DG-052,DG-054",
-        "reviewBasis": "official-page-lead",
-        "evidenceUrl": null
+        "reviewBasis": "official-page-body",
+        "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-editor-general-output-console.html"
       }
     },
     {
@@ -5851,10 +5881,16 @@
       "reason": "Action, settings or workflow title outside representative existing-row pages; requires human review",
       "reviewLevel": "automated first-pass, not a functional parity determination",
       "manualTriage": {
-        "verdict": "settings-vendor-plugin",
-        "target": "Settings page, named DBMS/connector, or optional plugin scope",
-        "reviewBasis": "manual-title-slug",
-        "evidenceUrl": null
+        "verdict": "new-independent-flow",
+        "target": "DG-NEW-SMART-KEYS",
+        "reviewBasis": "official-page-body",
+        "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys.html",
+        "correctionReason": "Editor smart-key behavior and settings form a separate keyboard interaction flow.",
+        "previousTriage": {
+          "verdict": "settings-vendor-plugin",
+          "target": "Settings page, named DBMS/connector, or optional plugin scope",
+          "reviewBasis": "manual-title-slug"
+        }
       }
     },
     {
@@ -6069,8 +6105,8 @@
       "manualTriage": {
         "verdict": "existing-96-row",
         "target": "DG-043",
-        "reviewBasis": "official-page-lead",
-        "evidenceUrl": null
+        "reviewBasis": "official-page-body",
+        "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-database-user-parameters.html"
       }
     },
     {
@@ -6291,8 +6327,8 @@
       "manualTriage": {
         "verdict": "existing-gap-group",
         "target": "DG-GAP-VCS-FULL-001",
-        "reviewBasis": "official-page-lead",
-        "evidenceUrl": null
+        "reviewBasis": "official-page-body",
+        "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-version-control-git.html"
       }
     },
     {
@@ -6991,8 +7027,8 @@
       "manualTriage": {
         "verdict": "existing-96-row",
         "target": "DG-081",
-        "reviewBasis": "official-page-lead",
-        "evidenceUrl": null
+        "reviewBasis": "official-page-body",
+        "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/update-source-code-of-database-objects.html"
       }
     },
     {
@@ -7513,8 +7549,8 @@
       "manualTriage": {
         "verdict": "existing-96-row",
         "target": "DG-024,DG-081",
-        "reviewBasis": "official-page-lead",
-        "evidenceUrl": null
+        "reviewBasis": "official-page-body",
+        "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/views.html"
       }
     },
     {
@@ -7541,8 +7577,8 @@
       "manualTriage": {
         "verdict": "existing-96-row",
         "target": "DG-025",
-        "reviewBasis": "official-page-lead",
-        "evidenceUrl": null
+        "reviewBasis": "official-page-body",
+        "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/virtual-foreign-keys.html"
       }
     },
     {
@@ -7555,8 +7591,8 @@
       "manualTriage": {
         "verdict": "existing-96-row",
         "target": "DG-026",
-        "reviewBasis": "official-page-lead",
-        "evidenceUrl": null
+        "reviewBasis": "official-page-body",
+        "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/virtual-views.html"
       }
     },
     {
@@ -7569,8 +7605,8 @@
       "manualTriage": {
         "verdict": "existing-gap-group",
         "target": "DG-GAP-VCS-FULL-001",
-        "reviewBasis": "official-page-lead",
-        "evidenceUrl": null
+        "reviewBasis": "official-page-body",
+        "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/work-with-github-pull-requests.html"
       }
     },
     {
@@ -8036,17 +8072,17 @@
   ],
   "manualTriageSummary": {
     "totalReviewed": 557,
-    "officialBodyChecked": 179,
+    "officialBodyChecked": 208,
     "byVerdict": {
-      "settings-vendor-plugin": 143,
-      "new-independent-flow": 43,
-      "existing-gap-group": 156,
+      "new-independent-flow": 46,
+      "existing-gap-group": 159,
       "existing-96-row": 166,
+      "settings-vendor-plugin": 137,
       "documentation-only": 49
     },
     "sourceFile": "datagrip-p0-topic-triage-20261202.json",
     "firstPassCountsRemainHistorical": true,
-    "officialLeadOnlyChecked": 213,
-    "titleOnly": 165
+    "officialLeadOnlyChecked": 191,
+    "titleOnly": 158
   }
 }

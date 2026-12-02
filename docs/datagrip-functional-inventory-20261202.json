@@ -646,6 +646,29 @@
         "historicalScope": "현재 계정이 볼 수 있는 스키마를 최대 16개 골라 유형별 목록과 서버 DDL을 탐색한다. 연결별 선택과 객체 숨김을 저장하며 선택된 스키마를 통합 검색에서 미리 고른다.",
         "installedEvidence": null,
         "directParityAssessment": "not-verified"
+      },
+      "introspectionAcceptance": {
+        "sourceUrls": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/introspection.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/introspection-levels.html"
+        ],
+        "states": [
+          {
+            "id": "DG-017-INTROSPECT-01",
+            "entry": "Explorer N of M selector",
+            "result": "Selected databases/schemas are shown and introspected; unselected objects may not resolve in SQL"
+          },
+          {
+            "id": "DG-017-INTROSPECT-02",
+            "entry": "Data Sources and Drivers | Schemas",
+            "result": "Selection changes introspection scope; Object filter changes only visible tree"
+          },
+          {
+            "id": "DG-017-INTROSPECT-03",
+            "entry": "Explorer Refresh / SQL smart refresh",
+            "result": "Full, incremental or fragment refresh used only where vendor supports it"
+          }
+        ]
       }
     },
     {
@@ -745,6 +768,36 @@
         "historicalScope": "활성 계정에 보이는 스키마의 테이블·뷰 이름과 종류를 먼저 페이지로 표시한다. 한 객체를 열 때 정확한 열과 인덱스 상세를 조회한다.",
         "installedEvidence": null,
         "directParityAssessment": "not-verified"
+      },
+      "introspectionLevelAcceptance": {
+        "sourceUrls": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/introspection-levels.html"
+        ],
+        "supportedVendors": [
+          "Oracle",
+          "MySQL",
+          "MariaDB",
+          "Microsoft SQL Server",
+          "PostgreSQL",
+          "Amazon Redshift"
+        ],
+        "states": [
+          {
+            "id": "DG-020-LEVEL-01",
+            "entry": "Data Sources and Drivers | Options | Introspection | Default level",
+            "result": "Default level 1, 2 or 3 selected per source/schema"
+          },
+          {
+            "id": "DG-020-LEVEL-02",
+            "entry": "Explorer object > Introspection Level",
+            "result": "Manual blue or inherited grey level propagates to children; Auto sync may refresh immediately"
+          },
+          {
+            "id": "DG-020-LEVEL-03",
+            "entry": "Explorer View Options | Introspection Level Icons",
+            "result": "Visibility of level badges switches; level 1 column type unknown and level 2 source body absent"
+          }
+        ]
       }
     },
     {
@@ -910,6 +963,28 @@
         "historicalScope": "저장한 데이터 소스의 작업 공간에서 실제 FK가 없는 열 사이의 논리 관계를 만든다. 두 테이블·열 대응과 저장 범위를 검증하고 다이어그램에서 물리 키와 구별한다.",
         "installedEvidence": null,
         "directParityAssessment": "not-verified"
+      },
+      "virtualForeignKeyAcceptance": {
+        "sourceUrls": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/virtual-foreign-keys.html"
+        ],
+        "states": [
+          {
+            "id": "DG-025-VFK-01",
+            "entry": "Explorer table > New | Virtual Foreign Key",
+            "result": "Modify dialog maps source and target columns; external-data XML save dialog may appear"
+          },
+          {
+            "id": "DG-025-VFK-02",
+            "entry": "SQL ON relation > Alt+Enter | Store table relation",
+            "result": "Client-side relation saved without server FK"
+          },
+          {
+            "id": "DG-025-VFK-03",
+            "entry": "Settings | Database | Other | Virtual Foreign Key > Check",
+            "result": "Regex rule debugger previews generated target pattern and example match"
+          }
+        ]
       }
     },
     {
@@ -943,6 +1018,14 @@
         "historicalScope": "연결·스키마·DB 방언마다 가상 뷰와 가상 열을 저장하고 해당 문서에 적용한다. 생성 열과 확인 가능한 외부 뷰 종속 관계를 실제 메타데이터에 대조한다.",
         "installedEvidence": null,
         "directParityAssessment": "not-verified"
+      },
+      "virtualViewAcceptance": {
+        "sourceUrls": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/virtual-views.html"
+        ],
+        "entry": "Explorer schema > New | Virtual View",
+        "result": "Name/query saved to client external-data XML after optional Save dialog; Explorer result is not server object or SELECT-queryable",
+        "originalUIVerified": false
       }
     },
     {
@@ -1572,6 +1655,41 @@
         "historicalScope": "검토한 SQL 스크립트의 문장 경계·트랜잭션·실행 상태를 관리한다. 지원 읽기 전용 프로시저의 결과 집합과 입력·출력 매개변수 결과를 같은 콘솔에서 분리한다.",
         "installedEvidence": null,
         "directParityAssessment": "not-verified"
+      },
+      "runConfigurationAcceptance": {
+        "sourceUrls": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/run-debug-configuration.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/run-debug-configuration-database-script.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/run-debug-configurations-dialog.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/run-tool-window.html"
+        ],
+        "evidenceKind": "official-documentation-contract; original UI and Rocketbrain parity unverified",
+        "states": [
+          {
+            "id": "DG-045-RUN-01",
+            "entry": "Run | Edit Configurations | Database script",
+            "condition": "data source exists",
+            "result": "target source/schema plus script text or files saved as configuration; schema-switch warning if script changes schema"
+          },
+          {
+            "id": "DG-045-RUN-02",
+            "entry": "Run configuration switcher or context Run",
+            "condition": "temporary or permanent",
+            "result": "temporary default cap five; Save Configuration makes it permanent; error icon signals invalid settings"
+          },
+          {
+            "id": "DG-045-RUN-03",
+            "entry": "Before launch section",
+            "condition": "ordered tasks configured",
+            "result": "browser, external tool, another configuration or Disconnect Data Source runs in listed order"
+          },
+          {
+            "id": "DG-045-RUN-04",
+            "entry": "Shift+F10 / Alt+Shift+F10 / optional Run widget",
+            "condition": "configuration selected; widget must first be added to default toolbar",
+            "result": "Run output opens or stays hidden according to activation/focus settings; output tabs can be pinned/split"
+          }
+        ]
       }
     },
     {
@@ -2438,6 +2556,28 @@
         "historicalScope": "사용자 정의 추출기에서 캡처된 DB 결과의 스키마·타입·열·행을 읽어 자체 형식으로 스트리밍한다. 전체 출력의 바이트 수와 SHA-256을 검토한 후 다른 파일로 저장한다.",
         "installedEvidence": null,
         "directParityAssessment": "not-verified"
+      },
+      "extractorAcceptance": {
+        "sourceUrls": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/data-extractors.html"
+        ],
+        "states": [
+          {
+            "id": "DG-071-EXTRACT-01",
+            "entry": "Grid toolbar Export Data | Data Extractors",
+            "result": "Choose built-in format, copy, text view or export; last choice becomes new-tab default except MongoDB JSON"
+          },
+          {
+            "id": "DG-071-EXTRACT-02",
+            "entry": "Configure CSV Formats",
+            "result": "Value/row separators, NULL, quote, trim and headers affect ten-row preview"
+          },
+          {
+            "id": "DG-071-EXTRACT-03",
+            "entry": "Files | Scratches and Consoles | Extensions | Database Tools and SQL | data | extractors",
+            "result": "Custom Groovy/JavaScript extractor appears in menu after file creation"
+          }
+        ]
       }
     },
     {
@@ -2704,6 +2844,16 @@
         "historicalScope": "기존 PK·FK 동작·CHECK 및 일반·unique·prefix·복합 인덱스 편집에 MySQL 함수 키와 MariaDB의 이름 있는 생성 열 인덱스를 추가한다.",
         "installedEvidence": null,
         "directParityAssessment": "not-verified"
+      },
+      "schemaObjectAcceptance": {
+        "sourceUrls": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/primary-keys.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/foreign-keys.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/indexes.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/views.html"
+        ],
+        "result": "Explorer New object opens vendor-dependent Create/Modify dialog with columns/target/source and editable SQL Preview; MongoDB index display/drop only, no create",
+        "originalUIVerified": false
       }
     },
     {
@@ -2772,6 +2922,29 @@
         "historicalScope": "MySQL·MariaDB의 함수·뷰 정의 변경을 검토·배포하며, 기존 역할과 종속 뷰의 권한을 확인해 검토한 정의에 복구한다.",
         "installedEvidence": null,
         "directParityAssessment": "not-verified"
+      },
+      "sourceChangeAcceptance": {
+        "sourceUrls": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/modifying-source-code-of-database-objects.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/update-source-code-of-database-objects.html"
+        ],
+        "states": [
+          {
+            "id": "DG-081-SOURCE-01",
+            "entry": "Explorer object > Navigation | Go to DDL / Ctrl+B",
+            "result": "Editable cached source opens with local change markers; server definition may lack qualification"
+          },
+          {
+            "id": "DG-081-SOURCE-02",
+            "entry": "Database Changes > Diff > Submit or DDL editor Submit",
+            "result": "Single or multiple object migration generated; valid preview hidden by default unless refactoring setting enables it"
+          },
+          {
+            "id": "DG-081-SOURCE-03",
+            "entry": "Object Migration conflict notification",
+            "result": "Synchronize, force replace, abort/sync, then revert local/keep local/merge paths have distinct effects"
+          }
+        ]
       }
     },
     {
@@ -2871,6 +3044,33 @@
         "historicalScope": "지정한 MySQL·MariaDB UTF-8 DDL 파일에서 제한된 가상 스키마를 만들고, 연결이 끊긴 SQL 편집기의 열 타입·완성·진단과 스크립트 문맥에 적용한다.",
         "installedEvidence": null,
         "directParityAssessment": "not-verified"
+      },
+      "ddlSourceAcceptance": {
+        "sourceUrls": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/ddl-data-sources.html"
+        ],
+        "states": [
+          {
+            "id": "DG-084-DDL-01",
+            "entry": "Explorer live source > Import/Export | Dump to DDL Data Source",
+            "result": "Creates or reuses DDL source and generated SQL file directory"
+          },
+          {
+            "id": "DG-084-DDL-02",
+            "entry": "Data Sources and Drivers > Add | DDL Data Source > Sources | DDL Files",
+            "result": "Local SQL files with selected dialect form virtual Explorer model"
+          },
+          {
+            "id": "DG-084-DDL-03",
+            "entry": "DDL source Sources | Files Scope / Extend Data Source",
+            "result": "Scope filters source files; extension resolves references to live source"
+          },
+          {
+            "id": "DG-084-DDL-04",
+            "entry": "DDL source New File Layout tab",
+            "result": "Object/schema/database file layout, root, qualification and constraint placement set generated DDL"
+          }
+        ]
       }
     },
     {
@@ -3870,7 +4070,8 @@
       "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
       "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
       "fullReferenceProductParityVerified": false,
-      "supportTier": "complete"
+      "supportTier": "complete",
+      "documentedIntrospectionLevels": "1/2/3, manual/inherited per official 2026.3 article"
     },
     {
       "name": "Apache Cassandra",
@@ -3975,14 +4176,16 @@
       "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
       "desktopInstalledScope": "0.28.0: MariaDB 11.4.8 connection, SQL, grid edit, commit, external lookup",
       "fullReferenceProductParityVerified": false,
-      "supportTier": "complete"
+      "supportTier": "complete",
+      "documentedIntrospectionLevels": "1/2/3, manual/inherited per official 2026.3 article"
     },
     {
       "name": "Microsoft SQL Server",
       "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
       "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
       "fullReferenceProductParityVerified": false,
-      "supportTier": "complete"
+      "supportTier": "complete",
+      "documentedIntrospectionLevels": "1/2/3, manual/inherited per official 2026.3 article"
     },
     {
       "name": "Microsoft SQL Server LocalDB",
@@ -3996,28 +4199,34 @@
       "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
       "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
       "fullReferenceProductParityVerified": false,
-      "supportTier": "complete"
+      "supportTier": "complete",
+      "documentedCapabilityLimits": [
+        "Indexes on MongoDB 4.0+ can be displayed and dropped; DataGrip index creation is not supported by official Indexes article"
+      ]
     },
     {
       "name": "MySQL",
       "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
       "desktopInstalledScope": "0.28.0: MySQL 8.4.13 connection, SQL, grid edit, commit, external lookup",
       "fullReferenceProductParityVerified": false,
-      "supportTier": "complete"
+      "supportTier": "complete",
+      "documentedIntrospectionLevels": "1/2/3, manual/inherited per official 2026.3 article"
     },
     {
       "name": "Oracle",
       "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
       "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
       "fullReferenceProductParityVerified": false,
-      "supportTier": "complete"
+      "supportTier": "complete",
+      "documentedIntrospectionLevels": "1/2/3, manual/inherited per official 2026.3 article"
     },
     {
       "name": "PostgreSQL",
       "reference": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
       "desktopInstalledScope": "not-assessed-in-current-desktop-end-to-end-audit",
       "fullReferenceProductParityVerified": false,
-      "supportTier": "complete"
+      "supportTier": "complete",
+      "documentedIntrospectionLevels": "1/2/3, manual/inherited per official 2026.3 article"
     },
     {
       "name": "Redis",
