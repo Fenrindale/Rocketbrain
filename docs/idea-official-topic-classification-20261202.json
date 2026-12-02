@@ -1,18 +1,18 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "asOf": "2026-12-02",
   "sourceIndex": "https://www.jetbrains.com/help/idea/2026.3/llms.txt",
   "sourceIndexPages": 1244,
-  "scope": "All 27 categories and 1244 official 2026.3 topic titles; 606 official page bodies screened across three batches",
-  "classificationNote": "This is an index-title screen. Exact baseline/gap URL matches are distinguished from provisional family matches. reference-or-troubleshooting means a document may still contain UI acceptance details; it does not mean the subject is implemented. unknown is an explicit unresolved title. No title was counted as a product feature solely because it is a page. A second-pass official-body decision is recorded for the former unknown titles, including page hash and conditional signals. DataGrip same-slug crosswalks are title-level corroboration only; IntelliJ UI and Rocketbrain parity remain unverified. Another 338 former family-provisional pages were body-screened; 129 mappings remain provisional after that screen. No original UI or Rocketbrain parity is inferred. A focused 18-page View/Appearance/Tool Windows/Plugins body review records state-transition acceptance checkpoints, without installed-product observation.",
+  "scope": "All 27 categories and 1244 official 2026.3 topic titles; 751 public page bodies screened, 493 pages still title-level",
+  "classificationNote": "This is an index-title screen. Exact baseline/gap URL matches are distinguished from provisional family matches. reference-or-troubleshooting means a document may still contain UI acceptance details; it does not mean the subject is implemented. unknown is an explicit unresolved title. No title was counted as a product feature solely because it is a page. A second-pass official-body decision is recorded for the former unknown titles, including page hash and conditional signals. DataGrip same-slug crosswalks are title-level corroboration only; IntelliJ UI and Rocketbrain parity remain unverified. Another 338 former family-provisional pages were body-screened; 129 mappings remain provisional after that screen. No original UI or Rocketbrain parity is inferred. A focused 18-page View/Appearance/Tool Windows/Plugins body review records state-transition acceptance checkpoints, without installed-product observation. Another 145 priority non-UI pages were screened from official bodies, including project, settings, VCS, run, debug, and P0/P1 pages. Plugin/edition gates and direct installed observation remain separate.",
   "directInstalledObservation": false,
   "verifiedRocketbrainParity": false,
   "classCounts": {
-    "existing-gap-group": 42,
-    "existing-row": 427,
-    "new-candidate": 188,
-    "plugin-or-edition-condition": 156,
-    "reference-or-troubleshooting": 431
+    "existing-gap-group": 44,
+    "existing-row": 426,
+    "new-candidate": 195,
+    "plugin-or-edition-condition": 159,
+    "reference-or-troubleshooting": 420
   },
   "categoryCounts": [
     {
@@ -65,9 +65,8 @@
       "category": "Configure projects (all pages)",
       "count": 42,
       "classes": {
-        "existing-row": 22,
-        "new-candidate": 14,
-        "reference-or-troubleshooting": 6
+        "existing-row": 24,
+        "new-candidate": 18
       }
     },
     {
@@ -75,8 +74,8 @@
       "count": 36,
       "classes": {
         "existing-row": 16,
-        "new-candidate": 8,
-        "reference-or-troubleshooting": 12
+        "new-candidate": 10,
+        "reference-or-troubleshooting": 10
       }
     },
     {
@@ -93,9 +92,9 @@
       "category": "Debug code (all pages)",
       "count": 20,
       "classes": {
-        "existing-row": 10,
+        "existing-row": 11,
         "new-candidate": 5,
-        "reference-or-troubleshooting": 5
+        "reference-or-troubleshooting": 4
       }
     },
     {
@@ -137,8 +136,8 @@
       "category": "Getting started (all pages)",
       "count": 12,
       "classes": {
-        "existing-row": 2,
-        "new-candidate": 8,
+        "existing-row": 1,
+        "new-candidate": 9,
         "reference-or-troubleshooting": 2
       }
     },
@@ -155,9 +154,9 @@
       "category": "Integrated tools (all pages)",
       "count": 64,
       "classes": {
-        "existing-row": 12,
+        "existing-row": 10,
         "new-candidate": 12,
-        "plugin-or-edition-condition": 36,
+        "plugin-or-edition-condition": 38,
         "reference-or-troubleshooting": 4
       }
     },
@@ -165,10 +164,10 @@
       "category": "JVM frameworks (all pages)",
       "count": 150,
       "classes": {
-        "existing-row": 66,
+        "existing-row": 64,
         "new-candidate": 8,
-        "plugin-or-edition-condition": 41,
-        "reference-or-troubleshooting": 35
+        "plugin-or-edition-condition": 42,
+        "reference-or-troubleshooting": 36
       }
     },
     {
@@ -201,9 +200,9 @@
       "category": "Run code (all pages)",
       "count": 16,
       "classes": {
-        "existing-row": 10,
+        "existing-row": 12,
         "new-candidate": 3,
-        "reference-or-troubleshooting": 3
+        "reference-or-troubleshooting": 1
       }
     },
     {
@@ -236,9 +235,10 @@
       "category": "Version control (all pages)",
       "count": 49,
       "classes": {
-        "existing-row": 27,
+        "existing-gap-group": 2,
+        "existing-row": 26,
         "new-candidate": 17,
-        "reference-or-troubleshooting": 5
+        "reference-or-troubleshooting": 4
       }
     },
     {
@@ -309,8 +309,11 @@
       "relatedIds": [
         "IDEA-020"
       ],
-      "basis": "baseline-exact-official-url",
-      "depth": "title-and-baseline"
+      "basis": "The opening and action headings fit the existing requirement(s): 정적 Data Flow to/from Here. This screen does not establish installed UI parity.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "8556800406decb027295156a6089d0ee3fd85fc1a806ab59f49e5b952bad368d",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 5,
@@ -333,8 +336,11 @@
       "relatedIds": [
         "IDEA-OFFICIAL-GAP-008"
       ],
-      "basis": "explicit-gap-or-candidate-url",
-      "depth": "title-and-candidate-inventory"
+      "basis": "The opening and action headings fit the already recorded candidate(s): 외부 스택 트레이스·스레드 덤프 붙여넣기 분석. No distinct additional entry/result was found in this pass.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "5c320b92eba253309c622a8bcd7c95ee545fe2e9751a789345dc6ce8b99f0e82",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 7,
@@ -372,11 +378,13 @@
       "class": "existing-row",
       "relatedIds": [
         "IDEA-036",
-        "IDEA-040",
-        "IDEA-041"
+        "IDEA-038"
       ],
-      "basis": "baseline-exact-official-url",
-      "depth": "title-and-baseline"
+      "basis": "Inspection profiles, scopes, and severities support the inspection rows. This overview does not establish vulnerability scanning or a CI quality gate.",
+      "depth": "official-body-action-and-condition-passages",
+      "bodySha256": "b9d4ec011225f7730e9e551320dc5de69422e4bed1d8834af23f2dbd1bee3649",
+      "condition": "* Access inspections that are available only in Qodana, such as security checks and license audits.",
+      "correctionKind": "explicit-priority-body-recheck"
     },
     {
       "number": 10,
@@ -416,8 +424,11 @@
       "relatedIds": [
         "IDEA-088"
       ],
-      "basis": "baseline-exact-official-url",
-      "depth": "title-and-baseline"
+      "basis": "The opening and action headings fit the existing requirement(s): 힙 덤프·메모리 누수 분석. This screen does not establish installed UI parity.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "ca753882869fb3038d202ac85aed1615213b24ce6fe89f68c71e519ffaa91d43",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 13,
@@ -443,8 +454,11 @@
       "relatedIds": [
         "IDEA-OFFICIAL-GAP-007"
       ],
-      "basis": "explicit-gap-or-candidate-url",
-      "depth": "title-and-candidate-inventory"
+      "basis": "The opening and action headings fit the already recorded candidate(s): 구조 검색 템플릿을 사용자 정의 검사로 등록. No distinct additional entry/result was found in this pass.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "20f69c095fce157676bfbaef77296b6d48f9eb5fae1863bb8d2347fd23d6395d",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 15,
@@ -469,8 +483,11 @@
       "relatedIds": [
         "IDEA-023"
       ],
-      "basis": "baseline-exact-official-url",
-      "depth": "title-and-baseline"
+      "basis": "The opening and action headings fit the existing requirement(s): 모듈·패키지 의존성과 순환 분석. This screen does not establish installed UI parity.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "23df2d96d730aa56c370a9eaade55f254dd42fd630dba1f2125e6f6d99341528",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 17,
@@ -509,8 +526,11 @@
       "relatedIds": [
         "IDEA-038"
       ],
-      "basis": "baseline-exact-official-url",
-      "depth": "title-and-baseline"
+      "basis": "The opening and action headings fit the existing requirement(s): 프로젝트 검사·스코프·심각도 프로필. This screen does not establish installed UI parity.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "d9f9f1e57ab1b46290a3323ee6a1185dcc9f2ae6c4c0dea578d28d357ac4a663",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 20,
@@ -533,11 +553,13 @@
       "url": "https://www.jetbrains.com/help/idea/2026.3/resolving-problems.html.md",
       "class": "existing-row",
       "relatedIds": [
-        "IDEA-034",
         "IDEA-037"
       ],
-      "basis": "baseline-exact-official-url",
-      "depth": "title-and-baseline"
+      "basis": "Problems results, quick fixes, and Code Cleanup match the Quick Fix/cleanup row; code conversion is a separate refactoring.",
+      "depth": "official-body-action-and-condition-passages",
+      "bodySha256": "c749db030dc0c99995ab608c25b1f572471c1448d6a807c8ab4d82fe4aa3163d",
+      "condition": "The Sarif format is available if the Qodana plugin is enabled.",
+      "correctionKind": "explicit-priority-body-recheck"
     },
     {
       "number": 22,
@@ -588,8 +610,11 @@
       "relatedIds": [
         "IDEA-087"
       ],
-      "basis": "baseline-exact-official-url",
-      "depth": "title-and-baseline"
+      "basis": "The opening and action headings fit the existing requirement(s): CPU·할당·JFR 프로파일. This screen does not establish installed UI parity.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "19dc8b2facce28438067a835335d561ff5a2daed49a6879f5e66d320f06690e2",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 26,
@@ -640,8 +665,11 @@
       "relatedIds": [
         "IDEA-087"
       ],
-      "basis": "profiler-maven-title",
-      "depth": "title-only"
+      "basis": "The opening and action headings fit the existing requirement(s): CPU·할당·JFR 프로파일. This screen does not establish installed UI parity.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "5c4d9edb523d9b0c7b462c1a32a6b078babadf8ca7049c9056294511cb4b29ff",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 30,
@@ -702,8 +730,11 @@
       "relatedIds": [
         "IDEA-089"
       ],
-      "basis": "baseline-exact-official-url",
-      "depth": "title-and-baseline"
+      "basis": "The opening and action headings fit the existing requirement(s): 스레드·가상 스레드·덤프 분석. This screen does not establish installed UI parity.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "70b1b432fa2293295e6f13be40620964f47fad4a1f089469c5b862ad48aac119",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 35,
@@ -824,8 +855,11 @@
       "relatedIds": [
         "IDEA-070"
       ],
-      "basis": "baseline-exact-official-url",
-      "depth": "title-and-baseline"
+      "basis": "The opening and action headings fit the existing requirement(s): Gradle·Kotlin DSL·Task 탐색. This screen does not establish installed UI parity.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "c8d0b41d2d8625aa948bfd200f043c7221be7d25c75685b96fe945588f66ff8f",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 45,
@@ -892,8 +926,11 @@
       "relatedIds": [
         "IDEA-069"
       ],
-      "basis": "baseline-exact-official-url",
-      "depth": "title-and-baseline"
+      "basis": "The opening and action headings fit the existing requirement(s): Maven 프로젝트·목표·의존성. This screen does not establish installed UI parity.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "2069e6b301438b58e875cafbcb6b6a2bb3b1468bab86d4d8eb0ef49b94c3aa7e",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 50,
@@ -1093,8 +1130,11 @@
       "relatedIds": [
         "IDEA-029"
       ],
-      "basis": "baseline-exact-official-url",
-      "depth": "title-and-baseline"
+      "basis": "The opening and action headings fit the existing requirement(s): Change Signature·파라미터 전파. This screen does not establish installed UI parity.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "aafef164612cfad36730ec7a44a44ac22ec3b1507d8b8e97fedb1400154348a0",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 66,
@@ -1158,8 +1198,11 @@
       "relatedIds": [
         "IDEA-OFFICIAL-GAP-005"
       ],
-      "basis": "explicit-gap-or-candidate-url",
-      "depth": "title-and-candidate-inventory"
+      "basis": "The opening and action headings fit the already recorded candidate(s): 필드 캡슐화 리팩터링. No distinct additional entry/result was found in this pass.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "62356ecbb3772bbaff0c63485aecaf75e9a3bd9e607b3cc8b6297bc86818e1c5",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 71,
@@ -1198,8 +1241,11 @@
       "relatedIds": [
         "IDEA-031"
       ],
-      "basis": "baseline-exact-official-url",
-      "depth": "title-and-baseline"
+      "basis": "The opening and action headings fit the existing requirement(s): 인터페이스 추출. This screen does not establish installed UI parity.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "ca64cec3fe1d26f079982d93510c18ddca76572fc2205d1cabd0d066041e35b9",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 74,
@@ -1223,8 +1269,11 @@
       "relatedIds": [
         "IDEA-026"
       ],
-      "basis": "baseline-exact-official-url",
-      "depth": "title-and-baseline"
+      "basis": "The opening and action headings fit the existing requirement(s): 메서드 추출. This screen does not establish installed UI parity.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "8af60bd15ce26825639da4ba8681f32b8bfea9b94102e797d5e51e3110851ba3",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 76,
@@ -1303,8 +1352,11 @@
       "relatedIds": [
         "IDEA-027"
       ],
-      "basis": "baseline-exact-official-url",
-      "depth": "title-and-baseline"
+      "basis": "The opening and action headings fit the existing requirement(s): 변수·메서드 인라인. This screen does not establish installed UI parity.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "5fe2fc995b90f106c9cb5fc809a7a75e75ed629bf8f66e2ee9ff292992ecb082",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 82,
@@ -1368,8 +1420,11 @@
       "relatedIds": [
         "IDEA-028"
       ],
-      "basis": "baseline-exact-official-url",
-      "depth": "title-and-baseline"
+      "basis": "The opening and action headings fit the existing requirement(s): 클래스·멤버 이동. This screen does not establish installed UI parity.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "5c71686c18931e56165c87e1a84ad6048c7d953f5d0fd0be7b302fe11cc04798",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 87,
@@ -1390,8 +1445,11 @@
       "relatedIds": [
         "IDEA-032"
       ],
-      "basis": "baseline-exact-official-url",
-      "depth": "title-and-baseline"
+      "basis": "The opening and action headings fit the existing requirement(s): 멤버 Pull Up·Push Down. This screen does not establish installed UI parity.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "112202927ed6bb4c087184b049d2f5ea2309a7be46477adcbaf029deab4e0974",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 89,
@@ -1425,8 +1483,11 @@
       "relatedIds": [
         "IDEA-024"
       ],
-      "basis": "baseline-exact-official-url",
-      "depth": "title-and-baseline"
+      "basis": "The opening and action headings fit the existing requirement(s): 기호·패키지 이름 변경. This screen does not establish installed UI parity.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "6ddd1b1e200a5511bc3cd79bef9b3954b41d6111115437f5432f3be21966f0f1",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 92,
@@ -1475,8 +1536,11 @@
       "relatedIds": [
         "IDEA-030"
       ],
-      "basis": "baseline-exact-official-url",
-      "depth": "title-and-baseline"
+      "basis": "The opening and action headings fit the existing requirement(s): Safe Delete. This screen does not establish installed UI parity.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "a8cb83bb0804c318f5a394d0310132897d504d065e75a9b08b279d341a7a7c45",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 96,
@@ -1487,8 +1551,11 @@
       "relatedIds": [
         "IDEA-OFFICIAL-GAP-004"
       ],
-      "basis": "explicit-gap-or-candidate-url",
-      "depth": "title-and-candidate-inventory"
+      "basis": "The opening and action headings fit the already recorded candidate(s): Java Type Migration. No distinct additional entry/result was found in this pass.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "9a7356ad47fdb62f8bfebbc10ee4d249cdfbd7826a66daf719ccad51a302c785",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 97,
@@ -1568,8 +1635,11 @@
       "relatedIds": [
         "IDEA-048"
       ],
-      "basis": "baseline-exact-official-url",
-      "depth": "title-and-baseline"
+      "basis": "The opening and action headings fit the existing requirement(s): 외부 라이브러리 소스·바이트코드 디컴파일. This screen does not establish installed UI parity.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "593fdf4edd4347c3769bb72f1593a54cd835a0c753d3073c6bcab4792d2bd388",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 103,
@@ -1594,8 +1664,11 @@
       "relatedIds": [
         "IDEA-050"
       ],
-      "basis": "baseline-exact-official-url",
-      "depth": "title-and-baseline"
+      "basis": "The opening and action headings fit the existing requirement(s): 어노테이션 프로세서·Lombok 생성 코드. This screen does not establish installed UI parity.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "533cb3e2c97c2bf3d36d576a591383e8dd1d55e0ef8e49de46f66bfd0ea1b303",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 105,
@@ -1652,8 +1725,11 @@
         "IDEA-002",
         "IDEA-014"
       ],
-      "basis": "new-item-and-project-tree-title",
-      "depth": "title-only"
+      "basis": "The opening and action headings fit the existing requirement(s): 프로젝트·패키지·모듈 탐색 / 새 파일 템플릿. This screen does not establish installed UI parity.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "feb9af497e7a9354fcefc1940cc85bb4fbfe09334a92a51ac9c107f568fdc09f",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 110,
@@ -1664,8 +1740,11 @@
       "relatedIds": [
         "IDEA-OFFICIAL-GAP-002"
       ],
-      "basis": "explicit-gap-or-candidate-url",
-      "depth": "title-and-candidate-inventory"
+      "basis": "The opening and action headings fit the already recorded candidate(s): 파일·폴더·클립보드의 명시적 비교. No distinct additional entry/result was found in this pass.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "48c9a89e1267a39b9c3ed7939ac22cc6b3c9d68ca33239a045a12cf9d870a869",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 111,
@@ -1705,8 +1784,11 @@
       "relatedIds": [
         "IDEA-OFFICIAL-GAP-033"
       ],
-      "basis": "explicit-gap-or-candidate-url",
-      "depth": "title-and-candidate-inventory"
+      "basis": "The opening and action headings fit the already recorded candidate(s): 일반 Java·Kotlin 신규 프로젝트 생성 마법사. No distinct additional entry/result was found in this pass.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "a22f57b3d135fbf552ce29b143f4dc0df5e8aca2ee0f6204a9f71be5b58dd9d8",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 114,
@@ -1782,10 +1864,15 @@
       "category": "Configure projects (all pages)",
       "title": "Images",
       "url": "https://www.jetbrains.com/help/idea/2026.3/view-images-in-ide.html.md",
-      "class": "reference-or-troubleshooting",
-      "relatedIds": [],
-      "basis": "image file support overview; exact editor behavior not inferred",
-      "depth": "title-only"
+      "class": "new-candidate",
+      "relatedIds": [
+        "IDEA-OFFICIAL-GAP-123"
+      ],
+      "basis": "Project image preview, source-reference popup, external image editor, and resource import are a separate media/file workflow.",
+      "depth": "official-body-action-and-condition-passages",
+      "bodySha256": "e5c9e3688c8b5fc4b16d132f7fac8e72d0f87f534d048cdc20c241c7a8e7b178",
+      "condition": "WebP requires its bundled plugin; AVIF is documented as unsupported.",
+      "correctionKind": "explicit-priority-body-recheck"
     },
     {
       "number": 120,
@@ -1798,8 +1885,11 @@
         "IDEA-OFFICIAL-GAP-025",
         "IDEA-OFFICIAL-GAP-032"
       ],
-      "basis": "explicit-gap-or-candidate-url",
-      "depth": "title-and-candidate-inventory"
+      "basis": "The opening and action headings fit the already recorded candidate(s): 기존 로컬 프로젝트의 폴더·pom.xml·Gradle 모델 선택 / 기존 소스에서 프로젝트 생성 및 외부 모델 가져오기 마법사 / 가져오기 이후 신뢰·창·JDK·분석 준비 상태 전환. No distinct additional entry/result was found in this pass.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "2871d3b470f1e0527576a4dbfaa274fc75fc43804659e6fdbe4d88bec14a03dd",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 121,
@@ -1810,8 +1900,11 @@
       "relatedIds": [
         "IDEA-OFFICIAL-GAP-003"
       ],
-      "basis": "explicit-gap-or-candidate-url",
-      "depth": "title-and-candidate-inventory"
+      "basis": "The opening and action headings fit the already recorded candidate(s): 프로젝트별 단계적 IDE 복구와 캐시 재색인. No distinct additional entry/result was found in this pass.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "2fdb238b9c3181ac908058113bfa0499f69b1eb338262327d358808396367de9",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 122,
@@ -1860,10 +1953,15 @@
       "category": "Configure projects (all pages)",
       "title": "Module structure settings",
       "url": "https://www.jetbrains.com/help/idea/2026.3/configure-modules.html.md",
-      "class": "reference-or-troubleshooting",
-      "relatedIds": [],
-      "basis": "reference/tutorial/dialog/settings title; independent workflow not inferred",
-      "depth": "title-only"
+      "class": "existing-row",
+      "relatedIds": [
+        "IDEA-071"
+      ],
+      "basis": "Project Structure module/project SDK, language level, output, libraries, and dependency settings refine the existing module-model row.",
+      "depth": "official-body-action-and-condition-passages",
+      "bodySha256": "09e1a4d2dff279b5d39a29572db5cb956f17328189e8b35dcca67debfda2c9fd",
+      "condition": null,
+      "correctionKind": "explicit-priority-body-recheck"
     },
     {
       "number": 126,
@@ -1874,8 +1972,11 @@
       "relatedIds": [
         "IDEA-071"
       ],
-      "basis": "baseline-exact-official-url",
-      "depth": "title-and-baseline"
+      "basis": "The opening and action headings fit the existing requirement(s): 모듈·혼합 빌드·프로젝트 인덱스. This screen does not establish installed UI parity.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "21ebfbb20d217c84fdf764c3186857ea8bc1fccab894d0ff4a0971f8f59e9ac2",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 127,
@@ -1898,10 +1999,13 @@
       "url": "https://www.jetbrains.com/help/idea/2026.3/open-close-and-move-projects.html.md",
       "class": "new-candidate",
       "relatedIds": [
-        "IDEA-OFFICIAL-GAP-024"
+        "IDEA-OFFICIAL-GAP-119"
       ],
-      "basis": "project-lifecycle-same-workflow",
-      "depth": "title-only"
+      "basis": "Home recent-project grouping, reopening, switching, relocating, and closing are lifecycle actions beyond opening or importing one project.",
+      "depth": "official-body-action-and-condition-passages",
+      "bodySha256": "824a1f2275b36b915677053aaea7ab46ef519b0cf3b0b199a341b1b2ff67cbe5",
+      "condition": null,
+      "correctionKind": "explicit-priority-body-recheck"
     },
     {
       "number": 129,
@@ -1925,8 +2029,11 @@
       "relatedIds": [
         "IDEA-OFFICIAL-GAP-032"
       ],
-      "basis": "explicit-gap-or-candidate-url",
-      "depth": "title-and-candidate-inventory"
+      "basis": "The opening and action headings fit the already recorded candidate(s): 가져오기 이후 신뢰·창·JDK·분석 준비 상태 전환. No distinct additional entry/result was found in this pass.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "560f07e158e7b2b3c83654d6eef20f05c99c6e6fdfe7989463605c749e1f162a",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 131,
@@ -1937,28 +2044,41 @@
       "relatedIds": [
         "IDEA-OFFICIAL-GAP-032"
       ],
-      "basis": "explicit-gap-or-candidate-url",
-      "depth": "title-and-candidate-inventory"
+      "basis": "The opening and action headings fit the already recorded candidate(s): 가져오기 이후 신뢰·창·JDK·분석 준비 상태 전환. No distinct additional entry/result was found in this pass.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "bb997d17bf47532f552e4bad95d5eeeac00f8cdba011bc2f3ecfdab8a658b2c0",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 132,
       "category": "Configure projects (all pages)",
       "title": "Project settings",
       "url": "https://www.jetbrains.com/help/idea/2026.3/configure-project-settings.html.md",
-      "class": "reference-or-troubleshooting",
-      "relatedIds": [],
-      "basis": "reference/tutorial/dialog/settings title; independent workflow not inferred",
-      "depth": "title-only"
+      "class": "new-candidate",
+      "relatedIds": [
+        "IDEA-OFFICIAL-GAP-124"
+      ],
+      "basis": "Settings for New Projects and project-vs-global configuration are distinct from a one-off New Project wizard and settings sync.",
+      "depth": "official-body-action-and-condition-passages",
+      "bodySha256": "249f8f759e1f5fc6b1ac08ff902e5e2419d9e725ce5286b4545adaf76974cb3e",
+      "condition": "If you want to share project settings between already existing projects, you can use the Backup and Sync plugin. You can also export the settings to a ZIP archive and import it later to other IDE instances.",
+      "correctionKind": "explicit-priority-body-recheck"
     },
     {
       "number": 133,
       "category": "Configure projects (all pages)",
       "title": "Project structure settings",
       "url": "https://www.jetbrains.com/help/idea/2026.3/project-settings-and-structure.html.md",
-      "class": "reference-or-troubleshooting",
-      "relatedIds": [],
-      "basis": "reference/tutorial/dialog/settings title; independent workflow not inferred",
-      "depth": "title-only"
+      "class": "existing-row",
+      "relatedIds": [
+        "IDEA-071"
+      ],
+      "basis": "Project Structure module/project SDK, language level, output, libraries, and dependency settings refine the existing module-model row.",
+      "depth": "official-body-action-and-condition-passages",
+      "bodySha256": "757a08b4fc22a769228f9a170b16b19812a95b2166f26b576fcdf551e020a550",
+      "condition": null,
+      "correctionKind": "explicit-priority-body-recheck"
     },
     {
       "number": 134,
@@ -1979,10 +2099,15 @@
       "category": "Configure projects (all pages)",
       "title": "Projects",
       "url": "https://www.jetbrains.com/help/idea/2026.3/creating-and-managing-projects.html.md",
-      "class": "reference-or-troubleshooting",
-      "relatedIds": [],
-      "basis": "project overview topic",
-      "depth": "title-only"
+      "class": "new-candidate",
+      "relatedIds": [
+        "IDEA-OFFICIAL-GAP-126"
+      ],
+      "basis": "Save as Directory-Based Format converts legacy .ipr project metadata after opening; local project Open does not perform the conversion.",
+      "depth": "official-body-action-and-condition-passages",
+      "bodySha256": "3ced936ba7861d1071435ad61dd7d448e894d2d7506e99c987711c59b25f1d13",
+      "condition": null,
+      "correctionKind": "explicit-priority-body-recheck"
     },
     {
       "number": 136,
@@ -2007,8 +2132,11 @@
       "relatedIds": [
         "IDEA-OFFICIAL-GAP-003"
       ],
-      "basis": "explicit-gap-or-candidate-url",
-      "depth": "title-and-candidate-inventory"
+      "basis": "The opening and action headings fit the already recorded candidate(s): 프로젝트별 단계적 IDE 복구와 캐시 재색인. No distinct additional entry/result was found in this pass.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "69333cfd298b22041e69704a54a9ab92e9735648b13b351eb9f2b04271a85ba6",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 138,
@@ -2047,18 +2175,26 @@
       "relatedIds": [
         "IDEA-GAP-PROJECT-TEMPLATES-001"
       ],
-      "basis": "explicit-gap-or-candidate-url",
-      "depth": "title-and-candidate-inventory"
+      "basis": "The opening and action headings fit the already recorded candidate(s): IDEA-GAP-PROJECT-TEMPLATES-001. No distinct additional entry/result was found in this pass.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "6ae73e6c25e89c5afeb9d90d73083d4d4cf9fdc9624848194ca3d63e67851f41",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 141,
       "category": "Configure projects (all pages)",
       "title": "Scope language syntax reference",
       "url": "https://www.jetbrains.com/help/idea/2026.3/scope-language-syntax-reference.html.md",
-      "class": "reference-or-troubleshooting",
-      "relatedIds": [],
-      "basis": "reference/tutorial/dialog/settings title; independent workflow not inferred",
-      "depth": "title-only"
+      "class": "new-candidate",
+      "relatedIds": [
+        "IDEA-OFFICIAL-GAP-080"
+      ],
+      "basis": "The scope language syntax reference refines the existing custom-scope candidate rather than creating another workflow.",
+      "depth": "official-body-action-and-condition-passages",
+      "bodySha256": "9138cab987c6c7f11bdeb9d821c3fd18939e4943fceb115b815509b0911e01a6",
+      "condition": null,
+      "correctionKind": "explicit-priority-body-recheck"
     },
     {
       "number": 142,
@@ -2083,8 +2219,11 @@
       "relatedIds": [
         "IDEA-049"
       ],
-      "basis": "baseline-exact-official-url",
-      "depth": "title-and-baseline"
+      "basis": "The opening and action headings fit the existing requirement(s): Scratch·JShell 실험 코드. This screen does not establish installed UI parity.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "63c1975f2ed35c3b4c1699f41cfb2df2583b711d2a481fb86fe496ac49510f64",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 144,
@@ -2138,8 +2277,11 @@
       "relatedIds": [
         "IDEA-042"
       ],
-      "basis": "baseline-exact-official-url",
-      "depth": "title-and-baseline"
+      "basis": "The opening and action headings fit the existing requirement(s): Java 버전·JDK·언어 수준. This screen does not establish installed UI parity.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "4493d0fc080189a5f51860430ec1497d66c42ea06dbe575df029bbc8f22b3f69",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 148,
@@ -2260,8 +2402,11 @@
       "relatedIds": [
         "IDEA-113"
       ],
-      "basis": "baseline-exact-official-url",
-      "depth": "title-and-baseline"
+      "basis": "The opening and action headings fit the existing requirement(s): IDE 키맵·동작 컨텍스트·테마. This screen does not establish installed UI parity.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "6923f1b9e073c8c8e52881b26c40285acae7347f624e7b6792e0d9c07f3d1857",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 157,
@@ -2270,8 +2415,11 @@
       "url": "https://www.jetbrains.com/help/idea/2026.3/directories-used-by-the-ide-to-store-settings-caches-plugins-and-logs.html.md",
       "class": "reference-or-troubleshooting",
       "relatedIds": [],
-      "basis": "storage path reference; not independent UI workflow",
-      "depth": "title-only"
+      "basis": "The opening and headings are a reference or troubleshooting page; this pass found no distinct action beyond linked requirements.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "ddbfe135a20a6241df2175836a6bb3476ab9723e46d1284badefeb1f394af7db",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 158,
@@ -2353,8 +2501,11 @@
       "url": "https://www.jetbrains.com/help/idea/2026.3/jetbrainsd.html.md",
       "class": "reference-or-troubleshooting",
       "relatedIds": [],
-      "basis": "product service documentation; Rocketbrain equivalent not inferred",
-      "depth": "title-only"
+      "basis": "The opening and headings are a reference or troubleshooting page; this pass found no distinct action beyond linked requirements.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "5f36623d000e67706b90314addcb4075d5d04f984e4b13fb984d09a0ad2f6cc4",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 164,
@@ -2392,10 +2543,15 @@
       "category": "Configure the IDE (all pages)",
       "title": "Learn IDE features",
       "url": "https://www.jetbrains.com/help/idea/2026.3/feature-trainer.html.md",
-      "class": "reference-or-troubleshooting",
-      "relatedIds": [],
-      "basis": "learning documentation",
-      "depth": "title-only"
+      "class": "new-candidate",
+      "relatedIds": [
+        "IDEA-OFFICIAL-GAP-125"
+      ],
+      "basis": "Learn tool window opens an interactive tutorial project, tracks lessons, and resets progress; this is an independent onboarding workflow.",
+      "depth": "official-body-action-and-condition-passages",
+      "bodySha256": "88f746aab4c0c11e30ee0f8bcba55db6112127e9fa6a89d3dfd1ca5693fc7218",
+      "condition": "Bundled IDE Features Trainer plugin must be enabled.",
+      "correctionKind": "explicit-priority-body-recheck"
     },
     {
       "number": 167,
@@ -2534,10 +2690,15 @@
       "category": "Configure the IDE (all pages)",
       "title": "Restore default IDE settings",
       "url": "https://www.jetbrains.com/help/idea/2026.3/restore-default-settings.html.md",
-      "class": "reference-or-troubleshooting",
-      "relatedIds": [],
-      "basis": "reference/tutorial/dialog/settings title; independent workflow not inferred",
-      "depth": "title-only"
+      "class": "new-candidate",
+      "relatedIds": [
+        "IDEA-OFFICIAL-GAP-120"
+      ],
+      "basis": "Restore Default Settings backs up global IDE configuration, confirms restart, and can import a backup; project cache repair is a different workflow.",
+      "depth": "official-body-action-and-condition-passages",
+      "bodySha256": "3b8db899c91fd0cbfe796ba8ecc8823d65e7a9e142c5a7271e27d99beffca3ae",
+      "condition": null,
+      "correctionKind": "explicit-priority-body-recheck"
     },
     {
       "number": 177,
@@ -2595,8 +2756,11 @@
       "url": "https://www.jetbrains.com/help/idea/2026.3/touch-bar-support.html.md",
       "class": "reference-or-troubleshooting",
       "relatedIds": [],
-      "basis": "macOS-specific topic outside Windows reference pass",
-      "depth": "title-only"
+      "basis": "The opening and headings are a reference or troubleshooting page; this pass found no distinct action beyond linked requirements.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "686c7def0dbede58e90e5f7fb71c57ddd97ed3b9d910738e930470e8f2620bae",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 181,
@@ -2605,8 +2769,11 @@
       "url": "https://www.jetbrains.com/help/idea/2026.3/keyboard-shortcuts-troubleshooting.html.md",
       "class": "reference-or-troubleshooting",
       "relatedIds": [],
-      "basis": "reference/tutorial/dialog/settings title; independent workflow not inferred",
-      "depth": "title-only"
+      "basis": "The opening and headings are a reference or troubleshooting page; this pass found no distinct action beyond linked requirements.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "84a4cd84ebdf0ad2e66b278590a76bc80bb6bd163872734e1080c2db3b5030bb",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 182,
@@ -2615,10 +2782,13 @@
       "url": "https://www.jetbrains.com/help/idea/2026.3/ssl-certificates.html.md",
       "class": "new-candidate",
       "relatedIds": [
-        "IDEA-GAP-GHE-IMPORT-001"
+        "IDEA-OFFICIAL-GAP-121"
       ],
-      "basis": "enterprise-clone-TLS-subflow",
-      "depth": "title-only"
+      "basis": "IDE-specific certificate trust configuration and diagnostics are reusable across enterprise hosts, not a GHE-only clone step.",
+      "depth": "official-body-action-and-condition-passages",
+      "bodySha256": "5854ebef76a3f5a855cc0913d2fab306ed11a8a2dbcfe0d2115d096105300c34",
+      "condition": "System and IDE-local certificate stores differ; IDE trust does not configure an external Git CLI.",
+      "correctionKind": "explicit-priority-body-recheck"
     },
     {
       "number": 183,
@@ -2630,8 +2800,11 @@
         "IDEA-001",
         "IDEA-002"
       ],
-      "basis": "baseline-exact-official-url",
-      "depth": "title-and-baseline"
+      "basis": "The opening and action headings fit the existing requirement(s): IDE 전체 배치·도킹·네이티브 화면 / 프로젝트·패키지·모듈 탐색. This screen does not establish installed UI parity.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "220f7fcdda7c617ab0de71bc08923bdf7282346a67496cc68474dbb52b5e0bf0",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 184,
@@ -4219,8 +4392,11 @@
       "relatedIds": [
         "IDEA-105"
       ],
-      "basis": "baseline-exact-official-url",
-      "depth": "title-and-baseline"
+      "basis": "The opening and action headings fit the existing requirement(s): IDE 안의 DB 연결·SQL·데이터 편집. This screen does not establish installed UI parity.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "379cfbe6191b4eb736efc5a4b4d68aa0698ae901e38268e49cd5ac995513a860",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 283,
@@ -4626,8 +4802,11 @@
       "relatedIds": [
         "IDEA-OFFICIAL-GAP-035"
       ],
-      "basis": "explicit-gap-or-candidate-url",
-      "depth": "title-and-candidate-inventory"
+      "basis": "The opening and action headings fit the already recorded candidate(s): MCP 에이전트의 JVM 디버거 제어. No distinct additional entry/result was found in this pass.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "f1fac0c41f6830bf3d25f853ab6bc1b3ac542fb103c9d8efeda91028630c5cd0",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 309,
@@ -4638,8 +4817,11 @@
       "relatedIds": [
         "IDEA-OFFICIAL-GAP-021"
       ],
-      "basis": "explicit-gap-or-candidate-url",
-      "depth": "title-and-candidate-inventory"
+      "basis": "The opening and action headings fit the already recorded candidate(s): 디버그 중 실행 흐름 변경. No distinct additional entry/result was found in this pass.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "ef234b16b7f8875e4b90fec83649f7714e7e90885f73b1d932ccbc75c8ed0724",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 310,
@@ -4650,8 +4832,11 @@
       "relatedIds": [
         "IDEA-082"
       ],
-      "basis": "baseline-exact-official-url",
-      "depth": "title-and-baseline"
+      "basis": "The opening and action headings fit the existing requirement(s): Java Stream 값 변환 시각화. This screen does not establish installed UI parity.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "e67944a15d64034c82131d71bbf10baed365d166866d2560005c53fe4e4e1c4a",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 311,
@@ -4692,8 +4877,11 @@
         "IDEA-077",
         "IDEA-078"
       ],
-      "basis": "baseline-exact-official-url",
-      "depth": "title-and-baseline"
+      "basis": "The opening and action headings fit the existing requirement(s): 조건·적중 횟수·로그 중단점 / 메서드·필드·행 내부 중단점 / 예외 종류·Caught/Uncaught 필터. This screen does not establish installed UI parity.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "8f3e83014b73d8dbdb097c4caf081b8f66372d94233b8add0a60e8dbc24123cf",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 314,
@@ -4732,8 +4920,11 @@
       "relatedIds": [
         "IDEA-OFFICIAL-GAP-034"
       ],
-      "basis": "explicit-gap-or-candidate-url",
-      "depth": "title-and-candidate-inventory"
+      "basis": "The opening and action headings fit the already recorded candidate(s): GraalVM Native Image 소스 디버깅. No distinct additional entry/result was found in this pass.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "03383f1899537bbb7a13add080def2a33a189a93dab1c412530de1ca84b07197",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 317,
@@ -4756,10 +4947,18 @@
       "category": "Debug code (all pages)",
       "title": "Debugger settings",
       "url": "https://www.jetbrains.com/help/idea/2026.3/settings-debugger.html.md",
-      "class": "reference-or-troubleshooting",
-      "relatedIds": [],
-      "basis": "reference/tutorial/dialog/settings title; independent workflow not inferred",
-      "depth": "title-only"
+      "class": "existing-row",
+      "relatedIds": [
+        "IDEA-075",
+        "IDEA-076",
+        "IDEA-079",
+        "IDEA-080"
+      ],
+      "basis": "Debugger settings customize session/window activation, breakpoint removal, transport, source switching, and memory agent behavior.",
+      "depth": "official-body-action-and-condition-passages",
+      "bodySha256": "867cfccaaa998b047134b417f5c96b30a94f2f5b3242e8706a3726237f953ea1",
+      "condition": null,
+      "correctionKind": "explicit-priority-body-recheck"
     },
     {
       "number": 319,
@@ -4770,8 +4969,11 @@
       "relatedIds": [
         "IDEA-080"
       ],
-      "basis": "baseline-exact-official-url",
-      "depth": "title-and-baseline"
+      "basis": "The opening and action headings fit the existing requirement(s): 표현식 평가·Watch·변수 수정·프레임. This screen does not establish installed UI parity.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "392bdf39a09592a3beb963c32542373dc034fe41aabf3d42d848dac3d02f6fbc",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 320,
@@ -4796,8 +4998,11 @@
       "relatedIds": [
         "IDEA-OFFICIAL-GAP-036"
       ],
-      "basis": "explicit-gap-or-candidate-url",
-      "depth": "title-and-candidate-inventory"
+      "basis": "The opening and action headings fit the already recorded candidate(s): 디버거 오버헤드 계측·기능별 비활성. No distinct additional entry/result was found in this pass.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "626b0f6b3657cd06a508b96dcdbff70eeb8c0e054f4022c89cd1d253797e1fdb",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 322,
@@ -4822,8 +5027,11 @@
       "relatedIds": [
         "IDEA-079"
       ],
-      "basis": "baseline-exact-official-url",
-      "depth": "title-and-baseline"
+      "basis": "The opening and action headings fit the existing requirement(s): Smart Step·라이브러리 필터·비동기 스택. This screen does not establish installed UI parity.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "303ba299d56015e611f15b5414b6d2e93f380fa834d2e684d87b0fa6acfebe9e",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 324,
@@ -4832,8 +5040,11 @@
       "url": "https://www.jetbrains.com/help/idea/2026.3/debugging-your-first-java-application.html.md",
       "class": "reference-or-troubleshooting",
       "relatedIds": [],
-      "basis": "reference/tutorial/dialog/settings title; independent workflow not inferred",
-      "depth": "title-only"
+      "basis": "The opening and headings are a tutorial; this pass found no distinct action beyond linked requirements.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "593228144385bd818717065a2234d50584f782055cab8dcbb80ec1f9764816f4",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 325,
@@ -4842,8 +5053,11 @@
       "url": "https://www.jetbrains.com/help/idea/2026.3/detect-concurrency-issues.html.md",
       "class": "reference-or-troubleshooting",
       "relatedIds": [],
-      "basis": "reference/tutorial/dialog/settings title; independent workflow not inferred",
-      "depth": "title-only"
+      "basis": "The opening and headings are a tutorial; this pass found no distinct action beyond linked requirements.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "56cb71b76a380c86f19d6a5fd4a6c3d0a1d463c7f0e691f341b6f574e9813398",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 326,
@@ -4852,8 +5066,11 @@
       "url": "https://www.jetbrains.com/help/idea/2026.3/tutorial-remote-debug.html.md",
       "class": "reference-or-troubleshooting",
       "relatedIds": [],
-      "basis": "reference/tutorial/dialog/settings title; independent workflow not inferred",
-      "depth": "title-only"
+      "basis": "The opening and headings are a tutorial; this pass found no distinct action beyond linked requirements.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "e915a14eab2b724dcbf429e2c3de3e3330c35c62281f203e85623b2598fd5245",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 327,
@@ -4862,8 +5079,11 @@
       "url": "https://www.jetbrains.com/help/idea/2026.3/tutorial-set-value.html.md",
       "class": "reference-or-troubleshooting",
       "relatedIds": [],
-      "basis": "reference/tutorial/dialog/settings title; independent workflow not inferred",
-      "depth": "title-only"
+      "basis": "The opening and headings are a tutorial; this pass found no distinct action beyond linked requirements.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "d43d7db4a6dceeafbd17fbbf5c52f2a8617385c13b0ddc4bd04ed79d5d9ba745",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 328,
@@ -5083,8 +5303,11 @@
       "relatedIds": [
         "IDEA-099"
       ],
-      "basis": "baseline-exact-official-url",
-      "depth": "title-and-baseline"
+      "basis": "The opening and action headings fit the existing requirement(s): Docker·Compose·Registry 관리. This screen does not establish installed UI parity.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "5f5836c923feb92a89bf0e1e0b6b7c2596890ffbb31bab9873d6c32251c91aa7",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 344,
@@ -5558,8 +5781,11 @@
       "relatedIds": [
         "IDEA-098"
       ],
-      "basis": "baseline-exact-official-url",
-      "depth": "title-and-baseline"
+      "basis": "The opening and action headings fit the existing requirement(s): Dev Container 환경. This screen does not establish installed UI parity.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "4c9945c479618a2610f74d2f0d91043709d344e936cd70da45035a14874593e3",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 380,
@@ -5901,8 +6127,11 @@
       "url": "https://www.jetbrains.com/help/idea/2026.3/creating-and-running-your-first-java-application.html.md",
       "class": "reference-or-troubleshooting",
       "relatedIds": [],
-      "basis": "starter tutorial",
-      "depth": "title-only"
+      "basis": "The opening and headings are a tutorial; this pass found no distinct action beyond linked requirements.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "def9261056e1b3df792c2200cad899c93e13e85ea65779eaadccee7062d09e53",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 408,
@@ -5926,8 +6155,11 @@
       "relatedIds": [
         "IDEA-116"
       ],
-      "basis": "Air-title",
-      "depth": "title-only"
+      "basis": "The opening and action headings fit the existing requirement(s): Air·ACP 에이전트·병렬 작업. This screen does not establish installed UI parity.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "74566fc4e03aaad95eca86fc99af1d2f5387c12c060c0c1a0fa8d1ada7715ae4",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 410,
@@ -5938,8 +6170,11 @@
       "relatedIds": [
         "IDEA-OFFICIAL-GAP-026"
       ],
-      "basis": "explicit-gap-or-candidate-url",
-      "depth": "title-and-candidate-inventory"
+      "basis": "The opening and action headings fit the already recorded candidate(s): Eclipse 프로젝트·Workspace 모델 가져오기. No distinct additional entry/result was found in this pass.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "b352440c9bd929f5fe8cfba61caa3b38d871e210b7e379887d513a299243f2c6",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 411,
@@ -5948,8 +6183,11 @@
       "url": "https://www.jetbrains.com/help/idea/2026.3/instance-tutorials.html.md",
       "class": "reference-or-troubleshooting",
       "relatedIds": [],
-      "basis": "tutorial index",
-      "depth": "title-only"
+      "basis": "The opening and headings are a reference or troubleshooting page; this pass found no distinct action beyond linked requirements.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "2a8907e907b54518673ff0bbe27217f268803f81c666a6909902ca6458213051",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 412,
@@ -5960,8 +6198,11 @@
       "relatedIds": [
         "IDEA-OFFICIAL-GAP-029"
       ],
-      "basis": "explicit-gap-or-candidate-url",
-      "depth": "title-and-candidate-inventory"
+      "basis": "The opening and action headings fit the already recorded candidate(s): Cursor 환경 설정 가져오기. No distinct additional entry/result was found in this pass.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "c67542bc5c8b372b5963e2a481412b8fcfc3bc9a3366277ed53fdd4e9e403924",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 413,
@@ -5972,8 +6213,11 @@
       "relatedIds": [
         "IDEA-OFFICIAL-GAP-026"
       ],
-      "basis": "explicit-gap-or-candidate-url",
-      "depth": "title-and-candidate-inventory"
+      "basis": "The opening and action headings fit the already recorded candidate(s): Eclipse 프로젝트·Workspace 모델 가져오기. No distinct additional entry/result was found in this pass.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "20442c444b8e69230606c9cca2d27328f204a9c739b675bc6517ede9b47e8565",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 414,
@@ -5984,8 +6228,11 @@
       "relatedIds": [
         "IDEA-OFFICIAL-GAP-027"
       ],
-      "basis": "explicit-gap-or-candidate-url",
-      "depth": "title-and-candidate-inventory"
+      "basis": "The opening and action headings fit the already recorded candidate(s): NetBeans 프로젝트 디렉터리 열기. No distinct additional entry/result was found in this pass.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "a9844b5b073f72b88089eb86d57d37ed5522e7daabb40a229b9f112f1764a1f2",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 415,
@@ -5996,8 +6243,11 @@
       "relatedIds": [
         "IDEA-OFFICIAL-GAP-028"
       ],
-      "basis": "explicit-gap-or-candidate-url",
-      "depth": "title-and-candidate-inventory"
+      "basis": "The opening and action headings fit the already recorded candidate(s): VS Code 환경 설정 가져오기. No distinct additional entry/result was found in this pass.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "611b49bac75b8cbe7de294a94b66d1d577ede8f8a2921bea9af63e8ed3198408",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 416,
@@ -6008,8 +6258,11 @@
       "relatedIds": [
         "IDEA-OFFICIAL-GAP-030"
       ],
-      "basis": "explicit-gap-or-candidate-url",
-      "depth": "title-and-candidate-inventory"
+      "basis": "The opening and action headings fit the already recorded candidate(s): Windsurf 환경 설정 가져오기. No distinct additional entry/result was found in this pass.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "781b257d490993ccabaf5f13130d6d3ebb7890346531260a447ee52a7b3648e9",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 417,
@@ -6020,20 +6273,26 @@
       "relatedIds": [
         "BOTH-WF-FIRST-RUN-001"
       ],
-      "basis": "existing-supplemental-first-run-requirement",
-      "depth": "title-only"
+      "basis": "The opening and action headings fit the already recorded candidate(s): BOTH-WF-FIRST-RUN-001. No distinct additional entry/result was found in this pass.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "39eb881e199f7ec335be1a81823c5f3f35d053f17e39a40bc2343009b9c85486",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 418,
       "category": "Getting started (all pages)",
       "title": "Work with files outside a project",
       "url": "https://www.jetbrains.com/help/idea/2026.3/files-without-project.html.md",
-      "class": "existing-row",
+      "class": "new-candidate",
       "relatedIds": [
-        "IDEA-049"
+        "IDEA-OFFICIAL-GAP-122"
       ],
-      "basis": "scratch/non-project-title-provisional",
-      "depth": "title-only"
+      "basis": "The Home-screen file editor without a project has unsaved tabs, language choice, save path, and file trust; Scratch files inside projects differ.",
+      "depth": "official-body-action-and-condition-passages",
+      "bodySha256": "f8755056b034b7e4a05076407e901a062a43c9bc3a8cb7dfc2a38c93e98a4508",
+      "condition": null,
+      "correctionKind": "explicit-priority-body-recheck"
     },
     {
       "number": 419,
@@ -6217,12 +6476,15 @@
       "category": "Integrated tools (all pages)",
       "title": "Contexts",
       "url": "https://www.jetbrains.com/help/idea/2026.3/contexts.html.md",
-      "class": "existing-row",
+      "class": "plugin-or-edition-condition",
       "relatedIds": [
         "IDEA-091"
       ],
-      "basis": "task-context-title",
-      "depth": "title-only"
+      "basis": "Task contexts and issue tracker actions require the separately installed Issue Trackers plugin; changelists alone do not supply them.",
+      "depth": "official-body-action-and-condition-passages",
+      "bodySha256": "354881e936c3eb768138f2f8f86ab93048735fe1493133e10a1bb03b5489c103",
+      "condition": "Issue Trackers plugin must be installed and enabled; time tracking also requires its own plugin.",
+      "correctionKind": "explicit-priority-body-recheck"
     },
     {
       "number": 436,
@@ -6496,12 +6758,15 @@
       "category": "Integrated tools (all pages)",
       "title": "Manage tasks",
       "url": "https://www.jetbrains.com/help/idea/2026.3/managing-tasks-and-context.html.md",
-      "class": "existing-row",
+      "class": "plugin-or-edition-condition",
       "relatedIds": [
         "IDEA-091"
       ],
-      "basis": "task-context-title",
-      "depth": "title-only"
+      "basis": "Task contexts and issue tracker actions require the separately installed Issue Trackers plugin; changelists alone do not supply them.",
+      "depth": "official-body-action-and-condition-passages",
+      "bodySha256": "6817bd680b37cc22eb224490ba3c6f7de2cecea02c8defdd96fc3639e29d4ff0",
+      "condition": "Issue Trackers plugin must be installed and enabled; time tracking also requires its own plugin.",
+      "correctionKind": "explicit-priority-body-recheck"
     },
     {
       "number": 460,
@@ -6774,8 +7039,11 @@
       "relatedIds": [
         "IDEA-097"
       ],
-      "basis": "baseline-exact-official-url",
-      "depth": "title-and-baseline"
+      "basis": "The opening and action headings fit the existing requirement(s): WSL 실행·개발. This screen does not establish installed UI parity.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "ab0d583c8d8622f8cd557fd593058c4352668c77927cb64bb8765a2fd811abd0",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 484,
@@ -6816,10 +7084,14 @@
       "url": "https://www.jetbrains.com/help/idea/2026.3/spring-projects.html.md",
       "class": "existing-row",
       "relatedIds": [
-        "IDEA-055"
+        "IDEA-055",
+        "IDEA-OFFICIAL-GAP-052"
       ],
-      "basis": "baseline-exact-official-url",
-      "depth": "title-and-baseline"
+      "basis": "The Spring facet, context mapping, unmapped-file warning, and analysis profiles refine the context and framework-facet requirements.",
+      "depth": "official-body-action-and-condition-passages",
+      "bodySha256": "1909444368d184a1633886ca73047ddc2b1bd4d573bca34fdc3dd9474b141857",
+      "condition": "Spring support is limited without an Ultimate subscription.",
+      "correctionKind": "explicit-priority-body-recheck"
     },
     {
       "number": 488,
@@ -7101,8 +7373,11 @@
         "IDEA-OFFICIAL-GAP-009",
         "IDEA-OFFICIAL-GAP-010"
       ],
-      "basis": "migration-tool-family",
-      "depth": "title-only"
+      "basis": "The opening and action headings fit the already recorded candidate(s): Flyway 마이그레이션 작성·탐색·실행 / Liquibase changelog 작성·미리보기·실행. No distinct additional entry/result was found in this pass.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "802186c700cc33e2acec9e4eb52019528aa3d6930405f2e8acf9360e20c66ae0",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 510,
@@ -7245,8 +7520,11 @@
       "relatedIds": [
         "IDEA-OFFICIAL-GAP-009"
       ],
-      "basis": "explicit-gap-or-candidate-url",
-      "depth": "title-and-candidate-inventory"
+      "basis": "The opening and action headings fit the already recorded candidate(s): Flyway 마이그레이션 작성·탐색·실행. No distinct additional entry/result was found in this pass.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "5e9841bbd04420dcab9bc5701f9a59e17b3e35f2f64c4a53712878047ed0eb91",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 522,
@@ -7509,12 +7787,15 @@
       "category": "JVM frameworks (all pages)",
       "title": "Hibernate Debugger",
       "url": "https://www.jetbrains.com/help/idea/2026.3/hibernate-debugger.html.md",
-      "class": "existing-row",
+      "class": "plugin-or-edition-condition",
       "relatedIds": [
         "IDEA-063"
       ],
-      "basis": "baseline-exact-official-url",
-      "depth": "title-and-baseline"
+      "basis": "Hibernate SQL capture and N+1 tracing fit the debugger row but depend on a separately installed Hibernate Debugger plugin.",
+      "depth": "official-body-action-and-condition-passages",
+      "bodySha256": "b11be1cd7a77db4c67e3cbe478f66a69c994a063f6632cfc2a6460cae4cc136d",
+      "condition": "Hibernate Debugger plugin plus bundled JPA/Database plugins and Hibernate 6 or later.",
+      "correctionKind": "explicit-priority-body-recheck"
     },
     {
       "number": 545,
@@ -7584,10 +7865,16 @@
       "url": "https://www.jetbrains.com/help/idea/2026.3/jakarta-persistence-jpa.html.md",
       "class": "existing-row",
       "relatedIds": [
-        "IDEA-061"
+        "IDEA-060",
+        "IDEA-061",
+        "IDEA-062",
+        "IDEA-OFFICIAL-GAP-052"
       ],
-      "basis": "baseline-exact-official-url",
-      "depth": "title-and-baseline"
+      "basis": "The JPA overview documents the query console, reverse engineering/persistence tree, and JPA facet; it does not document Spring Data derived-method behavior.",
+      "depth": "official-body-action-and-condition-passages",
+      "bodySha256": "7b8404f94b351738e74c65d6c3aca30efa74e9c41def4b8c90ff5d8ea9b430bc",
+      "condition": "Bundled Jakarta EE: Persistence (JPA) plugin must be enabled.",
+      "correctionKind": "explicit-priority-body-recheck"
     },
     {
       "number": 551,
@@ -7631,11 +7918,13 @@
       "url": "https://www.jetbrains.com/help/idea/2026.3/using-jpa-console.html.md",
       "class": "existing-row",
       "relatedIds": [
-        "IDEA-059",
         "IDEA-060"
       ],
-      "basis": "baseline-exact-official-url",
-      "depth": "title-and-baseline"
+      "basis": "The JPA Console runs JPQL/JDQL/HQL/EQL and query results. Its Spring Data dependency prerequisite is not derived repository-method assistance.",
+      "depth": "official-body-action-and-condition-passages",
+      "bodySha256": "4d5cc8b1dc61302cd4163ed78f661bfd5319ddc97ebc70a0a252cbe02e5a46a8",
+      "condition": "Bundled JPA and Database Tools plugins, JDK, entity, build, and data source prerequisites.",
+      "correctionKind": "explicit-priority-body-recheck"
     },
     {
       "number": 555,
@@ -7646,8 +7935,11 @@
       "relatedIds": [
         "IDEA-OFFICIAL-GAP-010"
       ],
-      "basis": "explicit-gap-or-candidate-url",
-      "depth": "title-and-candidate-inventory"
+      "basis": "The opening and action headings fit the already recorded candidate(s): Liquibase changelog 작성·미리보기·실행. No distinct additional entry/result was found in this pass.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "7da2393ca7c2137313b6c8e8e0da345a1860f5eeeacf5415489e94978da9024a",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 556,
@@ -7670,8 +7962,11 @@
       "relatedIds": [
         "IDEA-OFFICIAL-GAP-012"
       ],
-      "basis": "explicit-gap-or-candidate-url",
-      "depth": "title-and-candidate-inventory"
+      "basis": "The opening and action headings fit the already recorded candidate(s): JMS·Spring 메시지 목적지 참조 탐색과 리팩터링. No distinct additional entry/result was found in this pass.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "ba74340c5fe6356f06d31c05d99dc45c54e9781de03c075389562ae6f70b0691",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 558,
@@ -7787,8 +8082,11 @@
       "relatedIds": [
         "IDEA-062"
       ],
-      "basis": "baseline-exact-official-url",
-      "depth": "title-and-baseline"
+      "basis": "The opening and action headings fit the existing requirement(s): Persistence 트리·엔티티 관계도. This screen does not establish installed UI parity.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "62bcd07b3dfa0ae94f58faff4d202d774e67e0e8494ac0d7aee86074b13b011c",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 568,
@@ -7886,8 +8184,11 @@
       "relatedIds": [
         "IDEA-061"
       ],
-      "basis": "JPA-reverse-engineering-title",
-      "depth": "title-only"
+      "basis": "The opening and action headings fit the existing requirement(s): DB 스키마→JPA 엔티티·매핑 생성. This screen does not establish installed UI parity.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "4a47eab0904fc9cd083556c99d8e95f08de24fb8c5f433ee8b5d353434b7d217",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 576,
@@ -8138,12 +8439,19 @@
       "category": "JVM frameworks (all pages)",
       "title": "Spring",
       "url": "https://www.jetbrains.com/help/idea/2026.3/spring-support.html.md",
-      "class": "existing-row",
+      "class": "reference-or-troubleshooting",
       "relatedIds": [
-        "IDEA-053"
+        "IDEA-051",
+        "IDEA-053",
+        "IDEA-055",
+        "IDEA-058",
+        "IDEA-064"
       ],
-      "basis": "baseline-exact-official-url",
-      "depth": "title-and-baseline"
+      "basis": "This is a Spring feature overview; individual project, bean, context, runtime, and debugger actions need their dedicated pages.",
+      "depth": "official-body-action-and-condition-passages",
+      "bodySha256": "a5d0af1b761940047ee7b0b84797a12217d09c7875afecc87eecad929f897cbb",
+      "condition": "Full Spring assistance requires Ultimate and enabled bundled Spring plugins.",
+      "correctionKind": "explicit-priority-body-recheck"
     },
     {
       "number": 597,
@@ -8157,8 +8465,11 @@
         "IDEA-056",
         "IDEA-057"
       ],
-      "basis": "baseline-exact-official-url",
-      "depth": "title-and-baseline"
+      "basis": "Spring Boot project creation, starter editing, run and runtime surfaces refine these Spring rows; the overview alone is not a debugger parity test.",
+      "depth": "official-body-action-and-condition-passages",
+      "bodySha256": "6730f39851b3fd15f37df54b75bd124cff221a9057b465798bb5bb4a6b5688cc",
+      "condition": "Full Spring support requires Ultimate and relevant bundled plugins.",
+      "correctionKind": "explicit-priority-body-recheck"
     },
     {
       "number": 598,
@@ -8251,8 +8562,11 @@
         "IDEA-058",
         "IDEA-064"
       ],
-      "basis": "baseline-exact-official-url",
-      "depth": "title-and-baseline"
+      "basis": "The opening and action headings fit the existing requirement(s): Spring 디버거의 실제 설정값·출처 / Spring Security 런타임 진단. This screen does not establish installed UI parity.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "39aabe8a2c1a97aa67b92f3d0dc9a756656bf2fdec20a381afda343093383f80",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 606,
@@ -8296,8 +8610,11 @@
       "relatedIds": [
         "IDEA-OFFICIAL-GAP-011"
       ],
-      "basis": "explicit-gap-or-candidate-url",
-      "depth": "title-and-candidate-inventory"
+      "basis": "The opening and action headings fit the already recorded candidate(s): Spring Modulith 구조 탐색·경계 검사. No distinct additional entry/result was found in this pass.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "fdeb0993ddc6cf382f3e846e071a135c4352fe75a5370faf37b91a2bf446eb1a",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 609,
@@ -8635,8 +8952,11 @@
       "relatedIds": [
         "IDEA-013"
       ],
-      "basis": "baseline-exact-official-url",
-      "depth": "title-and-baseline"
+      "basis": "The opening and action headings fit the existing requirement(s): 로컬 변경 이력·삭제 복구. This screen does not establish installed UI parity.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "f0eced310532a1a61853fd43de286bb9c747f5bc9af2278d9ddfd2052b28a704",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 638,
@@ -9430,8 +9750,11 @@
       "relatedIds": [
         "IDEA-096"
       ],
-      "basis": "baseline-exact-official-url",
-      "depth": "title-and-baseline"
+      "basis": "The opening and action headings fit the existing requirement(s): SSH 원격 개발. This screen does not establish installed UI parity.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "c91c821aa8b713873b1dfd61adda62442746dbab1ea8a9da525774097c2673e3",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 707,
@@ -9504,8 +9827,11 @@
       "relatedIds": [
         "IDEA-047"
       ],
-      "basis": "groovy-console-title",
-      "depth": "title-only"
+      "basis": "The opening and action headings fit the existing requirement(s): Groovy·Spock·콘솔. This screen does not establish installed UI parity.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "ec5727bf022e0646b51945c19401c7bd663be3fc21d14d43463c44513f5221aa",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 713,
@@ -9540,10 +9866,15 @@
       "category": "Run code (all pages)",
       "title": "Logs tab",
       "url": "https://www.jetbrains.com/help/idea/2026.3/logs-tab.html.md",
-      "class": "reference-or-troubleshooting",
-      "relatedIds": [],
-      "basis": "reference/tutorial/dialog/settings title; independent workflow not inferred",
-      "depth": "title-only"
+      "class": "existing-row",
+      "relatedIds": [
+        "IDEA-073"
+      ],
+      "basis": "Application run configuration and its optional Logs tab refine launch configuration and output behavior.",
+      "depth": "official-body-action-and-condition-passages",
+      "bodySha256": "ffa80a77ef6248a522d547f9a179024c19c5d86a17af45742985796f4090d025",
+      "condition": null,
+      "correctionKind": "explicit-priority-body-recheck"
     },
     {
       "number": 716,
@@ -9596,8 +9927,11 @@
       "relatedIds": [
         "IDEA-074"
       ],
-      "basis": "baseline-exact-official-url",
-      "depth": "title-and-baseline"
+      "basis": "The opening and action headings fit the existing requirement(s): 복수 서비스·Compound·실행 순서. This screen does not establish installed UI parity.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "656523f1c60f0a17a1ea9d72f89f5da3cb8fb5193aa6bb767987eb20a0a80226",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 720,
@@ -9646,10 +9980,15 @@
       "category": "Run code (all pages)",
       "title": "Run/debug configuration: Application",
       "url": "https://www.jetbrains.com/help/idea/2026.3/run-debug-configuration-java-application.html.md",
-      "class": "reference-or-troubleshooting",
-      "relatedIds": [],
-      "basis": "reference/tutorial/dialog/settings title; independent workflow not inferred",
-      "depth": "title-only"
+      "class": "existing-row",
+      "relatedIds": [
+        "IDEA-073"
+      ],
+      "basis": "Application run configuration and its optional Logs tab refine launch configuration and output behavior.",
+      "depth": "official-body-action-and-condition-passages",
+      "bodySha256": "9f37498c4952ff3089f7b1c2e2e11a21d08e2967af8dceab071c7c073f71e147",
+      "condition": null,
+      "correctionKind": "explicit-priority-body-recheck"
     },
     {
       "number": 724,
@@ -9660,8 +9999,11 @@
       "relatedIds": [
         "IDEA-073"
       ],
-      "basis": "baseline-exact-official-url",
-      "depth": "title-and-baseline"
+      "basis": "The opening and action headings fit the existing requirement(s): 실행 구성·환경·사전 작업·공유. This screen does not establish installed UI parity.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "8d53fae2295366374c28ed5d6823cecb772142f07ebb58fc1bdb929c9bdce33d",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 725,
@@ -9672,8 +10014,11 @@
       "relatedIds": [
         "IDEA-OFFICIAL-GAP-020"
       ],
-      "basis": "explicit-gap-or-candidate-url",
-      "depth": "title-and-candidate-inventory"
+      "basis": "The opening and action headings fit the already recorded candidate(s): Services 도구창에서 실행 구성·DB 세션 통합 관리. No distinct additional entry/result was found in this pass.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "e8b76f20dd316f5d6cef3d2ee6151b3d58242a5d52e701bb0dd14606c7b364df",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 726,
@@ -9682,8 +10027,11 @@
       "url": "https://www.jetbrains.com/help/idea/2026.3/run-java-applications.html.md",
       "class": "reference-or-troubleshooting",
       "relatedIds": [],
-      "basis": "reference/tutorial/dialog/settings title; independent workflow not inferred",
-      "depth": "title-only"
+      "basis": "The opening and headings are a tutorial; this pass found no distinct action beyond linked requirements.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "09a43cf53419084ccdd54fd1a0a78d9a1822ffe711886fb053e3b4e987a7044a",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 727,
@@ -9704,8 +10052,11 @@
       "relatedIds": [
         "IDEA-086"
       ],
-      "basis": "baseline-exact-official-url",
-      "depth": "title-and-baseline"
+      "basis": "The opening and action headings fit the existing requirement(s): 코드 커버리지·분기·테스트별 커버. This screen does not establish installed UI parity.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "32aeb7e93ac31767ef138d5aa5fc4989b660384fda4f16774f6b025145c968ca",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 729,
@@ -9716,8 +10067,11 @@
       "relatedIds": [
         "IDEA-OFFICIAL-GAP-001"
       ],
-      "basis": "explicit-gap-or-candidate-url",
-      "depth": "title-and-candidate-inventory"
+      "basis": "The opening and action headings fit the already recorded candidate(s): Java 테스트 클래스와 메서드 생성. No distinct additional entry/result was found in this pass.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "de57ab36ed0f04284bbfca9014b9f40bfbb2ef970058c5fa8d01c91bbc8a6d68",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 730,
@@ -9857,8 +10211,11 @@
         "IDEA-084",
         "IDEA-085"
       ],
-      "basis": "baseline-exact-official-url",
-      "depth": "title-and-baseline"
+      "basis": "The opening and action headings fit the existing requirement(s): JUnit·TestNG 발견·실행·디버그 / 테스트 결과·실패 diff·재실행. This screen does not establish installed UI parity.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "4bfbb4c66bfe71f72ade913559a190e0c6ada4ddfb9f740ed29de65e69c6c351",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 741,
@@ -12873,8 +13230,11 @@
       "relatedIds": [
         "IDEA-035"
       ],
-      "basis": "Java-generation-title",
-      "depth": "title-only"
+      "basis": "The opening and action headings fit the existing requirement(s): 생성자·접근자·equals·delegate 생성. This screen does not establish installed UI parity.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "b00fdcc062b76b9018af81d0c5d8590781e0a7eba7230c9ffb90265158626c01",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 1035,
@@ -12927,8 +13287,11 @@
       "relatedIds": [
         "IDEA-035"
       ],
-      "basis": "Java-generation-title",
-      "depth": "title-only"
+      "basis": "The opening and action headings fit the existing requirement(s): 생성자·접근자·equals·delegate 생성. This screen does not establish installed UI parity.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "42ed87698ae4cb754f0a45d8e6ce9320e1cf53609c568276b181526ef4f3c5cf",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 1039,
@@ -12939,8 +13302,11 @@
       "relatedIds": [
         "IDEA-035"
       ],
-      "basis": "Java-generation-title",
-      "depth": "title-only"
+      "basis": "The opening and action headings fit the existing requirement(s): 생성자·접근자·equals·delegate 생성. This screen does not establish installed UI parity.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "3b9979bbc52d6ff7ce5de21ddcdf0ef184840c9984ffc6959886cfd5d79c1466",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 1040,
@@ -12994,8 +13360,11 @@
       "relatedIds": [
         "IDEA-019"
       ],
-      "basis": "baseline-exact-official-url",
-      "depth": "title-and-baseline"
+      "basis": "The opening and action headings fit the existing requirement(s): Structure·현재 파일 기호. This screen does not establish installed UI parity.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "e67e8639214d9550076baa6ff3b7c02ea2505b0fd3e9dfe97d551c412ff1143c",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 1044,
@@ -13006,8 +13375,11 @@
       "relatedIds": [
         "IDEA-012"
       ],
-      "basis": "baseline-exact-official-url",
-      "depth": "title-and-baseline"
+      "basis": "The opening and action headings fit the existing requirement(s): 인레이 힌트·의미 강조. This screen does not establish installed UI parity.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "4c2f03ec2c1eaf90db29a7218155d3f048d403e601a5f67df69c9c3ea9e67851",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 1045,
@@ -13064,8 +13436,11 @@
         "IDEA-015",
         "IDEA-018"
       ],
-      "basis": "baseline-exact-official-url",
-      "depth": "title-and-baseline"
+      "basis": "The opening and action headings fit the existing requirement(s): 최근 파일·편집 위치·뒤로/앞으로 / 선언·타입·구현·상위 메서드 이동 / 타입·상속 계층. This screen does not establish installed UI parity.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "d4a33eff36ba0bb7bd9b9150d71d18af15224ed84049e55ea5dcdc3b3e689e5c",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 1049,
@@ -13142,8 +13517,11 @@
       "relatedIds": [
         "IDEA-090"
       ],
-      "basis": "baseline-exact-official-url",
-      "depth": "title-and-baseline"
+      "basis": "The opening and action headings fit the existing requirement(s): Git 변경·부분 stage·blame·기록. This screen does not establish installed UI parity.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "51a7ec7dd7fbe7f37cef4a6294aef67453e2e4f9c5a3019023e47ee6bd717d3f",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 1055,
@@ -13168,8 +13546,11 @@
       "relatedIds": [
         "IDEA-090"
       ],
-      "basis": "VCS-settings-title-provisional",
-      "depth": "title-only"
+      "basis": "The opening and action headings fit the existing requirement(s): Git 변경·부분 stage·blame·기록. This screen does not establish installed UI parity.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "7614ef1a62fa54f497b8ffb402c1ab74e2dac6407f05a2c17d1aad8cbd9bf569",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 1057,
@@ -13204,12 +13585,15 @@
       "category": "Version control (all pages)",
       "title": "Directory Mappings",
       "url": "https://www.jetbrains.com/help/idea/2026.3/settings-version-control-directory-mappings.html.md",
-      "class": "existing-row",
+      "class": "existing-gap-group",
       "relatedIds": [
-        "IDEA-090"
+        "IDEA-OFFICIAL-GAP-088"
       ],
-      "basis": "VCS-settings-title-provisional",
-      "depth": "title-only"
+      "basis": "Directory Mappings configures VCS roots and unregistered repositories, not Git change review.",
+      "depth": "official-body-action-and-condition-passages",
+      "bodySha256": "68159bf9ca59fccf1ec8c21e11b772cf9b445e43f62162b037b4d8915e104d5b",
+      "condition": null,
+      "correctionKind": "explicit-priority-body-recheck"
     },
     {
       "number": 1060,
@@ -13315,8 +13699,11 @@
       "relatedIds": [
         "IDEA-OFFICIAL-GAP-014"
       ],
-      "basis": "explicit-gap-or-candidate-url",
-      "depth": "title-and-candidate-inventory"
+      "basis": "The opening and action headings fit the already recorded candidate(s): GitHub Actions와 GitLab CI 구성 작성. No distinct additional entry/result was found in this pass.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "8818825e052264a001b10be5dd8c82b002554089d0d2ae37b63525c74972bc7e",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 1068,
@@ -13353,8 +13740,11 @@
       "relatedIds": [
         "IDEA-OFFICIAL-GAP-014"
       ],
-      "basis": "explicit-gap-or-candidate-url",
-      "depth": "title-and-candidate-inventory"
+      "basis": "The opening and action headings fit the already recorded candidate(s): GitHub Actions와 GitLab CI 구성 작성. No distinct additional entry/result was found in this pass.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "46d401e76d09cabab2e10b3c6b59336bb6f03f847388dd802e22ed1479b623d8",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 1071,
@@ -13365,8 +13755,11 @@
       "relatedIds": [
         "IDEA-091"
       ],
-      "basis": "baseline-exact-official-url",
-      "depth": "title-and-baseline"
+      "basis": "The opening and action headings fit the existing requirement(s): Changelist·작업 컨텍스트. This screen does not establish installed UI parity.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "4cb4a32b333b961900280a56ecec0b2f1e647d623a627afc7d257f4349954741",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 1072,
@@ -13419,8 +13812,11 @@
       "relatedIds": [
         "IDEA-093"
       ],
-      "basis": "baseline-exact-official-url",
-      "depth": "title-and-baseline"
+      "basis": "The opening and action headings fit the existing requirement(s): Branch·Rebase·Merge 충돌 해결. This screen does not establish installed UI parity.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "16c1f9b5ba2c87eb3eddd4f0af514a7c6c3077c13b2eccd61477ddd530eae31c",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 1076,
@@ -13431,8 +13827,11 @@
       "relatedIds": [
         "IDEA-OFFICIAL-GAP-031"
       ],
-      "basis": "explicit-gap-or-candidate-url",
-      "depth": "title-and-candidate-inventory"
+      "basis": "The opening and action headings fit the already recorded candidate(s): 일반 Git URL·GitHub·GitLab 계정에서 저장소 복제. No distinct additional entry/result was found in this pass.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "041d9f7f7ca029f0279e7f39bf8efaf4f76c8c45b4c350b54853f121f60dcfcd",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 1077,
@@ -13443,8 +13842,11 @@
       "relatedIds": [
         "IDEA-OFFICIAL-GAP-031"
       ],
-      "basis": "explicit-gap-or-candidate-url",
-      "depth": "title-and-candidate-inventory"
+      "basis": "The opening and action headings fit the already recorded candidate(s): 일반 Git URL·GitHub·GitLab 계정에서 저장소 복제. No distinct additional entry/result was found in this pass.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "ab8be6fdddd4e3f71c44847c831b73b90424d746eeeda1e8185206b6428a6526",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 1078,
@@ -13455,8 +13857,11 @@
       "relatedIds": [
         "IDEA-OFFICIAL-GAP-023"
       ],
-      "basis": "explicit-gap-or-candidate-url",
-      "depth": "title-and-candidate-inventory"
+      "basis": "The opening and action headings fit the already recorded candidate(s): Mercurial·Perforce·Subversion VCS 플러그인 호환 흐름. No distinct additional entry/result was found in this pass.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "bffe25522f2d1734a5999093dda5cd784b09d917805f65712d52944bd2076588",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 1079,
@@ -13481,8 +13886,11 @@
       "relatedIds": [
         "IDEA-OFFICIAL-GAP-023"
       ],
-      "basis": "explicit-gap-or-candidate-url",
-      "depth": "title-and-candidate-inventory"
+      "basis": "The opening and action headings fit the already recorded candidate(s): Mercurial·Perforce·Subversion VCS 플러그인 호환 흐름. No distinct additional entry/result was found in this pass.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "cc7087d670c9556a0d4a9f58dea69a45ff87069a1ce6c2f27181fecea7aa9145",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 1081,
@@ -13507,8 +13915,11 @@
       "relatedIds": [
         "IDEA-095"
       ],
-      "basis": "baseline-exact-official-url",
-      "depth": "title-and-baseline"
+      "basis": "The opening and action headings fit the existing requirement(s): GitHub PR·GitLab MR 리뷰. This screen does not establish installed UI parity.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "36cedaaee4e1756bd7e98b08728fb8ed0ed5eb46b41bfa6e1174007aa9ac2c29",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 1083,
@@ -13534,8 +13945,11 @@
         "IDEA-OFFICIAL-GAP-031",
         "IDEA-GAP-GHE-IMPORT-001"
       ],
-      "basis": "explicit-gap-or-candidate-url",
-      "depth": "title-and-candidate-inventory"
+      "basis": "The opening and action headings fit the already recorded candidate(s): 일반 Git URL·GitHub·GitLab 계정에서 저장소 복제 / IDEA-GAP-GHE-IMPORT-001. No distinct additional entry/result was found in this pass.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "f2013e4602de9bcfc975eea3697d24bd21d21570432fedfc60d90e366712d6f9",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 1085,
@@ -13546,8 +13960,11 @@
       "relatedIds": [
         "IDEA-GAP-GHE-IMPORT-001"
       ],
-      "basis": "explicit-gap-or-candidate-url",
-      "depth": "title-and-candidate-inventory"
+      "basis": "The opening and action headings fit the already recorded candidate(s): IDEA-GAP-GHE-IMPORT-001. No distinct additional entry/result was found in this pass.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "35e13205c8c4856fb914d57542411f4c2b0fec9c08c0d57b3284b8824fb4e56f",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 1086,
@@ -13600,8 +14017,11 @@
       "relatedIds": [
         "IDEA-092"
       ],
-      "basis": "baseline-exact-official-url",
-      "depth": "title-and-baseline"
+      "basis": "The opening and action headings fit the existing requirement(s): Shelf·Stash·선택 변경 보관. This screen does not establish installed UI parity.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "15d0770cc4ce6dc037553d82041a858f8fbbbf9386b6b3fbb1a2560cf4ea8238",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 1090,
@@ -13626,8 +14046,11 @@
       "relatedIds": [
         "IDEA-OFFICIAL-GAP-023"
       ],
-      "basis": "explicit-gap-or-candidate-url",
-      "depth": "title-and-candidate-inventory"
+      "basis": "The opening and action headings fit the already recorded candidate(s): Mercurial·Perforce·Subversion VCS 플러그인 호환 흐름. No distinct additional entry/result was found in this pass.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "d6b09884a55c9f9acdd6ab725b36f72f79751a00e3925515a73a64e25e8c8a5c",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 1092,
@@ -13650,8 +14073,11 @@
       "url": "https://www.jetbrains.com/help/idea/2026.3/working-with-git-tutorial.html.md",
       "class": "reference-or-troubleshooting",
       "relatedIds": [],
-      "basis": "reference/tutorial/dialog/settings title; independent workflow not inferred",
-      "depth": "title-only"
+      "basis": "The opening and headings are a tutorial; this pass found no distinct action beyond linked requirements.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "869905a7118b12246834c34f2d8e390645bbee3aa536dff1d3de3159568aacc6",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 1094,
@@ -13676,8 +14102,11 @@
       "relatedIds": [
         "IDEA-094"
       ],
-      "basis": "baseline-exact-official-url",
-      "depth": "title-and-baseline"
+      "basis": "The opening and action headings fit the existing requirement(s): Git Worktree·작업별 프로젝트 설정. This screen does not establish installed UI parity.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "b5f646c225f81fe20467a58fb41aae49a44c878d0a345d3c500ba578f7beec8e",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 1096,
@@ -13688,8 +14117,11 @@
       "relatedIds": [
         "IDEA-OFFICIAL-GAP-022"
       ],
-      "basis": "explicit-gap-or-candidate-url",
-      "depth": "title-and-candidate-inventory"
+      "basis": "The opening and action headings fit the already recorded candidate(s): Git 변경을 patch 파일·클립보드로 내보내고 적용. No distinct additional entry/result was found in this pass.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "17a60e06a6f4bfdaaeefa66b243c5ad9287060bbd3565402028500aef1a8db12",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 1097,
@@ -13724,10 +14156,16 @@
       "category": "Version control (all pages)",
       "title": "Version control settings",
       "url": "https://www.jetbrains.com/help/idea/2026.3/settings-version-control.html.md",
-      "class": "reference-or-troubleshooting",
-      "relatedIds": [],
-      "basis": "reference/tutorial/dialog/settings title; independent workflow not inferred",
-      "depth": "title-only"
+      "class": "existing-gap-group",
+      "relatedIds": [
+        "IDEA-OFFICIAL-GAP-088",
+        "IDEA-090"
+      ],
+      "basis": "Version Control settings covers VCS activation and change behavior; it is not a separate user flow from those settings contracts.",
+      "depth": "official-body-action-and-condition-passages",
+      "bodySha256": "fd46f31e1dcee68f37c9e461aab589d5b15fd4d25b7c9c50933d5737ed5f466f",
+      "condition": null,
+      "correctionKind": "explicit-priority-body-recheck"
     },
     {
       "number": 1100,
@@ -13988,8 +14426,11 @@
         "IDEA-102",
         "IDEA-104"
       ],
-      "basis": "baseline-exact-official-url",
-      "depth": "title-and-baseline"
+      "basis": "The opening and action headings fit the existing requirement(s): HTTP 요청·환경·인증·검증 스크립트 / GraphQL·gRPC·WebSocket 클라이언트. This screen does not establish installed UI parity.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "13141351191c7b7770c54baa3fdd71830ef8a7961da73c7090c9e7b98990be71",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 1120,
@@ -14318,8 +14759,11 @@
       "relatedIds": [
         "IDEA-023"
       ],
-      "basis": "dependency-diagram-title-provisional",
-      "depth": "title-only"
+      "basis": "The opening and action headings fit the existing requirement(s): 모듈·패키지 의존성과 순환 분석. This screen does not establish installed UI parity.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "e8c1553d915c0e5bc0400c075fe9e8fe776290c76dcca59100b4501d6221d367",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 1146,
@@ -14457,8 +14901,11 @@
       "relatedIds": [
         "IDEA-103"
       ],
-      "basis": "baseline-exact-official-url",
-      "depth": "title-and-baseline"
+      "basis": "The opening and action headings fit the existing requirement(s): OpenAPI·Swagger 편집·미리보기·코드 생성. This screen does not establish installed UI parity.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "63b81edbd1f1d20f43af787655e5e92e3ff7641c9adaf71903dd37a9f5b15b7e",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 1156,
@@ -14961,8 +15408,11 @@
         "IDEA-007",
         "IDEA-008"
       ],
-      "basis": "baseline-exact-official-url",
-      "depth": "title-and-baseline"
+      "basis": "The opening and action headings fit the existing requirement(s): 문맥·타입 기반 코드 완성 / 파라미터 정보·빠른 문서. This screen does not establish installed UI parity.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "23647fab61a11d02aad1403b80a5748ac15fcb4e367e7f1dce2a35f291fa50f9",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 1194,
@@ -15135,11 +15585,14 @@
       "url": "https://www.jetbrains.com/help/idea/2026.3/generating-code.html.md",
       "class": "existing-row",
       "relatedIds": [
-        "IDEA-014",
-        "IDEA-035"
+        "IDEA-035",
+        "IDEA-OFFICIAL-GAP-112"
       ],
-      "basis": "baseline-exact-official-url",
-      "depth": "title-and-baseline"
+      "basis": "Code | Generate produces Java members and implementation/override methods, not new-file templates.",
+      "depth": "official-body-action-and-condition-passages",
+      "bodySha256": "cb5a8462fd454c967a902280b353afd170cb73049ebc20de9d3fe22215bbe29e",
+      "condition": null,
+      "correctionKind": "explicit-priority-body-recheck"
     },
     {
       "number": 1207,
@@ -15269,8 +15722,11 @@
       "relatedIds": [
         "IDEA-119"
       ],
-      "basis": "baseline-exact-official-url",
-      "depth": "title-and-baseline"
+      "basis": "The opening and action headings fit the existing requirement(s): 문자열 안 SQL/정규식/HTML 언어 주입. This screen does not establish installed UI parity.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "539c521952a897209e48236491163250c99123d7d0fc771f1a58bacdda10ef76",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 1217,
@@ -15309,8 +15765,11 @@
       "relatedIds": [
         "IDEA-009"
       ],
-      "basis": "baseline-exact-official-url",
-      "depth": "title-and-baseline"
+      "basis": "The opening and action headings fit the existing requirement(s): Live Templates·Postfix 완성. This screen does not establish installed UI parity.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "5c747f5396d2eb59aebe16e4e786647843246d7a8fb1ab442d712b8cc08e1c99",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 1220,
@@ -15405,8 +15864,11 @@
         "IDEA-010",
         "IDEA-011"
       ],
-      "basis": "baseline-exact-official-url",
-      "depth": "title-and-baseline"
+      "basis": "The opening and action headings fit the existing requirement(s): 코드 포맷·EditorConfig / 자동 import·사용하지 않는 import 정리. This screen does not establish installed UI parity.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "ae3afc806952ea211d228e63272c3271dbc364a764a65ad108bb0649a11e8876",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 1227,
@@ -15479,11 +15941,13 @@
       "url": "https://www.jetbrains.com/help/idea/2026.3/find-highlight-usages.html.md",
       "class": "existing-row",
       "relatedIds": [
-        "IDEA-016",
-        "IDEA-017"
+        "IDEA-016"
       ],
-      "basis": "baseline-exact-official-url",
-      "depth": "title-and-baseline"
+      "basis": "Find Usages and scope/highlight controls do not describe Call Hierarchy.",
+      "depth": "official-body-action-and-condition-passages",
+      "bodySha256": "d0563eb1ba91c76b7c6c72b2e2c728e2d2457d62771489c461e6a943f168b5fd",
+      "condition": null,
+      "correctionKind": "explicit-priority-body-recheck"
     },
     {
       "number": 1233,
@@ -15522,8 +15986,11 @@
       "relatedIds": [
         "IDEA-021"
       ],
-      "basis": "baseline-exact-official-url",
-      "depth": "title-and-baseline"
+      "basis": "The opening and action headings fit the existing requirement(s): 구조 검색·치환. This screen does not establish installed UI parity.",
+      "depth": "official-body-headings-opening-and-condition-passages",
+      "bodySha256": "9d45ef19b2fd2a30e6a54351da2c06bf9ad30e7c8abb000a456d0ea2d9870901",
+      "condition": null,
+      "correctionKind": "retained-after-priority-body-screen"
     },
     {
       "number": 1236,
@@ -15632,9 +16099,11 @@
     }
   ],
   "bodyReview": "docs/idea-official-body-review-20261202.json",
-  "bodyReviewedCount": 606,
+  "bodyReviewedCount": 751,
   "provisionalBodyReview": "docs/idea-official-provisional-body-review-20261202.json",
   "provisionalBodyReviewedCount": 338,
   "viewCustomizationReview": "docs/idea-view-customization-20261202.json",
-  "viewCustomizationPageCount": 18
+  "viewCustomizationPageCount": 18,
+  "priorityResidualBodyReview": "docs/idea-priority-residual-body-review-20261202.json",
+  "priorityResidualBodyReviewedCount": 145
 }

@@ -1,6 +1,6 @@
 # IntelliJ IDEA 2026.3 공식 목차 추가 대조
 
-2026-12-02 기준 [공식 문서 목차](https://www.jetbrains.com/help/idea/2026.3/llms.txt)의 1,244개 페이지 제목을 기존 [120개 IDEA 행](idea-functional-inventory-20261202.json)과 대조하고, 대표 문서를 읽어 **추가 검수 항목 118개**를 기록했다. 소스별 변형과 이미 있던 가져오기 요구를 합치면 새 독립 작업 후보는 **108개 그룹**이다. 기존 누락 후보 7개와 별개로 비교했으며 GitHub Enterprise는 일반 Git clone의 특수 사례로 중복 계수하지 않았다. 문서 페이지 수를 기능 수로 환산하지 않았다.
+2026-12-02 기준 [공식 문서 목차](https://www.jetbrains.com/help/idea/2026.3/llms.txt)의 1,244개 페이지 제목을 기존 [120개 IDEA 행](idea-functional-inventory-20261202.json)과 대조하고, 대표 문서를 읽어 **추가 검수 항목 126개**를 기록했다. 소스별 변형과 이미 있던 가져오기 요구를 합치면 새 독립 작업 후보는 **116개 그룹**이다. 기존 누락 후보 7개와 별개로 비교했으며 GitHub Enterprise는 일반 Git clone의 특수 사례로 중복 계수하지 않았다. 문서 페이지 수를 기능 수로 환산하지 않았다.
 
 아래는 **기능표의 누락 후보**다. 설치된 IntelliJ에서 동작을 직접 관찰했다거나 Rocketbrain에서 구현되지 않았음을 확인했다는 뜻은 아니다. 각 후보의 진입점, 활성 조건, 대화창, 취소, 실패·성공 결과, 재시작 후 상태를 원본 설치본에서 관찰한 다음 Rocketbrain의 같은 흐름을 비교해야 한다. 세부 검수 지점과 기존 행의 관계는 [JSON 기록](idea-official-gap-triage-20261202.json)에 있다.
 
@@ -54,11 +54,11 @@
 
 일반 New Project는 이전 [IDEA-WF-IMPORT-001](reference-requirements-20261201.json)에 넓게 포함됐지만 120행의 독립 항목은 아니며, 마법사 단계도 직접 검증되지 않았다. Spring Initializr(IDEA-051), 기존 소스 가져오기, Git clone, 다른 IDE의 설정 이주는 서로 다른 진입과 결과로 판정한다.
 
-초기 1차 초기 1차 초기 1차 초기 1차 중복 판정은 41개 기록 중 `NetBeans`를 로컬 Open의 변형, `Eclipse`를 외부 모델 마법사의 변형, VS Code·Cursor·Windsurf를 한 설정 가져오기 흐름의 세 소스, 가져오기 뒤 신뢰·JDK·인덱스를 독립 진입점이 아닌 완료 검수 관문으로 묶었다. 이렇게 36개 작업 그룹이 남고, 그중 로컬 Open·외부 소스·설정 가져오기·Git clone·일반 New Project 5개 그룹은 2026-12-01 보충 요구에 이미 들어 있었다. 따라서 **1차에서 새로 드러난 독립 작업 후보는 31개 그룹**이었다. 31은 원본 설치본의 기능·Rocketbrain 구현·동작 일치가 검증된 수가 아니다.
+초기 1차 초기 1차 초기 1차 초기 1차 초기 1차 초기 1차 중복 판정은 41개 기록 중 `NetBeans`를 로컬 Open의 변형, `Eclipse`를 외부 모델 마법사의 변형, VS Code·Cursor·Windsurf를 한 설정 가져오기 흐름의 세 소스, 가져오기 뒤 신뢰·JDK·인덱스를 독립 진입점이 아닌 완료 검수 관문으로 묶었다. 이렇게 36개 작업 그룹이 남고, 그중 로컬 Open·외부 소스·설정 가져오기·Git clone·일반 New Project 5개 그룹은 2026-12-01 보충 요구에 이미 들어 있었다. 따라서 **1차에서 새로 드러난 독립 작업 후보는 31개 그룹**이었다. 31은 원본 설치본의 기능·Rocketbrain 구현·동작 일치가 검증된 수가 아니다.
 
 ## 이어서 조사할 범위
 
-이번 기록에는 606개 공식 본문 재판정이 추가됐다. 638개는 제목 분류 수준이며, 실제 설치본의 화면·동작은 이 조사에서 직접 확인하지 않았다.
+이번 기록에는 751개 공식 본문 재판정이 추가됐다. 493개는 제목 분류 수준이며, 실제 설치본의 화면·동작은 이 조사에서 직접 확인하지 않았다.
 
 ## 255개 본문 추가 판정
 
@@ -162,4 +162,19 @@
 | --- | --- | --- | --- |
 | P1 | 메인 메뉴·툴바 액션 구성 | [1](https://www.jetbrains.com/help/idea/2026.3/customize-actions-menus-and-toolbars.html.md) · [2](https://www.jetbrains.com/help/idea/2026.3/menus-and-toolbars-appearance-settings.html.md) | Main Toolbar와 Main Menu에 Add Action·구분선을 추가하고 순서를 바꾼다. → 숨김·삭제·아이콘 교체 뒤 실제 상단 위치와 메뉴 팝업을 확인한다. → Restore로 기본 배치를 되돌리고 설정 저장·재시작 결과를 확인한다. |
 
-현재 후보 118개 기록은 113개 작업군이고, 이전 보충 요구 5개를 제외한 순신규는 108개 그룹이다. 원본 IntelliJ 화면과 Rocketbrain 동작 일치는 이번 문서 조사에서 확인하지 않았다.
+## P0/P1 우선 비 UI 145개 본문
+
+프로젝트 수명주기, IDE 설정 복원, 인증서, 프로젝트 없는 파일 편집 등 8개 독립 작업군을 새로 분리했다. 이미 있던 모듈 설정은 IDEA-071에 수용 기준을 추가했고, JPA Console과 Spring Data 파생 메서드의 근거는 분리했다. [145개 본문 원장](idea-priority-residual-body-review-20261202.json)에 페이지별 판정을 기록했다.
+
+| 우선 | 추가 검수 항목 | 공식 근거 | 수용 기준 |
+| --- | --- | --- | --- |
+| P0 | 최근 프로젝트·창 수명주기 관리 | [1](https://www.jetbrains.com/help/idea/2026.3/open-close-and-move-projects.html.md) | Home 최근 프로젝트 검색·그룹·아이콘 변경과 여러 프로젝트 열기를 확인한다. → 새 창/현재 창/묻기 선택, 재시작 시 다시 열기, 프로젝트 창 전환을 확인한다. → 프로젝트 위치 이동·기본 저장 위치·Close Project/All/Other와 취소·재열기 결과를 확인한다. |
+| P1 | IDE 전역 기본 설정 백업·복원 | [1](https://www.jetbrains.com/help/idea/2026.3/restore-default-settings.html.md) | File > Manage IDE Settings > Restore Default Settings에서 확인 팝업과 취소를 확인한다. → Restore and Restart 뒤 기본 설정과 자동 생성된 백업 위치를 확인한다. → Import Settings로 백업을 재적용하고 현재 설정 덮어쓰기·재시작 결과를 확인한다. |
+| P1 | IDE 로컬 서버 인증서 신뢰 관리 | [1](https://www.jetbrains.com/help/idea/2026.3/ssl-certificates.html.md) · [2](https://www.jetbrains.com/help/idea/2026.3/settings-server-certificates.html.md) | 기업 TLS 연결에서 시스템 신뢰와 IDE Server Certificates 설정 경로를 확인한다. → IDE 로컬 인증서 추가·제거 뒤 IDE 관리 HTTPS 연결의 신뢰 결과를 확인한다. → 외부 Git CLI 인증서 설정과의 분리, 인증 실패 진단, 취소·재시작 후 신뢰 상태를 확인한다. |
+| P1 | 프로젝트 없이 Home에서 파일 열기·편집 | [1](https://www.jetbrains.com/help/idea/2026.3/files-without-project.html.md) | 프로젝트 없는 Home에서 Open/drag 또는 New Text File로 파일을 열고 언어를 선택한다. → 새 Untitled 파일의 저장 위치·이름, 기존 파일 자동 저장, 종료 후 미저장 탭 복원을 확인한다. → 첫 파일 신뢰 팝업에서 Safe Mode/Trust File 및 신뢰 위치 설정과 취소를 확인한다. |
+| P2 | 프로젝트 이미지 미리보기·외부 편집 | [1](https://www.jetbrains.com/help/idea/2026.3/view-images-in-ide.html.md) | Project 트리와 이미지 참조에서 열기·Quick Definition 팝업을 확인한다. → Jump to external editor 및 편집기 경로 변경·실패를 확인한다. → 이미지를 Resources Root로 가져와 경로 붙여넣기와 재열기 결과를 확인한다. |
+| P1 | 새 프로젝트 기본 설정과 프로젝트별 설정 범위 | [1](https://www.jetbrains.com/help/idea/2026.3/configure-project-settings.html.md) | Settings에서 프로젝트 표식과 전역 설정 범위를 확인한다. → File > New Projects Setup > Settings for New Projects 변경 후 새 프로젝트에 적용된 값을 확인한다. → 기존 프로젝트에 영향이 없는지, VCS 공유 가능 설정과 로컬 전용 설정을 확인한다. |
+| P2 | Learn 도구창의 IDE 기능 교육 | [1](https://www.jetbrains.com/help/idea/2026.3/feature-trainer.html.md) | View > Tool Windows > Learn 및 Help > Learn IDE Features 진입을 확인한다. → 교육 프로젝트를 열고 수업 전환·중단·진행 기록을 확인한다. → Settings > Tools > Features Trainer에서 알림·진행 초기화와 플러그인 비활성 상태를 확인한다. |
+| P3 | 레거시 프로젝트 형식을 디렉터리 기반으로 변환 | [1](https://www.jetbrains.com/help/idea/2026.3/creating-and-managing-projects.html.md) | .ipr 프로젝트를 열고 현재 파일 기반 형식을 확인한다. → File > Manage IDE Settings > Save as Directory-Based Format을 실행한다. → .idea 산출물과 재열기·VCS 공유 결과 및 취소/복구를 확인한다. |
+
+현재 후보 126개 기록은 121개 작업군이고, 이전 보충 요구 5개를 제외한 순신규는 116개 그룹이다. 원본 IntelliJ 화면과 Rocketbrain 동작 일치는 이번 문서 조사에서 확인하지 않았다.

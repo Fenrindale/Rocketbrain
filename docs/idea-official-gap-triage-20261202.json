@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 4,
   "asOf": "2026-12-02",
   "product": "IntelliJ IDEA",
   "referenceVersion": "2026.3",
@@ -2575,10 +2575,185 @@
       "reviewEvidence": "official-2026.3-page-body",
       "directInstalledObservation": false,
       "rocketbrainParityVerified": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-119",
+      "workflow": "최근 프로젝트·창 수명주기 관리",
+      "priority": "P0",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/open-close-and-move-projects.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-OFFICIAL-GAP-024",
+        "IDEA-001"
+      ],
+      "whySeparate": "Home recent-project grouping, reopening, switching, relocating, and closing are lifecycle actions beyond opening or importing one project.",
+      "conditions": "Windows 기준 Home 화면, 프로젝트 창, File 메뉴의 흐름을 따로 검수한다.",
+      "acceptanceCheckpoints": [
+        "Home 최근 프로젝트 검색·그룹·아이콘 변경과 여러 프로젝트 열기를 확인한다.",
+        "새 창/현재 창/묻기 선택, 재시작 시 다시 열기, 프로젝트 창 전환을 확인한다.",
+        "프로젝트 위치 이동·기본 저장 위치·Close Project/All/Other와 취소·재열기 결과를 확인한다."
+      ],
+      "reviewEvidence": "official-2026.3-page-body",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-120",
+      "workflow": "IDE 전역 기본 설정 백업·복원",
+      "priority": "P1",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/restore-default-settings.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-001",
+        "IDEA-OFFICIAL-GAP-003"
+      ],
+      "whySeparate": "Restore Default Settings backs up global IDE configuration, confirms restart, and can import a backup; project cache repair is a different workflow.",
+      "conditions": "프로젝트별 Repair/Invalidate Caches와 구분하고 전역 설정 백업 범위를 확인한다.",
+      "acceptanceCheckpoints": [
+        "File > Manage IDE Settings > Restore Default Settings에서 확인 팝업과 취소를 확인한다.",
+        "Restore and Restart 뒤 기본 설정과 자동 생성된 백업 위치를 확인한다.",
+        "Import Settings로 백업을 재적용하고 현재 설정 덮어쓰기·재시작 결과를 확인한다."
+      ],
+      "reviewEvidence": "official-2026.3-page-body",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-121",
+      "workflow": "IDE 로컬 서버 인증서 신뢰 관리",
+      "priority": "P1",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/ssl-certificates.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/settings-tools-server-certificates.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-GAP-GHE-IMPORT-001"
+      ],
+      "whySeparate": "IDE-specific certificate trust configuration and diagnostics are reusable across enterprise hosts, not a GHE-only clone step.",
+      "conditions": "운영체제·IDE/JDK 신뢰 저장소와 외부 Git CLI의 인증서 범위를 구분한다. IDE 저장소가 Git CLI에 적용된다고 가정하지 않는다.",
+      "acceptanceCheckpoints": [
+        "기업 TLS 연결에서 시스템 신뢰와 IDE Server Certificates 설정 경로를 확인한다.",
+        "IDE 로컬 인증서 추가·제거 뒤 IDE 관리 HTTPS 연결의 신뢰 결과를 확인한다.",
+        "외부 Git CLI 인증서 설정과의 분리, 인증 실패 진단, 취소·재시작 후 신뢰 상태를 확인한다."
+      ],
+      "reviewEvidence": "official-2026.3-page-body",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-122",
+      "workflow": "프로젝트 없이 Home에서 파일 열기·편집",
+      "priority": "P1",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/files-without-project.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-049",
+        "IDEA-OFFICIAL-GAP-032"
+      ],
+      "whySeparate": "The Home-screen file editor without a project has unsaved tabs, language choice, save path, and file trust; Scratch files inside projects differ.",
+      "conditions": "공식 2026.3 문서에서는 이전 LightEdit 대신 Home 전체 편집 흐름으로 설명한다.",
+      "acceptanceCheckpoints": [
+        "프로젝트 없는 Home에서 Open/drag 또는 New Text File로 파일을 열고 언어를 선택한다.",
+        "새 Untitled 파일의 저장 위치·이름, 기존 파일 자동 저장, 종료 후 미저장 탭 복원을 확인한다.",
+        "첫 파일 신뢰 팝업에서 Safe Mode/Trust File 및 신뢰 위치 설정과 취소를 확인한다."
+      ],
+      "reviewEvidence": "official-2026.3-page-body",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-123",
+      "workflow": "프로젝트 이미지 미리보기·외부 편집",
+      "priority": "P2",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/view-images-in-ide.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-002",
+        "IDEA-015"
+      ],
+      "whySeparate": "Project image preview, source-reference popup, external image editor, and resource import are a separate media/file workflow.",
+      "conditions": "WebP는 번들 플러그인 활성화가 필요하며 AVIF는 공식 문서상 미지원이다.",
+      "acceptanceCheckpoints": [
+        "Project 트리와 이미지 참조에서 열기·Quick Definition 팝업을 확인한다.",
+        "Jump to external editor 및 편집기 경로 변경·실패를 확인한다.",
+        "이미지를 Resources Root로 가져와 경로 붙여넣기와 재열기 결과를 확인한다."
+      ],
+      "reviewEvidence": "official-2026.3-page-body",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-124",
+      "workflow": "새 프로젝트 기본 설정과 프로젝트별 설정 범위",
+      "priority": "P1",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/configure-project-settings.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-071",
+        "IDEA-112",
+        "IDEA-OFFICIAL-GAP-033"
+      ],
+      "whySeparate": "Settings for New Projects and project-vs-global configuration are distinct from a one-off New Project wizard and settings sync.",
+      "conditions": "전역 IDE 설정과 현재 프로젝트 설정, 다음 신규 프로젝트의 기본값을 구분한다.",
+      "acceptanceCheckpoints": [
+        "Settings에서 프로젝트 표식과 전역 설정 범위를 확인한다.",
+        "File > New Projects Setup > Settings for New Projects 변경 후 새 프로젝트에 적용된 값을 확인한다.",
+        "기존 프로젝트에 영향이 없는지, VCS 공유 가능 설정과 로컬 전용 설정을 확인한다."
+      ],
+      "reviewEvidence": "official-2026.3-page-body",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-125",
+      "workflow": "Learn 도구창의 IDE 기능 교육",
+      "priority": "P2",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/feature-trainer.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-001"
+      ],
+      "whySeparate": "Learn tool window opens an interactive tutorial project, tracks lessons, and resets progress; this is an independent onboarding workflow.",
+      "conditions": "번들 IDE Features Trainer 플러그인이 활성화된 경우에만 진입한다.",
+      "acceptanceCheckpoints": [
+        "View > Tool Windows > Learn 및 Help > Learn IDE Features 진입을 확인한다.",
+        "교육 프로젝트를 열고 수업 전환·중단·진행 기록을 확인한다.",
+        "Settings > Tools > Features Trainer에서 알림·진행 초기화와 플러그인 비활성 상태를 확인한다."
+      ],
+      "reviewEvidence": "official-2026.3-page-body",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-126",
+      "workflow": "레거시 프로젝트 형식을 디렉터리 기반으로 변환",
+      "priority": "P3",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/creating-and-managing-projects.html.md"
+      ],
+      "relatedRows": [
+        "IDEA-OFFICIAL-GAP-024"
+      ],
+      "whySeparate": "Save as Directory-Based Format converts legacy .ipr project metadata after opening; local project Open does not perform the conversion.",
+      "conditions": "구형 .ipr/.iws 프로젝트에서만 의미가 있는 호환 흐름이다.",
+      "acceptanceCheckpoints": [
+        ".ipr 프로젝트를 열고 현재 파일 기반 형식을 확인한다.",
+        "File > Manage IDE Settings > Save as Directory-Based Format을 실행한다.",
+        ".idea 산출물과 재열기·VCS 공유 결과 및 취소/복구를 확인한다."
+      ],
+      "reviewEvidence": "official-2026.3-page-body",
+      "directInstalledObservation": false,
+      "rocketbrainParityVerified": false
     }
   ],
   "deduplication": {
-    "candidateRecords": 118,
+    "candidateRecords": 126,
     "variantGroups": [
       {
         "group": "local-open",
@@ -2624,8 +2799,8 @@
     "acceptanceGatesNotIndependentFlows": [
       "IDEA-OFFICIAL-GAP-032"
     ],
-    "independentFlowGroupsAmongRecords": 113,
-    "newIndependentCandidateGroupsComparedWithBaselineAndPriorSupplementalRequirements": 108,
+    "independentFlowGroupsAmongRecords": 121,
+    "newIndependentCandidateGroupsComparedWithBaselineAndPriorSupplementalRequirements": 116,
     "note": "These are requirement candidates, not implemented or directly observed features. Source-specific import variants and the existing GHE gap are not counted again as separate independent workflows. The second pass added 37 candidate groups; grouped web tools and CLI operations contain multiple variants. These counts are planning units, not an exact count of individual product commands.",
     "secondPassProvisional": {
       "newCandidatePageLinks": 50,
@@ -2634,7 +2809,11 @@
       "retainedProvisionalAfterBodyScreen": 129,
       "note": "CLI overview maps to existing candidate 061; JS lint and web tests map to candidates 070 and 071. Multiple source pages may belong to one action family. External plugins and Ultimate gates remain conditions, not proof of default availability."
     },
-    "viewActionCustomization": "IDEA-OFFICIAL-GAP-118 is distinct from IDEA-GAP-QUICK-LISTS-001; the shared Menus and Toolbars page supports both workflows."
+    "viewActionCustomization": "IDEA-OFFICIAL-GAP-118 is distinct from IDEA-GAP-QUICK-LISTS-001; the shared Menus and Toolbars page supports both workflows.",
+    "priorityResidualPass": {
+      "newGroups": 8,
+      "note": "Eight additional entry/result groups were separated from local project import, scratch files, global settings, and IDE repair. Counts remain planning units with no installed parity conclusion."
+    }
   },
   "exclusions": [
     {
@@ -2653,15 +2832,14 @@
       "reason": "기존 IDEA-073과 별도 키맵·실행 기록 요구의 하위 검증으로 다룬다."
     }
   ],
-  "notYetScreenedDeeply": [
-    "638 other index pages retain first-pass title/exact-URL mapping; some body-screened links also await procedure-level review.",
-    "No original installed IntelliJ UI flow or Rocketbrain parity was checked in this documentation pass."
-  ],
+  "notYetScreenedDeeply": "493 official topic pages remain at title-level after this 145-page priority residual body pass. Additional 218 non-UI bodies were cached but not counted as reviewed; UI Reference 275 pages are assigned to a separate review.",
   "nextAuditAction": "View/Appearance/Tool Windows/Plugins의 실제 사용자 조작을 공식 본문과 원본 설치본에서 대조하고, 남은 제목 기반 문서의 P0/P1 연결을 재검증한다.",
   "bodyReview": "docs/idea-official-body-review-20261202.json",
   "bodyReviewedFromFormerUnknown": 255,
   "provisionalBodyReview": "docs/idea-official-provisional-body-review-20261202.json",
   "provisionalBodyReviewedCount": 338,
   "viewCustomizationReview": "docs/idea-view-customization-20261202.json",
-  "viewCustomizationBodyReviewedCount": 18
+  "viewCustomizationBodyReviewedCount": 18,
+  "priorityResidualBodyReview": "docs/idea-priority-residual-body-review-20261202.json",
+  "priorityResidualBodyReviewedCount": 145
 }

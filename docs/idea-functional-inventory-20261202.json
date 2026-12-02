@@ -781,8 +781,11 @@
         "indexedTitle": "Generate code",
         "indexedUrl": "https://www.jetbrains.com/help/idea/2026.3/generating-code.html",
         "alternativeIndexCandidate": null,
-        "contentRecheckedThisRound": false,
-        "historicalConfidence": "문서 확인"
+        "contentRecheckedThisRound": true,
+        "historicalConfidence": "문서 확인",
+        "sourceFit": "replaced-by-specific-template-doc",
+        "correctedIndexedTitle": "File templates",
+        "correctedIndexedUrl": "https://www.jetbrains.com/help/idea/2026.3/using-file-and-code-templates.html.md"
       },
       "historicalReferenceDraft": {
         "behavior": "파일 종류에 맞춘 초기 패키지·선언을 생성한다.",
@@ -808,6 +811,16 @@
         "historicalStatus": "implemented",
         "historicalScope": "빌드 도구와 주·테스트 소스 루트에 맞는 Java 파일 템플릿과 저작권 프로필을 선택한다. 식별자·문자열·정수 변수를 검증해 렌더링하고 생성한 파일을 연다. Project 헤더의 +와 선택 폴더 우클릭에서 New Java File from Template을 연다.",
         "directParityAssessment": "not-verified"
+      },
+      "official2026_3PriorityBodyReview": {
+        "sourceReview": "docs/idea-priority-residual-body-review-20261202.json",
+        "note": "Generate code describes Java member generation, while File templates is the feature-specific source for new-file templates.",
+        "acceptanceCheckpoints": [
+          "Open File and Code Templates and create or edit a template.",
+          "Use the Project/New entry and check generated file contents, variables, cancel, and persistence."
+        ],
+        "directInstalledObservation": false,
+        "rocketbrainParityVerified": false
       }
     },
     {
@@ -1936,8 +1949,11 @@
         "indexedTitle": "Code inspections",
         "indexedUrl": "https://www.jetbrains.com/help/idea/2026.3/code-inspection.html",
         "alternativeIndexCandidate": null,
-        "contentRecheckedThisRound": false,
-        "historicalConfidence": "문서 확인"
+        "contentRecheckedThisRound": true,
+        "historicalConfidence": "문서 확인",
+        "sourceFit": "replaced-by-specific-dependency-doc",
+        "correctedIndexedTitle": "Find vulnerable and malicious dependencies",
+        "correctedIndexedUrl": "https://www.jetbrains.com/help/idea/2026.3/package-analysis.html.md"
       },
       "historicalReferenceDraft": {
         "behavior": "Qodana 와 연결해 의존성·보안 검사를 확장한다.",
@@ -1963,6 +1979,16 @@
         "historicalStatus": "implemented",
         "historicalScope": "Maven과 Gradle의 실제 의존 그래프를 감사하고, 지원하는 공급사 권고에 해당하는 Java 호출과 메서드 참조를 정확한 JAR과 비교한다.",
         "directParityAssessment": "not-verified"
+      },
+      "official2026_3PriorityBodyReview": {
+        "sourceReview": "docs/idea-priority-residual-body-review-20261202.json",
+        "note": "Generic Code inspections does not establish vulnerability analysis; the package analysis page is the specific official source.",
+        "acceptanceCheckpoints": [
+          "Inspect dependency warnings in Maven and Gradle sources.",
+          "Check vulnerable/malicious package details and fix suggestions under the documented prerequisites."
+        ],
+        "directInstalledObservation": false,
+        "rocketbrainParityVerified": false
       }
     },
     {
@@ -1980,8 +2006,9 @@
         "indexedTitle": "Code inspections",
         "indexedUrl": "https://www.jetbrains.com/help/idea/2026.3/code-inspection.html",
         "alternativeIndexCandidate": null,
-        "contentRecheckedThisRound": false,
-        "historicalConfidence": "문서 확인"
+        "contentRecheckedThisRound": true,
+        "historicalConfidence": "문서 확인",
+        "sourceFit": "insufficient-for-ci-gate"
       },
       "historicalReferenceDraft": {
         "behavior": "IDE 검사 설정을 CI 분석과 공유한다.",
@@ -2007,6 +2034,16 @@
         "historicalStatus": "implemented",
         "historicalScope": "패키지의 Node CLI가 정확한 Git 커밋의 Java 소스를 검사하고 기준선 대비 새 문제를 SARIF로 기록한다. CI는 새 문제의 심각도에 따라 실패할 수 있고 편집기는 그 커밋의 읽기 전용 위치를 연다.",
         "directParityAssessment": "not-verified"
+      },
+      "official2026_3PriorityBodyReview": {
+        "sourceReview": "docs/idea-priority-residual-body-review-20261202.json",
+        "note": "Generic Code inspections discusses Qodana reuse but does not establish CI quality-gate setup; keep this source and original UI behavior unverified.",
+        "acceptanceCheckpoints": [
+          "Find a dedicated Qodana/CI source and its plugin/account prerequisites.",
+          "Observe configuration, run, result, and failure from the original product."
+        ],
+        "directInstalledObservation": false,
+        "rocketbrainParityVerified": false
       }
     },
     {
@@ -2787,8 +2824,9 @@
         "indexedTitle": "JPA Console",
         "indexedUrl": "https://www.jetbrains.com/help/idea/2026.3/using-jpa-console.html",
         "alternativeIndexCandidate": null,
-        "contentRecheckedThisRound": false,
-        "historicalConfidence": "문서 확인"
+        "contentRecheckedThisRound": true,
+        "historicalConfidence": "문서와 기능 불일치",
+        "sourceFit": "mismatch-jpa-console-is-not-derived-method-support"
       },
       "historicalReferenceDraft": {
         "behavior": "저장소 메서드를 생성·분석하고 쿼리 실행과 연결한다.",
@@ -2814,6 +2852,16 @@
         "historicalStatus": "implemented",
         "historicalScope": "Spring Data 파생 메서드의 복합 조건·경로·정렬·인자와 기존 JPQL·동적 쿼리 흐름을 분석하고 정확한 속성 선언으로 이동한다.",
         "directParityAssessment": "not-verified"
+      },
+      "official2026_3PriorityBodyReview": {
+        "sourceReview": "docs/idea-priority-residual-body-review-20261202.json",
+        "note": "The historical JPA Console URL is not evidence for Spring Data derived repository methods. Find a dedicated original source and directly observe this workflow before parity claims.",
+        "acceptanceCheckpoints": [
+          "Repository method completion, property-path navigation, and invalid field diagnostics need their own original UI check.",
+          "@Query/native query editing must be tested separately from JPA Console execution."
+        ],
+        "directInstalledObservation": false,
+        "rocketbrainParityVerified": false
       }
     },
     {
@@ -2963,7 +3011,7 @@
         "indexedTitle": "Hibernate Debugger",
         "indexedUrl": "https://www.jetbrains.com/help/idea/2026.3/hibernate-debugger.html",
         "alternativeIndexCandidate": null,
-        "contentRecheckedThisRound": false,
+        "contentRecheckedThisRound": true,
         "historicalConfidence": "미확인"
       },
       "historicalReferenceDraft": {
@@ -2990,6 +3038,16 @@
         "historicalStatus": "implemented",
         "historicalScope": "지원하는 Hibernate에서 실제 SQL, 바인딩 위치·타입과 반복 조회를 연계하고, 동기/Callable 요청과 등록된 FETCH·LOAD 엔티티 그래프의 실행을 확인한다.",
         "directParityAssessment": "not-verified"
+      },
+      "official2026_3PriorityBodyReview": {
+        "sourceReview": "docs/idea-priority-residual-body-review-20261202.json",
+        "note": "Hibernate Debugger requires a separately installed plugin and Hibernate 6 or later; the base IDE does not establish default availability.",
+        "acceptanceCheckpoints": [
+          "Confirm plugin installation and active Hibernate 6+ project before SQL/N+1 checks.",
+          "Inspect capture, filters, call site, rerun in console, and failure states."
+        ],
+        "directInstalledObservation": false,
+        "rocketbrainParityVerified": false
       }
     },
     {
@@ -3319,7 +3377,7 @@
         "indexedTitle": "Modules",
         "indexedUrl": "https://www.jetbrains.com/help/idea/2026.3/creating-and-managing-modules.html",
         "alternativeIndexCandidate": null,
-        "contentRecheckedThisRound": false,
+        "contentRecheckedThisRound": true,
         "historicalConfidence": "문서 확인"
       },
       "historicalReferenceDraft": {
@@ -3346,6 +3404,16 @@
         "historicalStatus": "implemented",
         "historicalScope": "Maven·Gradle 작업공간에서 프로젝트별 모델과 소스셋을 검토하고 기존 캐시를 보존한 채 새 JDT 색인으로 전환한다. 생성 소스가 동일하게 연결됐는지 확인한 뒤 전환을 확정한다.",
         "directParityAssessment": "not-verified"
+      },
+      "official2026_3PriorityBodyReview": {
+        "sourceReview": "docs/idea-priority-residual-body-review-20261202.json",
+        "note": "Official Project/Module Structure pages make the SDK, language level, module libraries, and output paths explicit.",
+        "acceptanceCheckpoints": [
+          "Set project and module SDK/language level independently and confirm build/index effects.",
+          "Change per-module libraries, production/test output, and inheritance; reopen project to check persistence."
+        ],
+        "directInstalledObservation": false,
+        "rocketbrainParityVerified": false
       }
     },
     {
@@ -4210,7 +4278,7 @@
         "indexedTitle": "Group changes into changelists",
         "indexedUrl": "https://www.jetbrains.com/help/idea/2026.3/managing-changelists.html",
         "alternativeIndexCandidate": null,
-        "contentRecheckedThisRound": false,
+        "contentRecheckedThisRound": true,
         "historicalConfidence": "미확인"
       },
       "historicalReferenceDraft": {
@@ -4237,6 +4305,16 @@
         "historicalStatus": "implemented",
         "historicalScope": "Git 변경 파일을 작업 공간의 이름 있는 목록에 배정한다. 목록과 함께 기록한 편집 위치와 이전에 선택한 실행 구성의 이름을 복원한다.",
         "directParityAssessment": "not-verified"
+      },
+      "official2026_3PriorityBodyReview": {
+        "sourceReview": "docs/idea-priority-residual-body-review-20261202.json",
+        "note": "Contexts and task integration need the separately installed Issue Trackers plugin; core changelists do not imply task context availability.",
+        "acceptanceCheckpoints": [
+          "Check changelist actions with the plugin disabled.",
+          "Enable Issue Trackers and compare task/context entry, switch, restore, and failure states."
+        ],
+        "directInstalledObservation": false,
+        "rocketbrainParityVerified": false
       }
     },
     {
