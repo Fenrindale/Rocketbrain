@@ -188,17 +188,24 @@ const workbenchState = page => page.locator('.monaco-workbench.rb-workbench').ev
 }));
 const gutterVisible = page => page.locator('.monaco-editor:visible .margin .line-numbers:visible').count();
 async function tabRows(page) {
-  return page.locator('.part.editor .tab[role="tab"]').evaluateAll(tabs => [...new Set(tabs
+  return page.locator('.part.editor .tabs-container .tab').evaluateAll(tabs => [...new Set(tabs
     .filter(tab => tab.getClientRects().length)
     .map(tab => Math.round(tab.getBoundingClientRect().top)))].length);
 }
 async function viewAppearance(page, item) {
-  const view = page.locator('.menubar-menu-button').filter({ hasText: /^View$/ }).first();
-  await view.click();
-  const appearance = page.getByRole('menuitem', { name: 'Appearance', exact: true });
+  const view = page.locator('[id="workbench.parts.titlebar"] .menubar-menu-button[aria-label="View"]:visible');
+  await view.focus();
+  await page.keyboard.press('Enter');
+  // Moving the pointer clear of the top-level button lets the Code OSS submenu stay open.
+  await page.mouse.move(160, 70);
+  const menu = page.locator('.monaco-menu-container:visible');
+  const appearance = menu.getByText('Appearance', { exact: true }).last();
+  await appearance.waitFor({ state: 'visible', timeout: 15000 });
+  await delay(500);
   await appearance.hover();
-  const choice = page.getByRole('menuitem', { name: item, exact: false });
+  const choice = menu.getByText(item, { exact: false }).last();
   await choice.waitFor({ state: 'visible', timeout: 15000 });
+  await delay(500);
   await choice.click();
 }
 
@@ -210,7 +217,7 @@ async function main() {
     fs.writeFileSync(command, 'open-tabs');
     await waitFor(() => readJson(monitor)?.openedTabs === 14, 30000, 'The fixture tabs did not open.');
     assert.equal(readJson(monitor).error, '');
-    await waitFor(async () => await page.locator('.part.editor .tab[role="tab"]').count() >= 14,
+    await waitFor(async () => await page.locator('.part.editor .tabs-container .tab').count() >= 14,
       15000, 'The tab strip did not show the fixture editors.');
     await waitFor(async () => await gutterVisible(page) > 0, 15000, 'Default editor line numbers were not visible.');
     const initial = { ...await workbenchState(page), config: readJson(monitor), tabRows: await tabRows(page) };
