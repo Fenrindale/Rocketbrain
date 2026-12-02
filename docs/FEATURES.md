@@ -1,6 +1,6 @@
 # 기능별 현재 상태
 
-Rocketbrain 확장 0.182.0과 Desktop 0.28.0 소스 기준. IntelliJ IDEA 120개와 DataGrip 96개, 총 216개 항목을 유지한다. GitHub의 최신 공개 설치본은 0.26.0이며, 0.28.0은 격리 설치본에서 검증했다.
+Rocketbrain 확장 0.182.0과 Desktop 0.28.0 소스 기준. IntelliJ IDEA 120개와 DataGrip 96개, 총 216개 항목을 유지한다. [0.28.0 개발 채널 릴리스](https://github.com/Fenrindale/Rocketbrain/releases/tag/desktop-v0.28.0)를 공개했고, 최신 안정 릴리스는 0.26.0이다.
 
 아래 합계는 이전 확장과 제한된 범위 검증의 기록이다. 현재 독립 앱에서 쓸 수 있는 기능과 원본 제품의 동등성 판정은 [Desktop 기능 재점검](functional-parity-audit-20261201.md)에서 별도로 확인한다. 지원 범위와 공개 소스 경로는 [전체 판정 데이터](feature-status.json)에 있다.
 

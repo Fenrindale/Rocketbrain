@@ -1,5 +1,7 @@
 # Desktop 0.28.0 설치본 검증 기록 (2026-12-02)
 
+[0.28.0 개발 채널 릴리스](https://github.com/Fenrindale/Rocketbrain/releases/tag/desktop-v0.28.0)에는 아래 최종 설치본과 동일한 Windows 설치 파일 및 대응하는 업데이트 JSON이 공개돼 있다.
+
 ## 패키지와 판정 범위
 
 Desktop 버전은 `0.28.0`, 내장 확장 버전은 `0.182.0`이다. 같은 버전 번호로 여러 설치 파일을 만들었으므로 SHA-256과 설치본별 증거를 함께 기록한다. 설치 파일의 해시와 각 `desktop-package-receipt.json`의 해시를 대조했다.
