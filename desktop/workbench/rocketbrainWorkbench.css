@@ -1217,6 +1217,93 @@
 	padding: 22px;
 }
 
+.monaco-workbench.rb-workbench .rb-new-project-dialog .rb-clone-tabs {
+	flex-basis: 205px;
+}
+
+.monaco-workbench.rb-workbench .rb-new-project-generator {
+	margin: 18px 10px 5px;
+	color: var(--vscode-descriptionForeground);
+	font-size: 11px;
+	font-weight: 600;
+}
+
+.monaco-workbench.rb-workbench .rb-new-project-content {
+	padding: 18px 20px;
+}
+
+.monaco-workbench.rb-workbench .rb-new-project-row {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-height: 42px;
+	font-size: 12px;
+}
+
+.monaco-workbench.rb-workbench .rb-new-project-label {
+	flex: 0 0 108px;
+}
+
+.monaco-workbench.rb-workbench .rb-new-project-row > :last-child {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.monaco-workbench.rb-workbench .rb-new-project-select {
+	width: 100%;
+}
+
+.monaco-workbench.rb-workbench .rb-new-project-path {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.monaco-workbench.rb-workbench .rb-new-project-path > .rb-clone-input {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.monaco-workbench.rb-workbench .rb-new-project-path > .rb-clone-button {
+	flex: 0 0 auto;
+}
+
+.monaco-workbench.rb-workbench .rb-new-project-check {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	margin: 8px 0 12px 118px;
+	font-size: 12px;
+}
+
+.monaco-workbench.rb-workbench .rb-new-project-check > input {
+	margin: 0;
+}
+
+.monaco-workbench.rb-workbench .rb-new-project-link {
+	display: block;
+	margin: 0 0 4px 118px;
+	padding: 4px 0;
+	color: var(--vscode-textLink-foreground);
+	background: transparent;
+	border: 0;
+}
+
+.monaco-workbench.rb-workbench .rb-new-project-advanced {
+	margin: 16px 0 0;
+	padding: 7px 0;
+	border-top: 1px solid var(--vscode-panel-border, var(--rb-border));
+	font-size: 12px;
+}
+
+.monaco-workbench.rb-workbench .rb-new-project-advanced > summary {
+	cursor: pointer;
+}
+
+.monaco-workbench.rb-workbench .rb-new-project-advanced > .rb-new-project-row:first-of-type {
+	margin-top: 8px;
+}
+
 @media (max-width: 650px) {
 	.monaco-workbench.rb-workbench .rb-clone-tabs { flex-basis: 155px; }
 	.monaco-workbench.rb-workbench .rb-clone-shallow { flex-wrap: wrap; }

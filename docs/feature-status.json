@@ -1,5 +1,5 @@
 {
-  "version": "0.183.0",
+  "version": "0.184.0",
   "asOf": "2026-12-02",
   "total": 216,
   "fullProductParityVerified": false,
@@ -36,6 +36,31 @@
     "keymapCurrentAudit": "docs/keymap-current-audit-20261202.json",
     "keymapOutsideSummaryCandidates": "docs/keymap-complete-scope-audit-20261202.json",
     "goalAndCompletionCriteria": "docs/parity-goal-plan-20261202.md"
+  },
+  "newProjectWizardAudit": {
+    "date": "2026-12-02",
+    "sourceVersion": "0.184.0",
+    "desktopVersion": "0.30.0",
+    "evidence": "docs/new-project-source-round-20261202.md",
+    "sourceAndFocusedTestsPassed": true,
+    "installedDialogInputVerified": false,
+    "originalProductParityVerified": false
+  },
+  "dataSourceDialogModelAudit": {
+    "date": "2026-12-02",
+    "sourceVersion": "0.184.0",
+    "evidence": "docs/data-source-dialog-model-round-20261202.md",
+    "centralDialogAdapters": ["mysql", "mariadb"],
+    "centralDialogUiImplemented": false,
+    "installedDialogInputVerified": false,
+    "originalProductParityVerified": false
+  },
+  "p0ScreenContractAudit": {
+    "date": "2026-12-02",
+    "documentedScreens": 10,
+    "sevenCheckpointSlots": 70,
+    "sameFlowOriginalAndInstalledVerified": 0,
+    "evidence": ["docs/p0-screen-contracts-provider-audit-20261202.md", "docs/p0-screen-contracts-round2-20261202.md"]
   },
   "projectImportAudit": {
     "date": "2026-12-02",

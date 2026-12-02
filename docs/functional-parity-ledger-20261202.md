@@ -2,6 +2,8 @@
 
 [행별 JSON](functional-parity-ledger-20261202.json)은 현재 `feature-status.json`의 216행을 인용 소스·시험 경로, 과거 화면 진입 설명, 설치본 검증 기록과 대조한 **정적 조사**다. 현재 코드에서 직접 확인한 일부 진입·위임 경로만 `tracedFragments`에 넣고, 공용 파일에 함께 등장하는 다른 명령은 행별 근거로 세지 않았다. 이 작업은 원본 IDEA·DataGrip의 화면을 216개 모두 관찰하거나 Rocketbrain 설치본에서 216개를 직접 실행한 결과가 아니다.
 
+이 원장과 JSON의 소스 경로 판정은 `e7668ccc` 시점의 스냅샷이다. 아래 Home `git.clone` 경로와 미연결 Import 설명은 당시 상태이며, 이후 추가한 중앙 Clone·재개형 Import 구현과 소스 검증은 [별도 변경 기록](clone-import-source-round-20261202.md)에 있다. 새 코드도 원본·Rocketbrain 설치본의 전체 흐름 동등성을 입증하지는 않는다.
+
 | 조사 항목 | 행 수 | 의미 |
 | --- | ---: | --- |
 | 전체 기능표 | 216 | IntelliJ IDEA 120, DataGrip 96 |

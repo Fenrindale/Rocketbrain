@@ -1,0 +1,202 @@
+'use strict';
+
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {providers,providerFor}=require('../src/db/data-source-provider-catalog');
+const {createDataSourceDialogSession}=require('../src/db/data-source-dialog-session');
+const {registerConnectionProfiles}=require('../src/db/connection-profiles-vscode');
+
+const base=()=>({id:'11111111-1111-4111-8111-111111111111',name:'Local dev',group:'',color:'none',
+ host:'127.0.0.1',port:3306,user:'dev',database:'app',tls:{mode:'disabled'},ssh:null});
+
+function manager(initial=[]){
+ const rows=new Map(initial.map(row=>[row.id,structuredClone(row)]));
+ const calls=[];
+ const api={calls,failOnSaveName:null,
+  list:()=>[...rows.values()].map(row=>structuredClone(row)),
+  async test(request){calls.push({type:'test',profile:structuredClone(request.profile),password:request.password});
+   if(request.password==='bad')throw Object.assign(Error('Credentials were rejected.'),{code:'ROCKETBRAIN_PROFILE'});
+   return {database:request.profile.database,serverVersion:'8.4'};
+  },
+  async save(request){calls.push({type:'save',profile:structuredClone(request.profile),
+   rememberPassword:request.rememberPassword,verify:request.verify,password:request.password,
+   expectedRevision:request.expectedRevision});
+   if(request.profile.name===api.failOnSaveName)throw Object.assign(Error('Could not save this data source.'),{code:'ROCKETBRAIN_PROFILE'});
+   const old=rows.get(request.profile.id);
+   if(old&&old.revision!==request.expectedRevision)throw Object.assign(Error('The profile edit is stale.'),{code:'ROCKETBRAIN_PROFILE'});
+   const row={id:request.profile.id,profile:structuredClone(request.profile),
+    revision:(old?.revision||0)+1,hasSavedPassword:request.rememberPassword===true};
+   rows.set(row.id,row);return structuredClone(row);
+  },
+  async remove(request){calls.push({type:'remove',...request});rows.delete(request.id);return {removed:true};}
+ };
+ return api;
+}
+
+test('51 official provider tiers remain separate from central dialog implementation',()=>{
+ const official=require('../docs/datagrip-p0-topic-triage-20261202.json')
+  .gapRefinements['DG-GAP-PER-VENDOR-CAPABILITY-001'].vendors;
+ assert.equal(providers.length,51);
+ assert.deepEqual(providers.map(row=>[row.id,row.name,row.referenceTier]),
+  official.map(row=>[row.id,row.vendor,row.supportTier]));
+ assert.equal(providers.filter(row=>row.referenceTier==='complete').length,29);
+ assert.equal(providers.filter(row=>row.referenceTier==='basic').length,22);
+ assert.deepEqual(providers.filter(row=>row.dialogAdapter).map(row=>row.name),['MariaDB','MySQL']);
+ assert.equal(providerFor('PostgreSQL').rocketbrainDialogStatus,'separate-flow');
+ assert.equal(providerFor('Oracle').rocketbrainDialogStatus,'unavailable');
+});
+
+test('new source Test does not persist; Apply stores metadata without connection for Never',async()=>{
+ const profiles=manager(),dialog=createDataSourceDialogSession(profiles);
+ let state=await dialog.dispatch({action:'add',provider:'MySQL'});
+ const id=state.selectedId;
+ state=await dialog.dispatch({action:'edit',values:{name:'Local dev',user:'dev',database:'app'}});
+ assert.equal(state.selected.profile.name,'Local dev');
+ state=await dialog.dispatch({action:'test',password:'temporary-secret'});
+ assert.deepEqual(state.selected.test,{ok:true,database:'app',serverVersion:'8.4'});
+ assert.equal(profiles.list().length,0);
+ assert.equal(JSON.stringify(state).includes('temporary-secret'),false);
+ state=await dialog.dispatch({action:'apply',credentialsById:{[id]:{password:'temporary-secret'}}});
+ assert.equal(profiles.list().length,1);
+ assert.equal(profiles.calls.find(call=>call.type==='save').rememberPassword,false);
+ assert.equal(profiles.calls.find(call=>call.type==='save').verify,false);
+ assert.equal(state.actions.apply,false);
+});
+
+test('Cancel discards new and edited drafts without deleting a stored source or copying a password',async()=>{
+ const saved={id:base().id,profile:base(),revision:4,hasSavedPassword:true};
+ const profiles=manager([saved]),dialog=createDataSourceDialogSession(profiles,{selectedId:saved.id});
+ let state=await dialog.dispatch({action:'duplicate'});
+ assert.equal(state.selected.profile.name,'Local dev (copy)');
+ assert.equal(state.selected.passwordPolicy,'never');
+ assert.equal(state.selected.hasSavedPassword,false);
+ await dialog.dispatch({action:'edit',values:{name:'Another'}});
+ await dialog.dispatch({action:'remove'});
+ await dialog.dispatch({action:'select',id:saved.id});
+ await dialog.dispatch({action:'edit',values:{name:'Changed'}});
+ assert.deepEqual(await dialog.dispatch({action:'cancel'}),{closed:true,applied:false});
+ assert.equal(profiles.list().length,1);
+ assert.equal(profiles.list()[0].profile.name,'Local dev');
+ assert.equal(profiles.calls.length,0);
+ assert.throws(()=>dialog.snapshot(),/closed/);
+});
+
+test('removal is deferred until Apply and uses the observed revision',async()=>{
+ const saved={id:base().id,profile:base(),revision:4,hasSavedPassword:false};
+ const profiles=manager([saved]),dialog=createDataSourceDialogSession(profiles,{selectedId:saved.id});
+ let state=await dialog.dispatch({action:'remove'});
+ assert.equal(state.dataSources.length,0);
+ assert.equal(profiles.list().length,1);
+ state=await dialog.dispatch({action:'apply'});
+ assert.equal(state.pendingRemovals.length,0);
+ assert.deepEqual(profiles.calls[0],{type:'remove',id:saved.id,expectedRevision:4,disconnect:false});
+ assert.equal(profiles.list().length,0);
+});
+
+test('unimplemented password lifetimes are visible errors and cannot silently become Forever',async()=>{
+ const profiles=manager(),dialog=createDataSourceDialogSession(profiles,{engine:'mariadb'});
+ let state=dialog.snapshot();
+ assert.equal(state.selected.engine,'mariadb');
+ await dialog.dispatch({action:'edit',values:{user:'dev',database:'app'}});
+ await dialog.dispatch({action:'passwordPolicy',value:'forSession'});
+ state=await dialog.dispatch({action:'apply'});
+ assert.match(state.problem.message,/not implemented/);
+ assert.equal(profiles.list().length,0);
+ await dialog.dispatch({action:'passwordPolicy',value:'forever'});
+ state=await dialog.dispatch({action:'apply',credentialsById:{[state.selectedId]:{password:'saved-secret'}}});
+ assert.equal(state.problem,null);
+ assert.equal(profiles.list().length,1);
+ assert.equal(profiles.calls.find(call=>call.type==='save').rememberPassword,true);
+ assert.equal(profiles.calls.find(call=>call.type==='save').verify,true);
+ assert.equal(JSON.stringify(state).includes('saved-secret'),false);
+});
+
+test('provider selection never makes unsupported providers connectable',async()=>{
+ const profiles=manager(),dialog=createDataSourceDialogSession(profiles);
+ let state=await dialog.dispatch({action:'driver',id:'DG-VENDOR-23'});
+ assert.equal(state.section,'Drivers');
+ assert.equal(state.driverId,'DG-VENDOR-23');
+ state=await dialog.dispatch({action:'add',provider:'Oracle'});
+ assert.match(state.problem.message,/no central dialog adapter/);
+ assert.equal(state.driverId,'DG-VENDOR-23');
+ state=await dialog.dispatch({action:'add',provider:'PostgreSQL'});
+ assert.match(state.problem.message,/no central dialog adapter/);
+ assert.equal(state.driverId,'DG-VENDOR-24');
+ assert.equal(profiles.calls.length,0);
+});
+
+test('trust loss blocks every write and Test; stale edits retain a visible problem',async()=>{
+ let trusted=true;
+ const saved={id:base().id,profile:base(),revision:1,hasSavedPassword:false};
+ const profiles=manager([saved]);
+ const dialog=createDataSourceDialogSession(profiles,{selectedId:saved.id,isTrusted:()=>trusted});
+ trusted=false;
+ assert.equal(dialog.snapshot().restricted,true);
+ await assert.rejects(dialog.dispatch({action:'edit',values:{name:'No'}}),/Trust/);
+ await assert.rejects(dialog.dispatch({action:'test'}),/Trust/);
+ trusted=true;
+ await dialog.dispatch({action:'edit',values:{name:'Changed'}});
+ profiles.list()[0].revision=10; // Manager returns copies; simulate drift through a second save.
+ await profiles.save({profile:base(),expectedRevision:1,rememberPassword:false,verify:false});
+ const state=await dialog.dispatch({action:'apply'});
+ assert.match(state.problem.message,/changed since this dialog opened/);
+ assert.equal(state.selected.profile.name,'Changed');
+});
+
+test('profile patches reject identity, credentials, and prototype fields',async()=>{
+ const dialog=createDataSourceDialogSession(manager(),{engine:'mysql'});
+ await assert.rejects(dialog.dispatch({action:'edit',values:{password:'leak'}}),/unsupported/);
+ await assert.rejects(dialog.dispatch({action:'edit',values:{id:'different'}}),/unsupported/);
+ await assert.rejects(dialog.dispatch({action:'edit',values:JSON.parse('{"__proto__":{"polluted":true}}')}),/unsupported/);
+ assert.equal({}.polluted,undefined);
+});
+
+test('a mid-batch failure reports the already applied count and leaves remaining draft visible',async()=>{
+ const profiles=manager(),dialog=createDataSourceDialogSession(profiles);
+ const first=(await dialog.dispatch({action:'add',provider:'MySQL'})).selectedId;
+ await dialog.dispatch({action:'edit',values:{name:'First',user:'dev',database:'one'}});
+ const second=(await dialog.dispatch({action:'add',provider:'MariaDB'})).selectedId;
+ await dialog.dispatch({action:'edit',values:{name:'Second',user:'dev',database:'two'}});
+ profiles.failOnSaveName='Second';
+ let state=await dialog.dispatch({action:'apply'});
+ assert.deepEqual(state.lastApply,{attempted:2,applied:1,partial:true,failed:true});
+ assert.match(state.problem.message,/Could not save/);
+ assert.equal(profiles.list().length,1);
+ assert.equal(state.dataSources.some(row=>row.id===first),true);
+ assert.equal(state.dataSources.some(row=>row.id===second&&row.dirty),true);
+ assert.deepEqual(await dialog.dispatch({action:'cancel'}),{closed:true,applied:true});
+ assert.equal(profiles.list().length,1);
+});
+
+test('extension command bridge opens, mutates, applies, and closes one dialog session',async()=>{
+ const commands=new Map(),state=new Map();
+ const noOp=()=>({dispose(){}});
+ const vscode={workspace:{isTrusted:true},
+  EventEmitter:class{event=noOp;fire(){}dispose(){}},
+  TreeItemCollapsibleState:{Expanded:2,Collapsed:1,None:0},
+  commands:{registerCommand(id,handler){commands.set(id,handler);return noOp();},
+   executeCommand(id,...args){return commands.get(id)?.(...args);}},
+  window:{registerTreeDataProvider:noOp,showErrorMessage(message){assert.fail(message);}}
+ };
+ const context={subscriptions:[],workspaceState:{get:(key,fallback)=>state.get(key)??fallback,
+  async update(key,value){state.set(key,structuredClone(value));}},
+  secrets:{async get(){},async store(){assert.fail('Never saved a password.');},async delete(){}}};
+ const database={connectMysql(){assert.fail('Apply opened a socket.');},
+  disconnectMysql(){},activeConnectionProfile:()=>null,onDidChangeDatabase:noOp};
+ const api=registerConnectionProfiles(context,vscode,{database});
+ try{
+  const opened=await vscode.commands.executeCommand('rocketbrain.connections.dialogOpen',{engine:'mysql'});
+  assert.equal(typeof opened.sessionId,'string');
+  const id=opened.selectedId;
+  await vscode.commands.executeCommand('rocketbrain.connections.dialogAction',
+   {sessionId:opened.sessionId,action:'edit',values:{name:'Command source',user:'dev',database:'app'}});
+  const applied=await vscode.commands.executeCommand('rocketbrain.connections.dialogAction',
+   {sessionId:opened.sessionId,action:'apply'});
+  assert.equal(applied.dataSources.length,1);
+  assert.equal(applied.appliedChanges,1);
+  assert.equal(api.list()[0].profile.name,'Command source');
+  const closed=await vscode.commands.executeCommand('rocketbrain.connections.dialogAction',
+   {sessionId:opened.sessionId,action:'cancel'});
+  assert.deepEqual(closed,{closed:true,applied:true});
+ }finally{await api.dispose();}
+});

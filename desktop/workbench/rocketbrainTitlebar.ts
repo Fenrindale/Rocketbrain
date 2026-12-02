@@ -315,7 +315,11 @@ MenuRegistry.appendMenuItems([
 	{ id: MenuId.MenubarFileMenu, item: { group: '1_new', order: 0,
 		submenu: fileNewMenu, title: 'New' } },
 	{ id: fileNewMenu, item: { group: 'project', order: 0,
+		command: { id: 'rocketbrain.desktop.newProjectDialog', title: 'Project…' } } },
+	{ id: fileNewMenu, item: { group: 'project', order: 1,
 		command: { id: 'rocketbrain.desktop.cloneRepositoryDialog', title: 'Project from Version Control…' } } },
+	{ id: MenuId.MenubarFileMenu, item: { group: '1_new', order: 1,
+		command: { id: 'rocketbrain.desktop.newProjectDialog', title: 'New Project…' } } },
 	{ id: fileNewMenu, item: { group: 'file', order: 0,
 		command: { id: 'workbench.action.files.newUntitledFile', title: 'New Text File' } } },
 	{ id: gitMenu, item: { group: 'repository', order: 0,
@@ -735,6 +739,7 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.stretchTool', (_, direction: StretchDirection) => this.stretchTool(direction)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.promptForm', (_, request: DialogRequest) => this.promptForm(request)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.cloneRepositoryDialog', () => this.openCloneRepository()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.newProjectDialog', () => this.openNewProject()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.compareOptions', () => this.compareOptions()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.acceptRightDiff', () => this.acceptRightDiff()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.showSelectedChange', () => this.showSelectedChange()));
@@ -909,6 +914,319 @@ class RocketbrainWorkbench {
 			});
 			(controls.values().next().value ?? buttons[0]).focus();
 		});
+	}
+
+	private openNewProject(): void {
+		if (this.closeDialog || this.disposed) return;
+		if (this.currentMode() === 'database') {
+			void this.commands.executeCommand('rocketbrain.db.project.new').catch(error => this.notifications.error(error));
+			return;
+		}
+		const document = this.root.ownerDocument;
+		const previous = document.activeElement as HTMLElement | null;
+		const backdrop = this.element('div', 'rb-clone-backdrop');
+		const dialog = this.element('div', 'rb-clone-dialog rb-new-project-dialog');
+		dialog.setAttribute('role', 'dialog');
+		dialog.setAttribute('aria-modal', 'true');
+		dialog.setAttribute('aria-label', 'New Project');
+		const header = this.element('div', 'rb-clone-header');
+		const title = this.element('h2', 'rb-clone-title'); title.textContent = 'New Project';
+		const closeButton = this.element('button', 'rb-clone-close');
+		closeButton.type = 'button'; closeButton.textContent = '×'; closeButton.setAttribute('aria-label', 'Close');
+		header.append(title, closeButton);
+		const body = this.element('div', 'rb-clone-body');
+		const categories = this.element('nav', 'rb-clone-tabs rb-new-project-categories');
+		categories.setAttribute('aria-label', 'Project type');
+		const content = this.element('div', 'rb-clone-content rb-new-project-content');
+		body.append(categories, content);
+		const footer = this.element('div', 'rb-clone-footer');
+		const status = this.element('div', 'rb-clone-status');
+		status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
+		const actions = this.element('div', 'rb-clone-actions');
+		footer.append(status, actions); dialog.append(header, body, footer);
+		backdrop.append(dialog); this.root.append(backdrop);
+		const state = {
+			kind: 'java' as 'java' | 'kotlin' | 'empty',
+			stage: 'form' as 'form' | 'creating' | 'trust' | 'windowChoice' | 'opening',
+			name: 'untitled', parent: '', location: '', locationEdited: false,
+			buildSystem: 'intellij' as 'intellij' | 'maven' | 'gradle',
+			gradleDsl: 'kotlin' as 'kotlin' | 'groovy',
+			jdkHome: '', detectedJdkHome: '',
+			groupId: 'org.example', artifactId: 'untitled', artifactEdited: false,
+			createGitRepository: false, addSampleCode: true,
+			createdPath: '', pendingTrust: 'trust' as 'trust' | 'safeMode',
+			busy: false, error: '', info: ''
+		};
+		let closed = false;
+		let pollTimer: number | undefined;
+		const win = document.defaultView;
+		const stopPolling = () => { if (pollTimer !== undefined) win?.clearTimeout(pollTimer); pollTimer = undefined; };
+		const finish = () => {
+			if (closed) return;
+			if (state.stage === 'creating') void this.commands.executeCommand('rocketbrain.java.newProject.cancel');
+			closed = true; stopPolling(); this.closeDialog = undefined; backdrop.remove(); previous?.focus?.();
+		};
+		this.closeDialog = finish;
+		const command = async (name: string, payload?: unknown): Promise<{
+			status: string; code?: string; message?: string; location?: string; reviewId?: string;
+			phase?: string; file?: string; files?: { path: string }[]
+		}> => {
+			try { return await this.commands.executeCommand(name, payload) ?? { status: 'failed', message: 'No result was returned.' }; }
+			catch (error) { return { status: 'failed', message: error instanceof Error ? error.message : String(error) }; }
+		};
+		const setStatus = () => {
+			status.classList.toggle('rb-clone-error', Boolean(state.error));
+			status.textContent = state.error || state.info;
+		};
+		const projectLocation = (parent: string, name: string) => parent
+			? parent.replace(/[\\/]+$/, '') + (parent.includes('\\') ? '\\' : '/') + name : '';
+		const updateLocation = () => {
+			if (!state.locationEdited && state.parent) state.location = projectLocation(state.parent, state.name);
+		};
+		const updateCreateButton = () => {
+			const button = actions.querySelector<HTMLButtonElement>('.rb-clone-primary');
+			if (button && state.stage === 'form') button.disabled = state.busy || !state.name.trim() ||
+				!state.location.trim() || state.kind !== 'empty' && !state.jdkHome.trim();
+		};
+		const makeButton = (label: string, action: () => void, primary = false) => {
+			const button = this.element('button', 'rb-clone-button' + (primary ? ' rb-clone-primary' : ''));
+			button.type = 'button'; button.textContent = label; button.addEventListener('click', action); return button;
+		};
+		const makeInput = (label: string, value: string, update: (value: string) => void) => {
+			const input = this.element('input', 'rb-clone-input');
+			input.type = 'text'; input.value = value; input.setAttribute('aria-label', label);
+			input.addEventListener('input', () => update(input.value)); return input;
+		};
+		const makeRow = (label: string, field: HTMLElement) => {
+			const row = this.element('label', 'rb-new-project-row');
+			const caption = this.element('span', 'rb-new-project-label'); caption.textContent = label;
+			row.append(caption, field); return row;
+		};
+		const makeSelect = (label: string, value: string, values: { value: string; label: string }[], change: (value: string) => void) => {
+			const select = this.element('select', 'rb-clone-select rb-new-project-select');
+			select.setAttribute('aria-label', label);
+			for (const entry of values) { const option = this.element('option', ''); option.value = entry.value; option.textContent = entry.label; select.append(option); }
+			select.value = value; select.addEventListener('change', () => change(select.value)); return select;
+		};
+		const makeCheck = (label: string, checked: boolean, change: (checked: boolean) => void) => {
+			const row = this.element('label', 'rb-new-project-check');
+			const box = this.element('input', ''); box.type = 'checkbox'; box.checked = checked;
+			box.addEventListener('change', () => change(box.checked));
+			const caption = this.element('span', ''); caption.textContent = label;
+			row.append(box, caption); return row;
+		};
+		const request = () => state.kind === 'empty'
+			? { kind: 'empty', name: state.name.trim(), location: state.location.trim(),
+				createGitRepository: state.createGitRepository }
+			: { kind: 'language', language: state.kind, name: state.name.trim(), location: state.location.trim(),
+				createGitRepository: state.createGitRepository, buildSystem: state.buildSystem,
+				gradleDsl: state.gradleDsl, jdkHome: state.jdkHome.trim(),
+				groupId: state.groupId.trim(), artifactId: state.artifactId.trim(),
+				addSampleCode: state.addSampleCode };
+		const pollStatus = async () => {
+			if (closed || state.stage !== 'creating') return;
+			const progress = await command('rocketbrain.java.newProject.status');
+			if (closed || state.stage !== 'creating') return;
+			if (progress.phase) {
+				state.info = progress.phase === 'writing' && progress.file
+					? `Creating ${progress.file}…` : progress.phase === 'git' ? 'Initializing Git repository…' : 'Creating project…';
+				setStatus();
+			}
+			pollTimer = win?.setTimeout(() => { void pollStatus(); }, 500);
+		};
+		const cancelCreation = async () => {
+			state.info = 'Cancelling project creation…'; setStatus();
+			const result = await command('rocketbrain.java.newProject.cancel');
+			if (result.status === 'failed') { state.error = result.message || 'Cancellation failed.'; setStatus(); }
+		};
+		const create = async () => {
+			if (state.busy || !state.name.trim() || !state.location.trim() || state.kind !== 'empty' && !state.jdkHome.trim()) return;
+			state.busy = true; state.error = ''; state.info = 'Reviewing project settings…';
+			content.inert = true; updateCreateButton(); setStatus();
+			const current = request();
+			const review = await command('rocketbrain.java.newProject.review', current);
+			if (closed) return;
+			if (review.status !== 'ready' || !review.reviewId) {
+				state.busy = false; content.inert = false; state.error = review.message || 'The project settings are invalid.';
+				state.info = ''; updateCreateButton(); setStatus(); return;
+			}
+			state.stage = 'creating'; state.info = 'Creating project…'; render(); void pollStatus();
+			const created = await command('rocketbrain.java.newProject.create', { request: current, reviewId: review.reviewId });
+			stopPolling(); if (closed) return;
+			state.busy = false;
+			if (created.status === 'created' && created.location) {
+				state.createdPath = created.location; state.stage = 'trust'; state.info = ''; state.error = '';
+			} else {
+				state.stage = 'form'; state.info = created.status === 'cancelled' ? 'Project creation cancelled.' : '';
+				state.error = created.status === 'cancelled' ? '' : created.message || 'Project creation failed.';
+			}
+			render();
+		};
+		const openCreated = async (trust: 'trust' | 'safeMode', newWindow: boolean) => {
+			state.stage = 'opening'; state.error = ''; state.info = 'Checking project trust…'; render();
+			try {
+				const expectedPath = URI.file(state.location);
+				const createdPath = URI.file(state.createdPath);
+				const normalize = (value: string) => {
+					const trimmed = value.replace(/[\\/]+$/, ''); return isWindows ? trimmed.toLowerCase() : trimmed;
+				};
+				if (!state.createdPath || normalize(expectedPath.fsPath) !== normalize(createdPath.fsPath)) {
+					throw new Error('The created location differs from the selected location.');
+				}
+				await this.workspaceTrust.setUrisTrust([createdPath], trust === 'trust');
+				const effective = await this.workspaceTrust.getUriTrustInfo(createdPath);
+				if (effective.trusted !== (trust === 'trust')) {
+					throw new Error(trust === 'trust' ? 'Project trust could not be confirmed.' :
+						'Safe Mode is unavailable because this folder is already trusted through a parent location.');
+				}
+			} catch (error) {
+				if (closed) return;
+				state.stage = 'trust'; state.error = error instanceof Error ? error.message : String(error);
+				state.info = ''; render(); return;
+			}
+			state.info = 'Opening project…'; setStatus();
+			const opened = await command('rocketbrain.java.newProject.open', {
+				path: state.createdPath, openInNewWindow: newWindow, safeMode: trust === 'safeMode'
+			});
+			if (closed) return;
+			if (['opening', 'imported', 'observed-sources', 'observed-in-parent'].includes(opened.status)) finish();
+			else {
+				state.stage = 'trust'; state.info = '';
+				const nextStep: Record<string, string> = {
+					'cancelled': 'Opening the project was cancelled. You can try again.',
+					'not-discovered': 'The project opened, but the Java engine did not discover its source root. Review Java output.',
+					'setup-needed': 'Finish Java Setup, then choose how to open the project again.',
+					'trust-needed': 'The project is waiting for workspace trust. Review the trust choice and try again.',
+					'engine-not-ready': 'The Java engine is not ready. Start it and try opening the project again.',
+					'model-ambiguous': 'Choose a project model in the import review, then try again.',
+					'descriptor-ambiguous': 'The project descriptor needs review before it can be opened.'
+				};
+				state.error = opened.message || nextStep[opened.status] ||
+					'The project was created, but could not be opened. Try again.';
+				render();
+			}
+		};
+		const render = () => {
+			categories.replaceChildren(); content.replaceChildren(); actions.replaceChildren(); content.inert = false;
+			const followup = state.stage === 'trust' || state.stage === 'windowChoice' || state.stage === 'opening';
+			dialog.classList.toggle('rb-clone-followup', followup);
+			categories.hidden = followup || state.stage === 'creating';
+			if (state.stage === 'creating') {
+				const message = this.element('p', 'rb-clone-question'); message.textContent = 'Creating project…'; content.append(message);
+				actions.append(makeButton('Cancel', () => { void cancelCreation(); }));
+			} else if (state.stage === 'trust') {
+				const message = this.element('p', 'rb-clone-question'); message.textContent = 'Trust this project?'; content.append(message);
+				const chooseTrust = (trust: 'trust' | 'safeMode') => {
+					if (Number(this.context.getContextKeyValue('workspaceFolderCount')) > 0) {
+						state.pendingTrust = trust; state.stage = 'windowChoice'; render();
+					} else void openCreated(trust, false);
+				};
+				actions.append(makeButton('Trust Project', () => chooseTrust('trust'), true),
+					makeButton('Preview in Safe Mode', () => chooseTrust('safeMode')),
+					makeButton("Don't Open", finish));
+			} else if (state.stage === 'windowChoice') {
+				const message = this.element('p', 'rb-clone-question'); message.textContent = 'Where would you like to open the new project?'; content.append(message);
+				actions.append(makeButton('This Window', () => { void openCreated(state.pendingTrust, false); }, true),
+					makeButton('New Window', () => { void openCreated(state.pendingTrust, true); }),
+					makeButton('Cancel', () => { state.stage = 'trust'; render(); }));
+			} else if (state.stage === 'opening') {
+				const message = this.element('p', 'rb-clone-question'); message.textContent = 'Opening project…'; content.append(message);
+			} else {
+				for (const [kind, label] of [
+					['java', 'Java'], ['kotlin', 'Kotlin'], ['empty', 'Empty Project']
+				] as const) {
+					const item = this.element('button', 'rb-clone-tab'); item.type = 'button';
+					item.textContent = label; item.classList.toggle('rb-clone-tab-selected', state.kind === kind);
+					item.setAttribute('aria-selected', String(state.kind === kind));
+					item.addEventListener('click', () => { state.kind = kind; state.error = ''; render(); });
+					categories.append(item);
+				}
+				const generator = this.element('div', 'rb-new-project-generator'); generator.textContent = 'Generators'; categories.append(generator);
+				const spring = this.element('button', 'rb-clone-tab'); spring.type = 'button'; spring.textContent = 'Spring Boot';
+				spring.addEventListener('click', () => { finish(); void this.commands.executeCommand('rocketbrain.spring.createProject'); });
+				categories.append(spring);
+				const name = makeInput('Name', state.name, value => {
+					state.name = value;
+					if (!state.artifactEdited) state.artifactId = value.toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '');
+					updateLocation();
+					const location = content.querySelector<HTMLInputElement>('.rb-new-project-location'); if (location) location.value = state.location;
+					updateCreateButton();
+				});
+				content.append(makeRow('Name:', name));
+				const location = makeInput('Location', state.location, value => {
+					state.location = value; state.locationEdited = true; updateCreateButton();
+				});
+				location.classList.add('rb-new-project-location');
+				const locationControl = this.element('div', 'rb-new-project-path');
+				const pickLocation = makeButton('Browse', () => { void this.commands.executeCommand<string | undefined>(
+					'rocketbrain.java.newProject.pickParent').then(parent => {
+						if (!closed && parent) { state.parent = parent; state.locationEdited = false; updateLocation(); location.value = state.location; updateCreateButton(); }
+					}).catch(error => { state.error = String(error); setStatus(); }); });
+				pickLocation.setAttribute('aria-label', 'Choose project location');
+				locationControl.append(location, pickLocation); content.append(makeRow('Location:', locationControl));
+				content.append(makeCheck('Create Git repository', state.createGitRepository,
+					checked => { state.createGitRepository = checked; }));
+				if (state.kind !== 'empty') {
+					content.append(makeRow('Build system:', makeSelect('Build system', state.buildSystem,
+						[{ value: 'intellij', label: 'IntelliJ' }, { value: 'maven', label: 'Maven' },
+							{ value: 'gradle', label: 'Gradle' }], value => {
+							state.buildSystem = value as 'intellij' | 'maven' | 'gradle'; render();
+						})));
+					if (state.buildSystem === 'gradle') content.append(makeRow('Gradle DSL:', makeSelect('Gradle DSL', state.gradleDsl,
+						[{ value: 'kotlin', label: 'Kotlin' }, { value: 'groovy', label: 'Groovy' }],
+						value => { state.gradleDsl = value as 'kotlin' | 'groovy'; })));
+				const jdk = makeInput('JDK', state.jdkHome, value => { state.jdkHome = value; updateCreateButton(); });
+					const jdkControl = this.element('div', 'rb-new-project-path');
+					jdkControl.append(jdk, makeButton('Add JDK from Disk…', () => {
+						void this.commands.executeCommand<string | undefined>('rocketbrain.java.newProject.pickJdk').then(chosen => {
+							if (!closed && chosen) { state.jdkHome = chosen; jdk.value = chosen; updateCreateButton(); }
+						}).catch(error => { state.error = String(error); setStatus(); });
+					}));
+					content.append(makeRow('JDK:', jdkControl));
+					if (state.detectedJdkHome && state.detectedJdkHome !== state.jdkHome) {
+						const useDetected = makeButton('Use detected JDK', () => { state.jdkHome = state.detectedJdkHome; jdk.value = state.jdkHome; updateCreateButton(); });
+						useDetected.classList.add('rb-new-project-link'); content.append(useDetected);
+					}
+					const download = makeButton('Download JDK…', () => { finish(); void this.commands.executeCommand('rocketbrain.java.setup'); });
+					download.classList.add('rb-new-project-link'); content.append(download);
+					content.append(makeCheck('Add sample code', state.addSampleCode, checked => { state.addSampleCode = checked; }));
+					if (state.buildSystem !== 'intellij') {
+						const advanced = this.element('details', 'rb-new-project-advanced');
+						const summary = this.element('summary', ''); summary.textContent = 'Advanced Settings'; advanced.append(summary);
+						advanced.append(makeRow('GroupId:', makeInput('GroupId', state.groupId,
+							value => { state.groupId = value; })));
+						advanced.append(makeRow('ArtifactId:', makeInput('ArtifactId', state.artifactId,
+							value => { state.artifactId = value; state.artifactEdited = true; })));
+						content.append(advanced);
+					}
+				}
+				const createButton = makeButton('Create', () => { void create(); }, true);
+				actions.append(createButton, makeButton('Cancel', finish));
+				updateCreateButton();
+			}
+			setStatus();
+		};
+		closeButton.addEventListener('click', () => { if (state.stage === 'creating') void cancelCreation(); else finish(); });
+		dialog.addEventListener('keydown', event => {
+			if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation();
+				if (state.stage === 'creating') void cancelCreation(); else if (state.stage !== 'opening') finish();
+			} else if (event.key === 'Tab') {
+				const focusable = [...dialog.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]), select:not([disabled]), summary')];
+				const first = focusable[0], last = focusable.at(-1);
+				if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+				else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+			}
+		});
+		render();
+		void this.commands.executeCommand<{ parent?: string; jdkHome?: string }>('rocketbrain.java.newProject.defaults').then(defaults => {
+			if (closed || !defaults) return;
+			state.parent = defaults.parent || '';
+			state.detectedJdkHome = defaults.jdkHome || '';
+			if (!state.jdkHome) state.jdkHome = state.detectedJdkHome;
+			updateLocation();
+			if (state.stage === 'form') render();
+		}).catch(() => { /* The user can choose a location and JDK manually. */ });
+		win?.requestAnimationFrame(() => categories.querySelector<HTMLElement>('.rb-clone-tab')?.focus());
 	}
 
 	private openCloneRepository(): void {
@@ -1665,6 +1983,7 @@ class RocketbrainWorkbench {
 	private async openHomeNew(): Promise<void> {
 		if (this.currentMode() !== 'java') return;
 		const selected = await this.quickInput.pick([
+			{ label: 'Project', command: 'rocketbrain.desktop.newProjectDialog' },
 			{ label: 'Spring Project', command: 'rocketbrain.spring.createProject' },
 			{ label: 'Blank File', command: 'workbench.action.files.newUntitledFile' },
 		], { placeHolder: 'New' });
@@ -1965,6 +2284,7 @@ class RocketbrainWorkbench {
 			{ label: 'Recent Projects', command: 'rocketbrain.db.project.recent' },
 			{ label: 'Attach Directory…', command: 'rocketbrain.db.project.attachDirectory' },
 		] : [
+			{ label: 'New Project…', command: 'rocketbrain.desktop.newProjectDialog' },
 			{ label: 'Recent Projects', command: 'workbench.action.openRecent' },
 			{ label: 'Open Project…', command: 'workbench.action.files.openFolder' },
 			{ label: 'Import Project…', command: 'rocketbrain.java.importProject' },
