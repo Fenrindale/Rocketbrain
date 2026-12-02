@@ -6,7 +6,7 @@ const { createRunConfigurationDialog } = require('./run-configuration-dialog');
 const COMMANDS = Object.freeze({ open: 'rocketbrain.java.runConfigDialog.open',
   action: 'rocketbrain.java.runConfigDialog.action' });
 
-function registerRunConfigurationDialog(vscode, workbench) {
+function registerRunConfigurationDialog(vscode, workbench, temporaryConfigurations = null) {
   const subscriptions = [];
   let session = null;
   const register = (name, handler) => subscriptions.push(vscode.commands.registerCommand(name, handler));
@@ -14,7 +14,7 @@ function registerRunConfigurationDialog(vscode, workbench) {
     if (session) return { sessionId: session.id, ...session.model.snapshot() };
     const id = crypto.randomUUID();
     const model = createRunConfigurationDialog(workbench, {
-      isTrusted: () => vscode.workspace.isTrusted, selectedId: options?.selectedId
+      isTrusted: () => vscode.workspace.isTrusted, selectedId: options?.selectedId, temporaryConfigurations
     });
     session = { id, model };
     return { sessionId: id, ...model.snapshot() };

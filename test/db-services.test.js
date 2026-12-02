@@ -169,6 +169,29 @@ test('Services routes selected session actions and rejects a stale connection id
   await api.dispose();
 });
 
+test('Services opens Database Output for the exact SQL client and rejects stale source nodes', async () => {
+  const h = host();
+  h.vscode.workspace.textDocuments = [{ languageId: 'sql', isClosed: false,
+    uri: { scheme: 'file', toString: () => 'file:///workspace/console.sql' } }];
+  const api = registerDatabaseServices({ subscriptions: [] }, h.vscode,
+    { database: h.database, dbConnections: h.dbConnections, getMode: () => 'datagrip' });
+  const [source] = api.tree.getChildren();
+  const [session] = api.tree.getChildren(source);
+  const [client] = api.tree.getChildren(session);
+  assert.equal(client.kind, 'client');
+  await h.handlers.get('rocketbrain.dbServices.openOutput')(client);
+  assert.deepEqual(h.calls.find(call => call[1] === 'rocketbrain.showDatabaseOutput'),
+    ['command', 'rocketbrain.showDatabaseOutput', {
+      kind: 'client', sessionId: 'profile-console-1', uri: 'file:///workspace/console.sql',
+      resultId: undefined, label: 'console.sql', sourceLabel: 'One'
+    }]);
+  h.data.profiles[0] = { ...h.data.profiles[0], revision: 2 };
+  await h.handlers.get('rocketbrain.dbServices.openOutput')(client);
+  assert.match(h.errors.at(-1), /data source changed/i);
+  assert.equal(h.calls.filter(call => call[1] === 'rocketbrain.showDatabaseOutput').length, 1);
+  await api.dispose();
+});
+
 test('Services closes only the selected dedicated session and rejects an outdated data source', async () => {
   const h = host();
   const api = registerDatabaseServices({ subscriptions: [] }, h.vscode,

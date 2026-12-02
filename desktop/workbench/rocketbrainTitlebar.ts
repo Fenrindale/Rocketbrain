@@ -131,15 +131,17 @@ interface DataSourceDialogState {
 
 interface RunConfigurationDialogState {
 	sessionId: string; selectedId: string | null; restricted: boolean; busy: boolean;
-	configurations: { id: string; name: string; type: string; dirty: boolean; created: boolean; invalid: boolean }[];
+	configurations: { id: string; name: string; type: string; dirty: boolean; created: boolean; temporary?: boolean; invalid: boolean }[];
 	selected: { id: string; type: string; name: string; projectUri: string; mainClass: string;
-		projectName: string; javaHome: string; args: string[]; vmArgs: string[];
+		projectName: string; javaHome: string; args: string[]; vmArgs: string[]; created: boolean; temporary?: boolean;
+		springProfiles: string[]; springProfileSource: string;
 		environmentKeys: string[]; beforeLaunch: { tool?: string; name?: string } | null; beforeLaunchTaskId: string | null;
 		beforeLaunchChoices: { id: string; name: string; tool: string }[] } | null;
+	templates: { id: string; label: string; create: boolean; reason?: string }[];
 	projects: { uri: string; name: string; tool: string; jdk: string | null; buildOnly: boolean }[];
 	problem: { step: string; message: string } | null;
 	lastApply: { attempted: number; applied: number; partial: boolean } | null;
-	actions: { add: boolean; apply: boolean; ok: boolean; run: boolean; cancel: boolean };
+	actions: { add: boolean; apply: boolean; ok: boolean; run: boolean; saveTemporary?: boolean; cancel: boolean };
 }
 
 interface ProjectStructureDialogState {
@@ -3118,7 +3120,7 @@ class RocketbrainWorkbench {
 		footer.append(status, actions); dialog.append(header, body, footer);
 		backdrop.append(dialog); this.root.append(backdrop);
 		let state: RunConfigurationDialogState | undefined;
-		let closed = false, working = false, error = '';
+		let closed = false, working = false, error = '', choosingTemplate = false;
 		let fields: Record<string, HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement> | undefined;
 		const finish = () => {
 			if (closed) return;
@@ -3150,18 +3152,27 @@ class RocketbrainWorkbench {
 				args: fields.args.value.split(/\r?\n/).filter(value => value.length > 0),
 				vmArgs: fields.vmArgs.value.split(/\r?\n/).filter(value => value.length > 0),
 			};
-			if (selected.type !== 'spring-boot') {
+			if (selected.type !== 'spring-boot' || selected.created) {
 				values.projectUri = fields.projectUri.value;
 				values.mainClass = fields.mainClass.value;
 				values.projectName = fields.projectName.value;
 			}
 			const old = { name: selected.name, javaHome: selected.javaHome,
 				args: selected.args, vmArgs: selected.vmArgs,
-				...(selected.type === 'spring-boot' ? {} : { projectUri: selected.projectUri,
+				...(selected.type === 'spring-boot' && !selected.created ? {} : { projectUri: selected.projectUri,
 					mainClass: selected.mainClass, projectName: selected.projectName }) };
-			if (JSON.stringify(values) === JSON.stringify(old)) return;
-			const result = await command('edit', { values });
-			if (result && !('closed' in result)) state = { ...result, sessionId: state.sessionId };
+			if (JSON.stringify(values) !== JSON.stringify(old)) {
+				const result = await command('edit', { values });
+				if (result && !('closed' in result)) state = { ...result, sessionId: state.sessionId };
+			}
+			if (selected.type === 'spring-boot' && selected.created && fields.springProfiles && fields.springProfileSource) {
+				const profiles = fields.springProfiles.value.split(',').map(value => value.trim()).filter(Boolean);
+				const profileSource = fields.springProfileSource.value;
+				if (JSON.stringify(profiles) !== JSON.stringify(selected.springProfiles) || profileSource !== selected.springProfileSource) {
+					const result = await command('setSpringProfiles', { profiles, profileSource });
+					if (result && !('closed' in result)) state = { ...result, sessionId: state.sessionId };
+				}
+			}
 		};
 		const perform = async (action: string, extra: Record<string, unknown> = {}, flush = true) => {
 			if (closed || working || !state) return;
@@ -3194,19 +3205,41 @@ class RocketbrainWorkbench {
 			control.value = value || ''; control.setAttribute('aria-label', name);
 			return control;
 		};
+		const showTemplates = async () => {
+			if (!state || working || !state.actions.add) return;
+			working = true; error = '';
+			try { await flushFields(); choosingTemplate = true; }
+			catch (failure) { error = failure instanceof Error ? failure.message : String(failure); }
+			finally {
+				working = false; render();
+				if (choosingTemplate) document.defaultView?.requestAnimationFrame(() =>
+					sidebar.querySelector<HTMLElement>('.rb-run-config-template-chooser button:not([disabled])')?.focus());
+			}
+		};
 		const render = () => {
 			sidebar.replaceChildren(); content.replaceChildren(); actions.replaceChildren(); fields = undefined;
 			if (!state) { const loading = this.element('p', 'rb-run-config-note'); loading.textContent = 'Loading configurations…'; content.append(loading); statusMessage(); return; }
 			const tools = this.element('div', 'rb-run-config-tools');
-			const add = button('+', () => { void perform('add', { template: 'application' }); });
-			add.title = 'Add Application'; add.setAttribute('aria-label', 'Add Application'); add.disabled = !state.actions.add;
+			const add = button('+', () => { void showTemplates(); });
+			add.title = 'Add configuration'; add.setAttribute('aria-label', 'Add configuration'); add.disabled = !state.actions.add;
 			const duplicate = button('⧉', () => { void perform('duplicate'); });
 			duplicate.title = 'Duplicate'; duplicate.setAttribute('aria-label', 'Duplicate'); duplicate.disabled = !state.selected || state.restricted;
 			const remove = button('−', () => { void perform('remove'); });
 			remove.title = 'Remove'; remove.setAttribute('aria-label', 'Remove'); remove.disabled = !state.selected || state.restricted;
+			duplicate.disabled = !state.selected || Boolean(state.selected.temporary) || state.restricted;
 			tools.append(add, duplicate, remove); sidebar.append(tools);
+			if (choosingTemplate) {
+				const chooser = this.element('div', 'rb-run-config-template-chooser');
+				for (const template of state.templates || []) {
+					const choice = button(template.label, () => { choosingTemplate = false; void perform('add', { template: template.id }, false); });
+					choice.className = 'rb-run-config-tree-item'; choice.disabled = !template.create;
+					choice.title = template.reason || template.label; choice.setAttribute('aria-label', `Add ${template.label}`);
+					chooser.append(choice);
+				}
+				sidebar.append(chooser);
+			}
 			const application = this.element('div', 'rb-run-config-tree-heading'); application.textContent = 'Application'; sidebar.append(application);
-			for (const configuration of state.configurations.filter(item => item.type === 'application')) {
+			for (const configuration of state.configurations.filter(item => item.type === 'application' && !item.temporary)) {
 				const item = button(configuration.name + (configuration.dirty ? ' *' : ''), () => {
 					void perform('select', { id: configuration.id });
 				});
@@ -3225,8 +3258,22 @@ class RocketbrainWorkbench {
 					item.setAttribute('aria-label', configuration.name); sidebar.append(item);
 				}
 			}
+			const temporary = state.configurations.filter(item => item.temporary);
+			if (temporary.length) {
+				const temporaryHeading = this.element('div', 'rb-run-config-tree-heading'); temporaryHeading.textContent = 'Temporary'; sidebar.append(temporaryHeading);
+				for (const configuration of temporary) {
+					const item = button(configuration.name, () => { choosingTemplate = false; void perform('select', { id: configuration.id }, false); });
+					item.className = 'rb-run-config-tree-item' + (configuration.id === state.selectedId ? ' rb-run-config-selected' : '');
+					item.setAttribute('aria-label', `Temporary ${configuration.name}`); sidebar.append(item);
+				}
+			}
 			const selection = state.selected;
-			if (selection) {
+			if (selection?.temporary) {
+				const heading = this.element('h3', 'rb-run-config-heading'); heading.textContent = `Temporary · ${selection.name}`; content.append(heading);
+				const note = this.element('p', 'rb-run-config-note'); note.textContent = `${selection.mainClass} · This configuration is kept only for the current Rocketbrain session.`; content.append(note);
+				const save = button('Save configuration', () => { void perform('saveTemporary', {}, false); }, true);
+				save.disabled = !state.actions.saveTemporary; content.append(save);
+			} else if (selection) {
 				const heading = this.element('h3', 'rb-run-config-heading'); heading.textContent = selection.type === 'spring-boot' ? 'Spring Boot' : 'Application';
 				content.append(heading);
 				const controls: Record<string, HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement> = {};
@@ -3234,11 +3281,11 @@ class RocketbrainWorkbench {
 					['name', 'Name', selection.name], ['mainClass', 'Main class', selection.mainClass],
 					['projectName', 'Module', selection.projectName], ['javaHome', 'JRE', selection.javaHome]
 				]) {
-					const field = input(label, value); field.disabled = state.restricted || selection.type === 'spring-boot' && (name === 'mainClass' || name === 'projectName');
+					const field = input(label, value); field.disabled = state.restricted || selection.type === 'spring-boot' && !selection.created && (name === 'mainClass' || name === 'projectName');
 					controls[name] = field; content.append(row(label, field));
 				}
 				const project = this.element('select', 'rb-run-config-input');
-				project.setAttribute('aria-label', 'Project'); project.disabled = state.restricted || selection.type === 'spring-boot';
+				project.setAttribute('aria-label', 'Project'); project.disabled = state.restricted || selection.type === 'spring-boot' && !selection.created;
 				for (const candidate of state.projects) {
 					const option = this.element('option', ''); option.value = candidate.uri;
 					option.textContent = candidate.name + (candidate.buildOnly ? ' (build only)' : ''); option.disabled = candidate.buildOnly;
@@ -3254,6 +3301,17 @@ class RocketbrainWorkbench {
 					controls[name] = field; content.append(row(label, field));
 				}
 				fields = controls;
+				if (selection.type === 'spring-boot' && selection.created) {
+					const profiles = input('Active profiles (comma separated)', selection.springProfiles.join(', '));
+					profiles.disabled = state.restricted; controls.springProfiles = profiles;
+					content.append(row('Active profiles', profiles));
+					const source = this.element('select', 'rb-run-config-input'); source.setAttribute('aria-label', 'Profile source');
+					for (const [value, label] of [['environment', 'Environment'], ['jvm', 'VM options'], ['arguments', 'Program arguments']] as const) {
+						const option = this.element('option', ''); option.value = value; option.textContent = label; source.append(option);
+					}
+					source.value = selection.springProfileSource; source.disabled = state.restricted;
+					controls.springProfileSource = source; content.append(row('Profile source', source));
+				}
 				const before = this.element('section', 'rb-run-config-section');
 				const beforeHeading = this.element('h4', ''); beforeHeading.textContent = 'Before launch'; before.append(beforeHeading);
 				const beforeText = this.element('p', 'rb-run-config-note');
@@ -3299,7 +3357,7 @@ class RocketbrainWorkbench {
 				});
 				editEnvironment.disabled = state.restricted; environment.append(editEnvironment); content.append(environment);
 			} else {
-				const empty = this.element('p', 'rb-run-config-note'); empty.textContent = 'Select a configuration or add an Application.'; content.append(empty);
+				const empty = this.element('p', 'rb-run-config-note'); empty.textContent = 'Select a configuration or add one from a template.'; content.append(empty);
 			}
 			const run = button('Run', () => { void perform('run', { debug: false }); }, true);
 			const debug = button('Debug', () => { void perform('run', { debug: true }); });
@@ -3313,8 +3371,8 @@ class RocketbrainWorkbench {
 		closeButton.addEventListener('click', () => { void cancel(); });
 		dialog.addEventListener('keydown', event => {
 			if (event.altKey && event.key === 'Insert' && state?.actions.add) {
-				event.preventDefault(); event.stopPropagation(); void perform('add', { template: 'application' });
-			} else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); void cancel(); }
+				event.preventDefault(); event.stopPropagation(); void showTemplates();
+			} else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); if (choosingTemplate) { choosingTemplate = false; render(); } else void cancel(); }
 			else if (event.key === 'Tab') {
 				const focusable = [...dialog.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])')];
 				const first = focusable[0], last = focusable.at(-1);
@@ -4615,6 +4673,7 @@ class RocketbrainWorkbench {
 		backdrop.append(dialog); this.root.append(backdrop);
 		const fileTypes = new Set(['java', 'kotlin', 'sql', 'other']);
 		const symbolKinds = new Set(['class', 'method', 'field', 'other']);
+		const textOptions = { matchCase: false, wholeWords: false, regex: false };
 		let showText = true, showGit = false;
 		try {
 			const stored = JSON.parse(this.layoutStorage?.getItem('rocketbrain.workbench.searchEverywhere.tabs') || '{}');
@@ -4691,7 +4750,7 @@ class RocketbrainWorkbench {
 				const response = await this.commands.executeCommand<SearchEverywhereResponse>('rocketbrain.searchEverywhere.collect', {
 					sessionId, revision: requestedRevision, query, tab: currentTab,
 					scope: scopeInput.checked ? 'all' : 'project',
-					fileTypes: [...fileTypes], symbolKinds: [...symbolKinds]
+					fileTypes: [...fileTypes], symbolKinds: [...symbolKinds], textOptions: { ...textOptions }
 				});
 				if (closed || requestedRevision !== revision || response?.stale) return;
 				rows = Array.isArray(response?.items) ? response.items : [];
@@ -4733,8 +4792,9 @@ class RocketbrainWorkbench {
 				choices: [['java', 'Java'], ['kotlin', 'Kotlin'], ['sql', 'SQL'], ['other', 'Other']] });
 			if (['all', 'classes', 'symbols'].includes(currentTab)) groups.push({ title: 'Symbol types', selection: symbolKinds,
 				choices: [['class', 'Classes'], ['method', 'Methods'], ['field', 'Fields'], ['other', 'Other']] });
-			filterButton.disabled = groups.length === 0;
-			if (!groups.length) filterPanel.hidden = true;
+			const textTab = currentTab === 'text';
+			filterButton.disabled = groups.length === 0 && !textTab;
+			if (!groups.length && !textTab) filterPanel.hidden = true;
 			for (const group of groups) {
 				const title = this.element('strong', 'rb-search-option-heading'); title.textContent = group.title; filterPanel.append(title);
 				for (const [id, label] of group.choices) {
@@ -4742,6 +4802,20 @@ class RocketbrainWorkbench {
 					const check = this.element('input', ''); check.type = 'checkbox'; check.checked = group.selection.has(id);
 					check.addEventListener('change', () => { if (check.checked) group.selection.add(id); else group.selection.delete(id); schedule(true); });
 					const name = this.element('span', ''); name.textContent = label; option.append(check, name); filterPanel.append(option);
+				}
+			}
+			if (textTab) {
+				const heading = this.element('strong', 'rb-search-option-heading'); heading.textContent = 'Text options';
+				filterPanel.append(heading);
+				for (const [key, label] of [
+					['matchCase', 'Match case'], ['wholeWords', 'Whole words'], ['regex', 'Regular expression']
+				] as const) {
+					const option = this.element('label', 'rb-search-option');
+					const check = this.element('input', ''); check.type = 'checkbox'; check.checked = textOptions[key];
+					check.setAttribute('aria-label', label);
+					check.addEventListener('change', () => { textOptions[key] = check.checked; schedule(true); });
+					const name = this.element('span', ''); name.textContent = label; option.append(check, name);
+					filterPanel.append(option);
 				}
 			}
 		};
@@ -4785,7 +4859,11 @@ class RocketbrainWorkbench {
 		findButton.addEventListener('click', () => {
 			if (findButton.disabled) return;
 			const term = query.trim(); finish(false);
-			void this.commands.executeCommand('workbench.action.findInFiles', { query: term });
+			const options = currentTab === 'text'
+				? { query: term, isCaseSensitive: textOptions.matchCase,
+					matchWholeWord: textOptions.wholeWords, isRegex: textOptions.regex }
+				: { query: term };
+			void this.commands.executeCommand('workbench.action.findInFiles', options);
 		});
 		closeButton.addEventListener('click', closeSelf);
 		dialog.addEventListener('keydown', event => {

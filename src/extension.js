@@ -137,8 +137,9 @@ async function activate(context) {
     database.setProjectSourceRoots(() => java.workbench.getSnapshot().projects.flatMap(project => project.sourceRoots));
     context.subscriptions.push(java.workbench.onDidChange(() => database.refreshProjectTree()));
   }
+  const temporaryJavaRuns = desktop && require('./java/temporary-run-configurations').createTemporaryRunConfigurations();
   if (desktop) context.subscriptions.push(require('./java/run-configuration-dialog-vscode')
-    .registerRunConfigurationDialog(vscode, java.workbench));
+    .registerRunConfigurationDialog(vscode, java.workbench, temporaryJavaRuns));
   const javaRunTools = desktop && require('./java/run-tools').registerJavaRunTools(vscode,
     { workbench: java.workbench, getMode: () => workspaceMode, backgroundTasks });
   if (javaRunTools) context.subscriptions.push(javaRunTools);
@@ -175,7 +176,7 @@ async function activate(context) {
   const javaTestResults=desktop && require('./java/test-results-vscode').registerTestResultsView(vscode,javaTesting);
   if (javaTestResults) context.subscriptions.push(javaTestResults);
   if (desktop) context.subscriptions.push(require('./java/context-launch-vscode').registerJavaContextLaunch(vscode,
-    {java,testing:javaTesting,getMode:()=>workspaceMode}));
+    {java,testing:javaTesting,getMode:()=>workspaceMode,temporaryConfigurations:temporaryJavaRuns}));
   const httpTools = require('./http/vscode').registerHttpTools(context,vscode);
   const webdav = require('./http/webdav-vscode').registerWebDav(context,vscode);
   context.subscriptions.push(webdav);

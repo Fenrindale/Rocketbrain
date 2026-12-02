@@ -108,6 +108,17 @@ test('Search Everywhere direct action key has an activatable extension command',
   assert.match(action?.[2] ?? '', /!inQuickOpen.*!terminalFocus/);
 });
 
+test('DataGrip Explorer Alt+Insert opens node-aware New, while SQL editor keeps Generate', () => {
+  const bindings = evaluateProfile(false);
+  const explorer = bindings.find(row => row[0] === 'alt+insert' &&
+    row[1] === 'rocketbrain.db.explorer.newObject');
+  assert.match(explorer?.[2] ?? '', /focusedView == rocketbrain\.databases/);
+  assert.ok(bindings.some(row => row[0] === 'alt+insert' &&
+    row[1] === 'rocketbrain.database.generate' && row[3] === '"editor"'));
+  assert.ok(!bindings.some(row => row[0] === 'alt+insert' &&
+    row[1] === 'rocketbrain.database.generate' && row[3] === '"explorer"'));
+});
+
 test('Desktop source and bundled resolvers select the same familiar defaults', () => {
   const source = evaluateProfile(false);
   assert.deepEqual(source, evaluateProfile(true));

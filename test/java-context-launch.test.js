@@ -6,7 +6,8 @@ const os = require('node:os');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {test} = require('node:test');
-const {RUN_CONTEXT,DEBUG_CONTEXT,registerJavaContextLaunch} = require('../src/java/context-launch-vscode');
+const {RUN_CONTEXT,DEBUG_CONTEXT,mainCodeLensOffsets,registerJavaContextLaunch} = require('../src/java/context-launch-vscode');
+const {createTemporaryRunConfigurations} = require('../src/java/temporary-run-configurations');
 const {resolveLaunch,serverSettings} = require('../src/java/runtime');
 const {DapClient} = require('./java-debug-dap');
 const {StdioLsp,until} = require('./helpers/stdio-lsp');
@@ -21,14 +22,18 @@ const method = (name,start,end)=>({name,kind:kinds.Method,range:range(start,end)
 const type = (name,start,end,children)=>({name,kind:kinds.Class,range:range(start,end),children});
 const fixtureUri = file=>({scheme:'file',fsPath:file,toString:()=>pathToFileURL(file).href});
 
-function fixture(root = path.resolve('context-launch-fixture'),file = path.resolve(root,'src/main/java/fixture/Main.java')) {
+function fixture(root = path.resolve('context-launch-fixture'),file = path.resolve(root,'src/main/java/fixture/Main.java'),temporaryConfigurations = null) {
   const commands = new Map(), launches = [], savedRuns = [], testRuns = [], errors = [], prompts = [], fallbacks = [];
-  const document = {languageId:'java',uri:fixtureUri(file),version:1,getText:()=>''};
+  const document = {languageId:'java',uri:fixtureUri(file),version:1,getText:()=>'',
+    positionAt:offset=>{const before=document.getText().slice(0,offset).split('\n');return point(before.length-1,before.at(-1).length);}};
   const editor = {document,selections:[{}],selection:{active:point(3)}};
   const folder = {uri:fixtureUri(root)};
   const state = {saved:[],main:[],symbols:[],tests:{state:'ready',tests:[]}};
   const vscode = {
     SymbolKind:kinds,ProgressLocation:{Notification:1},
+    Range:class {constructor(start,end){this.start=start;this.end=end;}},
+    CodeLens:class {constructor(range,command){this.range=range;this.command=command;}},
+    languages:{registerCodeLensProvider(_selector,provider){state.provider=provider;return {dispose(){state.provider=null;}};}},
     CancellationTokenSource:class {token={};cancel(){}dispose(){}},
     workspace:{isTrusted:true,getWorkspaceFolder:()=>folder},
     window:{activeTextEditor:editor,withProgress:async (_options,work)=>work(null,{isCancellationRequested:false}),
@@ -44,12 +49,71 @@ function fixture(root = path.resolve('context-launch-fixture'),file = path.resol
       assert.deepEqual(args,[document.uri.toString()]);
       return state.main;
     },
-    workbench:{hasActiveRunsOrTasks:()=>false,listRunConfigurations:()=>state.saved,start:async options=>savedRuns.push(options)}
+    workbench:{hasActiveRunsOrTasks:()=>false,listRunConfigurations:()=>state.saved,start:async options=>savedRuns.push(options),
+      getSnapshot:()=>({projects:[{uri:folder.uri.toString()}]})}
   };
   const testing = {snapshot:()=>state.tests,discover:async()=>state.discovered,run:async options=>testRuns.push(options)};
-  const handler = registerJavaContextLaunch(vscode,{java,testing});
+  const handler = registerJavaContextLaunch(vscode,{java,testing,temporaryConfigurations});
   return {vscode,java,testing,document,editor,folder,state,commands,launches,savedRuns,testRuns,errors,prompts,fallbacks,handler};
 }
+
+test('a confirmed context main becomes one bounded temporary configuration after successful launch', async t=>{
+  const temporaryConfigurations=createTemporaryRunConfigurations();
+  const f=fixture(path.resolve('context-launch-fixture'),undefined,temporaryConfigurations);
+  t.after(()=>f.handler.dispose());
+  f.state.main=[{mainClass:'fixture.Main',projectName:'compiled-project',range:range(2,2)}];
+  f.state.symbols=[type('Main',1,7,[method('main(String[])',2,6)])];
+  await f.commands.get(RUN_CONTEXT)();
+  await f.commands.get(DEBUG_CONTEXT)();
+  assert.equal(temporaryConfigurations.list().length,1);
+  assert.equal(temporaryConfigurations.list()[0].mainClass,'fixture.Main');
+  assert.equal(temporaryConfigurations.list()[0].projectUri,f.folder.uri.toString());
+  for(let n=0;n<6;n++) temporaryConfigurations.record({projectUri:f.folder.uri.toString(),
+    name:'Another'+n,mainClass:'fixture.Another'+n,projectName:'compiled-project'});
+  assert.equal(temporaryConfigurations.list().length,5);
+  assert.equal(temporaryConfigurations.list().some(row=>row.mainClass==='fixture.Main'),false);
+});
+
+test('main CodeLens targets its own source line and still requires a JDT-confirmed launch', async t=>{
+  const f=fixture(); t.after(()=>f.handler.dispose());
+  const source=['class First {','  public static void main(String[] args) {}','}',
+    'class Second {','  public static void main(String[] args) {}','}'].join('\n');
+  f.document.getText=()=>source;
+  f.state.main=[{mainClass:'fixture.First',projectName:'compiled-project',range:range(1,1)},
+    {mainClass:'fixture.Second',projectName:'compiled-project',range:range(4,4)}];
+  f.state.symbols=[type('First',0,2,[method('main(String[])',1,1)]),
+    type('Second',3,5,[method('main(String[])',4,4)])];
+  f.editor.selection.active=point(1);
+  const lenses=f.state.provider.provideCodeLenses(f.document);
+  assert.equal(lenses.length,4);
+  assert.equal(lenses[2].range.start.line,4);
+  await f.commands.get(lenses[2].command.command)(lenses[2].command.arguments[0]);
+  assert.equal(f.launches[0][1].mainClass,'fixture.Second');
+  f.state.tests={state:'ready',tests:[{uri:f.document.uri.toString(),className:'fixture.Second',
+    projectId:'compiled-project',framework:'junit',nativeId:'whole-class',kind:'container'}]};
+  await f.commands.get(lenses[2].command.command)(lenses[2].command.arguments[0]);
+  assert.equal(f.launches[1][1].mainClass,'fixture.Second');
+  assert.equal(f.testRuns.length,0);
+  assert.deepEqual(mainCodeLensOffsets('// static void main(\nclass X {}'),[]);
+  f.state.main=[];
+  await f.commands.get(lenses[0].command.command)(lenses[0].command.arguments[0]);
+  assert.match(f.errors[0],/did not confirm a main method/);
+  assert.deepEqual(f.fallbacks,[]);
+});
+
+test('main CodeLens rejects a clicked source line outside every JDT main range when symbols are unavailable', async t=>{
+  const f=fixture(); t.after(()=>f.handler.dispose());
+  f.document.getText=()=>['class First {','  public static void main(String[] args) {}','}'].join('\n');
+  f.state.symbols=[];
+  f.state.main=[{mainClass:'fixture.Other',projectName:'compiled-project',range:range(9,9)}];
+  const clicked=f.state.provider.provideCodeLenses(f.document)[0];
+  assert.equal(clicked.range.start.line,1);
+  await f.commands.get(clicked.command.command)(clicked.command.arguments[0]);
+  assert.equal(f.launches.length,0);
+  assert.equal(f.savedRuns.length,0);
+  assert.equal(f.fallbacks.length,0);
+  assert.match(f.errors[0],/did not confirm a main method/);
+});
 
 test('active Java launch chooses the enclosing JDT-confirmed main and its matching saved configuration', async t=>{
   const f = fixture();

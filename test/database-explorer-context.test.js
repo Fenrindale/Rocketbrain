@@ -17,19 +17,25 @@ class TreeItem {
 }
 class ThemeIcon { constructor(id) { this.id = id; } }
 const profile = { id: 'saved', name: 'Saved source', database: 'app', writeProtection: { connectionReadOnly: false } };
-const table = { name: 'orders', kind: 'table', columns: [{ name: 'id', type: 'INT', primaryKey: true }] };
+const table = { name: 'orders', kind: 'table', columns: [{ name: 'id', type: 'INT', primaryKey: true }],
+  indexes: [{ name: 'PRIMARY', primaryKey: true, unique: true, columns: [{ name: 'id' }] }] };
 
-function fixture() {
+function fixture({ withoutPrimaryKey = false } = {}) {
   const calls = [], errors = [], registered = new Map();
   const row = { id: profile.id, revision: 3, profile: structuredClone(profile) };
   const state = { mysql: true, sampleData: false, label: 'Live source', profile: structuredClone(profile),
     tableLayoutConnection: 'connection-1', epoch: 7, metadata: { database: 'app', refresh: { staleObjects: [] } },
     schema: [structuredClone(table)] };
+  if (withoutPrimaryKey) {
+    state.schema[0].indexes = [];
+    state.schema[0].columns[0].primaryKey = false;
+  }
   const vscode = { EventEmitter, TreeItem, ThemeIcon,
     TreeItemCollapsibleState: { None: 0, Collapsed: 1, Expanded: 2 },
     workspace: { isTrusted: true },
     env: { clipboard: { async writeText(text) { calls.push(['clipboard', text]); } } },
-    window: { async showErrorMessage(message) { errors.push(message); } },
+    window: { async showErrorMessage(message) { errors.push(message); },
+      async showQuickPick(items) { state.picks = items; return items.find(item => item.label === state.pickLabel); } },
     commands: { async executeCommand(command, ...args) { calls.push([command, ...args]); return command; },
       registerCommand(command, handler) { registered.set(command, handler); return { dispose() { registered.delete(command); } }; } } };
   const group = { kind: 'group', group: '', id: 'group:' };
@@ -53,6 +59,12 @@ function fixture() {
   const column = tree.getChildren(tableNode)[0];
   return { calls, errors, registered, row, state, vscode, tree, saved, schema, tableNode, column,
     database, dbConnections, actions };
+}
+
+function menuMatchesNode(item, contextValue) {
+  const selectors = [...(item.when || '').matchAll(/viewItem (?:== ([\w.]+)|=~ \/([^/]+)\/)/g)];
+  return selectors.some(([, exact, pattern]) => exact === contextValue ||
+    (pattern && new RegExp(pattern).test(contextValue)));
 }
 
 test('Explorer shows saved source > schema > table > column and passes the exact table node on open', () => {
@@ -109,6 +121,115 @@ test('Explorer routes each supported action to the selected node and preserves r
   f.calls[7][1].assertSource();
   assert.deepEqual(f.calls[8][1], { table: 'orders', connectionEpoch: 7 });
   assert.equal(f.calls[9][1], '`app`.`orders`.`id`');
+});
+
+test('Explorer New opens node-specific reviewed designer drafts and blocks an existing primary key', async () => {
+  const f = fixture();
+  await f.actions.newColumn(f.tableNode);
+  await f.actions.newIndex(f.column);
+  await f.actions.newForeignKey(f.tableNode);
+  assert.deepEqual(f.calls.map(call => [call[0], call[1].seedNew, call[1].seedColumn]), [
+    ['rocketbrain.schema.editTable', 'column', undefined],
+    ['rocketbrain.schema.editTable', 'index', 'id'],
+    ['rocketbrain.schema.editTable', 'foreignKey', undefined]
+  ]);
+  f.calls[0][1].assertSource();
+  f.state.epoch++;
+  assert.throws(() => f.calls[1][1].assertSource(), /changed/);
+  f.state.epoch--;
+  await assert.rejects(f.actions.newPrimaryKey(f.tableNode), /already has a primary key/);
+  await assert.rejects(f.actions.newColumn(f.column), /correct Database Explorer node/);
+  await assert.rejects(f.actions.newForeignKey(f.column), /correct Database Explorer node/);
+  await assert.rejects(f.actions.newIndex(f.schema), /correct Database Explorer node/);
+});
+
+test('Explorer New toolbar and Alt+Insert route selected node, empty Explorer, and writable choices', async () => {
+  const f = fixture({ withoutPrimaryKey: true });
+  f.state.pickLabel = 'Primary Key';
+  f.database.selectedDatabaseExplorerItem = () => f.tableNode;
+  await f.actions.newObject();
+  assert.ok(f.state.picks.some(item => item.label === 'Primary Key'));
+  assert.equal(f.calls[0][1].seedNew, 'primaryKey');
+  assert.equal(f.calls[0][1].seedColumn, undefined);
+  f.state.pickLabel = 'Index';
+  await f.actions.newObject(f.column);
+  assert.deepEqual(f.state.picks.filter(item => ['Column', 'Index', 'Primary Key', 'Foreign Key'].includes(item.label))
+    .map(item => item.label), ['Index']);
+  assert.equal(f.calls[1][1].seedColumn, 'id');
+  f.state.pickLabel = 'Table';
+  await f.actions.newObject(f.schema);
+  assert.equal(f.calls[2][0], 'rocketbrain.schema.createTable');
+  f.calls[2][1].assertSource();
+  f.state.profile.writeProtection.connectionReadOnly = true;
+  await f.actions.newObject(f.tableNode);
+  assert.ok(!f.state.picks.some(item => item.label === 'Column'));
+  f.database.selectedDatabaseExplorerItem = () => undefined;
+  f.state.pickLabel = 'Data Source';
+  await f.actions.newObject();
+  assert.equal(f.calls[3][0], 'rocketbrain.connections.add');
+  f.database.selectedDatabaseExplorerItem = () => ({ kind: 'group' });
+  await f.actions.newObject();
+  assert.equal(f.calls[4][0], 'rocketbrain.connections.add');
+});
+
+test('Explorer New excludes read-only and view nodes while retaining their inspection actions', async () => {
+  const f = fixture();
+  f.state.profile.writeProtection.connectionReadOnly = true;
+  const readOnlySchema = f.tree.getChildren(f.saved).find(item => item.kind === 'schema');
+  const readOnlyTable = f.tree.getChildren(readOnlySchema)[0];
+  const readOnlyColumn = f.tree.getChildren(readOnlyTable)[0];
+  assert.deepEqual([readOnlySchema.contextValue, readOnlyTable.contextValue, readOnlyColumn.contextValue],
+    ['rocketbrain.schemaReadOnly', 'rocketbrain.tableReadOnly', 'rocketbrain.tableColumnReadOnly']);
+  f.state.pickLabel = 'Column';
+  f.database.selectedDatabaseExplorerItem = () => readOnlyTable;
+  await f.actions.newObject();
+  assert.ok(!f.state.picks.some(item => item.label === 'Column'));
+  f.state.profile.writeProtection.connectionReadOnly = false;
+  f.state.schema = [{ name: 'orders_view', kind: 'view', columns: [{ name: 'id', type: 'INT' }], indexes: [] }];
+  const view = f.tree.getChildren(f.schema)[0];
+  const viewColumn = f.tree.getChildren(view)[0];
+  assert.deepEqual([view.contextValue, viewColumn.contextValue], ['rocketbrain.view', 'rocketbrain.viewColumn']);
+  await f.actions.newObject(view);
+  assert.ok(!f.state.picks.some(item => item.label === 'Column'));
+  const menus = manifest.contributes.menus['view/item/context'];
+  const newMenu = menus.find(item => item.submenu === 'rocketbrain.db.explorer.newObjectMenu');
+  for (const item of [readOnlySchema, readOnlyTable, readOnlyColumn, view, viewColumn]) {
+    assert.ok(!menuMatchesNode(newMenu, item.contextValue), item.contextValue);
+  }
+  const commandMenus = command => menus.filter(item => item.command === command &&
+    item.when?.includes('view == rocketbrain.databases'));
+  for (const item of [readOnlyTable, view]) {
+    assert.ok(commandMenus(commands.editData).some(menu => menuMatchesNode(menu, item.contextValue)));
+    assert.ok(commandMenus(commands.copyReference).some(menu => menuMatchesNode(menu, item.contextValue)));
+  }
+  assert.ok(commandMenus(commands.goToDdl).some(menu => menuMatchesNode(menu, viewColumn.contextValue)));
+  f.state.profile.writeProtection.connectionReadOnly = true;
+  const readOnlyView = f.tree.getChildren(f.schema)[0];
+  const readOnlyViewColumn = f.tree.getChildren(readOnlyView)[0];
+  assert.deepEqual([readOnlyView.contextValue, readOnlyViewColumn.contextValue],
+    ['rocketbrain.viewReadOnly', 'rocketbrain.viewColumnReadOnly']);
+  for (const item of [readOnlyView, readOnlyViewColumn]) {
+    assert.ok(!menuMatchesNode(newMenu, item.contextValue));
+  }
+  assert.ok(commandMenus(commands.goToDdl).some(menu => menuMatchesNode(menu, readOnlyViewColumn.contextValue)));
+  f.tree.dispose();
+});
+
+test('Explorer New on SQLite demo retains global Data Source and JDBC Driver choices', async () => {
+  const f = fixture();
+  f.state.mysql = false;
+  f.state.sampleData = true;
+  f.state.profile = null;
+  const demo = f.tree.getChildren().find(item => item.kind === 'database');
+  f.database.selectedDatabaseExplorerItem = () => demo;
+  f.state.pickLabel = 'Data Source';
+  await f.actions.newObject();
+  assert.deepEqual(f.state.picks.map(item => item.label), ['Data Source', 'JDBC Driver']);
+  assert.equal(f.calls[0][0], 'rocketbrain.connections.add');
+  f.state.pickLabel = 'JDBC Driver';
+  await f.actions.newObject();
+  assert.equal(f.calls[1][0], 'rocketbrain.jdbc.addDriver');
+  f.tree.dispose();
 });
 
 test('Explorer source management preserves the exact saved profile selection', async () => {
@@ -183,7 +304,15 @@ test('Explorer manifest contributes each command at its supported node and remov
   const placed = (command, node) => menus.some(item => item.command === command &&
     item.when.includes('viewItem == ' + node));
   assert.ok(placed(commands.newConsole, 'rocketbrain.connectionProfile'));
-  assert.ok(placed(commands.newTable, 'rocketbrain.schema'));
+  const newMenu = manifest.contributes.menus['rocketbrain.db.explorer.newObjectMenu'];
+  assert.ok(menus.some(item => item.submenu === 'rocketbrain.db.explorer.newObjectMenu' &&
+    item.when.includes('viewItem == rocketbrain.schema') && item.when.includes('viewItem == rocketbrain.table')));
+  for (const command of [commands.newTable, commands.newColumn, commands.newIndex,
+    commands.newPrimaryKey, commands.newForeignKey]) assert.ok(newMenu.some(item => item.command === command));
+  assert.ok(manifest.contributes.menus['view/title'].some(item => item.command === commands.newObject &&
+    item.when.includes('view == rocketbrain.databases')));
+  assert.ok(manifest.contributes.menus['view/title'].some(item => item.command === 'rocketbrain.connections.add' &&
+    item.when.includes('view == rocketbrain.databases')));
   assert.ok(placed(commands.editData, 'rocketbrain.table'));
   assert.ok(placed(commands.goToDdl, 'rocketbrain.tableColumn'));
   assert.ok(placed(commands.rename, 'rocketbrain.tableColumn'));

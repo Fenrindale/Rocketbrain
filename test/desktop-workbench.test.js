@@ -294,6 +294,38 @@ test('Search Everywhere header and Navigate entry open one central popup with ta
   assert.ok(workbench.events.some(event => event[1] === 'workbench.action.findInFiles' && event[2]?.query === 'needle'));
 });
 
+test('Search Everywhere Text filter exposes case, word and regex controls to its collector', async () => {
+  const queries = [];
+  const workbench = createWorkbench('intellij', false, 1, [], { externalCommands: {
+    'rocketbrain.searchEverywhere.collect': request => { queries.push(request);
+      return { revision: request.revision, items: [] }; },
+    'rocketbrain.searchEverywhere.closeSession': () => {}
+  } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-search-backdrop')?.children[0];
+  const find = predicate => descendants(dialog()).find(predicate);
+  const button = label => find(element => element.tag === 'button' && element.textContent === label);
+  await workbench.commands.executeCommand('rocketbrain.desktop.searchEverywhereDialog'); await flush();
+  button('Text').click(); await flush();
+  button('Filter').click();
+  for (const label of ['Match case', 'Whole words', 'Regular expression']) {
+    const checkbox = find(element => element.tag === 'input' && element.attributes.get('aria-label') === label);
+    assert.ok(checkbox);
+    checkbox.checked = true; checkbox.listeners.get('change')(); await flush();
+  }
+  for (const key of ['matchCase', 'wholeWords', 'regex']) assert.equal(queries.at(-1).textOptions[key], true);
+  button('Files').click(); await flush(); button('Text').click(); await flush();
+  for (const key of ['matchCase', 'wholeWords', 'regex']) assert.equal(queries.at(-1).textOptions[key], true);
+  const input = find(element => element.attributes.get('aria-label') === 'Search Everywhere query');
+  input.value = 'n\\w+dle'; input.listeners.get('input')(); button('Text').click(); await flush();
+  button('Open in Find').click(); await flush();
+  const findCommand = workbench.events.find(event => event[1] === 'workbench.action.findInFiles');
+  assert.equal(findCommand[2].query, 'n\\w+dle');
+  assert.equal(findCommand[2].isRegex, true);
+  assert.equal(findCommand[2].isCaseSensitive, true);
+  assert.equal(findCommand[2].matchWholeWord, true);
+});
+
 test('Search Everywhere discards late results and Escape closes the popup session', async () => {
   let workbench, releaseOld;
   const closed = [];
@@ -1791,7 +1823,11 @@ test('Run menu and header picker open one central configuration dialog with draf
     configurations: [{ id: 'cfg-1', name: 'Main', type: 'application', dirty: false, created: false, invalid: false }],
     selected: { id: 'cfg-1', type: 'application', name: 'Main', projectUri: 'file:///project',
       mainClass: 'com.example.Main', projectName: 'project', javaHome: 'C:\\jdk', args: [], vmArgs: [],
+      created: false, springProfiles: [], springProfileSource: 'environment',
       environmentKeys: ['TOKEN'], beforeLaunch: null, beforeLaunchTaskId: null, beforeLaunchChoices: [] },
+    templates: [{ id: 'application', label: 'Application', create: true },
+      { id: 'spring-boot', label: 'Spring Boot', create: true },
+      { id: 'junit', label: 'JUnit', create: false, reason: 'Use the Java Tests tool window.' }],
     projects: [{ uri: 'file:///project', name: 'project', tool: 'maven', jdk: 'C:\\jdk', buildOnly: false }],
     problem: null, lastApply: null, actions: { add: true, apply: false, ok: true, run: true, cancel: true }
   };
@@ -1806,6 +1842,17 @@ test('Run menu and header picker open one central configuration dialog with draf
         Object.assign(snapshot.selected, request.values);
         snapshot.configurations[0].name = snapshot.selected.name;
         snapshot.configurations[0].dirty = true;
+      }
+      if (request.action === 'add' && request.template === 'spring-boot') {
+        snapshot.selectedId = 'draft-spring';
+        snapshot.selected = { ...snapshot.selected, id: 'draft-spring', type: 'spring-boot', created: true,
+          springProfiles: [], springProfileSource: 'environment' };
+        snapshot.configurations.push({ id: 'draft-spring', name: snapshot.selected.name, type: 'spring-boot',
+          dirty: true, created: true, invalid: false });
+      }
+      if (request.action === 'setSpringProfiles') {
+        snapshot.selected.springProfiles = request.profiles;
+        snapshot.selected.springProfileSource = request.profileSource;
       }
       if (request.action === 'apply') snapshot.lastApply = { attempted: 1, applied: 1, partial: false };
       return structuredClone(snapshot);
@@ -1830,6 +1877,10 @@ test('Run menu and header picker open one central configuration dialog with draf
     preventDefault() { preventedAdd = true; }, stopPropagation() {} });
   await flush();
   assert.equal(preventedAdd, true);
+  assert.ok(action('Spring Boot'));
+  assert.equal(action('JUnit').disabled, true);
+  action('Application').click();
+  await flush();
   assert.equal(calls.some(row => row[0] === 'add' && row[1].template === 'application'), true);
   find('Name').value = 'Renamed';
   action('Apply').click();
@@ -1844,6 +1895,15 @@ test('Run menu and header picker open one central configuration dialog with draf
   workbench.button('Main').click();
   await flush(); await flush();
   assert.equal(calls.filter(row => row[0] === 'open').length, 2, 'the header Edit Configurations route uses the same dialog');
+  const reopened = descendants(workbench.root).find(element => element.className.includes('rb-run-config-dialog'));
+  const reopenedAction = label => descendants(reopened).find(element => element.tag === 'button' && element.textContent === label);
+  const reopenedField = label => descendants(reopened).find(element => element.attributes.get('aria-label') === label);
+  reopenedAction('+').click(); await flush();
+  reopenedAction('Spring Boot').click(); await flush();
+  assert.ok(reopenedField('Active profiles (comma separated)'));
+  reopenedField('Active profiles (comma separated)').value = 'dev, local';
+  reopenedAction('Apply').click(); await flush(); await flush();
+  assert.deepEqual(Array.from(calls.find(row => row[0] === 'setSpringProfiles')[1].profiles), ['dev', 'local']);
 });
 
 test('File Project Structure and Windows chord open one staged Java module editor', async () => {

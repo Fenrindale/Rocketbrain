@@ -239,7 +239,19 @@ function registerDatabaseServices(context, vscode, { database, dbConnections, ge
   }
   async function openOutput(node) {
     const target = activeNode(node);
-    if (target?.kind === 'session' || target?.kind === 'client') currentSession(target);
+    if (target?.kind === 'client') {
+      const session = currentSession(target);
+      const client = session.clients.find(row => target.resultId !== undefined
+        ? row.kind === 'table' && row.resultId === target.resultId
+        : row.kind === 'sql' && row.uri === target.uri);
+      if (!client) throw Error('The database client changed. Refresh Services and select it again.');
+      const source = currentSource(target);
+      return vscode.commands.executeCommand('rocketbrain.showDatabaseOutput', {
+        kind: 'client', sessionId: session.id, uri: client.uri, resultId: client.resultId,
+        label: client.label, sourceLabel: source.name
+      });
+    }
+    if (target?.kind === 'session') currentSession(target);
     else if (target?.kind === 'source') currentSource(target);
     return vscode.commands.executeCommand('rocketbrain.showDatabaseOutput');
   }

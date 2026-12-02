@@ -65,6 +65,107 @@ test('the Database Output command opens the native result container on its Outpu
   assert.equal(messages.at(-1).type, 'focusResults');
 });
 
+test('Services chooses the exact SQL client output and leaves a new client empty', async () => {
+  const messages = [];
+  let receive;
+  const vscode = {
+    Uri: { joinPath: (...parts) => path.posix.join(...parts) },
+    commands: { executeCommand: async () => undefined },
+    window: { showErrorMessage: message => assert.fail(message) }
+  };
+  const results = new ResultsView(vscode, { extensionUri: '/extension', subscriptions: [] });
+  const view = { visible: true, show() {}, onDidDispose() {}, webview: {
+    cspSource: 'https://rocketbrain.test', asWebviewUri: uri => uri,
+    postMessage: message => messages.push(structuredClone(message)),
+    onDidReceiveMessage: handler => { receive = handler; return { dispose() {} }; }
+  } };
+  results.resolveWebviewView(view);
+  await receive({ type: 'ready' });
+  const first = results.begin('SELECT 1', 'First source · session-a',
+    { sessionId: 'session-a', queryEditor: { uri: 'file:/a.sql' } });
+  results.finish(first, { columns: ['value'], rows: [[1]], rowCount: 1 });
+  const second = results.begin('SELECT 2', 'Second source · session-b',
+    { sessionId: 'session-b', queryEditor: { uri: 'file:/b.sql' } });
+  results.finish(second, { columns: ['value'], rows: [[2]], rowCount: 1 });
+  await results.focusDatabaseOutput({ kind: 'client', sessionId: 'session-b', uri: 'file:/b.sql',
+    label: 'b.sql', sourceLabel: 'Second source' });
+  const selected = messages.findLast(message => message.type === 'databaseOutput');
+  assert.equal(selected.activeClientId, results.history[1].clientId);
+  assert.deepEqual(selected.selectedClient, { id: results.history[1].clientId,
+    label: 'b.sql', sourceLabel: 'Second source' });
+  assert.equal(selected.selectClient, true);
+
+  await results.focusDatabaseOutput({ kind: 'client', sessionId: 'session-c', uri: 'file:/new.sql',
+    label: 'new.sql', sourceLabel: 'Third source' });
+  const empty = messages.findLast(message => message.type === 'databaseOutput');
+  assert.match(empty.activeClientId, /^[a-f0-9]{16}$/);
+  assert.equal(empty.selectedClient.label, 'new.sql');
+  assert.equal(empty.entries.some(entry => entry.clientId === empty.activeClientId), false);
+  results.begin('SELECT 3', 'Third source · session-c',
+    { sessionId: 'session-c', queryEditor: { uri: 'file:/new.sql' } });
+  const firstExecution = messages.findLast(message => message.type === 'databaseOutput');
+  assert.equal(firstExecution.selectClient, false);
+  assert.equal(firstExecution.selectedClient.id, firstExecution.activeClientId);
+  assert.equal(firstExecution.selectedClient.label, 'new.sql');
+  assert.throws(() => results.focusDatabaseOutput({ kind: 'client', sessionId: 'session-b',
+    resultId: 999, label: 'missing table' }), /table result changed/i);
+  assert.throws(() => results.focusDatabaseOutput({ kind: 'client', sessionId: 'session-a',
+    resultId: second, label: 'wrong session table' }), /table result changed/i);
+  assert.throws(() => results.focusDatabaseOutput({ kind: 'client', uri: 'file:/a.sql',
+    label: 'a.sql' }), /current database client/i);
+});
+
+test('table clients on one session keep separate output identities', async () => {
+  const results = new ResultsView({ commands: { executeCommand: async () => undefined } },
+    { subscriptions: [] });
+  const first = results.begin('SELECT * FROM a', 'One · app.a', { sessionId: 'session-1', table: 'a' });
+  const second = results.begin('SELECT * FROM b', 'One · app.b', { sessionId: 'session-1', table: 'b' });
+  assert.notEqual(results.history[0].clientId, results.history[1].clientId);
+  results.recordTableBrowse(first, { browse: { sql: 'SELECT id FROM a' } });
+  results.recordTableBrowse(second, { browse: { sql: 'SELECT id FROM b' } });
+  await results.focusDatabaseOutput({ kind: 'client', sessionId: 'session-1',
+    resultId: second, label: 'app.b', sourceLabel: 'One' });
+  assert.equal(results.activeClientId, results.history[1].clientId);
+  assert.equal(results.databaseOutput.snapshot().filter(entry =>
+    entry.clientId === results.activeClientId).length, 2);
+  assert.throws(() => results.focusDatabaseOutput({ kind: 'client', sessionId: 'session-2',
+    resultId: second, label: 'app.b' }), /table result changed/i);
+});
+
+test('one SQL file rebound to another session keeps separate logs and retained output', async () => {
+  let currentSession = 'session-a';
+  const results = new ResultsView({ commands: { executeCommand: async () => undefined } },
+    { subscriptions: [] }, { querySessionForEditor: () => currentSession });
+  const uri = 'file:/shared.sql';
+  const first = results.begin('SELECT A', 'Source A · session-a',
+    { sessionId: 'session-a', queryEditor: { uri } });
+  results.finish(first, { rowCount: 1, columns: ['value'], rows: [[1]] });
+  const second = results.begin('SELECT B', 'Source B · session-b',
+    { sessionId: 'session-b', queryEditor: { uri } });
+  results.finish(second, { rowCount: 1, columns: ['value'], rows: [[2]] });
+  const [a, b] = results.databaseOutput.snapshot();
+  assert.notEqual(a.clientId, b.clientId);
+  assert.equal(a.clientUri, uri);
+  assert.equal(a.sessionId, 'session-a');
+  await results.publishQueryPlan({ raw: 'plan A' }, { sourceUri: uri, sessionId: 'session-a',
+    clientLabel: 'shared.sql', sourceLabel: 'Source A' });
+  await results.publishQueryPlan({ raw: 'plan B' }, { sourceUri: uri, sessionId: 'session-b',
+    clientLabel: 'shared.sql', sourceLabel: 'Source B' });
+  assert.deepEqual(results.queryPlans.map(plan => plan.clientId), [a.clientId, b.clientId]);
+  currentSession = 'session-a';
+  results.followQueryEditor({ document: { uri: { toString: () => uri } } });
+  assert.equal(results.activeClientId, a.clientId);
+  currentSession = 'session-b';
+  results.followQueryEditor({ document: { uri: { toString: () => uri } } });
+  assert.equal(results.activeClientId, b.clientId);
+  results.history.splice(results.history.findIndex(item => item.id === first), 1);
+  await results.focusDatabaseOutput({ kind: 'client', sessionId: 'session-a', uri,
+    label: 'shared.sql', sourceLabel: 'Source A' });
+  assert.equal(results.activeClientId, a.clientId);
+  assert.deepEqual(results.databaseOutput.snapshot().filter(entry =>
+    entry.clientId === results.activeClientId).map(entry => entry.sql), ['SELECT A']);
+});
+
 test('query plans follow their SQL editor and remain bounded in the shared Database Output view', async () => {
   const commands = [], messages = [];
   let activeEditorChanged, receive;

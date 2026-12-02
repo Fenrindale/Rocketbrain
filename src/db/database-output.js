@@ -26,6 +26,8 @@ function createDatabaseOutput() {
       if (entries.size === ENTRY_LIMIT) entries.delete(entries.keys().next().value);
       entries.set(record.id, { id: record.id, timestamp: new Date().toISOString(),
         clientId: record.clientId, clientLabel: record.clientLabel,
+        sessionId: record.sessionId, clientUri: record.clientUri,
+        sourceLabel: String(record.sourceLabel || record.source || 'Data source').split(' · ')[0].slice(0, 100),
         source: String(record.source ?? '').slice(0, MAX_MESSAGE), sql: record.sql.slice(0, MAX_SQL), status: 'running',
         message: 'Running…' });
     },

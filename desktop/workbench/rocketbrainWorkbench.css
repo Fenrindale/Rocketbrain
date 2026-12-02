@@ -1727,6 +1727,7 @@
 
 .monaco-workbench.rb-workbench .rb-run-config-sidebar {
 	box-sizing: border-box;
+	position: relative;
 	flex: 0 0 240px;
 	min-width: 0;
 	border-right: 1px solid var(--vscode-panel-border, var(--rb-border));
@@ -1735,6 +1736,24 @@
 
 .monaco-workbench.rb-workbench .rb-run-config-tools { display: flex; gap: 4px; padding: 6px; border-bottom: 1px solid var(--vscode-panel-border, var(--rb-border)); }
 .monaco-workbench.rb-workbench .rb-run-config-tools .rb-clone-button { min-width: 29px; padding: 3px 7px; }
+.monaco-workbench.rb-workbench .rb-run-config-template-chooser {
+	position: absolute;
+	z-index: 3;
+	top: 36px;
+	left: 6px;
+	width: min(240px, calc(100% - 12px));
+	max-height: 320px;
+	overflow: auto;
+	padding: 4px 0;
+	border: 1px solid var(--vscode-menu-border, var(--vscode-panel-border, var(--rb-border)));
+	border-radius: 5px;
+	background: var(--vscode-menu-background, var(--vscode-sideBar-background));
+	box-shadow: 0 5px 14px var(--vscode-widget-shadow);
+}
+.monaco-workbench.rb-workbench .rb-run-config-template-chooser .rb-run-config-tree-item:disabled {
+	opacity: .55;
+	cursor: default;
+}
 .monaco-workbench.rb-workbench .rb-run-config-tree-heading { padding: 9px 8px 4px; font-weight: 600; }
 .monaco-workbench.rb-workbench .rb-run-config-tree-item {
 	display: block;

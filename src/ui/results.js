@@ -3,7 +3,7 @@
   const vscode = acquireVsCodeApi();
   const canOpenObjectDefinition = document.body.dataset.resultObjectDefinition === 'true';
   let history = [], currentId = null, editingCell = null, requestSequence = 0;
-  let databaseOutputEntries = [], queryPlans = [], activeClientId, clientFilter = 'active';
+  let databaseOutputEntries = [], queryPlans = [], activeClientId, clientFilter = 'active', selectedOutputClient;
   const planViewState = new Map();
   let renderedWindow, scrollTop = 0;
   let gridTabCell;
@@ -59,23 +59,36 @@
   }
   function renderClientSelector() {
     const clients = new Map();
-    for (const record of [...history, ...databaseOutputEntries, ...queryPlans]) {
-      if (record.clientId) clients.set(record.clientId, record.clientLabel || record.source || 'SQL console');
+    for (const record of [...queryPlans, ...databaseOutputEntries, ...history]) {
+      if (record.clientId) clients.set(record.clientId, {
+        label: record.clientLabel || record.source || 'SQL console',
+        sourceLabel: record.sourceLabel || record.source?.split(' · ')[0] || 'Data source'
+      });
     }
+    if (selectedOutputClient?.id) clients.set(selectedOutputClient.id,
+      { label: selectedOutputClient.label, sourceLabel: selectedOutputClient.sourceLabel });
     const selector = $('database-output-client');
     const selected = clientFilter === 'active' || clientFilter === 'all' || clients.has(clientFilter) ? clientFilter : 'active';
     clientFilter = selected;
-    selector.replaceChildren(...[
-      { value: 'active', label: 'Active editor' },
-      { value: 'all', label: 'All clients' },
-      ...[...clients].map(([value, label]) => ({ value, label })),
-      { value: '__manage_sessions__', label: 'Manage Sessions…' }
-    ].map(({ value, label }) => {
+    const option = (value, label) => {
       const option = document.createElement('option');
       option.value = value;
       option.textContent = label;
       return option;
-    }));
+    };
+    const groups = new Map();
+    for (const [id, client] of clients) {
+      const name = String(client.sourceLabel || 'Data source').slice(0, 100);
+      if (!groups.has(name)) groups.set(name, []);
+      groups.get(name).push(option(id, client.label));
+    }
+    selector.replaceChildren(option('active', 'Active editor'), option('all', 'All clients'),
+      ...[...groups].map(([name, options]) => {
+        const group = document.createElement('optgroup');
+        group.label = name;
+        group.append(...options);
+        return group;
+      }), option('__manage_sessions__', 'Manage Sessions…'));
     selector.value = selected;
     selector.disabled = Boolean(editingCell || clients.size === 0);
   }
@@ -2701,7 +2714,13 @@
   window.addEventListener('message', event => {
     if (event.data?.type === 'databaseOutput') {
       if (Array.isArray(event.data.entries)) databaseOutputEntries = event.data.entries;
-      if (activeClientId !== event.data.activeClientId && clientFilter !== 'all') clientFilter = 'active';
+      const changed = activeClientId !== event.data.activeClientId;
+      if (event.data.selectedClient?.id) selectedOutputClient = event.data.selectedClient;
+      if (event.data.selectClient && selectedOutputClient) clientFilter = selectedOutputClient.id;
+      else if (changed) {
+        selectedOutputClient = undefined;
+        if (clientFilter !== 'all') clientFilter = 'active';
+      }
       activeClientId = event.data.activeClientId;
       renderClientSelector();
       renderDatabaseOutput();

@@ -35,6 +35,9 @@ class SchemaTree {
       item.catalogEpoch === binding.catalogEpoch && item.catalogDatabase === binding.catalogDatabase &&
       item.catalogProfileId === binding.catalogProfileId && item.catalogOffline === binding.catalogOffline;
   }
+  readOnlyCatalog() {
+    return Boolean(this.state.mysql && this.state.profile?.writeProtection?.connectionReadOnly);
+  }
   schemaItem(parent) {
     const { vscode } = this;
     const binding = this.catalogBinding();
@@ -43,7 +46,7 @@ class SchemaTree {
     node.id = JSON.stringify([binding.catalogConnection ?? 'database', 'schema', binding.catalogDatabase]);
     node.parent = parent;
     node.kind = 'schema';
-    node.contextValue = 'rocketbrain.schema';
+    node.contextValue = this.readOnlyCatalog() ? 'rocketbrain.schemaReadOnly' : 'rocketbrain.schema';
     node.schemaName = binding.catalogDatabase;
     node.iconPath = new vscode.ThemeIcon('symbol-namespace');
     node.description = binding.catalogOffline ? 'offline metadata active' : undefined;
@@ -95,7 +98,9 @@ class SchemaTree {
       item.kind = 'column';
       item.description = col.type + (col.primaryKey ? ' · PK' : '');
       item.iconPath = new vscode.ThemeIcon(col.primaryKey ? 'key' : 'symbol-field');
-      item.contextValue = 'rocketbrain.tableColumn';
+      item.contextValue = parent.table.kind === 'view'
+        ? (this.readOnlyCatalog() ? 'rocketbrain.viewColumnReadOnly' : 'rocketbrain.viewColumn')
+        : (this.readOnlyCatalog() ? 'rocketbrain.tableColumnReadOnly' : 'rocketbrain.tableColumn');
       item.table = parent.table;
       item.column = col;
       item.catalogTableFingerprint = parent.catalogTableFingerprint;
@@ -113,7 +118,9 @@ class SchemaTree {
       item.id = JSON.stringify([state.tableLayoutConnection ?? 'database', parent.schemaName ?? 'main', table.name]);
       item.parent = parent;
       item.kind = 'table';
-      item.contextValue = 'rocketbrain.table';
+      item.contextValue = state.mysql && table.kind === 'view'
+        ? (this.readOnlyCatalog() ? 'rocketbrain.viewReadOnly' : 'rocketbrain.view')
+        : (this.readOnlyCatalog() ? 'rocketbrain.tableReadOnly' : 'rocketbrain.table');
       item.table = table;
       item.catalogTableFingerprint = JSON.stringify(table);
       item.iconPath = new vscode.ThemeIcon('table');

@@ -103,6 +103,50 @@ test('popup Text tab returns bounded line matches and type filters are applied b
   navigation.dispose();
 });
 
+test('Text tab passes case, whole-word and regex options through to bounded file matches', async () => {
+  const f = fixture();
+  const navigation = registerNavigation(f.vscode, f.context, { desktop: true });
+  const collect = f.handlers.get('rocketbrain.searchEverywhere.collect');
+  const request = { sessionId: 'popup:text-options', tab: 'text', scope: 'project' };
+  try {
+    const insensitive = await collect({ ...request, revision: 0, query: 'NEEDLE' });
+    assert.equal(insensitive.items.length, 1);
+    const sensitive = await collect({ ...request, revision: 1, query: 'NEEDLE',
+      textOptions: { matchCase: true } });
+    assert.deepEqual(sensitive.items, []);
+    const whole = await collect({ ...request, revision: 2, query: 'need',
+      textOptions: { wholeWords: true } });
+    assert.deepEqual(whole.items, []);
+    const regex = await collect({ ...request, revision: 3, query: 'n\\w+dle',
+      textOptions: { regex: true, matchCase: true } });
+    assert.equal(regex.items.length, 1);
+    await f.handlers.get('rocketbrain.searchEverywhere.openResult')({ sessionId: request.sessionId,
+      id: regex.items[0].id });
+    assert.equal(f.opened.at(-1)[1].selection.end.character - f.opened.at(-1)[1].selection.start.character, 6);
+    const multiline = await collect({ ...request, revision: 4, query: 'needle\\n void',
+      textOptions: { regex: true } });
+    assert.equal(multiline.items.length, 1);
+    await f.handlers.get('rocketbrain.searchEverywhere.openResult')({ sessionId: request.sessionId,
+      id: multiline.items[0].id });
+    assert.equal(f.opened.at(-1)[1].selection.end.line, 1);
+    assert.equal(f.opened.at(-1)[1].selection.end.character, 5);
+  } finally { navigation.dispose(); }
+});
+
+test('All tab retains its literal text fallback when Text-only options are enabled or the query is long', async () => {
+  const f = fixture();
+  const navigation = registerNavigation(f.vscode, f.context, { desktop: true });
+  const collect = f.handlers.get('rocketbrain.searchEverywhere.collect');
+  try {
+    const found = await collect({ sessionId: 'popup:all-options', revision: 0, query: 'NEEDLE',
+      tab: 'all', scope: 'project', textOptions: { matchCase: true, regex: true } });
+    assert.ok(found.items.some(item => item.type === 'text'));
+    const long = await collect({ sessionId: 'popup:all-options', revision: 1,
+      query: 'n'.repeat(129), tab: 'all', scope: 'project' });
+    assert.deepEqual(long.items, []);
+  } finally { navigation.dispose(); }
+});
+
 test('older symbol searches cannot overwrite a newer popup revision or reopen their results', async () => {
   const f = fixture();
   let releaseOld;

@@ -19,6 +19,16 @@ const localPath = (root,file) => {
 };
 const methodName = symbol => symbol?.name?.split('(')[0]?.trim();
 
+function mainCodeLensOffsets(source) {
+  if (typeof source !== 'string' || source.length > MAX_SOURCE) return [];
+  const {tokens,issues} = lexJava(source);
+  if (issues.length) return [];
+  const positions=[];
+  for(let i=0;i<tokens.length-3;i++) if(tokens[i].text==='static' && tokens[i+1].text==='void' &&
+    tokens[i+2].text==='main' && tokens[i+3].text==='(') positions.push(tokens[i+2].start);
+  return positions;
+}
+
 function sourceScopes(symbols,kinds,point) {
   const types = new Set([kinds.Class,kinds.Enum,kinds.Interface,kinds.Struct]);
   let scopes = [], method;
@@ -91,12 +101,12 @@ function testsAtCursor(tests,symbols,kinds,position) {
   return inClass.filter(item=>!item.methodName && item.kind === 'container');
 }
 
-function registerJavaContextLaunch(vscode,{java,testing,getMode = ()=>'intellij'}) {
+function registerJavaContextLaunch(vscode,{java,testing,getMode = ()=>'intellij',temporaryConfigurations = null}) {
   let disposed = false, selecting = false;
   const fallback = debug => vscode.commands.executeCommand(debug ? 'rocketbrain.java.workbench.debug' : 'rocketbrain.java.workbench.run');
   const languageKinds = vscode.SymbolKind;
 
-  async function context(debug) {
+  async function context(debug,target) {
     if (disposed || selecting || getMode() !== 'intellij' || !vscode.workspace.isTrusted) return;
     const editor = vscode.window.activeTextEditor;
     const document = editor?.document;
@@ -106,10 +116,13 @@ function registerJavaContextLaunch(vscode,{java,testing,getMode = ()=>'intellij'
     }
     if (java.workbench.hasActiveRunsOrTasks() || vscode.debug.activeDebugSession) throw Error('Stop the current Java run or build before launching another.');
     if (document.isDirty) throw Error('Save the current Java source before running or debugging it.');
-    const point = editor.selection.active, version = document.version, uri = document.uri;
+    const caret = editor.selection.active, version = document.version, uri = document.uri;
+    if (target && (target.uri !== uri.toString() || target.version !== version ||
+      !Number.isInteger(target.line) || !Number.isInteger(target.character) || target.line < 0 || target.character < 0)) return;
+    const point = target ? {line:target.line,character:target.character} : caret;
     const isCurrent = () => !disposed && vscode.workspace.isTrusted && !vscode.debug.activeDebugSession &&
       getMode() === 'intellij' && vscode.window.activeTextEditor === editor && !document.isDirty && !document.isClosed &&
-      editor.selections.length === 1 && samePoint(point,editor.selection.active) && document.version === version &&
+      editor.selections.length === 1 && samePoint(caret,editor.selection.active) && document.version === version &&
       vscode.workspace.getWorkspaceFolder(uri)?.uri.toString() === folder.uri.toString();
     selecting = true;
     try {
@@ -121,7 +134,7 @@ function registerJavaContextLaunch(vscode,{java,testing,getMode = ()=>'intellij'
           const symbols = await vscode.commands.executeCommand('vscode.executeDocumentSymbolProvider',uri);
           if (!unchanged()) return;
           let known = sourceTests(testing.snapshot().tests,uri);
-          if (likelyTestSource(document,known)) {
+          if (!target && likelyTestSource(document,known)) {
             const state = testing.snapshot().state;
             if (state === 'stale') known = sourceTests((await testing.discover({cancellation})).tests,uri);
             if (!unchanged()) return;
@@ -136,8 +149,12 @@ function registerJavaContextLaunch(vscode,{java,testing,getMode = ()=>'intellij'
           }
           const mains = await requestLocations(vscode,token=>java.requestWorkspaceCommand('vscode.java.resolveMainMethod',[uri.toString()],token),cancellation);
           if (!unchanged()) return;
-          const candidates = mainAtCursor(mains,symbols,languageKinds,point);
-          if (!candidates.length) return ()=>fallback(debug);
+          const candidates = mainAtCursor(mains,symbols,languageKinds,point)
+            .filter(item=>!target || contains(item.range,point));
+          if (!candidates.length) {
+            if (target) throw Error('The Java engine did not confirm a main method at this source line.');
+            return ()=>fallback(debug);
+          }
           const main = candidates.length === 1 ? candidates[0] : (await vscode.window.showQuickPick(candidates.map(item=>({
             label:item.mainClass,description:item.projectName,item
           })),{title:'Choose Main Class in Current Java Source'},cancellation))?.item;
@@ -154,19 +171,45 @@ function registerJavaContextLaunch(vscode,{java,testing,getMode = ()=>'intellij'
             if (selected && unchanged()) return ()=>java.workbench.start({configurationId:selected.id,debug});
             return;
           }
-          return ()=>vscode.debug.startDebugging(folder,{type:'rocketbrain-java',request:'launch',
-            name:main.mainClass.split(/[.$/]/u).at(-1),mainClass:main.mainClass,...(main.projectName && {projectName:main.projectName}),
-            noDebug:!debug,...(!debug && {internalConsoleOptions:'neverOpen'})},{noDebug:!debug});
+          return async()=>{
+            const name=main.mainClass.split(/[.$/]/u).at(-1);
+            const started=await vscode.debug.startDebugging(folder,{type:'rocketbrain-java',request:'launch',
+              name,mainClass:main.mainClass,...(main.projectName && {projectName:main.projectName}),
+              noDebug:!debug,...(!debug && {internalConsoleOptions:'neverOpen'})},{noDebug:!debug});
+            if (started && temporaryConfigurations) {
+              const projects=java.workbench.getSnapshot?.().projects || [];
+              const project=projects.filter(item=>{
+                try { const root=fileURLToPath(item.uri); return root===uri.fsPath || localPath(root,uri.fsPath); }
+                catch { return false; }
+              }).sort((a,b)=>b.uri.length-a.uri.length)[0];
+              temporaryConfigurations.record({projectUri:project?.uri || folder.uri.toString(),
+                name,mainClass:main.mainClass,projectName:main.projectName || ''});
+            }
+            return started;
+          };
         });
       if (start && isCurrent()) return await start();
     } finally { selecting = false; }
   }
 
-  const commands = [[RUN_CONTEXT,false],[DEBUG_CONTEXT,true]].map(([id,debug])=>vscode.commands.registerCommand(id,async()=>{
-    try { return await context(debug); }
+  const commands = [[RUN_CONTEXT,false],[DEBUG_CONTEXT,true]].map(([id,debug])=>vscode.commands.registerCommand(id,async target=>{
+    try { return await context(debug,target); }
     catch (error) { if (!disposed) void vscode.window.showErrorMessage('Rocketbrain Java: '+error.message); }
   }));
-  return {dispose() { disposed = true; for (const item of commands) item.dispose(); }};
+  const lenses = vscode.languages?.registerCodeLensProvider?.({language:'java',scheme:'file'}, {
+    provideCodeLenses(document) {
+      if (disposed || !vscode.workspace.isTrusted || getMode()!=='intellij') return [];
+      const found=mainCodeLensOffsets(document.getText());
+      return found.flatMap(offset=>{
+        const point=document.positionAt(offset),target={uri:document.uri.toString(),version:document.version,
+          line:point.line,character:point.character};
+        const range=new vscode.Range(point,point);
+        return [new vscode.CodeLens(range,{title:'Run',command:RUN_CONTEXT,arguments:[target]}),
+          new vscode.CodeLens(range,{title:'Debug',command:DEBUG_CONTEXT,arguments:[target]})];
+      });
+    }
+  });
+  return {dispose() { disposed = true; lenses?.dispose(); for (const item of commands) item.dispose(); }};
 }
 
-module.exports = {RUN_CONTEXT,DEBUG_CONTEXT,mainAtCursor,sourceScopes,testsAtCursor,registerJavaContextLaunch};
+module.exports = {RUN_CONTEXT,DEBUG_CONTEXT,mainAtCursor,mainCodeLensOffsets,sourceScopes,testsAtCursor,registerJavaContextLaunch};

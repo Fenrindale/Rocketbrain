@@ -82,7 +82,7 @@ test('clone recursively checks out submodules', async () => {
     const destination = path.join(box.root, 'with-module');
     const result = await runGitClone({ provider: 'url', url: main.url, destination },
       { env: { GIT_ALLOW_PROTOCOL: 'file' } });
-    assert.equal(result.status, 'cloned');
+    assert.equal(result.status, 'cloned', `Submodule clone result: ${result.code || result.status}`);
     assert.equal((await fs.readFile(path.join(destination, 'modules/module/README.md'), 'utf8')).replace(/\r\n/g, '\n'), 'two\n');
   } finally { await box.dispose(); }
 });

@@ -57,6 +57,7 @@ class TableEditor {
       if (this._record(id).closing) throw new Error('The table snapshot is being closed.');
       context.keysetId = opened.id;
       context.sessionId = opened.result.state.id;
+      this.results.editState(id, { sessionId: context.sessionId });
       context.query = opened.result.edit.query;
       this.results.finish(id, opened.result);
       this.results.editState(id, { sql: opened.result.browse.sql });

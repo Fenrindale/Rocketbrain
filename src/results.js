@@ -1,5 +1,6 @@
 'use strict';
 const crypto = require('node:crypto');
+const path = require('node:path');
 const { spreadsheetText } = require('./sql');
 const { createResultExport } = require('./db/result-export');
 const { createResultLayouts, resultTableKey } = require('./db/result-layouts');
@@ -13,6 +14,20 @@ const { flameSegments, planDiagramHtml } = require('./db/explain-plan-graphics')
 const { validateQuery } = require('./db/sql-policy');
 const tabActions = new Set(['closeResult', 'renameResult', 'setResultPin']);
 const tsvField = value => spreadsheetText(value).replace(/[\t\r\n]/gu, ' ');
+function sqlClientId(uri, sessionId) {
+  const key = sessionId ? sessionId + '\0' + uri : uri;
+  return crypto.createHash('sha256').update(String(key)).digest('hex').slice(0, 16);
+}
+function outputClientLabel(queryEditor, table, source) {
+  if (typeof table === 'string' && table) return table.slice(0, 100);
+  if (typeof queryEditor?.uri === 'string') {
+    try {
+      const uri = new URL(queryEditor.uri);
+      return decodeURIComponent(path.posix.basename(uri.pathname) || uri.pathname || uri.href).slice(0, 100);
+    } catch { /* Keep the source label for an unrecognized URI. */ }
+  }
+  return String(source || 'SQL console').split(' · ')[0].slice(0, 100);
+}
 function resultName(value) {
   if (typeof value !== 'string' || value.length > 80 || /[\x00-\x1f\x7f]/.test(value)) {
     throw Error('Enter a result name of at most 80 characters without line breaks or control characters.');
@@ -20,7 +35,7 @@ function resultName(value) {
   return value.trim();
 }
 class ResultsView {
-  constructor(vscode, context, { editAction, relatedAction, relatedReturn, datasetAction, resultClosed, focusQueryEditor, canFocusQueryEditor,
+  constructor(vscode, context, { editAction, relatedAction, relatedReturn, datasetAction, resultClosed, focusQueryEditor, canFocusQueryEditor, querySessionForEditor,
     revealObject, openObjectDefinition, streamImportAction } = {}) {
     this.vscode = vscode; this.context = context; this.history = []; this.view = null; this.sequence = 0;
     this.editAction = editAction; this.relatedAction = relatedAction; this.relatedReturn = relatedReturn; this.resultClosed = resultClosed;
@@ -34,11 +49,14 @@ class ResultsView {
     this.streamImportAction = streamImportAction;
     this.focusQueryEditor = focusQueryEditor;
     this.canFocusQueryEditor = canFocusQueryEditor;
+    this.querySessionForEditor = querySessionForEditor;
     this.selectedResultId = undefined;
     this.databaseOutput = createDatabaseOutput();
     this.queryPlans = [];
     this.queryPlanDiagrams = new Map();
     this.activeClientId = undefined;
+    this.outputClient = undefined;
+    this.forceOutputClient = false;
     this.viewGeneration = 0;
     this.viewReady = false;
     this.focusRequested = false;
@@ -314,17 +332,46 @@ class ResultsView {
     this.view?.show(false);
     await this.postFocus();
   }
-  focusDatabaseOutput() { return this.focus('focusDatabaseOutput'); }
+  focusDatabaseOutput(target) {
+    if (target !== undefined) {
+      if (target?.kind !== 'client' || typeof target.sessionId !== 'string' || !target.sessionId ||
+          typeof target.label !== 'string' || !target.label) throw Error('Choose a current database client in Services.');
+      let record;
+      if (target.resultId !== undefined) {
+        if (!Number.isSafeInteger(target.resultId)) throw Error('The table result changed. Refresh Services.');
+        record = this.history.find(item => item.id === target.resultId && item.sessionId === target.sessionId && !item.closing);
+        if (!record) throw Error('The table result changed. Refresh Services.');
+      } else if (typeof target.uri === 'string' && target.uri) {
+        record = this.history.findLast(item => !item.closing && item.sessionId === target.sessionId &&
+          this.queryEditors.get(item)?.uri === target.uri);
+      } else throw Error('Choose a current SQL or table client in Services.');
+      const logged = target.uri && this.databaseOutput.snapshot().findLast(entry =>
+        entry.sessionId === target.sessionId && entry.clientUri === target.uri);
+      const clientId = record?.clientId || logged?.clientId || sqlClientId(target.uri, target.sessionId);
+      this.activeClientId = clientId;
+      this.outputClient = { id: clientId, label: target.label.slice(0, 100),
+        sourceLabel: String(target.sourceLabel || record?.sourceLabel || logged?.sourceLabel || 'Data source').slice(0, 100) };
+      this.forceOutputClient = true;
+      this.sendDatabaseOutput();
+      this.sendQueryPlans();
+    }
+    return this.focus('focusDatabaseOutput');
+  }
   sendDatabaseOutput() {
-    if (this.viewReady) this.view?.webview.postMessage({ type: 'databaseOutput', entries: this.databaseOutput.snapshot(),
-      activeClientId: this.activeClientId });
+    if (this.viewReady) {
+      this.view?.webview.postMessage({ type: 'databaseOutput', entries: this.databaseOutput.snapshot(),
+        activeClientId: this.activeClientId, selectedClient: this.outputClient,
+        selectClient: this.forceOutputClient });
+      this.forceOutputClient = false;
+    }
   }
   recordTableBrowse(id, result) {
     const record = this.history.find(item => item.id === id);
     if (!record || typeof result?.browse?.sql !== 'string') return false;
     const entryId = `${id}:browse:${crypto.randomUUID()}`;
     this.databaseOutput.begin({ id: entryId, clientId: record.clientId, clientLabel: record.clientLabel,
-      source: record.source + ' · Table browse', sql: result.browse.sql });
+      sessionId: record.sessionId,
+      sourceLabel: record.sourceLabel, source: record.source + ' · Table browse', sql: result.browse.sql });
     this.databaseOutput.finish(entryId, result);
     this.sendDatabaseOutput();
     return true;
@@ -348,12 +395,13 @@ class ResultsView {
     panel.onDidDispose?.(() => { if (this.queryPlanDiagrams.get(id) === panel) this.queryPlanDiagrams.delete(id); });
     return panel;
   }
-  async publishQueryPlan(report, { sourceUri, clientLabel, queryFingerprint } = {}) {
+  async publishQueryPlan(report, { sourceUri, sessionId, sourceLabel, clientLabel, queryFingerprint } = {}) {
     if (typeof report?.raw !== 'string' || !report.raw || Buffer.byteLength(report.raw, 'utf8') > 512 * 1024) {
       throw Error('A captured query plan is required.');
     }
-    const clientId = crypto.createHash('sha256').update(String(sourceUri || clientLabel || 'SQL console')).digest('hex').slice(0, 16);
+    const clientId = sqlClientId(sourceUri || clientLabel || 'SQL console', sessionId);
     const plan = { id: crypto.randomUUID(), clientId, clientLabel: String(clientLabel || 'SQL console').slice(0, 100),
+      sessionId, clientUri: sourceUri, sourceLabel: String(sourceLabel || 'Data source').slice(0, 100),
       engine: String(report.engine || ''), measured: Boolean(report.measured), capturedAt: new Date().toISOString(),
       queryFingerprint: /^[a-f0-9]{64}$/.test(queryFingerprint || '') ? queryFingerprint : undefined,
       raw: report.raw, nodes: Array.isArray(report.nodes) ? report.nodes.slice(0, 400).map(node => ({
@@ -371,10 +419,14 @@ class ResultsView {
   followQueryEditor(editor) {
     const uri = editor?.document?.uri?.toString?.();
     if (!uri) return;
-    const record = this.history.findLast(item => this.queryEditors.get(item)?.uri === uri);
-    const clientId = record?.clientId || crypto.createHash('sha256').update(uri).digest('hex').slice(0, 16);
-    if ((record || this.queryPlans.some(item => item.clientId === clientId)) && clientId !== this.activeClientId) {
+    const sessionId = this.querySessionForEditor?.(editor);
+    const record = this.history.findLast(item => this.queryEditors.get(item)?.uri === uri &&
+      (sessionId === undefined || item.sessionId === sessionId));
+    const clientId = record?.clientId || sqlClientId(uri, sessionId);
+    if ((record || sessionId || this.queryPlans.some(item => item.clientId === clientId) ||
+      this.databaseOutput.snapshot().some(item => item.clientId === clientId)) && clientId !== this.activeClientId) {
       this.activeClientId = clientId;
+      this.outputClient = undefined;
       this.sendDatabaseOutput();
       this.sendQueryPlans();
       const selected = this.activeResult();
@@ -446,8 +498,9 @@ class ResultsView {
   }
   begin(sql, source, { readOnly = true, sessionId, tableLayoutConnection, table, scriptCapture, relatedOrigin, queryEditor, cancelQuery, catalogIdentity } = {}) {
     const active = this.activeResult();
-    const clientKey = queryEditor?.uri || sessionId || source;
-    const clientId = crypto.createHash('sha256').update(String(clientKey)).digest('hex').slice(0, 16);
+    const clientKey = table ? `table-result:${this.sequence + 1}` : sessionId || source;
+    const clientId = queryEditor?.uri && !table ? sqlClientId(queryEditor.uri, sessionId) :
+      crypto.createHash('sha256').update(String(clientKey)).digest('hex').slice(0, 16);
     if (queryEditor?.uri && !scriptCapture && !relatedOrigin && !table && !tableLayoutConnection &&
         this.reusableQuery(sql) && !this.openResultsInNewTab()) {
       const reusable = this.history.findLast(record => record.clientId === clientId &&
@@ -467,9 +520,10 @@ class ResultsView {
       if (removable < 0) throw new Error('All eight result tabs are pinned or contain active work. Unpin or close a result before opening another.');
       const [removed] = this.history.splice(removable, 1); this.resultClosed?.(removed.id);
     }
-    const clientLabel = String(source || 'SQL console').split(' · ')[0].slice(0, 100);
+    const sourceLabel = String(source || 'Data source').split(' · ')[0].slice(0, 100);
+    const clientLabel = outputClientLabel(queryEditor, table, source);
     const record = { id: ++this.sequence, sql: sql.slice(0, 4000), source, state: 'running', readOnly, sessionId,
-      clientId, clientLabel };
+      clientId, clientLabel, sourceLabel };
     if (scriptCapture) record.scriptCapture = scriptCapture;
     if (relatedOrigin) record.relatedOrigin = relatedOrigin;
     if (queryEditor) this.queryEditors.set(record, queryEditor);
@@ -480,7 +534,7 @@ class ResultsView {
     this.history.push(record);
     this.activeClientId = clientId;
     this.selectedResultId = active?.result?.edit && !active.readOnly && this.history.includes(active) ? active.id : record.id;
-    this.databaseOutput.begin(record);
+    this.databaseOutput.begin({ ...record, clientUri: queryEditor?.uri });
     this.sendDatabaseOutput();
     this.send(true);
     return record.id;

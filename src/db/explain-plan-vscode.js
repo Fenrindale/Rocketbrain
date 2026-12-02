@@ -177,6 +177,7 @@ function registerExplainPlans(context, vscode, { database }) {
       panel.webview.html = explanationHtml(report, { nonce: randomBytes(24).toString('base64'), source: true });
       if (database.publishQueryPlan) {
         await database.publishQueryPlan(report, { sourceUri: source.uri.toString(), clientLabel: target.label,
+          sessionId: database.sqlActionContext?.(source.document)?.binding, sourceLabel: target.label,
           queryFingerprint: hash(source.sql) });
       }
       return { id, ...structuredClone(report) };

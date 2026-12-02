@@ -333,6 +333,13 @@ test('actual result Webview renders database values as text and routes history/c
     assert.equal(await page.locator('#copy').isDisabled(), false);
   });
 
+  await t.test('Database Output groups client choices by data source without interpreting their labels as HTML', async () => {
+    const group = page.locator('#database-output-client optgroup').first();
+    assert.equal(await group.getAttribute('label'), '<b>MySQL source</b>');
+    assert.equal(await group.locator('option').count(), 1);
+    assert.equal(await page.locator('#database-output-client b').count(), 0);
+  });
+
   await t.test('Database Output renders captured SQL and execution details without changing the retained result', async () => {
     await host.focusDatabaseOutput();
     await page.locator('#database-output').waitFor();

@@ -13,7 +13,12 @@ const commands = Object.freeze({
   refresh: 'rocketbrain.db.explorer.refresh',
   editData: 'rocketbrain.db.explorer.editData',
   goToDdl: 'rocketbrain.db.explorer.goToDdl',
+  newObject: 'rocketbrain.db.explorer.newObject',
   newTable: 'rocketbrain.db.explorer.newTable',
+  newColumn: 'rocketbrain.db.explorer.newColumn',
+  newIndex: 'rocketbrain.db.explorer.newIndex',
+  newPrimaryKey: 'rocketbrain.db.explorer.newPrimaryKey',
+  newForeignKey: 'rocketbrain.db.explorer.newForeignKey',
   modifyTable: 'rocketbrain.db.explorer.modifyTable',
   rename: 'rocketbrain.db.explorer.rename',
   copyReference: 'rocketbrain.db.explorer.copyReference',
@@ -142,8 +147,51 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, getMod
     return execute('rocketbrain.db.openObjectSource', item);
   }
   async function newTable(item) {
-    requireKind(active(item, { writable: true }), 'schema');
-    return execute('rocketbrain.schema.createTable');
+    const context = requireKind(active(item, { writable: true }), 'schema');
+    return execute('rocketbrain.schema.createTable', { assertSource: context.assertSource });
+  }
+  async function newTablePart(item, seedNew) {
+    const context = requireKind(active(item, { writable: true }),
+      ...(seedNew === 'index' ? ['table', 'column'] : ['table']));
+    if (context.table.kind !== 'table') throw Error('Choose a base table to add a column, index, or key.');
+    if (seedNew === 'primaryKey' && context.table.indexes?.some(index =>
+      index.primaryKey || index.name?.toUpperCase() === 'PRIMARY')) {
+      throw Error('This table already has a primary key. Modify the existing key instead.');
+    }
+    return execute('rocketbrain.schema.editTable', { table: item.table, seedNew,
+      seedColumn: context.column?.name, assertSource: context.assertSource });
+  }
+  const newColumn = item => newTablePart(item, 'column');
+  const newIndex = item => newTablePart(item, 'index');
+  const newPrimaryKey = item => newTablePart(item, 'primaryKey');
+  const newForeignKey = item => newTablePart(item, 'foreignKey');
+  async function newObject(item) {
+    trusted();
+    const selected = item ?? database.selectedDatabaseExplorerItem?.();
+    const kind = kindOf(selected);
+    const live = database.liveCatalogIdentity?.() && database.liveCatalogSnapshot?.();
+    const context = selected && (kind === 'profile' || (live &&
+      ['database', 'schema', 'table', 'column'].includes(kind)))
+      ? capture(selected) : null;
+    const choices = [];
+    const add = (label, action) => choices.push({ label, action });
+    const writable = !database.activeConnectionProfile?.()?.writeProtection?.connectionReadOnly;
+    if (context?.kind === 'schema' && writable) add('Table', newTable);
+    if (writable && context?.kind === 'table' && context.table?.kind === 'table') {
+      add('Column', newColumn);
+      add('Index', newIndex);
+      if (!context.table.indexes?.some(index => index.primaryKey || index.name?.toUpperCase() === 'PRIMARY')) {
+        add('Primary Key', newPrimaryKey);
+      }
+      add('Foreign Key', newForeignKey);
+    } else if (writable && context?.kind === 'column' && context.table?.kind === 'table') {
+      add('Index', newIndex);
+    }
+    if (context && context.kind !== 'column') add('Query Console', newConsole);
+    add('Data Source', () => execute('rocketbrain.connections.add'));
+    add('JDBC Driver', () => execute('rocketbrain.jdbc.addDriver'));
+    const picked = await vscode.window.showQuickPick(choices, { title: 'New', placeHolder: 'Choose an object to create' });
+    return picked?.action(selected);
   }
   async function modifyTable(item) {
     const context = requireKind(active(item, { writable: true }), 'table', 'column');
@@ -188,7 +236,8 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, getMod
     return execute('rocketbrain.schema.exportDdl', item);
   }
   return { capture, connectSource, properties, duplicateSource, selectSchema, disconnectSource,
-    removeSource, newConsole, refresh, editData, goToDdl, newTable, modifyTable, rename,
+    removeSource, newConsole, refresh, editData, goToDdl, newObject, newTable,
+    newColumn, newIndex, newPrimaryKey, newForeignKey, modifyTable, rename,
     copyReference, importData, diagram, sqlGenerator, exportDdl };
 }
 

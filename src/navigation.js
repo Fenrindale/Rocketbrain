@@ -3,6 +3,7 @@
 const { randomUUID } = require('node:crypto');
 const { settingsIndex, actionsIndex, gitIndex, gitSummary, rankItems } = require('./navigation-index');
 const { createDeclarationOrUsages } = require('./declaration-or-usages');
+const { createTextMatcher, textSearchOptions } = require('./navigation-text-search');
 
 const HISTORY_KEY = 'rocketbrain.recentFiles';
 const MAX_RECENT_FILES = 30;
@@ -70,45 +71,47 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
     return { type: 'file', label: name, description: relativePath, uri, alwaysShow: true };
   }
 
-  async function textResults(term, token) {
+  async function textResults(term, token, options) {
     if (term.length < 2 || token.isCancellationRequested) return [];
     const uris = await vscode.workspace.findFiles('**/*', EXCLUDED_FILES, MAX_TEXT_FILES, token);
     const results = [];
-    const needle = term.toLocaleLowerCase();
     let next = 0, inspectedBytes = 0;
+    const matcher = createTextMatcher(term, options, token);
     async function scan() {
       while (!token.isCancellationRequested && next < uris.length && results.length < MAX_RESULTS && inspectedBytes < MAX_TEXT_BYTES) {
         const uri = uris[next++];
         if (!/\.(?:java|kt|kts|sql|xml|json|ya?ml|properties|gradle|md|txt|js|jsx|ts|tsx|html|css|scss|py|sh)$/i.test(uri.path)) continue;
+        let text;
         try {
           const stat = await vscode.workspace.fs.stat(uri);
           if (stat.size > MAX_TEXT_FILE_BYTES || stat.size < 0 || inspectedBytes + stat.size > MAX_TEXT_BYTES) continue;
           inspectedBytes += stat.size;
           const bytes = await vscode.workspace.fs.readFile(uri);
           if (token.isCancellationRequested || bytes.length > MAX_TEXT_FILE_BYTES || bytes.includes(0)) continue;
-          const text = Buffer.from(bytes).toString('utf8');
-          const lower = text.toLocaleLowerCase();
-          let cursor = 0, matches = 0;
-          while (matches < 3 && results.length < MAX_RESULTS && !token.isCancellationRequested) {
-            const index = lower.indexOf(needle, cursor);
-            if (index < 0) break;
+          text = Buffer.from(bytes).toString('utf8');
+        } catch { /* A file may disappear or be unavailable while search is running. */ }
+        if (text === undefined || token.isCancellationRequested) continue;
+        for (const { index, length } of await matcher.match(text)) {
+          if (results.length >= MAX_RESULTS || token.isCancellationRequested) break;
             const lineStart = text.lastIndexOf('\n', index - 1) + 1;
             const lineEnd = text.indexOf('\n', index);
             const line = text.slice(lineStart, lineEnd < 0 ? undefined : lineEnd).replace(/\r$/, '');
             const lineNumber = text.slice(0, lineStart).split('\n').length - 1;
             const character = index - lineStart;
-            const range = new vscode.Range(lineNumber, character, lineNumber, character + term.length);
+            const endOffset = index + length;
+            const endLineStart = text.lastIndexOf('\n', endOffset - 1) + 1;
+            const endLineNumber = text.slice(0, endLineStart).split('\n').length - 1;
+            const range = new vscode.Range(lineNumber, character, endLineNumber, endOffset - endLineStart);
             const relativePath = vscode.workspace.asRelativePath(uri, true);
             results.push({ type: 'text', label: relativePath.split(/[\\/]/).pop() || relativePath,
               description: `${relativePath}:${lineNumber + 1}`, preview: line.trim().slice(0, 180), uri, range });
-            cursor = index + Math.max(needle.length, 1);
-            matches++;
-          }
-        } catch { /* A file may disappear or be unavailable while search is running. */ }
+        }
       }
     }
-    await Promise.all(Array.from({ length: 4 }, scan));
-    return token.isCancellationRequested ? [] : results;
+    try {
+      await Promise.all(Array.from({ length: 4 }, scan));
+      return token.isCancellationRequested ? [] : results;
+    } finally { matcher.dispose(); }
   }
 
   function managePicker(picker, accept) {
@@ -268,6 +271,7 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
     const modes = { all: '', classes: 'class', files: 'files', symbols: '#', actions: '>', text: 'text', git: '%', database: '$' };
     if (!Object.hasOwn(modes, tab) || !Number.isSafeInteger(revision) || revision < 0 ||
       typeof query !== 'string' || query.length > 200) throw Error('Invalid search request.');
+    const textOptions = textSearchOptions(request?.textOptions);
     const session = popupSession(sessionId);
     if (revision <= session.revision) return { revision, stale: true, items: [] };
     session.revision = revision;
@@ -286,12 +290,12 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
       } else {
         let search = session.searches.get(tab);
         if (!search) { search = searchSession(session.lifetime.token, modes[tab]); session.searches.set(tab, search); }
-        items = await search(term, active.token);
+        items = tab === 'text' ? await textResults(term, active.token, textOptions) : await search(term, active.token);
       }
       if (active.token.isCancellationRequested || session.revision !== revision || !popupSessions.has(sessionId)) {
         return { revision, stale: true, items: [] };
       }
-      if (tab === 'all' && !term.startsWith('/') && term.length >= 2 && items.length < 5) {
+      if (tab === 'all' && !term.startsWith('/') && term.length >= 2 && term.length <= 128 && items.length < 5) {
         const text = await textResults(term, active.token);
         items = [...items, ...text].slice(0, MAX_RESULTS);
       }

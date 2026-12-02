@@ -90,6 +90,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     relatedAction: chooseRelatedRows,
     relatedReturn: returnToRelatedSource,
     focusQueryEditor,
+    querySessionForEditor: editor => sqlActionContext(editor?.document)?.binding,
     canFocusQueryEditor: editor => {
       try { return Boolean(resolveQueryEditor(editor)); } catch { return false; }
     },
@@ -1201,7 +1202,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   });
   command('rocketbrain.openSharedConsole', resource => openSharedConsole(sqlEditorForAction(vscode, resource)?.document));
   command('rocketbrain.focusQueryResults', () => results.focus());
-  command('rocketbrain.showDatabaseOutput', () => results.focusDatabaseOutput());
+  command('rocketbrain.showDatabaseOutput', target => results.focusDatabaseOutput(target));
   command('rocketbrain.focusQueryEditor', () => results.returnToQuery());
   command('rocketbrain.showQueryResults', () => results.show());
   command('rocketbrain.results.returnToQuery', expected => results.returnToQuery(results.requireActionTarget(expected).id));
@@ -1839,6 +1840,9 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     selectedDatabaseProfileItem() {
       const node = databaseTreeView?.visible && databaseTreeView.activeItem;
       return node?.kind === 'profile' ? node : undefined;
+    },
+    selectedDatabaseExplorerItem() {
+      return databaseTreeView?.visible ? databaseTreeView.activeItem : undefined;
     },
     onDidChangeDatabaseTreeSelection: databaseTreeSelectionEvents.event,
     async revealDatabaseTreeItem(item) {

@@ -2,26 +2,32 @@
 
 const crypto = require('node:crypto');
 const M = require('./workbench-model');
+const Spring = require('./spring-launch');
 
 const fields = new Set(['name', 'projectUri', 'mainClass', 'projectName', 'javaHome', 'args', 'vmArgs']);
-const limits = Object.freeze({ temporary: 'unavailable', templateDefaults: 'unavailable',
+const limits = Object.freeze({ temporary: 'in-memory-main-class-only', templateDefaults: 'unavailable',
   multipleBeforeLaunch: 'unavailable', remoteTargets: 'unavailable',
   workingDirectory: 'project-root-only', customClasspath: 'unavailable',
   configurationFolders: 'unavailable', shareAsProjectFile: 'separate-flow' });
 const templateRows = Object.freeze([
   Object.freeze({ id: 'application', label: 'Application', create: true }),
-  Object.freeze({ id: 'spring-boot', label: 'Spring Boot', create: false, reason: 'Use the separate Spring Boot configuration flow.' })
+  Object.freeze({ id: 'spring-boot', label: 'Spring Boot', create: true }),
+  Object.freeze({ id: 'junit', label: 'JUnit', create: false, reason: 'Use the Java Tests tool window.' }),
+  Object.freeze({ id: 'testng', label: 'TestNG', create: false, reason: 'Use the Java Tests tool window.' }),
+  Object.freeze({ id: 'maven', label: 'Maven', create: false, reason: 'Use the Maven Projects tool window.' }),
+  Object.freeze({ id: 'gradle', label: 'Gradle', create: false, reason: 'Use the Gradle Projects tool window.' })
 ]);
 const clone = value => structuredClone(value);
 const fingerprint = value => crypto.createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const failure = message => Object.assign(Error(message), { code: 'ROCKETBRAIN_RUN_CONFIG_DIALOG' });
 
-function createRunConfigurationDialog(workbench, { isTrusted = () => true, selectedId = null } = {}) {
+function createRunConfigurationDialog(workbench, { isTrusted = () => true, selectedId = null,
+  temporaryConfigurations = null } = {}) {
   if (!workbench || !['listRunConfigurations', 'getSnapshot', 'saveRunConfiguration',
     'deleteRunConfiguration', 'start'].every(name => typeof workbench[name] === 'function')) {
     throw Error('A Java workbench with run configuration operations is required.');
   }
-  const drafts = new Map(), removed = new Map(), discoveredTasks = new Map();
+  const drafts = new Map(), removed = new Map(), temporaryRemoved = new Map(), discoveredTasks = new Map();
   const privateEnvironment = new Map();
   let selected = selectedId, busy = false, closed = false, problem = null, lastApply = null, appliedChanges = 0;
 
@@ -37,7 +43,10 @@ function createRunConfigurationDialog(workbench, { isTrusted = () => true, selec
     const draft = drafts.get(row.id);
     return draft || { id: row.id, originalId: row.id, baseRevision: fingerprint(row),
       fields: row, dirty: false, created: false, beforeLaunchTaskId: undefined };
-  }).concat([...drafts.values()].filter(row => row.created));
+  }).concat([...drafts.values()].filter(row => row.created),
+    (temporaryConfigurations?.list() || []).filter(row => !temporaryRemoved.has(row.id)).map(row => ({ id: row.id, originalId: null,
+      fields: { ...row, javaHome: '', args: [], vmArgs: [], environmentKeys: [] },
+      dirty: false, created: false, temporary: true })));
   const rowFor = id => allRows().find(row => row.id === id);
   const entry = () => selected ? rowFor(selected) : null;
   const selectFirst = () => { selected = allRows()[0]?.id || null; };
@@ -47,18 +56,22 @@ function createRunConfigurationDialog(workbench, { isTrusted = () => true, selec
   function publicRow(row) {
     const value = row.fields;
     return { id: row.id, name: value.name, type: typeOf(value), created: row.created,
+      temporary: row.temporary === true,
       dirty: row.dirty, invalid: !value.projectUri || !value.mainClass };
   }
   function publicSelection(row) {
     if (!row) return null;
     const value = row.fields;
     return { id: row.id, type: typeOf(value), created: row.created, dirty: row.dirty,
+      temporary: row.temporary === true,
       name: value.name, projectUri: value.projectUri, mainClass: value.mainClass,
       projectName: value.projectName, javaHome: value.javaHome,
       args: clone(value.args || []), vmArgs: clone(value.vmArgs || []),
       environmentKeys: privateEnvironment.has(row.id)
         ? Object.keys(privateEnvironment.get(row.id)) : clone(value.environmentKeys || []),
       environmentValuesHidden: true, beforeLaunch: value.prelaunch || null,
+      springProfiles: clone(value.springBoot?.profiles || []),
+      springProfileSource: value.springBoot?.profileSource || 'environment',
       beforeLaunchTaskId: row.beforeLaunchTaskId ?? null,
       beforeLaunchChoices: clone(discoveredTasks.get(value.projectUri) || []) };
   }
@@ -70,14 +83,16 @@ function createRunConfigurationDialog(workbench, { isTrusted = () => true, selec
       templates: clone(templateRows), projects: projects.map(project => ({ uri: project.uri, name: project.name,
         tool: project.tool, jdk: project.jdk || null, buildOnly: project.buildOnly === true })),
       limitations: clone(limits), restricted: !isTrusted(), busy,
-      pendingRemovals: [...removed.keys()], lastApply, appliedChanges, problem,
+      pendingRemovals: [...removed.keys(), ...temporaryRemoved.keys()], lastApply, appliedChanges, problem,
       actions: { add: !busy && isTrusted(), apply: !busy && isTrusted() &&
-        Boolean([...drafts.values()].some(row => row.dirty) || removed.size),
-        ok: !busy && isTrusted(), run: !busy && isTrusted() && Boolean(chosen), cancel: !busy } };
+        Boolean([...drafts.values()].some(row => row.dirty) || removed.size || temporaryRemoved.size),
+        ok: !busy && isTrusted(), run: !busy && isTrusted() && Boolean(chosen && !chosen.temporary),
+        saveTemporary: !busy && isTrusted() && Boolean(chosen?.temporary), cancel: !busy } };
   }
   function mutable(id = selected) {
     if (!id) throw failure('Select a run configuration.');
     if (removed.has(id)) throw failure('This run configuration is pending removal.');
+    if (temporaryConfigurations?.get(id)) throw failure('Save this temporary configuration before editing it.');
     const pending = drafts.get(id);
     if (pending) return pending;
     const current = savedById(id);
@@ -100,6 +115,10 @@ function createRunConfigurationDialog(workbench, { isTrusted = () => true, selec
     }
     M.argumentsList(value.args);
     M.argumentsList(value.vmArgs);
+    if (row.created && value.springBoot) {
+      try { Spring.springLaunchOptions(value.springBoot); }
+      catch (error) { throw failure(error.message); }
+    }
     if (row.originalId && (!savedById(row.originalId) ||
       fingerprint(savedById(row.originalId)) !== row.baseRevision)) {
       throw failure('The saved run configuration changed. Reopen the dialog before applying edits.');
@@ -108,13 +127,20 @@ function createRunConfigurationDialog(workbench, { isTrusted = () => true, selec
   async function applyPending() {
     const changed = [...drafts.values()].filter(row => row.dirty);
     const pendingRemoval = [...removed.entries()];
-    const attempted = changed.length + pendingRemoval.length;
+    const pendingTemporaryRemoval = [...temporaryRemoved.entries()];
+    const attempted = changed.length + pendingRemoval.length + pendingTemporaryRemoval.length;
     let applied = 0;
     try {
       for (const row of changed) checkDraft(row);
       for (const [id, revision] of pendingRemoval) {
         if (!savedById(id) || fingerprint(savedById(id)) !== revision) {
           throw failure('A run configuration changed before removal. Reopen the dialog.');
+        }
+      }
+      for (const [id, revision] of pendingTemporaryRemoval) {
+        const current = temporaryConfigurations?.get(id);
+        if (!current || fingerprint(current) !== revision) {
+          throw failure('A temporary configuration changed before removal. Reopen the dialog.');
         }
       }
       for (const [id] of pendingRemoval) {
@@ -128,6 +154,9 @@ function createRunConfigurationDialog(workbench, { isTrusted = () => true, selec
         }
         removed.delete(id); applied++; appliedChanges++;
       }
+      for (const [id] of pendingTemporaryRemoval) {
+        temporaryConfigurations.remove(id); temporaryRemoved.delete(id); applied++; appliedChanges++;
+      }
       for (const row of changed) {
         const value = row.fields;
         const options = { ...(row.originalId ? { configurationId: row.originalId } : {}),
@@ -135,7 +164,8 @@ function createRunConfigurationDialog(workbench, { isTrusted = () => true, selec
           projectName: value.projectName || undefined, javaHome: value.javaHome || undefined,
           args: clone(value.args || []), vmArgs: clone(value.vmArgs || []),
           ...(row.beforeLaunchTaskId !== undefined ? { prelaunchTaskId: row.beforeLaunchTaskId } : {}),
-          ...(privateEnvironment.has(row.id) ? { env: clone(privateEnvironment.get(row.id)) } : {}) };
+          ...(privateEnvironment.has(row.id) ? { env: clone(privateEnvironment.get(row.id)) } : {}),
+          ...(row.created && value.springBoot ? { springBoot: clone(value.springBoot) } : {}) };
         const stored = await workbench.saveRunConfiguration(options);
         drafts.delete(row.id); privateEnvironment.delete(row.id);
         if (selected === row.id) selected = stored.id;
@@ -158,7 +188,7 @@ function createRunConfigurationDialog(workbench, { isTrusted = () => true, selec
     if (action === 'snapshot') return snapshot();
     if (action === 'cancel') {
       if (busy) throw failure('Wait for the current run configuration operation.');
-      drafts.clear(); removed.clear(); privateEnvironment.clear(); discoveredTasks.clear(); closed = true;
+      drafts.clear(); removed.clear(); temporaryRemoved.clear(); privateEnvironment.clear(); discoveredTasks.clear(); closed = true;
       return { closed: true, appliedChanges };
     }
     if (busy) throw failure('Wait for the current run configuration operation.');
@@ -167,13 +197,31 @@ function createRunConfigurationDialog(workbench, { isTrusted = () => true, selec
       if (!rowFor(request.id)) throw failure('The selected run configuration no longer exists.');
       selected = request.id; return snapshot();
     }
+    if (action === 'saveTemporary') {
+      const temporary = temporaryConfigurations?.get(selected);
+      if (!temporary) throw failure('Select an active temporary Java configuration.');
+      busy = true;
+      try {
+        const stored = await workbench.saveRunConfiguration({ projectUri: temporary.projectUri,
+          name: temporary.name, mainClass: temporary.mainClass, projectName: temporary.projectName,
+          args: [], vmArgs: [] });
+        temporaryConfigurations.remove(temporary.id);
+        selected = stored.id;
+        problem = null;
+      } catch (error) { problem = safeProblem(error, 'saveTemporary'); }
+      finally { busy = false; }
+      return snapshot();
+    }
     if (action === 'add') {
-      if (request.template !== 'application') throw failure('Only the Application template is supported in this dialog.');
+      if (!templateRows.some(item => item.id === request.template && item.create)) {
+        throw failure('Choose an available run configuration template.');
+      }
       const project = workbench.getSnapshot().projects.find(item => !item.buildOnly);
       const id = 'draft:' + crypto.randomUUID();
       drafts.set(id, { id, originalId: null, baseRevision: null, created: true, dirty: true,
         fields: { name: 'Unnamed', projectUri: project?.uri || '', mainClass: '', projectName: '',
-          javaHome: project?.jdk || '', args: [], vmArgs: [], environmentKeys: [] },
+          javaHome: project?.jdk || '', args: [], vmArgs: [], environmentKeys: [],
+          ...(request.template === 'spring-boot' ? { springBoot: { profiles: [], profileSource: 'environment', properties: [] } } : {}) },
         beforeLaunchTaskId: undefined });
       selected = id; return snapshot();
     }
@@ -182,11 +230,22 @@ function createRunConfigurationDialog(workbench, { isTrusted = () => true, selec
       if (!patch || typeof patch !== 'object' || Array.isArray(patch) ||
         Object.keys(patch).some(key => !fields.has(key))) throw failure('The run configuration edit contains unsupported fields.');
       const row = mutable();
-      if (typeOf(row.fields) === 'spring-boot' &&
+      if (!row.created && typeOf(row.fields) === 'spring-boot' &&
         ['projectUri', 'mainClass', 'projectName'].some(key => key in patch)) {
         throw failure('Use the Spring Boot configuration flow to change its application target.');
       }
       row.fields = { ...row.fields, ...clone(patch) }; row.dirty = true;
+      return snapshot();
+    }
+    if (action === 'setSpringProfiles') {
+      const row = mutable();
+      if (!row.created || typeOf(row.fields) !== 'spring-boot') {
+        throw failure('Change saved Spring Boot launch settings in their separate configuration flow.');
+      }
+      if (!Array.isArray(request.profiles) || request.profiles.length > 16 ||
+        typeof request.profileSource !== 'string') throw failure('Choose valid Spring Boot profiles and a delivery source.');
+      row.fields.springBoot = { profiles: clone(request.profiles), profileSource: request.profileSource, properties: [] };
+      row.dirty = true;
       return snapshot();
     }
     if (action === 'setEnvironment') {
@@ -234,11 +293,12 @@ function createRunConfigurationDialog(workbench, { isTrusted = () => true, selec
     }
     if (action === 'remove') {
       const row = entry(); if (!row) throw failure('Select a run configuration to remove.');
-      if (row.created) { drafts.delete(row.id); privateEnvironment.delete(row.id); }
+      if (row.temporary) temporaryRemoved.set(row.id, fingerprint(temporaryConfigurations.get(row.id)));
+      else if (row.created) { drafts.delete(row.id); privateEnvironment.delete(row.id); }
       else { removed.set(row.id, row.baseRevision); drafts.delete(row.id); privateEnvironment.delete(row.id); }
       selectFirst(); return snapshot();
     }
-    if (action === 'saveTemporary' || action === 'editTemplateDefaults' || action === 'addBeforeLaunchStep') {
+    if (action === 'editTemplateDefaults' || action === 'addBeforeLaunchStep') {
       throw failure('This IntelliJ configuration operation is not supported by the current Java engine.');
     }
     if (!['apply', 'ok', 'run'].includes(action)) throw failure('Choose a run configuration dialog action.');
@@ -262,7 +322,7 @@ function createRunConfigurationDialog(workbench, { isTrusted = () => true, selec
     return result || snapshot();
   }
   return { snapshot, dispatch, dispose() {
-    drafts.clear(); removed.clear(); privateEnvironment.clear(); discoveredTasks.clear(); closed = true;
+    drafts.clear(); removed.clear(); temporaryRemoved.clear(); privateEnvironment.clear(); discoveredTasks.clear(); closed = true;
   } };
 }
 
