@@ -164,9 +164,9 @@ test('project trust bridge refuses a choice for a different folder', async () =>
 });
 
 test('JDT Eclipse metadata does not invalidate an unchanged Maven import review', t => {
-  const parent = fs.mkdtempSync(path.join(os.tmpdir(), 'rb-import-review-'));
+  const parent = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'rb-import-review-')));
   t.after(() => {
-    assert.ok(parent.startsWith(os.tmpdir() + path.sep));
+    assert.ok(parent.startsWith(fs.realpathSync.native(os.tmpdir()) + path.sep));
     fs.rmSync(parent, { recursive: true, force: true });
   });
   const root = path.join(parent, 'maven-spring');
@@ -194,9 +194,9 @@ test('JDT Eclipse metadata does not invalidate an unchanged Maven import review'
 });
 
 test('Gradle settings changes remain rejected after a review', t => {
-  const parent = fs.mkdtempSync(path.join(os.tmpdir(), 'rb-gradle-review-'));
+  const parent = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'rb-gradle-review-')));
   t.after(() => {
-    assert.ok(parent.startsWith(os.tmpdir() + path.sep));
+    assert.ok(parent.startsWith(fs.realpathSync.native(os.tmpdir()) + path.sep));
     fs.rmSync(parent, { recursive: true, force: true });
   });
   const root = path.join(parent, 'gradle-spring');

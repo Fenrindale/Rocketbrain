@@ -9,7 +9,7 @@ const { test } = require('node:test');
 const { registerProjectStructure } = require('../src/java/project-structure-vscode');
 
 function fixture(tool = 'java') {
-  const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'rb-project-structure-'));
+  const workspace = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'rb-project-structure-')));
   const projectRoot = path.join(workspace, 'project');
   const source = path.join(projectRoot, 'src');
   const additional = path.join(projectRoot, 'generated');

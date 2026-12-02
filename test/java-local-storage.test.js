@@ -11,7 +11,7 @@ const { indexScope } = require('../src/java/workspace-index');
 const vscode = { Uri: { file: fsPath => ({ scheme: 'file', fsPath }) } };
 
 test('Java definition startup uses physical local storage when Code OSS exposes non-file URIs', t => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rb-java-storage-'));
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'rb-java-storage-')));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const globalPath = path.join(root, 'global');
   const workspacePath = path.join(root, 'workspace-storage');

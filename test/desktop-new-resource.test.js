@@ -46,7 +46,7 @@ test('directory creation uses the selected workspace root and refuses an existin
 });
 
 test('Project New selection passes a concrete resource kind without a second type picker', async () => {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-new-resource-'));
+  const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-new-resource-')));
   const vscode = {
     Uri: { file: uri, joinPath: (target, name) => uri(path.join(target.fsPath, name)) },
     workspace: { isTrusted: true, getWorkspaceFolder: () => ({ uri: uri(root) }) },
