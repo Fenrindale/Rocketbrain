@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "product": "IntelliJ IDEA and DataGrip",
+  "contracts": [
+    {
+      "id": "BOTH-WF-FIND-REPLACE-001",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/finding-and-replacing-text-in-project.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/finding-and-replacing-text-in-project.html"
+      ],
+      "acceptance": {
+        "entryPoint": "IntelliJ Java 편집기와 DataGrip SQL 편집기에서 Edit > Find 및 Ctrl+F/Ctrl+R을 열고, Edit > Find in Files/Replace in Files와 Ctrl+Shift+F/Ctrl+Shift+R을 각각 연다. DataGrip 그리드에 초점이 있을 때 Ctrl+F의 결과를 편집기 검색과 따로 기록한다.",
+        "enabledConditions": "선택 문자열 유무, 여러 모듈·붙인 디렉터리·열린 파일, 읽기 전용 파일, DataGrip 편집기/결과 그리드 포커스, 검색 범위와 파일 마스크를 구분한다.",
+        "dialogOrPopup": "파일 내부 검색 표시줄, Find in Files의 검색·범위·Words·Match case·Regex·File mask·미리보기·Open in Find Window, Replace in Files의 두 입력칸과 Replace 동작, Find 도구창 탭과 그룹·미리보기 위치를 제품별로 기록한다.",
+        "inputAndCancel": "선택 텍스트 검색, 다중 줄 검색, 검색 범위·정규식·파일 마스크 변경, 단일/전체 바꾸기와 미리보기 확인, Esc 취소, 적용 뒤 Undo를 실제 파일 내용과 대조한다.",
+        "errorOutcome": "0건, 잘못된 정규식, 읽기 전용·삭제된 파일, 바꾸기 전후 내용이 달라진 파일에서 오류와 부분 적용 여부를 기록하고 취소한 바꾸기가 파일을 변경하지 않는지 확인한다.",
+        "successOutcome": "검색 결과 수와 위치가 지정 범위의 실제 텍스트와 일치하고 Find 도구창에서 선택한 결과가 올바른 파일·줄로 열린다. 바꾸기는 선택한 대상만 수정하며 DataGrip 그리드 검색이 SQL 파일을 바꾸지 않는다.",
+        "restartOrPersistence": "프로젝트와 앱을 재열어 검색 기록·범위·파일 마스크·Find 결과 탭의 보존 정책을 각 제품에서 확인하고 취소한 치환은 다시 나타나지 않는지 검사한다."
+      }
+    },
+    {
+      "id": "BOTH-WF-BOOKMARKS-001",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/bookmarks.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/bookmarks.html"
+      ],
+      "acceptance": {
+        "entryPoint": "편집기 줄과 gutter, IntelliJ Project 트리, DataGrip Files 트리, 편집기 탭에서 F11·Ctrl+F11·우클릭 Bookmarks를 각각 실행하고 Shift+F11 및 View > Tool Windows > Bookmarks로 목록에 진입한다.",
+        "enabledConditions": "익명·숫자·문자 mnemonic, 줄·파일·폴더·탭, 여러 프로젝트, 이미 사용한 mnemonic, 삭제·이동된 파일과 중단점 목록을 구분한다.",
+        "dialogOrPopup": "mnemonic 선택 팝업과 중복 덮어쓰기 확인, 설명 입력, Bookmarks 도구창의 기본·사용자 목록과 Breakpoints 목록, Shift+F11 줄 북마크 팝업의 배치·초점을 제품별로 기록한다.",
+        "inputAndCancel": "북마크 생성·토글·목록 이동·이름/설명 변경·삭제, 숫자 Ctrl+숫자 이동, 중복 mnemonic 덮어쓰기 수락·취소, 팝업 Esc, 여러 탭의 목록 추가를 시험한다.",
+        "errorOutcome": "존재하지 않는 파일, 비어 있는 목록, 중복 mnemonic을 취소한 경우와 목록 삭제에서 메시지·기존 북마크 보존·포커스 결과를 확인한다.",
+        "successOutcome": "목록 항목과 gutter/탭 아이콘이 동일 대상을 가리키며 팝업·목록·숫자 단축키에서 정확한 파일/줄로 이동한다. IntelliJ 패키지/모듈과 DataGrip Files 항목의 차이를 별도로 판정한다.",
+        "restartOrPersistence": "프로젝트·브랜치 전환 및 앱 재열기 뒤 북마크 목록, 기본 목록, mnemonic, 대상 경로·줄의 복원 또는 무효화 정책을 비교한다."
+      }
+    },
+    {
+      "id": "BOTH-WF-FIRST-RUN-001",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/how-to-move-to-intellij-idea-from-vs-code.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/run-for-the-first-time.html"
+      ],
+      "acceptance": {
+        "entryPoint": "각 제품을 독립된 새 사용자 프로필로 첫 실행해 Import Settings 첫 화면에 진입하고, 건너뛴 뒤에는 File > Manage IDE Settings의 수동 가져오기 경로를 확인한다.",
+        "enabledConditions": "이전 JetBrains IDE 설정·VS Code 설정이 각각 있는 경우, 복수 이전 버전, 탐지 대상이 없는 경우, 네트워크 없이 시작하는 경우를 구분한다.",
+        "dialogOrPopup": "Import Settings의 이전 IDE 목록·Visual Studio Code·Other Options·Skip Import, 가져올 항목 선택, 완료 알림, IntelliJ Welcome과 DataGrip 기본 프로젝트/Welcome 탭으로 이어지는 화면 배치를 기록한다.",
+        "inputAndCancel": "이전 IDE 또는 VS Code를 선택해 키맵·테마·플러그인·최근 프로젝트 등 항목을 일부만 고르고 Import Settings, 취소, Skip Import, 재실행 뒤 수동 가져오기를 각각 시험한다.",
+        "errorOutcome": "원본 설정이 사라지거나 읽기 실패, 지원하지 않는 확장, 가져오기 중 취소 때 현재 프로필 변경 범위와 복구·재시도 동선을 기록한다.",
+        "successOutcome": "선택한 항목만 새 프로필의 설정과 시작 화면에 반영되고, 건너뛴 경우 기본 키맵·테마와 첫 IntelliJ Welcome 또는 DataGrip Welcome 화면으로 들어가는지 확인한다.",
+        "restartOrPersistence": "첫 실행 완료·건너뛰기·부분 가져오기 각각에서 앱 재시작 시 첫 실행 창 재표시 여부와 선택한 설정·최근 프로젝트의 유지 범위를 확인한다."
+      }
+    }
+  ]
+}

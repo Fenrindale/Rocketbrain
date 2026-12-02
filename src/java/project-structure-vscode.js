@@ -1,0 +1,145 @@
+'use strict';
+
+const fs = require('node:fs');
+const path = require('node:path');
+const { createHash } = require('node:crypto');
+const { pathToFileURL } = require('node:url');
+const { inside, physicalWorkspacePath } = require('./workbench-model');
+
+const OPEN = 'rocketbrain.java.projectStructure.open';
+const PICK = 'rocketbrain.java.projectStructure.pickSourceRoot';
+const APPLY = 'rocketbrain.java.projectStructure.apply';
+const same = (a, b) => path.normalize(a).toLowerCase() === path.normalize(b).toLowerCase();
+const buildFiles = ['pom.xml', 'build.gradle', 'build.gradle.kts'];
+const hasBuildNature = natures => Array.isArray(natures) && natures.some(name =>
+  name === 'org.eclipse.m2e.core.maven2Nature' || name === 'org.eclipse.buildship.core.gradleprojectnature');
+const editable = project => project.tool === 'java' && !project.buildOnly &&
+  !hasBuildNature(project.natures) && !buildFiles.some(name => fs.existsSync(path.join(project.root, name)));
+const revision = project => createHash('sha256').update(JSON.stringify([
+  project.id, project.uri, project.root, project.tool, project.buildOnly, project.natures,
+  project.buildFingerprint, project.sourceRoots.map(root => [root.path, root.scope, root.generated, root.unavailable])
+])).digest('hex');
+
+function publicProject(project) {
+  return {
+    id: project.id, uri: project.uri, root: project.root, name: project.name,
+    tool: project.tool, buildOnly: Boolean(project.buildOnly), jdk: project.jdk || null,
+    languageLevel: project.compliance || null,
+    outputRoots: (project.outputRoots || []).map(root => root.path),
+    sourceRoots: project.sourceRoots.map(root => ({ path: root.path,
+      name: root.name || path.relative(project.root, root.path) || '.', scope: root.scope || 'source',
+      generated: Boolean(root.generated), unavailable: Boolean(root.unavailable) })),
+    libraries: (project.libraries || []).map(library => ({ name: library.name || library.path || 'Library',
+      path: library.path || null, kind: library.kind || null })),
+    editableSources: editable(project), revision: revision(project)
+  };
+}
+
+function registerProjectStructure(vscode, { getSnapshot, refresh, workspaceRoots, java, output }) {
+  const subscriptions = [];
+  let applying = false;
+  const trusted = () => {
+    if (!vscode.workspace.isTrusted) throw Error('Trust the workspace before changing Java project structure.');
+  };
+  const current = async () => {
+    if (!vscode.workspace.isTrusted) return getSnapshot();
+    return refresh();
+  };
+  const observed = (snapshot, uri) => snapshot.projects.find(project => project.uri === uri);
+
+  async function open() {
+    let snapshot, problem = null;
+    try { snapshot = await current(); }
+    catch (error) {
+      snapshot = getSnapshot();
+      problem = error instanceof Error ? error.message : String(error);
+    }
+    return { projects: snapshot.projects.map(publicProject), restricted: !vscode.workspace.isTrusted,
+      problem, supported: { projectSdk: 'observed', languageLevel: 'observed',
+        sourceRoots: 'general-java-only', libraries: 'observed', facets: false, artifacts: false } };
+  }
+
+  async function pickSourceRoot(request) {
+    trusted();
+    const snapshot = await current(), project = observed(snapshot, request?.projectUri);
+    if (!project || !editable(project) || request?.revision !== revision(project)) {
+      throw Error('The selected Java module changed or is managed by a build tool. Reopen Project Structure.');
+    }
+    const picked = (await vscode.window.showOpenDialog({ title: 'Select Sources Root',
+      openLabel: 'Select Directory', canSelectFiles: false, canSelectFolders: true,
+      canSelectMany: false, defaultUri: vscode.Uri.file(project.root) }))?.[0];
+    if (!picked) return null;
+    const directory = physicalWorkspacePath(picked.fsPath, workspaceRoots());
+    if (!inside(project.root, directory)) throw Error('Choose a physical directory inside this Java module.');
+    if (snapshot.projects.some(other => !same(other.root, project.root) &&
+      inside(project.root, other.root) && inside(other.root, directory))) {
+      throw Error('The selected directory belongs to another imported Java module.');
+    }
+    if (project.sourceRoots.some(root => !root.unavailable && same(root.path, directory))) {
+      throw Error('The selected directory is already a source root.');
+    }
+    return { directory };
+  }
+
+  async function apply(request) {
+    if (applying) throw Error('Finish the current Project Structure change before applying another.');
+    applying = true;
+    try {
+    trusted();
+    if (!request || !['add', 'remove'].includes(request.action) || typeof request.projectUri !== 'string' ||
+      typeof request.revision !== 'string' || typeof request.directory !== 'string') {
+      throw Error('Choose one reviewed source root change to apply.');
+    }
+    const snapshot = await current(), project = observed(snapshot, request.projectUri);
+    if (!project || !editable(project) || request.revision !== revision(project)) {
+      throw Error('The Java project model changed. Reopen Project Structure before applying.');
+    }
+    physicalWorkspacePath(project.root, workspaceRoots());
+    const directory = physicalWorkspacePath(request.directory, workspaceRoots());
+    if (!inside(project.root, directory)) throw Error('The source root must remain inside its Java module.');
+    if (snapshot.projects.some(other => !same(other.root, project.root) &&
+      inside(project.root, other.root) && inside(other.root, directory))) {
+      throw Error('The source root belongs to another imported Java module.');
+    }
+    const known = project.sourceRoots.find(root => !root.unavailable && same(root.path, directory));
+    if (request.action === 'add' && known) throw Error('This directory is already a source root.');
+    if (request.action === 'remove' && (!known || known.generated || known.scope === 'test')) {
+      throw Error('Only a currently observed, ordinary Sources Root can be removed here.');
+    }
+    const sourceKey = 'org.eclipse.jdt.ls.core.sourcePaths', natureKey = 'org.eclipse.jdt.ls.core.natureIds';
+    const live = await java.requestWorkspaceCommand('java.project.getSettings',
+      [project.uri, [sourceKey, natureKey]]);
+    if (!Array.isArray(live?.[sourceKey]) || hasBuildNature(live?.[natureKey])) {
+      throw Error('The Java engine no longer reports an editable general Java source model.');
+    }
+    const present = live[sourceKey].some(root => same(root, directory));
+    if (present !== (request.action === 'remove')) {
+      throw Error('The source root changed in the Java engine. Reopen Project Structure.');
+    }
+    if (!editable(project)) throw Error('A build model appeared during review. Reopen Project Structure.');
+    const command = request.action === 'add' ? 'java.project.addToSourcePath' : 'java.project.removeFromSourcePath';
+    const response = await java.requestWorkspaceCommand(command, [pathToFileURL(directory).href]);
+    if (response?.status !== true) throw Error(response?.message || 'The Java engine rejected the source root change.');
+    let refreshed;
+    try { refreshed = await refresh(); }
+    catch (error) {
+      output?.appendLine('Project Structure: JDT accepted a source root change, but refresh failed: ' + error.message);
+      return { status: 'not-confirmed', message: 'The Java engine accepted the change, but the refreshed model could not confirm it.' };
+    }
+    const after = observed(refreshed, project.uri);
+    const confirmed = after?.sourceRoots.some(root => !root.unavailable && same(root.path, directory));
+    if (!after || confirmed !== (request.action === 'add')) {
+      return { status: 'not-confirmed', message: 'The Java engine accepted the change, but the refreshed model did not confirm it.' };
+    }
+    return { status: 'applied', model: { projects: refreshed.projects.map(publicProject), restricted: false,
+      problem: null }, projectUri: project.uri };
+    } finally { applying = false; }
+  }
+
+  for (const [name, handler] of [[OPEN, open], [PICK, pickSourceRoot], [APPLY, apply]]) {
+    subscriptions.push(vscode.commands.registerCommand(name, handler));
+  }
+  return { dispose() { for (const item of subscriptions) item.dispose(); } };
+}
+
+module.exports = { registerProjectStructure, publicProject, revision };

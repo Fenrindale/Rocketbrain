@@ -193,6 +193,10 @@ class MysqlService {
         keepAliveChecks: session.lifecycle.keepAliveChecks, disconnectedByIdleTimeout: session.lifecycle.disconnectedByIdleTimeout } }) };
   }
   getSessionState(id = 'default') { return this._state(this._session(id)); }
+  getMetadataSessionState() {
+    this._assertOpen();
+    return this._state(this._metadataSession);
+  }
   async openSession(id, { readOnly = this._defaultReadOnly } = {}) {
     this._assertOpen(); this._id(id);
     if (typeof readOnly !== 'boolean') throw new Error('readOnly must be a boolean.');
@@ -1167,6 +1171,9 @@ class MysqlService {
     const session = this._session(options.sessionId);
     return this._enqueue(session, async () => {
       await this._ensureConnection(session);
+      if (options.expectedConnectionId !== undefined && session.connectionId !== options.expectedConnectionId) {
+        throw new Error('This console reconnected after the transaction action was selected. Refresh Services and choose the session again.');
+      }
       if (requireIdle && session.inTransaction) throw new Error('Commit or roll back the active transaction first.');
       let result;
       try { result = await this._control(session, typeof sql === 'function' ? sql(session) : sql); }

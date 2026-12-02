@@ -51,19 +51,29 @@ function registerJavaAutostart(vscode,start,reportError,allowsStart=()=>true) {
   }};
 }
 
-function registerJavaDefinitionStartup(vscode, { start, provider, isAvailable }) {
+function registerJavaDefinitionStartup(vscode, { start, provider, isAvailable, onAttempt = () => {} }) {
   return vscode.languages.registerDefinitionProvider({ scheme: 'file', language: 'java' }, {
     async provideDefinition(document, position, token) {
-      if (token.isCancellationRequested || !isAvailable() || provider(document)) return;
+      onAttempt('request');
+      if (token.isCancellationRequested) { onAttempt('cancelled'); return; }
+      if (!isAvailable()) { onAttempt('unavailable'); return; }
+      if (provider(document)) { onAttempt('provider-ready'); return; }
       const version = document.version;
       try {
-        if (await start(token) === false) return;
+        if (await start(token) === false) { onAttempt('startup-incomplete'); return; }
       } catch {
         // Java startup already publishes the failure and recovery action in its status item.
+        onAttempt('startup-error');
         return;
       }
-      if (token.isCancellationRequested || document.isClosed || document.version !== version || !isAvailable()) return;
-      return provider(document)?.provideDefinition(document, position, token);
+      if (token.isCancellationRequested || document.isClosed || document.version !== version || !isAvailable()) {
+        onAttempt('source-or-engine-changed');
+        return;
+      }
+      const ready = provider(document);
+      if (!ready) { onAttempt('provider-missing'); return; }
+      onAttempt('forwarded');
+      return ready.provideDefinition(document, position, token);
     }
   });
 }

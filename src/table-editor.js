@@ -122,7 +122,7 @@ class TableEditor {
       keys: context.relation.keys, sourceServer: context.relation.sourceServer }, options)
       : context.db.previewTable(context.table, options);
   }
-  async _load(id, context, message, query = context.query) {
+  async _load(id, context, message, query = context.query, logBrowse = false) {
     let result = await this._preview(context, query);
     if (context.keysetId) this._context(id);
     context.query = result.edit?.query || query;
@@ -132,6 +132,7 @@ class TableEditor {
     }
     this._retain(context, result);
     this.results.finish(id, result);
+    if (logBrowse) this.results.recordTableBrowse?.(id, result);
     context.bulkSource=undefined;
     context.xlsxWorkbook=undefined;
     this.results.editState(id, { readOnly: result.state.readOnly, review: undefined,hasDraft:false,draftRevision:0,bulkSource:undefined,xlsxWorkbook:undefined,bulkDraft:undefined,editMessage: message, editError: undefined, ...(result.browse?.sql ? { sql: result.browse.sql } : {}) });
@@ -234,7 +235,7 @@ class TableEditor {
         this.results.editState(id, { editBusy: true, editError: undefined, editMessage: undefined });
         if (scrolling) { await this._scroll(id, context, record, message); return; }
         const query = message.type === 'browseTable' ? browsingQuery(message.query) : { ...context.query, page: 0 };
-        await this._load(id, context, 'Page read from the current consistent snapshot.', query);
+        await this._load(id, context, 'Page read from the current consistent snapshot.', query, message.type === 'browseTable');
         return;
       }
       if (message.type === 'draftChanged') {
@@ -320,7 +321,7 @@ class TableEditor {
         } else if (message.type === 'browseTable') {
           const session = context.db.getSessionState(context.sessionId);
           if (record.hasDraft || record.review || session.inTransaction || session.outcomeUnknown || session.needsReconnect || session.transactionState === 'unknown') throw new Error('Apply or discard local drafts, then commit or roll back the transaction before changing pages, sorting or filters.');
-          await this._load(id, context, 'Server page, sorting and filters refreshed. Concurrent database changes may move rows between pages.', browsingQuery(message.query));
+          await this._load(id, context, 'Server page, sorting and filters refreshed. Concurrent database changes may move rows between pages.', browsingQuery(message.query), true);
         } else if (message.type === 'enableEdit') {
           await context.db.setReadOnly(false, { sessionId: context.sessionId });
           await context.db.setAutocommit(false, { sessionId: context.sessionId });

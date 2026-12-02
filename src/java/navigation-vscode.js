@@ -17,6 +17,7 @@ const COMMANDS = Object.freeze({
   super: 'rocketbrain.java.goToSuperMethod',
   test: 'rocketbrain.java.goToTest',
   usages: 'rocketbrain.java.findUsages',
+  quickUsages: 'rocketbrain.java.showUsagesPopup',
   reference: copyReference
 });
 const HIERARCHY = {
@@ -357,6 +358,7 @@ function registerJavaNavigation(context, vscode, { java, inspectCopyReference })
     register(COMMANDS.super, () => symbols.choose('super')),
     register(COMMANDS.test, createTestNavigation(vscode, java)),
     register(COMMANDS.usages, () => usages.choose()),
+    register(COMMANDS.quickUsages, () => usages.showPopup()),
     register(COMMANDS.reference, createCopyReference(vscode, java, inspectCopyReference), false)
   ];
   return {

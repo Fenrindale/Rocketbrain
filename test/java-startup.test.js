@@ -188,6 +188,7 @@ test('native definition abandons requests when setup is missing or source change
 
 test('a definition request can retry after a language server start error', async () => {
   let definition, starts = 0, available = true;
+  const phases = [];
   const target = { uri: 'file:///Recovered.java' };
   const document = { version: 1, isClosed: false };
   const token = { isCancellationRequested: false };
@@ -199,7 +200,8 @@ test('a definition request can retry after a language server start error', async
       if (starts === 1) throw Error('JDT exited');
     },
     provider: () => starts > 1 && { provideDefinition: () => target },
-    isAvailable: () => available
+    isAvailable: () => available,
+    onAttempt: phase => phases.push(phase)
   });
   assert.equal(await definition(document, {}, token), undefined);
   assert.equal(starts, 1);
@@ -207,6 +209,7 @@ test('a definition request can retry after a language server start error', async
   assert.equal(starts, 2);
   available = false;
   assert.equal(await definition(document, {}, token), undefined);
+  assert.deepEqual(phases, ['request', 'startup-error', 'request', 'forwarded', 'request', 'unavailable']);
 });
 
 test('Java definitions wait for the project import signal and stop waiting on cancellation', async () => {

@@ -1,5 +1,6 @@
 'use strict';
 const path = require('node:path');
+const { resolveJavaStorage } = require('./local-storage');
 const { Worker } = require('node:worker_threads');
 const { resolveLaunch, serverSettings, inspectServerPath } = require('./runtime');
 const { desktopJavaHome, discoverDesktopJdk, inspectDesktopRuntime, updateManagedDebugger } = require('./desktop-runtime');
@@ -23,8 +24,8 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
   const output = vscode.window.createOutputChannel('Rocketbrain Java', { log: true });
   const status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 29);
   const desktop = isRocketbrainDesktop(vscode) && !vscode.env?.remoteName;
-  const profileStorage = context.globalStorageUri?.scheme === 'file' ? context.globalStorageUri.fsPath : context.globalStoragePath;
-  const managedEngine = path.join(profileStorage, 'java-engine');
+  const localStorage = resolveJavaStorage(context, vscode);
+  const managedEngine = path.join(localStorage.globalPath, 'java-engine');
   const config = () => vscode.workspace.getConfiguration('rocketbrain.java');
   const detectJdk = () => discoverDesktopJdk(managedEngine);
   const desktopRuntime = () => inspectDesktopRuntime(config(), managedEngine, detectJdk);
@@ -46,6 +47,16 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
   status.command = desktop ? 'rocketbrain.java.setup' : 'rocketbrain.javaSupport';
   let disposed = false, configuring = false, installing = false, pending = Promise.resolve();
   let state = { state: 'stopped', message: 'Java server is stopped.' };
+  const definitionPhaseCounts = new Map();
+  function reportDefinitionPhase(phase) {
+    if (disposed) return;
+    const count = (definitionPhaseCounts.get(phase) || 0) + 1;
+    definitionPhaseCounts.set(phase, count);
+    // Keep source paths, symbols and SQL text out of the diagnostic output.
+    if (count <= 3 || (count & (count - 1)) === 0) {
+      output.appendLine(`definition ${phase}; count ${count}; engine ${state.state}; mode ${workspaceMode || 'unknown'}`);
+    }
+  }
   const subscriptions = [output, status];
   const spring = registerSpringFeatures(vscode, context, output, { verifiedLocalPid: session => debuggerController?.verifiedLocalPid(session) });
   subscriptions.push(spring);
@@ -108,10 +119,10 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
       workspaceData: state.workspaceData, applied: hash(lastSettings ?? null) };
   }
   function storedIndex() {
-    const legacy = { storage: path.join((context.storageUri || context.globalStorageUri).fsPath,'java'), generation: null };
-    if (vscode.env.remoteName || !context.storageUri || !vscode.workspace.workspaceFolders?.length) return legacy;
+    const legacy = { storage: path.join(localStorage.workspacePath, 'java'), generation: null };
+    if (vscode.env.remoteName || !localStorage.hasWorkspaceStorage || !vscode.workspace.workspaceFolders?.length) return legacy;
     try {
-      const scope = indexScope(vscode.workspace.workspaceFolders, context.storageUri);
+      const scope = indexScope(vscode.workspace.workspaceFolders, localStorage.workspaceUri);
       const generation = readGeneration(scope, context.workspaceState);
       return { storage: indexStorage(scope, generation), generation };
     } catch (error) {
@@ -183,11 +194,22 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
             return compact;
           },
           async provideDefinition(document, position, token, provide) {
+            reportDefinitionPhase('jdt-request');
             const version = document.version;
             const indexed = await readiness.wait(token);
             if (!indexed || token.isCancellationRequested || client !== next || document.isClosed ||
-                document.version !== version || !vscode.workspace.isTrusted) return;
-            return provide(document, position, token);
+                document.version !== version || !vscode.workspace.isTrusted) {
+              reportDefinitionPhase('jdt-request-abandoned');
+              return;
+            }
+            try {
+              const result = await provide(document, position, token);
+              reportDefinitionPhase(result && (!Array.isArray(result) || result.length) ? 'jdt-result' : 'jdt-empty');
+              return result;
+            } catch (error) {
+              reportDefinitionPhase('jdt-error');
+              throw error;
+            }
           },
           workspace:{willRenameFiles(event,next){
             // This exact folder change already includes approved JDT-equivalent text edits.
@@ -222,7 +244,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
             return Object.values(ACTIONS).some(action => action.command === item.command?.command) ? item : resolve(item,token);
           }
         },
-        errorHandler: { error: () => ({ action: ErrorAction.Continue }), closed: () => { if (!disposed && client === next) { client = undefined; lastSettings = undefined; update('error', 'Java server exited. Check Rocketbrain Java output, then restart.'); } return { action: CloseAction.DoNotRestart }; } },
+        errorHandler: { error: () => ({ action: ErrorAction.Continue }), closed: () => { if (!disposed && client === next) { client = undefined; lastSettings = undefined; readiness.stop(); if (definitionReadiness === readiness) definitionReadiness = undefined; update('error', 'Java server exited. Check Rocketbrain Java output, then restart.'); } return { action: CloseAction.DoNotRestart }; } },
         markdown: { isTrusted: false }
       });
       state = { ...state, serverPath: launch.serverPath, javaHome: launch.javaHome, debugBundlePath: launch.bundles[0], debugBuild: launch.debugBuild, runtimeIdentity: launch.identity,
@@ -400,7 +422,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
     },
     edit:(params,cancellation)=>refactoringRequest('java/getRefactorEdit',params,cancellation)
   };
-  const refactoringRuntime=()=>({javaHome:api.getState().javaHome,storagePath:(context.storageUri||context.globalStorageUri).fsPath});
+  const refactoringRuntime=()=>({javaHome:api.getState().javaHome,storagePath:localStorage.workspacePath});
   const synchronizeRefactoringFiles=async changes=>{
     if(!vscode.workspace.isTrusted||!Array.isArray(changes)||!changes.length||changes.length>2)throw Error('Invalid Java resource synchronization.');
     const fs=require('node:fs');
@@ -417,6 +439,8 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
   subscriptions.push(api.move,api.memberMove,api.changeSignature,api.safeDelete);
   api.workbench=require('./workbench').registerJavaWorkbench(context,vscode,api,output,{backgroundTasks,desktopRunTools:desktop});
   subscriptions.push(api.workbench);
+  api.buildToolWindows=require('./build-tool-windows-vscode').registerBuildToolWindows(vscode,api.workbench,output);
+  subscriptions.push(api.buildToolWindows);
   if (desktop) {
     const completionRequest = async (method, parameters, token) => {
       const server = client;
@@ -456,7 +480,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
   subscriptions.push(api.delegatedBuild);
   api.groovy=require('./groovy-vscode').registerGroovyWorkbench(vscode,api);
   api.quarkus=require('./quarkus-vscode').registerQuarkusWorkbench(vscode,api);
-  api.jakarta=require('./jakarta-vscode').registerJakartaWorkbench(vscode,api,{storagePath:profileStorage});
+  api.jakarta=require('./jakarta-vscode').registerJakartaWorkbench(vscode,api,{storagePath:localStorage.globalPath});
   api.micronaut=require('./micronaut-vscode').registerMicronautWorkbench(vscode,api);
   api.scala=require('./scala-vscode').registerScalaWorkbench(context,vscode,api);
   api.scalaEditor=require('./scala-editor-vscode').registerScalaEditor(vscode,api);
@@ -624,6 +648,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
   }));
   update('stopped', 'Java server is stopped.');
   subscriptions.push(registerJavaDefinitionStartup(vscode, {
+    onAttempt: reportDefinitionPhase,
     async start(token) {
       // An unexpected JDT exit sets state to error. Let a subsequent native
       // definition request recover the server without requiring a palette command.

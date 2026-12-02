@@ -2,16 +2,31 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildRequirementsLedger, expandRequirementsLedger,
-  serializeRequirementsLedger } from './build-requirements-coverage-ledger.mjs';
+import { assembleRequirementsLedger, buildRequirementsArtifacts,
+  buildRequirementsLedger } from './build-requirements-coverage-ledger.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const filename = 'docs/requirements-coverage-ledger-20261202.json';
-const actualText = fs.readFileSync(path.join(root, filename), 'utf8');
 const generated = buildRequirementsLedger();
-assert.equal(actualText, serializeRequirementsLedger(generated), 'Generated coverage ledger is stale');
-
-const ledger = expandRequirementsLedger(JSON.parse(actualText));
+const artifacts = buildRequirementsArtifacts(generated);
+const expectedPaths = new Set(artifacts.files.map((file) => file.path));
+for (const file of artifacts.files) {
+  const absolute = path.join(root, file.path);
+  assert.ok(fs.existsSync(absolute), `${file.path} is missing`);
+  const content = fs.readFileSync(absolute, 'utf8');
+  assert.ok(content === file.content, `${file.path} is stale`);
+  assert.ok(Buffer.byteLength(content, 'utf8') <= 1024 * 1024,
+    `${file.path} exceeds the publication limit`);
+}
+const existingShards = fs.readdirSync(path.join(root, 'docs'))
+  .filter((name) => /^requirements-coverage-ledger-20261202-(?:baselineFeatures|workflowGroups|mergedAliases|p0ScreenContracts|providerApplicability)-\d{4}\.json$/.test(name))
+  .map((name) => `docs/${name}`);
+assert.deepEqual(existingShards.filter((name) => !expectedPaths.has(name)), [],
+  'Orphaned requirements shards are present');
+const manifest = JSON.parse(fs.readFileSync(path.join(root, filename), 'utf8'));
+const ledger = assembleRequirementsLedger(manifest,
+  (shard) => fs.readFileSync(path.join(root, shard), 'utf8'));
+assert.deepEqual(ledger, generated, 'Shards do not reconstruct the source ledger');
 const gateKeys = [
   'entryPoint', 'enabledConditions', 'dialogOrPopup', 'inputAndCancel',
   'errorOutcome', 'successOutcome', 'restartOrPersistence',
@@ -28,8 +43,21 @@ assert.equal(ledger.mergedAliases.length, 10);
 assert.equal(ledger.p0ScreenContracts.length, 25);
 assert.equal(ledger.counts.p0ScreenGateContracts, 175);
 assert.equal(ledger.counts.heterogeneousRequirementUnits, 413);
-assert.equal(ledger.counts.baselineDetailedContractsPending, 216);
-assert.equal(ledger.counts.supplementalDetailedContractsPending, 6);
+assert.equal(ledger.counts.baselineDetailedContractsDocumented
+  + ledger.counts.baselineDetailedContractsPending, 216);
+assert.equal(ledger.counts.supplementalDetailedContractsDocumented
+  + ledger.counts.supplementalDetailedContractsPending, 6);
+assert.equal(ledger.counts.baselineDetailedContractsDocumented,
+  ledger.baselineFeatures.filter((row) => row.detailedContractState
+    === 'documented-acceptance-pending-installed-comparison').length);
+assert.equal(ledger.counts.supplementalDetailedContractsDocumented,
+  ledger.workflowGroups.filter((row) => row.unit === 'existing-supplemental-workflow-group'
+    && row.detailedContractState === 'documented-acceptance-pending-installed-comparison').length);
+assert.equal(ledger.counts.baselineDetailedContractsPending,
+  ledger.baselineFeatures.filter((row) => row.detailedContractState === 'pending-detailed-contract').length);
+assert.equal(ledger.counts.supplementalDetailedContractsPending,
+  ledger.workflowGroups.filter((row) => row.unit === 'existing-supplemental-workflow-group'
+    && row.detailedContractState === 'pending-detailed-contract').length);
 
 const all = [...ledger.baselineFeatures, ...ledger.workflowGroups, ...ledger.p0ScreenContracts];
 const canonicalIds = new Set(all.map((row) => row.id));
@@ -73,8 +101,20 @@ for (const row of all) {
   }
   assert.deepEqual(Object.keys(row.acceptance), gateKeys, `${row.id} has no seven-gate contract state`);
   if (row.unit === 'baseline-feature' || row.unit === 'existing-supplemental-workflow-group') {
-    assert.ok(gateKeys.every((gate) => row.acceptance[gate] === 'pending-detailed-contract'),
-      `${row.id} falsely presents a generic historical sentence as detailed acceptance`);
+    if (row.detailedContractState === 'pending-detailed-contract') {
+      assert.ok(gateKeys.every((gate) => row.acceptance[gate] === 'pending-detailed-contract'),
+        `${row.id} falsely presents a generic historical sentence as detailed acceptance`);
+      assert.equal(row.provenance.detailedContractFile, null);
+    } else {
+      assert.equal(row.detailedContractState, 'documented-acceptance-pending-installed-comparison');
+      assert.ok(gateKeys.every((gate) => typeof row.acceptance[gate] === 'string'
+        && row.acceptance[gate].trim() && row.acceptance[gate] !== 'pending-detailed-contract'),
+      `${row.id} has an incomplete detailed acceptance contract`);
+      assert.ok(row.provenance.detailedContractFile,
+        `${row.id} has no detailed contract source`);
+      assert.ok(row.provenance.detailedContractOfficialUrls.length,
+        `${row.id} has no detailed contract official URL`);
+    }
   } else {
     assert.ok(gateKeys.every((gate) => row.acceptance[gate] !== 'pending-detailed-contract'),
       `${row.id} has an incomplete detailed acceptance contract`);
@@ -114,13 +154,26 @@ assert.equal(providerMatrix.providers.length, 51);
 assert.equal(new Set(providerMatrix.providers.map((row) => row.provider)).size, 51);
 const cells = providerMatrix.providers.flatMap((row) => Object.values(row.stages));
 assert.equal(cells.length, 204);
-assert.equal(cells.filter((cell) => cell.referenceApplicability === 'documented-applicable').length, 57);
-assert.equal(cells.filter((cell) => cell.referenceApplicability === 'undetermined').length, 147);
+assert.equal(cells.filter((cell) => cell.referenceApplicability === 'documented-applicable').length, 74);
+assert.equal(cells.filter((cell) => cell.referenceApplicability === 'undetermined').length, 130);
+const providerEvidence = JSON.parse(fs.readFileSync(path.join(root,
+  'docs/datagrip-provider-stage-evidence-20261202.json'), 'utf8'));
+const evidenceKeys = new Set(providerEvidence.evidence.flatMap((record) =>
+  record.providers.map((provider) => `${provider}/${record.stage}`)));
+assert.equal(evidenceKeys.size, 21);
+assert.equal(ledger.counts.providerDirectEvidenceCells, evidenceKeys.size);
 for (const provider of providerMatrix.providers) {
   assert.deepEqual(Object.keys(provider.stages), providerMatrix.stages, `${provider.provider} stage coverage`);
   assert.ok(provider.officialUrl.startsWith('https://www.jetbrains.com/help/datagrip/'),
     `${provider.provider} lacks official provenance`);
-  for (const cell of Object.values(provider.stages)) {
+  for (const [stage, cell] of Object.entries(provider.stages)) {
+    const direct = evidenceKeys.has(`${provider.provider}/${stage}`);
+    assert.equal(Boolean(cell.directOfficialEvidence), direct,
+      `${provider.provider}/${stage} direct source attribution`);
+    if (direct) {
+      assert.equal(cell.applicabilityBasis, 'direct-2026.3-provider-stage-article');
+      assert.equal(cell.referenceApplicability, 'documented-applicable');
+    }
     for (const channel of ['referenceInstalled', 'rocketbrainInstalled', 'pairedSameConditions']) {
       assert.ok(['not-observed', 'observed', 'failed', 'blocked', 'not-applicable'].includes(cell[channel]),
         `${provider.provider} has invalid ${channel} state`);

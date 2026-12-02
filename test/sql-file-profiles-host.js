@@ -8,6 +8,7 @@ const { fileURLToPath, pathToFileURL } = require('node:url');
 const { randomUUID } = require('node:crypto');
 const { setTimeout: delay } = require('node:timers/promises');
 const { registerDatabaseWorkbench } = require('../src/database-workbench');
+const { createManagedConsoleFiles } = require('../src/db/managed-console-files');
 const { identifyConnection } = require('../src/db/connection-security');
 const { owned } = require('./schema-stored-diff-host');
 
@@ -31,7 +32,8 @@ function workstation(folder, values) {
   const vscode = {
     EventEmitter, FileChangeType: { Created: 1, Changed: 2, Deleted: 3 }, FileType: { Directory: 2, File: 1 },
     StatusBarAlignment: { Left: 1 }, ProgressLocation: { Notification: 1 },
-    Uri: { file: file => uri(pathToFileURL(file)), from: value => uri(new URL(value.scheme + ':' + value.path)) },
+    Uri: { file: file => uri(pathToFileURL(file)), parse: value => uri(new URL(value)),
+      from: value => uri(new URL(value.scheme + ':' + value.path)) },
     commands: { registerCommand(id, run) { routes.set(id, run); return discard; },
       async executeCommand(id, ...args) { return routes.get(id)?.(...args); } },
     workspace: {
@@ -71,7 +73,8 @@ function workstation(folder, values) {
       async showQuickPick(items) { return items.find(item => item.target?.sessionId === this.targetSession); }
     }
   };
-  const context = { workspaceState: state, subscriptions: [] };
+  const context = { workspaceState: state, subscriptions: [],
+    globalStorageUri: uri(pathToFileURL(path.join(folder, 'global-storage'))) };
   return { vscode, context, errors, warnings, async run(id, ...args) {
     assert.ok(routes.has(id));
     return vscode.commands.executeCommand(id, ...args);
@@ -202,19 +205,38 @@ async function verifySqlFileProfiles(mysqlSpring, mariaSpring) {
     assert.equal((await reopened.run('rocketbrain.connections.forgetSqlFile')).state, 'forgotten');
     assert.deepEqual(response(reopened.api, await execute(reopened, reopened.documents[1])).result.rows,
       [[databases[0].version, profiles[0].name]]);
+    const managed = createManagedConsoleFiles(reopened.context.globalStorageUri);
+    for (const [index, profile] of profiles.entries()) {
+      const file = await managed.createConsole(profile.id);
+      await fs.writeFile(file, original);
+      const address = reopened.vscode.Uri.file(file);
+      const opened = await reopened.api.openProfileConsole(configured[index], { fileUri: address.toString() });
+      const document = await reopened.vscode.workspace.openTextDocument(address);
+      assert.equal(reopened.api.isProfileSql(document), true);
+      assert.equal(reopened.api.managedConsoleSession(address).sessionId, opened.sessionId);
+      assert.deepEqual(response(reopened.api, await execute(reopened, document)).result.rows,
+        [[databases[index].version, profiles[index].name]]);
+      reopened.close(document);
+      assert.equal((await reopened.api.releaseManagedConsoleFile(address)).state, 'released');
+      assert.equal(await fs.readFile(file, 'utf8'), original);
+      assert.equal(reopened.api.managedConsoleSession(address), null);
+    }
     await assertSpring();
     return { engines: databases.map(item => item.version), simultaneous: true, savedFiles: 2, exactResultEditor: true,
       fileTextUnchanged: true, peerTransactionAndRollback: true, dedicatedScriptGuard: true, oldResultEditorRefused: true,
       persistedGuardAcrossWorkbenchReload: true, reviewedReattach: true, modeDriftDuringReviewRefused: true,
-      explicitRemovalRequiredForActiveFallback: true, actualSpringOnBoth: true };
+      explicitRemovalRequiredForActiveFallback: true, actualSpringOnBoth: true,
+      managedConsoleFilesOnBoth: true, managedFilesRetainedAfterSessionClose: true };
   } finally {
     for (const instance of instances) await instance.api.dispose();
     for (const fixture of databases) {
       try { await fixture.actor.query('DROP TABLE IF EXISTS rb_profile_file'); }
       finally { await fixture.actor.end(); }
     }
-    for (const file of files) await fs.unlink(file).catch(error => { if (error.code !== 'ENOENT') throw error; });
-    await fs.rmdir(context);
+    const physical = await fs.realpath(context);
+    assert.equal(path.dirname(physical), await fs.realpath(os.tmpdir()));
+    assert.match(path.basename(physical), /^rocketbrain-sql-file-fixture-/);
+    await fs.rm(physical, { recursive: true, force: true });
   }
 }
 
@@ -240,7 +262,7 @@ async function runSqlFileProfilesChecks(api, vscode, checks) {
 
   const prefix = randomUUID().replaceAll('-', '').slice(0, 12);
   const table = 'rb_sql_profile_' + prefix;
-  const fixtures = [], profiles = [], targets = [], documents = [], files = [];
+  const fixtures = [], profiles = [], targets = [], documents = [], files = [], managedRecords = [];
   const manager = api.dbConnections;
   const spring = async () => {
     const response = await fetch(jdbcProbe, { signal: AbortSignal.timeout(10000) });
@@ -336,14 +358,49 @@ async function runSqlFileProfilesChecks(api, vscode, checks) {
     assert.notEqual(reopened.sessionId, targets[1].sessionId);
     await bind(peer, reopened, profiles[1], 1);
     await execute(peer, 1, reopened);
+    for (const [index, profile] of profiles.entries()) {
+      const file = await api.dataGripFiles.managed.createConsole(profile.id);
+      const address = vscode.Uri.file(file);
+      managedRecords.push({ file, address, profileId: profile.id });
+      await fs.writeFile(file, text);
+      const opened = await manager.openDedicatedConsole({ id: profile.id, revision: profile.revision,
+        fileUri: address.toString() });
+      managedRecords.at(-1).sessionId = opened.sessionId;
+      const document = await vscode.workspace.openTextDocument(address);
+      assert.equal(api.isProfileSql(document), true);
+      assert.equal(api.managedConsoleSession(address).sessionId, opened.sessionId);
+      await execute(document, index, { profileId: profile.id, sessionId: opened.sessionId });
+      const tab = vscode.window.tabGroups.all.flatMap(group => group.tabs)
+        .find(candidate => candidate.input?.uri?.toString() === address.toString());
+      assert.ok(tab);
+      await vscode.window.tabGroups.close(tab);
+      assert.equal((await api.releaseManagedConsoleFile(address)).state, 'released');
+      assert.equal(api.managedConsoleSession(address), null);
+      assert.equal(await fs.readFile(file, 'utf8'), text);
+    }
     await spring();
     checks.push('The installed extension bound two saved SQL files to owned MySQL and MariaDB sessions. The tagged results returned to their originating files.');
     checks.push('Closing the peer route blocked its binding and active-catalog script paths, kept the other SQL file usable, and required explicit reassociation to a new peer session.');
+    checks.push('App-owned console files stayed on disk after their dedicated MySQL and MariaDB sessions closed; each executed only through its matching saved data source.');
     return { primaryEngine: engine, engines: fixtures.map(fixture => fixture.version), physicalServers: 2, savedFiles: 2,
       separateTaggedResults: true, exactResultEditor: true, preservedFileContents: true, noFallbackAfterClose: true,
-      mismatchedProfileRejected: true, independentSurvivingSession: true, reviewedReattach: true, springIsolation: true };
+      mismatchedProfileRejected: true, independentSurvivingSession: true, reviewedReattach: true, springIsolation: true,
+      appOwnedConsolesOnBothServers: true, retainedAfterSessionClose: true };
   } finally {
     try {
+      for (const row of managedRecords) {
+        const tab = vscode.window.tabGroups.all.flatMap(group => group.tabs)
+          .find(candidate => candidate.input?.uri?.toString() === row.address.toString());
+        if (tab) await vscode.window.tabGroups.close(tab);
+        const session = api.managedConsoleSession(row.address);
+        if (session) await api.closeProfileSession(session, () => true);
+        await api.dataGripFiles.managed.deleteConsole(row.address).catch(error => {
+          if (error.code !== 'ENOENT') throw error;
+        });
+        await fs.rmdir(api.dataGripFiles.managed.profileDirectory(row.profileId)).catch(error => {
+          if (error.code !== 'ENOENT') throw error;
+        });
+      }
       for (const [index, document] of documents.entries()) {
         const opened = document.isClosed ? await vscode.workspace.openTextDocument(vscode.Uri.file(files[index])) : document;
         if (api.isProfileSql(opened)) await api.changeSqlFileProfile(opened, undefined, () => true);
@@ -382,4 +439,4 @@ async function runSqlFileProfilesChecks(api, vscode, checks) {
   }
 }
 
-module.exports = { verifySqlFileProfiles, runSqlFileProfilesChecks };
+module.exports = { workstation, verifySqlFileProfiles, runSqlFileProfilesChecks };

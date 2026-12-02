@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-02",
+  "interpretation": "These official articles establish only the listed stage and narrower claim. They do not establish installed UI behavior, Rocketbrain support, writable grids, or full vendor parity.",
+  "evidence": [
+    {
+      "stage": "explorer",
+      "providers": [
+        "Amazon Redshift",
+        "Azure SQL Database",
+        "Greenplum",
+        "MariaDB",
+        "Microsoft SQL Server",
+        "MySQL",
+        "Oracle",
+        "PostgreSQL"
+      ],
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/introspection.html",
+      "claim": "The Introspection types table names these providers and their supported metadata refresh modes; introspected database objects appear in Database Explorer."
+    },
+    {
+      "stage": "query",
+      "providers": [
+        "Amazon Redshift",
+        "MariaDB",
+        "Microsoft SQL Server",
+        "MySQL",
+        "Oracle",
+        "PostgreSQL",
+        "Snowflake"
+      ],
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/query-execution-plan.html",
+      "claim": "The Copy Original Query Plan section explicitly lists these providers for an executed SQL statement's plan; this only establishes a documented query workflow."
+    },
+    {
+      "stage": "explorer",
+      "providers": ["Couchbase Query Service"],
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/couchbase-query.html",
+      "claim": "The provider article describes namespaces and objects in Database Explorer."
+    },
+    {
+      "stage": "query",
+      "providers": ["Couchbase Query Service"],
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/couchbase-query.html",
+      "claim": "The provider article describes opening its default query console with F4."
+    },
+    {
+      "stage": "grid",
+      "providers": ["Couchbase Query Service"],
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/couchbase-query.html",
+      "claim": "The provider article describes double-clicking an object to view data; editing is explicitly unsupported."
+    },
+    {
+      "stage": "explorer",
+      "providers": ["Redis"],
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/redis.html",
+      "claim": "The provider article describes Redis databases and objects in Database Explorer."
+    },
+    {
+      "stage": "query",
+      "providers": ["Redis"],
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/redis.html",
+      "claim": "The provider article describes opening its default query console with F4."
+    },
+    {
+      "stage": "grid",
+      "providers": ["Redis"],
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/redis.html",
+      "claim": "The provider article describes double-clicking an object to view data; editing is explicitly unsupported."
+    }
+  ]
+}

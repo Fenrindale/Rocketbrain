@@ -9,6 +9,8 @@ const { analyzeResult, numericColumns } = require('./db/result-analysis');
 const { mapResult, mapColumns } = require('./db/result-map');
 const { compareDatasets: compareCaptures, selectDatasetChanges } = require('./db/dataset-comparison');
 const { createDatabaseOutput } = require('./db/database-output');
+const { flameSegments, planDiagramHtml } = require('./db/explain-plan-graphics');
+const { validateQuery } = require('./db/sql-policy');
 const tabActions = new Set(['closeResult', 'renameResult', 'setResultPin']);
 const tsvField = value => spreadsheetText(value).replace(/[\t\r\n]/gu, ' ');
 function resultName(value) {
@@ -35,6 +37,7 @@ class ResultsView {
     this.selectedResultId = undefined;
     this.databaseOutput = createDatabaseOutput();
     this.queryPlans = [];
+    this.queryPlanDiagrams = new Map();
     this.activeClientId = undefined;
     this.viewGeneration = 0;
     this.viewReady = false;
@@ -59,7 +62,7 @@ class ResultsView {
     view.webview.html = `<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${view.webview.cspSource}; script-src 'nonce-${nonce}';"><link rel="stylesheet" href="${style}"><title>Query Results</title></head><body data-result-object-definition="${Boolean(this.openObjectDefinition)}" data-stream-import="${Boolean(this.streamImportAction)}">
 <div id="database-output-tabs" role="group" aria-label="Database Output tabs"><button id="database-output-show-output" type="button" aria-controls="database-output" aria-pressed="false" aria-keyshortcuts="Alt+8">Output</button><button id="database-output-show-results" type="button" aria-controls="result-content" aria-pressed="true">Result</button><button id="database-output-show-plan" type="button" aria-controls="database-query-plan" aria-pressed="false" disabled>Query Plan</button><span class="spacer"></span><label for="database-output-client">Session client</label><select id="database-output-client" aria-label="Session client"><option value="active">Active editor</option><option value="all">All clients</option></select></div>
 <section id="database-output" aria-label="Database execution output" tabindex="-1" hidden><div id="database-output-controls"><button id="database-output-clear" type="button" disabled>Clear Output</button></div><p id="database-output-empty">Run SQL to see its execution output here.</p><ol id="database-output-log" tabindex="0" aria-label="SQL execution log"></ol></section>
-<section id="database-query-plan" aria-label="Database query plan" tabindex="-1" hidden><div id="database-plan-controls"><span id="database-plan-title"></span><span class="spacer"></span><button id="database-plan-copy" type="button" disabled>Copy Original Query Plan</button><button id="database-plan-raw-toggle" type="button" aria-pressed="false" disabled>Raw</button></div><p id="database-plan-empty">Run Explain Plan or Explain Analyse to view a query plan.</p><ol id="database-plan-tree" aria-label="Query plan operators"></ol><pre id="database-plan-raw" hidden></pre></section>
+<section id="database-query-plan" aria-label="Database query plan" tabindex="-1" hidden><div id="database-plan-heading"><span id="database-plan-title"></span></div><div id="database-plan-workspace"><nav id="database-plan-controls" aria-label="Query Plan toolbar"><button id="database-plan-copy" type="button" disabled>Copy Original Query Plan</button><button id="database-plan-raw-toggle" type="button" aria-pressed="false" disabled>Raw</button><button id="database-plan-diagram" type="button" aria-keyshortcuts="Control+Alt+Shift+U" disabled>Show Diagram…</button><button id="database-plan-flame-toggle" type="button" aria-haspopup="menu" aria-expanded="false" disabled>Flame Graph</button><div id="database-plan-flame-menu" role="menu" aria-label="Flame Graph options" hidden><button type="button" role="menuitem" data-plan-flame="total">Total Cost</button><button type="button" role="menuitem" data-plan-flame="startup">Startup Cost</button></div></nav><div id="database-plan-main"><p id="database-plan-empty">Run Explain Plan or Explain Analyse to view a query plan.</p><div id="database-plan-operations" hidden><ol id="database-plan-tree" aria-label="Query plan operators"></ol><aside id="database-plan-details" aria-label="Operator details"></aside></div><pre id="database-plan-raw" aria-label="Raw query plan" hidden></pre><div id="database-plan-flame" role="img" aria-label="Query plan flame graph" hidden></div></div></div><nav id="database-plan-inner-tabs" role="tablist" aria-label="Query Plan views" hidden></nav></section>
 <header id="result-toolbar"><div class="brand">QUERY RESULTS</div><div id="source">Offline demo · SQLite</div><span class="spacer"></span><label for="result-view">View</label><select id="result-view" disabled><option value="grid">Grid</option><option value="record">Record</option><option value="tree">Tree</option><option value="text">Text</option><option value="transpose">Transpose</option><option value="chart">Chart</option><option value="compare">Compare</option><option value="map" disabled>Map</option></select><button id="copy" disabled>Copy TSV</button><label for="export-format">Format</label><select id="export-format" disabled><option value="csv">CSV</option><option value="json">JSON</option><option value="xlsx">Excel XLSX</option><option value="insert">SQL INSERT</option><option value="extractor">Custom Extractor</option></select><button id="export" disabled>Export CSV</button><button id="pin-result" aria-pressed="false" disabled>Pin Result</button><button id="rename-result" disabled>Rename Result</button><button id="close-result">Close Result</button><button id="focus-query-editor" hidden>Focus Query Editor</button></header>
 <nav id="tabs" role="tablist" aria-label="Query result history" tabindex="-1"></nav><section id="result-content" role="tabpanel" tabindex="0">
 <div id="result-query-tools" hidden><button id="show-result-sql" type="button" aria-expanded="false" aria-controls="result-sql" disabled>Show Result SQL</button></div>
@@ -68,8 +71,9 @@ class ResultsView {
 <section id="script-result-sets" aria-label="Captured results" hidden><label><span id="script-result-label">Statement result</span> <select id="script-result-selection"></select></label><button id="open-script-statement" type="button">Open Captured Statement</button></section>
 <div id="message" role="status" aria-live="polite">Run SQL from the editor with Ctrl+Enter.</div>
 <div id="running-result-tools" hidden><button id="cancel-result-query" type="button" title="Ctrl+F2" aria-keyshortcuts="Control+F2">Cancel Query</button></div>
-<section id="result-layout" aria-label="Result view options" hidden><div id="result-row-navigation" hidden><button id="result-row-previous">Previous Row</button><span id="result-row-status" role="status"></span><button id="result-row-next">Next Row</button></div><button id="result-columns" aria-expanded="false">Columns</button><div id="result-cell-tools" role="group" aria-label="Selected cell actions" hidden><button id="copy-cell" type="button" disabled>Copy Cell</button><button id="copy-row" type="button" title="Copy the captured row in query order, including hidden columns" disabled>Copy Row</button><button id="view-cell-record" type="button" disabled>View Record</button><button id="edit-selected-cell" type="button" hidden>Edit Cell</button></div></section>
+<section id="result-layout" aria-label="Result view options" hidden><div id="result-row-navigation" hidden><button id="result-row-previous">Previous Row</button><span id="result-row-status" role="status"></span><button id="result-row-next">Next Row</button></div><button id="result-local-filter-toggle" type="button" aria-pressed="false">Enable Local Filter</button><span id="result-local-filter-status" role="status"></span><button id="result-columns" aria-expanded="false">Columns</button><div id="result-cell-tools" role="group" aria-label="Selected cell actions" hidden><button id="copy-cell" type="button" disabled>Copy Cell</button><button id="copy-row" type="button" title="Copy the captured row in query order, including hidden columns" disabled>Copy Row</button><button id="view-cell-record" type="button" disabled>View Record</button><button id="edit-selected-cell" type="button" hidden>Edit Cell</button></div></section>
 <div id="result-cell-menu" role="menu" aria-label="Result cell actions" hidden></div>
+<div id="result-local-filter-popup" role="dialog" aria-label="Local Filter" hidden><strong id="result-local-filter-title"></strong><label>Filter loaded values <input id="result-local-filter-search" type="search" maxlength="256" autocomplete="off" spellcheck="false"></label><div id="result-local-filter-values" role="group" aria-label="Loaded values"></div><div class="result-local-filter-actions"><button id="result-local-filter-select-all" type="button">Select All</button><button id="result-local-filter-deselect-all" type="button">Deselect All</button><button id="result-local-filter-apply" type="button">Apply</button><button id="result-local-filter-clear" type="button">Clear Column</button><button id="result-local-filter-clear-all" type="button">Clear All</button><button id="result-local-filter-cancel" type="button">Cancel</button></div></div>
 <section id="result-column-panel" aria-label="Result columns" hidden><div id="result-column-list"></div><button id="result-column-reset">Reset Columns</button></section>
 <dialog id="result-column-picker" aria-labelledby="result-column-picker-label"><label id="result-column-picker-label" for="result-column-choice">Go to Column</label><select id="result-column-choice" size="5"></select><div class="result-dialog-actions"><button id="result-column-go" type="button">Go to Column</button><button id="result-column-cancel" type="button">Cancel</button></div></dialog>
 <dialog id="result-row-picker" aria-label="Go to Row"><form id="result-row-form"><label for="result-row-choice">Row or column:row</label><input id="result-row-choice" type="text" autocomplete="off" required aria-describedby="result-row-range"><div id="result-row-range"></div><div class="result-dialog-actions"><button type="submit">Go to Row</button><button id="result-row-cancel" type="button">Cancel</button></div></form></dialog>
@@ -112,6 +116,12 @@ class ResultsView {
         if (this.view === view && this.viewReady && view.visible && typeof msg.id === 'string') {
           const plan = this.queryPlans.find(item => item.id === msg.id);
           if (plan) await v.env.clipboard.writeText(plan.raw);
+        }
+        return;
+      }
+      if (msg.type === 'openDatabasePlanDiagram') {
+        if (this.view === view && this.viewReady && view.visible && typeof msg.id === 'string') {
+          await this.openQueryPlanDiagram(msg.id);
         }
         return;
       }
@@ -309,20 +319,48 @@ class ResultsView {
     if (this.viewReady) this.view?.webview.postMessage({ type: 'databaseOutput', entries: this.databaseOutput.snapshot(),
       activeClientId: this.activeClientId });
   }
+  recordTableBrowse(id, result) {
+    const record = this.history.find(item => item.id === id);
+    if (!record || typeof result?.browse?.sql !== 'string') return false;
+    const entryId = `${id}:browse:${crypto.randomUUID()}`;
+    this.databaseOutput.begin({ id: entryId, clientId: record.clientId, clientLabel: record.clientLabel,
+      source: record.source + ' · Table browse', sql: result.browse.sql });
+    this.databaseOutput.finish(entryId, result);
+    this.sendDatabaseOutput();
+    return true;
+  }
   sendQueryPlans() {
     if (this.viewReady) this.view?.webview.postMessage({ type: 'queryPlans', entries: this.queryPlans,
       activeClientId: this.activeClientId });
   }
-  async publishQueryPlan(report, { sourceUri, clientLabel } = {}) {
+  async openQueryPlanDiagram(id) {
+    const plan = this.queryPlans.find(item => item.id === id);
+    if (!plan) throw Error('The selected query plan is no longer available.');
+    const previous = this.queryPlanDiagrams.get(id);
+    if (previous) { previous.reveal?.(); return previous; }
+    const v = this.vscode;
+    if (typeof v.window?.createWebviewPanel !== 'function') throw Error('The query plan diagram editor is unavailable.');
+    const panel = v.window.createWebviewPanel('rocketbrain.queryPlanDiagram', 'Query Plan Diagram · ' + plan.clientLabel,
+      { viewColumn: v.ViewColumn?.Beside || 2, preserveFocus: false }, { enableScripts: false, localResourceRoots: [] });
+    const nonce = crypto.randomBytes(18).toString('base64');
+    panel.webview.html = planDiagramHtml(plan, nonce);
+    this.queryPlanDiagrams.set(id, panel);
+    panel.onDidDispose?.(() => { if (this.queryPlanDiagrams.get(id) === panel) this.queryPlanDiagrams.delete(id); });
+    return panel;
+  }
+  async publishQueryPlan(report, { sourceUri, clientLabel, queryFingerprint } = {}) {
     if (typeof report?.raw !== 'string' || !report.raw || Buffer.byteLength(report.raw, 'utf8') > 512 * 1024) {
       throw Error('A captured query plan is required.');
     }
     const clientId = crypto.createHash('sha256').update(String(sourceUri || clientLabel || 'SQL console')).digest('hex').slice(0, 16);
     const plan = { id: crypto.randomUUID(), clientId, clientLabel: String(clientLabel || 'SQL console').slice(0, 100),
       engine: String(report.engine || ''), measured: Boolean(report.measured), capturedAt: new Date().toISOString(),
+      queryFingerprint: /^[a-f0-9]{64}$/.test(queryFingerprint || '') ? queryFingerprint : undefined,
       raw: report.raw, nodes: Array.isArray(report.nodes) ? report.nodes.slice(0, 400).map(node => ({
-        id: node.id, depth: node.depth, name: node.name, costs: node.costs, rows: node.rows, actual: node.actual
+        id: node.id, parentId: node.parentId, depth: node.depth, name: node.name,
+        costs: node.costs, rows: node.rows, actual: node.actual, tags: node.tags, expressions: node.expressions
       })) : [], warnings: Array.isArray(report.warnings) ? report.warnings.slice(0, 20) : [] };
+    plan.flames = { total: flameSegments(plan.nodes, 'total'), startup: flameSegments(plan.nodes, 'startup') };
     this.queryPlans.push(plan);
     if (this.queryPlans.length > 8) this.queryPlans.shift();
     this.activeClientId = clientId;
@@ -392,14 +430,43 @@ class ResultsView {
     const editor = record && this.queryEditors.get(record);
     if (editor) return this.focusQueryEditor?.(editor);
   }
+  openResultsInNewTab() {
+    const setting = this.vscode.workspace?.getConfiguration?.('rocketbrain.database');
+    // Host-only unit fixtures without a configuration API retain their explicit
+    // history behavior. Rocketbrain Desktop contributes a false default.
+    return setting?.get?.('openResultsInNewTab', false) ?? true;
+  }
+  reusableQuery(sql) {
+    try {
+      const { first } = validateQuery(sql, { readOnly: true });
+      return first === 'SELECT' || first === 'WITH';
+    } catch {
+      return false;
+    }
+  }
   begin(sql, source, { readOnly = true, sessionId, tableLayoutConnection, table, scriptCapture, relatedOrigin, queryEditor, cancelQuery, catalogIdentity } = {}) {
+    const active = this.activeResult();
+    const clientKey = queryEditor?.uri || sessionId || source;
+    const clientId = crypto.createHash('sha256').update(String(clientKey)).digest('hex').slice(0, 16);
+    if (queryEditor?.uri && !scriptCapture && !relatedOrigin && !table && !tableLayoutConnection &&
+        this.reusableQuery(sql) && !this.openResultsInNewTab()) {
+      const reusable = this.history.findLast(record => record.clientId === clientId &&
+        record.sessionId === sessionId && record.source === source &&
+        this.queryEditors.get(record)?.uri === queryEditor.uri &&
+        !record.scriptCapture && !record.relatedOrigin &&
+        this.reusableQuery(record.sql) && record.state === 'done' &&
+        Boolean(record.result?.columns?.length) && !record.result?.edit &&
+        !record.tabPinned && !record.closing && !this.protectedResult(record));
+      if (reusable) {
+        this.history.splice(this.history.indexOf(reusable), 1);
+        this.resultClosed?.(reusable.id);
+      }
+    }
     while (this.history.length >= 8) {
       const removable = this.history.findIndex(record => record.id !== relatedOrigin?.id && !record.closing && !record.tabPinned && !this.protectedResult(record));
       if (removable < 0) throw new Error('All eight result tabs are pinned or contain active work. Unpin or close a result before opening another.');
       const [removed] = this.history.splice(removable, 1); this.resultClosed?.(removed.id);
     }
-    const clientKey = queryEditor?.uri || sessionId || source;
-    const clientId = crypto.createHash('sha256').update(String(clientKey)).digest('hex').slice(0, 16);
     const clientLabel = String(source || 'SQL console').split(' · ')[0].slice(0, 100);
     const record = { id: ++this.sequence, sql: sql.slice(0, 4000), source, state: 'running', readOnly, sessionId,
       clientId, clientLabel };
@@ -410,10 +477,9 @@ class ResultsView {
     if (catalogIdentity) this.objectCatalogs.set(record, catalogIdentity);
     const key = resultTableKey(tableLayoutConnection, table);
     if (key) this.layoutKeys.set(record, { key, table });
-    const active = this.activeResult();
     this.history.push(record);
     this.activeClientId = clientId;
-    this.selectedResultId = active?.result?.edit && !active.readOnly ? active.id : record.id;
+    this.selectedResultId = active?.result?.edit && !active.readOnly && this.history.includes(active) ? active.id : record.id;
     this.databaseOutput.begin(record);
     this.sendDatabaseOutput();
     this.send(true);
@@ -588,7 +654,7 @@ class ResultsView {
       if (spatial || hasQueryEditor || canCancelQuery) record = { ...record, ...(spatial && { result }),
         ...(hasQueryEditor && { hasQueryEditor }), ...(canCancelQuery && { canCancelQuery }) };
       const key = this.layoutKey(record);
-      return key ? { ...record, tableLayout: { columns: this.layouts.read(key) || [] },
+      return key ? { ...record, tableLayout: { key, columns: this.layouts.read(key) || [] },
         ...(record.result.browse && { filterPresets: this.filters.list(key, record.result.edit.columns) }),
         ...(record.result.browse?.sortOptions && { sortPresets: this.sorts.list(key, record.result.edit.columns, record.result.browse.sortOptions) }) } : record;
     });

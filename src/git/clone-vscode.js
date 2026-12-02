@@ -266,14 +266,16 @@ function registerCloneRepository(context, vscode, options = {}) {
         { forceNewWindow: newWindow });
       return { status: 'opening', path: target, safeMode: true, requiresContinuation: false };
     }
-    const importResult = await vscode.commands.executeCommand('rocketbrain.java.importProject',
+    const importResult = await vscode.commands.executeCommand('rocketbrain.java.openProject',
       { uri: vscode.Uri.file(target), openInNewWindow: newWindow });
     if (importResult?.status === 'unsupported') {
       await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(target),
         { forceNewWindow: newWindow });
       return { status: 'opening', path: target, requiresContinuation: false };
     }
-    if (importResult?.status === 'opened') return { status: 'opening', path: target, requiresContinuation: true };
+    if (importResult?.status === 'opened') return { status: 'opening', path: target,
+      requiresContinuation: importResult.requiresContinuation === true,
+      ...(importResult.model === 'folder' && { model: 'folder' }) };
     if (importResult?.status === 'imported') return { status: 'imported', path: target };
     if (importResult?.status === 'cancelled') return { status: 'cancelled', step: importResult.step || 'import' };
     if (importResult?.status === 'trust-needed' || importResult?.status === 'setup-needed' ||

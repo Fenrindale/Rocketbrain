@@ -152,6 +152,30 @@ test('named consoles isolate connection and mode and serialize work within one c
     await assert.rejects(service.query('DELETE FROM t', { sessionId: 'b' }), { code: 'ROCKETBRAIN_READ_ONLY' });
   });
 });
+test('metadata has its own connection and a stale selected transaction cannot commit after reconnect', async () => {
+  const server = fakeServer();
+  await withService(server, async service => {
+    assert.equal(service.getMetadataSessionState().connected, false);
+    await service._metadataQuery('SELECT 1');
+    const metadata = service.getMetadataSessionState();
+    assert.equal(metadata.connected, true);
+    assert.equal(metadata.id, '__rocketbrain_metadata__');
+    await service.openSession('chosen');
+    const before = service.getSessionState('chosen');
+    assert.notEqual(metadata.connectionId, before.connectionId);
+    await service.reconnect('chosen');
+    await service.begin({ sessionId: 'chosen' });
+    const after = service.getSessionState('chosen');
+    assert.notEqual(before.connectionId, after.connectionId);
+    const commitCount = server.connections.flatMap(connection => connection.calls)
+      .filter(call => call.sql === 'COMMIT').length;
+    await assert.rejects(service.commit({ sessionId: 'chosen', expectedConnectionId: before.connectionId }), /reconnected/);
+    assert.equal(service.getSessionState('chosen').inTransaction, true);
+    assert.equal(server.connections.flatMap(connection => connection.calls)
+      .filter(call => call.sql === 'COMMIT').length, commitCount);
+    await service.rollback({ sessionId: 'chosen', expectedConnectionId: after.connectionId });
+  });
+});
 test('server rejection of READ ONLY never runs user SQL', async () => {
   const server = fakeServer([{ controlError: sql => sql.startsWith('SET SESSION TRANSACTION') ? { code: 'ER_NOT_SUPPORTED_YET' } : null }]);
   await withService(server, async service => {

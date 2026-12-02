@@ -232,7 +232,8 @@ async function promptProfileCredentials(vscode, record) {
  }
  return credentials;
 }
-function registerConnectionProfiles(context,vscode,{database,desktop=false,createService=config=>new MysqlService(config,{reportActivity:database.activityLog?.createReporter()})}){
+function registerConnectionProfiles(context,vscode,{database,desktop=false,getMode=()=>undefined,
+ createService=config=>new MysqlService(config,{reportActivity:database.activityLog?.createReporter()})}){
  const manager=createConnectionProfiles({state:context.workspaceState,secrets:context.secrets,connect:database.connectMysql,disconnect:database.disconnectMysql,getActiveProfile:database.activeConnectionProfile,isTrusted:()=>vscode.workspace.isTrusted,createService,openProfileConsole:database.openProfileConsole,hasProfileConsole:database.hasProfileConsole,getJavaHome:()=>vscode.workspace.getConfiguration?.('rocketbrain.java')?.get('javaHome')}),editors=new Map(),dialogSessions=new Map(),subscriptions=[];let closed=false;
  const events=new vscode.EventEmitter();
  function publishProfiles() {
@@ -317,9 +318,13 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,creat
   trusted();
   const selected=await choose(value);
   if(!selected)return;
+  if (desktop && getMode()==='datagrip' && !value?.fileUri) {
+   return vscode.commands.executeCommand('rocketbrain.db.files.newConsole',{profileId:selected.id});
+  }
   const credentials=await pass(selected);
   if(!credentials)return;
-  return manager.openDedicatedConsole({id:selected.id,revision:selected.revision,...credentials});
+  return manager.openDedicatedConsole({id:selected.id,revision:selected.revision,...credentials,
+   ...(value?.fileUri && {fileUri:value.fileUri})});
  });
  command('rocketbrain.connections.revealSession',async value=>{
   trusted();
@@ -454,6 +459,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,creat
   command('rocketbrain.connections.openSelectedConsole', () => {
    const profileId = selectedSource();
    if (profileId && vscode.workspace.isTrusted) {
+    if (getMode()==='datagrip') return vscode.commands.executeCommand('rocketbrain.db.files.openDefaultConsole',{profileId});
     const existing = listSessions().find(session => session.profileId === profileId && session.linkedEditors > 0);
     if (existing) return vscode.commands.executeCommand('rocketbrain.connections.revealSession', { profileId, sessionId: existing.id });
     return vscode.commands.executeCommand('rocketbrain.connections.openDedicatedConsole', profileId);
@@ -485,12 +491,14 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,creat
   });
   command('rocketbrain.connections.createSourceConsole', () => {
    const profileId = selectedSource();
-   if (profileId) return vscode.commands.executeCommand('rocketbrain.connections.openDedicatedConsole', profileId);
+   if (profileId) return vscode.commands.executeCommand(getMode()==='datagrip' ?
+    'rocketbrain.db.files.newConsole' : 'rocketbrain.connections.openDedicatedConsole', {profileId});
   });
   command('rocketbrain.connections.selectSourceConsole', async () => {
    trusted();
    const profileId = selectedSource();
    if (!profileId) return;
+   if (getMode()==='datagrip') return vscode.commands.executeCommand('rocketbrain.db.files.pickSourceConsole',{profileId});
    const choices = listSessions().filter(session => session.profileId === profileId).map(session => ({
     label: 'SQL console ' + session.id.split('-').at(-1), description: sessionDescription(session), sessionId: session.id
    }));

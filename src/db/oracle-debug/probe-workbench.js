@@ -545,7 +545,30 @@ function registerOracleProbeWorkbench(vscode, { jdbc, getMode, createTransport =
     });
   }
 
+  // Register the host-owned debugger before commands. An ownership error is
+  // synchronous; leave no Oracle commands or decorations behind if it occurs.
+  let adapterFactory;
+  try {
+    adapterFactory = vscode.debug.registerDebugAdapterDescriptorFactory(DEBUG_TYPE, {
+      createDebugAdapterDescriptor(session) {
+        const token = session.configuration.rocketbrainLaunchToken;
+        const plan = pending.get(token);
+        if (!plan?.isCurrent() || plan.request !== session.configuration.request) {
+          throw Error('Choose an approved Oracle debugging configuration first.');
+        }
+        const active = plan.create();
+        pending.delete(token);
+        sessions.set(session.id, { ...active, session });
+        return new vscode.DebugAdapterInlineImplementation(active.adapter);
+      }
+    });
+  } catch (error) {
+    marker.dispose();
+    disabledMarker.dispose();
+    throw error;
+  }
   const subscriptions = [
+    adapterFactory,
     handle('rocketbrain.oracle.debugRoutine', () => launch(false)),
     handle('rocketbrain.oracle.chooseDebugConfiguration', () => launch(true)),
     handle('rocketbrain.oracle.startTargetForAttach', () => launch(false, true)),
@@ -559,19 +582,6 @@ function registerOracleProbeWorkbench(vscode, { jdbc, getMode, createTransport =
     handle('rocketbrain.oracle.runToCursor', () => step('runToCursor')),
     handle('rocketbrain.oracle.toggleTemporaryBreakpoint', () => changeBreakpoint(false)),
     handle('rocketbrain.oracle.editBreakpoint', () => changeBreakpoint(true)),
-    vscode.debug.registerDebugAdapterDescriptorFactory(DEBUG_TYPE, {
-      createDebugAdapterDescriptor(session) {
-        const token = session.configuration.rocketbrainLaunchToken;
-        const plan = pending.get(token);
-        if (!plan?.isCurrent() || plan.request !== session.configuration.request) {
-          throw Error('Choose an approved Oracle debugging configuration first.');
-        }
-        const active = plan.create();
-        pending.delete(token);
-        sessions.set(session.id, { ...active, session });
-        return new vscode.DebugAdapterInlineImplementation(active.adapter);
-      }
-    }),
     vscode.debug.onDidTerminateDebugSession(session => {
       const current = sessions.get(session.id);
       if (!current) return;
@@ -616,4 +626,16 @@ function registerOracleProbeWorkbench(vscode, { jdbc, getMode, createTransport =
   };
 }
 
-module.exports = { DEBUG_TYPE, endpoint, registerOracleProbeWorkbench, routineSource, contextualSource };
+function registerOptionalOracleProbeWorkbench(vscode, options, register = registerOracleProbeWorkbench) {
+  try {
+    return register(vscode, options);
+  } catch (error) {
+    if (!/DebugAdapterDescriptorFactory can only be registered from the extension that defines the 'rocketbrain-oracle-probe' debugger/i
+      .test(String(error?.message ?? error))) throw error;
+    void vscode.window.showErrorMessage('Oracle routine debugging could not register in this installation. Java navigation remains available. Reinstall Rocketbrain to repair the bundled debugger manifest.');
+    return undefined;
+  }
+}
+
+module.exports = { DEBUG_TYPE, endpoint, registerOracleProbeWorkbench,
+  registerOptionalOracleProbeWorkbench, routineSource, contextualSource };

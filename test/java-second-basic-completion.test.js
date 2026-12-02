@@ -6,9 +6,9 @@ const os = require('node:os');
 const path = require('node:path');
 const { fileURLToPath,pathToFileURL } = require('node:url');
 const { test } = require('node:test');
-const { BASIC_COMMAND, COMMAND, memberCompletionContext, observedInstanceReceiver, observedPackagePrivateType,
+const { BASIC_COMMAND, COMMAND, THIRD_COMMAND, SECOND_PICKER_CONTEXT, memberCompletionContext, observedInstanceReceiver, observedPackagePrivateType,
   observedPrivateMembers, observedPrivateNestedType, registerBasicCompletionCycle, registerSecondBasicCompletion,
-  typeCompletionContext, staticMethodContext, observedUnimportedMethod } = require('../src/java/second-basic-completion');
+  typeCompletionContext, staticMethodContext, observedUnimportedMethod, observedProjectType } = require('../src/java/second-basic-completion');
 const { resolveLaunch,serverSettings } = require('../src/java/runtime');
 const { StdioLsp,positionOf,until } = require('./helpers/stdio-lsp');
 const { runJavaFixture } = require('./helpers/instance-inline-fixture');
@@ -84,6 +84,20 @@ test('private static nested types require a known enclosing accessible type and 
   assert.equal(observedPrivateNestedType(memberTarget,index(memberTarget,'LayerSecondInner',owner),context),undefined);
   const inaccessibleOwner = memberTarget.replace('public class','class');
   assert.equal(observedPrivateNestedType(inaccessibleOwner,index(inaccessibleOwner,'LayerSecondNested',owner),context),undefined);
+});
+
+test('project-wide class completion admits only indexed, accessible source declarations', () => {
+  const context = typeCompletionContext(source,contextOffset);
+  const declared = index(visible,'LayerSecondVisible');
+  assert.deepEqual(observedProjectType(visible,declared,context),{
+    name:'LayerSecondVisible',fqn:'editor.hidden.LayerSecondVisible',kind:'class',
+    visibility:'Project source',insert:'editor.hidden.LayerSecondVisible',
+    cursorOffset:'editor.hidden.LayerSecondVisible'.length
+  });
+  assert.equal(observedProjectType(hidden,index(hidden,'LayerSecondHidden'),context),undefined);
+  assert.equal(observedProjectType(visible,{...declared,containerName:'editor.other'},context),undefined);
+  assert.equal(observedProjectType(visible,{...declared,location:{range:{start:{line:0,character:0},end:{line:0,character:6}}}},context),undefined);
+  assert.equal(observedProjectType(memberTarget,index(memberTarget,'LayerSecondNested','editor.hidden.LayerSecondVisible'),context),undefined);
 });
 
 test('private member candidates require a Java variable and return only declared instance members while preserving existing arguments', () => {
@@ -186,10 +200,12 @@ test('repeat Ctrl+Space expands only a previous explicit completion at the same 
   registered.dispose();
 });
 
-for (const member of [false,true]) test('expanded completion edits only the indexed ' + (member ? 'member prefix' : 'type name'), async () => {
+for (const mode of ['type','member','project']) test('expanded completion edits only the indexed ' +
+  (mode === 'member' ? 'member prefix' : 'type name') + ' in ' + mode + ' mode', async () => {
+  const member=mode==='member', projectWide=mode==='project';
   const root = path.resolve('second-completion-project');
   const uri = file => ({scheme:'file',fsPath:file,path:new URL(pathToFileURL(file)).pathname,toString:() => pathToFileURL(file).href});
-  const targetUri = uri(path.join(root,'editor','hidden',member ? 'LayerSecondVisible.java' : 'LayerSecondHidden.java'));
+  const targetUri = uri(path.join(root,'editor','hidden',member || projectWide ? 'LayerSecondVisible.java' : 'LayerSecondHidden.java'));
   const initial = member ? memberSource : source;
   const document = {
     uri:uri(path.join(root,'editor','consumer','Current.java')),languageId:'java',version:1,
@@ -199,7 +215,7 @@ for (const member of [false,true]) test('expanded completion edits only the inde
     }
   };
   let buffer = initial;
-  let handler;
+  let handler, third;
   const cursor = document.positionAt(member ? memberOffset : contextOffset);
   const editor = {
     document,selection:{isEmpty:true,active:cursor},selections:[{}],
@@ -212,7 +228,7 @@ for (const member of [false,true]) test('expanded completion edits only the inde
       return true;
     }
   };
-  const target = { uri:targetUri,languageId:'java',version:1,getText:() => member ? memberTarget : hidden };
+  const target = { uri:targetUri,languageId:'java',version:1,getText:() => member ? memberTarget : projectWide ? visible : hidden };
   const vstub = {
     ProgressLocation:{ Notification:1 },
     Range:class { constructor(start,end) { this.start=start; this.end=end; } },
@@ -223,16 +239,22 @@ for (const member of [false,true]) test('expanded completion edits only the inde
       activeTextEditor:editor,
       withProgress:async (_options,work) => work(null,{isCancellationRequested:false}),
       showQuickPick:async (items,options) => {
-        assert.equal(options.title,member ? 'Expanded Java Members' : 'Expanded Java Types');
-        assert.match(items[0].detail,/access must be changed separately/);
+        assert.equal(options.title,member ? 'Expanded Java Members' : projectWide ? 'Project Java Types' : 'Expanded Java Types');
+        assert.match(items[0].detail,projectWide ? /insert qualified name/ : /access must be changed separately/);
         return items[0];
       },
       showErrorMessage:error => assert.fail(error),showInformationMessage:error => assert.fail(error)
     },
     workspace:{isTrusted:true,getWorkspaceFolder:() => ({uri:uri(root)}),openTextDocument:async () => target},
     commands:{
-      executeCommand:async id => assert.equal(id,'hideSuggestWidget'),
-      registerCommand(id,run) { assert.equal(id,COMMAND); handler=run; }
+      executeCommand:async (id,key,enabled) => {
+        if (id === 'hideSuggestWidget') return;
+        if (id === 'workbench.action.closeQuickOpen' && projectWide) return;
+        assert.equal(id,'setContext');
+        assert.equal(key,SECOND_PICKER_CONTEXT);
+        assert.equal(typeof enabled,'boolean');
+      },
+      registerCommand(id,run) { assert.ok([COMMAND,THIRD_COMMAND].includes(id)); if (id === COMMAND) handler=run; else third=run; }
     }
   };
   const ready = { state:'running',runtimeIdentity:'fixture' };
@@ -246,17 +268,17 @@ for (const member of [false,true]) test('expanded completion edits only the inde
     },
     workbench:{getSnapshot:() => ({projects:[{name:'imported',sourceRoots:[{path:root}]}]})}
   };
-  const found = index(hidden,'LayerSecondHidden');
+  const found = projectWide ? index(visible,'LayerSecondVisible') : index(hidden,'LayerSecondHidden');
   found.location.uri = targetUri.toString();
   registerSecondBasicCompletion(vstub,{java,searchSymbols:async params => {
     assert.ok(!member);
     assert.deepEqual(params,{query:'LayerSec*',projectName:'imported',sourceOnly:true,maxResults:80});
     return [found];
   }});
-  await handler();
-  const inserted = member ? 'layerSecondSecret' : 'editor.hidden.LayerSecondHidden';
+  await (projectWide ? third : handler)();
+  const inserted = member ? 'layerSecondSecret' : projectWide ? 'editor.hidden.LayerSecondVisible' : 'editor.hidden.LayerSecondHidden';
   assert.equal(buffer,initial.replace(member ? 'layerSe' : 'LayerSec',inserted));
-  assert.equal(target.getText(),member ? memberTarget : hidden);
+  assert.equal(target.getText(),member ? memberTarget : projectWide ? visible : hidden);
   assert.equal(editor.selection.active.offset,buffer.indexOf(inserted) + inserted.length);
 });
 
@@ -479,8 +501,13 @@ test('actual Spring Maven JDT expands direct members, inaccessible inherited mem
       },showInformationMessage:message=>assert.fail(message),showErrorMessage:message=>assert.fail(message)
     },workspace:{isTrusted:true,getWorkspaceFolder:()=>({uri:sourceUri(project)}),
       openTextDocument:async uri=>snapshots.get(uri.fsPath)},
-    commands:{executeCommand:async id=>assert.equal(id,'hideSuggestWidget'),
-      registerCommand(id,callback){assert.equal(id,COMMAND);handler=callback;}}
+    commands:{executeCommand:async (id,key,enabled)=>{
+      if (id === 'hideSuggestWidget') return;
+      assert.equal(id,'setContext');
+      assert.equal(key,SECOND_PICKER_CONTEXT);
+      assert.equal(typeof enabled,'boolean');
+    },
+      registerCommand(id,callback){assert.ok([COMMAND,THIRD_COMMAND].includes(id));if (id === COMMAND) handler=callback;}}
   };
   const java={start:async()=>state,getState:()=>state,
     workbench:{getSnapshot:()=>({projects:[{name:'spring-second-completion',sourceRoots:[{path:sourceRoot}]}]})},

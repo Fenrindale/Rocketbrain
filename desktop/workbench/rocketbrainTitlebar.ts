@@ -6,6 +6,7 @@ import { ICodeEditor } from '../../editor/browser/editorBrowser.js';
 import { DiffEditorWidget } from '../../editor/browser/widget/diffEditor/diffEditorWidget.js';
 import { EditorOption } from '../../editor/common/config/editorOptions.js';
 import { MenuId, MenuRegistry } from '../../platform/actions/common/actions.js';
+import { IActionWidgetService } from '../../platform/actionWidget/browser/actionWidget.js';
 import { CommandsRegistry, ICommandService } from '../../platform/commands/common/commands.js';
 import { IContextKeyService } from '../../platform/contextkey/common/contextkey.js';
 import { ServicesAccessor } from '../../platform/instantiation/common/instantiation.js';
@@ -23,7 +24,12 @@ import { EditorInput } from '../common/editor/editorInput.js';
 import { IViewDescriptorService, ViewContainerLocation } from '../common/views.js';
 import { IExplorerService } from '../contrib/files/browser/files.js';
 import { IClipboardService } from '../../platform/clipboard/common/clipboardService.js';
-import { ISCMResource } from '../contrib/scm/common/scm.js';
+import { IConfigurationService, ConfigurationTarget } from '../../platform/configuration/common/configuration.js';
+import { IFileDialogService } from '../../platform/dialogs/common/dialogs.js';
+import { IExtensionGalleryService } from '../../platform/extensionManagement/common/extensionManagement.js';
+import { ISCMResource, ISCMService } from '../contrib/scm/common/scm.js';
+import { IExtension, IExtensionsWorkbenchService } from '../contrib/extensions/common/extensions.js';
+import { IWorkbenchExtensionEnablementService, EnablementState } from '../services/extensionManagement/common/extensionManagement.js';
 import { IEditorGroupsService } from '../services/editor/common/editorGroupsService.js';
 import { IEditorService } from '../services/editor/common/editorService.js';
 import { IExtensionService } from '../services/extensions/common/extensions.js';
@@ -113,7 +119,7 @@ interface DataSourceDialogState {
 	restricted: boolean; busy: boolean; appliedChanges: number;
 	lastApply: { attempted: number; applied: number; partial: boolean; failed: boolean } | null;
 	dataSources: { id: string; name: string; engine: string; dirty: boolean; created: boolean; hasSavedPassword: boolean }[];
-	drivers: { id: string; name: string; referenceTier: string; dialogAdapter: string | null;
+	drivers: { id: string; name: string; referenceTier: string; dialogAdapter: string | null; legacyCommand: string | null;
 		rocketbrainDialogStatus: string }[];
 	selected: { profile: Record<string, unknown>; engine: string; passwordPolicy: string;
 		hasSavedPassword: boolean; test: { ok: boolean; database?: string; serverVersion?: string } | null;
@@ -136,12 +142,83 @@ interface RunConfigurationDialogState {
 	actions: { add: boolean; apply: boolean; ok: boolean; run: boolean; cancel: boolean };
 }
 
+interface ProjectStructureDialogState {
+	projects: { id: string; uri: string; root: string; name: string; tool: string; buildOnly: boolean;
+		jdk: string | null; languageLevel: string | null; outputRoots: string[];
+		sourceRoots: { path: string; name: string; scope: string; generated: boolean; unavailable: boolean }[];
+		libraries: { name: string; path: string | null; kind: string | null }[];
+		editableSources: boolean; revision: string }[];
+	restricted: boolean; problem: string | null;
+}
+
+interface SettingField {
+	key: string; label: string; kind: 'checkbox' | 'number' | 'select';
+	description: string; options?: { value: string; label: string }[]; min?: number; max?: number;
+}
+interface SettingsPage {
+	id: string; path: string[]; fields: SettingField[];
+}
+
+type SearchEverywhereTab = 'all' | 'classes' | 'files' | 'symbols' | 'actions' | 'text' | 'git' | 'database';
+interface SearchEverywhereRow {
+	id: string; type: string; label: string; description: string; preview: string; external: boolean;
+}
+interface SearchEverywhereResponse {
+	revision: number; stale?: boolean; recent?: boolean; items: SearchEverywhereRow[];
+}
+
+const settingsPages: SettingsPage[] = [
+	{ id: 'appearance', path: ['Appearance & Behavior', 'Appearance'], fields: [
+		{ key: 'window.zoomLevel', label: 'Interface scale', kind: 'number', min: -2, max: 5,
+			description: 'Adjust the size of the application interface.' },
+	] },
+	{ id: 'editor-general', path: ['Editor', 'General'], fields: [
+		{ key: 'editor.fontSize', label: 'Font size', kind: 'number', min: 8, max: 72,
+			description: 'Editor text size in pixels.' },
+		{ key: 'editor.wordWrap', label: 'Soft wrap', kind: 'select', description: 'Wrap long lines in the editor.',
+			options: [{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' },
+				{ value: 'wordWrapColumn', label: 'At wrap column' }, { value: 'bounded', label: 'Bounded' }] },
+	] },
+	{ id: 'editor-tabs', path: ['Editor', 'Code Style'], fields: [
+		{ key: 'editor.tabSize', label: 'Tab size', kind: 'number', min: 1, max: 16,
+			description: 'Number of spaces displayed for a tab.' },
+		{ key: 'editor.insertSpaces', label: 'Use spaces instead of tabs', kind: 'checkbox',
+			description: 'Insert spaces when pressing Tab.' },
+		{ key: 'editor.formatOnSave', label: 'Format on save', kind: 'checkbox',
+			description: 'Format supported files when saving.' },
+	] },
+	{ id: 'java', path: ['Languages & Frameworks', 'Java'], fields: [
+		{ key: 'rocketbrain.java.enabled', label: 'Enable Java language engine', kind: 'checkbox',
+			description: 'Start the Java language engine in trusted projects.' },
+	] },
+	{ id: 'database', path: ['Database', 'Query Execution'], fields: [
+		{ key: 'rocketbrain.database.openResultsInNewTab', label: 'Open results in a new tab', kind: 'checkbox',
+			description: 'Keep each query result in a separate tab.' },
+	] },
+	{ id: 'sql-format', path: ['Database', 'SQL Formatting'], fields: [
+		{ key: 'rocketbrain.sql.formatting.style', label: 'Layout', kind: 'select',
+			description: 'Choose expanded or compact SQL layout.',
+			options: [{ value: 'expanded', label: 'Expanded' }, { value: 'compact', label: 'Compact' }] },
+		{ key: 'rocketbrain.sql.formatting.keywordCase', label: 'Keyword case', kind: 'select',
+			description: 'Case used for SQL keywords when formatting.',
+			options: [{ value: 'preserve', label: 'Preserve' }, { value: 'upper', label: 'Uppercase' },
+				{ value: 'lower', label: 'Lowercase' }] },
+	] },
+	{ id: 'plugins', path: ['Plugins'], fields: [] },
+];
+
 const shellStyles = ''; // ROCKETBRAIN WORKBENCH CSS
 const modeKey = 'rocketbrain.workspaceMode';
 const firstRunKey = 'rocketbrain.workbench.firstRunComplete.v1';
 const projectContainer = 'workbench.view.extension.rocketbrain';
 const databaseContainer = 'workbench.view.extension.rocketbrain-database';
 const javaToolsContainer = 'workbench.view.extension.rocketbrain-java-tools';
+const mavenContainer = 'workbench.view.extension.rocketbrain-maven-tools';
+const gradleContainer = 'workbench.view.extension.rocketbrain-gradle-tools';
+const javaRunContainer = 'workbench.view.extension.rocketbrain-java-run';
+const javaDebugContainer = 'workbench.view.extension.rocketbrain-java-debug';
+const gitLogContainer = 'workbench.view.extension.rocketbrain-git-log';
+const gitCommitContainer = 'workbench.view.extension.rocketbrain-git-commit';
 const infrastructureContainer = 'workbench.view.extension.rocketbrain-infrastructure';
 const filesContainer = 'workbench.view.extension.rocketbrain-database-files';
 const nativeFilesContainer = 'workbench.view.explorer';
@@ -165,10 +242,13 @@ const toolWindowLocations = {
 	[Parts.AUXILIARYBAR_PART]: ViewContainerLocation.AuxiliaryBar,
 	[Parts.PANEL_PART]: ViewContainerLocation.Panel,
 };
-const layoutContainerIds = [projectContainer, databaseContainer, javaToolsContainer, infrastructureContainer,
+const layoutContainerIds = [projectContainer, databaseContainer, javaToolsContainer, mavenContainer, gradleContainer, javaRunContainer,
+	javaDebugContainer, gitLogContainer, gitCommitContainer, infrastructureContainer,
 	filesContainer, debugContainer, resultsContainer, sourceControlContainer];
 const layoutViewIds = ['outline', databaseFilesView, 'rocketbrain.bookmarks.view', 'workbench.panel.output',
-	'rocketbrain.java.runTool', 'workbench.panel.markers.view', 'rocketbrain.java.servicesTool',
+	'rocketbrain.java.runTool', 'rocketbrain.java.testResults', 'rocketbrain.java.debugTool',
+	'rocketbrain.gitLog', 'rocketbrain.gitCommit', 'rocketbrain.java.findResults', 'workbench.panel.markers.view',
+	'rocketbrain.java.servicesTool', 'rocketbrain.dbServices',
 	'terminal', 'rocketbrain.agentSessions.view'];
 const stateKeys = new Set([
 	modeKey, 'isWorkspaceTrusted', 'workspaceFolderCount', 'inDebugMode',
@@ -220,10 +300,26 @@ function desktopCommandAvailable(id: string): boolean {
 	return !desktopExcludedCommands.has(command) && !desktopExcludedCommandPrefixes.some(prefix => command.startsWith(prefix));
 }
 
-// Native workbench commands can run before the restored window contribution.
-// Filter at registry lookup so startup calls, listings and late registrations agree.
+// Filter at registry lookup so startup calls and listings agree. The built-in
+// Settings command must register first; publishing a synthetic descriptor before
+// that registration makes Code OSS reject its own command as a duplicate.
 const nativeCommand = CommandsRegistry.getCommand.bind(CommandsRegistry);
-CommandsRegistry.getCommand = id => desktopCommandAvailable(id) ? nativeCommand(id) : undefined;
+CommandsRegistry.getCommand = id => id === 'workbench.action.openSettings' && nativeCommand(id)
+	? { id, handler: (accessor, query?: string) => {
+		const key = typeof query === 'string' && query.startsWith('@id:') ? query.slice(4) : undefined;
+		return key ? accessor.get(ICommandService).executeCommand('rocketbrain.desktop.settingsDialog', { settingKey: key })
+			: accessor.get(ICommandService).executeCommand('rocketbrain.desktop.settingsDialog');
+	} }
+	: desktopCommandAvailable(id) ? nativeCommand(id) : undefined;
+
+CommandsRegistry.registerCommand('rocketbrain.desktop.previewIntention', accessor => {
+	const widget = accessor.get(IActionWidgetService);
+	if (!widget.isVisible) return false;
+	const focused = widget.getFocusedElement<{ action?: { edit?: { edits?: readonly unknown[] } } }>();
+	// Code OSS preview would execute a command-only action. Ctrl+Q must never apply one.
+	if (!focused?.item?.action?.edit?.edits?.length) return false;
+	return accessor.get(ICommandService).executeCommand('previewSelectedCodeAction');
+});
 
 const nativeMenuItems = MenuRegistry.getMenuItems.bind(MenuRegistry);
 const nativeViewToolGroups = new Set(['3_sidebar', '4_auxbar', '5_panel']);
@@ -231,7 +327,8 @@ const movedFindCommands = new Set(['actions.find', 'editor.action.startFindRepla
 	'workbench.action.findInFiles', 'workbench.action.replaceInFiles']);
 MenuRegistry.getMenuItems = menu => nativeMenuItems(menu)
 	.filter(item => menu !== MenuId.MenubarFileMenu ||
-		('submenu' in item || item.command.id !== 'workbench.action.files.newUntitledFile'))
+		('submenu' in item || !['workbench.action.files.newUntitledFile',
+			'workbench.action.files.openFolder'].includes(item.command.id)))
 	.filter(item => menu !== MenuId.MenubarViewMenu ||
 		(!nativeViewToolGroups.has(item.group ?? '') &&
 			('submenu' in item || item.command.id !== 'workbench.action.openView')))
@@ -241,7 +338,9 @@ MenuRegistry.getMenuItems = menu => nativeMenuItems(menu)
 	.filter(item => menu !== MenuId.MenubarEditMenu ||
 		('submenu' in item || !movedFindCommands.has(item.command.id)))
 	.filter(item => 'submenu' in item ? !desktopExcludedSubmenus.has(item.submenu.id) : desktopCommandAvailable(item.command.id))
-	.map(item => 'command' in item && item.alt && !desktopCommandAvailable(item.alt.id) ? { ...item, alt: undefined } : item);
+	.map(item => 'command' in item && item.alt && !desktopCommandAvailable(item.alt.id) ? { ...item, alt: undefined } : item)
+	.map(item => menu === MenuId.MenubarMainMenu && 'submenu' in item && item.submenu === MenuId.MenubarGoMenu
+		? { ...item, title: 'Navigate' } : item);
 
 // File quick search remains available, including ordinary editor navigation providers.
 // Resolve the typed prefix itself so a prefix entered into the file picker cannot
@@ -355,13 +454,25 @@ MenuRegistry.appendMenuItems([
 		command: { id: 'rocketbrain.desktop.newDataSourceDialog', title: 'Data Source…' } } },
 	{ id: MenuId.MenubarFileMenu, item: { group: '4_database', order: 0,
 		command: { id: 'rocketbrain.desktop.dataSourcesDialog', title: 'Data Sources…' } } },
+	{ id: MenuId.MenubarFileMenu, item: { group: '6_settings', order: 0,
+		command: { id: 'rocketbrain.desktop.settingsDialog', title: 'Settings…' } } },
 	{ id: gitMenu, item: { group: 'repository', order: 0,
 		command: { id: 'rocketbrain.desktop.cloneRepositoryDialog', title: 'Clone…' } } },
+	{ id: gitMenu, item: { group: 'conflicts', order: 0,
+		command: { id: 'rocketbrain.desktop.resolveGitConflicts', title: 'Resolve Conflicts…' } } },
+	{ id: gitMenu, item: { group: 'navigation', order: 0,
+		command: { id: 'rocketbrain.vcs.log.show', title: 'Show Git Log' } } },
+	{ id: gitMenu, item: { group: 'navigation', order: 1,
+		command: { id: 'rocketbrain.vcs.commit.show', title: 'Commit…' } } },
+	{ id: MenuId.SCMTitle, item: { group: 'navigation', order: 99,
+		command: { id: 'rocketbrain.desktop.resolveGitConflicts', title: 'Resolve Conflicts…', icon: { id: 'warning' } } } },
 	{ id: vcsMenu, item: { group: 'repository', order: 0,
 		command: { id: 'rocketbrain.desktop.cloneRepositoryDialog', title: 'Get from Version Control…' } } },
 	{ id: MenuId.MenubarFileMenu, item: { group: '5_autosave', order: 5, command: { id: 'rocketbrain.java.setup', title: 'Java Setup…' } } },
 	{ id: MenuId.MenubarHelpMenu, item: { group: '6_updates', order: 1, command: { id: 'rocketbrain.desktop.checkForUpdates', title: 'Check for Rocketbrain Updates…' } } },
 	{ id: MenuId.MenubarEditMenu, item: { group: '2_find', order: 0, submenu: findMenu, title: 'Find' } },
+	{ id: MenuId.MenubarGoMenu, item: { group: '0_search', order: 0,
+		command: { id: 'rocketbrain.searchEverywhere', title: 'Search Everywhere…' } } },
 	{ id: findMenu, item: { group: 'navigation', order: 0, command: { id: 'actions.find', title: 'Find…' } } },
 	{ id: findMenu, item: { group: 'navigation', order: 1, command: { id: 'editor.action.startFindReplaceAction', title: 'Replace…' } } },
 	{ id: findMenu, item: { group: 'navigation', order: 2, command: { id: 'workbench.action.findInFiles', title: 'Find in Files…' } } },
@@ -410,6 +521,7 @@ class RocketbrainWorkbench {
 	private readonly runConfigurationWidget: HTMLButtonElement;
 	private readonly runConfigurationGroup: HTMLElement;
 	private readonly javaTools: HTMLElement;
+	private readonly javaRightTools: HTMLElement;
 	private readonly javaBottomTools: HTMLElement;
 	private readonly databaseTools: HTMLElement;
 	private readonly databaseTopTools: HTMLElement;
@@ -425,6 +537,9 @@ class RocketbrainWorkbench {
 	private readonly toolWindowHeaderButtons = new Map<ToolWindowPart, HTMLButtonElement>();
 	private readonly toolWindowMenuItems: { dispose(): void }[] = [];
 	private projectImportMenuItem: { dispose(): void } | undefined;
+	private projectStructureMenuItem: { dispose(): void } | undefined;
+	private projectOpenMenuItem: { dispose(): void } | undefined;
+	private findUsagesMenuItem: { dispose(): void } | undefined;
 	private runConfigurationMenuItem: { dispose(): void } | undefined;
 	private databaseScriptMenuItem: { dispose(): void } | undefined;
 	private versionControlMenuItem: { dispose(): void } | undefined;
@@ -599,8 +714,8 @@ class RocketbrainWorkbench {
 		this.databaseOverflowActions = this.databaseActions.filter(action => action.label !== 'Run SQL');
 
 		this.commonActions = [
-			{ label: 'Find File', icon: 'search', command: 'workbench.action.quickOpen', compact: true },
-			{ label: 'Settings', icon: 'settings-gear', command: 'workbench.action.openSettings', compact: true },
+			{ label: 'Search Everywhere', icon: 'search', command: 'rocketbrain.searchEverywhere', compact: true },
+			{ label: 'Settings', icon: 'settings-gear', command: 'rocketbrain.desktop.settingsDialog', compact: true },
 			{ label: 'Check for Updates', icon: 'cloud-download', command: 'rocketbrain.desktop.checkForUpdates', compact: true },
 		];
 
@@ -642,10 +757,13 @@ class RocketbrainWorkbench {
 		this.javaToolActions = [
 			this.toolWindow('Project', 'files', projectContainer, Parts.SIDEBAR_PART, 'container'),
 			this.toolWindow('Structure', 'symbol-method', 'outline', Parts.AUXILIARYBAR_PART),
-			this.toolWindow('Run', 'play', 'rocketbrain.java.runTool', Parts.PANEL_PART),
+			this.toolWindow('Commit', 'check', gitCommitContainer, Parts.SIDEBAR_PART, 'container'),
+			this.toolWindow('Run', 'play', javaRunContainer, Parts.PANEL_PART, 'container'),
+			this.toolWindow('Find', 'search', 'rocketbrain.java.findResults', Parts.PANEL_PART),
 			this.toolWindow('Terminal', 'terminal', 'terminal', Parts.PANEL_PART),
 			this.toolWindow('Problems', 'warning', 'workbench.panel.markers.view', Parts.PANEL_PART),
 			this.toolWindow('Version Control', 'source-control', sourceControlContainer, Parts.SIDEBAR_PART, 'container'),
+			this.toolWindow('Git Log', 'history', gitLogContainer, Parts.PANEL_PART, 'container'),
 		];
 		this.databaseToolActions = [
 			this.toolWindow('Database Explorer', 'database', databaseContainer, Parts.SIDEBAR_PART, 'container'),
@@ -682,21 +800,31 @@ class RocketbrainWorkbench {
 		const infrastructure = this.toolWindow('Infrastructure', 'server', infrastructureContainer, Parts.SIDEBAR_PART, 'container');
 		this.javaSupplementaryActions = [
 			this.toolWindow('Bookmarks', 'bookmark', 'rocketbrain.bookmarks.view', Parts.SIDEBAR_PART),
-			this.toolWindow('Debug', 'debug-alt', debugContainer, Parts.PANEL_PART, 'container'),
+			this.toolWindow('Debug', 'debug-alt', javaDebugContainer, Parts.PANEL_PART, 'container'),
 			this.toolWindow('Output', 'output', 'workbench.panel.output', Parts.PANEL_PART),
 			this.toolWindow('Services', 'server', 'rocketbrain.java.servicesTool', Parts.PANEL_PART),
 			this.toolWindow('Java Tools', 'symbol-class', javaToolsContainer, Parts.SIDEBAR_PART, 'container'),
+			this.toolWindow('Maven', 'package', mavenContainer, Parts.AUXILIARYBAR_PART, 'container'),
+			this.toolWindow('Gradle', 'tools', gradleContainer, Parts.AUXILIARYBAR_PART, 'container'),
 			infrastructure,
 		];
-		this.databaseSupplementaryActions = [infrastructure];
-		this.toolActions = [...this.javaToolActions, ...this.databaseToolActions, ...this.javaSupplementaryActions];
+		this.databaseSupplementaryActions = [
+			this.toolWindow('Services', 'server', 'rocketbrain.dbServices', Parts.PANEL_PART),
+			infrastructure,
+		];
+		this.toolActions = [...this.javaToolActions, ...this.databaseToolActions, ...this.javaSupplementaryActions,
+			...this.databaseSupplementaryActions.filter(action => action !== infrastructure)];
 		this.javaTools = this.group('Java tool windows', 'rb-workbench-tool-group');
-		this.javaTools.append(...this.javaToolActions.slice(0, 2).map(action => this.button(action)));
+		this.javaTools.append(...this.javaToolActions.slice(0, 3).map(action => this.button(action)));
+		this.javaRightTools = this.group('Java right tool windows', 'rb-workbench-tool-rail rb-workbench-right-tools');
+		this.javaRightTools.append(...this.javaSupplementaryActions
+			.filter(action => action.label === 'Maven' || action.label === 'Gradle').map(action => this.button(action)));
 		this.javaBottomTools = this.group('Java lower tool windows', 'rb-workbench-tool-group rb-java-bottom-tools');
 		this.javaBottomTools.append(this.button(this.javaActions.find(action => action.label === 'Build')!),
-			...this.javaToolActions.slice(2).map(action => this.button(action)));
+			...this.javaToolActions.slice(3).map(action => this.button(action)));
 		this.databaseTools = this.group('Database tool windows', 'rb-workbench-tool-group');
-		this.databaseTools.append(...this.databaseToolActions.map(action => this.button(action)));
+		this.databaseTools.append(...this.databaseToolActions.map(action => this.button(action)),
+			this.button(this.databaseSupplementaryActions[0]));
 		rail.append(this.javaTools, this.databaseTools,
 			this.button({ label: 'More Tools', icon: 'ellipsis', run: () => this.openMoreTools(), compact: true }),
 			this.javaBottomTools);
@@ -704,6 +832,7 @@ class RocketbrainWorkbench {
 		const style = this.element('style', 'rb-workbench-style');
 		style.textContent = shellStyles;
 		this.root.append(style);
+		this.root.append(this.javaRightTools);
 		this.titleBar?.append(header);
 		activityBar?.append(rail);
 		this.installHome(window);
@@ -744,7 +873,10 @@ class RocketbrainWorkbench {
 		this.updateModeMenus(this.currentMode());
 		this.updateVersionControlMenu();
 		this.disposables.add({ dispose: () => {
+			this.projectOpenMenuItem?.dispose();
+			this.findUsagesMenuItem?.dispose();
 			this.projectImportMenuItem?.dispose();
+			this.projectStructureMenuItem?.dispose();
 			this.databaseScriptMenuItem?.dispose();
 			this.versionControlMenuItem?.dispose();
 		} });
@@ -774,6 +906,7 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.promptForm', (_, request: DialogRequest) => this.promptForm(request)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.cloneRepositoryDialog', () => this.openCloneRepository()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.newProjectDialog', () => this.openNewProject()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.projectStructureDialog', () => this.openProjectStructure()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.runConfigurationsDialog', (_, options?: { selectedId?: string }) =>
 			this.openRunConfigurations(options)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.pickRunConfiguration', () => this.pickRunConfiguration()));
@@ -784,6 +917,14 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.compareOptions', () => this.compareOptions()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.acceptRightDiff', () => this.acceptRightDiff()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.showSelectedChange', () => this.showSelectedChange()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.resolveGitConflicts', accessor =>
+			this.openGitConflicts(accessor.get(ISCMService))));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.settingsDialog', (accessor, options?: { page?: string; settingKey?: string }) =>
+			this.openSettingsDialog(accessor.get(IConfigurationService), accessor.get(IExtensionsWorkbenchService),
+				accessor.get(IExtensionGalleryService), accessor.get(IWorkbenchExtensionEnablementService),
+				accessor.get(IFileDialogService), options)));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.searchEverywhereDialog',
+			(_, options?: { tab?: SearchEverywhereTab }) => this.openSearchEverywhereDialog(options)));
 		const recordToolFocus = () => this.recordToolFocus();
 		this.root.addEventListener('focusin', recordToolFocus);
 		this.disposables.add({ dispose: () => this.root.removeEventListener('focusin', recordToolFocus) });
@@ -966,6 +1107,12 @@ class RocketbrainWorkbench {
 			this.notifications.error(error); return;
 		}
 		if (!state?.sessionId) { this.notifications.error('Data Sources and Drivers is unavailable.'); return; }
+		const separateCommands: Record<string, string> = {
+			PostgreSQL: 'rocketbrain.jdbc.addDriver', SQLite: 'rocketbrain.sqlite.open',
+			DuckDB: 'rocketbrain.duckdb.open', MongoDB: 'rocketbrain.mongodb.open'
+		};
+		const separateCommand = (provider: DataSourceDialogState['drivers'][number]): string | undefined =>
+			separateCommands[provider.name] === provider.legacyCommand ? provider.legacyCommand : undefined;
 		if (this.closeDialog || this.disposed) {
 			void this.commands.executeCommand('rocketbrain.connections.dialogAction',
 				{ sessionId: state.sessionId, action: 'cancel' }).then(undefined, () => {});
@@ -1051,6 +1198,22 @@ class RocketbrainWorkbench {
 				}
 			} finally { busy = false; if (!closed) render(); }
 		};
+		const openSeparateSetup = async (provider: DataSourceDialogState['drivers'][number]) => {
+			const legacyCommand = separateCommand(provider);
+			if (busy || closed || state?.restricted || !legacyCommand || !await flush()) return;
+			if (state?.actions.apply) {
+				localError = 'Apply or cancel pending data source changes before opening a separate provider setup.';
+				render(); return;
+			}
+			busy = true;
+			try {
+				if (await command('cancel')) {
+					const args = provider.name === 'PostgreSQL' ? ['PostgreSQL'] : [];
+					await this.commands.executeCommand(legacyCommand, ...args);
+				}
+			} catch (error) { this.notifications.error(error); }
+			finally { busy = false; }
+		};
 		const makeButton = (label: string, callback: () => void, primary = false, disabled = false) => {
 			const button = this.element('button', 'rb-clone-button' + (primary ? ' rb-clone-primary' : ''));
 			button.type = 'button'; button.textContent = label; button.disabled = disabled;
@@ -1109,7 +1272,7 @@ class RocketbrainWorkbench {
 					const item = this.element('button', 'rb-datasources-list-item'); item.type = 'button';
 					item.textContent = provider.name;
 					item.setAttribute('aria-label', provider.name + ' driver');
-					item.disabled = showingProviders && !provider.dialogAdapter;
+					item.disabled = showingProviders && !provider.dialogAdapter && !separateCommand(provider);
 					item.classList.toggle('rb-datasources-selected', state.driverId === provider.id);
 					item.addEventListener('click', () => { void (async () => {
 						if (!await flush()) return;
@@ -1117,7 +1280,8 @@ class RocketbrainWorkbench {
 							showingProviders = false; await command('add', { provider: provider.name });
 						} else { showingProviders = false; await command('driver', { id: provider.id }); }
 					})(); });
-					if (!provider.dialogAdapter) item.setAttribute('title', 'Central dialog connection is unavailable');
+					if (!provider.dialogAdapter) item.setAttribute('title', separateCommand(provider) ?
+						'Opens a separate setup; central Test and Apply are unavailable' : 'Central dialog connection is unavailable');
 					list.append(item);
 				}
 			} else {
@@ -1137,11 +1301,14 @@ class RocketbrainWorkbench {
 				content.append(heading);
 				const description = this.element('p', 'rb-datasources-note');
 				description.textContent = provider ? provider.dialogAdapter ?
-					'Connection settings are available for this provider.' :
+					'Connection settings are available for this provider.' : separateCommand(provider) ?
+					'This provider opens a separate setup. Test, Apply, and Cancel are not shared with this dialog.' :
 					'This provider has no central dialog connection adapter yet.' :
 					'Select a driver to inspect its connection availability.';
 				content.append(description);
 				if (provider?.dialogAdapter) content.append(makeButton('Add Data Source', () => { void command('add', { provider: provider.name }); }));
+				else if (provider && separateCommand(provider)) content.append(makeButton('Open ' + provider.name + ' setup',
+					() => { void openSeparateSetup(provider); }, false, state.restricted || busy));
 			} else if (state.selected) {
 				const profile = state.selected.profile;
 				const heading = this.element('h3', 'rb-datasources-heading');
@@ -2278,7 +2445,7 @@ class RocketbrainWorkbench {
 		projectTitle.textContent = 'Projects and Files';
 		const projectActions = this.group('Project actions', 'rb-home-project-actions');
 		projectActions.append(
-			this.button({ label: 'Open', icon: 'folder-opened', command: 'workbench.action.files.openFolder' }),
+			this.button({ label: 'Open', icon: 'folder-opened', command: 'rocketbrain.java.openProject' }),
 			this.button({ label: 'New', icon: 'add', run: () => this.openHomeNew() }),
 			this.button({ label: 'Clone', icon: 'repo-clone', run: () => this.openCloneRepository() }),
 			this.button({ label: 'Import', icon: 'folder', command: 'rocketbrain.java.importProject' }),
@@ -2592,7 +2759,7 @@ class RocketbrainWorkbench {
 			if (view === 'other') {
 				actions.append(this.firstRunButton('Open Settings', 'rb-first-run-source', async () => {
 					this.completeFirstRun();
-					await this.commands.executeCommand('workbench.action.openSettings');
+					await this.commands.executeCommand('rocketbrain.desktop.settingsDialog');
 				}));
 			}
 			actions.append(this.firstRunButton('Continue without Import', 'rb-first-run-link', () => this.completeFirstRun()));
@@ -2637,6 +2804,7 @@ class RocketbrainWorkbench {
 		this.runConfigurationWidget.disabled = !workspaceName || this.context.getContextKeyValue('isWorkspaceTrusted') !== true;
 		this.javaNavigation.hidden = database || !hasProject;
 		for (const element of [this.javaTools, this.javaBottomTools]) element.hidden = database;
+		this.javaRightTools.hidden = database || !hasProject || this.toolWindowBarsHidden;
 		for (const element of [this.databaseNavigation, this.databaseTools]) {
 			element.hidden = !database;
 		}
@@ -2661,7 +2829,7 @@ class RocketbrainWorkbench {
 		] : [
 			{ label: 'New Project…', command: 'rocketbrain.desktop.newProjectDialog' },
 			{ label: 'Recent Projects', command: 'workbench.action.openRecent' },
-			{ label: 'Open Project…', command: 'workbench.action.files.openFolder' },
+			{ label: 'Open Project…', command: 'rocketbrain.java.openProject' },
 			{ label: 'Import Project…', command: 'rocketbrain.java.importProject' },
 		], { placeHolder: database ? 'Database project' : 'Select or open a project' });
 		if (selection) await this.commands.executeCommand(selection.command);
@@ -2738,6 +2906,191 @@ class RocketbrainWorkbench {
 		lifetime.add(picker);
 		this.disposables.add(lifetime);
 		picker.show();
+	}
+
+	private openProjectStructure(): void {
+		if (this.closeDialog || this.disposed) return;
+		const document = this.root.ownerDocument;
+		const previous = document.activeElement as HTMLElement | null;
+		const backdrop = this.element('div', 'rb-clone-backdrop');
+		const dialog = this.element('div', 'rb-clone-dialog rb-project-structure-dialog');
+		dialog.setAttribute('role', 'dialog');
+		dialog.setAttribute('aria-modal', 'true');
+		dialog.setAttribute('aria-label', 'Project Structure');
+		const header = this.element('div', 'rb-clone-header');
+		const title = this.element('h2', 'rb-clone-title'); title.textContent = 'Project Structure';
+		const close = this.element('button', 'rb-clone-close');
+		close.type = 'button'; close.textContent = '×'; close.setAttribute('aria-label', 'Close');
+		header.append(title, close);
+		const body = this.element('div', 'rb-clone-body');
+		const navigation = this.element('nav', 'rb-project-structure-navigation');
+		navigation.setAttribute('aria-label', 'Project Structure sections');
+		const content = this.element('div', 'rb-project-structure-content');
+		body.append(navigation, content);
+		const footer = this.element('div', 'rb-clone-footer');
+		const status = this.element('div', 'rb-clone-status');
+		status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
+		const actions = this.element('div', 'rb-clone-actions'); footer.append(status, actions);
+		dialog.append(header, body, footer); backdrop.append(dialog); this.root.append(backdrop);
+		let state: ProjectStructureDialogState | undefined;
+		let selectedUri = '', selectedSource = '';
+		let section: 'project' | 'modules' | 'libraries' | 'facets' | 'artifacts' = 'project';
+		let moduleTab: 'Sources' | 'Dependencies' | 'Paths' = 'Sources';
+		let pending: { action: 'add' | 'remove'; directory: string; projectUri: string; revision: string } | undefined;
+		let closed = false, working = false, error = '', message = '';
+		const finish = () => {
+			if (closed) return;
+			closed = true; this.closeDialog = undefined; backdrop.remove(); previous?.focus?.();
+		};
+		const button = (label: string, onClick: () => void, primary = false) => {
+			const control = this.element('button', 'rb-clone-button' + (primary ? ' rb-clone-primary' : ''));
+			control.type = 'button'; control.textContent = label; control.addEventListener('click', onClick);
+			return control;
+		};
+		const note = (value: string) => {
+			const paragraph = this.element('p', 'rb-project-structure-note'); paragraph.textContent = value; return paragraph;
+		};
+		const field = (label: string, value: string) => {
+			const row = this.element('div', 'rb-project-structure-field');
+			const caption = this.element('span', 'rb-project-structure-field-label'); caption.textContent = label;
+			const text = this.element('span', 'rb-project-structure-field-value'); text.textContent = value;
+			row.append(caption, text); return row;
+		};
+		const current = () => state?.projects.find(project => project.uri === selectedUri) || state?.projects[0];
+		const render = () => {
+			navigation.replaceChildren(); content.replaceChildren(); actions.replaceChildren();
+			const project = current();
+			const treeHeading = this.element('div', 'rb-project-structure-tree-heading');
+			treeHeading.textContent = 'Project Settings'; navigation.append(treeHeading);
+			for (const [id, label] of [['project', 'Project'], ['modules', 'Modules'],
+				['libraries', 'Libraries'], ['facets', 'Facets'], ['artifacts', 'Artifacts']] as const) {
+				const row = button(label, () => { section = id; error = ''; render(); });
+				row.className = 'rb-project-structure-tree-item' + (section === id ? ' rb-project-structure-selected' : '');
+				row.setAttribute('aria-current', section === id ? 'page' : 'false'); navigation.append(row);
+			}
+			if (section === 'modules') {
+				for (const module of state?.projects || []) {
+					const row = button(module.name, () => { selectedUri = module.uri; selectedSource = ''; render(); });
+					row.className = 'rb-project-structure-tree-item rb-project-structure-module' +
+						(selectedUri === module.uri ? ' rb-project-structure-selected' : '');
+					row.title = module.root; row.disabled = Boolean(pending && pending.projectUri !== module.uri);
+					navigation.append(row);
+				}
+			}
+			if (!state) content.append(note(error || 'Loading project structure…'));
+			else if (!project) content.append(note(state.problem || 'No Java project is open. Open or import a project, then return here.'));
+			else {
+				const heading = this.element('h3', 'rb-project-structure-heading');
+				heading.textContent = section === 'project' ? 'Project' : section === 'modules' ? project.name :
+					section[0].toUpperCase() + section.slice(1); content.append(heading);
+				if (section === 'project') {
+					content.append(field('Project SDK', project.jdk || 'Not reported by the Java engine'),
+						field('Language level', project.languageLevel || 'Not reported by the Java engine'),
+						field('Compiler output', project.outputRoots.join(', ') || 'Not reported by the Java engine'));
+					content.append(note('These values come from the imported Java project model. Change a Maven or Gradle project in its build files and reimport it.'));
+				} else if (section === 'modules') {
+					content.append(field('Module', project.root), field('Project model', project.tool));
+					const tabs = this.element('div', 'rb-project-structure-tabs');
+					for (const name of ['Sources', 'Dependencies', 'Paths'] as const) {
+						const tab = button(name, () => { moduleTab = name; render(); });
+						tab.className = 'rb-project-structure-tab' + (moduleTab === name ? ' rb-project-structure-selected' : '');
+						tab.setAttribute('aria-selected', String(moduleTab === name)); tabs.append(tab);
+					}
+					content.append(tabs);
+					if (moduleTab === 'Sources') {
+						const list = this.element('div', 'rb-project-structure-sources');
+						for (const root of project.sourceRoots) {
+							const row = button(root.name + (root.scope === 'test' ? ' · Test' : root.generated ? ' · Generated' : ''),
+								() => { selectedSource = root.path; render(); });
+							row.className = 'rb-project-structure-source' + (selectedSource === root.path ? ' rb-project-structure-selected' : '');
+							row.title = root.path; row.disabled = root.unavailable; list.append(row);
+						}
+						content.append(list);
+						const controls = this.element('div', 'rb-project-structure-source-actions');
+						const add = button('Add Sources Root…', () => { void chooseSourceRoot(); });
+						const remove = button('Remove Sources Root', () => {
+							if (!selectedSource) return;
+							pending = { action: 'remove', directory: selectedSource, projectUri: project.uri, revision: project.revision };
+							message = 'Source files will remain on disk.'; render();
+						});
+						const root = project.sourceRoots.find(item => item.path === selectedSource);
+						add.disabled = remove.disabled = !project.editableSources || state.restricted || working;
+						remove.disabled = remove.disabled || !root || root.generated || root.scope === 'test';
+						controls.append(add, remove); content.append(controls);
+						if (!project.editableSources) content.append(note('Build-managed source roots are read only here. Change the Maven or Gradle build file, then reimport.'));
+					} else if (moduleTab === 'Dependencies') {
+						content.append(field('Module SDK', project.jdk || 'Not reported by the Java engine'));
+						content.append(note(`${project.libraries.length} dependencies observed by the Java engine. Dependency editing is not available in this dialog.`));
+					} else content.append(field('Compiler output', project.outputRoots.join(', ') || 'Not reported by the Java engine'));
+				} else if (section === 'libraries') {
+					content.append(note('Libraries observed in the imported Java model. Edit build-managed dependencies in the build file.'));
+					for (const library of project.libraries) content.append(field(library.name, library.path || library.kind || 'Observed library'));
+				} else content.append(note(section === 'facets'
+					? 'Facet configuration is not available in this dialog yet.'
+					: 'Artifact configuration is not available in this dialog yet.'));
+			}
+			if (pending) {
+				const staged = this.element('div', 'rb-project-structure-pending');
+				staged.append(note(`${pending.action === 'add' ? 'Mark' : 'Unmark'} ${pending.directory} as Sources Root on Apply.`),
+					button('Discard Change', () => { pending = undefined; message = ''; render(); }));
+				content.append(staged);
+			}
+			const apply = button('Apply', () => { void applyChange(false); });
+			apply.disabled = !pending || working || Boolean(state?.restricted);
+			const ok = button('OK', () => { void applyChange(true); }, true);
+			ok.disabled = working;
+			const cancel = button('Cancel', finish); cancel.disabled = working;
+			actions.append(apply, ok, cancel);
+			status.textContent = error || state?.problem || (state?.restricted ? 'Trust the workspace to edit source roots.' : message);
+			status.classList.toggle('rb-clone-error', Boolean(error || state?.problem));
+		};
+		const chooseSourceRoot = async () => {
+			const project = current(); if (!project || working) return;
+			working = true; error = ''; render();
+			try {
+				const picked = await this.commands.executeCommand<{ directory: string } | null>(
+					'rocketbrain.java.projectStructure.pickSourceRoot', { projectUri: project.uri, revision: project.revision });
+				if (closed) return;
+				if (picked?.directory) { pending = { action: 'add', directory: picked.directory,
+					projectUri: project.uri, revision: project.revision }; message = 'Source files will remain on disk.'; }
+			} catch (failure) { error = failure instanceof Error ? failure.message : String(failure); }
+			finally { working = false; if (!closed) render(); }
+		};
+		const applyChange = async (closeAfter: boolean) => {
+			if (closed || working) return;
+			if (!pending) { if (closeAfter) finish(); return; }
+			working = true; error = ''; render();
+			try {
+				const result = await this.commands.executeCommand<{ status: string; message?: string; model?: ProjectStructureDialogState }>(
+					'rocketbrain.java.projectStructure.apply', pending);
+				if (closed) return;
+				if (result?.status !== 'applied' || !result.model) {
+					pending = undefined; error = result?.message || 'The source root change could not be confirmed. Reopen Project Structure.';
+				} else { state = result.model; pending = undefined; selectedSource = ''; message = 'Project structure updated.';
+					if (closeAfter) { finish(); return; } }
+			} catch (failure) { error = failure instanceof Error ? failure.message : String(failure); }
+			finally { working = false; if (!closed) render(); }
+		};
+		this.closeDialog = () => { if (!working) finish(); };
+		close.addEventListener('click', () => { if (!working) finish(); });
+		backdrop.addEventListener('click', event => { if (event.target === backdrop && !working) finish(); });
+		dialog.addEventListener('keydown', event => {
+			if (event.key === 'Escape' && !working) { event.preventDefault(); event.stopPropagation(); finish(); }
+			else if (event.key === 'Tab') {
+				const focusable = [...dialog.querySelectorAll<HTMLElement>('button:not([disabled])')];
+				const first = focusable[0], last = focusable.at(-1);
+				if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+				else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+			}
+		});
+		render();
+		void this.commands.executeCommand<ProjectStructureDialogState>('rocketbrain.java.projectStructure.open')
+			.then(result => {
+				if (closed) return;
+				if (!result || !Array.isArray(result.projects)) throw Error('Project Structure did not return a Java project model.');
+				state = result; selectedUri = result.projects[0]?.uri || ''; render();
+				document.defaultView?.requestAnimationFrame(() => navigation.querySelector<HTMLElement>('.rb-project-structure-tree-item')?.focus() || close.focus());
+			}).catch(failure => { if (!closed) { error = failure instanceof Error ? failure.message : String(failure); render(); } });
 	}
 
 	private openRunConfigurations(options?: { selectedId?: string }): void {
@@ -3046,10 +3399,25 @@ class RocketbrainWorkbench {
 	}
 
 	private updateModeMenus(mode: WorkspaceMode): void {
+		this.findUsagesMenuItem?.dispose();
+		this.findUsagesMenuItem = mode === 'java' ? MenuRegistry.appendMenuItem(findMenu, {
+			group: 'usages', order: 0,
+			command: { id: 'rocketbrain.java.findUsages', title: 'Find Usages…' },
+		}) : undefined;
+		this.projectOpenMenuItem?.dispose();
+		this.projectOpenMenuItem = MenuRegistry.appendMenuItem(MenuId.MenubarFileMenu, {
+			group: '2_open', order: 0,
+			command: { id: mode === 'database' ? 'rocketbrain.db.project.open' : 'rocketbrain.java.openProject', title: 'Open…' },
+		});
 		this.projectImportMenuItem?.dispose();
 		this.projectImportMenuItem = mode === 'java' ? MenuRegistry.appendMenuItem(MenuId.MenubarFileMenu, {
 			group: '2_open', order: 2,
 			command: { id: 'rocketbrain.java.importProject', title: 'Import Project…' },
+		}) : undefined;
+		this.projectStructureMenuItem?.dispose();
+		this.projectStructureMenuItem = mode === 'java' ? MenuRegistry.appendMenuItem(MenuId.MenubarFileMenu, {
+			group: '5_project', order: 0,
+			command: { id: 'rocketbrain.desktop.projectStructureDialog', title: 'Project Structure…' },
 		}) : undefined;
 		this.runConfigurationMenuItem?.dispose();
 		this.runConfigurationMenuItem = mode === 'java' ? MenuRegistry.appendMenuItem(MenuId.MenubarDebugMenu, {
@@ -3349,6 +3717,8 @@ class RocketbrainWorkbench {
 		this.sideToolWindowBarsHidden.set(this.currentMode(), this.toolWindowBarsHidden);
 		this.sideToolWindowBarsExplicit.set(this.currentMode(), true);
 		this.layout.setPartHidden(this.toolWindowBarsHidden, Parts.ACTIVITYBAR_PART);
+		this.javaRightTools.hidden = this.toolWindowBarsHidden || this.currentMode() === 'database' ||
+			!(Number(this.context.getContextKeyValue('workspaceFolderCount')) > 0);
 		try {
 			this.layoutStorage?.setItem(`rocketbrain.workbench.toolWindowBarsHidden.${this.currentMode()}`, String(this.toolWindowBarsHidden));
 			this.layoutStorage?.setItem(`rocketbrain.workbench.toolWindowBarsExplicit.${this.currentMode()}`, 'true');
@@ -3376,6 +3746,8 @@ class RocketbrainWorkbench {
 		if (this.layout.isVisible(Parts.ACTIVITYBAR_PART) === this.toolWindowBarsHidden) {
 			this.layout.setPartHidden(this.toolWindowBarsHidden, Parts.ACTIVITYBAR_PART);
 		}
+		this.javaRightTools.hidden = this.toolWindowBarsHidden || mode === 'database' ||
+			!(Number(this.context.getContextKeyValue('workspaceFolderCount')) > 0);
 	}
 
 	private hideActiveToolWindow(): void {
@@ -3715,6 +4087,12 @@ class RocketbrainWorkbench {
 		this.moveContainer(projectContainer, ViewContainerLocation.Sidebar);
 		this.moveContainer(databaseContainer, ViewContainerLocation.Sidebar);
 		this.moveContainer(filesContainer, ViewContainerLocation.AuxiliaryBar);
+		this.moveContainer(mavenContainer, ViewContainerLocation.AuxiliaryBar);
+		this.moveContainer(gradleContainer, ViewContainerLocation.AuxiliaryBar);
+		this.moveContainer(gitCommitContainer, ViewContainerLocation.Sidebar);
+		this.moveContainer(javaRunContainer, ViewContainerLocation.Panel);
+		this.moveContainer(javaDebugContainer, ViewContainerLocation.Panel);
+		this.moveContainer(gitLogContainer, ViewContainerLocation.Panel);
 		this.moveContainer(debugContainer, ViewContainerLocation.Panel);
 		this.moveContainer(resultsContainer, ViewContainerLocation.Panel);
 
@@ -4068,6 +4446,748 @@ class RocketbrainWorkbench {
 		if (width || height) {
 			this.layout.resizePart(part, width, height);
 		}
+	}
+
+	private async openGitConflicts(scm: ISCMService): Promise<void> {
+		if (this.closeDialog || this.disposed) return;
+		if (this.context.getContextKeyValue('isWorkspaceTrusted') !== true) {
+			this.notifications.info('Trust this project to resolve Git conflicts.');
+			return;
+		}
+		type Conflict = { key: string; uri: URI; file: string; path: string; repository: string };
+		const conflicts = (): Conflict[] => Array.from(scm.repositories).flatMap(repository => {
+			const provider = repository.provider;
+			if (provider.providerId !== 'git') return [];
+			return provider.groups.filter(group => group.id === 'merge').flatMap(group => group.resources.map(resource => {
+				const uri = resource.sourceUri;
+				const fullPath = uri.path.replaceAll('\\', '/');
+				const rootPath = provider.rootUri?.path.replaceAll('\\', '/').replace(/\/$/, '');
+				const relativePath = rootPath && fullPath.toLocaleLowerCase().startsWith(`${rootPath.toLocaleLowerCase()}/`)
+					? fullPath.slice(rootPath.length + 1) : fullPath;
+				return { key: `${provider.id}\u0000${uri.toString()}`, uri,
+					file: fullPath.split('/').pop() || fullPath, path: relativePath,
+					repository: provider.name || provider.label || provider.rootUri?.fsPath || 'Repository' };
+			}));
+		}).sort((a, b) => a.repository.localeCompare(b.repository) || a.path.localeCompare(b.path));
+		const document = this.root.ownerDocument;
+		const previous = document.activeElement as HTMLElement | null;
+		const backdrop = this.element('div', 'rb-clone-backdrop rb-conflicts-backdrop');
+		const dialog = this.element('div', 'rb-clone-dialog rb-conflicts-dialog');
+		dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true');
+		dialog.setAttribute('aria-label', 'Merge Conflicts');
+		const header = this.element('div', 'rb-clone-header');
+		const title = this.element('h2', 'rb-clone-title'); title.textContent = 'Merge Conflicts';
+		const closeButton = this.element('button', 'rb-clone-close'); closeButton.type = 'button';
+		closeButton.textContent = '×'; closeButton.setAttribute('aria-label', 'Close');
+		header.append(title, closeButton);
+		const body = this.element('div', 'rb-conflicts-body');
+		const list = this.element('div', 'rb-conflicts-list'); list.setAttribute('role', 'listbox');
+		list.setAttribute('aria-label', 'Conflicted files'); body.append(list);
+		const footer = this.element('div', 'rb-clone-footer rb-conflicts-footer');
+		const status = this.element('span', 'rb-conflicts-status'); status.setAttribute('role', 'status');
+		const actions = this.element('div', 'rb-clone-actions');
+		const refresh = this.element('button', 'rb-clone-button'); refresh.type = 'button'; refresh.textContent = 'Refresh';
+		const cancel = this.element('button', 'rb-clone-button'); cancel.type = 'button'; cancel.textContent = 'Cancel';
+		const resolve = this.element('button', 'rb-clone-button rb-clone-primary'); resolve.type = 'button';
+		resolve.textContent = 'Resolve Manually';
+		actions.append(refresh, cancel, resolve); footer.append(status, actions);
+		dialog.append(header, body, footer); backdrop.append(dialog); this.root.append(backdrop);
+		const subscriptions = new DisposableStore();
+		const watched = new Set<string>();
+		let selectedKey: string | undefined;
+		let closed = false;
+		const finish = () => {
+			if (closed) return;
+			closed = true; subscriptions.dispose(); this.closeDialog = undefined;
+			backdrop.remove(); previous?.focus?.();
+		};
+		this.closeDialog = finish;
+		const select = (key: string) => {
+			selectedKey = key;
+			for (const child of Array.from(list.children)) {
+				if (!(child instanceof HTMLButtonElement)) continue;
+				const active = child.dataset.conflictKey === key;
+				child.setAttribute('aria-selected', String(active));
+				child.classList.toggle('rb-conflicts-row-selected', active);
+			}
+		};
+		const render = () => {
+			if (closed) return;
+			const rows = conflicts();
+			if (!rows.some(row => row.key === selectedKey)) selectedKey = rows[0]?.key;
+			list.replaceChildren();
+			if (rows.length === 0) {
+				const empty = this.element('div', 'rb-conflicts-empty');
+				empty.textContent = 'No unresolved Git conflicts.'; list.append(empty);
+			} else for (const row of rows) {
+				const button = this.element('button', 'rb-conflicts-row'); button.type = 'button';
+				button.dataset.conflictKey = row.key;
+				button.setAttribute('role', 'option'); button.setAttribute('aria-selected', String(row.key === selectedKey));
+				button.classList.toggle('rb-conflicts-row-selected', row.key === selectedKey);
+				const file = this.element('span', 'rb-conflicts-file'); file.textContent = row.file;
+				const path = this.element('span', 'rb-conflicts-path'); path.textContent = row.path;
+				const repository = this.element('span', 'rb-conflicts-repository'); repository.textContent = row.repository;
+				button.append(file, path, repository);
+				button.addEventListener('click', () => select(row.key));
+				button.addEventListener('dblclick', () => { selectedKey = row.key; void openSelected(); });
+				button.addEventListener('keydown', event => {
+					if (event.key === 'Enter') { event.preventDefault(); selectedKey = row.key; void openSelected(); }
+				});
+				list.append(button);
+			}
+			status.textContent = rows.length === 1 ? '1 file with conflicts' : `${rows.length} files with conflicts`;
+			resolve.disabled = rows.length === 0;
+		};
+		const watch = () => {
+			for (const repository of scm.repositories) {
+				if (repository.provider.providerId !== 'git') continue;
+				if (watched.has(repository.id)) continue;
+				watched.add(repository.id);
+				subscriptions.add(repository.provider.onDidChangeResources(render));
+				subscriptions.add(repository.provider.onDidChangeResourceGroups(render));
+			}
+		};
+		const openSelected = async () => {
+			const row = conflicts().find(item => item.key === selectedKey);
+			if (!row) { render(); return; }
+			finish();
+			try { await this.commands.executeCommand('git.openMergeEditor', row.uri); }
+			catch (error) { this.notifications.error(error); }
+		};
+		watch();
+		subscriptions.add(scm.onDidAddRepository(() => { watch(); render(); }));
+		subscriptions.add(scm.onDidRemoveRepository(repository => { watched.delete(repository.id); render(); }));
+		closeButton.addEventListener('click', finish);
+		cancel.addEventListener('click', finish);
+		refresh.addEventListener('click', render);
+		resolve.addEventListener('click', () => { void openSelected(); });
+		dialog.addEventListener('keydown', event => {
+			if (event.key === 'Escape') { event.preventDefault(); finish(); }
+			if (event.key === 'Tab') {
+				const focusable = [closeButton, ...Array.from(list.children).filter((child): child is HTMLButtonElement =>
+					child instanceof HTMLButtonElement), refresh, cancel, resolve].filter(button => !button.disabled);
+				const first = focusable[0], last = focusable[focusable.length - 1];
+				if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+				else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+			}
+		});
+		render();
+		(list.firstElementChild as HTMLElement | null)?.focus?.();
+	}
+
+	private openSearchEverywhereDialog(options: { tab?: SearchEverywhereTab } = {}): void {
+		if (this.closeDialog || this.disposed) return;
+		const document = this.root.ownerDocument;
+		const window = document.defaultView!;
+		const previous = document.activeElement as HTMLElement | null;
+		const sessionId = `desktop:${Date.now().toString(36)}:${Math.random().toString(36).slice(2, 10)}`;
+		const backdrop = this.element('div', 'rb-clone-backdrop rb-search-backdrop');
+		const dialog = this.element('div', 'rb-clone-dialog rb-search-dialog');
+		dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true');
+		dialog.setAttribute('aria-label', 'Search Everywhere');
+		const heading = this.element('div', 'rb-search-heading');
+		const title = this.element('strong', 'rb-search-title'); title.textContent = 'Search Everywhere';
+		const closeButton = this.element('button', 'rb-clone-close'); closeButton.type = 'button';
+		closeButton.textContent = '×'; closeButton.setAttribute('aria-label', 'Close Search Everywhere');
+		heading.append(title, closeButton);
+		const tabs = this.element('div', 'rb-search-tabs'); tabs.setAttribute('role', 'tablist');
+		const searchBar = this.element('div', 'rb-search-bar');
+		const input = this.element('input', 'rb-search-input'); input.type = 'search';
+		input.placeholder = 'Search files, classes, symbols, actions and text';
+		input.setAttribute('aria-label', 'Search Everywhere query');
+		const includeExternal = this.element('label', 'rb-search-scope');
+		const scopeInput = this.element('input', ''); scopeInput.type = 'checkbox';
+		const scopeText = this.element('span', ''); scopeText.textContent = 'All Places';
+		includeExternal.append(scopeInput, scopeText);
+		const filterButton = this.element('button', 'rb-search-toolbar-button'); filterButton.type = 'button';
+		filterButton.textContent = 'Filter'; filterButton.setAttribute('aria-label', 'Filter search results');
+		const tabOptionsButton = this.element('button', 'rb-search-toolbar-button'); tabOptionsButton.type = 'button';
+		tabOptionsButton.textContent = 'Tabs'; tabOptionsButton.setAttribute('aria-label', 'Choose search tabs');
+		const findButton = this.element('button', 'rb-search-toolbar-button'); findButton.type = 'button';
+		findButton.textContent = 'Open in Find'; findButton.setAttribute('aria-label', 'Open in Find Tool Window');
+		searchBar.append(input, includeExternal, filterButton, tabOptionsButton, findButton);
+		const filterPanel = this.element('div', 'rb-search-options'); filterPanel.hidden = true;
+		const tabOptions = this.element('div', 'rb-search-options'); tabOptions.hidden = true;
+		const results = this.element('div', 'rb-search-results'); results.setAttribute('role', 'listbox');
+		results.setAttribute('aria-label', 'Search Everywhere results');
+		const footer = this.element('div', 'rb-search-footer'); footer.setAttribute('role', 'status');
+		dialog.append(heading, tabs, searchBar, filterPanel, tabOptions, results, footer);
+		backdrop.append(dialog); this.root.append(backdrop);
+		const fileTypes = new Set(['java', 'kotlin', 'sql', 'other']);
+		const symbolKinds = new Set(['class', 'method', 'field', 'other']);
+		let showText = true, showGit = false;
+		try {
+			const stored = JSON.parse(this.layoutStorage?.getItem('rocketbrain.workbench.searchEverywhere.tabs') || '{}');
+			if (typeof stored.text === 'boolean') showText = stored.text;
+			if (typeof stored.git === 'boolean') showGit = stored.git;
+		} catch { /* A corrupt layout preference does not prevent search. */ }
+		if (options.tab === 'text') showText = true;
+		if (options.tab === 'git') showGit = true;
+		const databaseMode = this.currentMode() === 'database';
+		let currentTab: SearchEverywhereTab = options.tab || 'all';
+		let query = '', rows: SearchEverywhereRow[] = [], selectedIndex = 0;
+		let revision = 0, recent = false, busy = false, closed = false, opening = false;
+		let timer: number | undefined, lastShift = 0, message = '';
+		const availableTabs = (): { id: SearchEverywhereTab; label: string }[] => [
+			{ id: 'all', label: 'All' }, { id: 'classes', label: 'Classes' },
+			{ id: 'files', label: 'Files' }, { id: 'symbols', label: 'Symbols' },
+			{ id: 'actions', label: 'Actions' },
+			...(showText ? [{ id: 'text' as const, label: 'Text' }] : []),
+			...(showGit ? [{ id: 'git' as const, label: 'Git' }] : []),
+			...(databaseMode ? [{ id: 'database' as const, label: 'Database' }] : [])
+		];
+		const persistTabs = () => {
+			try { this.layoutStorage?.setItem('rocketbrain.workbench.searchEverywhere.tabs', JSON.stringify({ text: showText, git: showGit })); }
+			catch { /* Search remains usable without profile persistence. */ }
+		};
+		const closeSelf = () => finish(true);
+		const finish = (restoreFocus: boolean) => {
+			if (closed) return;
+			closed = true; ++revision;
+			if (timer !== undefined) window.clearTimeout(timer);
+			if (this.closeDialog === closeSelf) this.closeDialog = undefined;
+			backdrop.remove();
+			void this.commands.executeCommand('rocketbrain.searchEverywhere.closeSession', sessionId).catch(() => {});
+			if (restoreFocus) previous?.focus?.();
+		};
+		this.closeDialog = closeSelf;
+		const updateFooter = () => {
+			footer.textContent = message || (busy ? 'Searching…' : recent
+				? rows.length ? `${rows.length} recent files` : 'No recent files in this project.'
+				: rows.length ? `${rows.length} results` : query.trim() ? 'No results. The project index may still be loading.' : 'Type to search.');
+			findButton.disabled = currentTab === 'actions' || !query.trim() || busy;
+		};
+		const renderRows = () => {
+			results.replaceChildren();
+			for (const [index, item] of rows.entries()) {
+				const row = this.element('button', 'rb-search-result'); row.type = 'button';
+				row.setAttribute('role', 'option'); row.setAttribute('aria-selected', String(index === selectedIndex));
+				row.classList.toggle('rb-search-result-selected', index === selectedIndex);
+				const kind = this.element('span', 'rb-search-result-kind'); kind.textContent = item.type;
+				const main = this.element('span', 'rb-search-result-main');
+				const name = this.element('strong', 'rb-search-result-name'); name.textContent = item.label;
+				const detail = this.element('span', 'rb-search-result-detail'); detail.textContent = item.description;
+				main.append(name, detail);
+				if (item.preview) { const preview = this.element('small', 'rb-search-result-preview'); preview.textContent = item.preview; main.append(preview); }
+				row.append(kind, main);
+				row.addEventListener('click', () => { selectedIndex = index; void openSelected(); });
+				results.append(row);
+			}
+			updateFooter();
+		};
+		const selectIndex = (index: number) => {
+			if (!rows.length) return;
+			selectedIndex = Math.max(0, Math.min(rows.length - 1, index));
+			for (const [position, row] of Array.from(results.children).entries()) {
+				row.setAttribute('aria-selected', String(position === selectedIndex));
+				row.classList.toggle('rb-search-result-selected', position === selectedIndex);
+			}
+			(results.children[selectedIndex] as HTMLElement | undefined)?.scrollIntoView?.({ block: 'nearest' });
+		};
+		const run = async (requestedRevision: number) => {
+			try {
+				await this.extensions.activateByEvent('onCommand:rocketbrain.searchEverywhere');
+				if (closed || requestedRevision !== revision) return;
+				const response = await this.commands.executeCommand<SearchEverywhereResponse>('rocketbrain.searchEverywhere.collect', {
+					sessionId, revision: requestedRevision, query, tab: currentTab,
+					scope: scopeInput.checked ? 'all' : 'project',
+					fileTypes: [...fileTypes], symbolKinds: [...symbolKinds]
+				});
+				if (closed || requestedRevision !== revision || response?.stale) return;
+				rows = Array.isArray(response?.items) ? response.items : [];
+				recent = Boolean(response?.recent); selectedIndex = 0; message = '';
+			} catch (error) {
+				if (closed || requestedRevision !== revision) return;
+				rows = []; recent = false; message = `Search failed: ${String(error)}`;
+			} finally {
+				if (!closed && requestedRevision === revision) { busy = false; renderRows(); }
+			}
+		};
+		const schedule = (immediate = false) => {
+			if (closed) return;
+			const requestedRevision = ++revision;
+			if (timer !== undefined) window.clearTimeout(timer);
+			rows = []; selectedIndex = 0; recent = false; busy = true; message = '';
+			renderRows();
+			if (immediate) void run(requestedRevision);
+			else timer = window.setTimeout(() => { timer = undefined; void run(requestedRevision); },
+				currentTab === 'text' || currentTab === 'database' ? 260 : 120);
+		};
+		const renderTabs = () => {
+			if (!availableTabs().some(tab => tab.id === currentTab)) currentTab = 'all';
+			tabs.replaceChildren();
+			for (const tab of availableTabs()) {
+				const button = this.element('button', 'rb-search-tab'); button.type = 'button';
+				button.textContent = tab.label; button.setAttribute('role', 'tab');
+				button.setAttribute('aria-selected', String(currentTab === tab.id));
+				button.classList.toggle('rb-search-tab-selected', currentTab === tab.id);
+				button.addEventListener('click', () => { currentTab = tab.id; renderTabs(); renderFilter(); schedule(true); input.focus(); });
+				tabs.append(button);
+			}
+			updateFooter();
+		};
+		const renderFilter = () => {
+			filterPanel.replaceChildren();
+			const groups: { title: string; choices: [string, string][]; selection: Set<string> }[] = [];
+			if (['all', 'files', 'text'].includes(currentTab)) groups.push({ title: 'File types', selection: fileTypes,
+				choices: [['java', 'Java'], ['kotlin', 'Kotlin'], ['sql', 'SQL'], ['other', 'Other']] });
+			if (['all', 'classes', 'symbols'].includes(currentTab)) groups.push({ title: 'Symbol types', selection: symbolKinds,
+				choices: [['class', 'Classes'], ['method', 'Methods'], ['field', 'Fields'], ['other', 'Other']] });
+			filterButton.disabled = groups.length === 0;
+			if (!groups.length) filterPanel.hidden = true;
+			for (const group of groups) {
+				const title = this.element('strong', 'rb-search-option-heading'); title.textContent = group.title; filterPanel.append(title);
+				for (const [id, label] of group.choices) {
+					const option = this.element('label', 'rb-search-option');
+					const check = this.element('input', ''); check.type = 'checkbox'; check.checked = group.selection.has(id);
+					check.addEventListener('change', () => { if (check.checked) group.selection.add(id); else group.selection.delete(id); schedule(true); });
+					const name = this.element('span', ''); name.textContent = label; option.append(check, name); filterPanel.append(option);
+				}
+			}
+		};
+		const renderTabOptions = () => {
+			tabOptions.replaceChildren();
+			for (const [id, label, shown] of [['text', 'Text', showText], ['git', 'Git', showGit]] as const) {
+				const option = this.element('label', 'rb-search-option');
+				const check = this.element('input', ''); check.type = 'checkbox'; check.checked = shown;
+				check.addEventListener('change', () => {
+					if (id === 'text') showText = check.checked; else showGit = check.checked;
+					persistTabs(); renderTabs(); renderFilter(); schedule(true);
+				});
+				const text = this.element('span', ''); text.textContent = `${label} tab`;
+				option.append(check, text); tabOptions.append(option);
+			}
+		};
+		const selectTab = (offset: number) => {
+			const choices = availableTabs();
+			const index = choices.findIndex(tab => tab.id === currentTab);
+			currentTab = choices[(index + offset + choices.length) % choices.length].id;
+			renderTabs(); renderFilter(); schedule(true);
+		};
+		const openSelected = async () => {
+			const item = rows[selectedIndex];
+			if (!item || opening || closed) return;
+			opening = true; backdrop.hidden = true;
+			if (this.closeDialog === closeSelf) this.closeDialog = undefined;
+			try {
+				await this.commands.executeCommand('rocketbrain.searchEverywhere.openResult', { sessionId, id: item.id });
+				finish(false);
+			} catch (error) {
+				if (closed) return;
+				backdrop.hidden = false; this.closeDialog = closeSelf;
+				message = `Could not open result: ${String(error)}`; updateFooter(); input.focus();
+			} finally { opening = false; }
+		};
+		input.addEventListener('input', () => { query = input.value; schedule(); });
+		scopeInput.addEventListener('change', () => schedule(true));
+		filterButton.addEventListener('click', () => { filterPanel.hidden = !filterPanel.hidden; tabOptions.hidden = true; });
+		tabOptionsButton.addEventListener('click', () => { tabOptions.hidden = !tabOptions.hidden; filterPanel.hidden = true; });
+		findButton.addEventListener('click', () => {
+			if (findButton.disabled) return;
+			const term = query.trim(); finish(false);
+			void this.commands.executeCommand('workbench.action.findInFiles', { query: term });
+		});
+		closeButton.addEventListener('click', closeSelf);
+		dialog.addEventListener('keydown', event => {
+			if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeSelf(); return; }
+			if (event.key === 'Shift' && !event.ctrlKey && !event.altKey) {
+				const now = Date.now();
+				if (now - lastShift < 550) { event.preventDefault(); event.stopPropagation(); scopeInput.checked = !scopeInput.checked; schedule(true); }
+				lastShift = now; return;
+			}
+			if (event.altKey && event.key.toLowerCase() === 'n') {
+				event.preventDefault(); event.stopPropagation(); scopeInput.checked = !scopeInput.checked; schedule(true); return;
+			}
+			if (event.ctrlKey && event.key.toLowerCase() === 'n') {
+				event.preventDefault(); event.stopPropagation(); currentTab = event.altKey ? 'symbols' : event.shiftKey ? 'files' : 'classes';
+				renderTabs(); renderFilter(); schedule(true); return;
+			}
+			if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === 'a') {
+				event.preventDefault(); event.stopPropagation(); currentTab = 'actions'; renderTabs(); renderFilter(); schedule(true); return;
+			}
+			if (event.key === 'Tab') { event.preventDefault(); event.stopPropagation(); selectTab(event.shiftKey ? -1 : 1); return; }
+			if (event.ctrlKey && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+				event.preventDefault(); event.stopPropagation(); selectIndex(event.key === 'ArrowDown' ? rows.length - 1 : 0); return;
+			}
+			if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+				event.preventDefault(); event.stopPropagation(); selectIndex(selectedIndex + (event.key === 'ArrowDown' ? 1 : -1)); return;
+			}
+			if (event.key === 'Enter' && document.activeElement === input) {
+				event.preventDefault(); event.stopPropagation(); void openSelected();
+			}
+		});
+		renderTabs(); renderFilter(); renderTabOptions(); schedule(true); input.focus();
+	}
+
+	private async openSettingsDialog(configuration: IConfigurationService, extensions: IExtensionsWorkbenchService,
+		gallery: IExtensionGalleryService, enablement: IWorkbenchExtensionEnablementService,
+		fileDialog: IFileDialogService, options: { page?: string; settingKey?: string } = {}): Promise<void> {
+		if (this.closeDialog || this.disposed) return;
+		const document = this.root.ownerDocument;
+		const window = document.defaultView!;
+		const previous = document.activeElement as HTMLElement | null;
+		const backdrop = this.element('div', 'rb-clone-backdrop rb-settings-backdrop');
+		const dialog = this.element('div', 'rb-clone-dialog rb-settings-dialog');
+		dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true');
+		dialog.setAttribute('aria-label', 'Settings');
+		const header = this.element('div', 'rb-clone-header');
+		const title = this.element('h2', 'rb-clone-title'); title.textContent = 'Settings';
+		const closeButton = this.element('button', 'rb-clone-close'); closeButton.type = 'button';
+		closeButton.textContent = '×'; closeButton.setAttribute('aria-label', 'Close');
+		header.append(title, closeButton);
+		const body = this.element('div', 'rb-settings-body');
+		const sidebar = this.element('div', 'rb-settings-sidebar');
+		const search = this.element('input', 'rb-settings-search'); search.type = 'search';
+		search.placeholder = 'Search settings'; search.setAttribute('aria-label', 'Search settings');
+		const tree = this.element('div', 'rb-settings-tree'); tree.setAttribute('role', 'tree');
+		sidebar.append(search, tree);
+		const content = this.element('div', 'rb-settings-content'); body.append(sidebar, content);
+		const footer = this.element('div', 'rb-clone-footer rb-settings-footer');
+		const status = this.element('span', 'rb-settings-status'); status.setAttribute('role', 'status');
+		const actions = this.element('div', 'rb-clone-actions');
+		const restart = this.element('button', 'rb-clone-button'); restart.type = 'button';
+		const cancel = this.element('button', 'rb-clone-button'); cancel.type = 'button'; cancel.textContent = 'Cancel';
+		const apply = this.element('button', 'rb-clone-button'); apply.type = 'button'; apply.textContent = 'Apply';
+		const ok = this.element('button', 'rb-clone-button rb-clone-primary'); ok.type = 'button'; ok.textContent = 'OK';
+		actions.append(restart, cancel, apply, ok); footer.append(status, actions);
+		dialog.append(header, body, footer); backdrop.append(dialog); this.root.append(backdrop);
+		const available = new Set(configuration.keys().default);
+		const pages = settingsPages.filter(page => page.id === 'plugins' || page.fields.some(field => available.has(field.key)));
+		type Target = ConfigurationTarget.USER | ConfigurationTarget.WORKSPACE;
+		type SettingDraft = { field: SettingField; value: string | boolean; target: Target };
+		type PluginDraft = { kind: 'enable' | 'disable' | 'install' | 'disk'; extension?: IExtension; uri?: URI };
+		const drafts = new Map<string, SettingDraft>();
+		const pluginDrafts = new Map<string, PluginDraft>();
+		const settingPage = pages.find(page => page.fields.some(field => field.key === options.settingKey));
+		let selectedPage = pages.some(page => page.id === options.page) ? options.page!
+			: settingPage?.id || pages[0]?.id || 'plugins';
+		let initialSettingFocus: HTMLElement | undefined;
+		let target: Target = ConfigurationTarget.USER;
+		let pluginTab: 'installed' | 'bundled' | 'marketplace' = 'installed';
+		let pluginSearch = '';
+		let selectedPlugin: string | undefined;
+		let installed: IExtension[] = [];
+		let marketplace: IExtension[] = [];
+		let marketplaceProblem = '';
+		let gallerySequence = 0;
+		let galleryTimer: number | undefined;
+		let galleryCancellation: CancellationTokenSource | undefined;
+		let busy = false, closed = false;
+		let message = '';
+		if (options.settingKey && !settingPage) message = `${options.settingKey} is not available in this Settings screen.`;
+		const subscriptions = new DisposableStore();
+		const hasPending = () => drafts.size > 0 || pluginDrafts.size > 0;
+		const runtimeAction = () => installed.map(extension => extension.runtimeState?.action)
+			.find(action => action === 'reloadWindow' || action === 'restartExtensions');
+		const updateFooter = () => {
+			status.textContent = message || (hasPending() ? `${drafts.size + pluginDrafts.size} pending changes` : '');
+			apply.disabled = busy || !hasPending(); cancel.disabled = busy; ok.disabled = busy;
+			const action = runtimeAction();
+			restart.hidden = !action; restart.disabled = busy || hasPending();
+			restart.textContent = action === 'reloadWindow' ? 'Restart Application' : 'Restart Extensions';
+		};
+		const finish = () => {
+			if (closed || busy) return;
+			closed = true; this.closeDialog = undefined;
+			if (galleryTimer !== undefined) window.clearTimeout(galleryTimer);
+			galleryCancellation?.cancel(); galleryCancellation?.dispose(); subscriptions.dispose();
+			drafts.clear(); pluginDrafts.clear(); backdrop.remove(); previous?.focus?.();
+		};
+		this.closeDialog = finish;
+		const refreshInstalled = async () => {
+			try { await extensions.whenInitialized; installed = await extensions.queryLocal(); }
+			catch (error) { message = `Installed extensions could not be read: ${String(error)}`; installed = []; }
+			if (!closed && selectedPage === 'plugins') renderPage();
+			updateFooter();
+		};
+		const searchMarketplace = async () => {
+			galleryCancellation?.cancel(); galleryCancellation?.dispose();
+			const sequence = ++gallerySequence;
+			marketplace = []; marketplaceProblem = '';
+			if (!gallery.isEnabled()) {
+				marketplaceProblem = 'No compatible extension repository is configured for this build.';
+				if (!closed && selectedPage === 'plugins') renderPage(); return;
+			}
+			if (!pluginSearch.trim()) {
+				marketplaceProblem = 'Search the configured extension repository.';
+				if (!closed && selectedPage === 'plugins') renderPage(); return;
+			}
+			const cancellation = new CancellationTokenSource(); galleryCancellation = cancellation;
+			marketplaceProblem = 'Searching…';
+			try {
+				const results = await extensions.queryGallery({ text: pluginSearch.trim(), pageSize: 50 }, cancellation.token);
+				if (sequence !== gallerySequence || closed) return;
+				marketplace = results.firstPage;
+				marketplaceProblem = marketplace.length ? '' : 'No compatible extensions found.';
+			} catch (error) {
+				if (sequence !== gallerySequence || closed) return;
+				marketplaceProblem = `Extension search failed: ${String(error)}`;
+			} finally {
+				cancellation.dispose();
+				if (galleryCancellation === cancellation) galleryCancellation = undefined;
+				if (!closed && selectedPage === 'plugins') renderPage();
+			}
+		};
+		const renderNavigation = () => {
+			const term = search.value.trim().toLocaleLowerCase();
+			const visible = pages.filter(page => !term || page.path.join(' ').toLocaleLowerCase().includes(term) ||
+				page.fields.some(field => `${field.label} ${field.key}`.toLocaleLowerCase().includes(term)));
+			if (!visible.some(page => page.id === selectedPage) && visible.length) selectedPage = visible[0].id;
+			tree.replaceChildren();
+			let currentGroup = '';
+			for (const page of visible) {
+				const group = page.path[0];
+				if (group !== currentGroup) {
+					currentGroup = group;
+					const heading = this.element('div', 'rb-settings-group'); heading.textContent = group; tree.append(heading);
+				}
+				const item = this.element('button', 'rb-settings-page'); item.type = 'button';
+				item.textContent = page.path[1] || page.path[0]; item.setAttribute('role', 'treeitem');
+				item.setAttribute('aria-selected', String(page.id === selectedPage));
+				item.classList.toggle('rb-settings-page-selected', page.id === selectedPage);
+				item.addEventListener('click', () => { selectedPage = page.id; renderNavigation(); renderPage(); });
+				tree.append(item);
+			}
+			if (!visible.length) {
+				const empty = this.element('p', 'rb-settings-empty'); empty.textContent = 'No matching settings.'; tree.append(empty);
+			}
+			renderPage();
+		};
+		const renderPluginPage = () => {
+			const heading = this.element('h3', 'rb-settings-heading'); heading.textContent = 'Plugins'; content.append(heading);
+			const note = this.element('p', 'rb-settings-note');
+			note.textContent = 'Manage compatible Code OSS extensions. JetBrains plugin archives are not supported.';
+			content.append(note);
+			const toolbar = this.element('div', 'rb-settings-plugin-toolbar');
+			for (const [id, label] of [['installed', 'Installed'], ['bundled', 'Bundled'], ['marketplace', 'Marketplace']] as const) {
+				const tab = this.element('button', 'rb-settings-plugin-tab'); tab.type = 'button'; tab.textContent = label;
+				tab.setAttribute('aria-pressed', String(pluginTab === id));
+				tab.classList.toggle('rb-settings-plugin-tab-active', pluginTab === id);
+				tab.addEventListener('click', () => { pluginTab = id; selectedPlugin = undefined; renderPage();
+					if (id === 'marketplace') void searchMarketplace(); });
+				toolbar.append(tab);
+			}
+			const installDisk = this.element('button', 'rb-clone-button'); installDisk.type = 'button';
+			installDisk.textContent = 'Install from Disk…'; installDisk.disabled = busy;
+			installDisk.addEventListener('click', async () => {
+				if (busy || closed) return;
+				const picked = await fileDialog.showOpenDialog({ title: 'Install Code OSS extension from disk',
+					canSelectFiles: true, canSelectFolders: false, canSelectMany: false,
+					filters: [{ name: 'VS Code Extension', extensions: ['vsix'] }], availableFileSystems: ['file'] });
+				const uri = picked?.[0];
+				if (!uri || closed) return;
+				if (uri.scheme !== 'file' || !uri.fsPath.toLocaleLowerCase().endsWith('.vsix')) {
+					message = 'Choose a local .vsix extension package.'; updateFooter(); return;
+				}
+				pluginDrafts.set(`disk:${uri.toString()}`, { kind: 'disk', uri });
+				message = `${uri.fsPath.split(/[\\/]/).pop()} is pending installation.`;
+				updateFooter(); renderPage();
+			});
+			toolbar.append(installDisk); content.append(toolbar);
+			const pluginFilter = this.element('input', 'rb-settings-plugin-search'); pluginFilter.type = 'search';
+			pluginFilter.placeholder = pluginTab === 'marketplace' ? 'Search extensions' : 'Search installed extensions';
+			pluginFilter.setAttribute('aria-label', pluginFilter.placeholder); pluginFilter.value = pluginSearch;
+			content.append(pluginFilter);
+			const layout = this.element('div', 'rb-settings-plugin-layout');
+		const list = this.element('div', 'rb-settings-plugin-list');
+		const details = this.element('div', 'rb-settings-plugin-details');
+		layout.append(list, details); content.append(layout);
+		const renderPlugins = () => {
+			list.replaceChildren(); details.replaceChildren();
+			const source = pluginTab === 'marketplace' ? marketplace : installed.filter(extension =>
+				pluginTab === 'bundled' ? extension.isBuiltin : !extension.isBuiltin);
+			const term = pluginSearch.trim().toLocaleLowerCase();
+			const rows = source.filter(extension => !term || `${extension.displayName} ${extension.identifier.id} ${extension.publisher}`
+				.toLocaleLowerCase().includes(term)).sort((a, b) => a.displayName.localeCompare(b.displayName));
+			for (const extension of rows) {
+				const item = this.element('button', 'rb-settings-plugin-row'); item.type = 'button';
+				item.textContent = extension.displayName || extension.identifier.id;
+				item.setAttribute('aria-pressed', String(selectedPlugin === extension.identifier.id));
+				item.addEventListener('click', () => { selectedPlugin = extension.identifier.id; renderPlugins(); });
+				list.append(item);
+			}
+			if (pluginTab === 'marketplace' && marketplaceProblem) {
+				const problem = this.element('p', 'rb-settings-note'); problem.textContent = marketplaceProblem; list.append(problem);
+			}
+			if (pluginTab !== 'marketplace' && !rows.length) {
+				const empty = this.element('p', 'rb-settings-note'); empty.textContent = 'No installed extensions match.'; list.append(empty);
+			}
+			const extension = rows.find(item => item.identifier.id === selectedPlugin) || rows[0];
+			if (!extension) return;
+			selectedPlugin = extension.identifier.id;
+			const name = this.element('h4', 'rb-settings-plugin-name'); name.textContent = extension.displayName;
+			const publisher = this.element('p', 'rb-settings-note');
+			publisher.textContent = `${extension.publisherDisplayName || extension.publisher} · ${extension.version}`;
+			const description = this.element('p', 'rb-settings-plugin-description'); description.textContent = extension.description;
+			details.append(name, publisher, description);
+			const id = extension.identifier.id;
+			const draft = pluginDrafts.get(id);
+			if (pluginTab === 'marketplace') {
+				const already = installed.some(item => item.identifier.id.toLocaleLowerCase() === id.toLocaleLowerCase());
+				const button = this.element('button', 'rb-clone-button'); button.type = 'button';
+				button.textContent = already ? 'Installed' : draft?.kind === 'install' ? 'Remove pending install' : 'Install';
+				button.disabled = already || busy;
+				button.addEventListener('click', () => {
+					if (draft?.kind === 'install') pluginDrafts.delete(id);
+					else pluginDrafts.set(id, { kind: 'install', extension });
+					message = ''; updateFooter(); renderPlugins();
+				});
+				details.append(button);
+			} else {
+				const local = extension.local;
+				const enabled = local ? enablement.isEnabled(local) : false;
+				const planned = draft?.kind === 'enable' ? true : draft?.kind === 'disable' ? false : enabled;
+				const state = this.element('p', 'rb-settings-note');
+				state.textContent = draft ? `Pending: ${planned ? 'enable' : 'disable'}` : enabled ? 'Enabled' : 'Disabled';
+				details.append(state);
+				const button = this.element('button', 'rb-clone-button'); button.type = 'button';
+				button.textContent = planned ? 'Disable' : 'Enable';
+				button.disabled = busy || !local || id.toLocaleLowerCase() === 'rocketbrain-local.rocketbrain' ||
+					!enablement.canChangeEnablement(local);
+				button.addEventListener('click', () => {
+					if (!local) return;
+					const next = !planned;
+					if (next === enabled) pluginDrafts.delete(id);
+					else pluginDrafts.set(id, { kind: next ? 'enable' : 'disable', extension });
+					message = ''; updateFooter(); renderPlugins();
+				});
+				details.append(button);
+			}
+		};
+		pluginFilter.addEventListener('input', () => {
+			pluginSearch = pluginFilter.value;
+			if (pluginTab === 'marketplace') {
+				if (galleryTimer !== undefined) window.clearTimeout(galleryTimer);
+				galleryTimer = window.setTimeout(() => { void searchMarketplace(); }, 250);
+			} else renderPlugins();
+		});
+		renderPlugins();
+		};
+		const renderPage = () => {
+			if (closed) return;
+			content.replaceChildren();
+			const page = pages.find(item => item.id === selectedPage);
+			if (!page) return;
+			if (page.id === 'plugins') { renderPluginPage(); return; }
+			const heading = this.element('h3', 'rb-settings-heading'); heading.textContent = page.path.join(' › ');
+			content.append(heading);
+			const scope = this.element('label', 'rb-settings-scope');
+			const caption = this.element('span', ''); caption.textContent = 'Settings for';
+			const select = this.element('select', 'rb-clone-select'); select.setAttribute('aria-label', 'Settings scope');
+			for (const [value, label] of [[ConfigurationTarget.USER, 'This application'],
+				[ConfigurationTarget.WORKSPACE, 'Current project']] as const) {
+				if (value === ConfigurationTarget.WORKSPACE && Number(this.context.getContextKeyValue('workspaceFolderCount')) === 0) continue;
+				const option = this.element('option', ''); option.value = String(value); option.textContent = label;
+				select.append(option);
+			}
+			select.value = String(target);
+			select.addEventListener('change', () => { target = Number(select.value) as Target; renderPage(); });
+			scope.append(caption, select); content.append(scope);
+			for (const field of page.fields.filter(item => available.has(item.key))) {
+				const inspected = configuration.inspect<unknown>(field.key);
+				const value = target === ConfigurationTarget.USER
+					? inspected.userValue ?? inspected.defaultValue
+					: inspected.workspaceValue ?? inspected.userValue ?? inspected.defaultValue;
+				const draftKey = `${target}:${field.key}`;
+				const current = drafts.get(draftKey)?.value ?? value;
+				const row = this.element('label', 'rb-settings-field');
+				const label = this.element('span', 'rb-settings-field-name'); label.textContent = field.label;
+				let control: HTMLInputElement | HTMLSelectElement;
+				if (field.kind === 'select') {
+					const input = this.element('select', 'rb-clone-select');
+					for (const item of field.options || []) {
+						const option = this.element('option', ''); option.value = item.value; option.textContent = item.label;
+						input.append(option);
+					}
+					input.value = String(current ?? ''); control = input;
+				} else {
+					const input = this.element('input', 'rb-settings-input'); input.type = field.kind;
+					if (field.kind === 'checkbox') input.checked = Boolean(current);
+					else {
+						input.value = String(current ?? '');
+						if (field.min !== undefined) input.min = String(field.min);
+						if (field.max !== undefined) input.max = String(field.max);
+					}
+					control = input;
+				}
+				control.setAttribute('aria-label', field.label);
+				if (field.key === options.settingKey) initialSettingFocus = control;
+				control.disabled = inspected.policyValue !== undefined;
+				const saveDraft = () => {
+					const next = field.kind === 'checkbox' ? (control as HTMLInputElement).checked : control.value;
+					drafts.set(draftKey, { field, value: next, target }); message = ''; updateFooter();
+				};
+				control.addEventListener(field.kind === 'number' ? 'input' : 'change', saveDraft);
+				const description = this.element('small', 'rb-settings-field-description');
+				description.textContent = inspected.policyValue !== undefined ? 'Managed by policy' : field.description;
+				row.append(label, control, description); content.append(row);
+			}
+		};
+		const applyChanges = async (): Promise<boolean> => {
+			if (busy || closed) return false;
+			for (const draft of drafts.values()) {
+				if (draft.field.kind !== 'number') continue;
+				const number = Number(draft.value);
+				if (!String(draft.value).trim() || !Number.isFinite(number) ||
+					(draft.field.min !== undefined && number < draft.field.min) ||
+					(draft.field.max !== undefined && number > draft.field.max)) {
+					message = `${draft.field.label} must be between ${draft.field.min} and ${draft.field.max}.`;
+					updateFooter(); return false;
+				}
+			}
+			busy = true; message = 'Applying changes…'; updateFooter();
+			let applied = 0, failed = 0;
+			for (const [id, draft] of [...drafts]) {
+				try {
+					const value = draft.field.kind === 'number' ? Number(draft.value) : draft.value;
+					await configuration.updateValue(draft.field.key, value, draft.target);
+					drafts.delete(id); applied++;
+				} catch (error) { failed++; message = `${draft.field.label}: ${String(error)}`; }
+			}
+			for (const [id, draft] of [...pluginDrafts]) {
+				try {
+					if (draft.kind === 'disk' && draft.uri) await extensions.install(draft.uri);
+					else if (draft.kind === 'install' && draft.extension) await extensions.install(draft.extension);
+					else if (draft.extension) await extensions.setEnablement(draft.extension,
+						draft.kind === 'enable' ? EnablementState.EnabledGlobally : EnablementState.DisabledGlobally);
+					else throw new Error('The selected extension is no longer available.');
+					pluginDrafts.delete(id); applied++;
+				} catch (error) { failed++; message = `${draft.extension?.displayName || draft.uri?.fsPath || id}: ${String(error)}`; }
+			}
+			if (applied) {
+				try { installed = await extensions.queryLocal(); }
+				catch (error) { message = `Extensions changed, but the list could not refresh: ${String(error)}`; failed++; }
+			}
+			busy = false;
+			if (!failed) message = applied ? `${applied} changes applied.` : '';
+			else if (applied) message = `${applied} changes applied; ${failed} failed. ${message}`;
+			if (!closed) { renderPage(); updateFooter(); }
+			return failed === 0;
+		};
+		search.addEventListener('input', renderNavigation);
+		closeButton.addEventListener('click', finish); cancel.addEventListener('click', finish);
+		apply.addEventListener('click', () => { void applyChanges(); });
+		ok.addEventListener('click', () => { void applyChanges().then(success => { if (success) finish(); }); });
+		restart.addEventListener('click', () => {
+			if (busy || hasPending()) return;
+			const action = runtimeAction();
+			if (action === 'reloadWindow') void this.commands.executeCommand('workbench.action.reloadWindow');
+			else if (action === 'restartExtensions') void extensions.updateRunningExtensions();
+		});
+		dialog.addEventListener('keydown', event => {
+			if (event.key === 'Escape') { event.preventDefault(); finish(); }
+			if (event.key === 'Tab') {
+				const focusable = [search, ...Array.from(tree.querySelectorAll<HTMLElement>('button')),
+					...Array.from(content.querySelectorAll<HTMLElement>('button, input, select')),
+					restart, cancel, apply, ok, closeButton].filter(element =>
+					!(element as HTMLButtonElement).disabled && !element.hidden);
+				const first = focusable[0], last = focusable[focusable.length - 1];
+				if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+				else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+			}
+		});
+		renderNavigation(); updateFooter(); (initialSettingFocus || search).focus();
+		void refreshInstalled();
 	}
 
 	private async showSelectedChange(): Promise<void> {
@@ -4451,7 +5571,7 @@ class RocketbrainWorkbench {
 	private async launchJava(debug: boolean): Promise<void> {
 		this.dockPanelAtBottom();
 		if (debug) {
-			await this.views.openViewContainer(debugContainer);
+			await this.views.openViewContainer(javaDebugContainer);
 		} else {
 			await this.views.openView('rocketbrain.java.runTool');
 		}

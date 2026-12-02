@@ -8,6 +8,7 @@ const { inside, physicalWorkspacePath, mavenReactorMembers, gradleStaticMembers 
 const { reviewProjectSelection, verifyProjectReview } = require('./project-import');
 
 const IMPORT_COMMAND = 'rocketbrain.java.importProject';
+const OPEN_COMMAND = 'rocketbrain.java.openProject';
 const ROOTS_COMMAND = 'rocketbrain.java.reviewSourceRoots';
 const EDIT_ROOTS_COMMAND = 'rocketbrain.java.editSourceRoots';
 const MODULES_COMMAND = 'rocketbrain.java.reviewProjectModules';
@@ -461,6 +462,54 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
       sourceRoots: actualRoots.map(item => ({ path: item.path, scope: item.scope })) };
   }
 
+  async function openProject(argument) {
+    const selected = argument?.resourceUri || argument?.uri || argument;
+    const picked = selected || (await window.showOpenDialog({
+      title: 'Open Project', openLabel: 'Open',
+      canSelectFiles: true, canSelectFolders: true, canSelectMany: false
+    }))?.[0];
+    if (!picked) return { status: 'cancelled', step: 'selection' };
+    const candidate = typeof picked === 'string' ? picked : picked.fsPath;
+    if (typeof candidate !== 'string' || !candidate) {
+      throw Error('Choose a local project directory or Maven, Gradle or Eclipse project file.');
+    }
+    const selectedPath = path.resolve(candidate);
+    const stat = fs.lstatSync(selectedPath);
+    if (stat.isSymbolicLink() || !stat.isDirectory() && !stat.isFile()) {
+      throw Error('Choose a physical project directory or build file.');
+    }
+    if (stat.isFile()) return importProject({ uri: vscode.Uri.file(selectedPath),
+      ...(typeof argument?.openInNewWindow === 'boolean' && { openInNewWindow: argument.openInNewWindow }) });
+
+    let review;
+    try { review = reviewProjectSelection(selectedPath); }
+    catch (error) {
+      // A plain directory may exceed the bounded Java source scan. Opening it
+      // remains useful; selecting its build file later starts a reviewed import.
+      if (!/Review existing sources in a folder/.test(error.message)) throw error;
+    }
+    if (review?.available.length || review?.existingSources?.triggerFile &&
+      !review.existingSources.nestedBuildFile) {
+      return importProject({ uri: vscode.Uri.file(selectedPath),
+        ...(typeof argument?.openInNewWindow === 'boolean' && { openInNewWindow: argument.openInNewWindow }) });
+    }
+    const roots = workspaceRoots();
+    const explicitWindow = typeof argument?.openInNewWindow === 'boolean';
+    const choice = explicitWindow ? { newWindow: argument.openInNewWindow } : !roots.length
+      ? { newWindow: false } : await window.showQuickPick([
+        { label: 'Open in Current Window', newWindow: false },
+        { label: 'Open in New Window', newWindow: true }
+      ], { title: 'Open ' + path.basename(selectedPath), placeHolder: 'Choose where to open this project' });
+    if (!choice) return { status: 'cancelled', step: 'window' };
+    const opened = await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(selectedPath),
+      { forceNewWindow: choice.newWindow });
+    if (opened === false) return { status: 'cancelled', step: 'open-folder', root: selectedPath };
+    if (!review || review.existingSources?.nestedBuildFile) {
+      await window.showInformationMessage('Project opened. Choose its build file with Import Project to configure Java.');
+    }
+    return { status: 'opened', root: selectedPath, model: 'folder' };
+  }
+
   async function reviewSourceRoots(argument) {
     if (!vscode.workspace.isTrusted) throw Error('Trust the workspace before reviewing imported Java source roots.');
     if (!getSnapshot().projects.length && java.getState().state === 'running') await refresh();
@@ -484,6 +533,14 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
   }
 
   const subscriptions = [
+    vscode.commands.registerCommand(OPEN_COMMAND, async argument => {
+      try { return await openProject(argument); }
+      catch (error) {
+        output?.appendLine('Open project: ' + error.message);
+        await window.showErrorMessage('Open project: ' + error.message);
+        return { status: 'error', message: error.message };
+      }
+    }),
     vscode.commands.registerCommand(IMPORT_COMMAND, async argument => {
       try {
         const selected = argument?.resourceUri || argument?.uri || argument;
@@ -529,7 +586,7 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
     subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(autoResumePending));
   }
   const resumeTimer = autoResume ? setTimeout(autoResumePending, 0) : null;
-  return { importProject, resumePendingImport, reviewSourceRoots, editSourceRoots, reviewProjectModules,
+  return { openProject, importProject, resumePendingImport, reviewSourceRoots, editSourceRoots, reviewProjectModules,
     dispose() {
       disposed = true;
       if (resumeTimer) clearTimeout(resumeTimer);
@@ -537,4 +594,4 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
     } };
 }
 
-module.exports = { registerProjectImport, IMPORT_COMMAND, ROOTS_COMMAND, EDIT_ROOTS_COMMAND, MODULES_COMMAND };
+module.exports = { registerProjectImport, OPEN_COMMAND, IMPORT_COMMAND, ROOTS_COMMAND, EDIT_ROOTS_COMMAND, MODULES_COMMAND };

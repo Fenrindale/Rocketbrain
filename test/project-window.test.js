@@ -1,0 +1,254 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const { test } = require('node:test');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { ProjectTree } = require('../src/project-tree');
+const { COMMANDS, registerProjectWindow, newActions } = require('../src/project-window-vscode');
+
+const uri = fsPath => ({ scheme: 'file', fsPath, path: fsPath.replaceAll('\\', '/'),
+  toString: () => pathToFileURL(fsPath).href });
+
+async function host(t) {
+  const parent = await fs.realpath(os.tmpdir());
+  const root = await fs.mkdtemp(path.join(parent, 'rb-project-window-'));
+  t.after(async () => {
+    const real = await fs.realpath(root);
+    assert.equal(path.dirname(real), parent);
+    assert.match(path.basename(real), /^rb-project-window-/);
+    await fs.rm(real, { recursive: true, force: true });
+  });
+  const source = path.join(root, 'src', 'main', 'java');
+  const packagePath = path.join(source, 'com', 'example');
+  await fs.mkdir(packagePath, { recursive: true });
+  await fs.mkdir(path.join(root, 'target'));
+  const file = path.join(packagePath, 'Service.java');
+  await fs.writeFile(file, 'package com.example; class Service {}');
+  const selection = [], opened = [], quickPicks = [], commands = new Map(), errors = [], stored = new Map(), contextKeys = new Map();
+  class EventEmitter {
+    listeners = new Set();
+    event = listener => { this.listeners.add(listener); return { dispose: () => this.listeners.delete(listener) }; };
+    fire(value) { return Promise.all([...this.listeners].map(listener => listener(value))); }
+    dispose() { this.listeners.clear(); }
+  }
+  class TreeItem { constructor(label, collapsibleState) { Object.assign(this, { label, collapsibleState }); } }
+  const activeEditors = new EventEmitter(), tabs = new EventEmitter();
+  const vscode = {
+    EventEmitter, TreeItem, TreeItemCollapsibleState: { None: 0, Collapsed: 1, Expanded: 2 },
+    FileType: { File: 1, Directory: 2 }, ViewColumn: { Beside: 2 },
+    Uri: { file: uri, joinPath: (owner, ...parts) => uri(path.join(owner.fsPath, ...parts)) },
+    workspace: { workspaceFolders: [{ uri: uri(root), name: 'Fixture' }], isTrusted: true,
+      getWorkspaceFolder: value => value?.fsPath &&
+        (value.fsPath === root || value.fsPath.startsWith(root + path.sep)) ? { uri: uri(root), name: 'Fixture' } : undefined,
+      fs: {
+        async readDirectory(value) {
+          return (await fs.readdir(value.fsPath, { withFileTypes: true }))
+            .map(entry => [entry.name, entry.isDirectory() ? 2 : 1]);
+        },
+        async stat(value) { const stat = await fs.stat(value.fsPath);
+          return { type: stat.isDirectory() ? 2 : 1, size: stat.size, mtime: stat.mtimeMs }; }
+      },
+      async openTextDocument(value) { const text = await fs.readFile(value.fsPath, 'utf8');
+        return { uri: value, isClosed: false, getText: () => text }; },
+      asRelativePath: value => path.relative(root, value.fsPath)
+    },
+    window: {
+      tabGroups: { all: [{ tabs: [{ input: { uri: uri(file) } }] }], onDidChangeTabs: tabs.event },
+      activeTextEditor: undefined, onDidChangeActiveTextEditor: activeEditors.event,
+      async showTextDocument(document, options) { opened.push({ document, options }); return document; },
+      async showErrorMessage(message) { errors.push(message); },
+      async showQuickPick(items, options) { quickPicks.push({ items, options }); return selection.shift()?.(items); },
+      async showInputBox() { return selection.shift()?.(); }
+    },
+    commands: { registerCommand(id, action) { commands.set(id, action);
+      return { dispose() { commands.delete(id); } }; },
+      async executeCommand(id, ...args) {
+        if (id === 'setContext') { contextKeys.set(args[0], args[1]); return; }
+        return commands.get(id)?.(...args);
+      } }
+  };
+  const project = new ProjectTree(vscode);
+  const activeItems = new EventEmitter(), visibility = new EventEmitter();
+  const projectView = { visible: true, activeItem: undefined, reveals: [],
+    onDidChangeActiveItem: activeItems.event, onDidChangeVisibility: visibility.event,
+    async reveal(item, options) { this.reveals.push({ item, options }); } };
+  const context = { subscriptions: [], workspaceState: {
+    get: key => stored.get(key), update: async (key, value) => stored.set(key, value) } };
+  const controller = registerProjectWindow(context, vscode, { project, projectView });
+  return { root, source, packagePath, file, project, projectView, controller, vscode, selection, quickPicks,
+    opened, commands, errors, stored, contextKeys, activeItems, activeEditors, tabs };
+}
+
+test('Project and Packages views project real roots and files, then restore persisted options', async t => {
+  const h = await host(t);
+  const [workspace] = await h.project.getChildren();
+  assert.equal(workspace.label, 'Fixture');
+  assert.deepEqual((await h.project.getChildren(workspace)).map(item => item.label), ['src']);
+  h.selection.push(items => items.find(item => item.id === 'packages'));
+  await h.commands.get(COMMANDS.chooseView)();
+  assert.equal(h.project.viewMode, 'packages');
+  const [sourceRoot] = await h.project.getChildren();
+  assert.equal(sourceRoot.resourceUri.fsPath, h.source);
+  const [compact] = await h.project.getChildren(sourceRoot);
+  assert.equal(compact.label, 'com.example');
+  const [sourceFile] = await h.project.getChildren(compact);
+  assert.equal(sourceFile.resourceUri.fsPath, h.file);
+  assert.equal((await h.project.findFile(uri(h.file))).id, uri(h.file).toString());
+  h.selection.push(items => items.find(item => item.name === 'flattenPackages'));
+  await h.commands.get(COMMANDS.options)();
+  assert.equal(h.project.options.flattenPackages, true);
+  assert.equal((await h.project.getChildren(sourceRoot)).some(item => item.label === 'com.example'), true);
+  assert.equal(h.stored.get('rocketbrain.project.window.v1').viewMode, 'packages');
+  const restored = new ProjectTree(h.vscode);
+  restored.restoreState(h.stored.get('rocketbrain.project.window.v1'));
+  assert.equal(restored.viewMode, 'packages');
+  assert.equal(restored.options.flattenPackages, true);
+});
+
+test('Open Files scope tracks editor tabs and Space opens a popup without creating a tab', async t => {
+  const h = await host(t);
+  h.project.setViewMode('openFiles');
+  const [workspace] = await h.project.getChildren();
+  const [file] = await h.project.getChildren(workspace);
+  h.projectView.activeItem = file;
+  await h.commands.get(COMMANDS.preview)(file);
+  assert.equal(h.opened.length, 0);
+  assert.match(h.quickPicks.at(-1).options.title, /Preview: .*Service\.java/);
+  assert.ok(h.quickPicks.at(-1).items.some(item => item.label.includes('class Service')));
+  await h.commands.get(COMMANDS.activate)(uri(h.file));
+  assert.equal(h.opened.length, 0);
+  await h.commands.get(COMMANDS.activate)(uri(h.file));
+  assert.equal(h.opened.length, 1);
+  h.vscode.window.tabGroups.all[0].tabs = [];
+  h.tabs.fire();
+  assert.deepEqual(await h.project.getChildren(), []);
+});
+
+test('Preview popup Open in Editor and preview-tab double click have separate results', async t => {
+  const h = await host(t);
+  const file = await h.project.findFile(uri(h.file));
+  h.selection.push(items => items.find(item => item.action === 'open'));
+  await h.commands.get(COMMANDS.preview)(file);
+  assert.equal(h.opened.length, 1);
+  assert.deepEqual(h.opened[0].options, { preview: false, preserveFocus: false });
+  h.project.setOption('previewTab', true);
+  assert.throws(() => h.project.setOption('openSingleClick', false), /Disable Preview Tab/);
+  await h.commands.get(COMMANDS.activate)(uri(h.file));
+  assert.deepEqual(h.opened.at(-1).options, { preview: true, preserveFocus: false });
+  await h.commands.get(COMMANDS.activate)(uri(h.file));
+  assert.deepEqual(h.opened.at(-1).options, { preview: false, preserveFocus: false });
+  h.selection.push(items => items.find(item => item.name === 'openSingleClick'));
+  await h.commands.get(COMMANDS.options)();
+  assert.equal(h.quickPicks.at(-1).items.some(item => item.name === 'openSingleClick'), false);
+});
+
+test('Always Select Opened File reveals only the current editor and preview requires single click', async t => {
+  const h = await host(t);
+  h.project.setOption('alwaysSelectOpenedFile', true);
+  const document = { uri: uri(h.file), isClosed: false };
+  const editor = { document };
+  h.vscode.window.activeTextEditor = editor;
+  await h.activeEditors.fire(editor);
+  assert.equal(h.projectView.reveals.at(-1).item.resourceUri.fsPath, h.file);
+  assert.deepEqual(h.projectView.reveals.at(-1).options, { select: true, focus: false });
+  h.project.restoreState({ viewMode: 'project', options: { previewTab: true, openSingleClick: false } });
+  assert.equal(h.project.options.openSingleClick, true);
+});
+
+test('New offers package only under a source root and creates only the selected package path', async t => {
+  const h = await host(t);
+  h.project.setViewMode('packages');
+  const [sourceRoot] = await h.project.getChildren();
+  h.projectView.activeItem = sourceRoot;
+  h.activeItems.fire();
+  assert.equal(h.contextKeys.get('rocketbrain.project.directorySelected'), true);
+  assert.equal(h.contextKeys.get('rocketbrain.project.fileSelected'), false);
+  assert.deepEqual((await newActions(h.project, sourceRoot)).map(item => item.kind),
+    ['package', 'file', 'directory', 'template']);
+  h.selection.push(items => items.find(item => item.kind === 'package'));
+  h.selection.push(() => 'org.sample');
+  const created = await h.commands.get(COMMANDS.newItem)(sourceRoot);
+  assert.equal(created.fsPath, path.join(h.source, 'org', 'sample'));
+  assert.equal((await fs.stat(created.fsPath)).isDirectory(), true);
+  h.selection.push(items => items.find(item => item.kind === 'package'));
+  h.selection.push(() => 'org.sample');
+  assert.equal(await h.commands.get(COMMANDS.newItem)(sourceRoot), null);
+  assert.match(h.errors.at(-1), /already exists/);
+  h.selection.push(items => items.find(item => item.kind === 'package'));
+  h.selection.push(() => 'class');
+  assert.equal(await h.commands.get(COMMANDS.newItem)(sourceRoot), null);
+  assert.match(h.errors.at(-1), /valid Java package/);
+  const root = (await h.project.getChildren())[0];
+  h.project.setViewMode('project');
+  const [workspace] = await h.project.getChildren();
+  assert.deepEqual((await newActions(h.project, workspace)).map(item => item.kind), ['file', 'directory']);
+  assert.equal(root.nodeKind, 'sourceRoot');
+});
+
+test('New cancellation and a stale active file do not mutate the workspace', async t => {
+  const h = await host(t);
+  const [workspace] = await h.project.getChildren();
+  h.projectView.activeItem = workspace;
+  h.selection.push(() => undefined);
+  assert.equal(await h.commands.get(COMMANDS.newItem)(workspace), undefined);
+  const stale = uri(path.join(h.root, 'missing.java'));
+  await h.commands.get(COMMANDS.activate)(stale);
+  assert.match(h.errors.at(-1), /no longer in this view/);
+  assert.equal((await fs.readdir(h.root)).includes('missing.java'), false);
+  h.project.setViewMode('packages');
+  await h.commands.get(COMMANDS.newItem)(workspace);
+  assert.match(h.errors.at(-1), /current local Project item/);
+});
+
+test('Packages view honors imported nonstandard source roots before directory fallback', async t => {
+  const h = await host(t);
+  const custom = path.join(h.root, 'generated', 'sources');
+  await fs.mkdir(custom, { recursive: true });
+  await fs.writeFile(path.join(custom, 'Generated.java'), 'class Generated {}');
+  h.project.setSourceRoots(() => [{ path: custom, unavailable: false }]);
+  h.project.setViewMode('packages');
+  const roots = await h.project.getChildren();
+  assert.deepEqual(roots.map(item => item.resourceUri.fsPath), [custom]);
+  assert.equal((await h.project.findFile(uri(path.join(custom, 'Generated.java')))).label, 'Generated.java');
+});
+
+test('excluded directory option changes only Project view and refuses invalid stored choices', async t => {
+  const h = await host(t);
+  const [workspace] = await h.project.getChildren();
+  assert.equal((await h.project.getChildren(workspace)).some(item => item.label === 'target'), false);
+  h.project.setOption('excludedFiles', true);
+  assert.equal((await h.project.getChildren(workspace)).some(item => item.label === 'target'), true);
+  h.project.setViewMode('projectFiles');
+  const [scopeRoot] = await h.project.getChildren();
+  assert.equal((await h.project.getChildren(scopeRoot)).some(item => item.label === 'target'), false);
+  h.project.restoreState({ viewMode: 'foreign', options: { sortBy: 'invalid', modules: 'yes' } });
+  assert.equal(h.project.viewMode, 'project');
+  assert.equal(h.project.options.sortBy, 'name');
+  assert.equal(h.project.options.modules, false);
+});
+
+test('Project title, item menu and navigation keys stay in the IntelliJ Project view', () => {
+  const manifest = require('../package.json');
+  const registered = new Set(manifest.contributes.commands.map(item => item.command));
+  for (const id of Object.values(COMMANDS)) assert.ok(registered.has(id), `${id} is missing from commands`);
+  const menus = manifest.contributes.menus;
+  const title = menus['view/title'].filter(item => item.command?.startsWith('rocketbrain.project.'));
+  assert.deepEqual(title.map(item => item.command), [COMMANDS.chooseView, COMMANDS.options, COMMANDS.newItem]);
+  assert.ok(title.every(item => item.when.includes('view == rocketbrain.project') &&
+    item.when.includes('rocketbrain.workspaceMode == intellij')));
+  const items = menus['view/item/context'].filter(item => item.command?.startsWith('rocketbrain.project.'));
+  assert.ok(items.some(item => item.command === COMMANDS.newItem && item.when.includes('viewItem == rocketbrain.project.directory')));
+  assert.ok(items.some(item => item.command === COMMANDS.preview && item.when.includes('viewItem == rocketbrain.project.file')));
+  const keys = new Map(manifest.contributes.keybindings.filter(item => Object.values(COMMANDS).includes(item.command))
+    .map(item => [item.command, item]));
+  for (const [command, key] of [[COMMANDS.previousView, 'alt+left'], [COMMANDS.nextView, 'alt+right'],
+    [COMMANDS.preview, 'space'], [COMMANDS.open, 'enter'], [COMMANDS.openRight, 'shift+enter'],
+    [COMMANDS.newItem, 'alt+insert']]) {
+    assert.equal(keys.get(command)?.key, key);
+    assert.match(keys.get(command).when, /focusedView == rocketbrain\.project && listFocus && .*?!inputFocus/);
+    assert.match(keys.get(command).when, /rocketbrain\.workspaceMode == intellij/);
+  }
+});

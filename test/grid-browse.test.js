@@ -33,11 +33,11 @@ test('browse options reject injected identifiers, raw SQL, duplicate sort, inval
 });
 const {TableEditor}=require('../src/table-editor');
 function fakeHost(){
- const state={readOnly:true,inTransaction:false,transactionState:'idle',connected:true};let calls=0;
- const results={history:[{id:1,readOnly:true,state:'done',result:{edit:{modelId:'old'},state}}],finish(id,result){Object.assign(this.history[0],{result});},editState(id,patch){Object.assign(this.history[0],patch);}};
+ const state={readOnly:true,inTransaction:false,transactionState:'idle',connected:true};let calls=0;const browseLog=[];
+ const results={history:[{id:1,readOnly:true,state:'done',result:{edit:{modelId:'old'},state}}],finish(id,result){Object.assign(this.history[0],{result});},editState(id,patch){Object.assign(this.history[0],patch);},recordTableBrowse(id,result){browseLog.push({id,sql:result.browse.sql});}};
  const db={getSessionState:()=>state,previewTable:async(table,query)=>{calls++;return{edit:{modelId:'new'+calls,query},browse:{sql:'SELECT ...'},state};},retainTableSnapshot(){},releaseTableSnapshot(){}};
  const connection={mysql:true,db,epoch:1};const controller=new TableEditor({results,connection:()=>connection,trusted:()=>true,withSession:async(id,action)=>action()});controller.contexts.set(1,{db,epoch:1,sessionId:'grid',table:'t',query:{page:0,pageSize:200,sort:[],filters:[]}});
- return{controller,results,state,calls:()=>calls};
+ return{controller,results,state,calls:()=>calls,browseLog};
 }
 test('host refuses browse while drafts, reviewed changes, active transactions or unknown outcomes remain',async()=>{
  const h=fakeHost(),record=h.results.history[0],query={page:1,pageSize:25,sort:[],filters:[]};
@@ -45,5 +45,5 @@ test('host refuses browse while drafts, reviewed changes, active transactions or
   record.hasDraft=false;record.review=undefined;Object.assign(h.state,{inTransaction:false,outcomeUnknown:false,needsReconnect:false});if(patch.session)Object.assign(h.state,patch.session);else Object.assign(record,patch);
   await h.controller.handle(1,{type:'browseTable',query});assert.match(record.editError,/commit or roll back|drafts/i);assert.equal(h.calls(),0);
  }
- record.hasDraft=false;record.review=undefined;Object.assign(h.state,{inTransaction:false,outcomeUnknown:false,needsReconnect:false});await h.controller.handle(1,{type:'browseTable',query});assert.equal(h.calls(),1);assert.equal(h.controller.contexts.get(1).query.page,1);
+ record.hasDraft=false;record.review=undefined;Object.assign(h.state,{inTransaction:false,outcomeUnknown:false,needsReconnect:false});await h.controller.handle(1,{type:'browseTable',query});assert.equal(h.calls(),1);assert.equal(h.controller.contexts.get(1).query.page,1);assert.deepEqual(h.browseLog,[{id:1,sql:'SELECT ...'}]);
 });

@@ -29,11 +29,13 @@ function createProfileTree(vscode, { changes, listProfiles, activeProfile, listS
       if (live) heading.description = live + ' live ' + (live === 1 ? 'session' : 'sessions');
       return heading;
     });
-    if (parent.kind === 'group') return profiles.filter(row => row.profile.group === parent.group).map(({ profile }) => {
+    if (parent.kind === 'group') return profiles.filter(row => row.profile.group === parent.group).map(({ profile, revision }) => {
       const ownSessions = sessions.filter(session => session.profileId === profile.id);
       const node = item(profile.name, 'profile:' + profile.id, 'profile', ownSessions.length ? Collapsed : None);
       node.parent = parent;
       node.profileId = profile.id;
+      node.profileRevision = revision;
+      node.profileDatabase = profile.database;
       node.contextValue = 'rocketbrain.connectionProfile';
       node.description = [selected?.id === profile.id ? 'Active catalog' : '', ownSessions.length ?
         ownSessions.filter(session => session.connected).length + '/' + ownSessions.length + ' connected' : '',

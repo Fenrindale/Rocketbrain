@@ -51,7 +51,19 @@ function publicPath(name) {
   if (/^test\/fixtures\/[^\0]+\/src\/(?:main|test)\/resources\/META-INF\/services\/[A-Za-z_$][\w.$]*$/.test(name)) return true;
   if (name === 'scripts/verify-oracle-probe.sh') return true;
   if (name === 'scripts/build-requirements-coverage-ledger.mjs' ||
-      name === 'scripts/check-requirements-coverage-census.mjs') return true;
+      name === 'scripts/check-requirements-coverage-census.mjs' ||
+      name === 'scripts/check-p0-source-gap-audit.mjs' ||
+      name === 'scripts/audit-idea-priority-residual-20261202.mjs' ||
+      name === 'scripts/audit-idea-provisional-20261202.mjs' ||
+      name === 'scripts/audit-idea-residual-nonui-20261202.mjs' ||
+      name === 'scripts/audit-idea-unknown-20261202.mjs' ||
+      name === 'scripts/augment-idea-official-gaps-20261202.mjs' ||
+      name === 'scripts/augment-idea-provisional-gaps-20261202.mjs' ||
+      name === 'scripts/augment-idea-view-customization-20261202.mjs' ||
+      name === 'scripts/check-reference-census.mjs' ||
+      name === 'scripts/merge-idea-ui-reference-20261202.mjs' ||
+      name === 'scripts/sanitize-idea-reference-excerpts.mjs' ||
+      name === 'scripts/write-idea-official-audit-summary-20261202.mjs') return true;
   if (/^scripts\/[^/]+\.(?:js|ps1)$/.test(name) && !/^scripts\/(?:record-v|observe-reference\.)/.test(name)) return true;
   if (/^docs\/.+\.(?:md|json)$/.test(name)) return true;
   if (/^desktop\/(?:[^/]+|workbench\/[^/]+)\.(?:cjs|js|ts|json|css|patch|iss|md)$/.test(name)) return true;

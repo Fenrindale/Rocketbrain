@@ -47,11 +47,17 @@ test('Desktop projection removes exclusive extension contributions and leaves or
   assert.equal(contributions.views.explorer?.some(view => view.id === 'rocketbrain.dbFiles') ?? false, false);
   for (const [menu, id] of [['editor/context', 'rocketbrain.sql.copyReference'],
     ['explorer/context', 'rocketbrain.desktop.copySelectedFileReference'],
-    ['view/item/context', 'rocketbrain.db.copyObjectReference'], ['view/item/context', 'rocketbrain.connections.copyReference']]) {
+    ['view/item/context', 'rocketbrain.connections.copyReference']]) {
     assert.ok(commands.has(id));
     assert.ok(contributions.menus[menu].some(entry => entry.command === id && entry.when.includes('datagrip')));
     assert.equal(contributions.commands.find(entry => entry.command === id).title, 'Copy Reference');
   }
+  assert.ok(contributions.menus['view/item/context'].some(entry =>
+    entry.command === 'rocketbrain.db.explorer.copyReference' &&
+    entry.when.includes('view == rocketbrain.databases')));
+  assert.ok(!contributions.menus['view/item/context'].some(entry =>
+    entry.command === 'rocketbrain.connections.copyReference' &&
+    entry.when.includes('view == rocketbrain.databases')));
   assert.equal(original.contributes.commands.find(entry => entry.command === 'rocketbrain.db.copyObjectReference').title,
     'Copy Qualified Database Name');
   for (const [menu,id,title] of [['editor/context','rocketbrain.java.copyReference','Copy Reference'],
@@ -64,7 +70,11 @@ test('Desktop projection removes exclusive extension contributions and leaves or
     assert.ok(contributions.viewsContainers.panel.some(item => item.id === id));
     assert.equal(contributions.views[id][0].when, 'rocketbrain.workspaceMode == intellij');
     assert.equal(contributions.views[id][0].type, 'webview');
-    assert.equal(original.contributes.views[id], undefined);
+    if (id === 'rocketbrain-java-run') {
+      assert.deepEqual(contributions.views[id].map(view => view.id),
+        ['rocketbrain.java.runTool', 'rocketbrain.java.testResults']);
+      assert.deepEqual(original.contributes.views[id].map(view => view.id), ['rocketbrain.java.testResults']);
+    } else assert.equal(original.contributes.views[id], undefined);
   }
   const sessions = 'rocketbrain-agent-sessions';
   assert.ok(contributions.viewsContainers.panel.some(item => item.id === sessions && item.title === 'Agent Sessions'));
@@ -103,6 +113,7 @@ test('Desktop projection preserves Java, database, navigation, settings and upda
   }
   const expectedViews = structuredClone(manifest.contributes.views);
   expectedViews['rocketbrain-query-panel'].find(view => view.id === 'rocketbrain.results').name = 'Database Output';
+  delete expectedViews['rocketbrain-java-run'];
   const { 'rocketbrain-java-run': run, 'rocketbrain-java-services': services,
     'rocketbrain-agent-sessions': agentSessions, ...sharedViews } = contributes.views;
   assert.ok(run && services && agentSessions);
@@ -121,8 +132,14 @@ test('Desktop projection preserves Java, database, navigation, settings and upda
   for (const command of ['rocketbrain.connections.connect', 'rocketbrain.connections.openDedicatedConsole',
     'rocketbrain.connections.copyReference', 'rocketbrain.connections.edit', 'rocketbrain.connections.remove']) {
     assert.ok(contributes.menus['view/item/context'].some(entry => entry.command === command &&
-      entry.when.includes('view == rocketbrain.databases') &&
       entry.when.includes('view == rocketbrain.connections')), command);
+  }
+  for (const command of ['rocketbrain.db.explorer.connectSource', 'rocketbrain.db.explorer.newConsole',
+    'rocketbrain.db.explorer.properties', 'rocketbrain.db.explorer.removeSource',
+    'rocketbrain.db.explorer.copyReference']) {
+    assert.ok(contributes.menus['view/item/context'].some(entry => entry.command === command &&
+      entry.when.includes('view == rocketbrain.databases') &&
+      entry.when.includes('viewItem == rocketbrain.connectionProfile')), command);
   }
   for (const [command, contextValue] of [
     ['rocketbrain.jdbc.openProfile', 'rocketbrain.jdbcProfile'],

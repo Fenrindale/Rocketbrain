@@ -1,0 +1,288 @@
+'use strict';
+
+const { servicesSnapshot } = require('./services-model');
+
+function registerDatabaseServices(context, vscode, { database, dbConnections, getMode = () => 'all' }) {
+  const subscriptions = [];
+  const changed = new vscode.EventEmitter();
+  let closed = false;
+  let view;
+  const { Collapsed, None } = vscode.TreeItemCollapsibleState;
+
+  function observe() {
+    const trusted = !closed && vscode.workspace.isTrusted === true;
+    const activeProfile = trusted ? database.activeConnectionProfile() : null;
+    const activeCatalog = trusted ? database.liveCatalogIdentity() : null;
+    const openUris = new Set((vscode.window.tabGroups?.all || []).flatMap(group =>
+      group.tabs.map(tab => tab.input?.uri?.toString()).filter(Boolean)));
+    const documents = trusted ? (vscode.workspace.textDocuments || []).flatMap(document => {
+      if (document.isClosed || document.languageId !== 'sql') return [];
+      try {
+        const binding = database.sqlActionContext(document)?.binding;
+        return binding ? [{ binding, uri: document.uri.toString(), scheme: document.uri.scheme,
+          open: openUris.has(document.uri.toString()) }] : [];
+      } catch { return []; }
+    }) : [];
+    return servicesSnapshot({ profiles: dbConnections.list(), activeProfile,
+      activeLabel: trusted ? database.source() : undefined, activeCatalog,
+      sessions: trusted ? database.sessions() : [],
+      profileSessions: trusted ? database.profileSessionList() : [],
+      tableClients: trusted ? database.serviceClients?.() || [] : [],
+      defaultSession: trusted ? database.defaultServiceSession?.() : null,
+      introspectionSession: trusted ? database.introspectionSession?.() : null,
+      documents, trusted });
+  }
+
+  function sourceNode(source) {
+    const node = new vscode.TreeItem(source.name, source.sessions.length ? Collapsed : None);
+    node.id = 'db-services:source:' + source.id;
+    node.kind = 'source';
+    node.sourceId = source.id;
+    node.revision = source.revision;
+    node.catalogToken = source.catalogToken;
+    node.contextValue = source.saved ? 'rocketbrain.dbServiceSourceSaved' : 'rocketbrain.dbServiceSourceActive';
+    node.description = [source.status, source.schema].filter(Boolean).join(' · ');
+    node.tooltip = [source.name, source.schema, source.status].filter(Boolean).join('\n');
+    const tint = ['red', 'orange', 'yellow', 'green', 'blue', 'purple'].includes(source.color)
+      ? new vscode.ThemeColor('charts.' + source.color) : undefined;
+    node.iconPath = new vscode.ThemeIcon('database', tint);
+    return node;
+  }
+
+  function sessionNode(source, session, parent) {
+    const number = session.id.split('-').at(-1);
+    const labels = { dedicated: 'Dedicated session ' + number, editor: 'Editor session ' + number,
+      admin: 'Internal default (admin)', introspection: 'Introspection',
+      tableSnapshot: 'Table snapshot ' + number.slice(0, 8) };
+    const node = new vscode.TreeItem(labels[session.kind] || session.id,
+      session.clients.length || session.unlistedClients ? Collapsed : None);
+    node.id = 'db-services:session:' + session.id;
+    node.kind = 'session';
+    node.parent = parent;
+    node.sourceId = source.id;
+    node.revision = source.revision;
+    node.catalogToken = source.catalogToken;
+    node.sessionId = session.id;
+    node.connectionId = session.connectionId;
+    node.dedicated = session.dedicated;
+    node.sessionKind = session.kind;
+    node.contextValue = session.transactionCapable
+      ? 'rocketbrain.dbServiceSession' + (session.dedicated ? 'Dedicated' : 'Active') +
+        (session.inTransaction && !session.outcomeUnknown && !session.needsReconnect && !session.busy ? 'Tx' : '')
+      : session.kind === 'tableSnapshot' ? 'rocketbrain.dbServiceTableSnapshot' : 'rocketbrain.dbServiceInternal';
+    node.description = [session.status, session.readOnly ? 'Read only' : 'Writes',
+      `${session.openEditors || 0}/${session.linkedEditors || 0} editors open`].filter(Boolean).join(' · ');
+    node.tooltip = [source.name, session.id, node.description].join('\n');
+    node.iconPath = new vscode.ThemeIcon(session.outcomeUnknown || session.needsReconnect ? 'warning' :
+      session.busy ? 'sync~spin' : !session.connected ? 'circle-slash' :
+        session.kind === 'tableSnapshot' ? 'table' : session.kind === 'introspection' ? 'search' : 'terminal');
+    if (session.clients.length || session.dedicated) {
+      node.command = { command: 'rocketbrain.dbServices.revealSession', title: 'Jump to Session', arguments: [node] };
+    }
+    return node;
+  }
+
+  function clientNode(client, parent) {
+    const node = new vscode.TreeItem(client.label, None);
+    node.id = 'db-services:client:' + client.sessionId + ':' + (client.uri || 'table:' + client.resultId);
+    node.kind = 'client';
+    node.parent = parent;
+    node.sourceId = client.sourceId;
+    node.revision = parent.revision;
+    node.catalogToken = parent.catalogToken;
+    node.sessionId = client.sessionId;
+    node.connectionId = parent.connectionId;
+    node.uri = client.uri;
+    node.clientKind = client.kind;
+    node.resultId = client.resultId;
+    node.contextValue = client.kind === 'table' ? 'rocketbrain.dbServiceTableClient' : 'rocketbrain.dbServiceClient';
+    node.description = client.kind === 'table' ? 'Table editor' : client.open ? 'Open editor' : 'Linked editor';
+    node.tooltip = client.kind === 'table' ? [client.schema, client.table, 'Table editor'].filter(Boolean).join(' · ') : client.uri;
+    node.iconPath = new vscode.ThemeIcon(client.kind === 'table' ? 'table' : 'file-code');
+    node.command = { command: 'rocketbrain.dbServices.jumpToClient', title: 'Jump to Source', arguments: [node] };
+    return node;
+  }
+
+  const tree = {
+    onDidChangeTreeData: changed.event,
+    getTreeItem: item => item,
+    getParent: item => item.parent,
+    getChildren(parent) {
+      const snapshot = observe();
+      if (!parent) return snapshot.sources.map(sourceNode);
+      const source = snapshot.sources.find(row => row.id === parent.sourceId);
+      if (!source) return [];
+      if (parent.kind === 'source') return source.sessions.map(session => sessionNode(source, session, parent));
+      const session = source.sessions.find(row => row.id === parent.sessionId);
+      if (!session) return [];
+      const clients = session.clients.map(client => clientNode(client, parent));
+      if (session.unlistedClients) {
+        const node = new vscode.TreeItem(`${session.unlistedClients} linked editor${session.unlistedClients === 1 ? '' : 's'} not open`, None);
+        node.id = 'db-services:unlisted:' + session.id;
+        node.parent = parent;
+        node.contextValue = 'rocketbrain.dbServiceUnlistedClient';
+        node.iconPath = new vscode.ThemeIcon('info');
+        clients.push(node);
+      }
+      return clients;
+    }
+  };
+
+  function refresh() { if (!closed) changed.fire(); }
+  function requireTrust() {
+    if (closed || !vscode.workspace.isTrusted) throw Error('Trust this workspace before managing database sessions.');
+  }
+  function currentSource(node) {
+    requireTrust();
+    const source = observe().sources.find(row => row.id === node?.sourceId);
+    if (!source || node?.revision !== undefined && source.revision !== node.revision ||
+        node?.catalogToken && JSON.stringify(source.catalogToken) !== JSON.stringify(node.catalogToken)) {
+      throw Error('The data source changed. Refresh Services and select it again.');
+    }
+    return source;
+  }
+  function currentSession(node) {
+    const source = currentSource(node);
+    const session = source.sessions.find(row => row.id === node?.sessionId);
+    if (!session || session.connectionId !== node.connectionId) {
+      throw Error('The database session changed. Refresh Services and select it again.');
+    }
+    return session;
+  }
+  function activeNode(node) { return node || view?.selection?.[0] || view?.activeItem; }
+  async function openView(node) {
+    if (getMode() !== 'datagrip' && getMode() !== 'all') return;
+    await vscode.commands.executeCommand('rocketbrain.dbServices.focus');
+    const target = activeNode(node);
+    if (target) await view?.reveal(target, { select: true, focus: true });
+  }
+  async function openConsole(node) {
+    requireTrust();
+    const target = activeNode(node);
+    const source = target ? currentSource(target) : undefined;
+    if (source?.saved) return vscode.commands.executeCommand('rocketbrain.db.files.newConsole', { profileId: source.id });
+    if (source) return vscode.commands.executeCommand('rocketbrain.openConsole');
+    return vscode.commands.executeCommand('rocketbrain.db.files.newConsole');
+  }
+  async function revealSession(node) {
+    const session = currentSession(activeNode(node));
+    if (session.dedicated) return database.revealProfileSession({ profileId: session.sourceId,
+      sessionId: session.id, expectedConnectionId: session.connectionId });
+    const client = session.clients.find(row => row.open) || session.clients[0];
+    if (!client) throw Error('This session has no open client.');
+    return jumpToClient({ sourceId: session.sourceId, sessionId: session.id,
+      connectionId: session.connectionId, revision: activeNode(node)?.revision,
+      catalogToken: activeNode(node)?.catalogToken, uri: client.uri, resultId: client.resultId });
+  }
+  async function jumpToClient(node) {
+    const target = activeNode(node);
+    const session = currentSession(target);
+    const client = session.clients.find(row => target.resultId !== undefined
+      ? row.kind === 'table' && row.resultId === target.resultId
+      : row.kind === 'sql' && row.uri === target.uri);
+    if (!client) throw Error('The database client changed. Refresh Services and select it again.');
+    if (client.kind === 'table') {
+      await database.showResults();
+      const current = currentSession(target);
+      if (!current.clients.some(row => row.kind === 'table' && row.resultId === client.resultId)) {
+        throw Error('The table editor changed. Refresh Services and select it again.');
+      }
+      return database.activateResult(client.resultId);
+    }
+    const document = (vscode.workspace.textDocuments || []).find(row => !row.isClosed && row.uri.toString() === client.uri);
+    if (!document) throw Error('The SQL editor is closed. Refresh Services and select it again.');
+    const editor = await vscode.window.showTextDocument(document, { preview: false });
+    if (currentSession(target).clients.every(row => row.kind !== 'sql' || row.uri !== client.uri)) {
+      throw Error('The SQL client changed while opening its editor. Refresh Services and select it again.');
+    }
+    return editor;
+  }
+  async function closeSession(node) {
+    const session = currentSession(activeNode(node));
+    if (!session.dedicated) throw Error('Close this active-catalog console through Manage Console Sessions.');
+    const result = await database.closeProfileSession(
+      { profileId: session.sourceId, sessionId: session.id, expectedConnectionId: session.connectionId },
+      async risk => {
+        const impact = [];
+        if (risk.inTransaction) impact.push('Uncommitted work will be rolled back.');
+        if (risk.outcomeUnknown) impact.push('An interrupted write may already have committed. Closing cannot resolve its outcome.');
+        if (risk.editorCount > 1) impact.push(`All ${risk.editorCount} linked SQL editors will lose this session.`);
+        return await vscode.window.showWarningMessage(impact.join(' '), { modal: true }, 'Close Session') === 'Close Session';
+      });
+    refresh();
+    return result;
+  }
+  async function disconnectSource(node) {
+    const source = currentSource(activeNode(node));
+    const result = source.saved ? await database.disconnectProfileSource(source.id, async risk => {
+      const impact = [];
+      if (risk.inTransaction) impact.push('Uncommitted work will be rolled back.');
+      if (risk.outcomeUnknown) impact.push('An interrupted write may already have committed.');
+      if (risk.editorCount) impact.push(`${risk.editorCount} linked SQL editors will lose their sessions.`);
+      const approved = await vscode.window.showWarningMessage(`Disconnect ${source.name}?`,
+        { modal: true, detail: impact.join(' ') }, 'Disconnect Data Source') === 'Disconnect Data Source';
+      if (approved) currentSource(activeNode(node));
+      return approved;
+    }) : await vscode.commands.executeCommand('rocketbrain.disconnect');
+    refresh();
+    return result;
+  }
+  async function transaction(node, action) {
+    const session = currentSession(activeNode(node));
+    if (!session.transactionCapable || !session.connected || !session.inTransaction ||
+        session.outcomeUnknown || session.needsReconnect || session.busy) {
+      throw Error('The selected session has no safe active transaction. Refresh Services and inspect it again.');
+    }
+    const result = await database.controlConsoleSession(session.id, action, session.connectionId);
+    refresh();
+    return result;
+  }
+  async function openOutput(node) {
+    const target = activeNode(node);
+    if (target?.kind === 'session' || target?.kind === 'client') currentSession(target);
+    else if (target?.kind === 'source') currentSource(target);
+    return vscode.commands.executeCommand('rocketbrain.showDatabaseOutput');
+  }
+  function command(id, action) {
+    subscriptions.push(vscode.commands.registerCommand(id, async (...args) => {
+      try { return await action(...args); }
+      catch (error) { if (!closed) await vscode.window.showErrorMessage('Database Services: ' + error.message); }
+    }));
+  }
+  command('rocketbrain.dbServices.open', openView);
+  command('rocketbrain.dbServices.refresh', refresh);
+  command('rocketbrain.dbServices.openConsole', openConsole);
+  command('rocketbrain.dbServices.revealSession', revealSession);
+  command('rocketbrain.dbServices.jumpToClient', jumpToClient);
+  command('rocketbrain.dbServices.closeSession', closeSession);
+  command('rocketbrain.dbServices.disconnectSource', disconnectSource);
+  command('rocketbrain.dbServices.commit', node => transaction(node, 'commit'));
+  command('rocketbrain.dbServices.rollback', node => transaction(node, 'rollback'));
+  command('rocketbrain.dbServices.openOutput', openOutput);
+  view = vscode.window.createTreeView('rocketbrain.dbServices', { treeDataProvider: tree });
+  subscriptions.push(view, database.onDidChangeDatabase(refresh), database.onDidChangeProfileSessions(refresh),
+    dbConnections.onDidChange(refresh), vscode.window.onDidChangeActiveTextEditor(refresh),
+    vscode.workspace.onDidOpenTextDocument(refresh), vscode.workspace.onDidCloseTextDocument(refresh));
+  if (vscode.window.tabGroups?.onDidChangeTabs) subscriptions.push(vscode.window.tabGroups.onDidChangeTabs(refresh));
+  if (vscode.workspace.onDidGrantWorkspaceTrust) subscriptions.push(vscode.workspace.onDidGrantWorkspaceTrust(refresh));
+  if (database.onDidCompleteUserSql) subscriptions.push(database.onDidCompleteUserSql(refresh));
+  let timer;
+  const updatePolling = () => {
+    clearInterval(timer);
+    timer = view.visible ? setInterval(refresh, 2000) : undefined;
+    timer?.unref?.();
+  };
+  subscriptions.push(view.onDidChangeVisibility(updatePolling));
+  updatePolling();
+  const api = { tree, observe, refresh, async dispose() {
+    if (closed) return;
+    closed = true;
+    clearInterval(timer);
+    for (const subscription of subscriptions) subscription.dispose();
+    changed.dispose();
+  } };
+  context.subscriptions.push(api);
+  return api;
+}
+
+module.exports = { registerDatabaseServices };

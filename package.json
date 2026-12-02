@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.186.0",
+  "version": "0.188.0",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -20,6 +20,13 @@
   "main": "./dist/extension.js",
   "activationEvents": [
     "onStartupFinished",
+    "onCommand:rocketbrain.searchEverywhere",
+    "onCommand:rocketbrain.findAction",
+    "onCommand:rocketbrain.java.showUsagesPopup",
+    "onCommand:rocketbrain.java.thirdBasicCompletion",
+    "onCommand:rocketbrain.java.testing.showResults",
+    "onCommand:rocketbrain.vcs.log.show",
+    "onCommand:rocketbrain.vcs.commit.show",
     "onCommand:rocketbrain.desktop.settingsImport.sources",
     "onCommand:rocketbrain.desktop.settingsImport.preview",
     "onCommand:rocketbrain.desktop.settingsImport.apply",
@@ -33,6 +40,9 @@
     "onCommand:rocketbrain.connections.dialogAction",
     "onCommand:rocketbrain.java.runConfigDialog.open",
     "onCommand:rocketbrain.java.runConfigDialog.action",
+    "onCommand:rocketbrain.java.projectStructure.open",
+    "onCommand:rocketbrain.java.projectStructure.pickSourceRoot",
+    "onCommand:rocketbrain.java.projectStructure.apply",
     "onCommand:rocketbrain.cloneDefaultParent",
     "onCommand:rocketbrain.pickCloneDestination",
     "onCommand:rocketbrain.openClonedProject",
@@ -44,11 +54,15 @@
     "onCommand:rocketbrain.java.newProject.pickJdk",
     "onCommand:rocketbrain.java.newProject.defaults",
     "onCommand:rocketbrain.java.newProject.open",
+    "onCommand:rocketbrain.java.openProject",
     "onView:rocketbrain.project",
     "onView:rocketbrain.docker",
     "onView:rocketbrain.databases",
+    "onView:rocketbrain.dbServices",
     "onView:rocketbrain.schemaCatalog",
     "onView:rocketbrain.results",
+    "onView:rocketbrain.java.findResults",
+    "onView:rocketbrain.java.refactorPreview",
     "onView:rocketbrain.analysis",
     "onView:rocketbrain.sshWorkspace",
     "onLanguage:java",
@@ -71,6 +85,12 @@
     "workspaceContains:**/build.gradle.kts",
     "workspaceContains:**/build.sbt",
     "onView:rocketbrain.javaProjects",
+    "onView:rocketbrain.mavenProjects",
+    "onView:rocketbrain.gradleProjects",
+    "onView:rocketbrain.java.testResults",
+    "onView:rocketbrain.java.debugTool",
+    "onView:rocketbrain.gitLog",
+    "onView:rocketbrain.gitCommit",
     "onView:rocketbrain.kotlinCoroutines",
     "onView:rocketbrain.connections",
     "onFileSystem:rocketbrain-profile-sql",
@@ -135,6 +155,16 @@
       { "command": "rocketbrain.bookmarks.deleteList", "title": "Delete Bookmarks List", "category": "Bookmarks" },
       { "command": "rocketbrain.showQueryResults", "title": "Show Query Results", "category": "Rocketbrain", "icon": "$(table)" },
       { "command": "rocketbrain.showDatabaseOutput", "title": "Show Database Output", "category": "Rocketbrain", "icon": "$(output)" },
+      { "command": "rocketbrain.dbServices.open", "title": "Services", "category": "Database", "icon": "$(server)" },
+      { "command": "rocketbrain.dbServices.refresh", "title": "Refresh Services", "category": "Database", "icon": "$(refresh)" },
+      { "command": "rocketbrain.dbServices.openConsole", "title": "New Query Console", "category": "Database", "icon": "$(add)", "enablement": "isWorkspaceTrusted" },
+      { "command": "rocketbrain.dbServices.revealSession", "title": "Jump to Session", "category": "Database", "enablement": "isWorkspaceTrusted" },
+      { "command": "rocketbrain.dbServices.jumpToClient", "title": "Jump to Source", "category": "Database", "enablement": "isWorkspaceTrusted" },
+      { "command": "rocketbrain.dbServices.closeSession", "title": "Close Session", "category": "Database", "enablement": "isWorkspaceTrusted" },
+      { "command": "rocketbrain.dbServices.disconnectSource", "title": "Deactivate Data Source", "category": "Database", "enablement": "isWorkspaceTrusted" },
+      { "command": "rocketbrain.dbServices.commit", "title": "Commit Session", "category": "Database", "enablement": "isWorkspaceTrusted" },
+      { "command": "rocketbrain.dbServices.rollback", "title": "Roll Back Session", "category": "Database", "enablement": "isWorkspaceTrusted" },
+      { "command": "rocketbrain.dbServices.openOutput", "title": "Open Database Output", "category": "Database", "icon": "$(output)" },
       { "command": "rocketbrain.java.copyAsyncTraceHelper", "title": "Copy Java Async Trace Helper", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted" },
       { "command": "rocketbrain.java.copyReactorAsyncTraceHelper", "title": "Copy Reactor Async Trace Helper", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted" },
       { "command": "rocketbrain.java.showAsyncTaskStack", "title": "Show Java Async Submission Stack", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && debugState == stopped" },
@@ -363,6 +393,10 @@
       { "command": "rocketbrain.db.newFederatedSelect", "title": "New Federated SELECT", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted" },
       { "command": "rocketbrain.db.runFederatedSelect", "title": "Run Federated SELECT", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && editorLangId == sql" },
       { "command": "rocketbrain.vcs.changelists", "title": "Manage Git Changelists", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted" },
+      { "command": "rocketbrain.vcs.log.show", "title": "Show Git Log", "category": "Git", "icon": "$(history)", "enablement": "isWorkspaceTrusted" },
+      { "command": "rocketbrain.vcs.commit.show", "title": "Show Commit", "category": "Git", "icon": "$(check)", "enablement": "isWorkspaceTrusted" },
+      { "command": "rocketbrain.vcs.log.refresh", "title": "Refresh Git Log", "category": "Git", "icon": "$(refresh)", "enablement": "isWorkspaceTrusted" },
+      { "command": "rocketbrain.vcs.commit.refresh", "title": "Refresh Commit Changes", "category": "Git", "icon": "$(refresh)", "enablement": "isWorkspaceTrusted" },
       { "command": "rocketbrain.vcs.shelveHunks", "title": "Shelve Git Worktree Hunks", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted" },
       { "command": "rocketbrain.vcs.shelves", "title": "Manage Git Shelf", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted" },
       { "command": "rocketbrain.sql.editEmbedded", "title": "Edit Embedded Language", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && resourceScheme == file && (editorLangId == java || editorLangId == xml || editorLangId == sql)" },
@@ -462,6 +496,16 @@
       { "command": "rocketbrain.java.safeDelete", "title": "Safe Delete Java Declaration", "category": "Rocketbrain" },
       { "command": "rocketbrain.java.restoreDeleted", "title": "Restore Deleted Java File", "category": "Rocketbrain" },
       { "command": "rocketbrain.java.newFileFromTemplate", "title": "New Java File from Template", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted", "icon": "$(add)" },
+      { "command": "rocketbrain.project.chooseView", "title": "Choose Project View", "category": "Project", "icon": "$(list-tree)" },
+      { "command": "rocketbrain.project.nextView", "title": "Next Project View", "category": "Project" },
+      { "command": "rocketbrain.project.previousView", "title": "Previous Project View", "category": "Project" },
+      { "command": "rocketbrain.project.options", "title": "Project View Options", "category": "Project", "icon": "$(settings-gear)" },
+      { "command": "rocketbrain.project.newItem", "title": "New Project Item", "category": "Project", "icon": "$(add)" },
+      { "command": "rocketbrain.project.preview", "title": "Preview Project File", "category": "Project" },
+      { "command": "rocketbrain.project.openSelected", "title": "Open Project File", "category": "Project" },
+      { "command": "rocketbrain.project.openInRightSplit", "title": "Open Project File in Right Split", "category": "Project" },
+      { "command": "rocketbrain.project.activateFile", "title": "Activate Project File", "category": "Project" },
+      { "command": "rocketbrain.project.contextMenu", "title": "Project Item Actions", "category": "Project" },
       { "command": "rocketbrain.java.openScratch", "title": "New JShell Scratch", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted" },
       { "command": "rocketbrain.java.runScratch", "title": "Run JShell Scratch", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted" },
       { "command": "rocketbrain.java.dependencyGraph", "title": "Inspect Java Dependencies", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted" },
@@ -469,6 +513,21 @@
       { "command": "rocketbrain.java.typeHierarchy", "title": "Explore Java Type Hierarchy", "category": "Rocketbrain", "enablement": "editorLangId == java && isWorkspaceTrusted" },
       { "command": "rocketbrain.java.navigateSymbol", "title": "Go to Code Target", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && (editorLangId == java || editorLangId == kotlin)" },
       { "command": "rocketbrain.java.findUsages", "title": "Find JVM & Spring Usages", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && resourceScheme == file && (editorLangId == java || editorLangId == kotlin || resourceExtname =~ /^\\.(xml|properties|ya?ml)$/i)" },
+      { "command": "rocketbrain.java.showUsagesPopup", "title": "Show Usages In Code", "category": "Find", "enablement": "isWorkspaceTrusted && resourceScheme == file && (editorLangId == java || editorLangId == kotlin || resourceExtname =~ /^\\.(xml|properties|ya?ml)$/i)" },
+      { "command": "rocketbrain.java.findUsages.options", "title": "Find Usages Options", "category": "Find", "icon": "$(settings-gear)" },
+      { "command": "rocketbrain.java.findUsages.group", "title": "Group By", "category": "Find", "icon": "$(list-tree)" },
+      { "command": "rocketbrain.java.findUsages.preview", "title": "Preview Source", "category": "Find", "icon": "$(open-preview)" },
+      { "command": "rocketbrain.java.findUsages.pin", "title": "Pin or Unpin Results", "category": "Find", "icon": "$(pin)" },
+      { "command": "rocketbrain.java.findUsages.rerun", "title": "Rerun", "category": "Find", "icon": "$(refresh)" },
+      { "command": "rocketbrain.java.findUsages.jump", "title": "Jump to Source", "category": "Find" },
+      { "command": "rocketbrain.java.findUsages.close", "title": "Close Results", "category": "Find" },
+      { "command": "rocketbrain.java.refactorPreview.diff", "title": "Show Refactoring Diff", "category": "Refactor", "icon": "$(diff)" },
+      { "command": "rocketbrain.java.refactorPreview.toggle", "title": "Include or Exclude Optional Usage", "category": "Refactor" },
+      { "command": "rocketbrain.java.refactorPreview.verifySelection", "title": "Preview Selected Changes", "category": "Refactor", "icon": "$(eye)" },
+      { "command": "rocketbrain.java.refactorPreview.apply", "title": "Do Refactor", "category": "Refactor", "icon": "$(check)" },
+      { "command": "rocketbrain.java.refactorPreview.cancel", "title": "Cancel Refactoring", "category": "Refactor", "icon": "$(close)" },
+      { "command": "rocketbrain.java.refactorPreview.close", "title": "Close Refactoring Preview", "category": "Refactor", "icon": "$(close)" },
+      { "command": "rocketbrain.java.refactorPreview.undo", "title": "Undo Refactoring", "category": "Refactor", "icon": "$(discard)" },
       { "command": "rocketbrain.java.fileStructure", "title": "File Structure", "category": "Rocketbrain", "icon": "$(symbol-structure)", "enablement": "isWorkspaceTrusted && resourceScheme == file && (editorLangId == java || editorLangId == kotlin)" },
       { "command": "rocketbrain.java.nextMethod", "title": "Next Java Method", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && workspaceFolderCount > 0 && resourceScheme == file && editorLangId == java" },
       { "command": "rocketbrain.java.previousMethod", "title": "Previous Java Method", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && workspaceFolderCount > 0 && resourceScheme == file && editorLangId == java" },
@@ -509,8 +568,8 @@
       { "command": "rocketbrain.acp.removeSavedSession", "title": "Remove a Saved ACP Session", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted" },
       { "command": "rocketbrain.acp.recoverSavedSessions", "title": "Recover Saved ACP Workspace Storage", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted" },
       { "command": "rocketbrain.localSqlAssistant.compareProposals", "title": "Compare Local SQL Proposals", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive" },
-      { "command": "rocketbrain.sql.explainVisual", "title": "Visualize SQL Execution Plan", "category": "Rocketbrain", "enablement": "editorLangId == sql && rocketbrain.mysqlConnected && isWorkspaceTrusted", "icon": "$(graph)" },
-      { "command": "rocketbrain.sql.measurePlan", "title": "Measure SQL Execution Plan", "category": "Rocketbrain", "enablement": "editorLangId == sql && rocketbrain.mysqlConnected && isWorkspaceTrusted" },
+      { "command": "rocketbrain.sql.explainVisual", "title": "Explain Plan", "category": "Database", "enablement": "editorLangId == sql && rocketbrain.mysqlConnected && isWorkspaceTrusted", "icon": "$(graph)" },
+      { "command": "rocketbrain.sql.measurePlan", "title": "Explain Analyse", "category": "Database", "enablement": "editorLangId == sql && rocketbrain.mysqlConnected && isWorkspaceTrusted" },
       { "command": "rocketbrain.sql.comparePlans", "title": "Compare Captured SQL Plans", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted" },
       { "command": "rocketbrain.sql.measurePlanSeries", "title": "Measure SQL Plan Series", "category": "Rocketbrain", "enablement": "editorLangId == sql && rocketbrain.mysqlConnected && isWorkspaceTrusted" },
       { "command": "rocketbrain.sql.comparePlanSeries", "title": "Compare SQL Measurement Series", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted" },
@@ -578,6 +637,13 @@
       { "command": "rocketbrain.db.files.newScratch", "title": "New Scratch File...", "category": "Database", "icon": "$(new-file)", "enablement": "rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted" },
       { "command": "rocketbrain.db.files.newConsole", "title": "New Query Console...", "category": "Database", "icon": "$(terminal)", "enablement": "rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted" },
       { "command": "rocketbrain.db.files.openConsole", "title": "Open Query Console", "category": "Database", "enablement": "rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted" },
+      { "command": "rocketbrain.db.files.openDefaultConsole", "title": "Open Default Query Console", "category": "Database", "enablement": "rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted" },
+      { "command": "rocketbrain.db.files.pickSourceConsole", "title": "Jump to Query Console", "category": "Database", "enablement": "rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted" },
+      { "command": "rocketbrain.db.files.newDirectory", "title": "New Console Directory...", "category": "Database", "icon": "$(new-folder)", "enablement": "rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted" },
+      { "command": "rocketbrain.db.files.renameConsole", "title": "Rename Query Console...", "category": "Database", "enablement": "rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted" },
+      { "command": "rocketbrain.db.files.duplicateConsole", "title": "Duplicate Query Console", "category": "Database", "enablement": "rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted" },
+      { "command": "rocketbrain.db.files.moveConsole", "title": "Move Query Console to Directory...", "category": "Database", "enablement": "rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted" },
+      { "command": "rocketbrain.db.files.deleteConsole", "title": "Delete Query Console...", "category": "Database", "enablement": "rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted" },
       { "command": "rocketbrain.db.editAsTable", "title": "Edit as Table", "category": "Database", "enablement": "rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted" },
       {
         "command": "rocketbrain.openConsole",
@@ -633,6 +699,7 @@
         "category": "Rocketbrain",
         "icon": "$(search)"
       },
+      { "command": "rocketbrain.findAction", "title": "Find Action", "category": "Navigate" },
       { "command": "rocketbrain.contextActions", "title": "Context Actions", "category": "Rocketbrain" },
       { "command": "rocketbrain.contextActions.results", "title": "Query Result Actions", "category": "Rocketbrain" },
       { "command": "rocketbrain.keyboardProfile", "title": "Keyboard Profile", "category": "Rocketbrain" },
@@ -1034,6 +1101,7 @@
         "category": "Rocketbrain",
         "enablement": "isWorkspaceTrusted"
       },
+      { "command": "rocketbrain.java.testing.showResults", "title": "Show Java Test Results", "category": "Run", "icon": "$(beaker)", "enablement": "isWorkspaceTrusted" },
       {
         "command": "rocketbrain.java.testing.clearHistory",
         "title": "Clear Java Test Run History",
@@ -1098,6 +1166,21 @@
       { "command": "rocketbrain.java.addStaticMemberImport", "title": "Add Java Static Member Import", "category": "Rocketbrain", "enablement": "editorLangId == java && isWorkspaceTrusted" },
       { "command": "rocketbrain.java.cleanUpFile", "title": "Review Java File Cleanup", "category": "Rocketbrain", "enablement": "editorLangId == java && isWorkspaceTrusted" },
       { "command": "rocketbrain.java.completeExpectedValue", "title": "Complete Java Value by Expected Type", "category": "Rocketbrain", "enablement": "editorLangId == java && resourceScheme == file && isWorkspaceTrusted" },
+      { "command": "rocketbrain.java.thirdBasicCompletion", "title": "Complete Project Java Types", "category": "Code", "enablement": "editorLangId == java && resourceScheme == file && isWorkspaceTrusted" },
+      { "command": "rocketbrain.java.maven.refresh", "title": "Refresh Maven Projects", "category": "Maven", "icon": "$(refresh)" },
+      { "command": "rocketbrain.java.maven.reload", "title": "Reload Maven Project", "category": "Maven", "icon": "$(sync)" },
+      { "command": "rocketbrain.java.maven.reloadAll", "title": "Reload All Maven Projects", "category": "Maven", "icon": "$(sync)" },
+      { "command": "rocketbrain.java.maven.discoverTasks", "title": "Load Maven Goals", "category": "Maven" },
+      { "command": "rocketbrain.java.maven.runTask", "title": "Run Maven Goal", "category": "Maven", "icon": "$(play)" },
+      { "command": "rocketbrain.java.maven.dependencies", "title": "Analyze Maven Dependencies", "category": "Maven", "icon": "$(references)" },
+      { "command": "rocketbrain.java.maven.openBuildFile", "title": "Open Maven POM", "category": "Maven", "icon": "$(file-code)" },
+      { "command": "rocketbrain.java.gradle.refresh", "title": "Refresh Gradle Projects", "category": "Gradle", "icon": "$(refresh)" },
+      { "command": "rocketbrain.java.gradle.reload", "title": "Reload Gradle Project", "category": "Gradle", "icon": "$(sync)" },
+      { "command": "rocketbrain.java.gradle.reloadAll", "title": "Reload All Gradle Projects", "category": "Gradle", "icon": "$(sync)" },
+      { "command": "rocketbrain.java.gradle.discoverTasks", "title": "Load Gradle Tasks", "category": "Gradle", "icon": "$(list-tree)" },
+      { "command": "rocketbrain.java.gradle.runTask", "title": "Run Gradle Task", "category": "Gradle", "icon": "$(play)" },
+      { "command": "rocketbrain.java.gradle.dependencies", "title": "Show Gradle Dependencies", "category": "Gradle", "icon": "$(references)" },
+      { "command": "rocketbrain.java.gradle.openBuildFile", "title": "Open Gradle Build File", "category": "Gradle", "icon": "$(file-code)" },
       { "command": "rocketbrain.editor.expandSelection", "title": "Expand Semantic Selection", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && editorLangId =~ /^(java|kotlin|sql|rocketbrain-jdbc)$/" },
       { "command": "rocketbrain.editor.shrinkSelection", "title": "Shrink Semantic Selection", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && editorLangId =~ /^(java|kotlin|sql|rocketbrain-jdbc)$/" },
       { "command": "rocketbrain.editor.quickDocumentation", "title": "Quick Code Documentation", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && editorLangId =~ /^(java|kotlin)$/" },
@@ -1342,6 +1425,12 @@
         "title": "Open Java Advisory Call Site",
         "category": "Rocketbrain",
         "enablement": "isWorkspaceTrusted && resourceScheme == rocketbrain-java-advisory-calls"
+      },
+      {
+        "command": "rocketbrain.java.openProject",
+        "title": "Open Project…",
+        "category": "Project",
+        "icon": "$(folder-opened)"
       },
       {
         "command": "rocketbrain.java.importProject",
@@ -1647,6 +1736,24 @@
         "category": "Rocketbrain"
       },
       { "command": "rocketbrain.db.copyObjectReference", "title": "Copy Qualified Database Name", "category": "Rocketbrain" },
+      { "command": "rocketbrain.db.explorer.connectSource", "title": "Connect Data Source", "category": "Database Explorer", "enablement": "isWorkspaceTrusted", "icon": "$(plug)" },
+      { "command": "rocketbrain.db.explorer.properties", "title": "Data Source Properties", "category": "Database Explorer", "enablement": "isWorkspaceTrusted" },
+      { "command": "rocketbrain.db.explorer.duplicateSource", "title": "Duplicate Data Source", "category": "Database Explorer", "enablement": "isWorkspaceTrusted" },
+      { "command": "rocketbrain.db.explorer.selectSchema", "title": "Manage Shown Schemas", "category": "Database Explorer", "enablement": "isWorkspaceTrusted" },
+      { "command": "rocketbrain.db.explorer.disconnectSource", "title": "Deactivate Data Source", "category": "Database Explorer", "enablement": "isWorkspaceTrusted" },
+      { "command": "rocketbrain.db.explorer.removeSource", "title": "Remove Data Source", "category": "Database Explorer", "enablement": "isWorkspaceTrusted" },
+      { "command": "rocketbrain.db.explorer.newConsole", "title": "New Query Console", "category": "Database Explorer", "enablement": "isWorkspaceTrusted", "icon": "$(terminal)" },
+      { "command": "rocketbrain.db.explorer.refresh", "title": "Refresh Selected Database Object", "category": "Database Explorer", "enablement": "isWorkspaceTrusted", "icon": "$(refresh)" },
+      { "command": "rocketbrain.db.explorer.editData", "title": "Edit Data", "category": "Database Explorer", "enablement": "isWorkspaceTrusted", "icon": "$(table)" },
+      { "command": "rocketbrain.db.explorer.goToDdl", "title": "Go to DDL", "category": "Database Explorer", "enablement": "isWorkspaceTrusted" },
+      { "command": "rocketbrain.db.explorer.newTable", "title": "New Table", "category": "Database Explorer", "enablement": "isWorkspaceTrusted" },
+      { "command": "rocketbrain.db.explorer.modifyTable", "title": "Modify Table", "category": "Database Explorer", "enablement": "isWorkspaceTrusted" },
+      { "command": "rocketbrain.db.explorer.rename", "title": "Rename Database Object", "category": "Database Explorer", "enablement": "isWorkspaceTrusted" },
+      { "command": "rocketbrain.db.explorer.copyReference", "title": "Copy Reference", "category": "Database Explorer" },
+      { "command": "rocketbrain.db.explorer.importData", "title": "Import Data to Table", "category": "Database Explorer", "enablement": "isWorkspaceTrusted" },
+      { "command": "rocketbrain.db.explorer.diagram", "title": "Diagrams", "category": "Database Explorer", "enablement": "isWorkspaceTrusted" },
+      { "command": "rocketbrain.db.explorer.sqlGenerator", "title": "SQL Generator", "category": "Database Explorer", "enablement": "isWorkspaceTrusted" },
+      { "command": "rocketbrain.db.explorer.exportDdl", "title": "Export DDL", "category": "Database Explorer", "enablement": "isWorkspaceTrusted" },
       { "command": "rocketbrain.schemaCatalog.copyReference", "title": "Copy Qualified Database Name", "category": "Rocketbrain" },
       { "command": "rocketbrain.schemaCatalog.open", "title": "Open Catalog Object Source", "category": "Rocketbrain", "icon": "$(file-code)" }
     ],
@@ -1673,6 +1780,16 @@
           "icon": "media/rocketbrain.svg"
         },
         {
+          "id": "rocketbrain-maven-tools",
+          "title": "Maven",
+          "icon": "media/rocketbrain.svg"
+        },
+        {
+          "id": "rocketbrain-gradle-tools",
+          "title": "Gradle",
+          "icon": "media/rocketbrain.svg"
+        },
+        {
           "id": "rocketbrain-infrastructure",
           "title": "Infrastructure",
           "icon": "media/rocketbrain.svg"
@@ -1681,17 +1798,77 @@
           "id": "rocketbrain-bookmarks",
           "title": "Bookmarks",
           "icon": "media/rocketbrain.svg"
+        },
+        {
+          "id": "rocketbrain-git-commit",
+          "title": "Commit",
+          "icon": "media/rocketbrain.svg"
         }
       ],
       "panel": [
         {
+          "id": "rocketbrain-find-panel",
+          "title": "Find",
+          "icon": "media/rocketbrain.svg"
+        },
+        {
           "id": "rocketbrain-query-panel",
           "title": "Query Results",
+          "icon": "media/rocketbrain.svg"
+        },
+        {
+          "id": "rocketbrain-db-services-panel",
+          "title": "Services",
+          "icon": "media/rocketbrain.svg"
+        },
+        {
+          "id": "rocketbrain-java-run",
+          "title": "Run",
+          "icon": "media/rocketbrain.svg"
+        },
+        {
+          "id": "rocketbrain-java-debug",
+          "title": "Debug",
+          "icon": "media/rocketbrain.svg"
+        },
+        {
+          "id": "rocketbrain-git-log",
+          "title": "Git Log",
           "icon": "media/rocketbrain.svg"
         }
       ]
     },
     "views": {
+      "rocketbrain-java-run": [
+        {
+          "id": "rocketbrain.java.testResults",
+          "name": "Test Results",
+          "type": "webview",
+          "when": "rocketbrain.workspaceMode != datagrip"
+        }
+      ],
+      "rocketbrain-java-debug": [
+        {
+          "id": "rocketbrain.java.debugTool",
+          "name": "Debug",
+          "type": "webview",
+          "when": "rocketbrain.workspaceMode != datagrip"
+        }
+      ],
+      "rocketbrain-git-log": [
+        {
+          "id": "rocketbrain.gitLog",
+          "name": "Git Log",
+          "type": "webview"
+        }
+      ],
+      "rocketbrain-git-commit": [
+        {
+          "id": "rocketbrain.gitCommit",
+          "name": "Commit",
+          "type": "webview"
+        }
+      ],
       "rocketbrain-database-files": [
         {
           "id": "rocketbrain.dbFiles",
@@ -1750,6 +1927,20 @@
           "visibility": "collapsed"
         }
       ],
+      "rocketbrain-maven-tools": [
+        {
+          "id": "rocketbrain.mavenProjects",
+          "name": "Maven",
+          "when": "rocketbrain.workspaceMode != datagrip"
+        }
+      ],
+      "rocketbrain-gradle-tools": [
+        {
+          "id": "rocketbrain.gradleProjects",
+          "name": "Gradle",
+          "when": "rocketbrain.workspaceMode != datagrip"
+        }
+      ],
       "rocketbrain-infrastructure": [
         {
           "id": "rocketbrain.sshWorkspace",
@@ -1772,6 +1963,25 @@
           "id": "rocketbrain.results",
           "name": "Query Results",
           "type": "webview"
+        }
+      ],
+      "rocketbrain-find-panel": [
+        {
+          "id": "rocketbrain.java.findResults",
+          "name": "Find",
+          "when": "rocketbrain.workspaceMode != datagrip"
+        },
+        {
+          "id": "rocketbrain.java.refactorPreview",
+          "name": "Refactoring Preview",
+          "when": "rocketbrain.java.refactorPreviewActive && rocketbrain.workspaceMode != datagrip"
+        }
+      ],
+      "rocketbrain-db-services-panel": [
+        {
+          "id": "rocketbrain.dbServices",
+          "name": "Services",
+          "when": "rocketbrain.workspaceMode == datagrip || rocketbrain.workspaceMode == all"
         }
       ]
     },
@@ -1808,13 +2018,16 @@
       },
       { "view": "rocketbrain.databases", "contents": "Open a SQL console to query the local sample.\n[Open SQL Console](command:rocketbrain.openConsole)" },
       { "view": "rocketbrain.connections", "contents": "Save a connection to open its catalog or start a dedicated SQL console.\n[Add Database Connection](command:rocketbrain.connections.add)", "when": "isWorkspaceTrusted" },
-      { "view": "rocketbrain.connections", "contents": "Trust this workspace to add a database connection.\n[Manage Workspace Trust](command:workbench.trust.manage)", "when": "!isWorkspaceTrusted" }
+      { "view": "rocketbrain.connections", "contents": "Trust this workspace to add a database connection.\n[Manage Workspace Trust](command:workbench.trust.manage)", "when": "!isWorkspaceTrusted" },
+      { "view": "rocketbrain.dbServices", "contents": "Add a data source to open query sessions.\n[Add Data Source](command:rocketbrain.connections.add)", "when": "isWorkspaceTrusted && !rocketbrain.hasDatabaseProfiles && !rocketbrain.mysqlConnected" },
+      { "view": "rocketbrain.dbServices", "contents": "Trust this workspace to manage database sessions.\n[Manage Workspace Trust](command:workbench.trust.manage)", "when": "!isWorkspaceTrusted" }
     ],
     "submenus": [
       { "id": "rocketbrain.java.navigateMenu", "label": "Navigate" },
       { "id": "rocketbrain.java.refactorMenu", "label": "Refactor" },
       { "id": "rocketbrain.java.testsMenu", "label": "Java Tests" },
       { "id": "rocketbrain.sql.queryMenu", "label": "Query" },
+      { "id": "rocketbrain.sql.explainMenu", "label": "Explain", "icon": "$(graph)" },
       { "id": "rocketbrain.sql.sessionMenu", "label": "SQL Session" },
       { "id": "rocketbrain.idea.code", "label": "Code" },
       { "id": "rocketbrain.idea.analysis", "label": "Analyze" },
@@ -1851,8 +2064,8 @@
         { "command": "rocketbrain.db.removeCachedMetadata", "group": "offline@4" }
       ],
       "rocketbrain.db.sqlScriptsMenu": [
-        { "command": "rocketbrain.db.sqlGenerator", "when": "viewItem == rocketbrain.table && rocketbrain.mysqlConnected && isWorkspaceTrusted", "group": "generate@1" },
-        { "command": "rocketbrain.sql.runPickedFile", "when": "rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted", "group": "run@1" }
+        { "command": "rocketbrain.db.explorer.sqlGenerator", "when": "viewItem == rocketbrain.table && rocketbrain.mysqlConnected && isWorkspaceTrusted && !rocketbrain.offlineMetadataActive", "group": "generate@1" },
+        { "command": "rocketbrain.db.explorer.exportDdl", "when": "(viewItem == rocketbrain.schema || viewItem == rocketbrain.table) && rocketbrain.mysqlConnected && isWorkspaceTrusted && !rocketbrain.offlineMetadataActive", "group": "generate@2" }
       ],
       "rocketbrain.db.schemaToolsMenu": [
         { "command": "rocketbrain.schema.saveSnapshot", "when": "rocketbrain.mysqlConnected && isWorkspaceTrusted", "group": "navigation@1" },
@@ -1940,13 +2153,12 @@
         { "command": "rocketbrain.cancelQuery", "when": "rocketbrain.sqlToolbarCanCancel", "group": "navigation@2" },
         { "command": "rocketbrain.showQueryResults", "group": "navigation@3" },
         { "command": "rocketbrain.sql.reviewScript", "when": "rocketbrain.sqlToolbarActiveCatalog", "group": "query@1" },
-        { "command": "rocketbrain.sql.explainVisual", "when": "rocketbrain.sqlToolbarActiveCatalog", "group": "query@2" },
+        { "submenu": "rocketbrain.sql.explainMenu", "when": "rocketbrain.sqlToolbarActiveCatalog", "group": "query@2" },
         { "command": "rocketbrain.sql.format", "when": "!editorReadonly && !rocketbrain.profileConsole", "group": "query@3" },
         { "command": "rocketbrain.sql.saveQuery", "when": "isWorkspaceTrusted && workspaceFolderCount > 0 && !rocketbrain.profileConsole", "group": "queries@1" },
         { "command": "rocketbrain.sql.queryHistory", "when": "isWorkspaceTrusted && workspaceFolderCount > 0", "group": "queries@2" },
         { "command": "rocketbrain.sql.runScript", "when": "rocketbrain.sqlToolbarActiveCatalog", "group": "query@4" },
         { "command": "rocketbrain.sql.runWithParameters", "when": "rocketbrain.sqlToolbarActiveCatalog", "group": "query@5" },
-        { "command": "rocketbrain.sql.measurePlan", "when": "rocketbrain.sqlToolbarActiveCatalog", "group": "query@6" },
         { "command": "rocketbrain.sql.comparePlans", "when": "isWorkspaceTrusted && workspaceFolderCount > 0", "group": "query@7" },
         { "command": "rocketbrain.sql.savedQueries", "when": "isWorkspaceTrusted && workspaceFolderCount > 0", "group": "queries@3" },
         { "command": "rocketbrain.sql.saveParameterPreset", "when": "isWorkspaceTrusted && workspaceFolderCount > 0 && rocketbrain.sqlToolbarActiveCatalog", "group": "queries@4" },
@@ -1954,6 +2166,10 @@
         { "command": "rocketbrain.sql.analyze", "when": "!rocketbrain.profileConsole", "group": "analysis@1" },
         { "command": "rocketbrain.sql.previewDdl", "when": "rocketbrain.sqlToolbarActiveCatalog && !rocketbrain.profileConsole", "group": "analysis@2" },
         { "command": "rocketbrain.sql.manageVirtualSchemas", "when": "isWorkspaceTrusted && workspaceFolderCount > 0 && !rocketbrain.profileConsole && rocketbrain.mysqlConnected", "group": "analysis@3" }
+      ],
+      "rocketbrain.sql.explainMenu": [
+        { "command": "rocketbrain.sql.explainVisual", "when": "rocketbrain.sqlToolbarActiveCatalog", "group": "navigation@1" },
+        { "command": "rocketbrain.sql.measurePlan", "when": "rocketbrain.sqlToolbarActiveCatalog", "group": "navigation@2" }
       ],
       "rocketbrain.sql.sessionMenu": [
         { "command": "rocketbrain.consoleMode", "when": "rocketbrain.sqlToolbarIdleSession", "group": "navigation@1" },
@@ -1970,6 +2186,7 @@
       "rocketbrain.java.navigateMenu": [
         { "command": "rocketbrain.java.navigateSymbol", "group": "navigation@1" },
         { "command": "rocketbrain.java.findUsages", "group": "navigation@2" },
+        { "command": "rocketbrain.java.showUsagesPopup", "group": "navigation@3" },
         { "command": "rocketbrain.java.fileStructure", "group": "navigation@3" },
         { "command": "rocketbrain.java.callHierarchy", "when": "editorLangId == java", "group": "hierarchy@1" },
         { "command": "rocketbrain.java.typeHierarchy", "when": "editorLangId == java", "group": "hierarchy@2" },
@@ -2082,6 +2299,26 @@
         }
       ],
       "view/title": [
+        { "command": "rocketbrain.vcs.log.refresh", "when": "view == rocketbrain.gitLog && isWorkspaceTrusted", "group": "navigation@1" },
+        { "command": "rocketbrain.vcs.commit.refresh", "when": "view == rocketbrain.gitCommit && isWorkspaceTrusted", "group": "navigation@1" },
+        { "command": "rocketbrain.java.refactorPreview.verifySelection", "when": "view == rocketbrain.java.refactorPreview && rocketbrain.java.refactorPreviewPending", "group": "navigation@1" },
+        { "command": "rocketbrain.java.refactorPreview.apply", "when": "view == rocketbrain.java.refactorPreview && rocketbrain.java.refactorPreviewPending", "group": "navigation@2" },
+        { "command": "rocketbrain.java.refactorPreview.cancel", "when": "view == rocketbrain.java.refactorPreview && rocketbrain.java.refactorPreviewPending", "group": "navigation@3" },
+        { "command": "rocketbrain.java.refactorPreview.undo", "when": "view == rocketbrain.java.refactorPreview && rocketbrain.java.refactorPreviewApplied", "group": "navigation@1" },
+        { "command": "rocketbrain.java.refactorPreview.close", "when": "view == rocketbrain.java.refactorPreview && !rocketbrain.java.refactorPreviewPending", "group": "navigation@3" },
+        { "command": "rocketbrain.java.findUsages.options", "when": "view == rocketbrain.java.findResults && isWorkspaceTrusted", "group": "navigation@1" },
+        { "command": "rocketbrain.java.findUsages.rerun", "when": "view == rocketbrain.java.findResults && isWorkspaceTrusted", "group": "navigation@2" },
+        { "command": "rocketbrain.java.findUsages.group", "when": "view == rocketbrain.java.findResults", "group": "navigation@3" },
+        { "command": "rocketbrain.java.findUsages.preview", "when": "view == rocketbrain.java.findResults", "group": "navigation@4" },
+        { "command": "rocketbrain.java.findUsages.pin", "when": "view == rocketbrain.java.findResults", "group": "navigation@5" },
+        { "command": "rocketbrain.java.maven.refresh", "when": "view == rocketbrain.mavenProjects && isWorkspaceTrusted", "group": "navigation@1" },
+        { "command": "rocketbrain.java.maven.reloadAll", "when": "view == rocketbrain.mavenProjects && isWorkspaceTrusted", "group": "navigation@2" },
+        { "command": "rocketbrain.java.maven.runTask", "when": "view == rocketbrain.mavenProjects && isWorkspaceTrusted", "group": "navigation@3" },
+        { "command": "rocketbrain.java.maven.dependencies", "when": "view == rocketbrain.mavenProjects && isWorkspaceTrusted", "group": "navigation@4" },
+        { "command": "rocketbrain.java.gradle.refresh", "when": "view == rocketbrain.gradleProjects && isWorkspaceTrusted", "group": "navigation@1" },
+        { "command": "rocketbrain.java.gradle.reloadAll", "when": "view == rocketbrain.gradleProjects && isWorkspaceTrusted", "group": "navigation@2" },
+        { "command": "rocketbrain.java.gradle.runTask", "when": "view == rocketbrain.gradleProjects && isWorkspaceTrusted", "group": "navigation@3" },
+        { "command": "rocketbrain.java.gradle.dependencies", "when": "view == rocketbrain.gradleProjects && isWorkspaceTrusted", "group": "navigation@4" },
         { "command": "rocketbrain.java.reviewSourceRoots", "when": "view == rocketbrain.javaProjects && rocketbrain.workspaceMode == intellij && isWorkspaceTrusted", "group": "project@1" },
         { "command": "rocketbrain.java.editSourceRoots", "when": "view == rocketbrain.javaProjects && rocketbrain.workspaceMode == intellij && isWorkspaceTrusted", "group": "project@2" },
         { "command": "rocketbrain.java.reviewProjectModules", "when": "view == rocketbrain.javaProjects && rocketbrain.workspaceMode == intellij && isWorkspaceTrusted", "group": "project@3" },
@@ -2141,12 +2378,9 @@
           "when": "view == rocketbrain.databases && rocketbrain.mysqlConnected && isWorkspaceTrusted",
           "group": "schema"
         },
-        {
-          "command": "rocketbrain.searchEverywhere",
-          "when": "view == rocketbrain.project",
-          "group": "navigation"
-        },
-        { "command": "rocketbrain.java.newFileFromTemplate", "when": "view == rocketbrain.project && workspaceFolderCount > 0 && isWorkspaceTrusted", "group": "navigation@1" },
+        { "command": "rocketbrain.project.chooseView", "when": "view == rocketbrain.project && rocketbrain.workspaceMode == intellij", "group": "navigation@1" },
+        { "command": "rocketbrain.project.options", "when": "view == rocketbrain.project && rocketbrain.workspaceMode == intellij", "group": "navigation@2" },
+        { "command": "rocketbrain.project.newItem", "when": "view == rocketbrain.project && rocketbrain.workspaceMode == intellij && rocketbrain.project.directorySelected && isWorkspaceTrusted", "group": "navigation@3" },
         { "command": "rocketbrain.refresh", "when": "view == rocketbrain.project || (view == rocketbrain.databases && !rocketbrain.mysqlConnected)", "group": "navigation@5" },
         { "command": "rocketbrain.connectMysql", "when": "view == rocketbrain.databases && isWorkspaceTrusted", "group": "connection@1" },
         { "command": "rocketbrain.openConsole", "when": "view == rocketbrain.databases", "group": "navigation@1" },
@@ -2191,6 +2425,10 @@
           "group": "project"
         },
         { "command": "rocketbrain.connections.add", "when": "view == rocketbrain.connections && isWorkspaceTrusted", "group": "navigation@1" },
+        { "command": "rocketbrain.dbServices.refresh", "when": "view == rocketbrain.dbServices", "group": "navigation@1" },
+        { "command": "rocketbrain.dbServices.openConsole", "when": "view == rocketbrain.dbServices && isWorkspaceTrusted", "group": "navigation@2" },
+        { "command": "rocketbrain.dbServices.openOutput", "when": "view == rocketbrain.dbServices", "group": "navigation@3" },
+        { "command": "rocketbrain.sql.activityLog", "when": "view == rocketbrain.dbServices && isWorkspaceTrusted", "group": "navigation@4" },
         { "command": "rocketbrain.connections.refresh", "when": "view == rocketbrain.databases", "group": "navigation@3" },
         {
           "command": "rocketbrain.connections.import",
@@ -2277,30 +2515,68 @@
           "group": "navigation"
         },
         { "command": "rocketbrain.sql.analyze", "when": "resourceLangId == sql && !rocketbrain.profileConsole", "group": "navigation@6" },
-        { "command": "rocketbrain.sql.explainVisual", "when": "resourceLangId == sql && rocketbrain.sqlToolbarActiveCatalog", "group": "navigation@7" },
+        { "submenu": "rocketbrain.sql.explainMenu", "when": "resourceLangId == sql && rocketbrain.sqlToolbarActiveCatalog", "group": "navigation@7" },
         { "submenu": "rocketbrain.sql.navigationMenu", "when": "resourceLangId == sql && !rocketbrain.profileConsole", "group": "rocketbrainSql@3" }
       ],
       "editor/title/context": [
+        { "submenu": "rocketbrain.sql.explainMenu", "when": "resourceLangId == sql && rocketbrain.sqlToolbarActiveCatalog", "group": "query@1" },
+        { "command": "rocketbrain.db.files.renameConsole", "when": "rocketbrain.dbFiles.managedConsoleActive && rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted", "group": "refactor@1" },
+        { "command": "rocketbrain.db.files.duplicateConsole", "when": "rocketbrain.dbFiles.managedConsoleActive && rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted", "group": "refactor@2" },
         { "command": "rocketbrain.db.editAsTable", "when": "rocketbrain.workspaceMode == datagrip && resourceScheme == file && (resourceExtname == .csv || resourceExtname == .tsv || resourceExtname == .xlsx) && isWorkspaceTrusted", "group": "navigation@1" },
         { "command": "rocketbrain.bookmarks.toggleResource", "when": "rocketbrain.bookmarks.available && resourceScheme == file", "group": "bookmarks@1" },
         { "command": "rocketbrain.bookmarks.assignResource", "when": "rocketbrain.bookmarks.available && resourceScheme == file", "group": "bookmarks@2" }
       ],
       "view/item/context": [
+        { "command": "rocketbrain.java.refactorPreview.close", "when": "view == rocketbrain.java.refactorPreview && (viewItem == rocketbrain.refactor.pending || viewItem == rocketbrain.refactor.applied)", "group": "navigation@1" },
+        { "command": "rocketbrain.java.refactorPreview.diff", "when": "view == rocketbrain.java.refactorPreview && (viewItem == rocketbrain.refactor.file || viewItem == rocketbrain.refactor.edit)", "group": "navigation@1" },
+        { "command": "rocketbrain.java.refactorPreview.toggle", "when": "view == rocketbrain.java.refactorPreview && viewItem == rocketbrain.refactor.optional", "group": "navigation@1" },
+        { "command": "rocketbrain.dbServices.openConsole", "when": "view == rocketbrain.dbServices && (viewItem == rocketbrain.dbServiceSourceSaved || viewItem == rocketbrain.dbServiceSourceActive) && isWorkspaceTrusted", "group": "navigation@1" },
+        { "command": "rocketbrain.dbServices.disconnectSource", "when": "view == rocketbrain.dbServices && (viewItem == rocketbrain.dbServiceSourceSaved || viewItem == rocketbrain.dbServiceSourceActive) && isWorkspaceTrusted", "group": "connection@1" },
+        { "command": "rocketbrain.dbServices.revealSession", "when": "view == rocketbrain.dbServices && viewItem =~ /^rocketbrain\\.dbServiceSession/ && isWorkspaceTrusted", "group": "navigation@1" },
+        { "command": "rocketbrain.dbServices.closeSession", "when": "view == rocketbrain.dbServices && viewItem =~ /^rocketbrain\\.dbServiceSessionDedicated/ && isWorkspaceTrusted", "group": "connection@1" },
+        { "command": "rocketbrain.dbServices.commit", "when": "view == rocketbrain.dbServices && viewItem =~ /^rocketbrain\\.dbServiceSession(Dedicated|Active)Tx$/ && isWorkspaceTrusted", "group": "transaction@1" },
+        { "command": "rocketbrain.dbServices.rollback", "when": "view == rocketbrain.dbServices && viewItem =~ /^rocketbrain\\.dbServiceSession(Dedicated|Active)Tx$/ && isWorkspaceTrusted", "group": "transaction@2" },
+        { "command": "rocketbrain.dbServices.jumpToClient", "when": "view == rocketbrain.dbServices && viewItem == rocketbrain.dbServiceClient && isWorkspaceTrusted", "group": "navigation@1" },
+        { "command": "rocketbrain.dbServices.openOutput", "when": "view == rocketbrain.dbServices && isWorkspaceTrusted && viewItem =~ /^rocketbrain\\.dbService(Session|Source)/", "group": "output@1" },
+        { "command": "rocketbrain.java.findUsages.pin", "when": "view == rocketbrain.java.findResults && (viewItem == rocketbrain.findUsages.session || viewItem == rocketbrain.findUsages.pinned)", "group": "navigation@1" },
+        { "command": "rocketbrain.java.maven.reload", "when": "view == rocketbrain.mavenProjects && viewItem == rocketbrainBuildTool.maven.project && isWorkspaceTrusted", "group": "project@1" },
+        { "command": "rocketbrain.java.maven.openBuildFile", "when": "view == rocketbrain.mavenProjects && viewItem == rocketbrainBuildTool.maven.project && isWorkspaceTrusted", "group": "project@2" },
+        { "command": "rocketbrain.java.maven.dependencies", "when": "view == rocketbrain.mavenProjects && viewItem == rocketbrainBuildTool.maven.project && isWorkspaceTrusted", "group": "project@3" },
+        { "command": "rocketbrain.java.maven.runTask", "when": "view == rocketbrain.mavenProjects && viewItem == rocketbrainBuildTool.maven.task && isWorkspaceTrusted", "group": "run@1" },
+        { "command": "rocketbrain.java.gradle.reload", "when": "view == rocketbrain.gradleProjects && viewItem == rocketbrainBuildTool.gradle.project && isWorkspaceTrusted", "group": "project@1" },
+        { "command": "rocketbrain.java.gradle.openBuildFile", "when": "view == rocketbrain.gradleProjects && viewItem == rocketbrainBuildTool.gradle.project && isWorkspaceTrusted", "group": "project@2" },
+        { "command": "rocketbrain.java.gradle.dependencies", "when": "view == rocketbrain.gradleProjects && viewItem == rocketbrainBuildTool.gradle.project && isWorkspaceTrusted", "group": "project@3" },
+        { "command": "rocketbrain.java.gradle.runTask", "when": "view == rocketbrain.gradleProjects && viewItem == rocketbrainBuildTool.gradle.task && isWorkspaceTrusted", "group": "run@1" },
+        { "command": "rocketbrain.java.gradle.discoverTasks", "when": "view == rocketbrain.gradleProjects && viewItem == rocketbrainBuildTool.gradle.loadTasks && isWorkspaceTrusted", "group": "run@1" },
+        { "command": "rocketbrain.java.findUsages.rerun", "when": "view == rocketbrain.java.findResults && (viewItem == rocketbrain.findUsages.session || viewItem == rocketbrain.findUsages.pinned)", "group": "navigation@2" },
+        { "command": "rocketbrain.java.findUsages.close", "when": "view == rocketbrain.java.findResults && (viewItem == rocketbrain.findUsages.session || viewItem == rocketbrain.findUsages.pinned)", "group": "navigation@3" },
+        { "command": "rocketbrain.java.findUsages.jump", "when": "view == rocketbrain.java.findResults && viewItem == rocketbrain.findUsages.target", "group": "navigation@1" },
         { "command": "rocketbrain.db.editAsTable", "when": "view == rocketbrain.dbFiles && viewItem == rocketbrain.dbFiles.file && (resourceExtname == .csv || resourceExtname == .tsv || resourceExtname == .xlsx) && isWorkspaceTrusted", "group": "navigation@1" },
         { "command": "rocketbrain.db.files.newScratch", "when": "view == rocketbrain.dbFiles && viewItem == rocketbrain.dbFiles.scratches && isWorkspaceTrusted", "group": "navigation@1" },
         { "command": "rocketbrain.db.files.newConsole", "when": "view == rocketbrain.dbFiles && viewItem == rocketbrain.dbFiles.consoles && isWorkspaceTrusted", "group": "navigation@1" },
+        { "command": "rocketbrain.db.files.newConsole", "when": "view == rocketbrain.dbFiles && (viewItem == rocketbrain.dbFiles.consoleSource || viewItem == rocketbrain.dbFiles.consoleDirectory) && isWorkspaceTrusted", "group": "navigation@1" },
+        { "command": "rocketbrain.db.files.newDirectory", "when": "view == rocketbrain.dbFiles && (viewItem == rocketbrain.dbFiles.consoleSource || viewItem == rocketbrain.dbFiles.consoleDirectory) && isWorkspaceTrusted", "group": "new@1" },
         { "command": "rocketbrain.db.files.openConsole", "when": "view == rocketbrain.dbFiles && viewItem == rocketbrain.dbFiles.console && isWorkspaceTrusted", "group": "navigation@1" },
+        { "command": "rocketbrain.db.files.renameConsole", "when": "view == rocketbrain.dbFiles && viewItem == rocketbrain.dbFiles.console && isWorkspaceTrusted", "group": "refactor@1" },
+        { "command": "rocketbrain.db.files.duplicateConsole", "when": "view == rocketbrain.dbFiles && viewItem == rocketbrain.dbFiles.console && isWorkspaceTrusted", "group": "refactor@2" },
+        { "command": "rocketbrain.db.files.moveConsole", "when": "view == rocketbrain.dbFiles && viewItem == rocketbrain.dbFiles.console && isWorkspaceTrusted", "group": "refactor@3" },
+        { "command": "rocketbrain.db.files.deleteConsole", "when": "view == rocketbrain.dbFiles && viewItem == rocketbrain.dbFiles.console && isWorkspaceTrusted", "group": "delete@1" },
         { "command": "rocketbrain.db.project.attachDirectory", "when": "view == rocketbrain.dbFiles && viewItem == rocketbrain.dbFiles.projectRoot && isWorkspaceTrusted", "group": "navigation@2" },
         { "command": "rocketbrain.java.importProject", "when": "view == rocketbrain.project && rocketbrain.workspaceMode == intellij && resourceScheme == file", "group": "project@1" },
+        { "command": "rocketbrain.project.newItem", "when": "view == rocketbrain.project && rocketbrain.workspaceMode == intellij && viewItem == rocketbrain.project.directory && isWorkspaceTrusted", "group": "new@1" },
+        { "command": "rocketbrain.project.preview", "when": "view == rocketbrain.project && rocketbrain.workspaceMode == intellij && viewItem == rocketbrain.project.file", "group": "navigation@1" },
+        { "command": "rocketbrain.project.openInRightSplit", "when": "view == rocketbrain.project && rocketbrain.workspaceMode == intellij && viewItem == rocketbrain.project.file", "group": "navigation@2" },
+        { "command": "rocketbrain.project.contextMenu", "when": "view == rocketbrain.project && rocketbrain.workspaceMode == intellij && resourceScheme == file", "group": "navigation@9" },
         { "command": "rocketbrain.sql.runPickedFile", "when": "view == rocketbrain.project && rocketbrain.workspaceMode == datagrip && resourceExtname == .sql && isWorkspaceTrusted", "group": "run@1" },
         { "command": "rocketbrain.bookmarks.toggleResource", "when": "view == rocketbrain.project && rocketbrain.bookmarks.available", "group": "bookmarks@1" },
         { "command": "rocketbrain.bookmarks.assignResource", "when": "view == rocketbrain.project && rocketbrain.bookmarks.available", "group": "bookmarks@2" },
         { "command": "rocketbrain.bookmarks.moveToList", "when": "view == rocketbrain.bookmarks.view && viewItem == rocketbrain.bookmark", "group": "bookmarks@1" },
         { "command": "rocketbrain.bookmarks.removeFromView", "when": "view == rocketbrain.bookmarks.view && viewItem == rocketbrain.bookmark", "group": "bookmarks@2" },
         { "command": "rocketbrain.bookmarks.deleteList", "when": "view == rocketbrain.bookmarks.view && viewItem == rocketbrain.bookmarkList", "group": "bookmarks@1" },
-        { "command": "rocketbrain.openTable", "when": "view == rocketbrain.databases && viewItem == rocketbrain.table && !rocketbrain.offlineMetadataActive && (!rocketbrain.mysqlConnected || isWorkspaceTrusted)", "group": "inline@1" },
+        { "command": "rocketbrain.openTable", "when": "view == rocketbrain.databases && viewItem == rocketbrain.table && !rocketbrain.mysqlConnected", "group": "inline@1" },
+        { "command": "rocketbrain.db.explorer.editData", "when": "view == rocketbrain.databases && viewItem == rocketbrain.table && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive && isWorkspaceTrusted", "group": "inline@1" },
         { "command": "rocketbrain.schemaCatalog.hide", "when": "view == rocketbrain.schemaCatalog && viewItem == rocketbrain.schemaCatalogObject", "group": "catalog" },
-        { "command": "rocketbrain.db.refreshObjectMetadata", "when": "view == rocketbrain.databases && viewItem == rocketbrain.table && rocketbrain.mysqlConnected && isWorkspaceTrusted", "group": "schema" },
+        { "command": "rocketbrain.db.explorer.refresh", "when": "view == rocketbrain.databases && (viewItem == rocketbrain.table || viewItem == rocketbrain.schema || viewItem == rocketbrain.connectionProfile || viewItem == rocketbrain.database) && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive && isWorkspaceTrusted", "group": "navigation@2" },
         { "command": "rocketbrain.openTableSnapshot", "when": "view == rocketbrain.databases && viewItem == rocketbrain.table && rocketbrain.mysqlConnected && isWorkspaceTrusted", "group": "rocketbrain" },
         { "command": "rocketbrain.sshWorkspace.upload", "when": "view == rocketbrain.sshWorkspace && viewItem == rocketbrain.sshFile && isWorkspaceTrusted" },
         { "command": "rocketbrain.docker.lifecycle", "when": "view == rocketbrain.docker && viewItem == rocketbrain.docker.container && isWorkspaceTrusted", "group": "rocketbrain" },
@@ -2310,9 +2586,9 @@
         { "command": "rocketbrain.kubernetes.scaleDeployment", "when": "view == rocketbrain.kubernetes && viewItem == rocketbrain-kube-deployment && isWorkspaceTrusted", "group": "rocketbrain" },
         { "command": "rocketbrain.kubernetes.reviewHelmRollback", "when": "view == rocketbrain.kubernetes && viewItem == rocketbrain-helm-release && isWorkspaceTrusted", "group": "rocketbrain" },
         {
-          "command": "rocketbrain.db.openObjectSource",
+          "command": "rocketbrain.db.explorer.goToDdl",
           "when": "view == rocketbrain.databases && viewItem == rocketbrain.table && rocketbrain.mysqlConnected && isWorkspaceTrusted",
-          "group": "schema"
+          "group": "navigation@1"
         },
         {
           "command": "rocketbrain.db.inspectViewImpact",
@@ -2340,25 +2616,15 @@
           "group": "data"
         },
         {
-          "command": "rocketbrain.schema.exportDdl",
+          "command": "rocketbrain.db.explorer.diagram",
           "when": "view == rocketbrain.databases && viewItem == rocketbrain.table && rocketbrain.mysqlConnected && isWorkspaceTrusted",
-          "group": "schema"
+          "group": "diagrams"
         },
+        { "submenu": "rocketbrain.db.sqlScriptsMenu", "when": "view == rocketbrain.databases && (viewItem == rocketbrain.table || viewItem == rocketbrain.schema) && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive && isWorkspaceTrusted", "group": "sql" },
         {
-          "command": "rocketbrain.schema.diagram",
-          "when": "view == rocketbrain.databases && viewItem == rocketbrain.table && rocketbrain.mysqlConnected && isWorkspaceTrusted",
-          "group": "schema"
-        },
-        { "submenu": "rocketbrain.db.sqlScriptsMenu", "when": "view == rocketbrain.databases && (viewItem == rocketbrain.table || viewItem == rocketbrain.database || viewItem == rocketbrain.connectionProfile) && rocketbrain.mysqlConnected && isWorkspaceTrusted", "group": "schema" },
-        {
-          "command": "rocketbrain.schema.renameTable",
-          "when": "view == rocketbrain.databases && viewItem == rocketbrain.table",
-          "group": "schema"
-        },
-        {
-          "command": "rocketbrain.schema.renameColumn",
-          "when": "view == rocketbrain.databases && viewItem == rocketbrain.table",
-          "group": "schema"
+          "command": "rocketbrain.db.explorer.rename",
+          "when": "view == rocketbrain.databases && viewItem == rocketbrain.table && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive && isWorkspaceTrusted",
+          "group": "object"
         },
         {
           "command": "rocketbrain.java.workbench.resync",
@@ -2413,9 +2679,12 @@
           "when": "view == rocketbrain.javaProjects && viewItem == rocketbrainJavaRunConfiguration",
           "group": "configuration"
         },
-        { "command": "rocketbrain.connections.connect", "when": "(view == rocketbrain.databases || view == rocketbrain.connections) && viewItem == rocketbrain.connectionProfile && isWorkspaceTrusted", "group": "inline@1" },
-        { "command": "rocketbrain.connections.openDedicatedConsole", "when": "(view == rocketbrain.databases || view == rocketbrain.connections) && viewItem == rocketbrain.connectionProfile && isWorkspaceTrusted", "group": "inline@2" },
-        { "command": "rocketbrain.connections.disconnectSelectedSource", "when": "(view == rocketbrain.databases || view == rocketbrain.connections) && viewItem == rocketbrain.connectionProfile && isWorkspaceTrusted", "group": "connection@1" },
+        { "command": "rocketbrain.connections.connect", "when": "view == rocketbrain.connections && viewItem == rocketbrain.connectionProfile && isWorkspaceTrusted", "group": "inline@1" },
+        { "command": "rocketbrain.connections.openDedicatedConsole", "when": "view == rocketbrain.connections && viewItem == rocketbrain.connectionProfile && isWorkspaceTrusted", "group": "inline@2" },
+        { "command": "rocketbrain.connections.disconnectSelectedSource", "when": "view == rocketbrain.connections && viewItem == rocketbrain.connectionProfile && isWorkspaceTrusted", "group": "connection@1" },
+        { "command": "rocketbrain.db.explorer.connectSource", "when": "view == rocketbrain.databases && viewItem == rocketbrain.connectionProfile && isWorkspaceTrusted", "group": "inline@1" },
+        { "command": "rocketbrain.db.explorer.newConsole", "when": "view == rocketbrain.databases && (viewItem == rocketbrain.connectionProfile || viewItem == rocketbrain.database || viewItem == rocketbrain.schema || viewItem == rocketbrain.table || viewItem == rocketbrain.tableColumn) && isWorkspaceTrusted", "group": "inline@2" },
+        { "command": "rocketbrain.db.explorer.disconnectSource", "when": "view == rocketbrain.databases && viewItem == rocketbrain.connectionProfile && isWorkspaceTrusted", "group": "connection@1" },
         { "command": "rocketbrain.connections.revealSession", "when": "(view == rocketbrain.databases || view == rocketbrain.connections) && viewItem == rocketbrain.connectionSession && isWorkspaceTrusted", "group": "inline@1" },
         { "command": "rocketbrain.jdbc.openProfile", "when": "view == rocketbrain.databases && viewItem == rocketbrain.jdbcProfile && isWorkspaceTrusted", "group": "inline@1" },
         { "command": "rocketbrain.jdbc.newQuery", "when": "view == rocketbrain.databases && viewItem == rocketbrain.jdbcProfileActive && isWorkspaceTrusted", "group": "inline@1" },
@@ -2442,38 +2711,56 @@
         },
         {
           "command": "rocketbrain.connections.edit",
-          "when": "(view == rocketbrain.databases || view == rocketbrain.connections) && viewItem == rocketbrain.connectionProfile",
+          "when": "view == rocketbrain.connections && viewItem == rocketbrain.connectionProfile",
           "group": "connection"
         },
         {
           "command": "rocketbrain.connections.duplicate",
-          "when": "(view == rocketbrain.databases || view == rocketbrain.connections) && viewItem == rocketbrain.connectionProfile && isWorkspaceTrusted",
+          "when": "view == rocketbrain.connections && viewItem == rocketbrain.connectionProfile && isWorkspaceTrusted",
           "group": "connection"
         },
         {
           "command": "rocketbrain.connections.selectSchema",
-          "when": "(view == rocketbrain.databases || view == rocketbrain.connections) && viewItem == rocketbrain.connectionProfile",
+          "when": "view == rocketbrain.connections && viewItem == rocketbrain.connectionProfile",
           "group": "connection"
         },
         {
           "command": "rocketbrain.connections.remove",
-          "when": "(view == rocketbrain.databases || view == rocketbrain.connections) && viewItem == rocketbrain.connectionProfile",
+          "when": "view == rocketbrain.connections && viewItem == rocketbrain.connectionProfile",
           "group": "connection"
         },
-        {
-          "command": "rocketbrain.schema.editTable",
-          "when": "view == rocketbrain.databases && viewItem == rocketbrain.table",
-          "group": "schema"
-        },
-        { "command": "rocketbrain.java.newFileFromTemplate", "when": "view == rocketbrain.project && viewItem == rocketbrain.project.directory && isWorkspaceTrusted", "group": "navigation@1" },
+        { "command": "rocketbrain.db.explorer.properties", "when": "view == rocketbrain.databases && viewItem == rocketbrain.connectionProfile && isWorkspaceTrusted", "group": "connection@2" },
+        { "command": "rocketbrain.db.explorer.duplicateSource", "when": "view == rocketbrain.databases && viewItem == rocketbrain.connectionProfile && isWorkspaceTrusted", "group": "connection@3" },
+        { "command": "rocketbrain.db.explorer.selectSchema", "when": "view == rocketbrain.databases && viewItem == rocketbrain.connectionProfile && isWorkspaceTrusted", "group": "connection@4" },
+        { "command": "rocketbrain.db.explorer.removeSource", "when": "view == rocketbrain.databases && viewItem == rocketbrain.connectionProfile && isWorkspaceTrusted", "group": "connection@5" },
+        { "command": "rocketbrain.db.explorer.newTable", "when": "view == rocketbrain.databases && viewItem == rocketbrain.schema && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive && isWorkspaceTrusted", "group": "new@1" },
+        { "command": "rocketbrain.db.explorer.modifyTable", "when": "view == rocketbrain.databases && (viewItem == rocketbrain.table || viewItem == rocketbrain.tableColumn) && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive && isWorkspaceTrusted", "group": "object@2" },
+        { "command": "rocketbrain.db.explorer.importData", "when": "view == rocketbrain.databases && viewItem == rocketbrain.table && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive && isWorkspaceTrusted", "group": "import" },
+        { "command": "rocketbrain.db.explorer.goToDdl", "when": "view == rocketbrain.databases && viewItem == rocketbrain.tableColumn && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive && isWorkspaceTrusted", "group": "navigation@1" },
+        { "command": "rocketbrain.db.explorer.rename", "when": "view == rocketbrain.databases && viewItem == rocketbrain.tableColumn && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive && isWorkspaceTrusted", "group": "object@1" },
+        { "command": "rocketbrain.db.explorer.diagram", "when": "view == rocketbrain.databases && (viewItem == rocketbrain.connectionProfile || viewItem == rocketbrain.schema || viewItem == rocketbrain.database) && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive && isWorkspaceTrusted", "group": "diagrams" },
         { "command": "rocketbrain.java.workbench.exportSharedRun", "when": "view == rocketbrain.javaProjects && isWorkspaceTrusted && viewItem == rocketbrainJavaRunConfiguration", "group": "configuration@2" },
-        { "command": "rocketbrain.db.copyObjectReference", "when": "view == rocketbrain.databases && (viewItem == rocketbrain.table || viewItem == rocketbrain.tableColumn) && !rocketbrain.offlineMetadataActive && (!rocketbrain.mysqlConnected || isWorkspaceTrusted)", "group": "copy@1" },
+        { "command": "rocketbrain.db.explorer.copyReference", "when": "view == rocketbrain.databases && viewItem == rocketbrain.connectionProfile", "group": "copy@1" },
+        { "command": "rocketbrain.db.explorer.copyReference", "when": "view == rocketbrain.databases && (viewItem == rocketbrain.database || viewItem == rocketbrain.schema || viewItem == rocketbrain.table || viewItem == rocketbrain.tableColumn) && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive && isWorkspaceTrusted", "group": "copy@1" },
+        { "command": "rocketbrain.db.copyObjectReference", "when": "view == rocketbrain.databases && (viewItem == rocketbrain.table || viewItem == rocketbrain.tableColumn) && !rocketbrain.mysqlConnected", "group": "copy@1" },
         { "command": "rocketbrain.schemaCatalog.copyReference", "when": "view == rocketbrain.schemaCatalog && (viewItem == rocketbrain.schemaCatalogSchema || viewItem == rocketbrain.schemaCatalogObject)", "group": "copy@1" },
         { "command": "rocketbrain.schemaCatalog.open", "when": "view == rocketbrain.schemaCatalog && viewItem == rocketbrain.schemaCatalogObject", "group": "navigation@1" }
       ]
     },
     "keybindings": [
-      { "command": "rocketbrain.desktop.dataSourcesDialog", "key": "ctrl+alt+shift+s", "when": "rocketbrain.workspaceMode == database && !inputFocus && !inQuickOpen && !terminalFocus" },
+      { "command": "rocketbrain.project.previousView", "key": "alt+left", "when": "rocketbrain.workspaceMode == intellij && focusedView == rocketbrain.project && listFocus && !inputFocus" },
+      { "command": "rocketbrain.project.nextView", "key": "alt+right", "when": "rocketbrain.workspaceMode == intellij && focusedView == rocketbrain.project && listFocus && !inputFocus" },
+      { "command": "rocketbrain.project.preview", "key": "space", "when": "rocketbrain.workspaceMode == intellij && focusedView == rocketbrain.project && listFocus && rocketbrain.project.fileSelected && !inputFocus" },
+      { "command": "rocketbrain.project.openSelected", "key": "enter", "when": "rocketbrain.workspaceMode == intellij && focusedView == rocketbrain.project && listFocus && rocketbrain.project.fileSelected && !inputFocus" },
+      { "command": "rocketbrain.project.openInRightSplit", "key": "shift+enter", "when": "rocketbrain.workspaceMode == intellij && focusedView == rocketbrain.project && listFocus && rocketbrain.project.fileSelected && !inputFocus" },
+      { "command": "rocketbrain.project.newItem", "key": "alt+insert", "when": "rocketbrain.workspaceMode == intellij && focusedView == rocketbrain.project && listFocus && rocketbrain.project.directorySelected && isWorkspaceTrusted && !inputFocus" },
+      { "command": "rocketbrain.db.files.newConsole", "key": "ctrl+shift+q", "when": "rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted && (focusedView == rocketbrain.dbFiles || focusedView == rocketbrain.databases) && !inputFocus" },
+      { "command": "rocketbrain.db.files.renameConsole", "key": "shift+f6", "when": "rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted && focusedView == rocketbrain.dbFiles && rocketbrain.dbFiles.consoleSelected" },
+      { "command": "rocketbrain.db.files.renameConsole", "key": "shift+f6", "when": "rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted && editorTextFocus && rocketbrain.dbFiles.managedConsoleActive" },
+      { "command": "rocketbrain.db.files.duplicateConsole", "key": "ctrl+d", "when": "rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted && focusedView == rocketbrain.dbFiles && rocketbrain.dbFiles.consoleSelected" },
+      { "command": "rocketbrain.db.files.deleteConsole", "key": "delete", "when": "rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted && focusedView == rocketbrain.dbFiles && rocketbrain.dbFiles.consoleSelected" },
+      { "command": "rocketbrain.desktop.projectStructureDialog", "key": "ctrl+alt+shift+s", "when": "rocketbrain.workspaceMode == intellij && (!inputFocus || editorTextFocus) && !inQuickOpen && !terminalFocus" },
+      { "command": "rocketbrain.desktop.dataSourcesDialog", "key": "ctrl+alt+shift+s", "when": "rocketbrain.workspaceMode == datagrip && !inputFocus && !inQuickOpen && !terminalFocus && !(listFocus && (focusedView == rocketbrain.databases || focusedView == rocketbrain.connections) && rocketbrain.connections.sourceSelected)" },
       { "command": "rocketbrain.contextActions", "key": "ctrl+shift+f8 a", "mac": "cmd+shift+f8 a", "when": "rocketbrain.keyboardProfile.enabled && workspaceFolderCount > 0 && !inQuickOpen && !terminalFocus && (!inputFocus || editorTextFocus)" },
       { "command": "rocketbrain.searchEverywhere", "key": "ctrl+shift+f8 s", "mac": "cmd+shift+f8 s", "when": "rocketbrain.keyboardProfile.enabled && workspaceFolderCount > 0 && !inQuickOpen && !terminalFocus && (!inputFocus || editorTextFocus)" },
       { "command": "rocketbrain.recentFiles", "key": "ctrl+shift+f8 r", "mac": "cmd+shift+f8 r", "when": "rocketbrain.keyboardProfile.enabled && workspaceFolderCount > 0 && !inQuickOpen && !terminalFocus && (!inputFocus || editorTextFocus) && workspaceFolderCount > 0" },
@@ -2763,6 +3050,12 @@
     "configuration": {
       "title": "Rocketbrain",
       "properties": {
+        "rocketbrain.database.openResultsInNewTab": {
+          "type": "boolean",
+          "default": false,
+          "scope": "resource",
+          "description": "Database | Query Execution: open each SELECT query result in a new tab. When off, an unpinned result from the same SQL editor and session is replaced; pinned results are retained."
+        },
         "rocketbrain.docker.registryPermissionProfiles": {
           "type": "array",
           "default": [],

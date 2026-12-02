@@ -1,5 +1,7 @@
 # Java 프로젝트 가져오기·GitHub Enterprise 복제 경로 정적 대조
 
+> 이 문서는 초기 소스 상태를 기록한다. 이후 Import 대기 상태 자동 재개와 중앙 Clone 창이 추가됐고, Java `Open`도 모델 검토로 연결됐다. 현재 소스 범위는 [Java 프로젝트 열기](java-open-project-source-round-20261202.md)와 [복제·가져오기](clone-import-source-round-20261202.md)를 참조한다.
+
 2026-12-02의 Rocketbrain 소스와 기존 설치본 관찰을 분리해 기록한다. 사용자가 보고한 GitHub Enterprise 프로젝트 가져오기 실패는 이 정적 대조에서 재현하지 않았다. 원본 IntelliJ 기준은 [2026.3 기능 후보](idea-official-gap-triage-20261202.json)의 `IDEA-OFFICIAL-GAP-024`~`033`, [Enterprise 흐름](idea-functional-inventory-20261202.json)의 `IDEA-GAP-GHE-IMPORT-001`에 둔다. 현재 Rocketbrain 설치본의 앞부분만 확인한 내용은 [기존 비교](desktop-ui-parity-baseline-20261202.md)와 [잠금 화면 재현 조사](ghe-clone-installed-repro-20261202.md)에 있다.
 
 ## 현재 소스의 진입·연결

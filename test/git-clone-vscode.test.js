@@ -167,17 +167,17 @@ test('clone cancellation and status stay distinct from successful clone', async 
   } finally { app.registration.dispose(); }
 });
 
-test('open handoff uses Java Import for trusted projects and plain folder for Safe Mode or unsupported Java', async () => {
+test('open handoff uses Java Open for trusted projects and plain folder for Safe Mode or unsupported Java', async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-clone-open-test-'));
   try {
     await fs.mkdir(path.join(root, '.git'));
     let response = { status: 'opened', requiresContinuation: true };
-    const app = harness({ commandResult: name => name === 'rocketbrain.java.importProject' ? response : undefined });
+    const app = harness({ commandResult: name => name === 'rocketbrain.java.openProject' ? response : undefined });
     try {
       const imported = await app.execute('rocketbrain.openClonedProject', { path: root, openInNewWindow: true });
       assert.equal(imported.status, 'opening');
       assert.equal(imported.requiresContinuation, true);
-      assert.deepEqual(app.calls[0], ['rocketbrain.java.importProject',
+      assert.deepEqual(app.calls[0], ['rocketbrain.java.openProject',
         { uri: { fsPath: root }, openInNewWindow: true }]);
       app.calls.length = 0;
       const safe = await app.execute('rocketbrain.openClonedProject', { path: root, safeMode: true });
@@ -187,8 +187,15 @@ test('open handoff uses Java Import for trusted projects and plain folder for Sa
       app.calls.length = 0;
       response = { status: 'unsupported' };
       await app.execute('rocketbrain.openClonedProject', { path: root });
-      assert.equal(app.calls[0][0], 'rocketbrain.java.importProject');
+      assert.equal(app.calls[0][0], 'rocketbrain.java.openProject');
       assert.equal(app.calls[1][0], 'vscode.openFolder');
+      app.calls.length = 0;
+      response = { status: 'opened', model: 'folder' };
+      const repositoryRoot = await app.execute('rocketbrain.openClonedProject', { path: root });
+      assert.deepEqual(repositoryRoot, { status: 'opening', path: root,
+        requiresContinuation: false, model: 'folder' });
+      assert.equal(app.calls.length, 1);
+      assert.equal(app.calls[0][0], 'rocketbrain.java.openProject');
       app.calls.length = 0;
       response = { status: 'setup-needed' };
       const setup = await app.execute('rocketbrain.openClonedProject', { path: root });

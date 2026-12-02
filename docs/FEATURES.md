@@ -1,8 +1,8 @@
 # 기능별 현재 상태
 
-Rocketbrain 확장 0.186.0과 Desktop 0.32.0 소스 기준. IntelliJ IDEA 120개와 DataGrip 96개, 총 216개 항목을 유지한다. [0.28.1 개발 채널 릴리스](https://github.com/Fenrindale/Rocketbrain/releases/tag/desktop-v0.28.1)를 공개했고, 최신 안정 릴리스는 0.26.0이다.
+Rocketbrain 확장 0.188.0과 Desktop 0.34.0 소스 기준. IntelliJ IDEA 120개와 DataGrip 96개, 총 216개 항목을 유지한다. [0.28.1 개발 채널 릴리스](https://github.com/Fenrindale/Rocketbrain/releases/tag/desktop-v0.28.1)를 공개했고, 최신 안정 릴리스는 0.26.0이다.
 
-0.32.0은 전체 오프라인 회귀와 격리 설치 파일 일치 검사를 통과했다. 화면 잠금 때문에 새 설치본의 버튼·키 입력은 검증하지 못했고 GitHub Releases에는 아직 게시하지 않았다. [패키지 검증 범위](desktop-0320-package-verification-20261202.md)
+0.34.0 첫·세 번째 격리 후보에서는 Settings·DB 콘솔·Java 저장소의 시작 오류를 발견해 수정했다. 네 번째 후보는 설치·해시와 시작 로그 오류 0건을 확인했다. 화면 잠금 때문에 원본 제품과 설치본의 버튼·키 입력 대조는 아직 0건이며 GitHub Releases에는 게시하지 않았다. [0.32.0 검사](desktop-0320-package-verification-20261202.md) · [0.33.0 검사](desktop-0330-package-verification-20261202.md) · [0.34.0 검사](desktop-0340-package-verification-20261203.md)
 
 **216개는 원본 제품의 전체 기능 목록이 아니라 이전에 선정한 주요 작업 주제다.** 현재 원본 화면·팝업·결과의 전수 관찰과 독립 앱의 같은 흐름 검증을 다시 진행한다. 과거 `implemented` 및 키맵 `linked` 표시를 전체 완성률로 해석하지 않는다. [전수조사 현황](reference-audit-status-20261202.md) · [목표와 완료 조건](parity-goal-plan-20261202.md) · [216행 정적 근거 원장](functional-parity-ledger-20261202.md) · [IDEA 120행 원본 관찰](idea-functional-inventory-20261202.md) · [DataGrip 96행 원본 관찰](datagrip-functional-inventory-20261202.md)
 
@@ -15,6 +15,8 @@ Rocketbrain 확장 0.186.0과 Desktop 0.32.0 소스 기준. IntelliJ IDEA 120개
 IntelliJ 프로젝트 가져오기는 기존 기능표에 독립 흐름으로 기록되지 않았다. Home 진입점과 이미 열린 Project 창만 직접 관찰했고, 선택·신뢰·JDK·동기화·완료 화면은 [프로젝트 가져오기 재점검](idea-project-import-audit-20261201.md)에 개발·검증 항목으로 분리했다.
 
 Clone 중앙 창과 실제 Git 복제, 창 전환 뒤 Java Import 재개를 새 소스에 연결했다. **현재 설치본에서 직접 누른 결과는 아직 없고** 원본과의 동등성도 판정하지 않았다. [구현·테스트 범위와 남은 확인](clone-import-source-round-20261202.md)
+
+Java Home·프로젝트 위젯·File의 `Open`은 빌드 파일과 폴더를 선택해 모델 검토 또는 일반 폴더 열기로 이어진다. 소스 테스트를 통과했으며 설치본 클릭은 미검증이다. [열기 경로](java-open-project-source-round-20261202.md)
 
 Java·Kotlin·빈 프로젝트의 중앙 New Project 마법사를 Home·File·Project 메뉴에 연결했다. 생성과 취소, 신뢰·창 선택까지 소스 테스트를 통과했으나 새 설치본 클릭은 미검증이다. [구현 범위와 남은 동선](new-project-source-round-20261202.md)
 
@@ -32,7 +34,11 @@ Java 시작 실패 뒤 정의 요청 재시도를 고쳤고 디버거 팩터리�
 
 IntelliJ·DataGrip의 우선 화면 25개를 각각 일곱 개의 검증 관문으로 세분화했다. 현재 동일 흐름의 원본·설치본 대조를 끝낸 관문은 없다. [화면·DB 공급자 감사](p0-screen-contracts-provider-audit-20261202.md) · [2차](p0-screen-contracts-round2-20261202.md) · [3차](p0-screen-contracts-round3-20261202.md) · [4차](p0-screen-contracts-round4-20261202.md) · [5차](p0-screen-contracts-round5-20261202.md)
 
-기존 216개 기능 주제, 독립 워크플로 172개, P0 화면 25개와 DB 공급자 51종의 적용 단계를 [요구사항 전수 원장](requirements-coverage-ledger-20261202.md)에 분리했다. 216개 기존 주제의 상세 7관문 계약과 현재 설치본 관찰은 아직 작성·검증되지 않았다.
+기존 216개 기능 주제, 독립 워크플로 172개, P0 화면 25개와 DB 공급자 51종의 적용 단계를 [요구사항 전수 원장](requirements-coverage-ledger-20261202.md)에 분리했다. 기존 주제 216개와 보충 흐름 6개 모두 공식 문서 기반 상세 7관문 계약을 작성했다. 현재 설치본에서 원본과 같은 조건으로 관찰한 관문은 0개다.
+
+P0 화면 25개의 현재 **소스 경로**는 진입점·화면·결과가 제한된 범위에서 있는 것 13개, 주 화면 또는 결과가 빠진 것 12개로 판정했다. 이는 설치본 동등성 수치가 아니다. 이번 소스에는 Project 미리보기, Search Everywhere, Settings/Plugins, Java Debug·Test Results·Git Log·Commit·Maven·Gradle, DataGrip Services·탐색기·쿼리 콘솔 파일·Query Plan 화면을 연결했다. [화면별 소스 감사](p0-source-gap-audit-20261202.json) · [가져오기→탐색 연속 검수표](idea-import-navigation-journey-audit-20261203.md)
+
+DataGrip 테이블 결과의 WHERE·ORDER BY 바, 조건 이력, 로컬·서버 정렬 전환과 서버 재조회의 Database Output 기록을 소스로 연결했다. 바는 제한된 조건 문법만 받으며 원본 팝업·임의 SQL 조건과의 동등성은 미검증이다. [범위와 검사](datagrip-where-order-toolbar-source-20261203.md)
 
 두 제품의 설치본 초기 화면을 다시 관찰하고 216개 항목을 사용자 흐름에 매핑했다. 독립 흐름이 빠졌거나 과도하게 묶인 6개 요구사항도 보충했다. [1.0 요구사항 기준](reference-product-requirements-20261201.md)에 직접 본 화면과 공식 문서에서만 확인한 동작을 구분했다. [행별 등록부](reference-requirements-20261201.json)에는 기존 범위와 이번 관찰·동등성 미판정 상태를 남겼다.
 
@@ -41,6 +47,8 @@ IntelliJ·DataGrip의 우선 화면 25개를 각각 일곱 개의 검증 관문�
 IDEA-015의 Ctrl+클릭 실패를 0.28.1에서 다시 조사했다. 설치된 IntelliJ IDEA 2026.3의 링크·선언 미리보기·새 탭 이동·뒤로 가기를 [직접 관찰](idea-ctrl-click-observation-20261202.md)했다. Rocketbrain에서는 Gradle 8.4를 Java 25로 가져오던 호환성 문제와 시작 중 첫 클릭이 인덱싱 전에 소멸하는 문제를 수정했다. **0.28.1 격리 설치본의 17모듈 Gradle 프로젝트에서 시작 중 한 번 누른 Ctrl+클릭이 추가 입력 없이 82.2초 후 선언으로 이동했다.** 준비 후 링크·소스 선언 팝업·모듈 간 이동·뒤로 가기·JDK 정의 열기와 Database 모드로 연 Spring Maven 프로젝트의 Java 선언 이동도 확인했다. [실제 설치본 검증과 남은 범위](java-ctrl-click-0281-installed-verification-20261202.md)
 
 사용자의 실제 Rocketbrain 환경에서는 **모든 Java 메서드 Ctrl+클릭이 반응하지 않는다**는 보고가 남아 있다. 위 격리 표본의 성공으로 이 문제를 해결 판정하지 않는다. 같은 환경에서 실패 상태, 엔진·프로젝트 준비 상태, 포커스와 입력 경로를 재현해 원인을 확인해야 한다.
+
+Desktop 0.34.0 첫 격리 후보의 확장 활성화에서는 DB 콘솔 저장소 오류가 Java 정의 공급자 등록 전에 발생했다. 수정 후보의 새 시작 로그에는 그 오류가 다시 없었고, 이후 소스에서는 Java 저장소의 로컬 경로 선택과 DB 초기화 실패시 Java 등록 유지를 보완했다. **후속 소스의 Ctrl+클릭 입력은 설치본에서 아직 확인하지 않았다.** [시작 오류와 설치 범위](desktop-0340-package-verification-20261203.md) · [Java 소스 수정](java-ctrl-click-storage-source-20261203.md)
 
 Desktop Windows 키맵은 JetBrains 2026.3 공식 Windows 요약표의 고유 입력·동작 400쌍을 추적한다. 이 요약표 밖의 공식 도움말 입력 후보도 최소 34개다. 기존 릴리스의 연결·입력 기록은 400개지만 **현재 0.28.1 설치본에서 같은 400개를 다시 눌러 열린 화면과 결과까지 확인한 수는 0개**다. Settings의 전체 Keymap 수와 포커스별 충돌·원본 UI 결과를 다시 대조한다. [키맵 목록](windows-keymap-audit.json) · [현재 설치본 재감사](keymap-current-audit-20261202.md) · [요약표 밖 키 조사](keymap-complete-scope-audit-20261202.md)
 
@@ -125,7 +133,7 @@ Desktop 0.24.0은 데이터 소스 전용 콘솔의 로컬 타입 자동완성�
 
 Desktop 0.25.0에서는 Java Project와 Database Explorer를 분리하고, 상단 프로젝트·브랜치·실행 구성과 View/Window 도구창 메뉴를 추가했다. 설치본에서 이름 붙인 레이아웃의 저장·전환과 이름 없는 사이드바 위치·폭의 모드별 복원·재시작을 확인했다. MySQL·MariaDB의 저장 프로필에서 SQL 콘솔과 결과 그리드로 가는 경로도 확인했다. 도구창별 독립 도킹·크기·보기 방식과 원본의 전체 화면 흐름은 부분 구현이다. [대조 기준](product-parity-baseline.md) · [관찰 기록](ui-reference-observations-20261201.md)
 
-| ID | 제품 | 기능 | 현재 판정 |
+| ID | 제품 | 기능 | 이전 확장 범위 판정 |
 | --- | --- | --- | --- |
 | IDEA-001 | IntelliJ IDEA | IDE 전체 배치·도킹·네이티브 화면 | 부분 구현 |
 | IDEA-002 | IntelliJ IDEA | 프로젝트·패키지·모듈 탐색 | 구현 |

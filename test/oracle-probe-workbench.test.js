@@ -3,7 +3,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createHash } = require('node:crypto');
-const { endpoint, registerOracleProbeWorkbench, routineSource, contextualSource } = require('../src/db/oracle-debug/probe-workbench');
+const { endpoint, registerOracleProbeWorkbench, registerOptionalOracleProbeWorkbench,
+  routineSource, contextualSource } = require('../src/db/oracle-debug/probe-workbench');
 
 const recipe = { name: 'Loopback Oracle', driver: 'Approved Thin', port: 1529, service: 'FREEPDB1',
   container: 'FREEPDB1', database: 'FREE', login: 'FIXTURE', variables: ['v_total'] };
@@ -13,6 +14,29 @@ function fixture() {
     lineCount: 4, lineAt: line => ({ range: { start: { line } } }),
     getText: range => range?.sample ?? 'PROCEDURE TEST_# IS\r\nBEGIN\r\n  NULL;\r\nEND;\r\n' };
 }
+
+test('a debugger ownership error leaves Oracle commands unregistered and Java activation unblocked', () => {
+  const ownership = Error("a DebugAdapterDescriptorFactory can only be registered from the extension that defines the 'rocketbrain-oracle-probe' debugger.");
+  let decorationsDisposed = 0, registeredCommands = 0;
+  const messages = [];
+  const vscode = {
+    ThemeColor: class {},
+    window: {
+      createTextEditorDecorationType: () => ({ dispose() { decorationsDisposed++; } }),
+      showErrorMessage(message) { messages.push(message); }
+    },
+    commands: { registerCommand() { registeredCommands++; return { dispose() {} }; } },
+    debug: { registerDebugAdapterDescriptorFactory() { throw ownership; } }
+  };
+  const options = { jdbc: {}, getMode: () => 'datagrip' };
+  assert.equal(registerOptionalOracleProbeWorkbench(vscode, options), undefined);
+  assert.equal(decorationsDisposed, 2);
+  assert.equal(registeredCommands, 0);
+  assert.equal(messages.length, 1);
+  assert.match(messages[0], /Java navigation remains available/);
+  assert.throws(() => registerOptionalOracleProbeWorkbench(vscode, options,
+    () => { throw Error('unexpected registration error'); }), /unexpected registration error/);
+});
 
 test('Oracle debugger accepts exact saved standalone source and validated loopback recipe fields', () => {
   const document = fixture();

@@ -338,7 +338,7 @@ function createConnectionProfiles({state,secrets,connect,disconnect,getActivePro
     let transferred = false;
     try {
      guard(ticket);
-     const opened = await openProfileConsole(prepared.config);
+     const opened = await openProfileConsole(prepared.config, { fileUri: input.fileUri });
      transferred = true;
      guard(ticket);
      return opened;

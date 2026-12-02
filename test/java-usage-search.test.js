@@ -136,6 +136,52 @@ test('usage search selects scope, deduplicates ranges, reveals exact bound usage
   assert.equal(kotlinAt.position.line,0);
   assert.equal(kotlinAt.position.character,5);
   assert.equal(kotlinSearch.targets[0].range.start.line,1);
+  const registered = new Map(), openedPanels = [];
+  let findView;
+  vscode.EventEmitter = class {event = () => ({dispose(){}}); fire() {} dispose() {}};
+  vscode.TreeItem = class {constructor(label,state){Object.assign(this,{label,collapsibleState:state});}};
+  vscode.TreeItemCollapsibleState = {None:0,Collapsed:1,Expanded:2};
+  vscode.commands = {registerCommand(id,handler){registered.set(id,handler);return {dispose(){registered.delete(id);}};},
+    async executeCommand(id){openedPanels.push(id);}};
+  vscode.window.createTreeView = (_id,options) => (findView={selection:[],provider:options.treeDataProvider,
+    async reveal(){},dispose(){}});
+  vscode.ThemeIcon = class {constructor(id){this.id=id;}};
+  let popupPicker;
+  vscode.window.createQuickPick = () => {
+    const events = {hide:[],accept:[],button:[]};
+    popupPicker = {items:[],buttons:[],selectedItems:[],visible:false,
+      onDidHide(handler){events.hide.push(handler);return {dispose(){}};},
+      onDidAccept(handler){events.accept.push(handler);return {dispose(){}};},
+      onDidTriggerButton(handler){events.button.push(handler);return {dispose(){}};},
+      show(){this.visible=true;},hide(){this.visible=false;for(const handler of events.hide)handler();},
+      dispose(){this.disposed=true;},accept(item){this.selectedItems=[item];for(const handler of events.accept)handler();}};
+    return popupPicker;
+  };
+  vscode.window.showErrorMessage = message => {throw Error(message);};
+  const persistent = createUsageSearch(vscode,java,(_title,work)=>work());
+  const persistentReport = await persistent.choose();
+  assert.equal(persistentReport.scope,'folder');
+  assert.equal(openedPanels[0],'workbench.view.extension.rocketbrain-find-panel');
+  const [session] = findView.provider.getChildren();
+  assert.equal(session.report,persistentReport);
+  assert.ok(findView.provider.getChildren(session).length > 0);
+  assert.equal(registered.has('rocketbrain.java.findUsages.rerun'),true);
+  const popupReport = await persistent.showPopup();
+  assert.equal(popupReport.scope,'folder');
+  assert.equal(popupPicker.visible,true);
+  const popupXml = popupPicker.items.find(item => item.target?.uri === xml.toString());
+  assert.ok(popupXml);
+  await new Promise((resolve,reject) => {
+    const timer = setTimeout(() => reject(Error('Popup navigation did not open the selected source.')),2000);
+    vscode.window.showTextDocument = async (document,options) => {
+      shown={document,options}; clearTimeout(timer); resolve();
+    };
+    popupPicker.accept(popupXml);
+  });
+  assert.equal(shown.document.uri.toString(),xml.toString());
+  assert.deepEqual(shown.options.selection.start,occurrence(fixture.files[xmlFile],fixture.fqn).start);
+  assert.equal(popupPicker.visible,false);
+  persistent.dispose();
   await fs.appendFile(xml.fsPath,'<!-- moved -->');
   await assert.rejects(service.reveal(report,xmlTarget.id),/usage location changed/);
   await assert.rejects(service.inspect({uri:source,position:classRange.start,cancellation:{isCancellationRequested:true}}),/cancelled/);

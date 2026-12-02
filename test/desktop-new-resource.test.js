@@ -45,6 +45,26 @@ test('directory creation uses the selected workspace root and refuses an existin
   }
 });
 
+test('Project New selection passes a concrete resource kind without a second type picker', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-new-resource-'));
+  const vscode = {
+    Uri: { file: uri, joinPath: (target, name) => uri(path.join(target.fsPath, name)) },
+    workspace: { isTrusted: true, getWorkspaceFolder: () => ({ uri: uri(root) }) },
+    window: {
+      async showQuickPick() { throw Error('The New type must not be picked twice.'); },
+      async showInputBox() { return 'Chosen'; },
+      async showErrorMessage(error) { throw Error(error); }
+    }
+  };
+  try {
+    const created = await newInDirectory(vscode, uri(root), () => true, undefined, { kind: 'directory' });
+    assert.equal(created.fsPath, path.join(root, 'Chosen'));
+  } finally {
+    await fs.rmdir(path.join(root, 'Chosen'));
+    await fs.rmdir(root);
+  }
+});
+
 test('query file creation enforces the SQL suffix and never replaces an owned existing file', async () => {
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-query-resource-')));
   const file = path.join(root, 'readings.sql');

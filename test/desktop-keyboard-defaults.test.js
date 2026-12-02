@@ -85,10 +85,34 @@ function evaluateProfile(compiled) {
   ]);
 }
 
+test('IDEA Find tool keys target its results view without stealing DataGrip F4 and refresh', () => {
+  const bindings = evaluateProfile(false);
+  const binding = (key, command) => bindings.find(row => row[0] === key && row[1] === command);
+  assert.match(binding('alt+3', 'workbench.view.extension.rocketbrain-find-panel')[2],
+    /rocketbrain.workspaceMode == intellij/);
+  assert.match(binding('alt+3', 'workbench.view.search')[2], /rocketbrain.workspaceMode == datagrip/);
+  assert.match(binding('f4', 'rocketbrain.java.findUsages.jump')[2],
+    /listFocus && focusedView == rocketbrain.java.findResults/);
+  assert.match(binding('ctrl+f5', 'rocketbrain.java.findUsages.rerun')[2],
+    /focusedView == rocketbrain.java.findResults/);
+  assert.ok(binding('f4', 'rocketbrain.connections.openFocusedDatabaseObject'));
+  assert.ok(binding('ctrl+f5', 'rocketbrain.db.refreshIncrementalMetadata'));
+});
+
+test('Search Everywhere direct action key has an activatable extension command', () => {
+  const manifest = require('../package.json');
+  assert.ok(manifest.activationEvents.includes('onCommand:rocketbrain.findAction'));
+  assert.ok(manifest.contributes.commands.some(row => row.command === 'rocketbrain.findAction'));
+  const bindings = evaluateProfile(false);
+  const action = bindings.find(row => row[0] === 'ctrl+shift+a' && row[1] === 'rocketbrain.findAction');
+  assert.match(action?.[2] ?? '', /!inQuickOpen.*!terminalFocus/);
+});
+
 test('Desktop source and bundled resolvers select the same familiar defaults', () => {
   const source = evaluateProfile(false);
   assert.deepEqual(source, evaluateProfile(true));
   const keys = command => source.filter(row => row[1] === command).map(row => row[0]);
+  assert.deepEqual(keys('rocketbrain.desktop.settingsDialog'), ['ctrl+alt+s']);
   assert.deepEqual(keys('editor.action.clipboardCopyAction'), ['ctrl+c']);
   assert.deepEqual(keys('cursorWordRight'), ['ctrl+right']);
   assert.deepEqual(keys('list.focusDown'), ['down']);
@@ -107,7 +131,16 @@ test('Desktop source and bundled resolvers select the same familiar defaults', (
   const secondSqlCompletion = source.find(row => row[1] === 'rocketbrain.sql.secondBasicCompletion')[2];
   assert.match(secondSqlCompletion, /editorTextFocus.*editorLangId == sql.*rocketbrain.workspaceMode == datagrip.*!editorHasSelection/);
   assert.doesNotMatch(secondSqlCompletion, /!suggestWidgetVisible/);
-  assert.deepEqual(keys('toggleSuggestionDetails'), ['ctrl+space']);
+  assert.deepEqual(keys('toggleSuggestionDetails'), ['ctrl+space','ctrl+q']);
+  assert.deepEqual(keys('rocketbrain.java.thirdBasicCompletion'), ['ctrl+space']);
+  assert.match(source.find(row=>row[1]==='rocketbrain.java.thirdBasicCompletion')[2],
+    /inQuickInput && rocketbrain\.java\.secondCompletionPicker && rocketbrain\.workspaceMode == intellij && isWorkspaceTrusted/u);
+  assert.match(source.find(row=>row[0]==='ctrl+q' && row[1]==='toggleSuggestionDetails')[2],
+    /suggestWidgetVisible && rocketbrain\.workspaceMode == intellij && editorLangId == java/u);
+  assert.match(source.find(row=>row[0]==='ctrl+q' && row[1]==='rocketbrain.desktop.previewIntention')[2],
+    /codeActionMenuVisible && rocketbrain\.workspaceMode == intellij/u);
+  assert.match(source.find(row=>row[0]==='ctrl+q' && row[1]==='editor.action.showHover')[2],
+    /!codeActionMenuVisible/u);
   assert.deepEqual(keys('rocketbrain.java.copyReference'), ['ctrl+alt+shift+c']);
   assert.deepEqual(keys('rocketbrain.project.copyReference'), ['ctrl+alt+shift+c']);
   assert.match(source.find(row=>row[1]==='rocketbrain.project.copyReference')[2],/listFocus && !editorTextFocus && focusedView == rocketbrain\.project/u);
@@ -116,6 +149,13 @@ test('Desktop source and bundled resolvers select the same familiar defaults', (
   assert.deepEqual(keys('editor.action.revealDefinition'), ['ctrl+b']);
   assert.deepEqual(keys('editor.action.goToReferences'), []);
   assert.deepEqual(keys('editor.action.referenceSearch.trigger'), ['alt+f7', 'ctrl+alt+f7']);
+  assert.deepEqual(keys('rocketbrain.java.findUsages'), ['alt+f7']);
+  assert.deepEqual(keys('rocketbrain.java.showUsagesPopup'), ['ctrl+alt+f7', 'ctrl+alt+f7']);
+  const popupRoutes = source.filter(row => row[1] === 'rocketbrain.java.showUsagesPopup');
+  assert.match(popupRoutes[0][2], /editorTextFocus.*!inQuickInput.*rocketbrain.workspaceMode == intellij.*\(editorLangId == java \|\| editorLangId == kotlin\).*isWorkspaceTrusted.*!rocketbrain.java.usagePopupVisible/);
+  assert.match(popupRoutes[1][2], /inQuickInput && rocketbrain.java.usagePopupVisible && rocketbrain.workspaceMode == intellij && isWorkspaceTrusted/);
+  assert.match(source.find(row => row[0] === 'ctrl+alt+f7' && row[1] === 'editor.action.referenceSearch.trigger')[2],
+    /editorHasReferenceProvider && !\(rocketbrain.workspaceMode == intellij && isWorkspaceTrusted && workspaceFolderCount > 0 && resourceScheme == file && \(editorLangId == java \|\| editorLangId == kotlin\)\)/);
   assert.deepEqual(keys('editor.action.triggerParameterHints'), ['ctrl+p']);
   assert.match(source.find(row => row[1] === 'editor.action.triggerParameterHints')[2],
     /editorTextFocus.*editorHasSignatureHelpProvider/);
@@ -147,6 +187,8 @@ test('Desktop source and bundled resolvers select the same familiar defaults', (
   assert.deepEqual(keys('rocketbrain.findAction'), ['ctrl+shift+a']);
   assert.deepEqual(keys('rocketbrain.goToClass'), ['ctrl+n']);
   assert.deepEqual(keys('workbench.action.showAllSymbols'), ['ctrl+alt+shift+n']);
+  assert.match(source.find(row => row[1] === 'workbench.action.showAllSymbols')[2], /rocketbrain.workspaceMode == datagrip.*!editorTextFocus/);
+  assert.match(source.find(row => row[1] === 'rocketbrain.sql.goToSymbol')[2], /editorTextFocus.*editorLangId == sql.*rocketbrain.workspaceMode == datagrip/);
   assert.deepEqual(keys('rocketbrain.java.fileStructure'), ['ctrl+f12']);
   assert.deepEqual(keys('editor.action.organizeImports'), ['ctrl+alt+o']);
   assert.match(source.find(row => row[1] === 'editor.action.organizeImports')[2], /!editorReadonly.*isWorkspaceTrusted.*editorHasCodeActionsProvider/);
@@ -185,7 +227,11 @@ test('Desktop source and bundled resolvers select the same familiar defaults', (
     assert.equal(source.find(row => row[1] === id)[2], '!inQuickOpen && ' + focus);
   }
   assert.deepEqual(keys('rocketbrain.recentFiles'), ['ctrl+e']);
-  assert.deepEqual(keys('workbench.action.quickOpen'), ['ctrl+shift+n']);
+  assert.deepEqual(keys('workbench.action.quickOpen'), []);
+  const searchTabs = source.filter(row => row[1] === 'rocketbrain.desktop.searchEverywhereDialog');
+  assert.deepEqual(searchTabs.map(row => [row[0], JSON.parse(row[3]).tab]),
+    [['ctrl+shift+n', 'files'], ['ctrl+alt+shift+n', 'symbols']]);
+  assert.match(searchTabs[1][2], /rocketbrain.workspaceMode == intellij/);
   assert.deepEqual(keys('workbench.action.showCommands'), []);
   assert.deepEqual(keys('workbench.view.extensions'), []);
   assert.deepEqual(keys('inlineChat.start'), []);
@@ -314,7 +360,8 @@ test('DB tree and text editor shortcuts have disjoint scope and preserve results
 
 test('Database F4 survives a delayed saved-profile selection context update', () => {
   const bindings = evaluateProfile(false).filter(([chord]) => chord === 'f4');
-  const tree = bindings.filter(([, , clause]) => /(?:^| && )listFocus(?: && |$)/.test(clause));
+  const tree = bindings.filter(([, , clause]) => /(?:^| && )listFocus(?: && |$)/.test(clause) &&
+    clause.includes('rocketbrain.workspaceMode == datagrip'));
   assert.deepEqual(tree.map(([, command]) => command), [
     'rocketbrain.connections.openFocusedDatabaseObject',
     'rocketbrain.connections.openSelectedConsole',

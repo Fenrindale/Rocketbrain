@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "product": "DataGrip",
+  "contracts": [
+    {
+      "id": "DG-FN-ORACLE-DEBUG-001",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/debugging-code.html"
+      ],
+      "acceptance": {
+        "entryPoint": "Oracle Database Explorer에서 루틴·패키지·트리거의 SQL Scripts > Recompile을 열고 With DEBUG로 컴파일한 뒤, Oracle 콘솔의 anonymous block 또는 Execute Routine에서 Debug를 실행한다.",
+        "enabledConditions": "Oracle 연결·세션과 DEBUG CONNECT SESSION·DEBUG ANY PROCEDURE·V$SESSION/DBMS_DEBUG 권한, DEBUG 컴파일 전후, procedure/function/package/trigger, 중단점과 실행 가능한 SQL을 구분한다. 다른 DBMS에는 같은 디버거를 가정하지 않는다.",
+        "dialogOrPopup": "Recompile의 With DEBUG 옵션, Execute Routine의 세션·인수/anonymous block, Debug 도구창의 Frames·Variables·Watches·Breakpoints·Step/Resume/Stop과 식 평가 창 위치를 기록한다.",
+        "inputAndCancel": "인수 변경·anonymous block 실행, 중단점 설정/해제, F7·F8·F9·Ctrl+F2, 식 평가와 Watch 추가·삭제, 트리거를 발생시키는 DML 실행·롤백, Debug 시작 취소를 시험한다.",
+        "errorOutcome": "권한 부족, DEBUG 미컴파일, 끊긴 세션, 유효하지 않은 식, 트리거가 발생하지 않는 DML에서 오류 위치와 세션/트랜잭션 상태를 확인한다.",
+        "successOutcome": "실행이 예상 중단점과 호출 스택에서 멈추고 Step/Watch/식 평가 값이 Oracle 실행 상태와 일치하며 Resume/Stop 뒤 세션과 출력이 올바르게 정리되는지 확인한다.",
+        "restartOrPersistence": "앱·프로젝트 재열기 후 중단점·Watch·디버그 설정의 복원 범위와 종료된 Oracle 디버그 세션이 자동 재개되지 않는지 확인한다."
+      }
+    },
+    {
+      "id": "DG-WF-PROJECT-001",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/create-open-and-move-projects.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/use-files-tool-window.html"
+      ],
+      "acceptance": {
+        "entryPoint": "상단 프로젝트 위젯과 File > New > Project, File > Open, File > Recent Projects에서 각각 프로젝트를 만들거나 열고, View > Tool Windows > Files와 Alt+4로 Files 창에 진입한다.",
+        "enabledConditions": "기본 프로젝트·기존 프로젝트, .idea가 있는/없는 폴더, 여러 창, 연결된 로컬/VCS 디렉터리, 신뢰되지 않은 폴더와 Files의 Scratch·Query Consoles를 구분한다.",
+        "dialogOrPopup": "새 프로젝트 이름/위치, 폴더 선택, Attach·New Window·This Window 선택과 프로젝트 신뢰, Files의 연결 디렉터리·기본 루트·콘솔/스크래치 및 Settings > System Settings의 열기/재시작 옵션 위치를 기록한다.",
+        "inputAndCancel": "새 프로젝트 생성, 기존 폴더·최근 프로젝트 열기, Attach 선택, 새/현재 창 선택, 창 선택·신뢰 취소, Files에서 디렉터리 연결 및 프로젝트 이동(F6)을 각각 시험한다.",
+        "errorOutcome": "존재하지 않거나 접근 불가한 경로, 중복 위치, 연결 디렉터리 상실, Git 복제 실패에서 오류가 표시되고 기존 프로젝트와 첨부 상태가 어떻게 보존되는지 확인한다.",
+        "successOutcome": "선택한 창 분기대로 프로젝트가 열리고 Attach는 현재 Files 트리에 폴더를 추가하며 Query Consoles·Scratch·연결 디렉터리가 적절한 트리 아래에 나타나는지 확인한다.",
+        "restartOrPersistence": "Reopen projects on startup과 Open project in 설정을 바꿔 재시작하고 최근 프로젝트·연결 디렉터리·창 수·기본 프로젝트/Welcome 탭의 복원 정책을 확인한다."
+      }
+    }
+  ]
+}

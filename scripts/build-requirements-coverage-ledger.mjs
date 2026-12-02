@@ -1,10 +1,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const output = 'docs/requirements-coverage-ledger-20261202.json';
+const shardBase = 'requirements-coverage-ledger-20261202-';
+const shardSections = ['baselineFeatures', 'workflowGroups', 'mergedAliases',
+  'p0ScreenContracts', 'providerApplicability'];
+const shardTargetBytes = 512 * 1024;
+const publicationFileLimit = 1024 * 1024;
 const observationFile = 'docs/requirements-observations-20261202.json';
+const providerStageEvidenceFile = 'docs/datagrip-provider-stage-evidence-20261202.json';
 const gateKeys = [
   'entryPoint',
   'enabledConditions',
@@ -72,6 +79,51 @@ const screenBaselineLinks = [
 
 function readJson(relativePath) {
   return JSON.parse(fs.readFileSync(path.join(root, relativePath), 'utf8'));
+}
+
+function loadDetailedContracts(rows) {
+  const files = fs.readdirSync(path.join(root, 'docs'))
+    .filter((name) => /^[a-z-]+-baseline-detailed-contracts-20261202\.json$/.test(name))
+    .map((name) => `docs/${name}`).sort();
+  const byId = new Map();
+  const known = new Map(rows.map((row) => [row.id, row]));
+  for (const sourceFile of files) {
+    const source = readJson(sourceFile);
+    if (source.schemaVersion !== 1 || !Array.isArray(source.contracts)
+      || typeof source.product !== 'string') {
+      throw new Error(`${sourceFile}: expected schemaVersion 1, product and contracts array`);
+    }
+    for (const contract of source.contracts) {
+      const original = known.get(contract.id);
+      if (!original || original.product !== source.product) {
+        throw new Error(`${sourceFile}: unknown or wrong-product requirement ${contract.id}`);
+      }
+      if (byId.has(contract.id)) throw new Error(`Duplicate detailed contract: ${contract.id}`);
+      const allowedProducts = source.product === 'IntelliJ IDEA and DataGrip'
+        ? ['idea', 'datagrip'] : [source.product === 'DataGrip' ? 'datagrip' : 'idea'];
+      if (!Array.isArray(contract.officialUrls) || !contract.officialUrls.length
+        || !contract.officialUrls.every((url) => {
+          try {
+            const parsed = new URL(url);
+            return parsed.protocol === 'https:' && parsed.hostname === 'www.jetbrains.com'
+              && allowedProducts.some((product) =>
+                parsed.pathname.startsWith(`/help/${product}/2026.3/`));
+          } catch { return false; }
+        })) throw new Error(`${sourceFile}: invalid official URLs for ${contract.id}`);
+      if (allowedProducts.length === 2 && !allowedProducts.every((product) =>
+        contract.officialUrls.some((url) => new URL(url).pathname.startsWith(`/help/${product}/2026.3/`)))) {
+        throw new Error(`${sourceFile}: ${contract.id} needs both products' official URLs`);
+      }
+      if (!contract.acceptance || !gateKeys.every((key) =>
+        typeof contract.acceptance[key] === 'string' && contract.acceptance[key].trim()
+          && contract.acceptance[key] !== 'pending-detailed-contract')
+        || Object.keys(contract.acceptance).length !== gateKeys.length) {
+        throw new Error(`${sourceFile}: ${contract.id} needs all seven detailed acceptance gates`);
+      }
+      byId.set(contract.id, { ...contract, sourceFile });
+    }
+  }
+  return { files, byId };
 }
 
 function emptyInstalledGates() {
@@ -242,6 +294,7 @@ export function buildRequirementsLedger() {
   const dgInventory = readJson(dgInventoryFile);
   const ideaCandidates = readJson(ideaCandidateFile);
   const dgCandidates = readJson(dgCandidateFile);
+  const detailedContracts = loadDetailedContracts([...baseline.rows, ...baseline.supplementalRequirements]);
   const originalInventory = new Map([...ideaInventory.rows, ...dgInventory.rows]
     .map((row) => [row.id, row]));
   const acceptanceById = new Map();
@@ -254,6 +307,7 @@ export function buildRequirementsLedger() {
 
   const baselineFeatures = baseline.rows.map((row) => {
     const inventory = originalInventory.get(row.id);
+    const detail = detailedContracts.byId.get(row.id);
     return {
       id: row.id,
       unit: 'baseline-feature',
@@ -263,8 +317,9 @@ export function buildRequirementsLedger() {
       priority: row.priority,
       referenceBehavior: row.referenceBehavior,
       historicalAcceptance: row.acceptance,
-      acceptance: pendingAcceptance(),
-      detailedContractState: 'pending-detailed-contract',
+      acceptance: detail?.acceptance ?? pendingAcceptance(),
+      detailedContractState: detail
+        ? 'documented-acceptance-pending-installed-comparison' : 'pending-detailed-contract',
       provenance: {
         originalFeatureMatrixFile: originalMatrixFile,
         sourceFile: baselineFile,
@@ -272,6 +327,8 @@ export function buildRequirementsLedger() {
         officialUrl: inventory?.officialReference?.indexedUrl
           ?? inventory?.officialReference?.url
           ?? row.referenceSource?.url ?? null,
+        detailedContractFile: detail?.sourceFile ?? null,
+        detailedContractOfficialUrls: detail?.officialUrls ?? [],
       },
       historicalEvidence: {
         originalInstalledGateResults: inventory?.originalObservation?.checkpointResults ?? null,
@@ -291,9 +348,15 @@ export function buildRequirementsLedger() {
     priority: row.priority,
     relatedBaselineFeatureIds: row.relatedHistoricalRows ?? [],
     requirement: row.requirement,
-    acceptance: pendingAcceptance(),
-    detailedContractState: 'pending-detailed-contract',
-    provenance: { sourceFile: baselineFile, officialUrls: row.referenceSources ?? {} },
+    acceptance: detailedContracts.byId.get(row.id)?.acceptance ?? pendingAcceptance(),
+    detailedContractState: detailedContracts.byId.has(row.id)
+      ? 'documented-acceptance-pending-installed-comparison' : 'pending-detailed-contract',
+    provenance: {
+      sourceFile: baselineFile,
+      officialUrls: row.referenceSources ?? {},
+      detailedContractFile: detailedContracts.byId.get(row.id)?.sourceFile ?? null,
+      detailedContractOfficialUrls: detailedContracts.byId.get(row.id)?.officialUrls ?? [],
+    },
     historicalEvidence: {
       referenceDirectInteractionObservation: row.directReferenceInteractionObservation ?? 'not-assessed',
       rocketbrainStaticProgress: row.currentSourceProgress ?? null,
@@ -362,6 +425,25 @@ export function buildRequirementsLedger() {
   const screens = screenContracts();
   const primaryProviders = new Set(['MySQL', 'MariaDB']);
   const stages = ['connection', 'explorer', 'query', 'grid'];
+  const stageEvidence = readJson(providerStageEvidenceFile);
+  if (stageEvidence.schemaVersion !== 1 || !Array.isArray(stageEvidence.evidence)) {
+    throw new Error(`${providerStageEvidenceFile}: expected schemaVersion 1 and evidence array`);
+  }
+  const vendorNames = new Set(dgInventory.vendorCoverage.map((vendor) => vendor.name));
+  const evidenceByStage = new Map();
+  for (const evidence of stageEvidence.evidence) {
+    if (!stages.slice(1).includes(evidence.stage) || !Array.isArray(evidence.providers)
+      || !evidence.providers.length || typeof evidence.claim !== 'string' || !evidence.claim.trim()
+      || !evidence.officialUrl?.startsWith('https://www.jetbrains.com/help/datagrip/2026.3/')) {
+      throw new Error(`${providerStageEvidenceFile}: invalid direct official stage evidence`);
+    }
+    for (const provider of evidence.providers) {
+      if (!vendorNames.has(provider)) throw new Error(`Unknown DataGrip provider stage evidence: ${provider}`);
+      const key = `${provider}/${evidence.stage}`;
+      if (evidenceByStage.has(key)) throw new Error(`Duplicate DataGrip provider stage evidence: ${key}`);
+      evidenceByStage.set(key, { officialUrl: evidence.officialUrl, claim: evidence.claim });
+    }
+  }
   const providerCells = dgInventory.vendorCoverage.map((vendor) => ({
     provider: vendor.name,
     officialSupportTier: vendor.supportTier,
@@ -369,12 +451,17 @@ export function buildRequirementsLedger() {
     officialUrl: vendor.reference,
     stages: Object.fromEntries(stages.map((stage) => [stage, {
       referenceApplicability: stage === 'connection' || primaryProviders.has(vendor.name)
+        || evidenceByStage.has(`${vendor.name}/${stage}`)
         ? 'documented-applicable' : 'undetermined',
       applicabilityBasis: stage === 'connection'
         ? 'listed-in-2026.3-data-sources-and-drivers'
-        : primaryProviders.has(vendor.name)
+        : evidenceByStage.has(`${vendor.name}/${stage}`)
+          ? 'direct-2026.3-provider-stage-article'
+          : primaryProviders.has(vendor.name)
           ? '2026.3-provider-and-baseline-workflow-docs'
           : 'support-tier-alone-does-not-establish-stage-contract',
+      ...(evidenceByStage.has(`${vendor.name}/${stage}`)
+        ? { directOfficialEvidence: evidenceByStage.get(`${vendor.name}/${stage}`) } : {}),
       referenceInstalled: 'not-observed',
       rocketbrainInstalled: 'not-observed',
       pairedSameConditions: 'not-observed',
@@ -397,7 +484,8 @@ export function buildRequirementsLedger() {
     gateKeys,
     observationRule: 'Current installed/reference workflow gates default to not-observed. Historical source and partial UI observations are retained separately and cannot satisfy paired same-condition verification.',
     sourceFiles: [originalMatrixFile, baselineFile, ideaInventoryFile, dgInventoryFile, ideaCandidateFile,
-      ...ideaAcceptanceFiles, dgCandidateFile, ...screenFiles, observationFile],
+      ...ideaAcceptanceFiles, dgCandidateFile, ...screenFiles, ...detailedContracts.files,
+      providerStageEvidenceFile, observationFile],
     counts: {
       baselineFeatureRows: baselineFeatures.length,
       existingSupplementalWorkflowGroups: supplemental.length,
@@ -408,7 +496,11 @@ export function buildRequirementsLedger() {
       p0ScreenAcceptanceOverlays: screens.length,
       p0ScreenGateContracts: screens.length * gateKeys.length,
       heterogeneousRequirementUnits: allRequirementUnits.length,
+      baselineDetailedContractsDocumented: baselineFeatures.filter((row) =>
+        row.detailedContractState === 'documented-acceptance-pending-installed-comparison').length,
       baselineDetailedContractsPending: baselineFeatures.filter((row) => row.detailedContractState === 'pending-detailed-contract').length,
+      supplementalDetailedContractsDocumented: supplemental.filter((row) =>
+        row.detailedContractState === 'documented-acceptance-pending-installed-comparison').length,
       supplementalDetailedContractsPending: supplemental.filter((row) => row.detailedContractState === 'pending-detailed-contract').length,
       historicalReferenceObservedGateCells: historicalReferenceObservedGates,
       appliedObservationRecords,
@@ -419,6 +511,7 @@ export function buildRequirementsLedger() {
       providers: providerCells.length,
       providerStages: stages.length,
       providerApplicabilityCells: providerCells.length * stages.length,
+      providerDirectEvidenceCells: evidenceByStage.size,
       providerDocumentedApplicableCells: providerCells.reduce((sum, provider) => sum +
         Object.values(provider.stages).filter((cell) => cell.referenceApplicability === 'documented-applicable').length, 0),
     },
@@ -428,21 +521,123 @@ export function buildRequirementsLedger() {
     p0ScreenContracts: screens,
     providerApplicability: {
       stages,
-      interpretation: 'Connection is documented for all listed providers. Explorer/query/grid are documented for MySQL and MariaDB. Other stage applicability is undetermined pending provider-specific source and installed observation; support tier is not a stage guarantee.',
+      interpretation: 'Connection is documented for all listed providers. Explorer/query/grid are documented for MySQL and MariaDB plus the direct provider-stage evidence file. Other stage applicability is undetermined; support tier is not a stage guarantee. Grid applicability can be view-only and never implies editing.',
       providers: providerCells,
     },
   };
 }
 
-// Keep the public ledger readable and below the publication size limit. A single
-// string means all seven gates in all three channels are not yet observed.
-export function serializeRequirementsLedger(ledger) {
-  return `${JSON.stringify(ledger, (key, value) => {
-    if (key !== 'currentVerification' || !value || typeof value !== 'object') return value;
+// A single string means all seven gates in all three channels are not yet observed.
+function serializeDocument(value) {
+  return `${JSON.stringify(value, (key, entry) => {
+    if (key !== 'currentVerification' || !entry || typeof entry !== 'object') return entry;
     const channels = ['referenceInstalled', 'rocketbrainInstalled', 'pairedSameConditions'];
     return channels.every((channel) => gateKeys.every((gate) =>
-      value[channel]?.[gate] === 'not-observed')) ? 'not-observed' : value;
+      entry[channel]?.[gate] === 'not-observed')) ? 'not-observed' : entry;
   }, 2)}\n`;
+}
+
+function shardName(section, index) {
+  return `docs/${shardBase}${section}-${String(index + 1).padStart(4, '0')}.json`;
+}
+
+export function buildRequirementsArtifacts(ledger) {
+  const files = [];
+  const sections = {};
+  for (const section of shardSections) {
+    const provider = section === 'providerApplicability';
+    const items = provider ? ledger[section].providers : ledger[section];
+    if (!Array.isArray(items)) throw new Error(`${section}: expected an array to shard`);
+    const descriptors = [];
+    let current = [];
+    let start = 0;
+    const contentFor = (rows) => serializeDocument({ shardSchemaVersion: 1,
+      section, start, items: rows });
+    const flush = () => {
+      if (!current.length) return;
+      const content = contentFor(current);
+      const bytes = Buffer.byteLength(content, 'utf8');
+      if (bytes > publicationFileLimit) throw new Error(`${section}: one shard exceeds 1 MiB`);
+      const file = shardName(section, descriptors.length);
+      descriptors.push({ path: file, start, count: current.length, bytes,
+        sha256: crypto.createHash('sha256').update(content).digest('hex') });
+      files.push({ path: file, content });
+      start += current.length;
+      current = [];
+    };
+    for (const item of items) {
+      const proposed = [...current, item];
+      if (current.length && Buffer.byteLength(contentFor(proposed), 'utf8') > shardTargetBytes) {
+        flush();
+      }
+      current.push(item);
+      if (Buffer.byteLength(contentFor(current), 'utf8') > publicationFileLimit) {
+        throw new Error(`${section}: a single record exceeds 1 MiB`);
+      }
+    }
+    flush();
+    sections[section] = {
+      kind: provider ? 'provider-list' : 'array',
+      count: items.length,
+      ...(provider ? { metadata: Object.fromEntries(Object.entries(ledger[section])
+        .filter(([key]) => key !== 'providers')) } : {}),
+      shards: descriptors,
+    };
+  }
+  const manifest = {
+    manifestSchemaVersion: 1,
+    storage: 'sharded-json',
+    ledgerMetadata: Object.fromEntries(Object.entries(ledger)
+      .filter(([key]) => !shardSections.includes(key))),
+    sections,
+  };
+  const manifestContent = serializeDocument(manifest);
+  if (Buffer.byteLength(manifestContent, 'utf8') > publicationFileLimit) {
+    throw new Error('Requirements manifest exceeds 1 MiB');
+  }
+  files.push({ path: output, content: manifestContent });
+  return { manifest, files };
+}
+
+export function assembleRequirementsLedger(manifest, readShard) {
+  if (manifest?.manifestSchemaVersion !== 1 || manifest.storage !== 'sharded-json'
+    || !manifest.ledgerMetadata || !manifest.sections
+    || JSON.stringify(Object.keys(manifest.sections)) !== JSON.stringify(shardSections)) {
+    throw new Error('Invalid requirements manifest');
+  }
+  const ledger = { ...manifest.ledgerMetadata };
+  for (const section of shardSections) {
+    const descriptor = manifest.sections[section];
+    const provider = section === 'providerApplicability';
+    if (descriptor.kind !== (provider ? 'provider-list' : 'array')
+      || !Number.isInteger(descriptor.count) || descriptor.count < 0
+      || !Array.isArray(descriptor.shards)) {
+      throw new Error(`${section}: invalid shard descriptor`);
+    }
+    const items = [];
+    for (const [index, shard] of descriptor.shards.entries()) {
+      if (shard.path !== shardName(section, index) || shard.start !== items.length
+        || !Number.isInteger(shard.count) || shard.count < 1
+        || !Number.isInteger(shard.bytes) || shard.bytes > publicationFileLimit) {
+        throw new Error(`${section}: invalid shard index or size`);
+      }
+      const content = readShard(shard.path);
+      if (Buffer.byteLength(content, 'utf8') !== shard.bytes
+        || crypto.createHash('sha256').update(content).digest('hex') !== shard.sha256) {
+        throw new Error(`${shard.path}: shard checksum mismatch`);
+      }
+      const data = JSON.parse(content);
+      if (data.shardSchemaVersion !== 1 || data.section !== section
+        || data.start !== items.length || !Array.isArray(data.items)
+        || data.items.length !== shard.count) {
+        throw new Error(`${shard.path}: invalid shard contents`);
+      }
+      items.push(...data.items);
+    }
+    if (items.length !== descriptor.count) throw new Error(`${section}: missing shard records`);
+    ledger[section] = provider ? { ...descriptor.metadata, providers: items } : items;
+  }
+  return expandRequirementsLedger(ledger);
 }
 
 export function expandRequirementsLedger(ledger) {
@@ -454,16 +649,34 @@ export function expandRequirementsLedger(ledger) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const ledger = buildRequirementsLedger();
-  const serialized = serializeRequirementsLedger(ledger);
-  const target = path.join(root, output);
-  if (process.argv.includes('--check')) {
-    if (fs.readFileSync(target, 'utf8') !== serialized) {
-      console.error(`${output} is stale; regenerate with node scripts/build-requirements-coverage-ledger.mjs`);
-      process.exitCode = 1;
-    }
+  const option = process.argv[2];
+  if (process.argv.length > 3 || option && !['--check', '--assemble'].includes(option)) {
+    throw new Error('Usage: node scripts/build-requirements-coverage-ledger.mjs [--check|--assemble]');
+  }
+  if (option === '--assemble') {
+    const manifest = readJson(output);
+    const ledger = assembleRequirementsLedger(manifest,
+      (shard) => fs.readFileSync(path.join(root, shard), 'utf8'));
+    process.stdout.write(`${JSON.stringify(ledger, null, 2)}\n`);
   } else {
-    fs.writeFileSync(target, serialized);
-    console.log(`Wrote ${output}: ${JSON.stringify(ledger.counts)}`);
+    const ledger = buildRequirementsLedger();
+    const artifacts = buildRequirementsArtifacts(ledger);
+    const expected = new Set(artifacts.files.map((file) => file.path));
+    const staleShards = fs.readdirSync(path.join(root, 'docs'))
+      .filter((name) => new RegExp(`^${shardBase}(?:${shardSections.join('|')})-\\d{4}\\.json$`).test(name))
+      .map((name) => `docs/${name}`).filter((name) => !expected.has(name));
+    if (option === '--check') {
+      for (const file of artifacts.files) {
+        if (!fs.existsSync(path.join(root, file.path))
+          || fs.readFileSync(path.join(root, file.path), 'utf8') !== file.content) {
+          throw new Error(`${file.path} is stale; regenerate the requirements ledger`);
+        }
+      }
+      if (staleShards.length) throw new Error(`Stale requirements shards: ${staleShards.join(', ')}`);
+    } else {
+      for (const file of artifacts.files) fs.writeFileSync(path.join(root, file.path), file.content);
+      for (const file of staleShards) fs.unlinkSync(path.join(root, file));
+      console.log(`Wrote ${artifacts.files.length} requirements artifacts: ${JSON.stringify(ledger.counts)}`);
+    }
   }
 }

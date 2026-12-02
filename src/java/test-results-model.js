@@ -1,0 +1,165 @@
+'use strict';
+
+const {randomUUID} = require('node:crypto');
+
+const MAX_SESSIONS = 8;
+const MAX_NODES = 15000;
+const MAX_VIEW_NODES = 6000;
+const MAX_OUTPUT = 262144;
+const MAX_FAILURE = 16384;
+
+const bounded = (value, limit) => typeof value === 'string' ? value.slice(0, limit) : '';
+const nodeId = (projectId, testId) => JSON.stringify([projectId, testId]);
+const failureStatus = value => ['failed', 'error', 'errored'].includes(value);
+const skippedStatus = value => ['skipped', 'ignored', 'aborted', 'ABORTED'].includes(value);
+
+function createTestResultsStore() {
+  const sessions = [];
+  const listeners = new Set();
+  let revision = 0;
+  const changed = () => {
+    revision++;
+    for (const listener of [...listeners]) listener(revision);
+  };
+  const session = id => sessions.find(item => item.id === id);
+  function addNode(run, projectId, data, nativeId) {
+    if (!data || typeof data.id !== 'string' || !data.id || data.id.length > 4096 || run.nodes.size >= MAX_NODES) return null;
+    const id = nodeId(projectId, data.id);
+    let node = run.nodes.get(id);
+    if (node) return node;
+    node = {
+      id, projectId, testId: data.id, nativeId: nativeId || null,
+      parentId: data.parentId ? nodeId(projectId, data.parentId) : nodeId(projectId, '@project'),
+      kind: data.kind === 'test' ? 'test' : 'suite',
+      label: bounded(data.label || data.methodName || data.className || data.id, 512),
+      className: bounded(data.className, 512), methodName: bounded(data.methodName, 256),
+      uri: bounded(data.uri, 4096), line: Number.isInteger(data.line) && data.line >= 0 ? data.line : null,
+      status: 'pending', durationMs: null, failure: null, output: '', order: run.nodes.size
+    };
+    run.nodes.set(id, node);
+    return node;
+  }
+  function begin({title, projects = [], tests = [], selectionNativeIds = []}) {
+    const run = {
+      id: randomUUID(), title: bounded(title, 256), startedAt: Date.now(), endedAt: null,
+      state: 'running', projects: projects.map(item => ({id:item.id, label:bounded(item.label,256),
+        framework:item.framework === 'testng' ? 'testng' : 'junit'})),
+      nodes: new Map(), output: '', selectionNativeIds: [...new Set(selectionNativeIds)], omittedNodes: 0
+    };
+    for (const project of run.projects) run.nodes.set(nodeId(project.id, '@project'), {
+      id: nodeId(project.id, '@project'), projectId: project.id, testId: '@project', nativeId: null,
+      parentId: null, kind: 'project', label: project.label, status: 'pending',
+      durationMs: null, failure: null, output: '', order: run.nodes.size
+    });
+    for (const item of tests) addNode(run, item.projectId, item.data, item.nativeId);
+    sessions.unshift(run);
+    while (sessions.length > MAX_SESSIONS) sessions.pop();
+    changed();
+    return run.id;
+  }
+  function record(id, projectId, event, nativeId) {
+    const run = session(id);
+    if (!run || run.state !== 'running') return false;
+    const data = event?.test || event?.identifier;
+    const node = addNode(run, projectId, data, nativeId);
+    if (!node) return false;
+    if (nativeId) node.nativeId = nativeId;
+    if (event.type === 'start' || event.type === 'started') node.status = 'running';
+    else if (event.type === 'skipped') node.status = 'skipped';
+    else if (event.type === 'finish' || event.type === 'finished') {
+      const result = event.status || event.state;
+      node.status = ['SUCCESSFUL', 'passed', 'succeeded'].includes(result) ? 'passed' :
+        skippedStatus(result) ? 'skipped' : 'failed';
+      node.durationMs = Number.isFinite(event.durationMs) && event.durationMs >= 0 ? event.durationMs : null;
+      if (node.status === 'failed') {
+        const error = event.error || event.failure || {};
+        node.failure = {
+          message: bounded(error.message || event.message || 'Java test failed', 2048),
+          stack: bounded(error.stack, MAX_FAILURE),
+          expected: bounded(error.expected, MAX_FAILURE), actual: bounded(error.actual, MAX_FAILURE),
+          frames: Array.isArray(error.frames) ? error.frames.slice(0, 20).map(frame => ({
+            uri: bounded(frame.uri, 4096), line: Number.isInteger(frame.line) ? frame.line : null
+          })) : []
+        };
+      }
+    }
+    changed();
+    return true;
+  }
+  function appendOutput(id, value, projectId, testId) {
+    const run = session(id);
+    if (!run || run.state !== 'running') return false;
+    const text = (typeof value === 'string' ? value : String(value ?? '')).slice(-MAX_OUTPUT);
+    run.output = (run.output + text).slice(-MAX_OUTPUT);
+    if (projectId && testId) {
+      const node = run.nodes.get(nodeId(projectId, testId));
+      if (node) node.output = (node.output + text).slice(-MAX_OUTPUT);
+    }
+    changed();
+    return true;
+  }
+  function finish(id, state) {
+    const run = session(id);
+    if (!run || run.state !== 'running') return false;
+    run.state = state === 'cancelled' ? 'cancelled' : state === 'completed' ? 'completed' : 'errored';
+    run.endedAt = Date.now();
+    for (const node of run.nodes.values()) if (node.kind === 'test' && ['running','pending'].includes(node.status)) {
+      node.status = run.state === 'completed' ? 'skipped' : 'terminated';
+    }
+    changed();
+    return true;
+  }
+  function statusOf(run, node, children, seen = new Set()) {
+    if (seen.has(node.id)) return node.status;
+    seen.add(node.id);
+    const descendants = (children.get(node.id) || []).map(child => statusOf(run, child, children, seen));
+    if (descendants.some(failureStatus)) return 'failed';
+    if (descendants.some(value => value === 'running')) return 'running';
+    if (descendants.some(value => value === 'terminated')) return 'terminated';
+    if (descendants.length && descendants.every(value => value === 'skipped')) return 'skipped';
+    if (descendants.length && descendants.every(value => value === 'passed' || value === 'skipped')) return 'passed';
+    return node.status;
+  }
+  function snapshot() {
+    const selected = sessions[0];
+    return {revision, selectedSessionId:selected?.id || null,
+      sessions:sessions.map(run => ({id:run.id,title:run.title,startedAt:run.startedAt,endedAt:run.endedAt,
+        state:run.state,projects:run.projects,selectionNativeIds:run.selectionNativeIds})),
+      current:selected ? detail(selected.id) : null};
+  }
+  function detail(id) {
+    const run = session(id);
+    if (!run) return null;
+    const children = new Map();
+    for (const node of run.nodes.values()) if (node.parentId) {
+      const parent = run.nodes.has(node.parentId) ? node.parentId : nodeId(node.projectId,'@project');
+      if (!children.has(parent)) children.set(parent, []);
+      children.get(parent).push(node);
+    }
+    const nodes = [...run.nodes.values()].slice(0, MAX_VIEW_NODES).map(node => ({
+      ...node, parentId: node.parentId && run.nodes.has(node.parentId) ? node.parentId :
+        node.kind === 'project' ? null : nodeId(node.projectId,'@project'),
+      status:statusOf(run,node,children)
+    }));
+    return {id:run.id,title:run.title,state:run.state,startedAt:run.startedAt,endedAt:run.endedAt,
+      projects:run.projects,selectionNativeIds:[...run.selectionNativeIds],nodes,
+      omittedNodes:Math.max(0,run.nodes.size - nodes.length),output:run.output};
+  }
+  function targets(id, kind, targetId) {
+    const run = session(id);
+    if (!run || !['all','failed','one'].includes(kind)) return null;
+    if (kind === 'all') return [...run.selectionNativeIds];
+    if (kind === 'one') {
+      const node = run.nodes.get(targetId);
+      return node?.kind === 'test' && node.nativeId ? [node.nativeId] : null;
+    }
+    return [...run.nodes.values()].filter(node => node.kind === 'test' && node.status === 'failed' && node.nativeId)
+      .map(node => node.nativeId);
+  }
+  return {begin,record,appendOutput,finish,snapshot,detail,targets,
+    getNode:(id,targetId)=>session(id)?.nodes.get(targetId) || null,
+    subscribe(listener){listeners.add(listener);return {dispose(){listeners.delete(listener);}};},
+    dispose(){listeners.clear();sessions.length=0;}};
+}
+
+module.exports = {createTestResultsStore,nodeId,MAX_SESSIONS,MAX_VIEW_NODES,MAX_OUTPUT};

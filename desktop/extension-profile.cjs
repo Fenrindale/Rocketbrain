@@ -23,10 +23,8 @@ function contributeCopyReference(contributions) {
   const contexts = [
     ['rocketbrain.sql.copyReference', 'editor/context', 'editorLangId == sql'],
     ['rocketbrain.desktop.copySelectedFileReference', 'explorer/context', 'resourceScheme == file'],
-    ['rocketbrain.db.copyObjectReference', 'view/item/context',
-      'view == rocketbrain.databases && rocketbrain.mysqlConnected && viewItem == rocketbrain.database'],
     ['rocketbrain.connections.copyReference', 'view/item/context',
-      '(view == rocketbrain.databases || view == rocketbrain.connections) && viewItem == rocketbrain.connectionProfile'],
+      'view == rocketbrain.connections && viewItem == rocketbrain.connectionProfile'],
     ['rocketbrain.java.copyReference','editor/context','resourceScheme == file','intellij'],
     ['rocketbrain.project.copyReference','view/item/context','view == rocketbrain.project','intellij'],
     ['rocketbrain.project.copyPath','view/item/context','view == rocketbrain.project','intellij','Copy Absolute Path']
@@ -135,7 +133,11 @@ function applyDesktopExtensionProfile(manifest) {
     if (!contributions.viewsContainers.panel.some(container => container.id === id)) {
       contributions.viewsContainers.panel.push({ id, title: name, icon: 'media/rocketbrain.svg' });
     }
-    contributions.views[id] = [{ id: viewId, name, type: 'webview', when: 'rocketbrain.workspaceMode == intellij' }];
+    const existing = contributions.views[id] || [];
+    contributions.views[id] = [
+      { id: viewId, name, type: 'webview', when: 'rocketbrain.workspaceMode == intellij' },
+      ...existing.filter(view => view.id !== viewId)
+    ];
   }
   contributions.keybindings = (contributions.keybindings || []).filter(desktopKeybinding);
   contributions.menus = Object.fromEntries(Object.entries(contributions.menus || {})

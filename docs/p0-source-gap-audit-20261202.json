@@ -1,0 +1,163 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-03",
+  "scope": "Static Rocketbrain source inspection only. These statuses do not assert behavior in an installed build.",
+  "referenceContract": "docs/requirements-coverage-ledger-20261202-p0ScreenContracts-0001.json",
+  "statusMeaning": {
+    "absent": "No Rocketbrain source implementation of the required surface was found.",
+    "partial": "An entry or related capability exists, but a principal reference surface or result is missing.",
+    "present-bounded": "A working source path for the principal entry, surface and result exists, with the stated scope limit. This does not mean parity."
+  },
+  "screens": [
+    {
+      "id": "P0-SCREEN-001",
+      "referenceRequired": {"entry": "Project button, View > Tool Windows > Project, Alt+1", "surface": "Project and Packages views, view options, Alt+Insert menu, Space preview and node-specific context menu", "result": "Created class/package/module appears in the correct view; view and layout persist"},
+      "currentSource": {"entry": {"path": "src/database-workbench.js", "symbol": "registerProjectWindow", "behavior": "Registers Project view controls and binds Java source roots"}, "surface": {"path": "src/project-window-vscode.js", "symbol": "registerProjectWindow", "behavior": "Provides Project/Packages/Project Files/Open Files, options and node-specific actions"}, "result": {"path": "src/project-tree.js", "symbol": "setViewMode", "behavior": "Updates the selected tree projection and persists its options"}},
+      "sourceStatus": "partial", "largestGap": "Custom Scope, preview popup, Group Tabs, Members/Library Contents, Module creation and the complete node menus remain unavailable; installed placement and input are untested.", "nextTask": "Compare the four view modes and header/node actions in the installed products, then implement remaining Project options and preview behavior."
+    },
+    {
+      "id": "P0-SCREEN-002",
+      "referenceRequired": {"entry": "Run widget, Run menu, gutter and Alt+Shift+F10", "surface": "Run/Debug Configurations tree with templates, per-configuration fields, environment and Before launch", "result": "Saved selection runs or debugs with the chosen settings"},
+      "currentSource": {"entry": {"path": "desktop/workbench/rocketbrainTitlebar.ts", "symbol": "openRunConfigurations", "behavior": "Opens a central run configuration dialog"}, "surface": {"path": "src/java/run-configuration-dialog-vscode.js", "symbol": "registerRunConfigurationDialog", "behavior": "Provides dialog state and actions"}, "result": {"path": "src/java/workbench.js", "symbol": "launchConfiguration", "behavior": "Launches a selected Java configuration"}},
+      "sourceStatus": "present-bounded", "largestGap": "Configuration templates and gutter-originated temporary configurations do not cover the reference configuration families and selection flow.", "nextTask": "Add template families and gutter-originated configuration creation to the central dialog, then test run and debug parameters."
+    },
+    {
+      "id": "P0-SCREEN-003",
+      "referenceRequired": {"entry": "Top search, Navigate menu and double Shift", "surface": "Search Everywhere tabs, scope/filter switches, preview and transfer to Find", "result": "File, class, symbol, action, setting and Git result opens in its intended context"},
+      "currentSource": {"entry": {"path": "desktop/workbench/rocketbrainTitlebar.ts", "symbol": "openSearchEverywhereDialog", "behavior": "Routes top search, Navigate and direct class/file/action keys to one central popup"}, "surface": {"path": "desktop/workbench/rocketbrainTitlebar.ts", "symbol": "SearchEverywhereTab", "behavior": "Shows tabs, filters, recent files, All Places and Find transfer"}, "result": {"path": "src/navigation.js", "symbol": "collectPopupResults", "behavior": "Collects bounded category results and opens the selected current item"}},
+      "sourceStatus": "partial", "largestGap": "External file indexing, full text scope, Git filters and exact Find-result transfer remain narrower; installed popup geometry and input are untested.", "nextTask": "Compare category, scope, filter and Find transfer in the installed products and extend the bounded search backends."
+    },
+    {
+      "id": "P0-SCREEN-004",
+      "referenceRequired": {"entry": "SQL execution and Alt+8", "surface": "Database Output tabs for Output, Result and Query Plan with a client selector", "result": "The active console's output, rows and plan are displayed under the correct client"},
+      "currentSource": {"entry": {"path": "desktop/workbench/rocketbrainTitlebar.ts", "symbol": "toolWindow('Database Output'", "behavior": "Places the Database Output tool window"}, "surface": {"path": "src/results.js", "symbol": "database-output-tabs", "behavior": "Defines Output, Result, Query Plan and client controls"}, "result": {"path": "src/db/database-output.js", "symbol": "createDatabaseOutput", "behavior": "Retains bounded execution output entries"}},
+      "sourceStatus": "present-bounded", "largestGap": "Client hierarchy and output retention are bounded; the full DataGrip output and session-management behavior is not modeled.", "nextTask": "Unify output tabs with explicit console/session identity and add client/session management actions."
+    },
+    {
+      "id": "P0-SCREEN-005",
+      "referenceRequired": {"entry": "View > Tool Windows > Services and Manage Sessions", "surface": "Data-source, default, dedicated and introspection session hierarchy with transaction controls", "result": "Session selection, disconnect and commit/rollback affect only the intended client"},
+      "currentSource": {"entry": {"path": "desktop/workbench/rocketbrainTitlebar.ts", "symbol": "rocketbrain.dbServices", "behavior": "Routes the DataGrip Services button and View menu to its own panel"}, "surface": {"path": "src/db/services-vscode.js", "symbol": "registerDatabaseServices", "behavior": "Distinguishes real dedicated, editor, admin default, introspection and table clients"}, "result": {"path": "src/database-workbench.js", "symbol": "serviceClients", "behavior": "Exposes current client identities for selected-session controls and table navigation"}},
+      "sourceStatus": "present-bounded", "largestGap": "DataGrip client distribution modes, internal-session visibility option, per-session Output filtering and installed tree/menu parity are absent; internal default is not a shared SQL client.", "nextTask": "Add session distribution and client switching controls, then compare Services hierarchy and actions in the installed products."
+    },
+    {
+      "id": "P0-SCREEN-006",
+      "referenceRequired": {"entry": "Toolbar, File menu and Ctrl+Alt+S", "surface": "Settings category tree and search with Plugins install, local source and restart flow", "result": "Changed settings and plugin state take effect or request restart"},
+      "currentSource": {"entry": {"path": "desktop/workbench/rocketbrainTitlebar.ts", "symbol": "workbench.action.openSettings", "behavior": "Routes toolbar, File and shortcut entries to a central dialog"}, "surface": {"path": "desktop/workbench/rocketbrainTitlebar.ts", "symbol": "openSettingsDialog", "behavior": "Provides searchable supported categories and Installed/Bundled/Marketplace plugin tabs"}, "result": {"path": "desktop/workbench/rocketbrainTitlebar.ts", "symbol": "pluginDrafts", "behavior": "Applies or cancels setting and compatible VSIX extension changes with restart control"}},
+      "sourceStatus": "present-bounded", "largestGap": "Only supported Rocketbrain/Code OSS settings and compatible VSIX extensions are managed. The current build has no configured gallery, and installed dialog interaction and restart are untested.", "nextTask": "Compare category, Plugins and Apply/Cancel/restart behavior in the installed products and extend missing settings groups."
+    },
+    {
+      "id": "P0-SCREEN-007",
+      "referenceRequired": {"entry": "Find Usages context command and Alt+F7/Ctrl+Alt+F7", "surface": "Quick popup and persistent Find tree with Preview, Pin and Rerun", "result": "Selected usage navigates to the correct source location"},
+      "currentSource": {"entry": {"path": "src/java/usage-vscode.js", "symbol": "createUsageSearch", "behavior": "Registers Alt+F7 persistent and Ctrl+Alt+F7 quick usage search"}, "surface": {"path": "src/java/usage-popup-vscode.js", "symbol": "createUsagePopup", "behavior": "Shows scope, count, filters, 100-row paging and transfer to Find"}, "result": {"path": "src/java/usage-vscode.js", "symbol": "reveal", "behavior": "Checks the bound report and navigates to a usage"}},
+      "sourceStatus": "partial", "largestGap": "The quick list still uses a Code OSS Quick Pick rather than IntelliJ's movable popup, and installed navigation/persistent Find parity is untested.", "nextTask": "Implement the movable quick popup shell and compare both usages flows in the installed products."
+    },
+    {
+      "id": "P0-SCREEN-008",
+      "referenceRequired": {"entry": "Rename, Change Signature and Safe Delete", "surface": "Refactoring dialog and Preview tree/diff with per-usage selection and final confirmation", "result": "Reviewed edits apply atomically where supported and remain undoable"},
+      "currentSource": {"entry": {"path": "src/java/refactoring.js", "symbol": "registerJavaRefactoring", "behavior": "Registers Java refactoring entry"}, "surface": {"path": "src/java/refactor-preview-view.js", "symbol": "createRefactorPreviewView", "behavior": "Shows a grouped preview, required edits and revalidated optional comment groups"}, "result": {"path": "src/java/refactor-preview-view.js", "symbol": "async function apply", "behavior": "Applies the guarded plan after review and offers bounded text undo"}},
+      "sourceStatus": "partial", "largestGap": "Per-usage code edit exclusion is intentionally unavailable because required code and resource edits form one safety-checked plan; installed dialog and undo parity remain untested.", "nextTask": "Compare Rename, Change Signature and Safe Delete in the installed products, then extend the planner to support safe granular optional code groups where evidence permits."
+    },
+    {
+      "id": "P0-SCREEN-009",
+      "referenceRequired": {"entry": "Data source menu, Explorer F4, Ctrl+Shift+Q and Files", "surface": "Query Console selection with rename, duplicate, move and delete actions", "result": "Console keeps its data source/session binding and executes SQL"},
+      "currentSource": {"entry": {"path": "src/db/datagrip-files-vscode.js", "symbol": "registerDataGripFiles", "behavior": "Routes Files and Database Explorer console actions to a saved SQL file"}, "surface": {"path": "src/db/managed-console-files.js", "symbol": "createManagedConsoleFiles", "behavior": "Persists source-scoped console files and guarded rename, copy, move and delete"}, "result": {"path": "src/database-workbench.js", "symbol": "managedConsoleSession", "behavior": "Binds a physical console file to its source's dedicated session"}},
+      "sourceStatus": "present-bounded", "largestGap": "Automatic default creation, cross-source Move, drag-and-drop flow, title templates and installed Files layout remain incomplete; live MySQL/MariaDB checks cover backend binding only.", "nextTask": "Compare F4, new console and lifecycle actions in the installed Files and Database Explorer views; complete missing file variants."
+    },
+    {
+      "id": "P0-SCREEN-010",
+      "referenceRequired": {"entry": "Open table or result cell and use grid toolbar", "surface": "Cell editor, Preview, Submit, transaction mode, Commit and Roll Back", "result": "Reviewed DML and transaction state match the grid and external reads"},
+      "currentSource": {"entry": {"path": "src/database-workbench.js", "symbol": "openTableData", "behavior": "Opens an editable table result"}, "surface": {"path": "src/results.js", "symbol": "edit-tools", "behavior": "Defines review, apply, commit and rollback toolbar"}, "result": {"path": "src/ui/results.js", "symbol": "submit-commit", "behavior": "Routes submit-and-commit from review UI"}},
+      "sourceStatus": "present-bounded", "largestGap": "The table toolbar has separate enable/review/apply steps and does not reproduce DataGrip's exact transaction mode and submit flow.", "nextTask": "Align auto/manual transaction control and Submit/Preview placement with the reference grid, then validate external read state."
+    },
+    {
+      "id": "P0-SCREEN-011",
+      "referenceRequired": {"entry": "Ctrl+Space and Alt+Enter in Java editor", "surface": "Completion list, repeated-completion modes, documentation and intention popup", "result": "Insertion or quick fix changes the selected Java code"},
+      "currentSource": {"entry": {"path": "desktop/keyboard-defaults.cjs", "symbol": "newBindings", "behavior": "Routes Java Ctrl+Space repeat, Ctrl+Q documentation/details and Alt+Enter action keys by popup context"}, "surface": {"path": "src/java/second-basic-completion.js", "symbol": "registerSecondBasicCompletion", "behavior": "Shows bounded indexed source candidates for second and third completion presses in separate Quick Picks"}, "result": {"path": "desktop/workbench/rocketbrainTitlebar.ts", "symbol": "rocketbrain.desktop.previewIntention", "behavior": "Uses native action widget preview only when the focused action already contains an edit; guarded completion replaces the current prefix"}},
+      "sourceStatus": "partial", "largestGap": "The inherited Code OSS completion and action widgets differ from IntelliJ's popup flow; second and third completion use separate Quick Picks, project-wide library candidates and automatic imports are absent, and Quick Documentation tool window and automatic intention preview are missing. Installed behavior is unverified.", "nextTask": "Build a unified completion popup with the reference repeat modes and import edits, then add dedicated documentation and intention preview flows and compare them in both installed products."
+    },
+    {
+      "id": "P0-SCREEN-012",
+      "referenceRequired": {"entry": "Maven and Gradle rail buttons or View menu", "surface": "Lifecycle, Plugins, Profiles, Dependencies, Gradle Tasks and toolbar controls", "result": "Sync, selected goal/task and dependency navigation run in the intended project"},
+      "currentSource": {"entry": {"path": "src/java/index.js", "symbol": "registerBuildToolWindows", "behavior": "Registers separate Maven and Gradle project views and commands"}, "surface": {"path": "src/java/build-tool-window-model.js", "symbol": "buildWindowModel", "behavior": "Projects Lifecycle, Plugins, Profiles, Dependencies and Gradle Tasks"}, "result": {"path": "src/java/build-tool-windows-vscode.js", "symbol": "registerBuildToolWindows", "behavior": "Routes observed reload, task execution and dependency actions through the Java workbench"}},
+      "sourceStatus": "present-bounded", "largestGap": "Inherited plugin goals, resolved Gradle dependency graph, link/unlink controls and complete build settings remain unavailable. Right rail and View menu placement are source-only; installed clicks are pending.", "nextTask": "Compare Maven and Gradle trees, right rail and View menu in the installed app, then extend dependency navigation and build-tool settings."
+    },
+    {
+      "id": "P0-SCREEN-013",
+      "referenceRequired": {"entry": "Gutter, run widget, Run and View menus", "surface": "Debug session with Frames, Variables, Watches, Console, Threads and Memory panes", "result": "Stepping, evaluation, watches and inline values track the paused Java frame"},
+      "currentSource": {"entry": {"path": "desktop/workbench/rocketbrainTitlebar.ts", "symbol": "javaDebugContainer", "behavior": "Routes Java Debug button, launch and View menu to a separate panel"}, "surface": {"path": "src/java/debug-tool-view.js", "symbol": "render", "behavior": "Shows DAP-backed session, frames, variables, watches, console and threads panes"}, "result": {"path": "src/java/debug-tool-vscode.js", "symbol": "registerJavaDebugTool", "behavior": "Tracks paused generation and routes stepping, explicit watch evaluation and source navigation"}},
+      "sourceStatus": "partial", "largestGap": "Memory heap statistics, native inline values and active-stack synchronization are unavailable; automatic watch evaluation and full pane/layout controls are missing. Installed debugger input is unverified.", "nextTask": "Test a live Java debug session in the installed panel, then add supported memory/inline contracts and pane customization."
+    },
+    {
+      "id": "P0-SCREEN-014",
+      "referenceRequired": {"entry": "Database Explorer source, schema, table or column selection and Alt+Insert", "surface": "Node-specific New, Modify, SQL, navigation and context-menu groups", "result": "Created or changed database object appears under its source and schema"},
+      "currentSource": {"entry": {"path": "src/db/database-explorer-tree.js", "symbol": "class SchemaTree", "behavior": "Shows saved source or active source, then schema, table or view, and column with current catalog identity"}, "surface": {"path": "src/db/database-explorer-actions-vscode.js", "symbol": "registerDatabaseExplorerActions", "behavior": "Routes node-specific source, New Table, Modify, navigation, SQL, data, and copy actions with trust, profile revision, and stale-catalog checks"}, "result": {"path": "src/db/schema-designer-vscode.js", "symbol": "registerTableDesigner", "behavior": "Creates or modifies a reviewed table model and refreshes the active Explorer"}},
+      "sourceStatus": "partial", "largestGap": "The principal source/schema/table/column context paths now exist, but direct New Column/Index/Key choices, multi-schema tree management, full object-action families and installed menu behavior remain incomplete.", "nextTask": "Compare installed DataGrip node menus and Alt+Insert for each object type, then add direct column, index and key creation and broader schema/object operations."
+    },
+    {
+      "id": "P0-SCREEN-015",
+      "referenceRequired": {"entry": "SQL Explain dropdown and Database Output Query Plan tab", "surface": "Operations Tree, Raw, Diagram and Flame Graph representations", "result": "Estimated or measured server plan is tied to the exact query and source"},
+      "currentSource": {"entry": {"path": "package.json", "symbol": "rocketbrain.sql.explainMenu", "behavior": "Groups Explain Plan and Explain Analyse in SQL editor title, context and Query menus"}, "surface": {"path": "src/ui/results.js", "symbol": "renderQueryPlan", "behavior": "Shows Operations Tree details, Raw and cost flame inner tabs and opens a separate diagram editor"}, "result": {"path": "src/db/explain-plan-graphics.js", "symbol": "flameSegments", "behavior": "Renders only reported optimizer costs from the retained source-bound plan"}},
+      "sourceStatus": "present-bounded", "largestGap": "Raw menu customization, full diagram controls and cost coverage beyond reported MySQL/MariaDB metrics remain unavailable; editor-toolbar placement and installed clicks are unverified.", "nextTask": "Compare the SQL editor dropdown and each Query Plan view in original DataGrip and the installed app, then add the missing diagram controls."
+    },
+    {
+      "id": "P0-SCREEN-016",
+      "referenceRequired": {"entry": "Git and Commit rail buttons, branch menu and Ctrl+K", "surface": "Git Log and Commit trees, diff, commit options and push", "result": "Chosen changes are committed and branch/log state refreshes"},
+      "currentSource": {"entry": {"path": "desktop/workbench/rocketbrainTitlebar.ts", "symbol": "gitLogContainer", "behavior": "Routes Git Log and Commit rail, View and Git menu entries to separate panels"}, "surface": {"path": "src/vcs/git-tool-windows-vscode.js", "symbol": "registerGitToolWindows", "behavior": "Shows Branches, Commits, Changed Files and Commit Details plus a staged/unstaged Commit panel"}, "result": {"path": "src/vcs/git-tool-window-model.js", "symbol": "commitStaged", "behavior": "Rechecks repository, branch, HEAD and index before reviewed stage, unstage and commit"}},
+      "sourceStatus": "partial", "largestGap": "Graph lanes, full filters, partial hunk and changelist commit, push review and commit-check options remain absent; installed panel and key input are unverified.", "nextTask": "Compare installed Git Log/Commit controls and add partial commit, branch/filter and push review flows."
+    },
+    {
+      "id": "P0-SCREEN-017",
+      "referenceRequired": {"entry": "JUnit or TestNG gutter, Project or Structure and Run", "surface": "Test result tree, console, filters, sorting and run history", "result": "Selected tests rerun/debug with accurate status and coverage"},
+      "currentSource": {"entry": {"path": "src/extension.js", "symbol": "registerTestResultsView", "behavior": "Registers a separate result view beside Java Run and reveals it for a test run"}, "surface": {"path": "src/java/test-results-vscode.js", "symbol": "registerTestResultsView", "behavior": "Shows a split result tree and failure console with filters, sorting and run selection"}, "result": {"path": "src/java/test-results-model.js", "symbol": "createTestResultsStore", "behavior": "Binds exact JUnit/TestNG run IDs, statuses and rerun targets"}},
+      "sourceStatus": "partial", "largestGap": "Result-view debug, coverage display, per-test console streaming, assertion diff, automatic rerun and complete Test Runner Settings remain absent; installed layout is unverified.", "nextTask": "Compare a real JUnit/TestNG run in the installed app, then add result-view Debug, coverage and failure diff actions."
+    },
+    {
+      "id": "P0-SCREEN-018",
+      "referenceRequired": {"entry": "Schema/table context menu, drag and result Export", "surface": "Import mapping/preview and Export extractor/scope dialog", "result": "Mapped rows reach the table or selected rows/columns reach the file"},
+      "currentSource": {"entry": {"path": "src/results.js", "symbol": "import-xlsx", "behavior": "Offers table-result CSV/TSV/XLSX import and export buttons"}, "surface": {"path": "src/ui/results.js", "symbol": "renderBulk", "behavior": "Renders import mapping and preview"}, "result": {"path": "src/db/import-stream-vscode.js", "symbol": "registerStreamImports", "behavior": "Reviews and commits large file imports"}},
+      "sourceStatus": "present-bounded", "largestGap": "Explorer and drag entry points plus a unified DataGrip-style import/export dialog and scope options are incomplete.", "nextTask": "Connect Explorer and drag import entry to the mapping workflow and add export scope/extractor dialog."
+    },
+    {
+      "id": "P0-SCREEN-019",
+      "referenceRequired": {"entry": "New or Modify Table from Database Explorer", "surface": "Columns, indexes and foreign keys with SQL preview and Apply", "result": "Applied DDL and refreshed Explorer match the reviewed model"},
+      "currentSource": {"entry": {"path": "src/db/schema-designer-vscode.js", "symbol": "rocketbrain.schema.createTable", "behavior": "Registers create and modify table commands"}, "surface": {"path": "src/db/schema-designer-vscode.js", "symbol": "designerHtml", "behavior": "Defines table form with review and SQL controls"}, "result": {"path": "src/db/schema-designer-vscode.js", "symbol": "applyDesigner", "behavior": "Applies reviewed DDL"}},
+      "sourceStatus": "present-bounded", "largestGap": "The table editor is a bounded webview; object-specific navigation, tab structure and result refresh are not fully aligned with DataGrip.", "nextTask": "Align table editor tabs and node entry paths, then verify refreshed schema and errors after Apply."
+    },
+    {
+      "id": "P0-SCREEN-020",
+      "referenceRequired": {"entry": "File/toolbar/Ctrl+Alt+S and Data View settings", "surface": "Database settings category hierarchy and Keymap scheme/conflict editor", "result": "Changed settings and shortcuts affect the intended database UI"},
+      "currentSource": {"entry": {"path": "desktop/workbench/rocketbrainTitlebar.ts", "symbol": "workbench.action.openSettings", "behavior": "Routes Settings to inherited Code OSS UI"}, "surface": {"path": "src/keyboard-profile-vscode.js", "symbol": "registerKeyboardProfile", "behavior": "Opens a keyboard-profile command UI"}, "result": {"path": "src/keyboard-profile-vscode.js", "symbol": "setWorkspaceEnabled", "behavior": "Changes workspace keymap enablement"}},
+      "sourceStatus": "partial", "largestGap": "DataGrip Database settings hierarchy and editable Keymap scheme/conflict UI are absent.", "nextTask": "Implement Database settings categories and a Keymap scheme editor with live conflict resolution."
+    },
+    {
+      "id": "P0-SCREEN-021",
+      "referenceRequired": {"entry": "Spring Boot gutter, Ctrl+Shift+F10, run widget and Services", "surface": "Spring service tree with Beans, Health, Mappings and Environment", "result": "App PID and Actuator data appear under the launched service"},
+      "currentSource": {"entry": {"path": "desktop/workbench/rocketbrainTitlebar.ts", "symbol": "toolWindow('Services'", "behavior": "Places a Services tool window"}, "surface": {"path": "src/java/run-tools.js", "symbol": "registerJavaRunTools", "behavior": "Services webview lists configurations and run sessions"}, "result": {"path": "src/spring/runtime-vscode.js", "symbol": "registerRuntimeSpring", "behavior": "Can observe Actuator state separately"}},
+      "sourceStatus": "partial", "largestGap": "Spring Beans, Health, Mappings and Environment are not joined under each launched Spring service/PID.", "nextTask": "Join Java run-session identity to Spring runtime observations and render child nodes in Services."
+    },
+    {
+      "id": "P0-SCREEN-022",
+      "referenceRequired": {"entry": "Pull, merge, Commit Changes and Abort conflicts", "surface": "Conflicts list and three-pane Merge editor with accept/reject controls", "result": "Resolved files update the Git index and log; abort restores the prior state"},
+      "currentSource": {"entry": {"path": "desktop/workbench/rocketbrainTitlebar.ts", "symbol": "rocketbrain.desktop.resolveGitConflicts", "behavior": "Adds Git and SCM conflict entry points"}, "surface": {"path": "desktop/workbench/rocketbrainTitlebar.ts", "symbol": "openGitConflicts", "behavior": "Lists SCM merge-group files and hands a selection to the Code OSS Merge Editor"}, "result": {"path": "desktop/workbench/rocketbrainTitlebar.ts", "symbol": "git.openMergeEditor", "behavior": "Opens the selected conflict in the native merge editor"}},
+      "sourceStatus": "partial", "largestGap": "Automatic conflict prompting, IntelliJ-specific merge controls and guarded abort/index outcomes are absent; installed behavior is untested.", "nextTask": "Complete the conflict and abort workflow, then compare its editor and Git index result in installed products."
+    },
+    {
+      "id": "P0-SCREEN-023",
+      "referenceRequired": {"entry": "File/toolbar/Ctrl+Alt+Shift+S", "surface": "Project, Modules, Libraries, Facets and Artifacts categories", "result": "Edited SDK/module/source/library state persists and influences the project model"},
+      "currentSource": {"entry": {"path": "desktop/workbench/rocketbrainTitlebar.ts", "symbol": "openProjectStructure", "behavior": "Opens a central Project Structure dialog"}, "surface": {"path": "src/java/project-structure-vscode.js", "symbol": "publicProject", "behavior": "Exposes project, source roots and libraries; facets/artifacts unsupported"}, "result": {"path": "src/java/project-structure-vscode.js", "symbol": "apply", "behavior": "Adds or removes ordinary source roots on eligible projects"}},
+      "sourceStatus": "present-bounded", "largestGap": "SDK, language level and libraries are observed only; facets and artifacts are placeholders; Maven/Gradle source roots are read-only.", "nextTask": "Add guarded project SDK, module, library, facet and artifact edits with persisted model refresh."
+    },
+    {
+      "id": "P0-SCREEN-024",
+      "referenceRequired": {"entry": "Ctrl+F, column header and cell Filter by", "surface": "WHERE/ORDER BY toolbar, local/server mode and filter history", "result": "Visible rows, SQL log and staged edits reflect the selected filter/sort"},
+      "currentSource": {"entry": {"path": "src/ui/results.js", "symbol": "tableCellFilter", "behavior": "Offers cell-based server filtering"}, "surface": {"path": "src/ui/results.js", "symbol": "renderBrowseQueryBar", "behavior": "Renders WHERE/ORDER input, history, local filter and sort mode"}, "result": {"path": "src/results.js", "symbol": "recordTableBrowse", "behavior": "Records successful server table browse SQL in Database Output"}},
+      "sourceStatus": "present-bounded", "largestGap": "The WHERE bar accepts bounded structured conditions, not arbitrary SQL expressions; original popup geometry, collation and installed input remain unverified.", "nextTask": "Compare the installed DataGrip WHERE/ORDER bar, history and local/server selection with this source path; extend expression and collation handling without bypassing guarded grid edits."
+    },
+    {
+      "id": "P0-SCREEN-025",
+      "referenceRequired": {"entry": "Explorer Diagrams context action and reopened diagram", "surface": "Diagram editor with nodes, PK/FK edges, layout controls and export", "result": "Diagram follows selected schema and exports a usable image"},
+      "currentSource": {"entry": {"path": "src/db/schema-erd-vscode.js", "symbol": "rocketbrain.schema.diagram", "behavior": "Opens a schema diagram"}, "surface": {"path": "src/db/schema-erd-view.js", "symbol": "diagramHtml", "behavior": "Renders canvas, layout and export controls"}, "result": {"path": "src/db/schema-erd-vscode.js", "symbol": "exportPng", "behavior": "Exports PNG diagram"}},
+      "sourceStatus": "present-bounded", "largestGap": "The diagram editor does not reproduce all DataGrip view/selection flows and its saved diagram re-entry behavior remains narrower.", "nextTask": "Wire Diagrams context hierarchy, reopen behavior and selected-table scope to the ERD view."
+    }
+  ]
+}

@@ -105,7 +105,7 @@ test('Spring Maven JDT expands protected ancestors from the exact binary depende
     workspace:{isTrusted:true,getWorkspaceFolder:()=>({uri:sourceUri(project)}),
       openTextDocument:async uri=>snapshots.get(uri.fsPath)},
     commands:{executeCommand:async id=>assert.equal(id,'hideSuggestWidget'),
-      registerCommand(id,callback){assert.equal(id,COMMAND);handler=callback;}}
+      registerCommand(id,callback){assert.ok([COMMAND,'rocketbrain.java.thirdBasicCompletion'].includes(id));if(id===COMMAND)handler=callback;}}
   };
   const java={start:async()=>({...state}),getState:()=>({...state}),
     workbench:{getSnapshot:()=>({projects:[observedProject]})},

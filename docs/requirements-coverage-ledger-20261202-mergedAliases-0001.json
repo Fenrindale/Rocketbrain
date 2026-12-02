@@ -1,0 +1,107 @@
+{
+  "shardSchemaVersion": 1,
+  "section": "mergedAliases",
+  "start": 0,
+  "items": [
+    {
+      "id": "IDEA-OFFICIAL-GAP-024",
+      "canonicalWorkflowId": "IDEA-WF-IMPORT-001",
+      "relation": "variant-of-existing-workflow",
+      "grouping": "local-open",
+      "provenance": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p0-acceptance-20261202.json"
+      ]
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-027",
+      "canonicalWorkflowId": "IDEA-WF-IMPORT-001",
+      "relation": "variant-of-existing-workflow",
+      "grouping": "local-open",
+      "provenance": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p2-acceptance-a-20261202.json"
+      ]
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-025",
+      "canonicalWorkflowId": "IDEA-WF-IMPORT-001",
+      "relation": "variant-of-existing-workflow",
+      "grouping": "external-source-wizard",
+      "provenance": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p0-acceptance-20261202.json"
+      ]
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-026",
+      "canonicalWorkflowId": "IDEA-WF-IMPORT-001",
+      "relation": "variant-of-existing-workflow",
+      "grouping": "external-source-wizard",
+      "provenance": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p1-acceptance-a-20261202.json"
+      ]
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-028",
+      "canonicalWorkflowId": "BOTH-WF-FIRST-RUN-001",
+      "relation": "variant-of-existing-workflow",
+      "grouping": "other-IDE-settings-import",
+      "provenance": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p2-acceptance-a-20261202.json"
+      ]
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-029",
+      "canonicalWorkflowId": "BOTH-WF-FIRST-RUN-001",
+      "relation": "variant-of-existing-workflow",
+      "grouping": "other-IDE-settings-import",
+      "provenance": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p2-acceptance-a-20261202.json"
+      ]
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-030",
+      "canonicalWorkflowId": "BOTH-WF-FIRST-RUN-001",
+      "relation": "variant-of-existing-workflow",
+      "grouping": "other-IDE-settings-import",
+      "provenance": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p2-acceptance-a-20261202.json"
+      ]
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-031",
+      "canonicalWorkflowId": "IDEA-WF-IMPORT-001",
+      "relation": "variant-of-existing-workflow",
+      "grouping": "VCS-clone",
+      "provenance": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p0-acceptance-20261202.json"
+      ]
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-033",
+      "canonicalWorkflowId": "IDEA-WF-IMPORT-001",
+      "relation": "variant-of-existing-workflow",
+      "grouping": "new-project",
+      "provenance": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p0-acceptance-20261202.json"
+      ]
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-032",
+      "canonicalWorkflowId": "IDEA-WF-IMPORT-001",
+      "relation": "acceptance-gate-of-existing-workflow",
+      "grouping": "import-acceptance-gate",
+      "provenance": [
+        "docs/idea-official-gap-triage-20261202.json",
+        "docs/idea-p0-acceptance-20261202.json"
+      ]
+    }
+  ]
+}

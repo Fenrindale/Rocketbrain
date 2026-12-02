@@ -94,7 +94,7 @@ function savedInput(file, budget) {
   const before = fs.lstatSync(file, { bigint: true });
   if (!before.isFile() || before.isSymbolicLink() || before.size > BigInt(LIMITS.fileBytes) ||
       ++budget.files > LIMITS.files || (budget.bytes += Number(before.size)) > LIMITS.sourceBytes) {
-    throw Error('Java index review requires at most 2,000 physical input files, 1 MiB each and 32 MiB total.');
+    throw Error('Java index review requires at most 8,192 physical input files, 1 MiB each and 32 MiB total.');
   }
   const contents = fs.readFileSync(file);
   const after = fs.lstatSync(file, { bigint: true });

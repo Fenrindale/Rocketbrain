@@ -50,6 +50,15 @@ test('Project locates the exact duplicate-named file and retains its real parent
   assert.equal(await tree.findFile({ ...file, scheme: 'jdt' }), undefined);
 });
 
+test('Project view keeps remote workspace roots visible while local-only actions stay guarded', async () => {
+  const { vscode, tree } = fixture();
+  const remote = { scheme: 'vscode-remote', fsPath: '/remote/source',
+    toString: () => 'vscode-remote://host/remote/source' };
+  vscode.workspace.workspaceFolders.push({ uri: remote, name: 'Remote' });
+  assert.deepEqual((await tree.getChildren()).map(item => item.label), ['Fixture', 'Remote']);
+  assert.equal(await tree.findFile(remote), undefined);
+});
+
 test('Select In reveals and focuses the current Project file and ignores stale picker choices', async () => {
   const { vscode, tree } = fixture();
   const observed = [];

@@ -6,6 +6,8 @@ const { localUri } = require('./dependency-workspace');
 const { destination,localEvidence,requestLocations,samePoint,validPoint } = require('./navigation-symbols');
 const { parseJavaFile } = require('../spring/java');
 const { CONFIG,xmlAnchors,configurationAnchors,javaValueAnchors } = require('./usage-spring');
+const { createUsageResultsView } = require('./usage-results-view');
+const { createUsagePopup } = require('./usage-popup-vscode');
 
 const SCOPE = {file:'Current File',folder:'Containing Workspace Folder',workspace:'Open Workspace'};
 const LABEL = {java:'Java reference',kotlin:'Kotlin reference','spring-class':'Spring XML bean class',
@@ -19,6 +21,13 @@ const order = (a,b) => a.line-b.line || a.character-b.character;
 const at = (range,point) => order(range.start,point) <= 0 && order(point,range.end) < 0;
 const sameSource = (a,b) => a && b && a.disk === b.disk && a.buffer === b.buffer;
 const insideName = ({start,end}) => ({line:start.line,character:start.character+(start.line===end.line && end.character-start.character>1 ? 1 : 0)});
+const symbolAt = (text,point) => {
+  const line = text.split(/\r?\n/)[point.line] || '';
+  for (const match of line.matchAll(/[A-Za-z_$][\w$]*/g)) {
+    if (match.index <= point.character && point.character <= match.index + match[0].length) return match[0];
+  }
+  return undefined;
+};
 
 function createUsageSearch(vscode,java,progress) {
   const reports = new WeakMap();
@@ -240,13 +249,13 @@ function createUsageSearch(vscode,java,progress) {
         path.join(vscode.workspace.getWorkspaceFolder(item.uri).name,item.source.relative) : item.source.relative;
       return Object.freeze({id,uri:item.uri.toString(),range:item.range,displayPath,provider:item.provider,label:LABEL[item.provider]});
     });
-    const report = Object.freeze({scope,symbol:symbol?.key,providers:Object.freeze([...collection.lanes]),
+    const report = Object.freeze({scope,symbol:symbol?.key || symbolAt(document.getText(),point),providers:Object.freeze([...collection.lanes]),
       notes:Object.freeze([...collection.notes]),targets:Object.freeze(targets)});
     reports.set(report,{document,version,origin,observed,identity});
     return report;
   }
 
-  async function reveal(report,id) {
+  async function reveal(report,id,{preserveFocus=false}={}) {
     check();
     const review = reports.get(report), target = review?.observed[id];
     if (!Number.isSafeInteger(id) || !target) throw Error('Select an observed location from the current usage search.');
@@ -264,18 +273,53 @@ function createUsageSearch(vscode,java,progress) {
     }
     check();
     if (document.isClosed || document.version !== version) throw Error('The source changed during navigation. Search the symbol again.');
-    await vscode.window.showTextDocument(opened,{selection,preview:true,preserveFocus:false});
+    await vscode.window.showTextDocument(opened,{selection,preview:true,preserveFocus,
+      ...(preserveFocus && vscode.ViewColumn?.Beside ? {viewColumn:vscode.ViewColumn.Beside} : {})});
     return report.targets[id];
   }
 
-  async function choose() {
+  const resultsView = createUsageResultsView(vscode,{inspect,reveal,progress});
+  async function describeTarget(report,id) {
+    const target = reports.get(report)?.observed[id];
+    if (!target || !sameSource(target.source,await localEvidence(vscode,target.uri).catch(() => null))) return null;
+    const document = await vscode.workspace.openTextDocument(target.uri);
+    if (document.isClosed || target.range.start.line >= document.lineCount) return null;
+    const snippet = document.lineAt(target.range.start.line).text.trim().slice(0,180);
+    return sameSource(target.source,await localEvidence(vscode,target.uri).catch(() => null)) ? snippet : null;
+  }
+  const popup = createUsagePopup(vscode,{inspect,reveal,resultsView,describeTarget});
+
+  async function showPopup() {
+    if (!popup) throw Error('The independent usage popup is unavailable in this workbench.');
+    if (popup.isOpen()) return popup.show();
+    const editor = vscode.window.activeTextEditor;
+    if (!editor || editor.document.isClosed) throw Error('Open a Java, Kotlin, or Spring source file to show usages.');
+    const {document} = editor, {active:position} = editor.selection, {version} = document;
+    if (!validPoint(position) || !localUri(document.uri) || !vscode.workspace.getWorkspaceFolder(document.uri)) {
+      throw Error('Choose a source symbol in an open local workspace.');
+    }
+    const query = {uri:document.uri,position,scope:'folder'};
+    if (document.isClosed || document.version !== version) throw Error('The source changed before usage search.');
+    return popup.show(query);
+  }
+
+  async function choose({chooseScope=false}={}) {
     const editor = vscode.window.activeTextEditor;
     if (!editor) throw Error('Open a Java, Kotlin, or Spring source file to find usages.');
     const {document} = editor, {active:position} = editor.selection, {version} = document;
-    const choice = await vscode.window.showQuickPick(Object.entries(SCOPE).map(([scope,label]) => ({scope,label})),{title:'Find JVM & Spring Usages · Scope'});
+    const choice = chooseScope || !resultsView ?
+      await vscode.window.showQuickPick(Object.entries(SCOPE).map(([scope,label]) => ({scope,label})),{title:'Find JVM & Spring Usages · Scope'}):
+      {scope:'folder'};
     if (!choice) return;
     if (document.isClosed || document.version !== version) throw Error('The source changed after scope selection. Search the symbol again.');
-    const report = await progress('Find JVM & Spring Usages',cancellation => inspect({uri:document.uri,position,scope:choice.scope,cancellation}));
+    const query = {uri:document.uri,position,scope:choice.scope};
+    const report = await progress('Find JVM & Spring Usages',cancellation => inspect({...query,cancellation}));
+    if (resultsView) {
+      await resultsView.present(report,query);
+      if (!report.targets.length) void vscode.window.showInformationMessage(
+        ['No usages found in '+SCOPE[report.scope]+'.',...report.notes].join(' '));
+      return report;
+    }
     if (!report.targets.length) {
       void vscode.window.showInformationMessage(['No usages found in '+SCOPE[report.scope]+'.',...report.notes].join(' '));
       return report;
@@ -288,7 +332,8 @@ function createUsageSearch(vscode,java,progress) {
     return report;
   }
 
-  return {inspect,reveal,choose,dispose(){disposed=true;}};
+  return {inspect,reveal,choose,showPopup,resultsView,popup,
+    dispose(){disposed=true;popup?.dispose();resultsView?.dispose();}};
 }
 
 module.exports = { createUsageSearch };

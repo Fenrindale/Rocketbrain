@@ -203,9 +203,10 @@ function registerJdbc(vscode, context, database) {
   };
   database?.attachJdbcSource(explorer);
 
-  command('addDriver', async () => {
+  command('addDriver', async kindHint => {
     api.list();
-    const kind = await vscode.window.showQuickPick(['PostgreSQL', 'Other JDBC driver'], { title: 'Database Driver Kind' });
+    const kind = kindHint === 'PostgreSQL' ? 'PostgreSQL' :
+      await vscode.window.showQuickPick(['PostgreSQL', 'Other JDBC driver'], { title: 'Database Driver Kind' });
     if (!kind) return;
     const draft = await driverDraft('JDBC Profile Name', kind === 'PostgreSQL');
     if (!draft) return;

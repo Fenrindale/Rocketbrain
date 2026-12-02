@@ -7,16 +7,19 @@ const validResourceName = name => typeof name === 'string' && name.length > 0 &&
   !/[<>:"/\\|?*\x00-\x1f]|[ .]$/u.test(name) &&
   !/^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/iu.test(name);
 
-async function newInDirectory(vscode, folder, isCurrent, refresh, { queryFile = false } = {}) {
+async function newInDirectory(vscode, folder, isCurrent, refresh, { queryFile = false, kind } = {}) {
   const workspace = folder?.scheme === 'file' && !folder.authority && vscode.workspace.getWorkspaceFolder(folder);
   const current = () => workspace && vscode.workspace.isTrusted && isCurrent() &&
     vscode.workspace.getWorkspaceFolder(folder)?.uri.toString() === workspace.uri.toString();
   if (!current()) return;
-  const type = queryFile ? { kind: 'file' } : await vscode.window.showQuickPick([
+  const types = [
     { label: 'File', kind: 'file' },
     { label: 'Directory', kind: 'directory' },
     { label: 'Java File from Template', kind: 'template' }
-  ], { title: 'New in This Directory', placeHolder: vscode.workspace.asRelativePath(folder, true) || folder.fsPath });
+  ];
+  const type = queryFile ? types[0] : kind ? types.find(item => item.kind === kind) :
+    await vscode.window.showQuickPick(types,
+      { title: 'New in This Directory', placeHolder: vscode.workspace.asRelativePath(folder, true) || folder.fsPath });
   if (!type || !current()) return;
   try {
     const [root, directory] = await Promise.all([fs.realpath(workspace.uri.fsPath), fs.realpath(folder.fsPath)]);

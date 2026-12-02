@@ -70,6 +70,26 @@ test('native test failures retain expected/actual and rerun only failed unique I
   const h=host({discoverTests:async()=>({state:'completed',tests:testData}),runTests:async(config,options)=>{lastSelection=options.selectors;options.onEvent({type:'finished',state:fail?'failed':'passed',test:testData[2],error:fail?{message:'difference',expected:'expected',actual:'actual'}:undefined});return{state:'completed',summary:{failed:fail?1:0}};}});
   try{await h.api.discover({projects:[h.project],build:false});await h.api.run({build:false});assert.equal(h.runs[0].events.find(e=>e[0]==='failed')[2].expected,'expected');fail=false;await h.api.rerunFailed({build:false});assert.deepEqual(lastSelection,[{kind:'uniqueId',value:'simple'}]);assert.equal((await h.api.rerunFailed()).state,'no-failures');}finally{await h.api.dispose();}
 });
+test('a JUnit run publishes a bounded split-view session with its exact native result',async()=>{
+  const h=host({discoverTests:async()=>({state:'completed',tests:testData}),
+    runTests:async(_config,options)=>{
+      options.onEvent({type:'started',test:testData[2]});
+      options.onOutput('test output\n');
+      options.onEvent({type:'finished',state:'failed',test:testData[2],durationMs:15,
+        error:{message:'assertion',expected:'one',actual:'two'}});
+      return{state:'completed',summary:{testsFailed:1}};
+    }});
+  try {
+    await h.api.discover({projects:[h.project],build:false});
+    await h.api.run({build:false});
+    const result=h.api.testResults.snapshot().current;
+    assert.equal(result.state,'completed');
+    assert.equal(result.projects[0].framework,'junit');
+    assert.equal(result.nodes.find(item=>item.testId==='simple').failure.expected,'one');
+    assert.match(result.output,/test output/);
+    assert.deepEqual(h.api.testResults.targets(result.id,'failed'),[h.api.snapshot().tests.find(item=>item.id==='simple').nativeId]);
+  }finally{await h.api.dispose();}
+});
 test('saved failed TestNG child reruns from a new controller even when discovery only exposes its method',async()=>{
   const state=new Map(),workspaceState={
     get:(key,fallback)=>state.has(key)?structuredClone(state.get(key)):fallback,

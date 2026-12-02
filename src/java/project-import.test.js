@@ -76,6 +76,86 @@ test('reviews model candidates and conventional source roots without executing b
   assert.deepEqual(byFile.available.map(item => item.model), ['gradle']);
 });
 
+test('Open Project routes a selected Maven descriptor through the reviewed Java import', async t => {
+  const root = fixture(t, ['pom.xml']);
+  const { vscode, calls, project } = fakeVscode(root);
+  let synced = 0;
+  const controller = registerProjectImport(vscode, {
+    java: { getState: () => ({ state: 'running', javaHome: 'test JDK' }) },
+    workspaceRoots: () => [root], configuredJdks: () => [],
+    resyncProject: async options => { synced++; assert.equal(options.expectedModel, 'maven');
+      return { projects: [project] }; },
+    chooseProject: async () => project, getSnapshot: () => ({ projects: [project] }),
+    refresh: async () => ({ projects: [project] }), output: { appendLine() {} }
+  });
+  t.after(() => controller.dispose());
+  const result = await controller.openProject({ uri: path.join(root, 'pom.xml') });
+  assert.equal(result.status, 'imported');
+  assert.equal(synced, 1);
+  assert.ok(calls.some(call => call[0] === 'warning' && call[1] === 'Review Java project import'));
+  assert.equal(calls.some(call => call[0] === 'vscode.openFolder'), false);
+});
+
+test('Open Project opens an ordinary folder in the chosen window without Java import', async t => {
+  const root = fixture(t, []);
+  const other = path.dirname(root);
+  const { vscode, calls } = fakeVscode(root, { quickPick: items => items[1] });
+  const controller = registerProjectImport(vscode, {
+    java: { getState: () => ({ state: 'stopped' }) },
+    workspaceRoots: () => [other], configuredJdks: () => [],
+    resyncProject: async () => { throw Error('A plain folder must not execute Java import.'); },
+    output: { appendLine() {} }
+  });
+  t.after(() => controller.dispose());
+  const result = await controller.openProject();
+  assert.deepEqual(result, { status: 'opened', root, model: 'folder' });
+  assert.equal(calls.filter(call => call[0] === 'vscode.openFolder').length, 1);
+  assert.equal(calls.find(call => call[0] === 'vscode.openFolder')[2].forceNewWindow, true);
+});
+
+test('Open Project opens a repository root with only nested build files as a folder', async t => {
+  const root = fixture(t, []);
+  fs.writeFileSync(path.join(root, 'src', 'main', 'java', 'Example.java'), 'class Example {}');
+  const nested = path.join(root, 'service');
+  fs.mkdirSync(nested);
+  fs.writeFileSync(path.join(nested, 'pom.xml'), '<project/>');
+  const { vscode, calls } = fakeVscode(root);
+  const controller = registerProjectImport(vscode, {
+    java: { getState: () => ({ state: 'stopped' }) },
+    workspaceRoots: () => [], configuredJdks: () => [],
+    resyncProject: async () => { throw Error('A nested build must not import the repository root.'); },
+    output: { appendLine() {} }
+  });
+  t.after(() => controller.dispose());
+  const result = await controller.openProject({ uri: root, openInNewWindow: false });
+  assert.deepEqual(result, { status: 'opened', root, model: 'folder' });
+  assert.equal(calls.filter(call => call[0] === 'vscode.openFolder').length, 1);
+  assert.ok(calls.some(call => call[0] === 'information' && /Choose its build file/.test(call[1])));
+});
+
+test('Open Project keeps a repository root open when bounded Java discovery exceeds its depth limit', async t => {
+  const root = fixture(t, []);
+  let deep = root;
+  for (let depth = 0; depth < 34; depth++) {
+    deep = path.join(deep, 's' + depth);
+    fs.mkdirSync(deep);
+  }
+  fs.writeFileSync(path.join(deep, 'Deep.java'), 'class Deep {}');
+  assert.throws(() => reviewProjectSelection(root), /no deeper than 32 levels/);
+  const { vscode, calls } = fakeVscode(root);
+  const controller = registerProjectImport(vscode, {
+    java: { getState: () => ({ state: 'stopped' }) },
+    workspaceRoots: () => [], configuredJdks: () => [],
+    resyncProject: async () => { throw Error('Bounded discovery must not start Java import.'); },
+    output: { appendLine() {} }
+  });
+  t.after(() => controller.dispose());
+  const result = await controller.openProject({ uri: root, openInNewWindow: false });
+  assert.deepEqual(result, { status: 'opened', root, model: 'folder' });
+  assert.equal(calls.filter(call => call[0] === 'vscode.openFolder').length, 1);
+  assert.ok(calls.some(call => call[0] === 'information' && /Choose its build file/.test(call[1])));
+});
+
 test('prefers the build model when Eclipse metadata accompanies it, but reviewing Eclipse explicitly remains bounded', t => {
   const root = fixture(t, ['pom.xml', '.project']);
   const directory = reviewProjectSelection(root);

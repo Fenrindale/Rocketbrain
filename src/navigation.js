@@ -8,6 +8,10 @@ const HISTORY_KEY = 'rocketbrain.recentFiles';
 const MAX_RECENT_FILES = 30;
 const MAX_FILES = 1500;
 const MAX_RESULTS = 120;
+const MAX_POPUP_SESSIONS = 4;
+const MAX_TEXT_FILES = 600;
+const MAX_TEXT_FILE_BYTES = 256 * 1024;
+const MAX_TEXT_BYTES = 16 * 1024 * 1024;
 const EXCLUDED_FILES = '**/{node_modules,.git}/**';
 
 const searchHint = 'Search files, symbols, actions, settings and Git · # symbols · > actions · @ settings · % Git · $ database';
@@ -18,6 +22,7 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
   let historyTask = Promise.resolve();
   const openPickers = new Set();
   const gitReports = new Map();
+  const popupSessions = new Map();
 
   function enqueueHistory(task) {
     historyTask = historyTask.catch(() => {}).then(task);
@@ -65,6 +70,47 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
     return { type: 'file', label: name, description: relativePath, uri, alwaysShow: true };
   }
 
+  async function textResults(term, token) {
+    if (term.length < 2 || token.isCancellationRequested) return [];
+    const uris = await vscode.workspace.findFiles('**/*', EXCLUDED_FILES, MAX_TEXT_FILES, token);
+    const results = [];
+    const needle = term.toLocaleLowerCase();
+    let next = 0, inspectedBytes = 0;
+    async function scan() {
+      while (!token.isCancellationRequested && next < uris.length && results.length < MAX_RESULTS && inspectedBytes < MAX_TEXT_BYTES) {
+        const uri = uris[next++];
+        if (!/\.(?:java|kt|kts|sql|xml|json|ya?ml|properties|gradle|md|txt|js|jsx|ts|tsx|html|css|scss|py|sh)$/i.test(uri.path)) continue;
+        try {
+          const stat = await vscode.workspace.fs.stat(uri);
+          if (stat.size > MAX_TEXT_FILE_BYTES || stat.size < 0 || inspectedBytes + stat.size > MAX_TEXT_BYTES) continue;
+          inspectedBytes += stat.size;
+          const bytes = await vscode.workspace.fs.readFile(uri);
+          if (token.isCancellationRequested || bytes.length > MAX_TEXT_FILE_BYTES || bytes.includes(0)) continue;
+          const text = Buffer.from(bytes).toString('utf8');
+          const lower = text.toLocaleLowerCase();
+          let cursor = 0, matches = 0;
+          while (matches < 3 && results.length < MAX_RESULTS && !token.isCancellationRequested) {
+            const index = lower.indexOf(needle, cursor);
+            if (index < 0) break;
+            const lineStart = text.lastIndexOf('\n', index - 1) + 1;
+            const lineEnd = text.indexOf('\n', index);
+            const line = text.slice(lineStart, lineEnd < 0 ? undefined : lineEnd).replace(/\r$/, '');
+            const lineNumber = text.slice(0, lineStart).split('\n').length - 1;
+            const character = index - lineStart;
+            const range = new vscode.Range(lineNumber, character, lineNumber, character + term.length);
+            const relativePath = vscode.workspace.asRelativePath(uri, true);
+            results.push({ type: 'text', label: relativePath.split(/[\\/]/).pop() || relativePath,
+              description: `${relativePath}:${lineNumber + 1}`, preview: line.trim().slice(0, 180), uri, range });
+            cursor = index + Math.max(needle.length, 1);
+            matches++;
+          }
+        } catch { /* A file may disappear or be unavailable while search is running. */ }
+      }
+    }
+    await Promise.all(Array.from({ length: 4 }, scan));
+    return token.isCancellationRequested ? [] : results;
+  }
+
   function managePicker(picker, accept) {
     let closed = false;
     const listeners = [];
@@ -100,6 +146,10 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
   }
 
   async function openItem(item) {
+    if (item.type === 'plugins') {
+      await vscode.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'plugins' });
+      return { page: 'plugins' };
+    }
     if (item.type === 'action') {
       const available = actionsIndex(vscode.extensions.all, await vscode.commands.getCommands(true));
       if (!available.some(action => action.command === item.command)) throw Error('The selected action is no longer available.');
@@ -145,9 +195,12 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
           .slice(0, MAX_RESULTS).map(symbol => ({
           type: 'symbol', label: symbol.name,
           description: ['Symbol', symbol.containerName, vscode.workspace.asRelativePath(symbol.location.uri, true)].filter(Boolean).join(' · '),
-          uri: symbol.location.uri, range: symbol.location.range
+          uri: symbol.location.uri, range: symbol.location.range, symbolKind: symbol.kind,
+          external: !isWorkspaceFile(symbol.location.uri)
         }));
       }
+
+      if (mode === 'text') return textResults(term, token);
 
       if (mode === '$') {
         if (term.length < 2 || term.length > 128 || !hasLiveDatabase() || !vscode.workspace.isTrusted) return [];
@@ -157,7 +210,7 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
       }
 
       const sources = [];
-      if (!mode) sources.push(files ??= vscode.workspace.findFiles('**/*', EXCLUDED_FILES, MAX_FILES, lifetime).then(uris => uris.map(fileItem)));
+      if (!mode || mode === 'files') sources.push(files ??= vscode.workspace.findFiles('**/*', EXCLUDED_FILES, MAX_FILES, lifetime).then(uris => uris.map(fileItem)));
       if (mode === '>' || !mode && term.length >= 2) sources.push(actions ??= vscode.commands.getCommands(true)
         .then(commands => actionsIndex(vscode.extensions.all, commands).filter(item => item.command !== 'rocketbrain.searchEverywhere')));
       if (mode === '@' || !mode && term.length >= 2) sources.push(settings ??= settingsIndex(vscode.extensions.all));
@@ -168,6 +221,110 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
       const items = resolved.flatMap(result => result.status === 'fulfilled' ? result.value : []);
       return (mode === '#' ? items : rankItems(items, term)).slice(0, MAX_RESULTS);
     };
+  }
+
+  function closePopupSession(id) {
+    const session = popupSessions.get(id);
+    if (!session) return;
+    popupSessions.delete(id);
+    session.active?.cancel();
+    session.active?.dispose();
+    session.lifetime.cancel();
+    session.lifetime.dispose();
+    session.results.clear();
+  }
+
+  function popupSession(id) {
+    if (typeof id !== 'string' || !/^[\w:-]{1,80}$/.test(id)) throw Error('Invalid search session.');
+    let session = popupSessions.get(id);
+    if (session) return session;
+    if (popupSessions.size >= MAX_POPUP_SESSIONS) closePopupSession(popupSessions.keys().next().value);
+    const lifetime = new vscode.CancellationTokenSource();
+    session = { lifetime, searches: new Map([['all', searchSession(lifetime.token)]]),
+      active: undefined, revision: -1, results: new Map() };
+    popupSessions.set(id, session);
+    return session;
+  }
+
+  function symbolFamily(kind) {
+    const kinds = vscode.SymbolKind || {};
+    if ([kinds.Class, kinds.Interface, kinds.Enum, kinds.Struct].includes(kind)) return 'class';
+    if ([kinds.Method, kinds.Function, kinds.Constructor].includes(kind)) return 'method';
+    if ([kinds.Field, kinds.Property, kinds.Variable, kinds.Constant].includes(kind)) return 'field';
+    return 'other';
+  }
+
+  function fileFamily(uri) {
+    const path = String(uri?.path || '').toLocaleLowerCase();
+    if (/\.java$/.test(path)) return 'java';
+    if (/\.(?:kt|kts)$/.test(path)) return 'kotlin';
+    if (/\.sql$/.test(path)) return 'sql';
+    return 'other';
+  }
+
+  async function collectPopupResults(request) {
+    if (disposed) throw Error('Search is unavailable.');
+    const { sessionId, query, tab, scope, revision } = request || {};
+    const modes = { all: '', classes: 'class', files: 'files', symbols: '#', actions: '>', text: 'text', git: '%', database: '$' };
+    if (!Object.hasOwn(modes, tab) || !Number.isSafeInteger(revision) || revision < 0 ||
+      typeof query !== 'string' || query.length > 200) throw Error('Invalid search request.');
+    const session = popupSession(sessionId);
+    if (revision <= session.revision) return { revision, stale: true, items: [] };
+    session.revision = revision;
+    session.active?.cancel(); session.active?.dispose();
+    const active = new vscode.CancellationTokenSource(); session.active = active;
+    session.results.clear();
+    const term = query.trim();
+    try {
+      let items;
+      if ((tab === 'all' || tab === 'actions') && /^\/plugins(?:\s|$)/i.test(term)) {
+        items = [{ type: 'plugins', label: 'Plugins', description: 'Settings · installed and compatible extensions' }];
+      } else if ((tab === 'all' || tab === 'actions') && term.startsWith('/')) {
+        items = rankItems(settingsIndex(vscode.extensions.all), term.slice(1).trim()).slice(0, MAX_RESULTS);
+      } else if (!term && (tab === 'all' || tab === 'files')) {
+        items = (await enqueueHistory(pruneHistory)).map(fileItem);
+      } else {
+        let search = session.searches.get(tab);
+        if (!search) { search = searchSession(session.lifetime.token, modes[tab]); session.searches.set(tab, search); }
+        items = await search(term, active.token);
+      }
+      if (active.token.isCancellationRequested || session.revision !== revision || !popupSessions.has(sessionId)) {
+        return { revision, stale: true, items: [] };
+      }
+      if (tab === 'all' && !term.startsWith('/') && term.length >= 2 && items.length < 5) {
+        const text = await textResults(term, active.token);
+        items = [...items, ...text].slice(0, MAX_RESULTS);
+      }
+      const filterFiles = Array.isArray(request.fileTypes);
+      const acceptedFileTypes = new Set(filterFiles ? request.fileTypes.filter(type =>
+        ['java', 'kotlin', 'sql', 'other'].includes(type)) : []);
+      const filterSymbols = Array.isArray(request.symbolKinds);
+      const acceptedSymbolKinds = new Set(filterSymbols ? request.symbolKinds.filter(type =>
+        ['class', 'method', 'field', 'other'].includes(type)) : []);
+      if (scope !== 'all') items = items.filter(item => item.type !== 'symbol' || !item.external);
+      if (filterFiles) items = items.filter(item => !['file', 'text'].includes(item.type) || acceptedFileTypes.has(fileFamily(item.uri)));
+      if (filterSymbols) items = items.filter(item => item.type !== 'symbol' || acceptedSymbolKinds.has(symbolFamily(item.symbolKind)));
+      if (active.token.isCancellationRequested || session.revision !== revision || !popupSessions.has(sessionId)) {
+        return { revision, stale: true, items: [] };
+      }
+      const rows = items.slice(0, MAX_RESULTS).map((item, index) => {
+        const id = `${revision}:${index}`;
+        session.results.set(id, item);
+        return { id, type: item.type, label: item.label, description: item.description || '',
+          preview: item.preview || '', external: Boolean(item.external) };
+      });
+      return { revision, recent: !term && (tab === 'all' || tab === 'files'), items: rows };
+    } finally {
+      active.dispose();
+      if (session.active === active) session.active = undefined;
+    }
+  }
+
+  async function openPopupResult(request) {
+    const session = popupSessions.get(request?.sessionId);
+    const item = session?.results.get(request?.id);
+    if (!item || !request?.id?.startsWith(`${session.revision}:`)) throw Error('This result changed. Search again.');
+    return openItem(item);
   }
 
   function showSearch(title, hint, fixedMode) {
@@ -255,15 +412,20 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
         : 'Trust this workspace to show Git revision details.'
     }),
     vscode.window.onDidChangeActiveTextEditor(rememberEditor),
-    vscode.commands.registerCommand('rocketbrain.searchEverywhere', () => showSearch('Rocketbrain · Search Everywhere', searchHint)),
+    vscode.commands.registerCommand('rocketbrain.searchEverywhere', () => desktop
+      ? vscode.commands.executeCommand('rocketbrain.desktop.searchEverywhereDialog', { tab: 'all' })
+      : showSearch('Rocketbrain · Search Everywhere', searchHint)),
+    vscode.commands.registerCommand('rocketbrain.searchEverywhere.collect', collectPopupResults),
+    vscode.commands.registerCommand('rocketbrain.searchEverywhere.openResult', openPopupResult),
+    vscode.commands.registerCommand('rocketbrain.searchEverywhere.closeSession', closePopupSession),
     vscode.commands.registerCommand('rocketbrain.recentFiles', showRecentFiles),
     vscode.commands.registerCommand('rocketbrain.goToClass', () => desktop
-      ? showSearch('Go to Class', 'Type a Java or Kotlin class name', 'class')
+      ? vscode.commands.executeCommand('rocketbrain.desktop.searchEverywhereDialog', { tab: 'classes' })
       : vscode.commands.executeCommand('workbench.action.quickOpen', '#'))
   ];
   if (desktop) {
     registrations.push(vscode.commands.registerCommand('rocketbrain.findAction', () =>
-      showSearch('Find Action', 'Search available actions', '>')),
+      vscode.commands.executeCommand('rocketbrain.desktop.searchEverywhereDialog', { tab: 'actions' })),
     vscode.commands.registerCommand('rocketbrain.goToDeclarationOrUsages', createDeclarationOrUsages(vscode, () => !disposed)));
   }
 
@@ -272,6 +434,7 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
       disposed = true;
       gitReports.clear();
       for (const session of [...openPickers]) session.close();
+      for (const id of [...popupSessions.keys()]) closePopupSession(id);
     }
   });
   return { search: (query, token) => searchSession(token)(query, token), open: openItem, dispose: () => subscription.dispose() };

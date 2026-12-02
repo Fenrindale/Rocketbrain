@@ -1,0 +1,1946 @@
+{
+  "shardSchemaVersion": 1,
+  "section": "providerApplicability",
+  "start": 0,
+  "items": [
+    {
+      "provider": "Amazon DocumentDB",
+      "officialSupportTier": "complete",
+      "documentedCapabilityLimits": [
+        "SQL-to-JavaScript translation supports SELECT subset only; Show Translated Script/JS preview; JOIN and aggregate limitations per official SQL for MongoDB article"
+      ],
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+      "stages": {
+        "connection": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "listed-in-2026.3-data-sources-and-drivers",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "explorer": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "query": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "grid": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        }
+      }
+    },
+    {
+      "provider": "Amazon DynamoDB",
+      "officialSupportTier": "complete",
+      "documentedCapabilityLimits": [],
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+      "stages": {
+        "connection": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "listed-in-2026.3-data-sources-and-drivers",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "explorer": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "query": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "grid": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        }
+      }
+    },
+    {
+      "provider": "Amazon Redshift",
+      "officialSupportTier": "complete",
+      "documentedCapabilityLimits": [],
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+      "stages": {
+        "connection": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "listed-in-2026.3-data-sources-and-drivers",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "explorer": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/introspection.html",
+            "claim": "The Introspection types table names these providers and their supported metadata refresh modes; introspected database objects appear in Database Explorer."
+          },
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "query": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/query-execution-plan.html",
+            "claim": "The Copy Original Query Plan section explicitly lists these providers for an executed SQL statement's plan; this only establishes a documented query workflow."
+          },
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "grid": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        }
+      }
+    },
+    {
+      "provider": "Apache Cassandra",
+      "officialSupportTier": "complete",
+      "documentedCapabilityLimits": [],
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+      "stages": {
+        "connection": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "listed-in-2026.3-data-sources-and-drivers",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "explorer": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "query": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "grid": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        }
+      }
+    },
+    {
+      "provider": "Apache Derby",
+      "officialSupportTier": "complete",
+      "documentedCapabilityLimits": [],
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+      "stages": {
+        "connection": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "listed-in-2026.3-data-sources-and-drivers",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "explorer": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "query": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "grid": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        }
+      }
+    },
+    {
+      "provider": "Apache Hive",
+      "officialSupportTier": "complete",
+      "documentedCapabilityLimits": [],
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+      "stages": {
+        "connection": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "listed-in-2026.3-data-sources-and-drivers",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "explorer": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "query": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "grid": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        }
+      }
+    },
+    {
+      "provider": "Azure SQL Database",
+      "officialSupportTier": "complete",
+      "documentedCapabilityLimits": [],
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+      "stages": {
+        "connection": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "listed-in-2026.3-data-sources-and-drivers",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "explorer": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/introspection.html",
+            "claim": "The Introspection types table names these providers and their supported metadata refresh modes; introspected database objects appear in Database Explorer."
+          },
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "query": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "grid": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        }
+      }
+    },
+    {
+      "provider": "ClickHouse",
+      "officialSupportTier": "complete",
+      "documentedCapabilityLimits": [],
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+      "stages": {
+        "connection": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "listed-in-2026.3-data-sources-and-drivers",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "explorer": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "query": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "grid": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        }
+      }
+    },
+    {
+      "provider": "CockroachDB",
+      "officialSupportTier": "complete",
+      "documentedCapabilityLimits": [],
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+      "stages": {
+        "connection": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "listed-in-2026.3-data-sources-and-drivers",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "explorer": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "query": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "grid": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        }
+      }
+    },
+    {
+      "provider": "Couchbase Query Service",
+      "officialSupportTier": "complete",
+      "documentedCapabilityLimits": {
+        "sourceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/couchbase-query.html",
+        "referenceVersion": "2026.3",
+        "resultGridView": "documented",
+        "resultGridEditAndCommit": "not-supported-by-reference-product",
+        "originalUIVerified": false,
+        "rocketbrainInstalledScope": "not-assessed"
+      },
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+      "stages": {
+        "connection": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "listed-in-2026.3-data-sources-and-drivers",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "explorer": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/couchbase-query.html",
+            "claim": "The provider article describes namespaces and objects in Database Explorer."
+          },
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "query": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/couchbase-query.html",
+            "claim": "The provider article describes opening its default query console with F4."
+          },
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "grid": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/couchbase-query.html",
+            "claim": "The provider article describes double-clicking an object to view data; editing is explicitly unsupported."
+          },
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        }
+      }
+    },
+    {
+      "provider": "DuckDB",
+      "officialSupportTier": "complete",
+      "documentedCapabilityLimits": [],
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+      "stages": {
+        "connection": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "listed-in-2026.3-data-sources-and-drivers",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "explorer": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "query": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "grid": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        }
+      }
+    },
+    {
+      "provider": "Exasol",
+      "officialSupportTier": "complete",
+      "documentedCapabilityLimits": [],
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+      "stages": {
+        "connection": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "listed-in-2026.3-data-sources-and-drivers",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "explorer": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "query": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "grid": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        }
+      }
+    },
+    {
+      "provider": "Google BigQuery",
+      "officialSupportTier": "complete",
+      "documentedCapabilityLimits": [],
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+      "stages": {
+        "connection": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "listed-in-2026.3-data-sources-and-drivers",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "explorer": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "query": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "grid": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        }
+      }
+    },
+    {
+      "provider": "Greenplum",
+      "officialSupportTier": "complete",
+      "documentedCapabilityLimits": [],
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+      "stages": {
+        "connection": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "listed-in-2026.3-data-sources-and-drivers",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "explorer": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/introspection.html",
+            "claim": "The Introspection types table names these providers and their supported metadata refresh modes; introspected database objects appear in Database Explorer."
+          },
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "query": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "grid": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        }
+      }
+    },
+    {
+      "provider": "H2",
+      "officialSupportTier": "complete",
+      "documentedCapabilityLimits": [],
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+      "stages": {
+        "connection": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "listed-in-2026.3-data-sources-and-drivers",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "explorer": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "query": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "grid": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        }
+      }
+    },
+    {
+      "provider": "HSQLDB",
+      "officialSupportTier": "complete",
+      "documentedCapabilityLimits": [],
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+      "stages": {
+        "connection": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "listed-in-2026.3-data-sources-and-drivers",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "explorer": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "query": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "grid": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        }
+      }
+    },
+    {
+      "provider": "IBM Db2 LUW",
+      "officialSupportTier": "complete",
+      "documentedCapabilityLimits": [],
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+      "stages": {
+        "connection": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "listed-in-2026.3-data-sources-and-drivers",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "explorer": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "query": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "grid": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        }
+      }
+    },
+    {
+      "provider": "MariaDB",
+      "officialSupportTier": "complete",
+      "documentedCapabilityLimits": [],
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+      "stages": {
+        "connection": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "listed-in-2026.3-data-sources-and-drivers",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "explorer": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/introspection.html",
+            "claim": "The Introspection types table names these providers and their supported metadata refresh modes; introspected database objects appear in Database Explorer."
+          },
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "query": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/query-execution-plan.html",
+            "claim": "The Copy Original Query Plan section explicitly lists these providers for an executed SQL statement's plan; this only establishes a documented query workflow."
+          },
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "grid": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "2026.3-provider-and-baseline-workflow-docs",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        }
+      }
+    },
+    {
+      "provider": "Microsoft SQL Server",
+      "officialSupportTier": "complete",
+      "documentedCapabilityLimits": [],
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+      "stages": {
+        "connection": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "listed-in-2026.3-data-sources-and-drivers",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "explorer": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/introspection.html",
+            "claim": "The Introspection types table names these providers and their supported metadata refresh modes; introspected database objects appear in Database Explorer."
+          },
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "query": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/query-execution-plan.html",
+            "claim": "The Copy Original Query Plan section explicitly lists these providers for an executed SQL statement's plan; this only establishes a documented query workflow."
+          },
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "grid": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        }
+      }
+    },
+    {
+      "provider": "Microsoft SQL Server LocalDB",
+      "officialSupportTier": "complete",
+      "documentedCapabilityLimits": [],
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+      "stages": {
+        "connection": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "listed-in-2026.3-data-sources-and-drivers",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "explorer": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "query": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "grid": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        }
+      }
+    },
+    {
+      "provider": "MongoDB",
+      "officialSupportTier": "complete",
+      "documentedCapabilityLimits": [
+        "Indexes on MongoDB 4.0+ can be displayed and dropped; DataGrip index creation is not supported by official Indexes article",
+        "SQL-to-JavaScript translation supports SELECT subset only; Show Translated Script/JS preview; JOIN and aggregate limitations per official SQL for MongoDB article"
+      ],
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+      "stages": {
+        "connection": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "listed-in-2026.3-data-sources-and-drivers",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "explorer": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "query": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "grid": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        }
+      }
+    },
+    {
+      "provider": "MySQL",
+      "officialSupportTier": "complete",
+      "documentedCapabilityLimits": [],
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+      "stages": {
+        "connection": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "listed-in-2026.3-data-sources-and-drivers",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "explorer": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/introspection.html",
+            "claim": "The Introspection types table names these providers and their supported metadata refresh modes; introspected database objects appear in Database Explorer."
+          },
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "query": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/query-execution-plan.html",
+            "claim": "The Copy Original Query Plan section explicitly lists these providers for an executed SQL statement's plan; this only establishes a documented query workflow."
+          },
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "grid": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "2026.3-provider-and-baseline-workflow-docs",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        }
+      }
+    },
+    {
+      "provider": "Oracle",
+      "officialSupportTier": "complete",
+      "documentedCapabilityLimits": [],
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+      "stages": {
+        "connection": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "listed-in-2026.3-data-sources-and-drivers",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "explorer": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/introspection.html",
+            "claim": "The Introspection types table names these providers and their supported metadata refresh modes; introspected database objects appear in Database Explorer."
+          },
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "query": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/query-execution-plan.html",
+            "claim": "The Copy Original Query Plan section explicitly lists these providers for an executed SQL statement's plan; this only establishes a documented query workflow."
+          },
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "grid": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        }
+      }
+    },
+    {
+      "provider": "PostgreSQL",
+      "officialSupportTier": "complete",
+      "documentedCapabilityLimits": [],
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+      "stages": {
+        "connection": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "listed-in-2026.3-data-sources-and-drivers",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "explorer": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/introspection.html",
+            "claim": "The Introspection types table names these providers and their supported metadata refresh modes; introspected database objects appear in Database Explorer."
+          },
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "query": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/query-execution-plan.html",
+            "claim": "The Copy Original Query Plan section explicitly lists these providers for an executed SQL statement's plan; this only establishes a documented query workflow."
+          },
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "grid": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        }
+      }
+    },
+    {
+      "provider": "Redis",
+      "officialSupportTier": "complete",
+      "documentedCapabilityLimits": {
+        "sourceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/redis.html",
+        "referenceVersion": "2026.3",
+        "resultGridView": "documented",
+        "resultGridEditAndCommit": "not-supported-by-reference-product",
+        "originalUIVerified": false,
+        "rocketbrainInstalledScope": "not-assessed"
+      },
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+      "stages": {
+        "connection": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "listed-in-2026.3-data-sources-and-drivers",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "explorer": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/redis.html",
+            "claim": "The provider article describes Redis databases and objects in Database Explorer."
+          },
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "query": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/redis.html",
+            "claim": "The provider article describes opening its default query console with F4."
+          },
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "grid": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/redis.html",
+            "claim": "The provider article describes double-clicking an object to view data; editing is explicitly unsupported."
+          },
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        }
+      }
+    },
+    {
+      "provider": "Snowflake",
+      "officialSupportTier": "complete",
+      "documentedCapabilityLimits": [],
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+      "stages": {
+        "connection": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "listed-in-2026.3-data-sources-and-drivers",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "explorer": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "query": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "direct-2026.3-provider-stage-article",
+          "directOfficialEvidence": {
+            "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/query-execution-plan.html",
+            "claim": "The Copy Original Query Plan section explicitly lists these providers for an executed SQL statement's plan; this only establishes a documented query workflow."
+          },
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "grid": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        }
+      }
+    },
+    {
+      "provider": "SQLite",
+      "officialSupportTier": "complete",
+      "documentedCapabilityLimits": [],
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+      "stages": {
+        "connection": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "listed-in-2026.3-data-sources-and-drivers",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "explorer": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "query": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "grid": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        }
+      }
+    },
+    {
+      "provider": "Sybase ASE",
+      "officialSupportTier": "complete",
+      "documentedCapabilityLimits": [],
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+      "stages": {
+        "connection": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "listed-in-2026.3-data-sources-and-drivers",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "explorer": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "query": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "grid": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        }
+      }
+    },
+    {
+      "provider": "Vertica",
+      "officialSupportTier": "complete",
+      "documentedCapabilityLimits": [],
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+      "stages": {
+        "connection": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "listed-in-2026.3-data-sources-and-drivers",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "explorer": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "query": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "grid": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        }
+      }
+    },
+    {
+      "provider": "Amazon Athena",
+      "officialSupportTier": "basic",
+      "documentedCapabilityLimits": [],
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "stages": {
+        "connection": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "listed-in-2026.3-data-sources-and-drivers",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "explorer": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "query": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "grid": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        }
+      }
+    },
+    {
+      "provider": "Apache Ignite",
+      "officialSupportTier": "basic",
+      "documentedCapabilityLimits": [],
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "stages": {
+        "connection": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "listed-in-2026.3-data-sources-and-drivers",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "explorer": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "query": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "grid": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        }
+      }
+    },
+    {
+      "provider": "Apache Phoenix",
+      "officialSupportTier": "basic",
+      "documentedCapabilityLimits": [],
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "stages": {
+        "connection": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "listed-in-2026.3-data-sources-and-drivers",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "explorer": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "query": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "grid": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        }
+      }
+    },
+    {
+      "provider": "Apache Spark",
+      "officialSupportTier": "basic",
+      "documentedCapabilityLimits": [],
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "stages": {
+        "connection": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "listed-in-2026.3-data-sources-and-drivers",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "explorer": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "query": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "grid": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        }
+      }
+    },
+    {
+      "provider": "Databricks",
+      "officialSupportTier": "basic",
+      "documentedCapabilityLimits": [],
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "stages": {
+        "connection": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "listed-in-2026.3-data-sources-and-drivers",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "explorer": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "query": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "grid": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        }
+      }
+    },
+    {
+      "provider": "Denodo",
+      "officialSupportTier": "basic",
+      "documentedCapabilityLimits": [],
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "stages": {
+        "connection": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "listed-in-2026.3-data-sources-and-drivers",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "explorer": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "query": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "grid": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        }
+      }
+    },
+    {
+      "provider": "Elasticsearch",
+      "officialSupportTier": "basic",
+      "documentedCapabilityLimits": [],
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "stages": {
+        "connection": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "listed-in-2026.3-data-sources-and-drivers",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "explorer": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "query": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "grid": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        }
+      }
+    },
+    {
+      "provider": "Firebird",
+      "officialSupportTier": "basic",
+      "documentedCapabilityLimits": [],
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "stages": {
+        "connection": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "listed-in-2026.3-data-sources-and-drivers",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "explorer": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "query": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "grid": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        }
+      }
+    },
+    {
+      "provider": "Google Cloud Spanner",
+      "officialSupportTier": "basic",
+      "documentedCapabilityLimits": [],
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "stages": {
+        "connection": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "listed-in-2026.3-data-sources-and-drivers",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "explorer": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "query": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "grid": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        }
+      }
+    },
+    {
+      "provider": "IBM Informix",
+      "officialSupportTier": "basic",
+      "documentedCapabilityLimits": [],
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "stages": {
+        "connection": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "listed-in-2026.3-data-sources-and-drivers",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "explorer": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "query": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "grid": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        }
+      }
+    },
+    {
+      "provider": "InterSystems IRIS",
+      "officialSupportTier": "basic",
+      "documentedCapabilityLimits": [],
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "stages": {
+        "connection": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "listed-in-2026.3-data-sources-and-drivers",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "explorer": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "query": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "grid": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        }
+      }
+    },
+    {
+      "provider": "Mimer SQL",
+      "officialSupportTier": "basic",
+      "documentedCapabilityLimits": [],
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "stages": {
+        "connection": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "listed-in-2026.3-data-sources-and-drivers",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "explorer": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "query": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "grid": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        }
+      }
+    },
+    {
+      "provider": "OpenEdge",
+      "officialSupportTier": "basic",
+      "documentedCapabilityLimits": [],
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "stages": {
+        "connection": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "listed-in-2026.3-data-sources-and-drivers",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "explorer": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "query": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "grid": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        }
+      }
+    },
+    {
+      "provider": "Presto",
+      "officialSupportTier": "basic",
+      "documentedCapabilityLimits": [],
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "stages": {
+        "connection": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "listed-in-2026.3-data-sources-and-drivers",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "explorer": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "query": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "grid": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        }
+      }
+    },
+    {
+      "provider": "SAP HANA",
+      "officialSupportTier": "basic",
+      "documentedCapabilityLimits": [],
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "stages": {
+        "connection": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "listed-in-2026.3-data-sources-and-drivers",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "explorer": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "query": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "grid": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        }
+      }
+    },
+    {
+      "provider": "SingleStore",
+      "officialSupportTier": "basic",
+      "documentedCapabilityLimits": [],
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "stages": {
+        "connection": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "listed-in-2026.3-data-sources-and-drivers",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "explorer": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "query": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "grid": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        }
+      }
+    },
+    {
+      "provider": "Tarantool",
+      "officialSupportTier": "basic",
+      "documentedCapabilityLimits": [],
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "stages": {
+        "connection": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "listed-in-2026.3-data-sources-and-drivers",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "explorer": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "query": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "grid": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        }
+      }
+    },
+    {
+      "provider": "Teradata Vantage",
+      "officialSupportTier": "basic",
+      "documentedCapabilityLimits": [],
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "stages": {
+        "connection": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "listed-in-2026.3-data-sources-and-drivers",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "explorer": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "query": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "grid": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        }
+      }
+    },
+    {
+      "provider": "TiDB",
+      "officialSupportTier": "basic",
+      "documentedCapabilityLimits": [],
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "stages": {
+        "connection": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "listed-in-2026.3-data-sources-and-drivers",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "explorer": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "query": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "grid": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        }
+      }
+    },
+    {
+      "provider": "TmaxTibero",
+      "officialSupportTier": "basic",
+      "documentedCapabilityLimits": [],
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "stages": {
+        "connection": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "listed-in-2026.3-data-sources-and-drivers",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "explorer": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "query": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "grid": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        }
+      }
+    },
+    {
+      "provider": "Trino",
+      "officialSupportTier": "basic",
+      "documentedCapabilityLimits": [],
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "stages": {
+        "connection": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "listed-in-2026.3-data-sources-and-drivers",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "explorer": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "query": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "grid": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        }
+      }
+    },
+    {
+      "provider": "YugabyteDB",
+      "officialSupportTier": "basic",
+      "documentedCapabilityLimits": [],
+      "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "stages": {
+        "connection": {
+          "referenceApplicability": "documented-applicable",
+          "applicabilityBasis": "listed-in-2026.3-data-sources-and-drivers",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "explorer": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "query": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        },
+        "grid": {
+          "referenceApplicability": "undetermined",
+          "applicabilityBasis": "support-tier-alone-does-not-establish-stage-contract",
+          "referenceInstalled": "not-observed",
+          "rocketbrainInstalled": "not-observed",
+          "pairedSameConditions": "not-observed"
+        }
+      }
+    }
+  ]
+}

@@ -1,12 +1,22 @@
 'use strict';
 
+const path = require('node:path');
 const { randomUUID } = require('node:crypto');
+const { createManagedConsoleFiles, validateName } = require('./managed-console-files');
+const {localGlobalStorageUri} = require('./local-storage-uri');
 
 const viewId = 'rocketbrain.dbFiles';
 const commands = {
   newScratch: 'rocketbrain.db.files.newScratch',
   newConsole: 'rocketbrain.db.files.newConsole',
-  openConsole: 'rocketbrain.db.files.openConsole'
+  openConsole: 'rocketbrain.db.files.openConsole',
+  openDefaultConsole: 'rocketbrain.db.files.openDefaultConsole',
+  pickSourceConsole: 'rocketbrain.db.files.pickSourceConsole',
+  newDirectory: 'rocketbrain.db.files.newDirectory',
+  renameConsole: 'rocketbrain.db.files.renameConsole',
+  duplicateConsole: 'rocketbrain.db.files.duplicateConsole',
+  moveConsole: 'rocketbrain.db.files.moveConsole',
+  deleteConsole: 'rocketbrain.db.files.deleteConsole'
 };
 const scratchLanguages = [
   { label: 'SQL', extension: 'sql' },
@@ -16,8 +26,10 @@ const scratchLanguages = [
 
 function registerDataGripFiles(context, vscode, { database, dbConnections } = {}) {
   const events = new vscode.EventEmitter(), subscriptions = [events];
-  let disposed = false;
-  const scratchDirectory = vscode.Uri.joinPath(context.globalStorageUri, 'scratches');
+  const storageUri = localGlobalStorageUri(context, vscode);
+  const managed = createManagedConsoleFiles(storageUri);
+  const scratchDirectory = vscode.Uri.joinPath(storageUri, 'scratches');
+  let disposed = false, view;
   const trusted = () => {
     if (disposed || !vscode.workspace.isTrusted) throw Error('Trust the workspace to manage DataGrip scratch files and consoles.');
   };
@@ -43,6 +55,28 @@ function registerDataGripFiles(context, vscode, { database, dbConnections } = {}
   const consoles = node('Database Consoles', 'consoles', special, true);
   consoles.id = 'rocketbrain.dbFiles.consoles';
 
+  function sourceNode(profileId, name, saved) {
+    const item = node(name, saved ? 'consoleSource' : 'consoleSourceOrphan', consoles, true);
+    item.id = `rocketbrain.dbFiles.source.${profileId}`;
+    item.profileId = profileId;
+    item.resourceUri = vscode.Uri.file(managed.profileDirectory(profileId));
+    if (!saved) item.description = 'Data source removed · files retained';
+    return item;
+  }
+  function managedNode(row, parent) {
+    const item = node(row.name, row.directory ? 'consoleDirectory' : 'console', parent, row.directory);
+    item.id = vscode.Uri.file(row.path).toString();
+    item.resourceUri = vscode.Uri.file(row.path);
+    item.profileId = row.profileId;
+    item.iconPath = new vscode.ThemeIcon(row.directory ? 'folder' : 'file-code');
+    if (!row.directory) {
+      const session = database?.managedConsoleSession?.(item.resourceUri);
+      item.description = session ? session.outcomeUnknown ? 'Outcome unknown' : session.needsReconnect ?
+        'Reconnect required' : session.connected ? 'Connected' : 'Disconnected' : 'Offline file';
+      item.command = { command: commands.openConsole, title: 'Open Query Console', arguments: [item] };
+    }
+    return item;
+  }
   const provider = {
     onDidChangeTreeData: events.event,
     getTreeItem: item => item,
@@ -58,19 +92,21 @@ function registerDataGripFiles(context, vscode, { database, dbConnections } = {}
       ];
       if (parent.kind === 'special') return [scratches, consoles];
       if (parent.kind === 'consoles') {
-        const profiles = new Map((dbConnections?.list() || []).map(record => [record.id, record.profile.name]));
-        return (database?.profileSessionList() || []).filter(session => profiles.has(session.profileId)).map(session => {
-          const item = node(`${profiles.get(session.profileId)} · SQL console ${session.id.split('-').at(-1)}`,
-            'console', parent, false);
-          item.id = `rocketbrain.dbFiles.console.${session.id}`;
-          item.profileId = session.profileId;
-          item.sessionId = session.id;
-          item.description = session.needsReconnect ? 'Reconnect required' : session.inTransaction ? 'Transaction open' :
-            session.connected ? 'Connected' : 'Disconnected';
-          item.command = { command: commands.openConsole, title: 'Open Query Console',
-            arguments: [{ profileId: session.profileId, sessionId: session.id }] };
-          return item;
-        });
+        const profiles = (dbConnections?.list() || []).map(row => sourceNode(row.id, row.profile.name, true));
+        const known = new Set(profiles.map(item => item.profileId));
+        const retained = (await managed.listSources()).filter(row => !known.has(row.profileId))
+          .map(row => sourceNode(row.profileId, 'Unassigned data source ' + row.profileId.slice(0, 8), false));
+        return [...profiles, ...retained];
+      }
+      if (['consoleSource', 'consoleSourceOrphan', 'consoleDirectory'].includes(parent.kind)) {
+        try {
+          return (await managed.listDirectory(parent.resourceUri, parent.profileId))
+            .sort((a, b) => Number(b.directory) - Number(a.directory) || a.name.localeCompare(b.name))
+            .map(row => managedNode(row, parent));
+        } catch (error) {
+          if (error.code === 'ENOENT' && parent.kind !== 'consoleDirectory') return [];
+          throw error;
+        }
       }
       const directory = parent.kind === 'scratches' ? scratchDirectory : parent.kind === 'directory' ? parent.resourceUri : undefined;
       if (!directory) return [];
@@ -102,40 +138,237 @@ function registerDataGripFiles(context, vscode, { database, dbConnections } = {}
     return uri;
   }
 
-  async function newConsole() {
-    trusted();
-    const choices = (dbConnections?.list() || []).map(record => ({ label: record.profile.name,
-      description: record.profile.database, id: record.id, revision: record.revision }));
+  function selected(node) { return node || view?.activeItem; }
+  function profileRow(id) { return (dbConnections?.list() || []).find(row => row.id === id); }
+  async function chooseProfile(target) {
+    const chosen = selected(target);
+    if (chosen?.profileId) {
+      const row = profileRow(chosen.profileId);
+      if (!row) throw Error('The selected data source was removed. Its console files remain available offline.');
+      return { row, directory: chosen.kind === 'consoleDirectory' ? chosen.resourceUri.fsPath : managed.profileDirectory(row.id) };
+    }
+    const choices = (dbConnections?.list() || []).map(row => ({ label: row.profile.name,
+      description: row.profile.database, row }));
     if (!choices.length) throw Error('Add a data source before creating a query console.');
-    const selected = await vscode.window.showQuickPick(choices, { title: 'New Query Console',
+    const picked = await vscode.window.showQuickPick(choices, { title: 'New Query Console',
       placeHolder: 'Choose the data source for this console' });
-    if (!selected) return;
-    trusted();
-    if (!dbConnections.list().some(record => record.id === selected.id && record.revision === selected.revision)) {
+    if (!picked) return;
+    return { row: picked.row, directory: managed.profileDirectory(picked.row.id) };
+  }
+  function assertProfile(row) {
+    if (!profileRow(row.id) || profileRow(row.id).revision !== row.revision) {
       throw Error('The selected data source changed. Choose it again.');
     }
-    return vscode.commands.executeCommand('rocketbrain.connections.openDedicatedConsole', selected.id);
   }
-
+  async function newConsole(target) {
+    trusted();
+    const choice = await chooseProfile(target);
+    if (!choice) return;
+    trusted();
+    assertProfile(choice.row);
+    const file = await managed.createConsole(choice.row.id, choice.directory);
+    const uri = vscode.Uri.file(file);
+    refresh();
+    await openConsole({ resourceUri: uri, profileId: choice.row.id, kind: 'console' });
+    return uri;
+  }
   async function openConsole(target) {
     trusted();
-    if (!target?.profileId || !target.sessionId || !database?.profileSessionList().some(session =>
-      session.profileId === target.profileId && session.id === target.sessionId)) {
-      throw Error('This query console is no longer open. Refresh Files.');
+    if (target?.sessionId && target?.profileId) {
+      return vscode.commands.executeCommand('rocketbrain.connections.revealSession', target);
     }
-    return vscode.commands.executeCommand('rocketbrain.connections.revealSession', target);
+    const item = selected(target), uri = item?.resourceUri || item;
+    const inspected = await managed.assertFile(uri, item?.profileId);
+    const document = await vscode.workspace.openTextDocument(uri);
+    trusted();
+    await vscode.window.showTextDocument(document, { preview: false });
+    const session = database?.managedConsoleSession?.(uri);
+    if (session) return vscode.commands.executeCommand('rocketbrain.connections.revealSession', session);
+    const row = profileRow(inspected.profileId);
+    if (!row) return { uri: uri.toString(), state: 'offline-source-removed' };
+    assertProfile(row);
+    const opened = await vscode.commands.executeCommand('rocketbrain.connections.openDedicatedConsole',
+      { profileId: row.id, fileUri: uri.toString() });
+    refresh();
+    return opened || { uri: uri.toString(), state: 'offline' };
   }
-
-  subscriptions.push(vscode.window.registerTreeDataProvider(viewId, provider));
+  async function openDefaultConsole(target) {
+    trusted();
+    const choice = await chooseProfile(target);
+    if (!choice) return;
+    assertProfile(choice.row);
+    const directory = await managed.ensureProfileDirectory(choice.row.id);
+    let file = path.join(directory, 'console.sql');
+    try { await managed.assertFile(vscode.Uri.file(file), choice.row.id); }
+    catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+      file = await managed.createConsole(choice.row.id);
+    }
+    refresh();
+    return openConsole({ kind: 'console', resourceUri: vscode.Uri.file(file), profileId: choice.row.id });
+  }
+  async function pickSourceConsole(target) {
+    trusted();
+    const choice = await chooseProfile(target);
+    if (!choice) return;
+    assertProfile(choice.row);
+    const root = await managed.ensureProfileDirectory(choice.row.id), queue = [root], choices = [];
+    while (queue.length && choices.length < 256) {
+      const directory = queue.shift();
+      for (const row of await managed.listDirectory(directory, choice.row.id)) {
+        if (row.directory) queue.push(row.path);
+        else choices.push({ label: path.relative(root, row.path), file: row.path });
+      }
+    }
+    const picked = await vscode.window.showQuickPick([
+      { label: 'New Query Console', action: 'new' },
+      ...choices.sort((a, b) => a.label.localeCompare(b.label))
+    ], { title: 'Query Consoles', placeHolder: choice.row.profile.name });
+    if (!picked) return;
+    if (picked.action === 'new') return newConsole({ profileId: choice.row.id });
+    return openConsole({ kind: 'console', resourceUri: vscode.Uri.file(picked.file), profileId: choice.row.id });
+  }
+  async function newDirectory(target) {
+    trusted();
+    const item = selected(target);
+    if (!item || !['consoleSource', 'consoleDirectory'].includes(item.kind)) {
+      throw Error('Choose a data source or its console directory.');
+    }
+    const row = profileRow(item.profileId);
+    if (!row) throw Error('Choose an existing data source for a new directory.');
+    const name = await vscode.window.showInputBox({ title: 'New Console Directory',
+      validateInput: value => { try { validateName(value); } catch (error) { return error.message; } } });
+    if (name === undefined) return;
+    trusted(); assertProfile(row);
+    const directory = await managed.createDirectory(row.id, item.resourceUri, name);
+    refresh();
+    return vscode.Uri.file(directory);
+  }
+  async function checkedConsole(target) {
+    trusted();
+    const item = selected(target);
+    if (!item || item.kind !== 'console') throw Error('Choose a query console file in Files.');
+    const details = await managed.assertFile(item.resourceUri, item.profileId);
+    return { item, uri: item.resourceUri, ...details };
+  }
+  async function saveIfDirty(uri) {
+    const document = (vscode.workspace.textDocuments || []).find(doc => doc.uri.toString() === uri.toString() && !doc.isClosed);
+    if (document?.isDirty && !await document.save()) throw Error('Save the query console before changing its file.');
+  }
+  async function closeEditors(uri) {
+    const tabs = (vscode.window.tabGroups?.all || []).flatMap(group => group.tabs)
+      .filter(tab => tab.input?.uri?.toString() === uri.toString());
+    for (const tab of tabs) {
+      if (!await vscode.window.tabGroups.close(tab)) throw Error('Close the query console editor before changing its file.');
+    }
+    return tabs.length > 0;
+  }
+  async function releaseForMutation(uri) {
+    const session = database?.managedConsoleSession?.(uri);
+    if (session?.inTransaction || session?.outcomeUnknown) {
+      throw Error('Commit or roll back the session and resolve any uncertain outcome before changing this console file.');
+    }
+    await saveIfDirty(uri);
+    const wasOpen = await closeEditors(uri);
+    trusted();
+    await database.releaseManagedConsoleFile(uri);
+    return wasOpen;
+  }
+  async function renameConsole(target) {
+    const source = await checkedConsole(target);
+    const name = await vscode.window.showInputBox({ title: 'Rename Query Console', value: path.basename(source.file),
+      validateInput: value => { try { validateName(value, { sql: true }); } catch (error) { return error.message; } } });
+    if (name === undefined || name === path.basename(source.file)) return;
+    trusted(); await managed.assertFile(source.uri, source.profileId);
+    const wasOpen = await releaseForMutation(source.uri);
+    const file = await managed.moveConsole(source.uri, source.directory, name);
+    refresh();
+    if (wasOpen) await openConsole({ kind: 'console', resourceUri: vscode.Uri.file(file), profileId: source.profileId });
+    return vscode.Uri.file(file);
+  }
+  async function duplicateConsole(target) {
+    const source = await checkedConsole(target);
+    await saveIfDirty(source.uri);
+    const stem = path.basename(source.file, '.sql');
+    for (let index = 0; index < 128; index++) {
+      const name = stem + '_copy' + (index ? '_' + index : '') + '.sql';
+      try {
+        const file = await managed.copyConsole(source.uri, source.directory, name);
+        refresh();
+        await openConsole({ kind: 'console', resourceUri: vscode.Uri.file(file), profileId: source.profileId });
+        return vscode.Uri.file(file);
+      } catch (error) { if (error.code !== 'EEXIST') throw error; }
+    }
+    throw Error('Rename or move a copy before duplicating this console again.');
+  }
+  async function directoryChoices(profileId) {
+    const root = managed.profileDirectory(profileId);
+    const queue = [root], choices = [];
+    while (queue.length && choices.length < 128) {
+      const directory = queue.shift();
+      choices.push({ label: path.relative(root, directory) || 'Database Consoles', directory });
+      for (const item of await managed.listDirectory(directory, profileId)) if (item.directory) queue.push(item.path);
+    }
+    return choices;
+  }
+  async function moveConsole(target) {
+    const source = await checkedConsole(target);
+    const choices = (await directoryChoices(source.profileId)).filter(item => item.directory !== source.directory);
+    if (!choices.length) throw Error('Create a directory under this data source before moving its console.');
+    const picked = await vscode.window.showQuickPick(choices, { title: 'Move Query Console to Directory' });
+    if (!picked) return;
+    trusted(); await managed.assertDirectory(picked.directory, source.profileId);
+    const wasOpen = await releaseForMutation(source.uri);
+    const file = await managed.moveConsole(source.uri, picked.directory, path.basename(source.file));
+    refresh();
+    if (wasOpen) await openConsole({ kind: 'console', resourceUri: vscode.Uri.file(file), profileId: source.profileId });
+    return vscode.Uri.file(file);
+  }
+  async function deleteConsole(target) {
+    const source = await checkedConsole(target);
+    const accepted = await vscode.window.showWarningMessage(`Delete query console ${path.basename(source.file)}?`,
+      { modal: true, detail: 'This removes the SQL file from application storage.' }, 'Delete Query Console');
+    if (accepted !== 'Delete Query Console') return;
+    trusted(); await managed.assertFile(source.uri, source.profileId);
+    await releaseForMutation(source.uri);
+    await managed.deleteConsole(source.uri);
+    refresh();
+    return { state: 'deleted', uri: source.uri.toString() };
+  }
+  function managedActive() {
+    const uri = vscode.window.activeTextEditor?.document.uri;
+    try { managed.inspectFile(uri); return true; } catch { return false; }
+  }
+  function publishSelection() {
+    void vscode.commands.executeCommand('setContext', 'rocketbrain.dbFiles.consoleSelected',
+      view?.visible && view.activeItem?.kind === 'console');
+  }
+  function publishActiveEditor() {
+    void vscode.commands.executeCommand('setContext', 'rocketbrain.dbFiles.managedConsoleActive', managedActive());
+  }
+  view = vscode.window.createTreeView(viewId, { treeDataProvider: provider });
+  subscriptions.push(view, view.onDidChangeActiveItem(publishSelection), view.onDidChangeVisibility(publishSelection),
+    vscode.window.onDidChangeActiveTextEditor(publishActiveEditor));
+  const actions = { newScratch, newConsole, openConsole, openDefaultConsole, pickSourceConsole, newDirectory, renameConsole,
+    duplicateConsole, moveConsole, deleteConsole };
   for (const [name, id] of Object.entries(commands)) subscriptions.push(vscode.commands.registerCommand(id, async (...args) => {
-    try { return await ({ newScratch, newConsole, openConsole })[name](...args); }
-    catch (error) { if (!disposed) await vscode.window.showErrorMessage('DataGrip Files: ' + error.message); }
+    try {
+      if (!args.length && managedActive() && ['renameConsole', 'duplicateConsole'].includes(name)) {
+        const uri = vscode.window.activeTextEditor.document.uri;
+        return await actions[name]({ kind: 'console', resourceUri: uri, profileId: managed.inspectFile(uri).profileId });
+      }
+      return await actions[name](...args);
+    } catch (error) { if (!disposed) await vscode.window.showErrorMessage('DataGrip Files: ' + error.message); }
   }));
   for (const event of ['onDidChangeWorkspaceFolders', 'onDidCreateFiles', 'onDidDeleteFiles', 'onDidRenameFiles']) {
     if (vscode.workspace[event]) subscriptions.push(vscode.workspace[event](refresh));
   }
+  if (dbConnections?.onDidChange) subscriptions.push(dbConnections.onDidChange(refresh));
   if (database?.onDidChangeProfileSessions) subscriptions.push(database.onDidChangeProfileSessions(refresh));
-  return { provider, refresh, newScratch, newConsole, openConsole,
+  publishSelection(); publishActiveEditor();
+  return { provider, managed, refresh, newScratch, newConsole, openConsole, openDefaultConsole,
+    pickSourceConsole, newDirectory,
+    renameConsole, duplicateConsole, moveConsole, deleteConsole,
     dispose() { disposed = true; for (const subscription of subscriptions) subscription.dispose(); } };
 }
 

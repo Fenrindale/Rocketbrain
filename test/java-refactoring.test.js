@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),{pathToFileURL,fileURLToPath}=require('node:url');
 const {createHash}=require('node:crypto');
-const {registerJavaRefactoring}=require('../src/java/refactoring');
+const {registerJavaRefactoring,editedText}=require('../src/java/refactoring');
 const {selectedMoveCommand}=require('../src/java/move');
 
 test('F6 Java Move selects the existing refactoring for the declaration at the caret', () => {
@@ -43,6 +43,41 @@ test('Java refactoring rejects file operations and arbitrary command execution',
 });
 test('reviewed Java edits are consumed once and workspace trust is required',async()=>{
  const h=fixture();try{const plan=await h.api.preview(h.document,h.range),result=await h.api.apply(plan.id);assert.equal(result.state,'applied');assert.equal(result.savedToDisk,false);await assert.rejects(h.api.apply(plan.id),/expired/);h.vscode.workspace.isTrusted=false;await assert.rejects(h.api.list(h.document,h.range),/Trust/);}finally{await h.api.dispose();}
+});
+test('guarded text undo restores an exact applied refactoring once',async()=>{
+ const h=fixture(),original=h.document.text;
+ h.vscode.workspace.applyEdit=async edit=>{
+  for(const [uri,edits]of edit.entries){
+   assert.equal(uri.fsPath,h.file);
+   h.document.text=editedText(h.document.text,edits);
+   h.document.version++;
+  }
+  return true;
+ };
+ try{
+  const plan=await h.api.preview(h.document,h.range),result=await h.api.apply(plan.id);
+  assert.equal(result.state,'applied');
+  assert.equal(result.undoAvailable,true);
+  assert.equal(h.document.text,plan.documents[0].after);
+  const restored=await h.api.undo(plan.id);
+  assert.equal(restored.state,'undone');
+  assert.equal(h.document.text,original);
+  await assert.rejects(h.api.undo(plan.id),/expired or is unavailable/);
+ }finally{await h.api.dispose();}
+});
+test('guarded text undo rejects a later source edit',async()=>{
+ const h=fixture();
+ h.vscode.workspace.applyEdit=async edit=>{
+  for(const [,edits]of edit.entries){h.document.text=editedText(h.document.text,edits);h.document.version++;}
+  return true;
+ };
+ try{
+  const plan=await h.api.preview(h.document,h.range);
+  assert.equal((await h.api.apply(plan.id)).undoAvailable,true);
+  h.document.text+='// newer edit';h.document.version++;
+  await assert.rejects(h.api.undo(plan.id),/changed after apply/);
+  assert.match(h.document.text,/newer edit/);
+ }finally{await h.api.dispose();}
 });
 test('a first file changed while opening a second file cannot pass a multi-file review',async()=>{
  const h=fixture(),file=path.join(path.dirname(h.file),'Second.java');fs.writeFileSync(file,h.document.text);

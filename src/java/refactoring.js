@@ -5,6 +5,7 @@ const {metadataFile}=require('./package-services');
 const {bootImportsPath,maxImportsBytes}=require('./package-boot-imports');
 const {namedAction,editorAnchor}=require('./extraction-actions');
 const {sameJavaTokens}=require('./type-rename-comments');
+const {createRefactorPreviewView}=require('./refactor-preview-view');
 const hash=text=>crypto.createHash('sha256').update(text).digest('hex');
 const key=file=>process.platform==='win32'?path.resolve(file).toLowerCase():path.resolve(file);
 function binaryIdentity(file){const stat=fs.lstatSync(file,{bigint:true});if(!stat.isFile()||stat.isSymbolicLink())throw Error('Reviewed binary resources require plain regular files.');return {real:fs.realpathSync(file),size:String(stat.size),mtimeNs:String(stat.mtimeNs),ctimeNs:String(stat.ctimeNs),ino:String(stat.ino),dev:String(stat.dev)};}
@@ -12,7 +13,7 @@ function offset(text,position){if(!Number.isInteger(position?.line)||!Number.isI
 function editedText(text,edits){const spans=edits.map(edit=>{if(typeof edit.newText!=='string')throw Error('Invalid refactoring replacement.');return {start:offset(text,edit.range?.start),end:offset(text,edit.range?.end),text:edit.newText};}).sort((a,b)=>b.start-a.start||b.end-a.end);let previous=text.length+1,result=text;for(const span of spans){if(span.end<span.start||span.end>previous)throw Error('Overlapping refactoring edits were rejected.');result=result.slice(0,span.start)+span.text+result.slice(span.end);previous=span.start;}return result;}
 
 function registerJavaRefactoring(context,vscode,{request}={}) {
- const plans=new Map(),checkedPlans=new Map(),validators=new Map(),subscriptions=[],operations=new Set(),applyingPackageRenames=new Map();let closed=false,prepareConstant;
+ const plans=new Map(),checkedPlans=new Map(),validators=new Map(),undoReceipts=new Map(),subscriptions=[],operations=new Set(),applyingPackageRenames=new Map();let closed=false,prepareConstant,previewView;
  const trusted=()=>{if(closed)throw Error('Java refactoring is closed.');if(!vscode.workspace.isTrusted)throw Error('Trust the workspace before refactoring Java sources.');};
  const cancelled=token=>{if(token?.isCancellationRequested)throw Error('Java refactoring was cancelled.');};
  async function send(method,params,cancellation){let timer;try{return await Promise.race([request(method,params,cancellation),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Java refactoring request timed out. Try again after project import completes.')),30000);})]);}finally{clearTimeout(timer);}}
@@ -424,14 +425,67 @@ function registerJavaRefactoring(context,vscode,{request}={}) {
    try{applied=await vscode.workspace.applyEdit(edit);}
    finally{if(pair)applyingPackageRenames.delete(pair);}
   }
-  return {state:applied?'applied':'rejected',title:plan.title,files:plan.documents.map(file=>file.uri),warnings:[...plan.warnings],
+  const undoAvailable=!!applied&&!formatting&&!plan.resourceOperations.length&&
+   plan.documents.some(file=>file.edits.length)&&plan.documents.every(file=>!file.created&&!file.binary);
+  if(undoAvailable){
+   while(undoReceipts.size>=5)undoReceipts.delete(undoReceipts.keys().next().value);
+   undoReceipts.set(id,{files:plan.documents.filter(file=>file.edits.length).map(file=>({
+    uri:file.uri,before:file.before,after:file.after,diskHash:file.diskHash,
+    kotlinFormatting:file.kotlinFormatting,kotlinRename:file.kotlinRename,kotlinMixedRename:file.kotlinMixedRename,
+    javaTypeKotlinReference:file.javaTypeKotlinReference,beanClassReference:file.beanClassReference,
+    bootImportsReference:file.bootImportsReference,serviceDescriptor:file.serviceDescriptor
+   })),expiresAt:Date.now()+10*60*1000});
+  }
+  return {state:applied?'applied':'rejected',title:plan.title,files:plan.documents.map(file=>file.uri),warnings:[...plan.warnings],undoAvailable,
    resourceOperations:structuredClone(plan.resourceOperations),savedToDisk:false,
    resourceOperationsSavedToDisk:plan.resourceOperations.length?(applied?true:'unknown'):false,atomicAcrossExternalWriters:false};
  }
+ async function undo(id,cancellation){
+  trusted();cancelled(cancellation);
+  const receipt=undoReceipts.get(id);
+  if(!receipt||Date.now()>receipt.expiresAt)throw Error('The guarded text undo expired or is unavailable.');
+  const checked=[];
+  for(const file of receipt.files){
+   cancelled(cancellation);
+   const uri=reviewedUri(file),doc=await vscode.workspace.openTextDocument(uri);
+   const diskHash=hash(fs.readFileSync(uri.fsPath));
+   if(doc.isClosed||doc.getText()!==file.after||diskHash!==file.diskHash&&diskHash!==hash(Buffer.from(file.after))){
+    throw Error('A refactored file changed after apply. Review it before undo.');
+   }
+   checked.push({file,uri,doc,diskHash});
+  }
+  trusted();cancelled(cancellation);
+  for(const {file,uri,doc,diskHash}of checked){
+   if(doc.isClosed||doc.getText()!==file.after||hash(fs.readFileSync(uri.fsPath))!==diskHash){
+    throw Error('A refactored file changed during undo review.');
+   }
+  }
+  const edit=new vscode.WorkspaceEdit();
+  for(const {file,uri}of checked){
+   const lines=file.after.split('\n'),end=lines.at(-1).replace(/\r$/u,'').length;
+   edit.set(uri,[new vscode.TextEdit(new vscode.Range(0,0,lines.length-1,end),file.before)]);
+  }
+  undoReceipts.delete(id);
+  const applied=await vscode.workspace.applyEdit(edit);
+  if(!applied||checked.some(({file,doc})=>doc.isClosed||doc.getText()!==file.before)){
+   throw Error('Text undo was not fully acknowledged. Inspect the affected files before another action.');
+  }
+  return {state:'undone',files:checked.map(entry=>entry.file.uri),savedToDisk:false};
+ }
  const provider={provideTextDocumentContent(uri){const parts=uri.path.split('/').filter(Boolean),plan=plans.get(parts[0]),file=plan?.documents[Number(parts[1])],before=/^before\.(java|kt|xml|imports|txt)$/.test(parts[2]);return file?(file.binary?'Opaque binary resource: '+file.bytes+' bytes; SHA-256 '+file.resourceSha256+(before?' (source)':' (same bytes at destination)'):(before?file.before:file.after)):'This refactoring review expired.';}};subscriptions.push(vscode.workspace.registerTextDocumentContentProvider('rocketbrain-java-refactor',provider));
+ async function openPlanDiff(plan,index){
+  const file=plan.documents[index];
+  if(!file||file.binary)throw Error('Select a changed text file to review its diff.');
+  const extension=file.serviceDescriptor?'txt':file.bootImportsReference?'imports':file.beanClassReference?'xml':file.javaTypeKotlinReference||file.kotlinFormatting||file.kotlinRename||file.kotlinMixedRename&&file.uri.endsWith('.kt')?'kt':'java';
+  await vscode.commands.executeCommand('vscode.diff',
+   vscode.Uri.parse('rocketbrain-java-refactor:/'+plan.id+'/'+index+'/before.'+extension),
+   vscode.Uri.parse('rocketbrain-java-refactor:/'+plan.id+'/'+index+'/after.'+extension),
+   plan.title+' · '+path.basename(vscode.Uri.parse(file.uri).fsPath));
+ }
  async function review(plan){
   await validate(plan.id);plan=plans.get(plan.id);
   if(!plan)throw Error('The Java refactoring review expired. Preview it again.');
+  if(previewView)return previewView.present(structuredClone(plan));
   const choosingComments=Boolean(plan.optionalCommentGroups);
   if(choosingComments){
    const picked=await vscode.window.showQuickPick(plan.optionalCommentGroups.map(group=>{
@@ -445,11 +499,7 @@ function registerJavaRefactoring(context,vscode,{request}={}) {
    plan=plans.get(selected.id);
   }
   for(let index=0;index<plan.documents.length;index++){
-   const file=plan.documents[index];if(file.binary)continue;const extension=file.serviceDescriptor?'txt':file.bootImportsReference?'imports':file.beanClassReference?'xml':file.javaTypeKotlinReference||file.kotlinFormatting||file.kotlinRename||file.kotlinMixedRename&&file.uri.endsWith('.kt')?'kt':'java';
-   await vscode.commands.executeCommand('vscode.diff',
-    vscode.Uri.parse('rocketbrain-java-refactor:/'+plan.id+'/'+index+'/before.'+extension),
-    vscode.Uri.parse('rocketbrain-java-refactor:/'+plan.id+'/'+index+'/after.'+extension),
-    plan.title+' · '+path.basename(vscode.Uri.parse(file.uri).fsPath));
+   if(!plan.documents[index].binary)await openPlanDiff(plan,index);
   }
   const resources=plan.resourceOperations.map(value=>{
    const file=vscode.Uri.parse(value.uri).fsPath;
@@ -483,6 +533,7 @@ function registerJavaRefactoring(context,vscode,{request}={}) {
   }catch(error){if(!closed)void vscode.window.showErrorMessage('Rocketbrain Java: '+error.message);}
  }));
  function tracked(fn){return (...args)=>{const work=fn(...args);operations.add(work);void work.finally(()=>operations.delete(work)).catch(()=>{});return work;};}
- const api={list:tracked(list),resolveAction:tracked(resolveAction),preview:tracked(preview),previewWorkspaceEdit:tracked(previewWorkspaceEdit),review:tracked(review),apply:tracked(apply),validate:tracked(validate),selectOptionalComments:tracked(selectOptionalComments),registerConstantPreparation,isApplyingPackageRename,async dispose(){closed=true;prepareConstant=undefined;plans.clear();checkedPlans.clear();validators.clear();await Promise.allSettled([...operations]);for(const sub of subscriptions)sub.dispose();}};return api;
+ previewView=createRefactorPreviewView(vscode,{validate,apply,selectOptionalComments,removePlan,openDiff:openPlanDiff,undo});
+ const api={list:tracked(list),resolveAction:tracked(resolveAction),preview:tracked(preview),previewWorkspaceEdit:tracked(previewWorkspaceEdit),review:tracked(review),apply:tracked(apply),undo:tracked(undo),validate:tracked(validate),selectOptionalComments:tracked(selectOptionalComments),registerConstantPreparation,isApplyingPackageRename,async dispose(){closed=true;prepareConstant=undefined;previewView?.dispose();plans.clear();checkedPlans.clear();validators.clear();undoReceipts.clear();await Promise.allSettled([...operations]);for(const sub of subscriptions)sub.dispose();}};return api;
 }
 module.exports={registerJavaRefactoring,editedText};

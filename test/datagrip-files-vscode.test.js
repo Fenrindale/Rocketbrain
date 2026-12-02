@@ -1,140 +1,215 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const os = require('node:os');
 const path = require('node:path');
 const { test } = require('node:test');
 const { commands, viewId, registerDataGripFiles } = require('../src/db/datagrip-files-vscode');
 
+const profileId = '4cd0c83a-629e-4870-852b-98a12f8ca589';
+const secondId = 'a1e0b951-2515-4f48-9fea-894f97e15f23';
+const uri = fsPath => ({ scheme: 'file', fsPath, path: fsPath, query: '', fragment: '',
+  toString: () => 'file:' + fsPath });
 class EventEmitter {
-  constructor() { this.handlers = new Set(); this.event = handler => { this.handlers.add(handler); return { dispose: () => this.handlers.delete(handler) }; }; }
+  constructor() { this.handlers = new Set(); this.event = handler => {
+    this.handlers.add(handler); return { dispose: () => this.handlers.delete(handler) };
+  }; }
   fire() { for (const handler of this.handlers) handler(); }
   dispose() { this.handlers.clear(); }
 }
-class TreeItem {
-  constructor(label, collapsibleState) { this.label = label; this.collapsibleState = collapsibleState; }
-}
+class TreeItem { constructor(label, collapsibleState) { this.label = label; this.collapsibleState = collapsibleState; } }
 
-function host({ select = 'SQL', profiles = [{ id: 'profile-1', revision: 1, profile: { name: 'Local', database: 'app' } }],
-  sessions = [{ id: 'session-1', profileId: 'profile-1', connected: true }] } = {}) {
-  const root = path.resolve('DataGripFilesFixture'), attached = path.join(root, 'shared'), storage = path.resolve('DataGripStorageFixture');
-  const scratch = path.join(storage, 'scratches');
-  const uri = fsPath => ({ scheme: 'file', fsPath, toString: () => fsPath });
-  const entries = new Map([
-    [root, [['queries', 2], ['notes.sql', 1]]],
-    [attached, [['extra.sql', 1]]],
-    [path.join(root, 'queries'), [['monthly.sql', 1]]],
-    [scratch, [['old.sql', 1]]]
-  ]);
-  const calls = { view: [], created: [], written: [], shown: [], executed: [], errors: [], picks: [] };
-  const commandsRegistered = new Map();
-  let selected = select;
+async function host({ storage, profiles, choose, onCommand } = {}) {
+  const root = storage || await fs.mkdtemp(path.join(os.tmpdir(), 'rb-dbfiles-'));
+  const project = path.join(root, 'project');
+  await fs.mkdir(project, { recursive: true });
+  const ownsStorage = !storage;
+  const rows = profiles || [{ id: profileId, revision: 1, profile: { name: 'Local', database: 'app' } },
+    { id: secondId, revision: 1, profile: { name: 'Second', database: 'other' } }];
+  const calls = { executed: [], shown: [], errors: [], released: [], warnings: [] };
+  const handlers = new Map(), openDocuments = [];
+  const events = { changed: new EventEmitter(), visibility: new EventEmitter(),
+    activeItem: new EventEmitter(), activeEditor: new EventEmitter() };
+  let pick = choose;
   const vscode = {
-    EventEmitter, TreeItem, TreeItemCollapsibleState: { None: 0, Collapsed: 1, Expanded: 2 }, FileType: { File: 1, Directory: 2 },
-    Uri: { joinPath(base, ...parts) { return uri(path.join(base.fsPath, ...parts)); } },
-    workspace: {
-      isTrusted: true,
-      workspaceFolders: [{ uri: uri(root), name: 'project' }, { uri: uri(attached), name: 'shared' }],
+    EventEmitter, TreeItem, ThemeIcon: class { constructor(id) { this.id = id; } },
+    TreeItemCollapsibleState: { None: 0, Collapsed: 1, Expanded: 2 }, FileType: { File: 1, Directory: 2 },
+    Uri: { file: uri, joinPath(base, ...parts) { return uri(path.join(base.fsPath, ...parts)); } },
+    workspace: { isTrusted: true, workspaceFolders: [{ uri: uri(project), name: 'project' }], textDocuments: openDocuments,
       fs: {
         async readDirectory(folder) {
-          if (!entries.has(folder.fsPath)) throw Object.assign(Error('missing'), { code: 'FileNotFound' });
-          return entries.get(folder.fsPath);
+          const entries = await fs.readdir(folder.fsPath, { withFileTypes: true });
+          return entries.map(row => [row.name, row.isDirectory() ? 2 : 1]);
         },
-        async createDirectory(folder) { calls.created.push(folder.fsPath); entries.set(folder.fsPath, entries.get(folder.fsPath) || []); },
-        async writeFile(file) {
-          calls.written.push(file.fsPath);
-          const parent = path.dirname(file.fsPath);
-          entries.get(parent).push([path.basename(file.fsPath), 1]);
-        }
-      }
-    },
-    window: {
-      registerTreeDataProvider(id, provider) { calls.view.push({ id, provider }); return { dispose() {} }; },
-      async showQuickPick(items, options) {
-        calls.picks.push(options.title);
-        return items.find(item => item.label === selected);
+        createDirectory: folder => fs.mkdir(folder.fsPath, { recursive: true }),
+        writeFile: (file, bytes) => fs.writeFile(file.fsPath, bytes)
       },
-      async showTextDocument(document) { calls.shown.push(document); },
+      async openTextDocument(file) {
+        let document = openDocuments.find(row => row.uri.toString() === file.toString() && !row.isClosed);
+        if (!document) {
+          document = { uri: file, languageId: 'sql', isClosed: false, isDirty: false,
+            async save() { return true; } };
+          openDocuments.push(document);
+        }
+        return document;
+      } },
+    window: { activeTextEditor: null, tabGroups: { all: [], async close(tab) {
+      for (const group of vscode.window.tabGroups.all) group.tabs = group.tabs.filter(row => row !== tab);
+      const document = openDocuments.find(row => row.uri.toString() === tab.input.uri.toString());
+      if (document) document.isClosed = true;
+      return true;
+    } },
+      onDidChangeActiveTextEditor: events.activeEditor.event,
+      createTreeView(id, { treeDataProvider }) {
+        assert.equal(id, viewId);
+        const view = { visible: true, activeItem: null, treeDataProvider,
+          onDidChangeActiveItem: events.activeItem.event, onDidChangeVisibility: events.visibility.event,
+          dispose() {} };
+        vscode.view = view;
+        return view;
+      },
+      async showQuickPick(items) { return pick ? items.find(row => row.label === pick) : items[0]; },
+      async showInputBox(options) { return options.value || 'Reports'; },
+      async showWarningMessage(message, _options, label) { calls.warnings.push(message); return label; },
+      async showTextDocument(document) {
+        calls.shown.push(document.uri.toString());
+        vscode.window.activeTextEditor = { document };
+        vscode.window.tabGroups.all = [{ tabs: [{ input: { uri: document.uri } }] }];
+      },
       async showErrorMessage(message) { calls.errors.push(message); }
     },
-    commands: {
-      registerCommand(id, action) { commandsRegistered.set(id, action); return { dispose() { commandsRegistered.delete(id); } }; },
-      async executeCommand(id, argument) { calls.executed.push({ id, argument }); }
-    }
+    commands: { registerCommand(id, action) { handlers.set(id, action); return { dispose: () => handlers.delete(id) }; },
+      async executeCommand(id, argument) { calls.executed.push({ id, argument });
+        return onCommand?.(id, argument); } }
   };
-  vscode.workspace.openTextDocument = async file => ({ uri: file, languageId: 'sql' });
-  const database = { profileSessionList: () => sessions };
-  const dbConnections = { list: () => profiles };
-  const api = registerDataGripFiles({ globalStorageUri: uri(storage) }, vscode, { database, dbConnections });
-  return { api, vscode, calls, root, attached, scratch, entries, sessions, profiles, commandsRegistered,
-    select(value) { selected = value; } };
+  const database = { managedConsoleSession: () => null, async releaseManagedConsoleFile(file) {
+    calls.released.push(file.toString()); return { state: 'unbound' };
+  }, onDidChangeProfileSessions: events.changed.event };
+  const dbConnections = { list: () => rows, onDidChange: events.changed.event };
+  const api = registerDataGripFiles({ globalStorageUri: uri(root) }, vscode, { database, dbConnections });
+  return { root, project, vscode, api, database, calls, rows, handlers,
+    choose(value) { pick = value; },
+    async dispose() { api.dispose(); if (ownsStorage) await fs.rm(root, { recursive: true, force: true }); } };
 }
 
-test('Files tree shows project and attached roots plus real scratch files and active console sessions', async () => {
-  const ui = host();
-  assert.equal(ui.calls.view[0].id, viewId);
-  const roots = await ui.api.provider.getChildren();
-  assert.deepEqual(roots.map(item => item.label), ['project', 'shared', 'Scratches and Consoles']);
-  assert.equal(roots[0].contextValue, 'rocketbrain.dbFiles.projectRoot');
-  assert.equal(roots[1].contextValue, 'rocketbrain.dbFiles.attachedRoot');
-  const projectChildren = await ui.api.provider.getChildren(roots[0]);
-  assert.deepEqual(projectChildren.map(item => item.label), ['queries', 'notes.sql']);
-  assert.equal(projectChildren[1].command.command, 'vscode.open');
-  const [scratches, consoles] = await ui.api.provider.getChildren(roots[2]);
-  assert.deepEqual((await ui.api.provider.getChildren(scratches)).map(item => item.label), ['old.sql']);
-  const active = await ui.api.provider.getChildren(consoles);
-  assert.equal(active.length, 1);
-  assert.equal(active[0].description, 'Connected');
-  assert.equal(active[0].profileId, 'profile-1');
-  assert.equal(active[0].sessionId, 'session-1');
-  assert.deepEqual(active[0].command.arguments[0], { profileId: 'profile-1', sessionId: 'session-1' });
+test('Files keeps real per-source console files after restart and opens them with their source', async () => {
+  const first = await host();
+  try {
+    const roots = await first.api.provider.getChildren();
+    assert.deepEqual(roots.map(row => row.label), ['project', 'Scratches and Consoles']);
+    const [, consoles] = await first.api.provider.getChildren(roots[1]);
+    const sources = await first.api.provider.getChildren(consoles);
+    assert.deepEqual(sources.map(row => row.label), ['Local', 'Second']);
+    const created = await first.api.newConsole(sources[0]);
+    assert.equal(path.basename(created.fsPath), 'console.sql');
+    assert.equal((await fs.stat(created.fsPath)).isFile(), true);
+    assert.equal(first.calls.executed.at(-1).id, 'rocketbrain.connections.openDedicatedConsole');
+    assert.equal(first.calls.executed.at(-1).argument.profileId, profileId);
+    assert.equal(first.calls.executed.at(-1).argument.fileUri, created.toString());
+    const restarted = await host({ storage: first.root });
+    try {
+      const special = (await restarted.api.provider.getChildren())[1];
+      const [, folder] = await restarted.api.provider.getChildren(special);
+      const [source] = await restarted.api.provider.getChildren(folder);
+      const [file] = await restarted.api.provider.getChildren(source);
+      assert.equal(file.label, 'console.sql');
+      assert.equal(file.description, 'Offline file');
+      await restarted.api.openConsole(file);
+      assert.equal(restarted.calls.executed.at(-1).argument.fileUri, created.toString());
+    } finally { await restarted.dispose(); }
+  } finally { await first.dispose(); }
 });
 
-test('new SQL scratch is stored outside the project and appears under Scratch Files', async () => {
-  const ui = host();
-  const created = await ui.api.newScratch();
-  assert.ok(created.fsPath.startsWith(ui.scratch + path.sep));
-  assert.match(created.fsPath, /\.sql$/);
-  assert.deepEqual(ui.calls.created, [ui.scratch]);
-  assert.deepEqual(ui.calls.written, [created.fsPath]);
-  assert.equal(ui.calls.shown[0].uri, created);
-  const special = (await ui.api.provider.getChildren()).at(-1);
-  const scratches = (await ui.api.provider.getChildren(special))[0];
-  assert.ok((await ui.api.provider.getChildren(scratches)).some(item => item.resourceUri.fsPath === created.fsPath));
+test('Rename, duplicate, move and delete act on stored SQL files and release sessions before relocation', async () => {
+  const ui = await host();
+  try {
+    const source = (await ui.api.provider.getChildren((await ui.api.provider.getChildren(
+      (await ui.api.provider.getChildren()).at(-1)))[1]))[0];
+    const original = await ui.api.newConsole(source);
+    await fs.writeFile(original.fsPath, 'SELECT 42;\n');
+    const [originalNode] = await ui.api.provider.getChildren(source);
+    ui.vscode.window.showInputBox = async () => 'report.sql';
+    const renamed = await ui.api.renameConsole(originalNode);
+    assert.equal(await fs.readFile(renamed.fsPath, 'utf8'), 'SELECT 42;\n');
+    await assert.rejects(fs.stat(original.fsPath), { code: 'ENOENT' });
+    assert.deepEqual(ui.calls.released, [original.toString()]);
+    const [renamedNode] = await ui.api.provider.getChildren(source);
+    const copy = await ui.api.duplicateConsole(renamedNode);
+    assert.equal(await fs.readFile(copy.fsPath, 'utf8'), 'SELECT 42;\n');
+    assert.ok(copy.fsPath.endsWith('report_copy.sql'));
+    ui.vscode.window.showInputBox = async () => 'Reports';
+    const directory = await ui.api.newDirectory(source);
+    assert.equal((await fs.stat(directory.fsPath)).isDirectory(), true);
+    const [copyNode] = (await ui.api.provider.getChildren(source)).filter(row => row.label === 'report_copy.sql');
+    ui.vscode.window.showQuickPick = async items => items.find(row => row.label === 'Reports');
+    const moved = await ui.api.moveConsole(copyNode);
+    assert.equal(path.dirname(moved.fsPath), directory.fsPath);
+    assert.equal(await fs.readFile(moved.fsPath, 'utf8'), 'SELECT 42;\n');
+    const [directoryNode] = (await ui.api.provider.getChildren(source)).filter(row => row.kind === 'consoleDirectory');
+    const [movedNode] = await ui.api.provider.getChildren(directoryNode);
+    assert.deepEqual(await ui.api.deleteConsole(movedNode), { state: 'deleted', uri: moved.toString() });
+    await assert.rejects(fs.stat(moved.fsPath), { code: 'ENOENT' });
+    assert.equal(await fs.readFile(renamed.fsPath, 'utf8'), 'SELECT 42;\n');
+  } finally { await ui.dispose(); }
 });
 
-test('new console chooses an existing source; stale profile and closed console are refused', async () => {
-  const ui = host({ select: 'Local' });
-  await ui.api.newConsole();
-  assert.deepEqual(ui.calls.executed[0], { id: 'rocketbrain.connections.openDedicatedConsole', argument: 'profile-1' });
-  await ui.api.openConsole({ profileId: 'profile-1', sessionId: 'session-1' });
-  assert.deepEqual(ui.calls.executed[1], { id: 'rocketbrain.connections.revealSession',
-    argument: { profileId: 'profile-1', sessionId: 'session-1' } });
-  ui.sessions.splice(0);
-  await assert.rejects(ui.api.openConsole({ profileId: 'profile-1', sessionId: 'session-1' }), /no longer open/);
-  assert.equal(ui.calls.executed.length, 2);
-  const stale = host({ select: 'Local' });
-  const picker = stale.vscode.window.showQuickPick;
-  stale.vscode.window.showQuickPick = async (...args) => {
-    const choice = await picker(...args);
-    stale.profiles[0].revision++;
-    return choice;
-  };
-  await assert.rejects(stale.api.newConsole(), /data source changed/);
-  assert.deepEqual(stale.calls.executed, []);
+test('A removed profile retains its console file offline and stale selections cannot create files', async () => {
+  const ui = await host();
+  try {
+    const created = await ui.api.newConsole();
+    ui.rows.splice(0, ui.rows.length);
+    const special = (await ui.api.provider.getChildren()).at(-1);
+    const [, consoles] = await ui.api.provider.getChildren(special);
+    const [orphan] = await ui.api.provider.getChildren(consoles);
+    assert.equal(orphan.contextValue, 'rocketbrain.dbFiles.consoleSourceOrphan');
+    const [file] = await ui.api.provider.getChildren(orphan);
+    assert.equal((await ui.api.openConsole(file)).state, 'offline-source-removed');
+    assert.equal((await fs.stat(created.fsPath)).isFile(), true);
+    const before = await fs.readdir(path.dirname(created.fsPath));
+    await assert.rejects(ui.api.newConsole(orphan), /data source was removed/);
+    assert.deepEqual(await fs.readdir(path.dirname(created.fsPath)), before);
+  } finally { await ui.dispose(); }
 });
 
-test('Cancel and missing data source never create a scratch or console', async () => {
-  const cancelled = host({ select: null });
-  assert.equal(await cancelled.api.newScratch(), undefined);
-  assert.deepEqual(cancelled.calls.written, []);
-  const empty = host({ profiles: [] });
-  await assert.rejects(empty.api.newConsole(), /Add a data source/);
-  assert.deepEqual(empty.calls.executed, []);
+test('F4 default console route reopens one persistent file while New creates another', async () => {
+  const ui = await host();
+  try {
+    await ui.api.openDefaultConsole({ profileId });
+    const directory = ui.api.managed.profileDirectory(profileId);
+    assert.deepEqual(await fs.readdir(directory), ['console.sql']);
+    await ui.api.openDefaultConsole({ profileId });
+    assert.deepEqual(await fs.readdir(directory), ['console.sql']);
+    await ui.api.newConsole({ profileId });
+    assert.deepEqual((await fs.readdir(directory)).sort(), ['console.sql', 'console_1.sql']);
+    ui.choose('console.sql');
+    await ui.api.pickSourceConsole({ profileId });
+    assert.equal(ui.calls.executed.at(-1).argument.fileUri, uri(path.join(directory, 'console.sql')).toString());
+  } finally { await ui.dispose(); }
 });
 
-test('Files commands are registered for integration and disposed cleanly', () => {
-  const ui = host();
-  assert.deepEqual([...ui.commandsRegistered.keys()].sort(), Object.values(commands).sort());
-  ui.api.dispose();
-  assert.deepEqual([...ui.commandsRegistered], []);
+test('A pending transaction prevents console rename before editor or file changes', async () => {
+  const ui = await host();
+  try {
+    const created = await ui.api.newConsole({ profileId });
+    const special = (await ui.api.provider.getChildren()).at(-1);
+    const [, consoles] = await ui.api.provider.getChildren(special);
+    const [source] = await ui.api.provider.getChildren(consoles);
+    const [file] = await ui.api.provider.getChildren(source);
+    ui.database.managedConsoleSession = () => ({ profileId, sessionId: 'owned-session', inTransaction: true });
+    ui.vscode.window.showInputBox = async () => 'renamed.sql';
+    await assert.rejects(ui.api.renameConsole(file), /Commit or roll back/);
+    assert.equal((await fs.stat(created.fsPath)).isFile(), true);
+    assert.equal(ui.calls.released.length, 0);
+    assert.equal(ui.vscode.window.tabGroups.all.length, 1);
+  } finally { await ui.dispose(); }
+});
+
+test('Files commands register and dispose without changing the stored files', async () => {
+  const ui = await host();
+  try {
+    assert.deepEqual([...ui.handlers.keys()].sort(), Object.values(commands).sort());
+    ui.api.dispose();
+    assert.equal(ui.handlers.size, 0);
+  } finally { await ui.dispose(); }
 });

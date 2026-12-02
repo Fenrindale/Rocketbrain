@@ -10,6 +10,10 @@ const editable=new Set(['name','group','color','host','port','user','database','
 const passwordPolicies=new Set(['never','forSession','untilRestart','forever']);
 const clone=value=>structuredClone(value);
 const dialogFail=message=>Object.assign(new Error(message),{code:'ROCKETBRAIN_DIALOG'});
+const providerProblem=provider=>({kind:'provider',message:provider.name+
+ ' has no central dialog adapter yet. '+(provider.legacyCommand?
+ 'Open its separate setup to use the existing Rocketbrain backend. Test, Apply, and Cancel are not shared with this dialog.':
+ 'Its documented DataGrip tier does not imply Rocketbrain support.')});
 
 function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,engine}={}) {
  if(!manager||typeof manager.list!=='function'||typeof manager.test!=='function'||
@@ -112,8 +116,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
    if(!provider)throw Error('Choose a documented database provider.');
    if(!provider.dialogAdapter){
     section='Drivers';driverId=provider.id;
-    dialogProblem={kind:'provider',message:provider.name+
-     ' has no central dialog adapter yet. Its documented DataGrip tier does not imply Rocketbrain support.'};
+    dialogProblem=providerProblem(provider);
     return snapshot();
    }
    if(rows().length>=32)throw Error('At most 32 data sources are supported.');
@@ -227,8 +230,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
    engineLabels.set(id,provider.dialogAdapter);selected=id;
   }else if(provider){
    section='Drivers';driverId=provider.id;
-   dialogProblem={kind:'provider',message:provider.name+
-    ' has no central dialog adapter yet. Its documented DataGrip tier does not imply Rocketbrain support.'};
+   dialogProblem=providerProblem(provider);
   }
  }
  return {snapshot,dispatch:perform,dispose(){drafts.clear();removed.clear();engineLabels.clear();closed=true;}};

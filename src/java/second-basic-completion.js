@@ -7,6 +7,8 @@ const {binaryAncestorEvidence,binaryProtectedItems} = require('./binary-ancestor
 
 const COMMAND = 'rocketbrain.java.secondBasicCompletion';
 const BASIC_COMMAND = 'rocketbrain.java.invokeBasicCompletion';
+const THIRD_COMMAND = 'rocketbrain.java.thirdBasicCompletion';
+const SECOND_PICKER_CONTEXT = 'rocketbrain.java.secondCompletionPicker';
 const TYPE_SYMBOLS = new Set([5,10,11,23]);
 const TYPE_KEYWORDS = new Set(['class','enum','interface','record']);
 const TYPE_CONTEXTS = new Set(['extends','implements','instanceof','new']);
@@ -505,10 +507,54 @@ async function privateTypeCandidates(vscode, searchSymbols, project, document, c
   return [...hits.values()].filter(item => !ambiguous.has(item.fqn));
 }
 
+function observedProjectType(text, indexed, context) {
+  if (!TYPE_SYMBOLS.has(indexed?.kind) || typeof indexed.name !== 'string' ||
+      !IDENTIFIER.test(indexed.name) || !indexed.name.toLowerCase().startsWith(context.prefix.toLowerCase())) return;
+  const span = locatedSpan(text,indexed.location?.range);
+  const source = knownSourceTypes(text);
+  if (!span || !source?.packageName) return;
+  const matching = source.types.filter(({type,owners}) => type.name === indexed.name &&
+    type.start >= span.start && type.end <= span.end &&
+    indexed.containerName === (owners.at(-1)?.fqn || source.packageName));
+  if (matching.length !== 1) return;
+  const {type,owners} = matching[0];
+  const flags = typeModifiers(source.tokens,type);
+  if (!flags || !fitsType(type.kind,flags,context) || flags.has('private') || flags.has('protected')) return;
+  if (!flags.has('public') && source.packageName !== context.packageName && owners.length === 0) return;
+  for (let i=0;i<owners.length;i++) {
+    const owner = owners[i], ownerFlags = typeModifiers(source.tokens,owner);
+    if (!ownerFlags || ownerFlags.has('private') || ownerFlags.has('protected') ||
+        (!ownerFlags.has('public') && source.packageName !== context.packageName)) return;
+  }
+  const insert = type.fqn;
+  return {name:type.name,fqn:type.fqn,kind:type.kind,visibility:'Project source',
+    insert,cursorOffset:insert.length};
+}
+
+async function projectTypeCandidates(vscode, searchSymbols, project, document, context, cancellation) {
+  const variants = await requestLocations(vscode,token => searchSymbols({
+    query:context.prefix + '*',projectName:project.name,sourceOnly:true,maxResults:MAX_RESULTS
+  },token),cancellation);
+  if (!Array.isArray(variants)) throw Error('JDT did not return an indexed Java type list.');
+  const hits = new Map(), ambiguous = new Set();
+  for (const indexed of variants.slice(0,MAX_RESULTS)) {
+    if (cancellation.isCancellationRequested) return [];
+    if (!TYPE_SYMBOLS.has(indexed?.kind) || typeof indexed.location?.uri !== 'string') continue;
+    const target = await projectSource(vscode,project,vscode.Uri.parse(indexed.location.uri));
+    if (!target) continue;
+    const candidate = observedProjectType(target.getText(),indexed,context);
+    if (!candidate) continue;
+    const previous = hits.get(candidate.fqn);
+    if (previous && path.relative(previous.target.uri.fsPath,target.uri.fsPath)) ambiguous.add(candidate.fqn);
+    else hits.set(candidate.fqn,{...candidate,target,version:target.version});
+  }
+  return [...hits.values()].filter(item => !ambiguous.has(item.fqn));
+}
+
 function registerSecondBasicCompletion(vscode, { java, searchSymbols, requestHierarchy }) {
   if (typeof searchSymbols !== 'function') throw Error('A JDT language-server symbol request is required.');
 
-  async function run() {
+  async function run(projectWide = false) {
     const editor = vscode.window.activeTextEditor;
     const document = editor?.document;
     if (!vscode.workspace.isTrusted || document?.languageId !== 'java' || document.isClosed || !local(document.uri) ||
@@ -517,9 +563,12 @@ function registerSecondBasicCompletion(vscode, { java, searchSymbols, requestHie
     const version = document.version;
     const text = document.getText();
     const offset = document.offsetAt(position);
-    const context = typeCompletionContext(text,offset) || memberCompletionContext(text,offset) || staticMethodContext(text,offset);
+    const context = typeCompletionContext(text,offset) ||
+      (!projectWide && (memberCompletionContext(text,offset) || staticMethodContext(text,offset)));
     if (!context) {
-      void vscode.window.showInformationMessage('Type a Java type name, a qualified member or a static method call prefix.');
+      void vscode.window.showInformationMessage(projectWide ?
+        'Project-wide class completion is available after a Java type prefix in new, extends, implements or instanceof.' :
+        'Type a Java type name, a qualified member or a static method call prefix.');
       return;
     }
     const member = context.kind === 'member', staticMethod = context.kind === 'staticMethod';
@@ -531,7 +580,8 @@ function registerSecondBasicCompletion(vscode, { java, searchSymbols, requestHie
       samePoint(position,editor.selection.active) && runtime.runtimeIdentity === java.getState().runtimeIdentity;
     if (!unchanged()) return;
     return vscode.window.withProgress({
-      title:staticMethod ? 'Find Unimported Java Static Methods' : member ? 'Find Additional Java Members' : 'Find Additional Java Types',
+      title:projectWide ? 'Find Project Java Types' : staticMethod ? 'Find Unimported Java Static Methods' :
+        member ? 'Find Additional Java Members' : 'Find Additional Java Types',
       location:vscode.ProgressLocation.Notification,cancellable:true
     }, async (_progress,cancellation) => {
       let project = findProject(java,document);
@@ -541,7 +591,8 @@ function registerSecondBasicCompletion(vscode, { java, searchSymbols, requestHie
         project = findProject(java,document);
       }
       if (!project) throw Error('Open an imported Java project before expanding completion.');
-      const candidates = staticMethod ? unimportedStaticCandidates(vscode,searchSymbols,project,document,context,cancellation) :
+      const candidates = projectWide ? projectTypeCandidates(vscode,searchSymbols,project,document,context,cancellation) :
+        staticMethod ? unimportedStaticCandidates(vscode,searchSymbols,project,document,context,cancellation) :
         member ? privateMemberCandidates(vscode,java,requestHierarchy,project,document,text,context,cancellation) :
           privateTypeCandidates(vscode,searchSymbols,project,document,context,cancellation);
       const matching = await candidates.catch(error => {
@@ -549,17 +600,24 @@ function registerSecondBasicCompletion(vscode, { java, searchSymbols, requestHie
       });
       if (!unchanged() || cancellation.isCancellationRequested) return;
       if (!matching.length) {
-        void vscode.window.showInformationMessage(staticMethod ? 'No accessible unimported static method matches that prefix in this project.' :
+        void vscode.window.showInformationMessage(projectWide ? 'No indexed project source type matches that prefix.' :
+          staticMethod ? 'No accessible unimported static method matches that prefix in this project.' :
           member ? 'No additional inaccessible Java member matches that prefix.' :
             'No additional inaccessible Java type matches that prefix in the imported project.');
         return;
       }
       matching.sort((a,b) => a.fqn.localeCompare(b.fqn));
-      const choice = await vscode.window.showQuickPick(matching.map(item => ({
+      if (!projectWide && !member && !staticMethod) await vscode.commands.executeCommand('setContext',SECOND_PICKER_CONTEXT,true);
+      let choice;
+      try { choice = await vscode.window.showQuickPick(matching.map(item => ({
         label:item.name,description:item.fqn,
-        detail:item.visibility + (item.unimported ? ' · insert qualified name' : ' · access must be changed separately'),item
-      })), {title:staticMethod ? 'Unimported Java Static Methods' : member ? 'Expanded Java Members' : 'Expanded Java Types',
-        matchOnDescription:true},cancellation);
+        detail:item.visibility + (projectWide || item.unimported ? ' · insert qualified name' :
+          ' · access must be changed separately'),item
+      })), {title:projectWide ? 'Project Java Types' : staticMethod ? 'Unimported Java Static Methods' :
+        member ? 'Expanded Java Members' : 'Expanded Java Types',matchOnDescription:true},cancellation); }
+      finally {
+        if (!projectWide && !member && !staticMethod) await vscode.commands.executeCommand('setContext',SECOND_PICKER_CONTEXT,false);
+      }
       const selected = choice?.item;
       const selectionIsCurrent=()=>selected && unchanged() && !cancellation.isCancellationRequested &&
         !selected.target.isClosed && selected.target.version === selected.version &&
@@ -581,10 +639,17 @@ function registerSecondBasicCompletion(vscode, { java, searchSymbols, requestHie
     });
   }
 
-  return vscode.commands.registerCommand(COMMAND, async () => {
+  const second = vscode.commands.registerCommand(COMMAND, async () => {
     try { return await run(); }
     catch (error) { void vscode.window.showErrorMessage('Rocketbrain Java: ' + error.message); }
   });
+  const third = vscode.commands.registerCommand(THIRD_COMMAND, async () => {
+    try {
+      await vscode.commands.executeCommand('workbench.action.closeQuickOpen');
+      return await run(true);
+    } catch (error) { void vscode.window.showErrorMessage('Rocketbrain Java: ' + error.message); }
+  });
+  return {dispose() { second?.dispose?.(); third?.dispose?.(); }};
 }
 
 function registerBasicCompletionCycle(vscode) {
@@ -606,6 +671,7 @@ function registerBasicCompletionCycle(vscode) {
   return {dispose() { command.dispose(); editorChanged.dispose(); selectionChanged.dispose(); }};
 }
 
-module.exports = { BASIC_COMMAND, COMMAND, memberCompletionContext, observedInstanceReceiver, observedPackagePrivateType,
+module.exports = { BASIC_COMMAND, COMMAND, THIRD_COMMAND, SECOND_PICKER_CONTEXT,
+  memberCompletionContext, observedInstanceReceiver, observedPackagePrivateType, observedProjectType,
   observedPrivateMembers, observedPrivateNestedType, registerBasicCompletionCycle, registerSecondBasicCompletion, typeCompletionContext,
   exactAncestors, inheritedCandidates, staticMethodContext, observedUnimportedMethod };

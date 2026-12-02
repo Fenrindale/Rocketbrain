@@ -32,6 +32,68 @@ function browserRuntime() {
 
 const runtime = browserRuntime();
 
+test('DataGrip query result setting reuses an unpinned tab per SQL editor and session', () => {
+  let newTabs = false;
+  const closed = [];
+  const vscode = { workspace: { getConfiguration(section) {
+    assert.equal(section, 'rocketbrain.database');
+    return { get(key, fallback) { assert.equal(key, 'openResultsInNewTab'); return newTabs ?? fallback; } };
+  } } };
+  const host = new ResultsView(vscode, { subscriptions: [] }, { resultClosed: id => closed.push(id) });
+  const editor = { uri: 'file:///console.sql' };
+  const otherEditor = { uri: 'file:///other.sql' };
+  const result = value => ({ columns: ['v'], rows: [[value]], rowCount: 1, durationMs: 1 });
+  const run = (sql, options = {}) => {
+    const id = host.begin(sql, 'MySQL console', { queryEditor: editor, sessionId: 'session-a', ...options });
+    host.finish(id, result(id));
+    return id;
+  };
+
+  const first = run('SELECT 1');
+  const second = run('SELECT 2');
+  assert.deepEqual(host.history.map(item => item.id), [second]);
+  assert.deepEqual(closed, [first]);
+  assert.equal(host.activeResult().id, second);
+  assert.equal(host.databaseOutput.snapshot().length, 2, 'execution output is retained independently of result tabs');
+
+  host.setResultTab(second, { pinned: true });
+  const third = run('SELECT 3');
+  const fourth = run('SELECT 4');
+  assert.deepEqual(host.history.map(item => item.id), [second, fourth]);
+  assert.deepEqual(closed, [first, third]);
+  assert.equal(host.history[0].tabPinned, true);
+
+  const other = run('SELECT 5', { queryEditor: otherEditor });
+  assert.deepEqual(host.history.map(item => item.id), [second, fourth, other]);
+  const otherSession = run('SELECT 6', { sessionId: 'session-b' });
+  assert.deepEqual(host.history.map(item => item.id), [second, fourth, other, otherSession]);
+
+  newTabs = true;
+  const separated = run('SELECT 7');
+  assert.deepEqual(host.history.map(item => item.id), [second, fourth, other, otherSession, separated]);
+  newTabs = false;
+  const write = run('UPDATE t SET v = 8');
+  assert.ok(host.hasResult(separated), 'a write statement does not replace a SELECT result');
+  assert.ok(host.hasResult(write));
+});
+
+test('query result reuse keeps table previews, script captures, and drafts separate', () => {
+  const host = new ResultsView({ workspace: { getConfiguration: () => ({ get: () => false }) } },
+    { subscriptions: [] });
+  const options = { queryEditor: { uri: 'file:///query.sql' }, sessionId: 'session-a' };
+  const result = { columns: ['v'], rows: [[1]], rowCount: 1, durationMs: 1 };
+  const table = host.begin('SELECT * FROM t', 'fixture', { ...options, table: 't' });
+  host.finish(table, { ...result, edit: { modelId: 'table-model' } });
+  const script = host.begin('SELECT 2', 'fixture', { ...options,
+    scriptCapture: { resultId: 100, index: 0 } });
+  host.finish(script, result);
+  const draft = host.begin('SELECT 3', 'fixture', options);
+  host.finish(draft, result);
+  host.editState(draft, { hasDraft: true });
+  const next = host.begin('SELECT 4', 'fixture', options);
+  assert.deepEqual(host.history.map(item => item.id), [table, script, draft, next]);
+});
+
 test('query cancellation is one-shot and belongs to the selected running result in the current trusted view', async () => {
   const calls = [], messages = [];
   const vscode = {
@@ -111,6 +173,21 @@ test('result file export rechecks the original snapshot after the save dialog', 
   assert.throws(() => view.exportSnapshot(id, 'json'), /apply or discard drafts/);
 });
 
+test('table browse adds its generated SQL to Database Output without replacing the original query', () => {
+  const host = new ResultsView({}, { subscriptions: [] });
+  const id = host.begin('SELECT * FROM bar_table', 'MySQL');
+  host.finish(id, { columns: ['id'], rows: [[1]], rowCount: 1 });
+  const sql = 'SELECT `id` FROM `fixture`.`bar_table` WHERE `label` = ? ORDER BY `id` DESC LIMIT 26 OFFSET 0';
+  assert.equal(host.recordTableBrowse(id, { columns: ['id'], rows: [[1]], rowCount: 1,
+    browse: { sql } }), true);
+  const entries = host.databaseOutput.snapshot();
+  assert.equal(entries.length, 2);
+  assert.equal(entries[0].sql, 'SELECT * FROM bar_table');
+  assert.equal(entries[1].sql, sql);
+  assert.equal(entries[1].status, 'done');
+  assert.equal(entries[1].clientId, entries[0].clientId);
+});
+
 test('actual result Webview renders database values as text and routes history/copy/export correctly', { skip: runtime.skip, timeout: 45000 }, async (t) => {
   const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
   t.after(() => browser.close());
@@ -136,6 +213,7 @@ test('actual result Webview renders database values as text and routes history/c
   let relatedSelection;
   let openedDefinition;
   let statementSelection;
+  const diagramPanels = [];
   let browsed;
   const streamedFrom = [];
   const writes = [];
@@ -144,7 +222,11 @@ test('actual result Webview renders database values as text and routes history/c
     Uri: { joinPath: (base, ...parts) => path.posix.join(base, ...parts), file: value => value },
     env: { clipboard: { writeText: async text => { clipboard = text; } } },
     commands: { async executeCommand(command, selection) { statementSelection = { command, ...selection }; } },
-    window: { showSaveDialog: async options => '/virtual/' + options.defaultUri,
+    window: { createWebviewPanel: (type, title) => {
+      const panel = { type, title, reveals: 0, webview: { html: '' }, onDidDispose() {}, reveal() { this.reveals++; } };
+      diagramPanels.push(panel);
+      return panel;
+    }, showSaveDialog: async options => '/virtual/' + options.defaultUri,
       showInputBox: async options => options.title.startsWith('Rename') ? 'Quarterly results' : 'Compound search',
       showWarningMessage: async () => undefined, showErrorMessage: message => { throw new Error(message); } },
     workspace: { isTrusted: true, fs: { writeFile: async (uri, data) => { writes.push({ uri, data, text: data.toString('utf8') }); } } },
@@ -268,14 +350,41 @@ test('actual result Webview renders database values as text and routes history/c
   await t.test('Query Plan shares the Output header, keeps server text literal, and opens session management from the client selector', async () => {
     const raw = '<svg onload="window.__xss=true">plan</svg>';
     await host.publishQueryPlan({ raw, engine: 'mysql', nodes: [{ id: 'node-1', depth: 0,
-      name: '<img src=x onerror="window.__xss=true">', costs: [{ label: 'Cost', value: '1.25' }] }] },
-    { sourceUri: '<b>MySQL source</b>', clientLabel: 'Fixture console' });
+      name: '<img src=x onerror="window.__xss=true">', costs: [
+        { key: 'cost', label: 'Cost', value: '1.25' },
+        { key: 'estimated_first_row_cost', label: 'Estimated first-row cost', value: '0.3' }] },
+      { id: 'node-2', parentId: 'node-1', depth: 1, name: 'Table access',
+        costs: [{ key: 'cost', label: 'Cost', value: '0.8' }] }] },
+    { sourceUri: '<b>MySQL source</b>', clientLabel: 'Fixture console', queryFingerprint: 'a'.repeat(64) });
     await lastPost;
     assert.equal(await page.locator('#database-query-plan').isVisible(), true);
     assert.match(await page.locator('#database-plan-tree').textContent(), /Cost: 1\.25/);
     assert.equal(await page.locator('#database-query-plan svg, #database-query-plan img').count(), 0);
+    await page.locator('#database-plan-tree li').nth(1).click();
+    assert.match(await page.locator('#database-plan-details').textContent(), /Table access.*Cost: 0\.8/);
+    await page.getByRole('button', { name: 'Flame Graph', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Total Cost' }).click();
+    assert.equal(await page.locator('#database-plan-flame .database-plan-flame-segment').count(), 2);
+    assert.equal(await page.locator('#database-plan-inner-tabs').isVisible(), true);
+    await page.getByRole('button', { name: 'Flame Graph', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Startup Cost' }).click();
+    assert.equal(await page.locator('#database-plan-flame .database-plan-flame-segment').count(), 1);
     await page.getByRole('button', { name: 'Raw', exact: true }).click();
     assert.equal(await page.locator('#database-plan-raw').textContent(), raw);
+    assert.equal(await page.locator('#database-plan-inner-tabs [role=tab]').count(), 4);
+    await page.getByRole('button', { name: 'Show Tree', exact: true }).click();
+    assert.equal(await page.locator('#database-plan-tree').isVisible(), true);
+    await page.getByRole('button', { name: 'Show Diagram…' }).click();
+    await page.waitForFunction(() => window.__completed.some(message => message.type === 'openDatabasePlanDiagram'));
+    assert.equal(diagramPanels.length, 1);
+    assert.equal(diagramPanels[0].type, 'rocketbrain.queryPlanDiagram');
+    assert.match(diagramPanels[0].webview.html, /Query plan operator diagram/);
+    assert.doesNotMatch(diagramPanels[0].webview.html, /<img src=x/);
+    await page.locator('#database-query-plan').focus();
+    await page.keyboard.press('Control+Alt+Shift+U');
+    await page.waitForFunction(() => window.__completed.filter(message => message.type === 'openDatabasePlanDiagram').length === 2);
+    assert.equal(diagramPanels.length, 1);
+    assert.equal(diagramPanels[0].reveals, 1);
     await page.getByRole('button', { name: 'Copy Original Query Plan' }).click();
     await page.waitForFunction(() => window.__completed.some(message => message.type === 'copyDatabasePlan'));
     assert.equal(clipboard, raw);
@@ -1118,6 +1227,203 @@ test('actual result Webview renders database values as text and routes history/c
     await page.getByRole('button', { name: 'Load Filter' }).click();
     assert.equal(await page.getByRole('textbox', { name: 'Filter value 1.2.1' }).inputValue(), '2');
     assert.equal(await page.getByRole('textbox', { name: 'Filter value 2' }).inputValue(), '_%');
+  });
+
+  await t.test('table headers sort on the server and the cell menu filters by a retained value', async () => {
+    const id = host.begin('SELECT * FROM orders', 'DB');
+    const columns = [{ name: 'id', kind: 'integer', type: 'int', primaryKey: true },
+      { name: 'label', kind: 'text', type: 'varchar(40)', editable: true, nullable: true }];
+    const query = { page: 0, pageSize: 25, sort: [], filters: [] };
+    host.finish(id, { columns: ['id', 'label'], rows: [[1, 'a_%'], [2, null]], rowCount: 2, durationMs: 1,
+      browse: { ...query, pageable: true, hasPrevious: false, hasNext: false },
+      edit: { table: 'orders', modelId: 'sort-menu-model', rowIds: ['one', 'two'], columns, query } });
+    await lastPost;
+    await page.getByRole('tab', { name: `Result ${id}`, exact: true }).click();
+    const count = async () => page.evaluate(resultId =>
+      window.__completed.filter(message => message.type === 'browseTable' && message.id === resultId).length, id);
+    let completed = await count();
+    const waitForBrowse = async () => {
+      await page.waitForFunction(({ resultId, previous }) =>
+        window.__completed.filter(message => message.type === 'browseTable' && message.id === resultId).length > previous,
+      { resultId: id, previous: completed });
+      completed = await count();
+      await lastPost;
+    };
+
+    await page.getByRole('button', { name: 'Sort id' }).click();
+    await waitForBrowse();
+    assert.deepEqual(browsed.query.sort, [{ column: 'id', direction: 'asc' }]);
+    await page.getByRole('button', { name: 'Sort label' }).click({ modifiers: ['Alt'] });
+    await waitForBrowse();
+    assert.deepEqual(browsed.query.sort, [{ column: 'id', direction: 'asc' }, { column: 'label', direction: 'asc' }]);
+    await page.getByRole('button', { name: 'Sort id' }).click();
+    await waitForBrowse();
+    assert.deepEqual(browsed.query.sort, [{ column: 'id', direction: 'desc' }]);
+    await page.getByRole('button', { name: 'Sort id' }).click();
+    await waitForBrowse();
+    assert.deepEqual(browsed.query.sort, []);
+
+    await page.locator('#grid tbody tr').first().locator('td').nth(2).click({ button: 'right' });
+    await page.getByRole('menuitem', { name: /Filter by/ }).click();
+    await page.getByRole('menuitem', { name: 'Equals' }).click();
+    await waitForBrowse();
+    assert.deepEqual(browsed.query.filters, [
+      { column: 'label', operator: 'eq', value: { kind: 'value', text: 'a_%' } }
+    ]);
+    assert.deepEqual(browsed.parameters, ['a_%']);
+    await page.locator('#grid tbody tr').first().locator('td').nth(2).click({ button: 'right' });
+    await page.getByRole('menuitem', { name: /Filter by/ }).click();
+    await page.getByRole('menuitem', { name: 'Contains text' }).click();
+    await waitForBrowse();
+    assert.deepEqual(browsed.query.filters.at(-1), {
+      column: 'label', operator: 'contains', value: { kind: 'value', text: 'a_%' }
+    });
+    assert.equal(browsed.parameters.at(-1), '%a=_=%%', 'LIKE wildcard characters are escaped as literal cell text');
+    await page.locator('#grid tbody tr').nth(1).locator('td').nth(2).click({ button: 'right' });
+    await page.getByRole('menuitem', { name: /Filter by/ }).click();
+    await page.getByRole('menuitem', { name: 'Is NULL' }).click();
+    await waitForBrowse();
+    assert.deepEqual(browsed.query.filters.at(-1), { column: 'label', operator: 'isNull' });
+
+    host.editState(id, { editBusy: true });
+    await lastPost;
+    assert.equal(await page.getByRole('button', { name: 'Sort id' }).isDisabled(), true);
+    await page.locator('#grid tbody tr').first().locator('td').nth(2).click({ button: 'right' });
+    assert.equal(await page.getByRole('menuitem', { name: /Filter by/ }).count(), 0);
+  });
+
+  await t.test('WHERE and ORDER BY bar binds values, retains history, and switches header sorting to loaded rows', async () => {
+    const id = host.begin('SELECT * FROM bar_table', 'DB', { readOnly: false });
+    const columns = [{ name: 'id', kind: 'integer', type: 'int', primaryKey: true },
+      { name: 'label', kind: 'text', type: 'varchar(40)', editable: true, nullable: true }];
+    const query = { page: 0, pageSize: 25, sort: [], filters: [] };
+    host.finish(id, { columns: ['id', 'label'], rows: [[1, 'beta'], [2, 'alpha']], rowCount: 2, durationMs: 1,
+      browse: { ...query, pageable: true, hasPrevious: false, hasNext: false },
+      edit: { table: 'bar_table', modelId: 'bar-model', rowIds: ['one', 'two'], columns, query, canEdit: true } });
+    await lastPost;
+    await page.getByRole('tab', { name: `Result ${id}`, exact: true }).click();
+    const sentBrowse = () => page.evaluate(resultId => window.__completed.filter(message =>
+      message.id === resultId && message.type === 'browseTable').length, id);
+    const before = await sentBrowse();
+    await page.getByRole('textbox', { name: 'WHERE condition' }).fill("label LIKE 'a%'");
+    await page.getByRole('textbox', { name: 'ORDER BY columns' }).fill('label DESC');
+    await page.getByRole('textbox', { name: 'ORDER BY columns' }).press('Enter');
+    await page.waitForFunction(({ resultId, prior }) => window.__completed.filter(message =>
+      message.id === resultId && message.type === 'browseTable').length > prior, { resultId: id, prior: before });
+    await lastPost;
+    assert.deepEqual(browsed.query.filters, [{ column: 'label', operator: 'startsWith', value: { kind: 'value', text: 'a' } }]);
+    assert.deepEqual(browsed.query.sort, [{ column: 'label', direction: 'desc' }]);
+    assert.deepEqual(browsed.parameters, ['a%']);
+    assert.match(browsed.sql, /WHERE `label` LIKE \? ESCAPE '=' ORDER BY `label` DESC/);
+    await page.waitForFunction(() => [...document.querySelectorAll('#browse-where-history option')]
+      .some(option => option.value === "label LIKE 'a%'"));
+    assert.equal(await page.getByRole('combobox', { name: 'ORDER BY history' }).locator('option[value="label DESC"]').count(), 1);
+
+    const priorInvalid = await sentBrowse();
+    await page.getByRole('textbox', { name: 'WHERE condition' }).fill("label = 'x'; DROP TABLE bar_table");
+    await page.getByRole('textbox', { name: 'WHERE condition' }).press('Enter');
+    assert.match(await page.locator('#browse-query-error').textContent(), /column comparisons/);
+    assert.equal(await sentBrowse(), priorInvalid, 'unsupported SQL never reaches table browsing');
+
+    await page.getByRole('textbox', { name: 'WHERE condition' }).fill("label = 'O''Brien'");
+    await page.getByRole('textbox', { name: 'WHERE condition' }).press('Enter');
+    await page.waitForFunction(({ resultId, prior }) => window.__completed.filter(message =>
+      message.id === resultId && message.type === 'browseTable').length > prior,
+    { resultId: id, prior: priorInvalid });
+    await lastPost;
+    assert.deepEqual(browsed.parameters, ["O'Brien"]);
+    assert.ok(!browsed.sql.includes("O'Brien"), 'the literal stays out of the generated SQL');
+
+    const priorHistory = await sentBrowse();
+    await page.getByRole('combobox', { name: 'WHERE history' }).selectOption("label LIKE 'a%'");
+    await page.waitForFunction(({ resultId, prior }) => window.__completed.filter(message =>
+      message.id === resultId && message.type === 'browseTable').length > prior,
+    { resultId: id, prior: priorHistory });
+    await lastPost;
+    const beforeLocalSort = await sentBrowse();
+    await page.getByRole('checkbox', { name: 'Sort via ORDER BY' }).uncheck();
+    await page.getByRole('button', { name: 'Sort label' }).click();
+    assert.equal(await sentBrowse(), beforeLocalSort, 'local header sorting sends no SELECT');
+    assert.deepEqual(await page.locator('#grid tbody tr td:nth-child(3)').allTextContents(), ['alpha', 'beta']);
+
+    await page.getByRole('button', { name: 'Edit row one column label' }).press('Enter');
+    await page.locator('#cell-value').fill('aardvark');
+    await page.locator('#cell-editor').getByRole('button', { name: 'Stage Cell' }).click();
+    await lastPost;
+    await page.getByRole('button', { name: 'Sort label' }).click();
+    assert.equal(await sentBrowse(), beforeLocalSort, 'sorting during a staged edit remains local');
+    assert.equal(await page.getByRole('button', { name: 'Apply WHERE and ORDER BY' }).isDisabled(), true);
+    await page.getByRole('button', { name: 'Review SQL' }).click();
+    await page.waitForFunction(resultId => window.__sent.some(message =>
+      message.id === resultId && message.type === 'reviewChanges' &&
+      message.changes.updates.some(update => update.rowId === 'one' && update.values.label.text === 'aardvark')), id);
+  });
+
+  await t.test('local filter uses only loaded rows, retains conditions on toggle, and keeps staged edits visible', async () => {
+    const id = host.begin('SELECT id, label FROM local_demo', 'DB');
+    host.finish(id, { columns: ['id', 'label'], rows: [[1, 'red'], [2, 'blue'], [3, 'red'], [4, null]],
+      rowCount: 4, durationMs: 1 });
+    await lastPost;
+    await page.getByRole('tab', { name: `Result ${id}`, exact: true }).click();
+    const visibleRows = () => page.locator('#grid tbody tr:visible').count();
+    const sentBrowse = resultId => page.evaluate(value => window.__sent.filter(message =>
+      message.id === value && message.type === 'browseTable').length, resultId);
+    assert.equal(await visibleRows(), 4);
+    await page.getByRole('button', { name: 'Enable Local Filter' }).click();
+    await page.getByRole('button', { name: 'Local Filter label' }).click();
+    await page.getByRole('checkbox', { name: 'Include blue' }).uncheck();
+    await page.getByRole('button', { name: 'Apply', exact: true }).click();
+    assert.equal(await visibleRows(), 3);
+    assert.match(await page.locator('#result-local-filter-status').textContent(), /3 of 4 loaded rows/);
+    await page.getByRole('button', { name: 'Local Filter id' }).click();
+    await page.getByRole('searchbox', { name: 'Filter loaded values' }).fill('1');
+    await page.getByRole('searchbox', { name: 'Filter loaded values' }).press('Enter');
+    assert.equal(await visibleRows(), 1, 'different columns combine on the loaded rows');
+    assert.equal(await sentBrowse(id), 0, 'query results do not send a server filter request');
+    await page.getByRole('button', { name: 'Enable Local Filter' }).click();
+    assert.equal(await visibleRows(), 4);
+    await page.getByRole('button', { name: 'Enable Local Filter' }).click();
+    assert.equal(await visibleRows(), 1, 'toggling the local filter retains both conditions');
+    await page.getByRole('button', { name: 'Local Filter id' }).click();
+    await page.getByRole('button', { name: 'Clear All' }).click();
+    assert.equal(await visibleRows(), 4);
+
+    const tableId = host.begin('SELECT id, label FROM local_table', 'DB', { readOnly: false });
+    const columns = [{ name: 'id', kind: 'integer', type: 'int', primaryKey: true },
+      { name: 'label', kind: 'text', type: 'varchar(40)', editable: true, nullable: true }];
+    const query = { page: 0, pageSize: 25, sort: [], filters: [] };
+    host.finish(tableId, { columns: ['id', 'label'], rows: [[1, 'One'], [2, 'Two']], rowCount: 2,
+      durationMs: 1, browse: { ...query, pageable: true, hasPrevious: false, hasNext: false },
+      edit: { table: 'local_table', modelId: 'local-model', rowIds: ['one', 'two'], columns,
+        query, canEdit: true } });
+    await lastPost;
+    await page.getByRole('tab', { name: `Result ${tableId}`, exact: true }).click();
+    await page.getByRole('button', { name: 'Enable Local Filter' }).click();
+    await page.getByRole('button', { name: 'Local Filter label' }).click();
+    await page.getByRole('searchbox', { name: 'Filter loaded values' }).fill('One');
+    await page.getByRole('button', { name: 'Apply', exact: true }).click();
+    assert.equal(await visibleRows(), 1);
+    await page.getByRole('button', { name: 'Edit row one column label' }).press('Enter');
+    await page.locator('#cell-value').fill('Other');
+    await page.locator('#cell-editor').getByRole('button', { name: 'Stage Cell' }).click();
+    await lastPost;
+    assert.equal(await visibleRows(), 1, 'the edited row remains visible even when its draft does not match');
+    assert.equal(await page.getByRole('button', { name: 'Local Filter label' }).isDisabled(), false);
+    await page.getByRole('button', { name: 'Local Filter label' }).click();
+    await page.getByRole('searchbox', { name: 'Filter loaded values' }).fill('No match');
+    await page.getByRole('button', { name: 'Apply', exact: true }).click();
+    assert.equal(await visibleRows(), 1, 'the staged row remains visible after changing the local filter');
+    assert.equal(await page.locator('#grid tbody tr:visible').first().locator('td').nth(2).textContent(), 'Other');
+    await page.getByRole('button', { name: 'Review SQL' }).click();
+    await page.waitForFunction(resultId => window.__sent.some(message =>
+      message.id === resultId && message.type === 'reviewChanges' &&
+      message.changes.updates.some(update => update.rowId === 'one' && update.values.label.text === 'Other')), tableId);
+    await page.getByRole('button', { name: 'Enable Local Filter' }).click();
+    assert.equal(await visibleRows(), 2, 'a user can still reveal all rows while drafts are staged');
+    assert.equal(await page.getByRole('button', { name: 'Enable Local Filter' }).isDisabled(), false);
+    await page.getByRole('button', { name: 'Enable Local Filter' }).click();
+    assert.equal(await visibleRows(), 1, 'the staged row remains visible when local conditions are restored');
+    assert.equal(await sentBrowse(tableId), 0);
   });
 
   assert.deepEqual(pageErrors, []);
