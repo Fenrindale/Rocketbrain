@@ -98,7 +98,9 @@ test('an older preview finishing last cannot invalidate the newer preview token'
   const [source] = await importer.sources();
   const older = importer.previewProfile(source.id);
   const newer = importer.previewProfile(source.id);
-  while (pending.length < 2) await flush();
+  const deadline = Date.now() + 2000;
+  while (pending.length < 2 && Date.now() < deadline) await flush();
+  assert.equal(pending.length, 2, 'Both keymap reads must reach the controlled file-system boundary.');
   const latest = xml('ctrl alt b');
   await fs.writeFile(file, latest);
   holdReads = false;
