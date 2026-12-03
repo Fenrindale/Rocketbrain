@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
+const packageManifest = require('../package.json');
 const {pathToFileURL} = require('node:url');
 const {test} = require('node:test');
 const {RUN_CONTEXT,DEBUG_CONTEXT,RUN_TEST_CONTEXT,mainCodeLensOffsets,registerJavaContextLaunch} = require('../src/java/context-launch-vscode');
@@ -21,6 +22,25 @@ const range = (start,end)=>({start:point(start),end:point(end,100)});
 const method = (name,start,end)=>({name,kind:kinds.Method,range:range(start,end)});
 const type = (name,start,end,children)=>({name,kind:kinds.Class,range:range(start,end),children});
 const fixtureUri = file=>({scheme:'file',fsPath:file,toString:()=>pathToFileURL(file).href});
+
+test('Java editor context menu reaches the current run and debug target when Code OSS passes its document URI',async t=>{
+  const menu=packageManifest.contributes.menus['editor/context'];
+  for(const command of [RUN_CONTEXT,DEBUG_CONTEXT]){
+    const item=menu.find(entry=>entry.command===command);
+    assert.ok(item,`${command} is missing from the Java editor context menu`);
+    assert.match(item.when,/editorLangId == java/);
+    assert.match(item.when,/rocketbrain\.workspaceMode == intellij/);
+  }
+  const f=fixture();t.after(()=>f.handler.dispose());
+  f.state.main=[{mainClass:'fixture.Main',projectName:'compiled-project',range:range(2,2)}];
+  f.state.symbols=[type('Main',0,6,[method('main(String[])',2,2)])];
+  f.editor.selection.active=point(2);
+  await f.commands.get(RUN_CONTEXT)(f.document.uri);
+  await f.commands.get(DEBUG_CONTEXT)(f.document.uri);
+  assert.deepEqual(f.launches.map(entry=>({mainClass:entry[1].mainClass,noDebug:entry[1].noDebug})),[
+    {mainClass:'fixture.Main',noDebug:true},{mainClass:'fixture.Main',noDebug:false}]);
+  assert.deepEqual(f.errors,[]);
+});
 
 function fixture(root = path.resolve('context-launch-fixture'),file = path.resolve(root,'src/main/java/fixture/Main.java'),temporaryConfigurations = null) {
   const commands = new Map(), launches = [], savedRuns = [], testRuns = [], errors = [], prompts = [], fallbacks = [];
