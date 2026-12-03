@@ -2,7 +2,9 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { createHash } = require('node:crypto');
 const fs = require('node:fs/promises');
+const os = require('node:os');
 const path = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
 const { connectWorkspace } = require('../src/remote/ssh-workspace');
@@ -13,6 +15,7 @@ const { startSshProcessFixture } = require('./helpers/ssh-process-fixture');
 const { startLinuxOpenSshFixture } = require('./helpers/linux-openssh-fixture');
 const { stageGradle, loadFixtureArtifact, settings, build, virtualBuild } = require('./helpers/ssh-gradle-fixture');
 const { testSource } = require('./helpers/ssh-maven-fixture');
+const { artifacts: pinnedArtifacts } = require('./fixtures/gradle-offline-mirror/artifacts.json');
 
 const { ROCKETBRAIN_SSH_PROCESS_TEST_JDK: javaHome, ROCKETBRAIN_SSH_PROCESS_TEST_PYTHON: python,
   ROCKETBRAIN_SSH_PROCESS_TEST_ASYNCSSH: pythonPackage, ROCKETBRAIN_SSH_GRADLE_TEST_HOME: gradleHome,
@@ -70,6 +73,29 @@ test('reviewed Gradle artifact fetch caps 429 retries and rejects persistent or 
     async sleep() { assert.fail('A permanent HTTP error must not be retried.'); }
   }), /404/u);
   assert.equal(attempts, 1);
+});
+
+test('reviewed Gradle defaults to verified bundled artifacts and rejects a corrupted mirror', async context => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-gradle-vendor-'));
+  context.after(async () => {
+    const resolved = path.resolve(root);
+    assert.equal(path.dirname(resolved), path.resolve(os.tmpdir()));
+    assert.match(path.basename(resolved), /^rocketbrain-gradle-vendor-/u);
+    await fs.rm(resolved, { recursive: true, force: true });
+  });
+  const noNetwork = { request: () => assert.fail('The default Gradle fixture must not fetch artifacts.') };
+  const staged = await stageGradle({ profile: { root: path.join(root, 'default', 'owned') } }, undefined,
+    undefined, noNetwork);
+  assert.equal(Object.keys(pinnedArtifacts).length, 5);
+  for (const [relative, pin] of Object.entries(pinnedArtifacts)) {
+    const bytes = await fs.readFile(path.join(staged.repository, relative));
+    assert.equal(createHash('sha256').update(bytes).digest('hex'), pin, relative);
+  }
+  const corrupt = path.join(root, 'corrupt-cache');
+  await fs.cp(path.resolve(__dirname, 'fixtures/gradle-offline-mirror'), corrupt, { recursive: true });
+  await fs.appendFile(path.join(corrupt, 'junit/junit/4.13.2/junit-4.13.2.pom'), '\nchanged\n');
+  await assert.rejects(stageGradle({ profile: { root: path.join(root, 'corrupt', 'owned') } }, undefined,
+    corrupt, noNetwork), { code: 'ERR_ASSERTION' });
 });
 
 async function until(check, timeout, description) {

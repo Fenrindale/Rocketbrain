@@ -58,8 +58,19 @@ async function stageMaven(fixture, tools, configuration, warmedRepository) {
   await fs.writeFile(testFile, testSource);
   const database = await mountOwnedSpringUrl(module, configuration);
   const repository = path.join(parent, 'maven-repository');
-  if (warmedRepository) await fs.cp(await fs.realpath(warmedRepository), repository, { recursive: true });
-  else {
+  let cached = false;
+  if (warmedRepository) {
+    const existing = await fs.lstat(warmedRepository).catch(error => {
+      if (error.code === 'ENOENT') return null;
+      throw error;
+    });
+    if (existing) {
+      assert.ok(existing.isDirectory(), 'The Maven fixture cache must be a directory.');
+      await fs.cp(await fs.realpath(warmedRepository), repository, { recursive: true });
+      cached = true;
+    }
+  }
+  if (!cached) {
     await fs.mkdir(repository);
     const primer = path.join(parent, 'maven-primer');
     await fs.mkdir(primer);
@@ -71,6 +82,10 @@ async function stageMaven(fixture, tools, configuration, warmedRepository) {
     await run(command.command, [...command.args, '--show-version', '--strict-checksums', '--non-recursive', '--no-transfer-progress',
       '--settings', settings, '--global-settings', settings, '-Dmaven.repo.local=' + repository, '-DforkCount=0',
       '-Dstyle.color=never'], { cwd: primer, env: command.env, windowsHide: true, timeout: 240000, maxBuffer: 1024 * 1024 });
+    if (warmedRepository) {
+      await fs.mkdir(path.dirname(warmedRepository), { recursive: true });
+      await fs.cp(repository, warmedRepository, { recursive: true });
+    }
   }
   return { module, source, testFile, pom, repository, database, virtualPom, virtualSource };
 }

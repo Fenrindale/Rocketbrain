@@ -8355,6 +8355,10 @@ class RocketbrainWorkbench {
 		type PluginDraft = { kind: 'enable' | 'disable' | 'install' | 'disk'; extension?: IExtension; uri?: URI };
 		type KeybindingDraft = { kind: 'add' | 'edit' | 'remove' | 'reset'; item: ResolvedKeybindingItem;
 			key?: string; when?: string; conflictReviewed?: boolean };
+		type ImportedKeymapEntry = { id: string; actionId: string; command: string; defaultKey: string;
+			key: string; label: string };
+		type ImportedKeymapPreview = { token: string; source: string; name: string;
+			entries: ImportedKeymapEntry[]; skipped: number };
 		type IdeaMapping = { directory: string; vcs: 'Git' | 'None'; valid?: boolean };
 		type IdeaMappingDraft = { mappings: IdeaMapping[]; ignoredRoots: string[] };
 		const drafts = new Map<string, SettingDraft>();
@@ -8371,6 +8375,10 @@ class RocketbrainWorkbench {
 		let customizationKind: 'toolbar' | 'menu' = 'toolbar';
 		let keymapSearch = '';
 		let expandedKeymapRow: string | undefined;
+		let keymapImportPreview: ImportedKeymapPreview | undefined;
+		let keymapImportSources: { id: string; label: string; older: boolean }[] | undefined;
+		const keymapImportSelected = new Set<string>();
+		let keymapImportSequence = 0;
 		const settingPage = pages.find(page => page.fields.some(field => field.key === options.settingKey));
 		let selectedPage = pages.some(page => page.id === options.page) ? options.page!
 			: settingPage?.id || pages[0]?.id || 'plugins';
@@ -8404,6 +8412,9 @@ class RocketbrainWorkbench {
 		const finish = () => {
 			if (closed || busy) return;
 			closed = true; this.closeDialog = undefined;
+			keymapImportSequence++;
+			if (keymapImportPreview) void this.commands.executeCommand('rocketbrain.desktop.jetbrainsKeymap.cancel', keymapImportPreview.token);
+			keymapImportPreview = undefined;
 			if (galleryTimer !== undefined) window.clearTimeout(galleryTimer);
 			galleryCancellation?.cancel(); galleryCancellation?.dispose(); subscriptions.dispose();
 			drafts.clear(); pluginDrafts.clear(); keybindingDrafts.clear(); toolbarDraft = undefined;
@@ -8614,11 +8625,171 @@ class RocketbrainWorkbench {
 				.map(other => other.item.command!);
 			return [...new Set([...existing, ...staged])];
 		};
+		const keymapImportTarget = (entry: ImportedKeymapEntry): ResolvedKeybindingItem | undefined => {
+			if (!CommandsRegistry.getCommand(entry.command)) return undefined;
+			const defaults = keybindings.getKeybindings().filter(item => item.command === entry.command && item.isDefault &&
+				item.resolvedKeybinding?.getUserSettingsLabel()?.toLocaleLowerCase() === entry.defaultKey);
+			return defaults.length === 1 ? defaults[0] : undefined;
+		};
+		const keymapImportProblem = (entry: ImportedKeymapEntry): string | undefined => {
+			if (!keymapImportTarget(entry)) return 'The matching Rocketbrain action is unavailable or ambiguous.';
+			// Code OSS removes a user binding by command and context. Keep this import additive
+			// only when no older user binding for the same action could be removed on rollback.
+			if (keybindings.getKeybindings().some(item => item.command === entry.command && !item.isDefault)) {
+				return 'This action already has a custom shortcut. Change it manually in Keymap.';
+			}
+			const resolved = keybindings.resolveUserBinding(entry.key);
+			if (resolved.length !== 1 || resolved[0].getUserSettingsLabel()?.toLocaleLowerCase() !== entry.key) {
+				return 'Rocketbrain cannot resolve this shortcut exactly.';
+			}
+			const collision = keybindings.getKeybindings().find(item => item.command && !item.command.startsWith('-') &&
+				(item.resolvedKeybinding?.getUserSettingsLabel()?.toLocaleLowerCase() === entry.key ||
+				 item.resolvedKeybinding?.getUserSettingsLabel()?.toLocaleLowerCase().startsWith(entry.key + ' ')));
+			if (collision) return collision.command === entry.command ? 'Already bound to this action.' : `Also bound to ${collision.command}.`;
+			const staged = [...keybindingDrafts.values()].find(draft => (draft.kind === 'add' || draft.kind === 'edit') &&
+				(draft.key?.trim().toLocaleLowerCase() === entry.key || draft.key?.trim().toLocaleLowerCase().startsWith(entry.key + ' ')));
+			if (staged) return `Pending shortcut for ${staged.item.command}.`;
+			return undefined;
+		};
+		const cancelKeymapImport = () => {
+			keymapImportSequence++;
+			if (keymapImportPreview) void this.commands.executeCommand('rocketbrain.desktop.jetbrainsKeymap.cancel', keymapImportPreview.token);
+			keymapImportPreview = undefined; keymapImportSelected.clear();
+			message = ''; renderPage(); updateFooter();
+		};
+		const previewKeymapImport = async (command: string, sourceId?: string) => {
+			const sequence = ++keymapImportSequence;
+			message = 'Reading the selected keymap…'; updateFooter();
+			try {
+				const preview = await this.commands.executeCommand<ImportedKeymapPreview | undefined>(command, sourceId);
+				if (closed || sequence !== keymapImportSequence) {
+					if (preview) void this.commands.executeCommand('rocketbrain.desktop.jetbrainsKeymap.cancel', preview.token);
+					return;
+				}
+				if (!preview) { message = ''; updateFooter(); return; }
+				if (keymapImportPreview) void this.commands.executeCommand('rocketbrain.desktop.jetbrainsKeymap.cancel', keymapImportPreview.token);
+				keymapImportPreview = preview; keymapImportSelected.clear(); message = '';
+			} catch (error) {
+				if (closed || sequence !== keymapImportSequence) return;
+				message = `Keymap could not be inspected: ${String(error)}`;
+			}
+			if (!closed && selectedPage === 'keymap') renderPage();
+			updateFooter();
+		};
+		const applyKeymapImport = async () => {
+			const preview = keymapImportPreview;
+			if (!preview || busy || !keymapImportSelected.size) return;
+			if (keybindingDrafts.size) {
+				message = 'Apply or cancel pending Keymap edits before importing.'; updateFooter(); return;
+			}
+			const selected = preview.entries.filter(entry => keymapImportSelected.has(entry.id));
+			if (selected.length !== keymapImportSelected.size ||
+				new Set(selected.map(entry => entry.key)).size !== selected.length ||
+				new Set(selected.map(entry => entry.command)).size !== selected.length) {
+				message = 'Select at most one new shortcut per action, without key conflicts.'; updateFooter(); return;
+			}
+			for (const entry of selected) {
+				const problem = keymapImportProblem(entry);
+				if (problem) { message = `${entry.label}: ${problem}`; updateFooter(); renderPage(); return; }
+			}
+			busy = true; message = 'Importing selected shortcuts…'; updateFooter();
+			const attempted: { entry: ImportedKeymapEntry; target: ResolvedKeybindingItem }[] = [];
+			try {
+				await this.commands.executeCommand('rocketbrain.desktop.jetbrainsKeymap.validate', preview.token);
+				for (const entry of selected) {
+					const target = keymapImportTarget(entry);
+					if (!target || keymapImportProblem(entry)) throw Error(`Shortcut changed after review: ${entry.label}.`);
+					attempted.push({ entry, target });
+					await keybindingEditing.addKeybinding(target, entry.key, target.when?.serialize());
+				}
+				void this.commands.executeCommand('rocketbrain.desktop.jetbrainsKeymap.cancel', preview.token);
+				keymapImportPreview = undefined; keymapImportSelected.clear();
+				message = `${selected.length} selected shortcuts imported. Existing shortcuts were preserved.`;
+			} catch (error) {
+				const rollbackFailures: string[] = [];
+				for (const { entry, target } of attempted.reverse()) {
+					const resolved = keybindings.resolveUserBinding(entry.key)[0];
+					if (resolved?.getUserSettingsLabel()?.toLocaleLowerCase() !== entry.key) {
+						rollbackFailures.push(entry.key); continue;
+					}
+					try {
+						await keybindingEditing.removeKeybinding({ command: entry.command, isDefault: false,
+							resolvedKeybinding: resolved, when: target.when, commandArgs: target.commandArgs,
+							systemWide: false } as ResolvedKeybindingItem);
+					} catch { rollbackFailures.push(entry.key); }
+				}
+				message = rollbackFailures.length
+					? `Keymap import failed: ${String(error)}. Could not restore: ${rollbackFailures.join(', ')}.`
+					: attempted.length
+						? `Keymap import failed; attempted shortcuts were restored: ${String(error)}`
+						: `Keymap import stopped without changing shortcuts: ${String(error)}`;
+			}
+			busy = false;
+			if (!closed && selectedPage === 'keymap') renderPage();
+			updateFooter();
+		};
 		const renderKeymapPage = () => {
 			const heading = this.element('h3', 'rb-settings-heading'); heading.textContent = 'Keymap'; content.append(heading);
 			const scheme = this.element('div', 'rb-settings-keymap-scheme');
 			scheme.textContent = `Keymap: Windows${keybindings.customKeybindingsCount() ? ' (custom shortcuts)' : ''}`;
 			content.append(scheme);
+			const importPanel = this.element('div', 'rb-settings-keymap-import');
+			const importButton = this.element('button', 'rb-clone-button'); importButton.type = 'button';
+			importButton.textContent = 'Import JetBrains Keymap…'; importButton.disabled = busy;
+			importButton.addEventListener('click', () => {
+				message = 'Looking for IntelliJ IDEA and DataGrip keymaps…'; updateFooter();
+				void this.commands.executeCommand<{ id: string; label: string; older: boolean }[]>(
+					'rocketbrain.desktop.jetbrainsKeymap.sources').then(sources => {
+						if (closed) return;
+						keymapImportSources = Array.isArray(sources) ? sources : [];
+						message = ''; if (selectedPage === 'keymap') renderPage(); updateFooter();
+					}, error => { if (closed) return; message = `Keymaps could not be found: ${String(error)}`; updateFooter(); });
+			});
+			importPanel.append(importButton);
+			if (keymapImportSources) {
+				const note = this.element('p', 'rb-settings-note');
+				note.textContent = keymapImportSources.length ? 'Choose a profile with one custom keymap, or an exported settings ZIP.'
+					: 'No local IDEA or DataGrip profiles were found. An exported settings ZIP can still be reviewed.';
+				importPanel.append(note);
+				for (const source of keymapImportSources) {
+					const button = this.element('button', 'rb-clone-button'); button.type = 'button';
+					button.textContent = source.label + (source.older ? ' (older)' : ''); button.disabled = busy;
+					button.addEventListener('click', () => void previewKeymapImport('rocketbrain.desktop.jetbrainsKeymap.previewProfile', source.id));
+					importPanel.append(button);
+				}
+				const zip = this.element('button', 'rb-clone-button'); zip.type = 'button';
+				zip.textContent = 'Choose Exported Settings ZIP…'; zip.disabled = busy;
+				zip.addEventListener('click', () => void previewKeymapImport('rocketbrain.desktop.jetbrainsKeymap.chooseArchiveAndPreview'));
+				importPanel.append(zip);
+			}
+			if (keymapImportPreview) {
+				const preview = keymapImportPreview;
+				const note = this.element('p', 'rb-settings-note');
+				note.textContent = `${preview.source}: only explicit shortcuts for mapped actions can be added. Existing shortcuts stay in place. ${preview.skipped} unsupported shortcuts skipped.`;
+				importPanel.append(note);
+				for (const entry of preview.entries) {
+					const problem = keymapImportProblem(entry);
+					const row = this.element('button', 'rb-clone-button'); row.type = 'button';
+					row.textContent = `${keymapImportSelected.has(entry.id) ? '☑' : '☐'} ${entry.label}: ${entry.key}${problem ? ` · ${problem}` : ''}`;
+					row.setAttribute('aria-pressed', keymapImportSelected.has(entry.id) ? 'true' : 'false');
+					row.disabled = busy || Boolean(problem);
+					row.addEventListener('click', () => {
+						if (keymapImportSelected.has(entry.id)) keymapImportSelected.delete(entry.id);
+						else keymapImportSelected.add(entry.id);
+						message = ''; renderPage(); updateFooter();
+					});
+					importPanel.append(row);
+				}
+				const importSelected = this.element('button', 'rb-clone-button rb-clone-primary'); importSelected.type = 'button';
+				importSelected.textContent = 'Import Selected Shortcuts';
+				importSelected.disabled = busy || !keymapImportSelected.size;
+				importSelected.addEventListener('click', () => void applyKeymapImport());
+				const cancelPreview = this.element('button', 'rb-clone-button'); cancelPreview.type = 'button';
+				cancelPreview.textContent = 'Cancel Keymap Preview'; cancelPreview.disabled = busy;
+				cancelPreview.addEventListener('click', cancelKeymapImport);
+				importPanel.append(importSelected, cancelPreview);
+			}
+			content.append(importPanel);
 			const filter = this.element('input', 'rb-settings-input rb-settings-keymap-search'); filter.type = 'search';
 			filter.placeholder = 'Search actions and shortcuts'; filter.setAttribute('aria-label', filter.placeholder);
 			filter.value = keymapSearch; content.append(filter);

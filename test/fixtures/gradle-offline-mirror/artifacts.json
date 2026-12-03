@@ -1,0 +1,14 @@
+{
+  "origin": "https://repo.maven.apache.org/maven2/",
+  "artifacts": {
+    "junit/junit/4.13.2/junit-4.13.2.jar": "8e495b634469d64fb8acfa3495a065cbacc8a0fff55ce1e31007be4c16dc57d3",
+    "junit/junit/4.13.2/junit-4.13.2.pom": "569b6977ee4603c965c1c46c3058fa6e969291b0160eb6964dd092cd89eadd94",
+    "org/hamcrest/hamcrest-core/1.3/hamcrest-core-1.3.jar": "66fdef91e9739348df7a096aa384a5685f4e875584cce89386a7a47251c4d8e9",
+    "org/hamcrest/hamcrest-core/1.3/hamcrest-core-1.3.pom": "fde386a7905173a1b103de6ab820727584b50d0e32282e2797787c20a64ffa93",
+    "org/hamcrest/hamcrest-parent/1.3/hamcrest-parent-1.3.pom": "6d535f94efb663bdb682c9f27a50335394688009642ba7a9677504bc1be4129b"
+  },
+  "licenses": {
+    "LICENSE-junit-4.13.2.txt": "9648bb2891b9813970bddb68d4be8a5e6ec8280d0180a53dfb29236b579c55bb",
+    "LICENSE-hamcrest-core-1.3.txt": "1cde867cab5c8e842929da5391cef98b4017314822270e934e8e2eef3767c666"
+  }
+}

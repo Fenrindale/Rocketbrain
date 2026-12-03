@@ -14,6 +14,7 @@ const SIX_MONTHS_MS = 183 * 24 * 60 * 60 * 1000;
 const decoder = new TextDecoder('utf-8', { fatal: true });
 const configName = /^(IntelliJIdea|DataGrip)(20\d{2}\.\d+(?:\.\d+)?)(-backup)?$/u;
 const schemePath = /(?:^|\/)codestyles\/([^/]+\.xml)$/iu;
+const keymapPath = /(?:^|\/)keymaps\/([^/]+\.xml)$/iu;
 const same = (left, right) => process.platform === 'win32'
   ? path.resolve(left).toLowerCase() === path.resolve(right).toLowerCase()
   : path.resolve(left) === path.resolve(right);
@@ -153,7 +154,7 @@ function safeZipName(name) {
       index === parts.length - 1 && name.endsWith('/')) &&
     name.split('/').every(segment => segment !== '.' && segment !== '..');
 }
-function readCodeStylesFromZip(bytes) {
+function readXmlSchemesFromZip(bytes, entryPath, kind) {
   return new Promise((resolve, reject) => {
     yauzl.fromBuffer(bytes, { lazyEntries: true, strictFileNames: true,
       validateEntrySizes: true }, (openError, zip) => {
@@ -182,32 +183,32 @@ function readCodeStylesFromZip(bytes) {
           names.add(key);
           expanded += entry.uncompressedSize;
           if (expanded > MAX_EXPANDED_BYTES) throw Error('The settings ZIP expands beyond 32 MiB.');
-          const scheme = schemePath.exec(name);
+          const scheme = entryPath.exec(name);
           if (name.endsWith('/') || !scheme) {
             zip.readEntry();
             return;
           }
           if (schemes.has(scheme[1].toLowerCase())) {
-            throw Error('The settings ZIP contains ambiguous code style schemes.');
+            throw Error(`The settings ZIP contains ambiguous ${kind} schemes.`);
           }
           if (entry.uncompressedSize > MAX_XML_BYTES) {
-            throw Error('A code style inside the settings ZIP exceeds 1 MiB.');
+            throw Error(`A ${kind} inside the settings ZIP exceeds 1 MiB.`);
           }
           zip.openReadStream(entry, (streamError, stream) => {
-            if (streamError) return fail(Error('The code style in the settings ZIP is damaged.'));
+            if (streamError) return fail(Error(`The ${kind} in the settings ZIP is damaged.`));
             const chunks = [];
             let size = 0;
-            stream.on('error', () => fail(Error('The code style in the settings ZIP is damaged.')));
+            stream.on('error', () => fail(Error(`The ${kind} in the settings ZIP is damaged.`)));
             stream.on('data', chunk => {
               size += chunk.length;
-              if (size > MAX_XML_BYTES) return fail(Error('A code style inside the settings ZIP exceeds 1 MiB.'));
+              if (size > MAX_XML_BYTES) return fail(Error(`A ${kind} inside the settings ZIP exceeds 1 MiB.`));
               chunks.push(chunk);
             });
             stream.on('end', () => {
               if (finished) return;
               const payload = Buffer.concat(chunks);
               if (payload.length !== entry.uncompressedSize || crc32(payload) !== entry.crc32) {
-                return fail(Error('The code style in the settings ZIP failed validation.'));
+                return fail(Error(`The ${kind} in the settings ZIP failed validation.`));
               }
               schemes.set(scheme[1].toLowerCase(), { name: scheme[1], bytes: payload });
               zip.readEntry();
@@ -218,17 +219,26 @@ function readCodeStylesFromZip(bytes) {
       zip.on('end', () => {
         if (finished) return;
         finished = true;
-        const selected = schemes.get('default.xml') ||
-          (schemes.size === 1 ? schemes.values().next().value : null);
-        try {
-          resolve(selected
-            ? { entries: parseGlobalCodeStyleXml(selected.bytes), scheme: selected.name }
-            : { entries: [], scheme: null });
-        } catch (error) { reject(error); }
+        resolve(schemes);
       });
       zip.readEntry();
     });
   });
+}
+
+async function readCodeStylesFromZip(bytes) {
+  const schemes = await readXmlSchemesFromZip(bytes, schemePath, 'code style');
+  const selected = schemes.get('default.xml') ||
+    (schemes.size === 1 ? schemes.values().next().value : null);
+  return selected
+    ? { entries: parseGlobalCodeStyleXml(selected.bytes), scheme: selected.name }
+    : { entries: [], scheme: null };
+}
+
+async function readKeymapsFromZip(bytes) {
+  const schemes = await readXmlSchemesFromZip(bytes, keymapPath, 'keymap');
+  if (schemes.size !== 1) throw Error('The settings ZIP must contain exactly one custom keymap XML file.');
+  return schemes.values().next().value;
 }
 
 async function readZipCodeStyle(file, fileSystem = fs) {
@@ -244,4 +254,4 @@ async function readZipCodeStyle(file, fileSystem = fs) {
 }
 
 module.exports = { parseGlobalCodeStyleXml, discoverJetBrainsProfiles,
-  readProfileCodeStyle, readZipCodeStyle, readCodeStylesFromZip };
+  readProfileCodeStyle, readZipCodeStyle, readCodeStylesFromZip, readKeymapsFromZip };
