@@ -87,6 +87,7 @@ test('central H2 tree actions route Connect, Edit, Duplicate, console and table 
     assert.equal(tableRequest.table, 'EVENTS');
     await vscode.commands.executeCommand('rocketbrain.h2.newQuery');
     assert.equal(documents.length, 1);
+    assert.equal(documents[0].getText(), 'SELECT * FROM "PUBLIC"."EVENTS";\n');
     assert.deepEqual(await queryRunner(vscode.window.activeTextEditor),
       { handled: true, result: 'bottom-result' });
     assert.equal(published[0].source, 'H2 fixture');
