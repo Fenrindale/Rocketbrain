@@ -5,12 +5,14 @@ const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { pathToFileURL } = require('node:url');
 const { inside, physicalWorkspacePath, mavenReactorMembers, gradleStaticMembers } = require('./workbench-model');
-const { reviewProjectSelection, verifyProjectReview, reviewNestedBuilds } = require('./project-import');
+const { reviewProjectSelection, verifyProjectReview, reviewNestedBuilds,
+  reviewExistingSourcesConfiguration } = require('./project-import');
 
 const IMPORT_COMMAND = 'rocketbrain.java.importProject';
 const OPEN_COMMAND = 'rocketbrain.java.openProject';
 const EXISTING_SOURCES_COMMAND = 'rocketbrain.java.projectFromExistingSources';
 const EXISTING_SOURCES_CHOICE_COMMAND = 'rocketbrain.desktop.existingSourcesChoiceDialog';
+const EXISTING_SOURCES_CONFIGURATION_COMMAND = 'rocketbrain.desktop.existingSourcesConfigurationDialog';
 const ROOTS_COMMAND = 'rocketbrain.java.reviewSourceRoots';
 const EDIT_ROOTS_COMMAND = 'rocketbrain.java.editSourceRoots';
 const MODULES_COMMAND = 'rocketbrain.java.reviewProjectModules';
@@ -745,36 +747,60 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
     }
     const review = reviewProjectSelection(selectedPath);
     const models = review.available.map(item => ({ file: item.file, model: item.model, label: item.label }));
-    let choice;
-    try {
-      choice = await vscode.commands.executeCommand(EXISTING_SOURCES_CHOICE_COMMAND,
-        { path: review.root, models });
-    } catch (error) {
-      if (!/command .* not found|not a registered command/i.test(String(error?.message || error))) throw error;
-      choice = await window.showQuickPick([
-        ...models.map(item => ({ label: 'Import project from external model · ' + item.label,
-          branch: 'external', file: item.file, model: item.model })),
-        { label: 'Create project from existing sources', branch: 'sources' }
-      ], { title: 'Project from Existing Sources', placeHolder: 'Choose how to import this directory' });
+    for (;;) {
+      let choice;
+      try {
+        choice = await vscode.commands.executeCommand(EXISTING_SOURCES_CHOICE_COMMAND,
+          { path: review.root, models });
+      } catch (error) {
+        if (!/command .* not found|not a registered command/i.test(String(error?.message || error))) throw error;
+        choice = await window.showQuickPick([
+          ...models.map(item => ({ label: 'Import project from external model · ' + item.label,
+            branch: 'external', file: item.file, model: item.model })),
+          { label: 'Create project from existing sources', branch: 'sources' }
+        ], { title: 'Project from Existing Sources', placeHolder: 'Choose how to import this directory' });
+      }
+      if (!choice || choice.status === 'cancelled') {
+        return { status: 'cancelled', step: 'model', root: review.root };
+      }
+      const verified = verifyProjectReview(review);
+      if (choice.branch !== 'sources' && choice.branch !== 'external') {
+        throw Error('Choose an import method for the reviewed directory.');
+      }
+      const model = choice.branch === 'external' && verified.available.find(item =>
+        item.file === choice.file && item.model === choice.model);
+      if (choice.branch === 'external' && !model) {
+        throw Error('The selected external model was not found in the reviewed directory.');
+      }
+      const selection = { status: 'awaiting-configuration', root: verified.root,
+        reviewId: verified.reviewId, branch: choice.branch,
+        ...(model && { model: { file: model.file, model: model.model, digest: model.digest } }),
+        review: verified };
+      if (choice.branch === 'external') {
+        await window.showInformationMessage('Import method reviewed. External model configuration is not available yet.');
+        return selection;
+      }
+      let config;
+      try {
+        config = await vscode.commands.executeCommand(EXISTING_SOURCES_CONFIGURATION_COMMAND,
+          { path: verified.root, name: verified.name, sourceRoots: verified.sourceRoots.length
+            ? verified.sourceRoots : [{ relative: '.', role: 'project root' }] });
+      } catch (error) {
+        if (!/command .* not found|not a registered command/i.test(String(error?.message || error))) throw error;
+      }
+      if (config?.status === 'back') continue;
+      if (config?.status === 'cancelled') {
+        return { status: 'cancelled', step: 'configuration', root: verified.root };
+      }
+      if (config) {
+        if (config.status !== 'selected') throw Error('Choose a valid project configuration.');
+        selection.configuration = reviewExistingSourcesConfiguration(review, config);
+        await window.showInformationMessage('Project options reviewed. Library, module, SDK and framework steps are not available yet.');
+      } else {
+        await window.showInformationMessage('Import method reviewed. Project configuration steps are not available yet.');
+      }
+      return selection;
     }
-    if (!choice || choice.status === 'cancelled') {
-      return { status: 'cancelled', step: 'model', root: review.root };
-    }
-    const verified = verifyProjectReview(review);
-    if (choice.branch !== 'sources' && choice.branch !== 'external') {
-      throw Error('Choose an import method for the reviewed directory.');
-    }
-    const model = choice.branch === 'external' && verified.available.find(item =>
-      item.file === choice.file && item.model === choice.model);
-    if (choice.branch === 'external' && !model) {
-      throw Error('The selected external model was not found in the reviewed directory.');
-    }
-    const selection = { status: 'awaiting-configuration', root: verified.root,
-      reviewId: verified.reviewId, branch: choice.branch,
-      ...(model && { model: { file: model.file, model: model.model, digest: model.digest } }),
-      review: verified };
-    await window.showInformationMessage('Import method reviewed. Project configuration steps are not available yet.');
-    return selection;
   }
 
   async function reviewSourceRoots(argument) {
@@ -871,4 +897,5 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
 }
 
 module.exports = { registerProjectImport, OPEN_COMMAND, IMPORT_COMMAND, EXISTING_SOURCES_COMMAND,
-  EXISTING_SOURCES_CHOICE_COMMAND, ROOTS_COMMAND, EDIT_ROOTS_COMMAND, MODULES_COMMAND };
+  EXISTING_SOURCES_CHOICE_COMMAND, EXISTING_SOURCES_CONFIGURATION_COMMAND,
+  ROOTS_COMMAND, EDIT_ROOTS_COMMAND, MODULES_COMMAND };

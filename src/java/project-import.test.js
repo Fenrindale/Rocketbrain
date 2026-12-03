@@ -6,9 +6,11 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { pathToFileURL, fileURLToPath } = require('node:url');
-const { reviewProjectSelection, verifyProjectReview, reviewNestedBuilds } = require('./project-import');
+const { reviewProjectSelection, verifyProjectReview, reviewNestedBuilds,
+  reviewExistingSourcesConfiguration } = require('./project-import');
 const { registerProjectImport, IMPORT_COMMAND, EXISTING_SOURCES_COMMAND,
-  EXISTING_SOURCES_CHOICE_COMMAND, ROOTS_COMMAND, EDIT_ROOTS_COMMAND,
+  EXISTING_SOURCES_CHOICE_COMMAND, EXISTING_SOURCES_CONFIGURATION_COMMAND,
+  ROOTS_COMMAND, EDIT_ROOTS_COMMAND,
   MODULES_COMMAND } = require('./project-import-vscode');
 const { registerJavaWorkbench } = require('./workbench');
 const { buildFingerprint, hash, mavenReactorMembers, gradleStaticMembers } = require('./workbench-model');
@@ -42,7 +44,8 @@ function fakeVscode(root, options = {}) {
       onDidGrantWorkspaceTrust(listener) { trustListeners.add(listener); return { dispose() { trustListeners.delete(listener); } }; },
       onDidChangeWorkspaceFolders(listener) { folderListeners.add(listener); return { dispose() { folderListeners.delete(listener); } }; } },
     commands: { registerCommand(id, fn) { commands.set(id, fn); return { dispose() { commands.delete(id); } }; },
-      async executeCommand(...args) { calls.push(args); return options.executeCommand?.(...args); } },
+      async executeCommand(...args) { calls.push(args); return args[0] === EXISTING_SOURCES_CONFIGURATION_COMMAND
+        ? options.configure?.(...args) : options.executeCommand?.(...args); } },
     window: {
       async showOpenDialog(config) { return options.openDialog ? options.openDialog(config) : [{ fsPath: root }]; },
       async showQuickPick(items) { return options.quickPick === undefined ? items[0] : options.quickPick(items); },
@@ -130,6 +133,76 @@ test('Project from Existing Sources can choose plain sources in a folder with a 
   assert.equal(result.branch, 'sources');
   assert.equal(result.model, undefined);
   assert.equal(result.review.available[0].model, 'maven');
+});
+
+test('plain-source configuration retains a reviewed name, output format and selected source roots without creating files', async t => {
+  const root = fixture(t, []);
+  const output = path.join(root, 'new-project');
+  const before = fs.readdirSync(root).sort();
+  const { vscode, commands, calls } = fakeVscode(root, {
+    executeCommand: () => ({ status: 'selected', branch: 'sources' }),
+    configure: (id, request) => {
+      assert.equal(id, EXISTING_SOURCES_CONFIGURATION_COMMAND);
+      assert.equal(request.path, root);
+      assert.deepEqual(request.sourceRoots.map(item => item.relative), ['src/main/java', 'src/test/resources']);
+      return { status: 'selected', name: 'Standalone', location: output,
+        format: 'directory', sourceRoots: ['src/main/java'] };
+    }
+  });
+  const controller = registerProjectImport(vscode, {
+    java: { getState: () => ({ state: 'stopped' }) }, workspaceRoots: () => [],
+    configuredJdks: () => [], output: { appendLine() {} }, autoResume: false
+  });
+  t.after(() => controller.dispose());
+  const result = await commands.get(EXISTING_SOURCES_COMMAND)({ uri: root });
+  assert.equal(result.status, 'awaiting-configuration');
+  assert.deepEqual(result.configuration.sourceRoots, ['src/main/java']);
+  assert.equal(result.configuration.location, output);
+  assert.equal(result.configuration.nextStep, 'libraries');
+  assert.equal(result.configuration.reviewId, result.reviewId);
+  assert.deepEqual(fs.readdirSync(root).sort(), before);
+  assert.equal(calls.some(call => call[0] === 'vscode.openFolder' || call[0] === 'openTextDocument'), false);
+});
+
+test('plain-source configuration Back returns to method choice and Cancel leaves the project untouched', async t => {
+  const root = fixture(t, []);
+  const before = fs.readdirSync(root).sort();
+  let choices = 0, configurations = 0;
+  const { vscode, commands, calls } = fakeVscode(root, {
+    executeCommand: () => { choices++; return { status: 'selected', branch: 'sources' }; },
+    configure: () => ++configurations === 1 ? { status: 'back' } : { status: 'cancelled' }
+  });
+  const controller = registerProjectImport(vscode, {
+    java: { getState: () => ({ state: 'stopped' }) }, workspaceRoots: () => [],
+    configuredJdks: () => [], output: { appendLine() {} }, autoResume: false
+  });
+  t.after(() => controller.dispose());
+  const result = await commands.get(EXISTING_SOURCES_COMMAND)({ uri: root });
+  assert.equal(result.status, 'cancelled');
+  assert.equal(result.step, 'configuration');
+  assert.equal(choices, 2);
+  assert.equal(configurations, 2);
+  assert.deepEqual(fs.readdirSync(root).sort(), before);
+  assert.equal(calls.some(call => call[0] === 'vscode.openFolder'), false);
+});
+
+test('plain-source configuration rejects changed input and invalid output before the next page', t => {
+  const root = fixture(t, []);
+  const review = reviewProjectSelection(root);
+  const valid = { name: 'Standalone', location: path.join(root, 'new-project'),
+    format: 'directory', sourceRoots: ['src/main/java'] };
+  assert.equal(reviewExistingSourcesConfiguration(review, valid).nextStep, 'libraries');
+  assert.throws(() => reviewExistingSourcesConfiguration(review, { ...valid, name: '../other' }), /name/);
+  assert.throws(() => reviewExistingSourcesConfiguration(review, { ...valid, location: 'relative' }), /absolute/);
+  assert.throws(() => reviewExistingSourcesConfiguration(review, { ...valid,
+    sourceRoots: ['src/main/java', 'src/main/java'] }), /source roots/);
+  assert.throws(() => reviewExistingSourcesConfiguration(review, { ...valid,
+    sourceRoots: ['src/unknown'] }), /source roots/);
+  fs.writeFileSync(valid.location, 'a file cannot be a project folder');
+  assert.throws(() => reviewExistingSourcesConfiguration(review, valid), /physical project directory/);
+  fs.unlinkSync(valid.location);
+  fs.rmdirSync(path.join(root, 'src', 'main', 'java'));
+  assert.throws(() => reviewExistingSourcesConfiguration(review, valid), /changed/);
 });
 
 test('Project from Existing Sources cancel and stale review leave the workspace unchanged', async t => {

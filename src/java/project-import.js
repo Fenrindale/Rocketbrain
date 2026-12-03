@@ -178,4 +178,48 @@ function verifyProjectReview(review) {
   return now;
 }
 
-module.exports = { reviewProjectSelection, verifyProjectReview, reviewNestedBuilds };
+function reviewExistingSourcesConfiguration(review, input) {
+  const current = verifyProjectReview(review);
+  if (!input || typeof input !== 'object') throw fail('Choose the project name, location and source roots again.');
+  const name = typeof input.name === 'string' ? input.name.trim() : '';
+  if (!name || name.length > 120 || /[<>:"/\\|?*\x00-\x1f]/.test(name) || /^\.+$/.test(name)) {
+    throw fail('Use a project name of at most 120 characters without path separators or reserved characters.');
+  }
+  const location = input.location;
+  if (typeof location !== 'string' || !location || location.length > 4096 ||
+      location.includes('\0') || !path.isAbsolute(location)) {
+    throw fail('Choose an absolute local project location.');
+  }
+  const resolvedLocation = path.resolve(location);
+  const existing = fs.existsSync(resolvedLocation) ? fs.lstatSync(resolvedLocation) : null;
+  if (existing && (existing.isSymbolicLink() || !existing.isDirectory())) {
+    throw fail('Choose a physical project directory or a new location.');
+  }
+  const parent = existing ? resolvedLocation : path.dirname(resolvedLocation);
+  const parentStat = fs.existsSync(parent) ? fs.lstatSync(parent) : null;
+  if (!parentStat?.isDirectory() || parentStat.isSymbolicLink()) {
+    throw fail('Choose a location with an existing physical parent directory.');
+  }
+  if (input.format !== 'directory' && input.format !== 'file') {
+    throw fail('Choose a directory-based or file-based project format.');
+  }
+  const candidates = current.sourceRoots.length ? current.sourceRoots.map(item => item.relative) : ['.'];
+  if (!Array.isArray(input.sourceRoots) || input.sourceRoots.length > candidates.length ||
+      new Set(input.sourceRoots).size !== input.sourceRoots.length ||
+      input.sourceRoots.some(item => typeof item !== 'string' || !candidates.includes(item))) {
+    throw fail('Choose source roots from the reviewed project folders.');
+  }
+  for (const relative of input.sourceRoots) {
+    const folder = path.resolve(current.root, relative);
+    const stat = fs.lstatSync(folder);
+    if (!stat.isDirectory() || stat.isSymbolicLink()) {
+      throw fail('A selected source directory changed. Review the project again.');
+    }
+  }
+  return Object.freeze({ reviewId: current.reviewId, root: current.root, name,
+    location: resolvedLocation, format: input.format,
+    sourceRoots: Object.freeze([...input.sourceRoots]), nextStep: 'libraries' });
+}
+
+module.exports = { reviewProjectSelection, verifyProjectReview, reviewNestedBuilds,
+  reviewExistingSourcesConfiguration };

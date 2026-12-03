@@ -1085,6 +1085,41 @@
 	gap: 8px;
 	margin-top: 10px;
 }
+.monaco-workbench.rb-workbench .rb-existing-sources-config-page[hidden] {
+	display: none;
+}
+.monaco-workbench.rb-workbench .rb-existing-sources-fields,
+.monaco-workbench.rb-workbench .rb-existing-sources-root-choices {
+	display: flex;
+	flex-direction: column;
+	gap: 9px;
+}
+.monaco-workbench.rb-workbench .rb-existing-sources-field {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+.monaco-workbench.rb-workbench .rb-existing-sources-field input,
+.monaco-workbench.rb-workbench .rb-existing-sources-field select {
+	box-sizing: border-box;
+	width: 100%;
+	min-height: 28px;
+	padding: 4px 8px;
+	color: var(--vscode-input-foreground);
+	background: var(--vscode-input-background);
+	border: 1px solid var(--vscode-input-border, var(--rb-border));
+}
+.monaco-workbench.rb-workbench .rb-existing-sources-warning {
+	color: var(--vscode-descriptionForeground);
+	font-size: 12px;
+}
+.monaco-workbench.rb-workbench .rb-existing-sources-error {
+	margin: 0;
+	color: var(--vscode-errorForeground);
+}
+.monaco-workbench.rb-workbench .rb-existing-sources-error[hidden] {
+	display: none;
+}
 
 .monaco-workbench.rb-workbench .rb-project-trust-dialog {
 	box-sizing: border-box;
