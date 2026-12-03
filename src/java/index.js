@@ -368,9 +368,9 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
       return disposing;
     }
   };
-  // Native Ctrl+click must have a Java definition provider before debugger,
-  // refactoring and tool-window registration can begin. Those features have
-  // their own failure paths; a late failure must not hide this registration.
+  // Register native Ctrl+click before the secondary Java tools. The optional
+  // Quick Definition command below can fail without removing this provider;
+  // failures in required Java initialization still abort activation visibly.
   subscriptions.push(registerJavaDefinitionStartup(vscode, {
     onAttempt: reportDefinitionPhase,
     async start(token) {
@@ -577,8 +577,14 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
     }
   });
   subscriptions.push(api.codeInformation);
-  api.quickDefinition=require('./quick-definition-vscode').registerQuickDefinition(vscode);
-  subscriptions.push(api.quickDefinition);
+  // The peek command is optional. A failure while registering this command
+  // must not abort the Java language server and native definition provider.
+  try {
+    api.quickDefinition=require('./quick-definition-vscode').registerQuickDefinition(vscode);
+    subscriptions.push(api.quickDefinition);
+  } catch (error) {
+    output.appendLine(`Quick Definition command unavailable: ${error.message}`);
+  }
   api.codeHints=require('./code-hints-vscode').registerCodeHints(vscode,{
     output,
     readJava:async (document,range,token)=>{

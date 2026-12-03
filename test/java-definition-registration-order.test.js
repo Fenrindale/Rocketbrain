@@ -7,11 +7,13 @@ const test = require('node:test');
 const vm = require('node:vm');
 const startup = require('../src/java/startup');
 
-test('Java registers native definition navigation before a later debugger registration error', async () => {
+test('a failed Quick Definition command leaves Java activated and native definitions working', async () => {
   const events = [];
   const target = { uri: 'file:///fixture/Greeter.java', range: { start: { line: 2, character: 2 } } };
   let nativeDefinition, serviceReady;
-  const output = { appendLine() {}, dispose() {} };
+  const disposable = () => ({ dispose() {}, refresh() {}, async stop() {}, async stopSessions() {},
+    hasActiveSessions: () => false, hasActiveRunsOrTasks: () => false });
+  const output = { appendLine(value) { events.push(String(value)); }, dispose() {} };
   const status = { show() {}, hide() {}, dispose() {} };
   const settings = { get(key, fallback) {
     if (key === 'enabled') return true;
@@ -25,8 +27,11 @@ test('Java registers native definition navigation before a later debugger regist
     window: { createOutputChannel: () => output, createStatusBarItem: () => status },
     workspace: { isTrusted: true, workspaceFolders: [], textDocuments: [],
       getConfiguration: () => settings,
-      createFileSystemWatcher: () => ({ dispose() {} }) },
-    commands: { executeCommand: async () => {} },
+      createFileSystemWatcher: disposable,
+      onDidChangeWorkspaceFolders: disposable, onDidOpenTextDocument: disposable,
+      onDidGrantWorkspaceTrust: disposable, onDidChangeConfiguration: disposable,
+      onDidCloseTextDocument: disposable },
+    commands: { executeCommand: async () => {}, registerCommand: disposable },
     languages: { registerDefinitionProvider(selector, provider) {
       events.push('definition');
       assert.equal(selector[0].scheme, 'file');
@@ -61,7 +66,10 @@ test('Java registers native definition navigation before a later debugger regist
     serverSettings: () => ({ java: { compile: {} } }) }],
     ['../workspace-mode', { isRocketbrainDesktop: () => false }],
     ['./spring', { registerSpringFeatures: () => ({ runtime: {}, dispose() {} }) }],
-    ['./debug', { registerJavaDebugger: () => { events.push('debugger-error'); throw Error('debugger registration failed'); } }],
+    ['./debug', { registerJavaDebugger: () => { events.push('debugger'); return disposable(); } }],
+    ['./quick-definition-vscode', { registerQuickDefinition: () => {
+      events.push('quick-definition-error'); throw Error('peek command unavailable');
+    } }],
     ['./null-checks', { resolveNullChecks: () => ({ profile: 'default' }) }],
     ['./startup', startup],
     ['./gradle-runtime-compat', { resolveGradleImportJdk: () => ({ javaHome: 'C:\\jdk', selectedAutomatically: false }) }],
@@ -69,12 +77,19 @@ test('Java registers native definition navigation before a later debugger regist
   ]);
   const source = fs.readFileSync(path.join(__dirname, '../src/java/index.js'), 'utf8');
   const module = { exports: {} };
+  const generic = new Proxy({}, { get(_target, name) {
+    return String(name).startsWith('register') ? () => disposable() : undefined;
+  } });
   vm.runInNewContext('(function(require,module,exports){' + source + '\n})', {})(
-    name => imports.get(name) || {}, module, module.exports);
-  assert.throws(() => module.exports.registerJavaFeatures({ workspaceState: {} }, vscode),
-    /debugger registration failed/u);
-  assert.deepEqual(events, ['definition', 'debugger-error']);
+    name => imports.get(name) || generic, module, module.exports);
+  const java = module.exports.registerJavaFeatures({ workspaceState: {} }, vscode);
+  assert.equal(typeof java.start, 'function');
+  assert.ok(events.indexOf('definition') < events.indexOf('debugger'));
+  assert.ok(events.indexOf('debugger') < events.indexOf('quick-definition-error'));
+  assert.ok(events.some(value => value.includes('Quick Definition command unavailable: peek command unavailable')));
   const document = { version: 1, isClosed: false, languageId: 'java', uri: { scheme: 'file' } };
   const result = await nativeDefinition(document, { line: 1, character: 8 }, { isCancellationRequested: false });
-  assert.equal(result, target);
+  assert.equal(result, target, JSON.stringify(events));
+  await java.dispose();
+  assert.equal(events.filter(value => value === 'definition-disposed').length, 1);
 });
