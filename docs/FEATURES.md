@@ -1,5 +1,7 @@
 # 기능별 현재 상태
 
+0.56 소스 후보는 DataGrip의 폴더 없는 가상 `default`에서 Alt+Backtick을 VCS Operations로 연결한다. 팝업은 폴더 부재를 알리고 New/Open Project로 이동하며 Enable Version Control Integration은 실행하지 않는다. 실제 기본 프로젝트 저장 구조와 원본·설치본 키 입력 대조는 남아 있다. [범위](datagrip-default-vcs-056-source.md)
+
 0.55 통합 설치 후보는 Desktop `0.55.0`·내장 확장 `0.206.0`으로 패키징했다. 소스 집중 시험 291건과 패키지 파일 검사는 통과했지만 사용자 설치본과 원본 제품의 동일 조건 수락은 아직 없다. [패키지 기록](desktop-0550-package-candidate-20261204.md)
 
 0.55 [DataGrip Git 활성화 경합 수정](datagrip-git-enablement-race-055.md)은 Git 확장 대기 중 신뢰 철회·폴더 닫힘·모드 전환 후 `git init`이 실행되던 소스 결함을 막고, 저장 대기 중 프로젝트가 닫히면 매핑을 복원한다. 원본·설치본 동일 조건 검증은 하지 않았으며 화면 수락 **0/315**는 그대로다.

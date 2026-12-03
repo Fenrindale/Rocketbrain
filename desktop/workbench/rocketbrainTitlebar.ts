@@ -7582,10 +7582,12 @@ class RocketbrainWorkbench {
 	}
 
 	private openVcsOperationsPopup(): void {
-		if (this.closeDialog || this.disposed || Number(this.context.getContextKeyValue('workspaceFolderCount')) < 1) return;
 		const mode = this.currentMode();
+		const hasProjectFolder = Number(this.context.getContextKeyValue('workspaceFolderCount')) > 0;
+		const virtualDefault = mode === 'database' && this.firstRunComplete && !hasProjectFolder;
+		if (this.closeDialog || this.disposed || (!hasProjectFolder && !virtualDefault)) return;
 		const trusted = this.context.getContextKeyValue('isWorkspaceTrusted') === true;
-		const hasRepository = Number(this.context.getContextKeyValue('gitOpenRepositoryCount')) > 0;
+		const hasRepository = hasProjectFolder && Number(this.context.getContextKeyValue('gitOpenRepositoryCount')) > 0;
 		const document = this.root.ownerDocument;
 		const previous = document.activeElement as HTMLElement | null;
 		const backdrop = this.element('div', 'rb-vcs-operations-backdrop');
@@ -7598,11 +7600,13 @@ class RocketbrainWorkbench {
 		const list = this.element('div', 'rb-vcs-operations-list'); list.setAttribute('role', 'menu');
 		list.setAttribute('aria-label', 'VCS actions');
 		const status = this.element('p', 'rb-vcs-operations-status');
-		status.textContent = trusted ? hasRepository ? '' : 'Open or initialize a Git repository to use Git actions.' :
-			'Trust the project to change version control settings.';
+		status.textContent = virtualDefault ?
+			'The default project has no project folder. Create or open a project before enabling version control.' :
+			trusted ? hasRepository ? '' : 'Open or initialize a Git repository to use Git actions.' :
+				'Trust the project to change version control settings.';
 		popup.append(title, search, list, status); backdrop.append(popup); this.root.append(backdrop);
 		type VcsAction = { label: string; command: string; args?: unknown[]; enabled: boolean };
-		const actions: VcsAction[] = [
+		const projectActions: VcsAction[] = [
 			{ label: 'Enable Version Control Integration…', command: 'rocketbrain.desktop.enableVersionControlIntegration', enabled: trusted },
 			{ label: 'Directory Mappings…', command: 'rocketbrain.desktop.settingsDialog',
 				args: [{ page: 'version-control' }], enabled: true },
@@ -7616,6 +7620,11 @@ class RocketbrainWorkbench {
 				{ label: 'Open Commit Tool Window', command: 'rocketbrain.vcs.commit.show', enabled: trusted && hasRepository }
 			] : [])
 		];
+		const actions: VcsAction[] = virtualDefault ? [
+			{ label: 'New Project…', command: 'rocketbrain.db.project.new', enabled: true },
+			{ label: 'Open Project…', command: 'rocketbrain.db.project.open', enabled: true },
+			{ label: 'Enable Version Control Integration…', command: 'rocketbrain.desktop.enableVersionControlIntegration', enabled: false }
+		] : projectActions;
 		let visible: HTMLButtonElement[] = [];
 		const finish = () => {
 			if (this.closeDialog !== finish) return;
@@ -7625,6 +7634,9 @@ class RocketbrainWorkbench {
 		const activate = (action: VcsAction) => {
 			if (!action.enabled || this.disposed) return;
 			if (this.currentMode() !== mode) { finish(); return; }
+			if (!virtualDefault && Number(this.context.getContextKeyValue('workspaceFolderCount')) < 1) {
+				finish(); return;
+			}
 			finish();
 			void this.commands.executeCommand(action.command, ...(action.args || []))
 				.catch(error => this.notifications.error(error));
