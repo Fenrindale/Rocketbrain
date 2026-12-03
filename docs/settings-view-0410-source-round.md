@@ -17,4 +17,4 @@ Settings의 기존 Code Style 입력 세 항목은 `Editor > Code Style` 경로�
 - [IntelliJ Appearance](https://www.jetbrains.com/help/idea/2026.3/settings-appearance.html), [Editor Appearance](https://www.jetbrains.com/help/idea/2026.3/settings-editor-appearance.html), [Editor Tabs](https://www.jetbrains.com/help/idea/2026.3/settings-editor-tabs.html), [Settings Apply/Cancel](https://www.jetbrains.com/help/idea/2026.3/settings-preferences-dialog.html): 원본 요구사항과 위치.
 - [Code OSS Custom Layout](https://code.visualstudio.com/docs/configure/custom-layout), [User Interface](https://code.visualstudio.com/docs/editing/getting-started/userinterface): 실제 편집기·탭 설정 키와 동작 근거.
 - `test/desktop-workbench.test.js`: Settings 진입, 초안 Cancel, Apply·OK, View 명령과 상태 동기화, 프로필·설정 재열기, 미지원 페이지 표시를 모의 DOM과 구성 서비스로 검증한다.
-- 원본 설치본 7관문 및 Rocketbrain 설치본 동일 조건 비교는 **0건**이다. 모의 DOM과 소스 테스트를 실제 시각 배치 또는 사용자 입력 검증으로 올리지 않는다.
+- 원본 설치본과 Rocketbrain의 동일 조건 7관문 비교는 **0건**이다. 이후 Rocketbrain 0.41.0 격리 설치본에서 지정한 Settings·View 입력과 재시작은 [설치본 검사](settings-view-installed-qa-041.md)로 확인했다. 모의 DOM 테스트를 설치본 입력 결과로 대체하지 않는다.

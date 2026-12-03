@@ -194,10 +194,19 @@ async function tabRows(page) {
 }
 async function viewAppearance(page, item) {
   const view = page.locator('[id="workbench.parts.titlebar"] .menubar-menu-button[aria-label="View"]:visible');
-  await view.focus();
-  await page.keyboard.press('Enter');
-  // Moving the pointer clear of the top-level button lets the Code OSS submenu stay open.
-  await page.mouse.move(160, 70);
+  const separateMenuBar = await view.count() > 0;
+  if (separateMenuBar) {
+    await view.focus();
+    await page.keyboard.press('Enter');
+  } else {
+    // The installed IntelliJ-style titlebar collapses the main menu to its top-left button.
+    await page.mouse.click(20, 20);
+    const topLevel = page.locator('.monaco-menu-container:visible').getByText('View', { exact: true }).last();
+    await topLevel.waitFor({ state: 'visible', timeout: 15000 });
+    await topLevel.hover();
+  }
+  // In the compact menu, moving to this coordinate would hover Edit instead of View.
+  if (separateMenuBar) await page.mouse.move(160, 70);
   const menu = page.locator('.monaco-menu-container:visible');
   const appearance = menu.getByText('Appearance', { exact: true }).last();
   await appearance.waitFor({ state: 'visible', timeout: 15000 });
