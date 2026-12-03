@@ -39,6 +39,21 @@ function parseProject(contents) {
   return { schemaVersion: 1, name: 'default', attachedDirectories: [...data.attachedDirectories] };
 }
 
+async function realDirectoryWithoutLinks(fileSystem, directory) {
+  const absolute = path.resolve(directory);
+  const volume = path.parse(absolute).root;
+  let current = volume;
+  for (const segment of absolute.slice(volume.length).split(path.sep).filter(Boolean)) {
+    current = path.join(current, segment);
+    const info = await fileSystem.lstat(current);
+    if (info.isSymbolicLink()) throw Error('Choose a directory without a link or junction.');
+    if (!info.isDirectory()) throw Error('Choose a regular local directory.');
+  }
+  // realpath also expands Windows 8.3 aliases. A different spelling alone is
+  // not evidence of a link; lstat above checks each actual path component.
+  return fileSystem.realpath(absolute);
+}
+
 function createDefaultProject(storageDirectory, { fileSystem = fs } = {}) {
   if (typeof storageDirectory !== 'string' || !path.isAbsolute(storageDirectory)) {
     throw Error('Local application storage is required for the default project.');
@@ -70,8 +85,20 @@ function createDefaultProject(storageDirectory, { fileSystem = fs } = {}) {
       throw Error('The default project record must be a regular file up to 64 KiB.');
     }
     const project = parseProject(await fileSystem.readFile(recordPath, 'utf8'));
-    if (project.attachedDirectories.some(directory => sameDirectory(directory, root) || withinDirectory(root, directory))) {
-      throw Error('Application storage cannot be attached to its own default project.');
+    const realRoot = await fileSystem.realpath(root);
+    for (const directory of project.attachedDirectories) {
+      if (sameDirectory(directory, root) || withinDirectory(root, directory)) {
+        throw Error('Application storage cannot be attached to its own default project.');
+      }
+      let realDirectory;
+      try { realDirectory = await realDirectoryWithoutLinks(fileSystem, directory); }
+      catch (error) {
+        if (error.code === 'ENOENT') continue; // A detached drive or deleted folder remains visible in Files.
+        throw error;
+      }
+      if (sameDirectory(realDirectory, realRoot) || withinDirectory(realRoot, realDirectory)) {
+        throw Error('Application storage cannot be attached to its own default project.');
+      }
     }
     return project;
   }
@@ -97,11 +124,10 @@ function createDefaultProject(storageDirectory, { fileSystem = fs } = {}) {
   async function attach(directory) {
     if (!validAttachment(directory)) throw Error('Choose a local directory below a drive root.');
     return mutate(async () => {
-      const info = await fileSystem.lstat(directory);
-      if (!info.isDirectory() || info.isSymbolicLink()) throw Error('Choose a regular local directory.');
-      const resolved = await fileSystem.realpath(directory);
-      if (!sameDirectory(resolved, directory)) throw Error('Choose a directory without a link or alias.');
-      if (sameDirectory(resolved, root) || withinDirectory(root, resolved)) {
+      const resolved = await realDirectoryWithoutLinks(fileSystem, directory);
+      await ensureRoot();
+      const realRoot = await fileSystem.realpath(root);
+      if (sameDirectory(resolved, realRoot) || withinDirectory(realRoot, resolved)) {
         throw Error('Application storage cannot be attached to its own default project.');
       }
       const project = await read();

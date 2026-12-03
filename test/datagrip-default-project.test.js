@@ -12,7 +12,7 @@ async function fixture(action) {
   try { return await action(root); }
   finally {
     const base = await fs.realpath(os.tmpdir());
-    assert.equal(path.dirname(root), base);
+    assert.equal(await fs.realpath(path.dirname(root)), base);
     assert.ok(path.basename(root).startsWith('rb-dg-default-'));
     await fs.rm(root, { recursive: true, force: true });
   }
@@ -25,15 +25,17 @@ test('default project record survives restart with attached directories and keep
     const secondDir = path.join(root, 'source-two');
     await Promise.all([fs.mkdir(firstDir), fs.mkdir(secondDir)]);
     const first = createDefaultProject(storage);
+    const realFirst = await fs.realpath(firstDir);
+    const realSecond = await fs.realpath(secondDir);
     assert.deepEqual((await first.read()).attachedDirectories, []);
     assert.equal((await first.attach(firstDir)).state, 'attached-default');
     assert.equal((await first.attach(firstDir)).state, 'already-attached');
     assert.equal((await first.attach(secondDir)).state, 'attached-default');
-    assert.deepEqual((await createDefaultProject(storage).read()).attachedDirectories, [firstDir, secondDir]);
+    assert.deepEqual((await createDefaultProject(storage).read()).attachedDirectories, [realFirst, realSecond]);
     const payload = path.join(firstDir, 'example.sql');
     await fs.writeFile(payload, 'SELECT 1;\n');
     assert.equal((await first.detach(firstDir)).state, 'detached-default');
-    assert.deepEqual((await first.read()).attachedDirectories, [secondDir]);
+    assert.deepEqual((await first.read()).attachedDirectories, [realSecond]);
     assert.equal(await fs.readFile(payload, 'utf8'), 'SELECT 1;\n');
   }));
 
@@ -44,7 +46,40 @@ test('concurrent attachments serialize in one project manager', () => fixture(as
   const project = createDefaultProject(storage);
   const result = await Promise.all(directories.map(directory => project.attach(directory)));
   assert.deepEqual(result.map(item => item.state), ['attached-default', 'attached-default', 'attached-default']);
-  assert.deepEqual((await project.read()).attachedDirectories, directories);
+  assert.deepEqual((await project.read()).attachedDirectories,
+    await Promise.all(directories.map(directory => fs.realpath(directory))));
+}));
+
+test('an 8.3-style alias resolves to its real directory without being mistaken for a link', () =>
+  fixture(async root => {
+    const storage = path.join(root, 'storage');
+    const actual = path.join(root, 'long-directory-name');
+    const alias = path.join(root, 'LONGDI~1');
+    const storageAlias = path.join(root, 'STORAG~1');
+    await fs.mkdir(actual);
+    const fileSystem = {
+      ...fs,
+      lstat: value => fs.lstat(value === alias ? actual : value === storageAlias ? storage : value),
+      realpath: value => fs.realpath(value === alias ? actual : value === storageAlias ? storage : value)
+    };
+    const project = createDefaultProject(storage, { fileSystem });
+    assert.equal((await project.attach(alias)).state, 'attached-default');
+    assert.deepEqual((await project.read()).attachedDirectories, [await fs.realpath(actual)]);
+    assert.equal((await project.attach(actual)).state, 'already-attached');
+    await assert.rejects(project.attach(storageAlias), /Application storage cannot/);
+  }));
+
+test('a final or ancestor symlink or junction cannot be attached', () => fixture(async root => {
+  const storage = path.join(root, 'storage');
+  const target = path.join(root, 'target');
+  const child = path.join(target, 'child');
+  const linked = path.join(root, 'linked');
+  await fs.mkdir(child, { recursive: true });
+  await fs.symlink(target, linked, process.platform === 'win32' ? 'junction' : 'dir');
+  const project = createDefaultProject(storage);
+  await assert.rejects(project.attach(linked), /link or junction/);
+  await assert.rejects(project.attach(path.join(linked, 'child')), /link or junction/);
+  assert.deepEqual((await project.read()).attachedDirectories, []);
 }));
 
 test('invalid or tampered project records fail instead of being reset', () => fixture(async root => {
