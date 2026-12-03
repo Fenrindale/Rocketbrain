@@ -116,6 +116,8 @@ const variantAdditionalUrls = {
   47: [article('jdbc-drivers')],
   48: [article('jdbc-drivers')],
   49: [article('jdbc-drivers')],
+  50: [article('jdbc-drivers')],
+  51: [article('jdbc-drivers')],
   7: [article('configuring-ssh-and-ssl'), article('jdbc-drivers')],
   11: [article('jdbc-drivers')],
 };
@@ -1872,9 +1874,7 @@ const contracts = inventory.vendorCoverage.map((vendor, index) => {
   const details = p0ConnectionDetails[number] ?? p1ConnectionDetails[number]
     ?? p2ConnectionDetails[number];
   const topic = officialTopicByUrl.get(proposed.officialUrl);
-  const basicProcedure = [30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43,
-    44, 45, 46, 47, 48, 49]
-    .includes(number)
+  const basicProcedure = basic
     ? basicGenericProcedure(vendor.name, topic?.officialHtmlSha256) : null;
   if (details && (!topic?.officialHtmlCached || !/^[\da-f]{64}$/.test(topic.officialHtmlSha256))) {
     throw new Error(`Detailed provider ${number} lacks a cached official article hash.`);
@@ -1890,8 +1890,7 @@ const contracts = inventory.vendorCoverage.map((vendor, index) => {
     referenceArticle: proposed.officialUrl,
     additionalOfficialUrls: secondary,
     documentedVariantKeys: documentedVariants[number] ?? [],
-    documentationScope: basic ? basicProcedure
-      ? 'basic-generic-procedure-only' : 'basic-generic-entry-only'
+    documentationScope: basic ? 'basic-generic-procedure-only'
       : documentedVariants[number]?.length ? 'provider-article-with-selected-branch-seeds'
         : 'provider-article-entry-only',
     unresolvedProviderDetails: details

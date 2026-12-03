@@ -354,48 +354,40 @@ for (const [index, contract] of connectionContracts.entries()) {
       && parsed.pathname.startsWith('/help/datagrip/2026.3/')
       && !parsed.username && !parsed.password && !parsed.search && !parsed.hash;
   }));
+  assert.notEqual(Boolean(contract.officialDocumentedConnectionDetails),
+    Boolean(contract.officialDocumentedBasicProcedure),
+    `${contract.id} must have exactly one official documentation classification`);
   if (contract.supportTier === 'basic') {
     assert.deepEqual(contract.documentedVariantKeys, [],
       `${contract.id} infers Basic provider fields without documentation`);
-    assert.ok(['basic-generic-entry-only', 'basic-generic-procedure-only']
-      .includes(contract.documentationScope));
+    assert.equal(contract.documentationScope, 'basic-generic-procedure-only');
     const basicProcedure = contract.officialDocumentedBasicProcedure;
-    if (['Amazon Athena', 'Apache Ignite', 'Apache Phoenix', 'Apache Spark',
-      'Databricks', 'Denodo', 'Elasticsearch', 'Firebird',
-      'Google Cloud Spanner', 'IBM Informix', 'InterSystems IRIS',
-      'Mimer SQL', 'OpenEdge', 'Presto', 'SAP HANA', 'SingleStore',
-      'Tarantool', 'Teradata Vantage', 'TiDB', 'TmaxTibero'].includes(contract.provider)) {
-      basicGenericProcedureCount += 1;
-      assert.equal(contract.documentationScope, 'basic-generic-procedure-only');
-      assert.equal(basicProcedure?.evidenceKind, 'official-2026.3-basic-generic-procedure');
-      assert.equal(basicProcedure.sourceArticle, contract.referenceArticle);
-      assert.equal(basicProcedure.sourceArticleHtmlSha256,
-        officialTopicByUrl.get(contract.referenceArticle)?.officialHtmlSha256);
-      if (officialCache) {
-        const slug = new URL(contract.referenceArticle).pathname.split('/').at(-1);
-        const body = fs.readFileSync(path.join(officialCache, slug));
-        assert.equal(createHash('sha256').update(body).digest('hex'),
-          basicProcedure.sourceArticleHtmlSha256);
-      }
-      assert.equal(basicProcedure.genericEntryRoutes.length, 3);
-      assert.equal(basicProcedure.genericDriverPreparation.length, 3);
-      assert.ok(contract.provenance.officialUrls.includes(
-        'https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html'));
-      assert.equal(basicProcedure.documentedGenericAcceptanceQuestions.length, 5);
-      assert.deepEqual(basicProcedure.documentedGenericAcceptanceQuestions.map((row) => row.check),
-        ['entry-and-driver-selection', 'driver-files-class-and-conditions',
-          'fields-authentication-and-url', 'test-apply-ok-cancel-escape',
-          'error-success-and-restart']);
-      assert.ok(basicProcedure.documentedGenericAcceptanceQuestions.every((row) =>
-        row.documented.sourceArticle === contract.referenceArticle
-        && row.documented.documentedBasis.length > 30
-        && row.installedOriginalResult === 'not-observed'
-        && row.installedRocketbrainResult === 'not-compared'));
-      assert.equal(contract.officialDocumentedConnectionDetails, undefined);
-    } else {
-      assert.equal(contract.documentationScope, 'basic-generic-entry-only');
-      assert.equal(basicProcedure, undefined);
+    basicGenericProcedureCount += 1;
+    assert.equal(basicProcedure?.evidenceKind, 'official-2026.3-basic-generic-procedure');
+    assert.equal(basicProcedure.sourceArticle, contract.referenceArticle);
+    assert.equal(basicProcedure.sourceArticleHtmlSha256,
+      officialTopicByUrl.get(contract.referenceArticle)?.officialHtmlSha256);
+    if (officialCache) {
+      const slug = new URL(contract.referenceArticle).pathname.split('/').at(-1);
+      const body = fs.readFileSync(path.join(officialCache, slug));
+      assert.equal(createHash('sha256').update(body).digest('hex'),
+        basicProcedure.sourceArticleHtmlSha256);
     }
+    assert.equal(basicProcedure.genericEntryRoutes.length, 3);
+    assert.equal(basicProcedure.genericDriverPreparation.length, 3);
+    assert.ok(contract.provenance.officialUrls.includes(
+      'https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html'));
+    assert.equal(basicProcedure.documentedGenericAcceptanceQuestions.length, 5);
+    assert.deepEqual(basicProcedure.documentedGenericAcceptanceQuestions.map((row) => row.check),
+      ['entry-and-driver-selection', 'driver-files-class-and-conditions',
+        'fields-authentication-and-url', 'test-apply-ok-cancel-escape',
+        'error-success-and-restart']);
+    assert.ok(basicProcedure.documentedGenericAcceptanceQuestions.every((row) =>
+      row.documented.sourceArticle === contract.referenceArticle
+      && row.documented.documentedBasis.length > 30
+      && row.installedOriginalResult === 'not-observed'
+      && row.installedRocketbrainResult === 'not-compared'));
+    assert.equal(contract.officialDocumentedConnectionDetails, undefined);
   }
   assert.ok(contract.unresolvedProviderDetails.length > 0);
   const detail = contract.officialDocumentedConnectionDetails;
@@ -765,8 +757,11 @@ assert.equal(p1BranchAcceptanceCases, 36,
   'P1 documented connection modes must not be conflated with 357 paired gates');
 assert.equal(p2BranchAcceptanceCases, 28,
   'P2 documented connection modes must not be conflated with 357 paired gates');
-assert.equal(basicGenericProcedureCount, 20,
+assert.equal(basicGenericProcedureCount, 22,
   'Basic generic procedure questions must not be counted as provider modes');
+assert.equal(p0DocumentedConnectionTypes.size + p1DocumentedConnectionTypes.size
+  + p2DocumentedConnectionTypes.size + basicGenericProcedureCount, 51,
+  'All 51 providers need exactly one official documentation classification');
 assert.equal(ledger.counts.providerConnectionCurrentPairedObservedGateCells,
   connectionContracts.reduce((total, row) => total + gateKeys.filter((gate) =>
     row.currentVerification.pairedSameConditions[gate] === 'observed').length, 0));

@@ -325,23 +325,18 @@ function providerConnectionContracts(vendors, articleRecords) {
     }
     const basic = vendor.supportTier === 'basic';
     if (basic && (contract.documentedVariantKeys.length
-      || !['basic-generic-entry-only', 'basic-generic-procedure-only']
-        .includes(contract.documentationScope)
+      || contract.documentationScope !== 'basic-generic-procedure-only'
       || !contract.unresolvedProviderDetails.includes('provider-default-fields'))
       || !basic && !['provider-article-entry-only',
         'provider-article-with-selected-branch-seeds'].includes(contract.documentationScope)) {
       throw new Error(`${providerConnectionSourceFile}: ${id} overstates its documentation`);
     }
-    const hasDetailedSource = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14,
-      15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29]
-      .includes(index + 1);
+    const hasDetailedSource = !basic;
     const detail = contract.officialDocumentedConnectionDetails;
     if (hasDetailedSource !== Boolean(detail)) {
       throw new Error(`${providerConnectionSourceFile}: ${id} has unexpected detailed source`);
     }
-    const hasBasicProcedure = [30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43,
-      44, 45, 46, 47, 48, 49]
-      .includes(index + 1);
+    const hasBasicProcedure = basic;
     const basicProcedure = contract.officialDocumentedBasicProcedure;
     if (hasBasicProcedure !== Boolean(basicProcedure)
       || hasBasicProcedure && (!basic
