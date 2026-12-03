@@ -9,6 +9,7 @@
     "docs/keymap-complete-scope-audit-20261202.json",
     "docs/keymap-scope-followup-20261202.md",
     "desktop/keyboard-defaults.cjs",
+    "desktop/workbench/rocketbrainTitlebar.ts",
     "package.json",
     "src/ui/results.js"
   ],
@@ -22,7 +23,7 @@
     "outsideSummaryTargetContextRouteNotLocatedInInspectedOwnedSurfaces": 19,
     "additionalDocumentedContextInputs": 9,
     "additionalContextOwnedRouteLocated": 2,
-    "additionalContextSettingsPageUnimplemented": 6,
+    "additionalContextSettingsPagePresentKeyRouteUnlocated": 6,
     "additionalContextOfficialConflictUnresolved": 1,
     "latestInstalledReplaysOfTheseAdditionalRows": 0,
     "originalSameConditionPairsOfTheseAdditionalRows": 0
@@ -359,7 +360,7 @@
       "targetContextOwnedRoute": "located-in-source-bounded-context",
       "route": {
         "file": "package.json",
-        "line": 2805,
+        "line": 2807,
         "marker": "\"command\": \"rocketbrain.db.explorer.diagram\", \"key\": \"ctrl+alt+shift+u\""
       },
       "sameKeyOwnedBindings": [
@@ -386,7 +387,7 @@
       "targetContextOwnedRoute": "located-in-source-bounded-context",
       "route": {
         "file": "package.json",
-        "line": 2806,
+        "line": 2808,
         "marker": "\"command\": \"rocketbrain.db.explorer.diagramPopup\", \"key\": \"ctrl+alt+u\""
       },
       "sameKeyOwnedBindings": [
@@ -1051,7 +1052,7 @@
       "key": "Ctrl+NumPad +",
       "action": "Expand all actions",
       "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/settings-keymap.html",
-      "sourceState": "functional-settings-page-unimplemented",
+      "sourceState": "settings-page-present-key-route-unlocated",
       "originalInstalledResult": "not-observed",
       "currentInstalledResult": "not-replayed",
       "pairedSameConditions": "not-observed"
@@ -1063,7 +1064,7 @@
       "key": "Ctrl+NumPad -",
       "action": "Collapse all actions",
       "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/settings-keymap.html",
-      "sourceState": "functional-settings-page-unimplemented",
+      "sourceState": "settings-page-present-key-route-unlocated",
       "originalInstalledResult": "not-observed",
       "currentInstalledResult": "not-replayed",
       "pairedSameConditions": "not-observed"
@@ -1075,7 +1076,7 @@
       "key": "Enter",
       "action": "Edit shortcut",
       "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/settings-keymap.html",
-      "sourceState": "functional-settings-page-unimplemented",
+      "sourceState": "settings-page-present-key-route-unlocated",
       "originalInstalledResult": "not-observed",
       "currentInstalledResult": "not-replayed",
       "pairedSameConditions": "not-observed"
@@ -1087,7 +1088,7 @@
       "key": "Ctrl+NumPad +",
       "action": "Expand all actions",
       "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-keymap.html",
-      "sourceState": "functional-settings-page-unimplemented",
+      "sourceState": "settings-page-present-key-route-unlocated",
       "originalInstalledResult": "not-observed",
       "currentInstalledResult": "not-replayed",
       "pairedSameConditions": "not-observed"
@@ -1099,7 +1100,7 @@
       "key": "Ctrl+NumPad -",
       "action": "Collapse all actions",
       "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-keymap.html",
-      "sourceState": "functional-settings-page-unimplemented",
+      "sourceState": "settings-page-present-key-route-unlocated",
       "originalInstalledResult": "not-observed",
       "currentInstalledResult": "not-replayed",
       "pairedSameConditions": "not-observed"
@@ -1111,7 +1112,7 @@
       "key": "Enter",
       "action": "Edit shortcut",
       "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-keymap.html",
-      "sourceState": "functional-settings-page-unimplemented",
+      "sourceState": "settings-page-present-key-route-unlocated",
       "originalInstalledResult": "not-observed",
       "currentInstalledResult": "not-replayed",
       "pairedSameConditions": "not-observed"
