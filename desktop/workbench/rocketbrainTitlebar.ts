@@ -1064,16 +1064,24 @@ class RocketbrainWorkbench {
 		};
 		this.root.addEventListener('focusin', recordToolFocus);
 		this.disposables.add({ dispose: () => this.root.removeEventListener('focusin', recordToolFocus) });
-		const hideUndockOnEditorPointer = (event: PointerEvent) => {
+		const hideProjectOnEditorPointer = (event: PointerEvent) => {
 			const detached = this.projectDetachedHost;
 			const target = event.target as HTMLElement | null;
-			if (detached?.mode === 'undock' && target?.closest?.('.monaco-editor') &&
-				!detached.root.contains(target) && !this.projectDetachedOpening && !this.closeToolWindowMenu) {
+			if (!target?.closest?.('.monaco-editor') || this.closeToolWindowMenu) return;
+			if (this.projectToolWindowViewMode === 'dock-unpinned' && this.currentMode() === 'java') {
+				const part = this.projectToolPart();
+				if (part && this.layout.isVisible(part) && this.views.isViewContainerVisible(projectContainer)) {
+					this.layout.setPartHidden(true, part);
+					this.updateToolButtons();
+				}
+				return;
+			}
+			if (detached?.mode === 'undock' && !detached.root.contains(target) && !this.projectDetachedOpening) {
 				void this.hideProjectDetachedHost().catch(error => this.notifications.error(error));
 			}
 		};
-		this.root.addEventListener('pointerdown', hideUndockOnEditorPointer);
-		this.disposables.add({ dispose: () => this.root.removeEventListener('pointerdown', hideUndockOnEditorPointer) });
+		this.root.addEventListener('pointerdown', hideProjectOnEditorPointer);
+		this.disposables.add({ dispose: () => this.root.removeEventListener('pointerdown', hideProjectOnEditorPointer) });
 		const openDatabaseTableOnDoubleClick = (event: MouseEvent) => {
 			if (event.button !== 0 || this.currentMode() !== 'database' ||
 				this.views.getFocusedView()?.id !== 'rocketbrain.databases' ||

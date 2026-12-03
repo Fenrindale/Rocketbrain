@@ -154,6 +154,21 @@ async function main() {
     assert.ok(baseline.length >= 1, 'The main OS window was not found.');
     await page.screenshot({ path: path.join(evidence, 'dock-pinned.png') });
 
+    await chooseMode(page, 'Dock Unpinned');
+    const projectHeader = page.locator('.rb-tool-header-options[aria-label="Options for Project"]:visible');
+    await projectHeader.waitFor({ timeout: 10000 });
+    const editorForUnpinned = page.locator('[id="workbench.parts.editor"] .monaco-editor:visible').first();
+    const unpinnedFocusTarget = await editorForUnpinned.boundingBox();
+    assert.ok(unpinnedFocusTarget, 'The disposable editor did not render for Dock Unpinned.');
+    await page.mouse.click(unpinnedFocusTarget.x + unpinnedFocusTarget.width - 80,
+      unpinnedFocusTarget.y + 100);
+    await projectHeader.waitFor({ state: 'hidden', timeout: 10000 });
+    await page.locator('.rb-workbench-tool-rail button[aria-label="Project"]').click();
+    await projectHeader.waitFor({ state: 'visible', timeout: 10000 });
+    await chooseMode(page, 'Dock Pinned');
+    await projectHeader.waitFor({ state: 'visible', timeout: 10000 });
+    await page.screenshot({ path: path.join(evidence, 'dock-unpinned-restored.png') });
+
     await chooseMode(page, 'Undock');
     const undock = page.locator('.rb-project-detached.rb-project-undock:visible');
     await undock.waitFor({ timeout: 15000 });
@@ -227,7 +242,8 @@ async function main() {
     await auxiliaryPage(browser, 'window');
     fs.writeFileSync(path.join(evidence, 'assertions.json'), JSON.stringify({
       version: product.rocketbrainDesktop.version, extensionVersion: ready.extensionVersion,
-      dockPinned: true, undockOverlayAndFocusHide: true, floatFrameless: true,
+      dockPinned: true, dockUnpinnedHidesAndRestores: true,
+      undockOverlayAndFocusHide: true, floatFrameless: true,
       windowNativeCaption: true, windowAltF4AndRailRestore: true,
       osWindows: { baseline, floating, separate }
     }, null, 2));

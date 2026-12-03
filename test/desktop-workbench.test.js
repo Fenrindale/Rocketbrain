@@ -1892,6 +1892,12 @@ test('Project Options shows the observed View Mode order and restores dock modes
   restoredUnpinned.focus('workbench.parts.sidebar', 'rocketbrain.project');
   await flush();
   assert.equal(restoredUnpinned.visible.get(0), 'workbench.view.extension.rocketbrain');
+  restoredUnpinned.root.listeners.get('pointerdown')({ target: restoredUnpinned.part('workbench.parts.editor') });
+  assert.equal(restoredUnpinned.visible.has(0), false,
+    'clicking code hides Dock Unpinned even when editor focus did not change');
+  restoredUnpinned.button('Project').click();
+  restoredUnpinned.focus('workbench.parts.sidebar', 'rocketbrain.project');
+  await flush();
   const restoredUnpinnedOptions = restoredUnpinned.toolHeader('sidebar').children.find(child =>
     child.className.includes('rb-tool-header-options'));
   restoredUnpinnedOptions.click();
