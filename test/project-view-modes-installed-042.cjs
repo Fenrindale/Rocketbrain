@@ -201,6 +201,12 @@ async function main() {
     fs.writeFileSync(path.join(evidence, 'float-window.json'), JSON.stringify(floating, null, 2));
     assert.ok(floating.clientTopInset <= 2,
       `Float has a visible native titlebar: ${JSON.stringify(floating)}`);
+    const floatingHeader = await floatingPage.locator('.rb-project-detached-header').evaluate(element => ({
+      height: element.getBoundingClientRect().height,
+      buttonWidth: getComputedStyle(element.querySelector('.rb-project-detached-hide')).width
+    }));
+    assert.ok(floatingHeader.height >= 31 && floatingHeader.height <= 33 && floatingHeader.buttonWidth === '26px',
+      `Float Project header is not styled: ${JSON.stringify(floatingHeader)}`);
     await floatingPage.locator('.rb-project-detached-hide:visible').click();
     await waitFor(() => !windows(child.pid, started).some(item => item.hwnd === floating.hwnd),
       10000, 'Hide did not close the Float window.');
@@ -214,6 +220,12 @@ async function main() {
     }, 20000, 'Window did not create one OS window.');
     assert.ok(separate.clientTopInset >= 20,
       `Window lacks native OS title controls: ${JSON.stringify(separate)}`);
+    const windowHeader = await separatePage.locator('.rb-project-detached-header').evaluate(element => ({
+      height: element.getBoundingClientRect().height,
+      buttonWidth: getComputedStyle(element.querySelector('.rb-project-detached-hide')).width
+    }));
+    assert.ok(windowHeader.height >= 31 && windowHeader.height <= 33 && windowHeader.buttonWidth === '26px',
+      `Window Project header is not styled: ${JSON.stringify(windowHeader)}`);
     await separatePage.screenshot({ path: path.join(evidence, 'window.png') });
     const nativeKey = execFileSync('pwsh', ['-NoProfile', '-File',
       path.join(__dirname, 'helpers/desktop-native-key.ps1'), '-ExpectedPid', String(child.pid),

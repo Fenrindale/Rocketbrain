@@ -1983,6 +1983,8 @@ test('Float and Window use a real auxiliary host, preserve bounds, and return th
   assert.equal(workbench.auxiliaryWindows[0].options.nativeTitlebar, false);
   assert.deepEqual(JSON.parse(JSON.stringify(workbench.auxiliaryWindows[0].options.bounds)),
     { width: 440, height: 800 });
+  assert.equal(workbench.auxiliaryWindows[0].container.children[1].className, 'rb-workbench-style');
+  assert.ok(workbench.auxiliaryWindows[0].container.children[1].textContent.includes('.rb-project-detached-header'));
   assert.equal(workbench.projectTree.node.parentElement.className, 'rb-project-detached-body');
   assert.equal(workbench.visible.has(0), false);
   const detachedHide = workbench.auxiliaryWindows[0].container.children[0].children[0].children[1];

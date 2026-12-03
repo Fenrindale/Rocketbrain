@@ -5446,6 +5446,10 @@ class RocketbrainWorkbench {
 				listeners.add({ dispose: () => auxiliaryWindow.window.removeEventListener('keydown', closeThisWindow, true) });
 				auxiliary.container.classList.add('rb-workbench');
 				auxiliary.container.append(shell);
+				const auxiliaryStyle = auxiliary.container.ownerDocument.createElement('style');
+				auxiliaryStyle.className = 'rb-workbench-style';
+				auxiliaryStyle.textContent = shellStyles;
+				auxiliary.container.append(auxiliaryStyle);
 				await auxiliary.whenStylesHaveLoaded;
 			}
 			const originalShow = treeView.show.bind(treeView);
