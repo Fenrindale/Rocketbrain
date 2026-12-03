@@ -15,7 +15,8 @@ const { resolveNullChecks, nullCheckUpdates } = require('./null-checks');
 const { configureNullChecks } = require('./null-checks-vscode');
 const { hash, indexScope, indexStorage, readGeneration } = require('./workspace-index');
 const { registerWorkspaceIndex } = require('./workspace-index-vscode');
-const { registerJavaAutostart, registerJavaDefinitionStartup, createDefinitionReadiness, javaEngineAllowed } = require('./startup');
+const { registerJavaAutostart, registerJavaDefinitionStartup, createDefinitionReadiness,
+  createProjectModelRefresh, javaEngineAllowed } = require('./startup');
 const { resolveGradleImportJdk, inspectJdk } = require('./gradle-runtime-compat');
 const { compactJavaDefinitionHover } = require('./definition-hover');
 const { registerBasicCompletionCycle, registerSecondBasicCompletion } = require('./second-basic-completion');
@@ -77,6 +78,13 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
     setup?.refresh();
   }
   const serial = action => { const run = pending.then(() => action(), () => action()); pending = run.catch(() => {}); return run; };
+  const refreshProjectModel = createProjectModelRefresh({
+    eligible: server => !disposed && client === server && state.state === 'running' &&
+      definitionReadiness?.isReady && javaModeActive() && vscode.workspace.isTrusted &&
+      Boolean(vscode.workspace.workspaceFolders?.length),
+    refresh: () => api.workbench.refresh(),
+    reportError: error => output.appendLine(`Java Projects model refresh: ${error.message}`)
+  });
   function readNullChecks(config) {
     const selected=config.get('nullChecks');
     try { return resolveNullChecks(selected); }
@@ -256,7 +264,10 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
       next.onNotification('language/status', event => {
         if (event.type === 'ServiceReady') {
           readiness.complete();
-          if (client === next && state.state === 'running') showStatus();
+          if (client === next && state.state === 'running') {
+            showStatus();
+            refreshProjectModel(next);
+          }
         }
         if (event.type === 'Error') output.appendLine(`JDT LS: ${event.message}`);
         else output.appendLine(`JDT LS ${event.type}: ${event.message}`);
@@ -271,6 +282,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
         (processing.gradle ? 'enabled' : 'disabled')+', Lombok editor agent '+(processing.lombok?.version || 'disabled')+'.');
       update('running', 'Eclipse JDT LS is connected. Java completion, diagnostics, navigation and rename use this engine. Spring endpoints/settings currently use Rocketbrain source analysis, not Spring LS.' +
         (gradleImport.issue ? ` Gradle project import needs attention: ${gradleImport.issue}` : ''));
+      if (readiness.isReady) refreshProjectModel(next);
       api.codeHints?.refresh();
     } catch (error) {
       const failed = client; client = undefined; lastSettings = undefined;

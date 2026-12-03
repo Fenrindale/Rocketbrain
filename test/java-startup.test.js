@@ -3,9 +3,82 @@
 const assert=require('node:assert/strict');
 const {test}=require('node:test');
 const {registerJavaAutostart, registerJavaDefinitionStartup, createDefinitionReadiness,
-  javaEngineAllowed}=require('../src/java/startup');
+  createProjectModelRefresh, javaEngineAllowed}=require('../src/java/startup');
 
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
+
+test('a direct-open Java workspace fills its project model after JDT becomes ready', async () => {
+  const server = {}, stale = {}, errors = [];
+  let current = server, running = false, trusted = true, workspaceOpen = true, reads = 0;
+  let snapshot = { projects: [], sourceRoots: 0 };
+  const refresh = createProjectModelRefresh({
+    eligible: candidate => candidate === current && running && trusted && workspaceOpen,
+    async refresh() {
+      reads++;
+      snapshot = { projects: Array.from({ length: 16 }, (_, id) => ({ id })), sourceRoots: 44 };
+    },
+    reportError: error => errors.push(error)
+  });
+  refresh(server); // ServiceReady can arrive before the client start promise settles.
+  refresh(stale);
+  await tick();
+  assert.equal(reads, 0);
+  running = true;
+  trusted = false;
+  refresh(server);
+  await tick();
+  assert.equal(reads, 0);
+  trusted = true;
+  refresh(server); // The post-start readiness check supplies this trigger.
+  refresh(server); // Concurrent readiness calls share one metadata scan.
+  await tick();
+  assert.equal(reads, 1);
+  assert.equal(snapshot.projects.length, 16);
+  assert.equal(snapshot.sourceRoots, 44);
+  refresh(server); // A later import-ready event can update the model again.
+  await tick();
+  assert.equal(reads, 2);
+  current = {};
+  workspaceOpen = false;
+  refresh(current);
+  await tick();
+  assert.equal(reads, 2);
+  assert.deepEqual(errors, []);
+});
+
+test('Java project model refresh abandons stale sessions and can retry a failed metadata read', async () => {
+  const first = {}, second = {}, errors = [];
+  let current = first, release, reads = 0;
+  const pending = new Promise(resolve => { release = resolve; });
+  const refresh = createProjectModelRefresh({
+    eligible: candidate => candidate === current,
+    async refresh() {
+      reads++;
+      if (reads === 1) await pending;
+      if (reads === 1) throw Error('metadata not ready');
+    },
+    reportError: error => errors.push(error.message)
+  });
+  refresh(first);
+  current = second;
+  await tick();
+  assert.equal(reads, 0);
+  refresh(second);
+  refresh(second);
+  await tick();
+  assert.equal(reads, 1);
+  release();
+  await tick();
+  assert.equal(reads, 1);
+  assert.deepEqual(errors, ['metadata not ready']);
+  refresh(first);
+  refresh(second);
+  await tick();
+  assert.equal(reads, 2);
+  refresh(second);
+  await tick();
+  assert.equal(reads, 3);
+});
 
 test('Database layout keeps Java definition navigation available only when a local Java editor is open', () => {
   const java = { languageId: 'java', uri: { scheme: 'file' }, isClosed: false };

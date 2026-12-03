@@ -106,4 +106,17 @@ function createDefinitionReadiness(timeout = 180000, now = Date.now) {
   };
 }
 
-module.exports = {registerJavaAutostart, registerJavaDefinitionStartup, createDefinitionReadiness, javaEngineAllowed};
+function createProjectModelRefresh({ eligible, refresh, reportError }) {
+  const inFlight = new WeakSet();
+  return server => {
+    if (!server || !eligible(server) || inFlight.has(server)) return;
+    inFlight.add(server);
+    void Promise.resolve().then(async () => {
+      if (!eligible(server)) return;
+      await refresh();
+    }).catch(reportError).finally(() => inFlight.delete(server));
+  };
+}
+
+module.exports = {registerJavaAutostart, registerJavaDefinitionStartup, createDefinitionReadiness,
+  createProjectModelRefresh, javaEngineAllowed};
