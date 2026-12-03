@@ -1,0 +1,9 @@
+# Reviewed Gradle CI offline artifacts
+
+The real Linux OpenSSH Gradle test uses a five-file, test-only Maven mirror. All five original JAR/POM bytes came from `https://repo.maven.apache.org/maven2/` under the relative paths and SHA-256 pins in [the artifact manifest](../test/fixtures/gradle-offline-mirror/artifacts.json). `node scripts/reviewed-gradle-fixture-artifacts.mjs --verify` checks every pinned file before CI starts the SSH fixture; `--fetch` reproduces the mirror from that one official host. The fixture copies those files into its isolated repository and checks their hashes again before running actual Gradle `test` and `build` tasks. No JAR or POM is part of the Rocketbrain VSIX or desktop installer.
+
+JUnit 4.13.2 declares the Eclipse Public License 1.0 in its POM. The unchanged JAR embeds `LICENSE-junit.txt`; its exact bytes are also in [LICENSE-junit-4.13.2.txt](../test/fixtures/gradle-offline-mirror/LICENSE-junit-4.13.2.txt). The corresponding source is available at the [upstream `r4.13.2` release](https://github.com/junit-team/junit4/releases/tag/r4.13.2).
+
+Hamcrest Core 1.3 and Hamcrest Parent 1.3 declare the New BSD License in their POMs. The unchanged Core JAR embeds `LICENSE.txt`; its exact bytes, including the copyright notice, conditions and disclaimer, are also in [LICENSE-hamcrest-core-1.3.txt](../test/fixtures/gradle-offline-mirror/LICENSE-hamcrest-core-1.3.txt). The [upstream Hamcrest source](https://github.com/hamcrest/JavaHamcrest) is identified by the parent POM. Both extracted license copies have pinned hashes in the manifest.
+
+This mirror removes Maven Central requests from the reviewed Gradle job's fixture staging. The separate reviewed Maven job still warms its own plugin/dependency repository and can independently encounter Maven Central rate limits. Original IntelliJ/DataGrip and installed Rocketbrain paired UI acceptance remains unchanged.

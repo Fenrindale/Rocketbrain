@@ -16,6 +16,12 @@ const top = new Set([
   'THIRD-PARTY-LICENSES.txt', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml',
   '.vscode/launch.json', '.vscode/tasks.json', 'architecture/product-policy.json',
 ]);
+const reviewedGradleJars = new Map([
+  ['test/fixtures/gradle-offline-mirror/junit/junit/4.13.2/junit-4.13.2.jar',
+    '8e495b634469d64fb8acfa3495a065cbacc8a0fff55ce1e31007be4c16dc57d3'],
+  ['test/fixtures/gradle-offline-mirror/org/hamcrest/hamcrest-core/1.3/hamcrest-core-1.3.jar',
+    '66fdef91e9739348df7a096aa384a5685f4e875584cce89386a7a47251c4d8e9'],
+]);
 function publicPath(name) {
   if (!name || name.includes('\\') || name.startsWith('/') || name.split('/').includes('..')) return false;
   if (/(?:^|\/)(?:node_modules|dist|target|build|bin|\.gradle|\.idea|\.settings|\.git)(?:\/|$)/i.test(name)) return false;
@@ -24,6 +30,8 @@ function publicPath(name) {
   if (name === 'media/jdbc.tmLanguage.json' || name === 'media/scala.tmLanguage.json' || name === 'media/jpql.tmLanguage.json' ||
       name === 'media/java-regex.tmLanguage.json') return true;
   if (name === 'test/fixtures/java/scala-sbt/build.sbt') return true;
+  if (reviewedGradleJars.has(name) ||
+      /^test\/fixtures\/gradle-offline-mirror\/(?:junit\/junit\/4\.13\.2\/junit-4\.13\.2\.pom|org\/hamcrest\/hamcrest-core\/1\.3\/hamcrest-core-1\.3\.pom|org\/hamcrest\/hamcrest-parent\/1\.3\/hamcrest-parent-1\.3\.pom)$/u.test(name)) return true;
   if (name === 'test/fixtures/android-debug/build-apk.sh') return true;
   if (/^test\/fixtures\/kotlin-ios-debug\/(?:build-app\.sh|main\.m|(?:Info|Debug)\.plist)$/.test(name)) return true;
   if (name === 'test/fixtures/kotlin-ios-debug/Fixture.xcodeproj/project.pbxproj') return true;
@@ -65,6 +73,7 @@ function publicPath(name) {
       name === 'scripts/provider-source-matrix-057.mjs' ||
       name === 'scripts/provider-source-matrix-062.mjs' ||
       name === 'scripts/provider-source-matrix-063.mjs' ||
+      name === 'scripts/reviewed-gradle-fixture-artifacts.mjs' ||
       name === 'scripts/generate-provider-connection-source.mjs' ||
       name === 'scripts/scan-datagrip-provider-stages.mjs' ||
       name === 'scripts/check-p0-source-gap-audit.mjs' ||
@@ -119,6 +128,12 @@ for (const name of files) {
     bytes = fs.readFileSync(absolute);
   }
   if (bytes.length > 1024 * 1024) failures.push({ file: name, rule: 'source-exceeds-one-mib' });
+  if (reviewedGradleJars.has(name)) {
+    const digest = crypto.createHash('sha256').update(bytes).digest('hex');
+    if (digest !== reviewedGradleJars.get(name)) failures.push({ file: name, rule: 'reviewed-gradle-jar-hash' });
+    entries.push({ path: name, bytes: bytes.length, sha256: digest });
+    continue;
+  }
   if (bytes.includes(0)) { failures.push({ file: name, rule: 'binary-content' }); continue; }
   const content = bytes.toString('utf8');
   if (!Buffer.from(content, 'utf8').equals(bytes)) failures.push({ file: name, rule: 'invalid-utf8' });

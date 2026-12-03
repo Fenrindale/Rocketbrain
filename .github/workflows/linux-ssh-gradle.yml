@@ -10,6 +10,8 @@ on:
       - 'test/ssh-gradle.test.js'
       - 'test/helpers/linux-openssh-fixture.js'
       - 'test/helpers/ssh-*-fixture.js'
+      - 'test/fixtures/gradle-offline-mirror/**'
+      - 'scripts/reviewed-gradle-fixture-artifacts.mjs'
       - 'package.json'
       - 'pnpm-lock.yaml'
   pull_request:
@@ -19,6 +21,8 @@ on:
       - 'test/ssh-gradle.test.js'
       - 'test/helpers/linux-openssh-fixture.js'
       - 'test/helpers/ssh-*-fixture.js'
+      - 'test/fixtures/gradle-offline-mirror/**'
+      - 'scripts/reviewed-gradle-fixture-artifacts.mjs'
       - 'package.json'
       - 'pnpm-lock.yaml'
 
@@ -42,6 +46,8 @@ jobs:
           cache: pnpm
       - name: Install locked extension dependencies
         run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Verify pinned offline Gradle fixture artifacts
+        run: node scripts/reviewed-gradle-fixture-artifacts.mjs --verify
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
