@@ -223,13 +223,16 @@ class TableEditor {
     }
   }
   async handle(id, message) {
-    let context, locked = false, completed;
+    let context, record, locked = false, completed;
     const scrolling = ['setContinuousScroll', 'scrollTable'].includes(message.type);
     try {
       context = this._context(id);
-      const record = this._record(id);
+      record = this._record(id);
       if (record.closing) throw new Error('This result is being closed.');
-      if (!record.result?.edit) throw new Error('Only an explicit table preview can be edited.');
+      if (!record.result?.edit && !(message.type === 'reloadTable' && record.surface === 'table' &&
+          record.state === 'error' && !record.result && context.sessionId)) {
+        throw new Error('Only an explicit table preview can be edited.');
+      }
       if (context.keysetId) {
         if (!scrolling && !['browseTable', 'reloadTable'].includes(message.type)) throw new Error('This table snapshot is read-only.');
         if (record.editBusy) throw new Error('Wait for the current table page.');
@@ -404,6 +407,9 @@ class TableEditor {
       let session;
       try { session = error.state || (context && context.db.getSessionState(context.sessionId)); } catch { /* Closed connection. */ }
       const detail = (completed ? completed + ' Refresh failed: ' : '') + (error.message || String(error)) + (error.priorTransactionRolledBack ? ' The server rolled back the entire previous transaction, including changes outside this grid apply.' : '');
+      if (message.type === 'reloadTable' && record?.surface === 'table' && record.state === 'error' && !record.result) {
+        this.results.finish(id, undefined, detail, session);
+      }
       this.results.editState(id, { editError: detail, review: undefined, ...(session ? { sessionState: session, readOnly: session.readOnly } : {}), editExpired: !context || this.connection().epoch !== context.epoch });
     } finally {
       if (locked) this.results.editState(id, { editBusy: false, editResponseId: message.requestId });

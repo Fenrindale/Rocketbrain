@@ -88,6 +88,7 @@ class ResultsView {
 <button id="return-source-row" type="button" hidden>Back to Source Row</button>
 <section id="script-result-sets" aria-label="Captured results" hidden><label><span id="script-result-label">Statement result</span> <select id="script-result-selection"></select></label><button id="open-script-statement" type="button">Open Captured Statement</button></section>
 <div id="message" role="status" aria-live="polite">Run SQL from the editor with Ctrl+Enter.</div>
+<div id="table-load-error-actions" hidden><button id="retry-table-load" type="button">Retry Table Load</button></div>
 <div id="running-result-tools" hidden><button id="cancel-result-query" type="button" title="Ctrl+F2" aria-keyshortcuts="Control+F2">Cancel Query</button></div>
 <section id="result-layout" aria-label="Result view options" hidden><div id="result-row-navigation" hidden><button id="result-row-previous">Previous Row</button><span id="result-row-status" role="status"></span><button id="result-row-next">Next Row</button></div><button id="result-local-filter-toggle" type="button" aria-pressed="false">Enable Local Filter</button><span id="result-local-filter-status" role="status"></span><button id="result-columns" aria-expanded="false">Columns</button><div id="result-cell-tools" role="group" aria-label="Selected cell actions" hidden><button id="copy-cell" type="button" disabled>Copy Cell</button><button id="copy-row" type="button" title="Copy the captured row in query order, including hidden columns" disabled>Copy Row</button><button id="view-cell-record" type="button" disabled>View Record</button><button id="edit-selected-cell" type="button" hidden>Edit Cell</button></div></section>
 <div id="result-cell-menu" role="menu" aria-label="Result cell actions" hidden></div>
@@ -200,7 +201,8 @@ class ResultsView {
       const tableDraftState = isTable && msg.type === 'draftChanged' && tableStateSurface();
       if ((isTable ? !liveSurface() && !tableDraftState : this.view !== view) || !record ||
           (isTable ? record.id !== tableId : record.surface === 'table') ||
-          (!record.result && !tabActions.has(msg.type))) return;
+          (!record.result && !tabActions.has(msg.type) &&
+            !(isTable && msg.type === 'reloadTable' && record.state === 'error'))) return;
       if (tableDraftState) {
         if (msg.modelId !== record.result?.edit?.modelId ||
             !Number.isInteger(msg.count) || msg.count < 0 || msg.count > 500 ||

@@ -53,6 +53,7 @@
 @media(max-width:700px){#database-plan-controls{min-width:96px}#database-plan-details{flex-basis:35%;min-width:110px}}
 #result-query-tools { padding: 5px 14px; }
 #running-result-tools { padding: 0 14px 6px; }
+#table-load-error-actions { padding: 0 14px 8px; }
 #result-sql {
   flex: 0 0 auto;
   max-height: 150px;

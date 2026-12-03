@@ -3,6 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { ResultsView } = require('../src/results');
+const { TableEditor } = require('../src/table-editor');
 
 function surface() {
   const messages = [];
@@ -102,4 +103,56 @@ test('table data owns its central panel and draft while SQL results stay in Data
   assert.deepEqual(panelClosed, [tableId, tableId], 'programmatic cleanup does not trigger another close action');
   assert.deepEqual(closed, [tableId]);
   assert.deepEqual(output.messages.filter(message => message.type === 'results').at(-1).history.map(row => row.id), [queryId]);
+});
+
+test('a failed table preview stays in its central tab and retries in the same session', async () => {
+  const panels = [], sessionId = 'table-error-1';
+  let failure = 'Table is temporarily unavailable', reads = 0;
+  const session = { connected: true, readOnly: true, autocommit: true, inTransaction: false };
+  const db = {
+    getSessionState(id) { assert.equal(id, sessionId); return session; },
+    async previewTable(table, options) {
+      assert.equal(table, 'people');
+      assert.equal(options.sessionId, sessionId);
+      reads++;
+      if (failure) throw Error(failure);
+      return { columns: ['id'], rows: [[1]], fields: [], rowCount: 1, state: session,
+        edit: { modelId: 'recovered-table', columns: [], query: { page: 0, pageSize: 200, sort: [], filters: [] } } };
+    },
+    retainTableSnapshot() {}, releaseTableSnapshot() {}
+  };
+  const vscode = {
+    Uri: { joinPath: (base, ...parts) => path.posix.join(base, ...parts) },
+    ViewColumn: { Active: 1 }, workspace: { isTrusted: true },
+    window: { createWebviewPanel: () => { const panel = surface(); panels.push(panel); return panel; },
+      showErrorMessage: message => { throw Error(message); } }
+  };
+  let editor;
+  const results = new ResultsView(vscode, { extensionUri: '/extension', subscriptions: [] }, {
+    editAction: (id, message) => editor.handle(id, message)
+  });
+  editor = new TableEditor({ results, connection: () => ({ db, mysql: true, epoch: 1, label: 'Owned database' }),
+    trusted: () => true, withSession: async (_id, action) => action() });
+  const id = await editor.open({ table: 'people', sessionId, sql: 'SELECT * FROM `people` LIMIT 200;',
+    surface: 'table', tableKey: 'people', onBegin: opened => results.openTablePanel(opened) });
+  const panel = panels[0];
+  await panel.receive({ type: 'ready' });
+  assert.equal(results.tableRecord('people').state, 'error');
+  assert.equal(results.tableRecord('people').error, failure);
+  assert.equal(results.tableRecord('people').result, undefined);
+  assert.equal(panel.disposed, false);
+  assert.equal(editor.contexts.get(id).sessionId, sessionId);
+  assert.match(panel.webview.html, /id="retry-table-load"/);
+
+  failure = 'Table is still unavailable';
+  await panel.receive({ type: 'reloadTable', id, requestId: 'first-retry' });
+  assert.equal(results.tableRecord('people').error, failure);
+  assert.equal(results.tableRecord('people').editResponseId, 'first-retry');
+  failure = undefined;
+  await panel.receive({ type: 'reloadTable', id, requestId: 'second-retry' });
+  assert.equal(results.tableRecord('people').state, 'done');
+  assert.deepEqual(results.tableRecord('people').result.rows, [[1]]);
+  assert.equal(results.tableRecord('people').editResponseId, 'second-retry');
+  assert.equal(panels.length, 1);
+  assert.equal(reads, 3);
 });

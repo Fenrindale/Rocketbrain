@@ -1331,8 +1331,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         const resultId = await tableEditor.open({ table: name, sessionId: id, sql, surface: 'table', tableKey: key,
           onBegin: result => { binding.resultId = result; results.openTablePanel(result); } });
         assertTable();
-        const record = results.history.find(item => item.id === resultId);
-        if (record?.state === 'error') throw Error(record.error || 'The table data editor could not load.');
+        // A failed preview still owns a valid table session and a visible editor.
+        // Keep its error there so the user can retry without losing the tab.
         return resultId;
       } catch (error) {
         if (binding) tableSessions.delete(id);

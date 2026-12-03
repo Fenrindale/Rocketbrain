@@ -2668,12 +2668,15 @@
       options(statement,captured.map(item=>({value:statementKey(item),label:item.label})),selected);
     }
     $('edit-tools').hidden = $('edit-status').hidden = $('review-panel').hidden = $('browse-tools').hidden = $('bulk-panel').hidden = true;
+    $('table-load-error-actions').hidden = true;
     browseQueryBar.hidden = true;
     if (!active) { closeCellEditor(); $('source').textContent = 'No result selected'; $('message').textContent = 'Run SQL from the editor with Ctrl+Enter.'; $('status').textContent = 'Ready'; restoreCellFocus(returnFocus); return; }
     $('source').textContent = active.source;
     $('message').textContent = active.state === 'running' ? 'Running query…' : active.error || '';
     $('message').className = active.state === 'error' ? 'error' : '';
     if (!active.result) {
+      $('table-load-error-actions').hidden = !(centralTable && active.state === 'error');
+      $('retry-table-load').disabled = Boolean(active.editBusy || active.sessionState?.outcomeUnknown);
       if (active.state === 'running' && active.canCancelQuery) grid.tabIndex = 0;
       $('status').textContent = active.state === 'running' ? `${active.readOnly ? 'Read-only' : 'Read/write'} query · 5 second limit` : active.sessionState?.outcomeUnknown ? 'Write outcome unknown · inspect the database before retrying' : 'Query failed';
       if (active.sessionState?.needsReconnect) $('message').textContent += active.sessionState.outcomeUnknown ? ' The write may have completed. Inspect the database before retrying, then reconnect explicitly.' : ' Session lost. Reconnect explicitly before running another statement.';
@@ -3023,7 +3026,7 @@
     event.preventDefault(); event.stopPropagation();
     if (!event.repeat) button.click();
   };
-  for (const [id, type] of [['enable-edit', 'enableEdit'], ['restore-browsing', 'restoreBrowsing'], ['commit', 'commitChanges'], ['rollback', 'rollbackChanges'], ['reload', 'reloadTable']]) $(id).onclick = () => send(type);
+  for (const [id, type] of [['enable-edit', 'enableEdit'], ['restore-browsing', 'restoreBrowsing'], ['commit', 'commitChanges'], ['rollback', 'rollbackChanges'], ['reload', 'reloadTable'], ['retry-table-load', 'reloadTable']]) $(id).onclick = () => send(type);
   $('copy').onclick = () => send('copy');
   $('export-format').onchange = () => renderExportAction(current());
   $('export').onclick = () => {
