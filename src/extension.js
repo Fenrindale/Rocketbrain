@@ -178,8 +178,9 @@ async function activate(context) {
   activeJavaTesting=javaTesting;context.subscriptions.push(javaTesting);
   const javaTestResults=desktop && require('./java/test-results-vscode').registerTestResultsView(vscode,javaTesting);
   if (javaTestResults) context.subscriptions.push(javaTestResults);
-  if (desktop) context.subscriptions.push(require('./java/context-launch-vscode').registerJavaContextLaunch(vscode,
-    {java,testing:javaTesting,getMode:()=>workspaceMode,temporaryConfigurations:temporaryJavaRuns}));
+  const javaContextLaunch=desktop && require('./java/context-launch-vscode').registerJavaContextLaunch(vscode,
+    {java,testing:javaTesting,getMode:()=>workspaceMode,temporaryConfigurations:temporaryJavaRuns});
+  if (javaContextLaunch) context.subscriptions.push(javaContextLaunch);
   const httpTools = require('./http/vscode').registerHttpTools(context,vscode);
   const webdav = require('./http/webdav-vscode').registerWebDav(context,vscode);
   context.subscriptions.push(webdav);
@@ -276,6 +277,7 @@ async function activate(context) {
     agentSessions?.refresh?.();
     java.setWorkspaceMode(mode);
     javaRunTools?.refresh?.();
+    javaContextLaunch?.refreshGutter?.();
     void oracleDebugger?.refresh?.();
   }, { showAllTools: allows('allTools') });
   if (contextActions) context.subscriptions.push(contextActions);

@@ -1,11 +1,14 @@
 # 요구사항 전수 원장
 
+0.45.0 [격리 설치 후보](desktop-0450-package-candidate-20261203.md)는 통합 소스와 Java main gutter 코어 패치를 묶어 만들었지만 원본·Rocketbrain 설치본의 같은 조건 클릭·입력 검수 전이다. 기존 설치본 완료 관문은 그대로 0개다.
+
+0.46 분리 작업 브랜치의 [Java main gutter 코어 소스 후보](java-main-gutter-core-046-source.md)는 JDT가 확인한 main 줄 표식과 Code OSS 여백 클릭 Run·Debug 메뉴를 내장 확장에 연결했다. pinned 소스·번들 패치와 소스 시험 근거이며 원본·설치본의 같은 조건 클릭 검수가 아니므로 완료 관문 수를 올리지 않는다.
+
 0.45 [통합 소스 후보](desktop-045-source-integration.md)는 기존 Java 소스 생성, Settings·Keymap/Data Editor, 업데이트 발견, Java Run·Debug 문맥 메뉴, Spring Services 실행 프로세스 연결을 합쳤다. 소스·JDT·MySQL 일부 검증과 설치본 동등성은 구분하며, 설치본 동일 조건 완료 관문은 0이다.
 
 0.45 분리 브랜치의 [Settings·Keymap·Data Editor 소스 후보](settings-keymap-data-editor-045-source.md)는 현재 단축키의 검색·추가·변경·삭제·충돌 검토와 MySQL·MariaDB 신규 테이블 조회 행 수 설정을 실제 서비스에 연결했다. Menus and Toolbars·Advanced의 항목 편집, 사용자 키맵 스킴 관리, Data Editor의 다른 옵션과 원본/설치본 같은 조건 입력은 남아 있다. 이번 소스 테스트는 `P0-SCREEN-020`의 설치본 완료 관문으로 세지 않는다. 216개 기능·181개 흐름·30개 화면·51개 공급자의 분모 및 완료 수는 그대로다.
 
 0.45 분리 작업 브랜치의 [Desktop 업데이트 자동 발견 소스 후보](desktop-update-discovery-045-source.md)는 GitHub 릴리스 검사 후 새 버전 알림과 확인 주기를 추가한다. 실제 설치본에서 알림·다운로드·취소·설치를 누른 근거가 아니므로 기존 완료 관문 수는 올리지 않는다.
-
 0.45 분리 작업 브랜치의 [Java 소스 실행 진입점 소스 점검](java-run-entry-source-045.md)은 편집기 문맥 메뉴 Run·Debug를 실제 Java 컨텍스트 실행 명령에 연결했다. main gutter 아이콘과 팝업은 아직 없고, 원본·설치본의 같은 조건 검수를 하지 않았으므로 기존 완료 관문 수를 올리지 않는다.
 
 0.45 분리 작업의 [Spring Services 프로세스 연결 소스 후보](spring-services-pid-link-045-source.md)는 관리형 Java 실행 PID와 로컬 Actuator 수신 포트 소유 PID가 일치할 때만 관찰 결과를 해당 서비스에 표시한다. 원본·설치본의 같은 조건 대조가 없으므로 `P0-SCREEN-021`의 완료 관문 수는 올리지 않는다.

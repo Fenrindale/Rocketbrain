@@ -9,6 +9,8 @@ const {requestLocations,samePoint} = require('./navigation-symbols');
 const RUN_CONTEXT = 'rocketbrain.java.runContextConfiguration';
 const DEBUG_CONTEXT = 'rocketbrain.java.debugContextConfiguration';
 const RUN_TEST_CONTEXT = 'rocketbrain.java.runTestAtContext';
+const GUTTER_LAUNCH = 'rocketbrain.java.gutterLaunch';
+const GUTTER_TARGETS = 'rocketbrain.desktop.javaGutterTargets';
 const JAVA_TYPE = /^(?:[$_\p{ID_Start}][$\p{ID_Continue}]*\.)*[$_\p{ID_Start}][$\p{ID_Continue}]*$/u;
 const TEST_ANNOTATION = new Set(['Test','ParameterizedTest','RepeatedTest','TestFactory','TestTemplate','Nested','Suite']);
 const MAX_SOURCE = 1024 * 1024;
@@ -211,6 +213,89 @@ function registerJavaContextLaunch(vscode,{java,testing,getMode = ()=>'intellij'
     try { return await context(debug,contextTarget(target),{testOnly}); }
     catch (error) { if (!disposed) void vscode.window.showErrorMessage('Rocketbrain Java: '+error.message); }
   }));
+  let gutterEditor, gutterRevision = Date.now() * 1024, gutterTimer, gutterCancellation, gutterTargets = new Map();
+  const gutterSubscriptions=[];
+  const sendGutterTargets = async (uri,targets,revision) => {
+    if (uri?.scheme !== 'file') return false;
+    try { return await vscode.commands.executeCommand(GUTTER_TARGETS,{uri:uri.toString(),targets,revision})===true; }
+    catch { return false; }
+  };
+  async function refreshGutter() {
+    if (disposed) return;
+    const revision=++gutterRevision;
+    gutterCancellation?.cancel();
+    gutterCancellation?.dispose();
+    gutterCancellation=undefined;
+    const editor=vscode.window.activeTextEditor;
+    gutterEditor=editor;
+    gutterTargets=new Map();
+    if (!editor) return;
+    const document=editor.document,uri=document?.uri,version=document?.version;
+    if (!(await sendGutterTargets(uri,[],revision)) || revision!==gutterRevision) return;
+    if (!vscode.workspace.isTrusted || getMode()!=='intellij' || document.languageId!=='java' ||
+      !localUri(uri) || !vscode.workspace.getWorkspaceFolder(uri) || document.isClosed || document.isDirty ||
+      /[\\/]src[\\/](?:test|integrationTest|integration-test|it)[\\/]/iu.test(uri.fsPath)) return;
+    const offsets=mainCodeLensOffsets(document.getText());
+    if (!offsets.length) return;
+    const cancellation=new vscode.CancellationTokenSource();
+    gutterCancellation=cancellation;
+    try {
+      await java.start();
+      if (disposed || revision!==gutterRevision || cancellation.token.isCancellationRequested) return;
+      const mains=await requestLocations(vscode,token=>java.requestWorkspaceCommand(
+        'vscode.java.resolveMainMethod',[uri.toString()],token),cancellation.token);
+      if (disposed || revision!==gutterRevision || cancellation.token.isCancellationRequested ||
+        vscode.window.activeTextEditor!==editor || document.isClosed || document.isDirty || getMode()!=='intellij') return;
+      const confirmed=[], nextTargets=new Map();
+      for (const offset of offsets) {
+        const point=document.positionAt(offset);
+        const main=mains?.find(item=>contains(item.range,point) && typeof item.mainClass==='string' &&
+          JAVA_TYPE.test(item.mainClass));
+        if (!main || nextTargets.has(point.line)) continue;
+        const target={uri:uri.toString(),version:document.version,line:point.line,character:point.character};
+        const label=main.mainClass.split(/[.$/]/u).at(-1)+'.main()';
+        nextTargets.set(point.line,target);
+        confirmed.push({line:point.line,label,point});
+      }
+      if (await sendGutterTargets(uri,confirmed.map(({line,label})=>({line,label})),revision) &&
+        !disposed && revision===gutterRevision && vscode.window.activeTextEditor===editor &&
+        document.version===version && !document.isDirty && getMode()==='intellij') {
+        gutterTargets=nextTargets;
+      } else if (revision===gutterRevision) {
+        gutterTargets=new Map();
+      }
+    } catch { /* JDT readiness is handled by the existing Java status and log. */ }
+    finally { if (gutterCancellation===cancellation) { gutterCancellation=undefined; cancellation.dispose(); } }
+  }
+  function scheduleGutter(delay=0) {
+    if (disposed) return;
+    clearTimeout(gutterTimer);
+    gutterTimer=setTimeout(()=>{void refreshGutter();},delay);
+    gutterTimer.unref?.();
+  }
+  commands.push(vscode.commands.registerCommand(GUTTER_LAUNCH,async payload=>{
+    const editor=vscode.window.activeTextEditor;
+    if (disposed || editor!==gutterEditor || !payload || typeof payload!=='object' ||
+      payload.uri!==editor?.document?.uri?.toString() || !Number.isInteger(payload.line) ||
+      typeof payload.debug!=='boolean') return;
+    const target=gutterTargets.get(payload.line);
+    if (!target || target.version!==editor.document.version) {
+      void vscode.window.showInformationMessage('The Java main method changed. Wait for the editor run icon to refresh.');
+      return;
+    }
+    try { return await context(payload.debug,target); }
+    catch (error) { if (!disposed) void vscode.window.showErrorMessage('Rocketbrain Java: '+error.message); }
+  }));
+  {
+    const opened=vscode.window.onDidChangeActiveTextEditor?.(()=>scheduleGutter());
+    const changed=vscode.workspace.onDidChangeTextDocument?.(event=>{
+      if (event.document===vscode.window.activeTextEditor?.document) scheduleGutter(250);
+    });
+    const trust=vscode.workspace.onDidGrantWorkspaceTrust?.(()=>scheduleGutter());
+    const imported=java.workbench?.onDidChange?.(()=>scheduleGutter(200));
+    for (const listener of [opened,changed,trust,imported]) if (listener) gutterSubscriptions.push(listener);
+    scheduleGutter();
+  }
   const lenses = vscode.languages?.registerCodeLensProvider?.({language:'java',scheme:'file'}, {
     provideCodeLenses(document) {
       if (disposed || !vscode.workspace.isTrusted || getMode()!=='intellij') return [];
@@ -245,7 +330,15 @@ function registerJavaContextLaunch(vscode,{java,testing,getMode = ()=>'intellij'
       return [...mainLenses,...testLenses].sort((a,b)=>a.range.start.line-b.range.start.line);
     }
   });
-  return {dispose() { disposed = true; lenses?.dispose(); for (const item of commands) item.dispose(); }};
+  return {refreshGutter:()=>{clearTimeout(gutterTimer);return refreshGutter();},dispose() {
+    disposed = true;
+    clearTimeout(gutterTimer);
+    gutterCancellation?.cancel();gutterCancellation?.dispose();
+    void sendGutterTargets(gutterEditor?.document?.uri,[],++gutterRevision);
+    lenses?.dispose();
+    for (const item of [...commands,...gutterSubscriptions]) item.dispose();
+  }};
 }
 
-module.exports = {RUN_CONTEXT,DEBUG_CONTEXT,RUN_TEST_CONTEXT,mainAtCursor,mainCodeLensOffsets,sourceScopes,testsAtCursor,registerJavaContextLaunch};
+module.exports = {RUN_CONTEXT,DEBUG_CONTEXT,RUN_TEST_CONTEXT,GUTTER_LAUNCH,GUTTER_TARGETS,
+  mainAtCursor,mainCodeLensOffsets,sourceScopes,testsAtCursor,registerJavaContextLaunch};
