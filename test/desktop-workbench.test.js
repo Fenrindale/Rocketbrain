@@ -5241,7 +5241,7 @@ test('first-run Import Settings shows source outcomes and persists manual Settin
     assert.ok(text().includes(label));
   }
   await click('JetBrains IDEs');
-  assert.ok(text().some(value => value.includes('No settings or keymaps were changed')));
+  assert.ok(text().includes('Choose Exported Code Style…'));
   key('Escape');
   assert.ok(text().includes('Visual Studio Code'));
   await click('JetBrains IDEs');
@@ -5260,6 +5260,44 @@ test('first-run Import Settings shows source outcomes and persists manual Settin
   assert.equal(workbench.homeEditor.hidden, false);
   const reopened = createWorkbench('intellij', false, 0, [], { profileStorage });
   assert.equal(reopened.firstRun, undefined);
+});
+
+test('first-run JetBrains exported code style requires a selected preview and preserves cancellation', async () => {
+  const profileStorage = new Map();
+  let selectedFile, applied;
+  const workbench = createWorkbench('datagrip', false, 0, [], { profileStorage, firstRun: true,
+    externalCommands: {
+      'rocketbrain.desktop.jetbrainsCodeStyle.chooseAndPreview': () => {
+        if (!selectedFile) return undefined;
+        return { token: 'review-style', source: 'JetBrains.editorconfig', excluded: 'Other settings are not imported.',
+          entries: [
+            { key: 'editor.tabSize', label: 'Indent width', value: 4, changed: true },
+            { key: 'files.insertFinalNewline', label: 'Final newline', value: true, changed: true },
+          ] };
+      },
+      'rocketbrain.desktop.jetbrainsCodeStyle.apply': (token, keys) => {
+        applied = { token, keys };
+        return { count: keys.length };
+      },
+    } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const button = label => descendants(workbench.firstRun).find(element =>
+    element.tag === 'button' && element.textContent === label);
+  const click = async label => { button(label).click(); await flush(); };
+  await click('JetBrains IDEs');
+  await click('Choose Exported Code Style…');
+  assert.equal(applied, undefined);
+  assert.equal(profileStorage.has('rocketbrain.workbench.firstRunComplete.database.v1'), false);
+  selectedFile = true;
+  await click('Choose Exported Code Style…');
+  assert.ok(button('☑ Indent width: 4'));
+  await click('☑ Final newline: true');
+  assert.ok(button('☐ Final newline: true'));
+  await click('Import Selected Settings');
+  assert.equal(applied.token, 'review-style');
+  assert.deepEqual(Array.from(applied.keys), ['editor.tabSize']);
+  assert.equal(profileStorage.get('rocketbrain.workbench.firstRunComplete.database.v1'), 'true');
+  assert.equal(workbench.firstRun, undefined);
 });
 
 test('first-run Visual Studio Code settings have a review step before application', async () => {

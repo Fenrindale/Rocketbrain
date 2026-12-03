@@ -263,7 +263,7 @@ const supplementalRequirements = [
 const currentSourceProgress = {
   'BOTH-WF-FIND-REPLACE-001': { state: 'partial-source-wired', evidence: ['desktop/workbench/rocketbrainTitlebar.ts', 'desktop/keyboard-defaults.cjs', 'test/desktop-workbench.test.js'] },
   'BOTH-WF-BOOKMARKS-001': { state: 'partial-source-wired', evidence: ['src/bookmarks-vscode.js', 'package.json', 'test/desktop-bookmarks.test.js'] },
-  'BOTH-WF-FIRST-RUN-001': { state: 'partial-source-wired', evidence: ['desktop/workbench/rocketbrainTitlebar.ts', 'desktop/workbench/rocketbrainWorkbench.css', 'src/desktop-settings-import.js', 'test/desktop-workbench.test.js', 'test/desktop-settings-import.test.js'] },
+  'BOTH-WF-FIRST-RUN-001': { state: 'partial-source-wired', evidence: ['desktop/workbench/rocketbrainTitlebar.ts', 'desktop/workbench/rocketbrainWorkbench.css', 'src/desktop-settings-import.js', 'src/jetbrains-code-style-import.js', 'test/desktop-workbench.test.js', 'test/desktop-settings-import.test.js', 'test/jetbrains-code-style-import.test.js'] },
   'IDEA-WF-MODEL-IMPORT-001': { state: 'partial-source-wired', evidence: ['src/java/project-import-vscode.js', 'src/java/workbench.js', 'src/java/project-import.test.js'] },
   'IDEA-WF-SOURCE-IMPORT-001': { state: 'partial-source-wired-jdt-verified', evidence: ['src/java/existing-sources-create.js', 'src/java/project-import-vscode.js', 'desktop/workbench/rocketbrainTitlebar.ts', 'src/java/existing-sources-create.test.js', 'test/existing-sources-jdt.integration.test.js'] },
   'DG-FN-ORACLE-DEBUG-001': { state: 'partial-existing-source-unit-verified-live-unverified', evidence: ['src/db/oracle-debug/probe-workbench.js', 'test/oracle-probe-workbench.test.js', 'test/oracle-probe-session.test.js', 'test/oracle-probe-live.test.js'] },

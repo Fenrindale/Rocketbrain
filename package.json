@@ -35,6 +35,8 @@
     "onCommand:rocketbrain.desktop.settingsImport.sources",
     "onCommand:rocketbrain.desktop.settingsImport.preview",
     "onCommand:rocketbrain.desktop.settingsImport.apply",
+    "onCommand:rocketbrain.desktop.jetbrainsCodeStyle.chooseAndPreview",
+    "onCommand:rocketbrain.desktop.jetbrainsCodeStyle.apply",
     "onCommand:rocketbrain.cloneRepository",
     "onCommand:rocketbrain.cancelClone",
     "onCommand:rocketbrain.cloneStatus",

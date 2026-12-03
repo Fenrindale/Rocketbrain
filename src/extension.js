@@ -12,6 +12,7 @@ let activeAgentSessions;
 async function activate(context) {
   const { vscode, allows, desktop } = createDesktopExtensionProfile(vscodeApi, context);
   if (desktop) require('./desktop-settings-import').registerDesktopSettingsImport(context, vscode);
+  if (desktop) require('./jetbrains-code-style-import').registerJetBrainsCodeStyleImport(context, vscode);
   if (desktop) context.subscriptions.push(require('./desktop-git-widget').registerDesktopGitWidget(vscode));
   if (desktop) context.subscriptions.push(require('./git/clone-vscode').registerCloneRepository(context, vscode));
   if (desktop) context.subscriptions.push(require('./java/new-project-vscode').registerNewProject(vscode, { context }));
