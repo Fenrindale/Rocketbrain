@@ -6,9 +6,9 @@ IntelliJ IDEA와 DataGrip 2026.3의 공식 Windows [IDEA 요약표](https://www.
 
 ## 현재 소스 판정
 
-34개 문서 후보 중 **8개**는 대상 화면의 소유 입력 경로를 확인했다. DataGrip 다이어그램 두 키는 확장 키 등록, 그리드의 행 삭제·페이지 이동·관련 행 열기 다섯 키는 [결과 웹뷰](../src/ui/results.js), 화면 전환 메뉴 한 키는 [Desktop 기본 키](../desktop/keyboard-defaults.cjs)에 있다. 이 중 다이어그램은 현재 연결된 MySQL 계열 탐색기에 한정되고 그리드 키는 포커스·편집 가능·페이지·관련 행 조건에 따라 실행된다. **소스 경로 존재는 설치본 입력 성공이나 원본 동등성 판정이 아니다.**
+34개 문서 후보 중 **15개**는 대상 화면의 제한된 범위에서 소유 입력 경로를 확인했다. 기존 감사의 8개에 더해, 소스에 이미 있던 Java 테스트 실행 `Ctrl+Shift+F10`의 **Java 편집기** 경로와 DataGrip DDL 복사·콘솔, 강제 새로고침, 데이터 소스 복제의 **선택된 소스·테이블** 경로 다섯 개를 찾아 원장의 오래된 판정을 고쳤다. 이 다섯 개는 새 구현으로 세지 않는다. 0.50에서는 공식 [IntelliJ 타입·호출 계층](https://www.jetbrains.com/help/idea/2026.3/viewing-structure-and-hierarchy-of-the-source-code.html?keymap=primary_default_for_windows)의 `Ctrl+H`, `Ctrl+Alt+H`를 기존 Java 계층 명령에 **포커스된 Java 파일 편집기**에서만 연결했다. [Desktop 기본 키](../desktop/keyboard-defaults.cjs)의 모드·언어·신뢰·프로젝트 가드가 적용된다.
 
-나머지 **26개**는 조사한 Desktop 기본 키·확장 키·결과 웹뷰에서 대상 화면 동작의 명시 경로를 찾지 못했다. 같은 키가 다른 동작에 배정된 경우도 있다. 예를 들어 공식 [테스트 직접 실행](https://www.jetbrains.com/help/idea/2026.3/performing-tests.html?keymap=primary_default_for_windows)의 Ctrl+Shift+F10은 현재 Database 탐색기 콘솔 선택에만 명시돼 있다. Ctrl+D는 편집기 복제·비교·DB 콘솔 복제에 연결돼 있지만, 원본 DataGrip의 데이터 소스 복제는 DB 탐색기 컨텍스트 메뉴에만 있다. 이 26개는 **조사한 자체 입력 경로의 공백**이며 Code OSS에서 보존된 모든 기본 명령의 부재를 증명하지 않는다.
+남은 **19개**는 조사한 Desktop 기본 키·확장 키·결과 웹뷰에서 대상 화면 동작의 명시 경로를 찾지 못했다. 두 새 계층 키도 원본의 Project 트리 선택이나 Hierarchy 도구창 배치·탭·범위를 구현했다는 뜻은 아니다. Java 테스트 키는 Structure·Project 선택이 빠졌고, DDL 콘솔 키는 테이블에 한정된다. 공식 [DataGrip Database Explorer](https://www.jetbrains.com/help/datagrip/2026.3/database-explorer.html?keymap=primary_default_for_windows)는 DDL 콘솔을 소스와 하위 요소에 허용하지만, [원본 직접 입력](datagrip-db-keys-cli-observation-20261203.md)에서 소스 선택 키는 눈에 보이는 변화가 없었다. 그 조건을 확인하기 전까지 소스 범위로 넓히지 않았다. **소스 경로 존재는 설치본 입력 성공이나 원본 동등성 판정이 아니다.**
 
 추가 9개 화면별 입력 중 그리드의 Alt+Insert 행 추가와 Enter 셀 편집은 웹뷰 입력 경로를 확인했다. 나머지 6개는 [IDEA Keymap Settings](https://www.jetbrains.com/help/idea/2026.3/settings-keymap.html) · [DataGrip Keymap Settings](https://www.jetbrains.com/help/datagrip/2026.3/settings-keymap.html)에서 트리 펼침·접힘·단축키 편집인데 현재 기능하는 Keymap 설정 페이지가 없어 화면 경로가 없다. 한 개 Ctrl+Alt+Shift+F는 공식 DataGrip 문서가 같은 그리드의 Full-Text Search와 WHERE/ORDER BY 필터 표시를 각각 설명하므로 원본 활성 조건이 미확정이다. 현재 Rocketbrain은 DB 작업공간의 행 검색 하나로 보낸다. 원본에서 선택·초점·필터 표시를 고정해 실제 키 결과를 관찰해야 한다.
 
@@ -16,16 +16,10 @@ IntelliJ IDEA와 DataGrip 2026.3의 공식 Windows [IDEA 요약표](https://www.
 
 **후속 원본 입력 관찰:** 위 0건은 이 정적 감사와 생성된 JSON의 작성 시점 수치다. 이후 격리 DataGrip 2026.3과 소유 MySQL 8.4 서버에서 KX-D-001·002·006·012 **네 키를 직접 입력**했다. 테이블·소스 DDL 복사, 테이블 DDL 콘솔, 외부 테이블 추가 뒤 Force Refresh, 데이터 소스 복제의 Cancel·Apply 결과를 각각 확인했다. 소스 선택의 DDL 콘솔 입력은 새 탭 등 눈에 보이는 변화가 없었다. 이 기록은 [원본 입력 관찰](datagrip-db-keys-cli-observation-20261203.md)에 있으며, 생성된 정적 감사 JSON의 Rocketbrain 소스 경로 판정이나 Rocketbrain **설치본 검증 수**를 바꾸지 않는다. 원본과 Rocketbrain의 같은 조건 결과 비교는 아직 0건이다.
 
-## 0.41 우선 구현 5개
+## 다음 검수
 
-| ID | 키·원본 화면 | 현재 활용 가능한 소스와 필요한 구현 | 설치본 수락 기준 |
-| --- | --- | --- | --- |
-| KX-I-006 | Ctrl+Shift+F10, Java 테스트 클래스·메서드·Project 선택 | 기존 Java 테스트 러너와 Project 선택 모델을 연결해 선택 범위의 JUnit/TestNG 테스트를 실행한다. 현재 같은 키의 DB 콘솔 동작과 모드·포커스로 분리한다. | 원본과 같은 클래스·메서드·폴더에서 실행 범위, 임시 실행 구성, 결과 창을 비교한다. |
-| KX-D-001 | Ctrl+Alt+Shift+G, DB 탐색기의 소스·객체 | 기존 DDL 내보내기 자료를 선택 개체 범위에 맞게 생성하고 클립보드에 복사한다. 파일 저장 명령과 결과를 구분한다. | 선택 테이블·스키마의 생성 SQL, 클립보드 내용과 오류를 비교한다. |
-| KX-D-002 | Ctrl+Alt+Shift+B, 같은 DB 탐색기 | 같은 DDL 선택 결과를 새 Query Console에 넣고 초점을 옮긴다. 연결·콘솔 선택과 데이터 변경은 별도 단계로 둔다. | 원본과 같은 SQL 텍스트, 콘솔 위치·초점·취소 결과를 비교한다. |
-| KX-D-006 | Ctrl+Shift+F5, DB 탐색기의 데이터 소스 | 현재 일반 Refresh는 증분 메타데이터 경로다. Force Refresh의 캐시 무효화·전체 재탐색·진행 및 실패 상태를 별도 명령으로 구현한다. | 동일 소스에서 일반 Refresh와 Force Refresh의 관찰 가능한 차이·완료 상태를 비교한다. |
-| KX-D-012 | Ctrl+D, DB 탐색기의 단일 데이터 소스 | 기존 데이터 소스 복제 명령을 해당 트리 포커스에 연결한다. 편집기 텍스트 복제·DB 콘솔 복제·두 객체 구조 비교와 조건을 분리한다. | 원본과 같은 단일 선택에서 이름·연결 정보·비밀번호 보관·중복 취소 결과를 비교한다. |
+잠금 해제 뒤 원본 IntelliJ에서 Java 파일의 타입·메서드·필드를 선택해 `Ctrl+H`와 `Ctrl+Alt+H`의 화면 위치·계층 전환·뒤로 가기를 Craft Anything CLI로 기록하고, Rocketbrain 설치본에서 같은 입력을 비교한다. 현재 Rocketbrain 명령은 계층 후보를 Quick Pick으로 보여 줄 수 있으므로 원본 Hierarchy 도구창의 배치·탭·범위 동등성은 별개다. Java Project·Structure 선택의 키 라우팅과 DataGrip의 소스·스키마 DDL 범위도 같은 방식으로 분리해 확인한다.
 
-이 순서는 실제 화면에 이미 있는 명령을 먼저 사용하면서 입력 조건과 결과를 완성하기 위한 것이다. 그 다음은 F5 테이블 복사, Ctrl+D 두 객체 구조 비교, F4 URL·파일 열기, 그리드 집계 복사, Settings > Keymap 편집 흐름이다. 연결 선언만 추가하고 원본에서 열리는 화면과 결과를 생략하면 완료로 판정하지 않는다.
+그 다음 소스 작업은 `Ctrl+Alt+C` Extract Constant의 편집기 문맥 연결, Java Project·Structure에서 테스트 범위 실행, DataGrip의 두 객체 구조 비교·그리드 집계 복사·Settings > Keymap 편집 흐름이다. 대상 명령과 결과 화면이 없으면 키 선언만 추가하지 않는다.
 
 node scripts/build-keymap-context-gap-20261203.mjs --check는 34개 후보·9개 화면 문맥과 현재 소유 입력 경로의 대조표가 소스에 맞는지 확인한다. 원본 제품이나 Rocketbrain 설치본을 누르지는 않는다.
