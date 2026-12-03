@@ -9,16 +9,51 @@ const { pathToFileURL } = require('node:url');
 const { resolveLaunch, serverSettings } = require('../src/java/runtime');
 const { reviewProjectSelection } = require('../src/java/project-import');
 const { registerProjectImport } = require('../src/java/project-import-vscode');
+const { registerJavaWorkbench } = require('../src/java/workbench');
 const { collectProjects } = require('../src/java/workbench-model');
 const { StdioLsp, until } = require('./helpers/stdio-lsp');
+const { fixture: workbenchFixture, fakeVscode } = require('./java-workbench-fixture');
 
 const configFile = process.env.ROCKETBRAIN_JAVA_TEST_CONFIG;
 const gradleHome = process.env.ROCKETBRAIN_GRADLE_HOME;
 
+async function confirmProductResync(t, { root, rootUri, javaHome, model, sourceRoot, request }) {
+  const fixture = workbenchFixture(t);
+  const host = fakeVscode(fixture);
+  host.vscode.workspace.workspaceFolders = [{
+    uri: { scheme: 'file', fsPath: root, toString: () => rootUri }, name: 'external-model-fixture'
+  }];
+  host.java.getState = () => ({ state: 'running', javaHome });
+  host.java.requestWorkspaceCommand = async (name, args) => {
+    try { return await request(name, args); }
+    catch (error) {
+      let response;
+      try { response = JSON.parse(error.message); } catch { /* non-LSP error */ }
+      if (response) throw Object.assign(Error(response.message), { code: response.code });
+      throw error;
+    }
+  };
+  const workbench = registerJavaWorkbench(host.context, host.vscode, host.java, host.output,
+    { runner: host.runner });
+  try {
+    const reviewed = reviewProjectSelection(root);
+    const selected = reviewed.available.find(candidate => candidate.model === model);
+    assert.ok(selected);
+    const synced = await workbench.resyncProject({ projectUri: rootUri,
+      configurationFile: selected.path, expectedDescriptorDigest: selected.digest,
+      expectedFingerprint: reviewed.fingerprint,
+      ...(selected.moduleGraph && { expectedModuleFingerprint: selected.moduleGraph.fingerprint }),
+      expectedModel: model, allowProjectExecution: true });
+    const confirmed = synced.projects.find(item => path.resolve(item.root) === path.resolve(root));
+    assert.equal(confirmed?.tool, model);
+    assert.ok(confirmed.sourceRoots.some(item => path.resolve(item.path) === path.resolve(sourceRoot)));
+  } finally { await workbench.dispose(); }
+}
+
 test('installed JDT observes source roots and module review for copied Spring Maven and Gradle projects', {
   skip: !configFile || !gradleHome,
   timeout: 540000
-}, async () => {
+}, async t => {
   const config = JSON.parse(fs.readFileSync(configFile, 'utf8'));
   const javaHome = config.javaHome || config.settings?.['rocketbrain.java.javaHome'];
   const serverPath = config.serverPath || config.settings?.['rocketbrain.java.serverPath'];
@@ -84,13 +119,20 @@ test('installed JDT observes source roots and module review for copied Spring Ma
         assert.equal(project.tool, item.model);
         assert.ok(project.sourceRoots.some(sourceRoot => sourceRoot.scope === 'main'));
 
-        const messages = [], quickPicks = [];
+        const messages = [], quickPicks = [], modelChoices = [];
         let latestSnapshot = snapshot;
         const vscode = {
           Uri: { file: file => ({ fsPath: file, scheme: 'file' }) },
           ProgressLocation: { Notification: 15 },
           workspace: { isTrusted: true },
-          commands: { registerCommand() { return { dispose() {} }; } },
+          commands: {
+            registerCommand() { return { dispose() {} }; },
+            async executeCommand(command, options) {
+              if (command !== 'rocketbrain.desktop.existingSourcesChoiceDialog') return undefined;
+              modelChoices.push(options);
+              return { branch: 'external', file: review.available[0].file, model: item.model };
+            }
+          },
           window: {
             async showQuickPick(rows, options) { quickPicks.push({ rows, options }); return rows[0]; },
             async showInformationMessage(message) { messages.push(message); },
@@ -123,17 +165,21 @@ test('installed JDT observes source roots and module review for copied Spring Ma
           output: { appendLine() {} }
         });
         try {
-          const imported = await controller.importProject({ uri: root });
+          const imported = await controller.projectFromExistingSources({ uri: root });
           assert.equal(imported.status, 'imported');
+          assert.equal(imported.branch, 'external');
+          assert.equal(imported.model, item.model);
           assert.equal(imported.tool, item.model);
+          assert.equal(modelChoices.length, 1);
+          assert.ok(modelChoices[0].models.some(candidate => candidate.model === item.model));
           assert.ok(imported.sourceRoots.some(sourceRoot =>
             path.normalize(sourceRoot.path).toLowerCase() ===
               path.normalize(path.join(root, 'src/main/java')).toLowerCase()));
           const roots = await controller.reviewSourceRoots({ projectUri: project.uri });
           assert.equal(roots.status, 'reviewed');
-          assert.ok(quickPicks[0].rows.some(row => row.detail &&
+          assert.ok(quickPicks.some(pick => pick.rows.some(row => row.detail &&
             path.normalize(row.detail).toLowerCase() ===
-              path.normalize(path.join(root, 'src/main/java')).toLowerCase()));
+              path.normalize(path.join(root, 'src/main/java')).toLowerCase())));
           const modules = await controller.reviewProjectModules({ projectUri: project.uri });
           assert.equal(modules.status, 'reviewed');
           assert.equal(modules.observed.length, 1);
@@ -146,6 +192,8 @@ test('installed JDT observes source roots and module review for copied Spring Ma
         } finally {
           controller.dispose();
         }
+        await confirmProductResync(t, { root, rootUri, javaHome, model: item.model,
+          sourceRoot: path.join(root, 'src/main/java'), request });
       } finally {
         await lsp.close();
       }
@@ -291,4 +339,115 @@ test('installed JDT observes static Gradle modules with a copied Spring applicat
     assert.match(path.basename(actual), /^rb-import-gradle-multi-/);
     fs.rmSync(actual, { recursive: true, force: true, maxRetries: 10, retryDelay: 250 });
   }
+});
+
+test('installed JDT observes an Eclipse source project selected from Project from Existing Sources', {
+  skip: !configFile,
+  timeout: 240000
+}, async t => {
+  const config = JSON.parse(fs.readFileSync(configFile, 'utf8'));
+  const javaHome = config.javaHome || config.settings?.['rocketbrain.java.javaHome'];
+  const serverPath = config.serverPath || config.settings?.['rocketbrain.java.serverPath'];
+  const scratchParent = fs.realpathSync(os.tmpdir());
+  const scratch = fs.mkdtempSync(path.join(scratchParent, 'rb-import-eclipse-'));
+  t.after(() => {
+    const actual = fs.realpathSync(scratch);
+    assert.equal(path.dirname(actual), scratchParent);
+    assert.match(path.basename(actual), /^rb-import-eclipse-/);
+    fs.rmSync(actual, { recursive: true, force: true, maxRetries: 10, retryDelay: 250 });
+  });
+  const root = path.join(scratch, 'eclipse-project');
+  const sourceRoot = path.join(root, 'src/main/java');
+  const source = path.join(sourceRoot, 'fixture/eclipse/Example.java');
+  fs.mkdirSync(path.dirname(source), { recursive: true });
+  fs.writeFileSync(path.join(root, '.project'), `<?xml version="1.0" encoding="UTF-8"?>
+<projectDescription><name>eclipse-external-fixture</name><comment></comment><projects></projects>
+<buildSpec><buildCommand><name>org.eclipse.jdt.core.javabuilder</name><arguments></arguments></buildCommand></buildSpec>
+<natures><nature>org.eclipse.jdt.core.javanature</nature></natures></projectDescription>`);
+  fs.writeFileSync(path.join(root, '.classpath'), `<?xml version="1.0" encoding="UTF-8"?>
+<classpath><classpathentry kind="src" path="src/main/java"/>
+<classpathentry kind="con" path="org.eclipse.jdt.launching.JRE_CONTAINER"/>
+<classpathentry kind="output" path="bin"/></classpath>`);
+  fs.writeFileSync(source, 'package fixture.eclipse; public class Example { int value() { return 42; } }\n');
+  const review = reviewProjectSelection(root);
+  assert.deepEqual(review.available.map(candidate => candidate.model), ['eclipse']);
+  const rootUri = pathToFileURL(root).href;
+  const lsp = new StdioLsp(resolveLaunch({ javaHome, serverPath,
+    storagePath: path.join(scratch, 'jdt') }));
+  try {
+    await lsp.request('initialize', {
+      processId: process.pid, rootUri,
+      workspaceFolders: [{ uri: rootUri, name: 'eclipse-external-fixture' }],
+      capabilities: { workspace: { workspaceFolders: true, configuration: true } },
+      initializationOptions: { bundles: [], workspaceFolders: [rootUri],
+        settings: serverSettings([{ name: 'JavaSE-25', path: javaHome, default: true }]) }
+    }, 90000);
+    lsp.notify('initialized', {});
+    lsp.notify('textDocument/didOpen', { textDocument: {
+      uri: pathToFileURL(source).href, languageId: 'java', version: 1,
+      text: fs.readFileSync(source, 'utf8')
+    } });
+    const request = (command, args) => lsp.request('workspace/executeCommand',
+      { command, arguments: args }, 30000);
+    const snapshot = await until(async () => {
+      const observed = await collectProjects({ request, folders: [rootUri] });
+      return observed.projects.find(project => path.resolve(project.root) === path.resolve(root) &&
+        project.natures.includes('org.eclipse.jdt.core.javanature') &&
+        project.sourceRoots.some(item => path.resolve(item.path) === path.resolve(sourceRoot)))
+        ? observed : false;
+    }, 150000);
+    const project = snapshot.projects.find(item => path.resolve(item.root) === path.resolve(root));
+    assert.ok(project);
+    assert.ok(!project.natures.includes('org.eclipse.m2e.core.maven2Nature'));
+    assert.ok(!project.natures.includes('org.eclipse.buildship.core.gradleprojectnature'));
+    const selections = [];
+    const vscode = {
+      Uri: { file: file => ({ fsPath: file, scheme: 'file' }) },
+      ProgressLocation: { Notification: 15 },
+      workspace: { isTrusted: true },
+      commands: {
+        registerCommand() { return { dispose() {} }; },
+        async executeCommand(command, options) {
+          if (command !== 'rocketbrain.desktop.existingSourcesChoiceDialog') return undefined;
+          selections.push(options);
+          return { branch: 'external', file: '.project', model: 'eclipse' };
+        }
+      },
+      window: {
+        async showWarningMessage(_message, _options, ...actions) {
+          return actions.includes('Continue') ? 'Continue' : undefined;
+        },
+        async showInformationMessage() {},
+        async showErrorMessage(message) { throw Error(message); },
+        async withProgress(_options, operation) {
+          return operation({}, { isCancellationRequested: false });
+        }
+      }
+    };
+    const controller = registerProjectImport(vscode, {
+      java: { getState: () => ({ state: 'running', javaHome }) },
+      workspaceRoots: () => [root],
+      resyncProject: async options => {
+        assert.equal(options.expectedModel, 'eclipse');
+        assert.equal(options.configurationFile, path.join(root, '.project'));
+        assert.equal(options.expectedDescriptorDigest,
+          reviewProjectSelection(root).available.find(candidate => candidate.model === 'eclipse').digest);
+        await request('java.project.changeImportedProjects', [[], [rootUri], []]);
+        return collectProjects({ request, folders: [rootUri] });
+      },
+      configuredJdks: () => [], output: { appendLine() {} }
+    });
+    try {
+      const result = await controller.projectFromExistingSources({ uri: root });
+      assert.equal(result.status, 'imported');
+      assert.equal(result.branch, 'external');
+      assert.equal(result.model, 'eclipse');
+      assert.equal(result.tool, 'eclipse');
+      assert.equal(selections.length, 1);
+      assert.deepEqual(selections[0].models.map(candidate => candidate.model), ['eclipse']);
+      assert.ok(result.sourceRoots.some(item => path.resolve(item.path) === path.resolve(sourceRoot)));
+    } finally { controller.dispose(); }
+
+    await confirmProductResync(t, { root, rootUri, javaHome, model: 'eclipse', sourceRoot, request });
+  } finally { await lsp.close(); }
 });
