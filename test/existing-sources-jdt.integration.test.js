@@ -1,0 +1,84 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+const { fileURLToPath, pathToFileURL } = require('node:url');
+const { reviewProjectSelection, reviewExistingSourcesConfiguration } = require('../src/java/project-import');
+const { prepareExistingSourcesProject, createExistingSourcesProject } = require('../src/java/existing-sources-create');
+const { resolveLaunch, serverSettings } = require('../src/java/runtime');
+const { StdioLsp, until } = require('./helpers/stdio-lsp');
+
+const configPath = process.env.RB_EXISTING_SOURCES_JDT_CONFIG;
+
+test('JDT LS imports a created Java source project and reports its source root and local JAR',
+  { skip: !configPath && 'Provide an owned JDK/JDT LS runtime config.', timeout: 210000 }, async t => {
+    const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+    const javaHome = config.javaHome || config['rocketbrain.java.javaHome'];
+    const serverPath = config.serverPath || config['rocketbrain.java.serverPath'];
+    assert.ok(javaHome && serverPath);
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), 'rocketbrain-existing-jdt-'));
+    t.after(() => {
+      assert.ok(path.relative(os.tmpdir(), base).startsWith('rocketbrain-existing-jdt-'));
+      fs.rmSync(base, { recursive: true, force: true });
+    });
+    const root = path.join(base, 'project');
+    const source = path.join(root, 'src/main/java/Example.java');
+    const librarySource = path.join(base, 'library-src/helper/Library.java');
+    const libraryClasses = path.join(base, 'library-classes');
+    const jar = path.join(root, 'lib/api.jar');
+    fs.mkdirSync(path.dirname(source), { recursive: true });
+    fs.mkdirSync(path.dirname(librarySource), { recursive: true });
+    fs.mkdirSync(path.dirname(jar), { recursive: true });
+    fs.writeFileSync(source, 'class Example { int value = helper.Library.answer(); }\n');
+    fs.writeFileSync(librarySource,
+      'package helper; public class Library { public static int answer() { return 42; } }\n');
+    fs.mkdirSync(libraryClasses);
+    const executable = process.platform === 'win32' ? '.exe' : '';
+    for (const [command, args] of [
+      ['javac', ['-d', libraryClasses, librarySource]],
+      ['jar', ['cf', jar, '-C', libraryClasses, '.']]
+    ]) {
+      const result = spawnSync(path.join(javaHome, 'bin', command + executable), args,
+        { windowsHide: true, encoding: 'utf8', timeout: 30000 });
+      assert.equal(result.status, 0, `${command}: ${result.stderr}`);
+    }
+    const review = reviewProjectSelection(root);
+    const configuration = reviewExistingSourcesConfiguration(review, { name: 'ExampleProject',
+      location: root, format: 'directory', sourceRoots: ['src/main/java'] });
+    const sdk = { name: 'JavaSE-25', path: javaHome };
+    const choices = { moduleName: 'ExampleModule', libraries: ['lib/api.jar'], sdk, frameworks: [] };
+    const plan = await prepareExistingSourcesProject(review, configuration, choices);
+    const created = await createExistingSourcesProject(review, configuration, choices, plan.reviewId);
+    assert.equal(created.status, 'created');
+    const rootUri = pathToFileURL(root).href;
+    const lsp = new StdioLsp(resolveLaunch({ javaHome, serverPath, storagePath: path.join(base, 'jdt') }));
+    try {
+      await lsp.request('initialize', { processId: process.pid, rootUri,
+        workspaceFolders: [{ uri: rootUri, name: 'ExampleProject' }],
+        capabilities: { workspace: { workspaceFolders: true, configuration: true }, textDocument: {} },
+        initializationOptions: { bundles: [], workspaceFolders: [rootUri],
+          settings: serverSettings([{ name: 'JavaSE-25', path: javaHome, default: true }]) } }, 90000);
+      lsp.notify('initialized', {});
+      await until(async () => {
+        const all = await lsp.request('workspace/executeCommand',
+          { command: 'java.project.getAll', arguments: [] }, 30000);
+        return all?.some(uri => path.resolve(fileURLToPath(uri)) === path.resolve(root));
+      }, 120000);
+      const settings = await until(async () => {
+        const value = await lsp.request('workspace/executeCommand',
+          { command: 'java.project.getSettings', arguments: [rootUri,
+            ['org.eclipse.jdt.ls.core.sourcePaths', 'org.eclipse.jdt.ls.core.natureIds']] }, 30000);
+        return value?.['org.eclipse.jdt.ls.core.sourcePaths']?.length ? value : null;
+      }, 60000);
+      assert.ok(settings['org.eclipse.jdt.ls.core.sourcePaths'].some(item =>
+        path.resolve(item) === path.resolve(path.dirname(source))));
+      assert.ok(settings['org.eclipse.jdt.ls.core.natureIds'].includes('org.eclipse.jdt.core.javanature'));
+      const classpaths = await lsp.request('workspace/executeCommand',
+        { command: 'java.project.getClasspaths', arguments: [rootUri, { scope: 'runtime' }] }, 30000);
+      assert.ok(classpaths.classpaths.some(item => path.resolve(item) === path.resolve(jar)));
+    } finally { await lsp.close(); }
+  });

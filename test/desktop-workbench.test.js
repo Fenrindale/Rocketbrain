@@ -2517,6 +2517,51 @@ test('existing-sources configuration keeps Name, Location and Format through Bac
   assert.equal(workbench.events.some(event => event[1] === 'vscode.openFolder'), false);
 });
 
+test('existing-sources creation reviews libraries, module, SDK and frameworks with Back preserving choices', async () => {
+  const workbench = createWorkbench('intellij');
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const pending = workbench.commands.executeCommand('rocketbrain.desktop.existingSourcesConfigurationDialog', {
+    path: 'C:\\Projects\\source-app', name: 'source-app', creation: true,
+    sourceRoots: [{ relative: 'src/main/java', role: 'main source' }],
+    libraryCandidates: [{ relative: 'lib/api.jar', size: 12 }],
+    sdkChoices: [{ name: 'JavaSE-25', path: 'C:\\JDK\\25' }]
+  });
+  await flush();
+  const dialog = descendants(workbench.root).find(element =>
+    element.className.split(' ').includes('rb-existing-sources-config-dialog'));
+  const field = label => descendants(dialog).find(element => element.attributes.get('aria-label') === label);
+  const action = label => descendants(dialog).find(element => element.tag === 'button' && element.textContent === label);
+  const page = label => descendants(dialog).find(element => element.attributes.get('aria-label') === label);
+  field('Name').value = 'Standalone';
+  action('Next').click();
+  assert.equal(page('Source roots').hidden, false);
+  action('Next').click();
+  assert.equal(page('Libraries').hidden, false);
+  field('Library lib/api.jar').checked = true;
+  action('Next').click();
+  assert.equal(page('Modules').hidden, false);
+  field('Module name').value = 'Core';
+  action('Next').click();
+  assert.equal(page('SDK').hidden, false);
+  action('Back').click();
+  assert.equal(field('Module name').value, 'Core');
+  action('Back').click();
+  assert.equal(field('Library lib/api.jar').checked, true);
+  action('Next').click();
+  action('Next').click();
+  assert.equal(field('Project SDK').value, '0');
+  action('Next').click();
+  assert.equal(page('Frameworks').hidden, false);
+  assert.equal(action('Create')?.textContent, 'Create');
+  action('Create').click();
+  assert.deepEqual(JSON.parse(JSON.stringify(await pending)), {
+    status: 'selected', name: 'Standalone', location: 'C:\\Projects\\source-app',
+    format: 'directory', sourceRoots: ['src/main/java'], create: true,
+    libraries: ['lib/api.jar'], moduleName: 'Core',
+    sdk: { name: 'JavaSE-25', path: 'C:\\JDK\\25' }, frameworks: []
+  });
+});
+
 test('Run menu and header picker open one central configuration dialog with draft Apply and Cancel', async () => {
   const calls = [];
   const snapshot = {
