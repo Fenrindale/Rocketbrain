@@ -1,5 +1,7 @@
 # 기능별 현재 상태
 
+Desktop 0.62.0·내장 확장 0.213.0은 격리 설치에서 Workbench·확장 해시를 확인했다. GitHub Windows 오프라인 작업 2개는 통과했고, Gradle·Maven fixture 작업은 Maven Central 429로 중단됐다. 원본·설치본의 동일 입력 수락은 여전히 0/315 화면·0/357 공급자 연결이다. [설치 후보 기록](desktop-0620-package-candidate-20261204.md)
+
 0.62 소스 후보는 DuckDB를 중앙 데이터 소스의 Test·Apply·Cancel과 저장 연결의 읽기 전용 쿼리에 연결했다. 저장 연결은 Database Explorer에서도 열 수 있고, 다른 연결로 바뀐 편집기의 실행은 거부한다. 실제 DuckDB 1.5.6 파일의 Test→Apply→SELECT가 통과했지만 스키마 계층·공용 결과 그리드와 설치본 대조는 남아 있다. 공급자 51종은 중앙 연결 8종·별도 연결 1종·공급자별 경로 없음 42종이다. [공급자 원장](datagrip-provider-source-matrix-062.md)
 
 0.62 소스 후보는 JetBrains 설정 프로필 탐색과 내보낸 ZIP 선택을 첫 실행·수동 Import Settings에 연결했다. 기본 코드 스타일의 들여쓰기 두 항목만 미리보기와 선택 적용을 지원한다. 원본과 설치본의 같은 조건 화면 검증은 없으며, 전체 가져오기 동등성은 아직 아니다. [범위](first-run-jetbrains-settings-062-source.md)
