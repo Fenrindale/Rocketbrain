@@ -1,5 +1,7 @@
 # 기능별 현재 상태
 
+0.56 소스 후보는 IntelliJ `File > Cache Recovery > Repair IDE`와 `File > Invalidate Caches` 진입점을 연결했다. 프로젝트 갱신, 검토 후 현재 Java 작업공간 인덱스 재구축, 선택한 Maven·Gradle·Eclipse 프로젝트 재동기화에 단계별 중단·오류 재시도가 있다. 전체 프로젝트 캐시 삭제와 파일 단위 복구는 아직 지원하지 않는다. 소스 화면 판정은 제한 경로 13개·부분 경로 32개·경로 없음 0개로 바뀌었지만 원본·설치본 동일 조건 검증은 0/315다. [범위](idea-repair-ide-source-056.md)
+
 0.55 통합 설치 후보는 Desktop `0.55.0`·내장 확장 `0.206.0`으로 패키징했다. 소스 집중 시험 291건과 패키지 파일 검사는 통과했지만 사용자 설치본과 원본 제품의 동일 조건 수락은 아직 없다. [패키지 기록](desktop-0550-package-candidate-20261204.md)
 
 0.55 [DataGrip Git 활성화 경합 수정](datagrip-git-enablement-race-055.md)은 Git 확장 대기 중 신뢰 철회·폴더 닫힘·모드 전환 후 `git init`이 실행되던 소스 결함을 막고, 저장 대기 중 프로젝트가 닫히면 매핑을 복원한다. 원본·설치본 동일 조건 검증은 하지 않았으며 화면 수락 **0/315**는 그대로다.
@@ -10,7 +12,7 @@
 
 0.55 소스 후보는 Alt+Backtick을 Git 저장소가 없는 프로젝트에서도 VCS Operations 팝업에 연결한다. IntelliJ와 DataGrip 모드에서 활성화 대화창·Directory Mappings로 이동하고, DataGrip에서는 확인 후 선택한 프로젝트 폴더에만 Git을 초기화한다. Git/Commit 명령은 저장소가 열려 있을 때만 선택된다. [소스 범위와 남은 대조](vcs-operations-source-055.md). 원본·설치본의 같은 조건 완료는 0/315 화면 관문 그대로다.
 
-0.54 소스 감사에서 IntelliJ용 `P0-SCREEN-043`에 DataGrip 전용 VCS 매핑 구현을 잘못 연결한 기록을 고쳤다. 별도 Java 모드의 Git 활성화·매핑·Git/Commit 결과 경로를 추가했지만 원본 화면과 아직 같지 않아 부분 구현이다. DataGrip의 독립 VCS 설정은 [별도 후보](datagrip-vcs-mapping-candidate-054.json)로 추적한다. 선택 화면 45개 중 제한 경로 13개·부분 경로 31개·경로 없음 1개다. [원본 관찰 색인](p0-original-evidence-index-054.json)은 21개 화면에 범위를 한정한 관찰 문서를 연결하고 24개를 미연결로 남긴다. 설치본의 원본 대비 동일 조건 완료는 여전히 0/315관문이다. [수정 근거](p0-source-round9-050.md)
+0.54 소스 감사에서 IntelliJ용 `P0-SCREEN-043`에 DataGrip 전용 VCS 매핑 구현을 잘못 연결한 기록을 고쳤다. 별도 Java 모드의 Git 활성화·매핑·Git/Commit 결과 경로를 추가했지만 원본 화면과 아직 같지 않아 부분 구현이다. DataGrip의 독립 VCS 설정은 [별도 후보](datagrip-vcs-mapping-candidate-054.json)로 추적한다. [원본 관찰 색인](p0-original-evidence-index-054.json)은 21개 화면에 범위를 한정한 관찰 문서를 연결하고 24개를 미연결로 남긴다. 설치본의 원본 대비 동일 조건 완료는 여전히 0/315관문이다. [수정 근거](p0-source-round9-050.md)
 
 0.53 [미정리 흐름 계열 분류](workflow-family-census-053.md)는 0.52 후보 18개를 제외한 141개를 IDEA 105개·DataGrip 36개로 빠짐없이 배치했다. 관련 화면은 관찰 대상일 뿐 기능 검증이 아니다. [키맵 현재 경계](keymap-parity-census-053.md)는 과거 400쌍의 연결 기록과 현재 0.51 설치본 입력·결과 **0/400**을 분리하고, 화면별 6개 키의 설정 페이지 판정을 바로잡았다.
 
@@ -22,7 +24,7 @@
 
 0.50 요구사항 감사에서 작업 흐름 181개와 선택 화면 계약 45개의 명시적 ID 연결을 전수 확인했다. 화면 계약 연결 20개, 흐름 단위의 직접 소스 근거만 있는 것 2개, 둘 다 미정리 159개다. 후자도 기능 미구현을 뜻하지 않는다. 프로젝트 없는 Home 파일 편집, 기존 모듈 Facet, 두 제품 Bookmarks 팝업의 화면 계약 3개는 공식 문서 기반 후보로 기록했으며 선택 화면 45개·315관문과 설치본 완료 0/315는 그대로다. [전수 연결표](workflow-screen-traceability-050.md) · [후보 일곱 관문](workflow-screen-proposals-050.json)
 
-새 P0 화면 15개를 포함한 45개 전체의 소스 경로를 다시 판정했다. 0.54 정정과 Java 전용 구현 후 제한된 경로 13개, 주 화면·결과가 일부 빠진 경로 31개, 화면 경로 없음 1개(Repair IDE), 미평가 0개다. Create Test는 제한된 대화창·파일 생성까지 연결됐지만 라이브러리 Fix와 다른 빌드·상속 조건이 남아 있다. DataGrip Clone/Attach와 DataGrip 전용 VCS 매핑도 원본의 전체 화면·결과를 아직 충족하지 않는다. 이는 설치본 동등성 판정이 아니며 같은 조건 완료는 0/315관문이다. [화면별 감사](p0-source-round9-050.md)
+새 P0 화면 15개를 포함한 45개 전체의 소스 경로를 다시 판정했다. 0.56 Repair IDE 소스 추가 후 제한된 경로 13개, 주 화면·결과가 일부 빠진 경로 32개, 화면 경로 없음 0개, 미평가 0개다. Create Test는 제한된 대화창·파일 생성까지 연결됐지만 라이브러리 Fix와 다른 빌드·상속 조건이 남아 있다. DataGrip Clone/Attach와 DataGrip 전용 VCS 매핑도 원본의 전체 화면·결과를 아직 충족하지 않는다. 이는 설치본 동등성 판정이 아니며 같은 조건 완료는 0/315관문이다. [화면별 감사](p0-source-round9-050.md)
 
 0.50 소스 후보에서 Oracle 중앙 데이터 소스의 제한된 조회 콘솔을 추가했다. 관찰된 일반 테이블의 단순 SELECT만 실행하고 결과를 읽기 전용 표에 표시한다. 모의 JDBC 작업자 시험은 통과했지만 실제 Oracle 서버·설치본·원본 DataGrip 비교는 없으므로 공급자 동일 조건 검증은 0/357관문이다. [범위와 시험](oracle-readonly-console-source-050.md) · [공급자별 소스 원장](datagrip-provider-source-matrix-050.md)
 
@@ -134,7 +136,7 @@ MariaDB·MySQL·PostgreSQL·Microsoft SQL Server·LocalDB·Oracle·SQLite의 연
 
 Windows 기본 키맵의 과거 400개는 공식 요약 범위이며 전체 키 수가 아니다. 요약 밖 공식 후보 34개 중 대상 입력 경로 15개를 제한된 소스 문맥에서 확인했고 19개는 조사한 경로에서 찾지 못했다. 이번 0.50 소스에는 Java 편집기의 타입 계층 `Ctrl+H`와 호출 계층 `Ctrl+Alt+H`를 기존 명령에 연결했다. 이전 감사에서 빠졌던 다섯 경로는 이미 소스에 있었으므로 새 구현으로 세지 않는다. 현재 설치본에서 400개 전체를 같은 화면·결과로 다시 검증한 수는 0개다. [키맵 잔여 감사](keymap-context-gap-20261203.md)
 
-P0 화면 45개의 현재 **소스 경로**는 제한된 범위의 진입·표시·결과가 있는 것 13개, 주 화면 또는 결과가 빠진 것 31개, 해당 화면이 없는 것 1개로 판정했다. 미평가 화면은 없다. 이는 설치본 동등성 수치가 아니다. 기존 소스에는 Project 미리보기, Search Everywhere, Settings/Plugins, Java Debug·Test Results·Git Log·Commit·Maven·Gradle, DataGrip Services·탐색기·쿼리 콘솔 파일·Query Plan 화면을 연결했다. [화면별 소스 감사](p0-source-gap-audit-20261202.json) · [가져오기→탐색 연속 검수표](idea-import-navigation-journey-audit-20261203.md)
+P0 화면 45개의 현재 **소스 경로**는 제한된 범위의 진입·표시·결과가 있는 것 13개, 주 화면 또는 결과가 빠진 것 32개, 해당 화면이 없는 것 0개로 판정했다. 미평가 화면은 없다. 이는 설치본 동등성 수치가 아니다. 기존 소스에는 Project 미리보기, Search Everywhere, Settings/Plugins, Java Debug·Test Results·Git Log·Commit·Maven·Gradle, DataGrip Services·탐색기·쿼리 콘솔 파일·Query Plan 화면을 연결했다. [화면별 소스 감사](p0-source-gap-audit-20261202.json) · [가져오기→탐색 연속 검수표](idea-import-navigation-journey-audit-20261203.md)
 
 DataGrip 테이블 결과의 WHERE·ORDER BY 바, 조건 이력, 로컬·서버 정렬 전환과 서버 재조회의 Database Output 기록을 소스로 연결했다. 바는 제한된 조건 문법만 받으며 원본 팝업·임의 SQL 조건과의 동등성은 미검증이다. [범위와 검사](datagrip-where-order-toolbar-source-20261203.md)
 

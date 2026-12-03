@@ -144,16 +144,20 @@ const decisions = [
     ['partial', 'Selected two-file Diff and Accept Right can act; folder/clipboard/three-way results are missing.'],
     ['host', 'Host editor restoration exists; reference Diff state persistence is untested.']
   ), ['src/vs/workbench/contrib/files/browser/fileActions.ts']),
-  screen('040', 'absent', 1, {},
-  'No Repair IDE sequence, Invalidate Caches command, per-step skip/status or recovery restart dialog exists; a generic reload command is unrelated.',
-  'Observe the original repair stages in an isolated project and build explicit guarded recovery commands and progress UI.', gates(
-    ['absent', 'No File > Cache Recovery or Repair IDE entry is registered.'],
-    ['absent', 'No cache/index health conditions select repair steps.'],
-    ['absent', 'No Repair IDE or Invalidate Caches step/status dialog exists.'],
-    ['absent', 'No per-step skip/cancel before mutation exists.'],
-    ['absent', 'No repair failure/retry state is modeled.'],
-    ['absent', 'No index or project recovery step runs from this screen.'],
-    ['absent', 'Generic Reload Window is not a repair/restart outcome.']
+  screen('040', 'partial', 1, {
+    entry: evidence('desktop/workbench/rocketbrainTitlebar.ts', 'cacheRecoveryMenu', 'File > Cache Recovery > Repair IDE and File > Invalidate Caches are registered in Java mode.'),
+    surface: evidence('src/java/cache-recovery-vscode.js', 'showNext', 'Notifications advance through project refresh, reviewed Java index rebuild and selected build-model re-sync.'),
+    result: evidence('src/java/cache-recovery-vscode.js', 'java.workspaceIndex.apply', 'The reviewed current-workspace Java index can be rebuilt without deleting its previous generation.')
+  },
+  'A bounded Java project recovery path exists, but file-specific repair, shared-index removal, all-project cache purge and the reference full Invalidate Caches action are unavailable. Native notification placement and installed behavior are unpaired.',
+  'Observe the original IDEA recovery sequence with Craft CLI, then implement the missing safe cache scopes and compare installed step, cancellation and restart results.', gates(
+    ['bounded', 'Java File menu, Find Action command and Project file context offer Repair IDE; the file action explicitly redirects to project repair.'],
+    ['partial', 'Trusted Java workspace is required; cache-health detection and true file-only repair are absent.'],
+    ['partial', 'Step notifications and a central Invalidate Caches dialog exist, but global deletion and three optional cache checkboxes are disabled.'],
+    ['bounded', 'Everything Works Now, dismissed notification, review cancellation and dialog Cancel stop before the next mutation.'],
+    ['bounded', 'Step failures display a message with Retry or Close; index review rejects stale input through the existing index service.'],
+    ['partial', 'Project view refresh, reviewed Java index generation and selected Maven/Gradle/Eclipse re-sync run; shared/all-project index steps do not.'],
+    ['partial', 'Just Restart reloads without cache changes. Rebuild Java Index and Restart changes only the current workspace index; full Invalidate and Restart is disabled.']
   )),
   screen('041', 'partial', 2, {
     entry: evidence('desktop/workbench/rocketbrainTitlebar.ts', 'rocketbrain.java.servicesTool', 'Java and database rail buttons open separate Services views.'),
@@ -229,7 +233,7 @@ const audit = JSON.parse(fs.readFileSync(target, 'utf8'));
 audit.asOf = '2026-12-04';
 audit.productScopeCorrection = 'P0-SCREEN-043 is an IntelliJ IDEA contract. Its Java-mode Git path is audited separately from the DataGrip-only mapping implementation.';
 audit.round9SourceRevision = '0c535fd59d0334659327f6f2d4a7a1c27316734e';
-audit.latestSourceAmendment = '0.55: DataGrip per-mode first-run choice and virtual default context; IntelliJ/DataGrip Alt+Backtick VCS operations popup.';
+audit.latestSourceAmendment = '0.56: bounded IDEA Repair IDE notifications and current-workspace Java index restart path; all-project invalidation remains unavailable.';
 audit.round9InstalledPairedGates = 0;
 audit.sourceGateStatusMeaning = {
   bounded: 'A limited Rocketbrain source route addresses this gate; no installed result is inferred.',

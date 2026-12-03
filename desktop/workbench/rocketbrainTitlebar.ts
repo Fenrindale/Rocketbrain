@@ -405,6 +405,7 @@ const resultsContainer = 'workbench.view.extension.rocketbrain-query-panel';
 const sourceControlContainer = 'workbench.view.scm';
 const toolWindowsMenu = MenuId.for('RocketbrainToolWindowsMenu');
 const fileNewMenu = MenuId.for('RocketbrainFileNewMenu');
+const cacheRecoveryMenu = MenuId.for('RocketbrainCacheRecoveryMenu');
 const codeMenu = MenuId.for('RocketbrainCodeMenu');
 const refactorMenu = MenuId.for('RocketbrainRefactorMenu');
 const refactorExtractMenu = MenuId.for('RocketbrainRefactorExtractMenu');
@@ -732,6 +733,14 @@ MenuRegistry.appendMenuItems([
 		command: { id: 'rocketbrain.desktop.newDataSourceDialog', title: 'Data Source…' } } },
 	{ id: MenuId.MenubarFileMenu, item: { group: '4_database', order: 0,
 		command: { id: 'rocketbrain.desktop.dataSourcesDialog', title: 'Data Sources…' } } },
+	{ id: MenuId.MenubarFileMenu, item: { group: '5_cache', order: 0,
+		when: ContextKeyExpr.equals('rocketbrain.workspaceMode', 'intellij'),
+		submenu: cacheRecoveryMenu, title: 'Cache Recovery' } },
+	{ id: cacheRecoveryMenu, item: { group: 'repair', order: 0,
+		command: { id: 'rocketbrain.recovery.repairIde', title: 'Repair IDE…' } } },
+	{ id: MenuId.MenubarFileMenu, item: { group: '5_cache', order: 1,
+		when: ContextKeyExpr.equals('rocketbrain.workspaceMode', 'intellij'),
+		command: { id: 'rocketbrain.recovery.invalidateCaches', title: 'Invalidate Caches…' } } },
 	{ id: MenuId.MenubarFileMenu, item: { group: '6_settings', order: 0,
 		command: { id: 'rocketbrain.desktop.settingsDialog', title: 'Settings…' } } },
 	{ id: gitMenu, item: { group: 'repository', order: 0,
@@ -1309,6 +1318,8 @@ class RocketbrainWorkbench {
 				accessor.get(IExtensionGalleryService), accessor.get(IWorkbenchExtensionEnablementService),
 				accessor.get(IFileDialogService), accessor.get(IKeybindingService),
 				accessor.get(IKeybindingEditingService), options)));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.invalidateCachesDialog', () =>
+			this.openInvalidateCachesDialog()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.enableVersionControlIntegration', () =>
 			this.openEnableVersionControlIntegration()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.vcsOperationsPopup', () =>
@@ -7745,6 +7756,78 @@ class RocketbrainWorkbench {
 			}
 		});
 		select.focus();
+	}
+
+	private openInvalidateCachesDialog(): void {
+		if (this.closeDialog || this.disposed || this.currentMode() !== 'java') return;
+		const document = this.root.ownerDocument;
+		const previous = document.activeElement as HTMLElement | null;
+		const backdrop = this.element('div', 'rb-clone-backdrop rb-cache-backdrop');
+		const dialog = this.element('div', 'rb-clone-dialog rb-cache-dialog');
+		dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true');
+		dialog.setAttribute('aria-label', 'Invalidate Caches');
+		const header = this.element('div', 'rb-clone-header');
+		const title = this.element('h2', 'rb-clone-title'); title.textContent = 'Invalidate Caches';
+		const closeButton = this.element('button', 'rb-clone-close'); closeButton.type = 'button';
+		closeButton.textContent = '×'; closeButton.setAttribute('aria-label', 'Close');
+		header.append(title, closeButton);
+		const body = this.element('div', 'rb-cache-body');
+		const description = this.element('p', 'rb-cache-description');
+		description.textContent = 'Cache invalidation applies after restart. Rocketbrain can rebuild the current Java workspace index; clearing all projects and other IDE caches is not available yet.';
+		body.append(description);
+		for (const labelText of ['Clear file system cache and Local History',
+			'Clear VCS Log caches and indexes', 'Delete embedded browser engine cache and cookies']) {
+			const label = this.element('label', 'rb-cache-choice');
+			const input = this.element('input', ''); input.type = 'checkbox'; input.disabled = true;
+			const text = this.element('span', ''); text.textContent = labelText;
+			label.append(input, text); body.append(label);
+		}
+		const footer = this.element('div', 'rb-clone-footer');
+		const status = this.element('span', 'rb-cache-status'); status.setAttribute('role', 'status');
+		const actions = this.element('div', 'rb-clone-actions');
+		const button = (label: string) => { const result = this.element('button', 'rb-clone-button');
+			result.type = 'button'; result.textContent = label; return result; };
+		const cancel = button('Cancel');
+		const restart = button('Just Restart');
+		const rebuild = button('Rebuild Java Index and Restart');
+		const invalidate = button('Invalidate and Restart');
+		invalidate.disabled = true;
+		invalidate.title = 'All-project cache invalidation is not implemented.';
+		actions.append(cancel, restart, rebuild, invalidate); footer.append(status, actions);
+		dialog.append(header, body, footer); backdrop.append(dialog); this.root.append(backdrop);
+		let busy = false, closed = false;
+		const finish = () => { if (busy || closed) return; closed = true; this.closeDialog = undefined;
+			backdrop.remove(); previous?.focus?.(); };
+		this.closeDialog = finish;
+		cancel.addEventListener('click', finish);
+		closeButton.addEventListener('click', finish);
+		restart.addEventListener('click', () => {
+			finish();
+			void this.commands.executeCommand('workbench.action.reloadWindow')
+				.catch(error => this.notifications.error(error));
+		});
+		rebuild.addEventListener('click', () => {
+			if (busy || closed) return;
+			busy = true; cancel.disabled = restart.disabled = rebuild.disabled = true;
+			status.textContent = 'Reviewing the current Java workspace index…';
+			void this.commands.executeCommand<{ status: string; message?: string }>('rocketbrain.recovery.rebuildAndRestart')
+				.then(result => { if (!closed) status.textContent = result?.status === 'cancelled'
+					? 'Index rebuild cancelled; no cache was changed.' : result?.message || 'Restart was not completed.'; })
+				.catch(error => { if (!closed) status.textContent = error instanceof Error ? error.message : String(error); })
+				.finally(() => { busy = false; if (!closed) cancel.disabled = restart.disabled = rebuild.disabled = false; });
+		});
+		dialog.addEventListener('keydown', event => {
+			if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); finish(); }
+			else if (event.key === 'Tab') {
+				const focusable = [closeButton, cancel, restart, rebuild];
+				if (event.shiftKey && document.activeElement === focusable[0]) {
+					event.preventDefault(); focusable.at(-1)?.focus();
+				} else if (!event.shiftKey && document.activeElement === focusable.at(-1)) {
+					event.preventDefault(); focusable[0].focus();
+				}
+			}
+		});
+		document.defaultView?.requestAnimationFrame(() => restart.focus());
 	}
 
 	private async openSettingsDialog(configuration: IConfigurationService, extensions: IExtensionsWorkbenchService,

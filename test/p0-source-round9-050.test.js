@@ -23,7 +23,9 @@ test('all 15 new P0 screens have seven bounded source dispositions without insta
 test('high-impact bounded dialogs stay separate from related host commands', () => {
   assert.equal(byId.get('P0-SCREEN-038').sourceGateAudit.success.status, 'bounded');
   assert.equal(byId.get('P0-SCREEN-038').sourceGateAudit.surface.status, 'partial');
-  assert.equal(byId.get('P0-SCREEN-040').sourceStatus, 'absent');
+  assert.equal(byId.get('P0-SCREEN-040').sourceStatus, 'partial');
+  assert.equal(byId.get('P0-SCREEN-040').sourceGateAudit.success.status, 'partial');
+  assert.equal(byId.get('P0-SCREEN-040').sourceGateAudit.restart.status, 'partial');
   const ideaVcs = byId.get('P0-SCREEN-043');
   const contracts = JSON.parse(fs.readFileSync(path.resolve(__dirname,
     '../docs/requirements-coverage-ledger-20261202-p0ScreenContracts-0001.json'), 'utf8'));
