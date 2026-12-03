@@ -40,6 +40,10 @@ function validateCloneRequest(input) {
   const shallow = input.shallow === true;
   const depth = shallow ? Number(input.depth ?? 1) : undefined;
   if (shallow && (!Number.isInteger(depth) || depth < 1 || depth > 1000000)) throw Error('Shallow history must be 1 to 1000000 commits.');
+  if (input.recurseSubmodules !== undefined && typeof input.recurseSubmodules !== 'boolean') {
+    throw Error('Choose whether to clone submodules.');
+  }
+  const recurseSubmodules = input.recurseSubmodules === true;
   const server = normalizedServer(input.server || (input.provider === 'github' ? 'https://github.com' :
     input.provider === 'gitlab' ? 'https://gitlab.com' : undefined));
   if (input.provider === 'githubEnterprise' && !server) throw Error('Enter the GitHub Enterprise server.');
@@ -58,7 +62,8 @@ function validateCloneRequest(input) {
   if (input.token && (!remoteUrl || remoteUrl.protocol !== 'https:' || !server || remoteUrl.origin.toLowerCase() !== server.toLowerCase())) {
     throw Error('A token can only be used with HTTPS on its selected account server.');
   }
-  return { provider: input.provider, url: remote, destination: resolvedDestination, shallow, depth, server };
+  return { provider: input.provider, url: remote, destination: resolvedDestination, shallow, depth,
+    recurseSubmodules, server };
 }
 
 function progressFromLine(line) {
@@ -145,7 +150,8 @@ async function runGitClone(request, options = {}) {
     if (!parentStat.isDirectory()) return fail('invalid-destination', 'The destination parent is not a folder.');
     if (await exists(input.destination, io)) return fail('destination-exists', 'The destination already exists. Choose another folder.');
     staging = await io.mkdtemp(path.join(parent, prefix));
-    const args = [...(options.gitPrefixArgs || []), 'clone', '--progress', '--recurse-submodules',
+    const args = [...(options.gitPrefixArgs || []), 'clone', '--progress',
+      ...(input.recurseSubmodules ? ['--recurse-submodules'] : []),
       ...(input.shallow ? ['--depth', String(input.depth)] : []), '--', input.url, staging];
     const child = launch(options.gitPath || 'git', args, {
       cwd: parent, shell: false, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'],
