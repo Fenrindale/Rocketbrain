@@ -128,6 +128,43 @@ test('Java Setup opens or imports a project before the Java engine is configured
   assert.deepEqual(calls, [['rocketbrain.java.importProject'], ['workbench.action.files.openFolder']]);
 });
 
+test('automatic Java Setup opens once per workspace and leaves restored editors alone after restart', async () => {
+  const saved = new Map();
+  const state = values => ({
+    get: key => values.get(key),
+    async update(key, value) { values.set(key, value); }
+  });
+  let panels = 0;
+  const vscode = {
+    workspace: { isTrusted: true, workspaceFolders: [{}], getConfiguration: () => ({ get: (_key, fallback) => fallback }) },
+    window: { createWebviewPanel() {
+      panels++;
+      return { webview: { onDidReceiveMessage: () => ({ dispose() {} }) }, onDidDispose() {}, dispose() {} };
+    } },
+    ViewColumn: { Active: -1 }
+  };
+  const options = workspaceState => ({ workspaceState, runtime: () => ({ problems: [] }),
+    getState: () => ({ state: 'configuration-required' }), output: { appendLine: assert.fail } });
+
+  const first = registerDesktopJavaSetup(vscode, options(state(saved)));
+  assert.equal(await first.openAutomatic(), true);
+  assert.equal(panels, 1);
+  assert.equal(await first.openAutomatic(), false);
+  first.dispose();
+
+  const restarted = registerDesktopJavaSetup(vscode, options(state(saved)));
+  assert.equal(await restarted.openAutomatic(), false);
+  assert.equal(panels, 1, 'Restart must not replace the restored editor with Java Setup');
+  restarted.open();
+  assert.equal(panels, 2, 'The user can still open Java Setup manually');
+  restarted.dispose();
+
+  const anotherWorkspace = registerDesktopJavaSetup(vscode, options(state(new Map())));
+  assert.equal(await anotherWorkspace.openAutomatic(), true);
+  assert.equal(panels, 3, 'A new workspace receives its own first setup session');
+  anotherWorkspace.dispose();
+});
+
 test('configured Java project advertises automatic startup and exposes restart only after startup', async () => {
   let receive, state;
   let engineState = { state: 'stopped' };

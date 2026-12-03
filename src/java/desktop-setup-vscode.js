@@ -93,8 +93,10 @@ vscode.postMessage({ action: 'requestState' });
 </script></body></html>`;
 }
 
-function registerDesktopJavaSetup(vscode, { runtime, getState, canStart, detectJdk, install, save, restart, output }) {
+function registerDesktopJavaSetup(vscode, { runtime, getState, canStart, detectJdk, install, save, restart, output, workspaceState }) {
   let panel, progress, job, lastError, notice, abort, cancelEnabled = false;
+  let automaticOpenPending = false;
+  const automaticOpenKey = 'rocketbrain.java.setupAutomaticallyOpened.v1';
   const config = () => vscode.workspace.getConfiguration('rocketbrain.java');
   const settings = () => vscode.commands.executeCommand('workbench.action.openSettings', '@ext:rocketbrain-local.rocketbrain rocketbrain.java');
   const canOpenProject = () => !job && !vscode.workspace.workspaceFolders?.length;
@@ -238,7 +240,20 @@ function registerDesktopJavaSetup(vscode, { runtime, getState, canStart, detectJ
     next.webview.html = setupPage();
   }
 
-  return { open, refresh, dispose: () => panel?.dispose() };
+  async function openAutomatic() {
+    if (automaticOpenPending || workspaceState.get(automaticOpenKey) === true) return false;
+    automaticOpenPending = true;
+    try {
+      open({ automatic: true });
+      await workspaceState.update(automaticOpenKey, true);
+      return true;
+    } catch (error) {
+      automaticOpenPending = false;
+      throw error;
+    }
+  }
+
+  return { open, openAutomatic, refresh, dispose: () => panel?.dispose() };
 }
 
 module.exports = { registerDesktopJavaSetup };

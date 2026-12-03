@@ -40,7 +40,6 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
   };
   let client, lastSettings, fileWatcher, debuggerController, disposing, containerOwner, definitionReadiness, epoch = 0;
   let workspaceMode, setup, autostart, workspaceResetting = false;
-  let setupPrompted = false;
   let definitionRetryAt = 0;
   const javaModeActive = () => javaEngineAllowed(desktop, workspaceMode, vscode.workspace.textDocuments);
   const canStartDesktop = () => javaModeActive() && Boolean(vscode.workspace.workspaceFolders?.length ||
@@ -640,7 +639,8 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
 
   if (desktop) {
     setup = registerDesktopJavaSetup(vscode, { runtime: desktopRuntime, canStart: canStartDesktop, detectJdk,
-      getState: api.getState, install: installEngine, save: saveSetup, restart: api.restart, output });
+      getState: api.getState, install: installEngine, save: saveSetup, restart: api.restart, output,
+      workspaceState: context.workspaceState });
     subscriptions.push(setup, vscode.workspace.onDidGrantWorkspaceTrust(setup.refresh),
       vscode.workspace.onDidChangeWorkspaceFolders(setup.refresh), vscode.workspace.onDidOpenTextDocument(setup.refresh));
   }
@@ -706,10 +706,8 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
       if (started === false) return false;
     }
     finally {
-      if (setup && !setupPrompted && javaModeActive() && ['configuration-required', 'error'].includes(state.state)) {
-        setupPrompted = true;
-        setup.open({ automatic: true });
-      }
+      if (setup && javaModeActive() && ['configuration-required', 'error'].includes(state.state))
+        await setup.openAutomatic();
     }
   }, error => output.appendLine(error.message), javaModeActive);
   subscriptions.push(autostart);
