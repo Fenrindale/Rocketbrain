@@ -13,8 +13,8 @@ const language = 'rocketbrain-jdbc';
 const scheme = 'rocketbrain-jdbc-output';
 const dialogError = message => Object.assign(Error(message), { code: 'ROCKETBRAIN_DIALOG' });
 
-function registerJdbc(vscode, context, database) {
-  const api = createJdbcProfiles({ state: context.workspaceState, isTrusted: () => vscode.workspace.isTrusted,
+function registerJdbc(vscode, context, database, { profileState = context.workspaceState } = {}) {
+  const api = createJdbcProfiles({ state: profileState, isTrusted: () => vscode.workspace.isTrusted,
     getJavaHome: () => vscode.workspace.getConfiguration('rocketbrain.java').get('javaHome') });
   const output = new Map();
   const planPreviews = new Map();

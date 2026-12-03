@@ -244,13 +244,14 @@ async function promptProfileCredentials(vscode, record) {
  return credentials;
 }
 function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,sqlite,getMode=()=>undefined,
+ profileState=context.workspaceState,
  createService=config=>new MysqlService(config,{reportActivity:database.activityLog?.createReporter()})}){
- const manager=createConnectionProfiles({state:context.workspaceState,secrets:context.secrets,connect:database.connectMysql,disconnect:database.disconnectMysql,getActiveProfile:database.activeConnectionProfile,isTrusted:()=>vscode.workspace.isTrusted,createService,openProfileConsole:database.openProfileConsole,hasProfileConsole:database.hasProfileConsole,getJavaHome:()=>vscode.workspace.getConfiguration?.('rocketbrain.java')?.get('javaHome')}),editors=new Map(),dialogSessions=new Map(),sqlServerConsoles=new Map(),oracleConsoles=new Map(),h2Consoles=new Map(),subscriptions=[];let closed=false;
+ const manager=createConnectionProfiles({state:profileState,secrets:context.secrets,connect:database.connectMysql,disconnect:database.disconnectMysql,getActiveProfile:database.activeConnectionProfile,isTrusted:()=>vscode.workspace.isTrusted,createService,openProfileConsole:database.openProfileConsole,hasProfileConsole:database.hasProfileConsole,getJavaHome:()=>vscode.workspace.getConfiguration?.('rocketbrain.java')?.get('javaHome')}),editors=new Map(),dialogSessions=new Map(),sqlServerConsoles=new Map(),oracleConsoles=new Map(),h2Consoles=new Map(),subscriptions=[];let closed=false;
  const events=new vscode.EventEmitter();
- const sqliteAdapter=sqlite&&createSqliteDialogAdapter({state:context.workspaceState,
+ const sqliteAdapter=sqlite&&createSqliteDialogAdapter({state:profileState,
   isTrusted:()=>vscode.workspace.isTrusted,
   changed:()=>{events.fire();database.refreshDatabaseExplorer?.();}});
- const sqlServerAdapter=createSqlServerDialogAdapter({state:context.workspaceState,
+ const sqlServerAdapter=createSqlServerDialogAdapter({state:profileState,
   isTrusted:()=>vscode.workspace.isTrusted,
   getJavaHome:()=>vscode.workspace.getConfiguration?.('rocketbrain.java')?.get('javaHome'),
   changed:()=>{events.fire();database.refreshDatabaseExplorer?.();},
@@ -259,7 +260,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    {modal:true,detail:plan.jar+'\nSHA-256 '+plan.sha256+'\nDriver class '+plan.driverClass+
     '\nUse a local artifact you trust. The JVM uses your account permissions and entered credentials.'},
    'Approve Exact JAR')==='Approve Exact JAR'});
- const oracleAdapter=createOracleDialogAdapter({state:context.workspaceState,
+ const oracleAdapter=createOracleDialogAdapter({state:profileState,
   isTrusted:()=>vscode.workspace.isTrusted,
   getJavaHome:()=>vscode.workspace.getConfiguration?.('rocketbrain.java')?.get('javaHome'),
   changed:()=>{events.fire();database.refreshDatabaseExplorer?.();publishConsoleAvailability();},
@@ -269,7 +270,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
     'Classpath SHA-256 '+plan.classpathFingerprint,
     'Use only a driver JAR you trust. The JVM uses your account permissions.'].join('\n\n')},
    'Approve Exact JAR')==='Approve Exact JAR'});
- const h2Adapter=createH2DialogAdapter({state:context.workspaceState,
+ const h2Adapter=createH2DialogAdapter({state:profileState,
   isTrusted:()=>vscode.workspace.isTrusted,
   getJavaHome:()=>vscode.workspace.getConfiguration?.('rocketbrain.java')?.get('javaHome'),
   changed:()=>{events.fire();database.refreshDatabaseExplorer?.();publishConsoleAvailability();},

@@ -842,7 +842,7 @@
         }
       },
       "sourceStatus": "partial",
-      "largestGap": "The central dialog has bounded routes for MySQL, MariaDB, PostgreSQL, SQLite, SQL Server and Oracle, with different feature limits. The remaining 43 DataGrip families have no provider-specific path; original versus installed Test/Apply and driver settings remain unpaired.",
+      "largestGap": "The central dialog has bounded routes for MySQL, MariaDB, PostgreSQL, SQLite, SQL Server, Oracle and H2, with different feature limits. The remaining 44 DataGrip families have no provider-specific path; original versus installed Test/Apply and driver settings remain unpaired.",
       "nextTask": "Compare MySQL/MariaDB Test, Apply, Cancel and restart, then expand each remaining provider only against its own connection contract."
     },
     {
@@ -914,7 +914,7 @@
         "result": "Selected settings or defaults lead to a usable default project"
       },
       "sourceStatus": "partial",
-      "largestGap": "Per-mode first-run state and a default Files tree with a file-backed attachment list exist; prior DataGrip settings import, project-scoped data sources and full default project lifecycle remain absent.",
+      "largestGap": "Per-mode first-run state, a default Files attachment record and project-scoped data source metadata now exist; prior DataGrip settings import and full default project lifecycle remain absent.",
       "nextTask": "Observe fresh DataGrip profiles, then compare selected settings import, default Files/attachment behavior and the Welcome transition in both installed apps.",
       "priority": 1,
       "currentSource": {
@@ -941,7 +941,7 @@
         },
         "enablement": {
           "status": "partial",
-          "finding": "Prior DataGrip versions are not detected; the default Files context has a file-backed attachment record but no project-scoped database assets."
+          "finding": "Prior DataGrip versions are not detected; default Files attachments and central data source metadata have separate project-scoped records."
         },
         "surface": {
           "status": "partial",
@@ -957,11 +957,11 @@
         },
         "success": {
           "status": "partial",
-          "finding": "Skip reveals Welcome to DataGrip with a default header; opening Files creates the default attachment record, but selected prior settings and project-scoped data sources are not produced."
+          "finding": "Skip reveals Welcome to DataGrip with a default header; source metadata is scoped on activation, but selected prior DataGrip settings are not imported."
         },
         "restart": {
           "status": "partial",
-          "finding": "The database-mode choice and default Files attachment list survive restart in source tests; full project data-source ownership is not modeled."
+          "finding": "The database-mode choice, Files attachments and central source metadata survive source-level restart; other project assets and installed behavior remain unpaired."
         }
       },
       "hostEvidence": [],
@@ -975,8 +975,8 @@
         "result": "Selected project or attached directory opens in the intended window"
       },
       "sourceStatus": "partial",
-      "largestGap": "Project placement and recent selection use Quick Pick/OS dialogs. Blank default attachment now persists into Files, but the reference project dialog, project-scoped data sources and installed result remain unverified.",
-      "nextTask": "Compare DataGrip project/widget placement and default attachment in installed apps; build the missing dialog and full project ownership model.",
+      "largestGap": "Project placement and recent selection use Quick Pick/OS dialogs. Blank default attachments and central source metadata are project-scoped, but the reference dialog, other assets and installed result remain unverified.",
+      "nextTask": "Compare DataGrip project/widget placement and source ownership in installed apps; build the missing dialog and remaining project asset model.",
       "priority": 2,
       "currentSource": {
         "entry": {
@@ -1759,5 +1759,5 @@
     "host": "The pinned Code OSS host owns a generic behavior; JetBrains screen parity is unverified."
   },
   "productScopeCorrection": "P0-SCREEN-043 is an IntelliJ IDEA contract. Its Java-mode Git path is audited separately from the DataGrip-only mapping implementation.",
-  "latestSourceAmendment": "0.56: bounded IDEA Repair IDE notifications and current-workspace Java index restart path; all-project invalidation remains unavailable."
+  "latestSourceAmendment": "0.58: central DataGrip source metadata uses a project-scoped local record with one-time legacy migration; original and installed project behavior remain unpaired."
 }
