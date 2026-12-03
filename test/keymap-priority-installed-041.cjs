@@ -31,7 +31,28 @@ const monitor = path.join(evidence, 'monitor.json');
 const quit = path.join(evidence, 'quit');
 fs.mkdirSync(path.join(profile, 'User'), { recursive: true });
 fs.mkdirSync(driver);
-const readMonitor = () => fs.existsSync(monitor) ? JSON.parse(fs.readFileSync(monitor, 'utf8')) : null;
+let latestMonitorFile, latestMonitor;
+const readMonitor = ({ allowError = false } = {}) => {
+  const fatal = monitor + '.fatal.txt';
+  if (fs.existsSync(fatal)) {
+    const error = fs.readFileSync(fatal, 'utf8');
+    if (!allowError) throw Error(error);
+    return { error };
+  }
+  // The extension writes each state to a new name, so a Windows reader never holds
+  // open the destination of its next rename or observes a partially written JSON file.
+  const prefix = path.basename(monitor) + '.';
+  const files = fs.readdirSync(evidence).filter(name =>
+    name.startsWith(prefix) && /^\d{8}\.json$/.test(name.slice(prefix.length))).sort();
+  const current = files.at(-1);
+  if (!current) return null;
+  if (current !== latestMonitorFile) {
+    latestMonitor = JSON.parse(fs.readFileSync(path.join(evidence, current), 'utf8'));
+    latestMonitorFile = current;
+  }
+  if (latestMonitor?.error && !allowError) throw Error(latestMonitor.error);
+  return latestMonitor;
+};
 const waitFor = async (probe, timeout, message) => {
   const deadline = Date.now() + timeout;
   while (Date.now() < deadline) {
@@ -39,7 +60,7 @@ const waitFor = async (probe, timeout, message) => {
     if (value) return value;
     await delay(250);
   }
-  throw Error(message + '\nLast monitor: ' + JSON.stringify(readMonitor()));
+  throw Error(message + '\nLast monitor: ' + JSON.stringify(readMonitor({ allowError: true })));
 };
 
 let dbConfig, sourceName, tableName, javaFile, engineSettings;
@@ -148,7 +169,25 @@ exports.activate = async context => {
     sourceId = saved.id;
     await api.dbConnections.revealSource(sourceId, undefined, () => {});
   }
-  let busy = false;
+  let busy = false, monitorSequence = 0, lastMonitorText;
+  const publishMonitor = async report => {
+    const text = JSON.stringify(report);
+    if (text === lastMonitorText) return;
+    const destination = process.env.RB_KEYMAP_MONITOR + '.' +
+      String(++monitorSequence).padStart(8, '0') + '.json';
+    const temporary = destination + '.tmp';
+    fs.writeFileSync(temporary, text, { flag: 'wx' });
+    for (let attempt = 0; attempt < 5; attempt++) {
+      try {
+        fs.renameSync(temporary, destination);
+        lastMonitorText = text;
+        return;
+      } catch (error) {
+        if (!['EPERM', 'EACCES', 'EBUSY'].includes(error.code) || attempt === 4) throw error;
+        await new Promise(resolve => setTimeout(resolve, 40 * (2 ** attempt)));
+      }
+    }
+  };
   const timer = setInterval(async () => {
     if (fs.existsSync(process.env.RB_KEYMAP_QUIT)) {
       clearInterval(timer);
@@ -177,11 +216,18 @@ exports.activate = async context => {
           clipboard: await vscode.env.clipboard.readText(),
           editorText: vscode.window.activeTextEditor?.document.getText() || ''
         }) };
-      const tmp = process.env.RB_KEYMAP_MONITOR + '.tmp';
-      fs.writeFileSync(tmp, JSON.stringify(report));
-      fs.renameSync(tmp, process.env.RB_KEYMAP_MONITOR);
+      await publishMonitor(report);
     } catch (error) {
-      fs.writeFileSync(process.env.RB_KEYMAP_MONITOR, JSON.stringify({ error: error.stack || String(error) }));
+      try {
+        await publishMonitor({ error: error.stack || String(error) });
+      } catch (publishError) {
+        // Preserve the actual failure in the extension-host log if even a unique
+        // snapshot cannot be published, and fail the outer wait with that cause.
+        console.error('Keymap QA monitor publication failed:', publishError);
+        fs.writeFileSync(process.env.RB_KEYMAP_MONITOR + '.fatal.txt',
+          String(publishError.stack || publishError), { flag: 'wx' });
+        clearInterval(timer);
+      }
     } finally { busy = false; }
   }, 450);
   context.subscriptions.push({ dispose: () => clearInterval(timer) });
@@ -305,7 +351,7 @@ async function main() {
   } catch (error) {
     fs.writeFileSync(path.join(evidence, 'failure.json'), JSON.stringify({
       mode, desktopVersion, message: error.stack || String(error),
-      monitor: readMonitor(), rendererErrors, output
+      monitor: readMonitor({ allowError: true }), rendererErrors, output
     }, null, 2));
     if (page && !page.isClosed()) await page.screenshot({ path: path.join(evidence, 'failure.png') }).catch(() => {});
     throw error;
