@@ -283,16 +283,20 @@ assert.equal(p0DocumentedConnectionTypes.size, 7);
 const p1DocumentedConnectionTypes = new Map([
   ['Azure SQL Database', ['default', 'url-only']],
   ['DuckDB', ['default', 'in-memory', 'url-only']],
+  ['Google BigQuery', ['default', 'url-only']],
+  ['H2', ['remote', 'in-memory', 'embedded', 'url-only']],
+  ['Redis', ['standalone', 'cluster', 'url-only']],
   ['Snowflake', ['default', 'url-only']],
 ]);
-assert.equal(p1DocumentedConnectionTypes.size, 3);
+assert.equal(p1DocumentedConnectionTypes.size, 6);
 const p0DocumentedPorts = new Map([
   ['MariaDB', 3306], ['Microsoft SQL Server', 1433],
   ['Microsoft SQL Server LocalDB', null], ['MySQL', 3306],
   ['Oracle', 1521], ['PostgreSQL', 5432], ['SQLite', null],
 ]);
 const p1DocumentedPorts = new Map([
-  ['Azure SQL Database', 10000], ['DuckDB', null], ['Snowflake', 443],
+  ['Azure SQL Database', 10000], ['DuckDB', null], ['Google BigQuery', 443],
+  ['H2', 9092], ['Redis', 6379], ['Snowflake', 443],
 ]);
 let p0BranchAcceptanceCases = 0;
 let p1BranchAcceptanceCases = 0;
@@ -376,6 +380,8 @@ for (const [index, contract] of connectionContracts.entries()) {
       assert.deepEqual(modeCase.documentedFieldNames, branch.fields);
       assert.deepEqual(modeCase.documentedAuthenticationChoices,
         detail.authenticationByConnectionType[branch.key]);
+      assert.deepEqual(modeCase.acceptanceChecks[1].documented.conditionalFieldsByAuthentication,
+        detail.conditionalFieldsByAuthentication);
       assert.equal(modeCase.authenticationEvidence,
         modeCase.documentedAuthenticationChoices.length ? 'listed-in-provider-article'
           : 'not-enumerated-in-provider-article');
@@ -467,6 +473,53 @@ for (const [index, contract] of connectionContracts.entries()) {
     assert.ok(contract.provenance.officialUrls.includes(detail.branchSources['key-pair']));
     assert.ok(detail.unresolvedForInstalledComparison.some((item) => item.includes('browser SSO')));
   }
+  if (contract.provider === 'Google BigQuery') {
+    assert.deepEqual(Object.keys(detail.modeOutcomeQuestions),
+      ['default', 'url-only']);
+    assert.ok(detail.documentedOutcomeFlow.save.includes('Database Explorer'));
+    assert.ok(detail.documentationConfidence.urlOnlyProjectIdVisibility.startsWith('ambiguous:'));
+    assert.ok(detail.documentationConfidence.installedUiAndResults.startsWith('unknown:'));
+    assert.ok(detail.authenticationByConnectionType.default.includes('Google User Account'));
+    assert.deepEqual(detail.conditionalFieldsByAuthentication['Google Service Account'],
+      ['Service account email', 'Key file']);
+    assert.deepEqual(detail.conditionalFieldsByAuthentication['Access and Refresh Tokens'],
+      ['Access token', 'Refresh token', 'Client ID', 'Client secret']);
+    assert.ok(detail.providerSpecificBranches.some((branch) => branch.includes('Authorization Code Required')));
+    assert.ok(contract.provenance.officialUrls.includes(detail.branchSources.authenticationRecipes));
+  }
+  if (contract.provider === 'H2') {
+    assert.deepEqual(Object.keys(detail.modeOutcomeQuestions),
+      ['remote', 'in-memory', 'embedded', 'url-only']);
+    assert.ok(detail.modeOutcomeQuestions.embedded.testCancel.includes('create on disk'));
+    assert.ok(detail.documentationConfidence.embeddedUrlOption.includes('example only'));
+    assert.ok(detail.documentationConfidence.installedUiAndResults.startsWith('unknown:'));
+    assert.deepEqual(detail.connectionTypes.map((branch) => branch.key),
+      ['remote', 'in-memory', 'embedded', 'url-only']);
+    assert.ok(detail.urlExamples.includes('jdbc:h2:mem:myDatabase'));
+    assert.ok(detail.connectionTypes.find((branch) => branch.key === 'embedded').fields.includes('Path'));
+  }
+  if (contract.provider === 'Redis') {
+    assert.deepEqual(Object.keys(detail.modeOutcomeQuestions),
+      ['standalone', 'cluster', 'url-only']);
+    assert.ok(detail.modeOutcomeQuestions.cluster.errorSuccessRestart.includes('SSH failure'));
+    assert.ok(detail.documentationConfidence.clusterGeneratedUrl.startsWith('unknown:'));
+    assert.ok(detail.documentationConfidence.installedUiAndResults.startsWith('unknown:'));
+    assert.deepEqual(detail.connectionTypes.map((branch) => branch.key),
+      ['standalone', 'cluster', 'url-only']);
+    assert.ok(detail.connectionTypes.every((branch) => branch.fields.includes('Default key filter')));
+    assert.ok(detail.urlExamples.some((url) => url.startsWith('jdbc:redis:cluster://')));
+    assert.ok(detail.providerSpecificBranches.some((branch) => branch.includes('data editing is not supported')));
+  }
+  if (['Google BigQuery', 'H2', 'Redis'].includes(contract.provider)) {
+    for (const modeCase of detail.documentedBranchAcceptanceCases) {
+      for (const check of modeCase.acceptanceChecks.slice(3)) {
+        assert.ok(check.documented.officialFlow.test.includes('Test Connection'));
+        assert.ok(check.documented.officialFlow.save.includes('Database Explorer'));
+        assert.ok(check.documented.installedQuestion.includes('restart')
+          || check.documented.installedQuestion.includes('Cancel'));
+      }
+    }
+  }
   for (const gate of gateKeys) {
     assert.ok(contract.gates[gate].requirement.includes(contract.provider));
     if (gate !== 'entryPoint') {
@@ -492,7 +545,7 @@ for (const [index, contract] of connectionContracts.entries()) {
 }
 assert.equal(p0BranchAcceptanceCases, 19,
   'P0 documented connection modes must not be conflated with 357 paired gates');
-assert.equal(p1BranchAcceptanceCases, 7,
+assert.equal(p1BranchAcceptanceCases, 16,
   'P1 documented connection modes must not be conflated with 357 paired gates');
 assert.equal(ledger.counts.providerConnectionCurrentPairedObservedGateCells,
   connectionContracts.reduce((total, row) => total + gateKeys.filter((gate) =>

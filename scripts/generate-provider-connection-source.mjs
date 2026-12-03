@@ -33,8 +33,8 @@ const documentedVariants = {
   7: ['default', 'url-only', 'entra-password', 'entra-interactive', 'entra-integrated'],
   10: ['default-bucket'],
   11: ['file', 'in-memory', 'url-only'],
-  13: ['service-account', 'browser-account', 'application-default-credentials', 'access-refresh-token'],
-  15: ['remote', 'in-memory', 'embedded'],
+  13: ['default', 'url-only', 'service-account', 'browser-account', 'application-default-credentials', 'access-refresh-token'],
+  15: ['remote', 'in-memory', 'embedded', 'url-only'],
   16: ['local', 'remote'],
   18: ['tcp', 'unix-socket', 'url-only'],
   19: ['default', 'url-only', 'domain-credentials', 'kerberos', 'windows-credentials'],
@@ -43,14 +43,15 @@ const documentedVariants = {
   22: ['tcp', 'unix-socket', 'windows-named-pipe', 'url-only'],
   23: ['sid', 'service-name', 'tns', 'long', 'url-only'],
   24: ['default', 'url-only'],
-  25: ['standalone', 'cluster-url'],
+  25: ['standalone', 'cluster', 'url-only', 'cluster-url'],
   26: ['default', 'url-only', 'user-password', 'authenticator', 'external-browser-sso', 'key-pair'],
   27: ['file', 'url-only', 'wsl-file', 'memory-url'],
 };
 const variantAdditionalUrls = {
   2: [article('clouds')],
   3: [article('clouds')],
-  13: [article('connect-to-bigquery')],
+  13: [article('connect-to-bigquery'), article('configuring-ssh-and-ssl'), article('jdbc-drivers')],
+  15: [article('configuring-ssh-and-ssl'), article('jdbc-drivers')],
   18: [article('configuring-ssh-and-ssl'), article('jdbc-drivers')],
   19: [article('db-tutorial-connecting-to-ms-sql-server'),
     article('configuring-ssh-and-ssl'), article('jdbc-drivers')],
@@ -61,6 +62,7 @@ const variantAdditionalUrls = {
     article('configuring-ssh-and-ssl'), article('jdbc-drivers')],
   23: [article('configuring-ssh-and-ssl'), article('jdbc-drivers')],
   24: [article('configuring-ssh-and-ssl'), article('jdbc-drivers')],
+  25: [article('configuring-ssh-and-ssl'), article('jdbc-drivers')],
   26: [article('create-snowflake-data-source-with-key-pair-authentication'),
     article('configuring-ssh-and-ssl'), article('jdbc-drivers')],
   27: [article('configuring-ssh-and-ssl'), article('jdbc-drivers')],
@@ -395,6 +397,186 @@ const p1ConnectionDetails = {
       'file path and schema selection after restart',
     ],
   },
+  13: {
+    ...commonP0Details,
+    documentationConfidence: {
+      modesAndAuthentication: 'high: directly enumerated in the 2026.3 provider article',
+      conditionalFields: 'high: directly listed in the provider article and authentication tutorial',
+      urlOnlyProjectIdVisibility: 'ambiguous: URL only says only URL, but its procedure also names Project ID',
+      installedUiAndResults: 'unknown: original and Rocketbrain have not been paired',
+    },
+    supportedServerVersions: null,
+    defaultPort: 443,
+    connectionTypes: [
+      { key: 'default', uiLabel: 'default',
+        fields: ['Host', 'Port', 'Project ID', 'Default dataset', 'URL'],
+        urlBehavior: 'separate fields generate an editable JDBC URL' },
+      { key: 'url-only', uiLabel: 'URL only', fields: ['Project ID', 'URL'],
+        urlBehavior: 'entered JDBC URL is used as is and retained in plain text' },
+    ],
+    authenticationByConnectionType: {
+      default: ['Google Service Account', 'Google User Account',
+        'Access and Refresh Tokens', 'Application Default Credentials', 'No auth'],
+      'url-only': ['Google Service Account', 'Google User Account',
+        'Access and Refresh Tokens', 'Application Default Credentials', 'No auth'],
+    },
+    conditionalFieldsByAuthentication: {
+      'Google Service Account': ['Service account email', 'Key file'],
+      'Google User Account': [],
+      'Access and Refresh Tokens': ['Access token', 'Refresh token', 'Client ID', 'Client secret'],
+      'Application Default Credentials': ['Service account key file'],
+      'No auth': [],
+    },
+    providerSpecificBranches: [
+      'Google User Account opens an Authorization Code Required dialog; the documented flow transfers its URL to a browser and pastes the returned code into the dialog, on every connection.',
+      'Google Service Account uses a service-account email and JSON key file; Access and Refresh Tokens uses both tokens, Client ID and Client secret.',
+      'Application Default Credentials can use the documented gcloud credentials file, GOOGLE_APPLICATION_CREDENTIALS or the Service account key file field.',
+      'Schemas can select additional projects and datasets for introspection after the default project and dataset.',
+      'URL only retains the entered JDBC URL in plain text in settings, data source information and logs.',
+    ],
+    branchSources: { authenticationRecipes: article('connect-to-bigquery') },
+    documentedOutcomeFlow: {
+      test: 'Test Connection link checks the supplied details.',
+      scope: 'Schemas can add projects and datasets beyond the default project and dataset.',
+      save: 'OK creates a data source in Database Explorer.',
+    },
+    modeOutcomeQuestions: {
+      default: {
+        testCancel: 'After editing Host, Port, Project ID or Default dataset, what do Test, Apply, OK, Cancel and Escape retain, and can a browser authorization be canceled?',
+        errorSuccessRestart: 'How are invalid project/dataset, denied browser consent, missing JSON key and expired token shown, and which credentials or scopes survive restart?',
+      },
+      'url-only': {
+        testCancel: 'Is Project ID actually visible beside URL, and what do Test, Apply, OK, Cancel and Escape retain after editing either value?',
+        errorSuccessRestart: 'How are malformed URL and each authentication failure shown, what Explorer scope succeeds, and does entered URL or authorization survive restart?',
+      },
+    },
+    urlExamples: ['jdbc:bigquery://https://www.googleapis.com/bigquery/v2:443;DefaultDataset=myDataset'],
+    unresolvedForInstalledComparison: [
+      'actual default and URL-only field layout, selected authentication defaults and conditional field visibility',
+      'browser authorization, service-account file and token error or cancel outcomes',
+      'driver acquisition, Test/Apply/OK/Cancel/Escape and failure-state retention',
+      'selected project and datasets, credential policy and authorization after restart',
+    ],
+  },
+  15: {
+    ...commonP0Details,
+    documentationConfidence: {
+      modesFieldsAndAuthentication: 'high: directly listed in the 2026.3 provider article',
+      embeddedUrlOption: 'example only: MV_STORE=false is shown in the article, not established as mandatory',
+      installedUiAndResults: 'unknown: original and Rocketbrain have not been paired',
+    },
+    supportedServerVersions: '1.4-2.2',
+    defaultPort: 9092,
+    connectionTypes: [
+      { key: 'remote', uiLabel: 'Remote', fields: ['Host', 'Port', 'Database', 'URL'],
+        urlBehavior: 'Host, Port and Database generate an editable TCP JDBC URL' },
+      { key: 'in-memory', uiLabel: 'In-memory', fields: ['Database', 'URL'],
+        urlBehavior: 'Database generates an editable jdbc:h2:mem: URL' },
+      { key: 'embedded', uiLabel: 'Embedded', fields: ['Path', 'URL'],
+        urlBehavior: 'file or folder Path generates an editable JDBC file URL' },
+      { key: 'url-only', uiLabel: 'URL only', fields: ['User', 'Password', 'URL'],
+        urlBehavior: 'entered JDBC URL is used as is and retained in plain text' },
+    ],
+    authenticationByConnectionType: Object.fromEntries(
+      ['remote', 'in-memory', 'embedded', 'url-only'].map(key =>
+        [key, ['User & Password', 'No auth']])),
+    providerSpecificBranches: [
+      'Remote uses Host, Port (the article states default 9092) and Database with a jdbc:h2:tcp:// URL.',
+      'In-memory uses Database and the jdbc:h2:mem: URL form.',
+      'Embedded accepts a database file or folder Path, with an Open chooser; the article shows a jdbc:h2:file: URL with MV_STORE=false as an example.',
+      'URL only retains the entered JDBC URL in plain text in settings, data source information and logs.',
+    ],
+    urlExamples: ['jdbc:h2:tcp://127.0.0.1:9092/myDatabase',
+      'jdbc:h2:mem:myDatabase', 'jdbc:h2:file:/example/myDatabase;MV_STORE=false'],
+    documentedOutcomeFlow: {
+      test: 'Test Connection link checks the supplied details.',
+      scope: 'Schemas can add databases and schemas beyond the defaults.',
+      save: 'OK creates a data source in Database Explorer.',
+    },
+    modeOutcomeQuestions: {
+      remote: {
+        testCancel: 'After editing Host, Port or Database, what do Test, Apply, OK, Cancel and Escape retain?',
+        errorSuccessRestart: 'How does an unreachable server fail, what Explorer node succeeds, and which host, database and credentials survive restart?',
+      },
+      'in-memory': {
+        testCancel: 'After editing Database or URL, what do Test, Apply, OK, Cancel and Escape retain?',
+        errorSuccessRestart: 'When does the named in-memory database disappear, what Explorer node succeeds, and how does reopening after restart behave?',
+      },
+      embedded: {
+        testCancel: 'After choosing or typing Path, what do Test, Apply, OK, Cancel and Escape retain or create on disk?',
+        errorSuccessRestart: 'How are missing, locked or invalid files shown, what Explorer node succeeds, and which path and credentials survive restart?',
+      },
+      'url-only': {
+        testCancel: 'After editing User, Password or URL, what do Test, Apply, OK, Cancel and Escape retain?',
+        errorSuccessRestart: 'How is a malformed JDBC URL shown, what Explorer node succeeds, and which URL and credential policy survive restart?',
+      },
+    },
+    unresolvedForInstalledComparison: [
+      'actual connection-mode menu, default fields, embedded file chooser and generated URL changes',
+      'in-memory database lifetime, file creation and lock or missing-file outcomes',
+      'driver acquisition, Test/Apply/OK/Cancel/Escape and failure-state retention',
+      'saved path or Database, schema selection and credential policy after restart',
+    ],
+  },
+  25: {
+    ...commonP0Details,
+    documentationConfidence: {
+      modesFieldsAndAuthentication: 'high: directly listed in the 2026.3 provider article',
+      clusterGeneratedUrl: 'unknown: the article shows a special multi-node URL for SSH but not an observed generated URL',
+      installedUiAndResults: 'unknown: original and Rocketbrain have not been paired',
+    },
+    supportedServerVersions: '5-8',
+    defaultPort: 6379,
+    connectionTypes: [
+      { key: 'standalone', uiLabel: 'standalone',
+        fields: ['Host', 'Port', 'Database', 'URL', 'Default key filter', 'Key separator'],
+        urlBehavior: 'Host, Port and Database generate an editable JDBC URL' },
+      { key: 'cluster', uiLabel: 'cluster',
+        fields: ['Host', 'Port', 'Database', 'URL', 'Default key filter', 'Key separator'],
+        urlBehavior: 'cluster fields generate an editable JDBC URL; multiple node addresses may be needed for SSH tunneling' },
+      { key: 'url-only', uiLabel: 'URL only',
+        fields: ['User', 'Password', 'URL', 'Default key filter', 'Key separator'],
+        urlBehavior: 'entered JDBC URL is used as is and retained in plain text' },
+    ],
+    authenticationByConnectionType: Object.fromEntries(
+      ['standalone', 'cluster', 'url-only'].map(key =>
+        [key, ['User & Password', 'No auth']])),
+    providerSpecificBranches: [
+      'Standalone and cluster each expose Host, Port, Database and URL; the article states default port 6379.',
+      'Cluster with SSH tunneling may require every cluster node host and port in a jdbc:redis:cluster:// URL.',
+      'Default key filter uses a regular expression to limit SCAN-based introspection; Key separator splits key-name segments in all three modes.',
+      'The Options tab documents a COUNT option hint for SCAN introspection.',
+      'The official Redis provider article explicitly says data editing is not supported.',
+      'URL only retains the entered JDBC URL in plain text in settings, data source information and logs.',
+    ],
+    urlExamples: ['jdbc:redis://127.0.0.1:6379/myDatabase',
+      'jdbc:redis:cluster://host1:6379,host2:6379/myDatabase'],
+    documentedOutcomeFlow: {
+      test: 'Test Connection link checks the supplied details.',
+      scope: 'Schemas can add Redis databases beyond the default database.',
+      save: 'OK creates a data source in Database Explorer.',
+    },
+    modeOutcomeQuestions: {
+      standalone: {
+        testCancel: 'After editing Host, Port, Database or Default key filter, what do Test, Apply, OK, Cancel and Escape retain?',
+        errorSuccessRestart: 'How do unreachable server, denied CONFIG GET and invalid key-filter regex appear, what keys succeed, and which settings survive restart?',
+      },
+      cluster: {
+        testCancel: 'After editing node addresses, SSH settings or key filter, what do Test, Apply, OK, Cancel and Escape retain?',
+        errorSuccessRestart: 'How are incomplete node list, SSH failure and cluster redirection shown, what keys succeed, and which settings survive restart?',
+      },
+      'url-only': {
+        testCancel: 'After editing User, Password, URL or key filter, what do Test, Apply, OK, Cancel and Escape retain?',
+        errorSuccessRestart: 'How do malformed URL and authentication failure appear, what keys succeed, and which URL and key settings survive restart?',
+      },
+    },
+    unresolvedForInstalledComparison: [
+      'actual standalone, cluster and URL-only field layout, key-filter defaults and generated URL changes',
+      'cluster node discovery, SSH tunneling and CONFIG GET databases fallback outcomes',
+      'driver acquisition, Test/Apply/OK/Cancel/Escape and failure-state retention',
+      'selected database, key filter, credential policy and reconnect behavior after restart',
+    ],
+  },
   26: {
     ...commonP0Details,
     supportedServerVersions: null,
@@ -473,7 +655,7 @@ function branchAcceptanceCases(number, details, referenceArticle, articleHash) {
   return details.connectionTypes.map(branch => {
     const authentication = details.authenticationByConnectionType[branch.key];
     if (!authentication || !branch.fields?.length || !branch.uiLabel || !branch.urlBehavior) {
-      throw new Error(`P0 ${number}/${branch.key} has no documented field and authentication inventory.`);
+      throw new Error(`Provider ${number}/${branch.key} has no documented field and authentication inventory.`);
     }
     return {
       id: `DG-PROV-CONNECT-${String(number).padStart(3, '0')}/mode/${branch.key}`,
@@ -492,12 +674,18 @@ function branchAcceptanceCases(number, details, referenceArticle, articleHash) {
         }, installedOriginalResult: 'not-observed', installedRocketbrainResult: 'not-compared' },
         { check: 'authentication-menu-and-conditional-fields', documented: {
           choices: authentication, evidence: authentication.length ? 'listed' : 'not-enumerated',
+          ...(details.conditionalFieldsByAuthentication
+            ? { conditionalFieldsByAuthentication: details.conditionalFieldsByAuthentication } : {}),
         }, installedOriginalResult: 'not-observed', installedRocketbrainResult: 'not-compared' },
         { check: 'url-after-field-edit', documented: { behavior: branch.urlBehavior },
           installedOriginalResult: 'not-observed', installedRocketbrainResult: 'not-compared' },
-        { check: 'test-apply-ok-cancel-escape', documented: null,
+        { check: 'test-apply-ok-cancel-escape', documented: details.documentedOutcomeFlow
+          ? { officialFlow: details.documentedOutcomeFlow,
+            installedQuestion: details.modeOutcomeQuestions[branch.key].testCancel } : null,
           installedOriginalResult: 'not-observed', installedRocketbrainResult: 'not-compared' },
-        { check: 'error-success-restart', documented: null,
+        { check: 'error-success-restart', documented: details.documentedOutcomeFlow
+          ? { officialFlow: details.documentedOutcomeFlow,
+            installedQuestion: details.modeOutcomeQuestions[branch.key].errorSuccessRestart } : null,
           installedOriginalResult: 'not-observed', installedRocketbrainResult: 'not-compared' },
       ],
     };
