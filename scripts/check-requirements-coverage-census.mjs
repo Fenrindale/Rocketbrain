@@ -281,7 +281,9 @@ const p0DocumentedConnectionTypes = new Map([
 ]);
 assert.equal(p0DocumentedConnectionTypes.size, 7);
 const p1DocumentedConnectionTypes = new Map([
+  ['Amazon DocumentDB', ['default', 'url-only']],
   ['Amazon DynamoDB', ['default', 'url-only']],
+  ['Amazon Redshift', ['default', 'iam-cluster-region', 'url-only']],
   ['Apache Derby', ['embedded-file', 'embedded-in-memory', 'embedded-url-only',
     'remote-default', 'remote-url-only']],
   ['Azure SQL Database', ['default', 'url-only']],
@@ -292,19 +294,26 @@ const p1DocumentedConnectionTypes = new Map([
   ['Redis', ['standalone', 'cluster', 'url-only']],
   ['Snowflake', ['default', 'url-only']],
 ]);
-assert.equal(p1DocumentedConnectionTypes.size, 9);
+assert.equal(p1DocumentedConnectionTypes.size, 11);
+const p2DocumentedConnectionTypes = new Map([
+  ['Apache Cassandra', ['default', 'url-only']],
+]);
+assert.equal(p2DocumentedConnectionTypes.size, 1);
 const p0DocumentedPorts = new Map([
   ['MariaDB', 3306], ['Microsoft SQL Server', 1433],
   ['Microsoft SQL Server LocalDB', null], ['MySQL', 3306],
   ['Oracle', 1521], ['PostgreSQL', 5432], ['SQLite', null],
 ]);
 const p1DocumentedPorts = new Map([
-  ['Amazon DynamoDB', null], ['Apache Derby', 1527],
+  ['Amazon DocumentDB', 27017], ['Amazon DynamoDB', null],
+  ['Amazon Redshift', 5439], ['Apache Derby', 1527],
   ['Azure SQL Database', 10000], ['DuckDB', null], ['Google BigQuery', 443],
   ['H2', 9092], ['MongoDB', 27017], ['Redis', 6379], ['Snowflake', 443],
 ]);
+const p2DocumentedPorts = new Map([['Apache Cassandra', 9042]]);
 let p0BranchAcceptanceCases = 0;
 let p1BranchAcceptanceCases = 0;
+let p2BranchAcceptanceCases = 0;
 for (const [index, contract] of connectionContracts.entries()) {
   const provider = providerMatrix.providers[index];
   assert.equal(contract.id, `DG-PROV-CONNECT-${String(index + 1).padStart(3, '0')}`);
@@ -336,7 +345,8 @@ for (const [index, contract] of connectionContracts.entries()) {
   assert.equal(contract.priority === 'P0', p0DocumentedConnectionTypes.has(contract.provider),
     `${contract.id} P0 source inventory mismatch`);
   const documentedModes = p0DocumentedConnectionTypes.get(contract.provider)
-    ?? p1DocumentedConnectionTypes.get(contract.provider);
+    ?? p1DocumentedConnectionTypes.get(contract.provider)
+    ?? p2DocumentedConnectionTypes.get(contract.provider);
   if (documentedModes) {
     assert.equal(detail?.evidenceKind, 'official-2026.3-documentation');
     assert.deepEqual(detail.connectionTypes.map((branch) => branch.key),
@@ -345,7 +355,8 @@ for (const [index, contract] of connectionContracts.entries()) {
       documentedModes);
     assert.ok(detail.providerSpecificBranches.length >= 3);
     assert.equal(detail.defaultPort, p0DocumentedPorts.get(contract.provider)
-      ?? p1DocumentedPorts.get(contract.provider) ?? null);
+      ?? p1DocumentedPorts.get(contract.provider)
+      ?? p2DocumentedPorts.get(contract.provider) ?? null);
     assert.deepEqual(detail.commonDialogBranchSeeds.credentialStorage,
       ['Never', 'Until restart', 'For session', 'Forever']);
     if (contract.provider === 'DuckDB') {
@@ -376,7 +387,8 @@ for (const [index, contract] of connectionContracts.entries()) {
     assert.equal(cases.length, detail.connectionTypes.length,
       `${contract.id} lacks a mode-specific acceptance case`);
     if (contract.priority === 'P0') p0BranchAcceptanceCases += cases.length;
-    else p1BranchAcceptanceCases += cases.length;
+    else if (contract.priority === 'P1') p1BranchAcceptanceCases += cases.length;
+    else p2BranchAcceptanceCases += cases.length;
     for (const [modeIndex, branch] of detail.connectionTypes.entries()) {
       const modeCase = cases[modeIndex];
       assert.equal(modeCase.id, `${contract.id}/mode/${branch.key}`);
@@ -480,6 +492,31 @@ for (const [index, contract] of connectionContracts.entries()) {
     assert.ok(contract.provenance.officialUrls.includes(detail.branchSources['key-pair']));
     assert.ok(detail.unresolvedForInstalledComparison.some((item) => item.includes('browser SSO')));
   }
+  if (contract.provider === 'Amazon DocumentDB') {
+    assert.ok(detail.documentationConfidence.scramHashDescriptions.startsWith('ambiguous:'));
+    assert.ok(detail.documentationConfidence.serviceAuthenticationCompatibility.startsWith('unknown:'));
+    assert.ok(detail.providerSpecificBranches.some((branch) => branch.includes('retryWrites=false')));
+    assert.ok(detail.authenticationByConnectionType.default.includes('AWS IAM'));
+    assert.ok(detail.conditionalFieldsByAuthentication['SCRAM-SHA-256'].includes('Authentication database'));
+  }
+  if (contract.provider === 'Amazon Redshift') {
+    assert.deepEqual(detail.connectionTypes.map((branch) => branch.key),
+      ['default', 'iam-cluster-region', 'url-only']);
+    assert.ok(detail.documentationConfidence.samlPluginPath.includes('not an Authentication menu choice'));
+    assert.ok(detail.documentationConfidence.samlTutorialWording.startsWith('ambiguous:'));
+    assert.ok(detail.authenticationByConnectionType.default.includes('pgpass'));
+    assert.ok(detail.connectionTypes[1].fields.includes('Cluster'));
+    assert.ok(contract.provenance.officialUrls.includes(detail.branchSources.samlPlugin));
+  }
+  if (contract.provider === 'Apache Cassandra') {
+    assert.equal(contract.priority, 'P2');
+    assert.deepEqual(detail.connectionTypes.map((branch) => branch.key),
+      ['default', 'url-only']);
+    assert.ok(detail.connectionTypes[0].fields.includes('Keyspace'));
+    assert.ok(detail.documentationConfidence.sslDriverOptions.includes('not a third Connection type'));
+    assert.ok(detail.providerSpecificBranches.some((branch) => branch.includes('sslenabled=true')));
+    assert.ok(contract.provenance.officialUrls.includes(detail.branchSources.sslTutorial));
+  }
   if (contract.provider === 'Amazon DynamoDB') {
     assert.ok(detail.documentationConfidence.urlOnlyProfileVisibility.startsWith('ambiguous:'));
     assert.ok(detail.conditionalFieldsByAuthentication['AWS Profile'].includes('Profile'));
@@ -544,7 +581,8 @@ for (const [index, contract] of connectionContracts.entries()) {
     assert.ok(detail.urlExamples.some((url) => url.startsWith('jdbc:redis:cluster://')));
     assert.ok(detail.providerSpecificBranches.some((branch) => branch.includes('data editing is not supported')));
   }
-  if (['Amazon DynamoDB', 'Apache Derby', 'Google BigQuery',
+  if (['Amazon DocumentDB', 'Amazon DynamoDB', 'Amazon Redshift',
+    'Apache Cassandra', 'Apache Derby', 'Google BigQuery',
     'H2', 'MongoDB', 'Redis'].includes(contract.provider)) {
     assert.deepEqual(Object.keys(detail.modeOutcomeQuestions),
       detail.connectionTypes.map((branch) => branch.key));
@@ -583,8 +621,10 @@ for (const [index, contract] of connectionContracts.entries()) {
 }
 assert.equal(p0BranchAcceptanceCases, 19,
   'P0 documented connection modes must not be conflated with 357 paired gates');
-assert.equal(p1BranchAcceptanceCases, 26,
+assert.equal(p1BranchAcceptanceCases, 31,
   'P1 documented connection modes must not be conflated with 357 paired gates');
+assert.equal(p2BranchAcceptanceCases, 2,
+  'P2 documented connection modes must not be conflated with 357 paired gates');
 assert.equal(ledger.counts.providerConnectionCurrentPairedObservedGateCells,
   connectionContracts.reduce((total, row) => total + gateKeys.filter((gate) =>
     row.currentVerification.pairedSameConditions[gate] === 'observed').length, 0));

@@ -25,10 +25,10 @@ const article = (slug) => `https://www.jetbrains.com/help/datagrip/2026.3/${slug
 // Branch names below are only the provider-specific cases already named in the
 // official-document proposal. An omitted branch is unknown, not unsupported.
 const documentedVariants = {
-  1: ['mongodb-compatible', 'retrywrites-disabled'],
+  1: ['default', 'url-only', 'mongodb-compatible', 'retrywrites-disabled'],
   2: ['default', 'url-only', 'aws-profile', 'local-endpoint'],
-  3: ['aws-authentication'],
-  4: ['no-auth', 'keyspace'],
+  3: ['default', 'iam-cluster-region', 'url-only', 'aws-authentication', 'saml-browser-plugin'],
+  4: ['default', 'url-only', 'no-auth', 'keyspace', 'ssl-driver-options'],
   5: ['embedded-file', 'embedded-in-memory', 'embedded-url-only',
     'remote-default', 'remote-url-only'],
   7: ['default', 'url-only', 'entra-password', 'entra-interactive', 'entra-integrated'],
@@ -50,8 +50,12 @@ const documentedVariants = {
   27: ['file', 'url-only', 'wsl-file', 'memory-url'],
 };
 const variantAdditionalUrls = {
+  1: [article('configuring-ssh-and-ssl'), article('jdbc-drivers')],
   2: [article('clouds'), article('configuring-ssh-and-ssl'), article('jdbc-drivers')],
-  3: [article('clouds')],
+  3: [article('clouds'), article('create-amazon-redshift-data-source-with-saml-authentication'),
+    article('configuring-ssh-and-ssl'), article('jdbc-drivers')],
+  4: [article('how-to-connect-to-cassandra-with-ssl'),
+    article('configuring-ssh-and-ssl'), article('jdbc-drivers')],
   5: [article('configuring-ssh-and-ssl'), article('jdbc-drivers')],
   13: [article('connect-to-bigquery'), article('configuring-ssh-and-ssl'), article('jdbc-drivers')],
   15: [article('configuring-ssh-and-ssl'), article('jdbc-drivers')],
@@ -337,6 +341,68 @@ const p0ConnectionDetails = {
   },
 };
 const p1ConnectionDetails = {
+  1: {
+    ...commonP0Details,
+    documentationConfidence: {
+      modesFieldsAndAuthentication: 'high: directly listed in the 2026.3 provider article',
+      scramHashDescriptions: 'ambiguous: article reverses SHA-1 and SHA-256 in its SCRAM descriptions',
+      serviceAuthenticationCompatibility: 'unknown: article lists MongoDB authentication choices without proving every one works with the DocumentDB service',
+      installedUiAndResults: 'unknown: original and Rocketbrain have not been paired',
+    },
+    supportedServerVersions: null,
+    defaultPort: 27017,
+    connectionTypes: [
+      { key: 'default', uiLabel: 'default', fields: ['Host', 'Port', 'Database', 'URL'],
+        urlBehavior: 'separate fields generate an editable mongodb:// connection string' },
+      { key: 'url-only', uiLabel: 'URL only', fields: ['User', 'Password', 'URL'],
+        urlBehavior: 'entered connection string is used as is and retained in plain text' },
+    ],
+    authenticationByConnectionType: Object.fromEntries(
+      ['default', 'url-only'].map(key =>
+        [key, ['User & Password', 'SCRAM-SHA-1', 'SCRAM-SHA-256', 'AWS IAM',
+          'x.509', 'GSSAPI (Kerberos)', 'Plain (LDAP)', 'No auth']])),
+    conditionalFieldsByAuthentication: {
+      'User & Password': ['User', 'Password'],
+      'SCRAM-SHA-1': ['User', 'Password', 'Authentication database'],
+      'SCRAM-SHA-256': ['User', 'Password', 'Authentication database'],
+      'AWS IAM': ['AWS access key id', 'AWS secret access key', 'AWS session token'],
+      'GSSAPI (Kerberos)': ['Principal', 'Service name', 'Service realm', 'Canonicalize host name'],
+      'No auth': [],
+    },
+    conditionalFieldsEvidence: 'Only fields explicitly listed in the provider article are mapped. x.509 and Plain (LDAP) General-field visibility is not established.',
+    providerSpecificBranches: [
+      'The Amazon DocumentDB driver notes retryWrites=false because the service does not support retryable writes; actual generated URL and driver state remain to be observed.',
+      'The article lists MongoDB authentication choices; service support for each method is not inferred from the menu list.',
+      'SCRAM uses User, Password and Authentication database, with authSource as a URL alternative when it differs from the target database.',
+      'AWS IAM names access key id, secret access key and session token; GSSAPI names Principal, Service name, Service realm and Canonicalize host name.',
+      'More Options can enable Read preference and Replica set.',
+      'The article reverses SHA-1/SHA-256 in its SCRAM explanations, so only the method labels are treated as direct evidence.',
+      'URL only retains the entered connection string in plain text in settings, data source information and logs.',
+    ],
+    documentedOutcomeFlow: {
+      test: 'Test Connection link checks the supplied details.',
+      scope: 'Schemas can add databases beyond the default database.',
+      save: 'OK creates a data source in Database Explorer.',
+    },
+    modeOutcomeQuestions: {
+      default: {
+        testCancel: 'After editing Host, Port, Database or authentication, what do Test, Apply, OK, Cancel and Escape retain?',
+        errorSuccessRestart: 'How do unsupported retryable writes, invalid authSource, TLS and unavailable service appear, what database succeeds, and which settings survive restart?',
+      },
+      'url-only': {
+        testCancel: 'After editing User, Password or URL, what do Test, Apply, OK, Cancel and Escape retain?',
+        errorSuccessRestart: 'How do missing retryWrites=false, malformed URL and authentication failure appear, what database succeeds, and which URL settings survive restart?',
+      },
+    },
+    urlExamples: ['mongodb://127.0.0.1:27017/myDatabase',
+      'mongodb://localhost:27017/local?authSource=admin'],
+    unresolvedForInstalledComparison: [
+      'actual retryWrites default, URL generation, conditional authentication fields and More Options',
+      'service compatibility and observed failures for listed authentication methods',
+      'driver acquisition, Test/Apply/OK/Cancel/Escape and failure-state retention',
+      'selected database, URL, driver and credential policy after restart',
+    ],
+  },
   2: {
     ...commonP0Details,
     documentationConfidence: {
@@ -389,6 +455,73 @@ const p1ConnectionDetails = {
       'profile lookup, local endpoint, region and permission error or cancel outcomes',
       'driver acquisition, Test/Apply/OK/Cancel/Escape and failure-state retention',
       'saved scope, profile selection and credential policy after restart',
+    ],
+  },
+  3: {
+    ...commonP0Details,
+    documentationConfidence: {
+      modesFieldsAndAuthentication: 'high: directly listed in the 2026.3 provider article',
+      samlPluginPath: 'high: separate official 2026.3 tutorial; not an Authentication menu choice',
+      samlTutorialWording: 'ambiguous: tutorial mistakenly says Redis account in its Redshift Host step',
+      urlOnlyUserPasswordVisibility: 'uncertain: global procedure names User and Password after the URL-only steps',
+      installedUiAndResults: 'unknown: original and Rocketbrain have not been paired',
+    },
+    supportedServerVersions: null,
+    defaultPort: 5439,
+    connectionTypes: [
+      { key: 'default', uiLabel: 'default', fields: ['Host', 'Port', 'Database', 'URL'],
+        urlBehavior: 'separate fields generate an editable jdbc:redshift:// URL' },
+      { key: 'iam-cluster-region', uiLabel: 'IAM cluster/region',
+        fields: ['Database', 'Region', 'Cluster', 'URL'],
+        urlBehavior: 'Database, Region and Cluster generate an editable jdbc:redshift:iam:// URL' },
+      { key: 'url-only', uiLabel: 'URL only', fields: ['User', 'Password', 'URL'],
+        urlBehavior: 'entered JDBC URL is used as is and retained in plain text' },
+    ],
+    authenticationByConnectionType: Object.fromEntries(
+      ['default', 'iam-cluster-region', 'url-only'].map(key =>
+        [key, ['pgpass', 'User & Password', 'AWS Profile', 'No auth']])),
+    conditionalFieldsByAuthentication: {
+      'User & Password': ['User', 'Password'],
+      'AWS Profile': ['Profile'],
+      'No auth': [],
+    },
+    conditionalFieldsEvidence: 'The provider article specifies a pgpass file in the user home directory, not a provider-specific path field.',
+    providerSpecificBranches: [
+      'An existing Amazon Redshift cluster is a prerequisite; a private cluster may be accessed through an EC2 SSH tunnel.',
+      'IAM cluster/region uses Database, Region and Cluster rather than Host and Port, with a jdbc:redshift:iam:// URL.',
+      'pgpass reads a password file, AWS Profile reads a named profile, and User & Password uses separate fields.',
+      'The separate SAML tutorial adds BrowserSamlCredentialsProvider plugin_name, login_url and optional idp_response_timeout to the JDBC URL, then Test opens a browser login.',
+      'The SAML tutorial is a URL/plugin workflow, not evidence of a SAML item in the Authentication menu; it also mistakenly says Redis account in a Redshift step.',
+      'Schemas can include additional databases, schemas and shared databases; internal system schemas and template databases have documented controls.',
+      'URL only retains the entered JDBC URL in plain text in settings, data source information and logs.',
+    ],
+    branchSources: { samlPlugin: article('create-amazon-redshift-data-source-with-saml-authentication') },
+    documentedOutcomeFlow: {
+      test: 'Test Connection link checks the supplied details; the SAML tutorial opens a browser login during Test.',
+      scope: 'Schemas can add databases, schemas and shared databases.',
+      save: 'OK creates a data source in Database Explorer.',
+    },
+    modeOutcomeQuestions: {
+      default: {
+        testCancel: 'After editing Host, Port, Database, pgpass/Profile or SAML URL properties, what do Test, Apply, OK, Cancel and Escape retain?',
+        errorSuccessRestart: 'How do unreachable private cluster, SSH failure, missing pgpass and canceled SAML login appear, what source succeeds, and which settings survive restart?',
+      },
+      'iam-cluster-region': {
+        testCancel: 'After editing Database, Region, Cluster or AWS Profile, what do Test, Apply, OK, Cancel and Escape retain?',
+        errorSuccessRestart: 'How do wrong region or cluster, missing profile and denied IAM permission appear, what source succeeds, and which settings survive restart?',
+      },
+      'url-only': {
+        testCancel: 'Are User and Password visible beside URL, and after editing them what do Test, Apply, OK, Cancel and Escape retain?',
+        errorSuccessRestart: 'How do malformed URL and canceled or timed-out SAML browser login appear, what source succeeds, and which URL or credentials survive restart?',
+      },
+    },
+    urlExamples: ['jdbc:redshift://server.redshift.amazonaws.com:5439/myDatabase',
+      'jdbc:redshift:iam://example-cluster:eu-south-2/example-database'],
+    unresolvedForInstalledComparison: [
+      'actual IAM mode layout, URL-only credentials, pgpass and Profile fields',
+      'SAML plugin, browser cancellation, private cluster SSH and IAM failure results',
+      'driver acquisition, Test/Apply/OK/Cancel/Escape and failure-state retention',
+      'selected databases, shared schemas, profile and credential policy after restart',
     ],
   },
   5: {
@@ -816,6 +949,64 @@ const p1ConnectionDetails = {
     ],
   },
 };
+const p2ConnectionDetails = {
+  4: {
+    ...commonP0Details,
+    documentationConfidence: {
+      modesFieldsAndAuthentication: 'high: directly listed in the 2026.3 provider article',
+      sslDriverOptions: 'high: separate official 2026.3 SSL tutorial; not a third Connection type',
+      installedUiAndResults: 'unknown: original and Rocketbrain have not been paired',
+    },
+    supportedServerVersions: '2.1-5',
+    defaultPort: 9042,
+    connectionTypes: [
+      { key: 'default', uiLabel: 'default', fields: ['Host', 'Port', 'Keyspace', 'URL'],
+        urlBehavior: 'Host, Port and Keyspace generate an editable jdbc:cassandra:// URL' },
+      { key: 'url-only', uiLabel: 'URL only', fields: ['User', 'Password', 'URL'],
+        urlBehavior: 'entered JDBC URL is used as is and retained in plain text' },
+    ],
+    authenticationByConnectionType: {
+      default: ['User & Password', 'No auth'],
+      'url-only': ['User & Password', 'No auth'],
+    },
+    conditionalFieldsByAuthentication: {
+      'User & Password': ['User', 'Password'],
+      'No auth': [],
+    },
+    providerSpecificBranches: [
+      'Keyspace is a first-class default-mode field, and Port is documented as 9042.',
+      'The article documents requesttimeout, connecttimeout, localdatacenter, consistency, tcpnodelay, keepalive and reconnection as JDBC URL parameters.',
+      'The separate SSL tutorial requires driver version 1.3 or later, Advanced driver VM options for truststore or keystore, and sslenabled=true in the JDBC URL.',
+      'The SSL tutorial is an extra driver and URL configuration path, not evidence of a third Connection type.',
+      'URL only retains the entered JDBC URL in plain text in settings, data source information and logs.',
+    ],
+    branchSources: { sslTutorial: article('how-to-connect-to-cassandra-with-ssl') },
+    documentedOutcomeFlow: {
+      test: 'Test Connection link checks the supplied details.',
+      scope: 'Schemas can add keyspaces beyond the default keyspace.',
+      save: 'OK creates a data source in Database Explorer.',
+    },
+    modeOutcomeQuestions: {
+      default: {
+        testCancel: 'After editing Host, Port, Keyspace, URL parameters or SSL driver options, what do Test, Apply, OK, Cancel and Escape retain?',
+        errorSuccessRestart: 'How do wrong datacenter, timeout, unavailable node and invalid truststore or keystore appear, what keyspaces succeed, and which settings survive restart?',
+      },
+      'url-only': {
+        testCancel: 'After editing User, Password, URL or sslenabled, what do Test, Apply, OK, Cancel and Escape retain?',
+        errorSuccessRestart: 'How do malformed URL, wrong keyspace and SSL or authentication failure appear, what keyspaces succeed, and which URL settings survive restart?',
+      },
+    },
+    urlExamples: ['jdbc:cassandra://127.0.0.1:9042/myKeyspace',
+      'jdbc:cassandra://127.0.0.1:9042/myKeyspace?requesttimeout=5000&connecttimeout=10000',
+      'jdbc:cassandra://localhost:9042/?sslenabled=true'],
+    unresolvedForInstalledComparison: [
+      'actual keyspace, URL-parameter, driver-version and SSL control visibility',
+      'SSL truststore or keystore, timeout, datacenter and unavailable-node errors',
+      'driver acquisition, Test/Apply/OK/Cancel/Escape and failure-state retention',
+      'selected keyspaces, URL, SSL settings and credential policy after restart',
+    ],
+  },
+};
 // These are direct observations of the untouched General page only. Opening a
 // Connection type menu, editing a field, clicking Test/Apply/Cancel and saving
 // a data source were not observed in these original-product captures.
@@ -950,7 +1141,8 @@ const contracts = inventory.vendorCoverage.map((vendor, index) => {
     throw new Error(`Provider ${number} has an inconsistent support tier or article.`);
   }
   const secondary = variantAdditionalUrls[number] ?? [];
-  const details = p0ConnectionDetails[number] ?? p1ConnectionDetails[number];
+  const details = p0ConnectionDetails[number] ?? p1ConnectionDetails[number]
+    ?? p2ConnectionDetails[number];
   const topic = officialTopicByUrl.get(proposed.officialUrl);
   if (details && (!topic?.officialHtmlCached || !/^[\da-f]{64}$/.test(topic.officialHtmlSha256))) {
     throw new Error(`Detailed provider ${number} lacks a cached official article hash.`);

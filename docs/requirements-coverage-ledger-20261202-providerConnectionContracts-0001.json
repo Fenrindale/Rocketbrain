@@ -9,18 +9,450 @@
       "supportTier": "complete",
       "priority": "P1",
       "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/documentdb.html",
-      "additionalOfficialUrls": [],
+      "additionalOfficialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/configuring-ssh-and-ssl.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html"
+      ],
       "documentedVariantKeys": [
+        "default",
+        "url-only",
         "mongodb-compatible",
         "retrywrites-disabled"
       ],
       "documentationScope": "provider-article-with-selected-branch-seeds",
       "unresolvedProviderDetails": [
-        "complete-authentication-and-connection-branch-inventory",
-        "all-default-field-values",
-        "driver-acquisition",
-        "error-and-persistence-results"
+        "actual retryWrites default, URL generation, conditional authentication fields and More Options",
+        "service compatibility and observed failures for listed authentication methods",
+        "driver acquisition, Test/Apply/OK/Cancel/Escape and failure-state retention",
+        "selected database, URL, driver and credential policy after restart"
       ],
+      "officialDocumentedConnectionDetails": {
+        "evidenceKind": "official-2026.3-documentation",
+        "entryRoutes": [
+          "File > New > Data Source > provider",
+          "Database Explorer > New > Data Source > provider",
+          "Data Sources and Drivers > Add > provider"
+        ],
+        "dialogTabs": [
+          "General",
+          "Options",
+          "SSH/SSL",
+          "Schemas",
+          "Advanced"
+        ],
+        "driverPreparation": [
+          "select default or another configured driver",
+          "download missing driver files or add custom driver JAR files"
+        ],
+        "commonDialogBranchSeeds": {
+          "credentialStorage": [
+            "Never",
+            "Until restart",
+            "For session",
+            "Forever"
+          ],
+          "credentialStorageSemantics": {
+            "Never": "prompt on every database connection",
+            "Until restart": "retain for this DataGrip process only",
+            "For session": "retain until the database connection is deactivated",
+            "Forever": "retain in DataGrip password storage across restarts"
+          },
+          "credentialStorageSettingsAction": "IDE Passwords Settings",
+          "passwordInput": [
+            "blank password",
+            "Set Empty context action"
+          ],
+          "ssh": [
+            "Use SSH tunnel",
+            "SSH configuration",
+            "local port"
+          ],
+          "ssl": [
+            "Use SSL",
+            "CA file or truststore",
+            "client certificate and key",
+            "Require",
+            "Verify CA",
+            "Full Verification"
+          ],
+          "advanced": [
+            "driver properties",
+            "VM options",
+            "environment variables"
+          ],
+          "finish": [
+            "Test Connection",
+            "Schemas selection",
+            "OK",
+            "Database Explorer data source"
+          ]
+        },
+        "commonSources": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/configuring-ssh-and-ssl.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html"
+        ],
+        "scopeCaution": "Common-dialog controls are documented globally; exact provider-conditional visibility, defaults and outcomes require installed observation.",
+        "documentationConfidence": {
+          "modesFieldsAndAuthentication": "high: directly listed in the 2026.3 provider article",
+          "scramHashDescriptions": "ambiguous: article reverses SHA-1 and SHA-256 in its SCRAM descriptions",
+          "serviceAuthenticationCompatibility": "unknown: article lists MongoDB authentication choices without proving every one works with the DocumentDB service",
+          "installedUiAndResults": "unknown: original and Rocketbrain have not been paired"
+        },
+        "supportedServerVersions": null,
+        "defaultPort": 27017,
+        "connectionTypes": [
+          {
+            "key": "default",
+            "uiLabel": "default",
+            "fields": [
+              "Host",
+              "Port",
+              "Database",
+              "URL"
+            ],
+            "urlBehavior": "separate fields generate an editable mongodb:// connection string"
+          },
+          {
+            "key": "url-only",
+            "uiLabel": "URL only",
+            "fields": [
+              "User",
+              "Password",
+              "URL"
+            ],
+            "urlBehavior": "entered connection string is used as is and retained in plain text"
+          }
+        ],
+        "authenticationByConnectionType": {
+          "default": [
+            "User & Password",
+            "SCRAM-SHA-1",
+            "SCRAM-SHA-256",
+            "AWS IAM",
+            "x.509",
+            "GSSAPI (Kerberos)",
+            "Plain (LDAP)",
+            "No auth"
+          ],
+          "url-only": [
+            "User & Password",
+            "SCRAM-SHA-1",
+            "SCRAM-SHA-256",
+            "AWS IAM",
+            "x.509",
+            "GSSAPI (Kerberos)",
+            "Plain (LDAP)",
+            "No auth"
+          ]
+        },
+        "conditionalFieldsByAuthentication": {
+          "User & Password": [
+            "User",
+            "Password"
+          ],
+          "SCRAM-SHA-1": [
+            "User",
+            "Password",
+            "Authentication database"
+          ],
+          "SCRAM-SHA-256": [
+            "User",
+            "Password",
+            "Authentication database"
+          ],
+          "AWS IAM": [
+            "AWS access key id",
+            "AWS secret access key",
+            "AWS session token"
+          ],
+          "GSSAPI (Kerberos)": [
+            "Principal",
+            "Service name",
+            "Service realm",
+            "Canonicalize host name"
+          ],
+          "No auth": []
+        },
+        "conditionalFieldsEvidence": "Only fields explicitly listed in the provider article are mapped. x.509 and Plain (LDAP) General-field visibility is not established.",
+        "providerSpecificBranches": [
+          "The Amazon DocumentDB driver notes retryWrites=false because the service does not support retryable writes; actual generated URL and driver state remain to be observed.",
+          "The article lists MongoDB authentication choices; service support for each method is not inferred from the menu list.",
+          "SCRAM uses User, Password and Authentication database, with authSource as a URL alternative when it differs from the target database.",
+          "AWS IAM names access key id, secret access key and session token; GSSAPI names Principal, Service name, Service realm and Canonicalize host name.",
+          "More Options can enable Read preference and Replica set.",
+          "The article reverses SHA-1/SHA-256 in its SCRAM explanations, so only the method labels are treated as direct evidence.",
+          "URL only retains the entered connection string in plain text in settings, data source information and logs."
+        ],
+        "documentedOutcomeFlow": {
+          "test": "Test Connection link checks the supplied details.",
+          "scope": "Schemas can add databases beyond the default database.",
+          "save": "OK creates a data source in Database Explorer."
+        },
+        "modeOutcomeQuestions": {
+          "default": {
+            "testCancel": "After editing Host, Port, Database or authentication, what do Test, Apply, OK, Cancel and Escape retain?",
+            "errorSuccessRestart": "How do unsupported retryable writes, invalid authSource, TLS and unavailable service appear, what database succeeds, and which settings survive restart?"
+          },
+          "url-only": {
+            "testCancel": "After editing User, Password or URL, what do Test, Apply, OK, Cancel and Escape retain?",
+            "errorSuccessRestart": "How do missing retryWrites=false, malformed URL and authentication failure appear, what database succeeds, and which URL settings survive restart?"
+          }
+        },
+        "urlExamples": [
+          "mongodb://127.0.0.1:27017/myDatabase",
+          "mongodb://localhost:27017/local?authSource=admin"
+        ],
+        "unresolvedForInstalledComparison": [
+          "actual retryWrites default, URL generation, conditional authentication fields and More Options",
+          "service compatibility and observed failures for listed authentication methods",
+          "driver acquisition, Test/Apply/OK/Cancel/Escape and failure-state retention",
+          "selected database, URL, driver and credential policy after restart"
+        ],
+        "referenceArticleHtmlSha256": "a41f8df9ed34f12fa371a0b80df212f5ab9221c154713f86b2dac311427a899d",
+        "documentedBranchAcceptanceCases": [
+          {
+            "id": "DG-PROV-CONNECT-001/mode/default",
+            "connectionTypeKey": "default",
+            "documentedConnectionTypeLabel": "default",
+            "documentedFieldNames": [
+              "Host",
+              "Port",
+              "Database",
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [
+              "User & Password",
+              "SCRAM-SHA-1",
+              "SCRAM-SHA-256",
+              "AWS IAM",
+              "x.509",
+              "GSSAPI (Kerberos)",
+              "Plain (LDAP)",
+              "No auth"
+            ],
+            "authenticationEvidence": "listed-in-provider-article",
+            "documentedUrlBehavior": "separate fields generate an editable mongodb:// connection string",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/documentdb.html",
+            "sourceArticleHtmlSha256": "a41f8df9ed34f12fa371a0b80df212f5ab9221c154713f86b2dac311427a899d",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "default",
+                  "fieldNames": [
+                    "Host",
+                    "Port",
+                    "Database",
+                    "URL"
+                  ]
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [
+                    "User & Password",
+                    "SCRAM-SHA-1",
+                    "SCRAM-SHA-256",
+                    "AWS IAM",
+                    "x.509",
+                    "GSSAPI (Kerberos)",
+                    "Plain (LDAP)",
+                    "No auth"
+                  ],
+                  "evidence": "listed",
+                  "conditionalFieldsByAuthentication": {
+                    "User & Password": [
+                      "User",
+                      "Password"
+                    ],
+                    "SCRAM-SHA-1": [
+                      "User",
+                      "Password",
+                      "Authentication database"
+                    ],
+                    "SCRAM-SHA-256": [
+                      "User",
+                      "Password",
+                      "Authentication database"
+                    ],
+                    "AWS IAM": [
+                      "AWS access key id",
+                      "AWS secret access key",
+                      "AWS session token"
+                    ],
+                    "GSSAPI (Kerberos)": [
+                      "Principal",
+                      "Service name",
+                      "Service realm",
+                      "Canonicalize host name"
+                    ],
+                    "No auth": []
+                  }
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "separate fields generate an editable mongodb:// connection string"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add databases beyond the default database.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "After editing Host, Port, Database or authentication, what do Test, Apply, OK, Cancel and Escape retain?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add databases beyond the default database.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "How do unsupported retryable writes, invalid authSource, TLS and unavailable service appear, what database succeeds, and which settings survive restart?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          },
+          {
+            "id": "DG-PROV-CONNECT-001/mode/url-only",
+            "connectionTypeKey": "url-only",
+            "documentedConnectionTypeLabel": "URL only",
+            "documentedFieldNames": [
+              "User",
+              "Password",
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [
+              "User & Password",
+              "SCRAM-SHA-1",
+              "SCRAM-SHA-256",
+              "AWS IAM",
+              "x.509",
+              "GSSAPI (Kerberos)",
+              "Plain (LDAP)",
+              "No auth"
+            ],
+            "authenticationEvidence": "listed-in-provider-article",
+            "documentedUrlBehavior": "entered connection string is used as is and retained in plain text",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/documentdb.html",
+            "sourceArticleHtmlSha256": "a41f8df9ed34f12fa371a0b80df212f5ab9221c154713f86b2dac311427a899d",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "URL only",
+                  "fieldNames": [
+                    "User",
+                    "Password",
+                    "URL"
+                  ]
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [
+                    "User & Password",
+                    "SCRAM-SHA-1",
+                    "SCRAM-SHA-256",
+                    "AWS IAM",
+                    "x.509",
+                    "GSSAPI (Kerberos)",
+                    "Plain (LDAP)",
+                    "No auth"
+                  ],
+                  "evidence": "listed",
+                  "conditionalFieldsByAuthentication": {
+                    "User & Password": [
+                      "User",
+                      "Password"
+                    ],
+                    "SCRAM-SHA-1": [
+                      "User",
+                      "Password",
+                      "Authentication database"
+                    ],
+                    "SCRAM-SHA-256": [
+                      "User",
+                      "Password",
+                      "Authentication database"
+                    ],
+                    "AWS IAM": [
+                      "AWS access key id",
+                      "AWS secret access key",
+                      "AWS session token"
+                    ],
+                    "GSSAPI (Kerberos)": [
+                      "Principal",
+                      "Service name",
+                      "Service realm",
+                      "Canonicalize host name"
+                    ],
+                    "No auth": []
+                  }
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "entered connection string is used as is and retained in plain text"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add databases beyond the default database.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "After editing User, Password or URL, what do Test, Apply, OK, Cancel and Escape retain?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add databases beyond the default database.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "How do missing retryWrites=false, malformed URL and authentication failure appear, what database succeeds, and which URL settings survive restart?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          }
+        ]
+      },
       "gates": {
         "entryPoint": {
           "requirement": "Open Amazon DocumentDB from its provider entry and record the exact File, Database Explorer and central-dialog entry route.",
@@ -58,7 +490,9 @@
         "proposalFile": "docs/datagrip-provider-specific-census-proposal-20261203.md",
         "officialUrls": [
           "https://www.jetbrains.com/help/datagrip/2026.3/documentdb.html",
-          "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html"
+          "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/configuring-ssh-and-ssl.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html"
         ],
         "documentationLevel": "provider-article-with-selected-branch-seeds"
       },
@@ -460,18 +894,494 @@
       "priority": "P1",
       "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/amazon-redshift.html",
       "additionalOfficialUrls": [
-        "https://www.jetbrains.com/help/datagrip/2026.3/clouds.html"
+        "https://www.jetbrains.com/help/datagrip/2026.3/clouds.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/create-amazon-redshift-data-source-with-saml-authentication.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/configuring-ssh-and-ssl.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html"
       ],
       "documentedVariantKeys": [
-        "aws-authentication"
+        "default",
+        "iam-cluster-region",
+        "url-only",
+        "aws-authentication",
+        "saml-browser-plugin"
       ],
       "documentationScope": "provider-article-with-selected-branch-seeds",
       "unresolvedProviderDetails": [
-        "complete-authentication-and-connection-branch-inventory",
-        "all-default-field-values",
-        "driver-acquisition",
-        "error-and-persistence-results"
+        "actual IAM mode layout, URL-only credentials, pgpass and Profile fields",
+        "SAML plugin, browser cancellation, private cluster SSH and IAM failure results",
+        "driver acquisition, Test/Apply/OK/Cancel/Escape and failure-state retention",
+        "selected databases, shared schemas, profile and credential policy after restart"
       ],
+      "officialDocumentedConnectionDetails": {
+        "evidenceKind": "official-2026.3-documentation",
+        "entryRoutes": [
+          "File > New > Data Source > provider",
+          "Database Explorer > New > Data Source > provider",
+          "Data Sources and Drivers > Add > provider"
+        ],
+        "dialogTabs": [
+          "General",
+          "Options",
+          "SSH/SSL",
+          "Schemas",
+          "Advanced"
+        ],
+        "driverPreparation": [
+          "select default or another configured driver",
+          "download missing driver files or add custom driver JAR files"
+        ],
+        "commonDialogBranchSeeds": {
+          "credentialStorage": [
+            "Never",
+            "Until restart",
+            "For session",
+            "Forever"
+          ],
+          "credentialStorageSemantics": {
+            "Never": "prompt on every database connection",
+            "Until restart": "retain for this DataGrip process only",
+            "For session": "retain until the database connection is deactivated",
+            "Forever": "retain in DataGrip password storage across restarts"
+          },
+          "credentialStorageSettingsAction": "IDE Passwords Settings",
+          "passwordInput": [
+            "blank password",
+            "Set Empty context action"
+          ],
+          "ssh": [
+            "Use SSH tunnel",
+            "SSH configuration",
+            "local port"
+          ],
+          "ssl": [
+            "Use SSL",
+            "CA file or truststore",
+            "client certificate and key",
+            "Require",
+            "Verify CA",
+            "Full Verification"
+          ],
+          "advanced": [
+            "driver properties",
+            "VM options",
+            "environment variables"
+          ],
+          "finish": [
+            "Test Connection",
+            "Schemas selection",
+            "OK",
+            "Database Explorer data source"
+          ]
+        },
+        "commonSources": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/configuring-ssh-and-ssl.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html"
+        ],
+        "scopeCaution": "Common-dialog controls are documented globally; exact provider-conditional visibility, defaults and outcomes require installed observation.",
+        "documentationConfidence": {
+          "modesFieldsAndAuthentication": "high: directly listed in the 2026.3 provider article",
+          "samlPluginPath": "high: separate official 2026.3 tutorial; not an Authentication menu choice",
+          "samlTutorialWording": "ambiguous: tutorial mistakenly says Redis account in its Redshift Host step",
+          "urlOnlyUserPasswordVisibility": "uncertain: global procedure names User and Password after the URL-only steps",
+          "installedUiAndResults": "unknown: original and Rocketbrain have not been paired"
+        },
+        "supportedServerVersions": null,
+        "defaultPort": 5439,
+        "connectionTypes": [
+          {
+            "key": "default",
+            "uiLabel": "default",
+            "fields": [
+              "Host",
+              "Port",
+              "Database",
+              "URL"
+            ],
+            "urlBehavior": "separate fields generate an editable jdbc:redshift:// URL"
+          },
+          {
+            "key": "iam-cluster-region",
+            "uiLabel": "IAM cluster/region",
+            "fields": [
+              "Database",
+              "Region",
+              "Cluster",
+              "URL"
+            ],
+            "urlBehavior": "Database, Region and Cluster generate an editable jdbc:redshift:iam:// URL"
+          },
+          {
+            "key": "url-only",
+            "uiLabel": "URL only",
+            "fields": [
+              "User",
+              "Password",
+              "URL"
+            ],
+            "urlBehavior": "entered JDBC URL is used as is and retained in plain text"
+          }
+        ],
+        "authenticationByConnectionType": {
+          "default": [
+            "pgpass",
+            "User & Password",
+            "AWS Profile",
+            "No auth"
+          ],
+          "iam-cluster-region": [
+            "pgpass",
+            "User & Password",
+            "AWS Profile",
+            "No auth"
+          ],
+          "url-only": [
+            "pgpass",
+            "User & Password",
+            "AWS Profile",
+            "No auth"
+          ]
+        },
+        "conditionalFieldsByAuthentication": {
+          "User & Password": [
+            "User",
+            "Password"
+          ],
+          "AWS Profile": [
+            "Profile"
+          ],
+          "No auth": []
+        },
+        "conditionalFieldsEvidence": "The provider article specifies a pgpass file in the user home directory, not a provider-specific path field.",
+        "providerSpecificBranches": [
+          "An existing Amazon Redshift cluster is a prerequisite; a private cluster may be accessed through an EC2 SSH tunnel.",
+          "IAM cluster/region uses Database, Region and Cluster rather than Host and Port, with a jdbc:redshift:iam:// URL.",
+          "pgpass reads a password file, AWS Profile reads a named profile, and User & Password uses separate fields.",
+          "The separate SAML tutorial adds BrowserSamlCredentialsProvider plugin_name, login_url and optional idp_response_timeout to the JDBC URL, then Test opens a browser login.",
+          "The SAML tutorial is a URL/plugin workflow, not evidence of a SAML item in the Authentication menu; it also mistakenly says Redis account in a Redshift step.",
+          "Schemas can include additional databases, schemas and shared databases; internal system schemas and template databases have documented controls.",
+          "URL only retains the entered JDBC URL in plain text in settings, data source information and logs."
+        ],
+        "branchSources": {
+          "samlPlugin": "https://www.jetbrains.com/help/datagrip/2026.3/create-amazon-redshift-data-source-with-saml-authentication.html"
+        },
+        "documentedOutcomeFlow": {
+          "test": "Test Connection link checks the supplied details; the SAML tutorial opens a browser login during Test.",
+          "scope": "Schemas can add databases, schemas and shared databases.",
+          "save": "OK creates a data source in Database Explorer."
+        },
+        "modeOutcomeQuestions": {
+          "default": {
+            "testCancel": "After editing Host, Port, Database, pgpass/Profile or SAML URL properties, what do Test, Apply, OK, Cancel and Escape retain?",
+            "errorSuccessRestart": "How do unreachable private cluster, SSH failure, missing pgpass and canceled SAML login appear, what source succeeds, and which settings survive restart?"
+          },
+          "iam-cluster-region": {
+            "testCancel": "After editing Database, Region, Cluster or AWS Profile, what do Test, Apply, OK, Cancel and Escape retain?",
+            "errorSuccessRestart": "How do wrong region or cluster, missing profile and denied IAM permission appear, what source succeeds, and which settings survive restart?"
+          },
+          "url-only": {
+            "testCancel": "Are User and Password visible beside URL, and after editing them what do Test, Apply, OK, Cancel and Escape retain?",
+            "errorSuccessRestart": "How do malformed URL and canceled or timed-out SAML browser login appear, what source succeeds, and which URL or credentials survive restart?"
+          }
+        },
+        "urlExamples": [
+          "jdbc:redshift://server.redshift.amazonaws.com:5439/myDatabase",
+          "jdbc:redshift:iam://example-cluster:eu-south-2/example-database"
+        ],
+        "unresolvedForInstalledComparison": [
+          "actual IAM mode layout, URL-only credentials, pgpass and Profile fields",
+          "SAML plugin, browser cancellation, private cluster SSH and IAM failure results",
+          "driver acquisition, Test/Apply/OK/Cancel/Escape and failure-state retention",
+          "selected databases, shared schemas, profile and credential policy after restart"
+        ],
+        "referenceArticleHtmlSha256": "3a1a5b56b6093f23967cd9298af52fa42ad1f585ad3884e7e2ec9120d4d3898b",
+        "documentedBranchAcceptanceCases": [
+          {
+            "id": "DG-PROV-CONNECT-003/mode/default",
+            "connectionTypeKey": "default",
+            "documentedConnectionTypeLabel": "default",
+            "documentedFieldNames": [
+              "Host",
+              "Port",
+              "Database",
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [
+              "pgpass",
+              "User & Password",
+              "AWS Profile",
+              "No auth"
+            ],
+            "authenticationEvidence": "listed-in-provider-article",
+            "documentedUrlBehavior": "separate fields generate an editable jdbc:redshift:// URL",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/amazon-redshift.html",
+            "sourceArticleHtmlSha256": "3a1a5b56b6093f23967cd9298af52fa42ad1f585ad3884e7e2ec9120d4d3898b",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "default",
+                  "fieldNames": [
+                    "Host",
+                    "Port",
+                    "Database",
+                    "URL"
+                  ]
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [
+                    "pgpass",
+                    "User & Password",
+                    "AWS Profile",
+                    "No auth"
+                  ],
+                  "evidence": "listed",
+                  "conditionalFieldsByAuthentication": {
+                    "User & Password": [
+                      "User",
+                      "Password"
+                    ],
+                    "AWS Profile": [
+                      "Profile"
+                    ],
+                    "No auth": []
+                  }
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "separate fields generate an editable jdbc:redshift:// URL"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details; the SAML tutorial opens a browser login during Test.",
+                    "scope": "Schemas can add databases, schemas and shared databases.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "After editing Host, Port, Database, pgpass/Profile or SAML URL properties, what do Test, Apply, OK, Cancel and Escape retain?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details; the SAML tutorial opens a browser login during Test.",
+                    "scope": "Schemas can add databases, schemas and shared databases.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "How do unreachable private cluster, SSH failure, missing pgpass and canceled SAML login appear, what source succeeds, and which settings survive restart?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          },
+          {
+            "id": "DG-PROV-CONNECT-003/mode/iam-cluster-region",
+            "connectionTypeKey": "iam-cluster-region",
+            "documentedConnectionTypeLabel": "IAM cluster/region",
+            "documentedFieldNames": [
+              "Database",
+              "Region",
+              "Cluster",
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [
+              "pgpass",
+              "User & Password",
+              "AWS Profile",
+              "No auth"
+            ],
+            "authenticationEvidence": "listed-in-provider-article",
+            "documentedUrlBehavior": "Database, Region and Cluster generate an editable jdbc:redshift:iam:// URL",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/amazon-redshift.html",
+            "sourceArticleHtmlSha256": "3a1a5b56b6093f23967cd9298af52fa42ad1f585ad3884e7e2ec9120d4d3898b",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "IAM cluster/region",
+                  "fieldNames": [
+                    "Database",
+                    "Region",
+                    "Cluster",
+                    "URL"
+                  ]
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [
+                    "pgpass",
+                    "User & Password",
+                    "AWS Profile",
+                    "No auth"
+                  ],
+                  "evidence": "listed",
+                  "conditionalFieldsByAuthentication": {
+                    "User & Password": [
+                      "User",
+                      "Password"
+                    ],
+                    "AWS Profile": [
+                      "Profile"
+                    ],
+                    "No auth": []
+                  }
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "Database, Region and Cluster generate an editable jdbc:redshift:iam:// URL"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details; the SAML tutorial opens a browser login during Test.",
+                    "scope": "Schemas can add databases, schemas and shared databases.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "After editing Database, Region, Cluster or AWS Profile, what do Test, Apply, OK, Cancel and Escape retain?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details; the SAML tutorial opens a browser login during Test.",
+                    "scope": "Schemas can add databases, schemas and shared databases.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "How do wrong region or cluster, missing profile and denied IAM permission appear, what source succeeds, and which settings survive restart?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          },
+          {
+            "id": "DG-PROV-CONNECT-003/mode/url-only",
+            "connectionTypeKey": "url-only",
+            "documentedConnectionTypeLabel": "URL only",
+            "documentedFieldNames": [
+              "User",
+              "Password",
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [
+              "pgpass",
+              "User & Password",
+              "AWS Profile",
+              "No auth"
+            ],
+            "authenticationEvidence": "listed-in-provider-article",
+            "documentedUrlBehavior": "entered JDBC URL is used as is and retained in plain text",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/amazon-redshift.html",
+            "sourceArticleHtmlSha256": "3a1a5b56b6093f23967cd9298af52fa42ad1f585ad3884e7e2ec9120d4d3898b",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "URL only",
+                  "fieldNames": [
+                    "User",
+                    "Password",
+                    "URL"
+                  ]
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [
+                    "pgpass",
+                    "User & Password",
+                    "AWS Profile",
+                    "No auth"
+                  ],
+                  "evidence": "listed",
+                  "conditionalFieldsByAuthentication": {
+                    "User & Password": [
+                      "User",
+                      "Password"
+                    ],
+                    "AWS Profile": [
+                      "Profile"
+                    ],
+                    "No auth": []
+                  }
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "entered JDBC URL is used as is and retained in plain text"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details; the SAML tutorial opens a browser login during Test.",
+                    "scope": "Schemas can add databases, schemas and shared databases.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "Are User and Password visible beside URL, and after editing them what do Test, Apply, OK, Cancel and Escape retain?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details; the SAML tutorial opens a browser login during Test.",
+                    "scope": "Schemas can add databases, schemas and shared databases.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "How do malformed URL and canceled or timed-out SAML browser login appear, what source succeeds, and which URL or credentials survive restart?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          }
+        ]
+      },
       "gates": {
         "entryPoint": {
           "requirement": "Open Amazon Redshift from its provider entry and record the exact File, Database Explorer and central-dialog entry route.",
@@ -510,7 +1420,10 @@
         "officialUrls": [
           "https://www.jetbrains.com/help/datagrip/2026.3/amazon-redshift.html",
           "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
-          "https://www.jetbrains.com/help/datagrip/2026.3/clouds.html"
+          "https://www.jetbrains.com/help/datagrip/2026.3/clouds.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/create-amazon-redshift-data-source-with-saml-authentication.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/configuring-ssh-and-ssl.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html"
         ],
         "documentationLevel": "provider-article-with-selected-branch-seeds"
       },
@@ -522,18 +1435,353 @@
       "supportTier": "complete",
       "priority": "P2",
       "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/apache-cassandra.html",
-      "additionalOfficialUrls": [],
+      "additionalOfficialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/how-to-connect-to-cassandra-with-ssl.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/configuring-ssh-and-ssl.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html"
+      ],
       "documentedVariantKeys": [
+        "default",
+        "url-only",
         "no-auth",
-        "keyspace"
+        "keyspace",
+        "ssl-driver-options"
       ],
       "documentationScope": "provider-article-with-selected-branch-seeds",
       "unresolvedProviderDetails": [
-        "complete-authentication-and-connection-branch-inventory",
-        "all-default-field-values",
-        "driver-acquisition",
-        "error-and-persistence-results"
+        "actual keyspace, URL-parameter, driver-version and SSL control visibility",
+        "SSL truststore or keystore, timeout, datacenter and unavailable-node errors",
+        "driver acquisition, Test/Apply/OK/Cancel/Escape and failure-state retention",
+        "selected keyspaces, URL, SSL settings and credential policy after restart"
       ],
+      "officialDocumentedConnectionDetails": {
+        "evidenceKind": "official-2026.3-documentation",
+        "entryRoutes": [
+          "File > New > Data Source > provider",
+          "Database Explorer > New > Data Source > provider",
+          "Data Sources and Drivers > Add > provider"
+        ],
+        "dialogTabs": [
+          "General",
+          "Options",
+          "SSH/SSL",
+          "Schemas",
+          "Advanced"
+        ],
+        "driverPreparation": [
+          "select default or another configured driver",
+          "download missing driver files or add custom driver JAR files"
+        ],
+        "commonDialogBranchSeeds": {
+          "credentialStorage": [
+            "Never",
+            "Until restart",
+            "For session",
+            "Forever"
+          ],
+          "credentialStorageSemantics": {
+            "Never": "prompt on every database connection",
+            "Until restart": "retain for this DataGrip process only",
+            "For session": "retain until the database connection is deactivated",
+            "Forever": "retain in DataGrip password storage across restarts"
+          },
+          "credentialStorageSettingsAction": "IDE Passwords Settings",
+          "passwordInput": [
+            "blank password",
+            "Set Empty context action"
+          ],
+          "ssh": [
+            "Use SSH tunnel",
+            "SSH configuration",
+            "local port"
+          ],
+          "ssl": [
+            "Use SSL",
+            "CA file or truststore",
+            "client certificate and key",
+            "Require",
+            "Verify CA",
+            "Full Verification"
+          ],
+          "advanced": [
+            "driver properties",
+            "VM options",
+            "environment variables"
+          ],
+          "finish": [
+            "Test Connection",
+            "Schemas selection",
+            "OK",
+            "Database Explorer data source"
+          ]
+        },
+        "commonSources": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/configuring-ssh-and-ssl.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html"
+        ],
+        "scopeCaution": "Common-dialog controls are documented globally; exact provider-conditional visibility, defaults and outcomes require installed observation.",
+        "documentationConfidence": {
+          "modesFieldsAndAuthentication": "high: directly listed in the 2026.3 provider article",
+          "sslDriverOptions": "high: separate official 2026.3 SSL tutorial; not a third Connection type",
+          "installedUiAndResults": "unknown: original and Rocketbrain have not been paired"
+        },
+        "supportedServerVersions": "2.1-5",
+        "defaultPort": 9042,
+        "connectionTypes": [
+          {
+            "key": "default",
+            "uiLabel": "default",
+            "fields": [
+              "Host",
+              "Port",
+              "Keyspace",
+              "URL"
+            ],
+            "urlBehavior": "Host, Port and Keyspace generate an editable jdbc:cassandra:// URL"
+          },
+          {
+            "key": "url-only",
+            "uiLabel": "URL only",
+            "fields": [
+              "User",
+              "Password",
+              "URL"
+            ],
+            "urlBehavior": "entered JDBC URL is used as is and retained in plain text"
+          }
+        ],
+        "authenticationByConnectionType": {
+          "default": [
+            "User & Password",
+            "No auth"
+          ],
+          "url-only": [
+            "User & Password",
+            "No auth"
+          ]
+        },
+        "conditionalFieldsByAuthentication": {
+          "User & Password": [
+            "User",
+            "Password"
+          ],
+          "No auth": []
+        },
+        "providerSpecificBranches": [
+          "Keyspace is a first-class default-mode field, and Port is documented as 9042.",
+          "The article documents requesttimeout, connecttimeout, localdatacenter, consistency, tcpnodelay, keepalive and reconnection as JDBC URL parameters.",
+          "The separate SSL tutorial requires driver version 1.3 or later, Advanced driver VM options for truststore or keystore, and sslenabled=true in the JDBC URL.",
+          "The SSL tutorial is an extra driver and URL configuration path, not evidence of a third Connection type.",
+          "URL only retains the entered JDBC URL in plain text in settings, data source information and logs."
+        ],
+        "branchSources": {
+          "sslTutorial": "https://www.jetbrains.com/help/datagrip/2026.3/how-to-connect-to-cassandra-with-ssl.html"
+        },
+        "documentedOutcomeFlow": {
+          "test": "Test Connection link checks the supplied details.",
+          "scope": "Schemas can add keyspaces beyond the default keyspace.",
+          "save": "OK creates a data source in Database Explorer."
+        },
+        "modeOutcomeQuestions": {
+          "default": {
+            "testCancel": "After editing Host, Port, Keyspace, URL parameters or SSL driver options, what do Test, Apply, OK, Cancel and Escape retain?",
+            "errorSuccessRestart": "How do wrong datacenter, timeout, unavailable node and invalid truststore or keystore appear, what keyspaces succeed, and which settings survive restart?"
+          },
+          "url-only": {
+            "testCancel": "After editing User, Password, URL or sslenabled, what do Test, Apply, OK, Cancel and Escape retain?",
+            "errorSuccessRestart": "How do malformed URL, wrong keyspace and SSL or authentication failure appear, what keyspaces succeed, and which URL settings survive restart?"
+          }
+        },
+        "urlExamples": [
+          "jdbc:cassandra://127.0.0.1:9042/myKeyspace",
+          "jdbc:cassandra://127.0.0.1:9042/myKeyspace?requesttimeout=5000&connecttimeout=10000",
+          "jdbc:cassandra://localhost:9042/?sslenabled=true"
+        ],
+        "unresolvedForInstalledComparison": [
+          "actual keyspace, URL-parameter, driver-version and SSL control visibility",
+          "SSL truststore or keystore, timeout, datacenter and unavailable-node errors",
+          "driver acquisition, Test/Apply/OK/Cancel/Escape and failure-state retention",
+          "selected keyspaces, URL, SSL settings and credential policy after restart"
+        ],
+        "referenceArticleHtmlSha256": "fc2a0d4c115a540ebaaa87d434cfb672aec1b2271bbf88c1490ec8b43acc6bf4",
+        "documentedBranchAcceptanceCases": [
+          {
+            "id": "DG-PROV-CONNECT-004/mode/default",
+            "connectionTypeKey": "default",
+            "documentedConnectionTypeLabel": "default",
+            "documentedFieldNames": [
+              "Host",
+              "Port",
+              "Keyspace",
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [
+              "User & Password",
+              "No auth"
+            ],
+            "authenticationEvidence": "listed-in-provider-article",
+            "documentedUrlBehavior": "Host, Port and Keyspace generate an editable jdbc:cassandra:// URL",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/apache-cassandra.html",
+            "sourceArticleHtmlSha256": "fc2a0d4c115a540ebaaa87d434cfb672aec1b2271bbf88c1490ec8b43acc6bf4",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "default",
+                  "fieldNames": [
+                    "Host",
+                    "Port",
+                    "Keyspace",
+                    "URL"
+                  ]
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [
+                    "User & Password",
+                    "No auth"
+                  ],
+                  "evidence": "listed",
+                  "conditionalFieldsByAuthentication": {
+                    "User & Password": [
+                      "User",
+                      "Password"
+                    ],
+                    "No auth": []
+                  }
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "Host, Port and Keyspace generate an editable jdbc:cassandra:// URL"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add keyspaces beyond the default keyspace.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "After editing Host, Port, Keyspace, URL parameters or SSL driver options, what do Test, Apply, OK, Cancel and Escape retain?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add keyspaces beyond the default keyspace.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "How do wrong datacenter, timeout, unavailable node and invalid truststore or keystore appear, what keyspaces succeed, and which settings survive restart?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          },
+          {
+            "id": "DG-PROV-CONNECT-004/mode/url-only",
+            "connectionTypeKey": "url-only",
+            "documentedConnectionTypeLabel": "URL only",
+            "documentedFieldNames": [
+              "User",
+              "Password",
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [
+              "User & Password",
+              "No auth"
+            ],
+            "authenticationEvidence": "listed-in-provider-article",
+            "documentedUrlBehavior": "entered JDBC URL is used as is and retained in plain text",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/apache-cassandra.html",
+            "sourceArticleHtmlSha256": "fc2a0d4c115a540ebaaa87d434cfb672aec1b2271bbf88c1490ec8b43acc6bf4",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "URL only",
+                  "fieldNames": [
+                    "User",
+                    "Password",
+                    "URL"
+                  ]
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [
+                    "User & Password",
+                    "No auth"
+                  ],
+                  "evidence": "listed",
+                  "conditionalFieldsByAuthentication": {
+                    "User & Password": [
+                      "User",
+                      "Password"
+                    ],
+                    "No auth": []
+                  }
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "entered JDBC URL is used as is and retained in plain text"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add keyspaces beyond the default keyspace.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "After editing User, Password, URL or sslenabled, what do Test, Apply, OK, Cancel and Escape retain?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add keyspaces beyond the default keyspace.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "How do malformed URL, wrong keyspace and SSL or authentication failure appear, what keyspaces succeed, and which URL settings survive restart?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          }
+        ]
+      },
       "gates": {
         "entryPoint": {
           "requirement": "Open Apache Cassandra from its provider entry and record the exact File, Database Explorer and central-dialog entry route.",
@@ -571,7 +1819,10 @@
         "proposalFile": "docs/datagrip-provider-specific-census-proposal-20261203.md",
         "officialUrls": [
           "https://www.jetbrains.com/help/datagrip/2026.3/apache-cassandra.html",
-          "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html"
+          "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/how-to-connect-to-cassandra-with-ssl.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/configuring-ssh-and-ssl.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html"
         ],
         "documentationLevel": "provider-article-with-selected-branch-seeds"
       },
