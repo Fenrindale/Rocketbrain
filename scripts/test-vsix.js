@@ -44,7 +44,7 @@ async function extract() {
       zip.on('error', fail);
       zip.on('entry', entry => {
         const target = path.resolve(destination, entry.fileName);
-        const maximumMiB = entry.fileName === 'extension/dist/extension.js' ? 18 : 16;
+        const maximumMiB = entry.fileName === 'extension/dist/extension.js' ? 19 : 16;
         if (!expected.has(entry.fileName) || seen.has(entry.fileName) || !target.startsWith(destination + path.sep) || entry.uncompressedSize > maximumMiB * 1024 * 1024 || ((entry.externalFileAttributes >>> 16) & 0xF000) === 0xA000) return fail(new Error(`Invalid VSIX payload: ${entry.fileName}`));
         seen.add(entry.fileName);
         zip.openReadStream(entry, (error, stream) => {

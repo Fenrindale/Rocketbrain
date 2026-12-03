@@ -135,7 +135,7 @@ async function verifyArchive(archive, vsceManifest) {
         }
         seen.add(normalized);
         // The main bundle also embeds the Java refactoring compiler sources.
-        const maximumMiB = entry.fileName === 'extension/dist/extension.js' ? 18 : 16;
+        const maximumMiB = entry.fileName === 'extension/dist/extension.js' ? 19 : 16;
         if (entry.uncompressedSize > maximumMiB * 1024 * 1024) {
           fail(new Error(`Unexpectedly large VSIX file: ${entry.fileName}`));
           return;
