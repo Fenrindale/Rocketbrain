@@ -218,7 +218,33 @@ function registerDataGripProjects(context, vscode, { fileSystem = fs, defaultPro
       { modal: true }, 'Detach');
     if (answer !== 'Detach') return { state: 'cancelled' };
     ready();
-    return defaultProject.detach(directory);
+    const prior = explicitGitMappings(true);
+    const remaining = prior.filter(value => !sameDirectory(value, directory));
+    if (remaining.length === prior.length) return defaultProject.detach(directory);
+    // Clear the approval before detaching so a failed storage write cannot leave
+    // a hidden mapping that silently reactivates if this path is attached again.
+    await context.globalState.update(defaultGitMappingKey, remaining);
+    try {
+      ready();
+      if (vscode.workspace.workspaceFolders?.length) {
+        throw Error('The default project is no longer active.');
+      }
+      return await defaultProject.detach(directory);
+    } catch (error) {
+      // A post-save notification can fail after the project record was already
+      // changed. Restore approval only if the attachment still exists.
+      let attached = false;
+      try {
+        const current = await defaultProject.read();
+        attached = current.attachedDirectories.some(value => sameDirectory(value, directory));
+      } catch { /* Keep Git approval cleared when the attachment cannot be verified. */ }
+      if (!attached) throw error;
+      try { await context.globalState.update(defaultGitMappingKey, prior); }
+      catch (restore) {
+        throw Error(`The directory was not detached and its Git mapping could not be restored: ${restore.message}`);
+      }
+      throw error;
+    }
   }
 
   async function clonedDirectory(input) {
@@ -292,8 +318,22 @@ function registerDataGripProjects(context, vscode, { fileSystem = fs, defaultPro
 
   async function directoryMappings() {
     ready();
-    const api = vscode.workspace.isTrusted ? await gitApi() : undefined;
+    const trusted = vscode.workspace.isTrusted;
+    const api = trusted ? await gitApi() : undefined;
+    ready();
+    if (vscode.workspace.isTrusted !== trusted) throw Error('Project trust changed while loading directory mappings.');
     const { folders, isDefault } = await mappingFolders();
+    const roots = folders.map(folder => folder.uri.fsPath);
+    const stillCurrent = async () => {
+      ready();
+      if (vscode.workspace.isTrusted !== trusted) throw Error('Project trust changed while loading directory mappings.');
+      const current = await mappingFolders();
+      if (current.isDefault !== isDefault || current.folders.length !== roots.length ||
+          current.folders.some((folder, index) => !sameDirectory(folder.uri.fsPath, roots[index]))) {
+        throw Error('Project directories changed while loading directory mappings. Reopen Settings.');
+      }
+    };
+    await stillCurrent();
     const explicit = explicitGitMappings(isDefault);
     const clonedRoots = context.globalState.get(clonedProjectsKey, []);
     const mappings = [];
@@ -303,10 +343,15 @@ function registerDataGripProjects(context, vscode, { fileSystem = fs, defaultPro
       // only its previously approved Git mapping after the extension host restarts.
       if (!repository && isDefault && api?.openRepository &&
           explicit.some(value => sameDirectory(value, folder.uri.fsPath))) {
-        try {
-          await fileSystem.stat(path.join(folder.uri.fsPath, '.git'));
-          repository = await api.openRepository(folder.uri);
-        } catch { /* A removed or inaccessible repository is not an active mapping. */ }
+        let metadata = false;
+        try { await fileSystem.stat(path.join(folder.uri.fsPath, '.git')); metadata = true; }
+        catch { /* A removed or inaccessible repository is not an active mapping. */ }
+        await stillCurrent();
+        if (metadata) {
+          try { repository = await api.openRepository(folder.uri); }
+          catch { /* An unavailable Git root remains visible without active mapping. */ }
+          await stillCurrent();
+        }
       }
       const detected = Boolean(repository?.rootUri?.fsPath &&
         sameDirectory(repository.rootUri.fsPath, folder.uri.fsPath));
@@ -316,6 +361,7 @@ function registerDataGripProjects(context, vscode, { fileSystem = fs, defaultPro
             typeof value === 'string' && path.isAbsolute(value) && sameDirectory(value, folder.uri.fsPath)))) ?
         'Git' : '', detected });
     }
+    await stillCurrent();
     return { status: 'listed', gitAvailable: Boolean(api?.openRepository), mappings,
       projectKind: isDefault ? 'default' : 'folder' };
   }

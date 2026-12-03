@@ -348,6 +348,84 @@ test('default project Git mapping refuses an attachment removed while Git activa
   assert.deepEqual(ui.calls.gitOpened, []);
 });
 
+test('default project detach clears Git approval before the same directory can be reattached', async () => {
+  const selection = { scheme: 'file', fsPath: attached, toString: () => attached };
+  const ui = host({ withDefaultProject: true, dialogs: [[selection], [selection]], picks: [attached] });
+  assert.equal((await ui.api.attachDirectory()).state, 'attached-default');
+  assert.equal((await ui.api.mapGitDirectory()).status, 'mapped');
+  assert.deepEqual(ui.context.globalState.get('rocketbrain.datagripDefaultGitDirectoryMappings.v1'), [attached]);
+  assert.deepEqual(await ui.api.detachDefaultDirectory({ kind: 'defaultAttachedRoot',
+    resourceUri: ui.uri(attached) }), { state: 'detached-default', directory: attached });
+  assert.deepEqual(ui.context.globalState.get('rocketbrain.datagripDefaultGitDirectoryMappings.v1'), []);
+  assert.equal((await ui.api.attachDirectory()).state, 'attached-default');
+  const reattached = await ui.api.directoryMappings();
+  assert.equal(reattached.mappings[0].detected, true);
+  assert.equal(reattached.mappings[0].vcs, '', 'reattachment needs a new explicit Add');
+
+  const failed = host({ withDefaultProject: true, dialogs: [[selection]], picks: [attached] });
+  await failed.api.attachDirectory();
+  await failed.api.mapGitDirectory();
+  const save = failed.context.globalState.update.bind(failed.context.globalState);
+  failed.context.globalState.update = async (key, value) => {
+    if (key === 'rocketbrain.datagripDefaultGitDirectoryMappings.v1' && !value.length) {
+      throw Error('storage unavailable');
+    }
+    return save(key, value);
+  };
+  await assert.rejects(failed.api.detachDefaultDirectory({ kind: 'defaultAttachedRoot',
+    resourceUri: failed.uri(attached) }), /storage unavailable/);
+  assert.deepEqual(failed.defaultDirectories, [attached], 'a failed approval write cannot detach the folder');
+  assert.deepEqual(failed.context.globalState.get('rocketbrain.datagripDefaultGitDirectoryMappings.v1'), [attached]);
+
+  const notificationFailure = host({ withDefaultProject: true, dialogs: [[selection]], picks: [attached] });
+  await notificationFailure.api.attachDirectory();
+  await notificationFailure.api.mapGitDirectory();
+  const detach = notificationFailure.defaultProject.detach.bind(notificationFailure.defaultProject);
+  notificationFailure.defaultProject.detach = async directory => {
+    await detach(directory);
+    throw Error('post-save notification failed');
+  };
+  await assert.rejects(notificationFailure.api.detachDefaultDirectory({ kind: 'defaultAttachedRoot',
+    resourceUri: notificationFailure.uri(attached) }), /post-save notification failed/);
+  assert.deepEqual(notificationFailure.defaultDirectories, []);
+  assert.deepEqual(notificationFailure.context.globalState.get('rocketbrain.datagripDefaultGitDirectoryMappings.v1'), [],
+    'a completed detach cannot restore stale Git approval after a later error');
+});
+
+test('default Directory Mappings discards an async Git result after attachment or trust changes', async () => {
+  for (const [change, expected] of [
+    [ui => ui.defaultDirectories.splice(0), /Project directories changed/],
+    [ui => { ui.vscode.workspace.isTrusted = false; }, /Project trust changed/],
+    [ui => ui.setDataGripMode(false), /Open DataGrip mode/],
+  ]) {
+    const ui = host({ withDefaultProject: true });
+    ui.defaultDirectories.push(attached);
+    await ui.context.globalState.update('rocketbrain.datagripDefaultGitDirectoryMappings.v1', [attached]);
+    let release, started;
+    const pendingOpen = new Promise(resolve => { release = resolve; });
+    const opened = new Promise(resolve => { started = resolve; });
+    ui.vscode.extensions.getExtension = () => ({ isActive: true, exports: { getAPI: () => ({
+      getRepository() { return null; },
+      async openRepository(uri) { started(); await pendingOpen; return { rootUri: uri }; }
+    }) } });
+    const pending = ui.api.directoryMappings();
+    await opened;
+    change(ui);
+    release();
+    await assert.rejects(pending, expected);
+  }
+  const duringActivation = host({ withDefaultProject: true });
+  duringActivation.defaultDirectories.push(attached);
+  await duringActivation.context.globalState.update('rocketbrain.datagripDefaultGitDirectoryMappings.v1', [attached]);
+  const delayed = delayGitActivation(duringActivation);
+  const pending = duringActivation.api.directoryMappings();
+  await delayed.started;
+  duringActivation.vscode.workspace.isTrusted = false;
+  delayed.release();
+  await assert.rejects(pending, /Project trust changed/);
+  assert.deepEqual(duringActivation.calls.gitOpened, [], 'a revoked trust must not reopen Git');
+});
+
 test('DataGrip Enable Version Control initializes only the selected project root after confirmation', async () => {
   const fresh = host({ folders: [project, attached] });
   assert.deepEqual(await fresh.api.enableVersionControlIntegration({ path: project }),
