@@ -1636,6 +1636,9 @@
         "icon": "$(settings-gear)"
       },
       { "command": "rocketbrain.connections.connect", "title": "Connect Database Profile", "category": "Rocketbrain", "icon": "$(plug)" },
+      { "command": "rocketbrain.oracle.newQuery", "title": "New Oracle Limited Read-Only Query Console", "category": "Database", "enablement": "isWorkspaceTrusted" },
+      { "command": "rocketbrain.oracle.openObject", "title": "Open Oracle Table Data (Read-Only)", "category": "Database", "enablement": "isWorkspaceTrusted" },
+      { "command": "rocketbrain.oracle.disconnect", "title": "Disconnect Oracle Data Source", "category": "Database", "enablement": "isWorkspaceTrusted" },
       { "command": "rocketbrain.connections.openDedicatedConsole", "title": "Open Dedicated Profile SQL Console", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted", "icon": "$(terminal)" },
       {
         "command": "rocketbrain.connections.bindSqlFile",
@@ -2726,6 +2729,9 @@
         { "command": "rocketbrain.connections.connect", "when": "view == rocketbrain.connections && viewItem == rocketbrain.connectionProfile && isWorkspaceTrusted", "group": "inline@1" },
         { "command": "rocketbrain.connections.openDedicatedConsole", "when": "view == rocketbrain.connections && viewItem == rocketbrain.connectionProfile && isWorkspaceTrusted", "group": "inline@2" },
         { "command": "rocketbrain.connections.disconnectSelectedSource", "when": "view == rocketbrain.connections && viewItem == rocketbrain.connectionProfile && isWorkspaceTrusted", "group": "connection@1" },
+        { "command": "rocketbrain.oracle.newQuery", "when": "view == rocketbrain.databases && viewItem == rocketbrain.oracleProfileActive && isWorkspaceTrusted", "group": "inline@2" },
+        { "command": "rocketbrain.oracle.disconnect", "when": "view == rocketbrain.databases && viewItem == rocketbrain.oracleProfileActive && isWorkspaceTrusted", "group": "connection@1" },
+        { "command": "rocketbrain.oracle.openObject", "when": "view == rocketbrain.databases && viewItem == rocketbrain.oracleTable && isWorkspaceTrusted", "group": "inline@1" },
         { "command": "rocketbrain.db.explorer.connectSource", "when": "view == rocketbrain.databases && viewItem == rocketbrain.connectionProfile && isWorkspaceTrusted", "group": "inline@1" },
         { "command": "rocketbrain.db.explorer.newConsole", "when": "view == rocketbrain.databases && (viewItem == rocketbrain.connectionProfile || viewItem == rocketbrain.database || viewItem =~ /^rocketbrain\\.(schema|schemaReadOnly|table|tableReadOnly|view|viewReadOnly|tableColumn|tableColumnReadOnly|viewColumn|viewColumnReadOnly)$/) && isWorkspaceTrusted", "group": "inline@2" },
         { "command": "rocketbrain.db.explorer.disconnectSource", "when": "view == rocketbrain.databases && viewItem == rocketbrain.connectionProfile && isWorkspaceTrusted", "group": "connection@1" },

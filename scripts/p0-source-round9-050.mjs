@@ -1,0 +1,252 @@
+#!/usr/bin/env node
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const target = path.join(root, 'docs/p0-source-gap-audit-20261202.json');
+const names = ['entry', 'enablement', 'surface', 'inputCancel', 'error', 'success', 'restart'];
+const evidence = (file, symbol, behavior) => ({ path: file, symbol, behavior });
+const gates = (...items) => Object.fromEntries(names.map((name, index) => {
+  const [status, finding] = items[index];
+  return [name, { status, finding }];
+}));
+const screen = (number, sourceStatus, priority, currentSource, largestGap, nextTask, sourceGateAudit, hostEvidence = []) => ({
+  id: `P0-SCREEN-${number}`, sourceStatus, priority, currentSource, largestGap, nextTask,
+  sourceGateAudit, hostEvidence, pairedInstalled: 'not-observed'
+});
+
+// Status is about a bounded code route only. The installed original and
+// Rocketbrain have not been compared at any of these seven gates.
+const decisions = [
+  screen('031', 'partial', 1, {
+    entry: evidence('desktop/workbench/rocketbrainTitlebar.ts', 'installFirstRun', 'Shows a profile-wide Import Settings overlay.'),
+    surface: evidence('desktop/workbench/rocketbrainTitlebar.ts', 'renderFirstRun', 'Offers JetBrains, VS Code, Other Options and Skip branches.'),
+    result: evidence('desktop/workbench/rocketbrainTitlebar.ts', 'completeFirstRun', 'Persists completion and reveals Home.')
+  }, 'The JetBrains branch says automatic import is unavailable; there is no prior-IDE item selection or applied JetBrains keymap/settings result.',
+  'Observe fresh IDEA profiles and implement the selected JetBrains import and Home transitions before claiming this screen.', gates(
+    ['bounded', 'A fresh profile opens the shared Import Settings overlay.'],
+    ['partial', 'One global completion key gates the overlay; prior JetBrains versions and selected source conditions are not modeled.'],
+    ['partial', 'The JetBrains choice displays an unavailable message; VS Code editor-setting preview is the only implemented import.'],
+    ['bounded', 'Back, Escape, Skip Import and Continue without Import have source handlers.'],
+    ['partial', 'VS Code inspection/apply errors appear; JetBrains import error and retry cannot occur.'],
+    ['partial', 'Skip reveals Home, and selected VS Code editor settings can apply; JetBrains settings cannot apply.'],
+    ['bounded', 'The first-run completion key suppresses the overlay after restart.']
+  )),
+  screen('032', 'partial', 1, {
+    entry: evidence('desktop/workbench/rocketbrainTitlebar.ts', 'installFirstRun', 'Uses the same profile-wide Import Settings overlay in database mode.'),
+    surface: evidence('desktop/workbench/rocketbrainTitlebar.ts', 'renderFirstRun', 'Offers shared source choices instead of a DataGrip-specific import flow.'),
+    result: evidence('desktop/workbench/rocketbrainTitlebar.ts', 'updateHomeVisibility', 'Reveals a Database Home editor when no editor is active.')
+  }, 'First-run completion is shared across modes, JetBrains/DataGrip settings import is unavailable, and no distinct default DataGrip project creation follows it.',
+  'Observe fresh DataGrip profiles, then implement its own import/default-project and Welcome transition.', gates(
+    ['partial', 'The shared overlay appears only if the global first-run key has not already been completed in Java mode.'],
+    ['partial', 'Prior DataGrip versions and default-project state do not select distinct branches.'],
+    ['partial', 'JetBrains import is unavailable and the post-skip Database Home is not a newly created DataGrip project.'],
+    ['bounded', 'Back, Escape and Skip Import close or navigate the shared overlay.'],
+    ['partial', 'VS Code import errors are shown; DataGrip settings import failures have no route.'],
+    ['partial', 'Skip reveals Database Home, but a DataGrip default project and selected prior settings are not produced.'],
+    ['partial', 'The global key prevents reappearance; DataGrip project-specific first-run persistence is not modeled.']
+  )),
+  screen('033', 'partial', 2, {
+    entry: evidence('desktop/workbench/rocketbrainTitlebar.ts', 'openProjectMenu', 'Project widget offers New, Open, Recent and Attach.'),
+    surface: evidence('src/db/datagrip-projects-vscode.js', 'choosePlacement', 'Uses Quick Picks for Attach, New Window and This Window.'),
+    result: evidence('src/db/datagrip-projects-vscode.js', 'openProjectUri', 'Opens a folder or adds one workspace folder.')
+  }, 'Project placement and recent selection use Quick Pick/OS dialogs, without the reference project dialog, grouping or verified Files-tree attach ownership.',
+  'Compare the DataGrip project/widget and attach decisions in installed apps; build the missing dialog and Files result.', gates(
+    ['bounded', 'The database Project widget exposes New, Open, Recent and Attach commands.'],
+    ['bounded', 'New validates names and existing folders; Attach requires a current project.'],
+    ['partial', 'Placement is a Quick Pick, not the reference project/attach dialog.'],
+    ['bounded', 'Closing the picker returns without creating or opening; new-folder creation occurs after choices.'],
+    ['partial', 'Invalid names, duplicate folders and failed attach have errors; reference dialog recovery remains unverified.'],
+    ['partial', 'Open/Attach call vscode.openFolder or updateWorkspaceFolders, but the intended Files-tree/project result is unpaired.'],
+    ['partial', 'Recent paths and last database mode persist; attached folder grouping and reopen policy are not modeled.']
+  )),
+  screen('034', 'partial', 1, {
+    entry: evidence('desktop/workbench/rocketbrainTitlebar.ts', 'openCloneRepository', 'Shared Git/VCS Clone dialog can open in either mode.'),
+    surface: evidence('desktop/workbench/rocketbrainTitlebar.ts', 'cloneAuthenticate', 'Shared URL and account branches include Enterprise sign-in and target selection.'),
+    result: evidence('src/git/clone-vscode.js', 'openClonedProject', 'Hands the cloned folder to the Java project open route.')
+  }, 'Database Home has no Clone button; successful shared Clone opens a Java project path, with no DataGrip Files Attach/project or directory-mapping handoff.',
+  'Add the DataGrip Home Clone entry and mode-aware Clone to Attach/New Project/VCS mapping result, then compare the original.', gates(
+    ['partial', 'A shared Git/VCS command exists, but the Database Home main button is missing.'],
+    ['partial', 'Account and URL branches exist; DataGrip project/attach context is not represented.'],
+    ['partial', 'The shared Clone dialog is present, but post-clone choices are Java project trust/import choices.'],
+    ['partial', 'Clone cancel is handled; a DataGrip Attach/New Project cancel branch is absent.'],
+    ['partial', 'Git/auth failures are shown, but DataGrip project mapping failures have no path.'],
+    ['partial', 'The cloned folder goes to openClonedProject, not the DataGrip Files/project mapping route.'],
+    ['partial', 'Shared account state may persist; DataGrip attached Files/VCS mapping is not persisted.']
+  )),
+  screen('035', 'partial', 3, {
+    entry: evidence('desktop/keyboard-defaults.cjs', 'rocketbrain.java.workbench.runAnything', 'Binds double Ctrl in a trusted Java workspace.'),
+    surface: evidence('src/java/run-anything.js', 'createQuickPick', 'Lists Java configurations and Maven/Gradle tasks in a Quick Pick.'),
+    result: evidence('src/java/run-anything.js', 'runTask', 'Runs a chosen configuration or discovered build task.')
+  }, 'Run Anything is a Code OSS Quick Pick with a bounded target set, without the reference popup placement, arbitrary command/history and context controls.',
+  'Compare original double-Ctrl popup, selection and history; expand the target model and surface.', gates(
+    ['bounded', 'Double Ctrl invokes the Java Run Anything command in a workspace.'],
+    ['partial', 'Trusted Java workspace is required, and only known run configurations/build tasks are listed.'],
+    ['partial', 'Quick Pick is used rather than the reference Run Anything popup and context selector.'],
+    ['bounded', 'Escape/hide closes the picker without starting a task.'],
+    ['partial', 'A disappeared build task throws an error; broader command-resolution errors are not modeled.'],
+    ['bounded', 'Selected Java run/debug configuration or Maven/Gradle task dispatches.'],
+    ['absent', 'The picker has no saved recent-command or project-context history.']
+  )),
+  screen('036', 'partial', 2, {
+    entry: evidence('desktop/workbench/rocketbrainTitlebar.ts', 'workbench.action.findInFiles', 'Edit > Find routes to Code OSS workspace search.'),
+    surface: evidence('desktop/keyboard-defaults.cjs', 'workbench.action.replaceInFiles', 'Ctrl+Shift+F/R dispatches inherited search commands.')
+  }, 'The inherited Code OSS Search panel is not the reference Find/Replace in Files dialog and preview layout; Java-specific scope and replacement gates are unpaired.',
+  'Observe the original dialog and implement its scope/filter/preview surface before installed file replacement comparison.', gates(
+    ['bounded', 'Edit > Find and Ctrl+Shift+F/R route to Code OSS search commands.'],
+    ['host', 'Selection and workspace scope are controlled by the inherited search contribution.'],
+    ['host', 'The host opens a Search panel, not a Rocketbrain Find/Replace in Files dialog.'],
+    ['host', 'The host owns Escape and replace confirmation; Rocketbrain has no matching preview transaction.'],
+    ['host', 'Invalid regex and read-only file errors are host behavior, not a verified IDEA dialog result.'],
+    ['host', 'Host search/replace can change files; Java multi-module scope and preview result are unpaired.'],
+    ['host', 'Host search state may restore; IDEA dialog history/options have no Rocketbrain contract.']
+  ), ['src/vs/workbench/contrib/search/browser/searchActionsBase.ts']),
+  screen('037', 'partial', 2, {
+    entry: evidence('desktop/workbench/rocketbrainTitlebar.ts', 'workbench.action.replaceInFiles', 'Edit > Find routes SQL files to Code OSS search.'),
+    surface: evidence('desktop/keyboard-defaults.cjs', 'workbench.action.findInFiles', 'Ctrl+Shift+F/R dispatches inherited search commands.')
+  }, 'The SQL-file Find/Replace dialog and Files/attached-folder scope are not reproduced; inherited Search panel and grid search remain separate paths.',
+  'Compare SQL file, attached folder and grid focus, then implement DataGrip dialog scope/preview behavior.', gates(
+    ['bounded', 'Edit > Find and Ctrl+Shift+F/R exist in database mode.'],
+    ['partial', 'Host workspace scope exists, but DataGrip Files/attached folder and grid focus conditions are not mapped to dialog choices.'],
+    ['host', 'The host Search panel is used; no DataGrip SQL-file Find/Replace dialog exists.'],
+    ['host', 'Host cancel and replace apply, while DataGrip preview/undo sequence is not modeled.'],
+    ['host', 'Host search errors are inherited; grid and SQL-file errors have no shared DataGrip result surface.'],
+    ['host', 'Host can replace files; DataGrip SQL-file scope versus grid search is not paired.'],
+    ['host', 'Host search history may persist; DataGrip dialog options are not tracked.']
+  ), ['src/vs/workbench/contrib/search/browser/searchActionsBase.ts']),
+  screen('038', 'partial', 1, {
+    entry: evidence('src/java/navigation-vscode.js', 'createTestNavigation', 'Ctrl+Shift+T navigates to an existing test or source.')
+  }, 'There is no Rocketbrain Create Test dialog, library Fix, fixture/method selection or generated test file; existing-test navigation is a separate feature.',
+  'Implement Create Test with a visible dialog and guarded JUnit/TestNG generation, then compare both entry points.', gates(
+    ['partial', 'Ctrl+Shift+T opens existing-test navigation, not Create New Test.'],
+    ['absent', 'No library/test-root/create-eligibility model for Create Test was found.'],
+    ['absent', 'No Create Test dialog or Alt+Enter Create Test action was found.'],
+    ['absent', 'There is no generator dialog to cancel before file changes.'],
+    ['absent', 'Library acquisition, duplicate name and unwritable test-root errors have no Create Test route.'],
+    ['absent', 'No selected test class/method file generation result exists.'],
+    ['absent', 'Generated test/root/framework state cannot be restored because creation is absent.']
+  )),
+  screen('039', 'partial', 2, {
+    entry: evidence('desktop/keyboard-defaults.cjs', 'compareSelected', 'Ctrl+D compares selected Explorer files.'),
+    surface: evidence('desktop/workbench/rocketbrainTitlebar.ts', 'compareOptions', 'Diff editor has bounded view controls.'),
+    result: evidence('desktop/workbench/rocketbrainTitlebar.ts', 'acceptRightDiff', 'Can apply selected right-side diff hunks.')
+  }, 'Two-file Code OSS diff exists, but Project Compare With, folder upper/lower layout, three-way comparison and clipboard menu placement are missing or inherited without parity.',
+  'Add Project file/folder/clipboard compare entries and the required Diff layouts after original screen observation.', gates(
+    ['partial', 'Explorer multi-selection Ctrl+D exists; all reference Project compare entries are not in Rocketbrain menus.'],
+    ['partial', 'The binding requires Explorer multi-selection, unlike Compare With one-file/folder paths.'],
+    ['host', 'Code OSS Diff editor and Rocketbrain view options exist; folder/three-way reference layout is absent.'],
+    ['host', 'Host Diff closes without applying; guarded per-file merge/cancel flow is not matched.'],
+    ['host', 'Host unavailable/binary file errors are not compared to the original viewer.'],
+    ['partial', 'Selected two-file Diff and Accept Right can act; folder/clipboard/three-way results are missing.'],
+    ['host', 'Host editor restoration exists; reference Diff state persistence is untested.']
+  ), ['src/vs/workbench/contrib/files/browser/fileActions.ts']),
+  screen('040', 'absent', 1, {},
+  'No Repair IDE sequence, Invalidate Caches command, per-step skip/status or recovery restart dialog exists; a generic reload command is unrelated.',
+  'Observe the original repair stages in an isolated project and build explicit guarded recovery commands and progress UI.', gates(
+    ['absent', 'No File > Cache Recovery or Repair IDE entry is registered.'],
+    ['absent', 'No cache/index health conditions select repair steps.'],
+    ['absent', 'No Repair IDE or Invalidate Caches step/status dialog exists.'],
+    ['absent', 'No per-step skip/cancel before mutation exists.'],
+    ['absent', 'No repair failure/retry state is modeled.'],
+    ['absent', 'No index or project recovery step runs from this screen.'],
+    ['absent', 'Generic Reload Window is not a repair/restart outcome.']
+  )),
+  screen('041', 'partial', 2, {
+    entry: evidence('desktop/workbench/rocketbrainTitlebar.ts', 'rocketbrain.java.servicesTool', 'Java and database rail buttons open separate Services views.'),
+    surface: evidence('src/java/run-tools.js', 'servicesViewId', 'Java Services webview lists run configurations and sessions.'),
+    result: evidence('src/db/services-vscode.js', 'servicesSnapshot', 'Database Services tree lists sources, sessions and clients.')
+  }, 'Java and database Services are separate views; the reference Add Service, common grouping/tree, movable tabs and cross-mode service layout are missing.',
+  'Compare Java run and DB sessions in the original Services window, then build a common tree and Add Service flow.', gates(
+    ['partial', 'Java Alt+8 and side rail open Java Services; database mode Alt+8 opens Database Output, with Services on its rail.'],
+    ['bounded', 'Java view requires trusted mode; DB tree observes trusted sources and sessions.'],
+    ['partial', 'Java Webview and DB TreeView are separate, without reference Add Service/grouping layout.'],
+    ['partial', 'Session actions can close/stop, but no common Add Service dialog cancel path exists.'],
+    ['partial', 'Stale DB session/client errors exist; common Services error surface does not.'],
+    ['partial', 'Java runs and DB sessions update separately; there is no unified selected service result.'],
+    ['partial', 'View state can restore via host, but combined service grouping persistence is missing.']
+  )),
+  screen('042', 'partial', 2, {
+    entry: evidence('desktop/workbench/rocketbrainTitlebar.ts', 'rocketbrain.desktop.checkForUpdates', 'Top button and Help menu run a desktop update check.'),
+    surface: evidence('src/desktop-updater-vscode.js', 'showInformationMessage(details', 'Uses notification buttons for available release and download.'),
+    result: evidence('src/desktop-updater-vscode.js', 'startInstaller', 'Stages a verified update and launches its installer after confirmation.')
+  }, 'Release check/download exists, but Settings > Updates, full dialog/channel/defer controls and reference restart-flow placement are missing.',
+  'Observe original update screens without applying vendor updates; add Rocketbrain Settings/channel/defer UI and verify owned test release.', gates(
+    ['bounded', 'A top Check for Updates button and Help entry invoke the updater.'],
+    ['partial', 'Installed desktop and release channel are checked internally, but no Settings > Updates controls are exposed.'],
+    ['partial', 'A Code OSS information notification replaces the reference update dialog and controls.'],
+    ['bounded', 'Dismiss or View Release leaves the installer unapplied.'],
+    ['bounded', 'Fetch/stage/signature failures produce an error message and keep the current version.'],
+    ['partial', 'Verified candidate can launch an installer; the installed UI result is not paired.'],
+    ['partial', 'The installer may restart/reopen, but defer/channel/What-is-New state is not shown in the expected flow.']
+  )),
+  screen('043', 'partial', 1, {
+    entry: evidence('desktop/workbench/rocketbrainTitlebar.ts', 'vcsMenu', 'VCS menu currently exposes Get from Version Control.'),
+    result: evidence('desktop/workbench/rocketbrainTitlebar.ts', 'branchWidget', 'Header and Version Control rail can display a Git branch/status context.')
+  }, 'No Enable Version Control Integration selector, Directory Mappings table or Unregistered roots prompt is registered; the VCS menu only exposes Clone.',
+  'Build explicit VCS enable/root mapping Settings dialogs and reconcile nested roots before comparing original.', gates(
+    ['partial', 'VCS menu and Version Control rail exist, but Enable Version Control Integration is absent.'],
+    ['host', 'Code OSS Git extension detects roots, without Rocketbrain mapping choices.'],
+    ['absent', 'No VCS selector, Directory Mappings table or Unregistered roots prompt exists.'],
+    ['absent', 'No mapping Add/Edit/Remove/Ignore Apply/Cancel transaction exists.'],
+    ['absent', 'No root mapping validation/error flow exists.'],
+    ['partial', 'A detected Git branch can appear, but no selected explicit mapping result can be confirmed.'],
+    ['absent', 'No persisted explicit directory-mapping policy exists.']
+  )),
+  screen('044', 'partial', 3, {
+    entry: evidence('desktop/workbench/rocketbrainTitlebar.ts', 'renderHomeRecents', 'Home lists and filters recently opened projects.'),
+    surface: evidence('desktop/workbench/rocketbrainTitlebar.ts', 'openProjectMenu', 'Project widget offers Recent Projects via host picker.'),
+    result: evidence('src/java/project-import-vscode.js', 'openProject(argument)', 'Opens a selected Java project folder and model.')
+  }, 'Home search and recent opening exist; project groups, missing-path repair, Window project switcher and reference Ask/New/Current controls are not exposed by Rocketbrain.',
+  'Observe original Home, File/Window menus and project window policies; implement grouped recent/window switching.', gates(
+    ['partial', 'Home recent list and Project widget are present; File/Window project switcher entries are incomplete.'],
+    ['partial', 'A recently opened item is selectable, but group, missing-path and already-open conditions are not modeled.'],
+    ['partial', 'Home filter exists; recent groups and active-window chooser are missing.'],
+    ['partial', 'Host recent picker can cancel; no group move/current-new Ask transaction exists.'],
+    ['partial', 'Project import can report errors, but Home missing-path recovery is absent.'],
+    ['bounded', 'Selecting a local recent item routes to Java project open.'],
+    ['partial', 'Host recent list persists; Rocketbrain grouping and reference reopen-on-start controls are not matched.']
+  )),
+  screen('045', 'partial', 1, {},
+  'Pinned Code OSS catches modified-since save conflicts with Overwrite/Revert actions; Rocketbrain has no File Cache Conflict decision popup or side-by-side Diff result.',
+  'Observe an owned dirty-file external modification in both apps and implement the reference choice/Diff surface without silent overwrite.', gates(
+    ['host', 'An external dirty-file save can reach Code OSS modified-since conflict handling.'],
+    ['host', 'Host dirty/error state gates the conflict warning.'],
+    ['partial', 'Code OSS uses a save-error prompt, not the reference File Cache Conflict dialog/Diff.'],
+    ['host', 'Overwrite and Revert host actions exist; no Rocketbrain Compare choice exists.'],
+    ['host', 'Host reports modified-since, but no Rocketbrain conflict recovery state is recorded.'],
+    ['partial', 'Host actions can save or revert; original memory/file/Diff choice result is unpaired.'],
+    ['host', 'Host working-copy backup may persist; reference conflict decision after restart is unverified.']
+  ), ['src/vs/workbench/services/workingCopy/common/storedFileWorkingCopy.ts'])
+];
+
+assert.equal(decisions.length, 15);
+const audit = JSON.parse(fs.readFileSync(target, 'utf8'));
+audit.round9SourceRevision = '0c535fd59d0334659327f6f2d4a7a1c27316734e';
+audit.round9InstalledPairedGates = 0;
+audit.sourceGateStatusMeaning = {
+  bounded: 'A limited Rocketbrain source route addresses this gate; no installed result is inferred.',
+  partial: 'A related route exists but a required screen or result is missing.',
+  absent: 'No route for the required gate was found in Rocketbrain source.',
+  host: 'The pinned Code OSS host owns a generic behavior; JetBrains screen parity is unverified.'
+};
+const byId = new Map(audit.screens.map(row => [row.id, row]));
+for (const decision of decisions) {
+  const row = byId.get(decision.id);
+  assert.ok(row, `Missing selected screen ${decision.id}`);
+  Object.assign(row, decision);
+}
+// The previous source summary named three central adapters. The current
+// provider-specific source audit records six limited central families.
+const sourceDialog = byId.get('P0-SCREEN-030');
+sourceDialog.largestGap = 'The central dialog has bounded routes for MySQL, MariaDB, PostgreSQL, SQLite, SQL Server and Oracle, with different feature limits. The remaining 43 DataGrip families have no provider-specific path; original versus installed Test/Apply and driver settings remain unpaired.';
+sourceDialog.nextTask = 'Compare MySQL/MariaDB Test, Apply, Cancel and restart, then expand each remaining provider only against its own connection contract.';
+const output = JSON.stringify(audit, null, 2) + '\n';
+if (process.argv.includes('--check')) {
+  assert.equal(fs.readFileSync(target, 'utf8'), output, 'P0 round-9 source audit is stale');
+  console.log('P0 round-9 source audit valid: 15 screens classified; installed paired gates unchanged.');
+} else {
+  fs.writeFileSync(target, output);
+  console.log('Updated P0 source audit for screens 031-045.');
+}

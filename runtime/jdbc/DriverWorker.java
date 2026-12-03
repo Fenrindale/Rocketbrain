@@ -174,6 +174,19 @@ class DriverWorker {
             connection.setAutoCommit(false);
             return;
         }
+        // JDBC setReadOnly is only a hint. Oracle has a server-enforced
+        // read-only transaction; it must be the first statement after disabling
+        // autocommit. A failure must stop the query rather than downgrade it.
+        if (product.startsWith("oracle")) {
+            connection.setAutoCommit(false);
+            try (Statement statement = connection.createStatement()) {
+                statement.setQueryTimeout(5);
+                statement.execute("SET TRANSACTION READ ONLY");
+            } catch (SQLException error) {
+                throw new SQLException("Oracle read-only transaction required", "RB003", error);
+            }
+            return;
+        }
         connection.setReadOnly(true);
         if (isPostgres(metadata)) {
             try (Statement statement = connection.createStatement()) {

@@ -60,9 +60,12 @@ function publicPath(name) {
       name === 'scripts/link-ui-control-requirements.mjs' ||
       name === 'scripts/check-datagrip-provider-menu-overlay.mjs' ||
       name === 'scripts/provider-source-matrix-049.mjs' ||
+      name === 'scripts/workflow-screen-traceability-050.mjs' ||
+      name === 'scripts/provider-source-matrix-050.mjs' ||
       name === 'scripts/generate-provider-connection-source.mjs' ||
       name === 'scripts/scan-datagrip-provider-stages.mjs' ||
       name === 'scripts/check-p0-source-gap-audit.mjs' ||
+      name === 'scripts/p0-source-round9-050.mjs' ||
       name === 'scripts/audit-idea-priority-residual-20261202.mjs' ||
       name === 'scripts/audit-idea-provisional-20261202.mjs' ||
       name === 'scripts/audit-idea-residual-nonui-20261202.mjs' ||

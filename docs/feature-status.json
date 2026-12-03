@@ -34,6 +34,49 @@
     "providerFamiliesWithoutSpecificRoute": 43,
     "providerInstalledPairedConnectionGates": 0
   },
+  "workflowScreenTraceability050": {
+    "date": "2026-12-03",
+    "status": "requirements-audit-only",
+    "canonicalWorkflowGroups": 181,
+    "selectedScreenContracts": 45,
+    "explicitlyScreenLinkedWorkflows": 20,
+    "directWorkflowSourceOnly": 2,
+    "screenAndDirectSourceUnresolved": 159,
+    "newScreenContractProposalsNotAdopted": 3,
+    "installedPairedScreenGates": 0,
+    "evidence": "docs/workflow-screen-traceability-050.json",
+    "proposals": "docs/workflow-screen-proposals-050.json"
+  },
+  "sourceAudit050P0Screens": {
+    "date": "2026-12-03",
+    "selectedScreens": 45,
+    "presentBounded": 13,
+    "partial": 31,
+    "screenAbsent": 1,
+    "notAssessed": 0,
+    "installedPairedGates": 0,
+    "evidence": "docs/p0-source-gap-audit-20261202.json"
+  },
+  "sourceAudit050Keymap": {
+    "date": "2026-12-03",
+    "officialCandidatesOutsideSummary": 34,
+    "boundedSourceRoutes": 15,
+    "unconfirmedRoutes": 19,
+    "installedInputReplayed": 0,
+    "evidence": "docs/keymap-context-gap-20261203.json"
+  },
+  "sourceAudit050Oracle": {
+    "date": "2026-12-03",
+    "sourceCandidateVersion": "0.50.0",
+    "sourceRoute": "bounded-read-only-oracle-select",
+    "sqlExecutionSourcePresent": true,
+    "readOnlyResultSourcePresent": true,
+    "oracleServerConnectionVerified": false,
+    "installedUiVerified": false,
+    "pairedProviderConnectionGates": 0,
+    "evidence": "docs/oracle-readonly-console-source-050.md",
+    "providerMatrix": "docs/datagrip-provider-source-matrix-050.json"
+  },
   "desktopAudit": {
     "baseline": "0.25.0 installed package and source",
     "date": "2026-12-02",
@@ -172,8 +215,8 @@
     "uiControlPairedInstalledGates": 0,
     "uiControlLinkageEvidence": "docs/ui-control-requirement-links-20261203.json",
     "officialWindowsKeymapOutsideSummaryCandidates": 34,
-    "officialWindowsKeymapOutsideSummaryTargetRoutesFound": 8,
-    "officialWindowsKeymapOutsideSummaryTargetRoutesNotFound": 26,
+    "officialWindowsKeymapOutsideSummaryTargetRoutesFound": 15,
+    "officialWindowsKeymapOutsideSummaryTargetRoutesNotFound": 19,
     "keymapContextGapEvidence": "docs/keymap-context-gap-20261203.json",
     "p0SourceGapAudit": "docs/p0-source-gap-audit-20261202.json",
     "p0SourcePresentBounded": 13,
@@ -4247,7 +4290,7 @@
     },
     {
       "id": "DG-003",
-      "desktopAssessment": { "status": "partial", "basis": "MySQL and MariaDB have the primary Explorer and editable result flow. PostgreSQL has a limited source path; SQLite has a limited one-cell reviewed edit source path. SQL Server has a limited Default TCP catalog/query source path; Oracle has a central setup/profile path. These newer paths lack installed parity evidence." },
+      "desktopAssessment": { "status": "partial", "basis": "MySQL and MariaDB have the primary Explorer and editable result flow. PostgreSQL has a limited source path; SQLite has a limited one-cell reviewed edit source path. SQL Server has a limited Default TCP catalog/query source path; Oracle has a central profile and observed-table simple SELECT/read-only result source path. These newer paths lack installed parity evidence." },
       "product": "DataGrip",
       "category": "연결·드라이버",
       "feature": "다중 SQL·NoSQL DBMS 드라이버",
