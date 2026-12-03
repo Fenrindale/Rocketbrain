@@ -60,11 +60,13 @@ IntelliJ·DataGrip의 우선 화면 30개를 각각 일곱 개의 검증 관문�
 
 원본 DataGrip의 All Data Sources 메뉴에서는 Complete Support **31행**, `Other`의 Basic Support **23행**과 순서를 직접 관찰했다. 공식 DB 계열은 Complete 29종·Basic 22종이며, 메뉴에서 추가로 보인 `InfluxDB`는 연결 지원이 미확정이다. Amazon Aurora MySQL·Azure Synapse Analytics는 별도 진입 변형이고 `Couchbase Server`의 공식 계열 연결도 미확정이다. Rocketbrain 소스 메뉴는 31+23행을 이 순서로 표시하나 새 설치본에서의 동일 조건 입력 대조는 남았다. [메뉴 관찰·계열 매핑](datagrip-provider-menu-overlay-20261203.json) · [원본 Other 화면](datagrip-other-submenu-cli-observation-20261203.md)
 
-MariaDB·MySQL·PostgreSQL·Microsoft SQL Server·LocalDB·Oracle·SQLite의 연결 유형과 인증·드라이버 분기를 공식 2026.3 문서에서 읽어 [공급자 계약](datagrip-provider-connection-contracts-20261203.json)에 추가했다. 이 7종의 분기 목록은 구현·원본 화면 관찰·설치본 성공 판정이 아니다. 공급자별 완전 지정 계약 0/51, 같은 조건으로 원본과 설치본을 비교한 관문 0/357을 유지한다. [우선 7종 조사](datagrip-p0-connection-branches-20261203.md)
+MariaDB·MySQL·PostgreSQL·Microsoft SQL Server·LocalDB·Oracle·SQLite의 연결 유형과 인증·드라이버 분기를 공식 2026.3 문서에서 읽어 [공급자 계약](datagrip-provider-connection-contracts-20261203.json)에 추가했다. 우선 7종의 연결 유형 19개에 분기별 검수 항목 5개씩을 기록했다. 이 목록은 구현·원본 화면 관찰·설치본 성공 판정이 아니다. 공급자별 완전 지정 계약 0/51, 같은 조건으로 원본과 설치본을 비교한 관문 0/357을 유지한다. [우선 7종 조사](datagrip-p0-connection-branches-20261203.md) · [분기별 수용 항목](datagrip-p0-connection-acceptance-cases-20261203.md)
 
 원본 DataGrip의 MySQL·MariaDB 기본 연결창에서는 양쪽 모두 연결 유형 3개와 인증·Save·URL·하단 버튼을 직접 확인했다. MariaDB에는 드라이버 Download와 Problems 1이 표시됐고 MySQL에는 없었다. 각 선택지의 결과, Cancel, 실제 연결은 아직 관찰하지 않았다. [원본 기본 창](datagrip-mysql-mariadb-default-dialog-cli-observation-20261203.md)
 
 설정 화면의 세부 컨트롤은 기능 행과 분리했다. 공식 IntelliJ 우선 설정 4페이지에서 226행, DataGrip UI Reference 141페이지에서 1,462행을 해시 검증 원장에 기록했다. 두 원장의 1,688행 중 992행은 기존 요구사항 ID에 페이지 맥락으로 연결했고 696행은 연결 대상을 추정하지 않고 남겼다. 조건부 항목 374행은 표시 조건을 따로 확인해야 한다. 이 행들은 설치본 동등성 검증 건수가 아니다. [IntelliJ 설정 감사](idea-ui-settings-source-gap-20261203.md) · [DataGrip UI 감사](datagrip-ui-reference-source-gap-20261203.md) · [요구사항 연결](ui-control-requirement-links-20261203.md)
+
+잠금 해제된 원본 IntelliJ에서 Craft CLI로 상단 톱니의 `Settings…`를 눌러 Appearance, Keymap, Editor > General > Appearance 세 페이지와 변경 없는 Cancel을 직접 확인했다. `Ctrl+Alt+S` 입력 결과, Editor Tabs, 설정값 변경 뒤 Apply·재시작은 확인하지 못했다. 이 원본 관찰을 0.41 설치본의 Settings 결과와 전체 동등성으로 계산하지 않는다. [원본 설정 관찰](idea-settings-cli-observation-20261203.md)
 
 Windows 기본 키맵의 과거 400개는 공식 요약 범위이며 전체 키 수가 아니다. 요약 밖 공식 후보 34개 중 대상 입력 경로 8개가 소스에서 확인됐고 26개는 조사한 경로에서 찾지 못했다. 현재 설치본에서 400개 전체를 같은 화면·결과로 다시 검증한 수는 0개다. [키맵 잔여 감사](keymap-context-gap-20261203.md)
 
