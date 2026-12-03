@@ -8,7 +8,7 @@
 
 1. 빈 Explorer의 Microsoft SQL Server 빠른 행에서 중앙 설정 창을 연다. 저장 프로필의 revision과 승인된 Microsoft 드라이버 JAR을 확인하고, 암호를 한 번 입력받아 JDBC 카탈로그를 읽는다. 제품 이름과 선택한 데이터베이스를 검사한다. 암호는 작업 영역 저장소에 넣지 않고 세션 메모리에만 둔다. 연결 해제·프로필 변경·확장 종료 때 버린다.
 2. Explorer의 열린 프로필 아래에 콘솔·테이블/뷰·컬럼을 표시한다. 객체는 카탈로그의 이름과 세션 ID가 일치할 때만 연다. SQL Server의 대괄호 식별자 이스케이프를 사용한다.
-3. 테이블/뷰를 누르면 최대 500행의 SELECT 결과를 기존 중앙 읽기 결과 탭에 표시한다. 콘솔은 편집 가능한 SQL 문서로 열며, 기존 `Ctrl+Enter` 실행 명령에서 이 문서의 세션을 우선 찾아 하단 결과에 표시한다. 탐색기의 Run Current Query 항목으로도 실행할 수 있다. SQL Server 쿼리는 단일 SELECT로 제한하고 원격 행 집합 함수와 수정문을 거부한다.
+3. 테이블/뷰를 누르면 최대 500행의 SELECT 결과를 기존 중앙 읽기 결과 탭에 표시한다. 콘솔은 편집 가능한 SQL 문서로 열며, 기존 `Ctrl+Enter` 실행 명령에서 이 문서의 세션을 우선 찾아 하단 결과에 표시한다. 탐색기의 Run Current Query 항목으로도 실행할 수 있다. SQL Server 쿼리는 단일 SELECT로 제한하고 원격 행 집합 함수·시퀀스 증가식·수정문을 거부한다.
 4. 공용 JDBC worker가 Microsoft 드라이버에 대해 지원하지 않는 `setReadOnly(true)`를 호출하던 경로를 수정했다. [Microsoft의 JDBC 설명](https://learn.microsoft.com/en-us/sql/connect/jdbc/reference/setreadonly-method-sqlserverconnection?view=sql-server-ver17)에 따르면 이 메서드는 지원되지 않는다. SQL Server 분기에서는 트랜잭션을 열고, 실행 뒤 롤백한다. **서버가 읽기 전용을 강제하는 것은 아니다.** 이 기능의 수정 방지는 클라이언트의 제한된 SELECT 검사와 대상 계정 권한에 의존한다.
 
 ## 검증과 원장 상태

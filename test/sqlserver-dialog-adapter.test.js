@@ -158,6 +158,7 @@ test('saved SQL Server source opens observed objects, read-only data and query r
   assert.equal(f.calls.at(-1).credential.password, 'private-pass');
   for (const sql of ['DELETE FROM [user]]schema].[order]]s]',
     'SELECT * INTO copied FROM [user]]schema].[order]]s]',
+    'SELECT NEXT VALUE FOR dbo.counter',
     'SELECT * FROM OPENROWSET(BULK \'secret\', SINGLE_BLOB) AS source']) {
     await assert.rejects(f.adapter.querySaved({ connectionId: opened.connectionId, sql }));
   }

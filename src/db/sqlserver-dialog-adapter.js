@@ -24,8 +24,12 @@ const validRoute = profile => validHost(profile?.host) && Number.isInteger(Numbe
 const remoteSources = new Set(['OPENROWSET', 'OPENQUERY', 'OPENDATASOURCE']);
 function validateSqlServerSelect(sql) {
   const reviewed = validateQuery(sql, { readOnly: true, allowOptimizerHints: false });
-  if (reviewed.first !== 'SELECT' || tokenize(sql, true, { allowOptimizerHints: false })
-    .some(token => token.kind === 'word' && remoteSources.has(token.upper))) {
+  const tokens = tokenize(sql, true, { allowOptimizerHints: false });
+  const advancesSequence = tokens.some((token, index) => token.kind === 'word' &&
+    token.upper === 'NEXT' && tokens[index + 1]?.upper === 'VALUE' &&
+    tokens[index + 2]?.upper === 'FOR');
+  if (reviewed.first !== 'SELECT' || advancesSequence ||
+    tokens.some(token => token.kind === 'word' && remoteSources.has(token.upper))) {
     throw fail('This SQL Server console accepts one local SELECT statement at a time.');
   }
 }
