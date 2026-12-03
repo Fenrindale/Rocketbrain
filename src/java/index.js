@@ -16,7 +16,7 @@ const { configureNullChecks } = require('./null-checks-vscode');
 const { hash, indexScope, indexStorage, readGeneration } = require('./workspace-index');
 const { registerWorkspaceIndex } = require('./workspace-index-vscode');
 const { registerJavaAutostart, registerJavaDefinitionStartup, createDefinitionReadiness,
-  createProjectModelRefresh, javaEngineAllowed } = require('./startup');
+  createProjectModelRefresh, javaEngineAllowed, javaDocumentSelector } = require('./startup');
 const { resolveGradleImportJdk, inspectJdk } = require('./gradle-runtime-compat');
 const { compactJavaDefinitionHover } = require('./definition-hover');
 const { registerBasicCompletionCycle, registerSecondBasicCompletion } = require('./second-basic-completion');
@@ -193,7 +193,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
       }
       const readiness = createDefinitionReadiness();
       const next = new LanguageClient('rocketbrain-java', 'Rocketbrain Java', { command: launch.command, args: launch.args, options: launch.options }, {
-        documentSelector: [{ scheme: 'file', language: 'java' }],
+        documentSelector: javaDocumentSelector,
         outputChannel: output,
         initializationOptions: { bundles: launch.bundles, workspaceFolders: (vscode.workspace.workspaceFolders || []).map(folder => folder.uri.toString()), settings, extendedClientCapabilities: { progressReportProvider: true, classFileContentsSupport: true, overrideMethodsPromptSupport: false, hashCodeEqualsPromptSupport: false, advancedOrganizeImportsSupport: false,advancedExtractRefactoringSupport:false } },
         synchronize: { fileEvents: fileWatcher },

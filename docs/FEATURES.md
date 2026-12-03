@@ -1,5 +1,7 @@
 # 기능별 현재 상태
 
+0.59 소스 후보는 JDT가 열어 준 라이브러리 클래스 문서 내부의 정의 이동 경로를 연결했다. 실제 JDT LS에서 `jdt://contents` 호출의 선언 응답과 회귀 시험을 확인했다. 설치본 Ctrl+클릭 및 사용자 프로필의 전면 실패는 아직 대조하지 않았다. [범위](java-library-definition-059-source.md)
+
 0.58 [IntelliJ 프로젝트 가져오기 재점검](idea-import-gap-review-058.md)은 공식 2026.3 단계와 현재 소스를 대조해 Enterprise Clone→Open, 일반 소스 마법사, 모델·JDK·신뢰·첫 설정 가져오기의 남은 범위를 기록했다. 이번 기록은 화면 입력이나 설치본 동등성 수락이 아니다.
 
 0.58 통합 설치 후보는 DataGrip `default`와 로컬 프로젝트의 중앙 데이터 소스 메타데이터를 프로젝트별 파일에 보존한다. 기존 연결 정보는 최초 진입 때 복사하며, MySQL/MariaDB 암호는 프로젝트별로 다시 입력해야 한다. 프로젝트 전환·재시작과 저장 충돌의 헤드리스 시험, 설치 파일의 격리 설치·해시 확인을 마쳤고, 원본·설치본 동일 조건 수락 **0/315**는 유지한다. [범위](datagrip-project-sources-058-source.md) · [패키지 기록](desktop-0580-package-candidate-20261204.md)

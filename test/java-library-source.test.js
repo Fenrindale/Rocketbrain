@@ -75,14 +75,28 @@ test('pinned JDT decompiles actual binary instructions and switches to and from 
     assert.equal(selected.entry,fixture.entry);
     assert.equal(selected.text,fixture.original);
     await assert.rejects(inspectSourceArchive(fixture.binary,libraryClass(target).entries),/lacks the Java source entry/);
-    const updates=[],parse=value=>({scheme:'jdt',authority:'contents',path:new URL(value).pathname,toString:()=>value});
+    const updates=[],languages=[],parse=value=>({scheme:'jdt',authority:'contents',path:new URL(value).pathname,toString:()=>value});
     const stub={dispose(){}};
+    const opened={uri:parse(target),languageId:'plaintext',isClosed:false};
+    let onOpen;
     const service=registerLibrarySources({
       EventEmitter:class{fire(uri){updates.push(uri.toString());}dispose(){}},
       Uri:{parse},commands:{registerCommand:()=>stub},
-      workspace:{isTrusted:true,textDocuments:[{uri:parse(target)}],registerTextDocumentContentProvider:()=>stub}
+      languages:{async setTextDocumentLanguage(document,language){languages.push(language);document.languageId=language;return document;}},
+      workspace:{isTrusted:true,textDocuments:[opened],registerTextDocumentContentProvider:()=>stub,
+        onDidOpenTextDocument:callback=>{onOpen=callback;return stub;}}
     },{java:{executeWorkspaceCommand:command},readContent:classContent});
     try {
+      await Promise.resolve();
+      assert.deepEqual(languages,['java']);
+      const later={uri:parse(target),languageId:'plaintext',isClosed:false};
+      onOpen(later);
+      onOpen({uri:{scheme:'file',authority:'',path:'/Sample.java'},languageId:'plaintext',isClosed:false});
+      onOpen({uri:{scheme:'jdt',authority:'elsewhere',path:'/Sample.java'},languageId:'plaintext',isClosed:false});
+      onOpen({uri:{scheme:'jdt',authority:'contents',path:'/Sample.txt'},languageId:'plaintext',isClosed:false});
+      await Promise.resolve();
+      assert.equal(later.languageId,'java');
+      assert.deepEqual(languages,['java','java']);
       const inspected=await service.inspect(target);
       const reviewed=await service.reviewSource(inspected,fixture.sources);
       const added=await service.setAttachment(inspected,reviewed);
