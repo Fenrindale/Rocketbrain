@@ -23,6 +23,7 @@ const nativeTitlebar = 'src/vs/workbench/electron-browser/parts/titlebar/titleba
 const gettingStarted = 'src/vs/workbench/contrib/welcomeGettingStarted/browser/gettingStarted.contribution.ts';
 const listWidget = 'src/vs/base/browser/ui/list/listWidget.ts';
 const titlebarHeight = 42;
+const titlebarAboveHeight = 84;
 const windowControlsHeight = 42;
 
 const base = Object.freeze({
@@ -152,7 +153,8 @@ function installSourcePatch(checkout) {
   verify(debugEditorActionsPath, digest(debugEditor), debugEditorActionsSha256);
   verify(breakpointGutterPath, digest(breakpointGutter), breakpointGutterSha256);
   verify(javaDefinitionPreviewPath, digest(javaDefinition), javaDefinitionPreviewSha256);
-  const browserPatched = insertBefore(browser, '\t\treturn value / (this.preventZoom', `\t\tif (isNative && !isMacintosh && !this.isAuxiliary) { value = ${titlebarHeight}; }\n`);
+  const browserPatched = insertBefore(browser, '\t\treturn value / (this.preventZoom',
+    `\t\tif (isNative && !isMacintosh && !this.isAuxiliary) { value = this.element?.closest('.rb-main-menu-above') ? ${titlebarAboveHeight} : ${titlebarHeight}; }\n`);
   const nativePatched = replaceOriginal(native, 'Math.round(height * getZoomFactor(getWindow(this.element)))',
     `Math.round((this.getId() === Parts.TITLEBAR_PART ? Math.min(height, ${windowControlsHeight}) : height) * getZoomFactor(getWindow(this.element)))`);
   const keyboardPatched = patchCaretKeys(patchKeyboardDefaults(keyboard));
@@ -201,7 +203,7 @@ function patchCompiledWorkbench(appRoot) {
   }
   const registration = insertBefore(original, 'var MDo="0_leading",jL=class extends j{', compiledRegistration());
   const browserPatched = replaceOriginal(registration, 'return e&&(t=Math.max(t,j$o(xe(this.element))?.height??0)),t/(this.preventZoom',
-    `return e&&(t=Math.max(t,j$o(xe(this.element))?.height??0)),this.isAuxiliary||(t=${titlebarHeight}),t/(this.preventZoom`);
+    `return e&&(t=Math.max(t,j$o(xe(this.element))?.height??0)),this.isAuxiliary||(t=this.element?.closest(".rb-main-menu-above")?${titlebarAboveHeight}:${titlebarHeight}),t/(this.preventZoom`);
   const titlebarPatched = replaceOriginal(browserPatched, 'let i=Math.round(t*nf(xe(this.element)));i!==this.cachedWindowControlHeight',
     `let i=Math.round((this.getId()==="workbench.parts.titlebar"?Math.min(t,${windowControlsHeight}):t)*nf(xe(this.element)));i!==this.cachedWindowControlHeight`);
   const listPatched = patchListContextMenu(titlebarPatched, true);
