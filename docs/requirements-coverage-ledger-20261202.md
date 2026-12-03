@@ -1,5 +1,7 @@
 # 요구사항 전수 원장
 
+0.57 [H2 중앙 데이터 소스 후보](h2-central-provider-source-057.md)는 `DG-VENDOR-15`의 연결·탐색기·SQL·읽기 결과·메타데이터에 제한된 소스 경로를 추가했다. 실제 H2 2.2.224 JDBC 드라이버와 소유 Embedded/loopback TCP/URL only 파일 DB로 Test→Apply→탐색→SELECT를 확인했다. In-memory는 지속 세션 작업자가 없어 비활성화했고, Embedded 파일 해시 변경 시 재승인을 요구한다. 원본 DataGrip과 Rocketbrain 설치본 동일 조건 입력은 진행하지 않았으며 공급자 수락 **0/357**을 유지한다. [51계열 단계 원장](datagrip-provider-source-matrix-057.json).
+
 0.56 [DataGrip 가상 default VCS 후보](datagrip-default-vcs-056-source.md)는 폴더 없는 첫 실행 완료 상태에서 Alt+Backtick의 안내·New/Open Project 경로를 추가했다. 폴더 없는 Enable/Git 초기화는 차단한다. 원본 `default`의 디스크 수명과 실제 팝업, Rocketbrain 설치본 키 입력은 아직 관찰하지 않았으므로 선택 화면 **45개·315관문, 설치본 완료 0/315**는 그대로다.
 
 0.56 [JetBrains 설정 가져오기 소스 후보](first-run-jetbrains-exported-style-056.md)는 `BOTH-WF-FIRST-RUN-001`과 `P0-SCREEN-031/032`의 JetBrains 선택이 안내 문구로 끝나던 경로를 내보낸 EditorConfig의 명시적 선택·항목별 미리보기·적용으로 넓혔다. 설치된 이전 IDE의 자동 탐색과 설정 ZIP 전체 가져오기는 아직 없다. 화면 동일 조건 수락 **0/315**는 그대로다.

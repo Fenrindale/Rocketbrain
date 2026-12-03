@@ -19,6 +19,7 @@ class SchemaTree {
   attachSqliteSource(source) { this.sqliteSource = source; this.refresh(); }
   attachSqlServerSource(source) { this.sqlServerSource = source; this.refresh(); }
   attachOracleSource(source) { this.oracleSource = source; this.refresh(); }
+  attachH2Source(source) { this.h2Source = source; this.refresh(); }
   attachSchemaCatalog(catalog) {
     this.catalogChanges?.dispose();
     this.schemaCatalog = catalog;
@@ -303,10 +304,11 @@ class SchemaTree {
       const sqlite = this.sqliteSource?.getChildren() || [];
       const sqlServer = this.sqlServerSource?.getChildren() || [];
       const oracle = this.oracleSource?.getChildren() || [];
-      if (state.desktop && !state.mysql && !state.sampleData && !groups.length && !jdbc.length && !sqlite.length && !sqlServer.length && !oracle.length) {
+      const h2 = this.h2Source?.getChildren() || [];
+      if (state.desktop && !state.mysql && !state.sampleData && !groups.length && !jdbc.length && !sqlite.length && !sqlServer.length && !oracle.length && !h2.length) {
         return this.quickSourceItems();
       }
-      if ((!state.mysql || savedActive) && !state.sampleData) return [...groups, ...jdbc, ...sqlite, ...sqlServer, ...oracle];
+      if ((!state.mysql || savedActive) && !state.sampleData) return [...groups, ...jdbc, ...sqlite, ...sqlServer, ...oracle, ...h2];
       const root = new vscode.TreeItem(state.label, vscode.TreeItemCollapsibleState.Expanded);
       root.id = JSON.stringify([state.tableLayoutConnection ?? 'database']);
       root.kind = 'database';
@@ -314,13 +316,14 @@ class SchemaTree {
       root.iconPath = new vscode.ThemeIcon('database');
       root.description = state.mysql ? 'MySQL / MariaDB · console sessions' : 'SQLite · sample data';
       Object.assign(root, this.catalogBinding());
-      return [root, ...groups, ...jdbc, ...sqlite, ...sqlServer, ...oracle];
+      return [root, ...groups, ...jdbc, ...sqlite, ...sqlServer, ...oracle, ...h2];
     }
     if (parent.kind === 'sqlite-profile') return this.sqliteSource?.getChildren(parent) || [];
     if (parent.kind === 'sqlserver-profile' || parent.kind === 'sqlserver-object') {
       return this.sqlServerSource?.getChildren(parent) || [];
     }
     if (parent.kind === 'oracle-profile') return this.oracleSource?.getChildren(parent) || [];
+    if (parent.kind === 'h2-profile' || parent.kind === 'h2-object') return this.h2Source?.getChildren(parent) || [];
     if (parent.kind === 'database') {
       if (!state.mysql) return this.tableItems(parent);
       return this.schemaItems(parent);
