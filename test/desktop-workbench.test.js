@@ -980,6 +980,9 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       if (settings.failAuxiliaryOpen?.(options)) throw new Error('Auxiliary window unavailable');
       const container = document.createElement('div');
       container.className = 'monaco-workbench rb-workbench';
+      container.ownerDocument = { createElement() {
+        throw new Error('Code OSS forbids creating elements in an auxiliary document');
+      } };
       let beforeUnload, unload, layout;
       const auxiliaryWindowListeners = new Map();
       const auxiliary = {

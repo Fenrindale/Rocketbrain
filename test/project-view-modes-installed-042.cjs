@@ -122,6 +122,7 @@ async function main() {
     '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0'],
   { windowsHide: false, env });
   let endpoint, stopped, output = '', browser, page;
+  const rendererDiagnostics = [];
   const capture = chunk => {
     output = (output + chunk.toString()).slice(-12000);
     endpoint ||= output.match(/DevTools listening on (ws:\/\/127\.0\.0\.1:\d+\/devtools\/browser\/[\da-f-]+)/i)?.[1];
@@ -138,6 +139,10 @@ async function main() {
       for (const context of browser.contexts()) for (const candidate of context.pages())
         if (await candidate.locator('.rb-workbench-tool-rail:visible').count()) return candidate;
     }, 90000, 'The main workbench did not render.');
+    page.on('pageerror', error => rendererDiagnostics.push(['pageerror', String(error)]));
+    page.on('console', message => {
+      if (message.type() === 'error') rendererDiagnostics.push(['console', message.text()]);
+    });
     const importDialog = page.getByRole('dialog', { name: 'Import Settings' });
     if (await importDialog.count()) await importDialog.getByRole('button', { name: 'Skip Import' }).click();
     else {
@@ -262,6 +267,11 @@ async function main() {
     console.log(`PASS ${path.join(evidence, 'assertions.json')}`);
   } catch (error) {
     await page?.screenshot({ path: path.join(evidence, 'failed.png') }).catch(() => {});
+    fs.writeFileSync(path.join(evidence, 'renderer-diagnostics.json'), JSON.stringify({
+      rendererDiagnostics,
+      notices: page ? await page.locator('[role="alert"]').allTextContents().catch(() => []) : [],
+      pages: browser ? browser.contexts().flatMap(context => context.pages()).map(candidate => candidate.url()) : []
+    }, null, 2));
     fs.writeFileSync(path.join(evidence, 'failure.txt'), error.stack || String(error));
     throw error;
   } finally {
