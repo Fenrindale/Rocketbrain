@@ -4,6 +4,8 @@
 
 후속 소스 `d9d28365`는 일반 소스의 이름·위치·형식과 소스 루트 선택 화면을 초안으로 추가했다. [구성 화면 범위](idea-existing-sources-configuration-043.md)대로 실제 생성과 라이브러리·모듈·SDK·프레임워크 단계는 남는다.
 
+후속 생성 소스는 [기존 소스 생성 범위](idea-existing-sources-creation-045.md)에 기록했다. 일반 Java 소스의 단일 모듈·로컬 JAR·설정된 SDK에 한해 실제 Create와 JDT 가져오기 인계를 구현하고, 격리된 JDT LS에서 생성 프로젝트의 루트와 JAR 인식을 확인했다. 원본 마법사와 Rocketbrain 설치본의 동일 조건 화면 비교는 아직 미실시이므로 이 문서의 기존 관찰 판정을 완료로 바꾸지 않는다.
+
 2026-12-03. 기준 소스는 Rocketbrain `691b57d3`의 `src/java/project-import.js`, `src/java/project-import-vscode.js`, `desktop/workbench/rocketbrainTitlebar.ts`다. 원본 UI는 설치된 IntelliJ IDEA 2026.3의 공개 화면과 입력 결과만 근거로 삼았다. 잠긴 Windows 화면에는 새 입력을 보내지 않았다. 이 문서는 원장의 완료 상태를 바꾸지 않는다.
 
 ## 근거 범위

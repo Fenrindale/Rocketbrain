@@ -2244,19 +2244,31 @@ class RocketbrainWorkbench {
 		});
 	}
 
-	private existingSourcesConfigurationDialog(request: { path: string; name: string; sourceRoots: { relative: string; role: string }[] }):
-		Promise<{ status: 'selected'; name: string; location: string; format: 'directory' | 'file'; sourceRoots: string[] } |
+	private existingSourcesConfigurationDialog(request: { path: string; name: string; sourceRoots: { relative: string; role: string }[];
+		creation?: boolean; libraryCandidates?: { relative: string; size: number }[];
+		sdkChoices?: { name: string; path: string }[]; creationBlocker?: string }):
+		Promise<{ status: 'selected'; name: string; location: string; format: 'directory' | 'file'; sourceRoots: string[];
+			create?: boolean; libraries?: string[]; moduleName?: string; sdk?: { name: string; path: string }; frameworks?: string[] } |
 			{ status: 'back' | 'cancelled' }> {
 		const physicalPath = typeof request?.path === 'string' && request.path.length <= 4096 &&
 			(isWindows ? /^(?:[a-z]:[\\/]|\\\\[^\\/]+[\\/][^\\/]+[\\/])/i.test(request.path) : request.path.startsWith('/'));
 		const roots = request?.sourceRoots;
+		const advanced = request.creation === true;
+		const libraryCandidates = request.libraryCandidates || [];
+		const sdkChoices = request.sdkChoices || [];
 		if (!physicalPath || typeof request.name !== 'string' || !request.name || request.name.length > 120 ||
 			!Array.isArray(roots) || !roots.length || roots.length > 16 ||
 			roots.some(item => !item || typeof item.relative !== 'string' || !item.relative || item.relative.length > 256 ||
 				(item.relative !== '.' && (item.relative.startsWith('/') || /^[a-z]:/i.test(item.relative) ||
 					item.relative.split(/[\\/]/).some(segment => segment === '.' || segment === '..'))) ||
 				typeof item.role !== 'string' || item.role.length > 80) ||
-			new Set(roots.map(item => item.relative)).size !== roots.length) {
+			new Set(roots.map(item => item.relative)).size !== roots.length ||
+			(advanced && (!Array.isArray(libraryCandidates) || libraryCandidates.length > 32 ||
+				libraryCandidates.some(item => !item || typeof item.relative !== 'string' ||
+					item.relative.length > 256 || !Number.isSafeInteger(item.size) || item.size < 0) ||
+				!Array.isArray(sdkChoices) || sdkChoices.length > 32 ||
+				sdkChoices.some(item => !item || !/^JavaSE-(?:1\.8|\d{1,2})$/.test(item.name) ||
+					typeof item.path !== 'string' || item.path.length > 4096)))) {
 			throw new Error('Choose reviewed project source folders before configuring the project.');
 		}
 		if (this.closeDialog || this.disposed) throw new Error('Finish the current dialog before importing another project.');
@@ -2289,7 +2301,8 @@ class RocketbrainWorkbench {
 		}
 		format.value = 'directory'; formatLabel.append(formatCaption, format); fields.append(formatLabel);
 		const warning = this.element('p', 'rb-existing-sources-warning');
-		warning.textContent = 'Existing project metadata is reviewed before project files are created in a later step.';
+		warning.textContent = advanced && request.creationBlocker ? request.creationBlocker :
+			'Existing project metadata is reviewed before project files are created.';
 		details.append(fields, warning);
 		const sources = this.element('section', 'rb-existing-sources-config-page');
 		sources.setAttribute('aria-label', 'Source roots'); sources.hidden = true;
@@ -2305,6 +2318,47 @@ class RocketbrainWorkbench {
 			return input;
 		});
 		sources.append(sourceHeading, rootChoices);
+		const libraries = this.element('section', 'rb-existing-sources-config-page');
+		libraries.setAttribute('aria-label', 'Libraries'); libraries.hidden = true;
+		const librariesHeading = this.element('p', 'rb-existing-sources-description');
+		librariesHeading.textContent = libraryCandidates.length
+			? 'Select local JAR libraries to add to the project.' : 'No local JAR libraries were detected.';
+		const libraryChoices = this.element('div', 'rb-existing-sources-root-choices');
+		const libraryCheckboxes = libraryCandidates.map(item => {
+			const label = this.element('label', 'rb-existing-sources-choice');
+			const input = this.element('input', ''); input.type = 'checkbox'; input.value = item.relative;
+			input.setAttribute('aria-label', 'Library ' + item.relative);
+			const text = this.element('span', ''); text.textContent = item.relative;
+			label.append(input, text); libraryChoices.append(label);
+			return input;
+		});
+		libraries.append(librariesHeading, libraryChoices);
+		const modules = this.element('section', 'rb-existing-sources-config-page');
+		modules.setAttribute('aria-label', 'Modules'); modules.hidden = true;
+		const moduleHeading = this.element('p', 'rb-existing-sources-description');
+		moduleHeading.textContent = 'Create one Java module from the selected source roots.';
+		const moduleLabel = this.element('label', 'rb-existing-sources-field');
+		const moduleCaption = this.element('span', ''); moduleCaption.textContent = 'Module name';
+		const moduleName = this.element('input', ''); moduleName.type = 'text'; moduleName.value = request.name;
+		moduleName.setAttribute('aria-label', 'Module name');
+		moduleLabel.append(moduleCaption, moduleName); modules.append(moduleHeading, moduleLabel);
+		const sdks = this.element('section', 'rb-existing-sources-config-page');
+		sdks.setAttribute('aria-label', 'SDK'); sdks.hidden = true;
+		const sdkHeading = this.element('p', 'rb-existing-sources-description');
+		sdkHeading.textContent = sdkChoices.length ? 'Select the Java SDK for this project.' :
+			'No configured Java SDK is available. Configure a JDK in Java Setup and return to this wizard.';
+		const sdkSelect = this.element('select', ''); sdkSelect.setAttribute('aria-label', 'Project SDK');
+		for (const [index, candidate] of sdkChoices.entries()) {
+			const option = this.element('option', ''); option.value = String(index);
+			option.textContent = `${candidate.name} · ${candidate.path}`; sdkSelect.append(option);
+		}
+		sdkSelect.value = sdkChoices.length ? '0' : '';
+		sdks.append(sdkHeading, sdkSelect);
+		const frameworks = this.element('section', 'rb-existing-sources-config-page');
+		frameworks.setAttribute('aria-label', 'Frameworks'); frameworks.hidden = true;
+		const frameworksHeading = this.element('p', 'rb-existing-sources-description');
+		frameworksHeading.textContent = 'No framework configuration is available for this Java source project.';
+		frameworks.append(frameworksHeading);
 		const status = this.element('p', 'rb-existing-sources-error');
 		status.setAttribute('role', 'alert'); status.hidden = true;
 		const actions = this.element('div', 'rb-existing-sources-actions');
@@ -2312,11 +2366,24 @@ class RocketbrainWorkbench {
 		const next = this.element('button', 'rb-clone-button rb-clone-primary'); next.type = 'button'; next.textContent = 'Next';
 		const cancel = this.element('button', 'rb-clone-button'); cancel.type = 'button'; cancel.textContent = 'Cancel';
 		actions.append(back, next, cancel);
-		dialog.append(title, details, sources, status, actions); backdrop.append(dialog); this.root.append(backdrop);
+		dialog.append(title, details, sources, ...(advanced ? [libraries, modules, sdks, frameworks] : []),
+			status, actions); backdrop.append(dialog); this.root.append(backdrop);
 		return new Promise(resolve => {
 			let done = false;
+			const pages = advanced ? [details, sources, libraries, modules, sdks, frameworks] : [details, sources];
+			let currentPage = 0;
+			const focusTargets = [name, checkboxes[0] || back, libraryCheckboxes[0] || back,
+				moduleName, sdkSelect, next];
+			const showPage = (index: number) => {
+				currentPage = index;
+				pages.forEach((page, position) => { page.hidden = position !== index; });
+				next.textContent = advanced && index === pages.length - 1 ? 'Create' : 'Next';
+				focusTargets[index]?.focus();
+			};
 			const finish = (result: { status: 'selected'; name: string; location: string;
-				format: 'directory' | 'file'; sourceRoots: string[] } | { status: 'back' | 'cancelled' }) => {
+				format: 'directory' | 'file'; sourceRoots: string[]; create?: boolean;
+				libraries?: string[]; moduleName?: string; sdk?: { name: string; path: string };
+				frameworks?: string[] } | { status: 'back' | 'cancelled' }) => {
 				if (done) return;
 				done = true; this.closeDialog = undefined; backdrop.remove(); previous?.focus?.(); resolve(result);
 			};
@@ -2325,18 +2392,37 @@ class RocketbrainWorkbench {
 			const clearError = () => { status.textContent = ''; status.hidden = true; };
 			back.addEventListener('click', () => {
 				clearError();
-				if (sources.hidden) finish({ status: 'back' });
-				else { sources.hidden = true; details.hidden = false; name.focus(); }
+				if (currentPage === 0) finish({ status: 'back' });
+				else showPage(currentPage - 1);
 			});
 			next.addEventListener('click', () => {
 				clearError();
-				if (!sources.hidden) {
+				if (currentPage === pages.length - 1) {
+					if (advanced && request.creationBlocker) { showError(request.creationBlocker); return; }
 					finish({ status: 'selected', name: name.value, location: location.value,
 						format: format.value === 'file' ? 'file' : 'directory',
-						sourceRoots: checkboxes.filter(input => input.checked).map(input => input.value) });
+						sourceRoots: checkboxes.filter(input => input.checked).map(input => input.value),
+						...(advanced && { create: true,
+							libraries: libraryCheckboxes.filter(input => input.checked).map(input => input.value),
+							moduleName: moduleName.value,
+							sdk: sdkChoices[Number(sdkSelect.value)], frameworks: [] }) });
 					return;
 				}
-				if (!name.value.trim() || name.value.trim().length > 120 || /[<>:"/\\|?*\x00-\x1f]/.test(name.value) || /^\.+$/.test(name.value.trim())) {
+				if (currentPage === 1 && advanced && !checkboxes.some(input => input.checked)) {
+					showError('Select at least one source root.'); return;
+				}
+				if (currentPage === 3 && (!moduleName.value.trim() || moduleName.value.length > 120 ||
+					/[<>:"/\\|?*\x00-\x1f]/.test(moduleName.value) || /[. ]$/.test(moduleName.value) ||
+					/^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?$/i.test(moduleName.value))) {
+					showError('Choose a valid Java module name.'); moduleName.focus(); return;
+				}
+				if (currentPage === 4 && !sdkChoices[Number(sdkSelect.value)]) {
+					showError('Choose a configured Java SDK before creating.'); return;
+				}
+				if (currentPage !== 0) { showPage(currentPage + 1); return; }
+				if (!name.value.trim() || name.value.trim().length > 120 || /[<>:"/\\|?*\x00-\x1f]/.test(name.value) ||
+					/^\.+$/.test(name.value.trim()) || /[. ]$/.test(name.value) ||
+					/^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?$/i.test(name.value)) {
 					showError('Enter a project name without path separators or reserved characters.'); name.focus(); return;
 				}
 				if (!location.value || location.value.length > 4096 ||
@@ -2344,7 +2430,8 @@ class RocketbrainWorkbench {
 						: !location.value.startsWith('/'))) {
 					showError('Choose an absolute project location.'); location.focus(); return;
 				}
-				details.hidden = true; sources.hidden = false; checkboxes[0]?.focus();
+				if (moduleName.value === request.name) moduleName.value = name.value;
+				showPage(1);
 			});
 			cancel.addEventListener('click', () => finish({ status: 'cancelled' }));
 			dialog.addEventListener('keydown', event => {
@@ -2353,7 +2440,10 @@ class RocketbrainWorkbench {
 					event.preventDefault(); next.click();
 				}
 				if (event.key === 'Tab') {
-					const focusable = [...(sources.hidden ? [name, location, format] : checkboxes), back, next, cancel];
+					const focusable = [...(currentPage === 0 ? [name, location, format] :
+						currentPage === 1 ? checkboxes : currentPage === 2 ? libraryCheckboxes :
+						currentPage === 3 ? [moduleName] : currentPage === 4 ? [sdkSelect] : []),
+						back, next, cancel];
 					const first = focusable[0], last = focusable.at(-1);
 					if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
 					else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }

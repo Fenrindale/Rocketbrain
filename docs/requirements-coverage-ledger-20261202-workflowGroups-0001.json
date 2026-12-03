@@ -308,7 +308,16 @@
       },
       "historicalEvidence": {
         "referenceDirectInteractionObservation": "not-assessed",
-        "rocketbrainStaticProgress": null
+        "rocketbrainStaticProgress": {
+          "state": "partial-source-wired-jdt-verified",
+          "evidence": [
+            "src/java/existing-sources-create.js",
+            "src/java/project-import-vscode.js",
+            "desktop/workbench/rocketbrainTitlebar.ts",
+            "src/java/existing-sources-create.test.js",
+            "test/existing-sources-jdt.integration.test.js"
+          ]
+        }
       },
       "currentVerification": "not-observed"
     },

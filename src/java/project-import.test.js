@@ -164,6 +164,47 @@ test('plain-source configuration retains a reviewed name, output format and sele
   assert.equal(calls.some(call => call[0] === 'vscode.openFolder' || call[0] === 'openTextDocument'), false);
 });
 
+test('plain-source Create writes a reviewed JDT project and hands its descriptor to import', async t => {
+  const root = fixture(t, []);
+  fs.writeFileSync(path.join(root, 'src/main/java/Example.java'), 'class Example {}\n');
+  const jdk = fs.mkdtempSync(path.join(os.tmpdir(), 'rocketbrain-import-jdk-'));
+  t.after(() => {
+    assert.ok(path.resolve(jdk).startsWith(path.resolve(os.tmpdir()) + path.sep));
+    fs.rmSync(jdk, { recursive: true, force: true });
+  });
+  fs.mkdirSync(path.join(jdk, 'bin'));
+  fs.writeFileSync(path.join(jdk, 'release'), 'JAVA_VERSION="25.0.5"\n');
+  for (const tool of ['java', 'javac']) {
+    fs.writeFileSync(path.join(jdk, 'bin', tool + (process.platform === 'win32' ? '.exe' : '')), 'fixture');
+  }
+  const { vscode, commands, calls } = fakeVscode(root, {
+    executeCommand: (id, request) => id === EXISTING_SOURCES_CHOICE_COMMAND
+      ? { status: 'selected', branch: 'sources' } : id === 'vscode.openFolder' ? true : undefined,
+    configure: (id, request) => {
+      assert.equal(id, EXISTING_SOURCES_CONFIGURATION_COMMAND);
+      assert.equal(request.creation, true);
+      assert.deepEqual(request.sdkChoices, [{ name: 'JavaSE-25', path: fs.realpathSync.native(jdk) }]);
+      return { status: 'selected', create: true, name: 'Standalone', location: root,
+        format: 'directory', sourceRoots: ['src/main/java'], libraries: [],
+        moduleName: 'Core', sdk: request.sdkChoices[0], frameworks: [] };
+    }
+  });
+  const controller = registerProjectImport(vscode, {
+    java: { getState: () => ({ state: 'stopped' }) }, workspaceRoots: () => [],
+    configuredJdks: () => [{ name: 'JavaSE-25', path: jdk }],
+    pendingState: pendingState(), output: { appendLine() {} }, autoResume: false
+  });
+  t.after(() => controller.dispose());
+  const result = await commands.get(EXISTING_SOURCES_COMMAND)({ uri: root });
+  assert.equal(result.status, 'created');
+  assert.equal(result.handoff.status, 'opened');
+  assert.equal(result.handoff.requiresContinuation, true);
+  assert.ok(calls.some(call => call[0] === 'vscode.openFolder' && call[1].fsPath === root));
+  assert.match(fs.readFileSync(path.join(root, '.project'), 'utf8'), /<name>Core<\/name>/);
+  assert.match(fs.readFileSync(path.join(root, '.classpath'), 'utf8'), /JavaSE-25/);
+  assert.equal(fs.readFileSync(path.join(root, 'src/main/java/Example.java'), 'utf8'), 'class Example {}\n');
+});
+
 test('plain-source configuration Back returns to method choice and Cancel leaves the project untouched', async t => {
   const root = fixture(t, []);
   const before = fs.readdirSync(root).sort();
