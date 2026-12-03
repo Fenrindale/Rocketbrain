@@ -256,7 +256,13 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   changed:()=>{events.fire();database.refreshDatabaseExplorer?.();}});
  const duckDbAdapter=duckdb&&createDuckDbDialogAdapter({state:profileState,
   isTrusted:()=>vscode.workspace.isTrusted,
-  changed:()=>{events.fire();database.refreshDatabaseExplorer?.();}});
+  changed:()=>{
+   const session=duckdb.savedSession?.();
+   if(session&&!duckDbAdapter.list().some(row=>row.id===session.profileId&&
+    row.revision===session.revision&&row.profile.client===session.profileClient&&
+    row.profile.file===session.profileFile&&row.profile.name===session.name))duckdb.close?.();
+   events.fire();database.refreshDatabaseExplorer?.();
+  }});
  const sqlServerAdapter=createSqlServerDialogAdapter({state:profileState,
   isTrusted:()=>vscode.workspace.isTrusted,
   getJavaHome:()=>vscode.workspace.getConfiguration?.('rocketbrain.java')?.get('javaHome'),
@@ -634,6 +640,12 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   const row=duckDbAdapter?.list().find(item=>item.id===target?.profileId&&item.revision===target.revision);
   if(!row)throw Error('The DuckDB data source changed. Reopen Data Sources and Drivers.');
   const opened=await duckdb.open(row.profile.client,row.profile.file);
+  const latest=duckDbAdapter?.list().find(item=>item.id===row.id&&item.revision===row.revision);
+  if(!latest||latest.profile.client!==row.profile.client||latest.profile.file!==row.profile.file||
+   latest.profile.name!==row.profile.name){
+   duckdb.closeIfSession?.(opened.sessionToken);
+   throw Error('The DuckDB data source changed while opening. Reopen Data Sources and Drivers.');
+  }
   duckdb.bindSavedProfile({profileId:row.id,revision:row.revision,name:row.profile.name,
    profileClient:row.profile.client,profileFile:row.profile.file},opened);
   events.fire();database.refreshDatabaseExplorer?.();

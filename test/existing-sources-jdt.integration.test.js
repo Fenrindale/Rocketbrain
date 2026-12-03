@@ -185,5 +185,12 @@ test('JDT LS resolves a method definition across explicitly linked existing-sour
       }, 60000);
       assert.equal(path.resolve(fileURLToPath(definition.targetUri || definition.uri)),
         path.resolve(apiFile));
+      const range = definition.targetSelectionRange || definition.range || definition.targetRange;
+      const method = apiText.indexOf('answer()');
+      const classNameEnd = apiText.indexOf('class Api') + 'class Api'.length;
+      assert.ok(range && range.start.line === 0 && range.end.line === 0 &&
+        range.start.character > classNameEnd && range.start.character <= method &&
+        range.end.character >= method + 'answer'.length,
+      'Definition must select the answer method, not the Api class or file.');
     } finally { await lsp.close(); }
   });

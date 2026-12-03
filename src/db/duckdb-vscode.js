@@ -104,7 +104,9 @@ function registerDuckDb(context, vscode, { openDatabase = openDuckDb, publishRes
     }
   }
 
-  const api = { open, close, source: () => selected && vscode.workspace.isTrusted ? { ...selected.source } : null,
+  const api = { open, close,
+    closeIfSession(token) { if (selected && token === generation) { close(); return true; } return false; },
+    source: () => selected && vscode.workspace.isTrusted ? { ...selected.source } : null,
     bindSavedProfile(binding, opened) {
       trusted();
       if (!selected || typeof binding?.profileId !== 'string' || typeof binding.revision !== 'string' ||

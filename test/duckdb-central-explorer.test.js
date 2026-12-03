@@ -66,6 +66,20 @@ test('saved DuckDB expands through schema, kind, object and columns in Database 
   } finally { explorer.dispose(); }
 });
 
+test('an active MySQL catalog can coexist with an asynchronous DuckDB profile tree', () => {
+  const host = vscode(), row = saved(path.resolve('owned.duckdb'));
+  const source = createDuckDbProfileTree(host, { adapter: { list: () => [row] },
+    duckdb: { savedSession: () => session(row) } });
+  const explorer = new SchemaTree({ desktop: true, mysql: {}, sampleData: null,
+    profile: { id: 'unsaved-mysql-profile' }, label: 'MySQL' }, host);
+  explorer.attachConnectionTree({ onDidChangeTreeData: noOp,
+    getChildren: parent => source.getChildren(parent) });
+  explorer.attachDuckDbSource(source);
+  try {
+    assert.ok(explorer.getChildren().some(item => item.kind === 'duckdb-profile'));
+  } finally { explorer.dispose(); }
+});
+
 test('DuckDB object tab uses a quoted bounded SELECT and refuses stale targets', async () => {
   const row = saved(path.resolve('owned.duckdb'));
   let active = session(row), observed = objects, queries = [];

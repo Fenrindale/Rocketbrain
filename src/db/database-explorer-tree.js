@@ -299,7 +299,7 @@ class SchemaTree {
     }
     if (!parent) {
       const groups = this.connectionTree?.getChildren() || [];
-      const savedActive = state.profile?.id && groups.some(group =>
+      const savedActive = state.profile?.id && groups.some(group => group.kind === 'group' &&
         this.connectionTree.getChildren(group).some(profile => profile.profileId === state.profile.id));
       const jdbc = this.jdbcSource?.getChildren() || [];
       const sqlite = this.sqliteSource?.getChildren() || [];

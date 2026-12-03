@@ -81,8 +81,10 @@ test('saved DuckDB queries use shared results and old editors cannot switch data
     assert.equal(published.length, 1);
     assert.equal(published[0].source, 'Saved A');
     assert.deepEqual(published[0].report.rows, [['source-A.duckdb']]);
-    await api.open('duckdb.exe', 'source-B.duckdb');
+    const secondOpened = await api.open('duckdb.exe', 'source-B.duckdb');
     assert.equal(api.savedSession(), null);
+    assert.equal(api.closeIfSession(opened.sessionToken), false);
+    assert.equal(api.source()?.name, 'source-B.duckdb');
     const second = await vscode.commands.executeCommand('rocketbrain.duckdb.newQuery');
     assert.deepEqual((await vscode.commands.executeCommand('rocketbrain.duckdb.run')).rows,
       [['source-B.duckdb']]);
@@ -95,6 +97,8 @@ test('saved DuckDB queries use shared results and old editors cannot switch data
       { line: 0, character: 6 }, {}), undefined);
     assert.deepEqual(executed.map(([file]) => file), ['source-A.duckdb', 'source-B.duckdb']);
     assert.equal(published.length, 1);
+    assert.equal(api.closeIfSession(secondOpened.sessionToken), true);
+    assert.equal(api.source(), null);
     closeDocument(editors.get(second).document);
     vscode.window.activeTextEditor = editors.get(second);
     assert.equal(await vscode.commands.executeCommand('rocketbrain.duckdb.run'), undefined);

@@ -730,7 +730,7 @@
         }
       },
       "sourceStatus": "partial",
-      "largestGap": "The chosen external Maven, Gradle or Eclipse model now enters reviewed trust, window and JDT synchronization, but the original wizard sequence, general-source library and module choices, and installed error and cancellation outcomes still lack paired comparison.",
+      "largestGap": "The chosen Maven, Gradle or Eclipse model enters reviewed trust, window and JDT synchronization. Existing-source module references are now explicitly selected and JDT resolves one cross-module declaration, but the original wizard sequence and installed error, cancellation and navigation outcomes still lack paired comparison.",
       "nextTask": "Compare the original and Rocketbrain installed model and source wizard branches, including final JDT components, Ctrl-click, cancellation and restart."
     },
     {
@@ -842,7 +842,7 @@
         }
       },
       "sourceStatus": "partial",
-      "largestGap": "Eight provider families (MySQL, MariaDB, PostgreSQL, SQLite, SQL Server, Oracle, H2, DuckDB) have bounded central connection routes. MongoDB has a separate-only route, and 42 families have no provider-specific route. DuckDB's central schema hierarchy and shared grid remain absent; original versus installed Test/Apply and driver settings remain unpaired.",
+      "largestGap": "Eight provider families (MySQL, MariaDB, PostgreSQL, SQLite, SQL Server, Oracle, H2, DuckDB) have bounded central connection routes. MongoDB has a separate-only route, and 42 families have no provider-specific route. DuckDB's saved profile now has a bounded schema hierarchy and shared read-only result tab; original versus installed Test/Apply, explorer and driver settings remain unpaired.",
       "nextTask": "Compare MySQL/MariaDB Test, Apply, Cancel and restart, then expand each remaining provider only against its own connection contract."
     },
     {

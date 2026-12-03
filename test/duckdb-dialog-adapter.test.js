@@ -89,12 +89,13 @@ test('saved DuckDB source opens the real DuckDB query command path with revision
     activeConnectionProfile: () => null, onDidChangeDatabase: noOp,
     attachDuckDbSource(source) { duckDbSource = source; },
     async openReadOnlyTableData(request) { published = await request.load(); return 'common-result-tab'; } };
-  let bound;
+  let bound, closedStale = 0;
   const duckdb = { async open(binary, databaseFile) {
     opened.push([binary, databaseFile]); return { name: 'owned', version: '1.5.6',
       client: binary, path: databaseFile, sessionToken: opened.length };
   }, bindSavedProfile(target, source) { bound = { ...target, sessionToken: source.sessionToken }; },
   savedSession() { return bound; },
+  closeIfSession(token) { if (token === 99) { closedStale++; return true; } return false; },
   async catalog() { return { objects: [{ schema: 'main', name: 'events', kind: 'table' }], truncated: false }; },
   async describe() { return { columns: [{ name: 'id', type: 'BIGINT', nullable: false }], truncated: false }; },
   async query() { return { columns: [{ name: 'id', type: 'BIGINT' }], rows: [['7']], truncated: false }; } };
@@ -122,6 +123,29 @@ test('saved DuckDB source opens the real DuckDB query command path with revision
     assert.equal(await vscode.commands.executeCommand('rocketbrain.duckdb.openSavedQuery',
       { profileId: entry.id, revision: randomUUID() }), undefined);
     assert.match(errors.at(-1), /changed/);
+    let finishOpen;
+    bound = undefined;
+    duckdb.open = (binary, databaseFile) => new Promise(resolve => {
+      finishOpen = () => resolve({ name: 'owned', version: '1.5.6',
+        client: binary, path: databaseFile, sessionToken: 99 });
+    });
+    const pending = vscode.commands.executeCommand('rocketbrain.duckdb.openSavedQuery',
+      { profileId: entry.id, revision });
+    assert.equal(typeof finishOpen, 'function');
+    await owned.update(storageKey, { version: 1, profiles: [{ ...entry, revision: randomUUID() }] });
+    finishOpen();
+    assert.equal(await pending, undefined);
+    assert.match(errors.at(-1), /changed while opening/);
+    assert.equal(bound, undefined);
+    assert.equal(closedStale, 1);
+    const latestRevision = owned.get(storageKey).profiles[0].revision;
+    bound = { profileId: entry.id, revision: latestRevision, name: entry.name,
+      profileClient: client, profileFile: file, sessionToken: 99 };
+    let closed = 0;
+    duckdb.close = () => { closed++; bound = undefined; };
+    await api.duckDbDialogAdapter.remove({ id: entry.id, expectedRevision: latestRevision });
+    assert.equal(closed, 1);
+    assert.equal(bound, undefined);
     vscode.workspace.isTrusted = false;
     assert.equal(api.tree.getChildren().some(item => item.kind === 'duckdb-profile'), false);
     explorer.dispose();

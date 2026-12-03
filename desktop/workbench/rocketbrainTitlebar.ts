@@ -2912,7 +2912,7 @@ class RocketbrainWorkbench {
 				input.setAttribute('aria-label', root + ' depends on ' + candidate);
 				const caption = this.element('span', ''); caption.textContent = candidate;
 				label.append(input, caption); dependencyChoices.append(label);
-				return { root: candidate, input, label };
+				return { root: candidate, input, label, caption };
 			});
 			row.append(moduleNameLabel, outputDirectoryLabel, dependencyChoices); moduleRows.append(row);
 			return { root, row, nameInput, outputInput, dependencyInputs };
@@ -2932,14 +2932,20 @@ class RocketbrainWorkbench {
 			moduleLabel.hidden = split; outputLabel.hidden = split;
 			moduleRows.hidden = !split;
 			const active = new Set(selectedGroups().map(item => item.root));
+			const names = new Map(groupInputs.map(group => [group.root, group.nameInput.value.trim() || group.root]));
 			for (const group of groupInputs) {
 				group.row.hidden = !split || !active.has(group.root);
 				for (const dependency of group.dependencyInputs) {
+					const name = names.get(dependency.root) || dependency.root;
+					const display = name === dependency.root ? name : `${name} (${dependency.root})`;
+					dependency.caption.textContent = display;
+					dependency.input.setAttribute('aria-label', `${group.root} depends on ${display}`);
 					dependency.label.hidden = !active.has(dependency.root);
 					if (!active.has(dependency.root)) dependency.input.checked = false;
 				}
 			}
 		};
+		for (const group of groupInputs) group.nameInput.addEventListener('input', syncModuleChoices);
 		oneModule.addEventListener('change', syncModuleChoices);
 		separateModules.addEventListener('change', syncModuleChoices);
 		const sdks = this.element('section', 'rb-existing-sources-config-page');
