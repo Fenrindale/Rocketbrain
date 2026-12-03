@@ -369,15 +369,17 @@ function registerCloneRepository(context, vscode, options = {}) {
     if (input?.trust) return failed('trust-managed-by-desktop', 'Project trust must be selected in the desktop clone dialog.');
     const newWindow = input?.openInNewWindow !== false;
     if (input?.safeMode === true) {
-      await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(target),
+      const opened = await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(target),
         { forceNewWindow: newWindow });
+      if (opened === false) return { status: 'cancelled', step: 'open-folder', path: target };
       return { status: 'opening', path: target, safeMode: true, requiresContinuation: false };
     }
     const importResult = await vscode.commands.executeCommand('rocketbrain.java.openProject',
       { uri: vscode.Uri.file(target), openInNewWindow: newWindow });
     if (importResult?.status === 'unsupported') {
-      await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(target),
+      const opened = await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(target),
         { forceNewWindow: newWindow });
+      if (opened === false) return { status: 'cancelled', step: 'open-folder', path: target };
       return { status: 'opening', path: target, model: 'folder', requiresContinuation: false };
     }
     if (importResult?.status === 'opened') return { status: 'opening', path: target,
