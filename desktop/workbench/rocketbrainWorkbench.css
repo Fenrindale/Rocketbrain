@@ -789,6 +789,74 @@
 	right: calc(100% - 2px);
 }
 
+.rb-project-detached {
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
+	min-width: 220px;
+	min-height: 200px;
+	background: var(--vscode-sideBar-background, var(--vscode-editor-background));
+	color: var(--vscode-sideBar-foreground, var(--vscode-foreground));
+	border: 1px solid var(--vscode-sideBar-border, var(--rb-border));
+	overflow: hidden;
+}
+
+.rb-project-detached.rb-project-undock {
+	position: fixed;
+	top: 42px;
+	bottom: 22px;
+	left: 42px;
+	z-index: 850;
+	box-shadow: 2px 4px 18px rgba(0, 0, 0, .28);
+}
+
+.rb-project-detached.rb-project-undock.rb-project-detached-right {
+	left: auto;
+	right: 42px;
+}
+
+.rb-project-detached.rb-project-undock.rb-project-detached-bottom {
+	top: auto;
+	left: 42px;
+	right: 42px;
+	width: auto;
+}
+
+.rb-project-detached.rb-project-float,
+.rb-project-detached.rb-project-window {
+	position: absolute;
+	inset: 0;
+}
+
+.rb-project-detached-header {
+	box-sizing: border-box;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex: 0 0 32px;
+	padding: 0 7px 0 12px;
+	border-bottom: 1px solid var(--vscode-sideBar-border, var(--rb-border));
+}
+
+.rb-project-detached-title { flex: 1 1 auto; font-weight: 600; }
+
+.rb-project-detached-options {
+	width: 26px;
+	height: 25px;
+	border: 0;
+	border-radius: 4px;
+	background: transparent;
+	color: inherit;
+}
+
+.rb-project-detached-options:hover,
+.rb-project-detached-options:focus-visible {
+	background: var(--vscode-toolbar-hoverBackground, var(--rb-hover));
+	outline: 1px solid var(--vscode-focusBorder);
+}
+
+.rb-project-detached-body { flex: 1 1 auto; min-height: 0; min-width: 0; overflow: hidden; }
+
 .monaco-workbench.rb-workbench:is(.hc-black, .hc-light) .rb-workbench-button {
 	border-color: var(--vscode-contrastBorder, var(--rb-border));
 }

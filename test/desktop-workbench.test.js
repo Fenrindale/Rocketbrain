@@ -752,6 +752,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   ]);
   const kinds = new Map([
     ['workbench.view.extension.rocketbrain', 0],
+    ['rocketbrain.project', 0],
     ['workbench.view.extension.rocketbrain-database', 0],
     ['workbench.view.extension.rocketbrain-java-tools', 0],
     ['workbench.view.extension.rocketbrain-maven-tools', 2],
@@ -771,8 +772,10 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     ['workbench.panel.markers.view', 1], ['terminal', 1],
   ]);
   const visible = new Map(restoredOutline ? [[2, 'outline']] : restoredNative);
-  const viewContainers = new Map([['outline', restoredOutline ? 'outline' : 'workbench.view.explorer']]);
-  const viewExpanded = new Map([['workbench.explorer.fileView', true], ['rocketbrain.dbFiles', false]]);
+  const viewContainers = new Map([['outline', restoredOutline ? 'outline' : 'workbench.view.explorer'],
+    ['rocketbrain.project', 'workbench.view.extension.rocketbrain']]);
+  const viewExpanded = new Map([['workbench.explorer.fileView', true], ['rocketbrain.dbFiles', false],
+    ['rocketbrain.project', !settings.projectTreeInitiallyUnrendered]]);
   const staleVisibleContainers = new Map();
   const profileStorage = settings.profileStorage ?? new Map();
   if (settings.firstRun !== true && !profileStorage.has('rocketbrain.workbench.firstRunComplete.v1')) {
@@ -946,6 +949,47 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     };
     parts.set(`workbench.parts.${name}`, host);
   }
+  const nativeProjectTreeContainer = document.createElement('div');
+  parts.get('workbench.parts.sidebar').append(nativeProjectTreeContainer);
+  const projectTreeNode = document.createElement('div');
+  nativeProjectTreeContainer.append(projectTreeNode);
+  const projectTree = {
+    container: settings.projectTreeInitiallyUnrendered ? undefined : nativeProjectTreeContainer,
+    visible: true, node: projectTreeNode,
+    show(container) {
+      const previous = projectTreeNode.parentElement;
+      if (previous) previous.children.splice(previous.children.indexOf(projectTreeNode), 1);
+      container.append(projectTreeNode);
+      this.container = container;
+      events.push(['tree-host', container.className]);
+    },
+    setVisibility(visible) { this.visible = visible; events.push(['tree-visible', visible]); },
+    layout(height, width) { events.push(['tree-layout', height, width]); },
+    focus() { events.push(['tree-focus']); },
+  };
+  const auxiliaryWindows = [];
+  const auxiliaryWindowService = settings.auxiliaryWindowService ?? {
+    async open(options) {
+      if (settings.failAuxiliaryOpen?.(options)) throw new Error('Auxiliary window unavailable');
+      const container = document.createElement('div');
+      container.className = 'monaco-workbench rb-workbench';
+      let beforeUnload, unload, layout;
+      const auxiliary = {
+        container, options, window: { focus() { events.push(['aux-focus']); } },
+        whenStylesHaveLoaded: Promise.resolve(),
+        createState: () => ({ bounds: options.bounds ?? { x: 100, y: 100, width: 420, height: 600 } }),
+        onBeforeUnload(fn) { beforeUnload = fn; return { dispose() { beforeUnload = undefined; } }; },
+        onDidLayout(fn) { layout = fn; return { dispose() { layout = undefined; } }; },
+        onUnload(fn) { unload = fn; return { dispose() { unload = undefined; } }; },
+        resize() { layout?.(); },
+        dispose() { events.push(['aux-close']); beforeUnload?.(); unload?.(); },
+        closeByUser() { events.push(['aux-user-close']); beforeUnload?.(); unload?.(); },
+      };
+      auxiliaryWindows.push(auxiliary);
+      events.push(['aux-open', options]);
+      return auxiliary;
+    },
+  };
   const title = document.createElement('div');
   title.className = 'titlebar-container';
   parts.get('workbench.parts.titlebar').append(title);
@@ -1005,7 +1049,10 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       cancel() { this.token.isCancellationRequested = true; }
       dispose() {}
     },
-    tt: decorate, he: { as(key) { assert.equal(key, 'workbench.contributions.quickaccess'); return quickAccess; } },
+    tt: decorate, he: { as(key) {
+      if (key === 'workbench.registry.view') return { getView: id => id === 'rocketbrain.project' ? { treeView: projectTree } : null };
+      assert.equal(key, 'workbench.contributions.quickaccess'); return quickAccess;
+    } },
     lm: { Quickaccess: 'workbench.contributions.quickaccess' }, Ke: commandRegistry,
     HTMLInputElement: MockInputElement,
     HTMLButtonElement: MockButtonElement,
@@ -1016,6 +1063,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     Wc: galleryIdentifier,
     Ba: enablementIdentifier,
     yn: fileDialogIdentifier,
+    YR: decorate,
     URL,
   });
   // Code OSS registers this built-in after the workbench contribution loads.
@@ -1180,6 +1228,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
         events.push(['open-view', id]);
         if (id === 'outline' && settings.outlineDirectOpenFails && !openingOutlineViaFocus) return undefined;
         if (viewExpanded.has(id)) viewExpanded.set(id, true);
+        if (id === 'rocketbrain.project') projectTree.container = nativeProjectTreeContainer;
         showTool(id);
         viewListener({ id, visible: true });
         return viewExpanded.has(id) ? {
@@ -1212,7 +1261,8 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
         viewListener({ id, visible: false });
       },
       isViewVisible: id => viewExpanded.has(id)
-        ? visible.get(kinds.get(id)) === 'workbench.view.explorer' && viewExpanded.get(id)
+        ? visible.get(kinds.get(id)) === (id === 'rocketbrain.project'
+          ? 'workbench.view.extension.rocketbrain' : 'workbench.view.explorer') && viewExpanded.get(id)
         : visible.get(kinds.get(id)) === (viewContainers.get(id) ?? id),
       isViewContainerVisible: id => visible.get(kinds.get(id)) === id,
       getFocusedView: () => focusedView ? { id: focusedView } : null,
@@ -1222,7 +1272,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       },
     },
     { async whenInstalledExtensionsRegistered() {}, async activateByEvent(event) { events.push(['activate', event]); } },
-    { error: assert.fail, info: message => events.push(['info', message]) },
+    { error: settings.onNotificationError ?? assert.fail, info: message => events.push(['info', message]) },
     quickInput,
     { getEditors: () => settings.editors ?? [], activeEditor: settings.activeEditor, activeEditorPane: settings.activeEditorPane,
       async openEditor(...args) { events.push(['open-editor', ...args]); } },
@@ -1235,6 +1285,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       async setUrisTrust(uris, trusted) { events.push(['set-trust', uris[0]?.fsPath, trusted]); },
       async getUriTrustInfo(uri) { return { uri, trusted: false }; },
     },
+    auxiliaryWindowService,
   );
 
   const header = title.querySelector('.rb-workbench-header');
@@ -1245,6 +1296,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   const button = label => [...descendants(rail), ...descendants(javaRightTools), ...descendants(header)]
     .find(element => element.attributes.get('aria-label') === label);
   return { button, events, menus, kinds, viewContainers, moveCalls, root, updateContext, rail, header, viewExpanded,
+    projectTree, nativeProjectTreeContainer, auxiliaryWindows,
     javaTools, javaBottomTools, javaRightTools, databaseTools, statusItems,
     homeSidebar: parts.get('workbench.parts.sidebar').querySelector('.rb-home-sidebar'),
     homeEditor: parts.get('workbench.parts.editor').querySelector('.rb-home-editor'),
@@ -1264,7 +1316,11 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     commands, menuRegistry, quickAccess, startupCommands, visible, windowListeners, documentListeners,
     get sidebarPosition() { return sidebarPosition; },
     get picker() { return picker; },
-    focus(part, view) { focusedPart = part; focusedView = view; root.listeners.get('focusin')(); } };
+    focus(part, view) {
+      focusedPart = part;
+      focusedView = view;
+      root.listeners.get('focusin')({ target: parts.get(part) });
+    } };
 }
 
 function layoutDialog(root) {
@@ -1785,7 +1841,7 @@ test('the active tool header exposes its own Options menu and saves a move immed
   assert.equal(kinds.get('workbench.view.extension.rocketbrain-database'), 0);
 });
 
-test('Project Options shows the observed View Mode order and only selects supported dock modes', async () => {
+test('Project Options shows the observed View Mode order and restores dock modes', async () => {
   const workbench = createWorkbench('intellij');
   await flush();
   const options = workbench.toolHeader('sidebar').children.find(child =>
@@ -1801,7 +1857,7 @@ test('Project Options shows the observed View Mode order and only selects suppor
     ['Dock Pinned', 'Dock Unpinned', 'Undock', 'Float', 'Window']);
   assert.deepEqual(choices().map(item => item.attributes.get('aria-checked')),
     ['true', 'false', 'false', 'false', 'false']);
-  assert.deepEqual(choices().map(item => item.disabled), [false, false, true, true, true]);
+  assert.deepEqual(choices().map(item => item.disabled), [undefined, undefined, undefined, undefined, undefined]);
   choices()[1].click();
   await flush();
   assert.equal(popup(), undefined);
@@ -1849,6 +1905,153 @@ test('Project Options shows the observed View Mode order and only selects suppor
   assert.equal(restoredPopup.children[0].children[1].children[0].attributes.get('aria-checked'), 'true');
   await restarted.commands.executeCommand('rocketbrain.desktop.resetToolWindowLayout');
   assert.equal(restarted.profileStorage.get('rocketbrain.workbench.projectToolWindowViewMode.v1'), 'dock-pinned');
+});
+
+test('Project Undock moves one tree into an editor overlay and returns it on focus loss', async () => {
+  const workbench = createWorkbench('intellij');
+  await flush();
+  const options = workbench.toolHeader('sidebar').children.find(child =>
+    child.className.includes('rb-tool-header-options'));
+  options.click();
+  const menu = workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
+  menu.children[0].children[1].children[2].click();
+  await flush();
+  const overlay = workbench.root.children.find(child => child.className.includes('rb-project-undock'));
+  assert.ok(overlay);
+  assert.equal(workbench.visible.has(0), false);
+  assert.equal(workbench.projectTree.node.parentElement, overlay.children[1]);
+  assert.equal(workbench.projectTree.visible, true);
+  assert.equal(workbench.profileStorage.get('rocketbrain.workbench.projectToolWindowViewMode.v1'), 'undock');
+  workbench.focus('workbench.parts.editor');
+  await flush();
+  assert.equal(workbench.root.children.some(child => child.className.includes('rb-project-undock')), false);
+  assert.equal(workbench.projectTree.node.parentElement, workbench.nativeProjectTreeContainer);
+  assert.equal(workbench.profileStorage.get('rocketbrain.workbench.projectDetachedOpen.v1'), 'false');
+  await workbench.commands.executeCommand('rocketbrain.desktop.focusProjectToolWindow');
+  assert.ok(workbench.root.children.some(child => child.className.includes('rb-project-undock')));
+  assert.equal(workbench.profileStorage.get('rocketbrain.workbench.projectDetachedOpen.v1'), 'true');
+  await workbench.commands.executeCommand('rocketbrain.desktop.resetToolWindowLayout');
+  assert.equal(workbench.root.children.some(child => child.className.includes('rb-project-undock')), false);
+  assert.equal(workbench.profileStorage.get('rocketbrain.workbench.projectToolWindowViewMode.v1'), 'dock-pinned');
+});
+
+test('Float and Window use a real auxiliary host, preserve bounds, and return the tree on close', async () => {
+  const workbench = createWorkbench('intellij');
+  await flush();
+  const options = workbench.toolHeader('sidebar').children.find(child =>
+    child.className.includes('rb-tool-header-options'));
+  const choose = index => {
+    options.click();
+    const menu = workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
+    menu.children[0].children[1].children[index].click();
+  };
+  choose(3);
+  await flush();
+  assert.equal(workbench.auxiliaryWindows.length, 1);
+  assert.equal(workbench.auxiliaryWindows[0].options.alwaysOnTop, true);
+  assert.equal(workbench.projectTree.node.parentElement.className, 'rb-project-detached-body');
+  assert.equal(workbench.visible.has(0), false);
+  workbench.auxiliaryWindows[0].closeByUser();
+  await flush();
+  assert.equal(workbench.projectTree.node.parentElement, workbench.nativeProjectTreeContainer);
+  assert.equal(workbench.profileStorage.get('rocketbrain.workbench.projectDetachedOpen.v1'), 'false');
+  await workbench.commands.executeCommand('rocketbrain.desktop.focusProjectToolWindow');
+  assert.equal(workbench.auxiliaryWindows.length, 2);
+  assert.deepEqual(JSON.parse(workbench.profileStorage.get('rocketbrain.workbench.projectDetachedBounds.v1')),
+    { x: 100, y: 100, width: 420, height: 600 });
+  workbench.auxiliaryWindows[1].closeByUser();
+  await flush();
+  workbench.button('Project').listeners.get('contextmenu')({
+    clientX: 100, clientY: 30, preventDefault() {}, stopPropagation() {},
+  });
+  const menu = workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
+  menu.children[0].children[1].children[4].click();
+  await flush();
+  assert.equal(workbench.auxiliaryWindows.length, 3);
+  assert.equal(workbench.auxiliaryWindows[2].options.alwaysOnTop, false);
+  assert.equal(workbench.profileStorage.get('rocketbrain.workbench.projectToolWindowViewMode.v1'), 'window');
+  const restarted = createWorkbench('intellij', false, 1, [], {
+    profileStorage: new Map(workbench.profileStorage),
+  });
+  await flush(); await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(restarted.auxiliaryWindows.length, 1);
+  assert.equal(restarted.auxiliaryWindows[0].options.alwaysOnTop, false);
+  assert.equal(restarted.projectTree.node.parentElement.className, 'rb-project-detached-body');
+});
+
+test('a failed detached mode switch restores the previous Project host and its single tree', async () => {
+  const failures = [];
+  const workbench = createWorkbench('intellij', false, 1, [], {
+    failAuxiliaryOpen: options => options.alwaysOnTop === false,
+    onNotificationError: error => failures.push(error),
+  });
+  await flush();
+  const options = workbench.toolHeader('sidebar').children.find(child =>
+    child.className.includes('rb-tool-header-options'));
+  options.click();
+  let menu = workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
+  menu.children[0].children[1].children[3].click();
+  await flush();
+  const firstHost = workbench.auxiliaryWindows[0].container;
+  const detachedOptions = firstHost.children[0].children[0].children[1];
+  detachedOptions.click();
+  menu = workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
+  menu.children[0].children[1].children[4].click();
+  await flush();
+  assert.equal(failures.length, 1);
+  assert.equal(workbench.auxiliaryWindows.length, 2);
+  assert.equal(workbench.profileStorage.get('rocketbrain.workbench.projectToolWindowViewMode.v1'), 'float');
+  assert.equal(workbench.profileStorage.get('rocketbrain.workbench.projectDetachedOpen.v1'), 'true');
+  assert.equal(workbench.projectTree.node.parentElement,
+    workbench.auxiliaryWindows[1].container.children[0].children[1]);
+  assert.equal(workbench.nativeProjectTreeContainer.children.length, 0);
+});
+
+test('detaching a collapsed Project opens its tree and restores a replaced native host', async () => {
+  const workbench = createWorkbench('intellij', false, 1, [], {
+    projectTreeInitiallyUnrendered: true,
+  });
+  await flush();
+  const options = workbench.toolHeader('sidebar').children.find(child =>
+    child.className.includes('rb-tool-header-options'));
+  options.click();
+  const menu = workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
+  menu.children[0].children[1].children[3].click();
+  await flush();
+  assert.equal(workbench.viewExpanded.get('rocketbrain.project'), true);
+  assert.ok(workbench.events.some(event => event[0] === 'open-view' && event[1] === 'rocketbrain.project'));
+  const replacement = workbench.nativeProjectTreeContainer.ownerDocument.createElement('div');
+  workbench.projectTree.show(replacement);
+  assert.equal(workbench.projectTree.node.parentElement.className, 'rb-project-detached-body');
+  workbench.auxiliaryWindows[0].closeByUser();
+  await flush();
+  assert.equal(workbench.projectTree.node.parentElement, replacement);
+  assert.equal(workbench.projectTree.visible, false);
+  await Promise.all([
+    workbench.commands.executeCommand('rocketbrain.desktop.focusProjectToolWindow'),
+    workbench.commands.executeCommand('rocketbrain.desktop.focusProjectToolWindow'),
+  ]);
+  assert.equal(workbench.auxiliaryWindows.length, 2, 'concurrent focus requests share one auxiliary window');
+});
+
+test('Undock follows the Project tool window when Move to changes its edge', async () => {
+  const workbench = createWorkbench('intellij');
+  await flush();
+  const options = workbench.toolHeader('sidebar').children.find(child =>
+    child.className.includes('rb-tool-header-options'));
+  options.click();
+  let menu = workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
+  menu.children[0].children[1].children[2].click();
+  await flush();
+  const overlay = workbench.root.children.find(child => child.className.includes('rb-project-undock'));
+  overlay.children[0].children[1].click();
+  menu = workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
+  menu.children[1].children[0].click();
+  menu.children[1].children[1].children[1].click();
+  await flush();
+  assert.equal(workbench.kinds.get('workbench.view.extension.rocketbrain'), 2);
+  assert.equal(overlay.classList.contains('rb-project-detached-right'), true);
+  assert.equal(workbench.projectTree.node.parentElement, overlay.children[1]);
 });
 
 test('Java Project stays active when the native Explorer resumes and an older snapshot restores', async () => {

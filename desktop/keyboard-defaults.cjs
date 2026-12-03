@@ -271,7 +271,7 @@ const newBindings = [
   ['alt+right', 'workbench.action.nextEditor', workspace],
   ['f2', 'editor.action.marker.next', editor],
   ['shift+f2', 'editor.action.marker.prev', editor],
-  ['alt+1', 'rocketbrain.project.focus', workspace + ' && rocketbrain.workspaceMode == intellij'],
+  ['alt+1', 'rocketbrain.desktop.focusProjectToolWindow', workspace + ' && rocketbrain.workspaceMode == intellij'],
   ['alt+2', 'rocketbrain.bookmarks.view.focus', workspace + ' && !inQuickInput && rocketbrain.bookmarks.available && rocketbrain.workspaceMode == intellij'],
   ['alt+4', 'workbench.view.extension.rocketbrain-java-run', workspace + ' && !inQuickInput && rocketbrain.workspaceMode == intellij'],
   ['alt+4', 'rocketbrain.desktop.focusFilesTool', workspace + ' && !inQuickInput && rocketbrain.workspaceMode == datagrip'],
