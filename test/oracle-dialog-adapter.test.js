@@ -137,6 +137,7 @@ test('Oracle console accepts only observed simple table SELECT and expires with 
   const report = await f.adapter.querySaved({ connectionId, sql: 'SELECT ID FROM DEVELOPER.TASKS;' });
   assert.deepEqual(report.rows, [['7']]);
   assert.equal(f.calls.run.at(-1).operation, 'query');
+  assert.equal(f.calls.run.at(-1).sql, 'SELECT ID FROM DEVELOPER.TASKS');
   assert.equal(f.calls.run.at(-1).profile.sha256, digest);
   assert.equal(f.calls.run.at(-1).credential.password, 'one-time');
   assert.equal(JSON.stringify(f.data.get(storageKey)).includes('one-time'), false);
@@ -146,7 +147,8 @@ test('Oracle console accepts only observed simple table SELECT and expires with 
     'SELECT * FROM DEVELOPER.TASKS@REMOTE',
     'SELECT /* comment */ * FROM DEVELOPER.TASKS',
     'SELECT * FROM DEVELOPER.TASKS -- comment',
-    'SELECT * FROM DEVELOPER.TASKS; DELETE FROM DEVELOPER.TASKS']) {
+    'SELECT * FROM DEVELOPER.TASKS; DELETE FROM DEVELOPER.TASKS',
+    'SELECT * FROM DEVELOPER.TASKS;;']) {
     await assert.rejects(f.adapter.querySaved({ connectionId, sql }), error =>
       typeof error.code === 'string' && error.code.startsWith('ROCKETBRAIN_'));
   }
@@ -168,6 +170,8 @@ test('Oracle projection rejects views, unobserved tables and executable SQL expr
   const objects = [{ schema: 'HR', name: 'PEOPLE', kind: 'TABLE' },
     { schema: 'HR', name: 'ACTIVE', kind: 'VIEW' }];
   assert.equal(validateOracleSelect('SELECT ID, NAME FROM HR.PEOPLE', objects).object.name, 'PEOPLE');
+  assert.equal(validateOracleSelect(' SELECT ID FROM HR.PEOPLE;\n', objects).sql,
+    'SELECT ID FROM HR.PEOPLE');
   for (const sql of ['SELECT * FROM HR.ACTIVE', 'SELECT * FROM HR.MISSING',
     'SELECT NEXTVAL FROM HR.PEOPLE WHERE 1=1', 'SELECT DBMS_LOCK.SLEEP(1) FROM HR.PEOPLE',
     'SELECT * FROM HR.PEOPLE FOR UPDATE', 'SELECT * FROM HR.PEOPLE; DROP TABLE HR.PEOPLE']) {
