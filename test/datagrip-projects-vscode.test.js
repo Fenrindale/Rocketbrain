@@ -10,10 +10,10 @@ const project = path.join(root, 'existing');
 const attached = path.join(root, 'attached');
 
 function host({ folders = [], picks = [], dialogs = [], inputs = [], dataGrip = true,
-  trusted = true, openFolderResult, onOpenFolder, gitAvailable = true } = {}) {
+  trusted = true, openFolderResult, onOpenFolder, gitAvailable = true, gitInitFailure } = {}) {
   const files = new Set([root, project, attached, path.join(attached, '.git')]);
   const state = new Map(), workspaceState = new Map(), commandsRegistered = new Map();
-  const calls = { opened: [], attached: [], created: [], pickTitles: [], dialogOptions: [],
+  const calls = { opened: [], attached: [], created: [], initialized: [], pickTitles: [], dialogOptions: [],
     errors: [], information: [], gitOpened: [] };
   const mapped = new Set();
   const uri = value => ({ scheme: 'file', authority: '', query: '', fragment: '', fsPath: value,
@@ -87,7 +87,12 @@ function host({ folders = [], picks = [], dialogs = [], inputs = [], dataGrip = 
       files.add(value);
     }
   };
-  const api = registerDataGripProjects(context, vscode, { fileSystem, isDataGripMode: () => dataGrip });
+  const api = registerDataGripProjects(context, vscode, { fileSystem, isDataGripMode: () => dataGrip,
+    async gitInit(directory) {
+      calls.initialized.push(directory);
+      if (gitInitFailure) throw gitInitFailure;
+      files.add(path.join(directory, '.git'));
+    } });
   return { api, context, vscode, uri, files, calls, mapped, commandsRegistered };
 }
 
@@ -194,6 +199,34 @@ test('Directory Mappings maps a selected attached Git root only after the explic
   const missingGit = host({ folders: [root, attached], gitAvailable: false, picks: [attached] });
   assert.equal((await missingGit.api.directoryMappings()).gitAvailable, false);
   await assert.rejects(missingGit.api.mapGitDirectory(), /Git integration is unavailable/);
+});
+
+test('DataGrip Enable Version Control initializes only the selected project root after confirmation', async () => {
+  const fresh = host({ folders: [project, attached] });
+  assert.deepEqual(await fresh.api.enableVersionControlIntegration({ path: project }),
+    { status: 'enabled', path: project, vcs: 'Git', initialized: true });
+  assert.deepEqual(fresh.calls.initialized, [project]);
+  assert.deepEqual(fresh.calls.gitOpened, [project]);
+  assert.deepEqual(fresh.context.workspaceState.get('rocketbrain.datagripGitDirectoryMappings.v1'), [project]);
+  assert.deepEqual(await fresh.api.enableVersionControlIntegration({ path: project }),
+    { status: 'enabled', path: project, vcs: 'Git', initialized: false });
+  assert.deepEqual(fresh.calls.initialized, [project]);
+  assert.deepEqual(await fresh.api.enableVersionControlIntegration({ path: attached }),
+    { status: 'enabled', path: attached, vcs: 'Git', initialized: false });
+  assert.deepEqual(fresh.context.workspaceState.get('rocketbrain.datagripGitDirectoryMappings.v1'),
+    [project, attached]);
+  const invalid = host({ folders: [project] });
+  await assert.rejects(invalid.api.enableVersionControlIntegration({ path: attached }), /open project directory/);
+  assert.deepEqual(invalid.calls.initialized, []);
+  const untrusted = host({ folders: [project], trusted: false });
+  await assert.rejects(untrusted.api.enableVersionControlIntegration({ path: project }), /Trust the project/);
+  assert.deepEqual(untrusted.calls.initialized, []);
+  const missingGit = host({ folders: [project], gitAvailable: false });
+  await assert.rejects(missingGit.api.enableVersionControlIntegration({ path: project }), /Git integration is unavailable/);
+  assert.deepEqual(missingGit.calls.initialized, []);
+  const failed = host({ folders: [project], gitInitFailure: Error('init failed') });
+  await assert.rejects(failed.api.enableVersionControlIntegration({ path: project }), /Git could not initialize/);
+  assert.equal(failed.context.workspaceState.get('rocketbrain.datagripGitDirectoryMappings.v1'), undefined);
 });
 
 test('cloned DataGrip project open preserves new-window, safe-mode and cancellation without Java import', async () => {

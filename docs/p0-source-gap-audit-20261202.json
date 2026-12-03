@@ -1572,14 +1572,14 @@
         "result": "Correct repository roots and Git status appear"
       },
       "sourceStatus": "partial",
-      "largestGap": "A Java-mode Git mapping path now exists, separate from DataGrip. Alt+` VCS Operations, other VCS plugins, the project-settings sharing prompt and proactive unregistered-root notification are missing; installed parity is unpaired.",
-      "nextTask": "Observe IDEA activation and mapping transactions with Craft CLI, add the missing popup/notification branches, then compare source, installed Git/Commit results and restart.",
+      "largestGap": "A Java-mode Git mapping path and Alt+` popup now exist, separate from DataGrip. Other VCS plugins, the project-settings sharing prompt and proactive unregistered-root notification are missing; popup placement and installed parity are unpaired.",
+      "nextTask": "Observe IDEA popup placement and activation with Craft CLI, add the missing sharing/notification branches, then compare installed Git/Commit results and restart.",
       "priority": 1,
       "currentSource": {
         "entry": {
           "path": "desktop/workbench/rocketbrainTitlebar.ts",
-          "symbol": "openEnableVersionControlIntegration",
-          "behavior": "Java-mode VCS/Git menu and Settings offer a Git-only activation and mapping entry."
+          "symbol": "openVcsOperationsPopup",
+          "behavior": "Alt+` opens a Java-mode VCS Operations popup before a Git repository exists; VCS/Git menus also reach activation."
         },
         "surface": {
           "path": "desktop/workbench/rocketbrainTitlebar.ts",
@@ -1594,8 +1594,8 @@
       },
       "sourceGateAudit": {
         "entry": {
-          "status": "partial",
-          "finding": "Java Settings and VCS/Git menu open IDEA mapping and activation; Alt+` popup and Add roots notification entry are missing."
+          "status": "bounded",
+          "finding": "Java Settings, VCS/Git menu and Alt+` popup open the Git-only activation and mapping paths; Add roots notification entry is missing."
         },
         "enablement": {
           "status": "partial",

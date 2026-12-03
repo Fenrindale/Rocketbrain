@@ -141,6 +141,13 @@ test('DataGrip Explorer Alt+Insert opens node-aware New, while SQL editor keeps 
     row[1] === 'rocketbrain.database.generate' && row[3] === '"explorer"'));
 });
 
+test('Alt+Backtick reaches the native VCS Operations popup before a Git repository exists', () => {
+  const rows = evaluateProfile(false).filter(row => row[0] === 'alt+`');
+  assert.deepEqual(rows.map(row => row[1]), ['rocketbrain.desktop.vcsOperationsPopup']);
+  assert.match(rows[0][2], /workspaceFolderCount > 0.*rocketbrain.workspaceMode == intellij.*rocketbrain.workspaceMode == datagrip/);
+  assert.doesNotMatch(rows[0][2], /gitOpenRepositoryCount/);
+});
+
 test('DataGrip DDL keys use source and table scope observed in Database Explorer', () => {
   const bindings = evaluateProfile(false);
   const copy = bindings.find(row => row[0] === 'ctrl+alt+shift+g' &&

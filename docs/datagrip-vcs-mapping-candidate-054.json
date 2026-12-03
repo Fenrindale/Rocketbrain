@@ -2,6 +2,8 @@
   "schemaVersion": 1,
   "asOf": "2026-12-04",
   "status": "candidate-not-canonical",
+  "sourceRoute": "partial-popup-and-git-enable-055",
+  "sourceLimit": "Alt+` reaches a product-scoped popup and Git-only activation for one selected attached project root. Mapping edit/remove/ignore, settings-file sharing, notification, original placement and installed comparison remain open.",
   "reason": "The selected P0-SCREEN-043 belongs to IntelliJ IDEA. DataGrip's standalone VCS activation and directory mappings need their own product-specific screen contract; P0-SCREEN-034 covers only the clone-and-attach journey.",
   "relatedExistingIds": ["DG-088", "DG-WF-VCS-CLONE-001", "P0-SCREEN-034"],
   "candidateWorkflowId": "DG-WF-VCS-MAPPING-CAND-054",

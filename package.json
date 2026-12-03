@@ -31,6 +31,7 @@
     "onCommand:rocketbrain.idea.vcs.directoryMappings",
     "onCommand:rocketbrain.idea.vcs.applyDirectoryMappings",
     "onCommand:rocketbrain.idea.vcs.enableVersionControlIntegration",
+    "onCommand:rocketbrain.db.project.enableVersionControlIntegration",
     "onCommand:rocketbrain.desktop.settingsImport.sources",
     "onCommand:rocketbrain.desktop.settingsImport.preview",
     "onCommand:rocketbrain.desktop.settingsImport.apply",
@@ -143,7 +144,8 @@
     ],
     "commands": [
       { "command": "rocketbrain.desktop.cloneRepositoryDialog", "title": "Clone Repository", "category": "Git" },
-      { "command": "rocketbrain.desktop.enableVersionControlIntegration", "title": "Enable Version Control Integration", "category": "Git", "enablement": "rocketbrain.workspaceMode == intellij && isWorkspaceTrusted && workspaceFolderCount > 0" },
+      { "command": "rocketbrain.desktop.enableVersionControlIntegration", "title": "Enable Version Control Integration", "category": "Git", "enablement": "isWorkspaceTrusted && workspaceFolderCount > 0 && (rocketbrain.workspaceMode == intellij || rocketbrain.workspaceMode == datagrip)" },
+      { "command": "rocketbrain.desktop.vcsOperationsPopup", "title": "VCS Operations", "category": "Git", "enablement": "workspaceFolderCount > 0 && (rocketbrain.workspaceMode == intellij || rocketbrain.workspaceMode == datagrip)" },
       { "command": "rocketbrain.desktop.newProjectDialog", "title": "New Project", "category": "File" },
       { "command": "rocketbrain.java.setup", "title": "Java Setup", "category": "Rocketbrain" },
       { "command": "rocketbrain.desktop.checkForUpdates", "title": "Check for Desktop Updates", "category": "Rocketbrain", "enablement": "rocketbrain.desktopUpdaterAvailable" },

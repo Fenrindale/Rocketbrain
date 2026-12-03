@@ -2,6 +2,8 @@
 
 0.55 DataGrip 첫 실행 소스 후보에서 Java·DataGrip의 설정 선택 완료 값을 분리했다. 새 프로필에서 Java를 먼저 건너뛰어도 Database 모드의 Import Settings가 나타나고, DataGrip 완료 뒤 빈 창의 프로젝트 위젯은 `default`, 중앙 표면은 Welcome to DataGrip으로 식별한다. 기존 완료 프로필은 재설정하지 않는다. 이 기본 문맥은 파일 기반 프로젝트가 아니며 이전 DataGrip 설정 가져오기·설치본 동등성은 미검증이다. [범위](datagrip-first-run-055-source.md)
 
+0.55 소스 후보는 Alt+Backtick을 Git 저장소가 없는 프로젝트에서도 VCS Operations 팝업에 연결한다. IntelliJ와 DataGrip 모드에서 활성화 대화창·Directory Mappings로 이동하고, DataGrip에서는 확인 후 선택한 프로젝트 폴더에만 Git을 초기화한다. Git/Commit 명령은 저장소가 열려 있을 때만 선택된다. [소스 범위와 남은 대조](vcs-operations-source-055.md). 원본·설치본의 같은 조건 완료는 0/315 화면 관문 그대로다.
+
 0.54 소스 감사에서 IntelliJ용 `P0-SCREEN-043`에 DataGrip 전용 VCS 매핑 구현을 잘못 연결한 기록을 고쳤다. 별도 Java 모드의 Git 활성화·매핑·Git/Commit 결과 경로를 추가했지만 원본 화면과 아직 같지 않아 부분 구현이다. DataGrip의 독립 VCS 설정은 [별도 후보](datagrip-vcs-mapping-candidate-054.json)로 추적한다. 선택 화면 45개 중 제한 경로 13개·부분 경로 31개·경로 없음 1개다. [원본 관찰 색인](p0-original-evidence-index-054.json)은 21개 화면에 범위를 한정한 관찰 문서를 연결하고 24개를 미연결로 남긴다. 설치본의 원본 대비 동일 조건 완료는 여전히 0/315관문이다. [수정 근거](p0-source-round9-050.md)
 
 0.53 [미정리 흐름 계열 분류](workflow-family-census-053.md)는 0.52 후보 18개를 제외한 141개를 IDEA 105개·DataGrip 36개로 빠짐없이 배치했다. 관련 화면은 관찰 대상일 뿐 기능 검증이 아니다. [키맵 현재 경계](keymap-parity-census-053.md)는 과거 400쌍의 연결 기록과 현재 0.51 설치본 입력·결과 **0/400**을 분리하고, 화면별 6개 키의 설정 페이지 판정을 바로잡았다.
