@@ -43,8 +43,9 @@ test('51 official provider tiers remain separate from central dialog implementat
   official.map(row=>[row.id,row.vendor,row.supportTier]));
  assert.equal(providers.filter(row=>row.referenceTier==='complete').length,29);
  assert.equal(providers.filter(row=>row.referenceTier==='basic').length,22);
- assert.deepEqual(providers.filter(row=>row.dialogAdapter).map(row=>row.name),['MariaDB','MySQL','PostgreSQL']);
+ assert.deepEqual(providers.filter(row=>row.dialogAdapter).map(row=>row.name),['MariaDB','MySQL','PostgreSQL','SQLite']);
  assert.equal(providerFor('PostgreSQL').rocketbrainDialogStatus,'jdbc-central');
+ assert.equal(providerFor('SQLite').rocketbrainDialogStatus,'sqlite-file-central');
  assert.equal(providerFor('Oracle').rocketbrainDialogStatus,'unavailable');
 });
 

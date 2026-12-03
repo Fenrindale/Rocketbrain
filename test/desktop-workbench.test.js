@@ -3440,6 +3440,56 @@ test('Data Sources offers separate PostgreSQL and SQLite setup without discardin
   button('Cancel').click(); await flush();
 });
 
+test('SQLite central dialog chooses an existing file, tests without saving, and discards or applies', async () => {
+  const file = 'C:\\owned\\fixture.sqlite';
+  const saved = new Map();
+  const manager = { list: () => [], async test() {}, async save() {}, async remove() {} };
+  const sqlite = { list: () => [...saved.values()].map(row => structuredClone(row)), normalize: value => value,
+    async test({ profile }) { assert.equal(profile.file, file);
+      return { database: 'main', serverVersion: '3.46.1' }; },
+    async save({ profile }) { const row = { id: profile.id, profile: structuredClone(profile),
+      revision: String(saved.size + 1), engine: 'sqlite', hasSavedPassword: false };
+      saved.set(row.id, row); return row; }, async remove() {} };
+  let session;
+  const workbench = createWorkbench('datagrip', false, 0, [], { externalCommands: {
+    'rocketbrain.connections.dialogOpen'(options) {
+      session = createDataSourceDialogSession(manager, { engine: options?.engine,
+        selectedId: options?.selectedId, sqliteAdapter: sqlite });
+      return { sessionId: 'sqlite-central-session', ...session.snapshot() };
+    },
+    'rocketbrain.connections.dialogAction'(request) { return session.dispatch(request); },
+    'rocketbrain.connections.sqlitePickFile'() { return file; }
+  } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.children.find(child => child.className.includes('rb-datasources-backdrop'))?.children[0];
+  const button = label => descendants(dialog()).find(child => child.tag === 'button' && child.textContent === label);
+  const input = label => descendants(dialog()).find(child => child.attributes.get('aria-label') === label);
+
+  await workbench.commands.executeCommand('rocketbrain.desktop.newDataSourceDialog');
+  button('SQLite').click(); await flush();
+  assert.equal(session.snapshot().selected.engine, 'sqlite');
+  assert.equal(input('Driver').value, 'SQLite');
+  assert.equal(input('Host'), undefined);
+  assert.equal(input('File').value, '');
+  assert.equal(button('URL only').disabled, true);
+  button('Choose File…').click(); await flush(); await flush();
+  assert.equal(input('File').value, file);
+  assert.equal(input('URL').value, 'jdbc:sqlite:' + file);
+  button('Cancel').click(); await flush();
+  assert.equal(saved.size, 0);
+
+  await workbench.commands.executeCommand('rocketbrain.desktop.newDataSourceDialog');
+  button('SQLite').click(); await flush();
+  button('Choose File…').click(); await flush(); await flush();
+  button('Test Connection').click(); await flush(); await flush();
+  assert.equal(session.snapshot().selected.test.ok, true);
+  assert.equal(saved.size, 0);
+  button('Apply').click(); await flush(); await flush();
+  assert.equal(saved.size, 1);
+  assert.equal(input('File').value, file);
+  button('Close').click(); await flush();
+});
+
 test('PostgreSQL with a JDBC adapter stays in Data Sources and exposes driver selection in Advanced', async () => {
   const manager = { list: () => [], async test() {}, async save() {}, async remove() {} };
   const stored = new Map();

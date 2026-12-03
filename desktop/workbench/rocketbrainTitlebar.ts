@@ -1640,6 +1640,7 @@ class RocketbrainWorkbench {
 			} else if (state.selected) {
 				const profile = state.selected.profile;
 				const postgreSql = state.selected.engine === 'postgresql';
+				const sqlite = state.selected.engine === 'sqlite';
 				const profileField = (name: string, key: string, type: 'text' | 'password' | 'number' = 'text') =>
 					makeField(name, type === 'password' ? passwords.get(state!.selectedId || '') || '' :
 						String(profile[key] ?? ''), value => {
@@ -1652,9 +1653,9 @@ class RocketbrainWorkbench {
 				const color = makeField('Color', String(profile.color || 'none'), value => { pendingPatch.color = value; }, 'text',
 					['none', 'red', 'orange', 'yellow', 'green', 'blue', 'purple'].map(value => ({ value, label: value })));
 				color.classList.add('rb-datasources-top-color');
-				if (postgreSql) {
+				if (postgreSql || sqlite) {
 					const select = color.children[1] as HTMLSelectElement | undefined;
-					if (select) { select.disabled = true; select.setAttribute('title', 'Color is unavailable for PostgreSQL profiles'); }
+					if (select) { select.disabled = true; select.setAttribute('title', 'Color is unavailable for this data source'); }
 				}
 				top.append(color);
 				const comment = makeButton('Add comment', () => {}, false, true);
@@ -1674,7 +1675,41 @@ class RocketbrainWorkbench {
 				const field = (name: string, key: string, type: 'text' | 'password' | 'number' = 'text') =>
 					fields.append(profileField(name, key, type));
 				if (state.tab === 'General') {
-					if (postgreSql) {
+					if (sqlite) {
+						const general = this.element('div', 'rb-datasources-general');
+						const row = (first: HTMLElement, second?: HTMLElement) => {
+							const line = this.element('div', 'rb-datasources-general-row');
+							line.append(first); if (second) { line.append(second); line.classList.add('rb-datasources-general-pair'); }
+							general.append(line); return line;
+						};
+						const driver = makeField('Driver', 'SQLite', () => {}, 'text', [{ value: 'SQLite', label: 'SQLite' }]);
+						const driverSelect = driver.children[1] as HTMLSelectElement | undefined;
+						if (driverSelect) driverSelect.disabled = true;
+						row(driver);
+						const connectionRow = this.element('div', 'rb-datasources-general-row rb-datasources-connection-row');
+						const connectionLabel = this.element('span', 'rb-datasources-field-label');
+						connectionLabel.textContent = 'Connection type';
+						const choices = this.element('div', 'rb-datasources-connection-choices');
+						const defaultMode = makeButton('default', () => {});
+						defaultMode.setAttribute('aria-pressed', 'true'); defaultMode.classList.add('rb-datasources-selected');
+						const urlMode = makeButton('URL only', () => {}, false, true);
+						urlMode.title = 'URL only and in-memory SQLite databases are not available in this release.';
+						choices.append(defaultMode, urlMode); connectionRow.append(connectionLabel, choices); general.append(connectionRow);
+						const file = profileField('File', 'file');
+						const browse = makeButton('Choose File…', () => { void (async () => {
+							if (!await flush()) return;
+							const picked = await this.commands.executeCommand<string>('rocketbrain.connections.sqlitePickFile');
+							if (picked) { pendingPatch.file = picked; await flush(); }
+						})(); });
+						row(file, browse);
+						const url = makeField('URL', 'jdbc:sqlite:' + String(profile.file || ''), () => {});
+						const urlInput = url.children[1] as HTMLInputElement | undefined;
+						if (urlInput) urlInput.readOnly = true;
+						row(url);
+						const note = this.element('p', 'rb-datasources-note');
+						note.textContent = 'Choose an existing local SQLite file. Test and Save verify a bounded read-only snapshot; new files, WAL mode and URL-only connections are unavailable.';
+						general.append(note); fields.append(general);
+					} else if (postgreSql) {
 						const connectionType = profile.connectionType === 'url-only' ? 'url-only' : 'default';
 						const general = this.element('div', 'rb-datasources-general');
 						const row = (first: HTMLElement, second?: HTMLElement) => {
@@ -1819,7 +1854,11 @@ class RocketbrainWorkbench {
 						fields.append(general);
 					}
 				} else if (state.tab === 'Options') {
-					if (postgreSql) {
+					if (sqlite) {
+						const note = this.element('p', 'rb-datasources-note');
+						note.textContent = 'SQLite file options beyond the read-only local snapshot are unavailable.';
+						fields.append(note);
+					} else if (postgreSql) {
 						const note = this.element('p', 'rb-datasources-note');
 						note.textContent = 'This PostgreSQL adapter uses an independently approved JDBC driver. Group, color, and additional driver properties are not stored yet.';
 						fields.append(note);
@@ -1829,7 +1868,11 @@ class RocketbrainWorkbench {
 							['none', 'red', 'orange', 'yellow', 'green', 'blue', 'purple'].map(value => ({ value, label: value }))));
 					}
 				} else if (state.tab === 'SSH/SSL') {
-					if (postgreSql) {
+					if (sqlite) {
+						const note = this.element('p', 'rb-datasources-note');
+						note.textContent = 'This local SQLite file does not use a network tunnel or TLS.';
+						fields.append(note);
+					} else if (postgreSql) {
 						fields.append(makeField('TLS', String(profile.postgresqlTls || 'loopback'), value => {
 							pendingPatch.postgresqlTls = value; void flush();
 						}, 'text', [{ value: 'loopback', label: 'Loopback only, no TLS' },
@@ -1850,13 +1893,18 @@ class RocketbrainWorkbench {
 					note.textContent = 'Additional SSH and certificate settings require further integration.'; fields.append(note);
 					}
 				} else if (state.tab === 'Schemas') {
-					field('Database', 'database');
+					if (!sqlite) field('Database', 'database');
 					if (postgreSql) field('Schema', 'schema');
 					const note = this.element('p', 'rb-datasources-note');
-					note.textContent = postgreSql ? 'The approved PostgreSQL profile uses this one schema.' :
+					note.textContent = sqlite ? 'Only the main schema of this local SQLite snapshot is available.' :
+						postgreSql ? 'The approved PostgreSQL profile uses this one schema.' :
 						'Additional schema selection is not available in this dialog yet.'; fields.append(note);
 				} else {
-					if (postgreSql) {
+					if (sqlite) {
+						const note = this.element('p', 'rb-datasources-note');
+						note.textContent = 'Driver downloads and additional SQLite connection properties are unavailable.';
+						fields.append(note);
+					} else if (postgreSql) {
 						const created = state.dataSources.find(row => row.id === state?.selectedId)?.created === true;
 						if (created) field('Driver JAR', 'jar');
 						else {

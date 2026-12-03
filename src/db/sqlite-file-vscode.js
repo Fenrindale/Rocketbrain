@@ -29,7 +29,10 @@ function registerSqliteFile(context, vscode, database) {
   let selected, attempt, generation = 0, disposed = false;
   const notes = new Map(), reviewed = new Map();
   const trusted = () => { if (disposed || !vscode.workspace.isTrusted) throw closed(); };
-  const connected = () => void vscode.commands.executeCommand('setContext', 'rocketbrain.sqliteConnected', Boolean(selected?.source));
+  const connected = () => {
+    void vscode.commands.executeCommand('setContext', 'rocketbrain.sqliteConnected', Boolean(selected?.source));
+    database.refreshDatabaseExplorer?.();
+  };
   const active = () => { trusted(); if (!selected?.source) throw closed(); return selected; };
   const ensure = session => { if (session !== selected || !session.source || !vscode.workspace.isTrusted) throw closed(); };
 
@@ -142,6 +145,7 @@ function registerSqliteFile(context, vscode, database) {
   }
 
   const api = { open, close, source: () => vscode.workspace.isTrusted && selected?.source ? { ...selected.source } : null,
+    file: () => vscode.workspace.isTrusted ? selected?.file || null : null,
     refresh: options => open(active().file, options), catalog: options => use(session => session.catalog(options)),
     describe, prepare, run, discard };
   api.editing = require('./sqlite-edit-vscode').registerSqliteCellEditor(context, vscode, { fileApi: api, currentSnapshot() {
