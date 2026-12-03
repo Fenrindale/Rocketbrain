@@ -359,7 +359,7 @@
       "targetContextOwnedRoute": "located-in-source-bounded-context",
       "route": {
         "file": "package.json",
-        "line": 2799,
+        "line": 2805,
         "marker": "\"command\": \"rocketbrain.db.explorer.diagram\", \"key\": \"ctrl+alt+shift+u\""
       },
       "sameKeyOwnedBindings": [
@@ -386,7 +386,7 @@
       "targetContextOwnedRoute": "located-in-source-bounded-context",
       "route": {
         "file": "package.json",
-        "line": 2800,
+        "line": 2806,
         "marker": "\"command\": \"rocketbrain.db.explorer.diagramPopup\", \"key\": \"ctrl+alt+u\""
       },
       "sameKeyOwnedBindings": [
