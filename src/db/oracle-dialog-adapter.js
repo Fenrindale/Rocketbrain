@@ -1,0 +1,130 @@
+'use strict';
+
+const path = require('node:path');
+const { randomUUID } = require('node:crypto');
+const { examineJdbcDriver, runJdbc } = require('./jdbc');
+const { oracleJdbcEndpoint } = require('./oracle-jdbc-endpoint');
+
+const storageKey = 'rocketbrain.oracle.profiles.v1';
+const driverClass = 'oracle.jdbc.OracleDriver';
+const fail = message => Object.assign(Error(message), { code: 'ROCKETBRAIN_ORACLE_PROFILE' });
+const validId = value => typeof value === 'string' && /^[a-f0-9-]{36}$/i.test(value);
+const clean = (value, maximum) => typeof value === 'string' && value.length <= maximum &&
+  !/[\x00-\x1f\x7f]/u.test(value);
+const localJar = value => clean(value, 4096) && path.isAbsolute(value) &&
+  path.extname(value).toLowerCase() === '.jar' && !/^\\\\/u.test(value) &&
+  (process.platform !== 'win32' || /^[a-z]:[\\/]/iu.test(value));
+const hash = value => typeof value === 'string' && /^[a-f0-9]{64}$/u.test(value);
+
+function normalize(profile) {
+  if (!validId(profile?.id) || !clean(profile.name, 120) || !profile.name.trim() ||
+      !clean(profile.user, 1024) || !profile.user.trim() || !localJar(profile.jar))
+    throw fail('Enter an Oracle data source name, user, and one local JDBC driver JAR.');
+  const jdbcUrl = oracleJdbcEndpoint(profile);
+  const result = { id: profile.id, name: profile.name.trim(), host: profile.host,
+    port: Number(profile.port), connectionType: profile.connectionType, user: profile.user.trim(),
+    jar: path.normalize(profile.jar) };
+  if (profile.connectionType === 'sid') result.sid = profile.sid;
+  else result.service = profile.service;
+  if (profile.sha256 !== undefined || profile.size !== undefined || profile.classpathFingerprint !== undefined) {
+    if (!hash(profile.sha256) || !hash(profile.classpathFingerprint) ||
+        !Number.isInteger(profile.size) || profile.size < 1 || profile.size > 64 * 1024 * 1024)
+      throw fail('The saved Oracle driver approval is invalid. Review the local JAR again.');
+    result.sha256 = profile.sha256;
+    result.size = profile.size;
+    result.classpathFingerprint = profile.classpathFingerprint;
+  }
+  return { ...result, jdbcUrl };
+}
+
+function createOracleDialogAdapter({ state, isTrusted = () => true, changed = () => {},
+  getJavaHome = () => undefined, approve = async () => false,
+  examine = examineJdbcDriver, run = runJdbc } = {}) {
+  let disposed = false, pending = Promise.resolve(), active = null;
+  const approvals = new Set();
+  const mutate = action => { const job = pending.then(action, action); pending = job.then(() => {}, () => {}); return job; };
+  const trusted = () => { if (disposed || !isTrusted()) throw fail('Trust the workspace before using Oracle data sources.'); };
+  const stored = () => {
+    const value = state.get(storageKey);
+    if (value?.version !== 1 || !Array.isArray(value.profiles) || value.profiles.length > 32) return [];
+    return value.profiles.flatMap(item => {
+      try {
+        const profile = normalize(item);
+        return validId(item.revision) && hash(profile.sha256) ? [{ ...profile, revision: item.revision }] : [];
+      } catch { return []; }
+    });
+  };
+  const list = () => stored().map(({ revision, jdbcUrl, ...profile }) => ({ id: profile.id, profile,
+    revision, engine: 'oracle', hasSavedPassword: false }));
+  async function reviewedDriver(profile) {
+    trusted();
+    const plan = await examine(profile.jar, driverClass);
+    trusted();
+    const prior = stored().find(item => item.id === profile.id);
+    const key = plan.jar + '|' + plan.sha256 + '|' + plan.classpathFingerprint;
+    const alreadyApproved = prior?.jar === plan.jar && prior.sha256 === plan.sha256 &&
+      prior.classpathFingerprint === plan.classpathFingerprint;
+    if (!alreadyApproved && !approvals.has(key)) {
+      if (!await approve(plan)) throw fail('Oracle JDBC driver approval was cancelled.');
+      trusted();
+      approvals.add(key);
+    }
+    return plan;
+  }
+  async function test({ profile, password = '' }) {
+    trusted();
+    const reviewed = normalize(profile);
+    const driver = await reviewedDriver(reviewed);
+    const result = await run({ javaHome: getJavaHome(), profile: driver,
+      credential: { url: reviewed.jdbcUrl, user: reviewed.user, password }, operation: 'catalog' });
+    trusted();
+    return { database: result.connection?.catalog || (reviewed.connectionType === 'sid' ? reviewed.sid : reviewed.service),
+      serverVersion: result.connection?.version, product: result.connection?.product,
+      catalog: result };
+  }
+  async function save({ profile, expectedRevision }) {
+    trusted();
+    const reviewed = normalize(profile);
+    const driver = await reviewedDriver(reviewed);
+    return mutate(async () => {
+      trusted();
+      const profiles = stored(), previous = profiles.find(item => item.id === reviewed.id);
+      if (previous?.revision !== (expectedRevision ?? undefined) || !previous && expectedRevision != null)
+        throw fail('The Oracle data source changed. Reopen the dialog.');
+      if (!previous && profiles.length >= 32) throw fail('At most 32 Oracle data sources are supported.');
+      const { jdbcUrl, sha256, size, classpathFingerprint, ...fields } = reviewed;
+      const entry = { ...fields, jar: driver.jar, sha256: driver.sha256, size: driver.size,
+        classpathFingerprint: driver.classpathFingerprint, revision: randomUUID() };
+      await state.update(storageKey, { version: 1,
+        profiles: [...profiles.filter(item => item.id !== reviewed.id), entry] });
+      if (active?.id === reviewed.id) active = null;
+      changed();
+      return list().find(item => item.id === reviewed.id);
+    });
+  }
+  async function remove({ id, expectedRevision }) {
+    return mutate(async () => {
+      trusted();
+      const profiles = stored(), previous = profiles.find(item => item.id === id);
+      if (!previous || previous.revision !== expectedRevision) throw fail('The Oracle data source changed. Reopen the dialog.');
+      await state.update(storageKey, { version: 1, profiles: profiles.filter(item => item.id !== id) });
+      if (active?.id === id) active = null;
+      changed();
+      return { removed: true };
+    });
+  }
+  async function openSaved({ id, revision, password = '' }) {
+    trusted();
+    const row = list().find(item => item.id === id && item.revision === revision);
+    if (!row) throw fail('The Oracle data source changed. Reopen Database Explorer.');
+    const result = await test({ profile: row.profile, password });
+    active = { id, revision, catalog: result.catalog };
+    changed();
+    return result;
+  }
+  const activeSource = () => active && list().some(item => item.id === active.id && item.revision === active.revision) ? active : null;
+  return { list, normalize, test, save, remove, openSaved, active: activeSource,
+    dispose() { disposed = true; active = null; approvals.clear(); } };
+}
+
+module.exports = { createOracleDialogAdapter, normalize, storageKey, driverClass };

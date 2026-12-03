@@ -15,3 +15,5 @@
 각 공식 페이지의 캐시된 HTML SHA-256을 [공식 주제 원장](datagrip-official-topic-census-20261202.json)과 대조해 계약에 기록했다. `node scripts/check-requirements-coverage-census.mjs --official-cache <dg-pages 경로>`는 7개 HTML의 해시와 19개 분기의 요구 필드·인증·검수 상태를 확인한다. 원본 초기 화면의 출처는 [MySQL·MariaDB CLI 기록](datagrip-mysql-mariadb-default-dialog-cli-observation-20261203.md)과 [PostgreSQL CLI 기록](datagrip-postgresql-data-source-dialog-observation-20261203.md)이다. 초기 화면만 본 경우 유형 선택 성공이나 Test·Apply·Cancel 성공으로 계산하지 않는다.
 
 다음 직접 관찰은 각 공급자의 연결 유형을 선택한 **뒤** 표시되는 필드·인증·URL을 기록하는 것이다. 서버·파일·드라이버·운영체제 조건이 필요한 분기는 실제 적용 가능성을 먼저 판정한다. 원본의 입력·취소·오류·저장 결과가 확보되면 같은 버전의 Rocketbrain 설치본에 동일 조건을 재현한다. 문서가 열거하지 않은 컨트롤은 부재라고 단정하지 않는다.
+
+SQLite의 기존 로컬 파일 Default 경로에 대한 격리된 다음 버전 구현 후보와 코드 검증은 [별도 기록](datagrip-sqlite-central-candidate-044.md)에 둔다. 원본 설치본과 같은 조건 비교가 없어 0/357 판정은 바꾸지 않는다.

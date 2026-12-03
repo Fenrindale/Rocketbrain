@@ -1930,6 +1930,9 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     refreshProjectTree() { project.refresh(); },
     attachSavedConnectionTree(tree) { schemaTree.attachConnectionTree(tree); },
     attachJdbcSource(source) { schemaTree.attachJdbcSource(source); },
+    attachSqliteSource(source) { schemaTree.attachSqliteSource(source); },
+    attachSqlServerSource(source) { schemaTree.attachSqlServerSource(source); },
+    attachOracleSource(source) { schemaTree.attachOracleSource(source); },
     attachSchemaCatalog(catalog) { schemaTree.attachSchemaCatalog(catalog); },
     refreshDatabaseExplorer() { schemaTree.refresh(); },
     selectedDatabaseProfileId() {
