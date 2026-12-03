@@ -4,7 +4,7 @@
 
 0.46 소스 후보에서는 Java Ctrl+클릭의 빈 정의 결과가 화면에서 침묵하지 않도록 Code OSS 코어 표시 조건을 좁혀 수정했다. Ctrl+B/Shift+B/Alt+B/U의 소스 경로와 실제 JDT 오버로드·상위 메서드 결과를 다시 확인했다. 설치본과 원본 IntelliJ의 같은 입력 비교는 아직 없다. [탐색 입력 감사](java-navigation-046-source-audit.md)
 
-0.46 통합 소스에는 GitHub Enterprise 계정의 서버 저장소 검색, Main Toolbar 편집, PostgreSQL 탐색기 객체의 읽기 전용 결과, Java Debug Watch 자동 평가·재실행 보존을 연결했다. 소유 PostgreSQL 서버에서 중앙 Test·Apply→탐색기·콘솔·결과 두 행과 승인된 셀 편집을 확인했다. MySQL·MariaDB 중앙 대화상자의 후속 실서버 재시험도 3/3 통과했다. 각 변경의 상세 범위와 남은 화면 관문은 [Enterprise 검색](idea-enterprise-server-search-046-source.md), [Toolbar 설정](settings-menus-toolbar-046-source.md), [PostgreSQL 결과](postgresql-explorer-result-source-046.md), [Debug 창](idea-debug-window-source-2026-12-03.md)에 기록했다. 이 실서버·소스 검사는 원본과 Rocketbrain 설치본의 UI 동등성을 입증하지 않는다.
+0.46 통합 소스에는 GitHub Enterprise 계정의 서버 저장소 검색, Main Toolbar 편집, PostgreSQL·SQLite 탐색기 객체의 중앙 읽기 전용 데이터 탭, Java Debug Watch 자동 평가·재실행 보존을 연결했다. 소유 PostgreSQL 서버에서 중앙 Test·Apply→탐색기·콘솔·결과 두 행과 승인된 셀 편집을 확인했다. 소유 SQLite 파일에서는 테이블·뷰 조회, 500행 경계, 파일 불변과 오래된 스냅샷 거절을 확인했다. MySQL·MariaDB 중앙 대화상자의 후속 실서버 재시험도 3/3 통과했다. 각 변경의 상세 범위와 남은 화면 관문은 [Enterprise 검색](idea-enterprise-server-search-046-source.md), [Toolbar 설정](settings-menus-toolbar-046-source.md), [PostgreSQL 결과](postgresql-explorer-result-source-046.md), [PostgreSQL 중앙 탭](postgresql-central-object-tab-source-047.md), [SQLite 중앙 탭](sqlite-central-table-source-047.md), [Debug 창](idea-debug-window-source-2026-12-03.md)에 기록했다. 이 실서버·소스 검사는 원본과 Rocketbrain 설치본의 UI 동등성을 입증하지 않는다.
 
 기존 비공개 대형 시험 저장소에서는 비대화형 Git 자격으로 원격을 읽었고, 같은 자격으로 0.46 계정 API 로그인과 정확·이름 검색이 성공했다. 기존 체크아웃의 Gradle 모델 후보도 확인했다. 실제 UI의 Clone→Open→Java 탐색 연속 실행과 사용자의 가져오기 실패 원인은 여전히 미확인이다. [실제 서비스 headless 검사](enterprise-headless-live-046.md)
 

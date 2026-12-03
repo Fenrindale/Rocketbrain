@@ -1,4 +1,4 @@
-# PostgreSQL 탐색기 중앙 데이터 탭 (0.47 소스 후보)
+# PostgreSQL 탐색기 중앙 데이터 탭 (0.46 통합 소스 후보)
 
 [DataGrip 공식 데이터 보기 안내](https://www.jetbrains.com/help/datagrip/tables-view-data.html)와 [Data Editor 안내](https://www.jetbrains.com/help/datagrip/data-editor-and-viewer.html)는 Database Explorer의 테이블·뷰를 두 번 클릭하거나 F4를 눌러 중앙 데이터 편집기 탭에서 여는 흐름을 설명한다. 이 문서의 UI 계약은 공개 문서에 근거하며, 이번 작업에서 원본 실행 파일의 코드·자산에 접근하지 않았다.
 
