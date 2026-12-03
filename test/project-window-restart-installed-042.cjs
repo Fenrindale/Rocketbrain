@@ -161,6 +161,8 @@ async function main() {
     await editorTab.waitFor({ state: 'visible', timeout: 30000 });
     const activeEditorAtRestart = (await mainPage.locator('[id="workbench.parts.editor"] .tabs-container .tab.active')
       .allTextContents()).map(text => text.trim());
+    assert.ok(activeEditorAtRestart.some(text => text.includes('pom.xml')),
+      `Restart replaced the active POM editor: ${JSON.stringify(activeEditorAtRestart)}`);
     await mainPage.screenshot({ path: path.join(evidence, 'main-immediate-restore.png') });
     await projectPage.screenshot({ path: path.join(evidence, 'project-immediate-restore.png') });
     await editorTab.click();
@@ -181,7 +183,7 @@ async function main() {
       priorEvidence: previous, project, mode: savedState.mode, open: savedState.open,
       activeEditorAtRestart,
       automaticProjectWindowRestored: true, projectTreeRestored: true,
-      mainPomTabRestored: true, pomContentVerifiedAfterSelectingTab: true,
+      mainPomTabRestored: true, mainPomTabActiveAtRestart: true, pomContentVerifiedAfterSelectingTab: true,
       isolatedProcessVerified: true,
       windows: { main: mainWindows[0], project: projectWindows[0] }
     }, null, 2));

@@ -42,16 +42,22 @@ if ($owner -ne [uint32]$ExpectedPid) { throw 'The requested window belongs to an
 $before = [RocketbrainNativeKey]::GetForegroundWindow()
 [uint32]$beforePid = 0
 $beforeThread = [RocketbrainNativeKey]::GetWindowThreadProcessId($before, [ref]$beforePid)
+$targetThread = [RocketbrainNativeKey]::GetWindowThreadProcessId($handle, [ref]$owner)
 $selfThread = [RocketbrainNativeKey]::GetCurrentThreadId()
-$attached = $false
+$attachedForeground = $false
+$attachedTarget = $false
 if ($beforeThread -ne 0 -and $beforeThread -ne $selfThread) {
-    $attached = [RocketbrainNativeKey]::AttachThreadInput($selfThread, $beforeThread, $true)
+    $attachedForeground = [RocketbrainNativeKey]::AttachThreadInput($selfThread, $beforeThread, $true)
+}
+if ($targetThread -ne 0 -and $targetThread -ne $selfThread -and $targetThread -ne $beforeThread) {
+    $attachedTarget = [RocketbrainNativeKey]::AttachThreadInput($selfThread, $targetThread, $true)
 }
 try {
     [void][RocketbrainNativeKey]::BringWindowToTop($handle)
     [void][RocketbrainNativeKey]::SetForegroundWindow($handle)
 } finally {
-    if ($attached) { [void][RocketbrainNativeKey]::AttachThreadInput($selfThread, $beforeThread, $false) }
+    if ($attachedTarget) { [void][RocketbrainNativeKey]::AttachThreadInput($selfThread, $targetThread, $false) }
+    if ($attachedForeground) { [void][RocketbrainNativeKey]::AttachThreadInput($selfThread, $beforeThread, $false) }
 }
 Start-Sleep -Milliseconds 180
 if ([RocketbrainNativeKey]::GetForegroundWindow() -ne $handle) {
