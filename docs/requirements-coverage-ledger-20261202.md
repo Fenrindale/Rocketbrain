@@ -1,6 +1,6 @@
 # 요구사항 전수 원장
 
-0.57 [통합 설치 후보](desktop-0570-package-candidate-20261204.md)는 격리 설치와 번들 해시까지 확인했다. 화면 조작·원본 동일 조건 수락이 없어 선택 화면 **0/315**, 공급자 연결 **0/357**을 유지한다.
+0.57 [통합 설치 후보](desktop-0570-package-candidate-20261204.md)는 격리 설치와 번들 해시, 전체 오프라인 시험 및 코드 커밋의 Windows CI까지 확인했다. 화면 조작·원본 동일 조건 수락이 없어 선택 화면 **0/315**, 공급자 연결 **0/357**을 유지한다.
 
 0.57 [H2 중앙 데이터 소스 후보](h2-central-provider-source-057.md)는 `DG-VENDOR-15`의 연결·탐색기·SQL·읽기 결과·메타데이터에 제한된 소스 경로를 추가했다. 실제 H2 2.2.224 JDBC 드라이버와 소유 Embedded/loopback TCP/URL only 파일 DB로 Test→Apply→탐색→SELECT를 확인했다. In-memory는 지속 세션 작업자가 없어 비활성화했고, Embedded 파일 해시 변경 시 재승인을 요구한다. 원본 DataGrip과 Rocketbrain 설치본 동일 조건 입력은 진행하지 않았으며 공급자 수락 **0/357**을 유지한다. [51계열 단계 원장](datagrip-provider-source-matrix-057.json).
 
