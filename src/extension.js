@@ -170,10 +170,11 @@ async function activate(context) {
   activeJvmDiagnostics=jvmDiagnostics;
   context.subscriptions.push(jvmDiagnostics);
   const javaNavigation = require('./java/navigation-vscode').registerJavaNavigation(context, vscode, {
-    java, inspectCopyReference: javaSourceAnalysis.inspectCopyReference
+    java, inspectCopyReference: javaSourceAnalysis.inspectCopyReference, desktop
   });
   activeJavaNavigation = javaNavigation;
   context.subscriptions.push(javaNavigation);
+  if (desktop) context.subscriptions.push(require('./java/create-test-vscode').registerCreateTest(vscode, java));
   const javaEditing = require('./java/editing-vscode').registerJavaEditing(context,vscode,{java});
   context.subscriptions.push(javaEditing);
   const javaUtilities = require('./java/utilities-vscode').registerJavaUtilities(context, vscode, { java });

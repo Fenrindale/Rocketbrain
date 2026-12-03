@@ -123,7 +123,7 @@ async function inspectHierarchy(vscode, java, { kind, uri, position: cursor, can
   return { kind, roots, total: items.length };
 }
 
-function registerJavaNavigation(context, vscode, { java, inspectCopyReference }) {
+function registerJavaNavigation(context, vscode, { java, inspectCopyReference, desktop = false }) {
   let disposed = false;
   const inspect = options => inspectHierarchy(vscode, java, options);
   const storagePath=(context.storageUri||context.globalStorageUri)?.fsPath;
@@ -356,7 +356,7 @@ function registerJavaNavigation(context, vscode, { java, inspectCopyReference })
     register(COMMANDS.type, () => chooseHierarchy('type')),
     register(COMMANDS.symbols, () => symbols.choose()),
     register(COMMANDS.super, () => symbols.choose('super')),
-    register(COMMANDS.test, createTestNavigation(vscode, java)),
+    register(COMMANDS.test, createTestNavigation(vscode, java, { canCreateTest: desktop })),
     register(COMMANDS.usages, () => usages.choose()),
     register(COMMANDS.quickUsages, () => usages.showPopup()),
     register(COMMANDS.reference, createCopyReference(vscode, java, inspectCopyReference), false)

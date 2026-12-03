@@ -3119,6 +3119,19 @@
         "version": "0.2.0-preview.4",
         "scope": "Ctrl+Shift+T로 같은 Maven·Gradle 모듈과 패키지의 테스트 소스와 대상 소스를 양방향 탐색한다.",
         "evidence": "docs/desktop-keymap.md"
+      },
+      "desktopCreateTest051": {
+        "state": "bounded-source-tested",
+        "scope": "저장·가져오기 된 Maven 주/테스트 루트와 직접 선언된 JUnit 5 테스트 의존성이 확인된 단일 Java 클래스에서 선택한 공개 메서드의 테스트를 미리보고 새 파일로 생성한다. Alt+Enter와 Ctrl+Shift+T의 Create New Test 진입이 소스에 연결되었다.",
+        "limitations": "Gradle·TestNG·라이브러리 Fix·상속 메서드·Superclass·기존 파일 덮어쓰기·실제 설치본 UI 동등성은 포함하지 않는다.",
+        "sourceEvidence": [
+          "src/java/create-test.js",
+          "src/java/create-test-vscode.js",
+          "desktop/workbench/rocketbrainTitlebar.ts",
+          "test/java-create-test.test.js",
+          "test/desktop-workbench.test.js"
+        ],
+        "installedPairedVerification": false
       }
     },
     {
