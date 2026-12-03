@@ -365,15 +365,10 @@ async function main() {
           return selectedTable ? current?.selectedExplorerTable === selectedTable && current :
             current?.selectedExplorerKind === 'profile' && current;
         }, 10000, 'Database Explorer did not select the expected source or table.');
-        if (selectedTable && clicked) {
-          // A table click opens its preview asynchronously. Return focus to the
-          // selected tree row after that editor has finished taking focus.
-          await waitFor(() => readMonitor()?.editorText?.includes('SELECT * FROM `'+ selectedTable + '`') && readMonitor(),
-            20000, 'The selected table preview did not open.');
-          await delay(750);
-          await item.locator('.monaco-tl-twistie').click();
+        if (selectedTable) {
+          // Single click selects a table and keeps the Explorer ready for its keymap.
           await waitFor(() => page.evaluate(() => document.activeElement?.getAttribute('role') === 'tree'),
-            10000, 'Database Explorer did not regain keyboard focus after table preview.');
+            10000, 'Database Explorer did not keep keyboard focus after table selection.');
         }
         await page.evaluate(key => {
           const focused = document.activeElement;
