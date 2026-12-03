@@ -890,6 +890,8 @@ class RocketbrainWorkbench {
 		excluded: string } | undefined;
 	private firstRunJetBrainsSelected = new Set<string>();
 	private firstRunJetBrainsMessage = '';
+	private firstRunJetBrainsSources: { id: string; label: string; older: boolean }[] = [];
+	private firstRunJetBrainsShowOlder = false;
 	private firstRunJetBrainsApplied: { source: string; count: number } | undefined;
 	private firstRunVSCodeSources: { id: string; label: string }[] = [];
 	private firstRunVSCodePreview: { token: string; source: string;
@@ -4813,6 +4815,7 @@ class RocketbrainWorkbench {
 			event.preventDefault();
 			event.stopImmediatePropagation();
 			if (event.key === 'Escape') {
+				if (this.firstRunView === 'jetbrains-preview') this.discardFirstRunJetBrainsPreview();
 				if (this.firstRunView !== 'choices' && this.firstRunView !== 'vscode-applied' && this.firstRunView !== 'jetbrains-applied') this.renderFirstRun('choices');
 				else if (this.firstRunManual) this.closeFirstRun();
 				else this.firstRunButtons[0]?.focus();
@@ -4905,11 +4908,31 @@ class RocketbrainWorkbench {
 		if (this.firstRunOverlay === overlay) this.renderFirstRun('vscode-applied');
 	}
 
-	private async previewFirstRunJetBrains(): Promise<void> {
+	private async loadFirstRunJetBrainsSources(): Promise<void> {
+		const overlay = this.firstRunOverlay;
+		this.firstRunJetBrainsSources = [];
+		this.firstRunJetBrainsMessage = 'Looking for IntelliJ IDEA and DataGrip settings…';
+		this.renderFirstRun('jetbrains');
+		try {
+			const sources = await this.commands.executeCommand<{ id: string; label: string; older: boolean }[]>(
+				'rocketbrain.desktop.jetbrainsCodeStyle.sources');
+			if (this.firstRunOverlay !== overlay) return;
+			this.firstRunJetBrainsSources = Array.isArray(sources) ? sources : [];
+			this.firstRunJetBrainsMessage = this.firstRunJetBrainsSources.length
+				? 'Choose an IDE profile to review its supported settings.'
+				: 'No IntelliJ IDEA or DataGrip settings profile was found on this computer.';
+		} catch (error) {
+			if (this.firstRunOverlay !== overlay) return;
+			this.firstRunJetBrainsMessage = `Settings could not be inspected: ${String(error)}`;
+		}
+		if (this.firstRunView === 'jetbrains') this.renderFirstRun('jetbrains');
+	}
+
+	private async previewFirstRunJetBrains(command = 'rocketbrain.desktop.jetbrainsCodeStyle.chooseAndPreview', sourceId?: string): Promise<void> {
 		const overlay = this.firstRunOverlay;
 		try {
 			const preview = await this.commands.executeCommand<typeof this.firstRunJetBrainsPreview>(
-				'rocketbrain.desktop.jetbrainsCodeStyle.chooseAndPreview');
+				command, sourceId);
 			if (this.firstRunOverlay !== overlay || !preview) return;
 			if (!Array.isArray(preview.entries) || typeof preview.token !== 'string') {
 				throw new Error('The code style preview was unavailable.');
@@ -4944,6 +4967,16 @@ class RocketbrainWorkbench {
 		}
 	}
 
+	private discardFirstRunJetBrainsPreview(): void {
+		const token = this.firstRunJetBrainsPreview?.token;
+		this.firstRunJetBrainsPreview = undefined;
+		this.firstRunJetBrainsSelected.clear();
+		if (token) {
+			void Promise.resolve(this.commands.executeCommand('rocketbrain.desktop.jetbrainsCodeStyle.cancel', token))
+				.catch(() => undefined);
+		}
+	}
+
 	private renderFirstRun(view: 'choices' | 'jetbrains' | 'jetbrains-preview' | 'jetbrains-applied' | 'vscode' | 'vscode-preview' | 'vscode-applied' | 'other'): void {
 		const panel = this.firstRunPanel;
 		if (!panel) return;
@@ -4961,7 +4994,7 @@ class RocketbrainWorkbench {
 		const footer = this.element('div', 'rb-first-run-footer');
 		let first: HTMLButtonElement | undefined;
 		if (view === 'choices') {
-			const jetbrains = this.firstRunButton('JetBrains IDEs', 'rb-first-run-source', () => this.renderFirstRun('jetbrains'));
+			const jetbrains = this.firstRunButton('JetBrains IDEs', 'rb-first-run-source', () => this.loadFirstRunJetBrainsSources());
 			const vscode = this.firstRunButton('Visual Studio Code', 'rb-first-run-source', () => this.loadFirstRunVSCodeSources());
 			first = jetbrains;
 			actions.append(jetbrains, vscode,
@@ -4970,10 +5003,22 @@ class RocketbrainWorkbench {
 		} else if (view === 'jetbrains' || view === 'jetbrains-preview') {
 			const detail = this.element('p', 'rb-first-run-detail');
 			detail.textContent = view === 'jetbrains'
-				? 'Export an IDE-level code style as EditorConfig in IntelliJ IDEA or DataGrip, then choose that file. Existing profiles and settings stay in place until you review and import selected preferences.'
+				? 'Choose a detected IDE profile or an exported settings file. Review supported settings before importing.'
 				: `From ${this.firstRunJetBrainsPreview?.source ?? 'exported EditorConfig'}: choose which supported preferences to import.`;
 			main.append(detail);
 			if (view === 'jetbrains') {
+				for (const source of this.firstRunJetBrainsSources.filter(item => this.firstRunJetBrainsShowOlder || !item.older)) {
+					actions.append(this.firstRunButton(source.label, 'rb-first-run-source', () =>
+						this.previewFirstRunJetBrains('rocketbrain.desktop.jetbrainsCodeStyle.previewProfile', source.id)));
+				}
+				if (this.firstRunJetBrainsSources.some(item => item.older) && !this.firstRunJetBrainsShowOlder) {
+					actions.append(this.firstRunButton('Other Options', 'rb-first-run-link', () => {
+						this.firstRunJetBrainsShowOlder = true;
+						this.renderFirstRun('jetbrains');
+					}));
+				}
+				actions.append(this.firstRunButton('Choose Exported Settings ZIP…', 'rb-first-run-source', () =>
+					this.previewFirstRunJetBrains('rocketbrain.desktop.jetbrainsCodeStyle.chooseArchiveAndPreview')));
 				actions.append(this.firstRunButton('Choose Exported Code Style…', 'rb-first-run-source', () => this.previewFirstRunJetBrains()));
 			} else {
 				const preview = this.firstRunJetBrainsPreview;
@@ -5009,7 +5054,10 @@ class RocketbrainWorkbench {
 				error.textContent = this.firstRunJetBrainsMessage;
 				main.append(error);
 			}
-			const back = this.firstRunButton('Back', 'rb-first-run-link', () => this.renderFirstRun(view === 'jetbrains-preview' ? 'jetbrains' : 'choices'));
+			const back = this.firstRunButton('Back', 'rb-first-run-link', () => {
+				if (view === 'jetbrains-preview') this.discardFirstRunJetBrainsPreview();
+				this.renderFirstRun(view === 'jetbrains-preview' ? 'jetbrains' : 'choices');
+			});
 			first = back;
 			actions.prepend(back);
 			actions.append(this.firstRunButton(this.firstRunManual ? 'Cancel' : 'Continue without Import', 'rb-first-run-link', () => this.completeFirstRun()));
@@ -5125,6 +5173,7 @@ class RocketbrainWorkbench {
 
 	private closeFirstRun(): void {
 		const manualFocus = this.manualFirstRunFocus;
+		this.discardFirstRunJetBrainsPreview();
 		this.firstRunOverlay?.remove();
 		this.firstRunOverlay = undefined;
 		this.firstRunPanel = undefined;
@@ -5139,6 +5188,8 @@ class RocketbrainWorkbench {
 		this.firstRunJetBrainsPreview = undefined;
 		this.firstRunJetBrainsApplied = undefined;
 		this.firstRunJetBrainsMessage = '';
+		this.firstRunJetBrainsSources = [];
+		this.firstRunJetBrainsShowOlder = false;
 		this.firstRunJetBrainsSelected.clear();
 		this.restoreFirstRunFocus();
 		manualFocus?.focus?.();

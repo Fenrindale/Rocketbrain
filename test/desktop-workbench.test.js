@@ -5494,6 +5494,67 @@ test('first-run JetBrains exported code style requires a selected preview and pr
   assert.equal(workbench.firstRun, undefined);
 });
 
+test('JetBrains first-run and manual import expose detected profiles, older versions, and ZIP review', async () => {
+  const profileStorage = new Map();
+  let profileCalls = 0, zipCalls = 0, applied = 0;
+  const cancelledTokens = [];
+  const workbench = createWorkbench('intellij', false, 0, [], { profileStorage, firstRun: true,
+    externalCommands: {
+      'rocketbrain.desktop.jetbrainsCodeStyle.sources': () => [
+        { id: 'idea', label: 'IntelliJ IDEA 2026.3', older: false },
+        { id: 'datagrip-old', label: 'DataGrip 2025.2', older: true },
+      ],
+      'rocketbrain.desktop.jetbrainsCodeStyle.previewProfile': id => {
+        assert.equal(id, 'idea');
+        profileCalls++;
+        return { token: 'profile-review', source: 'IntelliJ IDEA 2026.3 · Default.xml',
+          excluded: 'Only default indentation is supported.',
+          entries: [{ key: 'editor.tabSize', label: 'Default indent width', value: 4, changed: true }] };
+      },
+      'rocketbrain.desktop.jetbrainsCodeStyle.chooseArchiveAndPreview': () => {
+        zipCalls++;
+        return { token: 'zip-review', source: 'settings.zip · Default.xml',
+          excluded: 'Only default indentation is supported.',
+          entries: [{ key: 'editor.tabSize', label: 'Default indent width', value: 6, changed: true }] };
+      },
+      'rocketbrain.desktop.jetbrainsCodeStyle.cancel': token => { cancelledTokens.push(token); return true; },
+      'rocketbrain.desktop.jetbrainsCodeStyle.apply': (token, keys) => {
+        assert.equal(token, 'zip-review');
+        assert.deepEqual([...keys], ['editor.tabSize']);
+        applied++;
+        return { count: 1 };
+      },
+    } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const button = label => descendants(workbench.firstRun).find(item =>
+    item.tag === 'button' && item.textContent === label);
+  const click = async label => { assert.ok(button(label), label); button(label).click(); await flush(); };
+  await click('JetBrains IDEs');
+  assert.ok(button('IntelliJ IDEA 2026.3'));
+  assert.equal(button('DataGrip 2025.2'), undefined);
+  await click('Other Options');
+  assert.ok(button('DataGrip 2025.2'));
+  await click('IntelliJ IDEA 2026.3');
+  assert.equal(profileCalls, 1);
+  assert.ok(button('☑ Default indent width: 4'));
+  assert.equal(applied, 0);
+  await click('Back');
+  assert.deepEqual(cancelledTokens, ['profile-review']);
+  await click('Choose Exported Settings ZIP…');
+  assert.equal(zipCalls, 1);
+  assert.ok(button('☑ Default indent width: 6'));
+  await click('Import Selected Settings');
+  assert.equal(applied, 1);
+  assert.equal(profileStorage.get('rocketbrain.workbench.firstRunComplete.java.v1'), 'true');
+  assert.equal(workbench.firstRun, undefined);
+  await workbench.commands.executeCommand('rocketbrain.desktop.importSettingsDialog');
+  await click('JetBrains IDEs');
+  assert.ok(button('IntelliJ IDEA 2026.3'));
+  await click('Cancel');
+  assert.equal(workbench.firstRun, undefined);
+  assert.equal(applied, 1);
+});
+
 test('first-run Visual Studio Code settings have a review step before application', async () => {
   const profileStorage = new Map();
   let applied = false;

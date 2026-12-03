@@ -1,5 +1,7 @@
 # 기능별 현재 상태
 
+0.62 소스 후보는 JetBrains 설정 프로필 탐색과 내보낸 ZIP 선택을 첫 실행·수동 Import Settings에 연결했다. 기본 코드 스타일의 들여쓰기 두 항목만 미리보기와 선택 적용을 지원한다. 원본과 설치본의 같은 조건 화면 검증은 없으며, 전체 가져오기 동등성은 아직 아니다. [범위](first-run-jetbrains-settings-062-source.md)
+
 0.59 소스 후보는 JDT가 열어 준 라이브러리 클래스 문서 내부의 정의 이동 경로를 연결했다. 실제 JDT LS에서 `jdt://contents` 호출의 선언 응답과 회귀 시험을 확인했다. 설치본 Ctrl+클릭 및 사용자 프로필의 전면 실패는 아직 대조하지 않았다. [범위](java-library-definition-059-source.md)
 
 0.58 [IntelliJ 프로젝트 가져오기 재점검](idea-import-gap-review-058.md)은 공식 2026.3 단계와 현재 소스를 대조해 Enterprise Clone→Open, 일반 소스 마법사, 모델·JDK·신뢰·첫 설정 가져오기의 남은 범위를 기록했다. 이번 기록은 화면 입력이나 설치본 동등성 수락이 아니다.

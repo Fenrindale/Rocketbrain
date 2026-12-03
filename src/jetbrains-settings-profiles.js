@@ -1,0 +1,244 @@
+'use strict';
+
+const crypto = require('node:crypto');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const yauzl = require('yauzl');
+const { SaxesParser } = require('saxes');
+
+const MAX_ARCHIVE_BYTES = 16 * 1024 * 1024;
+const MAX_EXPANDED_BYTES = 32 * 1024 * 1024;
+const MAX_XML_BYTES = 1024 * 1024;
+const MAX_ENTRIES = 2048;
+const SIX_MONTHS_MS = 183 * 24 * 60 * 60 * 1000;
+const decoder = new TextDecoder('utf-8', { fatal: true });
+const configName = /^(IntelliJIdea|DataGrip)(20\d{2}\.\d+(?:\.\d+)?)(-backup)?$/u;
+const schemePath = /(?:^|\/)codestyles\/([^/]+\.xml)$/iu;
+const same = (left, right) => process.platform === 'win32'
+  ? path.resolve(left).toLowerCase() === path.resolve(right).toLowerCase()
+  : path.resolve(left) === path.resolve(right);
+const inside = (root, target) => {
+  const relative = path.relative(root, target);
+  return relative === '' || (!path.isAbsolute(relative) &&
+    relative !== '..' && !relative.startsWith('..' + path.sep));
+};
+const sha = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
+
+function parseGlobalCodeStyleXml(bytes) {
+  if (!Buffer.isBuffer(bytes) || bytes.length > MAX_XML_BYTES) {
+    throw Error('The code style must be a UTF-8 XML file up to 1 MiB.');
+  }
+  const text = decoder.decode(bytes);
+  const parser = new SaxesParser({ xmlns: false });
+  const stack = [], values = new Map();
+  let nodes = 0, rootSeen = false;
+  parser.on('doctype', () => { throw Error('Code style XML cannot contain a document type.'); });
+  parser.on('error', () => { throw Error('The code style XML is not well formed.'); });
+  parser.on('opentag', tag => {
+    if (++nodes > 20000) throw Error('The code style XML has too many nodes.');
+    if (!stack.length) {
+      if (tag.name !== 'code_scheme') throw Error('Choose an IDE code style scheme.');
+      rootSeen = true;
+    } else if (tag.name === 'option' && stack.length === 3 &&
+      stack[0].name === 'code_scheme' && stack[1].name === 'option' &&
+      stack[1].optionName === 'OTHER_INDENT_OPTIONS' && stack[2].name === 'value') {
+      const name = tag.attributes.name, value = tag.attributes.value;
+      if (typeof name === 'string' && typeof value === 'string') values.set(name, value);
+    }
+    stack.push({ name: tag.name, optionName: tag.attributes.name });
+  });
+  parser.on('closetag', () => { stack.pop(); });
+  parser.write(text).close();
+  if (!rootSeen) throw Error('Choose an IDE code style scheme.');
+  const entries = [];
+  const tabs = values.get('USE_TAB_CHARACTER');
+  if (tabs === 'true' || tabs === 'false') {
+    entries.push({ key: 'editor.insertSpaces', value: tabs === 'false', label: 'Default indent style' });
+  }
+  const width = tabs === 'true'
+    ? values.get('TAB_SIZE') || values.get('INDENT_SIZE')
+    : values.get('INDENT_SIZE') || values.get('TAB_SIZE');
+  if (/^\d{1,2}$/u.test(width || '') && Number(width) >= 1 && Number(width) <= 16) {
+    entries.push({ key: 'editor.tabSize', value: Number(width), label: 'Default indent width' });
+  }
+  return entries;
+}
+
+async function discoverJetBrainsProfiles({ fileSystem = fs, env = process.env,
+  platform = process.platform, now = Date.now() } = {}) {
+  if (platform !== 'win32' || !env.APPDATA) return [];
+  const base = path.join(env.APPDATA, 'JetBrains');
+  let realBase, directories;
+  try {
+    realBase = await fileSystem.realpath(base);
+    directories = await fileSystem.readdir(realBase, { withFileTypes: true });
+  } catch (error) {
+    if (error.code === 'ENOENT') return [];
+    throw error;
+  }
+  const profiles = [];
+  for (const entry of directories) {
+    const match = configName.exec(entry.name);
+    if (!match || !entry.isDirectory() || entry.isSymbolicLink()) continue;
+    const directory = path.join(realBase, entry.name);
+    try {
+      const real = await fileSystem.realpath(directory);
+      const stat = await fileSystem.lstat(directory);
+      if (!same(real, directory) || !inside(realBase, real) || !stat.isDirectory() ||
+        stat.isSymbolicLink()) continue;
+      const label = (match[1] === 'IntelliJIdea' ? 'IntelliJ IDEA ' : 'DataGrip ') +
+        match[2] + (match[3] ? ' backup' : '');
+      profiles.push({ id: 'jetbrains-' + sha(Buffer.from(real)).slice(0, 24),
+        label, directory: real, older: Boolean(match[3]) || now - stat.mtimeMs > SIX_MONTHS_MS,
+        modifiedAt: stat.mtimeMs });
+    } catch (error) {
+      if (!['ENOENT', 'ENOTDIR'].includes(error.code)) throw error;
+    }
+  }
+  return profiles.sort((left, right) => right.modifiedAt - left.modifiedAt ||
+    left.label.localeCompare(right.label)).slice(0, 40);
+}
+
+async function readProfileCodeStyle(profile, fileSystem = fs) {
+  const root = await fileSystem.realpath(profile.directory);
+  if (!same(root, profile.directory)) throw Error('The selected IDE profile changed. Find profiles again.');
+  const schemes = path.join(root, 'codestyles');
+  let realSchemes, entries;
+  try {
+    realSchemes = await fileSystem.realpath(schemes);
+    if (!same(realSchemes, schemes) || !inside(root, realSchemes)) {
+      throw Error('The code style folder leaves the selected IDE profile.');
+    }
+    entries = await fileSystem.readdir(realSchemes, { withFileTypes: true });
+  } catch (error) {
+    if (['ENOENT', 'ENOTDIR'].includes(error.code)) {
+      return { fingerprint: sha(Buffer.alloc(0)), entries: [],
+        source: profile.label + ' (no IDE-level code style)' };
+    }
+    throw error;
+  }
+  const names = entries.filter(entry => entry.isFile() && !entry.isSymbolicLink() &&
+    /^[^\\/:\x00-\x1f]+\.xml$/iu.test(entry.name)).map(entry => entry.name);
+  const selected = names.find(name => name.toLowerCase() === 'default.xml') ||
+    (names.length === 1 ? names[0] : null);
+  if (!selected) {
+    return { fingerprint: sha(Buffer.alloc(0)), entries: [],
+      source: profile.label + ' (no unambiguous IDE-level code style)' };
+  }
+  const file = path.join(realSchemes, selected);
+  const stat = await fileSystem.lstat(file);
+  if (!stat.isFile() || stat.isSymbolicLink() || stat.size > MAX_XML_BYTES ||
+    !same(await fileSystem.realpath(file), file)) {
+    throw Error('The selected IDE code style changed or exceeds 1 MiB.');
+  }
+  const bytes = await fileSystem.readFile(file);
+  return { fingerprint: sha(bytes), entries: parseGlobalCodeStyleXml(bytes),
+    source: profile.label + ' · ' + selected };
+}
+
+const crcTable = Uint32Array.from({ length: 256 }, (_, value) => {
+  let crc = value;
+  for (let index = 0; index < 8; index++) crc = (crc >>> 1) ^ (crc & 1 ? 0xEDB88320 : 0);
+  return crc >>> 0;
+});
+function crc32(bytes) {
+  let crc = 0xFFFFFFFF;
+  for (const byte of bytes) crc = crcTable[(crc ^ byte) & 255] ^ (crc >>> 8);
+  return (crc ^ 0xFFFFFFFF) >>> 0;
+}
+function safeZipName(name) {
+  return typeof name === 'string' && name.length <= 1024 && !name.includes('\\') &&
+    !name.startsWith('/') && !/^[A-Za-z]:/u.test(name) && !/[\x00-\x1f\x7f]/u.test(name) &&
+    name.split('/').every((segment, index, parts) => segment ||
+      index === parts.length - 1 && name.endsWith('/')) &&
+    name.split('/').every(segment => segment !== '.' && segment !== '..');
+}
+function readCodeStylesFromZip(bytes) {
+  return new Promise((resolve, reject) => {
+    yauzl.fromBuffer(bytes, { lazyEntries: true, strictFileNames: true,
+      validateEntrySizes: true }, (openError, zip) => {
+      if (openError) return reject(Error('Choose a valid exported settings ZIP.'));
+      let finished = false, count = 0, expanded = 0;
+      const names = new Set(), schemes = new Map();
+      const fail = error => {
+        if (finished) return;
+        finished = true;
+        zip.close();
+        reject(error);
+      };
+      zip.on('error', () => fail(Error('The settings ZIP is damaged.')));
+      zip.on('entry', entry => {
+        try {
+          const name = entry.fileName;
+          const key = name.toLowerCase();
+          const mode = (entry.externalFileAttributes >>> 16) & 0xF000;
+          if (++count > MAX_ENTRIES || !safeZipName(name) || names.has(key) ||
+            entry.generalPurposeBitFlag & 1 || ![0, 8].includes(entry.compressionMethod) ||
+            ![0, 0x8000, 0x4000].includes(mode) ||
+            mode === 0x8000 && name.endsWith('/') ||
+            mode === 0x4000 && !name.endsWith('/')) {
+            throw Error('The settings ZIP has unsafe or duplicate entries.');
+          }
+          names.add(key);
+          expanded += entry.uncompressedSize;
+          if (expanded > MAX_EXPANDED_BYTES) throw Error('The settings ZIP expands beyond 32 MiB.');
+          const scheme = schemePath.exec(name);
+          if (name.endsWith('/') || !scheme) {
+            zip.readEntry();
+            return;
+          }
+          if (entry.uncompressedSize > MAX_XML_BYTES) {
+            throw Error('A code style inside the settings ZIP exceeds 1 MiB.');
+          }
+          zip.openReadStream(entry, (streamError, stream) => {
+            if (streamError) return fail(Error('The code style in the settings ZIP is damaged.'));
+            const chunks = [];
+            let size = 0;
+            stream.on('error', () => fail(Error('The code style in the settings ZIP is damaged.')));
+            stream.on('data', chunk => {
+              size += chunk.length;
+              if (size > MAX_XML_BYTES) return fail(Error('A code style inside the settings ZIP exceeds 1 MiB.'));
+              chunks.push(chunk);
+            });
+            stream.on('end', () => {
+              if (finished) return;
+              const payload = Buffer.concat(chunks);
+              if (payload.length !== entry.uncompressedSize || crc32(payload) !== entry.crc32) {
+                return fail(Error('The code style in the settings ZIP failed validation.'));
+              }
+              schemes.set(scheme[1].toLowerCase(), { name: scheme[1], bytes: payload });
+              zip.readEntry();
+            });
+          });
+        } catch (error) { fail(error); }
+      });
+      zip.on('end', () => {
+        if (finished) return;
+        finished = true;
+        const selected = schemes.get('default.xml') ||
+          (schemes.size === 1 ? schemes.values().next().value : null);
+        try {
+          resolve(selected
+            ? { entries: parseGlobalCodeStyleXml(selected.bytes), scheme: selected.name }
+            : { entries: [], scheme: null });
+        } catch (error) { reject(error); }
+      });
+      zip.readEntry();
+    });
+  });
+}
+
+async function readZipCodeStyle(file, fileSystem = fs) {
+  const stat = await fileSystem.lstat(file);
+  if (!stat.isFile() || stat.isSymbolicLink() || stat.size > MAX_ARCHIVE_BYTES) {
+    throw Error('Choose a physical exported settings ZIP up to 16 MiB.');
+  }
+  const bytes = await fileSystem.readFile(file);
+  if (bytes.length > MAX_ARCHIVE_BYTES) throw Error('The settings ZIP exceeds 16 MiB.');
+  const result = await readCodeStylesFromZip(bytes);
+  return { fingerprint: sha(bytes), entries: result.entries,
+    source: path.basename(file) + (result.scheme ? ' · ' + result.scheme : ' (no unambiguous code style)') };
+}
+
+module.exports = { parseGlobalCodeStyleXml, discoverJetBrainsProfiles,
+  readProfileCodeStyle, readZipCodeStyle, readCodeStylesFromZip };

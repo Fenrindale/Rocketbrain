@@ -3,6 +3,8 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const { discoverJetBrainsProfiles, readProfileCodeStyle, readZipCodeStyle } =
+  require('./jetbrains-settings-profiles');
 
 const MAX_SOURCE_BYTES = 1024 * 1024;
 const PREVIEW_LIFETIME_MS = 15 * 60 * 1000;
@@ -56,6 +58,7 @@ function createJetBrainsCodeStyleImport(vscode, options = {}) {
   const fileSystem = options.fileSystem ?? fs;
   const now = options.now ?? Date.now;
   const previews = new Map();
+  const profiles = new Map();
 
   async function readSelectedFile(file) {
     if (typeof file !== 'string' || !path.basename(file).toLowerCase().endsWith('.editorconfig')) {
@@ -80,15 +83,53 @@ function createJetBrainsCodeStyleImport(vscode, options = {}) {
     });
     if (!selected?.length) return undefined;
     const file = selected[0].fsPath;
-    const snapshot = await readSelectedFile(file);
+    return previewSnapshot(() => readSelectedFile(file),
+      'Only global indentation and file ending preferences are supported. Other code style, keymaps, accounts, plugins, and data sources are not imported.',
+      file);
+  }
+
+  async function sources() {
+    const listed = await discoverJetBrainsProfiles({ fileSystem,
+      env: options.env ?? process.env, platform: options.platform ?? process.platform, now: now() });
+    profiles.clear();
+    for (const profile of listed) profiles.set(profile.id, profile);
+    return listed.map(profile => ({ id: profile.id, label: profile.label, older: profile.older }));
+  }
+
+  async function previewSnapshot(read, excluded, fallbackSource) {
+    const snapshot = await read();
     const entries = snapshot.entries.map(item => ({ ...item,
       previous: vscode.workspace.getConfiguration().inspect(item.key)?.globalValue }));
     const token = crypto.randomUUID();
     previews.clear();
-    previews.set(token, { file, fingerprint: snapshot.fingerprint, entries, createdAt: now() });
-    return { token, source: file, entries: entries.map(item => ({ ...item,
+    previews.set(token, { read, fingerprint: snapshot.fingerprint, entries, createdAt: now() });
+    return { token, source: snapshot.source || fallbackSource, entries: entries.map(item => ({ ...item,
       changed: !sameValue(item.previous, item.value) })),
-    excluded: 'Only global indentation and file ending preferences are supported. Other code style, keymaps, accounts, plugins, and data sources are not imported.' };
+    excluded };
+  }
+
+  async function previewProfile(sourceId) {
+    if (!profiles.size) await sources();
+    const profile = profiles.get(sourceId);
+    if (!profile) throw Error('Choose a detected JetBrains IDE profile.');
+    return previewSnapshot(() => readProfileCodeStyle(profile, fileSystem),
+      'Only the IDE-level default indent style and width are supported. Keymaps, color schemes, plugins, accounts, data sources, and other settings are not imported.',
+      profile.label);
+  }
+
+  async function chooseArchiveAndPreview() {
+    const selection = await vscode.window.showOpenDialog({
+      title: 'Select a JetBrains settings ZIP',
+      openLabel: 'Review Exported Settings',
+      canSelectFiles: true, canSelectFolders: false, canSelectMany: false,
+      filters: { ZIP: ['zip'] }
+    });
+    if (!selection?.length) return undefined;
+    const file = selection[0].fsPath;
+    if (path.extname(file).toLowerCase() !== '.zip') throw Error('Choose an exported settings ZIP.');
+    return previewSnapshot(() => readZipCodeStyle(file, fileSystem),
+      'Only the IDE-level default indent style and width are supported. Keymaps, color schemes, plugins, accounts, data sources, and other settings are not imported.',
+      file);
   }
 
   async function apply(token, selectedKeys) {
@@ -100,7 +141,7 @@ function createJetBrainsCodeStyleImport(vscode, options = {}) {
       typeof key !== 'string' || !planned.entries.some(item => item.key === key))) {
       throw Error('Choose only settings shown in the preview.');
     }
-    const latest = await readSelectedFile(planned.file);
+    const latest = await planned.read();
     if (latest.fingerprint !== planned.fingerprint) {
       throw Error('The exported code style changed after the preview. Review it again.');
     }
@@ -133,14 +174,24 @@ function createJetBrainsCodeStyleImport(vscode, options = {}) {
     return { count: changed.length, keys: changed.map(item => item.key) };
   }
 
-  return { chooseAndPreview, apply };
+  function cancel(token) {
+    return previews.delete(token);
+  }
+
+  return { sources, chooseAndPreview, previewProfile, chooseArchiveAndPreview, apply, cancel };
 }
 
 function registerJetBrainsCodeStyleImport(context, vscode, options = {}) {
   const importer = createJetBrainsCodeStyleImport(vscode, options);
   const subscriptions = [
+    vscode.commands.registerCommand('rocketbrain.desktop.jetbrainsCodeStyle.sources', () => importer.sources()),
     vscode.commands.registerCommand('rocketbrain.desktop.jetbrainsCodeStyle.chooseAndPreview', () => importer.chooseAndPreview()),
+    vscode.commands.registerCommand('rocketbrain.desktop.jetbrainsCodeStyle.previewProfile',
+      sourceId => importer.previewProfile(sourceId)),
+    vscode.commands.registerCommand('rocketbrain.desktop.jetbrainsCodeStyle.chooseArchiveAndPreview',
+      () => importer.chooseArchiveAndPreview()),
     vscode.commands.registerCommand('rocketbrain.desktop.jetbrainsCodeStyle.apply', (token, keys) => importer.apply(token, keys)),
+    vscode.commands.registerCommand('rocketbrain.desktop.jetbrainsCodeStyle.cancel', token => importer.cancel(token)),
   ];
   context.subscriptions.push(...subscriptions);
   return { dispose() { for (const item of subscriptions) item.dispose(); } };
