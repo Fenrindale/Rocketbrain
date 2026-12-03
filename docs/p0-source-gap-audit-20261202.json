@@ -860,7 +860,7 @@
         "entry": {
           "path": "desktop/workbench/rocketbrainTitlebar.ts",
           "symbol": "installFirstRun",
-          "behavior": "Shows a profile-wide Import Settings overlay."
+          "behavior": "Shows an IntelliJ-mode Import Settings overlay on a fresh profile."
         },
         "surface": {
           "path": "desktop/workbench/rocketbrainTitlebar.ts",
@@ -880,7 +880,7 @@
         },
         "enablement": {
           "status": "partial",
-          "finding": "One global completion key gates the overlay; prior JetBrains versions and selected source conditions are not modeled."
+          "finding": "An IntelliJ-mode completion key gates the overlay; prior JetBrains versions and selected source conditions are not modeled."
         },
         "surface": {
           "status": "partial",
@@ -900,7 +900,7 @@
         },
         "restart": {
           "status": "bounded",
-          "finding": "The first-run completion key suppresses the overlay after restart."
+          "finding": "The IntelliJ-mode completion key suppresses the overlay after restart; a completed legacy profile remains ready."
         }
       },
       "hostEvidence": [],
@@ -914,14 +914,14 @@
         "result": "Selected settings or defaults lead to a usable default project"
       },
       "sourceStatus": "partial",
-      "largestGap": "First-run completion is shared across modes, JetBrains/DataGrip settings import is unavailable, and no distinct default DataGrip project creation follows it.",
-      "nextTask": "Observe fresh DataGrip profiles, then implement its own import/default-project and Welcome transition.",
+      "largestGap": "Per-mode first-run state and a virtual default context exist; prior DataGrip settings import and a file-backed default project with durable database assets remain absent.",
+      "nextTask": "Observe fresh DataGrip profiles and implement selected settings import, a durable default project and Welcome tab transition.",
       "priority": 1,
       "currentSource": {
         "entry": {
           "path": "desktop/workbench/rocketbrainTitlebar.ts",
           "symbol": "installFirstRun",
-          "behavior": "Uses the same profile-wide Import Settings overlay in database mode."
+          "behavior": "Uses a DataGrip-mode completion key and opens Import Settings even after a fresh Java-mode choice."
         },
         "surface": {
           "path": "desktop/workbench/rocketbrainTitlebar.ts",
@@ -930,22 +930,22 @@
         },
         "result": {
           "path": "desktop/workbench/rocketbrainTitlebar.ts",
-          "symbol": "updateHomeVisibility",
-          "behavior": "Reveals a Database Home editor when no editor is active."
+          "symbol": "completeFirstRun",
+          "behavior": "Shows a virtual default context and Welcome to DataGrip surface after the DataGrip-mode choice."
         }
       },
       "sourceGateAudit": {
         "entry": {
-          "status": "partial",
-          "finding": "The shared overlay appears only if the global first-run key has not already been completed in Java mode."
+          "status": "bounded",
+          "finding": "A fresh database mode opens Import Settings even after Java first-run completion."
         },
         "enablement": {
           "status": "partial",
-          "finding": "Prior DataGrip versions and default-project state do not select distinct branches."
+          "finding": "Prior DataGrip versions are not detected; the virtual default context has no file-backed project identity."
         },
         "surface": {
           "status": "partial",
-          "finding": "JetBrains import is unavailable and the post-skip Database Home is not a newly created DataGrip project."
+          "finding": "JetBrains import is unavailable; the post-skip Welcome surface is a virtual default context, not a full DataGrip project."
         },
         "inputCancel": {
           "status": "bounded",
@@ -957,11 +957,11 @@
         },
         "success": {
           "status": "partial",
-          "finding": "Skip reveals Database Home, but a DataGrip default project and selected prior settings are not produced."
+          "finding": "Skip reveals Welcome to DataGrip with a default header; selected prior settings and a durable project are not produced."
         },
         "restart": {
           "status": "partial",
-          "finding": "The global key prevents reappearance; DataGrip project-specific first-run persistence is not modeled."
+          "finding": "The database-mode choice survives restart and old profiles remain completed; virtual default assets are not file-backed."
         }
       },
       "hostEvidence": [],
@@ -1742,5 +1742,6 @@
     "absent": "No route for the required gate was found in Rocketbrain source.",
     "host": "The pinned Code OSS host owns a generic behavior; JetBrains screen parity is unverified."
   },
-  "productScopeCorrection": "P0-SCREEN-043 is an IntelliJ IDEA contract. Its Java-mode Git path is audited separately from the DataGrip-only mapping implementation."
+  "productScopeCorrection": "P0-SCREEN-043 is an IntelliJ IDEA contract. Its Java-mode Git path is audited separately from the DataGrip-only mapping implementation.",
+  "latestSourceAmendment": "DataGrip first-run candidate 0.55: separate completion choice and virtual default context."
 }

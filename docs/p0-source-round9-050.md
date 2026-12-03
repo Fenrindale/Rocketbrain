@@ -5,7 +5,7 @@
 | 화면 | 소스 판정 | 빠진 주 화면·결과 |
 | --- | --- | --- |
 | 031 IDEA 첫 실행 | 부분 | JetBrains 설정 선택은 미구현 안내만 표시하고 실제 설정을 가져오지 않는다. |
-| 032 DataGrip 첫 실행 | 부분 | 공통 첫 실행 키를 사용해 DataGrip 전용 가져오기와 기본 프로젝트 생성이 없다. |
+| 032 DataGrip 첫 실행 | 부분 | 0.55 소스 후보에서 Java·DataGrip의 첫 실행 완료를 분리하고 빈 창을 `default` 가상 문맥과 Welcome 화면으로 표시한다. 이전 DataGrip 설정 가져오기와 파일 기반 기본 프로젝트는 없다. |
 | 033 DataGrip 프로젝트 | 부분 | New/Open/Attach는 Quick Pick과 폴더 열기이며 원본 프로젝트 창·그룹 결과가 없다. |
 | 034 DataGrip Clone | 부분 | 원본 Database Home에는 Clone 버튼이 없다. Git/VCS·File 메뉴에서 시작해 새 DataGrip 프로젝트 열기 또는 Don’t Open 후 Files Attach와 Settings Directory Mappings의 별도 경로를 소스에 연결했다. 매핑 편집·제거·재시작 결과와 설치본 동일 조건은 남아 있다. |
 | 035 IDEA Run Anything | 부분 | 두 번 Ctrl은 Quick Pick을 열고 Java 구성·Maven/Gradle 작업만 표시한다. 원본 팝업과 기록·문맥 선택은 없다. |

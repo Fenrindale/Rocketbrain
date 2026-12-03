@@ -382,6 +382,11 @@ CommandsRegistry.registerCommand('rocketbrain.desktop.javaGutterTargets', (_acce
 	return true;
 });
 const firstRunKey = 'rocketbrain.workbench.firstRunComplete.v1';
+const firstRunModeKey = (mode: WorkspaceMode): string => `rocketbrain.workbench.firstRunComplete.${mode}.v1`;
+function firstRunCompleted(storage: Storage | undefined, mode: WorkspaceMode): boolean {
+	const value = storage?.getItem(firstRunModeKey(mode));
+	return value === 'true' || (value === null && storage?.getItem(firstRunKey) === 'true');
+}
 const projectContainer = 'workbench.view.extension.rocketbrain';
 const databaseContainer = 'workbench.view.extension.rocketbrain-database';
 const javaToolsContainer = 'workbench.view.extension.rocketbrain-java-tools';
@@ -850,6 +855,7 @@ class RocketbrainWorkbench {
 	private homeSidebarRestoreWidth: number | undefined;
 	private homeSidebarAdjustedWidth: number | undefined;
 	private firstRunComplete = false;
+	private firstRunMode: WorkspaceMode | undefined;
 	private firstRunOverlay: HTMLElement | undefined;
 	private firstRunPanel: HTMLElement | undefined;
 	private firstRunView: 'choices' | 'jetbrains' | 'vscode' | 'vscode-preview' | 'other' = 'choices';
@@ -938,7 +944,7 @@ class RocketbrainWorkbench {
 				}
 			} catch { /* Use the default detached window bounds. */ }
 			this.initialDatabasePanelHeightPending = layoutStorage.getItem('rocketbrain.workbench.layout.database') === null;
-			this.firstRunComplete = layoutStorage.getItem(firstRunKey) === 'true';
+			this.firstRunComplete = firstRunCompleted(layoutStorage, this.currentMode());
 			this.toolbarHidden = layoutStorage.getItem('rocketbrain.workbench.toolbarHidden') === 'true';
 			const savedMenuPlacement = layoutStorage.getItem(mainMenuPlacementStorageKey);
 			if (savedMenuPlacement === 'hamburger' || savedMenuPlacement === 'merge' || savedMenuPlacement === 'above') {
@@ -1369,6 +1375,7 @@ class RocketbrainWorkbench {
 		if (zenChange) this.disposables.add(zenChange);
 		this.disposables.add(this.context.onDidChangeContext(event => {
 			if (event.affectsSome(stateKeys)) {
+				if (event.affectsSome(modeStateKeys)) this.syncFirstRunMode();
 				this.updateActions();
 				this.updateHomeVisibility();
 				this.updateVersionControlMenu();
@@ -4423,7 +4430,8 @@ class RocketbrainWorkbench {
 		this.homeEditor.append(content);
 		editor.append(this.homeEditor);
 		this.databaseHomeEditor = this.element('section', 'rb-database-home-editor');
-		this.databaseHomeEditor.setAttribute('aria-label', 'Database Home');
+		this.databaseHomeEditor.setAttribute('aria-label', 'Welcome to DataGrip');
+		this.databaseHomeEditor.setAttribute('role', 'tabpanel');
 		const databaseQuickActions = this.group('Database quick actions', 'rb-database-home-actions');
 		const newAgent = this.button({ label: 'New Agent Session', icon: 'comment-discussion', enabled: () => false });
 		newAgent.title = 'The DataGrip agent session flow is not implemented.';
@@ -4556,6 +4564,7 @@ class RocketbrainWorkbench {
 
 	private installFirstRun(): void {
 		if (this.firstRunComplete) return;
+		this.firstRunMode = this.currentMode();
 		this.firstRunOverlay = this.element('div', 'rb-first-run-backdrop');
 		this.firstRunOverlay.setAttribute('role', 'dialog');
 		this.firstRunOverlay.setAttribute('aria-modal', 'true');
@@ -4591,34 +4600,43 @@ class RocketbrainWorkbench {
 		const button = this.element('button', `rb-first-run-button ${style}`);
 		button.type = 'button';
 		button.textContent = label;
+		const overlay = this.firstRunOverlay;
 		button.addEventListener('click', () => {
-			void Promise.resolve().then(action).catch(error => this.notifications.error(error));
+			if (this.firstRunOverlay !== overlay) return;
+			void Promise.resolve().then(() => {
+				if (this.firstRunOverlay === overlay) return action();
+			}).catch(error => this.notifications.error(error));
 		});
 		this.firstRunButtons.push(button);
 		return button;
 	}
 
 	private async loadFirstRunVSCodeSources(): Promise<void> {
+		const overlay = this.firstRunOverlay;
 		this.firstRunVSCodeSources = [];
 		this.firstRunVSCodeMessage = 'Looking for a Visual Studio Code settings profile…';
 		this.renderFirstRun('vscode');
 		try {
 			const sources = await this.commands.executeCommand<{ id: string; label: string }[]>(
 				'rocketbrain.desktop.settingsImport.sources');
+			if (this.firstRunOverlay !== overlay) return;
 			this.firstRunVSCodeSources = Array.isArray(sources) ? sources : [];
 			this.firstRunVSCodeMessage = this.firstRunVSCodeSources.length
 				? 'Choose a profile to review before importing.'
 				: 'No Visual Studio Code settings profile was found on this computer.';
 		} catch (error) {
+			if (this.firstRunOverlay !== overlay) return;
 			this.firstRunVSCodeMessage = `Settings could not be inspected: ${String(error)}`;
 		}
 		if (this.firstRunView === 'vscode') this.renderFirstRun('vscode');
 	}
 
 	private async previewFirstRunVSCode(sourceId: string): Promise<void> {
+		const overlay = this.firstRunOverlay;
 		try {
 			const preview = await this.commands.executeCommand<typeof this.firstRunVSCodePreview>(
 				'rocketbrain.desktop.settingsImport.preview', sourceId);
+			if (this.firstRunOverlay !== overlay) return;
 			if (!preview || !Array.isArray(preview.entries) || typeof preview.token !== 'string') {
 				throw new Error('The settings preview was unavailable.');
 			}
@@ -4626,20 +4644,24 @@ class RocketbrainWorkbench {
 			this.firstRunVSCodeMessage = '';
 			this.renderFirstRun('vscode-preview');
 		} catch (error) {
+			if (this.firstRunOverlay !== overlay) return;
 			this.firstRunVSCodeMessage = `Settings could not be inspected: ${String(error)}`;
 			this.renderFirstRun('vscode');
 		}
 	}
 
 	private async applyFirstRunVSCode(): Promise<void> {
+		const overlay = this.firstRunOverlay;
 		const preview = this.firstRunVSCodePreview;
 		if (!preview) return;
 		try {
 			const result = await this.commands.executeCommand<{ count: number }>(
 				'rocketbrain.desktop.settingsImport.apply', preview.token);
+			if (this.firstRunOverlay !== overlay) return;
 			this.notifications.info(`${result?.count ?? 0} editor settings imported from ${preview.source}.`);
 			this.completeFirstRun();
 		} catch (error) {
+			if (this.firstRunOverlay !== overlay) return;
 			this.firstRunVSCodeMessage = `Import did not finish: ${String(error)}`;
 			this.renderFirstRun('vscode-preview');
 		}
@@ -4738,15 +4760,35 @@ class RocketbrainWorkbench {
 
 	private completeFirstRun(): void {
 		if (this.firstRunComplete) return;
+		try {
+			if (!this.layoutStorage || !this.firstRunMode) throw new Error('Profile storage is unavailable.');
+			this.layoutStorage.setItem(firstRunModeKey(this.firstRunMode), 'true');
+		} catch {
+			this.notifications.error('Import Settings choice could not be saved in this profile.');
+			return;
+		}
 		this.firstRunComplete = true;
-		try { this.layoutStorage?.setItem(firstRunKey, 'true'); }
-		catch { this.notifications.error('Import Settings choice could not be saved in this profile.'); }
+		this.closeFirstRun();
+		this.updateActions();
+		this.updateHomeVisibility();
+	}
+
+	private closeFirstRun(): void {
 		this.firstRunOverlay?.remove();
 		this.firstRunOverlay = undefined;
 		this.firstRunPanel = undefined;
+		this.firstRunMode = undefined;
 		this.firstRunButtons = [];
+		this.firstRunVSCodePreview = undefined;
 		this.restoreFirstRunFocus();
-		this.updateHomeVisibility();
+	}
+
+	private syncFirstRunMode(): void {
+		const mode = this.currentMode();
+		const complete = firstRunCompleted(this.layoutStorage, mode);
+		if (this.firstRunMode !== mode || complete) this.closeFirstRun();
+		this.firstRunComplete = complete;
+		if (!complete && !this.firstRunOverlay) this.installFirstRun();
 	}
 
 	private restoreFirstRunFocus(): void {
@@ -4889,7 +4931,8 @@ class RocketbrainWorkbench {
 		const hasProject = Number(this.context.getContextKeyValue('workspaceFolderCount')) > 0;
 		this.root.dataset.rocketbrainMode = database ? 'database' : 'java';
 		const workspaceName = this.workspace.getWorkspace?.()?.folders?.[0]?.name;
-		this.setHeaderLabel(this.projectWidget, workspaceName || (database ? 'Database Project' : 'Home'));
+		this.setHeaderLabel(this.projectWidget, workspaceName || (database && this.firstRunComplete ? 'default' :
+			database ? 'Database Project' : 'Home'));
 		this.branchWidget.hidden = !database && !hasProject;
 		this.javaMode.setAttribute('aria-pressed', String(!database));
 		this.databaseMode.setAttribute('aria-pressed', String(database));
