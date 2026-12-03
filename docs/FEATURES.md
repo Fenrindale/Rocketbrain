@@ -1,6 +1,6 @@
 # 기능별 현재 상태
 
-Rocketbrain 확장 0.194.0과 Desktop 0.40.0 소스 기준. IntelliJ IDEA 120개와 DataGrip 96개, 총 216개 기존 항목을 유지한다. [0.40.0 개발 채널 릴리스](https://github.com/Fenrindale/Rocketbrain/releases/tag/desktop-v0.40.0)와 별도로 원본 제품의 전수 요구사항을 계속 조사한다.
+Rocketbrain 확장 0.195.0과 Desktop 0.41.0 소스 기준. IntelliJ IDEA 120개와 DataGrip 96개, 총 216개 기존 항목을 유지한다. [0.41.0 개발 채널 릴리스](https://github.com/Fenrindale/Rocketbrain/releases/tag/desktop-v0.41.0)와 별도로 원본 제품의 전수 요구사항을 계속 조사한다.
 
 0.34.0 첫·세 번째 격리 후보에서는 Settings·DB 콘솔·Java 저장소의 시작 오류를 발견해 수정했다. 네 번째 후보는 설치·해시와 시작 로그 오류 0건을 확인했다. 화면 잠금 때문에 원본 제품과 설치본의 버튼·키 입력 대조는 아직 0건이며 GitHub Releases에는 게시하지 않았다. [0.32.0 검사](desktop-0320-package-verification-20261202.md) · [0.33.0 검사](desktop-0330-package-verification-20261202.md) · [0.34.0 검사](desktop-0340-package-verification-20261203.md)
 
@@ -22,9 +22,11 @@ DB 공급자 51종의 선택 목록 중 중앙 연결 화면의 실제 어댑터
 
 0.40.0 최종 격리 설치본에서는 같은 비공개 Enterprise 저장소의 Clone → Open/Trust → Java 가져오기 Continue 뒤 JDT 프로젝트 16개·소스 루트 44개를 확인했다. 별도 Maven 표본에서 Ctrl+클릭 선언 이동과 뒤로 가기를 직접 눌렀다. 원본 DataGrip에서 관찰한 Complete 31행·Other 23행을 설치본 메뉴와 대조했고, MySQL·MariaDB 기본 General 창의 Cancel 및 소유 실서버의 Test·Apply·재시험을 확인했다. 원본 IntelliJ의 동일 Clone/Java 결과와 원본 DataGrip의 Test/Apply 결과는 아직 대조하지 않았다. 오프라인 3,106건 중 2,798건 통과·308건 건너뜀·실패 0건, 설치본 호스트 6/6이다. [0.40.0 설치 검사](desktop-0400-package-verification-20261203.md)
 
+0.41.0 최종3 격리 설치본에서는 Settings의 `Ctrl+Alt+S`·지원 설정 Apply/Cancel·재시작, Java 테스트 `Ctrl+Shift+F10`, MySQL·MariaDB의 강제 새로고침·DDL 복사/콘솔 삽입·데이터 소스 복제 키를 실제 입력으로 확인했다. 비공개 대형 Java 프로젝트에서는 실제 메서드 토큰의 Ctrl+클릭→정의→뒤로 가기 세 범주가 통과했고, Java Projects가 메타데이터 재시도 뒤 프로젝트 16개·소스 루트 44개로 자동 채워졌다. MySQL 테이블 단일 클릭은 선택만 하고 더블클릭·F4가 열지만, 여전히 SQL 편집기와 하단 결과를 열어 DataGrip 문서의 중앙 데이터 편집기와 다르다. 원본 IDEA의 Main menu Apply/Cancel/재시작과 Project View Mode 다섯 메뉴도 별도 격리 관찰로 기록했다. [0.41.0 설치 검사](desktop-0410-package-verification-20261203.md) · [원본 View/Settings](idea-view-settings-cli-followup-20261203.md)
+
 원본 DataGrip 2026.3의 격리 프로젝트와 소유 MySQL 8.4 서버에서 DB 탐색기 키 네 개를 실제로 눌렀다. `Ctrl+Shift+F5` 뒤 외부에서 추가한 테이블이 탐색기에 나타났고, `Ctrl+Alt+Shift+G`는 선택 테이블·소스의 DDL을 각각 복사했다. `Ctrl+Alt+Shift+B`는 테이블에서 새 DDL 콘솔을 열었으나 소스 선택에서는 화면 변화가 확인되지 않았다. `Ctrl+D`는 소스 복제 초안을 열었고 Cancel은 초안을 버렸으며 Apply 후 바꾼 이름이 남았다. 이는 **원본 설치본 관찰**이다. Rocketbrain 설치본의 같은 네 입력과 결과가 일치한다는 판정은 아니다. [원본 입력·화면 기록](datagrip-db-keys-cli-observation-20261203.md)
 
-원본 DataGrip에서 테이블 한 번 클릭은 행 선택만 했지만, Rocketbrain 0.41.0 DB 후보는 SQL 편집기를 자동으로 열었다. 선택과 열기를 분리한 첫 격리 설치본은 소유 MySQL에서 단일 클릭·더블클릭·F4를 통과했다. 최종 통합 설치본 검증과 중앙 데이터 편집기 탭 배치가 남아 DG-095는 부분 구현으로 유지한다. [직접 입력·화면 근거](datagrip-table-selection-round-20261203.md)
+원본 DataGrip에서 테이블 한 번 클릭은 행 선택만 했다. Rocketbrain 0.41.0 최종 격리 설치본도 소유 MySQL에서 단일 클릭·더블클릭·F4의 선택·열기 구분을 통과했다. 중앙 데이터 편집기 탭 배치는 아직 달라 DG-095는 부분 구현으로 유지한다. [직접 입력·화면 근거](datagrip-table-selection-round-20261203.md)
 
 **216개는 원본 제품의 전체 기능 목록이 아니라 이전에 선정한 주요 작업 주제다.** 현재 원본 화면·팝업·결과의 전수 관찰과 독립 앱의 같은 흐름 검증을 다시 진행한다. 과거 `implemented` 및 키맵 `linked` 표시를 전체 완성률로 해석하지 않는다. [전수조사 현황](reference-audit-status-20261202.md) · [목표와 완료 조건](parity-goal-plan-20261202.md) · [216행 정적 근거 원장](functional-parity-ledger-20261202.md) · [IDEA 120행 원본 관찰](idea-functional-inventory-20261202.md) · [DataGrip 96행 원본 관찰](datagrip-functional-inventory-20261202.md)
 
@@ -66,11 +68,13 @@ IntelliJ·DataGrip의 우선 화면 30개를 각각 일곱 개의 검증 관문�
 
 MariaDB·MySQL·PostgreSQL·Microsoft SQL Server·LocalDB·Oracle·SQLite의 연결 유형과 인증·드라이버 분기를 공식 2026.3 문서에서 읽어 [공급자 계약](datagrip-provider-connection-contracts-20261203.json)에 추가했다. 우선 7종의 연결 유형 19개에 분기별 검수 항목 5개씩을 기록했다. 이 목록은 구현·원본 화면 관찰·설치본 성공 판정이 아니다. 공급자별 완전 지정 계약 0/51, 같은 조건으로 원본과 설치본을 비교한 관문 0/357을 유지한다. [우선 7종 조사](datagrip-p0-connection-branches-20261203.md) · [분기별 수용 항목](datagrip-p0-connection-acceptance-cases-20261203.md)
 
+51종 공급자를 공식 문서 근거로 모두 분류했다. 29종은 공급자별 연결 유형 83개와 유형별 검수 질문을 기록했고, 나머지 Basic Support 22종은 문서에 공급자별 입력·인증이 없어 공통 JDBC 절차와 공급자별 질문 110개를 기록했다. 이 분류는 상세 계약 완성 또는 기능 구현이 아니다. [공급자별 분기](datagrip-p1-connection-branches-20261203.md) · [Basic 공통 절차](datagrip-basic-provider-connection-procedures-20261203.md)
+
 원본 DataGrip의 MySQL·MariaDB 기본 연결창에서는 양쪽 모두 연결 유형 3개와 인증·Save·URL·하단 버튼을 직접 확인했다. MariaDB에는 드라이버 Download와 Problems 1이 표시됐고 MySQL에는 없었다. 각 선택지의 결과, Cancel, 실제 연결은 아직 관찰하지 않았다. [원본 기본 창](datagrip-mysql-mariadb-default-dialog-cli-observation-20261203.md)
 
 설정 화면의 세부 컨트롤은 기능 행과 분리했다. 공식 IntelliJ 우선 설정 4페이지에서 226행, DataGrip UI Reference 141페이지에서 1,462행을 해시 검증 원장에 기록했다. 두 원장의 1,688행 중 992행은 기존 요구사항 ID에 페이지 맥락으로 연결했고 696행은 연결 대상을 추정하지 않고 남겼다. 조건부 항목 374행은 표시 조건을 따로 확인해야 한다. 이 행들은 설치본 동등성 검증 건수가 아니다. [IntelliJ 설정 감사](idea-ui-settings-source-gap-20261203.md) · [DataGrip UI 감사](datagrip-ui-reference-source-gap-20261203.md) · [요구사항 연결](ui-control-requirement-links-20261203.md)
 
-잠금 해제된 원본 IntelliJ에서 Craft CLI로 상단 톱니의 `Settings…`를 눌러 Appearance, Keymap, Editor > General > Appearance 세 페이지와 변경 없는 Cancel을 직접 확인했다. `Ctrl+Alt+S` 입력 결과, Editor Tabs, 설정값 변경 뒤 Apply·재시작은 확인하지 못했다. 이 원본 관찰을 0.41 설치본의 Settings 결과와 전체 동등성으로 계산하지 않는다. [원본 설정 관찰](idea-settings-cli-observation-20261203.md)
+잠금 해제된 원본 IntelliJ에서 Craft CLI로 상단 톱니의 `Settings…`를 눌러 Appearance, Keymap, Editor > General > Appearance 세 페이지와 변경 없는 Cancel을 직접 확인했다. 후속 격리 프로필에서는 `Ctrl+Alt+S`로 Settings가 열렸고 Main menu 선택의 Cancel·Apply·재시작 보존, Project 옵션의 View Mode 다섯 항목을 확인했다. Editor Tabs와 다른 도구창 모드의 전환 결과는 아직 보지 않았다. 이 관찰을 0.41 설치본의 전체 동등성으로 계산하지 않는다. [첫 원본 설정 관찰](idea-settings-cli-observation-20261203.md) · [후속 View/Settings 관찰](idea-view-settings-cli-followup-20261203.md)
 
 Windows 기본 키맵의 과거 400개는 공식 요약 범위이며 전체 키 수가 아니다. 요약 밖 공식 후보 34개 중 대상 입력 경로 8개가 소스에서 확인됐고 26개는 조사한 경로에서 찾지 못했다. 현재 설치본에서 400개 전체를 같은 화면·결과로 다시 검증한 수는 0개다. [키맵 잔여 감사](keymap-context-gap-20261203.md)
 
