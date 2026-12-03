@@ -326,6 +326,9 @@ test('Clone then Files Attach in the default DataGrip project can map Git and re
   ui.mapped.clear();
   assert.equal((await restarted.directoryMappings()).mappings[0].vcs, '',
     'a removed repository must not appear active merely because its mapping was saved');
+  const unavailable = await restarted.directoryMappings();
+  assert.equal(unavailable.mappings[0].configuredVcs, 'Git',
+    'Settings keeps the saved choice visible when the repository is temporarily unavailable');
   ui.vscode.workspace.workspaceFolders = [{ name: 'existing', uri: ui.uri(project) }];
   const unrelated = await restarted.directoryMappings();
   assert.equal(unrelated.projectKind, 'folder');
@@ -541,4 +544,183 @@ test('cloned DataGrip project open preserves new-window, safe-mode and cancellat
   assert.deepEqual(wrongTrust.calls.trust, [{ path: attached, verifyOnly: true }]);
   assert.deepEqual(wrongTrust.calls.opened, []);
   assert.equal(wrongTrust.context.globalState.get('rocketbrain.datagripClonedProjectRoots.v1'), undefined);
+});
+
+test('Directory Mappings Apply stages Git, None, Remove and Ignore as one project-scoped record', async () => {
+  const ui = host({ folders: [project, attached] });
+  ui.mapped.add(attached);
+  const initial = await ui.api.directoryMappings();
+  assert.deepEqual(initial.mappings.map(row => row.vcs), ['', ''], 'Git discovery alone is not approval');
+  assert.deepEqual(initial.unregisteredRoots, [attached]);
+  assert.equal(ui.context.workspaceState.get('rocketbrain.datagripDirectoryMappings.v1'), undefined,
+    'opening Settings does not save an unstaged choice');
+
+  const mapped = await ui.api.applyDirectoryMappings({ revision: initial.revision,
+    mappings: [{ directory: attached, vcs: 'Git' }], ignoredRoots: [] });
+  assert.deepEqual(mapped, { status: 'applied', mappings: [{ directory: attached, vcs: 'Git' }],
+    ignoredRoots: [] });
+  assert.deepEqual(ui.context.workspaceState.get('rocketbrain.datagripDirectoryMappings.v1'),
+    { version: 1, mappings: mapped.mappings, ignoredRoots: [] });
+  let listed = await ui.api.directoryMappings();
+  assert.deepEqual(listed.mappings.map(row => row.vcs), ['', 'Git']);
+  assert.deepEqual(listed.unregisteredRoots, []);
+  const gitExtension = ui.vscode.extensions.getExtension;
+  ui.vscode.extensions.getExtension = () => undefined;
+  const unavailable = await ui.api.directoryMappings();
+  assert.equal(unavailable.mappings[1].vcs, '');
+  assert.equal(unavailable.mappings[1].configuredVcs, 'Git');
+  assert.deepEqual(unavailable.unregisteredRoots, [],
+    'a saved Git mapping is not unregistered when Git activation is temporarily unavailable');
+  ui.vscode.extensions.getExtension = gitExtension;
+
+  await ui.api.applyDirectoryMappings({ revision: listed.revision,
+    mappings: [{ directory: attached, vcs: 'None' }], ignoredRoots: [] });
+  listed = await ui.api.directoryMappings();
+  assert.equal(listed.mappings[1].vcs, '', 'None suppresses the explicit Git mapping');
+  assert.deepEqual(listed.unregisteredRoots, [attached]);
+
+  await ui.api.applyDirectoryMappings({ revision: listed.revision, mappings: [], ignoredRoots: [attached] });
+  listed = await ui.api.directoryMappings();
+  assert.deepEqual(listed.ignoredRoots, [attached]);
+  assert.deepEqual(listed.unregisteredRoots, [], 'Ignore hides a detected unregistered root');
+
+  await ui.api.applyDirectoryMappings({ revision: listed.revision, mappings: [], ignoredRoots: [] });
+  listed = await ui.api.directoryMappings();
+  assert.deepEqual(listed.ignoredRoots, []);
+  assert.deepEqual(listed.unregisteredRoots, [attached], 'Remove does not delete the Git repository');
+  assert.equal(ui.files.has(path.join(attached, '.git')), true);
+  ui.api.dispose();
+  const restarted = registerDataGripProjects(ui.context, ui.vscode, { fileSystem: ui.fileSystem });
+  assert.deepEqual((await restarted.directoryMappings()).unregisteredRoots, [attached],
+    'the explicit Remove survives a fresh extension host');
+  restarted.dispose();
+});
+
+test('Directory Mappings Apply rejects stale drafts, duplicate roots and unowned paths without writes', async () => {
+  const ui = host({ folders: [project, attached] });
+  const before = await ui.api.directoryMappings();
+  await assert.rejects(ui.api.applyDirectoryMappings({ revision: before.revision,
+    mappings: [{ directory: attached, vcs: 'Git' }, { directory: attached, vcs: 'None' }],
+    ignoredRoots: [] }), /more than once/);
+  await assert.rejects(ui.api.applyDirectoryMappings({ revision: before.revision,
+    mappings: [{ directory: root, vcs: 'Git' }], ignoredRoots: [] }), /attached/);
+  await assert.rejects(ui.api.applyDirectoryMappings({ revision: before.revision,
+    mappings: [{ directory: attached, vcs: 'Git' }], ignoredRoots: [attached] }), /cannot also be ignored/);
+  await ui.context.workspaceState.update('rocketbrain.datagripGitDirectoryMappings.v1', [attached]);
+  await assert.rejects(ui.api.applyDirectoryMappings({ revision: before.revision,
+    mappings: [], ignoredRoots: [] }), /changed while Settings was open/);
+  assert.equal(ui.context.workspaceState.get('rocketbrain.datagripDirectoryMappings.v1'), undefined);
+  const updated = await ui.api.directoryMappings();
+  ui.vscode.workspace.isTrusted = false;
+  await assert.rejects(ui.api.applyDirectoryMappings({ revision: updated.revision,
+    mappings: [], ignoredRoots: [] }), /Trust the project/);
+  assert.equal(ui.context.workspaceState.get('rocketbrain.datagripDirectoryMappings.v1'), undefined);
+});
+
+test('default project discovers an attached Git root without auto-opening it and clears Ignore on detach', async () => {
+  const ui = host({ withDefaultProject: true });
+  ui.defaultDirectories.push(attached);
+  const before = await ui.api.directoryMappings();
+  assert.equal(before.mappings[0].configured, false);
+  assert.equal(before.mappings[0].detected, false);
+  assert.deepEqual(before.unregisteredRoots, [attached]);
+  assert.deepEqual(ui.calls.gitOpened, [], 'metadata discovery does not approve or open Git');
+  await ui.api.applyDirectoryMappings({ revision: before.revision,
+    mappings: [], ignoredRoots: [attached] });
+  ui.api.dispose();
+  const restarted = registerDataGripProjects(ui.context, ui.vscode,
+    { fileSystem: ui.fileSystem, defaultProject: ui.defaultProject });
+  const ignored = await restarted.directoryMappings();
+  assert.deepEqual(ignored.ignoredRoots, [attached]);
+  assert.deepEqual(ignored.unregisteredRoots, []);
+  assert.deepEqual(ui.calls.gitOpened, [], 'ignored root is never reopened during listing');
+  await restarted.detachDefaultDirectory({ kind: 'defaultAttachedRoot', resourceUri: ui.uri(attached) });
+  assert.deepEqual(ui.context.globalState.get('rocketbrain.datagripDefaultDirectoryMappings.v1'),
+    { version: 1, mappings: [], ignoredRoots: [] });
+  await ui.defaultProject.attach(attached);
+  assert.deepEqual((await restarted.directoryMappings()).unregisteredRoots, [attached],
+    'reattachment must require a new Ignore decision');
+  restarted.dispose();
+});
+
+test('default project Apply rolls back when the attachment changes during persistence', async () => {
+  const ui = host({ withDefaultProject: true });
+  ui.defaultDirectories.push(attached);
+  const before = await ui.api.directoryMappings();
+  const originalUpdate = ui.context.globalState.update.bind(ui.context.globalState);
+  let release, started;
+  const wait = new Promise(resolve => { release = resolve; });
+  const writing = new Promise(resolve => { started = resolve; });
+  let hold = true;
+  ui.context.globalState.update = async (key, value) => {
+    if (key === 'rocketbrain.datagripDefaultDirectoryMappings.v1' && hold) {
+      hold = false; started(); await wait;
+    }
+    return originalUpdate(key, value);
+  };
+  const pending = ui.api.applyDirectoryMappings({ revision: before.revision,
+    mappings: [{ directory: attached, vcs: 'Git' }], ignoredRoots: [] });
+  await writing;
+  ui.defaultDirectories.splice(0);
+  release();
+  await assert.rejects(pending, /Project directories changed/);
+  assert.equal(ui.context.globalState.get('rocketbrain.datagripDefaultDirectoryMappings.v1'), undefined,
+    'a post-write attachment change restores the previous record');
+  assert.deepEqual(ui.calls.gitOpened, [attached], 'Git was opened only after explicit Apply');
+});
+
+test('Directory Mappings Apply rejects mode, trust or attachment changes during Git activation', async () => {
+  for (const [change, message] of [
+    [ui => ui.setDataGripMode(false), /Open DataGrip mode/],
+    [ui => { ui.vscode.workspace.isTrusted = false; }, /Project trust changed/],
+    [ui => { ui.vscode.workspace.workspaceFolders = []; }, /Project directories changed/]
+  ]) {
+    const ui = host({ folders: [attached] });
+    const before = await ui.api.directoryMappings();
+    const delayed = delayGitActivation(ui);
+    const pending = ui.api.applyDirectoryMappings({ revision: before.revision,
+      mappings: [{ directory: attached, vcs: 'Git' }], ignoredRoots: [] });
+    await delayed.started;
+    change(ui);
+    delayed.release();
+    await assert.rejects(pending, message);
+    assert.equal(ui.context.workspaceState.get('rocketbrain.datagripDirectoryMappings.v1'), undefined);
+  }
+});
+
+test('concurrent mapping writes cannot overwrite a pending Apply transaction', async () => {
+  const ui = host({ folders: [attached] });
+  const before = await ui.api.directoryMappings();
+  const originalUpdate = ui.context.workspaceState.update.bind(ui.context.workspaceState);
+  let release, started;
+  const wait = new Promise(resolve => { release = resolve; });
+  const writing = new Promise(resolve => { started = resolve; });
+  ui.context.workspaceState.update = async (key, value) => {
+    if (key === 'rocketbrain.datagripDirectoryMappings.v1') {
+      started(); await wait;
+    }
+    return originalUpdate(key, value);
+  };
+  const first = ui.api.applyDirectoryMappings({ revision: before.revision,
+    mappings: [{ directory: attached, vcs: 'Git' }], ignoredRoots: [] });
+  await writing;
+  await assert.rejects(ui.api.applyDirectoryMappings({ revision: before.revision,
+    mappings: [], ignoredRoots: [attached] }), /change is in progress/);
+  await assert.rejects(ui.api.mapGitDirectory(), /change is in progress/);
+  release();
+  assert.equal((await first).status, 'applied');
+  assert.deepEqual(ui.context.workspaceState.get('rocketbrain.datagripDirectoryMappings.v1'),
+    { version: 1, mappings: [{ directory: attached, vcs: 'Git' }], ignoredRoots: [] });
+});
+
+test('Settings Apply command returns a safe stale-draft reason for its own dialog', async () => {
+  const ui = host({ folders: [attached] });
+  const before = await ui.api.directoryMappings();
+  await ui.context.workspaceState.update('rocketbrain.datagripGitDirectoryMappings.v1', [attached]);
+  const apply = ui.commandsRegistered.get(commands.applyMappings);
+  const result = await apply({ revision: before.revision, mappings: [], ignoredRoots: [] });
+  assert.equal(result.status, 'failed');
+  assert.match(result.message, /Directory mappings changed while Settings was open/);
+  assert.deepEqual(ui.calls.errors, [], 'the Settings dialog owns Apply feedback');
+  assert.equal(ui.context.workspaceState.get('rocketbrain.datagripDirectoryMappings.v1'), undefined);
 });
