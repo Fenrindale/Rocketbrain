@@ -7,6 +7,7 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { setTimeout: delay } = require('node:timers/promises');
 const { browserRuntime } = require('./helpers/browser-runtime');
+const { collectDefinitionPhases } = require('./helpers/java-navigation-log.cjs');
 
 const [executable, evidenceParent] = process.argv.slice(2);
 const databaseMode = process.env.RB_CTRL_CLICK_MODE === 'datagrip';
@@ -33,6 +34,7 @@ assert.ok(chromium, 'A local Playwright runtime is required.');
 fs.mkdirSync(evidenceParent, { recursive: true });
 const evidence = fs.mkdtempSync(path.join(fs.realpathSync(evidenceParent), 'ctrl-click-'));
 const profile = path.join(evidence, 'profile');
+const definitionTrace = () => collectDefinitionPhases(path.join(profile, 'logs'));
 const project = path.join(evidence, 'project');
 const driver = path.join(evidence, 'driver');
 const monitor = path.join(evidence, 'monitor.json');
@@ -125,6 +127,9 @@ exports.activate = async context => {
         modifier: vscode.workspace.getConfiguration('editor').get('multiCursorModifier'),
         modifierGlobal: setting?.globalValue,
         modifierWorkspace: setting?.workspaceValue,
+        workspaceTrusted: vscode.workspace.isTrusted,
+        workspaceFolderCount: vscode.workspace.workspaceFolders?.length ?? 0,
+        activeLanguage: vscode.window.activeTextEditor?.document.languageId,
         active: vscode.window.activeTextEditor?.document.uri.toString(),
       };
       if (report.active === file.toString() && process.env.RB_CTRL_CLICK_EARLY !== '1') {
@@ -262,6 +267,7 @@ async function main() {
         return active?.endsWith('/' + definitionFile) && active;
       }, 10000, 'The Java extension did not observe the early click destination.');
       const result = { ...attempt, activeAfterClick, finalState: readMonitor()?.state,
+        definitionTrace: definitionTrace(),
         navigationDelayMs: Date.now() - clickedAt };
       fs.writeFileSync(path.join(evidence, 'result.json'), JSON.stringify(result, null, 2));
       await page.screenshot({ path: path.join(evidence, 'after.png') });
@@ -317,7 +323,7 @@ async function main() {
     }, 10000, 'The Java extension did not observe the definition editor becoming active.');
     const result = { installedVersion: product.rocketbrainDesktop?.extensionVersion,
       modifier: before.modifier, directDefinition: before.definitionTargets, hover,
-      activeAfterClick };
+      activeAfterClick, definitionTrace: definitionTrace() };
     if (verifyBackAndShortcut) {
       await page.keyboard.press('Control+Alt+ArrowLeft');
       result.activeAfterBack = await waitFor(() => {
@@ -337,7 +343,7 @@ async function main() {
     console.log('PASS: ' + JSON.stringify(result));
   } catch (error) {
     fs.writeFileSync(path.join(evidence, 'failure.json'), JSON.stringify({ error: error.stack || error.message,
-      monitor: readMonitor(), processOutput: output }, null, 2));
+      monitor: readMonitor(), definitionTrace: definitionTrace(), processOutput: output }, null, 2));
     if (page) await page.screenshot({ path: path.join(evidence, 'failure.png'), timeout: 5000 }).catch(() => {});
     throw error;
   } finally {
