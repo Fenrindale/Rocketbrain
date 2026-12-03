@@ -9,6 +9,8 @@ const { reviewProjectSelection, verifyProjectReview, reviewNestedBuilds } = requ
 
 const IMPORT_COMMAND = 'rocketbrain.java.importProject';
 const OPEN_COMMAND = 'rocketbrain.java.openProject';
+const EXISTING_SOURCES_COMMAND = 'rocketbrain.java.projectFromExistingSources';
+const EXISTING_SOURCES_CHOICE_COMMAND = 'rocketbrain.desktop.existingSourcesChoiceDialog';
 const ROOTS_COMMAND = 'rocketbrain.java.reviewSourceRoots';
 const EDIT_ROOTS_COMMAND = 'rocketbrain.java.editSourceRoots';
 const MODULES_COMMAND = 'rocketbrain.java.reviewProjectModules';
@@ -725,6 +727,56 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
       ...(trust?.status === 'safe-mode' && { safeMode: true }) };
   }
 
+  async function projectFromExistingSources(argument) {
+    const selected = argument?.resourceUri || argument?.uri || argument;
+    const picked = selected || (await window.showOpenDialog({
+      title: 'Select Directory to Import', openLabel: 'OK',
+      canSelectFiles: false, canSelectFolders: true, canSelectMany: false
+    }))?.[0];
+    if (!picked) return { status: 'cancelled', step: 'selection' };
+    if (typeof picked !== 'string' && (picked.scheme !== 'file' || !picked.fsPath)) {
+      throw Error('Choose a local project directory.');
+    }
+    const selectedPath = typeof picked === 'string' ? picked : picked.fsPath;
+    if (!path.isAbsolute(selectedPath)) throw Error('Choose an absolute local project directory.');
+    const stat = fs.lstatSync(selectedPath);
+    if (!stat.isDirectory() || stat.isSymbolicLink()) {
+      throw Error('Choose a physical project directory.');
+    }
+    const review = reviewProjectSelection(selectedPath);
+    const models = review.available.map(item => ({ file: item.file, model: item.model, label: item.label }));
+    let choice;
+    try {
+      choice = await vscode.commands.executeCommand(EXISTING_SOURCES_CHOICE_COMMAND,
+        { path: review.root, models });
+    } catch (error) {
+      if (!/command .* not found|not a registered command/i.test(String(error?.message || error))) throw error;
+      choice = await window.showQuickPick([
+        ...models.map(item => ({ label: 'Import project from external model · ' + item.label,
+          branch: 'external', file: item.file, model: item.model })),
+        { label: 'Create project from existing sources', branch: 'sources' }
+      ], { title: 'Project from Existing Sources', placeHolder: 'Choose how to import this directory' });
+    }
+    if (!choice || choice.status === 'cancelled') {
+      return { status: 'cancelled', step: 'model', root: review.root };
+    }
+    const verified = verifyProjectReview(review);
+    if (choice.branch !== 'sources' && choice.branch !== 'external') {
+      throw Error('Choose an import method for the reviewed directory.');
+    }
+    const model = choice.branch === 'external' && verified.available.find(item =>
+      item.file === choice.file && item.model === choice.model);
+    if (choice.branch === 'external' && !model) {
+      throw Error('The selected external model was not found in the reviewed directory.');
+    }
+    const selection = { status: 'awaiting-configuration', root: verified.root,
+      reviewId: verified.reviewId, branch: choice.branch,
+      ...(model && { model: { file: model.file, model: model.model, digest: model.digest } }),
+      review: verified };
+    await window.showInformationMessage('Import method reviewed. Project configuration steps are not available yet.');
+    return selection;
+  }
+
   async function reviewSourceRoots(argument) {
     if (!vscode.workspace.isTrusted) throw Error('Trust the workspace before reviewing imported Java source roots.');
     if (!getSnapshot().projects.length && java.getState().state === 'running') await refresh();
@@ -748,6 +800,12 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
   }
 
   const subscriptions = [
+    vscode.commands.registerCommand(EXISTING_SOURCES_COMMAND, argument => projectFromExistingSources(argument)
+      .catch(async error => {
+        output?.appendLine('Project from existing sources: ' + error.message);
+        await window.showErrorMessage('Project from existing sources: ' + error.message);
+        return { status: 'error', message: error.message };
+      })),
     vscode.commands.registerCommand(OPEN_COMMAND, async argument => {
       try { return await openProject(argument); }
       catch (error) {
@@ -803,7 +861,8 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
   const resumeTimer = autoResume ? setTimeout(autoResumePending, 0) : null;
   if (onContinuationState) void pendingForWorkspace().then(record => publish(record)).catch(error =>
     output?.appendLine('Project import status: ' + error.message));
-  return { openProject, importProject, resumePendingImport, reviewSourceRoots, editSourceRoots, reviewProjectModules,
+  return { openProject, importProject, projectFromExistingSources, resumePendingImport,
+    reviewSourceRoots, editSourceRoots, reviewProjectModules,
     dispose() {
       disposed = true;
       if (resumeTimer) clearTimeout(resumeTimer);
@@ -811,4 +870,5 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
     } };
 }
 
-module.exports = { registerProjectImport, OPEN_COMMAND, IMPORT_COMMAND, ROOTS_COMMAND, EDIT_ROOTS_COMMAND, MODULES_COMMAND };
+module.exports = { registerProjectImport, OPEN_COMMAND, IMPORT_COMMAND, EXISTING_SOURCES_COMMAND,
+  EXISTING_SOURCES_CHOICE_COMMAND, ROOTS_COMMAND, EDIT_ROOTS_COMMAND, MODULES_COMMAND };

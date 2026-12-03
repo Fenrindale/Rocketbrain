@@ -2380,6 +2380,60 @@ test('File > New and Git or VCS route Clone through the same central dialog', as
     event[1] === 'rocketbrain.desktop.cloneRepositoryDialog').length, 3);
 });
 
+test('File > New opens the existing-sources branch dialog and keeps Cancel local', async () => {
+  const workbench = createWorkbench('intellij');
+  const menu = () => workbench.menus.find(row => (row.id?.id ?? row.id) === 'RocketbrainFileNewMenu' &&
+    row.item.command?.id === 'rocketbrain.java.projectFromExistingSources');
+  assert.equal(menu()?.item.command?.title, 'Project from Existing Sources…');
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const request = { path: 'C:\\Projects\\source-app', models: [
+    { file: 'pom.xml', model: 'maven', label: 'Maven' },
+    { file: '.project', model: 'eclipse', label: 'Eclipse project' }
+  ] };
+  let pending = workbench.commands.executeCommand('rocketbrain.desktop.existingSourcesChoiceDialog', request);
+  await flush();
+  let dialog = descendants(workbench.root).find(element => element.className === 'rb-existing-sources-dialog');
+  assert.equal(dialog.attributes.get('aria-label'), 'Project from Existing Sources');
+  const radios = descendants(dialog).filter(element => element.tag === 'input');
+  assert.equal(radios.length, 4);
+  assert.equal(radios[0].checked, true);
+  assert.equal(radios[1].checked, true);
+  const button = label => descendants(dialog).find(element => element.tag === 'button' && element.textContent === label);
+  button('Cancel').click();
+  assert.equal((await pending).status, 'cancelled');
+  assert.equal(descendants(workbench.root).some(element => element.className === 'rb-existing-sources-dialog'), false);
+  assert.equal(workbench.events.some(event => event[1] === 'vscode.openFolder'), false);
+
+  pending = workbench.commands.executeCommand('rocketbrain.desktop.existingSourcesChoiceDialog', request);
+  await flush();
+  dialog = descendants(workbench.root).find(element => element.className === 'rb-existing-sources-dialog');
+  const second = descendants(dialog).filter(element => element.tag === 'input');
+  second[3].checked = true; second[0].checked = false;
+  second[3].listeners.get('change')();
+  descendants(dialog).find(element => element.tag === 'button' && element.textContent === 'Next').click();
+  assert.deepEqual(JSON.parse(JSON.stringify(await pending)), { status: 'selected', branch: 'sources' });
+
+  pending = workbench.commands.executeCommand('rocketbrain.desktop.existingSourcesChoiceDialog', request);
+  await flush();
+  dialog = descendants(workbench.root).find(element => element.className === 'rb-existing-sources-dialog');
+  const third = descendants(dialog).filter(element => element.tag === 'input');
+  third[1].checked = false; third[2].checked = true;
+  third[2].listeners.get('change')();
+  descendants(dialog).find(element => element.tag === 'button' && element.textContent === 'Next').click();
+  assert.deepEqual(JSON.parse(JSON.stringify(await pending)),
+    { status: 'selected', branch: 'external', file: '.project', model: 'eclipse' });
+
+  pending = workbench.commands.executeCommand('rocketbrain.desktop.existingSourcesChoiceDialog', request);
+  await flush();
+  dialog = descendants(workbench.root).find(element => element.className === 'rb-existing-sources-dialog');
+  let prevented = false;
+  dialog.listeners.get('keydown')({ key: 'Escape', preventDefault() { prevented = true; }, stopPropagation() {} });
+  assert.equal(prevented, true);
+  assert.equal((await pending).status, 'cancelled');
+  workbench.updateContext('rocketbrain.workspaceMode', 'datagrip');
+  assert.equal(menu(), undefined);
+});
+
 test('Run menu and header picker open one central configuration dialog with draft Apply and Cancel', async () => {
   const calls = [];
   const snapshot = {

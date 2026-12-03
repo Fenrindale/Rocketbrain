@@ -7,7 +7,8 @@ const os = require('node:os');
 const path = require('node:path');
 const { pathToFileURL, fileURLToPath } = require('node:url');
 const { reviewProjectSelection, verifyProjectReview, reviewNestedBuilds } = require('./project-import');
-const { registerProjectImport, IMPORT_COMMAND, ROOTS_COMMAND, EDIT_ROOTS_COMMAND,
+const { registerProjectImport, IMPORT_COMMAND, EXISTING_SOURCES_COMMAND,
+  EXISTING_SOURCES_CHOICE_COMMAND, ROOTS_COMMAND, EDIT_ROOTS_COMMAND,
   MODULES_COMMAND } = require('./project-import-vscode');
 const { registerJavaWorkbench } = require('./workbench');
 const { buildFingerprint, hash, mavenReactorMembers, gradleStaticMembers } = require('./workbench-model');
@@ -74,6 +75,119 @@ test('reviews model candidates and conventional source roots without executing b
   assert.deepEqual(review.sourceRoots.map(item => item.role), ['main source', 'test resources']);
   const byFile = reviewProjectSelection(path.join(root, 'build.gradle'));
   assert.deepEqual(byFile.available.map(item => item.model), ['gradle']);
+});
+
+test('Project from Existing Sources selects a folder and retains the reviewed import branch', async t => {
+  for (const [files, expected] of [
+    [['pom.xml'], 'maven'], [['build.gradle'], 'gradle'], [['.project'], 'eclipse'], [[], 'sources']
+  ]) {
+    const root = fixture(t, files);
+    const before = fs.readdirSync(root).sort();
+    const { vscode, commands, calls } = fakeVscode(root, {
+      openDialog: options => {
+        assert.equal(options.canSelectFolders, true);
+        assert.equal(options.canSelectFiles, false);
+        return [{ fsPath: root, scheme: 'file' }];
+      },
+      executeCommand: (id, request) => {
+        assert.equal(id, EXISTING_SOURCES_CHOICE_COMMAND);
+        assert.equal(request.path, root);
+        assert.equal(request.models[0]?.model || 'sources', expected);
+        return expected === 'sources' ? { status: 'selected', branch: 'sources' } :
+          { status: 'selected', branch: 'external', file: request.models[0].file, model: expected };
+      }
+    });
+    const controller = registerProjectImport(vscode, {
+      java: { getState: () => ({ state: 'stopped' }) },
+      workspaceRoots: () => [], configuredJdks: () => [],
+      resyncProject: async () => { throw Error('The first wizard step must not import.'); },
+      output: { appendLine() {} }, autoResume: false
+    });
+    t.after(() => controller.dispose());
+    const result = await commands.get(EXISTING_SOURCES_COMMAND)();
+    assert.equal(result.status, 'awaiting-configuration');
+    assert.equal(result.root, root);
+    assert.equal(result.branch, expected === 'sources' ? 'sources' : 'external');
+    assert.equal(result.model?.model || 'sources', expected);
+    assert.equal(result.reviewId, result.review.reviewId);
+    assert.equal(verifyProjectReview(result.review).reviewId, result.reviewId);
+    assert.deepEqual(fs.readdirSync(root).sort(), before);
+    assert.equal(calls.some(call => call[0] === 'vscode.openFolder' || call[0] === 'openTextDocument'), false);
+  }
+});
+
+test('Project from Existing Sources can choose plain sources in a folder with a build model', async t => {
+  const root = fixture(t, ['pom.xml']);
+  const { vscode, commands } = fakeVscode(root, {
+    executeCommand: () => ({ status: 'selected', branch: 'sources' })
+  });
+  const controller = registerProjectImport(vscode, {
+    java: { getState: () => ({ state: 'stopped' }) }, workspaceRoots: () => [],
+    configuredJdks: () => [], output: { appendLine() {} }, autoResume: false
+  });
+  t.after(() => controller.dispose());
+  const result = await commands.get(EXISTING_SOURCES_COMMAND)({ uri: root });
+  assert.equal(result.branch, 'sources');
+  assert.equal(result.model, undefined);
+  assert.equal(result.review.available[0].model, 'maven');
+});
+
+test('Project from Existing Sources cancel and stale review leave the workspace unchanged', async t => {
+  const root = fixture(t, ['pom.xml']);
+  const before = fs.readFileSync(path.join(root, 'pom.xml'), 'utf8');
+  for (const options of [
+    { openDialog: () => undefined },
+    { openDialog: () => [{ fsPath: root, scheme: 'file' }],
+      executeCommand: () => ({ status: 'cancelled' }) }
+  ]) {
+    const { vscode, commands, calls } = fakeVscode(root, options);
+    const controller = registerProjectImport(vscode, {
+      java: { getState: () => ({ state: 'stopped' }) }, workspaceRoots: () => [],
+      configuredJdks: () => [], output: { appendLine() {} }, autoResume: false
+    });
+    t.after(() => controller.dispose());
+    const result = await commands.get(EXISTING_SOURCES_COMMAND)();
+    assert.equal(result.status, 'cancelled');
+    assert.equal(calls.some(call => call[0] === 'vscode.openFolder'), false);
+    assert.equal(fs.readFileSync(path.join(root, 'pom.xml'), 'utf8'), before);
+  }
+  const { vscode, commands, calls } = fakeVscode(root, {
+    openDialog: () => [{ fsPath: root, scheme: 'file' }],
+    executeCommand: (_id, request) => {
+      fs.writeFileSync(path.join(root, 'pom.xml'), '<project>changed during review</project>');
+      return { status: 'selected', branch: 'external', file: request.models[0].file, model: 'maven' };
+    }
+  });
+  const controller = registerProjectImport(vscode, {
+    java: { getState: () => ({ state: 'stopped' }) }, workspaceRoots: () => [],
+    configuredJdks: () => [], output: { appendLine() {} }, autoResume: false
+  });
+  t.after(() => controller.dispose());
+  const result = await commands.get(EXISTING_SOURCES_COMMAND)();
+  assert.equal(result.status, 'error');
+  assert.match(result.message, /changed/);
+  assert.equal(calls.some(call => call[0] === 'vscode.openFolder'), false);
+});
+
+test('Project from Existing Sources invalidates a changed plain Java source before continuing', async t => {
+  const root = fixture(t, []);
+  const source = path.join(root, 'src', 'main', 'java', 'Example.java');
+  fs.writeFileSync(source, 'class Example {}');
+  const { vscode, commands, calls } = fakeVscode(root, {
+    executeCommand: () => {
+      fs.writeFileSync(source, 'class Example { int value; }');
+      return { status: 'selected', branch: 'sources' };
+    }
+  });
+  const controller = registerProjectImport(vscode, {
+    java: { getState: () => ({ state: 'stopped' }) }, workspaceRoots: () => [],
+    configuredJdks: () => [], output: { appendLine() {} }, autoResume: false
+  });
+  t.after(() => controller.dispose());
+  const result = await commands.get(EXISTING_SOURCES_COMMAND)({ uri: root });
+  assert.equal(result.status, 'error');
+  assert.match(result.message, /changed/);
+  assert.equal(calls.some(call => call[0] === 'vscode.openFolder' || call[0] === 'openTextDocument'), false);
 });
 
 test('Open Project routes a selected Maven descriptor through the reviewed Java import', async t => {

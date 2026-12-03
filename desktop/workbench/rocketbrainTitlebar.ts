@@ -643,6 +643,7 @@ class RocketbrainWorkbench {
 	private projectDetachedOpening: Promise<void> | undefined;
 	private readonly toolWindowMenuItems: { dispose(): void }[] = [];
 	private projectImportMenuItem: { dispose(): void } | undefined;
+	private projectFromExistingSourcesMenuItem: { dispose(): void } | undefined;
 	private projectStructureMenuItem: { dispose(): void } | undefined;
 	private projectOpenMenuItem: { dispose(): void } | undefined;
 	private findUsagesMenuItem: { dispose(): void } | undefined;
@@ -996,6 +997,7 @@ class RocketbrainWorkbench {
 			this.projectOpenMenuItem?.dispose();
 			this.findUsagesMenuItem?.dispose();
 			this.projectImportMenuItem?.dispose();
+			this.projectFromExistingSourcesMenuItem?.dispose();
 			this.projectStructureMenuItem?.dispose();
 			this.databaseScriptMenuItem?.dispose();
 			this.versionControlMenuItem?.dispose();
@@ -1032,6 +1034,9 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.projectModelDialog',
 			(_, request: { path: string; models: { file: string; model: string; label: string }[] }) =>
 				this.projectModelDialog(request)));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.existingSourcesChoiceDialog',
+			(_, request: { path: string; models: { file: string; model: string; label: string }[] }) =>
+				this.existingSourcesChoiceDialog(request)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.cloneRepositoryDialog', () => this.openCloneRepository()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.newProjectDialog', () => this.openNewProject()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.projectStructureDialog', () => this.openProjectStructure()));
@@ -2003,6 +2008,98 @@ class RocketbrainWorkbench {
 				}
 			});
 			document.defaultView?.requestAnimationFrame(() => ok.focus());
+		});
+	}
+
+	private existingSourcesChoiceDialog(request: { path: string; models: { file: string; model: string; label: string }[] }):
+		Promise<{ status: 'selected'; branch: 'external'; file: string; model: string } |
+			{ status: 'selected'; branch: 'sources' } | { status: 'cancelled' }> {
+		const permitted = new Map([
+			['pom.xml', 'maven'], ['build.gradle', 'gradle'], ['build.gradle.kts', 'gradle'], ['.project', 'eclipse']
+		]);
+		if (typeof request?.path !== 'string' || request.path.length > 4096 ||
+			(isWindows ? !/^(?:[a-z]:[\\/]|\\\\[^\\/]+[\\/][^\\/]+[\\/])/i.test(request.path) : !request.path.startsWith('/')) ||
+			!Array.isArray(request.models) || request.models.length > 4 ||
+			request.models.some(item => !item || permitted.get(item.file) !== item.model ||
+				typeof item.label !== 'string' || !item.label || item.label.length > 80) ||
+			new Set(request.models.map(item => item.file)).size !== request.models.length) {
+			throw new Error('Choose a reviewed local directory before selecting an import method.');
+		}
+		if (this.closeDialog || this.disposed) throw new Error('Finish the current dialog before importing another project.');
+		const document = this.root.ownerDocument;
+		const previous = document.activeElement as HTMLElement | null;
+		const backdrop = this.element('div', 'rb-clone-backdrop rb-existing-sources-backdrop');
+		const dialog = this.element('div', 'rb-existing-sources-dialog');
+		dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true');
+		dialog.setAttribute('aria-label', 'Project from Existing Sources');
+		const title = this.element('h2', 'rb-existing-sources-title');
+		title.textContent = 'Project from Existing Sources';
+		const description = this.element('p', 'rb-existing-sources-description');
+		const name = request.path.replace(/[\\/]+$/, '').split(/[\\/]/).at(-1) || 'Project';
+		description.textContent = `Choose how to import '${name}'.`;
+		const choices = this.element('div', 'rb-existing-sources-choices');
+		choices.setAttribute('role', 'group'); choices.setAttribute('aria-label', 'Import method');
+		const makeRadio = (labelText: string, name: string) => {
+			const label = this.element('label', 'rb-existing-sources-choice');
+			const radio = this.element('input', ''); radio.type = 'radio'; radio.name = name;
+			const text = this.element('span', ''); text.textContent = labelText;
+			label.append(radio, text);
+			return { label, radio };
+		};
+		const external = makeRadio('Import project from external model', 'rb-existing-sources-method');
+		external.radio.disabled = request.models.length === 0;
+		external.radio.checked = request.models.length > 0;
+		const modelChoices = this.element('div', 'rb-existing-sources-models');
+		const modelRadios = request.models.map((item, index) => {
+			const choice = makeRadio(item.label, 'rb-existing-sources-model');
+			choice.radio.value = item.file; choice.radio.checked = index === 0;
+			choice.radio.addEventListener('change', () => {
+				if (choice.radio.checked) { external.radio.checked = true; sources.radio.checked = false; }
+			});
+			modelChoices.append(choice.label);
+			return choice.radio;
+		});
+		const sources = makeRadio('Create project from existing sources', 'rb-existing-sources-method');
+		sources.radio.checked = !request.models.length;
+		external.radio.addEventListener('change', () => { modelChoices.hidden = !external.radio.checked; });
+		sources.radio.addEventListener('change', () => { modelChoices.hidden = sources.radio.checked; });
+		modelChoices.hidden = !request.models.length;
+		choices.append(external.label, modelChoices, sources.label);
+		const actions = this.element('div', 'rb-existing-sources-actions');
+		const next = this.element('button', 'rb-clone-button rb-clone-primary');
+		next.type = 'button'; next.textContent = 'Next';
+		const cancel = this.element('button', 'rb-clone-button');
+		cancel.type = 'button'; cancel.textContent = 'Cancel';
+		actions.append(next, cancel);
+		dialog.append(title, description, choices, actions);
+		backdrop.append(dialog); this.root.append(backdrop);
+		return new Promise(resolve => {
+			let done = false;
+			const finish = (result: { status: 'selected'; branch: 'external'; file: string; model: string } |
+				{ status: 'selected'; branch: 'sources' } | { status: 'cancelled' }) => {
+				if (done) return;
+				done = true; this.closeDialog = undefined; backdrop.remove(); previous?.focus?.(); resolve(result);
+			};
+			this.closeDialog = () => finish({ status: 'cancelled' });
+			next.addEventListener('click', () => {
+				if (sources.radio.checked) { finish({ status: 'selected', branch: 'sources' }); return; }
+				const index = Math.max(0, modelRadios.findIndex(radio => radio.checked));
+				const selected = request.models[index];
+				if (selected) finish({ status: 'selected', branch: 'external', file: selected.file, model: selected.model });
+			});
+			cancel.addEventListener('click', () => finish({ status: 'cancelled' }));
+			dialog.addEventListener('keydown', event => {
+				if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); finish({ status: 'cancelled' }); }
+				if (event.key === 'Enter' && document.activeElement !== cancel) { event.preventDefault(); next.click(); }
+				if (event.key === 'Tab') {
+					const focusable = [external.radio, ...modelRadios, sources.radio, next, cancel]
+						.filter(item => !item.disabled && (!modelChoices.hidden || !modelRadios.includes(item)));
+					const first = focusable[0], last = focusable.at(-1);
+					if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+					else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+				}
+			});
+			document.defaultView?.requestAnimationFrame(() => (external.radio.disabled ? sources.radio : external.radio).focus());
 		});
 	}
 
@@ -4298,6 +4395,11 @@ class RocketbrainWorkbench {
 		this.projectImportMenuItem = mode === 'java' ? MenuRegistry.appendMenuItem(MenuId.MenubarFileMenu, {
 			group: '2_open', order: 2,
 			command: { id: 'rocketbrain.java.importProject', title: 'Import Project…' },
+		}) : undefined;
+		this.projectFromExistingSourcesMenuItem?.dispose();
+		this.projectFromExistingSourcesMenuItem = mode === 'java' ? MenuRegistry.appendMenuItem(fileNewMenu, {
+			group: 'project', order: 2,
+			command: { id: 'rocketbrain.java.projectFromExistingSources', title: 'Project from Existing Sources…' },
 		}) : undefined;
 		this.projectStructureMenuItem?.dispose();
 		this.projectStructureMenuItem = mode === 'java' ? MenuRegistry.appendMenuItem(MenuId.MenubarFileMenu, {

@@ -44,6 +44,14 @@ test('DataGrip top tool window bar appears in action search only when the deskto
     ['rocketbrain.desktop.toggleSingleToolWindowBar']);
 });
 
+test('Find Action exposes Project from Existing Sources when its command is registered', () => {
+  const extension = { id: 'rocketbrain-local.rocketbrain', isActive: true,
+    packageJSON: require('../package.json') };
+  const command = 'rocketbrain.java.projectFromExistingSources';
+  assert.deepEqual(rankItems(actionsIndex([extension], [command]), 'project from existing sources')
+    .map(item => item.command), [command]);
+});
+
 test('Git search resolves bounded nested repository history without mutating the worktree or index', async () => {
   const directory = path.join(__dirname, '../test-output');
   await fs.mkdir(directory, { recursive: true });
