@@ -47,6 +47,24 @@
     "evidence": "docs/workflow-screen-traceability-050.json",
     "proposals": "docs/workflow-screen-proposals-050.json"
   },
+  "sourceAudit050P0Screens": {
+    "date": "2026-12-03",
+    "selectedScreens": 45,
+    "presentBounded": 13,
+    "partial": 31,
+    "screenAbsent": 1,
+    "notAssessed": 0,
+    "installedPairedGates": 0,
+    "evidence": "docs/p0-source-gap-audit-20261202.json"
+  },
+  "sourceAudit050Keymap": {
+    "date": "2026-12-03",
+    "officialCandidatesOutsideSummary": 34,
+    "boundedSourceRoutes": 15,
+    "unconfirmedRoutes": 19,
+    "installedInputReplayed": 0,
+    "evidence": "docs/keymap-context-gap-20261203.json"
+  },
   "sourceAudit050Oracle": {
     "date": "2026-12-03",
     "sourceCandidateVersion": "0.50.0",

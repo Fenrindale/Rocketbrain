@@ -2,6 +2,8 @@
 
 0.50 요구사항 감사에서 작업 흐름 181개와 선택 화면 계약 45개의 명시적 ID 연결을 전수 확인했다. 화면 계약 연결 20개, 흐름 단위의 직접 소스 근거만 있는 것 2개, 둘 다 미정리 159개다. 후자도 기능 미구현을 뜻하지 않는다. 프로젝트 없는 Home 파일 편집, 기존 모듈 Facet, 두 제품 Bookmarks 팝업의 화면 계약 3개는 공식 문서 기반 후보로 기록했으며 선택 화면 45개·315관문과 설치본 완료 0/315는 그대로다. [전수 연결표](workflow-screen-traceability-050.md) · [후보 일곱 관문](workflow-screen-proposals-050.json)
 
+새 P0 화면 15개를 포함한 45개 전체의 소스 경로를 다시 판정했다. 제한된 경로 13개, 주 화면·결과가 일부 빠진 경로 31개, 화면 경로 없음 1개(Repair IDE), 미평가 0개다. DataGrip Clone/Attach와 Create Test, VCS 매핑 등은 주 화면이나 결과가 빠져 있다. 이는 설치본 동등성 판정이 아니며 같은 조건 완료는 0/315관문이다. [화면별 감사](p0-source-round9-050.md)
+
 0.50 소스 후보에서 Oracle 중앙 데이터 소스의 제한된 조회 콘솔을 추가했다. 관찰된 일반 테이블의 단순 SELECT만 실행하고 결과를 읽기 전용 표에 표시한다. 모의 JDBC 작업자 시험은 통과했지만 실제 Oracle 서버·설치본·원본 DataGrip 비교는 없으므로 공급자 동일 조건 검증은 0/357관문이다. [범위와 시험](oracle-readonly-console-source-050.md) · [공급자별 소스 원장](datagrip-provider-source-matrix-050.md)
 
 0.49 소스 후보는 Java Alt+Enter의 선택 항목 미리보기와 Ctrl+Q 표시 전환을 연결했다. Code OSS 고정 소스·번들 패치와 회귀 시험은 통과했지만 원본과 설치본의 팝업 위치·입력·결과는 아직 대조하지 않았다. 사용자 설치본의 Ctrl+클릭 실패는 원인을 확정하지 못해, 같은 프로필에서 활성 파일·프로젝트·정의 요청을 기록하도록 시험을 보강했다. [미리보기 범위](java-intention-preview-source-20261203.md) · [Ctrl+클릭 조사](java-ctrl-click-profile-forensics-20261203.md)
@@ -38,7 +40,7 @@ DataGrip 공식 51개 DB 계열의 Rocketbrain 소스 경로를 연결·탐색·
 
 0.35.0도 별도 설치·내장 확장 해시·시작 로그 범위에서 확인했다. 전체 오프라인 회귀는 3,036건 중 2,728건 통과·실패 0건이며, 임시 MySQL·MariaDB의 설계 DDL 백엔드 테스트도 각각 통과했다. 잠금 상태라 새 메뉴·팝업·키 입력의 설치본 직접 조작과 원본 대조는 아직 없다. [0.35.0 검사](desktop-0350-package-verification-20261203.md)
 
-0.36.0 소스에서는 프로젝트 신뢰 창, Java 실행 구성·테스트 결과, Project 미리보기와 검색 범위, DataGrip 탐색기 다중 스키마·다이어그램 메뉴, 그리드 제출 흐름을 보강했다. [소스 화면 원장](p0-source-gap-audit-20261202.json)은 현재 45개 중 제한적 소스 구현 13개, 부분 구현 17개, 새 계약 미평가 15개를 기록한다. 원본 IntelliJ 신뢰 창은 Craft CLI 캡처와 대상 창에 한정한 키 입력으로 취소·기본 신뢰·안전 모드를 각각 관찰했다. 이후 원본 DataGrip의 PostgreSQL 설정 창과 전체 공급자 메뉴도 직접 열었다. [IntelliJ 입력 관찰](idea-trust-cli-input-observation-20261203.md) · [DataGrip 창 관찰](datagrip-postgresql-data-source-dialog-observation-20261203.md)
+0.36.0 소스에서는 프로젝트 신뢰 창, Java 실행 구성·테스트 결과, Project 미리보기와 검색 범위, DataGrip 탐색기 다중 스키마·다이어그램 메뉴, 그리드 제출 흐름을 보강했다. 원본 IntelliJ 신뢰 창은 Craft CLI 캡처와 대상 창에 한정한 키 입력으로 취소·기본 신뢰·안전 모드를 각각 관찰했다. 이후 원본 DataGrip의 PostgreSQL 설정 창과 전체 공급자 메뉴도 직접 열었다. 현재 화면별 소스 판정은 [원장](p0-source-gap-audit-20261202.json)에 있다. [IntelliJ 입력 관찰](idea-trust-cli-input-observation-20261203.md) · [DataGrip 창 관찰](datagrip-postgresql-data-source-dialog-observation-20261203.md)
 
 DB 공급자 51종의 선택 목록과 실제 지원 범위는 다르다. MySQL·MariaDB·PostgreSQL에는 중앙 연결 경로가 있고, SQLite 파일·DuckDB·MongoDB는 별도 제한적 흐름이다. Microsoft SQL Server는 Default TCP·사용자/암호·승인된 로컬 JDBC JAR 분기의 소스 경로만 탐색기와 읽기 결과까지 연결했다. Oracle은 중앙 프로필에 관찰된 일반 테이블의 단순 SELECT와 읽기 전용 결과 표까지만 소스로 연결했다. 다른 공급자의 메뉴 행과 범용 JDBC 시도는 개별 공급자 완료로 계산하지 않는다. [DBMS 단계별 소스 판정](dbms-stage-support-source-20261203.md) · [SQL Server 소스 범위](sqlserver-catalog-source-047-20261203.md) · [Oracle 제한 조회 범위](oracle-readonly-console-source-050.md) · [Java 편집기 팝업 누락 판정](java-editor-popup-gap-20261203.md)
 
@@ -112,7 +114,7 @@ MariaDB·MySQL·PostgreSQL·Microsoft SQL Server·LocalDB·Oracle·SQLite의 연
 
 Windows 기본 키맵의 과거 400개는 공식 요약 범위이며 전체 키 수가 아니다. 요약 밖 공식 후보 34개 중 대상 입력 경로 15개를 제한된 소스 문맥에서 확인했고 19개는 조사한 경로에서 찾지 못했다. 이번 0.50 소스에는 Java 편집기의 타입 계층 `Ctrl+H`와 호출 계층 `Ctrl+Alt+H`를 기존 명령에 연결했다. 이전 감사에서 빠졌던 다섯 경로는 이미 소스에 있었으므로 새 구현으로 세지 않는다. 현재 설치본에서 400개 전체를 같은 화면·결과로 다시 검증한 수는 0개다. [키맵 잔여 감사](keymap-context-gap-20261203.md)
 
-P0 화면 45개의 현재 **소스 경로**는 진입점·화면·결과가 제한된 범위에서 있는 것 13개, 주 화면 또는 결과가 빠진 것 17개, 새 계약의 소스 미평가 15개로 판정했다. 이는 설치본 동등성 수치가 아니다. 기존 소스에는 Project 미리보기, Search Everywhere, Settings/Plugins, Java Debug·Test Results·Git Log·Commit·Maven·Gradle, DataGrip Services·탐색기·쿼리 콘솔 파일·Query Plan 화면을 연결했다. [화면별 소스 감사](p0-source-gap-audit-20261202.json) · [가져오기→탐색 연속 검수표](idea-import-navigation-journey-audit-20261203.md)
+P0 화면 45개의 현재 **소스 경로**는 제한된 범위의 진입·표시·결과가 있는 것 13개, 주 화면 또는 결과가 빠진 것 31개, 해당 화면이 없는 것 1개로 판정했다. 미평가 화면은 없다. 이는 설치본 동등성 수치가 아니다. 기존 소스에는 Project 미리보기, Search Everywhere, Settings/Plugins, Java Debug·Test Results·Git Log·Commit·Maven·Gradle, DataGrip Services·탐색기·쿼리 콘솔 파일·Query Plan 화면을 연결했다. [화면별 소스 감사](p0-source-gap-audit-20261202.json) · [가져오기→탐색 연속 검수표](idea-import-navigation-journey-audit-20261203.md)
 
 DataGrip 테이블 결과의 WHERE·ORDER BY 바, 조건 이력, 로컬·서버 정렬 전환과 서버 재조회의 Database Output 기록을 소스로 연결했다. 바는 제한된 조건 문법만 받으며 원본 팝업·임의 SQL 조건과의 동등성은 미검증이다. [범위와 검사](datagrip-where-order-toolbar-source-20261203.md)
 
