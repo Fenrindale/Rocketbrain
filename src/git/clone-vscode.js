@@ -337,6 +337,10 @@ function registerCloneRepository(context, vscode, options = {}) {
           input?.credentialMode !== 'git') {
         const account = accountFrom(input);
         const token = await tokenFor(account, input?.token, false);
+        if (!token && input?.credentialMode === 'account') {
+          state = { phase: 'failed', code: 'authentication-required' };
+          return failed('authentication-required', 'Connect this account before cloning with its token.');
+        }
         if (token) gitOptions = { ...gitOptions, ...tokenGitEnvironment({
           provider: request.provider, server: account.server, token
         }) };
