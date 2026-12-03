@@ -1,5 +1,7 @@
 # 요구사항 전수 원장
 
+공개 저장소의 `node scripts/check-requirements-coverage-census.mjs`는 공개 `docs/reference-requirements-20261201.json`으로 216개 기준 ID·순서를 검사한다. 로컬에 초기 조사 원본 `research/feature-matrix/feature-matrix.json`이 있으면 같은 비교를 추가로 수행한다. 해당 로컬 파일 없이도 공개 저장소의 원장 검사가 통과하는 것을 확인했다.
+
 0.46 통합 소스의 [SQLite 중앙 테이블 후보](sqlite-central-table-source-047.md)는 저장된 파일 연결의 탐색기 테이블·뷰를 읽기 전용 중앙 데이터 탭에 연결하고, SQLite 소스·객체의 F4 경로를 추가했다. 소유한 실제 SQLite 파일과 소스 테스트·번들 빌드로 확인했다. 제한된 셀 편집은 아직 별도 경로이며 원본·설치본의 동일 조건 화면 검수도 남아 있으므로 기존 기능·흐름·화면·공급자 분모와 완료 관문 수는 바꾸지 않는다.
 
 0.46 통합 소스의 [PostgreSQL 중앙 데이터 탭 후보](postgresql-central-object-tab-source-047.md)는 탐색기 테이블·뷰·구체화 뷰의 두 번 클릭과 F4를 중앙 읽기 전용 탭에 연결한다. 소스 시험과 빌드 근거이며 원본·설치본의 동일 조건 GUI 검수와 새 실서버 탭 입력은 남았다. 설치본 완료 관문 수와 공급자 51종의 분모·완료 수는 바꾸지 않는다.
