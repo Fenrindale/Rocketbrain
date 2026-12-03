@@ -182,7 +182,8 @@ function reviewExistingSourcesConfiguration(review, input) {
   const current = verifyProjectReview(review);
   if (!input || typeof input !== 'object') throw fail('Choose the project name, location and source roots again.');
   const name = typeof input.name === 'string' ? input.name.trim() : '';
-  if (!name || name.length > 120 || /[<>:"/\\|?*\x00-\x1f]/.test(name) || /^\.+$/.test(name)) {
+  if (!name || name.length > 120 || /[<>:"/\\|?*\x00-\x1f]/.test(name) || /^\.+$/.test(name) ||
+      /[. ]$/.test(name) || /^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?$/i.test(name)) {
     throw fail('Use a project name of at most 120 characters without path separators or reserved characters.');
   }
   const location = input.location;
