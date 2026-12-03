@@ -37,6 +37,9 @@ test('default project record survives restart with attached directories and keep
     assert.equal((await first.detach(firstDir)).state, 'detached-default');
     assert.deepEqual((await first.read()).attachedDirectories, [realSecond]);
     assert.equal(await fs.readFile(payload, 'utf8'), 'SELECT 1;\n');
+    await fs.rmdir(secondDir);
+    assert.equal((await first.detach(realSecond)).state, 'detached-default');
+    assert.deepEqual((await first.read()).attachedDirectories, []);
   }));
 
 test('concurrent attachments serialize in one project manager', () => fixture(async root => {
