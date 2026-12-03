@@ -1949,9 +1949,13 @@ test('Float and Window use a real auxiliary host, preserve bounds, and return th
   await flush();
   assert.equal(workbench.auxiliaryWindows.length, 1);
   assert.equal(workbench.auxiliaryWindows[0].options.alwaysOnTop, true);
+  assert.equal(workbench.auxiliaryWindows[0].options.frameless, true);
+  assert.equal(workbench.auxiliaryWindows[0].options.nativeTitlebar, false);
   assert.equal(workbench.projectTree.node.parentElement.className, 'rb-project-detached-body');
   assert.equal(workbench.visible.has(0), false);
-  workbench.auxiliaryWindows[0].closeByUser();
+  const detachedHide = workbench.auxiliaryWindows[0].container.children[0].children[0].children[1];
+  assert.equal(detachedHide.attributes.get('aria-label'), 'Hide Project tool window');
+  detachedHide.click();
   await flush();
   assert.equal(workbench.projectTree.node.parentElement, workbench.nativeProjectTreeContainer);
   assert.equal(workbench.profileStorage.get('rocketbrain.workbench.projectDetachedOpen.v1'), 'false');
@@ -1969,6 +1973,8 @@ test('Float and Window use a real auxiliary host, preserve bounds, and return th
   await flush();
   assert.equal(workbench.auxiliaryWindows.length, 3);
   assert.equal(workbench.auxiliaryWindows[2].options.alwaysOnTop, false);
+  assert.equal(workbench.auxiliaryWindows[2].options.frameless, false);
+  assert.equal(workbench.auxiliaryWindows[2].options.nativeTitlebar, true);
   assert.equal(workbench.profileStorage.get('rocketbrain.workbench.projectToolWindowViewMode.v1'), 'window');
   const restarted = createWorkbench('intellij', false, 1, [], {
     profileStorage: new Map(workbench.profileStorage),
@@ -1976,6 +1982,7 @@ test('Float and Window use a real auxiliary host, preserve bounds, and return th
   await flush(); await new Promise(resolve => setTimeout(resolve, 10));
   assert.equal(restarted.auxiliaryWindows.length, 1);
   assert.equal(restarted.auxiliaryWindows[0].options.alwaysOnTop, false);
+  assert.equal(restarted.auxiliaryWindows[0].options.nativeTitlebar, true);
   assert.equal(restarted.projectTree.node.parentElement.className, 'rb-project-detached-body');
 });
 
@@ -1993,7 +2000,7 @@ test('a failed detached mode switch restores the previous Project host and its s
   menu.children[0].children[1].children[3].click();
   await flush();
   const firstHost = workbench.auxiliaryWindows[0].container;
-  const detachedOptions = firstHost.children[0].children[0].children[1];
+  const detachedOptions = firstHost.children[0].children[0].children[2];
   detachedOptions.click();
   menu = workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
   menu.children[0].children[1].children[4].click();
@@ -2021,7 +2028,7 @@ test('a second auxiliary window failure falls back to a consistent Dock Pinned P
   let menu = workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
   menu.children[0].children[1].children[3].click();
   await flush();
-  const detachedOptions = workbench.auxiliaryWindows[0].container.children[0].children[0].children[1];
+  const detachedOptions = workbench.auxiliaryWindows[0].container.children[0].children[0].children[2];
   detachedOptions.click();
   menu = workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
   menu.children[0].children[1].children[4].click();
@@ -2073,7 +2080,7 @@ test('Undock follows the Project tool window when Move to changes its edge', asy
   menu.children[0].children[1].children[2].click();
   await flush();
   const overlay = workbench.root.children.find(child => child.className.includes('rb-project-undock'));
-  overlay.children[0].children[1].click();
+  overlay.children[0].children[2].click();
   menu = workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
   menu.children[1].children[0].click();
   menu.children[1].children[1].children[1].click();

@@ -5384,7 +5384,11 @@ class RocketbrainWorkbench {
 		options.setAttribute('aria-label', 'Options for Project');
 		options.setAttribute('aria-haspopup', 'menu');
 		options.addEventListener('click', () => this.showToolWindowContextMenu(options, 'Project', projectContainer, 'container'));
-		header.append(title, options);
+		const hide = this.element('button', 'rb-project-detached-hide codicon codicon-close');
+		hide.type = 'button';
+		hide.setAttribute('aria-label', 'Hide Project tool window');
+		hide.addEventListener('click', () => void this.hideProjectDetachedHost().catch(error => this.notifications.error(error)));
+		header.append(title, hide, options);
 		const body = this.element('div', 'rb-project-detached-body');
 		shell.append(header, body);
 		const dockPart = this.projectToolPart();
@@ -5403,6 +5407,8 @@ class RocketbrainWorkbench {
 					bounds: this.projectDetachedBounds,
 					compact: true,
 					alwaysOnTop: mode === 'float',
+					frameless: mode === 'float',
+					nativeTitlebar: mode === 'window',
 				});
 				auxiliary.container.classList.add('rb-workbench');
 				auxiliary.container.append(shell);

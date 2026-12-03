@@ -1,10 +1,12 @@
 param(
   [Parameter(Mandatory = $true)][int]$TargetPid,
   [Parameter(Mandatory = $true)][datetime]$NotBeforeUtc,
-  [Parameter(Mandatory = $true)][ValidateSet('Snapshot', 'Click', 'ClickSequence', 'ClickTriple', 'CtrlHover', 'CtrlClick', 'CtrlAltS', 'Escape', 'Enter')][string]$Action,
+  [Parameter(Mandatory = $true)][ValidateSet('Snapshot', 'Click', 'ClickSequence', 'ClickTriple', 'CtrlHover', 'CtrlClick', 'CtrlAltS', 'AltF4', 'Escape', 'Enter')][string]$Action,
   [Parameter(Mandatory = $true)][string]$ExpectedClass,
   [AllowEmptyString()][string]$ExpectedTitle = '',
   [long]$WindowHandle = 0,
+  [int]$ExpectedWindowX = -1,
+  [int]$ExpectedWindowY = -1,
   [int]$ClientX = -1,
   [int]$ClientY = -1,
   [int]$SecondClientX = -1,
@@ -17,8 +19,7 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
-$repo = [IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot))
-$privateEvidenceRoot = [IO.Path]::GetFullPath((Join-Path $repo 'research/captures/idea-view-settings-20261203/evidence'))
+$privateEvidenceRoot = [IO.Path]::GetFullPath('D:\Workspace\Rocketbrain-idea-view-census-041\research\captures\idea-view-settings-20261203\evidence')
 $evidencePath = [IO.Path]::GetFullPath($EvidenceDirectory)
 if (-not $evidencePath.StartsWith($privateEvidenceRoot + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
   throw 'Evidence stage must be inside the ignored census evidence directory.'
@@ -71,6 +72,8 @@ $script:candidates = @()
 $script:targetPid = [uint32]$TargetPid
 $script:expectedClass = $ExpectedClass
 $script:expectedTitle = $ExpectedTitle
+$script:expectedWindowX = $ExpectedWindowX
+$script:expectedWindowY = $ExpectedWindowY
 $callback = [IdeaViewCensusNative+EnumWindowsProc]{
   param([IntPtr]$hwnd, [IntPtr]$state)
   [uint32]$owner = 0
@@ -81,7 +84,12 @@ $callback = [IdeaViewCensusNative+EnumWindowsProc]{
     [void][IdeaViewCensusNative]::GetWindowText($hwnd, $name, $name.Capacity)
     [void][IdeaViewCensusNative]::GetClassName($hwnd, $class, $class.Capacity)
     if ($name.ToString() -ceq $script:expectedTitle -and $class.ToString() -ceq $script:expectedClass) {
-      $script:candidates += $hwnd
+	  $rect = New-Object IdeaViewCensusNative+Rect
+	  if ([IdeaViewCensusNative]::GetWindowRect($hwnd, [ref]$rect) -and
+	      ($script:expectedWindowX -lt 0 -or $rect.Left -eq $script:expectedWindowX) -and
+	      ($script:expectedWindowY -lt 0 -or $rect.Top -eq $script:expectedWindowY)) {
+	    $script:candidates += $hwnd
+	  }
     }
   }
   return $true
@@ -170,6 +178,11 @@ if ($Action -in @('Click', 'ClickSequence', 'ClickTriple', 'CtrlHover', 'CtrlCli
   [IdeaViewCensusNative]::keybd_event(0x53, 0, 2, [UIntPtr]::Zero)
   [IdeaViewCensusNative]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero)
   [IdeaViewCensusNative]::keybd_event(0x11, 0, 2, [UIntPtr]::Zero)
+} elseif ($Action -eq 'AltF4') {
+  [IdeaViewCensusNative]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero)
+  [IdeaViewCensusNative]::keybd_event(0x73, 0, 0, [UIntPtr]::Zero)
+  [IdeaViewCensusNative]::keybd_event(0x73, 0, 2, [UIntPtr]::Zero)
+  [IdeaViewCensusNative]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero)
 } elseif ($Action -eq 'Escape' -or $Action -eq 'Enter') {
   [byte]$key = if ($Action -eq 'Escape') { 0x1B } else { 0x0D }
   [IdeaViewCensusNative]::keybd_event($key, 0, 0, [UIntPtr]::Zero)
@@ -181,7 +194,11 @@ $processExited = -not [bool](Get-Process -Id $TargetPid -ErrorAction SilentlyCon
 if (-not $processExited) {
   & $craftExe --clean-room --allow-run runtime-ui-read --pid $TargetPid --max-nodes 500 |
     Set-Content -LiteralPath (Join-Path $EvidenceDirectory 'after-ui.json') -Encoding utf8
-  if ($LASTEXITCODE -ne 0) { throw 'Craft Anything after-read failed.' }
+  if ($LASTEXITCODE -ne 0) {
+    $processExited = -not [bool](Get-Process -Id $TargetPid -ErrorAction SilentlyContinue)
+    if (-not $processExited) { throw 'Craft Anything after-read failed while IntelliJ IDEA is still running.' }
+    Remove-Item -LiteralPath (Join-Path $EvidenceDirectory 'after-ui.json') -ErrorAction SilentlyContinue
+  }
 }
 
 $screenshot = $null

@@ -840,7 +840,13 @@
 
 .rb-project-detached-title { flex: 1 1 auto; font-weight: 600; }
 
-.rb-project-detached-options {
+.rb-project-float .rb-project-detached-header {
+	-webkit-app-region: drag;
+}
+
+.rb-project-detached-options,
+.rb-project-detached-hide {
+	-webkit-app-region: no-drag;
 	width: 26px;
 	height: 25px;
 	border: 0;
@@ -850,7 +856,9 @@
 }
 
 .rb-project-detached-options:hover,
-.rb-project-detached-options:focus-visible {
+.rb-project-detached-options:focus-visible,
+.rb-project-detached-hide:hover,
+.rb-project-detached-hide:focus-visible {
 	background: var(--vscode-toolbar-hoverBackground, var(--rb-hover));
 	outline: 1px solid var(--vscode-focusBorder);
 }
