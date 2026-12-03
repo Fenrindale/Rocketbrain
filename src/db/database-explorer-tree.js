@@ -32,24 +32,37 @@ class SchemaTree {
   getTreeItem(item) { return item; }
   getParent(item) { return item.parent; }
   quickSourceItems() {
-    const items = [
-      { name: 'PostgreSQL', engine: 'PostgreSQL', supported: true },
-      { name: 'MySQL', engine: 'MySQL', supported: true },
-      { name: 'Microsoft SQL Server', supported: false },
-      { name: 'All Data Sources', menu: true, supported: true }
-    ];
-    return items.map(({ name, engine, menu, supported }) => {
+    const heading = name => {
       const item = new this.vscode.TreeItem(name, this.vscode.TreeItemCollapsibleState.None);
-      item.id = `rocketbrain.quickSource.${engine || (menu ? 'all' : 'sqlserver')}`;
+      item.id = `rocketbrain.quickSource.heading.${name}`;
+      item.kind = 'quickSourceHeading';
+      return item;
+    };
+    const source = ({ name, engine, menu, supported, reason }) => {
+      const item = new this.vscode.TreeItem(name, this.vscode.TreeItemCollapsibleState.None);
+      item.id = `rocketbrain.quickSource.${engine || (menu ? 'all' : name.toLowerCase().replace(/[^a-z0-9]+/g, '-'))}`;
       item.kind = 'quickSource';
       item.contextValue = supported ? 'rocketbrain.quickSource' : 'rocketbrain.quickSourceUnavailable';
       item.iconPath = new this.vscode.ThemeIcon(menu ? 'ellipsis' : 'database');
       if (supported) item.command = { command: menu ? 'rocketbrain.desktop.allDataSourcesMenu' :
         'rocketbrain.desktop.dataSourcesDialog', title: name,
       ...(engine && { arguments: [{ engine }] }) };
-      else { item.description = 'Unavailable'; item.tooltip = 'This provider has no central data source adapter.'; }
+      else { item.description = 'Unavailable'; item.tooltip = reason || 'This provider has no central data source adapter.'; }
       return item;
-    });
+    };
+    return [
+      heading('Create Data Source'),
+      source({ name: 'PostgreSQL', engine: 'PostgreSQL', supported: true }),
+      source({ name: 'MySQL', engine: 'MySQL', supported: true }),
+      source({ name: 'Microsoft SQL Server', supported: false }),
+      source({ name: 'All Data Sources', menu: true, supported: true }),
+      heading('Connect to Cloud Provider'),
+      ...['Google Cloud', 'AWS', 'Azure Cloud Explorer'].map(name => source({ name, supported: false,
+        reason: 'Cloud provider discovery is not implemented.' })),
+      heading('Explore Demo Databases'),
+      ...['Demo PostgreSQL', 'Demo MySQL', 'Demo SQLite'].map(name => source({ name, supported: false,
+        reason: 'This ready-to-use demo database is not bundled.' }))
+    ];
   }
   catalogBinding() {
     const { state } = this;

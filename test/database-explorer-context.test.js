@@ -144,19 +144,26 @@ test('Explorer selects table without opening an editor and retains the exact tab
   f.tree.dispose();
 });
 
-test('empty desktop Database Explorer places quick providers in the tree without hiding saved sources', () => {
+test('empty desktop Database Explorer groups observed quick entries without inventing unsupported connections', () => {
   const vscode = { EventEmitter, TreeItem, ThemeIcon,
     TreeItemCollapsibleState: { None: 0, Collapsed: 1, Expanded: 2 } };
   const state = { desktop: true, mysql: false, sampleData: false, profile: null };
   const tree = new SchemaTree(state, vscode);
   const quick = tree.getChildren();
   assert.deepEqual(quick.map(item => item.label),
-    ['PostgreSQL', 'MySQL', 'Microsoft SQL Server', 'All Data Sources']);
-  assert.deepEqual(quick[0].command,
+    ['Create Data Source', 'PostgreSQL', 'MySQL', 'Microsoft SQL Server', 'All Data Sources',
+      'Connect to Cloud Provider', 'Google Cloud', 'AWS', 'Azure Cloud Explorer',
+      'Explore Demo Databases', 'Demo PostgreSQL', 'Demo MySQL', 'Demo SQLite']);
+  assert.deepEqual(quick[1].command,
     { command: 'rocketbrain.desktop.dataSourcesDialog', title: 'PostgreSQL', arguments: [{ engine: 'PostgreSQL' }] });
-  assert.equal(quick[2].command, undefined);
-  assert.equal(quick[2].description, 'Unavailable');
-  assert.equal(quick[3].command.command, 'rocketbrain.desktop.allDataSourcesMenu');
+  assert.equal(quick[3].command, undefined);
+  assert.equal(quick[3].description, 'Unavailable');
+  assert.equal(quick[4].command.command, 'rocketbrain.desktop.allDataSourcesMenu');
+  for (const item of quick.filter(item => item.kind === 'quickSource' && item.description === 'Unavailable')) {
+    assert.equal(item.command, undefined);
+    assert.match(item.tooltip, /not implemented|not bundled|no central data source adapter/);
+  }
+  assert.equal(new Set(quick.map(item => item.id)).size, quick.length);
   tree.attachConnectionTree({ onDidChangeTreeData: () => ({ dispose() {} }), getChildren: () => [{ kind: 'group' }] });
   assert.deepEqual(tree.getChildren().map(item => item.kind), ['group']);
   tree.dispose();

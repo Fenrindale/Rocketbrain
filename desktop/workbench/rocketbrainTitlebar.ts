@@ -3299,10 +3299,30 @@ class RocketbrainWorkbench {
 		this.databaseHomeEditor = this.element('section', 'rb-database-home-editor');
 		this.databaseHomeEditor.setAttribute('aria-label', 'Database Home');
 		const databaseQuickActions = this.group('Database quick actions', 'rb-database-home-actions');
-		databaseQuickActions.append(this.button({
-			label: 'New Data Source', icon: 'database', run: () => this.openDataSourcesAndDrivers({ startAdd: true })
-		}));
-		this.databaseHomeEditor.append(databaseQuickActions);
+		const newAgent = this.button({ label: 'New Agent Session', icon: 'comment-discussion', enabled: () => false });
+		newAgent.title = 'The DataGrip agent session flow is not implemented.';
+		const newDataSource = this.button({ label: 'New Data Source', icon: 'database',
+			run: () => this.openDataSourcesAndDrivers({ startAdd: true }) });
+		const onlineHelp = this.button({ label: 'Online Help', icon: 'book', enabled: () => false });
+		onlineHelp.title = 'Product help for this workflow is not available yet.';
+		databaseQuickActions.append(newAgent, newDataSource, onlineHelp);
+		const tour = this.element('section', 'rb-database-home-tour');
+		const tourTitle = this.element('h2', 'rb-database-home-tour-title');
+		tourTitle.textContent = 'Take a Quick Tour';
+		const tourDescription = this.element('p', 'rb-database-home-tour-description');
+		tourDescription.textContent = 'Explore database objects and query results.';
+		const tourButton = this.button({ label: 'Start Tour', icon: 'play', enabled: () => false });
+		tourButton.title = 'The guided tour is not implemented.';
+		tour.append(tourTitle, tourDescription, tourButton);
+		const footer = this.group('Database Home settings', 'rb-database-home-footer');
+		const plugins = this.button({ label: 'Plugins', icon: 'extensions',
+			run: () => this.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'plugins' }) });
+		const theme = this.button({ label: 'Theme', icon: 'color-mode', enabled: () => false });
+		theme.title = 'Theme selection from Database Home is not implemented.';
+		const keymap = this.button({ label: 'Keymap', icon: 'keyboard',
+			run: () => this.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'keymap' }) });
+		footer.append(plugins, theme, keymap);
+		this.databaseHomeEditor.append(databaseQuickActions, tour, footer);
 		editor.append(this.databaseHomeEditor);
 
 		this.updateHomeVisibility();

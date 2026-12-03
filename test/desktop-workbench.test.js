@@ -3302,12 +3302,39 @@ test('Home stays hidden in Database mode and when a projectless editor is open',
   assert.equal(database.homeSidebar.hidden, true);
   assert.equal(database.homeEditor.hidden, true);
   assert.equal(database.databaseHomeEditor.hidden, false);
-  const newDataSource = database.databaseHomeEditor.querySelector('.rb-database-home-actions').children[0];
+  const actions = database.databaseHomeEditor.querySelector('.rb-database-home-actions').children;
+  assert.deepEqual(actions.map(action => action.attributes.get('aria-label')),
+    ['New Agent Session', 'New Data Source', 'Online Help']);
+  assert.equal(actions[0].disabled, true);
+  assert.equal(actions[2].disabled, true);
+  const newDataSource = actions[1];
   assert.equal(newDataSource.attributes.get('aria-label'), 'New Data Source');
+  assert.equal(newDataSource.disabled, false);
+  assert.equal(database.databaseHomeEditor.querySelector('.rb-database-home-tour').children[0].textContent,
+    'Take a Quick Tour');
+  assert.deepEqual(database.databaseHomeEditor.querySelector('.rb-database-home-footer').children
+    .map(action => action.attributes.get('aria-label')), ['Plugins', 'Theme', 'Keymap']);
   const file = createWorkbench('intellij', false, 0, [], { activeEditor: { resource: { scheme: 'file' } } });
   assert.equal(file.homeSidebar.hidden, true);
   assert.equal(file.homeEditor.hidden, true);
   assert.equal(file.databaseHomeEditor.hidden, true);
+});
+
+test('Database Home keeps its observed center and footer entries tied only to supported dialogs', async () => {
+  const plugins = createWorkbench('datagrip', false, 0);
+  const footer = plugins.databaseHomeEditor.querySelector('.rb-database-home-footer').children;
+  assert.equal(footer[1].disabled, true);
+  assert.equal(plugins.databaseHomeEditor.querySelector('.rb-database-home-tour').children[2].disabled, true);
+  footer[0].click(); await flush();
+  assert.ok(plugins.events.some(event => event[1] === 'rocketbrain.desktop.settingsDialog' &&
+    event[2]?.page === 'plugins'));
+  assert.ok(plugins.root.querySelector('.rb-settings-backdrop'));
+
+  const keymap = createWorkbench('datagrip', false, 0);
+  keymap.databaseHomeEditor.querySelector('.rb-database-home-footer').children[2].click(); await flush();
+  assert.ok(keymap.events.some(event => event[1] === 'rocketbrain.desktop.settingsDialog' &&
+    event[2]?.page === 'keymap'));
+  assert.ok(keymap.root.querySelector('.rb-settings-backdrop'));
 });
 
 test('File Data Sources and the Windows settings chord route to the central dialog', async () => {
@@ -3561,7 +3588,7 @@ test('Data Sources and Drivers keeps provider, settings, problems, and commit co
   const dialog = () => workbench.root.children.find(child => child.className.includes('rb-datasources-backdrop'))?.children[0];
   const button = label => descendants(dialog()).find(child => child.tag === 'button' && child.textContent === label);
   const input = label => descendants(dialog()).find(child => child.attributes.get('aria-label') === label);
-  workbench.databaseHomeEditor.querySelector('.rb-database-home-actions').children[0].click();
+  workbench.databaseHomeEditor.querySelector('.rb-database-home-actions').children[1].click();
   await flush();
   assert.equal(dialog().attributes.get('aria-label'), 'Data Sources and Drivers');
   assert.ok(button('Data Sources'));

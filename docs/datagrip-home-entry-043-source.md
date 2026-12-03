@@ -1,0 +1,7 @@
+# DataGrip 빈 Home 진입 화면: 0.43 소스 작업
+
+원본 기준은 설치된 DataGrip 2026.3의 빈 `default` 프로젝트를 Craft Anything CLI 0.6.1로 촬영한 [`datagrip-20261203-recheck.png`](craft-cli-observation-20261202.md) (`ev_4a9e678fa1cca89b0d701700877d62d0b3dada3d1ce6eb6779898a3e51662e63`)와 [초기 화면 관찰](datagrip-functional-inventory-20261202.md)이다. 왼쪽 Database Explorer에는 `Create Data Source` 아래 PostgreSQL·MySQL·Microsoft SQL Server·All Data Sources, `Connect to Cloud Provider` 아래 Google Cloud·AWS·Azure Cloud Explorer, `Explore Demo Databases` 아래 세 Demo 행이 있다. 중앙에는 `New Agent Session`·`New Data Source`·`Online Help`와 Quick Tour 카드, 하단에는 Plugins·Theme·Keymap이 보인다. 이 촬영은 대부분의 버튼 클릭 결과를 보여 주지 않는다.
+
+이번 소스는 기존 빈 Database Explorer 빠른 행을 세 묶음의 관찰된 순서로 확장하고, 중앙 세 버튼·투어 카드·설정 세 진입을 배치했다. PostgreSQL·MySQL과 All Data Sources는 기존 중앙 데이터 소스 창/공급자 메뉴로 연결한다. 중앙 New Data Source도 같은 창을 연다. Plugins와 Keymap은 현재 앱의 해당 Settings 페이지를 연다. 현재 공급자별 연결 어댑터가 없는 Microsoft SQL Server, 클라우드 발견, 즉시 실행 Demo 데이터베이스는 `Unavailable`과 설명을 표시하고 명령을 연결하지 않았다. 중앙의 New Agent Session·Online Help·Quick Tour와 하단 Theme는 원본에 대응하는 흐름이 아직 없어 비활성으로 표시한다. 특히 기존 로컬 SQLite 파일 선택이나 로컬 에이전트 세션을 원본 Demo·Agent 버튼의 완료로 대신 세지 않는다.
+
+`node --test test/database-explorer-context.test.js test/desktop-workbench.test.js`에서 트리 순서·중복 ID·비활성 행·중앙 위치·설정 진입·기존 데이터 소스 창을 확인했다. `node scripts/build.js`도 통과했다. 이들은 소스/합성 DOM 검사이며 원본과 Rocketbrain **설치본 동일 조건 클릭 검증은 아니다**. 원본 좌측 그룹의 여백·아이콘과 Rocketbrain TreeItem의 표현, 빠른 행에서 공급자 창의 세부 필드·취소·재시작, 중앙 Quick Tour·Help·Theme의 실제 동작은 남아 있다.

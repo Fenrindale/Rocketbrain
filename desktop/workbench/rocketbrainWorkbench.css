@@ -324,8 +324,10 @@
 
 .monaco-workbench.rb-workbench .rb-database-home-editor {
 	display: flex;
+	flex-direction: column;
 	align-items: center;
 	justify-content: center;
+	gap: 56px;
 	padding: 24px;
 	background: var(--vscode-editor-background);
 	color: var(--vscode-editor-foreground);
@@ -334,15 +336,52 @@
 .monaco-workbench.rb-workbench .rb-database-home-actions {
 	display: flex;
 	justify-content: center;
+	flex-wrap: wrap;
+	gap: 16px;
 }
 
 .monaco-workbench.rb-workbench .rb-database-home-actions .rb-workbench-button {
 	min-width: 158px;
-	height: 36px;
+	height: 48px;
 	justify-content: center;
 	border-color: var(--rb-border);
 	background: var(--vscode-button-secondaryBackground);
 	color: var(--vscode-button-secondaryForeground);
+}
+
+.monaco-workbench.rb-workbench .rb-database-home-tour {
+	box-sizing: border-box;
+	width: min(380px, 100%);
+	min-height: 136px;
+	padding: 16px;
+	border: 1px solid var(--rb-border);
+	border-radius: 8px;
+	background: var(--vscode-sideBar-background);
+}
+
+.monaco-workbench.rb-workbench .rb-database-home-tour-title {
+	margin: 0 0 12px;
+	font-size: 15px;
+}
+
+.monaco-workbench.rb-workbench .rb-database-home-tour-description {
+	margin: 0 0 16px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.monaco-workbench.rb-workbench .rb-database-home-footer {
+	position: absolute;
+	bottom: 16px;
+	display: flex;
+	justify-content: center;
+	flex-wrap: wrap;
+	gap: 10px;
+}
+
+.monaco-workbench.rb-workbench .rb-database-home-footer .rb-workbench-button {
+	border-color: transparent;
+	background: transparent;
+	color: var(--vscode-descriptionForeground);
 }
 
 .monaco-workbench.rb-workbench :is(.rb-workbench-actions, .rb-workbench-tool-group, .rb-header-run-configuration, .rb-database-top-tools, .rb-workbench-button)[hidden] {
