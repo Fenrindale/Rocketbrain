@@ -4180,6 +4180,62 @@ test('Alt+Backtick VCS Operations opens before Git exists and reaches version co
   }
 });
 
+test('DataGrip virtual default routes VCS Operations to project creation without enabling Git', async () => {
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const popupOf = workbench => descendants(workbench.root).find(item =>
+    item.attributes.get('aria-label') === 'VCS Operations');
+  const projectCommands = ['rocketbrain.db.project.new', 'rocketbrain.db.project.open'];
+  for (const projectCommand of projectCommands) {
+    const profileStorage = new Map();
+    const workbench = createWorkbench('datagrip', false, 0, [], {
+      firstRun: true, profileStorage,
+      externalCommands: { [projectCommand]: () => undefined },
+    });
+    await flush();
+    await workbench.commands.executeCommand('rocketbrain.desktop.vcsOperationsPopup');
+    assert.equal(popupOf(workbench), undefined, 'the unfinished first-run choice is not a default project');
+    descendants(workbench.firstRun).find(item => item.tag === 'button' && item.textContent === 'Skip Import').click();
+    await flush();
+    workbench.updateContext('gitOpenRepositoryCount', 1);
+    await workbench.commands.executeCommand('rocketbrain.desktop.vcsOperationsPopup');
+    const popup = popupOf(workbench);
+    assert.ok(popup);
+    assert.match(descendants(popup).find(item => item.tag === 'p').textContent,
+      /default project has no project folder.*Create or open a project/);
+    const action = label => descendants(popup).find(item => item.tag === 'button' && item.textContent === label);
+    assert.equal(action('Enable Version Control Integration…').disabled, true);
+    assert.equal(action('New Project…').disabled, false);
+    assert.equal(action('Open Project…').disabled, false);
+    assert.equal(action('Commit…'), undefined);
+    action('Enable Version Control Integration…').click(); await flush();
+    assert.ok(popupOf(workbench), 'disabled Enable leaves the project choice open');
+    assert.equal(workbench.events.some(event => event[1] === 'rocketbrain.desktop.enableVersionControlIntegration'), false);
+    action(projectCommand === 'rocketbrain.db.project.new' ? 'New Project…' : 'Open Project…').click();
+    await flush();
+    assert.equal(popupOf(workbench), undefined);
+    assert.equal(workbench.events.filter(event => event[1] === projectCommand).length, 1);
+    assert.equal(workbench.events.some(event => ['rocketbrain.db.project.mapGitDirectory', 'git.init']
+      .includes(event[1])), false);
+  }
+  const java = createWorkbench('intellij', false, 0);
+  await java.commands.executeCommand('rocketbrain.desktop.vcsOperationsPopup');
+  assert.equal(popupOf(java), undefined, 'an empty Java window does not inherit DataGrip default behavior');
+});
+
+test('VCS Operations cannot enable integration after its project folder closes', async () => {
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const workbench = createWorkbench('datagrip');
+  await workbench.commands.executeCommand('rocketbrain.desktop.vcsOperationsPopup');
+  const popup = descendants(workbench.root).find(item => item.attributes.get('aria-label') === 'VCS Operations');
+  const enable = descendants(popup).find(item => item.tag === 'button' &&
+    item.textContent === 'Enable Version Control Integration…');
+  assert.equal(enable.disabled, false);
+  workbench.updateContext('workspaceFolderCount', 0);
+  enable.click(); await flush();
+  assert.equal(descendants(workbench.root).some(item => item.attributes.get('aria-label') === 'VCS Operations'), false);
+  assert.equal(workbench.events.some(event => event[1] === 'rocketbrain.desktop.enableVersionControlIntegration'), false);
+});
+
 test('VCS Operations searches actions and routes existing Git actions to the active product', async () => {
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
   for (const mode of ['intellij', 'datagrip']) {
@@ -4595,6 +4651,36 @@ test('File Data Sources and the Windows settings chord route to the central dial
   await workbench.commands.executeCommand('rocketbrain.desktop.newDataSourceDialog');
   assert.ok(workbench.events.some(event => event[1] === 'rocketbrain.connections.dialogOpen' &&
     event[2]?.startAdd === true));
+});
+
+test('Repair IDE menu and cache dialog keep restart separate from index mutation', async () => {
+  const calls = [];
+  const workbench = createWorkbench('intellij', false, 1, [], { externalCommands: {
+    'rocketbrain.recovery.rebuildAndRestart': () => { calls.push('rebuild'); return { status: 'cancelled' }; },
+    'workbench.action.reloadWindow': () => { calls.push('restart'); }
+  } });
+  const fileItems = workbench.menus.filter(row => (row.id?.id ?? row.id) === 'file');
+  assert.ok(fileItems.some(row => row.item.submenu?.id === 'RocketbrainCacheRecoveryMenu'));
+  assert.ok(fileItems.some(row => row.item.command?.id === 'rocketbrain.recovery.invalidateCaches'));
+  assert.ok(workbench.menus.some(row => (row.id?.id ?? row.id) === 'RocketbrainCacheRecoveryMenu' &&
+    row.item.command?.id === 'rocketbrain.recovery.repairIde'));
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-cache-backdrop')?.children[0];
+  const button = label => descendants(dialog()).find(child => child.tag === 'button' && child.textContent === label);
+  await workbench.commands.executeCommand('rocketbrain.desktop.invalidateCachesDialog');
+  assert.equal(dialog().attributes.get('aria-modal'), 'true');
+  assert.equal(descendants(dialog()).filter(child => child.tag === 'input' && child.disabled).length, 3);
+  assert.equal(button('Invalidate and Restart').disabled, true);
+  button('Cancel').click();
+  assert.equal(dialog(), undefined);
+  assert.deepEqual(calls, []);
+  await workbench.commands.executeCommand('rocketbrain.desktop.invalidateCachesDialog');
+  button('Rebuild Java Index and Restart').click(); await flush();
+  assert.deepEqual(calls, ['rebuild']);
+  assert.ok(dialog(), 'cancelled review leaves the dialog open for another choice');
+  button('Just Restart').click(); await flush();
+  assert.deepEqual(calls, ['rebuild', 'restart']);
+  assert.equal(dialog(), undefined);
 });
 
 test('Data Sources offers separate PostgreSQL and SQLite setup without discarding pending drafts', async () => {
@@ -5241,7 +5327,7 @@ test('first-run Import Settings shows source outcomes and persists manual Settin
     assert.ok(text().includes(label));
   }
   await click('JetBrains IDEs');
-  assert.ok(text().some(value => value.includes('No settings or keymaps were changed')));
+  assert.ok(text().includes('Choose Exported Code Style…'));
   key('Escape');
   assert.ok(text().includes('Visual Studio Code'));
   await click('JetBrains IDEs');
@@ -5260,6 +5346,44 @@ test('first-run Import Settings shows source outcomes and persists manual Settin
   assert.equal(workbench.homeEditor.hidden, false);
   const reopened = createWorkbench('intellij', false, 0, [], { profileStorage });
   assert.equal(reopened.firstRun, undefined);
+});
+
+test('first-run JetBrains exported code style requires a selected preview and preserves cancellation', async () => {
+  const profileStorage = new Map();
+  let selectedFile, applied;
+  const workbench = createWorkbench('datagrip', false, 0, [], { profileStorage, firstRun: true,
+    externalCommands: {
+      'rocketbrain.desktop.jetbrainsCodeStyle.chooseAndPreview': () => {
+        if (!selectedFile) return undefined;
+        return { token: 'review-style', source: 'JetBrains.editorconfig', excluded: 'Other settings are not imported.',
+          entries: [
+            { key: 'editor.tabSize', label: 'Indent width', value: 4, changed: true },
+            { key: 'files.insertFinalNewline', label: 'Final newline', value: true, changed: true },
+          ] };
+      },
+      'rocketbrain.desktop.jetbrainsCodeStyle.apply': (token, keys) => {
+        applied = { token, keys };
+        return { count: keys.length };
+      },
+    } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const button = label => descendants(workbench.firstRun).find(element =>
+    element.tag === 'button' && element.textContent === label);
+  const click = async label => { button(label).click(); await flush(); };
+  await click('JetBrains IDEs');
+  await click('Choose Exported Code Style…');
+  assert.equal(applied, undefined);
+  assert.equal(profileStorage.has('rocketbrain.workbench.firstRunComplete.database.v1'), false);
+  selectedFile = true;
+  await click('Choose Exported Code Style…');
+  assert.ok(button('☑ Indent width: 4'));
+  await click('☑ Final newline: true');
+  assert.ok(button('☐ Final newline: true'));
+  await click('Import Selected Settings');
+  assert.equal(applied.token, 'review-style');
+  assert.deepEqual(Array.from(applied.keys), ['editor.tabSize']);
+  assert.equal(profileStorage.get('rocketbrain.workbench.firstRunComplete.database.v1'), 'true');
+  assert.equal(workbench.firstRun, undefined);
 });
 
 test('first-run Visual Studio Code settings have a review step before application', async () => {

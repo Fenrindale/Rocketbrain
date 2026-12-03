@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.206.0",
+  "version": "0.207.0",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -35,6 +35,8 @@
     "onCommand:rocketbrain.desktop.settingsImport.sources",
     "onCommand:rocketbrain.desktop.settingsImport.preview",
     "onCommand:rocketbrain.desktop.settingsImport.apply",
+    "onCommand:rocketbrain.desktop.jetbrainsCodeStyle.chooseAndPreview",
+    "onCommand:rocketbrain.desktop.jetbrainsCodeStyle.apply",
     "onCommand:rocketbrain.cloneRepository",
     "onCommand:rocketbrain.cancelClone",
     "onCommand:rocketbrain.cloneStatus",
@@ -145,7 +147,7 @@
     "commands": [
       { "command": "rocketbrain.desktop.cloneRepositoryDialog", "title": "Clone Repository", "category": "Git" },
       { "command": "rocketbrain.desktop.enableVersionControlIntegration", "title": "Enable Version Control Integration", "category": "Git", "enablement": "isWorkspaceTrusted && workspaceFolderCount > 0 && (rocketbrain.workspaceMode == intellij || rocketbrain.workspaceMode == datagrip)" },
-      { "command": "rocketbrain.desktop.vcsOperationsPopup", "title": "VCS Operations", "category": "Git", "enablement": "workspaceFolderCount > 0 && (rocketbrain.workspaceMode == intellij || rocketbrain.workspaceMode == datagrip)" },
+      { "command": "rocketbrain.desktop.vcsOperationsPopup", "title": "VCS Operations", "category": "Git", "enablement": "rocketbrain.workspaceMode == datagrip || (workspaceFolderCount > 0 && rocketbrain.workspaceMode == intellij)" },
       { "command": "rocketbrain.desktop.newProjectDialog", "title": "New Project", "category": "File" },
       { "command": "rocketbrain.java.setup", "title": "Java Setup", "category": "Rocketbrain" },
       { "command": "rocketbrain.desktop.checkForUpdates", "title": "Check for Desktop Updates", "category": "Rocketbrain", "enablement": "rocketbrain.desktopUpdaterAvailable" },
@@ -184,6 +186,10 @@
       { "command": "rocketbrain.java.toggleTemporaryBreakpoint", "title": "Toggle Temporary Line Breakpoint", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && editorLangId == java && resourceScheme == file" },
       { "command": "rocketbrain.java.restartStackFrame", "title": "Restart Java Stack Frame", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && debugState == stopped" },
       { "command": "rocketbrain.java.rebuildWorkspaceIndex", "title": "Rebuild Java Workspace Index", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted" },
+      { "command": "rocketbrain.recovery.repairIde", "title": "Repair IDE", "category": "File", "enablement": "isWorkspaceTrusted && workspaceFolderCount > 0" },
+      { "command": "rocketbrain.recovery.repairFile", "title": "Repair IDE on File", "category": "File", "enablement": "isWorkspaceTrusted && workspaceFolderCount > 0" },
+      { "command": "rocketbrain.recovery.invalidateCaches", "title": "Invalidate Caches…", "category": "File" },
+      { "command": "rocketbrain.recovery.rebuildAndRestart", "title": "Rebuild Java Index and Restart", "category": "File", "enablement": "isWorkspaceTrusted && workspaceFolderCount > 0" },
       { "command": "rocketbrain.java.inspectLocalValue", "title": "Inspect Java Local Value", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && debugState == stopped" },
       { "command": "rocketbrain.java.setKotlinLocal", "title": "Set Kotlin Local Value", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && debugState == stopped" },
       { "command": "rocketbrain.java.inspectKotlinObjectFields", "title": "Inspect Kotlin Object Fields", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && debugState == stopped" },
@@ -2085,7 +2091,11 @@
     "menus": {
       "commandPalette": [
         { "command": "rocketbrain.desktop.checkForUpdates", "when": "rocketbrain.desktopUpdaterAvailable" },
-        { "command": "rocketbrain.connections.disconnectSelectedSource", "when": "rocketbrain.connections.sourceSelected && isWorkspaceTrusted" }
+        { "command": "rocketbrain.connections.disconnectSelectedSource", "when": "rocketbrain.connections.sourceSelected && isWorkspaceTrusted" },
+        { "command": "rocketbrain.recovery.repairIde", "when": "rocketbrain.workspaceMode == intellij" },
+        { "command": "rocketbrain.recovery.repairFile", "when": "rocketbrain.workspaceMode == intellij && rocketbrain.project.fileSelected" },
+        { "command": "rocketbrain.recovery.invalidateCaches", "when": "rocketbrain.workspaceMode == intellij" },
+        { "command": "rocketbrain.recovery.rebuildAndRestart", "when": "rocketbrain.workspaceMode == intellij" }
       ],
       "rocketbrain.db.explorer.diagramsMenu": [
         { "command": "rocketbrain.db.explorer.diagram", "group": "navigation@1" },
@@ -2620,6 +2630,7 @@
         { "command": "rocketbrain.java.importProject", "when": "view == rocketbrain.project && rocketbrain.workspaceMode == intellij && resourceScheme == file", "group": "project@1" },
         { "command": "rocketbrain.project.newItem", "when": "view == rocketbrain.project && rocketbrain.workspaceMode == intellij && viewItem == rocketbrain.project.directory && isWorkspaceTrusted", "group": "new@1" },
         { "command": "rocketbrain.project.preview", "when": "view == rocketbrain.project && rocketbrain.workspaceMode == intellij && viewItem == rocketbrain.project.file", "group": "navigation@1" },
+        { "command": "rocketbrain.recovery.repairFile", "when": "view == rocketbrain.project && rocketbrain.workspaceMode == intellij && viewItem == rocketbrain.project.file && isWorkspaceTrusted", "group": "repair@1" },
         { "command": "rocketbrain.project.openInRightSplit", "when": "view == rocketbrain.project && rocketbrain.workspaceMode == intellij && viewItem == rocketbrain.project.file", "group": "navigation@2" },
         { "command": "rocketbrain.project.contextMenu", "when": "view == rocketbrain.project && rocketbrain.workspaceMode == intellij && resourceScheme == file", "group": "navigation@9" },
         { "command": "rocketbrain.sql.runPickedFile", "when": "view == rocketbrain.project && rocketbrain.workspaceMode == datagrip && resourceExtname == .sql && isWorkspaceTrusted", "group": "run@1" },

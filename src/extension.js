@@ -12,6 +12,7 @@ let activeAgentSessions;
 async function activate(context) {
   const { vscode, allows, desktop } = createDesktopExtensionProfile(vscodeApi, context);
   if (desktop) require('./desktop-settings-import').registerDesktopSettingsImport(context, vscode);
+  if (desktop) require('./jetbrains-code-style-import').registerJetBrainsCodeStyleImport(context, vscode);
   if (desktop) context.subscriptions.push(require('./desktop-git-widget').registerDesktopGitWidget(vscode));
   if (desktop) context.subscriptions.push(require('./git/clone-vscode').registerCloneRepository(context, vscode));
   if (desktop) context.subscriptions.push(require('./java/new-project-vscode').registerNewProject(vscode, { context }));
@@ -42,6 +43,8 @@ async function activate(context) {
       }, { showAllTools: allows('allTools') });
     });
   activeJava = java;
+  if (desktop) context.subscriptions.push(require('./java/cache-recovery-vscode')
+    .registerCacheRecovery(context, vscode, { java, getMode: () => workspaceMode }));
   if (databaseError) {
     const startupOutput = vscode.window.createOutputChannel('Rocketbrain Startup');
     context.subscriptions.push(startupOutput);

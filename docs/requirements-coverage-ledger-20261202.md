@@ -1,5 +1,9 @@
 # 요구사항 전수 원장
 
+0.56 [DataGrip 가상 default VCS 후보](datagrip-default-vcs-056-source.md)는 폴더 없는 첫 실행 완료 상태에서 Alt+Backtick의 안내·New/Open Project 경로를 추가했다. 폴더 없는 Enable/Git 초기화는 차단한다. 원본 `default`의 디스크 수명과 실제 팝업, Rocketbrain 설치본 키 입력은 아직 관찰하지 않았으므로 선택 화면 **45개·315관문, 설치본 완료 0/315**는 그대로다.
+
+0.56 [JetBrains 설정 가져오기 소스 후보](first-run-jetbrains-exported-style-056.md)는 `BOTH-WF-FIRST-RUN-001`과 `P0-SCREEN-031/032`의 JetBrains 선택이 안내 문구로 끝나던 경로를 내보낸 EditorConfig의 명시적 선택·항목별 미리보기·적용으로 넓혔다. 설치된 이전 IDE의 자동 탐색과 설정 ZIP 전체 가져오기는 아직 없다. 화면 동일 조건 수락 **0/315**는 그대로다.
+
 0.55 [기존 프로젝트 외부 모델 소스 연결](idea-external-model-import-source-055.md)은 `IDEA-WF-MODEL-IMPORT-001`의 Maven·Gradle·Eclipse 선택을 실제 신뢰·창 선택·JDT 동기화 경로로 넘기고, Clone에서 연 Java 프로젝트의 보류·재시도 상태를 Java Projects에 연결했다. 복수 모델의 명시적 선택과 파일 변경을 소스 시험으로 확인했다. 원본·Rocketbrain 설치본 동일 조건 완료는 화면 **0/315**, 공급자 **0/357** 그대로다.
 
 0.55 [DataGrip 첫 실행 소스 후보](datagrip-first-run-055-source.md)는 `P0-SCREEN-032`의 Java·DataGrip 설정 완료를 분리하고, 빈 Database 창의 `default` 가상 프로젝트 문맥과 Welcome 표면을 연결한다. 기존 완료 프로필은 유지한다. 이전 DataGrip 설정 선택과 파일 기반 기본 프로젝트는 남아 있으며 원본·설치본 동일 조건 완료는 **0/315** 그대로다.

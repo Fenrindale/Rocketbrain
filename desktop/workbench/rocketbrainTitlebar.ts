@@ -405,6 +405,7 @@ const resultsContainer = 'workbench.view.extension.rocketbrain-query-panel';
 const sourceControlContainer = 'workbench.view.scm';
 const toolWindowsMenu = MenuId.for('RocketbrainToolWindowsMenu');
 const fileNewMenu = MenuId.for('RocketbrainFileNewMenu');
+const cacheRecoveryMenu = MenuId.for('RocketbrainCacheRecoveryMenu');
 const codeMenu = MenuId.for('RocketbrainCodeMenu');
 const refactorMenu = MenuId.for('RocketbrainRefactorMenu');
 const refactorExtractMenu = MenuId.for('RocketbrainRefactorExtractMenu');
@@ -732,6 +733,14 @@ MenuRegistry.appendMenuItems([
 		command: { id: 'rocketbrain.desktop.newDataSourceDialog', title: 'Data Source…' } } },
 	{ id: MenuId.MenubarFileMenu, item: { group: '4_database', order: 0,
 		command: { id: 'rocketbrain.desktop.dataSourcesDialog', title: 'Data Sources…' } } },
+	{ id: MenuId.MenubarFileMenu, item: { group: '5_cache', order: 0,
+		when: ContextKeyExpr.equals('rocketbrain.workspaceMode', 'intellij'),
+		submenu: cacheRecoveryMenu, title: 'Cache Recovery' } },
+	{ id: cacheRecoveryMenu, item: { group: 'repair', order: 0,
+		command: { id: 'rocketbrain.recovery.repairIde', title: 'Repair IDE…' } } },
+	{ id: MenuId.MenubarFileMenu, item: { group: '5_cache', order: 1,
+		when: ContextKeyExpr.equals('rocketbrain.workspaceMode', 'intellij'),
+		command: { id: 'rocketbrain.recovery.invalidateCaches', title: 'Invalidate Caches…' } } },
 	{ id: MenuId.MenubarFileMenu, item: { group: '6_settings', order: 0,
 		command: { id: 'rocketbrain.desktop.settingsDialog', title: 'Settings…' } } },
 	{ id: gitMenu, item: { group: 'repository', order: 0,
@@ -862,7 +871,13 @@ class RocketbrainWorkbench {
 	private firstRunMode: WorkspaceMode | undefined;
 	private firstRunOverlay: HTMLElement | undefined;
 	private firstRunPanel: HTMLElement | undefined;
-	private firstRunView: 'choices' | 'jetbrains' | 'vscode' | 'vscode-preview' | 'vscode-applied' | 'other' = 'choices';
+	private firstRunView: 'choices' | 'jetbrains' | 'jetbrains-preview' | 'jetbrains-applied' | 'vscode' | 'vscode-preview' | 'vscode-applied' | 'other' = 'choices';
+	private firstRunJetBrainsPreview: { token: string; source: string;
+		entries: { key: string; label: string; value: unknown; previous?: unknown; changed: boolean }[];
+		excluded: string } | undefined;
+	private firstRunJetBrainsSelected = new Set<string>();
+	private firstRunJetBrainsMessage = '';
+	private firstRunJetBrainsApplied: { source: string; count: number } | undefined;
 	private firstRunVSCodeSources: { id: string; label: string }[] = [];
 	private firstRunVSCodePreview: { token: string; source: string;
 		entries: { key: string; value: unknown; previous?: unknown; changed: boolean }[];
@@ -1309,6 +1324,8 @@ class RocketbrainWorkbench {
 				accessor.get(IExtensionGalleryService), accessor.get(IWorkbenchExtensionEnablementService),
 				accessor.get(IFileDialogService), accessor.get(IKeybindingService),
 				accessor.get(IKeybindingEditingService), options)));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.invalidateCachesDialog', () =>
+			this.openInvalidateCachesDialog()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.enableVersionControlIntegration', () =>
 			this.openEnableVersionControlIntegration()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.vcsOperationsPopup', () =>
@@ -4595,7 +4612,7 @@ class RocketbrainWorkbench {
 			event.preventDefault();
 			event.stopImmediatePropagation();
 			if (event.key === 'Escape') {
-				if (this.firstRunView !== 'choices' && this.firstRunView !== 'vscode-applied') this.renderFirstRun('choices');
+				if (this.firstRunView !== 'choices' && this.firstRunView !== 'vscode-applied' && this.firstRunView !== 'jetbrains-applied') this.renderFirstRun('choices');
 				else this.firstRunButtons[0]?.focus();
 				return;
 			}
@@ -4686,11 +4703,50 @@ class RocketbrainWorkbench {
 		if (this.firstRunOverlay === overlay) this.renderFirstRun('vscode-applied');
 	}
 
-	private renderFirstRun(view: 'choices' | 'jetbrains' | 'vscode' | 'vscode-preview' | 'vscode-applied' | 'other'): void {
+	private async previewFirstRunJetBrains(): Promise<void> {
+		const overlay = this.firstRunOverlay;
+		try {
+			const preview = await this.commands.executeCommand<typeof this.firstRunJetBrainsPreview>(
+				'rocketbrain.desktop.jetbrainsCodeStyle.chooseAndPreview');
+			if (this.firstRunOverlay !== overlay || !preview) return;
+			if (!Array.isArray(preview.entries) || typeof preview.token !== 'string') {
+				throw new Error('The code style preview was unavailable.');
+			}
+			this.firstRunJetBrainsPreview = preview;
+			this.firstRunJetBrainsSelected = new Set(preview.entries.filter(entry => entry.changed).map(entry => entry.key));
+			this.firstRunJetBrainsMessage = '';
+			this.renderFirstRun('jetbrains-preview');
+		} catch (error) {
+			if (this.firstRunOverlay !== overlay) return;
+			this.firstRunJetBrainsMessage = `Code style could not be inspected: ${String(error)}`;
+			this.renderFirstRun('jetbrains');
+		}
+	}
+
+	private async applyFirstRunJetBrains(): Promise<void> {
+		const overlay = this.firstRunOverlay;
+		const preview = this.firstRunJetBrainsPreview;
+		if (!preview || !this.firstRunJetBrainsSelected.size) return;
+		try {
+			const result = await this.commands.executeCommand<{ count: number }>(
+				'rocketbrain.desktop.jetbrainsCodeStyle.apply', preview.token, [...this.firstRunJetBrainsSelected]);
+			if (this.firstRunOverlay !== overlay) return;
+			this.firstRunJetBrainsApplied = { source: preview.source, count: result?.count ?? 0 };
+			this.notifications.info(`${this.firstRunJetBrainsApplied.count} code style settings imported.`);
+			this.completeFirstRun();
+			if (this.firstRunOverlay === overlay) this.renderFirstRun('jetbrains-applied');
+		} catch (error) {
+			if (this.firstRunOverlay !== overlay) return;
+			this.firstRunJetBrainsMessage = `Import did not finish: ${String(error)}`;
+			this.renderFirstRun('jetbrains-preview');
+		}
+	}
+
+	private renderFirstRun(view: 'choices' | 'jetbrains' | 'jetbrains-preview' | 'jetbrains-applied' | 'vscode' | 'vscode-preview' | 'vscode-applied' | 'other'): void {
 		const panel = this.firstRunPanel;
 		if (!panel) return;
 		this.firstRunView = view;
-		panel.classList.toggle('rb-first-run-review', view === 'vscode-preview');
+		panel.classList.toggle('rb-first-run-review', view === 'vscode-preview' || view === 'jetbrains-preview');
 		this.firstRunButtons = [];
 		while (panel.firstElementChild) panel.firstElementChild.remove();
 		const brand = this.element('div', 'rb-first-run-brand');
@@ -4709,6 +4765,53 @@ class RocketbrainWorkbench {
 			actions.append(jetbrains, vscode,
 				this.firstRunButton('Skip Import', 'rb-first-run-link', () => this.completeFirstRun()));
 			footer.append(this.firstRunButton('Other Options', 'rb-first-run-link', () => this.renderFirstRun('other')));
+		} else if (view === 'jetbrains' || view === 'jetbrains-preview') {
+			const detail = this.element('p', 'rb-first-run-detail');
+			detail.textContent = view === 'jetbrains'
+				? 'Export an IDE-level code style as EditorConfig in IntelliJ IDEA or DataGrip, then choose that file. Existing profiles and settings stay in place until you review and import selected preferences.'
+				: `From ${this.firstRunJetBrainsPreview?.source ?? 'exported EditorConfig'}: choose which supported preferences to import.`;
+			main.append(detail);
+			if (view === 'jetbrains') {
+				actions.append(this.firstRunButton('Choose Exported Code Style…', 'rb-first-run-source', () => this.previewFirstRunJetBrains()));
+			} else {
+				const preview = this.firstRunJetBrainsPreview;
+				if (preview) {
+					const list = this.element('div', 'rb-first-run-preview');
+					for (const entry of preview.entries) {
+						const line = this.firstRunButton(`${this.firstRunJetBrainsSelected.has(entry.key) ? '☑' : '☐'} ${entry.label}: ${JSON.stringify(entry.value)}`,
+							'rb-first-run-preview-item', () => {
+								if (this.firstRunJetBrainsSelected.has(entry.key)) this.firstRunJetBrainsSelected.delete(entry.key);
+								else if (entry.changed) this.firstRunJetBrainsSelected.add(entry.key);
+								this.renderFirstRun('jetbrains-preview');
+							});
+						line.setAttribute('aria-pressed', this.firstRunJetBrainsSelected.has(entry.key) ? 'true' : 'false');
+						line.disabled = !entry.changed;
+						list.append(line);
+					}
+					if (!preview.entries.length) {
+						const empty = this.element('p', 'rb-first-run-detail');
+						empty.textContent = 'This export has no supported global preferences to import.';
+						list.append(empty);
+					}
+					main.append(list);
+					const note = this.element('p', 'rb-first-run-detail');
+					note.textContent = preview.excluded;
+					main.append(note);
+					if (this.firstRunJetBrainsSelected.size) {
+						actions.append(this.firstRunButton('Import Selected Settings', 'rb-first-run-source', () => this.applyFirstRunJetBrains()));
+					}
+				}
+			}
+			if (this.firstRunJetBrainsMessage) {
+				const error = this.element('p', 'rb-first-run-detail');
+				error.textContent = this.firstRunJetBrainsMessage;
+				main.append(error);
+			}
+			const back = this.firstRunButton('Back', 'rb-first-run-link', () => this.renderFirstRun(view === 'jetbrains-preview' ? 'jetbrains' : 'choices'));
+			first = back;
+			actions.prepend(back);
+			actions.append(this.firstRunButton('Continue without Import', 'rb-first-run-link', () => this.completeFirstRun()));
+			this.firstRunButtons = [back, ...this.firstRunButtons.filter(button => button !== back)];
 		} else if (view === 'vscode' || view === 'vscode-preview') {
 			const detail = this.element('p', 'rb-first-run-detail');
 			detail.textContent = view === 'vscode'
@@ -4755,19 +4858,19 @@ class RocketbrainWorkbench {
 			actions.prepend(back);
 			actions.append(this.firstRunButton('Continue without Import', 'rb-first-run-link', () => this.completeFirstRun()));
 			this.firstRunButtons = [back, ...this.firstRunButtons.filter(button => button !== back)];
-		} else if (view === 'vscode-applied') {
-			const applied = this.firstRunVSCodeApplied;
+		} else if (view === 'vscode-applied' || view === 'jetbrains-applied') {
+			const applied = this.firstRunJetBrainsApplied ?? this.firstRunVSCodeApplied;
 			const detail = this.element('p', 'rb-first-run-detail');
-			detail.textContent = `${applied?.count ?? 0} editor settings were imported from ${applied?.source ?? 'Visual Studio Code'}. The setup completion choice could not be saved. Retry saving it, or continue this session and choose again after restart.`;
+			detail.textContent = view === 'vscode-applied'
+				? `${applied?.count ?? 0} editor settings were imported from ${applied?.source ?? 'Visual Studio Code'}. The setup completion choice could not be saved. Retry saving it, or continue this session and choose again after restart.`
+				: `${applied?.count ?? 0} code style settings were imported from ${applied?.source ?? 'the selected export'}. The setup completion choice could not be saved. Retry saving it, or continue this session and choose again after restart.`;
 			main.append(detail);
 			const retry = this.firstRunButton('Retry Save', 'rb-first-run-source', () => this.completeFirstRun());
 			first = retry;
 			actions.append(retry, this.firstRunButton('Continue This Session', 'rb-first-run-link', () => this.completeFirstRunForSession()));
 		} else {
 			const detail = this.element('p', 'rb-first-run-detail');
-			detail.textContent = view === 'jetbrains'
-				? 'Automatic import from JetBrains IDEs is not available yet. No settings or keymaps were changed.'
-				: 'Configure Rocketbrain manually in Settings. No settings are imported automatically.';
+			detail.textContent = 'Configure Rocketbrain manually in Settings. No settings are imported automatically.';
 			main.append(detail);
 			const back = this.firstRunButton('Back', 'rb-first-run-link', () => this.renderFirstRun('choices'));
 			first = back;
@@ -4793,16 +4896,20 @@ class RocketbrainWorkbench {
 		} catch {
 			this.notifications.error(this.firstRunVSCodeApplied
 				? 'Editor settings were imported, but setup completion could not be saved in this profile.'
-				: 'Import Settings choice could not be saved in this profile.');
+				: this.firstRunJetBrainsApplied
+					? 'Code style settings were imported, but setup completion could not be saved in this profile.'
+					: 'Import Settings choice could not be saved in this profile.');
 			return;
 		}
 		this.finishFirstRun();
 	}
 
 	private completeFirstRunForSession(): void {
-		if (!this.firstRunMode || !this.firstRunVSCodeApplied) return;
+		if (!this.firstRunMode || (!this.firstRunVSCodeApplied && !this.firstRunJetBrainsApplied)) return;
 		this.sessionFirstRunComplete.add(this.firstRunMode);
-		this.notifications.info('Editor settings remain imported. Setup completion was not saved and will be requested after restart.');
+		this.notifications.info(this.firstRunVSCodeApplied
+			? 'Editor settings remain imported. Setup completion was not saved and will be requested after restart.'
+			: 'Code style settings remain imported. Setup completion was not saved and will be requested after restart.');
 		this.finishFirstRun();
 	}
 
@@ -4821,6 +4928,9 @@ class RocketbrainWorkbench {
 		this.firstRunButtons = [];
 		this.firstRunVSCodePreview = undefined;
 		this.firstRunVSCodeApplied = undefined;
+		this.firstRunJetBrainsPreview = undefined;
+		this.firstRunJetBrainsApplied = undefined;
+		this.firstRunJetBrainsSelected.clear();
 		this.restoreFirstRunFocus();
 	}
 
@@ -7582,10 +7692,12 @@ class RocketbrainWorkbench {
 	}
 
 	private openVcsOperationsPopup(): void {
-		if (this.closeDialog || this.disposed || Number(this.context.getContextKeyValue('workspaceFolderCount')) < 1) return;
 		const mode = this.currentMode();
+		const hasProjectFolder = Number(this.context.getContextKeyValue('workspaceFolderCount')) > 0;
+		const virtualDefault = mode === 'database' && this.firstRunComplete && !hasProjectFolder;
+		if (this.closeDialog || this.disposed || (!hasProjectFolder && !virtualDefault)) return;
 		const trusted = this.context.getContextKeyValue('isWorkspaceTrusted') === true;
-		const hasRepository = Number(this.context.getContextKeyValue('gitOpenRepositoryCount')) > 0;
+		const hasRepository = hasProjectFolder && Number(this.context.getContextKeyValue('gitOpenRepositoryCount')) > 0;
 		const document = this.root.ownerDocument;
 		const previous = document.activeElement as HTMLElement | null;
 		const backdrop = this.element('div', 'rb-vcs-operations-backdrop');
@@ -7598,11 +7710,13 @@ class RocketbrainWorkbench {
 		const list = this.element('div', 'rb-vcs-operations-list'); list.setAttribute('role', 'menu');
 		list.setAttribute('aria-label', 'VCS actions');
 		const status = this.element('p', 'rb-vcs-operations-status');
-		status.textContent = trusted ? hasRepository ? '' : 'Open or initialize a Git repository to use Git actions.' :
-			'Trust the project to change version control settings.';
+		status.textContent = virtualDefault ?
+			'The default project has no project folder. Create or open a project before enabling version control.' :
+			trusted ? hasRepository ? '' : 'Open or initialize a Git repository to use Git actions.' :
+				'Trust the project to change version control settings.';
 		popup.append(title, search, list, status); backdrop.append(popup); this.root.append(backdrop);
 		type VcsAction = { label: string; command: string; args?: unknown[]; enabled: boolean };
-		const actions: VcsAction[] = [
+		const projectActions: VcsAction[] = [
 			{ label: 'Enable Version Control Integration…', command: 'rocketbrain.desktop.enableVersionControlIntegration', enabled: trusted },
 			{ label: 'Directory Mappings…', command: 'rocketbrain.desktop.settingsDialog',
 				args: [{ page: 'version-control' }], enabled: true },
@@ -7616,6 +7730,11 @@ class RocketbrainWorkbench {
 				{ label: 'Open Commit Tool Window', command: 'rocketbrain.vcs.commit.show', enabled: trusted && hasRepository }
 			] : [])
 		];
+		const actions: VcsAction[] = virtualDefault ? [
+			{ label: 'New Project…', command: 'rocketbrain.db.project.new', enabled: true },
+			{ label: 'Open Project…', command: 'rocketbrain.db.project.open', enabled: true },
+			{ label: 'Enable Version Control Integration…', command: 'rocketbrain.desktop.enableVersionControlIntegration', enabled: false }
+		] : projectActions;
 		let visible: HTMLButtonElement[] = [];
 		const finish = () => {
 			if (this.closeDialog !== finish) return;
@@ -7625,6 +7744,9 @@ class RocketbrainWorkbench {
 		const activate = (action: VcsAction) => {
 			if (!action.enabled || this.disposed) return;
 			if (this.currentMode() !== mode) { finish(); return; }
+			if (!virtualDefault && Number(this.context.getContextKeyValue('workspaceFolderCount')) < 1) {
+				finish(); return;
+			}
 			finish();
 			void this.commands.executeCommand(action.command, ...(action.args || []))
 				.catch(error => this.notifications.error(error));
@@ -7745,6 +7867,78 @@ class RocketbrainWorkbench {
 			}
 		});
 		select.focus();
+	}
+
+	private openInvalidateCachesDialog(): void {
+		if (this.closeDialog || this.disposed || this.currentMode() !== 'java') return;
+		const document = this.root.ownerDocument;
+		const previous = document.activeElement as HTMLElement | null;
+		const backdrop = this.element('div', 'rb-clone-backdrop rb-cache-backdrop');
+		const dialog = this.element('div', 'rb-clone-dialog rb-cache-dialog');
+		dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true');
+		dialog.setAttribute('aria-label', 'Invalidate Caches');
+		const header = this.element('div', 'rb-clone-header');
+		const title = this.element('h2', 'rb-clone-title'); title.textContent = 'Invalidate Caches';
+		const closeButton = this.element('button', 'rb-clone-close'); closeButton.type = 'button';
+		closeButton.textContent = '×'; closeButton.setAttribute('aria-label', 'Close');
+		header.append(title, closeButton);
+		const body = this.element('div', 'rb-cache-body');
+		const description = this.element('p', 'rb-cache-description');
+		description.textContent = 'Cache invalidation applies after restart. Rocketbrain can rebuild the current Java workspace index; clearing all projects and other IDE caches is not available yet.';
+		body.append(description);
+		for (const labelText of ['Clear file system cache and Local History',
+			'Clear VCS Log caches and indexes', 'Delete embedded browser engine cache and cookies']) {
+			const label = this.element('label', 'rb-cache-choice');
+			const input = this.element('input', ''); input.type = 'checkbox'; input.disabled = true;
+			const text = this.element('span', ''); text.textContent = labelText;
+			label.append(input, text); body.append(label);
+		}
+		const footer = this.element('div', 'rb-clone-footer');
+		const status = this.element('span', 'rb-cache-status'); status.setAttribute('role', 'status');
+		const actions = this.element('div', 'rb-clone-actions');
+		const button = (label: string) => { const result = this.element('button', 'rb-clone-button');
+			result.type = 'button'; result.textContent = label; return result; };
+		const cancel = button('Cancel');
+		const restart = button('Just Restart');
+		const rebuild = button('Rebuild Java Index and Restart');
+		const invalidate = button('Invalidate and Restart');
+		invalidate.disabled = true;
+		invalidate.title = 'All-project cache invalidation is not implemented.';
+		actions.append(cancel, restart, rebuild, invalidate); footer.append(status, actions);
+		dialog.append(header, body, footer); backdrop.append(dialog); this.root.append(backdrop);
+		let busy = false, closed = false;
+		const finish = () => { if (busy || closed) return; closed = true; this.closeDialog = undefined;
+			backdrop.remove(); previous?.focus?.(); };
+		this.closeDialog = finish;
+		cancel.addEventListener('click', finish);
+		closeButton.addEventListener('click', finish);
+		restart.addEventListener('click', () => {
+			finish();
+			void this.commands.executeCommand('workbench.action.reloadWindow')
+				.catch(error => this.notifications.error(error));
+		});
+		rebuild.addEventListener('click', () => {
+			if (busy || closed) return;
+			busy = true; cancel.disabled = restart.disabled = rebuild.disabled = true;
+			status.textContent = 'Reviewing the current Java workspace index…';
+			void this.commands.executeCommand<{ status: string; message?: string }>('rocketbrain.recovery.rebuildAndRestart')
+				.then(result => { if (!closed) status.textContent = result?.status === 'cancelled'
+					? 'Index rebuild cancelled; no cache was changed.' : result?.message || 'Restart was not completed.'; })
+				.catch(error => { if (!closed) status.textContent = error instanceof Error ? error.message : String(error); })
+				.finally(() => { busy = false; if (!closed) cancel.disabled = restart.disabled = rebuild.disabled = false; });
+		});
+		dialog.addEventListener('keydown', event => {
+			if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); finish(); }
+			else if (event.key === 'Tab') {
+				const focusable = [closeButton, cancel, restart, rebuild];
+				if (event.shiftKey && document.activeElement === focusable[0]) {
+					event.preventDefault(); focusable.at(-1)?.focus();
+				} else if (!event.shiftKey && document.activeElement === focusable.at(-1)) {
+					event.preventDefault(); focusable[0].focus();
+				}
+			}
+		});
+		document.defaultView?.requestAnimationFrame(() => restart.focus());
 	}
 
 	private async openSettingsDialog(configuration: IConfigurationService, extensions: IExtensionsWorkbenchService,

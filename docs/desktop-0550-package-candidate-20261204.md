@@ -10,4 +10,6 @@
 
 격리 설치 위치는 `D:\Rocketbrain-CodeOSS\qa-install-0550-candidate`다. 조용한 설치 로그 `D:\Rocketbrain-CodeOSS\artifacts\desktop-0550-source-candidate-20261204\isolated-install.log`의 마지막에 `Installation process succeeded`가 기록됐다. 설치된 Workbench와 확장 manifest의 SHA-256은 위 영수증과 같고, 설치된 `dist/extension.js`의 SHA-256 `a05e8c8398e1c83a8114a20266ec1760174da6dbadf36b3955beb78c4201e2cb`는 통합 소스 빌드와 같다. 내장 확장 버전은 `0.206.0`이다.
 
+공개 저장소 밖의 권한 있는 대형 Enterprise 시험 사본은 `test/java-enterprise-navigation-installed.cjs`의 헤드리스 사전 검사를 통과했다. 추적 파일 5,771개, Java 파일 4,997개, 모듈 그룹 16개에서 메서드 호출 후보 169개를 추출했고 시험 사본이 깨끗한 상태임을 확인했다. 이 사전 검사는 복제·프로젝트 가져오기·JDT 동기화·Ctrl+클릭을 실행하지 않는다. 시험 사본 경로와 원시 결과는 Git 제외 경로에만 둔다.
+
 현재 Windows에 등록된 사용자 설치본은 Desktop `0.38.0`/확장 `0.192.0`이다. 0.55 후보의 GUI 실행과 사용자 프로필 Ctrl+클릭, Enterprise Clone→모델→JDT, DataGrip 첫 실행, VCS 팝업의 동일 조건 대조는 Windows 잠금 해제 알림 뒤 수행한다. 원장의 화면 수락 **0/315**, 공급자 연결 **0/357**을 유지한다. 가상 DataGrip `default`에서 Alt+Backtick이 무반응인 공백도 별도 기록했다.

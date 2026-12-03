@@ -138,8 +138,10 @@
             "desktop/workbench/rocketbrainTitlebar.ts",
             "desktop/workbench/rocketbrainWorkbench.css",
             "src/desktop-settings-import.js",
+            "src/jetbrains-code-style-import.js",
             "test/desktop-workbench.test.js",
-            "test/desktop-settings-import.test.js"
+            "test/desktop-settings-import.test.js",
+            "test/jetbrains-code-style-import.test.js"
           ]
         }
       },
