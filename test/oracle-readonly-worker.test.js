@@ -5,8 +5,10 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
+const { randomUUID } = require('node:crypto');
 const test = require('node:test');
 const { examineJdbcDriver, runJdbc } = require('../src/db/jdbc');
+const { createOracleDialogAdapter, storageKey } = require('../src/db/oracle-dialog-adapter');
 
 const javaHome = process.env.ROCKETBRAIN_TEST_JAVA_HOME || process.env.JAVA_HOME;
 const executable = name => path.join(javaHome, 'bin', process.platform === 'win32' ? name + '.exe' : name);
@@ -27,6 +29,22 @@ test('owned Oracle fixture reaches JDBC worker only after a server read-only tra
         sql: 'SELECT ID FROM HR.PEOPLE', maxRows: 10 });
       assert.deepEqual(result.rows, [['7']]);
       assert.equal(result.columns[0].name, 'ID');
+      const id = randomUUID(), revision = randomUUID();
+      const saved = { id, revision, name: 'Owned Oracle fixture', host: 'mock', port: 1521,
+        connectionType: 'sid', sid: 'ORCL', user: 'reader', jar,
+        sha256: plan.sha256, size: plan.size, classpathFingerprint: plan.classpathFingerprint };
+      const state = { get: key => key === storageKey ? { version: 1, profiles: [saved] } : undefined };
+      const adapter = createOracleDialogAdapter({ state, getJavaHome: () => javaHome,
+        examine: async () => plan, run: async request => request.operation === 'catalog'
+          ? { connection: { product: 'Oracle Database', catalog: 'ORCL' },
+            objects: [{ schema: 'HR', name: 'PEOPLE', kind: 'TABLE' }] }
+          : runJdbc(request) });
+      try {
+        await adapter.openSaved({ id, revision, password: 'ephemeral' });
+        const consoleResult = await adapter.querySaved({ connectionId: adapter.active().connectionId,
+          sql: 'SELECT * FROM HR.PEOPLE;\n' });
+        assert.deepEqual(consoleResult.rows, [['7']]);
+      } finally { adapter.dispose(); }
       await assert.rejects(runJdbc({ javaHome, profile,
         credential: { ...credential, url: 'jdbc:oracle:thin:@mock:1521:FAIL' },
         operation: 'query', sql: 'SELECT ID FROM HR.PEOPLE', maxRows: 10 }),

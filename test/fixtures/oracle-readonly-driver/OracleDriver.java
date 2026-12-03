@@ -77,7 +77,8 @@ public final class OracleDriver implements Driver {
             case "setReadOnly" -> throw new SQLException("JDBC hint is not an Oracle safety boundary", "42000");
             case "createStatement" -> transactionStatement;
             case "prepareStatement" -> {
-                if (!"SELECT ID FROM HR.PEOPLE".equals(args[0]))
+                if (!"SELECT ID FROM HR.PEOPLE".equals(args[0]) &&
+                    !"SELECT * FROM HR.PEOPLE".equals(args[0]))
                     throw new SQLException("Unexpected SQL", "42000");
                 yield query;
             }

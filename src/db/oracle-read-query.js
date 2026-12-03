@@ -18,7 +18,9 @@ function validateOracleSelect(sql, objects) {
     object.schema === schema.toUpperCase() &&
     object.name === table.toUpperCase());
   if (!observed) throw fail();
-  return { sql: sql.trim(), object: observed };
+  // The console accepts a statement terminator, but Oracle JDBC receives SQL
+  // without it. Only this single validated trailing terminator is stripped.
+  return { sql: sql.trim().replace(/;$/u, '').trimEnd(), object: observed };
 }
 
 module.exports = { validateOracleSelect };
