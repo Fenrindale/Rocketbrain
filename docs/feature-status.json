@@ -34,6 +34,19 @@
     "providerFamiliesWithoutSpecificRoute": 43,
     "providerInstalledPairedConnectionGates": 0
   },
+  "workflowScreenTraceability050": {
+    "date": "2026-12-03",
+    "status": "requirements-audit-only",
+    "canonicalWorkflowGroups": 181,
+    "selectedScreenContracts": 45,
+    "explicitlyScreenLinkedWorkflows": 20,
+    "directWorkflowSourceOnly": 2,
+    "screenAndDirectSourceUnresolved": 159,
+    "newScreenContractProposalsNotAdopted": 3,
+    "installedPairedScreenGates": 0,
+    "evidence": "docs/workflow-screen-traceability-050.json",
+    "proposals": "docs/workflow-screen-proposals-050.json"
+  },
   "desktopAudit": {
     "baseline": "0.25.0 installed package and source",
     "date": "2026-12-02",
