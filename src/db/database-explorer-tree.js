@@ -57,7 +57,7 @@ class SchemaTree {
       heading('Create Data Source'),
       source({ name: 'PostgreSQL', engine: 'PostgreSQL', supported: true }),
       source({ name: 'MySQL', engine: 'MySQL', supported: true }),
-      source({ name: 'Microsoft SQL Server', supported: false }),
+      source({ name: 'Microsoft SQL Server', engine: 'Microsoft SQL Server', supported: true }),
       source({ name: 'All Data Sources', menu: true, supported: true }),
       heading('Connect to Cloud Provider'),
       ...['Google Cloud', 'AWS', 'Azure Cloud Explorer'].map(name => source({ name, supported: false,
@@ -317,7 +317,9 @@ class SchemaTree {
       return [root, ...groups, ...jdbc, ...sqlite, ...sqlServer, ...oracle];
     }
     if (parent.kind === 'sqlite-profile') return this.sqliteSource?.getChildren(parent) || [];
-    if (parent.kind === 'sqlserver-profile') return this.sqlServerSource?.getChildren(parent) || [];
+    if (parent.kind === 'sqlserver-profile' || parent.kind === 'sqlserver-object') {
+      return this.sqlServerSource?.getChildren(parent) || [];
+    }
     if (parent.kind === 'oracle-profile') return this.oracleSource?.getChildren(parent) || [];
     if (parent.kind === 'database') {
       if (!state.mysql) return this.tableItems(parent);

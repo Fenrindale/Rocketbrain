@@ -169,7 +169,8 @@ test('Database layout keeps Java definition navigation available only when a loc
   assert.equal(javaEngineAllowed(true, 'datagrip', [{ ...java, uri: { scheme: 'untitled' } }]), false);
   assert.equal(javaEngineAllowed(true, 'datagrip', [sql, java]), true);
   assert.equal(javaEngineAllowed(true, 'intellij', []), true);
-  assert.equal(javaEngineAllowed(true, undefined, [java]), false);
+  assert.equal(javaEngineAllowed(true, undefined, []), false);
+  assert.equal(javaEngineAllowed(true, undefined, [java]), true);
   assert.equal(javaEngineAllowed(false, undefined, []), true);
 });
 

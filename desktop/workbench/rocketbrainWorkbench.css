@@ -2195,6 +2195,12 @@
 .monaco-workbench.rb-workbench .rb-settings-toolbar-sections,
 .monaco-workbench.rb-workbench .rb-settings-toolbar-controls { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; }
 .monaco-workbench.rb-workbench .rb-settings-toolbar-sections [aria-pressed="true"] { border-color: var(--vscode-focusBorder); }
+.monaco-workbench.rb-workbench .rb-settings-menu-tree {
+	display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin: 8px 0 10px;
+	padding-left: 10px; border-left: 1px solid var(--vscode-panel-border, var(--rb-border));
+}
+.monaco-workbench.rb-workbench .rb-settings-menu-tree [aria-selected="true"] { border-color: var(--vscode-focusBorder); }
+.monaco-workbench.rb-workbench .rb-settings-menu-tree [role="treeitem"]:last-child { margin-left: 16px; }
 .monaco-workbench.rb-workbench .rb-settings-toolbar-list {
 	min-height: 165px; max-height: 290px; overflow: auto; border: 1px solid var(--vscode-panel-border, var(--rb-border));
 }

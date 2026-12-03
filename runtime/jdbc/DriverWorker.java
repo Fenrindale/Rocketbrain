@@ -168,6 +168,12 @@ class DriverWorker {
 
     static void readOnly(Connection connection, DatabaseMetaData metadata) throws Exception {
         String product = metadata.getDatabaseProductName().toLowerCase(Locale.ROOT);
+        // SQLServerConnection.setReadOnly is unsupported by the Microsoft driver.
+        // The host accepts one bounded SELECT and rolls this transaction back.
+        if (product.equals("microsoft sql server")) {
+            connection.setAutoCommit(false);
+            return;
+        }
         connection.setReadOnly(true);
         if (isPostgres(metadata)) {
             try (Statement statement = connection.createStatement()) {

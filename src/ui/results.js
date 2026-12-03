@@ -1477,6 +1477,23 @@
         const edits = [column.nullable && 'Control+Alt+N', !column.required && !column.autoIncrement && 'Control+Alt+D'].filter(Boolean);
         if (edits.length) cell.setAttribute('aria-keyshortcuts', [cell.getAttribute('aria-keyshortcuts'), ...edits].join(' '));
       }
+    } else if (record.externalCellEdit && record.result.externalEditableColumns?.includes(index) &&
+        record.surface === 'table' && !record.editBusy &&
+        !row.inserted && !row.deleted && Number.isSafeInteger(row.number)) {
+      cell.classList.add('editable');
+      cell.setAttribute('role', 'button');
+      cell.setAttribute('aria-label', `Review SQLite row ${row.number} column ${record.result.columns[index]} edit`);
+      cell.setAttribute('aria-keyshortcuts', cell.getAttribute('aria-keyshortcuts') + ' Enter F2');
+      cell.title = 'Review a supported SQLite cell edit';
+      const review = () => send('externalCellEdit', { revision: record.chart?.revision,
+        rowNumber: row.number, column: index, expectedValue: row.values[index] });
+      cell.ondblclick = review;
+      cell.onkeydown = event => {
+        if (event.target !== cell || event.isComposing || event.defaultPrevented || event.ctrlKey ||
+            event.altKey || event.metaKey || event.shiftKey || !['Enter', 'F2'].includes(event.key)) return;
+        event.preventDefault(); event.stopPropagation();
+        if (!event.repeat) review();
+      };
     }
   }
 

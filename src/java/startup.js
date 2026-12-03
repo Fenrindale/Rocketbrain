@@ -9,7 +9,7 @@ const javaSource = document => !document.isClosed && document.uri?.scheme==='fil
 const javaEditorOpen = documents => documents.some(document =>
   !document.isClosed && document.uri?.scheme === 'file' && document.languageId === 'java');
 const javaEngineAllowed = (desktop, workspaceMode, documents) =>
-  !desktop || (workspaceMode !== undefined && (workspaceMode !== 'datagrip' || javaEditorOpen(documents)));
+  !desktop || (workspaceMode !== undefined && workspaceMode !== 'datagrip') || javaEditorOpen(documents);
 
 function registerJavaAutostart(vscode,start,reportError,allowsStart=()=>true) {
   let closed=false, admitted=false, generation=0;

@@ -121,8 +121,48 @@ function registerSqliteCellEditor(context, vscode, { fileApi, currentSnapshot })
     return result;
   });
 
+  async function editFromGrid({ table, key, column, isCurrent = () => true }) {
+    isCurrent();
+    if (!editor.runtime()) {
+      await vscode.commands.executeCommand('rocketbrain.sqlite.chooseEditRuntime');
+      if (!editor.runtime()) return { canceled: true };
+    }
+    const row = await progress('Inspecting the Selected SQLite Row', options =>
+      editor.inspect({ table, key }, options));
+    isCurrent();
+    let review;
+    try {
+      const index = row.columns.findIndex(item => item.name === column && item.editable);
+      if (index < 0) throw Error('This SQLite cell is not editable. Choose a supported non-key column.');
+      const selected = row.columns[index];
+      const kinds = selected.type === 'ANY' ? Object.keys(descriptions) : [selected.type];
+      if (selected.nullable) kinds.push('NULL');
+      const kind = await vscode.window.showQuickPick(kinds, {
+        title: 'SQLite Cell · ' + selected.name,
+        placeHolder: 'Current: ' + exactValue(row.cells[index]).slice(0, 180) });
+      if (!kind) return { canceled: true };
+      const value = kind === 'NULL' ? null : await vscode.window.showInputBox({
+        title: 'SQLite ' + kind + ' Replacement', prompt: descriptions[kind],
+        value: row.cells[index].kind === kind ? String(row.cells[index].value) : '' });
+      if (value === undefined) return { canceled: true };
+      review = editor.review(row.id, selected.name, { kind, value });
+      const choice = await vscode.window.showWarningMessage(
+        'Apply this one reviewed cell change to the local SQLite file?',
+        { modal: true, detail: renderCellReview(review, editor.runtime()) },
+        'Apply Reviewed Cell Edit');
+      if (choice !== 'Apply Reviewed Cell Edit') return { canceled: true };
+      isCurrent();
+      return await progress('Applying Reviewed SQLite Cell', options => editor.apply(review.id, true, options));
+    } finally {
+      editor.discard(row.id);
+      if (review) editor.discard(review.id);
+      activeRuntime();
+    }
+  }
+
   return { selectRuntime: (file, options) => editor.selectRuntime(file, options).then(result => { activeRuntime(); return result; }),
-    inspect: editor.inspect, review: reviewDocument, apply: editor.apply, discard: editor.discard };
+    inspect: editor.inspect, review: reviewDocument, apply: editor.apply, discard: editor.discard,
+    runtime: editor.runtime, editFromGrid };
 }
 
 module.exports = { registerSqliteCellEditor, renderCellReview };

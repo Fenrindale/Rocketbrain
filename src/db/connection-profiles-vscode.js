@@ -242,7 +242,7 @@ async function promptProfileCredentials(vscode, record) {
 }
 function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,sqlite,getMode=()=>undefined,
  createService=config=>new MysqlService(config,{reportActivity:database.activityLog?.createReporter()})}){
- const manager=createConnectionProfiles({state:context.workspaceState,secrets:context.secrets,connect:database.connectMysql,disconnect:database.disconnectMysql,getActiveProfile:database.activeConnectionProfile,isTrusted:()=>vscode.workspace.isTrusted,createService,openProfileConsole:database.openProfileConsole,hasProfileConsole:database.hasProfileConsole,getJavaHome:()=>vscode.workspace.getConfiguration?.('rocketbrain.java')?.get('javaHome')}),editors=new Map(),dialogSessions=new Map(),subscriptions=[];let closed=false;
+ const manager=createConnectionProfiles({state:context.workspaceState,secrets:context.secrets,connect:database.connectMysql,disconnect:database.disconnectMysql,getActiveProfile:database.activeConnectionProfile,isTrusted:()=>vscode.workspace.isTrusted,createService,openProfileConsole:database.openProfileConsole,hasProfileConsole:database.hasProfileConsole,getJavaHome:()=>vscode.workspace.getConfiguration?.('rocketbrain.java')?.get('javaHome')}),editors=new Map(),dialogSessions=new Map(),sqlServerConsoles=new Map(),subscriptions=[];let closed=false;
  const events=new vscode.EventEmitter();
  const sqliteAdapter=sqlite&&createSqliteDialogAdapter({state:context.workspaceState,
   isTrusted:()=>vscode.workspace.isTrusted,
@@ -269,8 +269,11 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  const unsupportedConsoleSource=node=>typeof node?.kind==='string'&&
   /^(?:jdbc|sqlite|sqlserver|oracle)-/u.test(node.kind);
  function publishConsoleAvailability(){
+  const focused=database.selectedDatabaseExplorerItem?.();
+  const sqlServerReady=vscode.workspace.isTrusted&&focused?.kind==='sqlserver-profile'&&
+   sqlServerAdapter.session()?.profileId===focused.profileId;
   void vscode.commands.executeCommand?.('setContext','rocketbrain.dedicatedConsoleAvailable',
-   manager.list().length>0&&!unsupportedConsoleSource(database.selectedDatabaseExplorerItem?.()));
+   Boolean(sqlServerReady||manager.list().length>0&&!unsupportedConsoleSource(focused)));
  }
  function publishProfiles() {
   void vscode.commands.executeCommand?.('setContext', 'rocketbrain.hasDatabaseProfiles',
@@ -285,6 +288,8 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   activeProfile: database.activeConnectionProfile, listSessions });
  if(sqliteAdapter)database.attachSqliteSource?.(createSqliteProfileTree(vscode,{adapter:sqliteAdapter,sqlite}));
  database.attachSqlServerSource?.(createSqlServerProfileTree(vscode,{adapter:sqlServerAdapter}));
+ subscriptions.push(vscode.workspace.onDidCloseTextDocument?.(document=>
+  sqlServerConsoles.delete(document.uri.toString()))||{dispose(){}});
  database.attachOracleSource?.(createOracleProfileTree(vscode,{adapter:oracleAdapter}));
  let showCatalog;
  async function chooseSession(value) {
@@ -372,6 +377,52 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   if(file.scheme!=='file'||file.authority)throw Error('Choose a local JDBC driver JAR on this extension host.');
   return file.fsPath;
  });
+ command('rocketbrain.sqlServer.openSaved',async target=>{
+  trusted();
+  const row=sqlServerAdapter.list().find(item=>item.id===target?.profileId&&item.revision===target.revision);
+  if(!row)throw Error('The SQL Server data source changed. Reopen Database Explorer.');
+  const password=await vscode.window.showInputBox({title:'SQL Server Password · '+row.profile.name,
+   password:true,ignoreFocusOut:true,prompt:'Enter the password for this connection. It is not saved.'});
+  if(password===undefined)return;
+  return sqlServerAdapter.openSaved({id:row.id,revision:row.revision,password});
+ });
+ command('rocketbrain.sqlServer.disconnect',()=>{trusted();sqlServerAdapter.closeSaved();});
+ command('rocketbrain.sqlServer.openObject',async target=>{
+  trusted();
+  const request=sqlServerAdapter.objectRequest(target);
+  if(database.openJdbcTableData)return database.openJdbcTableData(request);
+  const report=await request.load();
+  return database.publishJdbcResult?.({sql:request.sql,source:request.source,report});
+ });
+ command('rocketbrain.sqlServer.newQuery',async()=>{
+  trusted();
+  const session=sqlServerAdapter.session();
+  if(!session)throw Error('Open the SQL Server data source first.');
+  const document=await vscode.workspace.openTextDocument({language:'sql',content:'SELECT 1;\n'});
+  sqlServerConsoles.set(document.uri.toString(),session.connectionId);
+  await vscode.window.showTextDocument(document);
+  return document.uri.toString();
+ });
+ async function runSqlServerConsole(editor){
+  const connectionId=editor&&sqlServerConsoles.get(editor.document.uri.toString());
+  if(!connectionId)return {handled:false};
+  trusted();
+  const sql=editor.selection?.isEmpty===false?editor.document.getText(editor.selection):editor.document.getText();
+  const session=sqlServerAdapter.session();
+  if(session?.connectionId!==connectionId)throw Error('The SQL Server connection changed. Open a new query console.');
+  const started=performance.now();
+  const report=await sqlServerAdapter.querySaved({connectionId,sql});
+  const result=await database.publishJdbcResult?.({sql,source:sqlServerAdapter.list().find(row=>
+   row.id===session.profileId)?.profile.name||'Microsoft SQL Server',
+   report:{...report,durationMs:performance.now()-started},editor});
+  return {handled:true,result};
+ }
+ database.attachSqlServerQueryRunner?.(runSqlServerConsole);
+ command('rocketbrain.sqlServer.run',async()=>{
+  const answer=await runSqlServerConsole(vscode.window.activeTextEditor);
+  if(!answer.handled)throw Error('Open a SQL Server query console from Database Explorer first.');
+  return answer.result;
+ });
  command('rocketbrain.connections.oraclePickDriverJar',async()=>{
   trusted();
   const [file]=await vscode.window.showOpenDialog({title:'Select a Local Oracle JDBC Driver JAR',
@@ -400,7 +451,8 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  });
  command('rocketbrain.sqlite.openSavedObject',async target=>{
   trusted();
-  const request=await sqliteObjectTableRequest({adapter:sqliteAdapter,sqlite,target});
+  const request=await sqliteObjectTableRequest({adapter:sqliteAdapter,sqlite,target,
+   editCell:sqlite.editing?.editFromGrid});
   if(database.openReadOnlyTableData)return database.openReadOnlyTableData(request);
   const detail=await sqlite.describe(request.table);
   const document=await vscode.workspace.openTextDocument(vscode.Uri.parse(detail.schemaUri));
@@ -579,6 +631,15 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    if (row) return vscode.env.clipboard.writeText(row.profile.name);
   });
   command('rocketbrain.connections.openSelectedConsole', () => {
+   const focused=database.selectedDatabaseExplorerItem?.();
+   if(focused?.kind==='sqlserver-profile'&&vscode.workspace.isTrusted)return (async()=>{
+    if(sqlServerAdapter.session()?.profileId!==focused.profileId){
+     await vscode.commands.executeCommand('rocketbrain.sqlServer.openSaved',
+      {profileId:focused.profileId,revision:focused.profileRevision});
+    }
+    if(sqlServerAdapter.session()?.profileId===focused.profileId)
+     return vscode.commands.executeCommand('rocketbrain.sqlServer.newQuery');
+   })();
    const profileId = selectedSource();
    if (profileId && vscode.workspace.isTrusted) {
     if (getMode()==='datagrip') return vscode.commands.executeCommand('rocketbrain.db.files.openDefaultConsole',{profileId});
@@ -589,6 +650,10 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   });
   command('rocketbrain.connections.openFocusedDatabaseObject', () => {
    const focused = database.selectedDatabaseExplorerItem?.();
+   if(focused?.kind==='sqlserver-object')return vscode.commands.executeCommand(
+    'rocketbrain.sqlServer.openObject',focused.objectTarget);
+   if(focused?.kind==='sqlserver-profile')return vscode.commands.executeCommand(
+    'rocketbrain.connections.openSelectedConsole');
    if (focused?.kind === 'jdbc-object' &&
        ['rocketbrain.jdbcObjectTable', 'rocketbrain.jdbcObjectView'].includes(focused.contextValue) &&
        vscode.workspace.isTrusted) {
@@ -608,6 +673,8 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
     vscode.commands.executeCommand('rocketbrain.openSelectedTable');
   });
   command('rocketbrain.connections.disconnectSelectedSource', value => {
+   const focused=value===undefined?database.selectedDatabaseExplorerItem?.():value;
+   if(focused?.kind==='sqlserver-profile'&&vscode.workspace.isTrusted)return sqlServerAdapter.closeSaved();
    const profileId = value === undefined ? selectedSource() : value?.kind === 'profile' ? value.profileId : undefined;
    if (!profileId || !vscode.workspace.isTrusted) return;
    const selected = manager.list().find(row => row.id === profileId);
@@ -634,6 +701,8 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
     {selectedId:profileId,startDuplicate:true});
   });
   command('rocketbrain.connections.createSourceConsole', () => {
+   if(database.selectedDatabaseExplorerItem?.()?.kind==='sqlserver-profile')
+    return vscode.commands.executeCommand('rocketbrain.connections.openSelectedConsole');
    const profileId = selectedSource();
    if (profileId) return vscode.commands.executeCommand(getMode()==='datagrip' ?
     'rocketbrain.db.files.newConsole' : 'rocketbrain.connections.openDedicatedConsole', {profileId});

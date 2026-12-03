@@ -156,8 +156,10 @@ test('empty desktop Database Explorer groups observed quick entries without inve
       'Explore Demo Databases', 'Demo PostgreSQL', 'Demo MySQL', 'Demo SQLite']);
   assert.deepEqual(quick[1].command,
     { command: 'rocketbrain.desktop.dataSourcesDialog', title: 'PostgreSQL', arguments: [{ engine: 'PostgreSQL' }] });
-  assert.equal(quick[3].command, undefined);
-  assert.equal(quick[3].description, 'Unavailable');
+  assert.deepEqual(quick[3].command,
+    { command: 'rocketbrain.desktop.dataSourcesDialog', title: 'Microsoft SQL Server',
+      arguments: [{ engine: 'Microsoft SQL Server' }] });
+  assert.equal(quick[3].description, undefined);
   assert.equal(quick[4].command.command, 'rocketbrain.desktop.allDataSourcesMenu');
   for (const item of quick.filter(item => item.kind === 'quickSource' && item.description === 'Unavailable')) {
     assert.equal(item.command, undefined);

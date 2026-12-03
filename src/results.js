@@ -43,6 +43,7 @@ class ResultsView {
     this.tablePanels = new Map();
     this.retiredTablePanels = new Map();
     this.externalTableLoads = new Map();
+    this.externalTableEdits = new Map();
     this.datasetAction = datasetAction;
     this.comparisons = new WeakMap();
     this.queryEditors = new WeakMap();
@@ -285,6 +286,32 @@ class ResultsView {
         else this.editState(record.id,{editResponseId:msg.requestId});
       } else if (msg.type === 'reloadTable' && record.externalTable) {
         await this.reloadExternalTable(record.id, { requestId: msg.requestId });
+      } else if (msg.type === 'externalCellEdit') {
+        const editCell = this.externalTableEdits.get(record.id);
+        if (!isTable || !liveSurface() || !v.workspace?.isTrusted || activeRecord() !== record ||
+            !editCell || record.state !== 'done' || record.editBusy || record.closing ||
+            msg.revision !== record.chart?.revision || !Number.isSafeInteger(msg.rowNumber) ||
+            msg.rowNumber < 1 || !Number.isSafeInteger(msg.column) || msg.column < 0 ||
+            msg.column >= record.result.columns.length ||
+            record.result.rows[msg.rowNumber - 1]?.[msg.column] !== msg.expectedValue) {
+          throw Error('The selected SQLite cell changed. Reload the table and select it again.');
+        }
+        const captured = record.result;
+        this.editState(record.id, { editBusy: true });
+        try {
+          const outcome = await editCell({ rowNumber: msg.rowNumber, column: msg.column,
+            expectedValue: msg.expectedValue,
+            isActive: () => this.history.includes(record) && !record.closing &&
+              record.result === captured && this.tablePanels.get(record.id)?.panel === view });
+          if (outcome?.state === 'applied') {
+            if (!this.history.includes(record) || record.result !== captured || record.closing) {
+              throw Error('The SQLite cell was committed, but the table tab changed. Reopen the table to inspect it.');
+            }
+            await this.reloadExternalTable(record.id);
+            if (record.state !== 'done') throw Error('The SQLite cell was committed, but the table did not refresh. Reopen the data source and inspect the row.');
+            await v.window.showInformationMessage('SQLite confirmed one changed cell and refreshed the table.');
+          }
+        } finally { this.editState(record.id, { editBusy: false }); }
       } else if (['enableEdit', 'setTransactionMode', 'reviewChanges', 'submitChanges', 'applyChanges', 'submitCommitChanges', 'commitChanges', 'rollbackChanges', 'reloadTable', 'browseTable', 'setContinuousScroll', 'scrollTable', 'restoreBrowsing','inspectBulk','inspectXlsxSheet','prepareBulk', 'invalidateReview', 'draftChanged'].includes(msg.type)) {
         if (isTable && msg.type === 'draftChanged') {
           if (msg.count === 0) { record.localDraft = undefined; record.localDraftUnavailable = undefined; }
@@ -418,6 +445,7 @@ class ResultsView {
   }
   dropTableResult(id) {
     this.externalTableLoads.delete(id);
+    this.externalTableEdits.delete(id);
     const entry = this.tablePanels.get(id);
     if (entry) { this.tablePanels.delete(id); entry.panel.dispose?.(); }
     this.retiredTablePanels.delete(id);
@@ -427,15 +455,21 @@ class ResultsView {
     this.resultClosed?.(id);
     this.send();
   }
-  async openReadOnlyTable({ key, table, sql, source, load }) {
+  async openReadOnlyTable({ key, table, sql, source, load, editCell }) {
     if (typeof key !== 'string' || !key || typeof table !== 'string' || !table ||
         typeof sql !== 'string' || !sql || typeof source !== 'string' || !source ||
-        typeof load !== 'function') throw Error('Choose a current read-only table or view.');
+        typeof load !== 'function' || editCell !== undefined && typeof editCell !== 'function') {
+      throw Error('Choose a current read-only table or view.');
+    }
     const existing = this.tableRecord(key);
     if (existing) { this.openTablePanel(existing.id); return existing.id; }
-    const id = this.begin(sql, source + ' · read only',
+    const id = this.begin(sql, source + (editCell ? ' · reviewed cell edit' : ' · read only'),
       { readOnly: true, table, tableKey: key, surface: 'table', externalTable: true });
     this.externalTableLoads.set(id, load);
+    if (editCell) {
+      this.externalTableEdits.set(id, editCell);
+      this.history.find(item => item.id === id).externalCellEdit = true;
+    }
     try { this.openTablePanel(id); }
     catch (error) { this.dropTableResult(id); throw error; }
     await this.reloadExternalTable(id, { initial: true });

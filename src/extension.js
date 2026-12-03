@@ -15,7 +15,7 @@ async function activate(context) {
   if (desktop) context.subscriptions.push(require('./desktop-git-widget').registerDesktopGitWidget(vscode));
   if (desktop) context.subscriptions.push(require('./git/clone-vscode').registerCloneRepository(context, vscode));
   if (desktop) context.subscriptions.push(require('./java/new-project-vscode').registerNewProject(vscode, { context }));
-  let workspaceMode;
+  let workspaceMode, oracleDebugger, javaRunTools, javaContextLaunch;
   const agentSessions = desktop && require('./ai/agent-sessions-vscode').registerAgentSessions(context, vscode,
     { getMode: () => workspaceMode });
   activeAgentSessions = agentSessions;
@@ -28,27 +28,34 @@ async function activate(context) {
     () => registerJavaFeatures(context, vscode, { backgroundTasks }),
     () => require("./database-workbench").registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTree,
       document=>sqlAnalysis?.virtualActive(document),document=>sqlAnalysis?.analysisOnly(document),
-      { sampleData: allows('sampleData'), datasetWorkflows: allows('datasetWorkflows'), desktop, backgroundTasks }));
+      { sampleData: allows('sampleData'), datasetWorkflows: allows('datasetWorkflows'), desktop, backgroundTasks }),
+    async java => {
+      context.subscriptions.push(java);
+      await require('./workspace-mode').registerWorkspaceMode(context, vscode, mode => {
+        workspaceMode = mode;
+        java.setWorkspaceMode(mode);
+        agentSessions?.refresh?.();
+        javaRunTools?.refresh?.();
+        javaContextLaunch?.refreshGutter?.();
+        void oracleDebugger?.refresh?.();
+      }, { showAllTools: allows('allTools') });
+    });
   activeJava = java;
-  context.subscriptions.push(java);
   if (databaseError) {
     const startupOutput = vscode.window.createOutputChannel('Rocketbrain Startup');
     context.subscriptions.push(startupOutput);
     startupOutput.appendLine(`Database tools could not start: ${databaseError?.stack || databaseError}`);
     await require('./desktop-updater-vscode').registerDesktopUpdater(context, vscode);
-    await require('./workspace-mode').registerWorkspaceMode(context, vscode, mode => {
-      workspaceMode = mode;
-      java.setWorkspaceMode(mode);
-    }, { showAllTools: allows('allTools') });
     void vscode.window.showErrorMessage('Database tools could not start. Java support remains available; see Rocketbrain Startup output.');
     return { java };
   }
+  try {
   activeDatabase=database;
   const duckdb = require('./db/duckdb-vscode').registerDuckDb(context, vscode);
   const sqlite = require('./db/sqlite-file-vscode').registerSqliteFile(context, vscode, database);
   const mongoDb = require('./db/mongodb-vscode').registerMongoDb(context, vscode);
   const jdbc = require('./db/jdbc-vscode').registerJdbc(vscode, context, database);
-  const oracleDebugger = desktop && require('./db/oracle-debug/probe-workbench').registerOptionalOracleProbeWorkbench(vscode,
+  oracleDebugger = desktop && require('./db/oracle-debug/probe-workbench').registerOptionalOracleProbeWorkbench(vscode,
     { jdbc, getMode: () => workspaceMode });
   if (oracleDebugger) context.subscriptions.push(oracleDebugger);
   const embeddedLanguage = require('./db/embedded-language-vscode').registerEmbeddedLanguage(vscode, { catalogSnapshot: database.catalogSnapshot });
@@ -142,7 +149,7 @@ async function activate(context) {
   if (desktop) context.subscriptions.push(require('./java/run-configuration-dialog-vscode')
     .registerRunConfigurationDialog(vscode, java.workbench, temporaryJavaRuns,
       {workspaceState:context.workspaceState,testing:()=>activeJavaTesting}));
-  const javaRunTools = desktop && require('./java/run-tools').registerJavaRunTools(vscode,
+  javaRunTools = desktop && require('./java/run-tools').registerJavaRunTools(vscode,
     { workbench: java.workbench, getMode: () => workspaceMode, backgroundTasks,
       springRuntime: java.spring.runtime });
   if (javaRunTools) context.subscriptions.push(javaRunTools);
@@ -178,7 +185,7 @@ async function activate(context) {
   activeJavaTesting=javaTesting;context.subscriptions.push(javaTesting);
   const javaTestResults=desktop && require('./java/test-results-vscode').registerTestResultsView(vscode,javaTesting);
   if (javaTestResults) context.subscriptions.push(javaTestResults);
-  const javaContextLaunch=desktop && require('./java/context-launch-vscode').registerJavaContextLaunch(vscode,
+  javaContextLaunch=desktop && require('./java/context-launch-vscode').registerJavaContextLaunch(vscode,
     {java,testing:javaTesting,getMode:()=>workspaceMode,temporaryConfigurations:temporaryJavaRuns});
   if (javaContextLaunch) context.subscriptions.push(javaContextLaunch);
   const httpTools = require('./http/vscode').registerHttpTools(context,vscode);
@@ -272,17 +279,16 @@ async function activate(context) {
   const contextActions = allows('contextActions') ? require('./context-actions').registerContextActions(vscode, context, { database, java }) : undefined;
   const keyboardProfile = allows('keyboardProfile') ? require('./keyboard-profile-vscode').registerKeyboardProfile(vscode,context) : undefined;
   await require('./desktop-updater-vscode').registerDesktopUpdater(context, vscode);
-  await require('./workspace-mode').registerWorkspaceMode(context, vscode, mode => {
-    workspaceMode = mode;
-    agentSessions?.refresh?.();
-    java.setWorkspaceMode(mode);
-    javaRunTools?.refresh?.();
-    javaContextLaunch?.refreshGutter?.();
-    void oracleDebugger?.refresh?.();
-  }, { showAllTools: allows('allTools') });
   if (contextActions) context.subscriptions.push(contextActions);
   if (keyboardProfile) context.subscriptions.push(keyboardProfile);
   return { ...database, navigation, contextActions, keyboardProfile, duckdb, sqlite, mongoDb, jdbc, java, javaDebugTool, javaTesting, javaTestResults, javaUtilities, javaNavigation, javaEditing, javaInspections, javaSourceAnalysis, jvmDiagnostics, httpTools, webdav, sftpDeployment, ftpsDeployment, deploymentChanges, openApi, jpa, jpaScaffold, analysis, sqlAnalysis, sqlCollations, sqlEditing, embeddedLanguage, schemaRename, sqlScripts, sqlNotebook, jupyter, python, vue, react, angular, devContainers, schemaComparison, streamImports, tableTransfer, schemaPrograms, schemaCoordinator, schemaDiagrams, schemaDdlExport, sqlGenerator, dataGripProjects, dataGripFiles, tabularFiles, dbConnections, dbAuthoring, dbSessionTools, dbAdmin, lazyCatalog, objectSources, routineCalls, schemaCatalog, databaseSearch, explainPlans, localSqlAssistant, sqlProposalReview, springProjects, springRegistration, gitWorktrees, gitToolWindows, changelists, codeReview, codeModel, sshWorkspace, acpReview, docker, kubernetes, federation, wsl };
+  } catch (error) {
+    const startupOutput = vscode.window.createOutputChannel('Rocketbrain Startup');
+    context.subscriptions.push(startupOutput);
+    startupOutput.appendLine(`Optional tools could not finish loading: ${error?.stack || error}`);
+    void vscode.window.showErrorMessage('Some tools could not start. Java navigation remains available; see Rocketbrain Startup output.');
+    return { java, database };
+  }
 }
 async function deactivate() {
   const sessions = activeAgentSessions;

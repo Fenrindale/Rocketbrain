@@ -1,8 +1,18 @@
 # 기능별 현재 상태
 
+0.47 소스 후보에 Java 모드의 Code·Refactor·Build·Tools와 DataGrip 모드의 Code·Refactor·Tools 상단 메뉴를 추가했다. 기존 명령에 연결한 메뉴와 모드 전환은 소스 시험으로 확인했다. 전체 항목·배치·팝업의 원본 및 설치본 대조는 남아 있다. [상단 메뉴 범위](jetbrains-top-menus-047-source.md)
+
+0.47 소스 후보에서는 Settings의 Main Menu 편집과 Microsoft SQL Server의 제한된 저장 프로필→탐색기→읽기 전용 테이블·콘솔 결과 경로를 연결했다. 메뉴 등록·SQL Server 모의 어댑터의 통합 검사가 통과했다. 실제 SQL Server 접속, 원본·설치본의 같은 입력과 화면 비교는 남아 있다. [메뉴 범위](settings-main-menu-groups-047-source.md) · [SQL Server 범위](sqlserver-catalog-source-047-20261203.md)
+
+0.47 SQLite 소스 후보는 중앙 테이블 탭에서 지원되는 한 셀을 선택해 검토·확정하고 같은 탭을 재조회한다. 소유 임시 SQLite 파일의 실제 커밋·외부 변경 충돌 거부, 브라우저 그리드 입력 시험이 통과했다. 뷰와 복잡한 테이블은 읽기 전용이며 원본 DataGrip·Rocketbrain 설치본의 직접 비교는 남아 있다. [셀 편집 범위](sqlite-central-cell-edit-source-047.md)
+
 현재 공개 개발 채널 릴리스는 Desktop 0.42.0·확장 0.196.0이다. 0.45.0·0.198.0은 [앞선 설치 후보](desktop-0450-package-candidate-20261203.md)이며, 0.46.0·0.199.0은 [새 소스 설치 후보](desktop-0460-package-candidate-20261203.md)다. IntelliJ IDEA 120개와 DataGrip 96개, 총 216개 기존 항목을 유지한다. 원본 제품과 설치본의 같은 조건 검증은 아직 0건이다.
 
 0.46 소스 후보에서는 Java Ctrl+클릭의 빈 정의 결과가 화면에서 침묵하지 않도록 Code OSS 코어 표시 조건을 좁혀 수정했다. Ctrl+B/Shift+B/Alt+B/U의 소스 경로와 실제 JDT 오버로드·상위 메서드 결과를 다시 확인했다. 설치본과 원본 IntelliJ의 같은 입력 비교는 아직 없다. [탐색 입력 감사](java-navigation-046-source-audit.md)
+
+0.47 Java 소스 후보는 작업공간 모드를 Java 공급자 등록 직후에 켜고 이후 도구 하나가 초기화에 실패해도 Java 탐색을 남기는 경로를 마련했다. 실패 주입·Java 시작 검사는 통과했지만 사용자가 신고한 전역 Ctrl+클릭 실패의 실제 원인은 설치본 입력 전까지 미확인이다. [활성화 경로 감사](java-activation-mode-isolation-047-source.md)
+
+0.47 소스 후보는 Settings의 Main Menu 편집을 현재 등록된 최상위·하위 메뉴로 확장했다. 메뉴 간 명령 추가·삭제·이동·복원, 모드 변경 뒤 설정 유지와 실제 메뉴 명령 실행을 소스 시험으로 확인했다. [범위와 남은 검수](settings-main-menu-groups-047-source.md)
 
 0.46 통합 소스에는 GitHub Enterprise 계정의 서버 저장소 검색, Main Toolbar 편집, PostgreSQL·SQLite 탐색기 객체의 중앙 읽기 전용 데이터 탭, Java Debug Watch 자동 평가·재실행 보존을 연결했다. 소유 PostgreSQL 서버에서 중앙 Test·Apply→탐색기·콘솔·결과 두 행과 승인된 셀 편집을 확인했다. 소유 SQLite 파일에서는 테이블·뷰 조회, 500행 경계, 파일 불변과 오래된 스냅샷 거절을 확인했다. MySQL·MariaDB 중앙 대화상자의 후속 실서버 재시험도 3/3 통과했다. 각 변경의 상세 범위와 남은 화면 관문은 [Enterprise 검색](idea-enterprise-server-search-046-source.md), [Toolbar 설정](settings-menus-toolbar-046-source.md), [PostgreSQL 결과](postgresql-explorer-result-source-046.md), [PostgreSQL 중앙 탭](postgresql-central-object-tab-source-047.md), [SQLite 중앙 탭](sqlite-central-table-source-047.md), [Debug 창](idea-debug-window-source-2026-12-03.md)에 기록했다. 이 실서버·소스 검사는 원본과 Rocketbrain 설치본의 UI 동등성을 입증하지 않는다.
 
@@ -14,7 +24,7 @@
 
 0.36.0 소스에서는 프로젝트 신뢰 창, Java 실행 구성·테스트 결과, Project 미리보기와 검색 범위, DataGrip 탐색기 다중 스키마·다이어그램 메뉴, 그리드 제출 흐름을 보강했다. [소스 화면 원장](p0-source-gap-audit-20261202.json)은 이후 추가한 화면까지 포함해 30개 중 제한적 소스 구현 13개와 부분 구현 17개를 기록한다. 원본 IntelliJ 신뢰 창은 Craft CLI 캡처와 대상 창에 한정한 키 입력으로 취소·기본 신뢰·안전 모드를 각각 관찰했다. 이후 원본 DataGrip의 PostgreSQL 설정 창과 전체 공급자 메뉴도 직접 열었다. [IntelliJ 입력 관찰](idea-trust-cli-input-observation-20261203.md) · [DataGrip 창 관찰](datagrip-postgresql-data-source-dialog-observation-20261203.md)
 
-DB 공급자 51종의 선택 목록 중 중앙 연결 화면의 실제 어댑터는 MySQL·MariaDB·PostgreSQL 3종이다. SQLite·DuckDB·MongoDB 3종은 별도 제한적 흐름이며, 나머지 45종에는 전용 연결 경로가 없다. 범용 JDBC 시도는 개별 공급자 지원으로 계산하지 않는다. [DBMS 단계별 소스 판정](dbms-stage-support-source-20261203.md) · [Java 편집기 팝업 누락 판정](java-editor-popup-gap-20261203.md)
+DB 공급자 51종의 선택 목록과 실제 지원 범위는 다르다. MySQL·MariaDB·PostgreSQL에는 중앙 연결 경로가 있고, SQLite 파일·DuckDB·MongoDB는 별도 제한적 흐름이다. Microsoft SQL Server는 Default TCP·사용자/암호·승인된 로컬 JDBC JAR 분기의 소스 경로만 탐색기와 읽기 결과까지 연결했다. Oracle은 중앙 설정·프로필 단계에 머문다. 다른 공급자의 메뉴 행과 범용 JDBC 시도는 개별 공급자 완료로 계산하지 않는다. [DBMS 단계별 소스 판정](dbms-stage-support-source-20261203.md) · [SQL Server 소스 범위](sqlserver-catalog-source-047-20261203.md) · [Java 편집기 팝업 누락 판정](java-editor-popup-gap-20261203.md)
 
 0.36.0은 격리 설치, 내장 확장 해시, 설치본 호스트 시험 6건과 합성 Maven 메서드의 실제 Ctrl+호버·클릭·선언 탭 이동을 확인했다. 전체 오프라인 회귀는 3,069건 중 2,761건 통과·실패 0건이다. 이 입력은 사용자 프로젝트 전체와 원본 IntelliJ의 동일 조건 대조가 아니다. [0.36.0 설치 검사](desktop-0360-package-verification-20261203.md)
 

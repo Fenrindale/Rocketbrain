@@ -157,10 +157,17 @@ for (const row of all) {
     }
   assert.ok(row.provenance?.sourceFile, `${row.id} has no source provenance`);
 }
-const originalMatrix = JSON.parse(fs.readFileSync(path.join(root,
-  'research/feature-matrix/feature-matrix.json'), 'utf8'));
-assert.deepEqual(ledger.baselineFeatures.map((row) => row.id),
-  originalMatrix.features.map((row) => row.id), 'Original 216 IDs and order must be preserved');
+const publicBaseline = JSON.parse(fs.readFileSync(path.join(root,
+  'docs/reference-requirements-20261201.json'), 'utf8'));
+const baselineIds = ledger.baselineFeatures.map((row) => row.id);
+assert.deepEqual(baselineIds, publicBaseline.rows.map((row) => row.id),
+  'Public 216 baseline IDs and order must be preserved');
+const originalMatrixPath = path.join(root, 'research/feature-matrix/feature-matrix.json');
+if (fs.existsSync(originalMatrixPath)) {
+  const originalMatrix = JSON.parse(fs.readFileSync(originalMatrixPath, 'utf8'));
+  assert.deepEqual(baselineIds, originalMatrix.features.map((row) => row.id),
+    'Original 216 IDs and order must be preserved');
+}
 for (const row of ledger.p0ScreenContracts) {
   assert.deepEqual(Object.keys(row.acceptance), gateKeys, `${row.id} has incomplete screen contract`);
   assert.ok(row.provenance.officialUrls.length > 0, `${row.id} needs official source URL`);

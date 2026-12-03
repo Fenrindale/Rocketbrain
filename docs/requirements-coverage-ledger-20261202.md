@@ -1,5 +1,13 @@
 # 요구사항 전수 원장
 
+0.47 통합 소스의 [SQLite 중앙 셀 편집 후보](sqlite-central-cell-edit-source-047.md)는 지원되는 테이블의 한 셀 검토·커밋·같은 탭 재조회를 연결했다. 공식 런타임의 소유 임시 파일에서 실제 변경과 외부 변경 충돌 거부를 확인했지만 원본·설치본 GUI 입력은 없다. SQLite 공급자 일곱 관문과 화면 동등성의 완료 수는 올리지 않는다.
+
+0.47 분리 소스의 [Code·Refactor·Build·Tools 상단 메뉴 후보](jetbrains-top-menus-047-source.md)는 Java·DataGrip 모드에 현재 등록된 명령의 메뉴 진입점을 연결한다. 원본의 전체 항목·조건·팝업과 설치본 입력은 아직 대조하지 않았으므로 `P0-SCREEN-020` 및 관련 기능·흐름의 설치본 완료 관문은 0으로 유지한다.
+
+0.47 통합 소스의 [SQL Server 카탈로그·콘솔 후보](sqlserver-catalog-source-047-20261203.md)는 제한된 Default TCP 프로필의 탐색기·테이블 조회·콘솔 `Ctrl+Enter`·하단 결과를 연결했다. 모의 어댑터 시험과 worker 컴파일 근거이며 실제 SQL Server 접속과 원본·설치본의 같은 조건 입력은 없다. `DG-PROV-CONNECT-019`의 일곱 관문과 설치본 완료 수는 올리지 않는다.
+
+공개 저장소의 `node scripts/check-requirements-coverage-census.mjs`는 공개 `docs/reference-requirements-20261201.json`으로 216개 기준 ID·순서를 검사한다. 로컬에 초기 조사 원본 `research/feature-matrix/feature-matrix.json`이 있으면 같은 비교를 추가로 수행한다. 해당 로컬 파일 없이도 공개 저장소의 원장 검사가 통과하는 것을 확인했다.
+
 0.46 통합 소스의 [SQLite 중앙 테이블 후보](sqlite-central-table-source-047.md)는 저장된 파일 연결의 탐색기 테이블·뷰를 읽기 전용 중앙 데이터 탭에 연결하고, SQLite 소스·객체의 F4 경로를 추가했다. 소유한 실제 SQLite 파일과 소스 테스트·번들 빌드로 확인했다. 제한된 셀 편집은 아직 별도 경로이며 원본·설치본의 동일 조건 화면 검수도 남아 있으므로 기존 기능·흐름·화면·공급자 분모와 완료 관문 수는 바꾸지 않는다.
 
 0.46 통합 소스의 [PostgreSQL 중앙 데이터 탭 후보](postgresql-central-object-tab-source-047.md)는 탐색기 테이블·뷰·구체화 뷰의 두 번 클릭과 F4를 중앙 읽기 전용 탭에 연결한다. 소스 시험과 빌드 근거이며 원본·설치본의 동일 조건 GUI 검수와 새 실서버 탭 입력은 남았다. 설치본 완료 관문 수와 공급자 51종의 분모·완료 수는 바꾸지 않는다.
@@ -15,6 +23,10 @@
 0.45 분리 브랜치의 [Settings·Keymap·Data Editor 소스 후보](settings-keymap-data-editor-045-source.md)는 현재 단축키의 검색·추가·변경·삭제·충돌 검토와 MySQL·MariaDB 신규 테이블 조회 행 수 설정을 실제 서비스에 연결했다. Menus and Toolbars·Advanced의 항목 편집, 사용자 키맵 스킴 관리, Data Editor의 다른 옵션과 원본/설치본 같은 조건 입력은 남아 있다. 이번 소스 테스트는 `P0-SCREEN-020`의 설치본 완료 관문으로 세지 않는다. 216개 기능·181개 흐름·30개 화면·51개 공급자의 분모 및 완료 수는 그대로다.
 
 0.46 분리 브랜치의 [Menus and Toolbars 소스 후보](settings-menus-toolbar-046-source.md)는 Settings의 해당 페이지와 상단 도구막대 오른쪽 클릭에서 Java·Database·공통 도구막대 버튼 편집을 연결했다. Add/Remove/Move/Edit Icon/Restore 초안, Apply/Cancel/OK, 저장 실패 후 재시도와 새 창 복원을 소스 테스트로 확인했다. Main Menu 편집과 원본의 정확한 팝업·전체 동작 목록은 남아 있고 원본/설치본 같은 조건 관찰도 하지 않았다. `P0-SCREEN-020` 설치본 완료 관문과 기존 분모·완료 수는 그대로다.
+
+0.47 분리 브랜치의 [Main Menu View 소스 후보](settings-main-menu-view-047-source.md)는 Settings > Menus and Toolbars에서 Main Menu > View와 View > Appearance 직접 항목의 Add/Remove/Move/Restore 초안, Apply/Cancel/OK, 저장 실패 및 새 창 복원을 MenuRegistry 결과와 명령 실행으로 확인했다. 다른 Main Menu 그룹·세부 팝업·아이콘 편집과 원본/설치본 입력 비교는 남아 있다. 이 소스 후보는 `P0-SCREEN-020` 설치본 완료 관문으로 계산하지 않으며 216개 기능·181개 흐름·30개 화면·51개 공급자의 분모 및 완료 수는 그대로다.
+
+후속 [0.47 Main Menu 그룹 소스 후보](settings-main-menu-groups-047-source.md)는 현재 등록된 최상위 메뉴와 하위 메뉴의 실제 MenuRegistry 항목까지 편집 범위를 넓혔다. 모드에 따라 일시적으로 사라지는 명령의 저장값을 유지하고, 다른 메뉴로 추가한 동작의 실행과 재시작 복원을 소스 시험으로 확인했다. 원본 팝업 세부 구조와 없는 IntelliJ 메뉴·동작, 설치본 직접 입력 비교는 남아 있으며 `P0-SCREEN-020`의 완료 관문과 분모는 그대로다.
 
 0.45 분리 작업 브랜치의 [Desktop 업데이트 자동 발견 소스 후보](desktop-update-discovery-045-source.md)는 GitHub 릴리스 검사 후 새 버전 알림과 확인 주기를 추가한다. 실제 설치본에서 알림·다운로드·취소·설치를 누른 근거가 아니므로 기존 완료 관문 수는 올리지 않는다.
 0.45 분리 작업 브랜치의 [Java 소스 실행 진입점 소스 점검](java-run-entry-source-045.md)은 편집기 문맥 메뉴 Run·Debug를 실제 Java 컨텍스트 실행 명령에 연결했다. main gutter 아이콘과 팝업은 아직 없고, 원본·설치본의 같은 조건 검수를 하지 않았으므로 기존 완료 관문 수를 올리지 않는다.
