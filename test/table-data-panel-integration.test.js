@@ -110,8 +110,8 @@ test('central table tab restores a local draft and commits through its own MySQL
   await page.waitForFunction(() => document.querySelector('#enable-edit').hidden);
   const cell = page.locator('td[role="button"][aria-label^="Edit row "][aria-label$="column title"]');
   await cell.first().dblclick();
-  await page.locator('#cell-value').fill('After');
-  await page.getByRole('button', { name: 'Stage Cell', exact: true }).click();
+  await page.locator('#grid td .inline-cell-input').fill('After');
+  await page.locator('#grid td .inline-cell-input').press('Enter');
   await page.waitForFunction(() => /1 staged/.test(document.querySelector('#draft-count').textContent));
   await lastPost;
   assert.ok(results.tableRecord(table)?.localDraft?.updates.length);
@@ -142,8 +142,8 @@ test('central table tab restores a local draft and commits through its own MySQL
   const [rows] = await server.query('SELECT title FROM `' + table + '` WHERE id=1');
   assert.equal(rows[0].title, 'After');
   await page.locator('td[role="button"][aria-label$="column title"]').first().dblclick();
-  await page.locator('#cell-value').fill('Pending before close');
-  await page.getByRole('button', { name: 'Stage Cell', exact: true }).click();
+  await page.locator('#grid td .inline-cell-input').fill('Pending before close');
+  await page.locator('#grid td .inline-cell-input').press('Enter');
   await lastPost;
   const beforeClose = structuredClone(results.tableRecord(table).localDraft);
   panels[1].dispose();
@@ -211,12 +211,13 @@ test('central table tab restores a local draft and commits through its own MySQL
   let rejectedOversize = false;
   for (let index = 0; index < 8; index++) {
     await page.locator('td[role="button"][aria-label$="column title"]').nth(index).dblclick();
-    await page.locator('#cell-value').fill('x'.repeat(120000));
-    await page.getByRole('button', { name: 'Stage Cell', exact: true }).click();
-    if (await page.locator('#cell-error').isVisible()) {
-      assert.match(await page.locator('#cell-error').textContent(), /recovery limit/);
+    const inline = page.locator('#grid td .inline-cell-input');
+    await inline.fill('x'.repeat(120000));
+    await inline.press('Enter');
+    if (await inline.count() && await inline.getAttribute('aria-invalid') === 'true') {
+      assert.match(await inline.evaluate(input => input.validationMessage), /recovery limit/);
       rejectedOversize = true;
-      await page.locator('#cancel-cell').click();
+      await inline.press('Escape');
       break;
     }
     await lastPost;
