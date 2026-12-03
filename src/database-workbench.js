@@ -1265,11 +1265,13 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     if (!vscode.workspace.isTrusted) throw Error('Trust the workspace before copying a result from Context Actions.');
     return results.copyResult(results.requireActionTarget(expected));
   });
-  let sqlServerQueryRunner;
+  let sqlServerQueryRunner, oracleQueryRunner;
   command('rocketbrain.runQuery', async resource => {
     const editor = sqlEditorForAction(vscode, resource);
     const sqlServer = await sqlServerQueryRunner?.(editor);
     if (sqlServer?.handled) return sqlServer.result;
+    const oracle = await oracleQueryRunner?.(editor);
+    if (oracle?.handled) return oracle.result;
     if (sqlDrafts.isRecovered(editor?.document)) {
       void vscode.window.showInformationMessage('This is an offline SQL draft. Copy the reviewed text to a console connected to the intended database.');
       return;
@@ -1961,6 +1963,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     attachSqlServerSource(source) { schemaTree.attachSqlServerSource(source); },
     attachSqlServerQueryRunner(runner) { sqlServerQueryRunner = runner; },
     attachOracleSource(source) { schemaTree.attachOracleSource(source); },
+    attachOracleQueryRunner(runner) { oracleQueryRunner = runner; },
     attachSchemaCatalog(catalog) { schemaTree.attachSchemaCatalog(catalog); },
     refreshDatabaseExplorer() { schemaTree.refresh(); },
     selectedDatabaseProfileId() {

@@ -1,5 +1,7 @@
 # 요구사항 전수 원장
 
+0.50 [Oracle 제한 조회 콘솔](oracle-readonly-console-source-050.md)은 중앙 프로필의 관찰된 일반 테이블에서 단순 SELECT와 읽기 전용 결과 표시를 소스로 연결한다. [갱신된 51계열 단계 원장](datagrip-provider-source-matrix-050.json)은 Oracle의 SQL·결과 단계를 제한된 소스 경로로 표시하지만 실제 Oracle 서버·원본 DataGrip·Rocketbrain 설치본의 같은 입력 결과가 없으므로 공급자 동일 조건 검증은 **0/357**이다.
+
 0.49 [DB 공급자 소스 경로 감사](datagrip-provider-source-matrix-049.md)는 공식 51개 계열을 연결·탐색기·SQL·결과 그리드·메타데이터 단계로 나눴다. 중앙의 제한된 경로 6계열, 별도 흐름 2계열, 공급자 전용 경로 없음 43계열이다. 단계별 소스 존재는 원본과 같은 동작이나 설치본 연결 성공이 아니므로 공급자 동일 조건 일곱 관문은 **0/357**로 유지한다. [Java Ctrl+클릭 사용자 프로필 조사](java-ctrl-click-profile-forensics-20261203.md)도 실패 원인을 확정하지 못했으며 0.38 설치본 사용자 세션과 새 후보의 직접 입력 대조가 남아 있다.
 
 `IDEA-WF-VCS-CLONE-001`의 [Enterprise 계정 전환 소스 후보](idea-enterprise-account-switch-source-048.md)는 서버·탭 전환 중 늦은 로그인·목록 응답을 버리고 이전 계정의 토큰·저장소 선택을 지운다. 합성 화면 시험은 통과했지만 원본·Rocketbrain 설치본에서 같은 서버·프로젝트를 직접 입력하지 않았으므로 관련 일곱 관문의 완료 수를 올리지 않는다.

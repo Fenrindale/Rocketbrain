@@ -1,5 +1,7 @@
 # 기능별 현재 상태
 
+0.50 소스 후보에서 Oracle 중앙 데이터 소스의 제한된 조회 콘솔을 추가했다. 관찰된 일반 테이블의 단순 SELECT만 실행하고 결과를 읽기 전용 표에 표시한다. 모의 JDBC 작업자 시험은 통과했지만 실제 Oracle 서버·설치본·원본 DataGrip 비교는 없으므로 공급자 동일 조건 검증은 0/357관문이다. [범위와 시험](oracle-readonly-console-source-050.md) · [공급자별 소스 원장](datagrip-provider-source-matrix-050.md)
+
 0.49 소스 후보는 Java Alt+Enter의 선택 항목 미리보기와 Ctrl+Q 표시 전환을 연결했다. Code OSS 고정 소스·번들 패치와 회귀 시험은 통과했지만 원본과 설치본의 팝업 위치·입력·결과는 아직 대조하지 않았다. 사용자 설치본의 Ctrl+클릭 실패는 원인을 확정하지 못해, 같은 프로필에서 활성 파일·프로젝트·정의 요청을 기록하도록 시험을 보강했다. [미리보기 범위](java-intention-preview-source-20261203.md) · [Ctrl+클릭 조사](java-ctrl-click-profile-forensics-20261203.md)
 
 DataGrip 공식 51개 DB 계열의 Rocketbrain 소스 경로를 연결·탐색·SQL·그리드·메타데이터로 나눠 다시 셌다. 중앙의 제한된 경로는 6계열, 별도 흐름은 2계열, 공급자 전용 경로가 없는 계열은 43개다. 실제 설치본의 동일 조건 연결 검증은 0/357관문이다. [공급자별 근거](datagrip-provider-source-matrix-049.md)
@@ -36,7 +38,7 @@ DataGrip 공식 51개 DB 계열의 Rocketbrain 소스 경로를 연결·탐색·
 
 0.36.0 소스에서는 프로젝트 신뢰 창, Java 실행 구성·테스트 결과, Project 미리보기와 검색 범위, DataGrip 탐색기 다중 스키마·다이어그램 메뉴, 그리드 제출 흐름을 보강했다. [소스 화면 원장](p0-source-gap-audit-20261202.json)은 현재 45개 중 제한적 소스 구현 13개, 부분 구현 17개, 새 계약 미평가 15개를 기록한다. 원본 IntelliJ 신뢰 창은 Craft CLI 캡처와 대상 창에 한정한 키 입력으로 취소·기본 신뢰·안전 모드를 각각 관찰했다. 이후 원본 DataGrip의 PostgreSQL 설정 창과 전체 공급자 메뉴도 직접 열었다. [IntelliJ 입력 관찰](idea-trust-cli-input-observation-20261203.md) · [DataGrip 창 관찰](datagrip-postgresql-data-source-dialog-observation-20261203.md)
 
-DB 공급자 51종의 선택 목록과 실제 지원 범위는 다르다. MySQL·MariaDB·PostgreSQL에는 중앙 연결 경로가 있고, SQLite 파일·DuckDB·MongoDB는 별도 제한적 흐름이다. Microsoft SQL Server는 Default TCP·사용자/암호·승인된 로컬 JDBC JAR 분기의 소스 경로만 탐색기와 읽기 결과까지 연결했다. Oracle은 중앙 설정·프로필 단계에 머문다. 다른 공급자의 메뉴 행과 범용 JDBC 시도는 개별 공급자 완료로 계산하지 않는다. [DBMS 단계별 소스 판정](dbms-stage-support-source-20261203.md) · [SQL Server 소스 범위](sqlserver-catalog-source-047-20261203.md) · [Java 편집기 팝업 누락 판정](java-editor-popup-gap-20261203.md)
+DB 공급자 51종의 선택 목록과 실제 지원 범위는 다르다. MySQL·MariaDB·PostgreSQL에는 중앙 연결 경로가 있고, SQLite 파일·DuckDB·MongoDB는 별도 제한적 흐름이다. Microsoft SQL Server는 Default TCP·사용자/암호·승인된 로컬 JDBC JAR 분기의 소스 경로만 탐색기와 읽기 결과까지 연결했다. Oracle은 중앙 프로필에 관찰된 일반 테이블의 단순 SELECT와 읽기 전용 결과 표까지만 소스로 연결했다. 다른 공급자의 메뉴 행과 범용 JDBC 시도는 개별 공급자 완료로 계산하지 않는다. [DBMS 단계별 소스 판정](dbms-stage-support-source-20261203.md) · [SQL Server 소스 범위](sqlserver-catalog-source-047-20261203.md) · [Oracle 제한 조회 범위](oracle-readonly-console-source-050.md) · [Java 편집기 팝업 누락 판정](java-editor-popup-gap-20261203.md)
 
 0.36.0은 격리 설치, 내장 확장 해시, 설치본 호스트 시험 6건과 합성 Maven 메서드의 실제 Ctrl+호버·클릭·선언 탭 이동을 확인했다. 전체 오프라인 회귀는 3,069건 중 2,761건 통과·실패 0건이다. 이 입력은 사용자 프로젝트 전체와 원본 IntelliJ의 동일 조건 대조가 아니다. [0.36.0 설치 검사](desktop-0360-package-verification-20261203.md)
 

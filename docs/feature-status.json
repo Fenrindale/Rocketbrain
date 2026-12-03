@@ -34,6 +34,18 @@
     "providerFamiliesWithoutSpecificRoute": 43,
     "providerInstalledPairedConnectionGates": 0
   },
+  "sourceAudit050Oracle": {
+    "date": "2026-12-03",
+    "sourceCandidateVersion": "0.50.0",
+    "sourceRoute": "bounded-read-only-oracle-select",
+    "sqlExecutionSourcePresent": true,
+    "readOnlyResultSourcePresent": true,
+    "oracleServerConnectionVerified": false,
+    "installedUiVerified": false,
+    "pairedProviderConnectionGates": 0,
+    "evidence": "docs/oracle-readonly-console-source-050.md",
+    "providerMatrix": "docs/datagrip-provider-source-matrix-050.json"
+  },
   "desktopAudit": {
     "baseline": "0.25.0 installed package and source",
     "date": "2026-12-02",
@@ -4247,7 +4259,7 @@
     },
     {
       "id": "DG-003",
-      "desktopAssessment": { "status": "partial", "basis": "MySQL and MariaDB have the primary Explorer and editable result flow. PostgreSQL has a limited source path; SQLite has a limited one-cell reviewed edit source path. SQL Server has a limited Default TCP catalog/query source path; Oracle has a central setup/profile path. These newer paths lack installed parity evidence." },
+      "desktopAssessment": { "status": "partial", "basis": "MySQL and MariaDB have the primary Explorer and editable result flow. PostgreSQL has a limited source path; SQLite has a limited one-cell reviewed edit source path. SQL Server has a limited Default TCP catalog/query source path; Oracle has a central profile and observed-table simple SELECT/read-only result source path. These newer paths lack installed parity evidence." },
       "product": "DataGrip",
       "category": "연결·드라이버",
       "feature": "다중 SQL·NoSQL DBMS 드라이버",
