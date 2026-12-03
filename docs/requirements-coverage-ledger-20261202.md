@@ -1,5 +1,7 @@
 # 요구사항 전수 원장
 
+0.45.0 [격리 설치 후보](desktop-0450-package-candidate-20261203.md)는 통합 소스와 Java main gutter 코어 패치를 묶어 만들었지만 원본·Rocketbrain 설치본의 같은 조건 클릭·입력 검수 전이다. 기존 설치본 완료 관문은 그대로 0개다.
+
 0.46 분리 작업 브랜치의 [Java main gutter 코어 소스 후보](java-main-gutter-core-046-source.md)는 JDT가 확인한 main 줄 표식과 Code OSS 여백 클릭 Run·Debug 메뉴를 내장 확장에 연결했다. pinned 소스·번들 패치와 소스 시험 근거이며 원본·설치본의 같은 조건 클릭 검수가 아니므로 완료 관문 수를 올리지 않는다.
 
 0.45 [통합 소스 후보](desktop-045-source-integration.md)는 기존 Java 소스 생성, Settings·Keymap/Data Editor, 업데이트 발견, Java Run·Debug 문맥 메뉴, Spring Services 실행 프로세스 연결을 합쳤다. 소스·JDT·MySQL 일부 검증과 설치본 동등성은 구분하며, 설치본 동일 조건 완료 관문은 0이다.
