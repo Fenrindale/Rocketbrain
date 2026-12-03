@@ -37,6 +37,115 @@
   browseQueryBar.hidden = true;
   browseQueryBar.innerHTML = '<label for="browse-where">WHERE</label><input id="browse-where" type="text" autocomplete="off" spellcheck="false" maxlength="4096" aria-label="WHERE condition"><select id="browse-where-history" aria-label="WHERE history"><option value="">History</option></select><label for="browse-order">ORDER BY</label><input id="browse-order" type="text" autocomplete="off" spellcheck="false" maxlength="1024" aria-label="ORDER BY columns"><select id="browse-order-history" aria-label="ORDER BY history"><option value="">History</option></select><button id="browse-query-apply" type="button">Apply WHERE and ORDER BY</button><label class="browse-sort-mode"><input id="browse-sort-via-order" type="checkbox" checked>Sort via ORDER BY</label><span id="browse-query-error" role="alert"></span>';
   $('browse-tools').before(browseQueryBar);
+  if (centralTable) {
+    const header = $('result-toolbar');
+    const sourceControls = document.createElement('section');
+    sourceControls.id = 'table-source-controls';
+    while (header.firstChild) sourceControls.append(header.firstChild);
+
+    const actions = document.createElement('nav');
+    actions.id = 'table-compact-actions';
+    actions.setAttribute('aria-label', 'Table data actions');
+    const commands = [
+      ['reload', 'Refresh table', '↻', 'edit-tools'],
+      ['submit-changes', 'Submit changes', '↑', 'edit-tools'],
+      ['add-row', 'Add row', '+', 'edit-tools'],
+      ['revert-selected', 'Revert selected', '↶', 'edit-tools'],
+      ['commit', 'Commit', '✓', 'edit-tools'],
+      ['rollback', 'Roll back', '↩', 'edit-tools'],
+      ['browse-options', 'Sort and filter', '▽', 'browse-tools'],
+      ['copy', 'Copy TSV', '⧉'],
+      ['export', 'Export', '⇧']
+    ];
+    const proxies = [];
+    for (const [id, label, icon, groupId] of commands) {
+      const target = $(id) || sourceControls.querySelector('#' + id), group = groupId && $(groupId);
+      if (!target) throw Error('Missing table toolbar action: ' + id);
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'table-compact-command';
+      button.dataset.command = id;
+      button.setAttribute('aria-label', label);
+      button.title = label;
+      button.textContent = icon;
+      button.onclick = () => { if (!button.disabled && !button.hidden) target.click(); };
+      actions.append(button);
+      proxies.push({ button, target, group });
+    }
+    const more = document.createElement('button');
+    more.id = 'table-toolbar-more-toggle';
+    more.type = 'button';
+    more.textContent = '⋯';
+    more.title = 'More table actions';
+    more.setAttribute('aria-label', 'More table actions');
+    more.setAttribute('aria-haspopup', 'dialog');
+    more.setAttribute('aria-expanded', 'false');
+    const notice = document.createElement('button');
+    notice.id = 'table-toolbar-status';
+    notice.type = 'button';
+    notice.textContent = '●';
+    notice.hidden = true;
+    const menu = document.createElement('div');
+    menu.id = 'table-toolbar-more';
+    menu.setAttribute('role', 'dialog');
+    menu.setAttribute('aria-label', 'More table actions');
+    menu.hidden = true;
+    const filterOptions = document.createElement('section');
+    filterOptions.id = 'table-filter-options';
+    filterOptions.append(document.createTextNode('Filter options'), $('browse-sort-via-order').closest('label'));
+    menu.append(sourceControls, $('result-layout'), $('browse-tools'), $('edit-tools'), filterOptions, $('edit-status'));
+    header.append(actions, notice, more, menu);
+
+    const closeMore = () => {
+      menu.hidden = true;
+      more.setAttribute('aria-expanded', 'false');
+    };
+    more.onclick = () => {
+      menu.hidden = !menu.hidden;
+      more.setAttribute('aria-expanded', String(!menu.hidden));
+      if (!menu.hidden) [...menu.querySelectorAll('button:not([disabled]), select:not([disabled])')]
+        .find(control => control.getClientRects().length)?.focus();
+    };
+    menu.addEventListener('click', event => {
+      const button = event.target.closest('button');
+      if (button && button.id !== 'browse-options' && !button.closest('#browse-form')) queueMicrotask(closeMore);
+    });
+    notice.onclick = () => { if (menu.hidden) more.click(); };
+    const editStatus = $('edit-status');
+    const syncNotice = () => {
+      const value = editStatus.textContent.trim();
+      notice.hidden = editStatus.hidden || !value || value === 'Enable Editing to stage changes.' ||
+        value.startsWith('Use Enter to edit a cell and Ctrl+Enter to submit pending changes.');
+      notice.classList.toggle('error', editStatus.classList.contains('error'));
+      notice.title = value;
+      notice.setAttribute('aria-label', 'Table status: ' + value.slice(0, 240));
+    };
+    new MutationObserver(syncNotice).observe(editStatus,
+      { attributes: true, attributeFilter: ['class', 'hidden'], childList: true, characterData: true, subtree: true });
+    syncNotice();
+    document.addEventListener('pointerdown', event => {
+      if (!menu.hidden && !header.contains(event.target)) closeMore();
+    });
+    document.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || menu.hidden) return;
+      closeMore();
+      more.focus();
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }, true);
+    const syncCommands = () => {
+      for (const { button, target, group } of proxies) {
+        button.hidden = target.hidden || Boolean(group?.hidden);
+        button.disabled = target.disabled;
+      }
+    };
+    const stateObserver = new MutationObserver(syncCommands);
+    for (const { target, group } of proxies) {
+      stateObserver.observe(target, { attributes: true, attributeFilter: ['disabled', 'hidden'] });
+      if (group) stateObserver.observe(group, { attributes: true, attributeFilter: ['hidden'] });
+    }
+    syncCommands();
+  }
   const plainKey = event => !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey;
   const submitShortcut = event => event.key === 'Enter' && event.ctrlKey && !event.metaKey && event.altKey === event.shiftKey;
   function showDatabaseOutput(show, focus = false) {
@@ -1068,7 +1177,7 @@
     if (session?.needsReconnect) $('edit-status').textContent += ' Reconnect this console explicitly; then discard drafts and reload.';
     if (record.review) {
       $('review-sql').textContent = record.review.statements.map((statement, index) => `${index + 1}. ${statement.sql}\nBound values: ${JSON.stringify(statement.parameters)}\n`).join('\n');
-      const toolbar = $('edit-tools').getBoundingClientRect();
+      const toolbar = (centralTable ? $('result-toolbar') : $('edit-tools')).getBoundingClientRect();
       $('review-panel').style.top = Math.max(4, Math.min(toolbar.bottom + 4, window.innerHeight - 210)) + 'px';
       $('review-panel').style.left = Math.max(4, toolbar.left + 4) + 'px';
     }

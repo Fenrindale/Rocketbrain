@@ -96,9 +96,17 @@ test('central table tab restores a local draft and commits through its own MySQL
   await page.getByText('Before', { exact: true }).waitFor();
   assert.equal(await page.locator('#database-output-tabs').isVisible(), false);
   assert.equal(await page.locator('#tabs').isVisible(), false);
+  assert.equal(await page.locator('#edit-tools').isVisible(), false);
+  const clickTableCommand = async command => {
+    if (await page.locator('#table-toolbar-more').isHidden()) {
+      await page.getByRole('button', { name: 'More table actions' }).click();
+    }
+    await page.locator('#' + command).click();
+  };
+  await page.getByRole('button', { name: 'More table actions' }).click();
   assert.equal(await page.locator('#edit-tools').isVisible(), true);
 
-  await page.locator('#enable-edit').click();
+  await clickTableCommand('enable-edit');
   await page.waitForFunction(() => document.querySelector('#enable-edit').hidden);
   const cell = page.locator('td[role="button"][aria-label^="Edit row "][aria-label$="column title"]');
   await cell.first().dblclick();
@@ -129,7 +137,7 @@ test('central table tab restores a local draft and commits through its own MySQL
   await page.setContent(panels[1].webview.html, { waitUntil: 'networkidle' });
   await page.waitForFunction(() => /1 staged/.test(document.querySelector('#draft-count').textContent));
   assert.equal(results.tableRecord(table)?.hasDraft, true);
-  await page.locator('#submit-commit').click();
+  await clickTableCommand('submit-commit');
   await page.waitForFunction(() => /committed/i.test(document.querySelector('#edit-status').textContent));
   const [rows] = await server.query('SELECT title FROM `' + table + '` WHERE id=1');
   assert.equal(rows[0].title, 'After');
@@ -159,6 +167,7 @@ test('central table tab restores a local draft and commits through its own MySQL
   lastPost = Promise.resolve();
   results.openTablePanel(id);
   await page.setContent(panels[2].webview.html, { waitUntil: 'networkidle' });
+  await page.getByRole('button', { name: 'More table actions' }).click();
   await page.getByText('Previous tab draft pending · Resume or discard to continue').waitFor();
   assert.equal(await page.locator('#submit-changes').isEnabled(), false);
   const delayed = { ...beforeClose, revision: beforeClose.revision + 1,
@@ -166,34 +175,38 @@ test('central table tab restores a local draft and commits through its own MySQL
   await panels[1].receive({ type: 'draftChanged', id, modelId: delayed.modelId, count: 1,
     draftRevision: delayed.revision, localDraft: delayed });
   await page.getByText('Recovered after close', { exact: true }).waitFor();
-  await page.locator('#resume-draft').click();
+  await clickTableCommand('resume-draft');
   await page.waitForFunction(() => document.querySelector('#submit-changes').disabled === false);
   assert.equal(results.tableRecord(table).draftRecoveryPending, undefined);
-  await page.locator('#discard').click();
+  await clickTableCommand('discard');
   await lastPost;
   const retained = results.tableRecord(table);
   retained.draftRecoveryPending = true;
   retained.hasDraft = true;
   results.send();
-  await page.getByText('Previous tab draft pending · Resume or discard to continue').waitFor();
+  await page.waitForFunction(() => document.querySelector('#draft-count').textContent ===
+    'Previous tab draft pending · Resume or discard to continue');
+  await page.getByRole('button', { name: 'More table actions' }).click();
   assert.equal(await page.locator('#discard').isEnabled(), true);
   assert.equal(await page.locator('#resume-draft').isVisible(), false);
-  await page.locator('#discard').click();
+  await clickTableCommand('discard');
   await lastPost;
   assert.equal(retained.draftRecoveryPending, undefined);
   retained.localDraft = undefined;
   retained.localDraftUnavailable = true;
   retained.hasDraft = true;
   results.send();
-  await page.getByText('Draft could not be restored · Discard Draft to continue').waitFor();
+  await page.waitForFunction(() => document.querySelector('#draft-count').textContent ===
+    'Draft could not be restored · Discard Draft to continue');
+  await page.getByRole('button', { name: 'More table actions' }).click();
   assert.equal(await page.locator('#discard').isEnabled(), true);
   assert.equal(await page.locator('#submit-changes').isEnabled(), false);
-  await page.locator('#discard').click();
+  await clickTableCommand('discard');
   await page.waitForFunction(() => document.querySelector('#draft-count').textContent === '0 staged row changes');
   assert.equal(results.tableRecord(table).hasDraft, false);
   assert.equal(results.tableRecord(table).localDraftUnavailable, undefined);
   await server.query('INSERT INTO `' + table + '` VALUES (2,\'Before\'),(3,\'Before\'),(4,\'Before\'),(5,\'Before\'),(6,\'Before\'),(7,\'Before\'),(8,\'Before\')');
-  await page.locator('#reload').click();
+  await page.getByRole('button', { name: 'Refresh table' }).click();
   await page.waitForFunction(() => document.querySelectorAll('td[role="button"][aria-label$="column title"]').length === 8);
   let rejectedOversize = false;
   for (let index = 0; index < 8; index++) {
@@ -210,7 +223,7 @@ test('central table tab restores a local draft and commits through its own MySQL
   }
   assert.equal(rejectedOversize, true, 'a central tab must refuse a draft it cannot restore after closing');
   assert.equal(results.tableRecord(table).localDraftUnavailable, undefined);
-  await page.locator('#discard').click();
+  await clickTableCommand('discard');
   await lastPost;
   assert.equal(results.tableRecord(table).hasDraft, false);
   assert.deepEqual(pageErrors, []);
