@@ -105,6 +105,18 @@ function patchJavaDefinitionPreview(source, compiled = false) {
     "languageId === 'java' && this.languageFeaturesService.hoverProvider.has(this.editor.getModel()) ? undefined :\n\t\t\t\t\tpreviewValue ? new MarkdownString().appendCodeblock(languageId ? languageId : '', previewValue) : undefined");
 }
 
+function patchJavaDefinitionFailureMessage(source, compiled = false) {
+  // A Ctrl+click executes a fresh definition request even when its hover link
+  // has not appeared yet. Show the built-in no-result message for Java so an
+  // unresolved or still-importing symbol does not look like a dead click.
+  if (compiled) return replaceOriginal(source,
+    'return this.editor.setPosition(o),this.editor.invokeWithinContext(t=>{let i=!e&&this.editor.getOption(102)&&!this.isInPeekEditor(t);return new W2({openToSide:e,openInPeek:i,muteMessage:!0}',
+    'return this.editor.setPosition(o),this.editor.invokeWithinContext(t=>{let i=!e&&this.editor.getOption(102)&&!this.isInPeekEditor(t);return new W2({openToSide:e,openInPeek:i,muteMessage:this.editor.getModel()?.getLanguageId()!=="java"}');
+  return replaceOriginal(source,
+    'new DefinitionAction({ openToSide, openInPeek: canPeek, muteMessage: true }',
+    "new DefinitionAction({ openToSide, openInPeek: canPeek, muteMessage: this.editor.getModel()?.getLanguageId() !== 'java' }");
+}
+
 function installSourcePatch(checkout) {
   const entry = path.join(checkout, sourceEntry);
   const original = fs.readFileSync(entry, 'utf8').replaceAll('\r\n', '\n');
@@ -160,7 +172,7 @@ function installSourcePatch(checkout) {
   fs.writeFileSync(mouseHandlerFile, mouseHandlerPatched);
   fs.writeFileSync(debugEditorFile, debugEditorPatched);
   fs.writeFileSync(breakpointGutterFile, breakpointGutterPatched);
-  fs.writeFileSync(javaDefinitionFile, patchJavaDefinitionPreview(javaDefinition));
+  fs.writeFileSync(javaDefinitionFile, patchJavaDefinitionFailureMessage(patchJavaDefinitionPreview(javaDefinition)));
   fs.writeFileSync(entry, patched);
   return { checkout, upstreamCommit: base.codeOssCommit, sourceSha256: digest(patched) };
 }
@@ -196,7 +208,7 @@ function patchCompiledWorkbench(appRoot) {
   const gesturesPatched = patchMouseHandler(patchMouseController(patchCaretKeys(listPatched, true), true), true);
   const patched = patchDebugEditorActions(
     removeWelcomeRegistration(patchKeyboardDefaults(gesturesPatched, { compiled: true }), true), true);
-  const javaHoverPatched = patchBreakpointGutter(patchJavaDefinitionPreview(patched, true), true);
+  const javaHoverPatched = patchBreakpointGutter(patchJavaDefinitionFailureMessage(patchJavaDefinitionPreview(patched, true), true), true);
   fs.writeFileSync(entry, javaHoverPatched);
   return {
     entry: compiledEntry,
@@ -207,7 +219,7 @@ function patchCompiledWorkbench(appRoot) {
   };
 }
 
-module.exports = { base, installSourcePatch, patchCompiledWorkbench, compiledRegistration, patchListContextMenu, patchJavaDefinitionPreview };
+module.exports = { base, installSourcePatch, patchCompiledWorkbench, compiledRegistration, patchListContextMenu, patchJavaDefinitionPreview, patchJavaDefinitionFailureMessage };
 
 if (require.main === module) {
   const args = process.argv.slice(2);
