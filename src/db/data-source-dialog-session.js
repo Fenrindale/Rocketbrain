@@ -5,6 +5,7 @@ const {normalizeProfile}=require('./connection-profiles');
 const {providers,providerFor}=require('./data-source-provider-catalog');
 const {postgresJdbcEndpointUrl,parsePostgresJdbcEndpoint}=require('./postgresql-jdbc');
 const {mysqlJdbcEndpointUrl,parseMysqlJdbcEndpoint}=require('./mysql-jdbc-endpoint');
+const {sqlServerJdbcUrl}=require('./sqlserver-dialog-adapter');
 
 const tabs=Object.freeze(['General','Options','SSH/SSL','Schemas','Advanced']);
 const editable=new Set(['name','group','color','host','port','user','database','tls','ssh',
@@ -12,6 +13,7 @@ const editable=new Set(['name','group','color','host','port','user','database','
 const postgresEditable=new Set(['name','host','port','user','database','schema','postgresqlTls','ca','jar',
  'connectionType','jdbcUrl']);
 const sqliteEditable=new Set(['name','file','connectionType']);
+const sqlServerEditable=new Set(['name','host','port','database','user','jar','connectionType']);
 const passwordPolicies=new Set(['never','forSession','untilRestart','forever']);
 const clone=value=>structuredClone(value);
 const dialogFail=message=>Object.assign(new Error(message),{code:'ROCKETBRAIN_DIALOG'});
@@ -23,11 +25,14 @@ const newProfile=(provider,id)=>provider.dialogAdapter==='postgresql'
  ?{id,name:'New '+provider.name,host:'127.0.0.1',port:5432,user:'',database:'postgres',schema:'public',
    postgresqlTls:'loopback',ca:'',jar:'',connectionType:'default'}
  :provider.dialogAdapter==='sqlite'?{id,name:'New SQLite Data Source',file:'',connectionType:'default'}
+ :provider.dialogAdapter==='sqlserver'
+  ?{id,name:'New Microsoft SQL Server Data Source',host:'localhost',port:1433,
+    database:'',user:'',jar:'',connectionType:'default'}
  :{id,name:'@localhost',group:'',color:'none',host:'localhost',port:3306,user:'',database:'',
    provider:provider.dialogAdapter,connectionType:'default',tls:{mode:'disabled'},ssh:null};
 const legacyProvider=saved=>{
  if(saved.profile?.provider)return saved.profile.provider;
- if(['mysql','mariadb','postgresql','sqlite'].includes(saved.engine))return saved.engine;
+ if(['mysql','mariadb','postgresql','sqlite','sqlserver'].includes(saved.engine))return saved.engine;
  const version=typeof saved.observed?.serverVersion==='string'?saved.observed.serverVersion:'';
  return /mariadb/i.test(version)?'mariadb':/mysql/i.test(version)?'mysql':'mysql-family';
 };
@@ -92,7 +97,7 @@ function editMysqlProfile(row,patch){
  return profile;
 }
 
-function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,engine,startDuplicate=false,jdbcAdapter,sqliteAdapter}={}) {
+function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,engine,startDuplicate=false,jdbcAdapter,sqliteAdapter,sqlServerAdapter}={}) {
  if(!manager||typeof manager.list!=='function'||typeof manager.test!=='function'||
     typeof manager.save!=='function'||typeof manager.remove!=='function')throw Error('A connection profile manager is required.');
  const drafts=new Map(),removed=new Map(),engineLabels=new Map();
@@ -100,7 +105,8 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
  let driverId=null,closed=false,busy=false,dialogProblem=null,appliedChanges=0,lastApply=null;
 
  function savedRows(){return manager.list().concat(jdbcAdapter&&isTrusted()?jdbcAdapter.list():[],
-  sqliteAdapter&&isTrusted()?sqliteAdapter.list():[]);}
+  sqliteAdapter&&isTrusted()?sqliteAdapter.list():[],
+  sqlServerAdapter&&isTrusted()?sqlServerAdapter.list():[]);}
  function existing(id){return savedRows().find(row=>row.id===id)||null;}
  function entry(id){
   if(removed.has(id))return null;
@@ -153,6 +159,10 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
  function displayProfile(row){
   const profile=clone(row.profile);
   if(row.engine==='sqlite')return profile;
+  if(row.engine==='sqlserver'){
+   try{profile.jdbcUrl=sqlServerJdbcUrl(profile);}catch{profile.jdbcUrl='';}
+   return profile;
+  }
   if(row.engine==='postgresql'){
    profile.connectionType=profile.connectionType==='url-only'?'url-only':'default';
    if(profile.connectionType==='default'){
@@ -181,7 +191,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
     dirty:row.dirty,hasSavedPassword:row.hasSavedPassword===true,
     pendingRemoval:false})),
    drivers:providers.map(provider=>provider.name==='PostgreSQL'&&!jdbcAdapter||
-     provider.name==='SQLite'&&!sqliteAdapter
+     provider.name==='SQLite'&&!sqliteAdapter||provider.name==='Microsoft SQL Server'&&!sqlServerAdapter
     ?{...provider,dialogAdapter:null,rocketbrainDialogStatus:'separate-flow'}:provider),
    passwordPolicies:[
     {id:'never',enabled:true},{id:'forSession',enabled:false},
@@ -237,7 +247,8 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
    const provider=providerFor(request.provider||request.engine);
    if(!provider)throw Error('Choose a documented database provider.');
    if(!provider.dialogAdapter||provider.dialogAdapter==='postgresql'&&!jdbcAdapter||
-      provider.dialogAdapter==='sqlite'&&!sqliteAdapter){
+      provider.dialogAdapter==='sqlite'&&!sqliteAdapter||
+      provider.dialogAdapter==='sqlserver'&&!sqlServerAdapter){
     section='Drivers';driverId=provider.id;
     dialogProblem=providerProblem(provider);
     return snapshot();
@@ -246,7 +257,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
    const id=randomUUID();
    const profile=newProfile(provider,id);
    const row={profile,engine:provider.dialogAdapter,created:true,dirty:true,
-    passwordPolicy:['postgresql','sqlite'].includes(provider.dialogAdapter)?'never':'forever',
+    passwordPolicy:['postgresql','sqlite','sqlserver'].includes(provider.dialogAdapter)?'never':'forever',
     hasSavedPassword:false,test:null,problems:[]};
    drafts.set(id,row);engineLabels.set(id,provider.dialogAdapter);selected=id;
    section='Data Sources';tab='General';return snapshot();
@@ -254,7 +265,8 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
   if(action==='edit'){
    if(!request.values||typeof request.values!=='object'||Array.isArray(request.values)||
       Object.keys(request.values).some(key=>!(current()?.engine==='postgresql'?postgresEditable:
-       current()?.engine==='sqlite'?sqliteEditable:editable).has(key))||
+      current()?.engine==='sqlite'?sqliteEditable:
+      current()?.engine==='sqlserver'?sqlServerEditable:editable).has(key))||
       JSON.stringify(request.values).length>16384)throw Error('The data source edit contains unsupported or oversized fields.');
    const row=editableEntry(),values=clone(request.values);
    if(row.engine==='postgresql'){
@@ -271,9 +283,11 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
    }
    if(row.engine==='sqlite'&&Object.hasOwn(values,'connectionType')&&values.connectionType!=='default')
     throw dialogFail('Only an existing SQLite file in default connection mode is supported.');
-   row.profile=['postgresql','sqlite'].includes(row.engine)?{...row.profile,...values}:editMysqlProfile(row,values);
+   if(row.engine==='sqlserver'&&Object.hasOwn(values,'connectionType')&&values.connectionType!=='default')
+    throw dialogFail('Only default SQL Server connection mode is supported.');
+   row.profile=['postgresql','sqlite','sqlserver'].includes(row.engine)?{...row.profile,...values}:editMysqlProfile(row,values);
    if(row.engine==='postgresql'&&row.profile.connectionType==='default')delete row.profile.jdbcUrl;
-   if(row.engine!=='postgresql'&&row.profile.auth?.kind==='password-free')row.passwordPolicy='never';
+   if(!['postgresql','sqlite','sqlserver'].includes(row.engine)&&row.profile.auth?.kind==='password-free')row.passwordPolicy='never';
    row.dirty=true;
    row.test=null;row.problems=[];
    return snapshot();
@@ -282,6 +296,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
    if(!passwordPolicies.has(request.value))throw Error('Choose a supported password policy.');
    const row=editableEntry();
    if(row.engine==='sqlite'&&request.value!=='never')throw dialogFail('SQLite snapshot profiles do not store passwords.');
+   if(row.engine==='sqlserver'&&request.value!=='never')throw dialogFail('SQL Server passwords are not stored by this dialog. Choose Never.');
    if(row.profile.auth?.kind==='password-free'&&request.value!=='never')
     throw dialogFail('No auth cannot retain a database password. Choose Never.');
    row.passwordPolicy=request.value;row.dirty=true;
@@ -304,9 +319,9 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
    if(action==='test'){
     const row=current();if(!row)throw Error('Select a data source to test.');
     try{
-     const postgres=row.engine==='postgresql',sqlite=row.engine==='sqlite';
-     const backend=postgres?jdbcAdapter:sqlite?sqliteAdapter:manager;
-     const profile=postgres||sqlite?backend.normalize(row.profile):normalizeProfile(row.profile);
+     const postgres=row.engine==='postgresql',sqlite=row.engine==='sqlite',sqlserver=row.engine==='sqlserver';
+     const backend=postgres?jdbcAdapter:sqlite?sqliteAdapter:sqlserver?sqlServerAdapter:manager;
+     const profile=postgres||sqlite||sqlserver?backend.normalize(row.profile):normalizeProfile(row.profile);
      const result=await backend.test({profile:postgres?row.profile:profile,password:request.password,
       openBaoToken:request.openBaoToken,clientIdentityPassphrase:request.clientIdentityPassphrase,
       trustStorePassphrase:request.trustStorePassphrase,sshCredential:request.sshCredential});
@@ -333,24 +348,28 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
       throw dialogFail('PostgreSQL passwords are never stored by this dialog. Choose Never.');
      if(row.engine==='sqlite'&&row.passwordPolicy!=='never')
       throw dialogFail('SQLite snapshot profiles do not store passwords. Choose Never.');
-     if(!['postgresql','sqlite'].includes(row.engine)&&!['never','forever'].includes(row.passwordPolicy))
+     if(row.engine==='sqlserver'&&row.passwordPolicy!=='never')
+      throw dialogFail('SQL Server passwords are not stored by this dialog. Choose Never.');
+     if(!['postgresql','sqlite','sqlserver'].includes(row.engine)&&!['never','forever'].includes(row.passwordPolicy))
       throw dialogFail('The selected password lifetime is not implemented. Choose Never or Forever.');
      if(row.engine==='postgresql')jdbcAdapter.normalize(row.profile);
      else if(row.engine==='sqlite')sqliteAdapter.normalize(row.profile);
+     else if(row.engine==='sqlserver')sqlServerAdapter.normalize(row.profile);
      else normalizeProfile(row.profile);
      if(!row.created&&existing(id)?.revision!==row.revision)throw dialogFail('A data source changed since this dialog opened. Reopen it.');
     }
     for(const [id,removal] of removed){
-     const backend=removal.engine==='postgresql'?jdbcAdapter:removal.engine==='sqlite'?sqliteAdapter:manager;
+     const backend=removal.engine==='postgresql'?jdbcAdapter:removal.engine==='sqlite'?sqliteAdapter:
+      removal.engine==='sqlserver'?sqlServerAdapter:manager;
      await backend.remove({id,expectedRevision:removal.revision,disconnect:false});
      removed.delete(id);engineLabels.delete(id);appliedChanges++;batchApplied++;
     }
     for(const [id,row] of drafts){
      if(!row.dirty){drafts.delete(id);continue;}
-     const postgres=row.engine==='postgresql',sqlite=row.engine==='sqlite';
-     const profile=postgres||sqlite?row.profile:normalizeProfile(row.profile);
+     const postgres=row.engine==='postgresql',sqlite=row.engine==='sqlite',sqlserver=row.engine==='sqlserver';
+     const profile=postgres||sqlite||sqlserver?row.profile:normalizeProfile(row.profile);
      const credential=credentials[id]||{};
-     const result=await (postgres?jdbcAdapter:sqlite?sqliteAdapter:manager).save({profile,expectedRevision:row.revision,
+     const result=await (postgres?jdbcAdapter:sqlite?sqliteAdapter:sqlserver?sqlServerAdapter:manager).save({profile,expectedRevision:row.revision,
       password:credential.password,openBaoToken:credential.openBaoToken,
       clientIdentityPassphrase:credential.clientIdentityPassphrase,
       trustStorePassphrase:credential.trustStorePassphrase,sshCredential:credential.sshCredential,
@@ -377,10 +396,11 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
  if(!selectedId&&engine){
   const provider=providerFor(engine);
   if(provider?.dialogAdapter&&(provider.dialogAdapter!=='postgresql'||jdbcAdapter)&&
-    (provider.dialogAdapter!=='sqlite'||sqliteAdapter)){
+    (provider.dialogAdapter!=='sqlite'||sqliteAdapter)&&
+    (provider.dialogAdapter!=='sqlserver'||sqlServerAdapter)){
    const id=randomUUID();
    drafts.set(id,{profile:newProfile(provider,id),engine:provider.dialogAdapter,
-    created:true,dirty:true,passwordPolicy:['postgresql','sqlite'].includes(provider.dialogAdapter)?'never':'forever',
+    created:true,dirty:true,passwordPolicy:['postgresql','sqlite','sqlserver'].includes(provider.dialogAdapter)?'never':'forever',
     hasSavedPassword:false,test:null,problems:[]});
    engineLabels.set(id,provider.dialogAdapter);selected=id;
   }else if(provider){

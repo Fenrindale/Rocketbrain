@@ -22,7 +22,8 @@ const documented = [
  ['TiDB','basic'],['TmaxTibero','basic'],['Trino','basic'],['YugabyteDB','basic']
 ];
 
-const executable = new Map([['MySQL','mysql'],['MariaDB','mariadb'],['PostgreSQL','postgresql'],['SQLite','sqlite']]);
+const executable = new Map([['MySQL','mysql'],['MariaDB','mariadb'],['PostgreSQL','postgresql'],
+ ['SQLite','sqlite'],['Microsoft SQL Server','sqlserver']]);
 const delegated = new Map([
  ['PostgreSQL','rocketbrain.jdbc.addDriver'],['SQLite','rocketbrain.sqlite.open'],
  ['DuckDB','rocketbrain.duckdb.open'],['MongoDB','rocketbrain.mongodb.open']
@@ -33,6 +34,7 @@ const providers = Object.freeze(documented.map(([name,referenceTier],index)=>Obj
  dialogAdapter:executable.get(name)||null,
  legacyCommand:delegated.get(name)||null,
  rocketbrainDialogStatus:name==='PostgreSQL'?'jdbc-central':name==='SQLite'?'sqlite-file-central':
+  name==='Microsoft SQL Server'?'sqlserver-default-central':
   executable.has(name)?'mysql-family-draft':delegated.has(name)?'separate-flow':'unavailable'
 })));
 

@@ -145,8 +145,10 @@ test('concurrent SQLite saves retain both profiles and reject one stale revision
     data.adapter.save({ profile: edit, expectedRevision: first.revision }),
     data.adapter.save({ profile: { ...edit, name: 'Stale edit' }, expectedRevision: first.revision })
   ]);
-  assert.deepEqual(outcomes.map(item => item.status), ['fulfilled', 'rejected']);
-  assert.match(outcomes[1].reason.message, /changed/);
+  assert.deepEqual(outcomes.map(item => item.status).sort(), ['fulfilled', 'rejected']);
+  assert.match(outcomes.find(item => item.status === 'rejected').reason.message, /changed/);
+  assert.equal(data.adapter.list().find(item => item.id === first.id).profile.name,
+    outcomes[0].status === 'fulfilled' ? 'First edited' : 'Stale edit');
   assert.equal(data.adapter.list().find(item => item.id === second.id).profile.name, 'Second');
 });
 

@@ -3617,6 +3617,64 @@ test('PostgreSQL with a JDBC adapter stays in Data Sources and exposes driver se
   assert.equal(dialog(), undefined);
 });
 
+test('SQL Server Default dialog places host, authentication, database and local JAR in the central flow', async () => {
+  const manager = { list: () => [], async test() {}, async save() {}, async remove() {} };
+  const stored = new Map();
+  const sqlServer = { list: () => [...stored.values()].map(row => structuredClone(row)), normalize: value => value,
+    async test({ profile, password }) {
+      assert.equal(profile.host, 'db.example.org');
+      assert.equal(password, 'one-time');
+      return { database: profile.database, serverVersion: '16.0' };
+    },
+    async save({ profile, rememberPassword }) {
+      assert.equal(rememberPassword, false);
+      const row = { id: profile.id, profile: structuredClone(profile),
+        revision: 'revision-1', engine: 'sqlserver', hasSavedPassword: false };
+      stored.set(row.id, row); return row;
+    }, async remove() {} };
+  let session;
+  const workbench = createWorkbench('datagrip', false, 0, [], { externalCommands: {
+    'rocketbrain.connections.dialogOpen'(options) {
+      session = createDataSourceDialogSession(manager, { engine: options?.engine, sqlServerAdapter: sqlServer });
+      return { sessionId: 'sqlserver-central-session', ...session.snapshot() };
+    },
+    'rocketbrain.connections.dialogAction'(request) {
+      if (request.action === 'apply' || request.action === 'ok') assert.equal(Object.keys(request.credentialsById).length, 0);
+      return session.dispatch(request);
+    },
+    'rocketbrain.connections.sqlServerPickDriverJar'() { return 'C:\\drivers\\mssql-jdbc.jar'; }
+  } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.children.find(child => child.className.includes('rb-datasources-backdrop'))?.children[0];
+  const button = label => descendants(dialog()).find(child => child.tag === 'button' && child.textContent === label);
+  const input = label => descendants(dialog()).find(child => child.attributes.get('aria-label') === label);
+  await workbench.commands.executeCommand('rocketbrain.desktop.newDataSourceDialog');
+  button('Microsoft SQL Server').click(); await flush();
+  assert.equal(session.snapshot().selected.engine, 'sqlserver');
+  assert.equal(input('Driver').value, 'Microsoft SQL Server');
+  assert.equal(input('Host').value, 'localhost');
+  assert.equal(input('Port').value, '1433');
+  assert.equal(input('Authentication').value, 'user-password');
+  assert.equal(input('Save').value, 'never');
+  assert.equal(input('URL').readOnly, true);
+  assert.equal(button('URL only').disabled, true);
+  button('Advanced').click(); await flush();
+  button('Choose local JAR...').click(); await flush(); await flush();
+  assert.equal(session.snapshot().selected.profile.jar, 'C:\\drivers\\mssql-jdbc.jar');
+  button('General').click(); await flush();
+  for (const [label, value] of [['Host', 'db.example.org'], ['User', 'reader'], ['Database', 'app'],
+    ['Password', 'one-time']]) {
+    input(label).value = value; input(label).listeners.get('input')();
+  }
+  button('Test Connection').click(); await flush(); await flush();
+  assert.equal(session.snapshot().selected.test.ok, true);
+  assert.equal(stored.size, 0);
+  button('Apply').click(); await flush(); await flush();
+  assert.equal(stored.size, 1);
+  assert.equal(JSON.stringify([...stored.values()]).includes('one-time'), false);
+  button('Close').click(); await flush();
+});
+
 test('All Data Sources preserves observed Complete 31 and Other 23 menu rows', async () => {
   const calls = [];
   const overlay = JSON.parse(fs.readFileSync(path.join(__dirname,
