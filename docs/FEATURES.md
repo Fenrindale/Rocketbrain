@@ -22,6 +22,8 @@ DB 공급자 51종의 선택 목록 중 중앙 연결 화면의 실제 어댑터
 
 0.40.0 최종 격리 설치본에서는 같은 비공개 Enterprise 저장소의 Clone → Open/Trust → Java 가져오기 Continue 뒤 JDT 프로젝트 16개·소스 루트 44개를 확인했다. 별도 Maven 표본에서 Ctrl+클릭 선언 이동과 뒤로 가기를 직접 눌렀다. 원본 DataGrip에서 관찰한 Complete 31행·Other 23행을 설치본 메뉴와 대조했고, MySQL·MariaDB 기본 General 창의 Cancel 및 소유 실서버의 Test·Apply·재시험을 확인했다. 원본 IntelliJ의 동일 Clone/Java 결과와 원본 DataGrip의 Test/Apply 결과는 아직 대조하지 않았다. 오프라인 3,106건 중 2,798건 통과·308건 건너뜀·실패 0건, 설치본 호스트 6/6이다. [0.40.0 설치 검사](desktop-0400-package-verification-20261203.md)
 
+원본 DataGrip 2026.3의 격리 프로젝트와 소유 MySQL 8.4 서버에서 DB 탐색기 키 네 개를 실제로 눌렀다. `Ctrl+Shift+F5` 뒤 외부에서 추가한 테이블이 탐색기에 나타났고, `Ctrl+Alt+Shift+G`는 선택 테이블·소스의 DDL을 각각 복사했다. `Ctrl+Alt+Shift+B`는 테이블에서 새 DDL 콘솔을 열었으나 소스 선택에서는 화면 변화가 확인되지 않았다. `Ctrl+D`는 소스 복제 초안을 열었고 Cancel은 초안을 버렸으며 Apply 후 바꾼 이름이 남았다. 이는 **원본 설치본 관찰**이다. Rocketbrain 설치본의 같은 네 입력과 결과가 일치한다는 판정은 아니다. [원본 입력·화면 기록](datagrip-db-keys-cli-observation-20261203.md)
+
 **216개는 원본 제품의 전체 기능 목록이 아니라 이전에 선정한 주요 작업 주제다.** 현재 원본 화면·팝업·결과의 전수 관찰과 독립 앱의 같은 흐름 검증을 다시 진행한다. 과거 `implemented` 및 키맵 `linked` 표시를 전체 완성률로 해석하지 않는다. [전수조사 현황](reference-audit-status-20261202.md) · [목표와 완료 조건](parity-goal-plan-20261202.md) · [216행 정적 근거 원장](functional-parity-ledger-20261202.md) · [IDEA 120행 원본 관찰](idea-functional-inventory-20261202.md) · [DataGrip 96행 원본 관찰](datagrip-functional-inventory-20261202.md)
 
 아래 합계는 이전 확장과 제한된 범위 검증의 기록이다. 현재 독립 앱에서 쓸 수 있는 기능과 원본 제품의 동등성 판정은 [Desktop 기능 재점검](functional-parity-audit-20261201.md)에서 별도로 확인한다. 지원 범위와 공개 소스 경로는 [전체 판정 데이터](feature-status.json)에 있다.

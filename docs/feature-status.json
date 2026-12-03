@@ -133,6 +133,22 @@
     "originalDataGripMenuOverlay": "docs/datagrip-provider-menu-overlay-20261203.json",
     "originalDataGripMySqlMariaDbDefaultDialogObserved": true,
     "originalDataGripMySqlMariaDbDefaultDialogObservation": "docs/datagrip-mysql-mariadb-default-dialog-cli-observation-20261203.md",
+    "originalDataGripExplorerKeyInputObservation": {
+      "date": "2026-12-03",
+      "product": "DataGrip 2026.3 Windows",
+      "evidence": "docs/datagrip-db-keys-cli-observation-20261203.md",
+      "fixture": "owned disposable MySQL 8.4.13",
+      "directlyObservedKeyIds": ["KX-D-001", "KX-D-002", "KX-D-006", "KX-D-012"],
+      "contexts": {
+        "KX-D-001": "selected table copied 1,108-character DDL; selected data source copied 2,949-character DDL",
+        "KX-D-002": "selected table opened a new DDL console; selected data source showed no visible change in two attempts",
+        "KX-D-006": "selected data source refreshed the explorer from 7 to 8 tables after an external fixture DDL change",
+        "KX-D-012": "selected data source opened a duplicate draft; Cancel discarded the draft; Apply and Close preserved its edited name"
+      },
+      "unverified": ["source-context DDL-to-console effect", "Force Refresh cache internals and comparison with regular Refresh", "duplicate credential reuse", "MariaDB original behavior", "same-condition Rocketbrain installed parity"],
+      "sameConditionRocketbrainInstalledPairs": 0,
+      "fullProductParityVerified": false
+    },
     "databaseProviderP0OfficialBranchInventories": 7,
     "databaseProviderP0OfficialBranchEvidence": "docs/datagrip-p0-connection-branches-20261203.md",
     "databaseProviderP0ConnectionTypeCases": 19,

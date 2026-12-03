@@ -6,6 +6,8 @@
 
 각 행에 원본 진입점, 활성 조건, 대화창 또는 팝업, 입력과 취소, 오류 결과, 성공 결과, 재시작 뒤 상태의 7개 판정 칸을 두었다. 새 Craft 캡처는 DG-001·003·012·091·095의 **진입점 또는 정적 화면**에만 근거를 준다. 해당 버튼의 클릭 결과를 관찰한 뜻은 아니다. [이전 원본 캡처와 도구 한계](reference-datagrip-audit-20261201.md)에도 선행 화면 근거가 있다.
 
+**2026-12-03 후속 관찰:** 격리 DataGrip 2026.3과 소유 MySQL 8.4 서버에서 DB 탐색기의 키 네 개(KX-D-001·002·006·012)를 직접 눌렀다. DG-015와 연결되는 소스 복제의 초안·Cancel·Apply, DG-019와 연결되는 외부 테이블 추가 뒤 Force Refresh, DG-023과 연결되는 테이블·소스 DDL 복사와 테이블 DDL 콘솔의 화면 결과를 확인했다. 소스 선택에서 DDL 콘솔 입력은 눈에 보이는 변화가 없었고, 복제 비밀번호 재사용·다른 DBMS·Rocketbrain 설치본의 동일 조건 결과는 확인하지 않았다. 이 관찰은 기존 96행의 구현 등급이나 전체 흐름 동등성 0행을 바꾸지 않는다. [입력·화면 기록](datagrip-db-keys-cli-observation-20261203.md)
+
 ## 새 원본 화면 관찰
 
 Craft Anything CLI 0.6.1을 클린룸 모드로 실행하고 DataGrip 2026.3의 설정·시스템·플러그인·로그를 새 D 드라이브 시험 프로필로 나눴다. 첫 실행 Import Settings 화면의 Craft 증거는 ev_939981b244a015ac02e09f39ea50d10f3afc1ca86a86b7a0072a149b7fbd1b63이다. 635×504 화면 중앙에 JetBrains IDEs·Visual Studio Code·Skip Import, 오른쪽 아래 Other Options가 보였다. 접근성 트리는 창과 기본 제어 6노드만 반환했다.
@@ -14,7 +16,7 @@ Craft Anything CLI 0.6.1을 클린룸 모드로 실행하고 DataGrip 2026.3의 
 
 새 격리 프로필로 한 번 더 첫 실행과 기본 화면을 촬영했다. Craft 증거는 첫 실행 ev_5547420413e0ede51f5b64371cba6a1983c3999cb1650f2a6921c417755a0dba, 기본 화면 ev_fc82586524d812a95f6371c27ca76b8d42eaf0262dc221593090ff2623e595ec·ev_ae5052fe1654268c2b17fde94786e285ce6a586de964b1777b903d0b28d58158이다. New Data Source 선택창을 열기 위한 CLI 보조 입력은 대상 PID·실행 경로·전경 창을 검사했고, 다른 앱이 전경이어서 클릭 전에 거부됐다.
 
-원본 PNG는 저장소 밖 D 드라이브 시험 폴더에만 보관했다. **원본 DataGrip 클릭 입력은 0건**이었다. 두 번째 화면이 나타난 사실을 Skip Import를 눌러 얻은 결과로 해석하지 않는다. Craft 촬영 후 시험 DataGrip 프로세스는 종료됐다. Rocketbrain 최신 설치본과 같은 화면 상태의 직접 대조도 아직 하지 않았다.
+원본 PNG는 저장소 밖 D 드라이브 시험 폴더에만 보관했다. **이 최초 촬영 시점의 원본 DataGrip 클릭 입력은 0건**이었다. 두 번째 화면이 나타난 사실을 Skip Import를 눌러 얻은 결과로 해석하지 않는다. Craft 촬영 후 시험 DataGrip 프로세스는 종료됐다. Rocketbrain 최신 설치본과 같은 화면 상태의 직접 대조도 아직 하지 않았다. 후속 키 입력은 위 별도 기록에 있다.
 
 공식 DataGrip 2026.3 [도움말 사이트맵](https://www.jetbrains.com/help/datagrip/2026.3/sitemap.xml)의 **557개 문서 URL**을 수집해 기존 등록부가 참조한 52개 고유 URL과 대조했다. 49개는 2026.3 도움말에, 3개는 JetBrains 공식 제품 페이지에 있다. 행 단위로는 **91/96행**의 대표 문서가 버전 고정 도움말에 연결된다. 이는 문서 존재 검사이며 원본 앱 동작 관찰은 아니다. 요청한 2026.3/llms.txt는 404였고 버전 없는 llms.txt는 Getting Started로 이동하므로 사이트맵을 목차로 사용했다.
 

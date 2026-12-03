@@ -6,10 +6,10 @@
 | --- | ---: | --- |
 | 이전 기능표 | IntelliJ IDEA 120행, DataGrip 96행 | 216행 모두 기존 소스·인용 근거와 대조. 원본과 같은 전체 작업 흐름을 설치본에서 검증한 행은 0개. |
 | 공식 문서 목차 | IntelliJ IDEA 2026.3 문서 1,244개, DataGrip 2026.3 문서 557개 | IntelliJ 1,244개와 DataGrip 557개의 공식 본문·SHA를 모두 확보해 1차 선별했다. 이 수치는 원본 제품의 모든 메뉴·팝업·입력 결과를 직접 확인한 수가 아니다. |
-| 원본 설치본 조작 | IntelliJ Clone Repository 일부·단일 POM 신뢰 창·Settings 세 페이지와 변경 없는 Cancel, DataGrip PostgreSQL 데이터 소스 창·공급자 메뉴의 제한적 입력 | 오류·성공·재시작까지 원본과 Rocketbrain이 같은 조건으로 완료한 관문은 0개. |
+| 원본 설치본 조작 | IntelliJ Clone Repository 일부·단일 POM 신뢰 창·Settings 세 페이지와 변경 없는 Cancel, DataGrip PostgreSQL 데이터 소스 창·공급자 메뉴의 제한적 입력, 소유 MySQL 연결에서 DB 탐색기 키 4개 입력 | DB 탐색기 키의 원본 결과만 확인했다. 오류·성공·재시작까지 원본과 Rocketbrain이 같은 조건으로 완료한 관문은 0개. |
 | 독립 흐름 후보 | 보충 15작업군, IntelliJ 순신규 124작업군, DataGrip 42작업군 | 공식 문서 기반 181개 작업군에 수용 기준을 적었다. 원본 설치본과의 전체 흐름 검증을 뜻하지 않는다. |
 | DataGrip 공급자 | 공식 [Complete 계열 29종, Basic 22종](https://www.jetbrains.com/help/datagrip/2026.3/managing-data-sources.html); 원본 Complete 메뉴 31행·`Other` 23행 | 51개 계열의 연결·탐색·질의·그리드 적용성과 직접 메뉴 진입을 별도로 추적한다. [메뉴 오버레이](datagrip-provider-menu-overlay-20261203.json)의 Amazon Aurora MySQL·Azure Synapse Analytics는 클라우드 진입 변형이고 `Couchbase Server`는 공식 `Couchbase Query Service`의 별칭 후보로 남겼다. `Other`의 InfluxDB는 메뉴에 보였으나 공급자 기능은 미확인이다. Complete도 모든 단계 지원을 뜻하지 않는다. Basic은 JDBC 메타데이터·SQL 2016 중심 계약이며 MySQL/MariaDB의 과거 시험 범위도 전 기능 동등성으로 확장하지 않는다. |
-| Windows 키맵 | 공식 Windows 요약표의 고유 할당 400개와 상세 문서의 표 밖 후보 최소 34개 | 0.28.1 설치본에서 같은 화면과 결과까지 다시 누른 항목은 0개. Settings의 전체 Keymap 수는 아직 확인하지 못했다. |
+| Windows 키맵 | 공식 Windows 요약표의 고유 할당 400개와 상세 문서의 표 밖 후보 최소 34개 | 표 밖 DataGrip 후보 4개(KX-D-001·002·006·012)는 원본 설치본에서 직접 눌렀다. 현재 Rocketbrain 설치본에서 같은 화면과 결과까지 다시 누른 전체 집계는 미확정이며, 원본과의 동일 조건 완료는 0개다. Settings의 전체 Keymap 수는 아직 확인하지 못했다. |
 | 통합 요구사항 원장 | 기존 기능 주제 216개, 독립 워크플로 그룹 181개, 선택된 P0 화면 계약 30개 | ID와 원본 문서 근거를 분리했다. 기존 기능 216개·보충 흐름 15개에 공식 문서 기반 상세 7관문 계약을 작성했다. 현재 원본·Rocketbrain 동일 조건 완료 0관문. |
 
 ## 확인된 높은 우선순위 차이
@@ -40,6 +40,7 @@
 - IntelliJ의 View 상태 전환 10개와 DataGrip의 DG-095 상태 15개를 메뉴·설정·재시작 관문으로 나눴다. Rocketbrain 소스에는 일부 토글과 레이아웃 저장 명령이 있으나, 세 가지 Main Menu 배치와 도구창별 모드·크기 등의 원본 결과는 아직 대조되지 않았다. [현재 진입 경로 정적 대조](view-customization-route-audit-20261202.md)
 - IntelliJ 합성 프로젝트의 잠금 해제 뒤 Craft CLI로 톱니 메뉴의 `Settings…` 행을 눌러 Appearance·Keymap·Editor > General > Appearance와 값 변경 없는 Cancel 결과를 직접 확인했다. `Ctrl+Alt+S` 키 작동, Editor Tabs, View Mode 내부, Apply·재시작은 아직 미관찰이다. [입력·화면 증거](idea-settings-cli-observation-20261203.md)
 - DataGrip 상세 문서는 `Ctrl+Alt+Shift+F`에 Database Explorer의 전체 검색, 데이터 그리드의 WHERE/ORDER BY 필터 표시, 같은 그리드의 Full-Text Search를 각각 적는다. 그리드 안의 두 설명이 어떤 상태에서 갈리는지는 문서만으로 확정되지 않는다. 현재 Rocketbrain `desktop/keyboard-defaults.cjs`는 데이터베이스 작업공간에서 이 키를 전체 검색 명령 하나에 연결한다. [키맵 후속 조사](keymap-scope-followup-20261202.md)
+- 원본 DataGrip의 DB 탐색기에서 소유 MySQL 연결을 선택하고 KX-D-001·002·006·012를 직접 눌렀다. DDL 복사는 테이블·소스에서, DDL 콘솔은 테이블에서, Force Refresh는 새 외부 테이블의 재탐색에서, 소스 복제는 Cancel·Apply 결과까지 확인했다. 소스 선택의 DDL 콘솔은 화면 변화가 없었고 Rocketbrain 설치본과의 동일 조건 비교는 남아 있다. [원본 입력 기록](datagrip-db-keys-cli-observation-20261203.md)
 - 12월 2일 Craft Anything CLI 0.6.1 점검 당시에는 원본 프로그램 프로세스가 없고 Windows가 잠겨 새 원본 클릭은 0건이었다. 이후 원본 DataGrip의 Complete 31행·Other 23행과 MySQL·MariaDB 기본 연결창을 직접 관찰했다. [당시 CLI 점검](craft-cli-observation-20261202.md) · [새 메뉴 관찰](datagrip-other-submenu-cli-observation-20261203.md) · [기본 연결창](datagrip-mysql-mariadb-default-dialog-cli-observation-20261203.md)
 
 ## 다음 판정 관문
