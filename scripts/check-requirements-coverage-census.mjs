@@ -290,11 +290,13 @@ const p1DocumentedConnectionTypes = new Map([
   ['DuckDB', ['default', 'in-memory', 'url-only']],
   ['Google BigQuery', ['default', 'url-only']],
   ['H2', ['remote', 'in-memory', 'embedded', 'url-only']],
+  ['HSQLDB', ['local-embedded', 'local-in-memory', 'local-url-only',
+    'remote-default', 'remote-url-only']],
   ['MongoDB', ['default', 'atlas-srv', 'url-only']],
   ['Redis', ['standalone', 'cluster', 'url-only']],
   ['Snowflake', ['default', 'url-only']],
 ]);
-assert.equal(p1DocumentedConnectionTypes.size, 11);
+assert.equal(p1DocumentedConnectionTypes.size, 12);
 const p2DocumentedConnectionTypes = new Map([
   ['Apache Cassandra', ['default', 'url-only']],
   ['Apache Hive', ['default', 'url-only']],
@@ -303,8 +305,12 @@ const p2DocumentedConnectionTypes = new Map([
   ['Couchbase Query Service', ['default', 'url-only']],
   ['Exasol', ['default', 'url-only']],
   ['Greenplum', ['default', 'url-only']],
+  ['IBM Db2 LUW', ['db2-type-4', 'db2-type-2', 'db2-url-only',
+    'db2-legacy-type-4', 'db2-legacy-type-2', 'db2-legacy-url-only',
+    'jtopen-default', 'jtopen-url-only']],
+  ['Sybase ASE', ['sybase-default', 'sybase-url-only', 'jtds-default', 'jtds-url-only']],
 ]);
-assert.equal(p2DocumentedConnectionTypes.size, 7);
+assert.equal(p2DocumentedConnectionTypes.size, 9);
 const p0DocumentedPorts = new Map([
   ['MariaDB', 3306], ['Microsoft SQL Server', 1433],
   ['Microsoft SQL Server LocalDB', null], ['MySQL', 3306],
@@ -314,12 +320,13 @@ const p1DocumentedPorts = new Map([
   ['Amazon DocumentDB', 27017], ['Amazon DynamoDB', null],
   ['Amazon Redshift', 5439], ['Apache Derby', 1527],
   ['Azure SQL Database', 10000], ['DuckDB', null], ['Google BigQuery', 443],
-  ['H2', 9092], ['MongoDB', 27017], ['Redis', 6379], ['Snowflake', 443],
+  ['H2', 9092], ['HSQLDB', 9001], ['MongoDB', 27017], ['Redis', 6379], ['Snowflake', 443],
 ]);
 const p2DocumentedPorts = new Map([
   ['Apache Cassandra', 9042], ['Apache Hive', 10000],
   ['ClickHouse', 8123], ['CockroachDB', 26257],
   ['Couchbase Query Service', 11210], ['Exasol', null], ['Greenplum', 5432],
+  ['IBM Db2 LUW', 50000], ['Sybase ASE', 5000],
 ]);
 let p0BranchAcceptanceCases = 0;
 let p1BranchAcceptanceCases = 0;
@@ -569,6 +576,37 @@ for (const [index, contract] of connectionContracts.entries()) {
     assert.ok(detail.providerSpecificBranches.some((branch) => branch.includes('gsslib=sspi')));
     assert.ok(detail.urlExamples.includes('jdbc:postgresql://127.0.0.1:5432/myDatabase'));
   }
+  if (contract.provider === 'HSQLDB') {
+    assert.equal(contract.priority, 'P1');
+    assert.deepEqual(detail.connectionTypes.map((branch) => branch.driverLabel),
+      ['HSQLDB (Local)', 'HSQLDB (Local)', 'HSQLDB (Local)',
+        'HSQLDB (Remote)', 'HSQLDB (Remote)']);
+    assert.ok(detail.connectionTypes[0].fields.includes('If Exists'));
+    assert.ok(detail.documentationConfidence.ifExistsSemantics.startsWith('ambiguous:'));
+    assert.ok(detail.documentationConfidence.urlOnlyCredentialVisibility.startsWith('uncertain:'));
+    assert.ok(detail.urlExamples.includes('jdbc:hsqldb:mem:myDatabase'));
+  }
+  if (contract.provider === 'IBM Db2 LUW') {
+    assert.equal(contract.priority, 'P2');
+    assert.deepEqual(detail.connectionTypes.map((branch) => branch.driverLabel),
+      ['IBM Db2', 'IBM Db2', 'IBM Db2',
+        'IBM Db2 for 9.X, 10.X', 'IBM Db2 for 9.X, 10.X', 'IBM Db2 for 9.X, 10.X',
+        'IBM Db2 (JTOpen)', 'IBM Db2 (JTOpen)']);
+    assert.ok(detail.documentationConfidence.jtopenCompatibility.startsWith('uncertain:'));
+    assert.ok(detail.documentationConfidence.legacyDriverVersions.startsWith('uncertain:'));
+    assert.ok(detail.connectionTypes[1].fields.includes('Database'));
+    assert.ok(detail.urlExamples.includes('jdbc:as400://127.0.0.1:50000/myDatabase'));
+  }
+  if (contract.provider === 'Sybase ASE') {
+    assert.equal(contract.priority, 'P2');
+    assert.deepEqual(detail.authenticationByConnectionType['sybase-default'],
+      ['User & Password', 'No auth']);
+    assert.deepEqual(detail.authenticationByConnectionType['jtds-default'],
+      ['User & Password', 'Domain credentials', 'No auth']);
+    assert.deepEqual(detail.conditionalFieldsByAuthentication['Domain credentials'], ['Domain']);
+    assert.ok(detail.documentationConfidence.domainCredentials.startsWith('ambiguous:'));
+    assert.ok(detail.providerSpecificBranches.some((branch) => branch.includes('not a fifth Connection type')));
+  }
   if (contract.provider === 'Amazon DynamoDB') {
     assert.ok(detail.documentationConfidence.urlOnlyProfileVisibility.startsWith('ambiguous:'));
     assert.ok(detail.conditionalFieldsByAuthentication['AWS Profile'].includes('Profile'));
@@ -636,7 +674,8 @@ for (const [index, contract] of connectionContracts.entries()) {
   if (['Amazon DocumentDB', 'Amazon DynamoDB', 'Amazon Redshift',
     'Apache Cassandra', 'Apache Derby', 'Apache Hive', 'ClickHouse',
     'CockroachDB', 'Couchbase Query Service', 'Exasol', 'Greenplum',
-    'Google BigQuery', 'H2', 'MongoDB', 'Redis'].includes(contract.provider)) {
+    'Google BigQuery', 'H2', 'HSQLDB', 'IBM Db2 LUW', 'MongoDB',
+    'Redis', 'Sybase ASE'].includes(contract.provider)) {
     assert.deepEqual(Object.keys(detail.modeOutcomeQuestions),
       detail.connectionTypes.map((branch) => branch.key));
     assert.ok(detail.documentationConfidence.installedUiAndResults.startsWith('unknown:'));
@@ -674,9 +713,9 @@ for (const [index, contract] of connectionContracts.entries()) {
 }
 assert.equal(p0BranchAcceptanceCases, 19,
   'P0 documented connection modes must not be conflated with 357 paired gates');
-assert.equal(p1BranchAcceptanceCases, 31,
+assert.equal(p1BranchAcceptanceCases, 36,
   'P1 documented connection modes must not be conflated with 357 paired gates');
-assert.equal(p2BranchAcceptanceCases, 14,
+assert.equal(p2BranchAcceptanceCases, 26,
   'P2 documented connection modes must not be conflated with 357 paired gates');
 assert.equal(ledger.counts.providerConnectionCurrentPairedObservedGateCells,
   connectionContracts.reduce((total, row) => total + gateKeys.filter((gate) =>

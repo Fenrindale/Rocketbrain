@@ -6352,18 +6352,679 @@
       "supportTier": "complete",
       "priority": "P1",
       "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/hsqldb.html",
-      "additionalOfficialUrls": [],
+      "additionalOfficialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/configuring-ssh-and-ssl.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html"
+      ],
       "documentedVariantKeys": [
-        "local",
-        "remote"
+        "local-embedded",
+        "local-in-memory",
+        "local-url-only",
+        "remote-default",
+        "remote-url-only",
+        "if-exists"
       ],
       "documentationScope": "provider-article-with-selected-branch-seeds",
       "unresolvedProviderDetails": [
-        "complete-authentication-and-connection-branch-inventory",
-        "all-default-field-values",
-        "driver-acquisition",
-        "error-and-persistence-results"
+        "actual Local/Remote driver switch, mode order, URL-only credential controls and If Exists semantics",
+        "file chooser, disk creation, in-memory lifetime and remote connection failure outcomes",
+        "driver acquisition, Test/Apply/OK/Cancel/Escape and failure-state retention",
+        "selected driver, path, database, schema and credential policy after restart"
       ],
+      "officialDocumentedConnectionDetails": {
+        "evidenceKind": "official-2026.3-documentation",
+        "entryRoutes": [
+          "File > New > Data Source > provider",
+          "Database Explorer > New > Data Source > provider",
+          "Data Sources and Drivers > Add > provider"
+        ],
+        "dialogTabs": [
+          "General",
+          "Options",
+          "SSH/SSL",
+          "Schemas",
+          "Advanced"
+        ],
+        "driverPreparation": [
+          "select default or another configured driver",
+          "download missing driver files or add custom driver JAR files"
+        ],
+        "commonDialogBranchSeeds": {
+          "credentialStorage": [
+            "Never",
+            "Until restart",
+            "For session",
+            "Forever"
+          ],
+          "credentialStorageSemantics": {
+            "Never": "prompt on every database connection",
+            "Until restart": "retain for this DataGrip process only",
+            "For session": "retain until the database connection is deactivated",
+            "Forever": "retain in DataGrip password storage across restarts"
+          },
+          "credentialStorageSettingsAction": "IDE Passwords Settings",
+          "passwordInput": [
+            "blank password",
+            "Set Empty context action"
+          ],
+          "ssh": [
+            "Use SSH tunnel",
+            "SSH configuration",
+            "local port"
+          ],
+          "ssl": [
+            "Use SSL",
+            "CA file or truststore",
+            "client certificate and key",
+            "Require",
+            "Verify CA",
+            "Full Verification"
+          ],
+          "advanced": [
+            "driver properties",
+            "VM options",
+            "environment variables"
+          ],
+          "finish": [
+            "Test Connection",
+            "Schemas selection",
+            "OK",
+            "Database Explorer data source"
+          ]
+        },
+        "commonSources": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/configuring-ssh-and-ssl.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html"
+        ],
+        "scopeCaution": "Common-dialog controls are documented globally; exact provider-conditional visibility, defaults and outcomes require installed observation.",
+        "documentationConfidence": {
+          "modesFieldsAndAuthentication": "high: the 2026.3 article separates Local and Remote drivers and their connection types",
+          "ifExistsSemantics": "ambiguous: the connection steps and General-property table disagree on selected versus deselected If Exists behavior",
+          "urlOnlyCredentialVisibility": "uncertain: URL only says only URL, while its procedure also lists Authentication, User and Password",
+          "installedUiAndResults": "unknown: original and Rocketbrain have not been paired"
+        },
+        "supportedServerVersions": "2.3-2.7",
+        "defaultPort": 9001,
+        "connectionTypes": [
+          {
+            "key": "local-embedded",
+            "driverLabel": "HSQLDB (Local)",
+            "uiLabel": "Embedded",
+            "fields": [
+              "Path",
+              "Database",
+              "If Exists",
+              "URL"
+            ],
+            "urlBehavior": "Path and Database generate an editable jdbc:hsqldb:file: URL; If Exists can affect its suffix"
+          },
+          {
+            "key": "local-in-memory",
+            "driverLabel": "HSQLDB (Local)",
+            "uiLabel": "In-memory",
+            "fields": [
+              "Database",
+              "URL"
+            ],
+            "urlBehavior": "Database generates an editable jdbc:hsqldb:mem: URL"
+          },
+          {
+            "key": "local-url-only",
+            "driverLabel": "HSQLDB (Local)",
+            "uiLabel": "URL only",
+            "fields": [
+              "User",
+              "Password",
+              "URL"
+            ],
+            "urlBehavior": "entered JDBC URL is used as is and retained in plain text"
+          },
+          {
+            "key": "remote-default",
+            "driverLabel": "HSQLDB (Remote)",
+            "uiLabel": "default",
+            "fields": [
+              "Host",
+              "Port",
+              "Database",
+              "URL"
+            ],
+            "urlBehavior": "Host, Port and Database generate an editable jdbc:hsqldb:hsql:// URL"
+          },
+          {
+            "key": "remote-url-only",
+            "driverLabel": "HSQLDB (Remote)",
+            "uiLabel": "URL only",
+            "fields": [
+              "User",
+              "Password",
+              "URL"
+            ],
+            "urlBehavior": "entered JDBC URL is used as is and retained in plain text"
+          }
+        ],
+        "authenticationByConnectionType": {
+          "local-embedded": [
+            "User & Password",
+            "No auth"
+          ],
+          "local-in-memory": [
+            "User & Password",
+            "No auth"
+          ],
+          "local-url-only": [
+            "User & Password",
+            "No auth"
+          ],
+          "remote-default": [
+            "User & Password",
+            "No auth"
+          ],
+          "remote-url-only": [
+            "User & Password",
+            "No auth"
+          ]
+        },
+        "conditionalFieldsByAuthentication": {
+          "User & Password": [
+            "User",
+            "Password"
+          ],
+          "No auth": []
+        },
+        "providerSpecificBranches": [
+          "HSQLDB (Local) offers Embedded, In-memory and URL only; HSQLDB (Remote) offers default and URL only.",
+          "Embedded has a Path file or folder chooser, Database name and If Exists checkbox. The article contradicts itself about the selected-checkbox behavior, so that behavior is unresolved.",
+          "In-memory uses jdbc:hsqldb:mem:<database_name>; its lifetime across connections and IDE restart is not documented here.",
+          "Remote default uses Host, Port (article default 9001), Database and jdbc:hsqldb:hsql:// URL.",
+          "Both URL-only procedures list User, Password and Authentication despite the summary saying URL only; actual conditional visibility needs installed observation.",
+          "URL only retains the entered JDBC URL in plain text in settings, data source information and logs."
+        ],
+        "documentedOutcomeFlow": {
+          "test": "Test Connection link checks the supplied details.",
+          "scope": "Schemas can add databases and schemas beyond the defaults.",
+          "save": "OK creates a data source in Database Explorer."
+        },
+        "modeOutcomeQuestions": {
+          "local-embedded": {
+            "testCancel": "After choosing Path, Database or If Exists, what do Test, Apply, OK, Cancel and Escape retain or create on disk?",
+            "errorSuccessRestart": "What happens for a missing file and both If Exists states, what Explorer node succeeds, and which path and flag survive restart?"
+          },
+          "local-in-memory": {
+            "testCancel": "After editing Database or URL, what do Test, Apply, OK, Cancel and Escape retain or create in memory?",
+            "errorSuccessRestart": "How do an invalid memory name and lost connection appear, what Explorer node succeeds, and what survives restart?"
+          },
+          "local-url-only": {
+            "testCancel": "Are User and Password visible beside URL, and what do Test, Apply, OK, Cancel and Escape retain after editing them?",
+            "errorSuccessRestart": "How do malformed file or memory URL and authentication failure appear, what succeeds, and which URL settings survive restart?"
+          },
+          "remote-default": {
+            "testCancel": "After editing Host, Port, Database or authentication, what do Test, Apply, OK, Cancel and Escape retain?",
+            "errorSuccessRestart": "How do an unreachable server, wrong port or database appear, what Explorer node succeeds, and which settings survive restart?"
+          },
+          "remote-url-only": {
+            "testCancel": "Are User and Password visible beside URL, and what do Test, Apply, OK, Cancel and Escape retain after editing them?",
+            "errorSuccessRestart": "How do malformed remote URL and authentication failure appear, what succeeds, and which URL settings survive restart?"
+          }
+        },
+        "urlExamples": [
+          "jdbc:hsqldb:file:/example/db/myDatabase;ifexists=true",
+          "jdbc:hsqldb:mem:myDatabase",
+          "jdbc:hsqldb:hsql://127.0.0.1:9001/myDatabase"
+        ],
+        "unresolvedForInstalledComparison": [
+          "actual Local/Remote driver switch, mode order, URL-only credential controls and If Exists semantics",
+          "file chooser, disk creation, in-memory lifetime and remote connection failure outcomes",
+          "driver acquisition, Test/Apply/OK/Cancel/Escape and failure-state retention",
+          "selected driver, path, database, schema and credential policy after restart"
+        ],
+        "referenceArticleHtmlSha256": "70c492d18e29ff5483e28e04375fba4bf8224baccd160fa231d963528eddc882",
+        "documentedBranchAcceptanceCases": [
+          {
+            "id": "DG-PROV-CONNECT-016/mode/local-embedded",
+            "connectionTypeKey": "local-embedded",
+            "documentedConnectionTypeLabel": "Embedded",
+            "documentedDriverLabel": "HSQLDB (Local)",
+            "documentedFieldNames": [
+              "Path",
+              "Database",
+              "If Exists",
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [
+              "User & Password",
+              "No auth"
+            ],
+            "authenticationEvidence": "listed-in-provider-article",
+            "documentedUrlBehavior": "Path and Database generate an editable jdbc:hsqldb:file: URL; If Exists can affect its suffix",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/hsqldb.html",
+            "sourceArticleHtmlSha256": "70c492d18e29ff5483e28e04375fba4bf8224baccd160fa231d963528eddc882",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "Embedded",
+                  "fieldNames": [
+                    "Path",
+                    "Database",
+                    "If Exists",
+                    "URL"
+                  ],
+                  "driverLabel": "HSQLDB (Local)"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [
+                    "User & Password",
+                    "No auth"
+                  ],
+                  "evidence": "listed",
+                  "conditionalFieldsByAuthentication": {
+                    "User & Password": [
+                      "User",
+                      "Password"
+                    ],
+                    "No auth": []
+                  }
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "Path and Database generate an editable jdbc:hsqldb:file: URL; If Exists can affect its suffix"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add databases and schemas beyond the defaults.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "After choosing Path, Database or If Exists, what do Test, Apply, OK, Cancel and Escape retain or create on disk?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add databases and schemas beyond the defaults.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "What happens for a missing file and both If Exists states, what Explorer node succeeds, and which path and flag survive restart?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          },
+          {
+            "id": "DG-PROV-CONNECT-016/mode/local-in-memory",
+            "connectionTypeKey": "local-in-memory",
+            "documentedConnectionTypeLabel": "In-memory",
+            "documentedDriverLabel": "HSQLDB (Local)",
+            "documentedFieldNames": [
+              "Database",
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [
+              "User & Password",
+              "No auth"
+            ],
+            "authenticationEvidence": "listed-in-provider-article",
+            "documentedUrlBehavior": "Database generates an editable jdbc:hsqldb:mem: URL",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/hsqldb.html",
+            "sourceArticleHtmlSha256": "70c492d18e29ff5483e28e04375fba4bf8224baccd160fa231d963528eddc882",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "In-memory",
+                  "fieldNames": [
+                    "Database",
+                    "URL"
+                  ],
+                  "driverLabel": "HSQLDB (Local)"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [
+                    "User & Password",
+                    "No auth"
+                  ],
+                  "evidence": "listed",
+                  "conditionalFieldsByAuthentication": {
+                    "User & Password": [
+                      "User",
+                      "Password"
+                    ],
+                    "No auth": []
+                  }
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "Database generates an editable jdbc:hsqldb:mem: URL"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add databases and schemas beyond the defaults.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "After editing Database or URL, what do Test, Apply, OK, Cancel and Escape retain or create in memory?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add databases and schemas beyond the defaults.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "How do an invalid memory name and lost connection appear, what Explorer node succeeds, and what survives restart?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          },
+          {
+            "id": "DG-PROV-CONNECT-016/mode/local-url-only",
+            "connectionTypeKey": "local-url-only",
+            "documentedConnectionTypeLabel": "URL only",
+            "documentedDriverLabel": "HSQLDB (Local)",
+            "documentedFieldNames": [
+              "User",
+              "Password",
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [
+              "User & Password",
+              "No auth"
+            ],
+            "authenticationEvidence": "listed-in-provider-article",
+            "documentedUrlBehavior": "entered JDBC URL is used as is and retained in plain text",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/hsqldb.html",
+            "sourceArticleHtmlSha256": "70c492d18e29ff5483e28e04375fba4bf8224baccd160fa231d963528eddc882",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "URL only",
+                  "fieldNames": [
+                    "User",
+                    "Password",
+                    "URL"
+                  ],
+                  "driverLabel": "HSQLDB (Local)"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [
+                    "User & Password",
+                    "No auth"
+                  ],
+                  "evidence": "listed",
+                  "conditionalFieldsByAuthentication": {
+                    "User & Password": [
+                      "User",
+                      "Password"
+                    ],
+                    "No auth": []
+                  }
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "entered JDBC URL is used as is and retained in plain text"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add databases and schemas beyond the defaults.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "Are User and Password visible beside URL, and what do Test, Apply, OK, Cancel and Escape retain after editing them?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add databases and schemas beyond the defaults.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "How do malformed file or memory URL and authentication failure appear, what succeeds, and which URL settings survive restart?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          },
+          {
+            "id": "DG-PROV-CONNECT-016/mode/remote-default",
+            "connectionTypeKey": "remote-default",
+            "documentedConnectionTypeLabel": "default",
+            "documentedDriverLabel": "HSQLDB (Remote)",
+            "documentedFieldNames": [
+              "Host",
+              "Port",
+              "Database",
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [
+              "User & Password",
+              "No auth"
+            ],
+            "authenticationEvidence": "listed-in-provider-article",
+            "documentedUrlBehavior": "Host, Port and Database generate an editable jdbc:hsqldb:hsql:// URL",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/hsqldb.html",
+            "sourceArticleHtmlSha256": "70c492d18e29ff5483e28e04375fba4bf8224baccd160fa231d963528eddc882",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "default",
+                  "fieldNames": [
+                    "Host",
+                    "Port",
+                    "Database",
+                    "URL"
+                  ],
+                  "driverLabel": "HSQLDB (Remote)"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [
+                    "User & Password",
+                    "No auth"
+                  ],
+                  "evidence": "listed",
+                  "conditionalFieldsByAuthentication": {
+                    "User & Password": [
+                      "User",
+                      "Password"
+                    ],
+                    "No auth": []
+                  }
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "Host, Port and Database generate an editable jdbc:hsqldb:hsql:// URL"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add databases and schemas beyond the defaults.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "After editing Host, Port, Database or authentication, what do Test, Apply, OK, Cancel and Escape retain?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add databases and schemas beyond the defaults.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "How do an unreachable server, wrong port or database appear, what Explorer node succeeds, and which settings survive restart?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          },
+          {
+            "id": "DG-PROV-CONNECT-016/mode/remote-url-only",
+            "connectionTypeKey": "remote-url-only",
+            "documentedConnectionTypeLabel": "URL only",
+            "documentedDriverLabel": "HSQLDB (Remote)",
+            "documentedFieldNames": [
+              "User",
+              "Password",
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [
+              "User & Password",
+              "No auth"
+            ],
+            "authenticationEvidence": "listed-in-provider-article",
+            "documentedUrlBehavior": "entered JDBC URL is used as is and retained in plain text",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/hsqldb.html",
+            "sourceArticleHtmlSha256": "70c492d18e29ff5483e28e04375fba4bf8224baccd160fa231d963528eddc882",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "URL only",
+                  "fieldNames": [
+                    "User",
+                    "Password",
+                    "URL"
+                  ],
+                  "driverLabel": "HSQLDB (Remote)"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [
+                    "User & Password",
+                    "No auth"
+                  ],
+                  "evidence": "listed",
+                  "conditionalFieldsByAuthentication": {
+                    "User & Password": [
+                      "User",
+                      "Password"
+                    ],
+                    "No auth": []
+                  }
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "entered JDBC URL is used as is and retained in plain text"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add databases and schemas beyond the defaults.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "Are User and Password visible beside URL, and what do Test, Apply, OK, Cancel and Escape retain after editing them?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add databases and schemas beyond the defaults.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "How do malformed remote URL and authentication failure appear, what succeeds, and which URL settings survive restart?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          }
+        ]
+      },
       "gates": {
         "entryPoint": {
           "requirement": "Open HSQLDB from its provider entry and record the exact File, Database Explorer and central-dialog entry route.",
@@ -6401,15 +7062,1003 @@
       "supportTier": "complete",
       "priority": "P2",
       "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/ibm-db2-luw.html",
-      "additionalOfficialUrls": [],
-      "documentedVariantKeys": [],
-      "documentationScope": "provider-article-entry-only",
-      "unresolvedProviderDetails": [
-        "complete-authentication-and-connection-branch-inventory",
-        "all-default-field-values",
-        "driver-acquisition",
-        "error-and-persistence-results"
+      "additionalOfficialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/configuring-ssh-and-ssl.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html"
       ],
+      "documentedVariantKeys": [
+        "db2-type-4",
+        "db2-type-2",
+        "db2-url-only",
+        "db2-legacy-type-4",
+        "db2-legacy-type-2",
+        "db2-legacy-url-only",
+        "jtopen-default",
+        "jtopen-url-only"
+      ],
+      "documentationScope": "provider-article-with-selected-branch-seeds",
+      "unresolvedProviderDetails": [
+        "actual three-driver switch, eight type menus, URL-only credential fields and generated URLs",
+        "Type 2 name resolution, JTOpen server compatibility and driver-version errors",
+        "driver acquisition, Test/Apply/OK/Cancel/Escape and failure-state retention",
+        "saved driver, type, database, schema and credential policy after restart"
+      ],
+      "officialDocumentedConnectionDetails": {
+        "evidenceKind": "official-2026.3-documentation",
+        "entryRoutes": [
+          "File > New > Data Source > provider",
+          "Database Explorer > New > Data Source > provider",
+          "Data Sources and Drivers > Add > provider"
+        ],
+        "dialogTabs": [
+          "General",
+          "Options",
+          "SSH/SSL",
+          "Schemas",
+          "Advanced"
+        ],
+        "driverPreparation": [
+          "select default or another configured driver",
+          "download missing driver files or add custom driver JAR files"
+        ],
+        "commonDialogBranchSeeds": {
+          "credentialStorage": [
+            "Never",
+            "Until restart",
+            "For session",
+            "Forever"
+          ],
+          "credentialStorageSemantics": {
+            "Never": "prompt on every database connection",
+            "Until restart": "retain for this DataGrip process only",
+            "For session": "retain until the database connection is deactivated",
+            "Forever": "retain in DataGrip password storage across restarts"
+          },
+          "credentialStorageSettingsAction": "IDE Passwords Settings",
+          "passwordInput": [
+            "blank password",
+            "Set Empty context action"
+          ],
+          "ssh": [
+            "Use SSH tunnel",
+            "SSH configuration",
+            "local port"
+          ],
+          "ssl": [
+            "Use SSL",
+            "CA file or truststore",
+            "client certificate and key",
+            "Require",
+            "Verify CA",
+            "Full Verification"
+          ],
+          "advanced": [
+            "driver properties",
+            "VM options",
+            "environment variables"
+          ],
+          "finish": [
+            "Test Connection",
+            "Schemas selection",
+            "OK",
+            "Database Explorer data source"
+          ]
+        },
+        "commonSources": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/configuring-ssh-and-ssl.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html"
+        ],
+        "scopeCaution": "Common-dialog controls are documented globally; exact provider-conditional visibility, defaults and outcomes require installed observation.",
+        "documentationConfidence": {
+          "driverAndModes": "high: the 2026.3 article enumerates three drivers and their connection types",
+          "jtopenCompatibility": "uncertain: this Db2 LUW article gives a jdbc:as400:// URL for JTOpen without establishing LUW server compatibility",
+          "legacyDriverVersions": "uncertain: supported DBMS versions 10-12 and a driver named for 9.X, 10.X do not establish a version matrix",
+          "urlOnlyCredentialVisibility": "uncertain: URL only says only URL, while each driver procedure lists Authentication, User and Password",
+          "installedUiAndResults": "unknown: original and Rocketbrain have not been paired"
+        },
+        "supportedServerVersions": "10-12",
+        "defaultPort": 50000,
+        "connectionTypes": [
+          {
+            "key": "db2-type-4",
+            "driverLabel": "IBM Db2",
+            "uiLabel": "Type 4",
+            "fields": [
+              "Host",
+              "Port",
+              "Database",
+              "URL"
+            ],
+            "urlBehavior": "Host, Port and Database generate an editable jdbc:db2:// URL"
+          },
+          {
+            "key": "db2-type-2",
+            "driverLabel": "IBM Db2",
+            "uiLabel": "Type 2",
+            "fields": [
+              "Database",
+              "URL"
+            ],
+            "urlBehavior": "Database generates an editable jdbc:db2:<database_name> URL"
+          },
+          {
+            "key": "db2-url-only",
+            "driverLabel": "IBM Db2",
+            "uiLabel": "URL only",
+            "fields": [
+              "User",
+              "Password",
+              "URL"
+            ],
+            "urlBehavior": "entered JDBC URL is used as is and retained in plain text"
+          },
+          {
+            "key": "db2-legacy-type-4",
+            "driverLabel": "IBM Db2 for 9.X, 10.X",
+            "uiLabel": "Type 4",
+            "fields": [
+              "Host",
+              "Port",
+              "Database",
+              "URL"
+            ],
+            "urlBehavior": "Host, Port and Database generate an editable jdbc:db2:// URL"
+          },
+          {
+            "key": "db2-legacy-type-2",
+            "driverLabel": "IBM Db2 for 9.X, 10.X",
+            "uiLabel": "Type 2",
+            "fields": [
+              "Database",
+              "URL"
+            ],
+            "urlBehavior": "Database generates an editable jdbc:db2:<database_name> URL"
+          },
+          {
+            "key": "db2-legacy-url-only",
+            "driverLabel": "IBM Db2 for 9.X, 10.X",
+            "uiLabel": "URL only",
+            "fields": [
+              "User",
+              "Password",
+              "URL"
+            ],
+            "urlBehavior": "entered JDBC URL is used as is and retained in plain text"
+          },
+          {
+            "key": "jtopen-default",
+            "driverLabel": "IBM Db2 (JTOpen)",
+            "uiLabel": "default",
+            "fields": [
+              "Host",
+              "Port",
+              "Database",
+              "URL"
+            ],
+            "urlBehavior": "Host, Port and Database generate an editable jdbc:as400:// URL according to this article"
+          },
+          {
+            "key": "jtopen-url-only",
+            "driverLabel": "IBM Db2 (JTOpen)",
+            "uiLabel": "URL only",
+            "fields": [
+              "User",
+              "Password",
+              "URL"
+            ],
+            "urlBehavior": "entered JDBC URL is used as is and retained in plain text"
+          }
+        ],
+        "authenticationByConnectionType": {
+          "db2-type-4": [
+            "User & Password",
+            "No auth"
+          ],
+          "db2-type-2": [
+            "User & Password",
+            "No auth"
+          ],
+          "db2-url-only": [
+            "User & Password",
+            "No auth"
+          ],
+          "db2-legacy-type-4": [
+            "User & Password",
+            "No auth"
+          ],
+          "db2-legacy-type-2": [
+            "User & Password",
+            "No auth"
+          ],
+          "db2-legacy-url-only": [
+            "User & Password",
+            "No auth"
+          ],
+          "jtopen-default": [
+            "User & Password",
+            "No auth"
+          ],
+          "jtopen-url-only": [
+            "User & Password",
+            "No auth"
+          ]
+        },
+        "conditionalFieldsByAuthentication": {
+          "User & Password": [
+            "User",
+            "Password"
+          ],
+          "No auth": []
+        },
+        "providerSpecificBranches": [
+          "IBM Db2 and IBM Db2 for 9.X, 10.X each offer Type 4, Type 2 and URL only; IBM Db2 (JTOpen) offers default and URL only.",
+          "Type 4 uses Host, Port (article default 50000), Database and jdbc:db2://; Type 2 uses Database and jdbc:db2:<database_name>.",
+          "The JTOpen default uses Host, Port, Database and jdbc:as400:// in the Db2 LUW article; server-family compatibility is not proven by that example.",
+          "Supported DBMS versions are listed as 10-12 while one driver label names 9.X, 10.X; no complete driver-version compatibility table is supplied.",
+          "All procedures list User & Password and No auth; URL-only credential-field visibility needs installed observation.",
+          "URL only retains the entered JDBC URL in plain text in settings, data source information and logs."
+        ],
+        "documentedOutcomeFlow": {
+          "test": "Test Connection link checks the supplied details.",
+          "scope": "Schemas can add schemas beyond the default schema.",
+          "save": "OK creates a data source in Database Explorer."
+        },
+        "modeOutcomeQuestions": {
+          "db2-type-4": {
+            "testCancel": "After editing Type 4 Host, Port, Database or auth, what do Test, Apply, OK, Cancel and Escape retain?",
+            "errorSuccessRestart": "How do wrong host, port or database fail, what schema succeeds, and which Type 4 settings survive restart?"
+          },
+          "db2-type-2": {
+            "testCancel": "After editing Type 2 Database or auth, what do Test, Apply, OK, Cancel and Escape retain?",
+            "errorSuccessRestart": "How does an unresolved database name fail, what schema succeeds, and which Type 2 settings survive restart?"
+          },
+          "db2-url-only": {
+            "testCancel": "Are User and Password visible beside IBM Db2 URL, and what do Test, Apply, OK, Cancel and Escape retain?",
+            "errorSuccessRestart": "How do malformed URL and bad credentials fail, what schema succeeds, and which URL settings survive restart?"
+          },
+          "db2-legacy-type-4": {
+            "testCancel": "After choosing the 9.X, 10.X driver and editing Type 4 fields, what do Test, Apply, OK, Cancel and Escape retain?",
+            "errorSuccessRestart": "How does a driver/server version mismatch fail, what schema succeeds, and does driver choice survive restart?"
+          },
+          "db2-legacy-type-2": {
+            "testCancel": "After choosing the 9.X, 10.X driver and editing Type 2 Database, what do Test, Apply, OK, Cancel and Escape retain?",
+            "errorSuccessRestart": "How do unresolved database and driver-version mismatch fail, what succeeds, and which settings survive restart?"
+          },
+          "db2-legacy-url-only": {
+            "testCancel": "Are User and Password visible with the legacy URL, and what do Test, Apply, OK, Cancel and Escape retain?",
+            "errorSuccessRestart": "How do malformed URL and driver-version mismatch fail, what succeeds, and which settings survive restart?"
+          },
+          "jtopen-default": {
+            "testCancel": "After choosing JTOpen and editing Host, Port or Database, what do Test, Apply, OK, Cancel and Escape retain?",
+            "errorSuccessRestart": "How does a JTOpen URL or server-family mismatch fail, what succeeds, and which settings survive restart?"
+          },
+          "jtopen-url-only": {
+            "testCancel": "Are User and Password visible with JTOpen URL, and what do Test, Apply, OK, Cancel and Escape retain?",
+            "errorSuccessRestart": "How do malformed as400 URL and unsupported server fail, what succeeds, and which settings survive restart?"
+          }
+        },
+        "urlExamples": [
+          "jdbc:db2://127.0.0.1:50000/myDatabase",
+          "jdbc:db2:myDatabase",
+          "jdbc:as400://127.0.0.1:50000/myDatabase"
+        ],
+        "unresolvedForInstalledComparison": [
+          "actual three-driver switch, eight type menus, URL-only credential fields and generated URLs",
+          "Type 2 name resolution, JTOpen server compatibility and driver-version errors",
+          "driver acquisition, Test/Apply/OK/Cancel/Escape and failure-state retention",
+          "saved driver, type, database, schema and credential policy after restart"
+        ],
+        "referenceArticleHtmlSha256": "c01aa74d9ecbbfd3d37f7837a0086a534add92154c84ed1eef89ca086de9ee38",
+        "documentedBranchAcceptanceCases": [
+          {
+            "id": "DG-PROV-CONNECT-017/mode/db2-type-4",
+            "connectionTypeKey": "db2-type-4",
+            "documentedConnectionTypeLabel": "Type 4",
+            "documentedDriverLabel": "IBM Db2",
+            "documentedFieldNames": [
+              "Host",
+              "Port",
+              "Database",
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [
+              "User & Password",
+              "No auth"
+            ],
+            "authenticationEvidence": "listed-in-provider-article",
+            "documentedUrlBehavior": "Host, Port and Database generate an editable jdbc:db2:// URL",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/ibm-db2-luw.html",
+            "sourceArticleHtmlSha256": "c01aa74d9ecbbfd3d37f7837a0086a534add92154c84ed1eef89ca086de9ee38",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "Type 4",
+                  "fieldNames": [
+                    "Host",
+                    "Port",
+                    "Database",
+                    "URL"
+                  ],
+                  "driverLabel": "IBM Db2"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [
+                    "User & Password",
+                    "No auth"
+                  ],
+                  "evidence": "listed",
+                  "conditionalFieldsByAuthentication": {
+                    "User & Password": [
+                      "User",
+                      "Password"
+                    ],
+                    "No auth": []
+                  }
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "Host, Port and Database generate an editable jdbc:db2:// URL"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add schemas beyond the default schema.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "After editing Type 4 Host, Port, Database or auth, what do Test, Apply, OK, Cancel and Escape retain?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add schemas beyond the default schema.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "How do wrong host, port or database fail, what schema succeeds, and which Type 4 settings survive restart?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          },
+          {
+            "id": "DG-PROV-CONNECT-017/mode/db2-type-2",
+            "connectionTypeKey": "db2-type-2",
+            "documentedConnectionTypeLabel": "Type 2",
+            "documentedDriverLabel": "IBM Db2",
+            "documentedFieldNames": [
+              "Database",
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [
+              "User & Password",
+              "No auth"
+            ],
+            "authenticationEvidence": "listed-in-provider-article",
+            "documentedUrlBehavior": "Database generates an editable jdbc:db2:<database_name> URL",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/ibm-db2-luw.html",
+            "sourceArticleHtmlSha256": "c01aa74d9ecbbfd3d37f7837a0086a534add92154c84ed1eef89ca086de9ee38",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "Type 2",
+                  "fieldNames": [
+                    "Database",
+                    "URL"
+                  ],
+                  "driverLabel": "IBM Db2"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [
+                    "User & Password",
+                    "No auth"
+                  ],
+                  "evidence": "listed",
+                  "conditionalFieldsByAuthentication": {
+                    "User & Password": [
+                      "User",
+                      "Password"
+                    ],
+                    "No auth": []
+                  }
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "Database generates an editable jdbc:db2:<database_name> URL"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add schemas beyond the default schema.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "After editing Type 2 Database or auth, what do Test, Apply, OK, Cancel and Escape retain?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add schemas beyond the default schema.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "How does an unresolved database name fail, what schema succeeds, and which Type 2 settings survive restart?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          },
+          {
+            "id": "DG-PROV-CONNECT-017/mode/db2-url-only",
+            "connectionTypeKey": "db2-url-only",
+            "documentedConnectionTypeLabel": "URL only",
+            "documentedDriverLabel": "IBM Db2",
+            "documentedFieldNames": [
+              "User",
+              "Password",
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [
+              "User & Password",
+              "No auth"
+            ],
+            "authenticationEvidence": "listed-in-provider-article",
+            "documentedUrlBehavior": "entered JDBC URL is used as is and retained in plain text",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/ibm-db2-luw.html",
+            "sourceArticleHtmlSha256": "c01aa74d9ecbbfd3d37f7837a0086a534add92154c84ed1eef89ca086de9ee38",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "URL only",
+                  "fieldNames": [
+                    "User",
+                    "Password",
+                    "URL"
+                  ],
+                  "driverLabel": "IBM Db2"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [
+                    "User & Password",
+                    "No auth"
+                  ],
+                  "evidence": "listed",
+                  "conditionalFieldsByAuthentication": {
+                    "User & Password": [
+                      "User",
+                      "Password"
+                    ],
+                    "No auth": []
+                  }
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "entered JDBC URL is used as is and retained in plain text"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add schemas beyond the default schema.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "Are User and Password visible beside IBM Db2 URL, and what do Test, Apply, OK, Cancel and Escape retain?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add schemas beyond the default schema.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "How do malformed URL and bad credentials fail, what schema succeeds, and which URL settings survive restart?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          },
+          {
+            "id": "DG-PROV-CONNECT-017/mode/db2-legacy-type-4",
+            "connectionTypeKey": "db2-legacy-type-4",
+            "documentedConnectionTypeLabel": "Type 4",
+            "documentedDriverLabel": "IBM Db2 for 9.X, 10.X",
+            "documentedFieldNames": [
+              "Host",
+              "Port",
+              "Database",
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [
+              "User & Password",
+              "No auth"
+            ],
+            "authenticationEvidence": "listed-in-provider-article",
+            "documentedUrlBehavior": "Host, Port and Database generate an editable jdbc:db2:// URL",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/ibm-db2-luw.html",
+            "sourceArticleHtmlSha256": "c01aa74d9ecbbfd3d37f7837a0086a534add92154c84ed1eef89ca086de9ee38",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "Type 4",
+                  "fieldNames": [
+                    "Host",
+                    "Port",
+                    "Database",
+                    "URL"
+                  ],
+                  "driverLabel": "IBM Db2 for 9.X, 10.X"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [
+                    "User & Password",
+                    "No auth"
+                  ],
+                  "evidence": "listed",
+                  "conditionalFieldsByAuthentication": {
+                    "User & Password": [
+                      "User",
+                      "Password"
+                    ],
+                    "No auth": []
+                  }
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "Host, Port and Database generate an editable jdbc:db2:// URL"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add schemas beyond the default schema.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "After choosing the 9.X, 10.X driver and editing Type 4 fields, what do Test, Apply, OK, Cancel and Escape retain?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add schemas beyond the default schema.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "How does a driver/server version mismatch fail, what schema succeeds, and does driver choice survive restart?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          },
+          {
+            "id": "DG-PROV-CONNECT-017/mode/db2-legacy-type-2",
+            "connectionTypeKey": "db2-legacy-type-2",
+            "documentedConnectionTypeLabel": "Type 2",
+            "documentedDriverLabel": "IBM Db2 for 9.X, 10.X",
+            "documentedFieldNames": [
+              "Database",
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [
+              "User & Password",
+              "No auth"
+            ],
+            "authenticationEvidence": "listed-in-provider-article",
+            "documentedUrlBehavior": "Database generates an editable jdbc:db2:<database_name> URL",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/ibm-db2-luw.html",
+            "sourceArticleHtmlSha256": "c01aa74d9ecbbfd3d37f7837a0086a534add92154c84ed1eef89ca086de9ee38",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "Type 2",
+                  "fieldNames": [
+                    "Database",
+                    "URL"
+                  ],
+                  "driverLabel": "IBM Db2 for 9.X, 10.X"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [
+                    "User & Password",
+                    "No auth"
+                  ],
+                  "evidence": "listed",
+                  "conditionalFieldsByAuthentication": {
+                    "User & Password": [
+                      "User",
+                      "Password"
+                    ],
+                    "No auth": []
+                  }
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "Database generates an editable jdbc:db2:<database_name> URL"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add schemas beyond the default schema.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "After choosing the 9.X, 10.X driver and editing Type 2 Database, what do Test, Apply, OK, Cancel and Escape retain?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add schemas beyond the default schema.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "How do unresolved database and driver-version mismatch fail, what succeeds, and which settings survive restart?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          },
+          {
+            "id": "DG-PROV-CONNECT-017/mode/db2-legacy-url-only",
+            "connectionTypeKey": "db2-legacy-url-only",
+            "documentedConnectionTypeLabel": "URL only",
+            "documentedDriverLabel": "IBM Db2 for 9.X, 10.X",
+            "documentedFieldNames": [
+              "User",
+              "Password",
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [
+              "User & Password",
+              "No auth"
+            ],
+            "authenticationEvidence": "listed-in-provider-article",
+            "documentedUrlBehavior": "entered JDBC URL is used as is and retained in plain text",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/ibm-db2-luw.html",
+            "sourceArticleHtmlSha256": "c01aa74d9ecbbfd3d37f7837a0086a534add92154c84ed1eef89ca086de9ee38",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "URL only",
+                  "fieldNames": [
+                    "User",
+                    "Password",
+                    "URL"
+                  ],
+                  "driverLabel": "IBM Db2 for 9.X, 10.X"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [
+                    "User & Password",
+                    "No auth"
+                  ],
+                  "evidence": "listed",
+                  "conditionalFieldsByAuthentication": {
+                    "User & Password": [
+                      "User",
+                      "Password"
+                    ],
+                    "No auth": []
+                  }
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "entered JDBC URL is used as is and retained in plain text"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add schemas beyond the default schema.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "Are User and Password visible with the legacy URL, and what do Test, Apply, OK, Cancel and Escape retain?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add schemas beyond the default schema.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "How do malformed URL and driver-version mismatch fail, what succeeds, and which settings survive restart?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          },
+          {
+            "id": "DG-PROV-CONNECT-017/mode/jtopen-default",
+            "connectionTypeKey": "jtopen-default",
+            "documentedConnectionTypeLabel": "default",
+            "documentedDriverLabel": "IBM Db2 (JTOpen)",
+            "documentedFieldNames": [
+              "Host",
+              "Port",
+              "Database",
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [
+              "User & Password",
+              "No auth"
+            ],
+            "authenticationEvidence": "listed-in-provider-article",
+            "documentedUrlBehavior": "Host, Port and Database generate an editable jdbc:as400:// URL according to this article",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/ibm-db2-luw.html",
+            "sourceArticleHtmlSha256": "c01aa74d9ecbbfd3d37f7837a0086a534add92154c84ed1eef89ca086de9ee38",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "default",
+                  "fieldNames": [
+                    "Host",
+                    "Port",
+                    "Database",
+                    "URL"
+                  ],
+                  "driverLabel": "IBM Db2 (JTOpen)"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [
+                    "User & Password",
+                    "No auth"
+                  ],
+                  "evidence": "listed",
+                  "conditionalFieldsByAuthentication": {
+                    "User & Password": [
+                      "User",
+                      "Password"
+                    ],
+                    "No auth": []
+                  }
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "Host, Port and Database generate an editable jdbc:as400:// URL according to this article"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add schemas beyond the default schema.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "After choosing JTOpen and editing Host, Port or Database, what do Test, Apply, OK, Cancel and Escape retain?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add schemas beyond the default schema.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "How does a JTOpen URL or server-family mismatch fail, what succeeds, and which settings survive restart?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          },
+          {
+            "id": "DG-PROV-CONNECT-017/mode/jtopen-url-only",
+            "connectionTypeKey": "jtopen-url-only",
+            "documentedConnectionTypeLabel": "URL only",
+            "documentedDriverLabel": "IBM Db2 (JTOpen)",
+            "documentedFieldNames": [
+              "User",
+              "Password",
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [
+              "User & Password",
+              "No auth"
+            ],
+            "authenticationEvidence": "listed-in-provider-article",
+            "documentedUrlBehavior": "entered JDBC URL is used as is and retained in plain text",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/ibm-db2-luw.html",
+            "sourceArticleHtmlSha256": "c01aa74d9ecbbfd3d37f7837a0086a534add92154c84ed1eef89ca086de9ee38",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "URL only",
+                  "fieldNames": [
+                    "User",
+                    "Password",
+                    "URL"
+                  ],
+                  "driverLabel": "IBM Db2 (JTOpen)"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [
+                    "User & Password",
+                    "No auth"
+                  ],
+                  "evidence": "listed",
+                  "conditionalFieldsByAuthentication": {
+                    "User & Password": [
+                      "User",
+                      "Password"
+                    ],
+                    "No auth": []
+                  }
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "entered JDBC URL is used as is and retained in plain text"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add schemas beyond the default schema.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "Are User and Password visible with JTOpen URL, and what do Test, Apply, OK, Cancel and Escape retain?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add schemas beyond the default schema.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "How do malformed as400 URL and unsupported server fail, what succeeds, and which settings survive restart?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          }
+        ]
+      },
       "gates": {
         "entryPoint": {
           "requirement": "Open IBM Db2 LUW from its provider entry and record the exact File, Database Explorer and central-dialog entry route.",
@@ -10640,15 +12289,596 @@
       "supportTier": "complete",
       "priority": "P2",
       "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/sybase-ase.html",
-      "additionalOfficialUrls": [],
-      "documentedVariantKeys": [],
-      "documentationScope": "provider-article-entry-only",
-      "unresolvedProviderDetails": [
-        "complete-authentication-and-connection-branch-inventory",
-        "all-default-field-values",
-        "driver-acquisition",
-        "error-and-persistence-results"
+      "additionalOfficialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/configuring-ssh-and-ssl.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html"
       ],
+      "documentedVariantKeys": [
+        "sybase-default",
+        "sybase-url-only",
+        "jtds-default",
+        "jtds-url-only",
+        "jtds-domain-credentials",
+        "jtds-named-instance"
+      ],
+      "documentationScope": "provider-article-with-selected-branch-seeds",
+      "unresolvedProviderDetails": [
+        "actual driver switch, Domain credentials menu and conditional fields, URL-only credential controls",
+        "jTds named instance, generated URL transitions and authentication or network errors",
+        "driver acquisition, Test/Apply/OK/Cancel/Escape and failure-state retention",
+        "saved driver, URL, domain, schema and credential policy after restart"
+      ],
+      "officialDocumentedConnectionDetails": {
+        "evidenceKind": "official-2026.3-documentation",
+        "entryRoutes": [
+          "File > New > Data Source > provider",
+          "Database Explorer > New > Data Source > provider",
+          "Data Sources and Drivers > Add > provider"
+        ],
+        "dialogTabs": [
+          "General",
+          "Options",
+          "SSH/SSL",
+          "Schemas",
+          "Advanced"
+        ],
+        "driverPreparation": [
+          "select default or another configured driver",
+          "download missing driver files or add custom driver JAR files"
+        ],
+        "commonDialogBranchSeeds": {
+          "credentialStorage": [
+            "Never",
+            "Until restart",
+            "For session",
+            "Forever"
+          ],
+          "credentialStorageSemantics": {
+            "Never": "prompt on every database connection",
+            "Until restart": "retain for this DataGrip process only",
+            "For session": "retain until the database connection is deactivated",
+            "Forever": "retain in DataGrip password storage across restarts"
+          },
+          "credentialStorageSettingsAction": "IDE Passwords Settings",
+          "passwordInput": [
+            "blank password",
+            "Set Empty context action"
+          ],
+          "ssh": [
+            "Use SSH tunnel",
+            "SSH configuration",
+            "local port"
+          ],
+          "ssl": [
+            "Use SSL",
+            "CA file or truststore",
+            "client certificate and key",
+            "Require",
+            "Verify CA",
+            "Full Verification"
+          ],
+          "advanced": [
+            "driver properties",
+            "VM options",
+            "environment variables"
+          ],
+          "finish": [
+            "Test Connection",
+            "Schemas selection",
+            "OK",
+            "Database Explorer data source"
+          ]
+        },
+        "commonSources": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/configuring-ssh-and-ssl.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html"
+        ],
+        "scopeCaution": "Common-dialog controls are documented globally; exact provider-conditional visibility, defaults and outcomes require installed observation.",
+        "documentationConfidence": {
+          "driverAndModes": "high: the 2026.3 article enumerates Sybase ASE and jTds drivers with default and URL only",
+          "domainCredentials": "ambiguous: non-jTds procedure repeats Domain credentials with a jTds-only qualifier; actual non-jTds menu needs observation",
+          "urlOnlyCredentialVisibility": "uncertain: URL only says only URL, while its procedure also lists Authentication, User and Password",
+          "installedUiAndResults": "unknown: original and Rocketbrain have not been paired"
+        },
+        "supportedServerVersions": "15-16",
+        "defaultPort": 5000,
+        "connectionTypes": [
+          {
+            "key": "sybase-default",
+            "driverLabel": "Sybase ASE",
+            "uiLabel": "default",
+            "fields": [
+              "Host",
+              "Port",
+              "Database",
+              "URL"
+            ],
+            "urlBehavior": "Host, Port and Database generate an editable jdbc:sybase:Tds: URL"
+          },
+          {
+            "key": "sybase-url-only",
+            "driverLabel": "Sybase ASE",
+            "uiLabel": "URL only",
+            "fields": [
+              "User",
+              "Password",
+              "URL"
+            ],
+            "urlBehavior": "entered JDBC URL is used as is and retained in plain text"
+          },
+          {
+            "key": "jtds-default",
+            "driverLabel": "Sybase ASE (jTds)",
+            "uiLabel": "default",
+            "fields": [
+              "Host",
+              "Port",
+              "Database",
+              "URL"
+            ],
+            "urlBehavior": "Host, Port and Database generate an editable jdbc:jtds:sybase:// URL"
+          },
+          {
+            "key": "jtds-url-only",
+            "driverLabel": "Sybase ASE (jTds)",
+            "uiLabel": "URL only",
+            "fields": [
+              "User",
+              "Password",
+              "URL"
+            ],
+            "urlBehavior": "entered JDBC URL is used as is and retained in plain text"
+          }
+        ],
+        "authenticationByConnectionType": {
+          "sybase-default": [
+            "User & Password",
+            "No auth"
+          ],
+          "sybase-url-only": [
+            "User & Password",
+            "No auth"
+          ],
+          "jtds-default": [
+            "User & Password",
+            "Domain credentials",
+            "No auth"
+          ],
+          "jtds-url-only": [
+            "User & Password",
+            "Domain credentials",
+            "No auth"
+          ]
+        },
+        "conditionalFieldsByAuthentication": {
+          "User & Password": [
+            "User",
+            "Password"
+          ],
+          "Domain credentials": [
+            "Domain"
+          ],
+          "No auth": []
+        },
+        "conditionalFieldsEvidence": "The provider article documents Domain only for jTds Domain credentials; other conditional fields and the non-jTds menu need installed observation.",
+        "providerSpecificBranches": [
+          "Sybase ASE and Sybase ASE (jTds) each offer default and URL only, with different jdbc:sybase:Tds: and jdbc:jtds:sybase:// URL schemes.",
+          "Default uses Host, Port (article default 5000), Database and URL.",
+          "Only jTds is explicitly said to offer Domain credentials and a Domain field, though the non-jTds procedure repeats that option with a jTds-only qualifier.",
+          "A named instance uses the jTds URL-only type and an instance JDBC URL parameter; this is not a fifth Connection type.",
+          "URL only retains the entered JDBC URL in plain text in settings, data source information and logs."
+        ],
+        "documentedOutcomeFlow": {
+          "test": "Test Connection link checks the supplied details.",
+          "scope": "Schemas can add databases and schemas beyond the defaults.",
+          "save": "OK creates a data source in Database Explorer."
+        },
+        "modeOutcomeQuestions": {
+          "sybase-default": {
+            "testCancel": "After editing Sybase Host, Port, Database or auth, what do Test, Apply, OK, Cancel and Escape retain?",
+            "errorSuccessRestart": "How do unreachable server and invalid database fail, what scope succeeds, and which settings survive restart?"
+          },
+          "sybase-url-only": {
+            "testCancel": "Are User and Password visible beside Sybase URL, and what do Test, Apply, OK, Cancel and Escape retain?",
+            "errorSuccessRestart": "How do malformed Tds URL and bad credentials fail, what scope succeeds, and which settings survive restart?"
+          },
+          "jtds-default": {
+            "testCancel": "After choosing jTds and Domain credentials, what do Test, Apply, OK, Cancel and Escape retain?",
+            "errorSuccessRestart": "How do wrong Domain, port and authentication fail, what scope succeeds, and which settings survive restart?"
+          },
+          "jtds-url-only": {
+            "testCancel": "After editing jTds URL, Domain or instance parameter, what do Test, Apply, OK, Cancel and Escape retain?",
+            "errorSuccessRestart": "How do missing named instance, invalid Domain or malformed URL fail, what succeeds, and which settings survive restart?"
+          }
+        },
+        "urlExamples": [
+          "jdbc:sybase:Tds:127.0.0.1:5000/myDatabase",
+          "jdbc:jtds:sybase://127.0.0.1:5000/myDatabase",
+          "jdbc:jtds:sybase://<host>:<port>/<database>;instance=<instance_name>"
+        ],
+        "unresolvedForInstalledComparison": [
+          "actual driver switch, Domain credentials menu and conditional fields, URL-only credential controls",
+          "jTds named instance, generated URL transitions and authentication or network errors",
+          "driver acquisition, Test/Apply/OK/Cancel/Escape and failure-state retention",
+          "saved driver, URL, domain, schema and credential policy after restart"
+        ],
+        "referenceArticleHtmlSha256": "8457e3b553bba3a43ef8d143cd4b5e73f2896d924a21e99bfa7112b42fb710a8",
+        "documentedBranchAcceptanceCases": [
+          {
+            "id": "DG-PROV-CONNECT-028/mode/sybase-default",
+            "connectionTypeKey": "sybase-default",
+            "documentedConnectionTypeLabel": "default",
+            "documentedDriverLabel": "Sybase ASE",
+            "documentedFieldNames": [
+              "Host",
+              "Port",
+              "Database",
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [
+              "User & Password",
+              "No auth"
+            ],
+            "authenticationEvidence": "listed-in-provider-article",
+            "documentedUrlBehavior": "Host, Port and Database generate an editable jdbc:sybase:Tds: URL",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/sybase-ase.html",
+            "sourceArticleHtmlSha256": "8457e3b553bba3a43ef8d143cd4b5e73f2896d924a21e99bfa7112b42fb710a8",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "default",
+                  "fieldNames": [
+                    "Host",
+                    "Port",
+                    "Database",
+                    "URL"
+                  ],
+                  "driverLabel": "Sybase ASE"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [
+                    "User & Password",
+                    "No auth"
+                  ],
+                  "evidence": "listed",
+                  "conditionalFieldsByAuthentication": {
+                    "User & Password": [
+                      "User",
+                      "Password"
+                    ],
+                    "Domain credentials": [
+                      "Domain"
+                    ],
+                    "No auth": []
+                  }
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "Host, Port and Database generate an editable jdbc:sybase:Tds: URL"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add databases and schemas beyond the defaults.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "After editing Sybase Host, Port, Database or auth, what do Test, Apply, OK, Cancel and Escape retain?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add databases and schemas beyond the defaults.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "How do unreachable server and invalid database fail, what scope succeeds, and which settings survive restart?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          },
+          {
+            "id": "DG-PROV-CONNECT-028/mode/sybase-url-only",
+            "connectionTypeKey": "sybase-url-only",
+            "documentedConnectionTypeLabel": "URL only",
+            "documentedDriverLabel": "Sybase ASE",
+            "documentedFieldNames": [
+              "User",
+              "Password",
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [
+              "User & Password",
+              "No auth"
+            ],
+            "authenticationEvidence": "listed-in-provider-article",
+            "documentedUrlBehavior": "entered JDBC URL is used as is and retained in plain text",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/sybase-ase.html",
+            "sourceArticleHtmlSha256": "8457e3b553bba3a43ef8d143cd4b5e73f2896d924a21e99bfa7112b42fb710a8",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "URL only",
+                  "fieldNames": [
+                    "User",
+                    "Password",
+                    "URL"
+                  ],
+                  "driverLabel": "Sybase ASE"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [
+                    "User & Password",
+                    "No auth"
+                  ],
+                  "evidence": "listed",
+                  "conditionalFieldsByAuthentication": {
+                    "User & Password": [
+                      "User",
+                      "Password"
+                    ],
+                    "Domain credentials": [
+                      "Domain"
+                    ],
+                    "No auth": []
+                  }
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "entered JDBC URL is used as is and retained in plain text"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add databases and schemas beyond the defaults.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "Are User and Password visible beside Sybase URL, and what do Test, Apply, OK, Cancel and Escape retain?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add databases and schemas beyond the defaults.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "How do malformed Tds URL and bad credentials fail, what scope succeeds, and which settings survive restart?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          },
+          {
+            "id": "DG-PROV-CONNECT-028/mode/jtds-default",
+            "connectionTypeKey": "jtds-default",
+            "documentedConnectionTypeLabel": "default",
+            "documentedDriverLabel": "Sybase ASE (jTds)",
+            "documentedFieldNames": [
+              "Host",
+              "Port",
+              "Database",
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [
+              "User & Password",
+              "Domain credentials",
+              "No auth"
+            ],
+            "authenticationEvidence": "listed-in-provider-article",
+            "documentedUrlBehavior": "Host, Port and Database generate an editable jdbc:jtds:sybase:// URL",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/sybase-ase.html",
+            "sourceArticleHtmlSha256": "8457e3b553bba3a43ef8d143cd4b5e73f2896d924a21e99bfa7112b42fb710a8",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "default",
+                  "fieldNames": [
+                    "Host",
+                    "Port",
+                    "Database",
+                    "URL"
+                  ],
+                  "driverLabel": "Sybase ASE (jTds)"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [
+                    "User & Password",
+                    "Domain credentials",
+                    "No auth"
+                  ],
+                  "evidence": "listed",
+                  "conditionalFieldsByAuthentication": {
+                    "User & Password": [
+                      "User",
+                      "Password"
+                    ],
+                    "Domain credentials": [
+                      "Domain"
+                    ],
+                    "No auth": []
+                  }
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "Host, Port and Database generate an editable jdbc:jtds:sybase:// URL"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add databases and schemas beyond the defaults.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "After choosing jTds and Domain credentials, what do Test, Apply, OK, Cancel and Escape retain?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add databases and schemas beyond the defaults.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "How do wrong Domain, port and authentication fail, what scope succeeds, and which settings survive restart?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          },
+          {
+            "id": "DG-PROV-CONNECT-028/mode/jtds-url-only",
+            "connectionTypeKey": "jtds-url-only",
+            "documentedConnectionTypeLabel": "URL only",
+            "documentedDriverLabel": "Sybase ASE (jTds)",
+            "documentedFieldNames": [
+              "User",
+              "Password",
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [
+              "User & Password",
+              "Domain credentials",
+              "No auth"
+            ],
+            "authenticationEvidence": "listed-in-provider-article",
+            "documentedUrlBehavior": "entered JDBC URL is used as is and retained in plain text",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/sybase-ase.html",
+            "sourceArticleHtmlSha256": "8457e3b553bba3a43ef8d143cd4b5e73f2896d924a21e99bfa7112b42fb710a8",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "URL only",
+                  "fieldNames": [
+                    "User",
+                    "Password",
+                    "URL"
+                  ],
+                  "driverLabel": "Sybase ASE (jTds)"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [
+                    "User & Password",
+                    "Domain credentials",
+                    "No auth"
+                  ],
+                  "evidence": "listed",
+                  "conditionalFieldsByAuthentication": {
+                    "User & Password": [
+                      "User",
+                      "Password"
+                    ],
+                    "Domain credentials": [
+                      "Domain"
+                    ],
+                    "No auth": []
+                  }
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "entered JDBC URL is used as is and retained in plain text"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add databases and schemas beyond the defaults.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "After editing jTds URL, Domain or instance parameter, what do Test, Apply, OK, Cancel and Escape retain?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add databases and schemas beyond the defaults.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "How do missing named instance, invalid Domain or malformed URL fail, what succeeds, and which settings survive restart?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          }
+        ]
+      },
       "gates": {
         "entryPoint": {
           "requirement": "Open Sybase ASE from its provider entry and record the exact File, Database Explorer and central-dialog entry route.",

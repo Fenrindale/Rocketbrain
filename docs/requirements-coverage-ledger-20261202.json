@@ -156,16 +156,16 @@
         {
           "path": "docs/requirements-coverage-ledger-20261202-providerConnectionContracts-0001.json",
           "start": 0,
-          "count": 37,
-          "bytes": 523190,
-          "sha256": "35ad6def538eace712f75fd7577f5d629d201f4996fd07fc5e40dd65fd7bfec7"
+          "count": 24,
+          "bytes": 511441,
+          "sha256": "c8f72294a458e507a9d9105f12fed8d3a6d66c450f9439469c53a1ca80e567c6"
         },
         {
           "path": "docs/requirements-coverage-ledger-20261202-providerConnectionContracts-0002.json",
-          "start": 37,
-          "count": 14,
-          "bytes": 47606,
-          "sha256": "23db87b6dccbacf6f0d7e73fd7b5db4e8f654ee8c21abbfaf5af726eb067dee7"
+          "start": 24,
+          "count": 27,
+          "bytes": 157218,
+          "sha256": "a2c937e38fe6dde1cec04bc6e4d5ee1fa43ee0823f06d2f6c25ad4524fcb5a31"
         }
       ]
     },
