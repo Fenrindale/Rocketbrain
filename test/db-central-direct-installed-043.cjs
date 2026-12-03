@@ -235,16 +235,29 @@ async function main() {
     await input.press('Control+Enter');
     await waitFor(async () => (await actor.query('SELECT value_text FROM transaction_probe WHERE id=1'))[0][0]?.value_text === inlineAfter,
       30000, 'Ctrl+Enter inside the inline editor did not submit and commit.');
+    await central.locator('#table-toolbar-more-toggle').click();
+    await central.locator('#transaction-mode').selectOption('manual');
+    await waitFor(async () => await central.locator('#transaction-mode').inputValue() === 'manual' &&
+      await central.locator('#transaction-mode').isEnabled(), 10000,
+    'The table did not enter manual transaction mode.');
+    await central.locator('#table-toolbar-more-toggle').click();
+    await cell.first().dblclick();
+    await input.waitFor({ state: 'visible', timeout: 10000 });
+    const manualAfter = `${after}-manual`;
+    await input.fill(manualAfter);
+    await input.press('Control+Alt+Shift+Enter');
+    await waitFor(async () => (await actor.query('SELECT value_text FROM transaction_probe WHERE id=1'))[0][0]?.value_text === manualAfter,
+      30000, 'Ctrl+Alt+Shift+Enter inside the inline editor did not submit and commit.');
     await page.screenshot({ path: path.join(evidence, 'committed-table.png') });
     assert.ok(installedWindows(child.pid, started).some(item => item.hwnd === nativeWindow.hwnd),
       'The installed native main window closed during the table edit flow.');
     fs.writeFileSync(path.join(evidence, 'assertions.json'), JSON.stringify({
       fixtureId, version: product.rocketbrainDesktop.version, extensionVersion: ready.extensionVersion,
-      table, source, initialValue: baseline[0].value_text, finalValue: inlineAfter,
+      table, source, initialValue: baseline[0].value_text, finalValue: manualAfter,
       nativeWindowHwnd: nativeWindow.hwnd, singleClickSelectionOnly: true, centralDataTab: true,
       f4ReusedTab: true, compactRows: layout, filesDockVisible: true,
       stagedViaDirectCellEnter: true, submittedViaGridCtrlEnter: true,
-      submittedViaInlineCtrlEnter: true,
+      submittedViaInlineCtrlEnter: true, submittedViaInlineManualShortcut: true,
       committedValueVerifiedIndependently: true
     }, null, 2));
     console.log(`PASS ${path.join(evidence, 'assertions.json')}`);

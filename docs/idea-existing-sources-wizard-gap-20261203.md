@@ -1,5 +1,7 @@
 # IntelliJ 기존 소스 프로젝트 생성: 마법사 요구사항과 0.43 소스 간격
 
+후속 0.43 소스 `836b88e2`는 File > New와 Find Action의 전용 진입, 폴더 선택, 외부 모델·일반 소스 첫 분기, 취소·변경 감지를 추가했다. 선택 결과는 `awaiting-configuration`이며 이 문서의 이름·루트·라이브러리·모듈·SDK 후속 페이지와 설치본 비교는 아직 완료되지 않았다. [첫 단계 구현 범위](idea-existing-sources-first-step-043.md)를 별도로 기록했다.
+
 2026-12-03. 기준 소스는 Rocketbrain `691b57d3`의 `src/java/project-import.js`, `src/java/project-import-vscode.js`, `desktop/workbench/rocketbrainTitlebar.ts`다. 원본 UI는 설치된 IntelliJ IDEA 2026.3의 공개 화면과 입력 결과만 근거로 삼았다. 잠긴 Windows 화면에는 새 입력을 보내지 않았다. 이 문서는 원장의 완료 상태를 바꾸지 않는다.
 
 ## 근거 범위
