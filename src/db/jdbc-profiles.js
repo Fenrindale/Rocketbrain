@@ -59,6 +59,19 @@ function profile(item, legacy) {
 function selected(item) { return item.versions.find(entry => entry.id === item.selectedVersion); }
 function view(item) { return structuredClone({ ...selected(item), ...item }); }
 
+function normalizeStoredProfiles(value) {
+  if (![1, 2].includes(value?.version) || !Array.isArray(value.profiles) || value.profiles.length > 20) {
+    throw Error('The legacy JDBC profile record is invalid.');
+  }
+  const profiles = value.profiles.map(item => profile(item, value.version === 1));
+  const className = /^(?:[A-Za-z_$][A-Za-z0-9_$]*\.)+[A-Za-z_$][A-Za-z0-9_$]*$/u;
+  if (profiles.some(item => !item || item.versions.some(version =>
+    version.driverClass.length > 256 || !className.test(version.driverClass)))) {
+    throw Error('The legacy JDBC profile record contains an invalid source.');
+  }
+  return { version: 2, profiles };
+}
+
 function createJdbcProfiles({ state, isTrusted, getJavaHome }) {
   const approvals = new Map();
   const captures = new Map();
@@ -378,4 +391,4 @@ function createJdbcProfiles({ state, isTrusted, getJavaHome }) {
   };
 }
 
-module.exports = { createJdbcProfiles };
+module.exports = { createJdbcProfiles, normalizeStoredProfiles };

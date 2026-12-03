@@ -25,6 +25,12 @@ async function fixture(t) {
   return { folder, storageDirectory, first, second, projectRoot: first, values, workspaceState };
 }
 
+function sqliteRecord(f, name = 'legacy') {
+  return { version: 1, profiles: [{ id: randomUUID(), name,
+    file: path.join(f.folder, 'example.sqlite'), connectionType: 'default',
+    revision: randomUUID() }] };
+}
+
 test('legacy metadata migrates once, while secrets and another project stay isolated', async t => {
   const f = await fixture(t);
   const profile = normalizeProfile({ id: randomUUID(), name: 'Legacy MySQL', host: '127.0.0.1',
@@ -54,10 +60,44 @@ test('legacy metadata migrates once, while secrets and another project stay isol
   assert.equal(second.get('rocketbrain.database.profiles.v1'), undefined);
   assert.notEqual(second.recordPath, first.recordPath);
   const freshDefault = await createDataGripProjectProfileState({ ...f, projectRoot: null });
-  assert.equal(freshDefault.get('rocketbrain.database.profiles.v1'), undefined);
+  assert.equal(freshDefault.get('rocketbrain.database.profiles.v1')[0].profile.id, profile.id);
+  assert.equal(freshDefault.get('rocketbrain.database.profiles.v1')[0].rememberPassword, false);
+  assert.notEqual(freshDefault.get('rocketbrain.database.secretScope.v1'),
+    first.get('rocketbrain.database.secretScope.v1'));
   const reopened = await createDataGripProjectProfileState(f);
   assert.equal(reopened.get('rocketbrain.database.profiles.v1')[0].profile.id, profile.id);
-  assert.equal(f.workspaceState.get(migrationKey).scopeIds.length, 3);
+  for (const state of [first, second, freshDefault]) {
+    assert.equal(f.workspaceState.get(migrationKey + '.' + state.scopeId), 'complete');
+  }
+});
+
+test('Java-first legacy metadata remains visible in a later default project without sharing credentials', async t => {
+  const f = await fixture(t);
+  const profile = normalizeProfile({ id: randomUUID(), name: 'Previously visible', host: '127.0.0.1',
+    port: 3306, user: 'dev', database: 'app', tls: { mode: 'disabled' } });
+  f.values.set('rocketbrain.database.profiles.v1', [
+    { profile, revision: 1, rememberPassword: true }]);
+  f.values.set('rocketbrain.database.secretScope.v1', 'legacy-java-scope');
+  const javaRoot = await createDataGripProjectProfileState(f);
+  const defaultProject = await createDataGripProjectProfileState({ ...f, projectRoot: null });
+  assert.equal(defaultProject.get('rocketbrain.database.profiles.v1')[0].profile.name, 'Previously visible');
+  assert.equal(defaultProject.get('rocketbrain.database.profiles.v1')[0].rememberPassword, false);
+  assert.notEqual(javaRoot.get('rocketbrain.database.secretScope.v1'),
+    defaultProject.get('rocketbrain.database.secretScope.v1'));
+  await defaultProject.update('rocketbrain.database.profiles.v1', []);
+  assert.equal(javaRoot.get('rocketbrain.database.profiles.v1').length, 1,
+    'future edits to default must not remove a project-root profile');
+});
+
+test('opening default first leaves one ordinary project eligible for legacy migration', async t => {
+  const f = await fixture(t);
+  f.values.set('rocketbrain.sqlite.profiles.v1', sqliteRecord(f));
+  const defaultProject = await createDataGripProjectProfileState({ ...f, projectRoot: null });
+  const first = await createDataGripProjectProfileState(f);
+  const second = await createDataGripProjectProfileState({ ...f, projectRoot: f.second });
+  assert.equal(defaultProject.get('rocketbrain.sqlite.profiles.v1').profiles.length, 1);
+  assert.equal(first.get('rocketbrain.sqlite.profiles.v1').profiles.length, 1);
+  assert.equal(second.get('rocketbrain.sqlite.profiles.v1'), undefined);
 });
 
 test('matching legacy profile IDs in two projects cannot reuse either saved password', async t => {
@@ -122,13 +162,106 @@ test('project updates survive restart, serialize, and reject an older window', a
 
 test('simultaneous first opens agree on one project record without replacing profiles', async t => {
   const f = await fixture(t);
-  f.values.set('rocketbrain.h2.profiles.v1', { version: 1, profiles: [{ name: 'legacy' }] });
+  f.values.set('rocketbrain.sqlite.profiles.v1', sqliteRecord(f));
   const [left, right] = await Promise.all([
     createDataGripProjectProfileState(f), createDataGripProjectProfileState(f)
   ]);
   assert.equal(left.recordPath, right.recordPath);
-  assert.equal(left.get('rocketbrain.h2.profiles.v1').profiles[0].name, 'legacy');
-  assert.equal(right.get('rocketbrain.h2.profiles.v1').profiles[0].name, 'legacy');
+  assert.equal(left.get('rocketbrain.sqlite.profiles.v1').profiles[0].name, 'legacy');
+  assert.equal(right.get('rocketbrain.sqlite.profiles.v1').profiles[0].name, 'legacy');
+});
+
+test('different project first opens serialize legacy ownership and retain separate complete markers', async t => {
+  const f = await fixture(t);
+  f.values.set('rocketbrain.sqlite.profiles.v1', sqliteRecord(f));
+  const [first, second] = await Promise.all([
+    createDataGripProjectProfileState(f),
+    createDataGripProjectProfileState({ ...f, projectRoot: f.second })
+  ]);
+  const migrated = [first, second].filter(state => state.get('rocketbrain.sqlite.profiles.v1'));
+  assert.equal(migrated.length, 1, 'only one ordinary project can claim legacy metadata');
+  assert.equal(f.workspaceState.get(migrationKey + '.' + first.scopeId), 'complete');
+  assert.equal(f.workspaceState.get(migrationKey + '.' + second.scopeId), 'complete');
+  await fs.unlink(first.recordPath);
+  await assert.rejects(createDataGripProjectProfileState(f), /record is missing/);
+  assert.equal((await createDataGripProjectProfileState({ ...f, projectRoot: f.second }))
+    .recordPath, second.recordPath);
+});
+
+test('legacy provider records are reduced to supported metadata before project storage', async t => {
+  const f = await fixture(t);
+  const jar = path.join(f.folder, 'driver.jar');
+  const approval = driverClass => ({ jar, sha256: 'a'.repeat(64), size: 1024,
+    classpathFingerprint: 'b'.repeat(64), driverClass, libraries: [] });
+  const sqlite = sqliteRecord(f);
+  sqlite.profiles[0].legacyOnly = 'discard-me';
+  const sqlserver = { version: 1, profiles: [{ id: randomUUID(), name: 'SQL Server',
+    host: 'localhost', port: 1433, database: 'app', user: 'sa', jar,
+    connectionType: 'default', revision: randomUUID(),
+    approved: approval('com.microsoft.sqlserver.jdbc.SQLServerDriver'),
+    legacyOnly: 'discard-me' }] };
+  const oracle = { version: 1, profiles: [{ id: randomUUID(), name: 'Oracle',
+    host: 'localhost', port: 1521, service: 'APP', connectionType: 'service',
+    user: 'app', jar, sha256: 'a'.repeat(64), size: 1024,
+    classpathFingerprint: 'b'.repeat(64), revision: randomUUID(),
+    legacyOnly: 'discard-me' }] };
+  const h2 = { version: 1, profiles: [{ id: randomUUID(), name: 'H2', user: 'sa',
+    jar, connectionType: 'remote', host: 'localhost', port: 9092, database: 'app',
+    revision: randomUUID(), approved: approval('org.h2.Driver'),
+    legacyOnly: 'discard-me' }] };
+  const jdbcId = randomUUID();
+  const jdbc = { version: 1, profiles: [{ id: jdbcId, name: 'Custom JDBC',
+    jar, sha256: 'a'.repeat(64), size: 1024, driverClass: 'example.Driver',
+    libraries: [], legacyOnly: 'discard-me' }] };
+  for (const [key, value] of Object.entries({
+    'rocketbrain.jdbc.profiles.v1': jdbc,
+    'rocketbrain.sqlite.profiles.v1': sqlite,
+    'rocketbrain.sqlserver.profiles.v1': sqlserver,
+    'rocketbrain.oracle.profiles.v1': oracle,
+    'rocketbrain.h2.profiles.v1': h2
+  })) f.values.set(key, value);
+  const project = await createDataGripProjectProfileState(f);
+  const stored = await fs.readFile(project.recordPath, 'utf8');
+  assert.equal(stored.includes('discard-me'), false);
+  for (const key of ['rocketbrain.jdbc.profiles.v1', 'rocketbrain.sqlite.profiles.v1',
+    'rocketbrain.sqlserver.profiles.v1', 'rocketbrain.oracle.profiles.v1',
+    'rocketbrain.h2.profiles.v1']) {
+    assert.equal(project.get(key).profiles.length, 1, key);
+  }
+  assert.equal(project.get('rocketbrain.jdbc.profiles.v1').version, 2);
+});
+
+test('unexpected legacy credential fields and URL credentials never enter project files', async t => {
+  const f = await fixture(t);
+  const clean = normalizeProfile({ id: randomUUID(), name: 'Legacy MySQL', host: '127.0.0.1',
+    port: 3306, user: 'dev', database: 'app', tls: { mode: 'disabled' } });
+  const cases = [
+    { profile: { ...clean, password: 'synthetic-secret' }, revision: 1 },
+    { profile: { ...clean, dbPassword: 'synthetic-secret' }, revision: 1 },
+    { profile: clean, revision: 1, observed: { nested: { token: 'synthetic-secret' } } },
+    { profile: { ...clean, jdbcUrl: 'jdbc:mysql://dev:synthetic-secret@localhost/app' }, revision: 1 },
+    { profile: { ...clean, extraMetadata: 'synthetic-secret' }, revision: 1 }
+  ];
+  for (const row of cases) {
+    f.values.set('rocketbrain.database.profiles.v1', [row]);
+    await assert.rejects(createDataGripProjectProfileState(f), /legacy data source|legacy data source metadata/i);
+    const files = await fs.readdir(path.join(f.storageDirectory, 'datagrip-project-sources'));
+    assert.equal(files.some(name => name.endsWith('.json')), false);
+  }
+  f.values.set('rocketbrain.database.profiles.v1', [{ profile: clean, revision: 1 }]);
+  f.values.set('rocketbrain.jdbc.profiles.v1', { version: 1, profiles: [{
+    id: randomUUID(), name: 'Invalid JDBC class', jar: path.join(f.folder, 'driver.jar'),
+    sha256: 'a'.repeat(64), size: 1024, driverClass: 'not a Java class', libraries: []
+  }] });
+  await assert.rejects(createDataGripProjectProfileState(f), /legacy data source metadata/i);
+  assert.equal((await fs.readdir(path.join(f.storageDirectory, 'datagrip-project-sources')))
+    .some(name => name.endsWith('.json')), false);
+  f.values.delete('rocketbrain.jdbc.profiles.v1');
+  f.values.set('rocketbrain.database.profiles.v1',
+    [{ profile: clean, revision: 1, extraMetadata: 'synthetic-secret' }]);
+  const recovered = await createDataGripProjectProfileState(f);
+  assert.equal(recovered.get('rocketbrain.database.profiles.v1')[0].profile.id, clean.id);
+  assert.equal((await fs.readFile(recovered.recordPath, 'utf8')).includes('synthetic-secret'), false);
 });
 
 test('a cancelled project switch does not alter sources and a missing record cannot silently reset them', async t => {
@@ -164,17 +297,19 @@ test('corruption and failed replacement preserve the last committed project data
 
 test('an interrupted legacy marker write resumes from the committed project file', async t => {
   const f = await fixture(t);
-  f.values.set('rocketbrain.sqlite.profiles.v1', { version: 1, profiles: [{ name: 'legacy' }] });
+  f.values.set('rocketbrain.sqlite.profiles.v1', sqliteRecord(f));
   const blockedState = { get: f.workspaceState.get,
     async update(key, value) {
-      if (key === migrationKey) throw Error('interrupted workspace marker write');
+      if (key.startsWith(migrationKey + '.') && value === 'complete') {
+        throw Error('interrupted workspace marker write');
+      }
       return f.workspaceState.update(key, value);
     } };
   await assert.rejects(createDataGripProjectProfileState({ ...f, workspaceState: blockedState }),
     /interrupted workspace marker write/);
   const resumed = await createDataGripProjectProfileState(f);
   assert.equal(resumed.get('rocketbrain.sqlite.profiles.v1').profiles[0].name, 'legacy');
-  assert.ok(f.workspaceState.get(migrationKey).scopeIds.includes(resumed.scopeId));
+  assert.equal(f.workspaceState.get(migrationKey + '.' + resumed.scopeId), 'complete');
 });
 
 test('a held write lock and linked storage path fail closed without losing profiles', async t => {

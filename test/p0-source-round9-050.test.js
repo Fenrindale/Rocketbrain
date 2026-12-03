@@ -44,9 +44,9 @@ test('high-impact bounded dialogs stay separate from related host commands', () 
   assert.equal(byId.get('P0-SCREEN-037').sourceGateAudit.surface.status, 'host');
 });
 
-test('Data Source screen keeps six bounded families distinct from 51 vendor parity gates', () => {
+test('Data Source screen keeps seven bounded families distinct from 51 vendor parity gates', () => {
   const source = byId.get('P0-SCREEN-030');
-  assert.match(source.largestGap, /six|MySQL, MariaDB, PostgreSQL, SQLite, SQL Server and Oracle/);
+  assert.match(source.largestGap, /seven|MySQL, MariaDB, PostgreSQL, SQLite, SQL Server, Oracle and H2/);
   assert.equal(source.sourceStatus, 'partial');
   const census = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../docs/feature-status.json'), 'utf8'));
   assert.equal(census.requirementsCensusCurrent.selectedP0ScreenGates, 315);
