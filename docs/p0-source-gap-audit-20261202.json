@@ -730,8 +730,8 @@
         }
       },
       "sourceStatus": "partial",
-      "largestGap": "The original external-model and create-from-existing-sources wizard stages, source-library-module choices, error and cancellation states are not represented as one matching central sequence.",
-      "nextTask": "Observe the installed original's model and source wizard branches, then align each dialog stage and final imported model in Rocketbrain."
+      "largestGap": "The chosen external Maven, Gradle or Eclipse model now enters reviewed trust, window and JDT synchronization, but the original wizard sequence, general-source library and module choices, and installed error and cancellation outcomes still lack paired comparison.",
+      "nextTask": "Compare the original and Rocketbrain installed model and source wizard branches, including final JDT components, Ctrl-click, cancellation and restart."
     },
     {
       "id": "P0-SCREEN-027",
