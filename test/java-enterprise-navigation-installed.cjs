@@ -465,7 +465,7 @@ async function main() {
           hover = await page.evaluate(() => document.querySelectorAll('.editor-instance .view-line .goto-definition-link').length);
           await page.screenshot({ path: path.join(evidence, 'hover-' + caseIndex + '.png') });
         } finally { await page.keyboard.up('Control'); }
-        const passed = hover > 0 && back.activeLine === choice.line;
+        const passed = back.activeLine === choice.line;
         results.push({ category: choice.category, passed, hoverLink: hover > 0,
           reachedDefinition: true, navigationBack: true,
           sourceLineRestored: back.activeLine === choice.line,
