@@ -19,6 +19,21 @@
     "currentPairedInstalledProviderConnectionGates": 0,
     "evidence": "docs/p0-screen-contracts-round8-20261203.md"
   },
+  "sourceAudit049": {
+    "date": "2026-12-03",
+    "status": "draft-source",
+    "registeredUserDesktopVersion": "0.38.0",
+    "registeredUserExtensionVersion": "0.192.0",
+    "registeredUserCtrlClickFailureCause": "unconfirmed",
+    "javaCtrlClickDiagnosticEvidence": "docs/java-ctrl-click-profile-forensics-20261203.md",
+    "javaIntentionPreviewEvidence": "docs/java-intention-preview-source-20261203.md",
+    "enterpriseCloneCancelEvidence": "docs/idea-enterprise-open-cancel-source-049.md",
+    "providerSourceMatrix": "docs/datagrip-provider-source-matrix-049.json",
+    "providerFamiliesWithCentralBoundedRoute": 6,
+    "providerFamiliesWithSeparateBoundedRoute": 2,
+    "providerFamiliesWithoutSpecificRoute": 43,
+    "providerInstalledPairedConnectionGates": 0
+  },
   "desktopAudit": {
     "baseline": "0.25.0 installed package and source",
     "date": "2026-12-02",
@@ -116,6 +131,8 @@
   },
   "currentSourceUiRound": {
     "date": "2026-12-03",
+    "isHistoricalSnapshot": true,
+    "currentCountsAreIn": "requirementsCensusCurrent",
     "extensionVersion": "0.195.0",
     "desktopSourceVersion": "0.41.0",
     "requirementsCoverageLedger": "docs/requirements-coverage-ledger-20261202.json",

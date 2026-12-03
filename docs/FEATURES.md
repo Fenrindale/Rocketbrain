@@ -1,5 +1,9 @@
 # 기능별 현재 상태
 
+0.49 소스 후보는 Java Alt+Enter의 선택 항목 미리보기와 Ctrl+Q 표시 전환을 연결했다. Code OSS 고정 소스·번들 패치와 회귀 시험은 통과했지만 원본과 설치본의 팝업 위치·입력·결과는 아직 대조하지 않았다. 사용자 설치본의 Ctrl+클릭 실패는 원인을 확정하지 못해, 같은 프로필에서 활성 파일·프로젝트·정의 요청을 기록하도록 시험을 보강했다. [미리보기 범위](java-intention-preview-source-20261203.md) · [Ctrl+클릭 조사](java-ctrl-click-profile-forensics-20261203.md)
+
+DataGrip 공식 51개 DB 계열의 Rocketbrain 소스 경로를 연결·탐색·SQL·그리드·메타데이터로 나눠 다시 셌다. 중앙의 제한된 경로는 6계열, 별도 흐름은 2계열, 공급자 전용 경로가 없는 계열은 43개다. 실제 설치본의 동일 조건 연결 검증은 0/357관문이다. [공급자별 근거](datagrip-provider-source-matrix-049.md)
+
 0.49 소스 후보에서 Enterprise Clone 뒤 Safe Mode 또는 Java 모델이 없는 폴더의 열기를 취소했을 때도 성공으로 표시되던 경로를 수정했다. 모의 명령 시험은 통과했으며 0.49 설치본의 Enterprise 가져오기와 원본 IntelliJ의 같은 조건 검증은 남아 있다. [소스 검수](idea-enterprise-open-cancel-source-049.md)
 
 0.48 소스 후보는 Java 정의 요청의 대기를 클릭 시점부터 계산하고, 반복 Ctrl+Space의 추가 후보를 편집기 제안 목록에 표시하며, Settings > Appearance에서 메인 메뉴 배치 3종을 적용·저장한다. Java 시작·완성의 합성 시험과 실제 JDT 후보 계산 시험, 메인 메뉴의 합성 화면 시험은 통과했다. 사용자의 모든 Ctrl+클릭 실패, 실제 팝업 입력과 메뉴 위치는 원본·설치본의 같은 조건 검수 전까지 해결로 판정하지 않는다. [정의 대기](java-definition-wait-window-source-048.md) · [완성 팝업](java-inline-completion-source-048.md) · [메뉴 배치](idea-main-menu-placement-048-source.md) · [설치본 검사 순서](desktop-048-paired-qa-plan-20261203.md)
