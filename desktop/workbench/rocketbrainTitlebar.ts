@@ -858,15 +858,17 @@ class RocketbrainWorkbench {
 	private homeSidebarRestoreWidth: number | undefined;
 	private homeSidebarAdjustedWidth: number | undefined;
 	private firstRunComplete = false;
+	private readonly sessionFirstRunComplete = new Set<WorkspaceMode>();
 	private firstRunMode: WorkspaceMode | undefined;
 	private firstRunOverlay: HTMLElement | undefined;
 	private firstRunPanel: HTMLElement | undefined;
-	private firstRunView: 'choices' | 'jetbrains' | 'vscode' | 'vscode-preview' | 'other' = 'choices';
+	private firstRunView: 'choices' | 'jetbrains' | 'vscode' | 'vscode-preview' | 'vscode-applied' | 'other' = 'choices';
 	private firstRunVSCodeSources: { id: string; label: string }[] = [];
 	private firstRunVSCodePreview: { token: string; source: string;
 		entries: { key: string; value: unknown; previous?: unknown; changed: boolean }[];
 		excluded: string } | undefined;
 	private firstRunVSCodeMessage = '';
+	private firstRunVSCodeApplied: { source: string; count: number } | undefined;
 	private firstRunButtons: HTMLButtonElement[] = [];
 	private firstRunUnderlying: { element: HTMLElement; inert: boolean }[] = [];
 	private readonly javaNavigation: HTMLElement;
@@ -4593,7 +4595,7 @@ class RocketbrainWorkbench {
 			event.preventDefault();
 			event.stopImmediatePropagation();
 			if (event.key === 'Escape') {
-				if (this.firstRunView !== 'choices') this.renderFirstRun('choices');
+				if (this.firstRunView !== 'choices' && this.firstRunView !== 'vscode-applied') this.renderFirstRun('choices');
 				else this.firstRunButtons[0]?.focus();
 				return;
 			}
@@ -4667,20 +4669,24 @@ class RocketbrainWorkbench {
 		const overlay = this.firstRunOverlay;
 		const preview = this.firstRunVSCodePreview;
 		if (!preview) return;
+		let result: { count: number } | undefined;
 		try {
-			const result = await this.commands.executeCommand<{ count: number }>(
+			result = await this.commands.executeCommand<{ count: number }>(
 				'rocketbrain.desktop.settingsImport.apply', preview.token);
-			if (this.firstRunOverlay !== overlay) return;
-			this.notifications.info(`${result?.count ?? 0} editor settings imported from ${preview.source}.`);
-			this.completeFirstRun();
 		} catch (error) {
 			if (this.firstRunOverlay !== overlay) return;
 			this.firstRunVSCodeMessage = `Import did not finish: ${String(error)}`;
 			this.renderFirstRun('vscode-preview');
+			return;
 		}
+		if (this.firstRunOverlay !== overlay) return;
+		this.firstRunVSCodeApplied = { source: preview.source, count: result?.count ?? 0 };
+		this.notifications.info(`${this.firstRunVSCodeApplied.count} editor settings imported from ${preview.source}.`);
+		this.completeFirstRun();
+		if (this.firstRunOverlay === overlay) this.renderFirstRun('vscode-applied');
 	}
 
-	private renderFirstRun(view: 'choices' | 'jetbrains' | 'vscode' | 'vscode-preview' | 'other'): void {
+	private renderFirstRun(view: 'choices' | 'jetbrains' | 'vscode' | 'vscode-preview' | 'vscode-applied' | 'other'): void {
 		const panel = this.firstRunPanel;
 		if (!panel) return;
 		this.firstRunView = view;
@@ -4749,6 +4755,14 @@ class RocketbrainWorkbench {
 			actions.prepend(back);
 			actions.append(this.firstRunButton('Continue without Import', 'rb-first-run-link', () => this.completeFirstRun()));
 			this.firstRunButtons = [back, ...this.firstRunButtons.filter(button => button !== back)];
+		} else if (view === 'vscode-applied') {
+			const applied = this.firstRunVSCodeApplied;
+			const detail = this.element('p', 'rb-first-run-detail');
+			detail.textContent = `${applied?.count ?? 0} editor settings were imported from ${applied?.source ?? 'Visual Studio Code'}. The setup completion choice could not be saved. Retry saving it, or continue this session and choose again after restart.`;
+			main.append(detail);
+			const retry = this.firstRunButton('Retry Save', 'rb-first-run-source', () => this.completeFirstRun());
+			first = retry;
+			actions.append(retry, this.firstRunButton('Continue This Session', 'rb-first-run-link', () => this.completeFirstRunForSession()));
 		} else {
 			const detail = this.element('p', 'rb-first-run-detail');
 			detail.textContent = view === 'jetbrains'
@@ -4777,9 +4791,22 @@ class RocketbrainWorkbench {
 			if (!this.layoutStorage || !this.firstRunMode) throw new Error('Profile storage is unavailable.');
 			this.layoutStorage.setItem(firstRunModeKey(this.firstRunMode), 'true');
 		} catch {
-			this.notifications.error('Import Settings choice could not be saved in this profile.');
+			this.notifications.error(this.firstRunVSCodeApplied
+				? 'Editor settings were imported, but setup completion could not be saved in this profile.'
+				: 'Import Settings choice could not be saved in this profile.');
 			return;
 		}
+		this.finishFirstRun();
+	}
+
+	private completeFirstRunForSession(): void {
+		if (!this.firstRunMode || !this.firstRunVSCodeApplied) return;
+		this.sessionFirstRunComplete.add(this.firstRunMode);
+		this.notifications.info('Editor settings remain imported. Setup completion was not saved and will be requested after restart.');
+		this.finishFirstRun();
+	}
+
+	private finishFirstRun(): void {
 		this.firstRunComplete = true;
 		this.closeFirstRun();
 		this.updateActions();
@@ -4793,12 +4820,13 @@ class RocketbrainWorkbench {
 		this.firstRunMode = undefined;
 		this.firstRunButtons = [];
 		this.firstRunVSCodePreview = undefined;
+		this.firstRunVSCodeApplied = undefined;
 		this.restoreFirstRunFocus();
 	}
 
 	private syncFirstRunMode(): void {
 		const mode = this.currentMode();
-		const complete = firstRunCompleted(this.layoutStorage, mode);
+		const complete = this.sessionFirstRunComplete.has(mode) || firstRunCompleted(this.layoutStorage, mode);
 		if (this.firstRunMode !== mode || complete) this.closeFirstRun();
 		this.firstRunComplete = complete;
 		if (!complete && !this.firstRunOverlay) this.installFirstRun();
