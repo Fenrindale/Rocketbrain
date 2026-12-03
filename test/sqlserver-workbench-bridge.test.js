@@ -3,6 +3,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
+const fs = require('node:fs/promises');
+const os = require('node:os');
 const { registerDatabaseWorkbench } = require('../src/database-workbench');
 const { SchemaTree } = require('../src/db/database-explorer-tree');
 const { createSqlServerProfileTree } = require('../src/db/sqlserver-profile-tree');
@@ -28,6 +30,10 @@ test('saved SQL Server profile reaches the registered database Explorer through 
   try {
     assert.ok(explorer, 'The workbench must register its database Explorer provider.');
     assert.equal(explorer.getChildren().some(item => item.kind === 'sqlserver-profile'), false);
+    const quickSource = new BoundSchemaTree({ desktop: true }).quickSourceItems()
+      .find(item => item.label === 'Microsoft SQL Server');
+    assert.deepEqual(quickSource.command, { command: 'rocketbrain.desktop.dataSourcesDialog',
+      title: 'Microsoft SQL Server', arguments: [{ engine: 'Microsoft SQL Server' }] });
     let changed = 0;
     const subscription = explorer.onDidChangeTreeData(() => changed++);
     const source = createSqlServerProfileTree(shell.vscode, { adapter: { list: () => [{
@@ -41,11 +47,39 @@ test('saved SQL Server profile reaches the registered database Explorer through 
     assert.equal(node.label, 'SQL Server app');
     assert.equal(node.profileId, 'saved-sqlserver');
     assert.equal(changed, 1, 'The Explorer must refresh when its SQL Server source attaches.');
-    assert.deepEqual(node.command, { command: 'rocketbrain.desktop.dataSourcesDialog',
-      title: 'Edit Data Source', arguments: [{ selectedId: 'saved-sqlserver' }] });
+    assert.deepEqual(node.command, { command: 'rocketbrain.sqlServer.openSaved',
+      title: 'Connect', arguments: [{ profileId: 'saved-sqlserver', revision: 'r1' }] });
     assert.deepEqual(explorer.getChildren(node), []);
     subscription.dispose();
   } finally {
     await api.dispose();
+  }
+});
+
+test('Ctrl+Enter query command delegates an attached SQL Server console before MySQL routing', async () => {
+  const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-sqlserver-console-'));
+  const file = path.join(folder, 'query.sql');
+  await fs.writeFile(file, 'SELECT 1;\n');
+  const shell = workstation(folder, new Map());
+  shell.vscode.window.createStatusBarItem = () => ({ show() {}, hide() {}, dispose() {} });
+  class ProjectTree { refresh() {} dispose() {} }
+  class BoundSchemaTree extends SchemaTree { constructor(state) { super(state, shell.vscode); } }
+  const api = await registerDatabaseWorkbench(shell.context, shell.vscode, ProjectTree, BoundSchemaTree,
+    () => false, () => false, { sampleData: false, datasetWorkflows: false });
+  try {
+    const document = await shell.vscode.workspace.openTextDocument(shell.vscode.Uri.file(file));
+    await shell.vscode.window.showTextDocument(document);
+    let received;
+    api.attachSqlServerQueryRunner(async editor => {
+      received = editor;
+      return { handled: true, result: 'sqlserver-result' };
+    });
+    assert.equal(await shell.run('rocketbrain.runQuery'), 'sqlserver-result');
+    assert.equal(received.document, document);
+    assert.deepEqual(shell.errors, []);
+  } finally {
+    await api.dispose();
+    assert.equal(path.dirname(folder), path.resolve(os.tmpdir()));
+    await fs.rm(folder, { recursive: true, force: true });
   }
 });

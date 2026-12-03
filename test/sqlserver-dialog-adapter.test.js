@@ -8,7 +8,7 @@ const { createSqlServerDialogAdapter, sqlServerJdbcUrl, driverClass, storageKey 
 const { createSqlServerProfileTree } = require('../src/db/sqlserver-profile-tree');
 const { createDataSourceDialogSession } = require('../src/db/data-source-dialog-session');
 
-function fixture() {
+function fixture({ execute } = {}) {
   const values = new Map(), calls = [];
   const state = { get: key => values.get(key), async update(key, value) { values.set(key, structuredClone(value)); } };
   let trusted = true, approvals = 0;
@@ -24,7 +24,9 @@ function fixture() {
     run: async request => {
       calls.push(structuredClone(request));
       if (request.credential.password === 'bad') throw Error('Authentication rejected.');
-      return { connection: { catalog: 'app', version: '16.0' } };
+      if (execute) return execute(request);
+      return { connection: { product: 'Microsoft SQL Server', catalog: 'app', version: '16.0' },
+        objects: [], truncated: false };
     } });
   const manager = { list: () => [], test() { assert.fail('MySQL backend called'); },
     save() { assert.fail('MySQL backend called'); }, remove() { assert.fail('MySQL backend called'); } };
@@ -96,23 +98,84 @@ test('SQL Server rejects URL injection, unsupported modes, stale edits and works
   assert.equal(f.adapter.list().length, 1);
 });
 
-test('SQL Server Explorer shows a saved source at the root and opens its central settings', async () => {
+test('SQL Server Explorer shows a saved source at the root and opens its catalog', async () => {
   const f = fixture();
   const saved = await f.adapter.save({ profile: { ...f.profile,
     id: require('node:crypto').randomUUID(), connectionType: 'default' } });
   const vscode = { workspace: { isTrusted: true },
-    TreeItemCollapsibleState: { None: 0 },
+    TreeItemCollapsibleState: { None: 0, Collapsed: 1 },
     TreeItem: class { constructor(label, state) { this.label = label; this.collapsibleState = state; } },
     ThemeIcon: class { constructor(id) { this.id = id; } } };
   const tree = createSqlServerProfileTree(vscode, { adapter: f.adapter });
   const node = tree.getChildren()[0];
   assert.equal(node.label, f.profile.name);
   assert.equal(node.kind, 'sqlserver-profile');
-  assert.deepEqual(node.command, { command: 'rocketbrain.desktop.dataSourcesDialog',
-    title: 'Edit Data Source', arguments: [{ selectedId: saved.id }] });
+  assert.deepEqual(node.command, { command: 'rocketbrain.sqlServer.openSaved',
+    title: 'Connect', arguments: [{ profileId: saved.id, revision: saved.revision }] });
   assert.equal(tree.getChildren(node).length, 0);
   vscode.workspace.isTrusted = false;
   assert.deepEqual(tree.getChildren(), []);
+});
+
+test('saved SQL Server source opens observed objects, read-only data and query results without persisting credentials', async () => {
+  const object = { catalog: 'app', schema: 'user]schema', name: 'order]s', kind: 'TABLE' };
+  const f = fixture({ execute: request => {
+    if (request.operation === 'catalog') return { connection: { product: 'Microsoft SQL Server',
+      catalog: 'app', version: '16.0' }, objects: [object], truncated: false };
+    if (request.operation === 'describe') return { columns: [{ name: 'id', typeName: 'int', nullable: false }] };
+    if (request.operation === 'query') return { columns: [{ name: 'id' }], rows: [['1']], truncated: false };
+    assert.fail('Unexpected JDBC operation');
+  } });
+  const saved = await f.adapter.save({ profile: { ...f.profile,
+    id: require('node:crypto').randomUUID(), connectionType: 'default' } });
+  const opened = await f.adapter.openSaved({ id: saved.id, revision: saved.revision, password: 'private-pass' });
+  assert.equal(opened.connection.product, 'Microsoft SQL Server');
+  assert.equal(opened.objects.length, 1);
+  assert.equal(JSON.stringify(opened).includes('private-pass'), false);
+  assert.equal(JSON.stringify(f.values.get(storageKey)).includes('private-pass'), false);
+  const target = { profileId: saved.id, revision: saved.revision,
+    connectionId: opened.connectionId, objectIndex: 0, object };
+  const vscode = { workspace: { isTrusted: true },
+    TreeItemCollapsibleState: { None: 0, Collapsed: 1 },
+    TreeItem: class { constructor(label, state) { this.label = label; this.collapsibleState = state; } },
+    ThemeIcon: class { constructor(id) { this.id = id; } } };
+  const tree = createSqlServerProfileTree(vscode, { adapter: f.adapter });
+  const root = tree.getChildren()[0];
+  assert.equal(root.collapsibleState, 1);
+  const children = tree.getChildren(root);
+  assert.deepEqual(children.slice(0, 3).map(item => item.label),
+    ['New Query Console', 'Run Current Query', 'Disconnect']);
+  assert.equal(children[3].command.command, 'rocketbrain.sqlServer.openObject');
+  assert.deepEqual((await tree.getChildren(children[3])).map(item => item.label), ['id']);
+  const request = f.adapter.objectRequest(target);
+  assert.equal(request.sql, 'SELECT * FROM [user]]schema].[order]]s]');
+  assert.deepEqual((await request.load()).rows, [['1']]);
+  assert.equal(f.calls.at(-1).operation, 'query');
+  assert.equal(f.calls.at(-1).maxRows, 500);
+  assert.deepEqual((await f.adapter.describeObject(target)).columns.map(column => column.name), ['id']);
+  assert.deepEqual((await f.adapter.querySaved({ connectionId: opened.connectionId,
+    sql: 'SELECT TOP (1) * FROM [user]]schema].[order]]s]' })).rows, [['1']]);
+  assert.equal(f.calls.at(-1).credential.password, 'private-pass');
+  for (const sql of ['DELETE FROM [user]]schema].[order]]s]',
+    'SELECT * INTO copied FROM [user]]schema].[order]]s]',
+    'SELECT * FROM OPENROWSET(BULK \'secret\', SINGLE_BLOB) AS source']) {
+    await assert.rejects(f.adapter.querySaved({ connectionId: opened.connectionId, sql }));
+  }
+  assert.throws(() => f.adapter.objectRequest({ ...target, object: { ...object, name: 'other' } }), /changed/);
+  f.adapter.closeSaved();
+  assert.equal(f.adapter.session(), null);
+  await assert.rejects(request.load(), /connection changed/);
+});
+
+test('saved SQL Server source refuses a mismatched product or database and rejects stale Explorer nodes', async () => {
+  const f = fixture({ execute: () => ({ connection: { product: 'PostgreSQL', catalog: 'app' }, objects: [] }) });
+  const saved = await f.adapter.save({ profile: { ...f.profile,
+    id: require('node:crypto').randomUUID(), connectionType: 'default' } });
+  await assert.rejects(f.adapter.openSaved({ id: saved.id, revision: saved.revision,
+    password: 'secret' }), /did not open the selected database/);
+  assert.equal(f.adapter.session(), null);
+  await assert.rejects(f.adapter.openSaved({ id: saved.id, revision: 'stale',
+    password: 'secret' }), /data source changed/);
 });
 
 test('SQL Server cannot save without a local driver approval or retain a password', async () => {
