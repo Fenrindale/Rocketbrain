@@ -62,9 +62,13 @@ function rebindImplicitCell(result, target) {
 
 /** Owns the server-side association between a result tab and a table snapshot. */
 class TableEditor {
-  constructor({ results, connection, withSession, trusted, catalogIdentity, onStatus = () => {} }) {
-    Object.assign(this, { results, connection, withSession, trusted, catalogIdentity, onStatus });
+  constructor({ results, connection, withSession, trusted, catalogIdentity, pageSize = () => 200, onStatus = () => {} }) {
+    Object.assign(this, { results, connection, withSession, trusted, catalogIdentity, pageSize, onStatus });
     this.contexts = new Map();
+  }
+  _defaultPageSize() {
+    const value = Number(this.pageSize());
+    return [25, 50, 100, 200, 500].includes(value) ? value : 200;
   }
   _context(id) {
     const context = this.contexts.get(id), current = this.connection();
@@ -95,11 +99,12 @@ class TableEditor {
     if (!current.mysql || !this.trusted()) throw new Error('Connect to MySQL or MariaDB in a trusted workspace first.');
     const id = this.results.begin('Read-only InnoDB table snapshot', current.label + ' · ' + table,
       { table, readOnly: true, catalogIdentity: this.catalogIdentity?.() });
-    const context = { db:current.db,epoch:current.epoch,table,query:options };
+    const query = { pageSize: this._defaultPageSize(), ...options };
+    const context = { db:current.db,epoch:current.epoch,table,query };
     this.contexts.set(id, context);
     let opened;
     try {
-      opened = await context.db.openKeysetBrowser(table, options);
+      opened = await context.db.openKeysetBrowser(table, query);
       this._context(id);
       if (this._record(id).closing) throw new Error('The table snapshot is being closed.');
       context.keysetId = opened.id;
@@ -125,7 +130,7 @@ class TableEditor {
       sessionId, readOnly: session.readOnly, tableLayoutConnection: relation ? undefined : current.tableLayoutConnection,
       table, surface, tableKey, relatedOrigin: relation?.origin, catalogIdentity: this.catalogIdentity?.()
     });
-    const context = { db: current.db, epoch: current.epoch, sessionId, table, relation, query: { page: 0, pageSize: 200, sort: [], filters } };
+    const context = { db: current.db, epoch: current.epoch, sessionId, table, relation, query: { page: 0, pageSize: this._defaultPageSize(), sort: [], filters } };
     this.contexts.set(id, context);
     for (const key of this.contexts.keys()) if (!this.results.history.some(record => record.id === key)) this.forget(key);
     try {
