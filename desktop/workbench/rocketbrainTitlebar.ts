@@ -655,7 +655,7 @@ class RocketbrainWorkbench {
 	private databaseHomeEditor: HTMLElement | undefined;
 	private homeRecentList: HTMLElement | undefined;
 	private homeSearch: HTMLInputElement | undefined;
-	private homeRecents: { label: string; path: string; uri: URI; remoteAuthority?: string }[] = [];
+	private homeRecents: { label: string; path: string; uri: URI; remoteAuthority?: string; workspaceFile: boolean }[] = [];
 	private homeRefresh = 0;
 	private homeSidebarRestoreWidth: number | undefined;
 	private homeSidebarAdjustedWidth: number | undefined;
@@ -3266,7 +3266,7 @@ class RocketbrainWorkbench {
 				const path = uri.fsPath || uri.path;
 				const name = path.split(/[\\/]/).filter(Boolean).at(-1) || uri.toString();
 				return { label: 'label' in recent && typeof recent.label === 'string' && recent.label ? recent.label : name,
-					path, uri, remoteAuthority: recent.remoteAuthority };
+					path, uri, remoteAuthority: recent.remoteAuthority, workspaceFile: 'workspace' in recent };
 			});
 			this.renderHomeRecents();
 		} catch {
@@ -3296,7 +3296,9 @@ class RocketbrainWorkbench {
 			button.addEventListener('click', () => {
 				const open = recent.remoteAuthority
 					? this.commands.executeCommand('workbench.action.openRecent')
-					: this.commands.executeCommand('vscode.openFolder', recent.uri);
+					: recent.workspaceFile
+						? this.commands.executeCommand('vscode.openFolder', recent.uri)
+						: this.commands.executeCommand('rocketbrain.java.openProject', { uri: recent.uri });
 				void open
 					.catch(error => this.notifications.error(error));
 			});

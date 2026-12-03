@@ -178,7 +178,7 @@ function registerDesktopJavaSetup(vscode, { runtime, getState, canStart, detectJ
     notice = undefined;
     try {
       if (action === 'open-project') {
-        await vscode.commands.executeCommand('workbench.action.files.openFolder');
+        await vscode.commands.executeCommand('rocketbrain.java.openProject');
       } else if (action === 'import-project') {
         await vscode.commands.executeCommand('rocketbrain.java.importProject');
       } else if (action === 'download') {

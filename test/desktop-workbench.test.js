@@ -2913,7 +2913,7 @@ test('empty Java window shows Home actions and recent projects, then yields to a
   const recentButtons = descendants(homeSidebar).filter(element => element.className === 'rb-home-recent');
   recentButtons[0].click();
   await flush();
-  assert.ok(events.some(event => event[1] === 'vscode.openFolder' && event[2] === folderUri));
+  assert.ok(events.some(event => event[1] === 'rocketbrain.java.openProject' && event[2]?.uri === folderUri));
   recentButtons[1].click();
   await flush();
   assert.ok(events.some(event => event[1] === 'workbench.action.openRecent'));
