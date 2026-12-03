@@ -4,7 +4,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { spawn } = require('node:child_process');
+const { spawn, execFileSync } = require('node:child_process');
 const { randomBytes } = require('node:crypto');
 const { setTimeout: delay } = require('node:timers/promises');
 const mysql = require('mysql2/promise');
@@ -110,6 +110,13 @@ async function waitFor(probe, timeout, message) {
   }
   throw Error(message);
 }
+function installedWindows(pid, started) {
+  const raw = execFileSync('pwsh', ['-NoProfile', '-File', path.join(__dirname, 'helpers/desktop-native-windows.ps1'),
+    '-ExpectedPid', String(pid), '-ExpectedProcessPath', exe, '-NotBeforeUtc', started.toISOString()],
+  { encoding: 'utf8', windowsHide: true, timeout: 15000 });
+  const data = JSON.parse(raw);
+  return Array.isArray(data) ? data : data ? [data] : [];
+}
 async function surfaceFrame(browser, surface) {
   return waitFor(async () => {
     for (const context of browser.contexts()) for (const page of context.pages())
@@ -119,6 +126,7 @@ async function surfaceFrame(browser, surface) {
 }
 async function main() {
   let actor, child, browser, page, stopped;
+  let nativeWindow;
   let created = false;
   try {
     actor = await mysql.createConnection(config);
@@ -127,11 +135,12 @@ async function main() {
     await actor.query('INSERT INTO `' + table + '` (id,title) VALUES (1,?)', ['Before']);
     const owned = ['extensions-dir', 'shared-data-dir', 'agents-user-data-dir', 'agents-extensions-dir',
       'agent-plugins-dir', 'extensions-download-dir'].map(name => `--${name}=${path.join(evidence, name)}`);
+    const started = new Date();
     child = spawn(exe, ['--new-window', `--user-data-dir=${profile}`, ...owned,
       `--extensionDevelopmentPath=${driver}`, '--disable-workspace-trust', '--skip-welcome',
       '--skip-release-notes', '--disable-telemetry', '--disable-gpu',
       '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0'],
-    { windowsHide: true, env });
+    { windowsHide: false, env });
     let endpoint, output = '';
     const capture = chunk => {
       output = (output + chunk.toString()).slice(-12000);
@@ -159,6 +168,12 @@ async function main() {
       return fs.existsSync(readyFile) && JSON.parse(fs.readFileSync(readyFile, 'utf8'));
     }, 120000, 'The bundled extension did not connect to the owned database.');
     assert.equal(ready.extensionVersion, product.rocketbrainDesktop.extensionVersion);
+    nativeWindow = await waitFor(() => {
+      const visible = installedWindows(child.pid, started)
+        .filter(item => item.class === 'Chrome_WidgetWin_1' && item.clientWidth >= 800);
+      return visible.length === 1 && visible[0];
+    }, 30000, 'The verified installed Rocketbrain OS window did not appear.');
+    fs.writeFileSync(path.join(evidence, 'installed-window.json'), JSON.stringify(nativeWindow, null, 2));
     const tree = page.getByRole('tree', { name: 'Database Explorer' });
     const sourceRow = tree.getByRole('treeitem', { name: new RegExp(source) });
     await sourceRow.waitFor({ state: 'visible', timeout: 30000 });
@@ -204,8 +219,17 @@ async function main() {
     await tableTab.waitFor({ state: 'hidden', timeout: 10000 });
     await row.click(); await tree.focus(); await page.keyboard.press('F4');
     const reopened = await surfaceFrame(browser, 'table');
-    await waitFor(async () => /1 staged/.test(await reopened.locator('#draft-count').textContent() || ''), 30000,
-      'The staged cell did not survive closing and reopening the table tab.');
+    await reopened.locator('#resume-draft').waitFor({ state: 'visible', timeout: 30000 });
+    await waitFor(async () => /Previous tab draft pending/.test(await reopened.locator('#draft-count').textContent() || ''),
+      30000, 'The reopened tab did not hold the recovered draft for review.');
+    assert.equal(await reopened.locator('#submit-commit').isEnabled(), false,
+      'The reopened tab allowed a commit before the recovered draft was accepted.');
+    await reopened.getByText(after, { exact: true }).waitFor({ timeout: 30000 });
+    await page.screenshot({ path: path.join(evidence, 'recovered-draft-review.png') });
+    await reopened.locator('#resume-draft').click();
+    await waitFor(async () => /1 staged/.test(await reopened.locator('#draft-count').textContent() || '') &&
+      await reopened.locator('#submit-commit').isEnabled(), 30000,
+    'Resume Recovered Draft did not unlock the restored edit.');
     await reopened.locator('#submit-commit').click();
     await waitFor(async () => /committed/i.test(await reopened.locator('#edit-status').textContent() || ''), 30000,
       'Submit and Commit did not complete.');
@@ -229,10 +253,13 @@ async function main() {
     const panelRect = await page.locator('[id="workbench.parts.panel"]').boundingBox();
     assert.ok(editorRect && panelRect && panelRect.y >= editorRect.y + editorRect.height - 3,
       'SQL Result did not appear in the bottom panel.');
+    assert.ok(installedWindows(child.pid, started).some(item => item.hwnd === nativeWindow.hwnd),
+      'The installed native main window closed during the table edit flow.');
     fs.writeFileSync(path.join(evidence, 'assertions.json'), JSON.stringify({
       engine, version: product.rocketbrainDesktop.version, extensionVersion: ready.extensionVersion,
-      table, singleClickSelectionOnly: true, centralDataTab: true, f4ReusedTab: true,
-      stagedDraftRestoredAfterClose: true, committedValueVerifiedIndependently: true,
+      table, nativeWindowHwnd: nativeWindow.hwnd, singleClickSelectionOnly: true, centralDataTab: true,
+      f4ReusedTab: true, stagedDraftRestoredAfterClose: true, recoveredDraftRequiredResume: true,
+      committedValueVerifiedIndependently: true,
       sqlCtrlEnterResultBelowEditor: true
     }, null, 2));
     console.log(`PASS ${path.join(evidence, 'assertions.json')}`);
