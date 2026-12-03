@@ -1,0 +1,7 @@
+# 상단 Code·Refactor·Build·Tools 메뉴 · 0.47 소스 후보
+
+클린룸 기준은 [IntelliJ IDEA의 메뉴 사용자 지정](https://www.jetbrains.com/help/idea/customize-actions-menus-and-toolbars.html), [Refactor 명령](https://www.jetbrains.com/help/idea/refactoring-source-code.html), [Build 명령](https://www.jetbrains.com/help/idea/build-overview.html), [DataGrip의 Code | Reformat Code](https://www.jetbrains.com/help/datagrip/reformat-and-rearrange-code.html)와 이전 [Craft CLI 원본 View 관찰](idea-view-settings-cli-followup-20261203.md)이다. 이번에는 Windows 잠금 상태라 원본·설치본에 입력하지 않았다. Craft Anything CLI의 `--clean-room` 도움말만 읽었고 원본 앱 코드·자산은 사용하지 않았다.
+
+Code OSS의 Selection·Terminal 독립 상단 메뉴를 숨기고, Java 모드에 Code → Refactor → Build → Run → Tools 순서의 메뉴를 등록했다. DataGrip 모드에는 Code·Refactor·Tools를 등록하고 Build는 숨긴다. Terminal은 Tools에서 연다. 두 모드의 메뉴 항목은 현재 확장이나 Code OSS에 등록된 명령을 실행한다. Java에는 Reformat Code·Optimize Imports·Generate, Refactor This·Rename·Change Signature·Move Class File·Safe Delete·Extract·Inline, Build Project·Rebuild Project·Synchronize Project·Build Tasks, Inspect Code가 연결된다. DataGrip에는 SQL Reformat·Refactor This·Change Routine Signature, Data Sources·Analyze Current SQL이 연결된다. Settings > Menus and Toolbars의 Main Menu 트리도 같은 등록 메뉴를 읽는다.
+
+`node --test test/desktop-workbench.test.js`에서 136/136 소스 시험이 통과했다. 이 시험은 메뉴 등록, 실제 명령 ID 전달, Java·DataGrip 전환과 Settings 트리 구성만 확인한다. 원본의 메뉴 전체 항목·순서·활성 조건, 각 명령의 팝업 배치와 취소·오류·성공 결과, 설치본 클릭은 아직 비교하지 않았다. 특히 Build Project의 실제 빌드 의미와 DataGrip의 메뉴 구성은 같은 조건으로 원본을 관찰해 조정해야 한다. 이 후보는 `P0-SCREEN-020`의 설치본 완료 관문으로 계산하지 않는다.

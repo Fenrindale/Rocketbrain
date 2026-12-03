@@ -2,6 +2,8 @@
 
 0.47 통합 소스의 [SQLite 중앙 셀 편집 후보](sqlite-central-cell-edit-source-047.md)는 지원되는 테이블의 한 셀 검토·커밋·같은 탭 재조회를 연결했다. 공식 런타임의 소유 임시 파일에서 실제 변경과 외부 변경 충돌 거부를 확인했지만 원본·설치본 GUI 입력은 없다. SQLite 공급자 일곱 관문과 화면 동등성의 완료 수는 올리지 않는다.
 
+0.47 분리 소스의 [Code·Refactor·Build·Tools 상단 메뉴 후보](jetbrains-top-menus-047-source.md)는 Java·DataGrip 모드에 현재 등록된 명령의 메뉴 진입점을 연결한다. 원본의 전체 항목·조건·팝업과 설치본 입력은 아직 대조하지 않았으므로 `P0-SCREEN-020` 및 관련 기능·흐름의 설치본 완료 관문은 0으로 유지한다.
+
 0.47 통합 소스의 [SQL Server 카탈로그·콘솔 후보](sqlserver-catalog-source-047-20261203.md)는 제한된 Default TCP 프로필의 탐색기·테이블 조회·콘솔 `Ctrl+Enter`·하단 결과를 연결했다. 모의 어댑터 시험과 worker 컴파일 근거이며 실제 SQL Server 접속과 원본·설치본의 같은 조건 입력은 없다. `DG-PROV-CONNECT-019`의 일곱 관문과 설치본 완료 수는 올리지 않는다.
 
 공개 저장소의 `node scripts/check-requirements-coverage-census.mjs`는 공개 `docs/reference-requirements-20261201.json`으로 216개 기준 ID·순서를 검사한다. 로컬에 초기 조사 원본 `research/feature-matrix/feature-matrix.json`이 있으면 같은 비교를 추가로 수행한다. 해당 로컬 파일 없이도 공개 저장소의 원장 검사가 통과하는 것을 확인했다.

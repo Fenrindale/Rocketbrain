@@ -378,6 +378,11 @@ const resultsContainer = 'workbench.view.extension.rocketbrain-query-panel';
 const sourceControlContainer = 'workbench.view.scm';
 const toolWindowsMenu = MenuId.for('RocketbrainToolWindowsMenu');
 const fileNewMenu = MenuId.for('RocketbrainFileNewMenu');
+const codeMenu = MenuId.for('RocketbrainCodeMenu');
+const refactorMenu = MenuId.for('RocketbrainRefactorMenu');
+const refactorExtractMenu = MenuId.for('RocketbrainRefactorExtractMenu');
+const buildMenu = MenuId.for('RocketbrainBuildMenu');
+const toolsMenu = MenuId.for('RocketbrainToolsMenu');
 const gitMenu = MenuId.for('RocketbrainGitMenu');
 const vcsMenu = MenuId.for('RocketbrainVcsMenu');
 const findMenu = MenuId.for('RocketbrainFindMenu');
@@ -443,6 +448,7 @@ const desktopExcludedCommandPrefixes = [
 const desktopExcludedSubmenus = new Set([
 	'MenubarHomeMenu', 'MenubarShare', 'ExplorerContextShare', 'OpenEditorsContextShare',
 	'EditorContextShare', 'EditorTitleContextShare', 'SCMResourceContextShare', 'SCMResourceFolderContextShare',
+	'MenubarSelectionMenu', 'MenubarTerminalMenu',
 ]);
 
 function desktopCommandAvailable(id: string): boolean {
@@ -487,7 +493,8 @@ const defaultDesktopMenuItems = (menu: Parameters<typeof nativeMenuItems>[0]) =>
 			'breadcrumbs.toggle'].includes(item.command.id)))
 	.filter(item => menu !== MenuId.MenubarEditMenu ||
 		('submenu' in item || !movedFindCommands.has(item.command.id)))
-	.filter(item => 'submenu' in item ? !desktopExcludedSubmenus.has(item.submenu.id) : desktopCommandAvailable(item.command.id))
+	.filter(item => 'submenu' in item ? !desktopExcludedSubmenus.has(
+		typeof item.submenu === 'string' ? item.submenu : item.submenu.id) : desktopCommandAvailable(item.command.id))
 	.map(item => 'command' in item && item.alt && !desktopCommandAvailable(item.alt.id) ? { ...item, alt: undefined } : item)
 	.map(item => menu === MenuId.MenubarMainMenu && 'submenu' in item && item.submenu === MenuId.MenubarGoMenu
 		? { ...item, title: 'Navigate' } : item);
@@ -513,11 +520,13 @@ const mainMenuSections = (): { key: MainMenuSection; label: string; menu: MenuId
 	const roots = [
 		{ label: 'File', menu: MenuId.MenubarFileMenu },
 		{ label: 'Edit', menu: MenuId.MenubarEditMenu },
-		{ label: 'Selection', menu: MenuId.MenubarSelectionMenu },
 		{ label: 'View', menu: MenuId.MenubarViewMenu },
 		{ label: 'Navigate', menu: MenuId.MenubarGoMenu },
+		{ label: 'Code', menu: codeMenu },
+		{ label: 'Refactor', menu: refactorMenu },
+		{ label: 'Build', menu: buildMenu },
 		{ label: 'Run', menu: MenuId.MenubarDebugMenu },
-		{ label: 'Terminal', menu: MenuId.MenubarTerminalMenu },
+		{ label: 'Tools', menu: toolsMenu },
 		{ label: 'VCS', menu: vcsMenu },
 		{ label: 'Git', menu: gitMenu },
 		{ label: 'Window', menu: windowMenu },
@@ -793,6 +802,7 @@ class RocketbrainWorkbench {
 	private projectDetachedTransition: Promise<void> = Promise.resolve();
 	private projectDetachedOpening: Promise<void> | undefined;
 	private readonly toolWindowMenuItems: { dispose(): void }[] = [];
+	private readonly jetBrainsMenuItems: { dispose(): void }[] = [];
 	private projectImportMenuItem: { dispose(): void } | undefined;
 	private projectFromExistingSourcesMenuItem: { dispose(): void } | undefined;
 	private projectStructureMenuItem: { dispose(): void } | undefined;
@@ -1178,6 +1188,7 @@ class RocketbrainWorkbench {
 			this.projectStructureMenuItem?.dispose();
 			this.databaseScriptMenuItem?.dispose();
 			this.versionControlMenuItem?.dispose();
+			this.clearJetBrainsMenus();
 		} });
 		this.updateNamedLayoutMenu(this.currentMode());
 		this.disposables.add({ dispose: () => this.clearNamedLayoutMenu() });
@@ -5226,6 +5237,7 @@ class RocketbrainWorkbench {
 	}
 
 	private updateModeMenus(mode: WorkspaceMode): void {
+		this.updateJetBrainsMenus(mode);
 		this.findUsagesMenuItem?.dispose();
 		this.findUsagesMenuItem = mode === 'java' ? MenuRegistry.appendMenuItem(findMenu, {
 			group: 'usages', order: 0,
@@ -5261,6 +5273,62 @@ class RocketbrainWorkbench {
 			group: '1_run', order: 2,
 			command: { id: 'rocketbrain.sql.runPickedFile', title: 'Run SQL Script…' },
 		}) : undefined;
+	}
+
+	private clearJetBrainsMenus(): void {
+		for (const item of this.jetBrainsMenuItems.splice(0)) item.dispose();
+	}
+
+	private updateJetBrainsMenus(mode: WorkspaceMode): void {
+		this.clearJetBrainsMenus();
+		const root = (menu: MenuId, title: string, order: number): void => {
+			this.jetBrainsMenuItems.push(MenuRegistry.appendMenuItem(MenuId.MenubarMainMenu, {
+				order, submenu: menu, title: { value: title, original: title, mnemonicTitle: `&&${title}` },
+			}));
+		};
+		const action = (menu: MenuId, group: string, order: number, id: string, title: string): void => {
+			this.jetBrainsMenuItems.push(MenuRegistry.appendMenuItem(menu, {
+				group, order, command: { id, title },
+			}));
+		};
+		root(codeMenu, 'Code', 5.1);
+		root(refactorMenu, 'Refactor', 5.2);
+		if (mode === 'java') root(buildMenu, 'Build', 5.3);
+		root(toolsMenu, 'Tools', 6.5);
+		if (mode === 'java') {
+			action(codeMenu, '1_format', 0, 'editor.action.formatDocument', 'Reformat Code');
+			action(codeMenu, '1_format', 1, 'editor.action.organizeImports', 'Optimize Imports');
+			action(codeMenu, '2_generate', 0, 'rocketbrain.java.generateMembers', 'Generate…');
+			action(codeMenu, '2_generate', 1, 'rocketbrain.java.previewFormatting', 'Preview Formatting…');
+			action(refactorMenu, '1_refactor', 0, 'rocketbrain.java.refactor', 'Refactor This…');
+			action(refactorMenu, '1_refactor', 1, 'editor.action.rename', 'Rename…');
+			action(refactorMenu, '1_refactor', 2, 'rocketbrain.java.changeSignature', 'Change Signature…');
+			action(refactorMenu, '2_move', 0, 'rocketbrain.java.move', 'Move Class File…');
+			action(refactorMenu, '2_move', 1, 'rocketbrain.java.safeDelete', 'Safe Delete…');
+			this.jetBrainsMenuItems.push(MenuRegistry.appendMenuItem(refactorMenu, {
+				group: '3_extract', order: 0, submenu: refactorExtractMenu, title: 'Extract',
+			}));
+			for (const [order, id, title] of [
+				[0, 'rocketbrain.java.extractMethod', 'Method…'],
+				[1, 'rocketbrain.java.extractVariable', 'Variable…'],
+				[2, 'rocketbrain.java.extractField', 'Field…'],
+				[3, 'rocketbrain.java.extractConstant', 'Constant…'],
+				[4, 'rocketbrain.java.extractInterface', 'Interface…'],
+			] as const) action(refactorExtractMenu, 'extract', order, id, title);
+			action(refactorMenu, '3_extract', 1, 'rocketbrain.java.inlineMethod', 'Inline Method…');
+			action(buildMenu, '1_build', 0, 'rocketbrain.java.workbench.build', 'Build Project');
+			action(buildMenu, '1_build', 1, 'rocketbrain.java.workbench.rebuildProject', 'Rebuild Project');
+			action(buildMenu, '2_sync', 0, 'rocketbrain.java.workbench.resync', 'Synchronize Project');
+			action(buildMenu, '2_sync', 1, 'rocketbrain.java.workbench.tasks', 'Build Tasks…');
+			action(toolsMenu, '1_analysis', 0, 'rocketbrain.java.inspectProject', 'Inspect Code…');
+		} else {
+			action(codeMenu, '1_format', 0, 'rocketbrain.sql.format', 'Reformat Code');
+			action(refactorMenu, '1_refactor', 0, 'rocketbrain.sql.refactorThis', 'Refactor This…');
+			action(refactorMenu, '1_refactor', 1, 'rocketbrain.sql.changeRoutineSignature', 'Change Routine Signature…');
+			action(toolsMenu, '1_database', 0, 'rocketbrain.desktop.dataSourcesDialog', 'Data Sources…');
+			action(toolsMenu, '1_database', 1, 'rocketbrain.sql.analyze', 'Analyze Current SQL…');
+		}
+		action(toolsMenu, '3_terminal', 0, 'workbench.action.terminal.new', 'Terminal');
 	}
 
 	private updateVersionControlMenu(): void {

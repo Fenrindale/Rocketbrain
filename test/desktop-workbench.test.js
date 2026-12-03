@@ -646,9 +646,11 @@ test('Main Menu offers registered top-level and nested menus with staged cross-m
 
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'menus-toolbars' });
   button('Main Menu').click();
-  for (const label of ['File', 'Edit', 'Selection', 'View', 'Navigate', 'Run', 'Terminal',
+  for (const label of ['File', 'Edit', 'View', 'Navigate', 'Code', 'Refactor', 'Build', 'Run', 'Tools',
     'VCS', 'Window', 'Help', 'File › New', 'Edit › Find', 'View › Tool Windows',
-    'Window › Active Tool Window']) assert.ok(button(label), `${label} is in the menu tree`);
+    'Refactor › Extract', 'Window › Active Tool Window']) assert.ok(button(label), `${label} is in the menu tree`);
+  assert.equal(button('Selection'), undefined);
+  assert.equal(button('Terminal'), undefined);
   assert.equal(button('Git'), undefined, 'Git replaces VCS only when a repository is open');
   workbench.updateContext('gitOpenRepositoryCount', '1');
   button('Main Toolbar').click(); button('Main Menu').click();
@@ -703,6 +705,51 @@ test('Main Menu retains mode-dependent entries while another mode saves its menu
   assert.equal(ids('file').includes('rocketbrain.java.importProject'), false,
     'a Java-only hidden action survives a DataGrip save and Java restart');
   assert.ok(ids('edit').includes('rocketbrain.desktop.toggleToolbar'));
+});
+
+test('Code, Refactor, Build and Tools main menus execute registered actions and follow the active mode', async () => {
+  const workbench = createWorkbench('intellij');
+  const menu = id => workbench.menuRegistry.getMenuItems({ id });
+  const ids = id => menu(id).filter(item => item.command).map(item => item.command.id);
+  const roots = () => workbench.menuRegistry.getMenuItems('main')
+    .filter(item => item.submenu).map(item => item.submenu.id ?? item.submenu);
+  const code = 'RocketbrainCodeMenu', refactor = 'RocketbrainRefactorMenu';
+  const extract = 'RocketbrainRefactorExtractMenu', build = 'RocketbrainBuildMenu';
+  const tools = 'RocketbrainToolsMenu';
+  assert.deepEqual([code, refactor, build, tools].filter(id => roots().includes(id)),
+    [code, refactor, build, tools]);
+  const orders = Object.fromEntries(workbench.menuRegistry.getMenuItems('main')
+    .filter(item => item.submenu)
+    .map(item => [item.submenu.id ?? item.submenu, item.order]));
+  assert.deepEqual([orders[code], orders[refactor], orders[build], orders[tools]],
+    [5.1, 5.2, 5.3, 6.5], 'new roots bracket the native Run menu and precede VCS');
+  assert.equal(roots().includes('MenubarSelectionMenu'), false);
+  assert.equal(roots().includes('MenubarTerminalMenu'), false);
+  assert.ok(ids(code).includes('editor.action.formatDocument'));
+  assert.ok(ids(code).includes('rocketbrain.java.generateMembers'));
+  assert.ok(ids(refactor).includes('rocketbrain.java.changeSignature'));
+  assert.ok(menu(refactor).some(item => item.submenu?.id === extract));
+  assert.ok(ids(extract).includes('rocketbrain.java.extractMethod'));
+  assert.ok(ids(build).includes('rocketbrain.java.workbench.build'));
+  assert.ok(ids(tools).includes('workbench.action.terminal.new'));
+  const selectedBuild = menu(build).find(item => item.command?.id === 'rocketbrain.java.workbench.build');
+  await workbench.commands.executeCommand(selectedBuild.command.id);
+  assert.ok(workbench.events.some(([kind, id]) => kind === 'command' && id === 'rocketbrain.java.workbench.build'));
+
+  workbench.updateContext('rocketbrain.workspaceMode', 'datagrip');
+  assert.equal(roots().includes(build), false);
+  assert.equal(roots().includes('MenubarSelectionMenu'), false);
+  assert.equal(roots().includes('MenubarTerminalMenu'), false);
+  assert.ok(ids(code).includes('rocketbrain.sql.format'));
+  assert.equal(ids(code).includes('rocketbrain.java.generateMembers'), false);
+  assert.ok(ids(refactor).includes('rocketbrain.sql.refactorThis'));
+  assert.ok(ids(tools).includes('rocketbrain.desktop.dataSourcesDialog'));
+  const sqlFormat = menu(code).find(item => item.command?.id === 'rocketbrain.sql.format');
+  await workbench.commands.executeCommand(sqlFormat.command.id);
+  assert.ok(workbench.events.some(([kind, id]) => kind === 'command' && id === 'rocketbrain.sql.format'));
+  workbench.updateContext('rocketbrain.workspaceMode', 'intellij');
+  assert.ok(roots().includes(build));
+  assert.ok(ids(extract).includes('rocketbrain.java.extractMethod'));
 });
 
 test('failed Main Toolbar persistence keeps the Settings draft and the current header', async () => {
@@ -1315,7 +1362,9 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       if (key === 'appearance') return registered;
       if (key === 'file') return [...nativeMenus,
         { command: { id: 'workbench.action.files.newUntitledFile' } }, ...registered];
-      if (key === 'main') return [...nativeMenus, { submenu: 'go', title: 'Go' }, ...registered];
+      if (key === 'main') return [...nativeMenus, { submenu: 'go', title: 'Go' },
+        { submenu: { id: 'MenubarSelectionMenu' }, title: 'Selection' },
+        { submenu: { id: 'MenubarTerminalMenu' }, title: 'Terminal' }, ...registered];
       return [...nativeMenus, ...registered];
     },
     getCommand(id) { return menus.find(row => row.item.command?.id === id)?.item.command; },
