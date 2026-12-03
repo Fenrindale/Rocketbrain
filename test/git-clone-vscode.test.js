@@ -378,7 +378,9 @@ test('open handoff uses Java Open for trusted projects and plain folder for Safe
   try {
     await fs.mkdir(path.join(root, '.git'));
     let response = { status: 'opened', requiresContinuation: true };
-    const app = harness({ commandResult: name => name === 'rocketbrain.java.openProject' ? response : undefined });
+    let folderResult;
+    const app = harness({ commandResult: name => name === 'rocketbrain.java.openProject' ? response :
+      name === 'vscode.openFolder' ? folderResult : undefined });
     try {
       const imported = await app.execute('rocketbrain.openClonedProject', { path: root, openInNewWindow: true });
       assert.equal(imported.status, 'opening');
@@ -391,6 +393,17 @@ test('open handoff uses Java Open for trusted projects and plain folder for Safe
       assert.equal(safe.safeMode, true);
       assert.deepEqual(app.calls[0], ['vscode.openFolder', { fsPath: root }, { forceNewWindow: true }]);
       app.calls.length = 0;
+      folderResult = false;
+      assert.deepEqual(await app.execute('rocketbrain.openClonedProject', { path: root, safeMode: true }),
+        { status: 'cancelled', step: 'open-folder', path: root });
+      assert.equal(app.calls.length, 1);
+      app.calls.length = 0;
+      response = { status: 'unsupported' };
+      assert.deepEqual(await app.execute('rocketbrain.openClonedProject', { path: root }),
+        { status: 'cancelled', step: 'open-folder', path: root });
+      assert.equal(app.calls.length, 2);
+      app.calls.length = 0;
+      folderResult = undefined;
       response = { status: 'unsupported' };
       const unsupported = await app.execute('rocketbrain.openClonedProject', { path: root });
       assert.deepEqual(unsupported, { status: 'opening', path: root,

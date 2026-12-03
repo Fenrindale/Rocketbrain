@@ -6,7 +6,7 @@ const path = require('node:path');
 const { setImmediate: flush } = require('node:timers/promises');
 const test = require('node:test');
 const vm = require('node:vm');
-const { compiledRegistration, patchListContextMenu, patchJavaDefinitionPreview,
+const { compiledRegistration, patchListContextMenu, patchInitialPersistentHover, patchSourceLists, patchJavaDefinitionPreview,
   patchJavaDefinitionFailureMessage } = require('../desktop/patch-workbench.cjs');
 const { patchBreakpointGutter, glyphClass: javaGutterRunClass } = require('../desktop/java-gutter-breakpoints.cjs');
 const { createDataSourceDialogSession } = require('../src/db/data-source-dialog-session');
@@ -27,6 +27,27 @@ test('list context menus keep Shift+F10 and let chords with other modifiers reac
     assert.equal([...result.matchAll(/!\w+\.ctrlKey\s*&&\s*!\w+\.altKey\s*&&\s*!\w+\.metaKey/g)].length, 2);
     assert.throws(() => patchListContextMenu(result, compiled), /insertion point/);
   }
+});
+
+test('only the Java intention action list opens its hover on initial focus', () => {
+  const source = 'private _focusCheckedOrFirst(): void {\n\t\tconst suppressHover = this._suppressHover;\n\t\tthis._suppressHover = true;';
+  const compiled = '_focusCheckedOrFirst(){let e=this._suppressHover;this._suppressHover=!0;try{let t=this._initialFocusItemId;';
+  for (const [sample, minified] of [[source, false], [compiled, true]]) {
+    const patched = patchInitialPersistentHover(sample, minified);
+    assert.match(patched, /persistentHover.*className.*rb-intention-actions/);
+    assert.throws(() => patchInitialPersistentHover(patched, minified), /insertion point/);
+  }
+});
+
+test('source patch keeps list context keys and ActionList initial hover in their own files', () => {
+  const listSource = '.filter(e => didJustPressContextMenuKey = e.keyCode === KeyCode.ContextMenu || (e.shiftKey && e.keyCode === KeyCode.F10))' +
+    '.filter(e => e.keyCode === KeyCode.ContextMenu || (e.shiftKey && e.keyCode === KeyCode.F10))';
+  const actionListSource = 'private _focusCheckedOrFirst(): void {\n\t\tconst suppressHover = this._suppressHover;\n\t\tthis._suppressHover = true;';
+  const { listPatched, actionListPatched } = patchSourceLists(listSource, actionListSource);
+  assert.match(listPatched, /!e\.ctrlKey && !e\.altKey && !e\.metaKey/);
+  assert.doesNotMatch(listPatched, /rb-intention-actions/);
+  assert.match(actionListPatched, /rb-intention-actions/);
+  assert.doesNotMatch(actionListPatched, /KeyCode\.F10/);
 });
 
 test('DataGrip table opens on a double click in Database Explorer only', async () => {
@@ -175,17 +196,85 @@ test('a registered Java main gutter glyph opens Run and Debug at that line witho
     {uri,targets:[],revision:20}),false);
 });
 
-test('Ctrl+Q intention preview never applies an action without a workspace edit', async () => {
-  let focused = {item:{action:{command:{id:'unsafe.command'}}}};
-  const actionWidgetService = {isVisible:true,getFocusedElement:() => focused};
-  const workbench = createWorkbench('intellij', false, 1, [], {actionWidgetService});
-  assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.previewIntention'), false);
+test('Java Alt+Enter opens a read-only side preview and Ctrl+Q toggles it without applying actions', async () => {
+  const shows = [];
+  const actionWidgetService = {
+    isVisible: true, getFocusedElement: () => undefined,
+    show(...args) { shows.push(args); },
+  };
+  const model = {
+    uri: {toString: () => 'file:///Example.java'},
+    getLanguageId: () => 'java',
+    getValueInRange: range => { assert.equal(range.startLineNumber, 4); return 'oldCall()'; },
+  };
+  const workbench = createWorkbench('intellij', false, 1, [], {
+    actionWidgetService, activeTextEditorControl: {getModel: () => model},
+  });
+  const edit = {resource: {toString: () => 'file:///Example.java'}, textEdit: {
+    range: {startLineNumber: 4, startColumn: 2, endLineNumber: 4, endColumn: 11}, text: 'newCall()'}};
+  const actionItems = [
+    {item: {action: {title: 'Replace call', edit: {edits: [edit]}}}},
+    {item: {action: {title: 'Run migration', command: {id: 'unsafe.command'}}}},
+  ];
+  actionWidgetService.show('codeActionWidget', true, actionItems, {}, {}, workbench.root);
+  assert.equal(shows.length, 1);
+  assert.equal(shows[0][8].persistentHover, true);
+  assert.equal(shows[0][8].className, 'rb-intention-actions');
+  const editable = shows[0][2][0].hover.content();
+  assert.equal(editable.children[2].textContent, 'Before\noldCall()\n\nAfter\nnewCall()');
+  const commandOnly = shows[0][2][1].hover.content();
+  assert.match(commandOnly.children[1].textContent, /preview is unavailable/i);
+  assert.match(commandOnly.children[2].textContent, /also runs a command/i);
+
+  const widget = workbench.root.ownerDocument.createElement('div');
+  widget.classList.add('action-widget');
+  const list = workbench.root.ownerDocument.createElement('div');
+  list.classList.add('actionList');
+  widget.append(list);
+  workbench.root.append(widget);
+  assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.previewIntention'), true);
+  assert.equal(widget.classList.contains('rb-intention-preview-hidden'), true);
+  assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.previewIntention'), true);
+  assert.equal(widget.classList.contains('rb-intention-preview-hidden'), false);
   assert.equal(workbench.events.some(event => event[1] === 'previewSelectedCodeAction'), false);
-  focused = {item:{action:{edit:{edits:[{resource:'file:///safe.java'}]}}}};
-  await workbench.commands.executeCommand('rocketbrain.desktop.previewIntention');
-  assert.ok(workbench.events.some(event => event[1] === 'previewSelectedCodeAction'));
   actionWidgetService.isVisible = false;
   assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.previewIntention'), false);
+  workbench.updateContext('rocketbrain.workspaceMode', 'datagrip');
+  actionWidgetService.show('codeActionWidget', true, actionItems, {}, {}, workbench.root);
+  assert.equal(shows[1][2], actionItems);
+});
+
+test('resolved Java intention edits refresh the preview and cancelled focus cannot redraw an old action', async () => {
+  const shows = [];
+  const actionWidgetService = {isVisible: true, getFocusedElement: () => undefined, show(...args) { shows.push(args); }};
+  const model = {uri: {toString: () => 'file:///Example.java'}, getLanguageId: () => 'java',
+    getValueInRange: () => 'before'};
+  const workbench = createWorkbench('intellij', false, 1, [], {
+    actionWidgetService, activeTextEditorControl: {getModel: () => model},
+  });
+  const edit = {resource: {toString: () => 'file:///Example.java'}, textEdit: {
+    range: {startLineNumber: 1, startColumn: 1, endLineNumber: 1, endColumn: 7}, text: 'after'}};
+  const pending = [];
+  const makeAction = title => ({action: {title}, provider: {resolveCodeAction() {}},
+    resolve(token) { return new Promise(resolve => pending.push(() => {
+      this.action.edit = {edits: [edit]}; resolve();
+    })); }});
+  const first = makeAction('First');
+  const second = makeAction('Second');
+  actionWidgetService.show('codeActionWidget', true, [{item: first}, {item: second}], {onHide() {}}, {}, workbench.root);
+  const [, , items, delegate] = shows[0];
+  delegate.onFocus(first);
+  const stalePanel = items[0].hover.content();
+  assert.match(stalePanel.children[1].textContent, /Preparing change preview/);
+  delegate.onFocus(second);
+  const activePanel = items[1].hover.content();
+  pending[0]();
+  await flush();
+  assert.match(stalePanel.children[1].textContent, /Preparing change preview/);
+  pending[1]();
+  await flush();
+  assert.equal(activePanel.children[2].textContent, 'Before\nbefore\n\nAfter\nafter');
+  assert.equal(workbench.events.some(event => event[1] === 'previewSelectedCodeAction'), false);
 });
 
 test('compiled desktop file commands resolve native explorer and clipboard services', async () => {
@@ -1636,7 +1725,10 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   const explorerIdentifier = Symbol();
   const clipboardIdentifier = Symbol();
   const scmIdentifier = Symbol();
-  const actionWidgetIdentifier = Symbol();
+  const actionWidgetIdentifier = () => {};
+  const actionWidgetService = settings.actionWidgetService ?? {
+    isVisible: false, getFocusedElement: () => undefined, show() {},
+  };
   const configurationIdentifier = () => {};
   const configurationService = settings.configurationService ?? {
     keys: () => ({ default: [] }), inspect: () => ({}), async updateValue() {},
@@ -1737,7 +1829,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       if (service === explorerIdentifier) return { getContext: () => settings.selectedFiles ?? [] };
       if (service === clipboardIdentifier) return { async writeText(text) { events.push(['clipboard', text]); } };
       if (service === scmIdentifier) return settings.scm;
-      if (service === actionWidgetIdentifier) return settings.actionWidgetService ?? {isVisible:false,getFocusedElement:() => undefined};
+      if (service === actionWidgetIdentifier) return actionWidgetService;
       if (service === configurationIdentifier) return configurationService;
       if (service === extensionsIdentifier) return settings.extensionsService ?? {
         whenInitialized: Promise.resolve(), queryLocal: async () => [], queryGallery: async () => ({ firstPage: [] }),
@@ -1924,6 +2016,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     },
     auxiliaryWindowService,
     configurationService,
+    actionWidgetService,
   );
 
   const header = title.querySelector('.rb-workbench-header');

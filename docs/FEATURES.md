@@ -1,5 +1,11 @@
 # 기능별 현재 상태
 
+0.49 소스 후보는 Java Alt+Enter의 선택 항목 미리보기와 Ctrl+Q 표시 전환을 연결했다. Code OSS 고정 소스·번들 패치와 회귀 시험은 통과했지만 원본과 설치본의 팝업 위치·입력·결과는 아직 대조하지 않았다. 사용자 설치본의 Ctrl+클릭 실패는 원인을 확정하지 못해, 같은 프로필에서 활성 파일·프로젝트·정의 요청을 기록하도록 시험을 보강했다. [미리보기 범위](java-intention-preview-source-20261203.md) · [Ctrl+클릭 조사](java-ctrl-click-profile-forensics-20261203.md)
+
+DataGrip 공식 51개 DB 계열의 Rocketbrain 소스 경로를 연결·탐색·SQL·그리드·메타데이터로 나눠 다시 셌다. 중앙의 제한된 경로는 6계열, 별도 흐름은 2계열, 공급자 전용 경로가 없는 계열은 43개다. 실제 설치본의 동일 조건 연결 검증은 0/357관문이다. [공급자별 근거](datagrip-provider-source-matrix-049.md)
+
+0.49 소스 후보에서 Enterprise Clone 뒤 Safe Mode 또는 Java 모델이 없는 폴더의 열기를 취소했을 때도 성공으로 표시되던 경로를 수정했다. 모의 명령 시험은 통과했으며 0.49 설치본의 Enterprise 가져오기와 원본 IntelliJ의 같은 조건 검증은 남아 있다. [소스 검수](idea-enterprise-open-cancel-source-049.md)
+
 0.48 소스 후보는 Java 정의 요청의 대기를 클릭 시점부터 계산하고, 반복 Ctrl+Space의 추가 후보를 편집기 제안 목록에 표시하며, Settings > Appearance에서 메인 메뉴 배치 3종을 적용·저장한다. Java 시작·완성의 합성 시험과 실제 JDT 후보 계산 시험, 메인 메뉴의 합성 화면 시험은 통과했다. 사용자의 모든 Ctrl+클릭 실패, 실제 팝업 입력과 메뉴 위치는 원본·설치본의 같은 조건 검수 전까지 해결로 판정하지 않는다. [정의 대기](java-definition-wait-window-source-048.md) · [완성 팝업](java-inline-completion-source-048.md) · [메뉴 배치](idea-main-menu-placement-048-source.md) · [설치본 검사 순서](desktop-048-paired-qa-plan-20261203.md)
 
 후속 소스 후보에서 Enterprise Clone의 서버·공급자 전환 중 늦게 온 로그인·저장소 목록 응답을 현재 화면에 적용하지 않도록 수정했다. 이전 서버 토큰·저장소 선택도 전환 시 지운다. 합성 화면 시험과 빌드를 통과했지만 실제 Enterprise 가져오기와 원본·설치본 비교는 남아 있다. [소스 범위](idea-enterprise-account-switch-source-048.md)
@@ -96,7 +102,7 @@ MariaDB·MySQL·PostgreSQL·Microsoft SQL Server·LocalDB·Oracle·SQLite의 연
 
 원본 DataGrip의 MySQL·MariaDB 기본 연결창에서는 양쪽 모두 연결 유형 3개와 인증·Save·URL·하단 버튼을 직접 확인했다. MariaDB에는 드라이버 Download와 Problems 1이 표시됐고 MySQL에는 없었다. 각 선택지의 결과, Cancel, 실제 연결은 아직 관찰하지 않았다. [원본 기본 창](datagrip-mysql-mariadb-default-dialog-cli-observation-20261203.md)
 
-설정 화면의 세부 컨트롤은 기능 행과 분리했다. 공식 IntelliJ 우선 설정 4페이지에서 226행, DataGrip UI Reference 141페이지에서 1,462행을 해시 검증 원장에 기록했다. 두 원장의 1,688행 중 992행은 기존 요구사항 ID에 페이지 맥락으로 연결했고 696행은 연결 대상을 추정하지 않고 남겼다. 조건부 항목 374행은 표시 조건을 따로 확인해야 한다. 이 행들은 설치본 동등성 검증 건수가 아니다. [IntelliJ 설정 감사](idea-ui-settings-source-gap-20261203.md) · [DataGrip UI 감사](datagrip-ui-reference-source-gap-20261203.md) · [요구사항 연결](ui-control-requirement-links-20261203.md)
+설정 화면의 세부 컨트롤은 기능 행과 분리했다. 공식 IntelliJ 우선 설정 4페이지에서 226행, DataGrip UI Reference 141페이지에서 1,462행을 해시 검증 원장에 기록했다. 처음 미연결 DataGrip 61페이지·696행을 전수 분류해 103행을 기존 ID에 페이지 맥락으로 연결했고, 전체 1,688행 중 1,095행 연결·593행 미연결이다. 별도 화면·동작 후보 14개와 혼합 설정의 영역별 후보 37개를 구분했다. 혼합 설정 145행은 일반 89·기능 조건부 55·macOS 전용 1로 행별 판정을 기록했다. 적용 범위 판정 표시 470행은 모든 행의 적용 조건을 확정했다는 뜻이 아니다. 행별 수락 계약과 설치본 동등성 검증은 각각 0건이다. [IntelliJ 설정 감사](idea-ui-settings-source-gap-20261203.md) · [DataGrip UI 감사](datagrip-ui-reference-source-gap-20261203.md) · [요구사항 연결](ui-control-requirement-links-20261203.md)
 
 잠금 해제된 원본 IntelliJ에서 Craft CLI로 상단 톱니의 `Settings…`를 눌러 Appearance, Keymap, Editor > General > Appearance 세 페이지와 변경 없는 Cancel을 직접 확인했다. 후속 격리 프로필에서는 `Ctrl+Alt+S`로 Settings가 열렸고 Main menu 선택의 Cancel·Apply·재시작 보존, Project 옵션의 View Mode 다섯 항목을 확인했다. Editor Tabs와 다른 도구창 모드의 전환 결과는 아직 보지 않았다. 이 관찰을 0.41 설치본의 전체 동등성으로 계산하지 않는다. [첫 원본 설정 관찰](idea-settings-cli-observation-20261203.md) · [후속 View/Settings 관찰](idea-view-settings-cli-followup-20261203.md)
 
