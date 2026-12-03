@@ -7,7 +7,8 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const sources = {
   idea: 'docs/idea-ui-settings-controls-20261203.json',
   datagrip: 'docs/datagrip-ui-reference-controls-20261203.json',
-  requirements: 'docs/requirements-coverage-ledger-20261202.json'
+  requirements: 'docs/requirements-coverage-ledger-20261202.json',
+  review: 'docs/ui-control-review-decisions-20261203.json'
 };
 const destination = path.join(root, 'docs/ui-control-requirement-links-20261203.json');
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -16,7 +17,8 @@ const read = relative => {
   return { value: JSON.parse(bytes.toString('utf8')), sha256: digest(bytes), path: relative };
 };
 const loaded = Object.fromEntries(Object.entries(sources).map(([key, relative]) => [key, read(relative)]));
-const idea = loaded.idea.value, datagrip = loaded.datagrip.value, requirements = loaded.requirements.value;
+const idea = loaded.idea.value, datagrip = loaded.datagrip.value,
+  requirements = loaded.requirements.value, review = loaded.review.value;
 if (idea.pageCount !== 4 || idea.controlRows !== 226 || datagrip.pageCount !== 141 ||
     datagrip.tableRows !== 1462 || requirements.sections.baselineFeatures.count !== 216 ||
     requirements.sections.workflowGroups.count !== 181 || requirements.sections.p0ScreenContracts.count !== 45) {
@@ -38,6 +40,32 @@ function sectionItems(name) {
 const canonical = ['baselineFeatures', 'workflowGroups', 'p0ScreenContracts'].flatMap(sectionItems);
 const canonicalIds = new Set(canonical.map(item => item.id));
 if (canonicalIds.size !== canonical.length) throw new Error('Canonical requirement IDs are not unique.');
+if (review.schemaVersion !== 1 || review.source !== sources.datagrip ||
+    review.sourceSha256 !== loaded.datagrip.sha256 || review.decisions.length !== 61) {
+  throw new Error('The reviewed DataGrip orphan-page census changed.');
+}
+const candidateIds = new Set(review.gapCandidates.map(candidate => candidate.id));
+if (candidateIds.size !== review.gapCandidates.length ||
+    [...candidateIds].some(id => canonicalIds.has(id))) {
+  throw new Error('Gap candidate IDs are duplicated or collide with canonical IDs.');
+}
+const reviewBySlug = new Map();
+const reviewKinds = new Set(['existing-exact-context', 'existing-partial-context',
+  'distinct-gap', 'conditional-gap', 'conditional-scope-review', 'mixed-row-review',
+  'reference-data-not-control', 'index-no-control-rows']);
+for (const decision of review.decisions) {
+  if (reviewBySlug.has(decision.slug) || !reviewKinds.has(decision.kind)) {
+    throw new Error('Duplicate or invalid reviewed UI page: ' + decision.slug);
+  }
+  if ((decision.canonicalContextIds || []).some(id => !canonicalIds.has(id)) ||
+      (decision.candidateIds || []).some(id => !candidateIds.has(id))) {
+    throw new Error('Unrecognized reviewed requirement ID: ' + decision.slug);
+  }
+  if (decision.kind.startsWith('existing-') !== Boolean(decision.canonicalContextIds?.length)) {
+    throw new Error('Canonical context must be explicit on existing-page decisions: ' + decision.slug);
+  }
+  reviewBySlug.set(decision.slug, decision);
+}
 const p0ByOfficialUrl = new Map();
 for (const item of canonical.filter(item => item.id.startsWith('P0-SCREEN-'))) {
   for (const url of item.provenance?.officialUrls || []) {
@@ -51,9 +79,10 @@ const sourceRowKey = (pageId, rowId) => pageId + ':' + rowId;
 const legacyTokens = value => String(value || '').match(/\b(?:IDEA|DG|BOTH|P0)-[A-Z0-9-]+\b/g) || [];
 
 function linkedPage({ product, id, url, sourcePageSha256, priorDocumentVerdict, legacyTargets,
-  rows, applicability }) {
+  rows, applicability, reviewDecision }) {
   const tokens = [...new Set(legacyTargets)];
-  const canonicalContextIds = tokens.filter(token => canonicalIds.has(token));
+  const canonicalContextIds = [...new Set([...tokens.filter(token => canonicalIds.has(token)),
+    ...(reviewDecision?.canonicalContextIds || [])])];
   const unresolvedPriorIds = tokens.filter(token => !canonicalIds.has(token));
   const exactP0ScreenIds = p0ByOfficialUrl.get(asOfficialUrl(url)) || [];
   const contextualIds = [...new Set([...canonicalContextIds, ...exactP0ScreenIds])];
@@ -68,6 +97,12 @@ function linkedPage({ product, id, url, sourcePageSha256, priorDocumentVerdict, 
   return { id, product, officialUrl: asOfficialUrl(url), sourcePageSha256,
     priorDocumentVerdict, canonicalContextIds, exactP0ScreenIds,
     unresolvedPriorIds, association, applicability,
+    reviewedDecision: reviewDecision ? {
+      kind: reviewDecision.kind,
+      candidateIds: reviewDecision.candidateIds || [],
+      condition: reviewDecision.condition || null,
+      note: reviewDecision.note || null
+    } : null,
     rows: mappedRows };
 }
 
@@ -84,18 +119,40 @@ for (const page of idea.pages) {
 }
 for (const page of datagrip.pages) {
   if (page.rows.length !== page.tableRows) throw new Error('DataGrip page row count changed: ' + page.slug);
+  const legacyTargets = legacyTokens(page.priorDocumentTarget);
+  const wasOrphan = !legacyTargets.some(token => canonicalIds.has(token)) &&
+    !p0ByOfficialUrl.has(asOfficialUrl(page.officialUrl));
+  const reviewDecision = reviewBySlug.get(page.slug);
+  if (wasOrphan !== Boolean(reviewDecision)) {
+    throw new Error('A new or removed DataGrip orphan page needs explicit review: ' + page.slug);
+  }
+  if (reviewDecision?.kind === 'index-no-control-rows' && page.tableRows !== 0) {
+    throw new Error('An index-only decision has control rows: ' + page.slug);
+  }
+  if (reviewDecision?.kind === 'reference-data-not-control' && page.tableRows === 0) {
+    throw new Error('Reference-data decision has no rows: ' + page.slug);
+  }
   pages.push(linkedPage({
     product: 'DataGrip', id: 'DG-UI-' + page.slug, url: page.officialUrl,
     sourcePageSha256: page.officialHtmlSha256, priorDocumentVerdict: page.priorDocumentVerdict,
-    legacyTargets: legacyTokens(page.priorDocumentTarget),
+    legacyTargets, reviewDecision,
     rows: page.rows.map(row => ({ key: `T${row.table}R${row.row}` })),
     applicability: page.priorDocumentVerdict === 'settings-vendor-plugin' || page.slug === 'advanced-settings'
-      ? 'mixed-vendor-plugin-review' : 'not-assessed'
+      ? 'mixed-vendor-plugin-review' : reviewDecision?.condition ? 'conditional-review' : 'not-assessed'
   }));
 }
 const rowIds = new Set(pages.flatMap(page => page.rows.map(row => row.id)));
 if (pages.length !== 145 || rowIds.size !== 1688) throw new Error('UI row IDs or totals changed.');
 const orphanRowIds = pages.flatMap(page => page.rows.filter(row => row.association === 'orphan-unmapped').map(row => row.id));
+const reviewedPages = pages.filter(page => page.reviewedDecision);
+const reviewedCounts = Object.fromEntries([...reviewKinds].sort().map(kind => [kind, {
+  pages: reviewedPages.filter(page => page.reviewedDecision.kind === kind).length,
+  rows: reviewedPages.filter(page => page.reviewedDecision.kind === kind)
+    .reduce((sum, page) => sum + page.rows.length, 0)
+}]));
+if (reviewedPages.length !== 61 || reviewedPages.reduce((sum, page) => sum + page.rows.length, 0) !== 696) {
+  throw new Error('The original orphan-page review no longer covers exactly 61 pages and 696 rows.');
+}
 const output = {
   schemaVersion: 1, asOf: '2026-12-03',
   purpose: 'Page-context links for official UI table rows. A link is not a row-level acceptance contract, implemented feature, or installed parity result.',
@@ -108,6 +165,11 @@ const output = {
     pageContextLinkedRows: rowIds.size - orphanRowIds.length,
     orphanPages: pages.filter(page => page.association === 'orphan-unmapped').length,
     orphanRows: orphanRowIds.length,
+    newlyLinkedContextRows: reviewedPages.filter(page => page.association === 'page-context-only')
+      .reduce((sum, page) => sum + page.rows.length, 0),
+    reviewedOriginalOrphanPages: reviewedPages.length,
+    reviewedOriginalOrphanRows: 696,
+    reviewedDisposition: reviewedCounts,
     applicabilityReviewRows: pages.flatMap(page => page.rows).filter(row => row.applicability !== 'not-assessed').length,
     directRowAcceptanceContracts: 0,
     installedPairedRows: 0
