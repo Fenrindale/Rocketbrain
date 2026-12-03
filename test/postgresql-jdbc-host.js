@@ -83,8 +83,19 @@ async function runPostgreSqlChecks(api, vscode, checks) {
       assert.deepEqual(capture.result.columns, [output.columns[0].name]);
       assert.deepEqual(capture.result.rows, [['1']]);
       assert.equal(capture.readOnly, true);
+      const observed = api.jdbc.catalog().objects;
+      const objectIndex = observed.findIndex(item => item.schema === 'pilot' && item.name === 'events');
+      assert.ok(objectIndex >= 0);
+      const target = { kind: 'jdbc-object', profileId: api.jdbc.active().id, objectIndex,
+        object: { ...observed[objectIndex] } };
+      const table = await vscode.commands.executeCommand('rocketbrain.jdbc.openObjectData', target);
+      assert.equal(table.rows.length, 2);
+      const tableResult = api.results().at(-1);
+      assert.equal(tableResult.readOnly, true);
+      assert.equal(tableResult.result.rows[0][0], '9007199254740994');
+      assert.match(tableResult.sql, /^SELECT \* FROM "pilot"\."events" LIMIT 500$/);
     } });
-    checks.push('real PostgreSQL scoped typed catalog, native syntax, enforced read-only semantics and cancellation');
+    checks.push('real PostgreSQL scoped catalog, explorer table result, native syntax, read-only semantics and cancellation');
     return { ...result, cleaned: true };
   } finally {
     await fixture.close();

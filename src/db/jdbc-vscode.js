@@ -7,6 +7,7 @@ const { maxLibraries } = require('./jdbc');
 const { postgresqlRoute, postgresJdbcEndpointUrl } = require('./postgresql-jdbc');
 const { renderPostgreSqlPlan, renderPostgreSqlPlanReview } = require('./postgresql-plan');
 const { openPostgreSqlGrid } = require('./postgresql-grid-vscode');
+const { observedPostgreSqlObject, openPostgreSqlObjectData } = require('./postgresql-object-data');
 
 const language = 'rocketbrain-jdbc';
 const scheme = 'rocketbrain-jdbc-output';
@@ -185,9 +186,15 @@ function registerJdbc(vscode, context, database) {
           node.kind = 'jdbc-object';
           node.profileId = parent.profileId;
           node.objectIndex = index;
+          node.object = { ...object };
           node.parent = parent;
           node.iconPath = new vscode.ThemeIcon(object.kind === 'VIEW' ? 'eye' : 'table');
           node.description = [object.schema, object.kind].filter(Boolean).join(' · ');
+          if (api.supportsPostgreSqlPlans() && ['TABLE', 'BASE TABLE', 'VIEW', 'MATERIALIZED VIEW'].includes(object.kind)) {
+            node.contextValue = ['TABLE', 'BASE TABLE'].includes(object.kind)
+              ? 'rocketbrain.jdbcObjectTable' : 'rocketbrain.jdbcObjectView';
+            node.command = { command: 'rocketbrain.jdbc.openObjectData', title: 'Open Data', arguments: [node] };
+          }
           return node;
         })];
       }
@@ -401,6 +408,14 @@ function registerJdbc(vscode, context, database) {
     return show('postgresql-plan-comparison.json', api.comparePostgreSqlPlans(left.id, right.id));
   });
   command('openPostgreSqlGrid', table => openPostgreSqlGrid({ vscode, api, progress, table }));
+  command('openObjectData', target => openPostgreSqlObjectData({ api, target, progress,
+    publish: database?.publishJdbcResult ? value => database.publishJdbcResult(value) :
+      value => show('query-results.json', value.report) }));
+  command('openObjectGrid', target => {
+    const { object } = observedPostgreSqlObject(api, target);
+    if (!['TABLE', 'BASE TABLE'].includes(object.kind)) throw Error('Choose a PostgreSQL table for cell editing.');
+    return openPostgreSqlGrid({ vscode, api, progress, table: object.name });
+  });
   command('browse', async () => {
     const catalog = api.catalog();
     const rows = catalog.objects.map((item, index) => ({ index, label: [item.catalog, item.schema, item.name].filter(Boolean).join('.'), description: item.kind }));
