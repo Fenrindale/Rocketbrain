@@ -67,6 +67,8 @@ test('an 8.3-style alias resolves to its real directory without being mistaken f
     assert.deepEqual((await project.read()).attachedDirectories, [await fs.realpath(actual)]);
     assert.equal((await project.attach(actual)).state, 'already-attached');
     await assert.rejects(project.attach(storageAlias), /Application storage cannot/);
+    assert.equal((await project.detach(alias)).state, 'detached-default');
+    assert.deepEqual((await project.read()).attachedDirectories, []);
   }));
 
 test('a final or ancestor symlink or junction cannot be attached', () => fixture(async root => {

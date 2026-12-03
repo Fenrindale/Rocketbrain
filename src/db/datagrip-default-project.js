@@ -146,7 +146,12 @@ function createDefaultProject(storageDirectory, { fileSystem = fs } = {}) {
     if (!validAttachment(directory)) throw Error('Choose an attached directory.');
     return mutate(async () => {
       const project = await read();
-      const next = project.attachedDirectories.filter(value => !sameDirectory(value, directory));
+      let resolved = directory;
+      try { resolved = await realDirectoryWithoutLinks(fileSystem, directory); }
+      catch (error) {
+        if (error.code !== 'ENOENT') throw error; // Deleted directories still need to be detachable.
+      }
+      const next = project.attachedDirectories.filter(value => !sameDirectory(value, resolved));
       if (next.length === project.attachedDirectories.length) throw Error('The directory is not attached to the default project.');
       project.attachedDirectories = next;
       await save(project);
