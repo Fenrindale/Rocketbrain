@@ -20,10 +20,10 @@ const profile = { id: 'saved', name: 'Saved source', database: 'app', writeProte
 const table = { name: 'orders', kind: 'table', columns: [{ name: 'id', type: 'INT', primaryKey: true }],
   indexes: [{ name: 'PRIMARY', primaryKey: true, unique: true, columns: [{ name: 'id' }] }] };
 
-function fixture({ withoutPrimaryKey = false } = {}) {
+function fixture({ withoutPrimaryKey = false, desktop = false } = {}) {
   const calls = [], errors = [], registered = new Map();
   const row = { id: profile.id, revision: 3, profile: structuredClone(profile) };
-  const state = { mysql: true, sampleData: false, label: 'Live source', profile: structuredClone(profile),
+  const state = { mysql: true, desktop, sampleData: false, label: 'Live source', profile: structuredClone(profile),
     tableLayoutConnection: 'connection-1', epoch: 7, metadata: { database: 'app', refresh: { staleObjects: [] } },
     schema: [structuredClone(table)] };
   if (withoutPrimaryKey) {
@@ -55,11 +55,53 @@ function fixture({ withoutPrimaryKey = false } = {}) {
   const dbConnections = { list: () => [row] };
   const actions = createDatabaseExplorerActions(vscode, { database, dbConnections });
   const schema = tree.getChildren(saved).find(item => item.kind === 'schema');
-  const tableNode = tree.getChildren(schema)[0];
+  const tableParent = desktop ? tree.getChildren(schema).find(item => item.objectKind === 'table') : schema;
+  const tableNode = tree.getChildren(tableParent)[0];
   const column = tree.getChildren(tableNode)[0];
-  return { calls, errors, registered, row, state, vscode, tree, saved, schema, tableNode, column,
+  return { calls, errors, registered, row, state, vscode, tree, saved, schema, tableParent, tableNode, column,
     database, dbConnections, actions };
 }
+
+test('Desktop Explorer shows schema count on the source and groups active tables, views and routines', async () => {
+  const f = fixture({ desktop: true });
+  f.state.schema.push({ name: 'orders_view', kind: 'view', columns: [{ name: 'id', type: 'INT' }], indexes: [] });
+  const catalog = {
+    selection: () => ({ schemas: ['app'] }), onDidChange: () => ({ dispose() {} }),
+    async visibleSchemas() { return { names: ['app', 'audit', 'reporting'],
+      kinds: [{ kind: 'table' }, { kind: 'view' }, { kind: 'procedure' }, { kind: 'function' }] }; },
+    async list(schema, kind) {
+      assert.equal(schema, 'app');
+      return { items: kind === 'procedure' ? [{ schema, kind, name: 'sync_orders' }] : [], next: '' };
+    }
+  };
+  f.tree.attachSchemaCatalog(catalog);
+  const source = f.tree.getChildren({ kind: 'group', group: '' })[0];
+  assert.equal(source.kind, 'profile');
+  assert.equal(source.description, '1 of ?');
+  assert.equal(source.command.command, 'rocketbrain.schemaCatalog.select');
+  assert.deepEqual(f.tree.getChildren(source).map(item => item.kind), ['schema']);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(f.tree.getChildren({ kind: 'group', group: '' })[0].description, '1 of 3');
+  const groups = f.tree.getChildren(f.schema);
+  assert.deepEqual(groups.map(item => [item.label, item.description]),
+    [['tables', '1'], ['views', '1'], ['routines', '1']]);
+  const [tableNode] = f.tree.getChildren(groups[0]);
+  const [viewNode] = f.tree.getChildren(groups[1]);
+  const [routineNode] = await f.tree.getChildren(groups[2]);
+  assert.equal(tableNode.id, JSON.stringify(['connection-1', 'app', 'orders']));
+  assert.equal(tableNode.description, undefined);
+  assert.equal(f.tree.getParent(tableNode), groups[0]);
+  assert.equal(f.tree.getParent(f.tree.getChildren(tableNode)[0]), tableNode);
+  assert.equal(f.tree.findActiveTable(f.schema, { name: 'orders', kind: 'table' }).id, tableNode.id);
+  assert.equal(viewNode.contextValue, 'rocketbrain.view');
+  assert.equal(routineNode.object.name, 'sync_orders');
+  await f.actions.editData(tableNode);
+  assert.equal(f.calls[0][0], 'rocketbrain.openTable');
+  f.state.epoch++;
+  assert.deepEqual(f.tree.getChildren(groups[0]), []);
+  assert.equal(f.tree.findActiveTable(f.schema, { name: 'orders' }), undefined);
+  f.tree.dispose();
+});
 
 function menuMatchesNode(item, contextValue) {
   const selectors = [...(item.when || '').matchAll(/viewItem (?:== ([\w.]+)|=~ \/([^/]+)\/)/g)];
