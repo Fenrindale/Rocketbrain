@@ -3174,6 +3174,7 @@ test('File > New opens the existing-sources branch dialog and keeps Cancel local
   assert.equal(radios[0].checked, true);
   assert.equal(radios[1].checked, true);
   const button = label => descendants(dialog).find(element => element.tag === 'button' && element.textContent === label);
+  assert.ok(button('Create'), 'Maven and Gradle external models create the reviewed project');
   button('Cancel').click();
   assert.equal((await pending).status, 'cancelled');
   assert.equal(descendants(workbench.root).some(element => element.className === 'rb-existing-sources-dialog'), false);

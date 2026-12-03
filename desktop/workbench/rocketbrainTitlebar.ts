@@ -2579,6 +2579,14 @@ class RocketbrainWorkbench {
 		const actions = this.element('div', 'rb-existing-sources-actions');
 		const next = this.element('button', 'rb-clone-button rb-clone-primary');
 		next.type = 'button'; next.textContent = 'Next';
+		const updatePrimaryLabel = () => {
+			const selected = request.models[Math.max(0, modelRadios.findIndex(radio => radio.checked))];
+			next.textContent = !sources.radio.checked && selected?.model !== 'eclipse' ? 'Create' : 'Next';
+		};
+		for (const radio of [external.radio, ...modelRadios, sources.radio]) {
+			radio.addEventListener('change', updatePrimaryLabel);
+		}
+		updatePrimaryLabel();
 		const cancel = this.element('button', 'rb-clone-button');
 		cancel.type = 'button'; cancel.textContent = 'Cancel';
 		actions.append(next, cancel);
