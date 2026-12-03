@@ -17,6 +17,47 @@ const exclusiveNativeCommands = [
   'workbench.action.remote.showMenu', 'workbench.userDataSync.actions.turnOn', 'workbench.mcp.listServer',
 ];
 
+test('Create Test modal previews selections and cancels without apply before a fresh creation', async () => {
+  const calls = [];
+  const workbench = createWorkbench('intellij', false, 1, [], { externalCommands: {
+    'rocketbrain.java.createTest.preview': value => {
+      calls.push(['preview', value.selection]);
+      return { target: 'C:\\project\\src\\test\\java\\WorkerTest.java', content: value.selection.methods.join(',') };
+    },
+    'rocketbrain.java.createTest.apply': value => {
+      calls.push(['apply', value.selection]);
+      return { target: 'C:\\project\\src\\test\\java\\WorkerTest.java' };
+    },
+    'rocketbrain.java.createTest.cancel': value => calls.push(['cancel', value.session]),
+  } });
+  const request = { session: '00000000-0000-4000-8000-000000000001', sourceClass: 'Worker',
+    sourcePackage: 'demo', className: 'WorkerTest', destinationPackage: 'demo', library: 'JUnit 5',
+    methods: [{ id: 'work', label: 'work' }, { id: 'count', label: 'count' }] };
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-create-test-backdrop')?.children[0];
+  const find = predicate => descendants(dialog()).find(predicate);
+  let pending = workbench.commands.executeCommand('rocketbrain.desktop.createTestDialog', request);
+  await flush();
+  assert.equal(dialog().attributes.get('aria-modal'), 'true');
+  assert.equal(find(element => element.className === 'rb-create-test-preview').textContent, 'work,count');
+  dialog().listeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
+  assert.equal((await pending).status, 'cancelled');
+  assert.equal(calls.some(call => call[0] === 'apply'), false);
+  assert.equal(calls.filter(call => call[0] === 'cancel').length, 1);
+  pending = workbench.commands.executeCommand('rocketbrain.desktop.createTestDialog', request);
+  await flush();
+  const inputs = descendants(dialog()).filter(element => element.tag === 'input');
+  assert.equal(inputs.length, 6);
+  inputs[4].checked = false;
+  inputs[4].listeners.get('change')();
+  await flush();
+  assert.equal(find(element => element.className === 'rb-create-test-preview').textContent, 'count');
+  find(element => element.tag === 'button' && element.textContent === 'OK').click();
+  assert.equal((await pending).status, 'created');
+  assert.deepEqual(calls.filter(call => call[0] === 'apply')[0][1].methods, ['count']);
+  assert.equal(dialog(), undefined);
+});
+
 test('list context menus keep Shift+F10 and let chords with other modifiers reach the IDE', () => {
   for (const compiled of [false, true]) {
     const sample = compiled

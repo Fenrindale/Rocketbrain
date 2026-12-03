@@ -1274,47 +1274,64 @@
         "result": "Selected test class and methods appear in the test root"
       },
       "sourceStatus": "partial",
-      "largestGap": "There is no Rocketbrain Create Test dialog, library Fix, fixture/method selection or generated test file; existing-test navigation is a separate feature.",
-      "nextTask": "Implement Create Test with a visible dialog and guarded JUnit/TestNG generation, then compare both entry points.",
+      "largestGap": "A bounded JUnit 5 Create Test source route now exists, but library Fix, superclass/inherited methods, Gradle/TestNG, native dialog parity and paired installed verification remain absent.",
+      "nextTask": "Observe both installed entry points, then add the omitted library, superclass, inherited-method and build-model branches without widening generated-file claims.",
       "priority": 1,
       "currentSource": {
         "entry": {
           "path": "src/java/navigation-vscode.js",
           "symbol": "createTestNavigation",
-          "behavior": "Ctrl+Shift+T navigates to an existing test or source."
+          "behavior": "Ctrl+Shift+T navigates to an existing test or offers Create New Test; Alt+Enter exposes a Java class Quick Fix backed by the bounded Create Test command."
+        },
+        "surface": {
+          "path": "desktop/workbench/rocketbrainTitlebar.ts",
+          "symbol": "createTestDialog",
+          "behavior": "A modal displays the fixed JUnit 5 choice, destination, fixtures, selected methods and file preview."
+        },
+        "result": {
+          "path": "src/java/create-test.js",
+          "symbol": "publishTest",
+          "behavior": "A new selected-method test file is published without replacing an existing destination."
         }
       },
       "sourceGateAudit": {
         "entry": {
-          "status": "partial",
-          "finding": "Ctrl+Shift+T opens existing-test navigation, not Create New Test."
+          "status": "bounded",
+          "finding": "Ctrl+Shift+T offers Create New Test when no counterpart exists; class-token Alt+Enter offers Create Test."
         },
         "enablement": {
-          "status": "absent",
-          "finding": "No library/test-root/create-eligibility model for Create Test was found."
+          "status": "bounded",
+          "finding": "Saved imported Maven class, matching main/test roots and a direct JUnit 5 test dependency are required."
         },
         "surface": {
-          "status": "absent",
-          "finding": "No Create Test dialog or Alt+Enter Create Test action was found."
+          "status": "partial",
+          "finding": "A desktop modal previews class, package, fixtures and selected methods. Library is fixed to installed JUnit 5; Fix, superclass and inherited methods are absent."
         },
         "inputCancel": {
-          "status": "absent",
-          "finding": "There is no generator dialog to cancel before file changes."
+          "status": "bounded",
+          "finding": "Preview is read-only; Cancel and Escape discard the session before any file creation."
         },
         "error": {
-          "status": "absent",
-          "finding": "Library acquisition, duplicate name and unwritable test-root errors have no Create Test route."
+          "status": "bounded",
+          "finding": "Missing dependency/root and stale source are rejected; atomic no-overwrite file creation reports duplicate destinations. Library acquisition is outside scope."
         },
         "success": {
-          "status": "absent",
-          "finding": "No selected test class/method file generation result exists."
+          "status": "bounded",
+          "finding": "Selected public methods generate a JUnit 5 test class in the imported Maven test root; no POM changes are made."
         },
         "restart": {
-          "status": "absent",
-          "finding": "Generated test/root/framework state cannot be restored because creation is absent."
+          "status": "partial",
+          "finding": "The generated file persists, but installed restart and native Ctrl+Shift+T parity are unverified."
         }
       },
       "hostEvidence": [],
+      "sourceEvidence051": [
+        "src/java/create-test.js",
+        "src/java/create-test-vscode.js",
+        "desktop/workbench/rocketbrainTitlebar.ts",
+        "test/java-create-test.test.js",
+        "test/desktop-workbench.test.js"
+      ],
       "pairedInstalled": "not-observed"
     },
     {

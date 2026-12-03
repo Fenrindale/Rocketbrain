@@ -542,6 +542,7 @@
       { "command": "rocketbrain.kotlinEditor.previewRename", "title": "Review Kotlin Symbol Rename", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && resourceScheme == file && editorLangId == kotlin" },
       { "command": "rocketbrain.java.goToSuperMethod", "title": "Go to Java Super Method", "category": "Rocketbrain", "enablement": "editorLangId == java && isWorkspaceTrusted" },
       { "command": "rocketbrain.java.goToTest", "title": "Go to Test or Test Subject", "category": "Rocketbrain", "enablement": "editorLangId == java && resourceScheme == file && isWorkspaceTrusted" },
+      { "command": "rocketbrain.java.createTest", "title": "Create Test", "category": "Java", "enablement": "editorLangId == java && resourceScheme == file && isWorkspaceTrusted" },
       { "command": "rocketbrain.java.evaluateExpression", "title": "Evaluate Java Expression", "category": "Rocketbrain", "enablement": "debugState == stopped && isWorkspaceTrusted" },
       { "command": "rocketbrain.java.insertLiveTemplate", "title": "Insert Java Live Template", "category": "Rocketbrain", "enablement": "editorLangId == java && isWorkspaceTrusted" },
       { "command": "rocketbrain.java.generateMembers", "title": "Generate Java Members", "category": "Rocketbrain", "enablement": "editorLangId == java && isWorkspaceTrusted" },
@@ -2236,6 +2237,7 @@
         { "command": "rocketbrain.java.typeHierarchy", "when": "editorLangId == java", "group": "hierarchy@2" },
         { "command": "rocketbrain.java.goToSuperMethod", "when": "editorLangId == java", "group": "hierarchy@3" },
         { "command": "rocketbrain.java.goToTest", "when": "editorLangId == java && resourceScheme == file", "group": "hierarchy@4" },
+        { "command": "rocketbrain.java.createTest", "when": "editorLangId == java && resourceScheme == file", "group": "hierarchy@5" },
         { "command": "rocketbrain.java.mixed.definition", "group": "navigation@4" },
         { "command": "rocketbrain.java.nextMethod", "when": "editorLangId == java && resourceScheme == file", "group": "navigation@5" },
         { "command": "rocketbrain.java.previousMethod", "when": "editorLangId == java && resourceScheme == file", "group": "navigation@6" }
