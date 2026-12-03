@@ -69,6 +69,24 @@ test('MySQL and MariaDB start with their observed default General values without
  }
 });
 
+test('an explicit missing source never selects a different saved profile',async()=>{
+ const saved=base(),profiles=manager([{id:saved.id,profile:saved,revision:1,hasSavedPassword:false}]);
+ const missing='22222222-2222-4222-8222-222222222222';
+ const dialog=createDataSourceDialogSession(profiles,{selectedId:missing});
+ const state=dialog.snapshot();
+ assert.equal(state.selectedId,null);
+ assert.equal(state.selected,null);
+ assert.deepEqual(state.dataSources.map(row=>row.id),[saved.id]);
+ await assert.rejects(dialog.dispatch({action:'edit',values:{name:'Wrong source'}}),/Select a data source first/);
+ assert.equal(profiles.calls.length,0);
+
+ const sqliteId='33333333-3333-4333-8333-333333333333';
+ const sqlite={list:()=>[{id:sqliteId,engine:'sqlite',profile:{id:sqliteId,name:'Local SQLite'}}]};
+ const defaultDialog=createDataSourceDialogSession(manager(),{sqliteAdapter:sqlite});
+ assert.equal(defaultDialog.snapshot().selectedId,sqliteId);
+ assert.equal(defaultDialog.snapshot().selected.profile.name,'Local SQLite');
+});
+
 test('legacy saved sources infer MariaDB only from an explicit server version and leave unknown providers unclassified',async()=>{
  const old=base();
  const mariadb=manager([{id:old.id,profile:old,revision:1,hasSavedPassword:false,

@@ -2370,7 +2370,7 @@
         { "command": "rocketbrain.db.explorer.newObject", "when": "view == rocketbrain.databases && isWorkspaceTrusted", "group": "navigation@1" },
         { "command": "rocketbrain.connections.add", "when": "view == rocketbrain.databases && isWorkspaceTrusted", "group": "navigation@2" },
         { "command": "rocketbrain.jdbc.addDriver", "when": "view == rocketbrain.databases && isWorkspaceTrusted", "group": "connection@2" },
-        { "command": "rocketbrain.connections.openDedicatedConsole", "when": "view == rocketbrain.databases && isWorkspaceTrusted && rocketbrain.hasDatabaseProfiles", "group": "navigation@2" },
+        { "command": "rocketbrain.connections.openDedicatedConsole", "when": "view == rocketbrain.databases && isWorkspaceTrusted && rocketbrain.dedicatedConsoleAvailable", "group": "navigation@2" },
         { "command": "rocketbrain.connections.edit", "when": "view == rocketbrain.databases && isWorkspaceTrusted && rocketbrain.hasDatabaseProfiles", "group": "navigation@4" },
         { "command": "rocketbrain.java.installEngine", "when": "view == rocketbrain.javaProjects && workspaceFolderCount > 0 && isWorkspaceTrusted && config.rocketbrain.java.enabled && rocketbrain.javaEngineState == configuration-required", "group": "setup" },
         { "command": "rocketbrain.showQueryResults", "when": "view == rocketbrain.databases && rocketbrain.workspaceMode == datagrip", "group": "navigation@3" },

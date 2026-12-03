@@ -15,7 +15,8 @@ const validHost = value => typeof value === 'string' && value.length <= 253 &&
 const validDatabase = value => typeof value === 'string' && value.length <= 128 &&
   (value === '' || /^[a-z_][a-z0-9_$-]*$/iu.test(value));
 const validJar = value => typeof value === 'string' && path.isAbsolute(value) &&
-  /\.jar$/iu.test(value) && value.length <= 4096 && !/[\x00-\x1f\x7f]/u.test(value);
+  /\.jar$/iu.test(value) && value.length <= 4096 && !/[\x00-\x1f\x7f]/u.test(value) &&
+  !/^[\\/]{2}/u.test(value) && (process.platform !== 'win32' || /^[a-z]:[\\/]/iu.test(value));
 const hash = value => typeof value === 'string' && /^[a-f0-9]{64}$/u.test(value);
 const validRoute = profile => validHost(profile?.host) && Number.isInteger(Number(profile.port)) &&
   Number(profile.port) >= 1 && Number(profile.port) <= 65535 && validDatabase(profile.database);

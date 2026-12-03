@@ -265,10 +265,17 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
     'Classpath SHA-256 '+plan.classpathFingerprint,
     'Use only a driver JAR you trust. The JVM uses your account permissions.'].join('\n\n')},
    'Approve Exact JAR')==='Approve Exact JAR'});
+ const unsupportedConsoleSource=node=>typeof node?.kind==='string'&&
+  /^(?:jdbc|sqlite|sqlserver|oracle)-/u.test(node.kind);
+ function publishConsoleAvailability(){
+  void vscode.commands.executeCommand?.('setContext','rocketbrain.dedicatedConsoleAvailable',
+   manager.list().length>0&&!unsupportedConsoleSource(database.selectedDatabaseExplorerItem?.()));
+ }
  function publishProfiles() {
   void vscode.commands.executeCommand?.('setContext', 'rocketbrain.hasDatabaseProfiles',
    manager.list().length > 0 || Boolean(sqliteAdapter?.list().length) ||
    sqlServerAdapter.list().length > 0 || oracleAdapter.list().length > 0);
+  publishConsoleAvailability();
   events.fire();
  }
  database.setDatasetProfileSource?.(manager.datasetProfileSource);
@@ -403,8 +410,10 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   vscode.commands.executeCommand('rocketbrain.desktop.dataSourcesDialog',{startAdd:true,engine}):openEditor());
  command('rocketbrain.connections.edit',async value=>{
   if(!desktop)return openEditor(value);
-  const selected=await choose(value);
-  if(selected)return vscode.commands.executeCommand('rocketbrain.desktop.dataSourcesDialog',{selectedId:selected.id});
+  const id=(typeof value==='string'?value:value?.profileId)||
+   database.selectedDatabaseExplorerItem?.()?.profileId||database.selectedDatabaseProfileId?.();
+  return vscode.commands.executeCommand('rocketbrain.desktop.dataSourcesDialog',
+   id?{selectedId:id}:{});
  });
  command('rocketbrain.connections.refresh',()=>events.fire());
  command('rocketbrain.connections.duplicate',async value=>{
@@ -417,6 +426,16 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  command('rocketbrain.connections.connect',async value=>{trusted();const r=await choose(value);if(!r)return;const credentials=await pass(r);if(!credentials)return;return manager.connect({id:r.id,...credentials});});
  command('rocketbrain.connections.openDedicatedConsole',async value=>{
   trusted();
+  const requestedId=typeof value==='string'?value:value?.profileId;
+  if(requestedId&&!manager.list().some(row=>row.id===requestedId)){
+   const other=[jdbc?.dialogAdapter,sqliteAdapter,sqlServerAdapter,oracleAdapter]
+    .some(adapter=>adapter?.list().some(row=>row.id===requestedId));
+   throw Error(other?'Dedicated SQL consoles are not available for this data source.':
+    'This connection profile no longer exists.');
+  }
+  if(!requestedId&&unsupportedConsoleSource(database.selectedDatabaseExplorerItem?.()))
+   throw Error('Dedicated SQL consoles are not available for this data source.');
+  if(!manager.list().length)throw Error('Save a MySQL or MariaDB data source before opening a dedicated SQL console.');
   const selected=await choose(value);
   if(!selected)return;
   if (desktop && getMode()==='datagrip' && !value?.fileUri) {
@@ -546,6 +565,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   };
   function publishSelection() {
    void vscode.commands.executeCommand('setContext', 'rocketbrain.connections.sourceSelected', Boolean(selectedSource()));
+   publishConsoleAvailability();
   }
   subscriptions.push(view, view.onDidChangeActiveItem(publishSelection), view.onDidChangeVisibility(publishSelection));
   if (database.onDidChangeDatabaseTreeSelection) {

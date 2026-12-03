@@ -132,3 +132,21 @@ test('SQL Server cannot save without a local driver approval or retain a passwor
     connectionType: 'default' } }), /approval was cancelled/);
   assert.equal(denied.list().length, 0);
 });
+
+test('SQL Server JDBC driver accepts a local absolute JAR and rejects UNC, device and drive-relative paths', () => {
+  const f = fixture();
+  const id = require('node:crypto').randomUUID();
+  const local = f.adapter.normalize({ ...f.profile, id, connectionType: 'default' });
+  assert.equal(local.jar, path.normalize(f.jar));
+  for (const jar of [
+    '\\\\server\\share\\driver.jar',
+    '//server/share/driver.jar',
+    '\\\\?\\UNC\\server\\share\\driver.jar',
+    '\\\\?\\C:\\jdbc\\driver.jar',
+    '\\\\.\\C:\\jdbc\\driver.jar',
+    'C:driver.jar'
+  ]) {
+    assert.throws(() => f.adapter.normalize({ ...f.profile, id, jar,
+      connectionType: 'default' }), /absolute local Microsoft JDBC driver JAR/, jar);
+  }
+});

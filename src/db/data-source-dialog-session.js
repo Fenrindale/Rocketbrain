@@ -418,7 +418,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
  }
 
  if(selectedId&&!existing(selectedId))selected=null;
- if(!selected&&!engine)selected=savedRows()[0]?.id||null;
+ if(!selectedId&&!selected&&!engine)selected=savedRows()[0]?.id||null;
  if(startDuplicate){
   if(!selectedId)throw Error('Select a saved data source to duplicate.');
   duplicateCurrent();
