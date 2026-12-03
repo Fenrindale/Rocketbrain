@@ -373,6 +373,10 @@ function registerObjectSources(vscode, { database, captureFileUsages }) {
   return {
     listSchemas: options => list({ ...options, kind: 'schema' }),
     listObjects: options => list(options),
+    readSource(object, assertCurrent = () => {}) {
+      return inspect((query, context) => loadSource(query, context, object), generation, assertCurrent)
+        .then(({ value }) => value);
+    },
     async completeRelations(request, assertCurrent, expected) {
       const { completionRelations } = require('./sql-second-completion');
       const { value } = await inspect((query, context) => {

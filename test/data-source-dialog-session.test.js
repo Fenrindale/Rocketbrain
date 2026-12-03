@@ -187,7 +187,7 @@ test('Cancel discards new and edited drafts without deleting a stored source or 
  const saved={id:base().id,profile:base(),revision:4,hasSavedPassword:true};
  const profiles=manager([saved]),dialog=createDataSourceDialogSession(profiles,{selectedId:saved.id});
  let state=await dialog.dispatch({action:'duplicate'});
- assert.equal(state.selected.profile.name,'Local dev (copy)');
+ assert.equal(state.selected.profile.name,'Local dev [2]');
  assert.equal(state.selected.passwordPolicy,'never');
  assert.equal(state.selected.hasSavedPassword,false);
  await dialog.dispatch({action:'edit',values:{name:'Another'}});
@@ -199,6 +199,65 @@ test('Cancel discards new and edited drafts without deleting a stored source or 
  assert.equal(profiles.list()[0].profile.name,'Local dev');
  assert.equal(profiles.calls.length,0);
  assert.throws(()=>dialog.snapshot(),/closed/);
+});
+
+test('Ctrl+D opens an unsaved numbered duplicate and only Apply persists its edited name',async()=>{
+ const saved={id:base().id,profile:base(),revision:4,hasSavedPassword:true};
+ const profiles=manager([saved]);
+ const cancelled=createDataSourceDialogSession(profiles,{selectedId:saved.id,startDuplicate:true});
+ let state=cancelled.snapshot();
+ assert.equal(state.selected.profile.name,'Local dev [2]');
+ assert.equal(state.dataSources.find(row=>row.id===state.selectedId).created,true);
+ assert.equal(state.selected.hasSavedPassword,false);
+ assert.equal(state.selected.passwordPolicy,'never');
+ assert.equal(state.actions.apply,true);
+ assert.equal(profiles.list().length,1);
+ assert.deepEqual(await cancelled.dispatch({action:'cancel'}),{closed:true,applied:false});
+ assert.equal(profiles.calls.length,0);
+
+ const applied=createDataSourceDialogSession(profiles,{selectedId:saved.id,startDuplicate:true});
+ state=applied.snapshot();
+ await applied.dispatch({action:'edit',values:{name:'Local dev staging'}});
+ state=await applied.dispatch({action:'apply'});
+ assert.equal(state.actions.apply,false);
+ assert.equal(state.appliedChanges,1);
+ assert.equal(profiles.list().length,2);
+ const copy=profiles.list().find(row=>row.id!==saved.id);
+ assert.equal(copy.profile.name,'Local dev staging');
+ assert.equal(copy.hasSavedPassword,false);
+ assert.deepEqual(await applied.dispatch({action:'cancel'}),{closed:true,applied:true});
+ assert.equal(profiles.list().length,2);
+
+ const numbered=createDataSourceDialogSession(profiles,{selectedId:saved.id,startDuplicate:true});
+ assert.equal(numbered.snapshot().selected.profile.name,'Local dev [2]');
+ await numbered.dispatch({action:'cancel'});
+ const sameName=createDataSourceDialogSession(manager([saved,{...copy,profile:{...copy.profile,name:'Local dev [2]'}}]),
+  {selectedId:saved.id,startDuplicate:true});
+ assert.equal(sameName.snapshot().selected.profile.name,'Local dev [3]');
+ await sameName.dispatch({action:'cancel'});
+});
+
+test('numbered duplicate reserves suffix space within the 120-character profile name limit',async()=>{
+ const sourceName='x'.repeat(120),source=base();source.name=sourceName;
+ const saved={id:source.id,profile:source,revision:1,hasSavedPassword:false};
+ const profiles=manager([saved]);
+ const dialog=createDataSourceDialogSession(profiles,{selectedId:source.id,startDuplicate:true});
+ const draft=dialog.snapshot().selected.profile;
+ assert.equal(draft.name,'x'.repeat(116)+' [2]');
+ assert.equal(draft.name.length,120);
+ const applied=await dialog.dispatch({action:'apply'});
+ assert.equal(applied.appliedChanges,1);
+ assert.equal(profiles.list().find(row=>row.id===draft.id).profile.name,draft.name);
+ await dialog.dispatch({action:'cancel'});
+
+ const wide=base();wide.name='x'.repeat(115)+'😀'+'y'.repeat(3);
+ const unicode=createDataSourceDialogSession(manager([{id:wide.id,profile:wide,revision:1,hasSavedPassword:false}]),
+  {selectedId:wide.id,startDuplicate:true});
+ const numbered=unicode.snapshot().selected.profile.name;
+ assert.equal(numbered.endsWith(' [2]'),true);
+ assert.ok(numbered.length<=120);
+ assert.equal(/[\uD800-\uDBFF]$/u.test(numbered.slice(0,-4)),false);
+ await unicode.dispatch({action:'cancel'});
 });
 
 test('removal is deferred until Apply and uses the observed revision',async()=>{
@@ -424,7 +483,7 @@ test('extension command bridge opens, mutates, applies, and closes one dialog se
  }finally{await api.dispose();}
 });
 
-test('Desktop Explorer Add and Edit commands route to the central dialog',async()=>{
+test('Desktop Explorer Add, Edit, and Ctrl+D route to central drafts while legacy Duplicate remains direct',async()=>{
  const commands=new Map(),dialogCalls=[],settings=new Map([
   ['rocketbrain.database.profiles.v1',[{profile:base(),revision:1,rememberPassword:false}]]
  ]);
@@ -454,9 +513,12 @@ test('Desktop Explorer Add and Edit commands route to the central dialog',async(
   await vscode.commands.executeCommand('rocketbrain.connections.edit',base().id);
   await vscode.commands.executeCommand('rocketbrain.connections.editSelectedSource');
   await vscode.commands.executeCommand('rocketbrain.connections.duplicateSelectedSource');
+  assert.equal(api.list().length,1);
+  await vscode.commands.executeCommand('rocketbrain.connections.duplicate',base().id);
   assert.equal(api.list().length,2);
   assert.notEqual(api.list()[0].id,api.list()[1].id);
   assert.deepEqual(dialogCalls,[{startAdd:true,engine:'mysql'},
-   {selectedId:base().id},{selectedId:base().id}]);
+   {selectedId:base().id},{selectedId:base().id},
+   {selectedId:base().id,startDuplicate:true}]);
  }finally{await api.dispose();}
 });

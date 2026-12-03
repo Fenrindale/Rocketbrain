@@ -198,6 +198,7 @@ exports.activate = async context => {
     busy = true;
     try {
       const snapshot = mode === 'java' ? api.javaTesting.snapshot() : null;
+      const selectedExplorerNode = mode === 'java' ? null : api.selectedDatabaseExplorerItem?.();
       const report = { extensionVersion: extension.packageJSON.version, mode,
         activeUri: vscode.window.activeTextEditor?.document.uri.toString(),
         activeLanguage: vscode.window.activeTextEditor?.document.languageId,
@@ -216,6 +217,8 @@ exports.activate = async context => {
         } : {
           sourceId,
           activeSourceId: api.activeConnectionProfile()?.id,
+          selectedExplorerKind: selectedExplorerNode?.kind,
+          selectedExplorerTable: selectedExplorerNode?.table?.name,
           tables: api.schema().map(item => item.name),
           sources: api.dbConnections.list().map(item => ({ id: item.id, name: item.profile.name,
             hasSavedPassword: item.hasSavedPassword })),
@@ -347,8 +350,13 @@ async function main() {
       const tree = page.getByRole('tree', { name: 'Database Explorer' });
       const source = tree.getByRole('treeitem', { name: new RegExp(sourceName) });
       await source.waitFor({ state: 'visible', timeout: 30000 });
-      const press = async key => {
-        await source.click();
+      const press = async (key, item = source, selectedTable) => {
+        await item.click();
+        await waitFor(() => {
+          const selected = readMonitor();
+          return selectedTable ? selected?.selectedExplorerTable === selectedTable && selected :
+            selected?.selectedExplorerKind === 'profile' && selected;
+        }, 10000, 'Database Explorer did not select the expected source or table.');
         await tree.focus();
         await page.evaluate(key => {
           const focused = document.activeElement;
@@ -366,28 +374,70 @@ async function main() {
       const copied = await waitFor(() => {
         const current = readMonitor();
         return current?.clipboard?.includes(tableName) && current.clipboard.includes('CREATE TABLE') && current;
-      }, 30000, 'Ctrl+Alt+Shift+G did not copy live schema DDL.');
-      await press('Control+Alt+Shift+B');
+      }, 30000, 'Ctrl+Alt+Shift+G did not copy source schema DDL.');
+      if (await source.getAttribute('aria-expanded') === 'false') await source.press('ArrowRight');
+      const schema = tree.getByRole('treeitem', { name: new RegExp('^' + dbConfig.database) });
+      await schema.waitFor({ state: 'visible', timeout: 30000 });
+      if (await schema.getAttribute('aria-expanded') === 'false') await schema.press('ArrowRight');
+      const table = tree.getByRole('treeitem', { name: /^people(?: |$)/ });
+      await table.waitFor({ state: 'visible', timeout: 30000 });
+      await press('Control+Alt+Shift+G', table, 'people');
+      const copiedTable = await waitFor(() => {
+        const current = readMonitor();
+        return current?.clipboard?.includes('CREATE TABLE') && current.clipboard.includes('people') &&
+          current.clipboard.includes('ix_people_status_name') && !current.clipboard.includes(tableName) &&
+          !/CREATE TRIGGER/i.test(current.clipboard) && current;
+      }, 30000, 'Ctrl+Alt+Shift+G did not copy only the selected people table DDL.');
+      assert.equal((copiedTable.clipboard.match(/CREATE TABLE/gi) || []).length, 1);
+      await page.screenshot({ path: path.join(evidence, 'after-table-ddl-copy.png') });
+      await press('Control+Alt+Shift+B', table, 'people');
       const inserted = await waitFor(() => {
         const current = readMonitor();
-        return current?.activeLanguage === 'sql' && current.editorText?.includes(tableName) &&
-          current.editorText.includes('CREATE TABLE') && current;
-      }, 30000, 'Ctrl+Alt+Shift+B did not open a query console with DDL.');
+        return current?.activeLanguage === 'sql' && current.editorText?.includes('people') &&
+          current.editorText.includes('ix_people_status_name') && !current.editorText.includes(tableName) &&
+          !/CREATE TRIGGER/i.test(current.editorText) && current;
+      }, 30000, 'Ctrl+Alt+Shift+B did not open a query console with selected table DDL.');
+      assert.equal(inserted.editorText.replace(/\r\n/g, '\n').trim(),
+        copiedTable.clipboard.replace(/\r\n/g, '\n').trim());
       await page.screenshot({ path: path.join(evidence, 'after-ddl-console.png') });
       await press('Control+D');
+      const dialog = page.getByRole('dialog', { name: 'Data Sources and Drivers' });
+      await dialog.waitFor({ state: 'visible', timeout: 30000 });
+      const name = dialog.getByRole('textbox', { name: 'Name' });
+      assert.equal(await name.inputValue(), sourceName + ' [2]');
+      assert.equal(readMonitor()?.sources?.length, 1, 'The duplicate was saved before Apply.');
+      await page.screenshot({ path: path.join(evidence, 'after-duplicate-draft.png') });
+      await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+      await dialog.waitFor({ state: 'hidden', timeout: 30000 });
+      assert.equal(readMonitor()?.sources?.length, 1, 'Cancel persisted a duplicate.');
+      await page.screenshot({ path: path.join(evidence, 'after-duplicate-cancel.png') });
+      await press('Control+D');
+      await dialog.waitFor({ state: 'visible', timeout: 30000 });
+      assert.equal(await name.inputValue(), sourceName + ' [2]');
+      const reviewedName = sourceName + ' reviewed';
+      await name.fill(reviewedName);
+      await dialog.getByRole('button', { name: 'Apply', exact: true }).click();
       const duplicated = await waitFor(() => {
         const current = readMonitor();
-        return current?.sources?.find(item => item.name === sourceName + ' (copy)') && current;
-      }, 30000, 'Ctrl+D did not duplicate the selected data source.');
-      assert.equal(duplicated.sources.find(item => item.name === sourceName + ' (copy)').hasSavedPassword, false);
+        return current?.sources?.find(item => item.name === reviewedName) && current;
+      }, 30000, 'Apply did not persist the renamed duplicate data source.');
+      assert.equal(duplicated.sources.find(item => item.name === reviewedName).hasSavedPassword, false);
+      assert.equal(await dialog.getByRole('button', { name: 'Apply', exact: true }).isDisabled(), true);
+      await dialog.locator('.rb-clone-actions').getByRole('button', { name: 'Close', exact: true }).click();
+      await dialog.waitFor({ state: 'hidden', timeout: 30000 });
+      assert.ok(readMonitor()?.sources?.some(item => item.name === reviewedName));
       await page.screenshot({ path: path.join(evidence, 'after-duplicate.png') });
       fs.writeFileSync(path.join(evidence, 'assertions.json'), JSON.stringify({
         mode, desktopVersion, extensionVersion: ready.extensionVersion, sourceName, tableName,
         forceRefreshLoadedNewTable: refreshed.tables.includes(tableName),
-        ddlCopiedFromServer: copied.clipboard.includes(tableName),
-        ddlInsertedInNewConsole: inserted.editorText.includes(tableName),
-        duplicateCreatedWithoutPassword: true,
-        keysPressed: ['Control+Shift+F5', 'Control+Alt+Shift+G', 'Control+Alt+Shift+B', 'Control+D']
+        sourceSchemaDdlCopied: copied.clipboard.includes(tableName),
+        selectedTableDdlCopied: copiedTable.clipboard.includes('ix_people_status_name'),
+        selectedTableDdlInsertedInNewConsole: inserted.editorText.includes('ix_people_status_name'),
+        duplicateCancelDiscardedDraft: true,
+        duplicateAppliedWithoutPassword: true,
+        keysPressed: ['Control+Shift+F5', 'Control+Alt+Shift+G (source)',
+          'Control+Alt+Shift+G (table)', 'Control+Alt+Shift+B (table)', 'Control+D (cancel)',
+          'Control+D (apply)']
       }, null, 2));
     }
     fs.writeFileSync(path.join(evidence, 'keypress-diagnostics.json'), JSON.stringify(

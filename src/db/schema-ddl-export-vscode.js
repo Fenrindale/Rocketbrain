@@ -1,9 +1,9 @@
 'use strict';
 
-const { randomUUID } = require('node:crypto');
+const { randomUUID, createHash } = require('node:crypto');
 const { buildDdlExport } = require('./schema-ddl-export');
 
-function registerSchemaDdlExport(context, vscode, { database }) {
+function registerSchemaDdlExport(context, vscode, { database, objectSources }) {
   const reviews = new Map(), subscriptions = [];
   let generation = 0, pending, disposed = false;
 
@@ -104,14 +104,31 @@ function registerSchemaDdlExport(context, vscode, { database }) {
     try {
       trusted();
       if (!target || typeof target.assertSource !== 'function' || !target.profileId) {
-        throw new Error('Choose a connected data source or schema in Database Explorer.');
+        throw new Error('Choose a connected data source, schema, or table in Database Explorer.');
       }
       target.assertSource();
-      const scope = target.item?.table?.name
-        ? { tables: [target.item.table.name], includeStored: true }
-        : { includeStored: true };
-      target.assertSource();
-      const value = await prepare(scope);
+      const table = target.item?.table;
+      const value = table?.name ? await exclusive(async () => {
+        const schema = database.liveCatalogIdentity?.()?.database;
+        const selectedSchema = target.item.parent?.schemaName || target.item.schemaName ||
+          target.item.catalogDatabase || table.schema || table.database;
+        if (!schema || selectedSchema && selectedSchema !== schema ||
+            table.schema && table.schema !== schema || table.database && table.database !== schema ||
+            !['table', 'view'].includes(table.kind) || !objectSources?.readSource) {
+          throw new Error('The selected table source is unavailable.');
+        }
+        const observed = await objectSources.readSource({ schema, name: table.name, kind: table.kind },
+          target.assertSource);
+        target.assertSource();
+        if (observed?.object?.schema !== schema || observed.object.name !== table.name ||
+            observed.object.kind !== table.kind || typeof observed.source !== 'string' ||
+            !/^\s*CREATE\s/i.test(observed.source)) {
+          throw new Error('The selected table definition changed. Refresh Database Explorer.');
+        }
+        const sql = observed.source.trimEnd().replace(/;$/, '') + ';\n';
+        return { sql, fingerprint: createHash('sha256').update(JSON.stringify([
+          observed.object, observed.source, observed.settings, observed.version])).digest('hex') };
+      }) : await prepare({ includeStored: true });
       target.assertSource();
       if (destination === 'clipboard') {
         await vscode.env.clipboard.writeText(value.sql);

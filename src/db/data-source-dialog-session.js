@@ -90,7 +90,7 @@ function editMysqlProfile(row,patch){
  return profile;
 }
 
-function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,engine,jdbcAdapter}={}) {
+function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,engine,startDuplicate=false,jdbcAdapter}={}) {
  if(!manager||typeof manager.list!=='function'||typeof manager.test!=='function'||
     typeof manager.save!=='function'||typeof manager.remove!=='function')throw Error('A connection profile manager is required.');
  const drafts=new Map(),removed=new Map(),engineLabels=new Map();
@@ -126,6 +126,27 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
   return drafts.get(row.profile.id);
  }
  function chooseNext(){selected=rows()[0]?.profile.id||null;}
+ function duplicateCurrent(){
+  assertTrusted();
+  const source=current();if(!source)throw Error('Select a data source to duplicate.');
+  if(rows().length>=32)throw Error('At most 32 data sources are supported.');
+  const suffix=/^(.*) \[(\d{1,4})\]$/.exec(source.profile.name);
+  const baseName=suffix?.[1]||source.profile.name;
+  let number=suffix?Math.max(2,Number(suffix[2])+1):2;
+  const taken=new Set(rows().map(row=>row.profile.name.toLocaleLowerCase()));
+  const numberedName=value=>{
+   const ending=` [${value}]`;
+   const stem=baseName.slice(0,120-ending.length).replace(/[\uD800-\uDBFF]$/u,'').trimEnd();
+   return stem+ending;
+  };
+  let name=numberedName(number++);
+  while(taken.has(name.toLocaleLowerCase()))name=numberedName(number++);
+  const id=randomUUID();
+  const row={profile:{...clone(source.profile),id,name},engine:source.engine,created:true,dirty:true,
+   passwordPolicy:'never',hasSavedPassword:false,test:null,problems:[]};
+  drafts.set(id,row);engineLabels.set(id,engineLabels.get(source.profile.id)||source.engine||'mysql-family');
+  selected=id;section='Data Sources';tab='General';return snapshot();
+ }
  function displayProfile(row){
   const profile=clone(row.profile);
   if(row.engine==='postgresql'){
@@ -256,15 +277,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
    row.test=null;return snapshot();
   }
   if(action==='duplicate'){
-   const source=current();if(!source)throw Error('Select a data source to duplicate.');
-   if(rows().length>=32)throw Error('At most 32 data sources are supported.');
-   const id=randomUUID();let name=source.profile.name+' (copy)',number=2;
-   const taken=new Set(rows().map(row=>row.profile.name.toLocaleLowerCase()));
-   while(taken.has(name.toLocaleLowerCase()))name=source.profile.name+` (copy ${number++})`;
-   const row={profile:{...clone(source.profile),id,name},engine:source.engine,created:true,dirty:true,
-    passwordPolicy:'never',hasSavedPassword:false,test:null,problems:[]};
-   drafts.set(id,row);engineLabels.set(id,engineLabels.get(source.profile.id)||source.engine||'mysql-family');
-   selected=id;section='Data Sources';return snapshot();
+   return duplicateCurrent();
   }
   if(action==='remove'){
    const row=current();if(!row)throw Error('Select a data source to remove.');
@@ -338,6 +351,10 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
  }
 
  if(selectedId&&!existing(selectedId))selected=null;
+ if(startDuplicate){
+  if(!selectedId)throw Error('Select a saved data source to duplicate.');
+  duplicateCurrent();
+ }
  if(!selectedId&&engine){
   const provider=providerFor(engine);
   if(provider?.dialogAdapter&&(provider.dialogAdapter!=='postgresql'||jdbcAdapter)){

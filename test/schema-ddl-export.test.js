@@ -144,7 +144,7 @@ test('DDL preview reuses exact bytes at save and refuses changed dependencies or
 test('Explorer DDL commands copy real generated SQL and insert it into a new source console', async () => {
   const handlers = new Map(), calls = [], current = snapshot([child, parent(13)]);
   const uri = { scheme: 'file', toString: () => 'file:///new-console.sql' };
-  let copied, inserted, valid = true;
+  let copied, inserted, valid = true, tableReads = 0, schemaCaptures = 0;
   const fake = () => ({ dispose() {} });
   const vscode = {
     Position: class { constructor(line, character) { this.line = line; this.character = character; } },
@@ -175,17 +175,45 @@ test('Explorer DDL commands copy real generated SQL and insert it into a new sou
     }
   };
   const service = registerSchemaDdlExport({}, vscode, { database: {
-    async captureSchemaSnapshot() { return current; }, onDidChangeDatabase: fake
+    liveCatalogIdentity: () => ({ database: 'fixture' }),
+    async captureSchemaSnapshot(options) {
+      assert.deepEqual(options, { includeStored: true });
+      schemaCaptures++;
+      return current;
+    },
+    onDidChangeDatabase: fake
+  }, objectSources: {
+    async readSource(object, assertCurrent) {
+      tableReads++;
+      assert.deepEqual(object, { schema: 'fixture', name: child.name, kind: 'table' });
+      assertCurrent();
+      return { object, source: child.createSql, version: '8.4.13', settings: {} };
+    }
   } });
-  const target = { item: { table: { name: child.name } }, profileId: 'saved',
+  const target = { item: { table: child }, profileId: 'saved',
     assertSource() { if (!valid) throw Error('Source changed.'); } };
   const copiedResult = await handlers.get('rocketbrain.schema.copyDdl')(target);
   assert.equal(copiedResult.state, 'copied');
   assert.match(copied, /CREATE TABLE/);
+  assert.match(copied, /fk_parent/);
+  assert.doesNotMatch(copied, /CREATE TABLE `zz_parent`|CREATE TRIGGER/);
+  assert.equal(tableReads, 1);
+  assert.equal(schemaCaptures, 0);
   const consoleResult = await handlers.get('rocketbrain.schema.ddlToConsole')(target);
   assert.equal(consoleResult.state, 'inserted');
   assert.equal(inserted, copied);
+  assert.equal(tableReads, 2);
   assert.deepEqual(calls, [['rocketbrain.db.files.newConsole', { profileId: 'saved' }]]);
+  const source = { profileId: 'saved', assertSource: target.assertSource };
+  const sourceResult = await handlers.get('rocketbrain.schema.copyDdl')(source);
+  assert.equal(sourceResult.state, 'copied');
+  assert.match(copied, /CREATE TABLE `aa_child`/);
+  assert.match(copied, /CREATE TABLE `zz_parent`/);
+  assert.equal(schemaCaptures, 1);
+  await assert.rejects(handlers.get('rocketbrain.schema.copyDdl')({ ...target,
+    item: { ...target.item, parent: { schemaName: 'other_schema' } } }),
+  /selected table source is unavailable/);
+  assert.equal(tableReads, 2);
   valid = false;
   await assert.rejects(handlers.get('rocketbrain.schema.ddlToConsole')(target), /Source changed/);
   assert.equal(calls.length, 1);

@@ -120,6 +120,7 @@ interface DataSourceDialogState {
 	restricted: boolean; busy: boolean; appliedChanges: number;
 	lastApply: { attempted: number; applied: number; partial: boolean; failed: boolean } | null;
 	dataSources: { id: string; name: string; engine: string; dirty: boolean; created: boolean; hasSavedPassword: boolean }[];
+	pendingRemovals?: string[];
 	drivers: { id: string; name: string; referenceTier: string; dialogAdapter: string | null; legacyCommand: string | null;
 		rocketbrainDialogStatus: string }[];
 	selected: { profile: Record<string, unknown>; engine: string; passwordPolicy: string;
@@ -987,7 +988,7 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.runConfigurationsDialog', (_, options?: { selectedId?: string }) =>
 			this.openRunConfigurations(options)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.pickRunConfiguration', () => this.pickRunConfiguration()));
-		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.dataSourcesDialog', (_, options?: { selectedId?: string; engine?: string; startAdd?: boolean }) =>
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.dataSourcesDialog', (_, options?: { selectedId?: string; engine?: string; startAdd?: boolean; startDuplicate?: boolean }) =>
 			this.openDataSourcesAndDrivers(options)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.newDataSourceDialog', () =>
 			this.openDataSourcesAndDrivers({ startAdd: true })));
@@ -1305,7 +1306,7 @@ class RocketbrainWorkbench {
 		document.defaultView?.requestAnimationFrame(() => menu.focus());
 	}
 
-	private async openDataSourcesAndDrivers(options: { selectedId?: string; engine?: string; startAdd?: boolean } = {}): Promise<void> {
+	private async openDataSourcesAndDrivers(options: { selectedId?: string; engine?: string; startAdd?: boolean; startDuplicate?: boolean } = {}): Promise<void> {
 		if (this.closeDialog || this.disposed) return;
 		let state: DataSourceDialogState | undefined;
 		try {
@@ -1435,6 +1436,8 @@ class RocketbrainWorkbench {
 		const markPending = () => {
 			const apply = [...actions.children].find(child => child.textContent === 'Apply') as HTMLButtonElement | undefined;
 			if (apply && !state?.restricted && !busy) apply.disabled = false;
+			const close = [...actions.children].find(child => child.textContent === 'Close') as HTMLButtonElement | undefined;
+			if (close) close.textContent = 'Cancel';
 		};
 		const makeField = (label: string, value: string, changed: (next: string) => void,
 			type: 'text' | 'password' | 'number' = 'text', options?: { value: string; label: string }[]) => {
@@ -1801,7 +1804,9 @@ class RocketbrainWorkbench {
 			testAction.append(makeButton('Test Connection', () => { void act('test'); }, false,
 				!state.actions.test || busy || state.section === 'Drivers'));
 			actions.append(makeButton('OK', () => { void act('ok'); }, true, !state.actions.ok || busy));
-			actions.append(makeButton('Cancel', () => { void cancel(); }, false, !state.actions.cancel || busy));
+			const pendingChanges = state.dataSources.some(row => row.dirty) || Boolean(state.pendingRemovals?.length);
+			const closeLabel = state.appliedChanges > 0 && !pendingChanges ? 'Close' : 'Cancel';
+			actions.append(makeButton(closeLabel, () => { void cancel(); }, false, !state.actions.cancel || busy));
 			actions.append(makeButton('Apply', () => { void act('apply'); }, false, !state.actions.apply || busy));
 		};
 		closeButton.addEventListener('click', () => { void cancel(); });

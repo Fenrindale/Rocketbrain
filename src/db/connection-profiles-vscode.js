@@ -293,7 +293,8 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   if(dialogSessions.size>=8)throw Error('Close an existing Data Sources and Drivers dialog first.');
   const session=createDataSourceDialogSession(manager,{
    isTrusted:()=>vscode.workspace.isTrusted,
-   selectedId:options?.selectedId,engine:options?.engine,jdbcAdapter:jdbc?.dialogAdapter
+   selectedId:options?.selectedId,engine:options?.engine,startDuplicate:options?.startDuplicate,
+   jdbcAdapter:jdbc?.dialogAdapter
   });
   const sessionId=randomUUID();dialogSessions.set(sessionId,session);
   return {sessionId,...session.snapshot()};
@@ -503,7 +504,8 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    trusted();
    const profileId = selectedSource();
    if (!profileId) throw Error('Select a saved data source in Database Explorer.');
-   return vscode.commands.executeCommand('rocketbrain.connections.duplicate', profileId);
+   return vscode.commands.executeCommand('rocketbrain.desktop.dataSourcesDialog',
+    {selectedId:profileId,startDuplicate:true});
   });
   command('rocketbrain.connections.createSourceConsole', () => {
    const profileId = selectedSource();

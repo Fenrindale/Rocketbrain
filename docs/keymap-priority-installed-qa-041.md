@@ -20,9 +20,10 @@ Java 시험에는 관리형 엔진의 현재 설정과 Maven/JUnit 4.13.2 의존
 | --- | --- | --- |
 | Java | Ctrl+Shift+F10 | 커서가 놓인 `passesAtCaret` 테스트가 실행되고 성공 1건, 실패 0건을 보고한다. |
 | MySQL·MariaDB | Ctrl+Shift+F5 | 연결 후 외부에서 새로 만든 테이블이 Explorer 메타데이터에 나타난다. |
-| MySQL·MariaDB | Ctrl+Alt+Shift+G | 새 테이블의 `CREATE TABLE` 문이 클립보드에 들어간다. |
-| MySQL·MariaDB | Ctrl+Alt+Shift+B | 새 SQL 콘솔 편집기에 같은 테이블 DDL이 입력된다. |
-| MySQL·MariaDB | Ctrl+D | 선택한 연결의 이름에 `(copy)`가 붙은 새 데이터 소스가 생기고 암호는 복제되지 않는다. |
+| MySQL·MariaDB | Ctrl+Alt+Shift+G · 소스 선택 | 새 테이블을 포함한 스키마 DDL이 클립보드에 들어간다. |
+| MySQL·MariaDB | Ctrl+Alt+Shift+G · `people` 선택 | `people` 테이블·인덱스 DDL만 복사되고 다른 테이블·트리거는 빠진다. |
+| MySQL·MariaDB | Ctrl+Alt+Shift+B · `people` 선택 | 새 SQL 콘솔에 같은 테이블 DDL이 입력된다. 소스 선택에는 이 키 동작이 없다. |
+| MySQL·MariaDB | Ctrl+D · 소스 선택 | `[2]` 이름의 미저장 복제 초안이 중앙 설정창에 열린다. Cancel로 폐기하고 다시 실행해 이름 변경·Apply·Close 뒤에만 암호 없는 새 소스가 남는다. |
 
 각 실행은 `before.png`, 주요 단계 화면 캡처, `assertions.json`을 증거 폴더에 저장한다. 실패하면 `failure.json`과 `failure.png`를 저장한다. 사용자 프로필과 DB 연결 정보가 증거 폴더에 남을 수 있으므로 해당 폴더를 공개 저장소에 올리지 않는다.
 
@@ -35,3 +36,5 @@ Java 시험에는 관리형 엔진의 현재 설정과 Maven/JUnit 4.13.2 의존
 세 번째 설치본 실행은 Java 엔진 준비, JUnit Vintage 테스트 메서드 발견, 편집기 커서 위치 확인과 실제 `Ctrl+Shift+F10` 입력까지 진행됐으나 180초 안에 실행 보고서가 나오지 않았다. 비공개 증거는 `research/captures/keymap-0410-candidate-final/keymap-041-java-SAjHzO`에 있다. 정적 키 등록은 확인했지만 입력 이벤트·활성 컨텍스트·명령 처리 중 어느 단계에서 중단됐는지는 이 증거만으로 확정할 수 없다. 후속 시험은 실제 키 입력과 짧게 표시되는 알림, 활성 편집기·신뢰·작업 상태를 별도로 기록하도록 준비했다. 제품 동작과 키맵 합격 여부는 미판정이다.
 
 소유 MySQL 8.4 서버에서는 `Ctrl+Shift+F5`와 `Ctrl+Alt+Shift+G`가 통과했으나 `Ctrl+Alt+Shift+B` 이후 새 SQL 파일이 생기지 않았다. 소유 MariaDB 11.4 서버에서는 앞의 세 키가 통과해 `console.sql`에 DDL이 입력됐으나, 이후 `Ctrl+D`로 `(copy)` 연결이 생기지 않았다. 두 실패 모두 최종 화면만으로 키 전달과 명령 내부 오류를 구분할 수 없다. 다음 실행은 각 키의 DOM 이벤트·포커스·일시적 알림을 기록한다. 비공개 증거는 `research/captures/keymap-0410-candidate-final`에만 보관한다. 세 모드의 전체 키맵 합격은 아직 0건이다.
+
+위 두 DB 시험은 원본을 직접 관찰하기 전 SOURCE에서 B를 누르고 `(copy)` 즉시 저장을 기대한 구 검사다. 원본 DataGrip 2026.3의 SOURCE G, TABLE G/B, SOURCE D 설정 초안·Cancel·Apply 흐름을 확인한 뒤 제품과 검사 조건을 고쳤다. 새 제품 빌드의 실제 키 입력 결과는 아직 없다.

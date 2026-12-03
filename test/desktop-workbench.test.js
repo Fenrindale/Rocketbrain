@@ -2929,7 +2929,8 @@ test('PostgreSQL with a JDBC adapter stays in Data Sources and exposes driver se
   button('Apply').click(); await flush(); await flush();
   assert.equal(stored.size, 1);
   assert.equal(JSON.stringify([...stored.values()]).includes('temporary'), false);
-  button('Cancel').click(); await flush();
+  assert.equal(button('Apply').disabled, true);
+  button('Close').click(); await flush();
   assert.equal(dialog(), undefined);
 });
 
@@ -3124,6 +3125,71 @@ test('Data Sources and Drivers keeps provider, settings, problems, and commit co
   button('Cancel').click(); await flush();
   assert.equal(dialog(), undefined);
   assert.equal(stored.size, 1);
+});
+
+test('Explorer duplicate opens a numbered central draft and saves it only after Apply', async () => {
+  const sourceId = '11111111-1111-4111-8111-111111111111';
+  const source = { id: sourceId, profile: { id: sourceId, name: 'Local dev', group: '', color: 'none',
+    host: '127.0.0.1', port: 3306, user: 'dev', database: 'app', tls: { mode: 'disabled' }, ssh: null },
+  revision: 1, hasSavedPassword: true };
+  const stored = new Map([[sourceId, source]]);
+  const manager = {
+    list: () => [...stored.values()].map(row => structuredClone(row)),
+    async test() { throw Error('Duplicating must not connect.'); },
+    async save(request) {
+      const row = { id: request.profile.id, profile: structuredClone(request.profile), revision: 1,
+        hasSavedPassword: request.rememberPassword === true };
+      stored.set(row.id, row); return row;
+    },
+    async remove() { throw Error('Duplicating must not remove.'); }
+  };
+  let session;
+  const workbench = createWorkbench('datagrip', false, 0, [], { externalCommands: {
+    'rocketbrain.connections.dialogOpen'(options) {
+      session = createDataSourceDialogSession(manager, options);
+      return { sessionId: 'duplicate-session', ...session.snapshot() };
+    },
+    'rocketbrain.connections.dialogAction'(request) { return session.dispatch(request); }
+  } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.children.find(child => child.className.includes('rb-datasources-backdrop'))?.children[0];
+  const button = label => descendants(dialog()).find(child => child.tag === 'button' && child.textContent === label);
+  const name = () => descendants(dialog()).find(child => child.attributes.get('aria-label') === 'Name');
+
+  await workbench.commands.executeCommand('rocketbrain.desktop.dataSourcesDialog',
+    { selectedId: sourceId, startDuplicate: true });
+  assert.equal(dialog().attributes.get('aria-label'), 'Data Sources and Drivers');
+  assert.equal(name().value, 'Local dev [2]');
+  assert.equal(button('Apply').disabled, false);
+  assert.equal(stored.size, 1);
+  button('Cancel').click(); await flush();
+  assert.equal(dialog(), undefined);
+  assert.equal(stored.size, 1);
+
+  await workbench.commands.executeCommand('rocketbrain.desktop.dataSourcesDialog',
+    { selectedId: sourceId, startDuplicate: true });
+  name().value = 'Local dev staging'; name().listeners.get('input')();
+  button('Apply').click(); await flush(); await flush();
+  assert.equal(stored.size, 2);
+  assert.equal([...stored.values()].find(row => row.id !== sourceId).profile.name, 'Local dev staging');
+  assert.equal([...stored.values()].find(row => row.id !== sourceId).hasSavedPassword, false);
+  assert.equal(button('Apply').disabled, true);
+  assert.ok(button('Close'));
+  button('Close').click();
+  await flush();
+  assert.equal(dialog(), undefined);
+  assert.equal(stored.size, 2);
+
+  const copy = [...stored.values()].find(row => row.id !== sourceId);
+  await workbench.commands.executeCommand('rocketbrain.desktop.dataSourcesDialog', { selectedId: copy.id });
+  name().value = 'Local dev edited'; name().listeners.get('input')();
+  button('Apply').click(); await flush(); await flush();
+  assert.ok(button('Close'));
+  name().value = 'Discarded edit'; name().listeners.get('input')();
+  assert.ok(button('Cancel'));
+  assert.equal(button('Close'), undefined);
+  button('Cancel').click(); await flush();
+  assert.equal(stored.get(copy.id).profile.name, 'Local dev edited');
 });
 
 test('legacy unclassified database profile asks for a driver before showing a JDBC URL', async () => {

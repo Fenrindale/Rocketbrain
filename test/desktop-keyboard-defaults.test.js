@@ -141,6 +141,17 @@ test('DataGrip Explorer Alt+Insert opens node-aware New, while SQL editor keeps 
     row[1] === 'rocketbrain.database.generate' && row[3] === '"explorer"'));
 });
 
+test('DataGrip DDL keys use source and table scope observed in Database Explorer', () => {
+  const bindings = evaluateProfile(false);
+  const copy = bindings.find(row => row[0] === 'ctrl+alt+shift+g' &&
+    row[1] === 'rocketbrain.db.explorer.copyDdl');
+  const console = bindings.find(row => row[0] === 'ctrl+alt+shift+b' &&
+    row[1] === 'rocketbrain.db.explorer.ddlToConsole');
+  assert.match(copy?.[2] ?? '', /rocketbrain\.connections\.sourceSelected \|\| rocketbrain\.databaseTableSelected/);
+  assert.match(console?.[2] ?? '', /rocketbrain\.databaseTableSelected/);
+  assert.doesNotMatch(console?.[2] ?? '', /rocketbrain\.connections\.sourceSelected/);
+});
+
 test('IntelliJ Java Ctrl+Shift+I uses Quick Definition in an editor', () => {
   const manifest = require('../package.json');
   assert.ok(manifest.activationEvents.includes('onCommand:rocketbrain.editor.quickDefinition'));

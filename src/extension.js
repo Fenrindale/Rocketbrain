@@ -98,7 +98,7 @@ async function activate(context) {
   const schemaDiagrams = require('./db/schema-erd-vscode').registerSchemaDiagrams(context, vscode, { database });
   activeSchemaDiagrams = schemaDiagrams;
   context.subscriptions.push(schemaDiagrams);
-  const schemaDdlExport = require('./db/schema-ddl-export-vscode').registerSchemaDdlExport(context, vscode, { database });
+  const schemaDdlExport = require('./db/schema-ddl-export-vscode').registerSchemaDdlExport(context, vscode, { database, objectSources });
   activeSchemaDdlExport = schemaDdlExport;
   context.subscriptions.push(schemaDdlExport);
   const sqlGenerator = require('./db/sql-generator-vscode').registerSqlGenerator(context, vscode,
