@@ -9,7 +9,7 @@ import { EditorOption } from '../../editor/common/config/editorOptions.js';
 import { MenuId, MenuRegistry } from '../../platform/actions/common/actions.js';
 import { IActionWidgetService } from '../../platform/actionWidget/browser/actionWidget.js';
 import { CommandsRegistry, ICommandService } from '../../platform/commands/common/commands.js';
-import { IContextKeyService } from '../../platform/contextkey/common/contextkey.js';
+import { ContextKeyExpr, IContextKeyService } from '../../platform/contextkey/common/contextkey.js';
 import { ServicesAccessor } from '../../platform/instantiation/common/instantiation.js';
 import { IListService } from '../../platform/list/browser/listService.js';
 import { INotificationService } from '../../platform/notification/common/notification.js';
@@ -741,6 +741,12 @@ MenuRegistry.appendMenuItems([
 		command: { id: 'rocketbrain.desktop.resolveGitConflicts', title: 'Resolve Conflicts…', icon: { id: 'warning' } } } },
 	{ id: vcsMenu, item: { group: 'repository', order: 0,
 		command: { id: 'rocketbrain.desktop.cloneRepositoryDialog', title: 'Get from Version Control…' } } },
+	{ id: vcsMenu, item: { group: 'repository', order: 1,
+		when: ContextKeyExpr.equals('rocketbrain.workspaceMode', 'intellij'),
+		command: { id: 'rocketbrain.desktop.enableVersionControlIntegration', title: 'Enable Version Control Integration…' } } },
+	{ id: gitMenu, item: { group: 'repository', order: 1,
+		when: ContextKeyExpr.equals('rocketbrain.workspaceMode', 'intellij'),
+		command: { id: 'rocketbrain.desktop.enableVersionControlIntegration', title: 'Enable Version Control Integration…' } } },
 	{ id: MenuId.MenubarFileMenu, item: { group: '5_autosave', order: 5, command: { id: 'rocketbrain.java.setup', title: 'Java Setup…' } } },
 	{ id: MenuId.MenubarHelpMenu, item: { group: '6_updates', order: 1, command: { id: 'rocketbrain.desktop.checkForUpdates', title: 'Check for Rocketbrain Updates…' } } },
 	{ id: MenuId.MenubarEditMenu, item: { group: '2_find', order: 0, submenu: findMenu, title: 'Find' } },
@@ -1292,6 +1298,8 @@ class RocketbrainWorkbench {
 				accessor.get(IExtensionGalleryService), accessor.get(IWorkbenchExtensionEnablementService),
 				accessor.get(IFileDialogService), accessor.get(IKeybindingService),
 				accessor.get(IKeybindingEditingService), options)));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.enableVersionControlIntegration', () =>
+			this.openEnableVersionControlIntegration()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.searchEverywhereDialog',
 			(_, options?: { tab?: SearchEverywhereTab }) => this.openSearchEverywhereDialog(options)));
 		const recordToolFocus = (event?: FocusEvent) => {
@@ -7489,6 +7497,67 @@ class RocketbrainWorkbench {
 		renderTabs(); renderFilter(); renderTabOptions(); schedule(true); input.focus();
 	}
 
+	private async openEnableVersionControlIntegration(): Promise<void> {
+		if (this.currentMode() !== 'java' || this.closeDialog || this.disposed) return;
+		let snapshot: { status?: string; projectRoot?: string | null; gitAvailable?: boolean;
+			mappings?: { directory: string; vcs: string }[]; ignoredRoots?: string[] };
+		try {
+			snapshot = await this.commands.executeCommand<typeof snapshot>('rocketbrain.idea.vcs.directoryMappings');
+			if (snapshot?.status !== 'listed') throw new Error('Version control mappings could not be loaded.');
+		} catch (error) { this.notifications.error(error); return; }
+		if (this.currentMode() !== 'java' || this.closeDialog || this.disposed) return;
+		if (!snapshot.projectRoot) { this.notifications.error('Open a local project to enable version control integration.'); return; }
+		const document = this.root.ownerDocument;
+		const previous = document.activeElement as HTMLElement | null;
+		const backdrop = this.element('div', 'rb-clone-backdrop rb-settings-backdrop');
+		const dialog = this.element('div', 'rb-clone-dialog');
+		dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true');
+		dialog.setAttribute('aria-label', 'Enable Version Control Integration');
+		const heading = this.element('h2', 'rb-clone-title'); heading.textContent = 'Enable Version Control Integration';
+		const label = this.element('label', 'rb-settings-field');
+		const caption = this.element('span', 'rb-settings-field-name'); caption.textContent = 'Version control system';
+		const select = this.element('select', 'rb-clone-select'); select.setAttribute('aria-label', 'Version control system');
+		const git = this.element('option', ''); git.value = 'Git'; git.textContent = 'Git'; select.append(git);
+		const note = this.element('small', 'rb-settings-field-description');
+		note.textContent = snapshot.gitAvailable ? 'Other version control systems are not supported yet.' :
+			'The bundled Git extension is unavailable.';
+		label.append(caption, select, note);
+		const footer = this.element('div', 'rb-clone-footer');
+		const status = this.element('span', 'rb-settings-status'); status.setAttribute('role', 'status');
+		const actions = this.element('div', 'rb-clone-actions');
+		const cancel = this.element('button', 'rb-clone-button'); cancel.type = 'button'; cancel.textContent = 'Cancel';
+		const ok = this.element('button', 'rb-clone-button rb-clone-primary'); ok.type = 'button'; ok.textContent = 'OK';
+		ok.disabled = !snapshot.gitAvailable;
+		actions.append(cancel, ok); footer.append(status, actions);
+		dialog.append(heading, label, footer); backdrop.append(dialog); this.root.append(backdrop);
+		let closed = false, pending = false;
+		const finish = () => {
+			if (closed || pending) return;
+			closed = true; this.closeDialog = undefined; backdrop.remove(); previous?.focus?.();
+		};
+		this.closeDialog = finish;
+		cancel.addEventListener('click', finish);
+		dialog.addEventListener('keydown', event => {
+			if (event.key === 'Escape') { event.preventDefault(); finish(); }
+		});
+		ok.addEventListener('click', async () => {
+			if (closed || pending || !snapshot.gitAvailable) return;
+			pending = true; ok.disabled = true; cancel.disabled = true;
+			try {
+				const result = await this.commands.executeCommand<{ status?: string; initialized?: boolean }>(
+					'rocketbrain.idea.vcs.enableVersionControlIntegration');
+				if (result?.status !== 'enabled') throw new Error('Git integration was not enabled.');
+				pending = false; finish();
+				this.notifications.info(result.initialized ? 'Git repository initialized and mapped for this project.' :
+					'Git integration enabled for the project root.');
+			} catch (error) {
+				pending = false; status.textContent = error instanceof Error ? error.message : String(error);
+				ok.disabled = false; cancel.disabled = false;
+			}
+		});
+		select.focus();
+	}
+
 	private async openSettingsDialog(configuration: IConfigurationService, extensions: IExtensionsWorkbenchService,
 		gallery: IExtensionGalleryService, enablement: IWorkbenchExtensionEnablementService,
 		fileDialog: IFileDialogService, keybindings: IKeybindingService,
@@ -7525,8 +7594,8 @@ class RocketbrainWorkbench {
 		const available = new Set(configuration.keys().default);
 		const fieldAvailable = (field: SettingField) => field.source === 'layout' || available.has(field.key);
 		const pages = settingsPages.filter(page =>
-			(page.id !== 'version-control' || this.currentMode() === 'database') &&
-			(page.id === 'plugins' || page.id === 'keymap' || page.note || page.fields.some(fieldAvailable)));
+			page.id === 'version-control' || page.id === 'plugins' || page.id === 'keymap' ||
+			page.note || page.fields.some(fieldAvailable));
 		const layoutValue = (key: string): boolean | string => {
 			if (key === mainMenuPlacementStorageKey) return this.mainMenuPlacement;
 			if (key === 'rocketbrain.workbench.compactMode') return this.compactMode;
@@ -7545,10 +7614,14 @@ class RocketbrainWorkbench {
 		type PluginDraft = { kind: 'enable' | 'disable' | 'install' | 'disk'; extension?: IExtension; uri?: URI };
 		type KeybindingDraft = { kind: 'add' | 'edit' | 'remove' | 'reset'; item: ResolvedKeybindingItem;
 			key?: string; when?: string; conflictReviewed?: boolean };
+		type IdeaMapping = { directory: string; vcs: 'Git' | 'None'; valid?: boolean };
+		type IdeaMappingDraft = { mappings: IdeaMapping[]; ignoredRoots: string[] };
 		const drafts = new Map<string, SettingDraft>();
 		const pluginDrafts = new Map<string, PluginDraft>();
 		const keybindingDrafts = new Map<string, KeybindingDraft>();
 		let toolbarDraft: ToolbarState | undefined;
+		let ideaMappingDraft: IdeaMappingDraft | undefined;
+		let ideaMappingSelection = -1;
 		let toolbarSection: ToolbarSection = this.currentMode() === 'database' ? 'database' : 'java';
 		let toolbarIndex = -1;
 		let mainMenuDraft: MainMenuState | undefined;
@@ -7575,11 +7648,13 @@ class RocketbrainWorkbench {
 		let message = '';
 		if (options.settingKey && !settingPage) message = `${options.settingKey} is not available in this Settings screen.`;
 		const subscriptions = new DisposableStore();
-		const hasPending = () => drafts.size > 0 || pluginDrafts.size > 0 || keybindingDrafts.size > 0 || Boolean(toolbarDraft) || Boolean(mainMenuDraft);
+		const hasPending = () => drafts.size > 0 || pluginDrafts.size > 0 || keybindingDrafts.size > 0 ||
+			Boolean(toolbarDraft) || Boolean(mainMenuDraft) || Boolean(ideaMappingDraft);
 		const runtimeAction = () => installed.map(extension => extension.runtimeState?.action)
 			.find(action => action === 'reloadWindow' || action === 'restartExtensions');
 		const updateFooter = () => {
-			status.textContent = message || (hasPending() ? `${drafts.size + pluginDrafts.size + keybindingDrafts.size + (toolbarDraft ? 1 : 0) + (mainMenuDraft ? 1 : 0)} pending changes` : '');
+			status.textContent = message || (hasPending() ? `${drafts.size + pluginDrafts.size + keybindingDrafts.size +
+				(toolbarDraft ? 1 : 0) + (mainMenuDraft ? 1 : 0) + (ideaMappingDraft ? 1 : 0)} pending changes` : '');
 			apply.disabled = busy || !hasPending(); cancel.disabled = busy; ok.disabled = busy;
 			const action = runtimeAction();
 			restart.hidden = !action; restart.disabled = busy || hasPending();
@@ -7590,7 +7665,8 @@ class RocketbrainWorkbench {
 			closed = true; this.closeDialog = undefined;
 			if (galleryTimer !== undefined) window.clearTimeout(galleryTimer);
 			galleryCancellation?.cancel(); galleryCancellation?.dispose(); subscriptions.dispose();
-			drafts.clear(); pluginDrafts.clear(); keybindingDrafts.clear(); toolbarDraft = undefined; mainMenuDraft = undefined;
+			drafts.clear(); pluginDrafts.clear(); keybindingDrafts.clear(); toolbarDraft = undefined;
+			mainMenuDraft = undefined; ideaMappingDraft = undefined;
 			backdrop.remove(); previous?.focus?.();
 		};
 		this.closeDialog = finish;
@@ -8133,6 +8209,138 @@ class RocketbrainWorkbench {
 			});
 			content.append(controls);
 		};
+		const renderIdeaDirectoryMappingsPage = async () => {
+			const heading = this.element('h3', 'rb-settings-heading');
+			heading.textContent = 'Version Control › Directory Mappings';
+			content.append(heading);
+			let snapshot: { status?: string; projectRoot?: string | null; gitAvailable?: boolean;
+				mappings?: IdeaMapping[]; ignoredRoots?: string[]; unregisteredRoots?: string[] };
+			try {
+				snapshot = await this.commands.executeCommand<typeof snapshot>('rocketbrain.idea.vcs.directoryMappings');
+				if (closed || selectedPage !== 'version-control') return;
+				if (snapshot?.status !== 'listed') throw new Error('Directory mappings could not be loaded.');
+			} catch (error) {
+				if (closed || selectedPage !== 'version-control') return;
+				const note = this.element('p', 'rb-settings-note');
+				note.textContent = error instanceof Error ? error.message : String(error);
+				content.append(note); return;
+			}
+			const state: IdeaMappingDraft = ideaMappingDraft || {
+				mappings: (snapshot.mappings || []).map(row => ({ ...row })),
+				ignoredRoots: [...(snapshot.ignoredRoots || [])]
+			};
+			if (!state.mappings.length && snapshot.projectRoot) {
+				state.mappings.push({ directory: snapshot.projectRoot, vcs: 'None' });
+			}
+			const stage = (next: IdeaMappingDraft) => {
+				ideaMappingDraft = next; message = ''; renderPage(); updateFooter();
+			};
+			const clone = (): IdeaMappingDraft => ({
+				mappings: state.mappings.map(row => ({ directory: row.directory, vcs: row.vcs })),
+				ignoredRoots: [...state.ignoredRoots]
+			});
+			const table = this.element('div', 'rb-directory-mappings');
+			const header = this.element('div', 'rb-directory-mapping-row');
+			const directoryHeader = this.element('strong', 'rb-directory-mapping-path');
+			directoryHeader.textContent = 'Directory';
+			const vcsHeader = this.element('strong', 'rb-directory-mapping-vcs'); vcsHeader.textContent = 'VCS';
+			header.append(directoryHeader, vcsHeader); table.append(header);
+			for (const [index, mapping] of state.mappings.entries()) {
+				const row = this.element('button', 'rb-directory-mapping-row rb-settings-toolbar-choice');
+				row.type = 'button'; row.setAttribute('aria-label', `Mapping ${mapping.directory}`);
+				row.setAttribute('aria-selected', String(index === ideaMappingSelection));
+				const directory = this.element('span', 'rb-directory-mapping-path'); directory.textContent = mapping.directory;
+				const vcs = this.element('span', 'rb-directory-mapping-vcs');
+				vcs.textContent = mapping.vcs + (mapping.valid === false ? ' · invalid root' : '');
+				row.append(directory, vcs);
+				row.addEventListener('click', () => { ideaMappingSelection = index; renderPage(); });
+				table.append(row);
+			}
+			content.append(table);
+			const controls = this.element('div', 'rb-settings-toolbar-controls');
+			const button = (label: string, enabled: boolean, action: () => void) => {
+				const item = this.element('button', 'rb-clone-button'); item.type = 'button'; item.textContent = label;
+				item.disabled = !enabled || busy; item.addEventListener('click', action); controls.append(item);
+			};
+			const edit = (index: number) => {
+				const current = state.mappings[index];
+				const panel = this.element('div', 'rb-settings-toolbar-popup'); panel.setAttribute('role', 'dialog');
+				panel.setAttribute('aria-label', current ? 'Edit VCS Directory Mapping' : 'Add VCS Directory Mapping');
+				const title = this.element('h4', '');
+				title.textContent = current ? 'Edit VCS Directory Mapping' : 'Add VCS Directory Mapping';
+				const directory = this.element('input', 'rb-settings-input'); directory.type = 'text';
+				directory.value = current?.directory || snapshot.projectRoot || '';
+				directory.setAttribute('aria-label', 'Directory');
+				const browse = this.element('button', 'rb-clone-button'); browse.type = 'button'; browse.textContent = 'Browse…';
+				browse.addEventListener('click', async () => {
+					const picked = await fileDialog.showOpenDialog({ title: 'Select VCS directory',
+						canSelectFiles: false, canSelectFolders: true, canSelectMany: false, availableFileSystems: ['file'] });
+					if (picked?.[0]?.fsPath) directory.value = picked[0].fsPath;
+				});
+				const vcs = this.element('select', 'rb-clone-select'); vcs.setAttribute('aria-label', 'VCS');
+				for (const value of ['Git', 'None']) {
+					const option = this.element('option', ''); option.value = value; option.textContent = value;
+					if (value === 'Git' && !snapshot.gitAvailable) option.disabled = true;
+					vcs.append(option);
+				}
+				vcs.value = current?.vcs || (snapshot.gitAvailable ? 'Git' : 'None');
+				const save = this.element('button', 'rb-clone-button rb-clone-primary');
+				save.type = 'button'; save.textContent = 'OK';
+				save.addEventListener('click', () => {
+					if (!directory.value.trim()) { message = 'Choose a directory.'; updateFooter(); return; }
+					const next = clone(); const mapping: IdeaMapping = { directory: directory.value.trim(), vcs: vcs.value as 'Git' | 'None' };
+					if (current) next.mappings[index] = mapping; else next.mappings.push(mapping);
+					stage(next);
+				});
+				const dismiss = this.element('button', 'rb-clone-button'); dismiss.type = 'button';
+				dismiss.textContent = 'Cancel'; dismiss.addEventListener('click', () => panel.remove());
+				panel.append(title, directory, browse, vcs, save, dismiss); content.append(panel); directory.focus();
+			};
+			button('Add…', Boolean(snapshot.projectRoot), () => edit(-1));
+			button('Edit…', ideaMappingSelection >= 0 && ideaMappingSelection < state.mappings.length,
+				() => edit(ideaMappingSelection));
+			button('Remove', ideaMappingSelection >= 0 && ideaMappingSelection < state.mappings.length, () => {
+				const next = clone(); next.mappings.splice(ideaMappingSelection, 1); ideaMappingSelection = -1; stage(next);
+			});
+			content.append(controls);
+			const support = this.element('p', 'rb-settings-note');
+			support.textContent = 'Git is the available VCS. Other version control systems are not supported yet.';
+			content.append(support);
+			const unregistered = (snapshot.unregisteredRoots || []).filter(root =>
+				!state.ignoredRoots.includes(root) && !state.mappings.some(row => row.vcs === 'Git' && row.directory === root));
+			if (unregistered.length) {
+				const subtitle = this.element('h4', 'rb-settings-heading'); subtitle.textContent = 'Unregistered roots';
+				content.append(subtitle);
+				for (const root of unregistered) {
+					const row = this.element('div', 'rb-directory-mapping-row');
+					const path = this.element('span', 'rb-directory-mapping-path'); path.textContent = root;
+					const add = this.element('button', 'rb-clone-button'); add.type = 'button'; add.textContent = 'Add roots';
+					add.disabled = !snapshot.gitAvailable;
+					add.addEventListener('click', () => {
+						const next = clone(); const existing = next.mappings.find(item => item.directory === root);
+						if (existing) existing.vcs = 'Git'; else next.mappings.push({ directory: root, vcs: 'Git' });
+						stage(next);
+					});
+					const ignore = this.element('button', 'rb-clone-button'); ignore.type = 'button'; ignore.textContent = 'Ignore';
+					ignore.addEventListener('click', () => { const next = clone(); next.ignoredRoots.push(root); stage(next); });
+					row.append(path, add, ignore); content.append(row);
+				}
+			}
+			if (state.ignoredRoots.length) {
+				const subtitle = this.element('h4', 'rb-settings-heading'); subtitle.textContent = 'Ignored roots';
+				content.append(subtitle);
+				for (const root of state.ignoredRoots) {
+					const row = this.element('div', 'rb-directory-mapping-row');
+					const path = this.element('span', 'rb-directory-mapping-path'); path.textContent = root;
+					const restore = this.element('button', 'rb-clone-button'); restore.type = 'button';
+					restore.textContent = 'Unignore';
+					restore.addEventListener('click', () => {
+						const next = clone(); next.ignoredRoots = next.ignoredRoots.filter(item => item !== root); stage(next);
+					});
+					row.append(path, restore); content.append(row);
+				}
+			}
+		};
 		const renderDirectoryMappingsPage = async () => {
 			const heading = this.element('h3', 'rb-settings-heading');
 			heading.textContent = 'Version Control › Directory Mappings';
@@ -8195,7 +8403,11 @@ class RocketbrainWorkbench {
 			if (page.id === 'plugins') { renderPluginPage(); return; }
 			if (page.id === 'keymap') { renderKeymapPage(); return; }
 			if (page.id === 'menus-toolbars') { renderToolbarPage(); return; }
-			if (page.id === 'version-control') { void renderDirectoryMappingsPage(); return; }
+			if (page.id === 'version-control') {
+				if (this.currentMode() === 'java') void renderIdeaDirectoryMappingsPage();
+				else void renderDirectoryMappingsPage();
+				return;
+			}
 			const heading = this.element('h3', 'rb-settings-heading'); heading.textContent = page.path.join(' › ');
 			content.append(heading);
 			if (page.note) {
@@ -8301,6 +8513,14 @@ class RocketbrainWorkbench {
 			if (mainMenuDraft) {
 				try { this.saveMainMenuState(mainMenuDraft); mainMenuDraft = undefined; applied++; }
 				catch (error) { failed++; message = `Main Menu: ${String(error)}`; }
+			}
+			if (ideaMappingDraft) {
+				try {
+					const result = await this.commands.executeCommand<{ status?: string }>(
+						'rocketbrain.idea.vcs.applyDirectoryMappings', ideaMappingDraft);
+					if (result?.status !== 'applied') throw new Error('Directory mappings were not applied.');
+					ideaMappingDraft = undefined; applied++;
+				} catch (error) { failed++; message = `Directory Mappings: ${String(error)}`; }
 			}
 			for (const [id, draft] of [...pluginDrafts]) {
 				try {

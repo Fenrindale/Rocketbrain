@@ -1,16 +1,18 @@
 # 요구사항 전수 원장
 
+0.54 [화면별 소스 판정](p0-source-round9-050.md)의 제품 경계를 다시 확인했다. `P0-SCREEN-043`은 **IntelliJ IDEA**의 VCS 활성화·Directory Mappings 계약이다. 앞서 이 항목의 부분 구현 근거로 적은 DataGrip 전용 매핑을 제외하고 Java 모드의 Git 활성화·매핑·Git/Commit 결과 경로를 따로 추가했다. 원본의 일부 진입·팝업·알림은 남아 있어 소스 판정은 부분 구현이며, 전체 45개는 제한 경로 13개·부분 경로 31개·경로 없음 1개다. DataGrip의 독립 VCS 설정은 [별도 후보](datagrip-vcs-mapping-candidate-054.json)에 일곱 관문으로 기록하고 정식 분모에는 더하지 않았다. [원본 관찰 색인](p0-original-evidence-index-054.json)에서는 선택 화면 45개 중 21개에 범위를 한정한 원본 관찰 문서를 연결하고 24개는 미연결로 남겼다. 문서 연결은 일곱 관문 전체나 Rocketbrain 동등성 검증이 아니다. 원본·Rocketbrain 설치본 동일 조건 완료는 화면 **0/315**, 공급자 **0/357** 그대로다.
+
 0.53 [남은 141개 흐름의 계열 분류](workflow-family-census-053.md)와 [키맵 재감사](keymap-parity-census-053.md)는 요구사항 대기열을 보강했다. 후보 계열은 정식 화면 수락이 아니며 20개 화면 연결·2개 소스 전용·159개 미정리라는 기존 분류, 설치본 화면 **0/315**, 공급자 연결 **0/357**, 현재 설치본의 요약표 키 입력·결과 **0/400**을 유지한다.
 
 0.52 [미정리 18개 흐름의 화면 계약 후보](workflow-screen-candidates-052.md)는 14개 새 화면과 기존 후보 연결 3개에 일곱 관문을 적었다. 원본·Rocketbrain 설치본 입력은 미관찰이고 선택 화면 45개·315관문 및 완료 0/315는 그대로다. 181개 전체의 화면 연결 분류도 후보를 정식 계약으로 채택하기 전까지 변경하지 않는다.
 
 0.52 [가져오기 흐름 재감사](import-parity-audit-052.md)는 원본 직접 관찰, 공식 설명, Rocketbrain 소스와 과거 설치본 결과를 분리했다. 외부 모델의 `Project from Existing Sources`, 두 제품 첫 실행 설정, Enterprise Clone 이후 열기·신뢰·모델·탐색, DataGrip Clone 뒤 프로젝트/Attach/매핑에 직접 관찰·구현 공백이 남아 있다. 검수 질문을 추가했지만 원본·설치본 같은 조건 완료 수는 올리지 않는다.
 
-0.51 소스 후보는 `P0-SCREEN-038`의 [제한된 JUnit 5 Create Test](create-test-source-051.md)와 `P0-SCREEN-034`의 [DataGrip Clone 후 새 프로젝트·기존 프로젝트 유지·Files Attach·명시적 Git Add](datagrip-clone-attach-051-source.md)를 연결했다. `P0-SCREEN-043`의 매핑 Edit/Remove/Ignore·일괄 Apply/Cancel은 아직 없다. [화면별 소스 판정](p0-source-round9-050.md)은 갱신했으나 원본·설치본의 같은 조건 완료는 **0/315**, 공급자 연결은 **0/357** 그대로다.
+0.51 소스 후보는 `P0-SCREEN-038`의 [제한된 JUnit 5 Create Test](create-test-source-051.md)와 `P0-SCREEN-034`의 [DataGrip Clone 후 새 프로젝트·기존 프로젝트 유지·Files Attach·명시적 Git Add](datagrip-clone-attach-051-source.md)를 연결했다. DataGrip 매핑의 Edit/Remove/Ignore·일괄 Apply/Cancel은 아직 없다. [화면별 소스 판정](p0-source-round9-050.md)은 갱신했으나 원본·설치본의 같은 조건 완료는 **0/315**, 공급자 연결은 **0/357** 그대로다.
 
 0.50 [작업 흐름과 화면 계약의 명시적 연결 감사](workflow-screen-traceability-050.md)는 181개 흐름 가운데 20개만 선택된 45개 화면 계약에 직접 연결된 것을 확인했다. 다른 2개는 흐름 단위 소스 근거만 있고 159개는 선택 화면 계약·직접 소스 근거를 아직 정리하지 못했다. 이는 기능 미구현 계수가 아니며 [추가 화면 후보 3개](workflow-screen-proposals-050.json)는 canonical 45개·315관문에 포함하지 않는다. 원본·설치본 동일 조건 완료는 계속 **0/315**다.
 
-0.50 [선택 화면의 소스 재감사](p0-source-round9-050.md)는 45개 화면을 제한 경로 13개, 부분 경로 31개, 해당 화면 경로 없음 1개, 미평가 0개로 구분했다. 이는 소스 판정이며 설치본의 동일 조건 완료 수를 올리지 않는다. [키맵 추가 문맥 감사](java-hierarchy-keymap-050-source.md)는 공식 Windows 요약 밖 후보 34개 중 제한된 소스 경로 15개, 미확인 19개로 바로잡았지만 설치본 키 입력 재생은 0개다.
+0.50 [선택 화면의 소스 재감사](p0-source-round9-050.md)는 45개 화면을 제한 경로 13개, 부분 경로 31개, 해당 화면 경로 없음 1개, 미평가 0개로 구분했으나, 0.54에서 043번의 다른 제품 소스 근거를 제거하고 Java 전용 경로로 다시 판정했다. 집계 수가 같아도 근거는 다르다. 이는 소스 판정이며 설치본의 동일 조건 완료 수를 올리지 않는다. [키맵 추가 문맥 감사](java-hierarchy-keymap-050-source.md)는 공식 Windows 요약 밖 후보 34개 중 제한된 소스 경로 15개, 미확인 19개로 바로잡았지만 설치본 키 입력 재생은 0개다.
 
 0.50 [Oracle 제한 조회 콘솔](oracle-readonly-console-source-050.md)은 중앙 프로필의 관찰된 일반 테이블에서 단순 SELECT와 읽기 전용 결과 표시를 소스로 연결한다. [갱신된 51계열 단계 원장](datagrip-provider-source-matrix-050.json)은 Oracle의 SQL·결과 단계를 제한된 소스 경로로 표시하지만 실제 Oracle 서버·원본 DataGrip·Rocketbrain 설치본의 같은 입력 결과가 없으므로 공급자 동일 조건 검증은 **0/357**이다.
 

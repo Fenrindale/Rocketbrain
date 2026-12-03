@@ -15,7 +15,7 @@ async function activate(context) {
   if (desktop) context.subscriptions.push(require('./desktop-git-widget').registerDesktopGitWidget(vscode));
   if (desktop) context.subscriptions.push(require('./git/clone-vscode').registerCloneRepository(context, vscode));
   if (desktop) context.subscriptions.push(require('./java/new-project-vscode').registerNewProject(vscode, { context }));
-  let workspaceMode, oracleDebugger, javaRunTools, javaContextLaunch;
+  let workspaceMode, oracleDebugger, javaRunTools, javaContextLaunch, gitToolWindows;
   const agentSessions = desktop && require('./ai/agent-sessions-vscode').registerAgentSessions(context, vscode,
     { getMode: () => workspaceMode });
   activeAgentSessions = agentSessions;
@@ -37,6 +37,7 @@ async function activate(context) {
         agentSessions?.refresh?.();
         javaRunTools?.refresh?.();
         javaContextLaunch?.refreshGutter?.();
+        void gitToolWindows?.refreshBoth?.();
         void oracleDebugger?.refresh?.();
       }, { showAllTools: allows('allTools') });
     });
@@ -67,10 +68,13 @@ async function activate(context) {
     { database, dbConnections, getMode: () => workspaceMode });
   const dataGripProjects = require('./db/datagrip-projects-vscode').registerDataGripProjects(context, vscode,
     { isDataGripMode: () => workspaceMode === 'datagrip' });
+  const ideaDirectoryMappings = desktop && require('./vcs/idea-directory-mappings-vscode')
+    .registerIdeaDirectoryMappings(context, vscode, { getMode: () => workspaceMode });
   const dataGripFiles = require('./db/datagrip-files-vscode').registerDataGripFiles(context, vscode,
     { database, dbConnections });
   const tabularFiles = require('./db/tabular-file-vscode').registerTabularFiles(context, vscode);
   context.subscriptions.push(dataGripProjects, dataGripFiles, tabularFiles);
+  if (ideaDirectoryMappings) context.subscriptions.push(ideaDirectoryMappings);
   const federation = require('./db/federated-select-vscode').registerFederatedSelect(vscode, dbConnections);
   context.subscriptions.push(federation);
   const dbAuthoring=require('./db/db-authoring-vscode').registerDatabaseAuthoring(context,vscode,{database});activeDbAuthoring=dbAuthoring;
@@ -121,7 +125,8 @@ async function activate(context) {
   if (desktop) context.subscriptions.push(require('./bookmarks-vscode').registerBookmarks(vscode, context));
   const changelists = require('./vcs/changelists-vscode').registerChangelists(context, vscode);
   context.subscriptions.push(changelists);
-  const gitToolWindows = desktop && require('./vcs/git-tool-windows-vscode').registerGitToolWindows(context, vscode);
+  gitToolWindows = desktop && require('./vcs/git-tool-windows-vscode').registerGitToolWindows(context, vscode,
+    { getMode: () => workspaceMode, getMappedGitRoots: () => ideaDirectoryMappings?.mappedGitRoots() ?? null });
   if (gitToolWindows) context.subscriptions.push(gitToolWindows);
   const codeReview = require('./vcs/code-review-vscode').registerCodeReview(context,vscode);
   context.subscriptions.push(codeReview);

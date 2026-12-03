@@ -82,7 +82,7 @@ function page(type, repos, selected, data, details, options, draft, error, nonce
     </script></body></html>`;
 }
 
-function registerGitToolWindows(context, vscode) {
+function registerGitToolWindows(context, vscode, { getMode = () => 'intellij', getMappedGitRoots = () => null } = {}) {
   let disposed = false, repositories = [], selectedKey, branchRef = null, selectedCommit = null;
   let log = null, details = null, changes = null, draft = '', error = null;
   const generation = { log: 0, commit: 0 };
@@ -95,7 +95,8 @@ function registerGitToolWindows(context, vscode) {
 
   async function refreshRepositories() {
     if (!trusted()) { repositories = []; selectedKey = undefined; return null; }
-    repositories = await model.workspaceRepositories(vscode.workspace.workspaceFolders || []);
+    repositories = await model.workspaceRepositories(vscode.workspace.workspaceFolders || [],
+      getMode() === 'intellij' ? getMappedGitRoots() : null);
     if (!repositories.some(item => item.key === selectedKey)) {
       selectedKey = repositories[0]?.key;
       branchRef = null; selectedCommit = null; details = null;
@@ -171,7 +172,8 @@ function registerGitToolWindows(context, vscode) {
       }
       if (message.action === 'refresh') { await refresh(type); return; }
       const repo = requireSelection();
-      await model.currentRepository(repo, vscode.workspace.workspaceFolders || []);
+      await model.currentRepository(repo, vscode.workspace.workspaceFolders || [],
+        getMode() === 'intellij' ? getMappedGitRoots() : null);
       if (type === 'log') {
         if (!log || log.repositoryKey !== repo.key) throw Error('Refresh the Log window after changing repositories.');
         if (message.action === 'branch') {
@@ -242,6 +244,7 @@ function registerGitToolWindows(context, vscode) {
   subscriptions.push(vscode.commands.registerCommand(COMMANDS.showCommit, () => vscode.commands.executeCommand(VIEWS.commit + '.focus')));
   subscriptions.push(vscode.commands.registerCommand(COMMANDS.refreshLog, () => refresh('log')));
   subscriptions.push(vscode.commands.registerCommand(COMMANDS.refreshCommit, () => refresh('commit')));
+  subscriptions.push(vscode.commands.registerCommand('rocketbrain.vcs.mappingsChanged', refreshBoth));
   if (vscode.workspace.onDidChangeWorkspaceFolders) subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(() => {
     selectedKey = undefined; branchRef = null; selectedCommit = null; details = null;
     void refreshBoth();

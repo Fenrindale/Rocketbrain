@@ -130,3 +130,84 @@ test('Git tool window registers separate Log/Commit panes and rejects stale webv
     api.dispose();
   } finally { await item.close(); }
 });
+
+test('IntelliJ None and Remove mapping hide Git Log and Commit repositories without changing DataGrip discovery', async () => {
+  const item = await fixture();
+  try {
+    const [repo] = await model.workspaceRepositories([item.folder], [item.root]);
+    assert.ok(repo);
+    assert.deepEqual(await model.workspaceRepositories([item.folder], []), []);
+    await assert.rejects(model.currentRepository(repo, [item.folder], []), /no longer mapped/);
+    let mode = 'intellij', mappedRoots = null;
+    const registrations = new Map(), commands = new Map();
+    const vscode = {
+      workspace: { isTrusted: true, workspaceFolders: [item.folder],
+        onDidChangeWorkspaceFolders: () => ({ dispose() {} }) },
+      window: { registerWebviewViewProvider: (id, provider) => {
+        registrations.set(id, provider); return { dispose() {} };
+      } },
+      commands: { registerCommand: (id, action) => {
+        commands.set(id, action); return { dispose() {} };
+      }, executeCommand: async id => id }
+    };
+    const context = { workspaceState: { get: () => undefined, update: async () => undefined } };
+    const api = registerGitToolWindows(context, vscode, {
+      getMode: () => mode, getMappedGitRoots: () => mappedRoots
+    });
+    const view = () => ({ webview: { html: '', onDidReceiveMessage: () => ({ dispose() {} }) },
+      onDidDispose: () => ({ dispose() {} }) });
+    registrations.get('rocketbrain.gitLog').resolveWebviewView(view());
+    registrations.get('rocketbrain.gitCommit').resolveWebviewView(view());
+    await api.refreshBoth();
+    assert.equal(api.getState().repositories.length, 1,
+      'an existing Java project keeps automatic Git discovery before the first mapping edit');
+    mappedRoots = [];
+    await commands.get('rocketbrain.vcs.mappingsChanged')();
+    assert.deepEqual(api.getState().repositories, []);
+    assert.equal(api.getState().log, null);
+    assert.equal(api.getState().changes, null);
+    mappedRoots = [item.root];
+    await commands.get('rocketbrain.vcs.mappingsChanged')();
+    assert.equal(api.getState().repositories.length, 1);
+    mode = 'datagrip';
+    mappedRoots = [];
+    await api.refreshBoth();
+    assert.equal(api.getState().repositories.length, 1);
+    api.dispose();
+  } finally { await item.close(); }
+});
+
+test('a junction workspace accepts a canonical mapped Git root and current actions', async () => {
+  const item = await fixture();
+  const parent = await fs.realpath(os.tmpdir());
+  const aliasBase = await fs.mkdtemp(path.join(parent, 'rocketbrain-git-alias-'));
+  try {
+    const alias = path.join(aliasBase, 'workspace');
+    await fs.symlink(item.root, alias, process.platform === 'win32' ? 'junction' : 'dir');
+    const folder = { uri: { scheme: 'file', fsPath: alias } };
+    const [repo] = await model.workspaceRepositories([folder], [item.root]);
+    assert.ok(repo, 'the real root remains inside the aliased workspace');
+    assert.equal((await model.currentRepository(repo, [folder], [item.root])).root, repo.root);
+    if (process.platform === 'win32') {
+      assert.equal((await model.currentRepository(repo, [folder], [item.root.toUpperCase()])).root, repo.root);
+    }
+  } finally {
+    const resolved = await fs.realpath(aliasBase);
+    if (path.dirname(resolved) !== parent || !path.basename(resolved).startsWith('rocketbrain-git-alias-')) {
+      throw Error('Unexpected temporary junction fixture path.');
+    }
+    await fs.rm(resolved, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    await item.close();
+  }
+});
+
+test('a moved mapped directory does not hide another healthy Git repository', async () => {
+  const item = await fixture();
+  try {
+    const missing = path.join(item.root, 'moved-away');
+    const repos = await model.workspaceRepositories([item.folder], [missing, item.root]);
+    assert.equal(repos.length, 1);
+    assert.equal((await model.currentRepository(repos[0], [item.folder], [missing, item.root])).root, repos[0].root);
+    await assert.rejects(model.currentRepository(repos[0], [item.folder], [missing]), /no longer mapped/);
+  } finally { await item.close(); }
+});
