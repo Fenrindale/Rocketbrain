@@ -171,6 +171,25 @@ test('direct Enterprise clone can use Git Credential Manager even when an older 
   } finally { app.registration.dispose(); }
 });
 
+test('account credential mode never falls back to Git credentials without an account token', async () => {
+  let clones = 0;
+  const app = harness({ runClone: async () => { clones++; return { status: 'cloned' }; } });
+  try {
+    const request = { provider: 'githubEnterprise', server: 'https://ghe.example.invalid',
+      url: 'https://ghe.example.invalid/team/project.git',
+      destination: path.join(os.tmpdir(), 'rocketbrain-account-token-required'),
+      credentialMode: 'account' };
+    assert.deepEqual(await app.execute('rocketbrain.cloneRepository', request), {
+      status: 'failed', code: 'authentication-required',
+      message: 'Connect this account before cloning with its token.'
+    });
+    assert.deepEqual(await app.execute('rocketbrain.cloneStatus'), {
+      phase: 'failed', code: 'authentication-required'
+    });
+    assert.equal(clones, 0);
+  } finally { app.registration.dispose(); }
+});
+
 test('saved Enterprise accounts restore after a new window without exposing tokens', async () => {
   const secrets = new Map(), globalValues = new Map();
   const fetch = async () => ({ ok: true, status: 200, json: async () => ({ login: 'tester' }) });

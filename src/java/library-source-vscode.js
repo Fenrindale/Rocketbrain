@@ -4,6 +4,11 @@ const path=require('node:path');
 const {libraryClass,archiveFile,inspectSourceArchive,attachment,contentMode,normalized,sameFile}=require('./library-source');
 
 const COMMAND='rocketbrain.java.manageLibrarySources';
+const jdtJavaDocument=document=>{
+  const uri=document?.uri;
+  return !document.isClosed&&document.languageId!=='java'&&uri?.scheme==='jdt'&&
+    uri.authority==='contents'&&/\.(?:class|java)$/i.test(uri.path)&&!uri.fragment;
+};
 
 function registerLibrarySources(vscode,{java,readContent,output}) {
   const changed=new vscode.EventEmitter();
@@ -11,6 +16,13 @@ function registerLibrarySources(vscode,{java,readContent,output}) {
     onDidChange:changed.event,
     provideTextDocumentContent:readContent
   });
+  const classify=document=>{
+    if(!jdtJavaDocument(document))return;
+    void vscode.languages.setTextDocumentLanguage(document,'java').catch(error=>
+      output?.appendLine?.('Java library source language: '+error.message));
+  };
+  const opened=vscode.workspace.onDidOpenTextDocument(classify);
+  for(const document of vscode.workspace.textDocuments)classify(document);
   let pending=Promise.resolve();
   const serial=action=>{const task=pending.then(action,action);pending=task.catch(()=>{});return task;};
   const trusted=()=>{if(!vscode.workspace.isTrusted)throw Error('Trust the workspace before managing Java library sources.');};
@@ -116,7 +128,7 @@ function registerLibrarySources(vscode,{java,readContent,output}) {
     output.appendLine(`Java library source: ${error.message}`);
     void vscode.window.showErrorMessage(error.message);
   }));
-  return {inspect,reviewSource,setAttachment,dispose(){subscription.dispose();provider.dispose();changed.dispose();}};
+  return {inspect,reviewSource,setAttachment,dispose(){subscription.dispose();opened.dispose();provider.dispose();changed.dispose();}};
 }
 
 module.exports={registerLibrarySources};

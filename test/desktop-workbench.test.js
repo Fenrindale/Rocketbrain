@@ -3575,8 +3575,33 @@ test('Enterprise account login stays separate from URL cloning and preserves the
   assert.equal(requests.length, 1);
   assert.equal(requests[0].provider, 'url');
   assert.equal(requests[0].credentialMode, undefined);
+  assert.equal(requests[0].recurseSubmodules, false);
   assert.equal(requests[0].token, undefined);
   assert.equal(requests[0].server, undefined);
+});
+
+test('Clone dialog sends submodule recursion only after an explicit checkbox selection', async () => {
+  const requests = [];
+  const workbench = createWorkbench('intellij', false, 0, [], { externalCommands: {
+    'rocketbrain.cloneKnownAccounts': () => ({ status: 'listed', accounts: [] }),
+    'rocketbrain.cloneRepository': request => { requests.push(request); return { status: 'cancelled' }; },
+    'rocketbrain.cloneStatus': () => ({ phase: 'starting' })
+  } });
+  await workbench.commands.executeCommand('rocketbrain.desktop.cloneRepositoryDialog');
+  await flush();
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = descendants(workbench.root).find(element => element.className === 'rb-clone-dialog');
+  const field = label => descendants(dialog).find(element => element.attributes.get('aria-label') === label);
+  const action = label => descendants(dialog).find(element => element.tag === 'button' && element.textContent === label);
+  const submodules = descendants(dialog).find(element => element.className === 'rb-clone-submodules').children[0];
+  assert.equal(submodules.checked, false);
+  field('URL').value = 'https://example.invalid/team/repo.git'; field('URL').listeners.get('input')();
+  field('Clone into').value = 'C:\\Projects\\repo'; field('Clone into').listeners.get('input')();
+  submodules.checked = true; submodules.listeners.get('change')();
+  action('Clone').click();
+  await flush(); await flush();
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].recurseSubmodules, true);
 });
 
 test('Enterprise login makes token persistence explicit and warns when repository search is incomplete', async () => {
@@ -3633,7 +3658,8 @@ test('Enterprise login makes token persistence explicit and warns when repositor
   assert.equal(clones.length, 1);
   assert.equal(clones[0].provider, 'githubEnterprise');
   assert.equal(clones[0].url, 'https://git.example.invalid/team/late-project.git');
-  assert.equal(clones[0].credentialMode, undefined);
+  assert.equal(clones[0].credentialMode, 'account');
+  assert.equal(clones[0].recurseSubmodules, false);
   assert.equal(clones[0].token, undefined, 'The token stays in the backend account session');
   action('Use Repository URL…').click();
   assert.equal(field('URL').value, 'https://git.example.invalid/team/previous.git',
@@ -5422,6 +5448,103 @@ test('first-run Visual Studio Code settings have a review step before applicatio
   assert.equal(profileStorage.get('rocketbrain.workbench.firstRunComplete.java.v1'), 'true');
   assert.equal(workbench.firstRun, undefined);
   assert.ok(workbench.events.some(event => event[0] === 'info' && event[1].includes('1 editor settings')));
+});
+
+test('File Manage IDE Settings reopens import after setup without changing completion', async () => {
+  const profileStorage = new Map([
+    ['rocketbrain.workbench.firstRunComplete.java.v1', 'true'],
+    ['rocketbrain.workbench.firstRunComplete.database.v1', 'true'],
+  ]);
+  let completionWrites = 0, styleApplies = 0, editorApplies = 0;
+  const workbench = createWorkbench('intellij', false, 0, [], { profileStorage, firstRun: true,
+    externalCommands: {
+      'rocketbrain.desktop.jetbrainsCodeStyle.chooseAndPreview': () => ({
+        token: 'manual-style', source: 'exported.editorconfig', excluded: '',
+        entries: [
+          { key: 'editor.tabSize', label: 'Indent width', value: 4, changed: true },
+          { key: 'files.insertFinalNewline', label: 'Final newline', value: true, changed: true },
+        ],
+      }),
+      'rocketbrain.desktop.jetbrainsCodeStyle.apply': (token, keys) => {
+        assert.equal(token, 'manual-style');
+        assert.deepEqual([...keys], ['editor.tabSize']);
+        styleApplies++;
+        return { count: 1 };
+      },
+      'rocketbrain.desktop.settingsImport.sources': () => [{ id: 'code', label: 'Visual Studio Code profile' }],
+      'rocketbrain.desktop.settingsImport.preview': () => ({ token: 'manual-vscode', source: 'Visual Studio Code',
+        excluded: '', entries: [{ key: 'editor.fontSize', value: 15, changed: true }] }),
+      'rocketbrain.desktop.settingsImport.apply': token => {
+        assert.equal(token, 'manual-vscode'); editorApplies++; return { count: 1 };
+      },
+    } });
+  await flush();
+  assert.equal(workbench.firstRun, undefined);
+  assert.ok(workbench.menus.some(row => row.id === 'file' &&
+    row.item.submenu?.id === 'RocketbrainFileManageIdeSettingsMenu'));
+  assert.ok(workbench.menus.some(row => row.id?.id === 'RocketbrainFileManageIdeSettingsMenu' &&
+    row.item.command?.id === 'rocketbrain.desktop.importSettingsDialog'));
+  const previousSet = profileStorage.set.bind(profileStorage);
+  profileStorage.set = (key, value) => {
+    if (String(key).startsWith('rocketbrain.workbench.firstRunComplete.')) completionWrites++;
+    return previousSet(key, value);
+  };
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const button = label => descendants(workbench.firstRun).find(item =>
+    item.tag === 'button' && item.textContent === label);
+  const click = async label => { assert.ok(button(label), label); button(label).click(); await flush(); };
+  assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.importSettingsDialog'), true);
+  assert.ok(workbench.firstRun);
+  assert.equal(workbench.firstRun.attributes.get('aria-modal'), 'true');
+  assert.ok(button('Cancel'));
+  assert.equal(button('Skip Import'), undefined);
+  await click('Cancel');
+  assert.equal(workbench.firstRun, undefined);
+  assert.equal(styleApplies + editorApplies, 0);
+
+  await workbench.commands.executeCommand('rocketbrain.desktop.importSettingsDialog');
+  await click('JetBrains IDEs');
+  await click('Choose Exported Code Style…');
+  assert.ok(button('☑ Indent width: 4'));
+  await click('☑ Final newline: true');
+  await click('Import Selected Settings');
+  assert.equal(styleApplies, 1);
+  assert.equal(workbench.firstRun, undefined);
+
+  await workbench.commands.executeCommand('rocketbrain.desktop.importSettingsDialog');
+  await click('Visual Studio Code');
+  await click('Visual Studio Code profile');
+  assert.ok(button('Cancel'));
+  await click('Cancel');
+  assert.equal(editorApplies, 0);
+  await workbench.commands.executeCommand('rocketbrain.desktop.importSettingsDialog');
+  await click('Visual Studio Code');
+  await click('Visual Studio Code profile');
+  await click('Import Editor Settings');
+  assert.equal(editorApplies, 1);
+  assert.equal(workbench.firstRun, undefined);
+  assert.equal(completionWrites, 0);
+  assert.equal(profileStorage.get('rocketbrain.workbench.firstRunComplete.java.v1'), 'true');
+  assert.equal(profileStorage.get('rocketbrain.workbench.firstRunComplete.database.v1'), 'true');
+  const reopened = createWorkbench('intellij', false, 0, [], { profileStorage, firstRun: true });
+  await flush();
+  assert.equal(reopened.firstRun, undefined);
+});
+
+test('manual import Escape and mode switch close the dialog without completing the other mode', async () => {
+  const profileStorage = new Map([['rocketbrain.workbench.firstRunComplete.java.v1', 'true']]);
+  const workbench = createWorkbench('intellij', false, 0, [], { profileStorage, firstRun: true });
+  await flush();
+  await workbench.commands.executeCommand('rocketbrain.desktop.importSettingsDialog');
+  const first = workbench.firstRun;
+  first.listeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopImmediatePropagation() {} });
+  assert.equal(workbench.firstRun, undefined);
+  await workbench.commands.executeCommand('rocketbrain.desktop.importSettingsDialog');
+  workbench.button('Database Mode').click(); await flush();
+  assert.ok(workbench.firstRun, 'the fresh DataGrip mode still requests its first-run choice');
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  assert.ok(descendants(workbench.firstRun).some(item => item.textContent === 'Skip Import'));
+  assert.equal(profileStorage.has('rocketbrain.workbench.firstRunComplete.database.v1'), false);
 });
 
 test('applied editor settings remain successful when completion storage fails and Retry Save does not reapply', async () => {

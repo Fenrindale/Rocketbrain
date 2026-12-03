@@ -6,6 +6,7 @@ const jvmLanguages = new Set(['java','kotlin','groovy']);
 const projectFiles = '**/{pom.xml,build.gradle,build.gradle.kts,build.sbt,*.java}';
 const excluded = '**/{.git,.gradle,node_modules,build,target,out,bin}/**';
 const javaSource = document => !document.isClosed && document.uri?.scheme==='file' && jvmLanguages.has(document.languageId);
+const javaDocumentSelector = [{ scheme: 'file', language: 'java' }, { scheme: 'jdt', language: 'java' }];
 const javaEditorOpen = documents => documents.some(document =>
   !document.isClosed && document.uri?.scheme === 'file' && document.languageId === 'java');
 const javaEngineAllowed = (desktop, workspaceMode, documents) =>
@@ -54,7 +55,7 @@ function registerJavaAutostart(vscode,start,reportError,allowsStart=()=>true) {
 }
 
 function registerJavaDefinitionStartup(vscode, { start, provider, isAvailable, onAttempt = () => {} }) {
-  return vscode.languages.registerDefinitionProvider({ scheme: 'file', language: 'java' }, {
+  return vscode.languages.registerDefinitionProvider(javaDocumentSelector, {
     async provideDefinition(document, position, token) {
       onAttempt('request');
       if (token.isCancellationRequested) { onAttempt('cancelled'); return; }
@@ -152,4 +153,5 @@ function createProjectModelRefresh({ eligible, refresh, retryable = () => false,
 }
 
 module.exports = {registerJavaAutostart, registerJavaDefinitionStartup, createDefinitionReadiness,
+  javaDocumentSelector,
   createProjectModelRefresh, javaEngineAllowed};
