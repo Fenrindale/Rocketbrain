@@ -326,10 +326,13 @@ async function main() {
     assert.equal(ready.extensionVersion, product.rocketbrainDesktop?.extensionVersion);
     await page.screenshot({ path: path.join(evidence, 'before.png') });
     if (mode === 'java') {
-      const editor = page.locator('.editor-instance:visible .monaco-editor textarea').first();
-      await editor.focus();
+      // Click the visible source so Code OSS focuses its active edit context.
+      // The nested ime-text-area is readonly and is not the keyboard target.
+      const methodLine = page.locator('.editor-instance:visible .view-line')
+        .filter({ hasText: 'passesAtCaret' }).first();
+      await methodLine.click();
       await startKeyProbe(page);
-      await editor.press('Control+Shift+F10');
+      await page.keyboard.press('Control+Shift+F10');
       const result = await waitFor(() => {
         const current = readMonitor();
         return current?.lastReport?.state === 'completed' && current;
@@ -348,22 +351,36 @@ async function main() {
       await actor.query('CREATE TABLE `' + tableName + '` (id INT PRIMARY KEY, label VARCHAR(32))');
       tableCreated = true;
       const tree = page.getByRole('tree', { name: 'Database Explorer' });
-      const source = tree.getByRole('treeitem', { name: new RegExp(sourceName) });
+      const source = tree.locator('[role="treeitem"][aria-level="2"]').filter({ hasText: sourceName });
       await source.waitFor({ state: 'visible', timeout: 30000 });
       const press = async (key, item = source, selectedTable) => {
-        await item.click();
+        const selected = readMonitor();
+        const sameSelection = selectedTable ? selected?.selectedExplorerTable === selectedTable :
+          selected?.selectedExplorerKind === 'profile';
+        const treeFocused = await page.evaluate(() => document.activeElement?.getAttribute('role') === 'tree');
+        const clicked = !sameSelection || !treeFocused;
+        if (clicked) await item.click();
         await waitFor(() => {
-          const selected = readMonitor();
-          return selectedTable ? selected?.selectedExplorerTable === selectedTable && selected :
-            selected?.selectedExplorerKind === 'profile' && selected;
+          const current = readMonitor();
+          return selectedTable ? current?.selectedExplorerTable === selectedTable && current :
+            current?.selectedExplorerKind === 'profile' && current;
         }, 10000, 'Database Explorer did not select the expected source or table.');
-        await tree.focus();
+        if (selectedTable && clicked) {
+          // A table click opens its preview asynchronously. Return focus to the
+          // selected tree row after that editor has finished taking focus.
+          await waitFor(() => readMonitor()?.editorText?.includes('SELECT * FROM `'+ selectedTable + '`') && readMonitor(),
+            20000, 'The selected table preview did not open.');
+          await delay(750);
+          await item.locator('.monaco-tl-twistie').click();
+          await waitFor(() => page.evaluate(() => document.activeElement?.getAttribute('role') === 'tree'),
+            10000, 'Database Explorer did not regain keyboard focus after table preview.');
+        }
         await page.evaluate(key => {
           const focused = document.activeElement;
           window.__rocketbrainKeyProbe.focusBeforeKeys.push({ key, tag: focused?.tagName,
             className: String(focused?.className || ''), role: focused?.getAttribute('role') });
         }, key);
-        await tree.press(key);
+        await page.keyboard.press(key);
       };
       await startKeyProbe(page);
       await press('Control+Shift+F5');
@@ -375,10 +392,14 @@ async function main() {
         const current = readMonitor();
         return current?.clipboard?.includes(tableName) && current.clipboard.includes('CREATE TABLE') && current;
       }, 30000, 'Ctrl+Alt+Shift+G did not copy source schema DDL.');
-      if (await source.getAttribute('aria-expanded') === 'false') await source.press('ArrowRight');
+      if (await source.getAttribute('aria-expanded') === 'false') {
+        await source.locator('.monaco-tl-twistie').click();
+      }
       const schema = tree.getByRole('treeitem', { name: new RegExp('^' + dbConfig.database) });
       await schema.waitFor({ state: 'visible', timeout: 30000 });
-      if (await schema.getAttribute('aria-expanded') === 'false') await schema.press('ArrowRight');
+      if (await schema.getAttribute('aria-expanded') === 'false') {
+        await schema.locator('.monaco-tl-twistie').click();
+      }
       const table = tree.getByRole('treeitem', { name: /^people(?: |$)/ });
       await table.waitFor({ state: 'visible', timeout: 30000 });
       await press('Control+Alt+Shift+G', table, 'people');

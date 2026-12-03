@@ -29,12 +29,8 @@ Java 시험에는 관리형 엔진의 현재 설정과 Maven/JUnit 4.13.2 의존
 
 ## 현재 결과
 
-0.41 후보의 첫 Java 실행은 키 입력 전에 격리 프로필의 테스트 런타임 파일이 없어 discovery에서 중단됐다. 비공개 실패 증거는 `research/captures/keymap-0410-candidate/keymap-041-java-o5tqTT`에 있다. 런타임 준비 선행 단계를 스크립트에 추가했고, 소스 구문 검사와 Java 테스트 통합·컨텍스트 실행 집중 검사 27건 중 24건 통과·3건 환경 조건 건너뜀·0건 실패를 확인했다. 수정 후 실제 설치본 키 입력은 다시 실행해야 판정할 수 있다.
+격리 설치한 0.41.0 후보에서 Java `Ctrl+Shift+F10`을 실제로 눌러 `passesAtCaret` JUnit 테스트 1건 성공·0건 실패를 확인했다. 키 입력은 활성 `.native-edit-context`에 도착했고 Code OSS가 소비했다. 이전 Java 실패는 격리 프로필의 테스트 런타임 준비 누락, Windows 모니터 파일 교체 경합, 읽기 전용 IME 보조 textarea를 누른 시험 코드 문제였다. 최종 비공개 증거는 `research/captures/keymap-041-java-native-focus-final/keymap-041-java-1Hc83L`에 있다.
 
-두 번째 설치본 실행은 Java 엔진 준비와 테스트 5개 발견까지 진행됐다. 그러나 키 결과를 읽기 전에 Windows에서 시험 스크립트의 `monitor.json` 교체가 `EPERM`으로 막혔고, 이어서 읽기 중 JSON이 잘려 시험이 중단됐다. 비공개 증거는 `research/captures/keymap-0410-candidate-retry/keymap-041-java-QjxPOa`에 있다. 스크립트는 이제 완료된 번호별 불변 스냅샷만 읽고, 새 파일의 이름 변경이 일시적으로 막히면 한정 횟수 재시도한다. 실제 단축키 성공은 후속 설치본 재실행 전까지 미판정이다.
+같은 후보에서 소유 MySQL 8.4.13과 MariaDB 11.4.8 서버의 DB 키 여섯 동작을 실제로 눌러 모두 통과했다. 소스 새로고침, 소스 범위 DDL 복사, `people` 테이블 범위 DDL 복사·콘솔 입력, 복제 초안 Cancel 폐기·이름 변경 Apply 저장을 각각 확인했다. `keypress-diagnostics.json`에는 모든 키가 Database Explorer 트리에서 소비된 기록이 있다. 비공개 증거는 MySQL `research/captures/keymap-0410-dbqa-mysql-retry3/keymap-041-mysql-p4IWy4`, MariaDB `research/captures/keymap-0410-dbqa-mariadb/keymap-041-mariadb-LorDac`에 있다.
 
-세 번째 설치본 실행은 Java 엔진 준비, JUnit Vintage 테스트 메서드 발견, 편집기 커서 위치 확인과 실제 `Ctrl+Shift+F10` 입력까지 진행됐으나 180초 안에 실행 보고서가 나오지 않았다. 비공개 증거는 `research/captures/keymap-0410-candidate-final/keymap-041-java-SAjHzO`에 있다. 정적 키 등록은 확인했지만 입력 이벤트·활성 컨텍스트·명령 처리 중 어느 단계에서 중단됐는지는 이 증거만으로 확정할 수 없다. 후속 시험은 실제 키 입력과 짧게 표시되는 알림, 활성 편집기·신뢰·작업 상태를 별도로 기록하도록 준비했다. 제품 동작과 키맵 합격 여부는 미판정이다.
-
-소유 MySQL 8.4 서버에서는 `Ctrl+Shift+F5`와 `Ctrl+Alt+Shift+G`가 통과했으나 `Ctrl+Alt+Shift+B` 이후 새 SQL 파일이 생기지 않았다. 소유 MariaDB 11.4 서버에서는 앞의 세 키가 통과해 `console.sql`에 DDL이 입력됐으나, 이후 `Ctrl+D`로 `(copy)` 연결이 생기지 않았다. 두 실패 모두 최종 화면만으로 키 전달과 명령 내부 오류를 구분할 수 없다. 다음 실행은 각 키의 DOM 이벤트·포커스·일시적 알림을 기록한다. 비공개 증거는 `research/captures/keymap-0410-candidate-final`에만 보관한다. 세 모드의 전체 키맵 합격은 아직 0건이다.
-
-위 두 DB 시험은 원본을 직접 관찰하기 전 SOURCE에서 B를 누르고 `(copy)` 즉시 저장을 기대한 구 검사다. 원본 DataGrip 2026.3의 SOURCE G, TABLE G/B, SOURCE D 설정 초안·Cancel·Apply 흐름을 확인한 뒤 제품과 검사 조건을 고쳤다. 새 제품 빌드의 실제 키 입력 결과는 아직 없다.
+MySQL 합격 실행에는 새로고침 직후 소스를 다시 클릭하면서 `Wait for the current database operation first.` 알림이 잠깐 나타났다. 후속 시험 코드는 이미 선택·포커스된 노드를 불필요하게 다시 클릭하지 않도록 바뀌었고, 이 알림의 소멸 여부는 새 빌드에서 재검증해야 한다. MariaDB 합격 실행에는 같은 알림이 없었다. 현재 설치본에서 테이블을 한 번 클릭하면 미리보기 SQL 편집기가 포커스를 가져가므로, TABLE 단축키 검사는 미리보기가 열린 뒤 탐색기로 포커스를 명시적으로 되돌려 눌렀다. 원본 DataGrip의 단일 클릭은 테이블 행 선택만 하므로 이 제품 UI 차이는 별도 수정·재검증 대상이다.
