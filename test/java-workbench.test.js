@@ -10,7 +10,7 @@ test('workspace model reset waits for managed run shutdown before scheduling a n
  const stopping=new Promise(resolve=>{release=resolve;}),started=new Promise(resolve=>{entered=resolve;});
  s.runner.stop=async()=>{events.push('stopping');entered();await stopping;events.push('stopped');};
  const api=registerJavaWorkbench(s.context,s.vscode,s.java,s.output,{runner:s.runner,
-  onWorkspaceReset:()=>events.push('read-next-workspace')});
+  onWorkspaceReset:outcome=>events.push(outcome.ok?'read-next-workspace':'stop-failed')});
  t.after(()=>api.dispose());
  await api.refresh();
  assert.equal(api.getSnapshot().projects.length,1);
@@ -21,6 +21,21 @@ test('workspace model reset waits for managed run shutdown before scheduling a n
  release();
  await new Promise(resolve=>setImmediate(resolve));
  assert.deepEqual(events,['stopping','stopped','read-next-workspace']);
+});
+
+test('workspace reset reports a failed stop without requesting a new project read',async t=>{
+ const f=F.fixture(t),s=F.fakeVscode(f),events=[];
+ s.runner.stop=async()=>{throw Error('managed task did not stop');};
+ s.output.appendLine=value=>events.push(value);
+ const api=registerJavaWorkbench(s.context,s.vscode,s.java,s.output,{runner:s.runner,
+  onWorkspaceReset:outcome=>events.push(outcome.ok?'read-next-workspace':'stop-failed')});
+ t.after(()=>api.dispose().catch(()=>{}));
+ s.foldersChanged.fire([]);
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.deepEqual(events,[
+  'Java Projects workspace reset: managed task did not stop',
+  'stop-failed'
+ ]);
 });
 
 test('Java Projects shows a persisted clone import that needs setup and exposes safe continuation actions', async t => {

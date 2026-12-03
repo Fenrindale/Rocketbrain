@@ -39,7 +39,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
     return { javaHome: settings.get('javaHome'), serverPath: settings.get('serverPath'), debugBundlePath: settings.get('debugBundlePath') };
   };
   let client, lastSettings, fileWatcher, debuggerController, disposing, containerOwner, definitionReadiness, epoch = 0;
-  let workspaceMode, setup, autostart;
+  let workspaceMode, setup, autostart, workspaceResetting = false;
   let setupPrompted = false;
   let definitionRetryAt = 0;
   const javaModeActive = () => javaEngineAllowed(desktop, workspaceMode, vscode.workspace.textDocuments);
@@ -79,7 +79,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
   }
   const serial = action => { const run = pending.then(() => action(), () => action()); pending = run.catch(() => {}); return run; };
   const refreshProjectModel = createProjectModelRefresh({
-    eligible: server => !disposed && client === server && state.state === 'running' &&
+    eligible: server => !disposed && !workspaceResetting && client === server && state.state === 'running' &&
       definitionReadiness?.isReady && javaModeActive() && vscode.workspace.isTrusted &&
       Boolean(vscode.workspace.workspaceFolders?.length),
     refresh: cancellation => api.workbench.refresh({ cancellation }),
@@ -458,9 +458,15 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
   api.safeDelete=require('./safe-delete').registerJavaSafeDelete(context,vscode,{request:refactoringRequest,refactoring:api.refactoring,runtime:refactoringRuntime});
   subscriptions.push(api.move,api.memberMove,api.changeSignature,api.safeDelete);
   api.workbench=require('./workbench').registerJavaWorkbench(context,vscode,api,output,{backgroundTasks,desktopRunTools:desktop,
-    onWorkspaceReset:()=>{if(client && definitionReadiness?.isReady)refreshProjectModel(client);}});
+    onWorkspaceReset:({ok})=>{
+      workspaceResetting=false;
+      if(ok && client && definitionReadiness?.isReady)refreshProjectModel(client);
+    }});
   subscriptions.push(api.workbench);
-  subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(() => refreshProjectModel.cancelAll()));
+  subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(() => {
+    workspaceResetting=true;
+    refreshProjectModel.cancelAll();
+  }));
   api.buildToolWindows=require('./build-tool-windows-vscode').registerBuildToolWindows(vscode,api.workbench,output);
   subscriptions.push(api.buildToolWindows);
   if (desktop) {

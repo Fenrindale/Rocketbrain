@@ -608,7 +608,7 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
   onContinuationState:state=>{importContinuation=state;refreshTree();}});
  subscriptions.push(importer);
  subscriptions.push(registerProjectStructure(vscode,{getSnapshot,refresh,workspaceRoots:roots,java,output}));
- if(vscode.workspace.onDidChangeWorkspaceFolders)subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(()=>{generation++;runAnything.close();sharedRuns.clear();mavenResolution.cancel();sourceTarget.clear();snapshot={...snapshot,projects:[]};importContinuation=null;tasks.catalog.clear();refreshTree();void stop().then(()=>onWorkspaceReset?.()).catch(error=>output.appendLine('Java Projects workspace reset: '+error.message));}));
+ if(vscode.workspace.onDidChangeWorkspaceFolders)subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(()=>{generation++;runAnything.close();sharedRuns.clear();mavenResolution.cancel();sourceTarget.clear();snapshot={...snapshot,projects:[]};importContinuation=null;tasks.catalog.clear();refreshTree();void stop().then(()=>onWorkspaceReset?.({ok:true}),error=>{output.appendLine('Java Projects workspace reset: '+error.message);return onWorkspaceReset?.({ok:false});}).catch(error=>output.appendLine('Java Projects workspace reset callback: '+error.message));}));
  const mixed=registerMixedJvmWorkbench(vscode,{trusted,java,ensureProject,getProjects:()=>snapshot.projects,
    refreshProjects:()=>refresh(),discoverTasks,runTask,track});
  subscriptions.push(mixed);
