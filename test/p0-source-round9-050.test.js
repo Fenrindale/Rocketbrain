@@ -20,8 +20,9 @@ test('all 15 new P0 screens have seven bounded source dispositions without insta
   }
 });
 
-test('high-impact missing dialogs stay separate from related host commands', () => {
-  assert.equal(byId.get('P0-SCREEN-038').sourceGateAudit.success.status, 'absent');
+test('high-impact bounded dialogs stay separate from related host commands', () => {
+  assert.equal(byId.get('P0-SCREEN-038').sourceGateAudit.success.status, 'bounded');
+  assert.equal(byId.get('P0-SCREEN-038').sourceGateAudit.surface.status, 'partial');
   assert.equal(byId.get('P0-SCREEN-040').sourceStatus, 'absent');
   assert.equal(byId.get('P0-SCREEN-043').sourceGateAudit.surface.status, 'partial');
   assert.equal(byId.get('P0-SCREEN-034').sourceGateAudit.success.status, 'partial');

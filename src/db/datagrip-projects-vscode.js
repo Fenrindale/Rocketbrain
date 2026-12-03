@@ -187,12 +187,21 @@ function registerDataGripProjects(context, vscode, { fileSystem = fs, isDataGrip
 
   async function openClonedDirectory(input) {
     const uri = await clonedDirectory(input);
-    const result = await openProjectUri(uri, input?.openInNewWindow === false ? 'thisWindow' : 'newWindow');
-    if (result?.state === 'cancelled') return { status: 'cancelled', step: 'open-folder' };
-    const prior = context.globalState.get(clonedProjectsKey, []);
+    const prior = context.globalState.get(clonedProjectsKey);
     const roots = Array.isArray(prior) ? prior.filter(value => typeof value === 'string' && path.isAbsolute(value)) : [];
     await context.globalState.update(clonedProjectsKey,
       [uri.fsPath, ...roots.filter(value => !sameDirectory(value, uri.fsPath))].slice(0, 30));
+    let result;
+    try {
+      result = await openProjectUri(uri, input?.openInNewWindow === false ? 'thisWindow' : 'newWindow');
+    } catch (error) {
+      await context.globalState.update(clonedProjectsKey, prior);
+      throw error;
+    }
+    if (result?.state === 'cancelled') {
+      await context.globalState.update(clonedProjectsKey, prior);
+      return { status: 'cancelled', step: 'open-folder' };
+    }
     lastClonedDirectory = undefined;
     return { status: 'opening', path: uri.fsPath, model: 'datagrip',
       safeMode: input?.safeMode === true, requiresContinuation: false };

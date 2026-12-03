@@ -10,7 +10,7 @@ const project = path.join(root, 'existing');
 const attached = path.join(root, 'attached');
 
 function host({ folders = [], picks = [], dialogs = [], inputs = [], dataGrip = true,
-  trusted = true, openFolderResult, gitAvailable = true } = {}) {
+  trusted = true, openFolderResult, onOpenFolder, gitAvailable = true } = {}) {
   const files = new Set([root, project, attached, path.join(attached, '.git')]);
   const state = new Map(), workspaceState = new Map(), commandsRegistered = new Map();
   const calls = { opened: [], attached: [], created: [], pickTitles: [], dialogOptions: [],
@@ -57,7 +57,10 @@ function host({ folders = [], picks = [], dialogs = [], inputs = [], dataGrip = 
       registerCommand(id, action) { commandsRegistered.set(id, action); return { dispose() { commandsRegistered.delete(id); } }; },
       async executeCommand(id, ...args) {
         calls.opened.push({ id, args });
-        if (id === 'vscode.openFolder') return openFolderResult;
+        if (id === 'vscode.openFolder') {
+          if (onOpenFolder) await onOpenFolder({ context, uri: args[0] });
+          return openFolderResult;
+        }
       }
     },
     extensions: { getExtension(id) {
@@ -194,7 +197,10 @@ test('Directory Mappings maps a selected attached Git root only after the explic
 });
 
 test('cloned DataGrip project open preserves new-window, safe-mode and cancellation without Java import', async () => {
-  const opened = host({ folders: [root] });
+  const opened = host({ folders: [root], onOpenFolder({ context }) {
+    assert.deepEqual(context.globalState.get('rocketbrain.datagripClonedProjectRoots.v1'), [attached],
+      'the clone root must be persisted before another extension host opens');
+  } });
   const success = await opened.api.openClonedDirectory({ path: attached, openInNewWindow: true, safeMode: true });
   assert.deepEqual(success, { status: 'opening', path: attached, model: 'datagrip',
     safeMode: true, requiresContinuation: false });
@@ -215,4 +221,7 @@ test('cloned DataGrip project open preserves new-window, safe-mode and cancellat
   assert.equal(cancelled.context.globalState.get('rocketbrain.desktop.lastMode'), 'intellij');
   assert.deepEqual(cancelled.api.recentUris(), []);
   assert.equal(cancelled.context.globalState.get('rocketbrain.datagripClonedProjectRoots.v1'), undefined);
+  const failed = host({ folders: [root], onOpenFolder() { throw Error('open failed'); } });
+  await assert.rejects(failed.api.openClonedDirectory({ path: attached }), /open failed/);
+  assert.equal(failed.context.globalState.get('rocketbrain.datagripClonedProjectRoots.v1'), undefined);
 });

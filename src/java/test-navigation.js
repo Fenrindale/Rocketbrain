@@ -139,7 +139,7 @@ function createTestNavigation(vscode, java, { canCreateTest = false } = {}) {
         `No matching Java ${scope === 'main' ? 'test' : 'test subject'} found for ${type.name}.`,
         ...(create ? [create] : []));
       assertOrigin();
-      if (choice === create) await vscode.commands.executeCommand('rocketbrain.java.createTest');
+      if (create && choice === create) await vscode.commands.executeCommand('rocketbrain.java.createTest');
       return;
     }
     const chosen = targets.length === 1 ? targets[0] : (await vscode.window.showQuickPick(targets.map(target => ({

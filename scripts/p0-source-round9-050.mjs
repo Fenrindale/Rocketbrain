@@ -117,16 +117,18 @@ const decisions = [
     ['host', 'Host search history may persist; DataGrip dialog options are not tracked.']
   ), ['src/vs/workbench/contrib/search/browser/searchActionsBase.ts']),
   screen('038', 'partial', 1, {
-    entry: evidence('src/java/navigation-vscode.js', 'createTestNavigation', 'Ctrl+Shift+T navigates to an existing test or source.')
-  }, 'There is no Rocketbrain Create Test dialog, library Fix, fixture/method selection or generated test file; existing-test navigation is a separate feature.',
-  'Implement Create Test with a visible dialog and guarded JUnit/TestNG generation, then compare both entry points.', gates(
-    ['partial', 'Ctrl+Shift+T opens existing-test navigation, not Create New Test.'],
-    ['absent', 'No library/test-root/create-eligibility model for Create Test was found.'],
-    ['absent', 'No Create Test dialog or Alt+Enter Create Test action was found.'],
-    ['absent', 'There is no generator dialog to cancel before file changes.'],
-    ['absent', 'Library acquisition, duplicate name and unwritable test-root errors have no Create Test route.'],
-    ['absent', 'No selected test class/method file generation result exists.'],
-    ['absent', 'Generated test/root/framework state cannot be restored because creation is absent.']
+    entry: evidence('src/java/navigation-vscode.js', 'createTestNavigation', 'Ctrl+Shift+T navigates to an existing test or offers Create New Test; Alt+Enter exposes a Java class Quick Fix backed by the bounded Create Test command.'),
+    surface: evidence('desktop/workbench/rocketbrainTitlebar.ts', 'createTestDialog', 'A modal displays the fixed JUnit 5 choice, destination, fixtures, selected methods and file preview.'),
+    result: evidence('src/java/create-test.js', 'publishTest', 'A new selected-method test file is published without replacing an existing destination.')
+  }, 'A bounded JUnit 5 Create Test source route now exists, but library Fix, superclass/inherited methods, Gradle/TestNG, native dialog parity and paired installed verification remain absent.',
+  'Observe both installed entry points, then add the omitted library, superclass, inherited-method and build-model branches without widening generated-file claims.', gates(
+    ['bounded', 'Ctrl+Shift+T offers Create New Test when no counterpart exists; class-token Alt+Enter offers Create Test.'],
+    ['bounded', 'Saved imported Maven class, matching main/test roots and a direct JUnit 5 test dependency are required.'],
+    ['partial', 'A desktop modal previews class, package, fixtures and selected methods. Library is fixed to installed JUnit 5; Fix, superclass and inherited methods are absent.'],
+    ['bounded', 'Preview is read-only; Cancel and Escape discard the session before any file creation.'],
+    ['bounded', 'Missing dependency/root and stale source are rejected; atomic no-overwrite file creation reports duplicate destinations. Library acquisition is outside scope.'],
+    ['bounded', 'Selected public methods generate a JUnit 5 test class in the imported Maven test root; no POM changes are made.'],
+    ['partial', 'The generated file persists, but installed restart and native Ctrl+Shift+T parity are unverified.']
   )),
   screen('039', 'partial', 2, {
     entry: evidence('desktop/keyboard-defaults.cjs', 'compareSelected', 'Ctrl+D compares selected Explorer files.'),

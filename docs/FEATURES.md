@@ -1,8 +1,10 @@
 # 기능별 현재 상태
 
+0.51 소스 후보는 IntelliJ의 Create Test를 기존 Maven 테스트 루트와 직접 선언된 JUnit 5 의존성이 있는 단일 Java 클래스에 한해 연결했다. Alt+Enter와 Ctrl+Shift+T에서 제한된 대화창을 열어 선택한 공개 메서드의 새 테스트 파일을 만든다. DataGrip의 Clone은 관찰된 Git/VCS·File 메뉴에서 시작하며, 복제 후 새 프로젝트 열기와 기존 프로젝트 유지, 이후 Files Attach와 명시적 Git 매핑을 구분한다. 두 경로 모두 원본과 설치본의 같은 조건 입력 검증은 남아 있다. [Create Test 범위](create-test-source-051.md) · [DataGrip Clone/Attach 범위](datagrip-clone-attach-051-source.md)
+
 0.50 요구사항 감사에서 작업 흐름 181개와 선택 화면 계약 45개의 명시적 ID 연결을 전수 확인했다. 화면 계약 연결 20개, 흐름 단위의 직접 소스 근거만 있는 것 2개, 둘 다 미정리 159개다. 후자도 기능 미구현을 뜻하지 않는다. 프로젝트 없는 Home 파일 편집, 기존 모듈 Facet, 두 제품 Bookmarks 팝업의 화면 계약 3개는 공식 문서 기반 후보로 기록했으며 선택 화면 45개·315관문과 설치본 완료 0/315는 그대로다. [전수 연결표](workflow-screen-traceability-050.md) · [후보 일곱 관문](workflow-screen-proposals-050.json)
 
-새 P0 화면 15개를 포함한 45개 전체의 소스 경로를 다시 판정했다. 제한된 경로 13개, 주 화면·결과가 일부 빠진 경로 31개, 화면 경로 없음 1개(Repair IDE), 미평가 0개다. DataGrip Clone/Attach와 Create Test, VCS 매핑 등은 주 화면이나 결과가 빠져 있다. 이는 설치본 동등성 판정이 아니며 같은 조건 완료는 0/315관문이다. [화면별 감사](p0-source-round9-050.md)
+새 P0 화면 15개를 포함한 45개 전체의 소스 경로를 다시 판정했다. 제한된 경로 13개, 주 화면·결과가 일부 빠진 경로 31개, 화면 경로 없음 1개(Repair IDE), 미평가 0개다. Create Test는 제한된 대화창·파일 생성까지 연결됐지만 라이브러리 Fix와 다른 빌드·상속 조건이 남아 있다. DataGrip Clone/Attach와 VCS 매핑도 원본의 전체 화면·결과를 아직 충족하지 않는다. 이는 설치본 동등성 판정이 아니며 같은 조건 완료는 0/315관문이다. [화면별 감사](p0-source-round9-050.md)
 
 0.50 소스 후보에서 Oracle 중앙 데이터 소스의 제한된 조회 콘솔을 추가했다. 관찰된 일반 테이블의 단순 SELECT만 실행하고 결과를 읽기 전용 표에 표시한다. 모의 JDBC 작업자 시험은 통과했지만 실제 Oracle 서버·설치본·원본 DataGrip 비교는 없으므로 공급자 동일 조건 검증은 0/357관문이다. [범위와 시험](oracle-readonly-console-source-050.md) · [공급자별 소스 원장](datagrip-provider-source-matrix-050.md)
 
