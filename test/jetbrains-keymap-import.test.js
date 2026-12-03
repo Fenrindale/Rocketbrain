@@ -79,7 +79,7 @@ test('local profile rejects ambiguous or linked custom keymaps', async t => {
   try {
     await fs.rename(file, linked);
     await fs.symlink(linked, file, 'file');
-    await assert.rejects(importer.previewProfile(source.id), /exactly one/u);
+    await assert.rejects(importer.previewProfile(source.id), /linked/u);
   } catch (error) {
     if (error.code !== 'EPERM') throw error;
   }
@@ -90,7 +90,7 @@ test('an older preview finishing last cannot invalidate the newer preview token'
   const pending = [];
   let holdReads = true;
   const fileSystem = new Proxy(fs, { get(target, property) {
-    if (property === 'readFile') return selected => holdReads && selected === file
+    if (property === 'readFile') return selected => holdReads && path.basename(selected).toLowerCase() === 'custom.xml'
       ? new Promise(resolve => pending.push(resolve)) : fs.readFile(selected);
     return target[property];
   } });

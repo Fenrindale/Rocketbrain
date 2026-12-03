@@ -91,8 +91,11 @@ async function readProfileKeymap(profile, fileSystem = fs) {
     if (['ENOENT', 'ENOTDIR'].includes(error.code)) throw Error('This IDE profile has no custom keymap.');
     throw error;
   }
-  const names = listing.filter(item => item.isFile() && !item.isSymbolicLink() &&
-    /^[^\\/:\x00-\x1f]+\.xml$/iu.test(item.name));
+  const candidates = listing.filter(item => /^[^\\/:\x00-\x1f]+\.xml$/iu.test(item.name));
+  if (candidates.some(item => item.isSymbolicLink())) {
+    throw Error('The keymaps folder contains a linked custom keymap XML file.');
+  }
+  const names = candidates.filter(item => item.isFile());
   if (names.length !== 1) throw Error('Select a profile containing exactly one custom keymap XML file.');
   const file = path.join(real, names[0].name);
   const stat = await fileSystem.lstat(file);
