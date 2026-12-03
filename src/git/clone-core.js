@@ -43,7 +43,7 @@ function validateCloneRequest(input) {
   if (input.recurseSubmodules !== undefined && typeof input.recurseSubmodules !== 'boolean') {
     throw Error('Choose whether to clone submodules.');
   }
-  const recurseSubmodules = input.recurseSubmodules === true;
+  const recurseSubmodules = input.recurseSubmodules !== false;
   const server = normalizedServer(input.server || (input.provider === 'github' ? 'https://github.com' :
     input.provider === 'gitlab' ? 'https://gitlab.com' : undefined));
   if (input.provider === 'githubEnterprise' && !server) throw Error('Enter the GitHub Enterprise server.');
