@@ -1,6 +1,6 @@
 # 기능별 현재 상태
 
-0.49 소스 후보는 Java Alt+Enter의 선택 항목 미리보기와 Ctrl+Q 표시 전환을 연결했다. Code OSS 고정 소스·번들 패치와 회귀 시험은 통과했지만 원본과 설치본의 팝업 위치·입력·결과는 아직 대조하지 않았다. 사용자 설치본의 Ctrl+클릭 실패는 원인을 확정하지 못해, 같은 프로필에서 활성 파일·프로젝트·정의 요청을 기록하도록 시험을 보강했다. [미리보기 범위](java-intention-preview-source-20261203.md) · [Ctrl+클릭 조사](java-ctrl-click-profile-forensics-20261203.md)
+0.49 소스 후보는 Java Alt+Enter의 선택 항목 미리보기와 Ctrl+Q 표시 전환을 연결했다. Code OSS 고정 소스·번들 패치와 회귀 시험은 통과했지만 원본과 설치본의 팝업 위치·입력·결과는 아직 대조하지 않았다. 사용자 설치본의 Ctrl+클릭 실패는 원인을 확정하지 못해, 같은 프로필에서 활성 파일·프로젝트·정의 요청을 기록하도록 시험을 보강했다. Desktop 0.49.0·내장 확장 0.202.0 설치 후보는 빌드와 해시 검사를 통과했으며 설치본 입력은 아직 수행하지 않았다. [미리보기 범위](java-intention-preview-source-20261203.md) · [Ctrl+클릭 조사](java-ctrl-click-profile-forensics-20261203.md) · [0.49 설치 후보](desktop-0490-package-candidate-20261203.md)
 
 DataGrip 공식 51개 DB 계열의 Rocketbrain 소스 경로를 연결·탐색·SQL·그리드·메타데이터로 나눠 다시 셌다. 중앙의 제한된 경로는 6계열, 별도 흐름은 2계열, 공급자 전용 경로가 없는 계열은 43개다. 실제 설치본의 동일 조건 연결 검증은 0/357관문이다. [공급자별 근거](datagrip-provider-source-matrix-049.md)
 
