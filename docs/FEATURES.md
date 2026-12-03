@@ -1,5 +1,7 @@
 # 기능별 현재 상태
 
+후속 소스 후보에서 Enterprise Clone의 서버·공급자 전환 중 늦게 온 로그인·저장소 목록 응답을 현재 화면에 적용하지 않도록 수정했다. 이전 서버 토큰·저장소 선택도 전환 시 지운다. 합성 화면 시험과 빌드를 통과했지만 실제 Enterprise 가져오기와 원본·설치본 비교는 남아 있다. [소스 범위](idea-enterprise-account-switch-source-048.md)
+
 0.47 소스 후보에 Java 모드의 Code·Refactor·Build·Tools와 DataGrip 모드의 Code·Refactor·Tools 상단 메뉴를 추가했다. 기존 명령에 연결한 메뉴와 모드 전환은 소스 시험으로 확인했다. 전체 항목·배치·팝업의 원본 및 설치본 대조는 남아 있다. [상단 메뉴 범위](jetbrains-top-menus-047-source.md)
 
 0.47 소스 후보에서는 Settings의 Main Menu 편집과 Microsoft SQL Server의 제한된 저장 프로필→탐색기→읽기 전용 테이블·콘솔 결과 경로를 연결했다. 메뉴 등록·SQL Server 모의 어댑터의 통합 검사가 통과했다. 실제 SQL Server 접속, 원본·설치본의 같은 입력과 화면 비교는 남아 있다. [메뉴 범위](settings-main-menu-groups-047-source.md) · [SQL Server 범위](sqlserver-catalog-source-047-20261203.md)
