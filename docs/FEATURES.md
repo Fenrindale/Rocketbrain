@@ -12,7 +12,7 @@
 
 0.47 SQLite 소스 후보는 중앙 테이블 탭에서 지원되는 한 셀을 선택해 검토·확정하고 같은 탭을 재조회한다. 소유 임시 SQLite 파일의 실제 커밋·외부 변경 충돌 거부, 브라우저 그리드 입력 시험이 통과했다. 뷰와 복잡한 테이블은 읽기 전용이며 원본 DataGrip·Rocketbrain 설치본의 직접 비교는 남아 있다. [셀 편집 범위](sqlite-central-cell-edit-source-047.md)
 
-현재 공개 개발 채널 릴리스는 Desktop 0.42.0·확장 0.196.0이다. 0.45.0·0.198.0은 [앞선 설치 후보](desktop-0450-package-candidate-20261203.md)이며, 0.46.0·0.199.0은 [새 소스 설치 후보](desktop-0460-package-candidate-20261203.md)다. IntelliJ IDEA 120개와 DataGrip 96개, 총 216개 기존 항목을 유지한다. 원본 제품과 설치본의 같은 조건 검증은 아직 0건이다.
+현재 공개 개발 채널 릴리스는 Desktop 0.42.0·확장 0.196.0이다. 0.47.0·0.200.0은 [앞선 설치 후보](desktop-0470-package-candidate-20261203.md)이며, 0.48.0·0.201.0은 [이번 소스 설치 후보](desktop-0480-package-candidate-20261203.md)다. IntelliJ IDEA 120개와 DataGrip 96개, 총 216개 기존 항목을 유지한다. 원본 제품과 설치본의 같은 조건 검증은 아직 0/315 화면 관문·0/357 DB 공급자 연결 관문이다.
 
 0.46 소스 후보에서는 Java Ctrl+클릭의 빈 정의 결과가 화면에서 침묵하지 않도록 Code OSS 코어 표시 조건을 좁혀 수정했다. Ctrl+B/Shift+B/Alt+B/U의 소스 경로와 실제 JDT 오버로드·상위 메서드 결과를 다시 확인했다. 설치본과 원본 IntelliJ의 같은 입력 비교는 아직 없다. [탐색 입력 감사](java-navigation-046-source-audit.md)
 
