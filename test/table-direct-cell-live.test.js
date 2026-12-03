@@ -99,7 +99,14 @@ test('central table double-click and Ctrl+Enter persist a cell on an owned datab
     await page.waitForFunction(() => document.querySelector('#draft-count')?.textContent === '0 staged row changes');
     assert.equal((await observer.query('SELECT value_text FROM `' + name + '` WHERE id=1'))[0][0].value_text,
       'direct-cell-commit');
+    await cell.dblclick();
+    await input.waitFor({ state: 'visible' });
+    await input.fill('direct-inline-shortcut');
+    await input.press('Control+Enter');
+    await page.waitForFunction(() => document.querySelector('#draft-count')?.textContent === '0 staged row changes');
+    assert.equal((await observer.query('SELECT value_text FROM `' + name + '` WHERE id=1'))[0][0].value_text,
+      'direct-inline-shortcut');
     assert.deepEqual(pageErrors, []);
     const version = (await observer.query('SELECT VERSION() AS version'))[0][0].version;
-    t.diagnostic('Owned server: ' + version + '; direct edit persisted after Ctrl+Enter.');
+    t.diagnostic('Owned server: ' + version + '; grid and inline Ctrl+Enter edits persisted.');
   });

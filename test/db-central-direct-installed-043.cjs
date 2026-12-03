@@ -228,15 +228,23 @@ async function main() {
     const [rows] = await actor.query('SELECT value_text,version FROM transaction_probe WHERE id=1');
     assert.equal(rows[0]?.value_text, after, 'The database did not contain the edited value.');
     assert.equal(rows[0]?.version, 0);
+    await cell.first().dblclick();
+    await input.waitFor({ state: 'visible', timeout: 10000 });
+    const inlineAfter = `${after}-inline`;
+    await input.fill(inlineAfter);
+    await input.press('Control+Enter');
+    await waitFor(async () => (await actor.query('SELECT value_text FROM transaction_probe WHERE id=1'))[0][0]?.value_text === inlineAfter,
+      30000, 'Ctrl+Enter inside the inline editor did not submit and commit.');
     await page.screenshot({ path: path.join(evidence, 'committed-table.png') });
     assert.ok(installedWindows(child.pid, started).some(item => item.hwnd === nativeWindow.hwnd),
       'The installed native main window closed during the table edit flow.');
     fs.writeFileSync(path.join(evidence, 'assertions.json'), JSON.stringify({
       fixtureId, version: product.rocketbrainDesktop.version, extensionVersion: ready.extensionVersion,
-      table, source, initialValue: baseline[0].value_text, finalValue: rows[0].value_text,
+      table, source, initialValue: baseline[0].value_text, finalValue: inlineAfter,
       nativeWindowHwnd: nativeWindow.hwnd, singleClickSelectionOnly: true, centralDataTab: true,
       f4ReusedTab: true, compactRows: layout, filesDockVisible: true,
       stagedViaDirectCellEnter: true, submittedViaGridCtrlEnter: true,
+      submittedViaInlineCtrlEnter: true,
       committedValueVerifiedIndependently: true
     }, null, 2));
     console.log(`PASS ${path.join(evidence, 'assertions.json')}`);

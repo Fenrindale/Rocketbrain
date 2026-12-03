@@ -17,7 +17,7 @@ function fixture({ initialValue = 'before', valueKind = 'text', afterWritableVal
     { name: 'value_text', type: valueKind === 'json' ? 'json' : 'varchar(100)', kind: valueKind,
       primaryKey: false, editable: true, nullable: true }
   ];
-  let sequence = 0, value = initialValue, modeChanges = 0, reviewed = 0, applied = 0;
+  let sequence = 0, value = initialValue, modeChanges = 0, reviewed = 0, applied = 0, pendingValue;
   const makeResult = () => {
     const modelId = `model-${++sequence}`;
     return { columns: columns.map(column => column.name), rows: [[1, value]], rowCount: 1,
@@ -39,14 +39,15 @@ function fixture({ initialValue = 'before', valueKind = 'text', afterWritableVal
     reviewChangeSet({ updates }) {
       reviewed++;
       assert.equal(updates.length, 1);
-      assert.equal(updates[0].values.value_text.text, 'after');
+      pendingValue = updates[0].values.value_text.text;
+      assert.ok(['after', 'from-inline'].includes(pendingValue));
       return { reviewId: 'review-1' };
     },
     async applyChangeSet({ reviewId, submitAndCommit }) {
       assert.equal(reviewId, 'review-1');
       assert.equal(submitAndCommit, false);
       applied++;
-      value = 'after';
+      value = pendingValue;
       return { committed: true, result: makeResult() };
     }
   };
@@ -133,6 +134,14 @@ test('central table double-click edits in place, Enter stages only, and grid Ctr
     assert.equal(data.reviewed, 1);
     assert.equal(data.applied, 1);
     assert.equal(data.session.autocommit, true);
+    await cell.dblclick();
+    await input.waitFor({ state: 'visible' });
+    await input.fill('from-inline');
+    await input.press('Control+Enter');
+    await page.waitForFunction(() => document.querySelector('#draft-count')?.textContent === '0 staged row changes');
+    assert.equal(await cell.textContent(), 'from-inline');
+    assert.equal(data.reviewed, 2);
+    assert.equal(data.applied, 2);
     assert.deepEqual(errors, []);
   });
 

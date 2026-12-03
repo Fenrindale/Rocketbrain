@@ -571,8 +571,10 @@
       mode: 'raw', position, inline: input };
     input.oninput = () => { input.setCustomValidity(''); input.removeAttribute('aria-invalid'); };
     input.onkeydown = event => {
-      if (event.isComposing || event.defaultPrevented || event.metaKey || event.altKey || event.shiftKey ||
-          !['Enter', 'Escape'].includes(event.key)) return;
+      const submit = submitShortcut(event);
+      if (event.isComposing || event.defaultPrevented ||
+          !(event.key === 'Escape' && plainKey(event) ||
+            event.key === 'Enter' && (plainKey(event) || submit))) return;
       event.preventDefault(); event.stopPropagation();
       if (event.repeat) return;
       if (event.key === 'Escape') { render(closeCellEditor()); return; }
@@ -590,6 +592,10 @@
         return;
       }
       changed(active, closeCellEditor());
+      if (submit) {
+        const button = $(event.altKey ? 'submit-commit' : 'submit-changes');
+        if (!button.hidden && !button.disabled) button.click();
+      }
     };
     render();
     attachInlineCell(true);
