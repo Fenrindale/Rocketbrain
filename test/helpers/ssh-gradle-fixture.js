@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const { createHash } = require('node:crypto');
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const { setTimeout: delay } = require('node:timers/promises');
 const { sourceText, testSource, mountOwnedSpringUrl } = require('./ssh-maven-fixture');
 
 const virtualBuild = '/gradle with space/build.gradle';
@@ -25,19 +26,35 @@ const pins = {
   'org/hamcrest/hamcrest-core/1.3/hamcrest-core-1.3.pom': 'fde386a7905173a1b103de6ab820727584b50d0e32282e2797787c20a64ffa93',
   'org/hamcrest/hamcrest-parent/1.3/hamcrest-parent-1.3.pom': '6d535f94efb663bdb682c9f27a50335394688009642ba7a9677504bc1be4129b'
 };
-async function loadFixtureArtifact(relative, cache) {
+function retryDelay(reply, attempt) {
+  const header = reply.headers?.get('retry-after');
+  const seconds = /^\d{1,5}$/.test(header || '') ? Number(header) * 1000 : NaN;
+  const date = header && !Number.isFinite(seconds) ? Date.parse(header) - Date.now() : NaN;
+  const requested = Number.isFinite(seconds) ? seconds : Number.isFinite(date) ? date : 4000 * (2 ** attempt);
+  return Math.min(20000, Math.max(1000, requested));
+}
+
+async function loadFixtureArtifact(relative, cache, { request = fetch, sleep = delay } = {}) {
   if (cache) return fs.readFile(path.join(cache, relative));
-  const reply = await fetch('https://repo.maven.apache.org/maven2/' + relative,
-    { redirect: 'error', signal: AbortSignal.timeout(20000) });
-  assert.equal(reply.status, 200);
-  const chunks = [];
-  let size = 0;
-  for await (const part of reply.body) {
-    size += part.length;
-    assert.ok(size <= 1024 * 1024);
-    chunks.push(part);
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const reply = await request('https://repo.maven.apache.org/maven2/' + relative,
+      { redirect: 'error', signal: AbortSignal.timeout(20000) });
+    if (reply.status === 200) {
+      const chunks = [];
+      let size = 0;
+      for await (const part of reply.body) {
+        size += part.length;
+        assert.ok(size <= 1024 * 1024);
+        chunks.push(part);
+      }
+      return Buffer.concat(chunks);
+    }
+    const wait = retryDelay(reply, attempt);
+    try { await reply.body?.cancel(); } catch { /* Preserve the HTTP status failure. */ }
+    if (![429, 503].includes(reply.status) || attempt === 4) assert.equal(reply.status, 200);
+    await sleep(wait);
   }
-  return Buffer.concat(chunks);
+  throw Error('The reviewed Gradle fixture could not fetch its pinned artifact.');
 }
 
 async function stageGradle(fixture, configuration, cache) {
@@ -63,4 +80,4 @@ async function stageGradle(fixture, configuration, cache) {
   return { virtualBuild, module, repository, buildFile, settingsFile, sourceFile, testFile, database };
 }
 
-module.exports = { stageGradle, settings, build, virtualBuild };
+module.exports = { stageGradle, loadFixtureArtifact, settings, build, virtualBuild };
