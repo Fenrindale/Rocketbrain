@@ -704,6 +704,25 @@
 	display: none;
 }
 
+/* Keep the view actions as the second row without repeating the container title. */
+.monaco-workbench.rb-workbench .rb-single-database-explorer > .composite.title .title-label h2 {
+	text-transform: none;
+}
+
+.monaco-workbench.rb-workbench .monaco-pane-view .pane > .pane-header.rb-database-explorer-header.expanded > :is(.twisty-container, .icon, .title, .description) {
+	display: none !important;
+}
+
+.monaco-workbench.rb-workbench .monaco-pane-view .pane > .pane-header.rb-database-explorer-header.expanded > .actions {
+	display: flex !important;
+	align-items: center;
+	margin: 0 8px;
+}
+
+.monaco-workbench.rb-workbench .monaco-pane-view .pane > .pane-header.rb-database-explorer-header.expanded .actions-container {
+	justify-content: flex-start;
+}
+
 .monaco-workbench.rb-workbench .rb-tool-drop-overlay {
 	position: fixed;
 	inset: 0;

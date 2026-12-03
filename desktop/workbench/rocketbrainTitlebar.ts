@@ -6706,8 +6706,16 @@ class RocketbrainWorkbench {
 
 	private updateToolWindowHeaders(): void {
 		this.installToolWindowHeaders();
+		const window = this.root.ownerDocument.defaultView!;
 		for (const [part, button] of this.toolWindowHeaderButtons) {
 			const target = this.activeToolWindowAt(part);
+			const host = this.layout.getContainer(window, part);
+			const databaseExplorer = this.currentMode() === 'database' && target?.id === databaseContainer;
+			host?.classList.toggle('rb-single-database-explorer', databaseExplorer);
+			for (const header of host?.querySelectorAll<HTMLElement>('.monaco-pane-view .pane-header') ?? []) {
+				const name = header.querySelector<HTMLElement>('.title')?.textContent?.trim();
+				header.classList.toggle('rb-database-explorer-header', databaseExplorer && name === 'Database Explorer');
+			}
 			button.hidden = !target;
 			if (target) {
 				button.title = `Options for ${target.label}`;

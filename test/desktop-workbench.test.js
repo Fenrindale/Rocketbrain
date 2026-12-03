@@ -952,7 +952,16 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     titleLabel.className = 'title-label';
     compositeTitle.append(titleLabel);
     host.append(compositeTitle);
-    host.querySelectorAll = () => {
+    const paneHeaders = [];
+    for (const paneTitle of name === 'sidebar' ? settings.sidebarPaneTitles ?? [] : []) {
+      const paneHeader = document.createElement('div');
+      paneHeader.className = 'pane-header';
+      const heading = document.createElement('h3');
+      heading.className = 'title'; heading.textContent = paneTitle;
+      paneHeader.append(heading); host.append(paneHeader); paneHeaders.push(paneHeader);
+    }
+    host.querySelectorAll = selector => {
+      if (selector === '.monaco-pane-view .pane-header') return paneHeaders;
       const id = visible.get(location);
       return id ? [{ id, getClientRects: () => [{}], getAttribute: () => null }] : [];
     };
@@ -1900,6 +1909,28 @@ test('the active tool header exposes its own Options menu and saves a move immed
   popup = root.children.find(child => child.className === 'rb-tool-window-context-menu');
   assert.equal(popup.attributes.get('aria-label'), 'Database Explorer tool window');
   assert.equal(kinds.get('workbench.view.extension.rocketbrain-database'), 0);
+});
+
+test('DataGrip Explorer keeps one visible title while retaining its view action row', async () => {
+  const workbench = createWorkbench('datagrip', false, 1, [], {
+    sidebarPaneTitles: ['Database Explorer', 'Schema Catalog'],
+  });
+  await flush();
+  const host = workbench.part('workbench.parts.sidebar');
+  const [explorerHeader, catalogHeader] = host.querySelectorAll('.monaco-pane-view .pane-header');
+  assert.equal(host.classList.contains('rb-single-database-explorer'), true);
+  assert.equal(explorerHeader.classList.contains('rb-database-explorer-header'), true);
+  assert.equal(catalogHeader.classList.contains('rb-database-explorer-header'), false);
+  assert.equal(workbench.toolHeader('sidebar').children.find(child =>
+    child.className.includes('rb-tool-header-options')).attributes.get('aria-label'),
+  'Options for Database Explorer');
+  workbench.button('Java Mode').click();
+  await flush();
+  assert.equal(host.classList.contains('rb-single-database-explorer'), false);
+  assert.equal(explorerHeader.classList.contains('rb-database-explorer-header'), false);
+  workbench.button('Database Mode').click();
+  await flush();
+  assert.equal(explorerHeader.classList.contains('rb-database-explorer-header'), true);
 });
 
 test('Project Options shows the observed View Mode order and restores dock modes', async () => {
