@@ -6,14 +6,14 @@
   "currentDesktopSourceCandidate": {
     "desktopVersion": "0.63.0",
     "extensionVersion": "0.214.0",
-    "scope": "source-integration-candidate",
+    "scope": "source-and-package-candidate",
     "cloneImportContinuationSourceTested": true,
     "initializedSubmoduleVcsRootsSourceTested": true,
     "datagripProjectTrustSourceTested": true,
     "existingSourcesMultiModuleLiveJdtTested": true,
     "jetBrainsProfileAndZipCodeStyleSourceTested": true,
     "duckDbCentralDialogAndLiveCliSourceTested": true,
-    "previous062IsolatedQaPackageHashVerified": true,
+    "isolatedQaPackageHashVerified": true,
     "existingSourcesInterModuleDefinitionLiveJdtTested": true,
     "duckDbSavedExplorerLiveCliSourceTested": true,
     "userProfileCtrlClickFailureCause": "unconfirmed",
@@ -31,6 +31,7 @@
       "docs/desktop-0620-package-candidate-20261204.md",
       "docs/existing-sources-module-dependencies-063-source.md",
       "docs/datagrip-duckdb-central-explorer-063-source.md",
+      "docs/desktop-0630-package-candidate-20261204.md",
       "docs/java-ctrl-click-profile-forensics-20261203.md"
     ]
   },
