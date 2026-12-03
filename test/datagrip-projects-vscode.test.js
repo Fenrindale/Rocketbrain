@@ -117,7 +117,8 @@ function host({ folders = [], picks = [], dialogs = [], inputs = [], dataGrip = 
       if (gitInitFailure) throw gitInitFailure;
       files.add(path.join(directory, '.git'));
     } });
-  return { api, context, vscode, uri, files, calls, mapped, commandsRegistered, defaultDirectories,
+  return { api, context, vscode, uri, files, fileSystem, defaultProject, calls, mapped,
+    commandsRegistered, defaultDirectories,
     setDataGripMode(value) { currentDataGripMode = value; } };
 }
 
@@ -295,6 +296,56 @@ test('Directory Mappings maps a selected attached Git root only after the explic
   const missingGit = host({ folders: [root, attached], gitAvailable: false, picks: [attached] });
   assert.equal((await missingGit.api.directoryMappings()).gitAvailable, false);
   await assert.rejects(missingGit.api.mapGitDirectory(), /Git integration is unavailable/);
+});
+
+test('Clone then Files Attach in the default DataGrip project can map Git and restore it', async () => {
+  const ui = host({ withDefaultProject: true,
+    dialogs: [[{ scheme: 'file', fsPath: attached, toString: () => attached }]],
+    picks: [undefined, attached] });
+  assert.deepEqual(await ui.api.noteClonedDirectory({ path: attached }), { status: 'noted' });
+  assert.deepEqual((await ui.api.directoryMappings()).mappings, [],
+    "Don't Open must leave the default project unchanged");
+  assert.equal((await ui.api.attachDirectory()).state, 'attached-default');
+  const before = await ui.api.directoryMappings();
+  assert.equal(before.projectKind, 'default');
+  assert.deepEqual(before.mappings.map(row => [row.path, row.vcs]), [[attached, '']]);
+  assert.deepEqual(await ui.api.mapGitDirectory(), { status: 'cancelled' });
+  assert.deepEqual(ui.calls.gitOpened, []);
+  assert.deepEqual(await ui.api.mapGitDirectory(), { status: 'mapped', path: attached, vcs: 'Git' });
+  assert.deepEqual(ui.context.globalState.get('rocketbrain.datagripDefaultGitDirectoryMappings.v1'), [attached]);
+  assert.equal(ui.context.workspaceState.get('rocketbrain.datagripGitDirectoryMappings.v1'), undefined,
+    'the default project must not write another workspace mapping');
+  assert.equal((await ui.api.directoryMappings()).mappings[0].vcs, 'Git');
+  ui.api.dispose();
+  ui.mapped.clear(); // A new extension host has no open Git repository in memory.
+  const restarted = registerDataGripProjects(ui.context, ui.vscode,
+    { fileSystem: ui.fileSystem, defaultProject: ui.defaultProject });
+  assert.equal((await restarted.directoryMappings()).mappings[0].vcs, 'Git');
+  assert.deepEqual(ui.calls.gitOpened, [attached, attached]);
+  ui.files.delete(path.join(attached, '.git'));
+  ui.mapped.clear();
+  assert.equal((await restarted.directoryMappings()).mappings[0].vcs, '',
+    'a removed repository must not appear active merely because its mapping was saved');
+  ui.vscode.workspace.workspaceFolders = [{ name: 'existing', uri: ui.uri(project) }];
+  const unrelated = await restarted.directoryMappings();
+  assert.equal(unrelated.projectKind, 'folder');
+  assert.deepEqual(unrelated.mappings.map(row => [row.path, row.vcs]), [[project, '']],
+    'another workspace cannot inherit the default project mapping');
+  restarted.dispose();
+});
+
+test('default project Git mapping refuses an attachment removed while Git activates', async () => {
+  const ui = host({ withDefaultProject: true, dialogs: [[{ scheme: 'file', fsPath: attached,
+    toString: () => attached }]], picks: [attached] });
+  assert.equal((await ui.api.attachDirectory()).state, 'attached-default');
+  const delayed = delayGitActivation(ui);
+  const pending = ui.api.mapGitDirectory();
+  await delayed.started;
+  ui.defaultDirectories.splice(0);
+  delayed.release();
+  await assert.rejects(pending, /no longer attached/);
+  assert.equal(ui.context.globalState.get('rocketbrain.datagripDefaultGitDirectoryMappings.v1'), undefined);
+  assert.deepEqual(ui.calls.gitOpened, []);
 });
 
 test('DataGrip Enable Version Control initializes only the selected project root after confirmation', async () => {

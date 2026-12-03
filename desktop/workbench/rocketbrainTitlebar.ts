@@ -9280,7 +9280,7 @@ class RocketbrainWorkbench {
 				}>('rocketbrain.db.project.directoryMappings');
 				if (closed || selectedPage !== 'version-control') return;
 				if (result?.status !== 'listed') throw new Error('Directory mappings could not be loaded.');
-				add.disabled = !result.gitAvailable;
+				add.disabled = !result.gitAvailable || !result.mappings?.length;
 				for (const mapping of result.mappings || []) {
 					const row = this.element('div', 'rb-directory-mapping-row');
 					const directory = this.element('span', 'rb-directory-mapping-path');
