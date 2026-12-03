@@ -4,6 +4,25 @@ const {pathToFileURL}=require('node:url');
 const {createHash}=require('node:crypto');
 const {reviewProjectSelection}=require('../src/java/project-import');
 
+test('workspace model reset waits for managed run shutdown before scheduling a new project read',async t=>{
+ const f=F.fixture(t),s=F.fakeVscode(f),events=[];
+ let entered,release;
+ const stopping=new Promise(resolve=>{release=resolve;}),started=new Promise(resolve=>{entered=resolve;});
+ s.runner.stop=async()=>{events.push('stopping');entered();await stopping;events.push('stopped');};
+ const api=registerJavaWorkbench(s.context,s.vscode,s.java,s.output,{runner:s.runner,
+  onWorkspaceReset:()=>events.push('read-next-workspace')});
+ t.after(()=>api.dispose());
+ await api.refresh();
+ assert.equal(api.getSnapshot().projects.length,1);
+ s.foldersChanged.fire([]);
+ await started;
+ assert.equal(api.getSnapshot().projects.length,0);
+ assert.deepEqual(events,['stopping']);
+ release();
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.deepEqual(events,['stopping','stopped','read-next-workspace']);
+});
+
 test('Java Projects shows a persisted clone import that needs setup and exposes safe continuation actions', async t => {
  const f=F.fixture(t),s=F.fakeVscode(f),review=reviewProjectSelection(f.root),model=review.available[0];
  const key='rocketbrain.java.pendingProjectImport.v1.'+

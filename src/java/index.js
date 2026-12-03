@@ -457,12 +457,10 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
   api.changeSignature=require('./change-signature').registerJavaChangeSignature(context,vscode,{request:refactoringRequest,refactoring:api.refactoring,getJavaHome:()=>api.getState().javaHome});
   api.safeDelete=require('./safe-delete').registerJavaSafeDelete(context,vscode,{request:refactoringRequest,refactoring:api.refactoring,runtime:refactoringRuntime});
   subscriptions.push(api.move,api.memberMove,api.changeSignature,api.safeDelete);
-  api.workbench=require('./workbench').registerJavaWorkbench(context,vscode,api,output,{backgroundTasks,desktopRunTools:desktop});
+  api.workbench=require('./workbench').registerJavaWorkbench(context,vscode,api,output,{backgroundTasks,desktopRunTools:desktop,
+    onWorkspaceReset:()=>{if(client && definitionReadiness?.isReady)refreshProjectModel(client);}});
   subscriptions.push(api.workbench);
-  subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(() => {
-    refreshProjectModel.cancelAll();
-    if (client && definitionReadiness?.isReady) refreshProjectModel(client);
-  }));
+  subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(() => refreshProjectModel.cancelAll()));
   api.buildToolWindows=require('./build-tool-windows-vscode').registerBuildToolWindows(vscode,api.workbench,output);
   subscriptions.push(api.buildToolWindows);
   if (desktop) {
