@@ -304,8 +304,17 @@ const clickPoint = async (page, choice) => waitFor(() => page.evaluate(({ lineTe
         const rect = range.getBoundingClientRect();
         const x = rect.x + rect.width / 2, y = rect.y + rect.height / 2;
         const target = document.elementFromPoint(x, y);
+        const caret = document.caretPositionFromPoint?.(x, y);
+        let onToken = false;
+        if (caret && element.contains(caret.offsetNode)) {
+          const before = document.createRange();
+          before.setStart(element, 0);
+          before.setEnd(caret.offsetNode, caret.offset);
+          const position = before.toString().length;
+          onToken = position >= offset && position <= offset + symbol.length;
+        }
         if (rect.width > 0 && rect.height > 0 && target?.closest('.monaco-editor') &&
-            !target.closest('.monaco-hover, .content-hover') && target.textContent?.includes(symbol)) {
+            !target.closest('.monaco-hover, .content-hover') && target.textContent?.includes(symbol) && onToken) {
           return { x, y };
         }
         break;
@@ -377,10 +386,25 @@ async function main() {
           if (!window.__rbNavigationProbeInstalled) {
             window.__rbNavigationProbeInstalled = true;
             for (const type of ['mousedown','mouseup','click']) document.addEventListener(type, event => {
+              const expected = window.__rbNavigationExpected;
+              const line = event.target?.closest('.view-line');
+              const normalized = value => value.replace(/\s+/g, '');
+              const matching = expected && line &&
+                normalized(line.textContent) === normalized(expected.lineText);
+              const start = matching ? line.textContent.indexOf(expected.symbol) : -1;
+              const caret = document.caretPositionFromPoint?.(event.clientX, event.clientY);
+              let tokenHit = false;
+              if (start >= 0 && caret && line.contains(caret.offsetNode)) {
+                const before = document.createRange();
+                before.setStart(line, 0);
+                before.setEnd(caret.offsetNode, caret.offset);
+                const position = before.toString().length;
+                tokenHit = position >= start && position <= start + expected.symbol.length;
+              }
               window.__rbNavigationEvents.push({ type, ctrl: event.ctrlKey,
                 target: event.target?.tagName,
                 targetClass: String(event.target?.className || '').slice(0, 120),
-                tokenHit: Boolean(event.target?.textContent?.includes(window.__rbNavigationExpectedSymbol)),
+                tokenHit,
                 insideHover: Boolean(event.target?.closest('.monaco-hover, .content-hover')) });
             }, true);
           }
@@ -399,10 +423,11 @@ async function main() {
           fs.writeFileSync(path.join(evidence, 'hit-' + caseIndex + '.json'), JSON.stringify({ point, hit }));
           assert.ok(hit.insideEditor && !hit.insideHover && hit.containsSymbol,
             'The calculated click point no longer covers the chosen method token.');
-          await page.evaluate(symbol => {
+          await page.evaluate(expected => {
             window.__rbNavigationEvents = [];
-            window.__rbNavigationExpectedSymbol = symbol;
-          }, choice.symbol);
+            window.__rbNavigationExpected = expected;
+          }, { symbol: choice.symbol,
+            lineText: fs.readFileSync(choice.file, 'utf8').split(/\r?\n/)[choice.line] });
           await page.mouse.move(5, 5);
           await page.keyboard.down('Control');
           try {
