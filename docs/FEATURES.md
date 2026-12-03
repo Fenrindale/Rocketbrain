@@ -4,7 +4,7 @@
 
 새 P0 화면 15개를 포함한 45개 전체의 소스 경로를 다시 판정했다. 제한된 경로 13개, 주 화면·결과가 일부 빠진 경로 31개, 화면 경로 없음 1개(Repair IDE), 미평가 0개다. DataGrip Clone/Attach와 Create Test, VCS 매핑 등은 주 화면이나 결과가 빠져 있다. 이는 설치본 동등성 판정이 아니며 같은 조건 완료는 0/315관문이다. [화면별 감사](p0-source-round9-050.md)
 
-0.50 소스 후보에서 Oracle 중앙 데이터 소스의 제한된 조회 콘솔을 추가했다. 관찰된 일반 테이블의 단순 SELECT만 실행하고 결과를 읽기 전용 표에 표시한다. 모의 JDBC 작업자 시험은 통과했지만 실제 Oracle 서버·설치본·원본 DataGrip 비교는 없으므로 공급자 동일 조건 검증은 0/357관문이다. [범위와 시험](oracle-readonly-console-source-050.md) · [공급자별 소스 원장](datagrip-provider-source-matrix-050.md)
+0.50 소스 후보에서 Oracle 중앙 데이터 소스의 제한된 조회 콘솔을 추가했다. 관찰된 일반 테이블의 단순 SELECT만 실행하고 결과를 읽기 전용 표에 표시한다. 모의 JDBC 작업자 시험은 통과했지만 실제 Oracle 서버·설치본·원본 DataGrip 비교는 없으므로 공급자 동일 조건 검증은 0/357관문이다. Desktop 0.50.0·내장 확장 0.203.0 설치 후보는 빌드와 해시 검사를 통과했으며 설치본 입력은 아직 수행하지 않았다. [범위와 시험](oracle-readonly-console-source-050.md) · [공급자별 소스 원장](datagrip-provider-source-matrix-050.md) · [0.50 설치 후보](desktop-0500-package-candidate-20261204.md)
 
 0.49 소스 후보는 Java Alt+Enter의 선택 항목 미리보기와 Ctrl+Q 표시 전환을 연결했다. Code OSS 고정 소스·번들 패치와 회귀 시험은 통과했지만 원본과 설치본의 팝업 위치·입력·결과는 아직 대조하지 않았다. 사용자 설치본의 Ctrl+클릭 실패는 원인을 확정하지 못해, 같은 프로필에서 활성 파일·프로젝트·정의 요청을 기록하도록 시험을 보강했다. [미리보기 범위](java-intention-preview-source-20261203.md) · [Ctrl+클릭 조사](java-ctrl-click-profile-forensics-20261203.md)
 
