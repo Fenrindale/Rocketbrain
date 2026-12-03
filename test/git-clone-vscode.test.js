@@ -75,6 +75,62 @@ test('Enterprise Cloud account uses its cloud API while Enterprise Server keeps 
     'https://ghe.example.invalid/api/v3');
 });
 
+test('Enterprise server search finds a repository beyond the capped account list without leaking credentials', async () => {
+  const requests = [];
+  const accountRepository = { full_name: 'team/loaded', clone_url: 'https://ghe.example.invalid/team/loaded.git' };
+  const targetRepository = { full_name: 'team/late-project', clone_url: 'https://ghe.example.invalid/team/late-project.git' };
+  const fetch = async (url, init) => {
+    requests.push({ url: String(url), init });
+    const data = String(url).endsWith('/user') ? { login: 'tester' } :
+      String(url).includes('/search/repositories?') ? { total_count: 1, incomplete_results: false,
+        items: [targetRepository, { full_name: 'other/late-project',
+          clone_url: 'https://other.example.invalid/other/late-project.git' }] } :
+        Array(100).fill(accountRepository);
+    return { ok: true, status: 200, json: async () => data };
+  };
+  const app = harness({ fetch });
+  try {
+    assert.equal((await app.execute('rocketbrain.cloneAuthenticate', {
+      provider: 'githubEnterprise', server: 'https://ghe.example.invalid', token: 'test-secret'
+    })).status, 'connected');
+    const account = { provider: 'githubEnterprise', server: 'https://ghe.example.invalid' };
+    const listed = await app.execute('rocketbrain.cloneListRepositories', account);
+    assert.equal(listed.truncated, true);
+    assert.equal(listed.repositories.length, 2000);
+    const found = await app.execute('rocketbrain.cloneListRepositories', { ...account, query: 'late-project' });
+    assert.deepEqual(found, { status: 'listed', searched: true, truncated: false,
+      repositories: [{ name: 'team/late-project', url: targetRepository.clone_url }] });
+    assert.ok(requests.at(-1).url.includes('/search/repositories?q=late-project%20in%3Aname&per_page=100&page=1'));
+    assert.ok(requests.every(request => !request.url.includes('test-secret')));
+    assert.ok(requests.every(request => request.init.headers.Authorization === 'Bearer test-secret'));
+    assert.equal(JSON.stringify(found).includes('test-secret'), false);
+    const count = requests.length;
+    assert.equal((await app.execute('rocketbrain.cloneListRepositories', { ...account, query: 'x' })).code, 'invalid-query');
+    assert.equal(requests.length, count);
+  } finally { app.registration.dispose(); }
+});
+
+test('Enterprise full-name lookup uses an exact repository API path and treats inaccessible repositories as absent', async () => {
+  const paths = [];
+  const app = harness({ fetch: async url => {
+    const value = String(url);
+    paths.push(value);
+    if (value.endsWith('/user')) return { ok: true, status: 200, json: async () => ({ login: 'tester' }) };
+    if (value.endsWith('/repos/team/exact-project')) return { ok: true, status: 200,
+      json: async () => ({ full_name: 'team/exact-project', clone_url: 'https://ghe.example.invalid/team/exact-project.git' }) };
+    return { ok: false, status: 404 };
+  } });
+  try {
+    const account = { provider: 'githubEnterprise', server: 'https://ghe.example.invalid' };
+    assert.equal((await app.execute('rocketbrain.cloneAuthenticate', { ...account, token: 'test-secret' })).status, 'connected');
+    assert.deepEqual((await app.execute('rocketbrain.cloneListRepositories', { ...account, query: 'team/exact-project' })).repositories,
+      [{ name: 'team/exact-project', url: 'https://ghe.example.invalid/team/exact-project.git' }]);
+    assert.deepEqual((await app.execute('rocketbrain.cloneListRepositories', { ...account, query: 'team/missing' })).repositories, []);
+    assert.ok(paths.some(value => value.endsWith('/api/v3/repos/team/exact-project')));
+    assert.ok(paths.some(value => value.endsWith('/api/v3/repos/team/missing')));
+  } finally { app.registration.dispose(); }
+});
+
 test('direct Enterprise clone can use Git Credential Manager even when an older account token is stored', async () => {
   const calls = [];
   const app = harness({

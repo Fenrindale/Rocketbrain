@@ -6,6 +6,10 @@
 
 [최종2 격리 설치본](desktop-0390-package-verification-20261203.md)에서는 비공개 Enterprise 저장소를 Home의 Repository URL 탭에서 Git 자격 증명으로 얕게 복제해 기존 사본과 HEAD 및 추적 파일 수가 일치했다. 원본 IntelliJ의 같은 저장소 복제와 Enterprise 계정 탭의 실제 로그인은 아직 대조하지 않았다. 아래 표는 **0.38.0까지의 발견 시점 코드 갭**이며, 0.39.0에서는 직접 URL과 토큰이 섞이던 화면을 분리하고, 저장소 목록 제한 안내와 로그인 중 취소, Git 실패 분류를 소스로 보완했다. 대형 저장소에서 Git 완료 뒤 Windows `EPERM`으로 목적지 이름 변경이 실패하던 별도 원인도 재현해 제한적 재시도를 추가했고 설치본 복제로 확인했다. 창 전환 뒤 Java 가져오기 완료 상태 연결, 중첩 모델 검토, Enterprise 계정 목록 밖 서버 검색은 여전히 남는다.
 
+## 0.46 소스 갱신
+
+계정 목록 밖 서버 검색은 [별도 소스 기록](idea-enterprise-server-search-046-source.md)의 모의 Enterprise API와 화면 DOM 검사에서 이어졌다. 아래 표의 해당 행은 최초 발견 당시의 상태를 보존한다. 이 변경은 원본 IntelliJ 입력이나 Rocketbrain 설치본에서 확인한 결과가 아니므로 `IDEA-WF-VCS-CLONE-001`과 `P0-SCREEN-029`의 동일 조건 완료로 올리지 않는다.
+
 ## 소스에서 확인한 끊김
 
 | 위치 | 확인한 동작과 사용자 영향 | 수용할 변경·시험 |

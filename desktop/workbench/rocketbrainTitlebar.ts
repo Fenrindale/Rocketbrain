@@ -140,7 +140,7 @@ type CloneProvider = 'url' | 'github' | 'githubEnterprise' | 'gitlab';
 type CloneCommandResult = { status: string; code?: string; message?: string; destination?: string; accountLabel?: string;
 	repositories?: { name: string; url: string }[];
 	accounts?: { provider: CloneProvider; server: string; accountLabel: string }[];
-	phase?: string; percent?: number; truncated?: boolean; requiresContinuation?: boolean;
+	phase?: string; percent?: number; truncated?: boolean; searched?: boolean; requiresContinuation?: boolean;
 	model?: string; safeMode?: boolean };
 
 interface DataSourceDialogState {
@@ -2976,13 +2976,32 @@ class RocketbrainWorkbench {
 			accountLabels: {} as Partial<Record<CloneProvider, string>>,
 			repositories: {} as Partial<Record<CloneProvider, { name: string; url: string }[]>>,
 			repositoryListTruncated: {} as Partial<Record<CloneProvider, boolean>>,
+			repositorySearchQuery: {} as Partial<Record<CloneProvider, string>>,
+			repositorySearchResults: {} as Partial<Record<CloneProvider, { name: string; url: string }[]>>,
+			repositorySearchTruncated: {} as Partial<Record<CloneProvider, boolean>>,
+			repositorySearchBusy: {} as Partial<Record<CloneProvider, boolean>>,
+			repositorySearchError: {} as Partial<Record<CloneProvider, string>>,
 			selectedRepository: {} as Partial<Record<CloneProvider, string>>,
 			authMode: 'browser' as 'browser' | 'token',
 			busy: false, authenticating: false, error: '', info: '', clonedPath: '', progress: ''
 		};
 		let closed = false;
 		let pollTimer: number | undefined;
+		let repositorySearchTimer: number | undefined;
+		let repositorySearchGeneration = 0;
 		const win = document.defaultView;
+		const clearRepositorySearch = (provider?: CloneProvider) => {
+			if (repositorySearchTimer !== undefined) win?.clearTimeout(repositorySearchTimer);
+			repositorySearchTimer = undefined;
+			repositorySearchGeneration++;
+			if (provider) {
+				state.repositorySearchQuery[provider] = '';
+				state.repositorySearchResults[provider] = undefined;
+				state.repositorySearchTruncated[provider] = false;
+				state.repositorySearchBusy[provider] = false;
+				state.repositorySearchError[provider] = '';
+			}
+		};
 		const stopPolling = () => {
 			if (pollTimer !== undefined) win?.clearTimeout(pollTimer);
 			pollTimer = undefined;
@@ -2991,6 +3010,7 @@ class RocketbrainWorkbench {
 			if (closed) return;
 			closed = true;
 			stopPolling();
+			clearRepositorySearch();
 			if (state.authenticating) {
 				void this.commands.executeCommand('rocketbrain.cancelCloneAuthentication').then(undefined, () => {});
 			}
@@ -3109,6 +3129,7 @@ class RocketbrainWorkbench {
 		};
 		const reloadRepositories = async (provider: CloneProvider) => {
 			if (state.busy) return;
+			clearRepositorySearch(provider);
 			const server = state.server.trim();
 			state.repositories[provider] = [];
 			state.repositoryListTruncated[provider] = false;
@@ -3135,7 +3156,24 @@ class RocketbrainWorkbench {
 			}
 			render();
 		};
+		const searchRepositories = async (provider: CloneProvider, server: string, query: string, generation: number) => {
+			const result = await command('rocketbrain.cloneListRepositories', { provider, server: server || undefined, query });
+			if (closed || generation !== repositorySearchGeneration || state.provider !== provider ||
+				state.server.trim() !== server || state.repositorySearchQuery[provider]?.trim() !== query) return;
+			state.repositorySearchBusy[provider] = false;
+			if (result.status === 'listed') {
+				state.repositorySearchResults[provider] = result.repositories ?? [];
+				state.repositorySearchTruncated[provider] = result.truncated === true;
+				state.repositorySearchError[provider] = '';
+			} else {
+				state.repositorySearchError[provider] = result.message || 'Server repository search failed.';
+			}
+			const activeSearch = document.activeElement?.classList.contains('rb-clone-repository-search');
+			render();
+			if (activeSearch) content.querySelector<HTMLInputElement>('.rb-clone-repository-search')?.focus();
+		};
 		const switchProvider = (provider: CloneProvider) => {
+			clearRepositorySearch(state.provider);
 			state.urlByProvider[state.provider] = state.url;
 			state.serverByProvider[state.provider] = state.server;
 			state.provider = provider;
@@ -3489,19 +3527,48 @@ class RocketbrainWorkbench {
 						retry.classList.add('rb-clone-retry');
 						content.append(retry);
 					}
-					const search = makeInput('', 'Search repositories', () => renderRepositories(search.value));
+					const search = makeInput(state.repositorySearchQuery[state.provider] ?? '', 'Search repositories', value => {
+						const provider = state.provider;
+						state.repositorySearchQuery[provider] = value;
+						state.repositorySearchResults[provider] = undefined;
+						state.repositorySearchTruncated[provider] = false;
+						state.repositorySearchError[provider] = '';
+						if (repositorySearchTimer !== undefined) win?.clearTimeout(repositorySearchTimer);
+						repositorySearchTimer = undefined;
+						const generation = ++repositorySearchGeneration;
+						const query = value.trim();
+						state.repositorySearchBusy[provider] = query.length >= 2;
+						renderRepositories(value);
+						if (query.length >= 2) {
+							const server = state.server.trim();
+							repositorySearchTimer = win?.setTimeout(() => {
+								repositorySearchTimer = undefined;
+								void searchRepositories(provider, server, query, generation);
+							}, 350);
+						}
+					});
+					search.classList.add('rb-clone-repository-search');
 					search.placeholder = 'Search repositories';
 					content.append(search);
 					if (state.repositoryListTruncated[state.provider]) {
 						const warning = this.element('p', 'rb-clone-hint rb-clone-repository-truncated');
-						warning.textContent = 'The repository list is incomplete. Search covers loaded entries only. Use Repository URL for another repository.';
+						warning.textContent = 'The repository list is incomplete. Type at least two characters to search this server, or use Repository URL.';
 						content.append(warning);
 					}
+					const searchInfo = this.element('p', 'rb-clone-hint rb-clone-repository-search-info');
+					searchInfo.setAttribute('aria-live', 'polite');
+					content.append(searchInfo);
 					const list = this.element('div', 'rb-clone-repository-list');
 					content.append(list);
 					const renderRepositories = (query: string) => {
 						list.replaceChildren();
-						for (const repository of (state.repositories[state.provider] ?? []).filter(item => item.name.toLowerCase().includes(query.toLowerCase()))) {
+						const provider = state.provider;
+						const serverResults = query.trim().length >= 2 ? state.repositorySearchResults[provider] : undefined;
+						const entries = serverResults ?? state.repositories[provider] ?? [];
+						searchInfo.textContent = state.repositorySearchBusy[provider] ? 'Searching server…' :
+							state.repositorySearchError[provider] ||
+							(state.repositorySearchTruncated[provider] ? 'Server search returned an incomplete list. Narrow the search or use Repository URL.' : '');
+						for (const repository of entries.filter(item => item.name.toLowerCase().includes(query.toLowerCase()))) {
 							const item = makeButton(repository.name, () => {
 								state.selectedRepository[state.provider] = repository.url;
 								state.url = repository.url;
@@ -3513,11 +3580,12 @@ class RocketbrainWorkbench {
 						}
 						if (!list.childElementCount) {
 							const empty = this.element('p', 'rb-clone-empty');
-							empty.textContent = state.busy ? 'Loading repositories…' : 'No repositories found.';
+							empty.textContent = state.busy ? 'Loading repositories…' :
+								serverResults ? 'No accessible repositories found.' : 'No repositories found.';
 							list.append(empty);
 						}
 					};
-					renderRepositories('');
+					renderRepositories(search.value);
 					const destinationInput = makeInput(state.destination, 'Clone into', value => { state.destination = value; state.destinationEdited = true; cloneButton.disabled = !validClone(); });
 					const destinationRow = this.element('div', 'rb-clone-destination');
 					const browse = makeButton('Browse', () => { void (async () => {

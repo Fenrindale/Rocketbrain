@@ -3045,6 +3045,8 @@ test('Enterprise login makes token persistence explicit and warns when repositor
     'rocketbrain.cloneAuthenticate': request => { logins.push(request); return { status: 'connected', accountLabel: 'Team' }; },
     'rocketbrain.cloneListRepositories': request => {
       listings.push(request);
+      if (request.query) return { status: 'listed', searched: true, truncated: false,
+        repositories: [{ name: 'team/late-project', url: 'https://git.example.invalid/team/late-project.git' }] };
       return { status: 'listed', truncated: true,
         repositories: [{ name: 'team/service', url: 'https://git.example.invalid/team/service.git' }] };
     },
@@ -3075,22 +3077,59 @@ test('Enterprise login makes token persistence explicit and warns when repositor
   }]);
   assert.equal(listings.length, 1);
   assert.ok(descendants(dialog).some(element => element.className.includes('rb-clone-repository-truncated') &&
-    element.textContent.includes('Search covers loaded entries only')));
+    element.textContent.includes('search this server')));
   assert.ok(action('Use Repository URL…'));
-  action('team/service').click();
+  field('Search repositories').value = 'late-project'; field('Search repositories').listeners.get('input')();
+  await new Promise(resolve => setTimeout(resolve, 390)); await flush();
+  assert.equal(listings.length, 2);
+  assert.equal(listings[1].query, 'late-project');
+  assert.ok(action('team/late-project'), 'server search must expose a repository absent from the loaded list');
+  action('team/late-project').click();
   assert.equal(field('Clone into').value, 'C:\\Projects\\manual-target');
   assert.equal(action('Clone').disabled, false);
   action('Clone').click();
   await flush(); await flush();
   assert.equal(clones.length, 1);
   assert.equal(clones[0].provider, 'githubEnterprise');
-  assert.equal(clones[0].url, 'https://git.example.invalid/team/service.git');
+  assert.equal(clones[0].url, 'https://git.example.invalid/team/late-project.git');
   assert.equal(clones[0].credentialMode, undefined);
   assert.equal(clones[0].token, undefined, 'The token stays in the backend account session');
   action('Use Repository URL…').click();
   assert.equal(field('URL').value, 'https://git.example.invalid/team/previous.git',
     'Selecting an Enterprise repository must not replace the URL tab draft');
   assert.equal(field('Clone into').value, 'C:\\Projects\\manual-target');
+});
+
+test('Enterprise repository search ignores a late result from the prior query', async () => {
+  let completeOld;
+  const oldSearch = new Promise(resolve => { completeOld = resolve; });
+  const workbench = createWorkbench('intellij', false, 0, [], { externalCommands: {
+    'rocketbrain.cloneKnownAccounts': () => ({ status: 'listed', accounts: [
+      { provider: 'githubEnterprise', server: 'https://ghe.example.invalid', accountLabel: 'Team' }
+    ] }),
+    'rocketbrain.cloneListRepositories': request => request.query === 'older' ? oldSearch :
+      request.query === 'newer' ? { status: 'listed', searched: true,
+        repositories: [{ name: 'team/newer', url: 'https://ghe.example.invalid/team/newer.git' }] } :
+        { status: 'listed', repositories: [] }
+  } });
+  await workbench.commands.executeCommand('rocketbrain.desktop.cloneRepositoryDialog');
+  await flush();
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = descendants(workbench.root).find(element => element.className === 'rb-clone-dialog');
+  const field = label => descendants(dialog).find(element => element.attributes.get('aria-label') === label);
+  const enterprise = descendants(dialog).find(element => element.className === 'rb-clone-tab' &&
+    descendants(element).some(child => child.textContent === 'GitHub Enterprise'));
+  enterprise.click(); await flush(); await flush();
+  field('Search repositories').value = 'older'; field('Search repositories').listeners.get('input')();
+  await new Promise(resolve => setTimeout(resolve, 380));
+  field('Search repositories').value = 'newer'; field('Search repositories').listeners.get('input')();
+  await new Promise(resolve => setTimeout(resolve, 380)); await flush();
+  assert.ok(descendants(dialog).some(element => element.tag === 'button' && element.textContent === 'team/newer'));
+  completeOld({ status: 'listed', searched: true,
+    repositories: [{ name: 'team/older', url: 'https://ghe.example.invalid/team/older.git' }] });
+  await flush();
+  assert.equal(field('Search repositories').value, 'newer');
+  assert.equal(descendants(dialog).some(element => element.tag === 'button' && element.textContent === 'team/older'), false);
 });
 
 test('closing Clone during Enterprise account sign-in requests backend cancellation', async () => {
