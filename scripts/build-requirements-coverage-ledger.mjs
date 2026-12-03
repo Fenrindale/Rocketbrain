@@ -52,6 +52,7 @@ const screenFiles = [
   'docs/p0-screen-contracts-round4-20261202.md',
   'docs/p0-screen-contracts-round5-20261202.md',
   'docs/p0-screen-contracts-round6-20261203.md',
+  'docs/p0-screen-contracts-round7-20261203.md',
 ];
 const gateLabels = {
   '진입': 'entryPoint',
@@ -98,6 +99,13 @@ const screenBaselineLinks = [
   ['IDEA-118'],
   ['IDEA-001', 'IDEA-090', 'IDEA-118'],
   ['DG-001', 'DG-002', 'DG-007', 'DG-012', 'DG-015'],
+  ['IDEA-001', 'IDEA-112'],
+  ['DG-094', 'DG-095'],
+  ['DG-094', 'DG-095'],
+  ['DG-088', 'DG-094', 'DG-095'],
+  ['IDEA-069', 'IDEA-070', 'IDEA-073'],
+  ['IDEA-003'],
+  ['DG-038', 'DG-061'],
 ];
 // A link names a related entry or result, never proof that the whole workflow is covered.
 const screenWorkflowLinks = {
@@ -111,6 +119,13 @@ const screenWorkflowLinks = {
     'IDEA-WF-SOURCE-IMPORT-001', 'IDEA-WF-VCS-CLONE-001'],
   29: ['IDEA-WF-VCS-CLONE-001'],
   30: ['DG-WF-DATASOURCES-001', 'DG-WF-DATA-SOURCE-TEMPLATES-001'],
+  31: ['BOTH-WF-FIRST-RUN-001'],
+  32: ['BOTH-WF-FIRST-RUN-001'],
+  33: ['DG-WF-PROJECT-001'],
+  34: ['DG-WF-VCS-CLONE-001'],
+  35: ['IDEA-OFFICIAL-GAP-101'],
+  36: ['BOTH-WF-FIND-REPLACE-001'],
+  37: ['BOTH-WF-FIND-REPLACE-001'],
 };
 
 function readJson(relativePath) {
@@ -421,7 +436,7 @@ function screenContracts() {
   const result = [];
   for (const sourceFile of screenFiles) {
     const text = fs.readFileSync(path.join(root, sourceFile), 'utf8');
-    const headings = [...text.matchAll(/^## ([1-5])\. (.+)$/gm)];
+    const headings = [...text.matchAll(/^## ([1-9])\. (.+)$/gm)];
     for (let index = 0; index < headings.length; index += 1) {
       const heading = headings[index];
       const section = text.slice(heading.index + heading[0].length,
@@ -690,6 +705,10 @@ export function buildRequirementsLedger() {
     connectionContracts, providerConnectionObservations);
   const allRequirementUnits = [...baselineFeatures, ...supplemental, ...independentIdea,
     ...independentDg, ...screens];
+  const p0Workflows = [...supplemental, ...independentIdea, ...independentDg]
+    .filter((row) => row.priority === 'P0');
+  const workflowsLinkedToSelectedScreens = new Set(screens
+    .flatMap((screen) => screen.relatedWorkflowGroupIds));
   const appliedObservationRecords = applyObservationOverlay(allRequirementUnits);
   const observedGates = (channel) => allRequirementUnits.reduce((total, entry) => total +
     gateKeys.filter((key) => entry.currentVerification[channel][key] === 'observed').length, 0);
@@ -717,6 +736,10 @@ export function buildRequirementsLedger() {
       mergedIdeaCandidateAliasRecords: aliases.length,
       p0ScreenAcceptanceOverlays: screens.length,
       p0ScreenGateContracts: screens.length * gateKeys.length,
+      p0WorkflowGroupsWithSelectedScreenContract: p0Workflows.filter((row) =>
+        workflowsLinkedToSelectedScreens.has(row.id)).length,
+      p0WorkflowGroupsWithoutSelectedScreenContract: p0Workflows.filter((row) =>
+        !workflowsLinkedToSelectedScreens.has(row.id)).length,
       heterogeneousRequirementUnits: allRequirementUnits.length,
       baselineDetailedContractsDocumented: baselineFeatures.filter((row) =>
         row.detailedContractState === 'documented-acceptance-pending-installed-comparison').length,

@@ -19,7 +19,7 @@ const loaded = Object.fromEntries(Object.entries(sources).map(([key, relative]) 
 const idea = loaded.idea.value, datagrip = loaded.datagrip.value, requirements = loaded.requirements.value;
 if (idea.pageCount !== 4 || idea.controlRows !== 226 || datagrip.pageCount !== 141 ||
     datagrip.tableRows !== 1462 || requirements.sections.baselineFeatures.count !== 216 ||
-    requirements.sections.workflowGroups.count !== 181 || requirements.sections.p0ScreenContracts.count !== 30) {
+    requirements.sections.workflowGroups.count !== 181 || requirements.sections.p0ScreenContracts.count !== 37) {
   throw new Error('The reviewed source census changed; inspect it before relinking UI rows.');
 }
 

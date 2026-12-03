@@ -3,6 +3,22 @@
   "asOf": "2026-12-03",
   "total": 216,
   "fullProductParityVerified": false,
+  "requirementsCensusCurrent": {
+    "date": "2026-12-03",
+    "ledger": "docs/requirements-coverage-ledger-20261202.json",
+    "baselineFeatureTopics": 216,
+    "distinctAdditionalWorkflowGroups": 181,
+    "selectedP0ScreenContracts": 37,
+    "selectedP0ScreenGates": 259,
+    "p0WorkflowGroupsWithSelectedScreenContract": 11,
+    "p0WorkflowGroupsWithoutSelectedScreenContract": 8,
+    "heterogeneousRequirementUnits": 434,
+    "currentPairedInstalledScreenGates": 0,
+    "providerConnectionContracts": 51,
+    "providerConnectionGates": 357,
+    "currentPairedInstalledProviderConnectionGates": 0,
+    "evidence": "docs/p0-screen-contracts-round7-20261203.md"
+  },
   "desktopAudit": {
     "baseline": "0.25.0 installed package and source",
     "date": "2026-12-02",
@@ -236,11 +252,11 @@
     "originalProductParityVerified": false
   },
   "p0ScreenContractAudit": {
-    "date": "2026-12-02",
-    "documentedScreens": 30,
-    "sevenCheckpointSlots": 210,
+    "date": "2026-12-03",
+    "documentedScreens": 37,
+    "sevenCheckpointSlots": 259,
     "sameFlowOriginalAndInstalledVerified": 0,
-    "evidence": ["docs/p0-screen-contracts-provider-audit-20261202.md", "docs/p0-screen-contracts-round2-20261202.md", "docs/p0-screen-contracts-round3-20261202.md", "docs/p0-screen-contracts-round4-20261202.md", "docs/p0-screen-contracts-round5-20261202.md", "docs/p0-screen-contracts-round6-20261203.md"]
+    "evidence": ["docs/p0-screen-contracts-provider-audit-20261202.md", "docs/p0-screen-contracts-round2-20261202.md", "docs/p0-screen-contracts-round3-20261202.md", "docs/p0-screen-contracts-round4-20261202.md", "docs/p0-screen-contracts-round5-20261202.md", "docs/p0-screen-contracts-round6-20261203.md", "docs/p0-screen-contracts-round7-20261203.md"]
   },
   "projectImportAudit": {
     "date": "2026-12-02",
