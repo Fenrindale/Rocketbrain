@@ -3575,8 +3575,33 @@ test('Enterprise account login stays separate from URL cloning and preserves the
   assert.equal(requests.length, 1);
   assert.equal(requests[0].provider, 'url');
   assert.equal(requests[0].credentialMode, undefined);
+  assert.equal(requests[0].recurseSubmodules, false);
   assert.equal(requests[0].token, undefined);
   assert.equal(requests[0].server, undefined);
+});
+
+test('Clone dialog sends submodule recursion only after an explicit checkbox selection', async () => {
+  const requests = [];
+  const workbench = createWorkbench('intellij', false, 0, [], { externalCommands: {
+    'rocketbrain.cloneKnownAccounts': () => ({ status: 'listed', accounts: [] }),
+    'rocketbrain.cloneRepository': request => { requests.push(request); return { status: 'cancelled' }; },
+    'rocketbrain.cloneStatus': () => ({ phase: 'starting' })
+  } });
+  await workbench.commands.executeCommand('rocketbrain.desktop.cloneRepositoryDialog');
+  await flush();
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = descendants(workbench.root).find(element => element.className === 'rb-clone-dialog');
+  const field = label => descendants(dialog).find(element => element.attributes.get('aria-label') === label);
+  const action = label => descendants(dialog).find(element => element.tag === 'button' && element.textContent === label);
+  const submodules = descendants(dialog).find(element => element.className === 'rb-clone-submodules').children[0];
+  assert.equal(submodules.checked, false);
+  field('URL').value = 'https://example.invalid/team/repo.git'; field('URL').listeners.get('input')();
+  field('Clone into').value = 'C:\\Projects\\repo'; field('Clone into').listeners.get('input')();
+  submodules.checked = true; submodules.listeners.get('change')();
+  action('Clone').click();
+  await flush(); await flush();
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].recurseSubmodules, true);
 });
 
 test('Enterprise login makes token persistence explicit and warns when repository search is incomplete', async () => {
@@ -3633,7 +3658,8 @@ test('Enterprise login makes token persistence explicit and warns when repositor
   assert.equal(clones.length, 1);
   assert.equal(clones[0].provider, 'githubEnterprise');
   assert.equal(clones[0].url, 'https://git.example.invalid/team/late-project.git');
-  assert.equal(clones[0].credentialMode, undefined);
+  assert.equal(clones[0].credentialMode, 'account');
+  assert.equal(clones[0].recurseSubmodules, false);
   assert.equal(clones[0].token, undefined, 'The token stays in the backend account session');
   action('Use Repository URL…').click();
   assert.equal(field('URL').value, 'https://git.example.invalid/team/previous.git',
