@@ -297,8 +297,11 @@ const p1DocumentedConnectionTypes = new Map([
 assert.equal(p1DocumentedConnectionTypes.size, 11);
 const p2DocumentedConnectionTypes = new Map([
   ['Apache Cassandra', ['default', 'url-only']],
+  ['Apache Hive', ['default', 'url-only']],
+  ['ClickHouse', ['default', 'url-only']],
+  ['CockroachDB', ['default', 'url-only']],
 ]);
-assert.equal(p2DocumentedConnectionTypes.size, 1);
+assert.equal(p2DocumentedConnectionTypes.size, 4);
 const p0DocumentedPorts = new Map([
   ['MariaDB', 3306], ['Microsoft SQL Server', 1433],
   ['Microsoft SQL Server LocalDB', null], ['MySQL', 3306],
@@ -310,7 +313,10 @@ const p1DocumentedPorts = new Map([
   ['Azure SQL Database', 10000], ['DuckDB', null], ['Google BigQuery', 443],
   ['H2', 9092], ['MongoDB', 27017], ['Redis', 6379], ['Snowflake', 443],
 ]);
-const p2DocumentedPorts = new Map([['Apache Cassandra', 9042]]);
+const p2DocumentedPorts = new Map([
+  ['Apache Cassandra', 9042], ['Apache Hive', 10000],
+  ['ClickHouse', 8123], ['CockroachDB', 26257],
+]);
 let p0BranchAcceptanceCases = 0;
 let p1BranchAcceptanceCases = 0;
 let p2BranchAcceptanceCases = 0;
@@ -517,6 +523,26 @@ for (const [index, contract] of connectionContracts.entries()) {
     assert.ok(detail.providerSpecificBranches.some((branch) => branch.includes('sslenabled=true')));
     assert.ok(contract.provenance.officialUrls.includes(detail.branchSources.sslTutorial));
   }
+  if (contract.provider === 'Apache Hive') {
+    assert.equal(contract.priority, 'P2');
+    assert.ok(detail.connectionTypes[0].fields.includes('Schema'));
+    assert.ok(detail.urlExamples.includes('jdbc:hive2://127.0.0.1:10000/mySchema'));
+    assert.ok(detail.documentationConfidence.urlOnlyCredentialVisibility.startsWith('uncertain:'));
+  }
+  if (contract.provider === 'ClickHouse') {
+    assert.equal(contract.priority, 'P2');
+    assert.ok(detail.urlExamples.includes('jdbc:clickhouse://127.0.0.1:8123/myDatabase'));
+    assert.ok(detail.providerSpecificBranches.some((branch) => branch.includes('separate from connection-mode')));
+    assert.ok(detail.documentationConfidence.urlOnlyCredentialVisibility.startsWith('uncertain:'));
+  }
+  if (contract.provider === 'CockroachDB') {
+    assert.equal(contract.priority, 'P2');
+    assert.deepEqual(detail.urlExamples, []);
+    assert.ok(detail.documentationConfidence.jdbcUrlTemplate.startsWith('unknown:'));
+    assert.ok(detail.documentationConfidence.serverlessOptions.includes('not a third Connection type'));
+    assert.ok(detail.authenticationByConnectionType.default.includes('pgpass'));
+    assert.ok(detail.providerSpecificBranches.some((branch) => branch.includes('Advanced options')));
+  }
   if (contract.provider === 'Amazon DynamoDB') {
     assert.ok(detail.documentationConfidence.urlOnlyProfileVisibility.startsWith('ambiguous:'));
     assert.ok(detail.conditionalFieldsByAuthentication['AWS Profile'].includes('Profile'));
@@ -582,8 +608,8 @@ for (const [index, contract] of connectionContracts.entries()) {
     assert.ok(detail.providerSpecificBranches.some((branch) => branch.includes('data editing is not supported')));
   }
   if (['Amazon DocumentDB', 'Amazon DynamoDB', 'Amazon Redshift',
-    'Apache Cassandra', 'Apache Derby', 'Google BigQuery',
-    'H2', 'MongoDB', 'Redis'].includes(contract.provider)) {
+    'Apache Cassandra', 'Apache Derby', 'Apache Hive', 'ClickHouse',
+    'CockroachDB', 'Google BigQuery', 'H2', 'MongoDB', 'Redis'].includes(contract.provider)) {
     assert.deepEqual(Object.keys(detail.modeOutcomeQuestions),
       detail.connectionTypes.map((branch) => branch.key));
     assert.ok(detail.documentationConfidence.installedUiAndResults.startsWith('unknown:'));
@@ -623,7 +649,7 @@ assert.equal(p0BranchAcceptanceCases, 19,
   'P0 documented connection modes must not be conflated with 357 paired gates');
 assert.equal(p1BranchAcceptanceCases, 31,
   'P1 documented connection modes must not be conflated with 357 paired gates');
-assert.equal(p2BranchAcceptanceCases, 2,
+assert.equal(p2BranchAcceptanceCases, 8,
   'P2 documented connection modes must not be conflated with 357 paired gates');
 assert.equal(ledger.counts.providerConnectionCurrentPairedObservedGateCells,
   connectionContracts.reduce((total, row) => total + gateKeys.filter((gate) =>

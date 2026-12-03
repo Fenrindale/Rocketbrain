@@ -31,7 +31,10 @@ const documentedVariants = {
   4: ['default', 'url-only', 'no-auth', 'keyspace', 'ssl-driver-options'],
   5: ['embedded-file', 'embedded-in-memory', 'embedded-url-only',
     'remote-default', 'remote-url-only'],
+  6: ['default', 'url-only', 'schema'],
   7: ['default', 'url-only', 'entra-password', 'entra-interactive', 'entra-integrated'],
+  8: ['default', 'url-only', 'database'],
+  9: ['default', 'url-only', 'serverless-options'],
   10: ['default-bucket'],
   11: ['file', 'in-memory', 'url-only'],
   13: ['default', 'url-only', 'service-account', 'browser-account', 'application-default-credentials', 'access-refresh-token'],
@@ -57,6 +60,9 @@ const variantAdditionalUrls = {
   4: [article('how-to-connect-to-cassandra-with-ssl'),
     article('configuring-ssh-and-ssl'), article('jdbc-drivers')],
   5: [article('configuring-ssh-and-ssl'), article('jdbc-drivers')],
+  6: [article('configuring-ssh-and-ssl'), article('jdbc-drivers')],
+  8: [article('configuring-ssh-and-ssl'), article('jdbc-drivers')],
+  9: [article('configuring-ssh-and-ssl'), article('jdbc-drivers')],
   13: [article('connect-to-bigquery'), article('configuring-ssh-and-ssl'), article('jdbc-drivers')],
   15: [article('configuring-ssh-and-ssl'), article('jdbc-drivers')],
   18: [article('configuring-ssh-and-ssl'), article('jdbc-drivers')],
@@ -1004,6 +1010,165 @@ const p2ConnectionDetails = {
       'SSL truststore or keystore, timeout, datacenter and unavailable-node errors',
       'driver acquisition, Test/Apply/OK/Cancel/Escape and failure-state retention',
       'selected keyspaces, URL, SSL settings and credential policy after restart',
+    ],
+  },
+  6: {
+    ...commonP0Details,
+    documentationConfidence: {
+      modesFieldsAndAuthentication: 'high: directly listed in the 2026.3 provider article',
+      urlOnlyCredentialVisibility: 'uncertain: URL only says only URL while the procedure also names User and Password',
+      installedUiAndResults: 'unknown: original and Rocketbrain have not been paired',
+    },
+    supportedServerVersions: '2-4',
+    defaultPort: 10000,
+    connectionTypes: [
+      { key: 'default', uiLabel: 'default', fields: ['Host', 'Port', 'Schema', 'URL'],
+        urlBehavior: 'Host, Port and Schema generate an editable jdbc:hive2:// URL' },
+      { key: 'url-only', uiLabel: 'URL only', fields: ['User', 'Password', 'URL'],
+        urlBehavior: 'entered JDBC URL is used as is and retained in plain text' },
+    ],
+    authenticationByConnectionType: {
+      default: ['User & Password', 'No auth'],
+      'url-only': ['User & Password', 'No auth'],
+    },
+    conditionalFieldsByAuthentication: {
+      'User & Password': ['User', 'Password'],
+      'No auth': [],
+    },
+    providerSpecificBranches: [
+      'The default connection uses Schema rather than Database and the article states Port 10000.',
+      'The article gives jdbc:hive2://host:port/schema as the URL form.',
+      'URL only retains the entered JDBC URL in plain text in settings, data source information and logs.',
+      'The article lists no additional Hive-specific authentication method; actual installed menus remain unobserved.',
+    ],
+    documentedOutcomeFlow: {
+      test: 'Test Connection link checks the supplied details.',
+      scope: 'Schemas can add schemas beyond the default schema.',
+      save: 'OK creates a data source in Database Explorer.',
+    },
+    modeOutcomeQuestions: {
+      default: {
+        testCancel: 'After editing Host, Port, Schema or authentication, what do Test, Apply, OK, Cancel and Escape retain?',
+        errorSuccessRestart: 'How do unreachable HiveServer2, wrong schema and denied credentials appear, what schemas succeed, and which settings survive restart?',
+      },
+      'url-only': {
+        testCancel: 'Are User and Password visible beside URL, and after editing them what do Test, Apply, OK, Cancel and Escape retain?',
+        errorSuccessRestart: 'How do malformed jdbc:hive2 URL and authentication failure appear, what schemas succeed, and which URL settings survive restart?',
+      },
+    },
+    urlExamples: ['jdbc:hive2://127.0.0.1:10000/mySchema'],
+    unresolvedForInstalledComparison: [
+      'actual URL-only credential controls, mode menu and generated URL transitions',
+      'HiveServer2, schema and authentication failure results',
+      'driver acquisition, Test/Apply/OK/Cancel/Escape and failure-state retention',
+      'selected schemas, URL and credential policy after restart',
+    ],
+  },
+  8: {
+    ...commonP0Details,
+    documentationConfidence: {
+      modesFieldsAndAuthentication: 'high: directly listed in the 2026.3 provider article',
+      urlOnlyCredentialVisibility: 'uncertain: URL only says only URL while the procedure also names User and Password',
+      installedUiAndResults: 'unknown: original and Rocketbrain have not been paired',
+    },
+    supportedServerVersions: '19-25',
+    defaultPort: 8123,
+    connectionTypes: [
+      { key: 'default', uiLabel: 'default', fields: ['Host', 'Port', 'Database', 'URL'],
+        urlBehavior: 'Host, Port and Database generate an editable jdbc:clickhouse:// URL' },
+      { key: 'url-only', uiLabel: 'URL only', fields: ['User', 'Password', 'URL'],
+        urlBehavior: 'entered JDBC URL is used as is and retained in plain text' },
+    ],
+    authenticationByConnectionType: {
+      default: ['User & Password', 'No auth'],
+      'url-only': ['User & Password', 'No auth'],
+    },
+    conditionalFieldsByAuthentication: {
+      'User & Password': ['User', 'Password'],
+      'No auth': [],
+    },
+    providerSpecificBranches: [
+      'The default connection uses Host, Port (article default 8123), Database and a jdbc:clickhouse:// URL.',
+      'The article also documents read-only projection DDL navigation; that feature is separate from connection-mode acceptance.',
+      'URL only retains the entered JDBC URL in plain text in settings, data source information and logs.',
+      'The article lists User & Password and No auth; actual installed conditional controls remain unobserved.',
+    ],
+    documentedOutcomeFlow: {
+      test: 'Test Connection link checks the supplied details.',
+      scope: 'Schemas can add schemas beyond the default schema.',
+      save: 'OK creates a data source in Database Explorer.',
+    },
+    modeOutcomeQuestions: {
+      default: {
+        testCancel: 'After editing Host, Port, Database or authentication, what do Test, Apply, OK, Cancel and Escape retain?',
+        errorSuccessRestart: 'How do unreachable endpoint, wrong database and denied credentials appear, what Explorer scope succeeds, and which settings survive restart?',
+      },
+      'url-only': {
+        testCancel: 'Are User and Password visible beside URL, and after editing them what do Test, Apply, OK, Cancel and Escape retain?',
+        errorSuccessRestart: 'How do malformed jdbc:clickhouse URL and authentication failure appear, what Explorer scope succeeds, and which URL settings survive restart?',
+      },
+    },
+    urlExamples: ['jdbc:clickhouse://127.0.0.1:8123/myDatabase'],
+    unresolvedForInstalledComparison: [
+      'actual URL-only credential controls, mode menu and generated URL transitions',
+      'endpoint, database and authentication failure results',
+      'driver acquisition, Test/Apply/OK/Cancel/Escape and failure-state retention',
+      'selected schema, URL and credential policy after restart',
+    ],
+  },
+  9: {
+    ...commonP0Details,
+    documentationConfidence: {
+      modesFieldsAndAuthentication: 'high: directly listed in the 2026.3 provider article',
+      jdbcUrlTemplate: 'unknown: the provider article gives no exact JDBC URL template',
+      serverlessOptions: 'high: same provider article documents an Advanced options value for cluster selection; not a third Connection type',
+      installedUiAndResults: 'unknown: original and Rocketbrain have not been paired',
+    },
+    supportedServerVersions: '19-26',
+    defaultPort: 26257,
+    connectionTypes: [
+      { key: 'default', uiLabel: 'default', fields: ['Host', 'Port', 'Database', 'URL'],
+        urlBehavior: 'separate fields generate an editable URL; article does not supply its exact template' },
+      { key: 'url-only', uiLabel: 'URL only', fields: ['User', 'Password', 'URL'],
+        urlBehavior: 'entered JDBC URL is used as is and retained in plain text' },
+    ],
+    authenticationByConnectionType: {
+      default: ['pgpass', 'User & Password', 'No auth'],
+      'url-only': ['pgpass', 'User & Password', 'No auth'],
+    },
+    conditionalFieldsByAuthentication: {
+      'User & Password': ['User', 'Password'],
+      'No auth': [],
+    },
+    conditionalFieldsEvidence: 'The article names a pgpass file in the user home directory, not a provider-specific path field.',
+    providerSpecificBranches: [
+      'The default connection uses Host, Port (article default 26257), Database and URL, but the article gives no exact JDBC URL template.',
+      'The Serverless tutorial keeps default and URL only as the connection types and adds an Advanced options property containing the cluster name.',
+      'The Serverless credential dialog initially supplies a connection string with password; the article says a later reopening does not contain that password.',
+      'The provider article lists pgpass, User & Password and No auth.',
+      'URL only retains the entered JDBC URL in plain text in settings, data source information and logs.',
+    ],
+    documentedOutcomeFlow: {
+      test: 'Test Connection link checks the supplied details.',
+      scope: 'Schemas can add databases and schemas beyond the defaults.',
+      save: 'OK creates a data source in Database Explorer.',
+    },
+    modeOutcomeQuestions: {
+      default: {
+        testCancel: 'After editing Host, Port, Database, pgpass or Serverless Advanced options, what do Test, Apply, OK, Cancel and Escape retain?',
+        errorSuccessRestart: 'How do wrong Serverless cluster name, lost password, SSL failure or unavailable node appear, what source succeeds, and which settings survive restart?',
+      },
+      'url-only': {
+        testCancel: 'After editing User, Password, URL or Serverless Advanced options, what do Test, Apply, OK, Cancel and Escape retain?',
+        errorSuccessRestart: 'How do malformed URL, missing pgpass or Serverless options and denied credentials appear, what source succeeds, and which URL settings survive restart?',
+      },
+    },
+    urlExamples: [],
+    unresolvedForInstalledComparison: [
+      'actual generated JDBC URL format, URL-only credentials and Serverless Advanced options',
+      'Serverless password, cluster selection, SSL and pgpass failure outcomes',
+      'driver acquisition, Test/Apply/OK/Cancel/Escape and failure-state retention',
+      'selected database and schemas, URL and credential policy after restart',
     ],
   },
 };

@@ -1,0 +1,66 @@
+{
+  "shardSchemaVersion": 1,
+  "section": "providerConnectionContracts",
+  "start": 50,
+  "items": [
+    {
+      "id": "DG-PROV-CONNECT-051",
+      "provider": "YugabyteDB",
+      "supportTier": "basic",
+      "priority": "P2",
+      "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+      "additionalOfficialUrls": [],
+      "documentedVariantKeys": [],
+      "documentationScope": "basic-generic-entry-only",
+      "unresolvedProviderDetails": [
+        "authentication-methods",
+        "jdbc-url-template",
+        "provider-default-fields",
+        "driver-class-and-files",
+        "error-and-persistence-results"
+      ],
+      "gates": {
+        "entryPoint": {
+          "requirement": "Open YugabyteDB from Other or Drivers and record the exact File, Database Explorer and central-dialog entry route.",
+          "documentationState": "generic-basic-entry-only"
+        },
+        "enabledConditions": {
+          "requirement": "Record YugabyteDB-specific driver, server, account, file, plugin, OS and permission prerequisites and the enabled or disabled controls for each tested state.",
+          "documentationState": "provider-specific-conditions-pending"
+        },
+        "dialogOrPopup": {
+          "requirement": "Record which Driver, Connection type, Authentication, General, Options, SSH/SSL, Schemas and Advanced controls YugabyteDB actually offers or omits, plus default values, conditional fields and child dialogs.",
+          "documentationState": "full-provider-field-layout-pending"
+        },
+        "inputAndCancel": {
+          "requirement": "Compare the YugabyteDB field or URL modes, credentials, driver acquisition and Test, Apply, OK, Cancel and Escape where offered, including edited drafts and interruption points.",
+          "documentationState": "provider-specific-input-outcomes-pending"
+        },
+        "errorOutcome": {
+          "requirement": "Compare applicable YugabyteDB driver, URL, authentication, TLS/SSH, permission and unreachable-server errors, their displayed details and retained draft or saved state; mark absent conditions explicitly.",
+          "documentationState": "provider-specific-error-outcomes-pending"
+        },
+        "successOutcome": {
+          "requirement": "Confirm YugabyteDB Test and saved connection results, Database Explorer node, selected scope or schema and default console where supported on a permitted disposable fixture.",
+          "documentationState": "provider-specific-live-success-pending"
+        },
+        "restartOrPersistence": {
+          "requirement": "Reopen YugabyteDB after restart and compare project/global scope, selected driver and schema, credential policy, reconnection and discarded drafts.",
+          "documentationState": "provider-specific-persistence-pending"
+        }
+      },
+      "unit": "provider-connection-acceptance",
+      "provenance": {
+        "sourceFile": "docs/datagrip-provider-connection-contracts-20261203.json",
+        "generatorFile": "scripts/generate-provider-connection-source.mjs",
+        "proposalFile": "docs/datagrip-provider-specific-census-proposal-20261203.md",
+        "officialUrls": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html"
+        ],
+        "documentationLevel": "basic-generic-entry-only"
+      },
+      "currentVerification": "not-observed"
+    }
+  ]
+}

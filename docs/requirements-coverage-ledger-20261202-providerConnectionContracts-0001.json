@@ -2513,15 +2513,344 @@
       "supportTier": "complete",
       "priority": "P2",
       "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/apache-hive.html",
-      "additionalOfficialUrls": [],
-      "documentedVariantKeys": [],
-      "documentationScope": "provider-article-entry-only",
-      "unresolvedProviderDetails": [
-        "complete-authentication-and-connection-branch-inventory",
-        "all-default-field-values",
-        "driver-acquisition",
-        "error-and-persistence-results"
+      "additionalOfficialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/configuring-ssh-and-ssl.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html"
       ],
+      "documentedVariantKeys": [
+        "default",
+        "url-only",
+        "schema"
+      ],
+      "documentationScope": "provider-article-with-selected-branch-seeds",
+      "unresolvedProviderDetails": [
+        "actual URL-only credential controls, mode menu and generated URL transitions",
+        "HiveServer2, schema and authentication failure results",
+        "driver acquisition, Test/Apply/OK/Cancel/Escape and failure-state retention",
+        "selected schemas, URL and credential policy after restart"
+      ],
+      "officialDocumentedConnectionDetails": {
+        "evidenceKind": "official-2026.3-documentation",
+        "entryRoutes": [
+          "File > New > Data Source > provider",
+          "Database Explorer > New > Data Source > provider",
+          "Data Sources and Drivers > Add > provider"
+        ],
+        "dialogTabs": [
+          "General",
+          "Options",
+          "SSH/SSL",
+          "Schemas",
+          "Advanced"
+        ],
+        "driverPreparation": [
+          "select default or another configured driver",
+          "download missing driver files or add custom driver JAR files"
+        ],
+        "commonDialogBranchSeeds": {
+          "credentialStorage": [
+            "Never",
+            "Until restart",
+            "For session",
+            "Forever"
+          ],
+          "credentialStorageSemantics": {
+            "Never": "prompt on every database connection",
+            "Until restart": "retain for this DataGrip process only",
+            "For session": "retain until the database connection is deactivated",
+            "Forever": "retain in DataGrip password storage across restarts"
+          },
+          "credentialStorageSettingsAction": "IDE Passwords Settings",
+          "passwordInput": [
+            "blank password",
+            "Set Empty context action"
+          ],
+          "ssh": [
+            "Use SSH tunnel",
+            "SSH configuration",
+            "local port"
+          ],
+          "ssl": [
+            "Use SSL",
+            "CA file or truststore",
+            "client certificate and key",
+            "Require",
+            "Verify CA",
+            "Full Verification"
+          ],
+          "advanced": [
+            "driver properties",
+            "VM options",
+            "environment variables"
+          ],
+          "finish": [
+            "Test Connection",
+            "Schemas selection",
+            "OK",
+            "Database Explorer data source"
+          ]
+        },
+        "commonSources": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/configuring-ssh-and-ssl.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html"
+        ],
+        "scopeCaution": "Common-dialog controls are documented globally; exact provider-conditional visibility, defaults and outcomes require installed observation.",
+        "documentationConfidence": {
+          "modesFieldsAndAuthentication": "high: directly listed in the 2026.3 provider article",
+          "urlOnlyCredentialVisibility": "uncertain: URL only says only URL while the procedure also names User and Password",
+          "installedUiAndResults": "unknown: original and Rocketbrain have not been paired"
+        },
+        "supportedServerVersions": "2-4",
+        "defaultPort": 10000,
+        "connectionTypes": [
+          {
+            "key": "default",
+            "uiLabel": "default",
+            "fields": [
+              "Host",
+              "Port",
+              "Schema",
+              "URL"
+            ],
+            "urlBehavior": "Host, Port and Schema generate an editable jdbc:hive2:// URL"
+          },
+          {
+            "key": "url-only",
+            "uiLabel": "URL only",
+            "fields": [
+              "User",
+              "Password",
+              "URL"
+            ],
+            "urlBehavior": "entered JDBC URL is used as is and retained in plain text"
+          }
+        ],
+        "authenticationByConnectionType": {
+          "default": [
+            "User & Password",
+            "No auth"
+          ],
+          "url-only": [
+            "User & Password",
+            "No auth"
+          ]
+        },
+        "conditionalFieldsByAuthentication": {
+          "User & Password": [
+            "User",
+            "Password"
+          ],
+          "No auth": []
+        },
+        "providerSpecificBranches": [
+          "The default connection uses Schema rather than Database and the article states Port 10000.",
+          "The article gives jdbc:hive2://host:port/schema as the URL form.",
+          "URL only retains the entered JDBC URL in plain text in settings, data source information and logs.",
+          "The article lists no additional Hive-specific authentication method; actual installed menus remain unobserved."
+        ],
+        "documentedOutcomeFlow": {
+          "test": "Test Connection link checks the supplied details.",
+          "scope": "Schemas can add schemas beyond the default schema.",
+          "save": "OK creates a data source in Database Explorer."
+        },
+        "modeOutcomeQuestions": {
+          "default": {
+            "testCancel": "After editing Host, Port, Schema or authentication, what do Test, Apply, OK, Cancel and Escape retain?",
+            "errorSuccessRestart": "How do unreachable HiveServer2, wrong schema and denied credentials appear, what schemas succeed, and which settings survive restart?"
+          },
+          "url-only": {
+            "testCancel": "Are User and Password visible beside URL, and after editing them what do Test, Apply, OK, Cancel and Escape retain?",
+            "errorSuccessRestart": "How do malformed jdbc:hive2 URL and authentication failure appear, what schemas succeed, and which URL settings survive restart?"
+          }
+        },
+        "urlExamples": [
+          "jdbc:hive2://127.0.0.1:10000/mySchema"
+        ],
+        "unresolvedForInstalledComparison": [
+          "actual URL-only credential controls, mode menu and generated URL transitions",
+          "HiveServer2, schema and authentication failure results",
+          "driver acquisition, Test/Apply/OK/Cancel/Escape and failure-state retention",
+          "selected schemas, URL and credential policy after restart"
+        ],
+        "referenceArticleHtmlSha256": "a5459af310e9aad3abec03aa78f34dd5a74f8b42adad5b870a44c2b9d028bbb6",
+        "documentedBranchAcceptanceCases": [
+          {
+            "id": "DG-PROV-CONNECT-006/mode/default",
+            "connectionTypeKey": "default",
+            "documentedConnectionTypeLabel": "default",
+            "documentedFieldNames": [
+              "Host",
+              "Port",
+              "Schema",
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [
+              "User & Password",
+              "No auth"
+            ],
+            "authenticationEvidence": "listed-in-provider-article",
+            "documentedUrlBehavior": "Host, Port and Schema generate an editable jdbc:hive2:// URL",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/apache-hive.html",
+            "sourceArticleHtmlSha256": "a5459af310e9aad3abec03aa78f34dd5a74f8b42adad5b870a44c2b9d028bbb6",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "default",
+                  "fieldNames": [
+                    "Host",
+                    "Port",
+                    "Schema",
+                    "URL"
+                  ]
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [
+                    "User & Password",
+                    "No auth"
+                  ],
+                  "evidence": "listed",
+                  "conditionalFieldsByAuthentication": {
+                    "User & Password": [
+                      "User",
+                      "Password"
+                    ],
+                    "No auth": []
+                  }
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "Host, Port and Schema generate an editable jdbc:hive2:// URL"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add schemas beyond the default schema.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "After editing Host, Port, Schema or authentication, what do Test, Apply, OK, Cancel and Escape retain?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add schemas beyond the default schema.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "How do unreachable HiveServer2, wrong schema and denied credentials appear, what schemas succeed, and which settings survive restart?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          },
+          {
+            "id": "DG-PROV-CONNECT-006/mode/url-only",
+            "connectionTypeKey": "url-only",
+            "documentedConnectionTypeLabel": "URL only",
+            "documentedFieldNames": [
+              "User",
+              "Password",
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [
+              "User & Password",
+              "No auth"
+            ],
+            "authenticationEvidence": "listed-in-provider-article",
+            "documentedUrlBehavior": "entered JDBC URL is used as is and retained in plain text",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/apache-hive.html",
+            "sourceArticleHtmlSha256": "a5459af310e9aad3abec03aa78f34dd5a74f8b42adad5b870a44c2b9d028bbb6",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "URL only",
+                  "fieldNames": [
+                    "User",
+                    "Password",
+                    "URL"
+                  ]
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [
+                    "User & Password",
+                    "No auth"
+                  ],
+                  "evidence": "listed",
+                  "conditionalFieldsByAuthentication": {
+                    "User & Password": [
+                      "User",
+                      "Password"
+                    ],
+                    "No auth": []
+                  }
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "entered JDBC URL is used as is and retained in plain text"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add schemas beyond the default schema.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "Are User and Password visible beside URL, and after editing them what do Test, Apply, OK, Cancel and Escape retain?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add schemas beyond the default schema.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "How do malformed jdbc:hive2 URL and authentication failure appear, what schemas succeed, and which URL settings survive restart?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          }
+        ]
+      },
       "gates": {
         "entryPoint": {
           "requirement": "Open Apache Hive from its provider entry and record the exact File, Database Explorer and central-dialog entry route.",
@@ -2559,9 +2888,11 @@
         "proposalFile": "docs/datagrip-provider-specific-census-proposal-20261203.md",
         "officialUrls": [
           "https://www.jetbrains.com/help/datagrip/2026.3/apache-hive.html",
-          "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html"
+          "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/configuring-ssh-and-ssl.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html"
         ],
-        "documentationLevel": "provider-article-entry-only"
+        "documentationLevel": "provider-article-with-selected-branch-seeds"
       },
       "currentVerification": "not-observed"
     },
@@ -2919,15 +3250,344 @@
       "supportTier": "complete",
       "priority": "P2",
       "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/clickhouse.html",
-      "additionalOfficialUrls": [],
-      "documentedVariantKeys": [],
-      "documentationScope": "provider-article-entry-only",
-      "unresolvedProviderDetails": [
-        "complete-authentication-and-connection-branch-inventory",
-        "all-default-field-values",
-        "driver-acquisition",
-        "error-and-persistence-results"
+      "additionalOfficialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/configuring-ssh-and-ssl.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html"
       ],
+      "documentedVariantKeys": [
+        "default",
+        "url-only",
+        "database"
+      ],
+      "documentationScope": "provider-article-with-selected-branch-seeds",
+      "unresolvedProviderDetails": [
+        "actual URL-only credential controls, mode menu and generated URL transitions",
+        "endpoint, database and authentication failure results",
+        "driver acquisition, Test/Apply/OK/Cancel/Escape and failure-state retention",
+        "selected schema, URL and credential policy after restart"
+      ],
+      "officialDocumentedConnectionDetails": {
+        "evidenceKind": "official-2026.3-documentation",
+        "entryRoutes": [
+          "File > New > Data Source > provider",
+          "Database Explorer > New > Data Source > provider",
+          "Data Sources and Drivers > Add > provider"
+        ],
+        "dialogTabs": [
+          "General",
+          "Options",
+          "SSH/SSL",
+          "Schemas",
+          "Advanced"
+        ],
+        "driverPreparation": [
+          "select default or another configured driver",
+          "download missing driver files or add custom driver JAR files"
+        ],
+        "commonDialogBranchSeeds": {
+          "credentialStorage": [
+            "Never",
+            "Until restart",
+            "For session",
+            "Forever"
+          ],
+          "credentialStorageSemantics": {
+            "Never": "prompt on every database connection",
+            "Until restart": "retain for this DataGrip process only",
+            "For session": "retain until the database connection is deactivated",
+            "Forever": "retain in DataGrip password storage across restarts"
+          },
+          "credentialStorageSettingsAction": "IDE Passwords Settings",
+          "passwordInput": [
+            "blank password",
+            "Set Empty context action"
+          ],
+          "ssh": [
+            "Use SSH tunnel",
+            "SSH configuration",
+            "local port"
+          ],
+          "ssl": [
+            "Use SSL",
+            "CA file or truststore",
+            "client certificate and key",
+            "Require",
+            "Verify CA",
+            "Full Verification"
+          ],
+          "advanced": [
+            "driver properties",
+            "VM options",
+            "environment variables"
+          ],
+          "finish": [
+            "Test Connection",
+            "Schemas selection",
+            "OK",
+            "Database Explorer data source"
+          ]
+        },
+        "commonSources": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/configuring-ssh-and-ssl.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html"
+        ],
+        "scopeCaution": "Common-dialog controls are documented globally; exact provider-conditional visibility, defaults and outcomes require installed observation.",
+        "documentationConfidence": {
+          "modesFieldsAndAuthentication": "high: directly listed in the 2026.3 provider article",
+          "urlOnlyCredentialVisibility": "uncertain: URL only says only URL while the procedure also names User and Password",
+          "installedUiAndResults": "unknown: original and Rocketbrain have not been paired"
+        },
+        "supportedServerVersions": "19-25",
+        "defaultPort": 8123,
+        "connectionTypes": [
+          {
+            "key": "default",
+            "uiLabel": "default",
+            "fields": [
+              "Host",
+              "Port",
+              "Database",
+              "URL"
+            ],
+            "urlBehavior": "Host, Port and Database generate an editable jdbc:clickhouse:// URL"
+          },
+          {
+            "key": "url-only",
+            "uiLabel": "URL only",
+            "fields": [
+              "User",
+              "Password",
+              "URL"
+            ],
+            "urlBehavior": "entered JDBC URL is used as is and retained in plain text"
+          }
+        ],
+        "authenticationByConnectionType": {
+          "default": [
+            "User & Password",
+            "No auth"
+          ],
+          "url-only": [
+            "User & Password",
+            "No auth"
+          ]
+        },
+        "conditionalFieldsByAuthentication": {
+          "User & Password": [
+            "User",
+            "Password"
+          ],
+          "No auth": []
+        },
+        "providerSpecificBranches": [
+          "The default connection uses Host, Port (article default 8123), Database and a jdbc:clickhouse:// URL.",
+          "The article also documents read-only projection DDL navigation; that feature is separate from connection-mode acceptance.",
+          "URL only retains the entered JDBC URL in plain text in settings, data source information and logs.",
+          "The article lists User & Password and No auth; actual installed conditional controls remain unobserved."
+        ],
+        "documentedOutcomeFlow": {
+          "test": "Test Connection link checks the supplied details.",
+          "scope": "Schemas can add schemas beyond the default schema.",
+          "save": "OK creates a data source in Database Explorer."
+        },
+        "modeOutcomeQuestions": {
+          "default": {
+            "testCancel": "After editing Host, Port, Database or authentication, what do Test, Apply, OK, Cancel and Escape retain?",
+            "errorSuccessRestart": "How do unreachable endpoint, wrong database and denied credentials appear, what Explorer scope succeeds, and which settings survive restart?"
+          },
+          "url-only": {
+            "testCancel": "Are User and Password visible beside URL, and after editing them what do Test, Apply, OK, Cancel and Escape retain?",
+            "errorSuccessRestart": "How do malformed jdbc:clickhouse URL and authentication failure appear, what Explorer scope succeeds, and which URL settings survive restart?"
+          }
+        },
+        "urlExamples": [
+          "jdbc:clickhouse://127.0.0.1:8123/myDatabase"
+        ],
+        "unresolvedForInstalledComparison": [
+          "actual URL-only credential controls, mode menu and generated URL transitions",
+          "endpoint, database and authentication failure results",
+          "driver acquisition, Test/Apply/OK/Cancel/Escape and failure-state retention",
+          "selected schema, URL and credential policy after restart"
+        ],
+        "referenceArticleHtmlSha256": "a316248079d6ead2da9890864ff4017429d58da10112a19b34f309bdbcc23609",
+        "documentedBranchAcceptanceCases": [
+          {
+            "id": "DG-PROV-CONNECT-008/mode/default",
+            "connectionTypeKey": "default",
+            "documentedConnectionTypeLabel": "default",
+            "documentedFieldNames": [
+              "Host",
+              "Port",
+              "Database",
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [
+              "User & Password",
+              "No auth"
+            ],
+            "authenticationEvidence": "listed-in-provider-article",
+            "documentedUrlBehavior": "Host, Port and Database generate an editable jdbc:clickhouse:// URL",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/clickhouse.html",
+            "sourceArticleHtmlSha256": "a316248079d6ead2da9890864ff4017429d58da10112a19b34f309bdbcc23609",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "default",
+                  "fieldNames": [
+                    "Host",
+                    "Port",
+                    "Database",
+                    "URL"
+                  ]
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [
+                    "User & Password",
+                    "No auth"
+                  ],
+                  "evidence": "listed",
+                  "conditionalFieldsByAuthentication": {
+                    "User & Password": [
+                      "User",
+                      "Password"
+                    ],
+                    "No auth": []
+                  }
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "Host, Port and Database generate an editable jdbc:clickhouse:// URL"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add schemas beyond the default schema.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "After editing Host, Port, Database or authentication, what do Test, Apply, OK, Cancel and Escape retain?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add schemas beyond the default schema.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "How do unreachable endpoint, wrong database and denied credentials appear, what Explorer scope succeeds, and which settings survive restart?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          },
+          {
+            "id": "DG-PROV-CONNECT-008/mode/url-only",
+            "connectionTypeKey": "url-only",
+            "documentedConnectionTypeLabel": "URL only",
+            "documentedFieldNames": [
+              "User",
+              "Password",
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [
+              "User & Password",
+              "No auth"
+            ],
+            "authenticationEvidence": "listed-in-provider-article",
+            "documentedUrlBehavior": "entered JDBC URL is used as is and retained in plain text",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/clickhouse.html",
+            "sourceArticleHtmlSha256": "a316248079d6ead2da9890864ff4017429d58da10112a19b34f309bdbcc23609",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "URL only",
+                  "fieldNames": [
+                    "User",
+                    "Password",
+                    "URL"
+                  ]
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [
+                    "User & Password",
+                    "No auth"
+                  ],
+                  "evidence": "listed",
+                  "conditionalFieldsByAuthentication": {
+                    "User & Password": [
+                      "User",
+                      "Password"
+                    ],
+                    "No auth": []
+                  }
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "entered JDBC URL is used as is and retained in plain text"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add schemas beyond the default schema.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "Are User and Password visible beside URL, and after editing them what do Test, Apply, OK, Cancel and Escape retain?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add schemas beyond the default schema.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "How do malformed jdbc:clickhouse URL and authentication failure appear, what Explorer scope succeeds, and which URL settings survive restart?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          }
+        ]
+      },
       "gates": {
         "entryPoint": {
           "requirement": "Open ClickHouse from its provider entry and record the exact File, Database Explorer and central-dialog entry route.",
@@ -2965,9 +3625,11 @@
         "proposalFile": "docs/datagrip-provider-specific-census-proposal-20261203.md",
         "officialUrls": [
           "https://www.jetbrains.com/help/datagrip/2026.3/clickhouse.html",
-          "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html"
+          "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/configuring-ssh-and-ssl.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html"
         ],
-        "documentationLevel": "provider-article-entry-only"
+        "documentationLevel": "provider-article-with-selected-branch-seeds"
       },
       "currentVerification": "not-observed"
     },
@@ -2977,15 +3639,351 @@
       "supportTier": "complete",
       "priority": "P2",
       "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/cockroachdb.html",
-      "additionalOfficialUrls": [],
-      "documentedVariantKeys": [],
-      "documentationScope": "provider-article-entry-only",
-      "unresolvedProviderDetails": [
-        "complete-authentication-and-connection-branch-inventory",
-        "all-default-field-values",
-        "driver-acquisition",
-        "error-and-persistence-results"
+      "additionalOfficialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/configuring-ssh-and-ssl.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html"
       ],
+      "documentedVariantKeys": [
+        "default",
+        "url-only",
+        "serverless-options"
+      ],
+      "documentationScope": "provider-article-with-selected-branch-seeds",
+      "unresolvedProviderDetails": [
+        "actual generated JDBC URL format, URL-only credentials and Serverless Advanced options",
+        "Serverless password, cluster selection, SSL and pgpass failure outcomes",
+        "driver acquisition, Test/Apply/OK/Cancel/Escape and failure-state retention",
+        "selected database and schemas, URL and credential policy after restart"
+      ],
+      "officialDocumentedConnectionDetails": {
+        "evidenceKind": "official-2026.3-documentation",
+        "entryRoutes": [
+          "File > New > Data Source > provider",
+          "Database Explorer > New > Data Source > provider",
+          "Data Sources and Drivers > Add > provider"
+        ],
+        "dialogTabs": [
+          "General",
+          "Options",
+          "SSH/SSL",
+          "Schemas",
+          "Advanced"
+        ],
+        "driverPreparation": [
+          "select default or another configured driver",
+          "download missing driver files or add custom driver JAR files"
+        ],
+        "commonDialogBranchSeeds": {
+          "credentialStorage": [
+            "Never",
+            "Until restart",
+            "For session",
+            "Forever"
+          ],
+          "credentialStorageSemantics": {
+            "Never": "prompt on every database connection",
+            "Until restart": "retain for this DataGrip process only",
+            "For session": "retain until the database connection is deactivated",
+            "Forever": "retain in DataGrip password storage across restarts"
+          },
+          "credentialStorageSettingsAction": "IDE Passwords Settings",
+          "passwordInput": [
+            "blank password",
+            "Set Empty context action"
+          ],
+          "ssh": [
+            "Use SSH tunnel",
+            "SSH configuration",
+            "local port"
+          ],
+          "ssl": [
+            "Use SSL",
+            "CA file or truststore",
+            "client certificate and key",
+            "Require",
+            "Verify CA",
+            "Full Verification"
+          ],
+          "advanced": [
+            "driver properties",
+            "VM options",
+            "environment variables"
+          ],
+          "finish": [
+            "Test Connection",
+            "Schemas selection",
+            "OK",
+            "Database Explorer data source"
+          ]
+        },
+        "commonSources": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/configuring-ssh-and-ssl.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html"
+        ],
+        "scopeCaution": "Common-dialog controls are documented globally; exact provider-conditional visibility, defaults and outcomes require installed observation.",
+        "documentationConfidence": {
+          "modesFieldsAndAuthentication": "high: directly listed in the 2026.3 provider article",
+          "jdbcUrlTemplate": "unknown: the provider article gives no exact JDBC URL template",
+          "serverlessOptions": "high: same provider article documents an Advanced options value for cluster selection; not a third Connection type",
+          "installedUiAndResults": "unknown: original and Rocketbrain have not been paired"
+        },
+        "supportedServerVersions": "19-26",
+        "defaultPort": 26257,
+        "connectionTypes": [
+          {
+            "key": "default",
+            "uiLabel": "default",
+            "fields": [
+              "Host",
+              "Port",
+              "Database",
+              "URL"
+            ],
+            "urlBehavior": "separate fields generate an editable URL; article does not supply its exact template"
+          },
+          {
+            "key": "url-only",
+            "uiLabel": "URL only",
+            "fields": [
+              "User",
+              "Password",
+              "URL"
+            ],
+            "urlBehavior": "entered JDBC URL is used as is and retained in plain text"
+          }
+        ],
+        "authenticationByConnectionType": {
+          "default": [
+            "pgpass",
+            "User & Password",
+            "No auth"
+          ],
+          "url-only": [
+            "pgpass",
+            "User & Password",
+            "No auth"
+          ]
+        },
+        "conditionalFieldsByAuthentication": {
+          "User & Password": [
+            "User",
+            "Password"
+          ],
+          "No auth": []
+        },
+        "conditionalFieldsEvidence": "The article names a pgpass file in the user home directory, not a provider-specific path field.",
+        "providerSpecificBranches": [
+          "The default connection uses Host, Port (article default 26257), Database and URL, but the article gives no exact JDBC URL template.",
+          "The Serverless tutorial keeps default and URL only as the connection types and adds an Advanced options property containing the cluster name.",
+          "The Serverless credential dialog initially supplies a connection string with password; the article says a later reopening does not contain that password.",
+          "The provider article lists pgpass, User & Password and No auth.",
+          "URL only retains the entered JDBC URL in plain text in settings, data source information and logs."
+        ],
+        "documentedOutcomeFlow": {
+          "test": "Test Connection link checks the supplied details.",
+          "scope": "Schemas can add databases and schemas beyond the defaults.",
+          "save": "OK creates a data source in Database Explorer."
+        },
+        "modeOutcomeQuestions": {
+          "default": {
+            "testCancel": "After editing Host, Port, Database, pgpass or Serverless Advanced options, what do Test, Apply, OK, Cancel and Escape retain?",
+            "errorSuccessRestart": "How do wrong Serverless cluster name, lost password, SSL failure or unavailable node appear, what source succeeds, and which settings survive restart?"
+          },
+          "url-only": {
+            "testCancel": "After editing User, Password, URL or Serverless Advanced options, what do Test, Apply, OK, Cancel and Escape retain?",
+            "errorSuccessRestart": "How do malformed URL, missing pgpass or Serverless options and denied credentials appear, what source succeeds, and which URL settings survive restart?"
+          }
+        },
+        "urlExamples": [],
+        "unresolvedForInstalledComparison": [
+          "actual generated JDBC URL format, URL-only credentials and Serverless Advanced options",
+          "Serverless password, cluster selection, SSL and pgpass failure outcomes",
+          "driver acquisition, Test/Apply/OK/Cancel/Escape and failure-state retention",
+          "selected database and schemas, URL and credential policy after restart"
+        ],
+        "referenceArticleHtmlSha256": "e580779ceaae7cd43fe2763d1cca806dde7d35fefa42474bf558dba82c5dc397",
+        "documentedBranchAcceptanceCases": [
+          {
+            "id": "DG-PROV-CONNECT-009/mode/default",
+            "connectionTypeKey": "default",
+            "documentedConnectionTypeLabel": "default",
+            "documentedFieldNames": [
+              "Host",
+              "Port",
+              "Database",
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [
+              "pgpass",
+              "User & Password",
+              "No auth"
+            ],
+            "authenticationEvidence": "listed-in-provider-article",
+            "documentedUrlBehavior": "separate fields generate an editable URL; article does not supply its exact template",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/cockroachdb.html",
+            "sourceArticleHtmlSha256": "e580779ceaae7cd43fe2763d1cca806dde7d35fefa42474bf558dba82c5dc397",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "default",
+                  "fieldNames": [
+                    "Host",
+                    "Port",
+                    "Database",
+                    "URL"
+                  ]
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [
+                    "pgpass",
+                    "User & Password",
+                    "No auth"
+                  ],
+                  "evidence": "listed",
+                  "conditionalFieldsByAuthentication": {
+                    "User & Password": [
+                      "User",
+                      "Password"
+                    ],
+                    "No auth": []
+                  }
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "separate fields generate an editable URL; article does not supply its exact template"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add databases and schemas beyond the defaults.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "After editing Host, Port, Database, pgpass or Serverless Advanced options, what do Test, Apply, OK, Cancel and Escape retain?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add databases and schemas beyond the defaults.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "How do wrong Serverless cluster name, lost password, SSL failure or unavailable node appear, what source succeeds, and which settings survive restart?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          },
+          {
+            "id": "DG-PROV-CONNECT-009/mode/url-only",
+            "connectionTypeKey": "url-only",
+            "documentedConnectionTypeLabel": "URL only",
+            "documentedFieldNames": [
+              "User",
+              "Password",
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [
+              "pgpass",
+              "User & Password",
+              "No auth"
+            ],
+            "authenticationEvidence": "listed-in-provider-article",
+            "documentedUrlBehavior": "entered JDBC URL is used as is and retained in plain text",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/cockroachdb.html",
+            "sourceArticleHtmlSha256": "e580779ceaae7cd43fe2763d1cca806dde7d35fefa42474bf558dba82c5dc397",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "URL only",
+                  "fieldNames": [
+                    "User",
+                    "Password",
+                    "URL"
+                  ]
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [
+                    "pgpass",
+                    "User & Password",
+                    "No auth"
+                  ],
+                  "evidence": "listed",
+                  "conditionalFieldsByAuthentication": {
+                    "User & Password": [
+                      "User",
+                      "Password"
+                    ],
+                    "No auth": []
+                  }
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "entered JDBC URL is used as is and retained in plain text"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add databases and schemas beyond the defaults.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "After editing User, Password, URL or Serverless Advanced options, what do Test, Apply, OK, Cancel and Escape retain?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add databases and schemas beyond the defaults.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "How do malformed URL, missing pgpass or Serverless options and denied credentials appear, what source succeeds, and which URL settings survive restart?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          }
+        ]
+      },
       "gates": {
         "entryPoint": {
           "requirement": "Open CockroachDB from its provider entry and record the exact File, Database Explorer and central-dialog entry route.",
@@ -3023,9 +4021,11 @@
         "proposalFile": "docs/datagrip-provider-specific-census-proposal-20261203.md",
         "officialUrls": [
           "https://www.jetbrains.com/help/datagrip/2026.3/cockroachdb.html",
-          "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html"
+          "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/configuring-ssh-and-ssl.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html"
         ],
-        "documentationLevel": "provider-article-entry-only"
+        "documentationLevel": "provider-article-with-selected-branch-seeds"
       },
       "currentVerification": "not-observed"
     },
@@ -10352,65 +11352,6 @@
         },
         "restartOrPersistence": {
           "requirement": "Reopen Trino after restart and compare project/global scope, selected driver and schema, credential policy, reconnection and discarded drafts.",
-          "documentationState": "provider-specific-persistence-pending"
-        }
-      },
-      "unit": "provider-connection-acceptance",
-      "provenance": {
-        "sourceFile": "docs/datagrip-provider-connection-contracts-20261203.json",
-        "generatorFile": "scripts/generate-provider-connection-source.mjs",
-        "proposalFile": "docs/datagrip-provider-specific-census-proposal-20261203.md",
-        "officialUrls": [
-          "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
-          "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html"
-        ],
-        "documentationLevel": "basic-generic-entry-only"
-      },
-      "currentVerification": "not-observed"
-    },
-    {
-      "id": "DG-PROV-CONNECT-051",
-      "provider": "YugabyteDB",
-      "supportTier": "basic",
-      "priority": "P2",
-      "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
-      "additionalOfficialUrls": [],
-      "documentedVariantKeys": [],
-      "documentationScope": "basic-generic-entry-only",
-      "unresolvedProviderDetails": [
-        "authentication-methods",
-        "jdbc-url-template",
-        "provider-default-fields",
-        "driver-class-and-files",
-        "error-and-persistence-results"
-      ],
-      "gates": {
-        "entryPoint": {
-          "requirement": "Open YugabyteDB from Other or Drivers and record the exact File, Database Explorer and central-dialog entry route.",
-          "documentationState": "generic-basic-entry-only"
-        },
-        "enabledConditions": {
-          "requirement": "Record YugabyteDB-specific driver, server, account, file, plugin, OS and permission prerequisites and the enabled or disabled controls for each tested state.",
-          "documentationState": "provider-specific-conditions-pending"
-        },
-        "dialogOrPopup": {
-          "requirement": "Record which Driver, Connection type, Authentication, General, Options, SSH/SSL, Schemas and Advanced controls YugabyteDB actually offers or omits, plus default values, conditional fields and child dialogs.",
-          "documentationState": "full-provider-field-layout-pending"
-        },
-        "inputAndCancel": {
-          "requirement": "Compare the YugabyteDB field or URL modes, credentials, driver acquisition and Test, Apply, OK, Cancel and Escape where offered, including edited drafts and interruption points.",
-          "documentationState": "provider-specific-input-outcomes-pending"
-        },
-        "errorOutcome": {
-          "requirement": "Compare applicable YugabyteDB driver, URL, authentication, TLS/SSH, permission and unreachable-server errors, their displayed details and retained draft or saved state; mark absent conditions explicitly.",
-          "documentationState": "provider-specific-error-outcomes-pending"
-        },
-        "successOutcome": {
-          "requirement": "Confirm YugabyteDB Test and saved connection results, Database Explorer node, selected scope or schema and default console where supported on a permitted disposable fixture.",
-          "documentationState": "provider-specific-live-success-pending"
-        },
-        "restartOrPersistence": {
-          "requirement": "Reopen YugabyteDB after restart and compare project/global scope, selected driver and schema, credential policy, reconnection and discarded drafts.",
           "documentationState": "provider-specific-persistence-pending"
         }
       },
