@@ -129,6 +129,12 @@ exports.activate = async context => {
     const line = document.getText().split(/\\r?\\n/).findIndex(value => value.includes('passesAtCaret'));
     editor.selection = new vscode.Selection(line, 29, line, 29);
     await api.java.start();
+    // First use requires the separately provisioned Java test launcher in this fresh profile.
+    // Prepare that prerequisite explicitly; the shortcut under test is pressed later by the UI driver.
+    const runtime = await vscode.commands.executeCommand('rocketbrain.java.testing.install');
+    if (!runtime?.runtimePath || !fs.existsSync(runtime.runtimePath)) {
+      throw new Error('Independent Java testing runtime was not prepared.');
+    }
     await api.javaTesting.discover();
   } else {
     await vscode.commands.executeCommand('rocketbrain.mode.datagrip');
@@ -235,7 +241,7 @@ async function main() {
       return mode === 'java' ? current?.javaReady && current.testState === 'ready' &&
         current.tests?.some(item => item.methodName === 'passesAtCaret') && current :
         current?.activeSourceId === current?.sourceId && current?.sources?.some(item => item.id === current.sourceId) && current;
-    }, 180000, 'Installed extension did not prepare the owned fixture.');
+    }, mode === 'java' ? 300000 : 180000, 'Installed extension did not prepare the owned fixture.');
     assert.equal(ready.extensionVersion, product.rocketbrainDesktop?.extensionVersion);
     await page.screenshot({ path: path.join(evidence, 'before.png') });
     if (mode === 'java') {

@@ -12,7 +12,7 @@ node scripts/integration-mysql.js run test/keymap-priority-installed-041.cjs mys
 node scripts/integration-db.js run test/keymap-priority-installed-041.cjs mariadb 'D:\path\to\Rocketbrain.exe' 'D:\private\keymap-evidence' 0.41.0
 ```
 
-Java 시험에는 관리형 엔진의 현재 설정과 Maven/JUnit 4.13.2 의존성이 필요하다. 다른 관리형 엔진 설정 파일을 쓰려면 `RB_KEYMAP_JAVA_ENGINE_SETTINGS`에 절대 경로를 지정한다. 로컬 Playwright 런타임은 기존 설치본 시험과 같은 `test/helpers/browser-runtime.js`로 찾는다.
+Java 시험에는 관리형 엔진의 현재 설정과 Maven/JUnit 4.13.2 의존성이 필요하다. 격리 프로필에는 Java 테스트 런타임이 처음부터 없으므로 스크립트가 제품의 `rocketbrain.java.testing.install` 명령으로 독립 테스트 런처를 준비한 뒤 discovery를 시작한다. 이 단계는 시험 대상 단축키 명령을 호출하지 않는다. 공식 아티팩트 다운로드·해시 검증·JDK 컴파일 시간이 첫 실행에 추가된다. 다른 관리형 엔진 설정 파일을 쓰려면 `RB_KEYMAP_JAVA_ENGINE_SETTINGS`에 절대 경로를 지정한다. 로컬 Playwright 런타임은 기존 설치본 시험과 같은 `test/helpers/browser-runtime.js`로 찾는다.
 
 ## 합격 기준
 
@@ -28,4 +28,4 @@ Java 시험에는 관리형 엔진의 현재 설정과 Maven/JUnit 4.13.2 의존
 
 ## 현재 결과
 
-이 파일을 작성할 때는 0.40 설치본의 병렬 검증이 진행 중이라 GUI를 실행하지 않았다. `node --check`가 통과했고, 키 매핑·Database Explorer·Java 컨텍스트 실행 관련 소스 테스트는 39개 중 37개 통과, 실제 엔진 조건이 필요한 2개는 건너뛰었다. 0.41 설치본의 키 입력 합격 여부는 위 세 실행이 완료된 뒤 기록한다.
+0.41 후보의 첫 Java 실행은 키 입력 전에 격리 프로필의 테스트 런타임 파일이 없어 discovery에서 중단됐다. 비공개 실패 증거는 `research/captures/keymap-0410-candidate/keymap-041-java-o5tqTT`에 있다. 런타임 준비 선행 단계를 스크립트에 추가했고, 소스 구문 검사와 Java 테스트 통합·컨텍스트 실행 집중 검사 27건 중 24건 통과·3건 환경 조건 건너뜀·0건 실패를 확인했다. 수정 후 실제 설치본 키 입력은 다시 실행해야 판정할 수 있다.
