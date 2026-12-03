@@ -203,6 +203,12 @@ exports.activate = async context => {
         activeLanguage: vscode.window.activeTextEditor?.document.languageId,
         ...(mode === 'java' ? {
           javaReady: api.java.getState().ready,
+          workspaceTrusted: vscode.workspace.isTrusted,
+          activeRunsOrTasks: api.java.workbench.hasActiveRunsOrTasks(),
+          caret: vscode.window.activeTextEditor?.selection.active && {
+            line: vscode.window.activeTextEditor.selection.active.line,
+            character: vscode.window.activeTextEditor.selection.active.character
+          },
           testState: snapshot.state,
           tests: snapshot.tests.map(item => ({ className: item.className, methodName: item.methodName,
             nativeId: item.nativeId, uri: item.uri })),
@@ -293,11 +299,36 @@ async function main() {
     if (mode === 'java') {
       const editor = page.locator('.editor-instance:visible .monaco-editor textarea').first();
       await editor.focus();
+      await page.evaluate(() => {
+        const probe = { keydowns: [], alerts: [], activeBefore: {
+          tag: document.activeElement?.tagName,
+          className: String(document.activeElement?.className || '')
+        } };
+        window.__rocketbrainKeyProbe = probe;
+        document.addEventListener('keydown', event => {
+          if (event.code !== 'F10') return;
+          setTimeout(() => probe.keydowns.push({ key: event.key, code: event.code,
+            ctrl: event.ctrlKey, shift: event.shiftKey, alt: event.altKey,
+            defaultPrevented: event.defaultPrevented,
+            target: event.target?.tagName, targetClass: String(event.target?.className || '')
+          }), 0);
+        }, true);
+        const captureAlerts = () => {
+          for (const element of document.querySelectorAll('[role="alert"], .notifications-toasts')) {
+            const text = element.textContent?.trim().slice(0, 500);
+            if (text && !probe.alerts.includes(text) && probe.alerts.length < 20) probe.alerts.push(text);
+          }
+        };
+        new MutationObserver(captureAlerts).observe(document.body, { childList: true, subtree: true, characterData: true });
+        captureAlerts();
+      });
       await editor.press('Control+Shift+F10');
       const result = await waitFor(() => {
         const current = readMonitor();
         return current?.lastReport?.state === 'completed' && current;
       }, 180000, 'Ctrl+Shift+F10 did not complete a Java test run.');
+      fs.writeFileSync(path.join(evidence, 'keypress-diagnostics.json'), JSON.stringify(
+        await page.evaluate(() => window.__rocketbrainKeyProbe), null, 2));
       assert.ok(result.lastReport.projects?.some(item => item.summary?.testsSucceeded >= 1 &&
         item.summary?.testsFailed === 0),
       'The completed Java run did not pass the selected test.');
@@ -351,7 +382,9 @@ async function main() {
   } catch (error) {
     fs.writeFileSync(path.join(evidence, 'failure.json'), JSON.stringify({
       mode, desktopVersion, message: error.stack || String(error),
-      monitor: readMonitor({ allowError: true }), rendererErrors, output
+      monitor: readMonitor({ allowError: true }), rendererErrors, output,
+      keypressDiagnostics: mode === 'java' && page && !page.isClosed()
+        ? await page.evaluate(() => window.__rocketbrainKeyProbe).catch(() => null) : null
     }, null, 2));
     if (page && !page.isClosed()) await page.screenshot({ path: path.join(evidence, 'failure.png') }).catch(() => {});
     throw error;
