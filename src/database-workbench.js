@@ -1331,6 +1331,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         const resultId = await tableEditor.open({ table: name, sessionId: id, sql, surface: 'table', tableKey: key,
           onBegin: result => { binding.resultId = result; results.openTablePanel(result); } });
         assertTable();
+        if (!results.hasTablePanel(resultId)) throw Error('The central table data editor could not open.');
         // A failed preview still owns a valid table session and a visible editor.
         // Keep its error there so the user can retry without losing the tab.
         return resultId;
