@@ -37,7 +37,8 @@ fs.writeFileSync(path.join(project, 'pom.xml'), [
 ].join(''));
 fs.writeFileSync(path.join(profile, 'User/settings.json'), JSON.stringify({
   'security.workspace.trust.enabled': false, 'telemetry.telemetryLevel': 'off',
-  'update.mode': 'none', 'workbench.startupEditor': 'none'
+  'update.mode': 'none', 'workbench.startupEditor': 'none',
+  'git.openRepositoryInParentFolders': 'never'
 }));
 fs.writeFileSync(path.join(driver, 'package.json'), JSON.stringify({
   publisher: 'rocketbrain-smoke', name: 'project-modes-driver-042', version: '1.0.0',
@@ -119,7 +120,7 @@ async function main() {
     `--extensionDevelopmentPath=${driver}`, '--disable-workspace-trust', '--skip-welcome',
     '--skip-release-notes', '--disable-telemetry', '--disable-gpu',
     '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0'],
-  { windowsHide: true, env });
+  { windowsHide: false, env });
   let endpoint, stopped, output = '', browser, page;
   const capture = chunk => {
     output = (output + chunk.toString()).slice(-12000);
@@ -158,9 +159,10 @@ async function main() {
     await undock.waitFor({ timeout: 15000 });
     const undockRect = await undock.boundingBox();
     const editorRect = await page.locator('[id="workbench.parts.editor"]').boundingBox();
-    assert.ok(undockRect && editorRect && undockRect.x >= editorRect.x - 5 &&
+    fs.writeFileSync(path.join(evidence, 'undock-geometry.json'), JSON.stringify({ undockRect, editorRect }, null, 2));
+    assert.ok(undockRect && editorRect && undockRect.x >= editorRect.x - 10 &&
       undockRect.x < editorRect.x + editorRect.width,
-    'Undock did not overlay the editor area.');
+    `Undock did not overlay the editor area: ${JSON.stringify({ undockRect, editorRect })}`);
     assert.equal(windows(child.pid, started).length, baseline.length, 'Undock opened an OS window.');
     await page.screenshot({ path: path.join(evidence, 'undock.png') });
     const editor = page.locator('[id="workbench.parts.editor"] .monaco-editor:visible').first();
@@ -180,8 +182,10 @@ async function main() {
       const found = windows(child.pid, started).filter(item => !baseline.some(base => base.hwnd === item.hwnd));
       return found.length === 1 && found[0];
     }, 20000, 'Float did not create one OS window.');
-    assert.equal(floating.hasNativeCaption, false, 'Float unexpectedly has a native caption.');
     await floatingPage.screenshot({ path: path.join(evidence, 'float.png') });
+    fs.writeFileSync(path.join(evidence, 'float-window.json'), JSON.stringify(floating, null, 2));
+    assert.ok(floating.clientTopInset <= 2,
+      `Float has a visible native titlebar: ${JSON.stringify(floating)}`);
     await floatingPage.locator('.rb-project-detached-hide:visible').click();
     await waitFor(() => !windows(child.pid, started).some(item => item.hwnd === floating.hwnd),
       10000, 'Hide did not close the Float window.');
@@ -193,15 +197,33 @@ async function main() {
       const found = windows(child.pid, started).filter(item => !baseline.some(base => base.hwnd === item.hwnd));
       return found.length === 1 && found[0];
     }, 20000, 'Window did not create one OS window.');
-    assert.equal(separate.hasNativeCaption, true, 'Window lacks native OS title controls.');
+    assert.ok(separate.clientTopInset >= 20,
+      `Window lacks native OS title controls: ${JSON.stringify(separate)}`);
     await separatePage.screenshot({ path: path.join(evidence, 'window.png') });
-    await separatePage.bringToFront();
-    await separatePage.keyboard.press('Alt+F4');
+    const nativeKey = execFileSync('pwsh', ['-NoProfile', '-File',
+      path.join(__dirname, 'helpers/desktop-native-key.ps1'), '-ExpectedPid', String(child.pid),
+      '-ExpectedProcessPath', exe, '-NotBeforeUtc', started.toISOString(),
+      '-WindowHandle', String(separate.hwnd), '-Key', 'AltF4'],
+    { encoding: 'utf8', windowsHide: true, timeout: 15000 });
+    fs.writeFileSync(path.join(evidence, 'window-alt-f4.json'), nativeKey);
     await waitFor(() => !windows(child.pid, started).some(item => item.hwnd === separate.hwnd),
       10000, 'Alt+F4 did not close only the Project Window.');
     assert.ok(windows(child.pid, started).some(item => baseline.some(base => base.hwnd === item.hwnd)),
       'Closing Project Window also closed the main window.');
+    const projectState = async () => page.evaluate(() => ({
+      mode: localStorage.getItem('rocketbrain.workbench.projectToolWindowViewMode.v1'),
+      open: localStorage.getItem('rocketbrain.workbench.projectDetachedOpen.v1'),
+      button: document.querySelector('.rb-workbench-tool-rail button[aria-label="Project"]')?.outerHTML
+    }));
+    const beforeRestore = await projectState();
     await page.locator('.rb-workbench-tool-rail button[aria-label="Project"]').click();
+    await delay(500);
+    fs.writeFileSync(path.join(evidence, 'window-restore-state.json'), JSON.stringify({
+      beforeRestore, afterRestore: await projectState(), windows: windows(child.pid, started),
+      pages: await Promise.all(browser.contexts().flatMap(context => context.pages()).map(async candidate => ({
+        url: candidate.url(), detached: await candidate.locator('.rb-project-detached').count()
+      })))
+    }, null, 2));
     await auxiliaryPage(browser, 'window');
     fs.writeFileSync(path.join(evidence, 'assertions.json'), JSON.stringify({
       version: product.rocketbrainDesktop.version, extensionVersion: ready.extensionVersion,

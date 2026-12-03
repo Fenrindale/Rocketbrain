@@ -1056,13 +1056,24 @@ class RocketbrainWorkbench {
 			this.recordToolFocus();
 			this.scheduleProjectUnpinnedVisibility();
 			const detached = this.projectDetachedHost;
-			if (detached?.mode === 'undock' && event?.target &&
-				!detached.root.contains(event.target as Node) && !this.closeToolWindowMenu) {
+			const target = event?.target as HTMLElement | undefined;
+			if (detached?.mode === 'undock' && target?.closest?.('.monaco-editor') &&
+				!detached.root.contains(target) && !this.projectDetachedOpening && !this.closeToolWindowMenu) {
 				void this.hideProjectDetachedHost().catch(error => this.notifications.error(error));
 			}
 		};
 		this.root.addEventListener('focusin', recordToolFocus);
 		this.disposables.add({ dispose: () => this.root.removeEventListener('focusin', recordToolFocus) });
+		const hideUndockOnEditorPointer = (event: PointerEvent) => {
+			const detached = this.projectDetachedHost;
+			const target = event.target as HTMLElement | null;
+			if (detached?.mode === 'undock' && target?.closest?.('.monaco-editor') &&
+				!detached.root.contains(target) && !this.projectDetachedOpening && !this.closeToolWindowMenu) {
+				void this.hideProjectDetachedHost().catch(error => this.notifications.error(error));
+			}
+		};
+		this.root.addEventListener('pointerdown', hideUndockOnEditorPointer);
+		this.disposables.add({ dispose: () => this.root.removeEventListener('pointerdown', hideUndockOnEditorPointer) });
 		const openDatabaseTableOnDoubleClick = (event: MouseEvent) => {
 			if (event.button !== 0 || this.currentMode() !== 'database' ||
 				this.views.getFocusedView()?.id !== 'rocketbrain.databases' ||
@@ -5403,13 +5414,28 @@ class RocketbrainWorkbench {
 				this.root.ownerDocument.defaultView!.addEventListener('resize', resize);
 				listeners.add({ dispose: () => this.root.ownerDocument.defaultView!.removeEventListener('resize', resize) });
 			} else {
+				const ownerWindow = this.root.ownerDocument.defaultView!;
+				const availableWidth = ownerWindow.screen?.availWidth ?? ownerWindow.innerWidth;
+				const availableHeight = ownerWindow.screen?.availHeight ?? ownerWindow.innerHeight;
 				auxiliary = await this.auxiliaryWindows.open({
-					bounds: this.projectDetachedBounds,
+					bounds: this.projectDetachedBounds ?? {
+						width: Math.max(300, Math.min(440, availableWidth - 100)),
+						height: Math.max(500, Math.min(919, availableHeight - 100)),
+					},
 					compact: true,
 					alwaysOnTop: mode === 'float',
 					frameless: mode === 'float',
 					nativeTitlebar: mode === 'window',
 				});
+				const auxiliaryWindow = auxiliary;
+				const closeThisWindow = (event: KeyboardEvent) => {
+					if (event.key !== 'F4' || !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+					event.preventDefault();
+					event.stopImmediatePropagation();
+					auxiliaryWindow.dispose();
+				};
+				auxiliaryWindow.window.addEventListener('keydown', closeThisWindow, true);
+				listeners.add({ dispose: () => auxiliaryWindow.window.removeEventListener('keydown', closeThisWindow, true) });
 				auxiliary.container.classList.add('rb-workbench');
 				auxiliary.container.append(shell);
 				await auxiliary.whenStylesHaveLoaded;
@@ -5443,14 +5469,15 @@ class RocketbrainWorkbench {
 			originalVisibility(true);
 			this.layoutProjectDetachedHost(host);
 			if (auxiliary) {
-				listeners.add(auxiliary.onBeforeUnload(() => this.persistProjectDetachedBounds()));
-				listeners.add(auxiliary.onDidLayout(() => this.layoutProjectDetachedHost(host)));
-				listeners.add(auxiliary.onUnload(() => {
+				const closeDetachedWindow = () => {
 					if (this.projectDetachedHost !== host) return;
 					this.projectDetachedOpen = false;
 					this.persistProjectDetachedState();
 					void this.disposeProjectDetachedHost(false, false).catch(error => this.notifications.error(error));
-				}));
+				};
+				listeners.add(auxiliary.onBeforeUnload(closeDetachedWindow));
+				listeners.add(auxiliary.onDidLayout(() => this.layoutProjectDetachedHost(host)));
+				listeners.add(auxiliary.onUnload(closeDetachedWindow));
 			}
 			this.projectDetachedOpen = true;
 			this.persistProjectDetachedState();

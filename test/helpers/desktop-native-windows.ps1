@@ -21,12 +21,15 @@ using System.Text;
 public static class RocketbrainWindowCensus {
   public delegate bool EnumWindowsProc(IntPtr window, IntPtr state);
   [StructLayout(LayoutKind.Sequential)] public struct Rect { public int Left, Top, Right, Bottom; }
+  [StructLayout(LayoutKind.Sequential)] public struct Point { public int X, Y; }
   [DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc callback, IntPtr state);
   [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr window, StringBuilder text, int length);
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetClassName(IntPtr window, StringBuilder text, int length);
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, out Rect rect);
+  [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr window, out Rect rect);
+  [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr window, ref Point point);
   [DllImport("user32.dll")] public static extern IntPtr GetWindowLongPtr(IntPtr window, int index);
   [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr window, uint command);
 }
@@ -48,14 +51,25 @@ $callback = [RocketbrainWindowCensus+EnumWindowsProc]{
         [void][RocketbrainWindowCensus]::GetWindowText($window, $title, $title.Capacity)
         [void][RocketbrainWindowCensus]::GetClassName($window, $class, $class.Capacity)
         $style = [RocketbrainWindowCensus]::GetWindowLongPtr($window, -16).ToInt64()
+        $clientRect = New-Object RocketbrainWindowCensus+Rect
+        $clientOrigin = New-Object RocketbrainWindowCensus+Point
+        [void][RocketbrainWindowCensus]::GetClientRect($window, [ref]$clientRect)
+        [void][RocketbrainWindowCensus]::ClientToScreen($window, [ref]$clientOrigin)
         $script:found.Add([pscustomobject]@{
             hwnd = $window.ToInt64(); title = $title.ToString(); class = $class.ToString()
             x = $rect.Left; y = $rect.Top; width = $width; height = $height
             hasNativeCaption = (($style -band 0x00C00000) -eq 0x00C00000)
+            clientTopInset = $clientOrigin.Y - $rect.Top
+            clientLeftInset = $clientOrigin.X - $rect.Left
+            clientWidth = $clientRect.Right - $clientRect.Left
+            clientHeight = $clientRect.Bottom - $clientRect.Top
             ownerHwnd = [RocketbrainWindowCensus]::GetWindow($window, 4).ToInt64()
         })
     }
     return $true
 }
 [void][RocketbrainWindowCensus]::EnumWindows($callback, [IntPtr]::Zero)
-@($script:found.ToArray()) | ConvertTo-Json -Depth 4 -Compress
+if ($script:found.Count -eq 0) {
+    throw "No visible windows were enumerated for the verified Rocketbrain PID; main handle $($target.MainWindowHandle)."
+}
+ConvertTo-Json -InputObject $script:found.ToArray() -Depth 4 -Compress

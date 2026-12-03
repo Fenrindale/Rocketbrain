@@ -914,6 +914,12 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
         getBoundingClientRect() { return { left: 8, top: 40, right: 42, bottom: 74,
           width: settings.workbenchWidth ?? 1440, height: 900 }; },
         contains(element) { return element === this || this.children.some(child => child.contains(element)); },
+        closest(selector) {
+          if (selector !== '.monaco-editor') return null;
+          for (let node = this; node; node = node.parentElement)
+            if (node.className.split(/\s+/).includes('monaco-editor')) return node;
+          return null;
+        },
         focus() { document.activeElement = this; },
         addEventListener(name, fn) { this.listeners.set(name, fn); },
         removeEventListener(name) { this.listeners.delete(name); },
@@ -935,6 +941,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   };
   const root = document.createElement('main');
   const parts = new Map(['titlebar', 'editor', 'statusbar', 'activitybar'].map(name => ['workbench.parts.' + name, document.createElement('div')]));
+  parts.get('workbench.parts.editor').className = 'monaco-editor';
   for (const [name, location] of [['sidebar', 0], ['panel', 1], ['auxiliarybar', 2]]) {
     const host = document.createElement('div');
     const compositeTitle = document.createElement('div');
@@ -974,10 +981,18 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       const container = document.createElement('div');
       container.className = 'monaco-workbench rb-workbench';
       let beforeUnload, unload, layout;
+      const auxiliaryWindowListeners = new Map();
       const auxiliary = {
-        container, options, window: { focus() { events.push(['aux-focus']); } },
+        container, options, window: {
+          focus() { events.push(['aux-focus']); },
+          addEventListener(name, listener) { auxiliaryWindowListeners.set(name, listener); },
+          removeEventListener(name, listener) {
+            if (auxiliaryWindowListeners.get(name) === listener) auxiliaryWindowListeners.delete(name);
+          },
+          sendKey(event) { auxiliaryWindowListeners.get('keydown')?.(event); },
+        },
         whenStylesHaveLoaded: Promise.resolve(),
-        createState: () => ({ bounds: options.bounds ?? { x: 100, y: 100, width: 420, height: 600 } }),
+        createState: () => ({ bounds: { x: 100, y: 100, width: 420, height: 600, ...options.bounds } }),
         onBeforeUnload(fn) { beforeUnload = fn; return { dispose() { beforeUnload = undefined; } }; },
         onDidLayout(fn) { layout = fn; return { dispose() { layout = undefined; } }; },
         onUnload(fn) { unload = fn; return { dispose() { unload = undefined; } }; },
@@ -1314,6 +1329,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     },
     hidePart(part) { visible.delete(locations.get(part)); partListener({ partId: part, visible: false }); },
     commands, menuRegistry, quickAccess, startupCommands, visible, windowListeners, documentListeners,
+    part: id => parts.get(id),
     get sidebarPosition() { return sidebarPosition; },
     get picker() { return picker; },
     focus(part, view) {
@@ -1922,6 +1938,10 @@ test('Project Undock moves one tree into an editor overlay and returns it on foc
   assert.equal(workbench.projectTree.node.parentElement, overlay.children[1]);
   assert.equal(workbench.projectTree.visible, true);
   assert.equal(workbench.profileStorage.get('rocketbrain.workbench.projectToolWindowViewMode.v1'), 'undock');
+  workbench.focus('workbench.parts.titlebar');
+  await flush();
+  assert.ok(workbench.root.children.some(child => child.className.includes('rb-project-undock')),
+    'Project remains open after focus returns from its View Mode menu to the workbench chrome');
   workbench.focus('workbench.parts.editor');
   await flush();
   assert.equal(workbench.root.children.some(child => child.className.includes('rb-project-undock')), false);
@@ -1930,6 +1950,10 @@ test('Project Undock moves one tree into an editor overlay and returns it on foc
   await workbench.commands.executeCommand('rocketbrain.desktop.focusProjectToolWindow');
   assert.ok(workbench.root.children.some(child => child.className.includes('rb-project-undock')));
   assert.equal(workbench.profileStorage.get('rocketbrain.workbench.projectDetachedOpen.v1'), 'true');
+  workbench.root.listeners.get('pointerdown')({ target: workbench.part('workbench.parts.editor') });
+  await flush();
+  assert.equal(workbench.root.children.some(child => child.className.includes('rb-project-undock')), false,
+    'clicking the editor also closes Undock when focus is already in the editor');
   await workbench.commands.executeCommand('rocketbrain.desktop.resetToolWindowLayout');
   assert.equal(workbench.root.children.some(child => child.className.includes('rb-project-undock')), false);
   assert.equal(workbench.profileStorage.get('rocketbrain.workbench.projectToolWindowViewMode.v1'), 'dock-pinned');
@@ -1951,6 +1975,8 @@ test('Float and Window use a real auxiliary host, preserve bounds, and return th
   assert.equal(workbench.auxiliaryWindows[0].options.alwaysOnTop, true);
   assert.equal(workbench.auxiliaryWindows[0].options.frameless, true);
   assert.equal(workbench.auxiliaryWindows[0].options.nativeTitlebar, false);
+  assert.deepEqual(JSON.parse(JSON.stringify(workbench.auxiliaryWindows[0].options.bounds)),
+    { width: 440, height: 800 });
   assert.equal(workbench.projectTree.node.parentElement.className, 'rb-project-detached-body');
   assert.equal(workbench.visible.has(0), false);
   const detachedHide = workbench.auxiliaryWindows[0].container.children[0].children[0].children[1];
@@ -1962,7 +1988,7 @@ test('Float and Window use a real auxiliary host, preserve bounds, and return th
   await workbench.commands.executeCommand('rocketbrain.desktop.focusProjectToolWindow');
   assert.equal(workbench.auxiliaryWindows.length, 2);
   assert.deepEqual(JSON.parse(workbench.profileStorage.get('rocketbrain.workbench.projectDetachedBounds.v1')),
-    { x: 100, y: 100, width: 420, height: 600 });
+    { x: 100, y: 100, width: 440, height: 800 });
   workbench.auxiliaryWindows[1].closeByUser();
   await flush();
   workbench.button('Project').listeners.get('contextmenu')({
@@ -1976,6 +2002,18 @@ test('Float and Window use a real auxiliary host, preserve bounds, and return th
   assert.equal(workbench.auxiliaryWindows[2].options.frameless, false);
   assert.equal(workbench.auxiliaryWindows[2].options.nativeTitlebar, true);
   assert.equal(workbench.profileStorage.get('rocketbrain.workbench.projectToolWindowViewMode.v1'), 'window');
+  let prevented = false, stopped = false;
+  workbench.auxiliaryWindows[2].window.sendKey({
+    key: 'F4', altKey: true, ctrlKey: false, metaKey: false, shiftKey: false,
+    preventDefault() { prevented = true; }, stopImmediatePropagation() { stopped = true; },
+  });
+  assert.equal(workbench.profileStorage.get('rocketbrain.workbench.projectDetachedOpen.v1'), 'false',
+    'closing a native Project window clears its pressed state before a rail click can race it');
+  await flush();
+  assert.equal(prevented && stopped, true);
+  assert.equal(workbench.profileStorage.get('rocketbrain.workbench.projectDetachedOpen.v1'), 'false');
+  await workbench.commands.executeCommand('rocketbrain.desktop.focusProjectToolWindow');
+  assert.equal(workbench.auxiliaryWindows.length, 4);
   const restarted = createWorkbench('intellij', false, 1, [], {
     profileStorage: new Map(workbench.profileStorage),
   });
