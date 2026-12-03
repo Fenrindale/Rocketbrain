@@ -1323,6 +1323,7 @@ test('an indeterminate import timeout checks JDT metadata without dispatching th
   assert.equal((await oldWindow.importProject({ uri: root, openInNewWindow: true })).status, 'opened');
   oldWindow.dispose();
   const next = fakeVscode(root);
+  next.project.natures = ['org.eclipse.m2e.core.maven2Nature'];
   let dispatched = 0, metadataReads = 0, observed = false;
   const statuses = [];
   const newWindow = registerProjectImport(next.vscode, {
@@ -1348,6 +1349,46 @@ test('an indeterminate import timeout checks JDT metadata without dispatching th
   assert.equal(state.values.size, 0);
   assert.equal(statuses.at(-1), null);
   newWindow.dispose();
+});
+
+test('indeterminate nested import ignores the repository project and a different JDT model', async t => {
+  const root = fixture(t, []), outside = fixture(t), state = pendingState();
+  const nested = path.join(root, 'service');
+  fs.mkdirSync(nested);
+  fs.writeFileSync(path.join(nested, 'pom.xml'), '<project/>');
+  const first = fakeVscode(root);
+  const oldWindow = registerProjectImport(first.vscode, {
+    java: { getState: () => ({ state: 'stopped' }) }, workspaceRoots: () => [outside],
+    configuredJdks: () => [], pendingState: state, autoResume: false
+  });
+  assert.equal((await oldWindow.openProject({ uri: root, openInNewWindow: true })).status, 'opened');
+  assert.equal([...state.values.values()][0].projectRoot, nested);
+  oldWindow.dispose();
+
+  const next = fakeVscode(root);
+  next.project.natures = ['org.eclipse.m2e.core.maven2Nature'];
+  const selected = { ...next.project, root: nested, uri: pathToFileURL(nested).href,
+    natures: ['org.eclipse.buildship.core.gradleprojectnature'], sourceRoots: [] };
+  let projects = [next.project], dispatched = 0;
+  const newWindow = registerProjectImport(next.vscode, {
+    java: { getState: () => ({ state: 'running' }) }, workspaceRoots: () => [root],
+    resyncProject: async () => { dispatched++; throw Error('Java project configuration exceeded its 180-second limit. Its job may still be running.'); },
+    refresh: async () => ({ projects }), configuredJdks: () => [],
+    pendingState: state, autoResume: false, output: { appendLine() {} }
+  });
+  t.after(() => newWindow.dispose());
+  assert.equal((await newWindow.resumePendingImport()).status, 'error');
+  assert.equal((await next.commands.get(IMPORT_COMMAND)()).status, 'review-required');
+  assert.equal(state.values.size, 1, 'an unrelated repository project cannot clear the nested import');
+  projects = [next.project, selected];
+  assert.equal((await next.commands.get(IMPORT_COMMAND)()).status, 'review-required');
+  assert.equal(state.values.size, 1, 'the nested folder with another build model is not the selected import');
+  selected.natures = ['org.eclipse.m2e.core.maven2Nature'];
+  const checked = await next.commands.get(IMPORT_COMMAND)();
+  assert.equal(checked.status, 'observed-after-timeout');
+  assert.equal(checked.components, 1);
+  assert.equal(state.values.size, 0);
+  assert.equal(dispatched, 1, 'checking JDT metadata does not replay the uncertain import');
 });
 
 test('a newly activated trusted window automatically resumes the pending import', async t => {

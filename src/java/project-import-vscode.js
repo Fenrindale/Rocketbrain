@@ -4,7 +4,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { pathToFileURL } = require('node:url');
-const { inside, physicalWorkspacePath, mavenReactorMembers, gradleStaticMembers } = require('./workbench-model');
+const { inside, physicalWorkspacePath, mavenReactorMembers, gradleStaticMembers,
+  mavenBuildOnlyPackaging, projectToolFromNatures } = require('./workbench-model');
 const { reviewProjectSelection, verifyProjectReview, reviewNestedBuilds,
   reviewExistingSourcesConfiguration } = require('./project-import');
 const { inspectJdk } = require('./new-project-core');
@@ -107,7 +108,27 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
       if (record.reason === 'indeterminate') {
         publish(record, 'review-required');
         try {
-          const observed = (await refresh()).projects.filter(project => same(project.root, record.root));
+          const reviewed = reviewProjectSelection(record.selected);
+          const projectRoot = record.projectRoot || record.root;
+          const selectedModel = reviewed.available.find(item => item.model === record.model.model &&
+            item.file === record.model.file && item.digest === record.model.digest);
+          const currentReview = same(reviewed.root, projectRoot) && reviewed.reviewId === record.reviewId &&
+            (selectedModel || record.model.model === 'sources' && reviewed.existingSources?.triggerFile);
+          const projects = currentReview ? (await refresh()).projects : [];
+          const matchesModel = project => !project.buildOnly && (record.model.model === 'eclipse'
+            ? Array.isArray(project.natures) && project.natures.includes('org.eclipse.jdt.core.javanature') &&
+              !hasBuildNature(project.natures)
+            : projectToolFromNatures(project.natures) === record.model.model);
+          const requiredMembers = selectedModel?.moduleGraph?.members.filter(member =>
+            record.model.model !== 'maven' || !mavenBuildOnlyPackaging(member)) || [];
+          const members = requiredMembers.map(member => projects.find(project =>
+            same(project.root, member) && matchesModel(project))).filter(Boolean);
+          const direct = projects.find(project => same(project.root, projectRoot) && matchesModel(project));
+          const observed = record.model.model === 'sources'
+            ? projects.filter(project => project.sourceRoots.some(source => !source.unavailable &&
+              inside(source.path, reviewed.existingSources.triggerFile)))
+            : members.length === requiredMembers.length && (direct || members.length)
+              ? [direct, ...members].filter(Boolean) : [];
           if (!observed.length) {
             void window.showWarningMessage('JDT has not reported the reviewed Java project yet. The earlier import may still be running; review Java output before starting a new import.')
               .catch(error => output?.appendLine('Project import status notice: ' + error.message));
