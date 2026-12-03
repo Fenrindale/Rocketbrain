@@ -27,6 +27,42 @@ test('list context menus keep Shift+F10 and let chords with other modifiers reac
   }
 });
 
+test('DataGrip table opens on a double click in Database Explorer only', async () => {
+  const opened = [];
+  const workbench = createWorkbench('datagrip', false, 1, [], {
+    externalCommands: { 'rocketbrain.openSelectedTable': () => opened.push('table') },
+  });
+  const doubleClick = workbench.root.listeners.get('dblclick');
+  const table = { getAttribute: key => key === 'aria-selected' ? 'true' : null,
+    querySelector: selector => selector === '.custom-view-tree-node-item-icon.codicon-table' ? {} : null };
+  const schema = { getAttribute: key => key === 'aria-selected' ? 'true' : null, querySelector: () => null };
+  const tableRow = { closest: selector => selector === '.monaco-list-row' ? table : null };
+  const schemaRow = { closest: selector => selector === '.monaco-list-row' ? schema : null };
+  const disclosure = { closest: selector => selector === '.monaco-list-row' ? table :
+    selector.includes('.monaco-tl-twistie') ? {} : null };
+  const action = { closest: selector => selector === '.monaco-list-row' ? table :
+    selector.includes('.actions') ? {} : null };
+  workbench.focus('workbench.parts.sidebar', 'rocketbrain.databases');
+  doubleClick({ button: 0, target: tableRow });
+  assert.deepEqual(opened, [], 'a non-table row must not open stale table data');
+  workbench.updateContext('rocketbrain.databaseTableSelected', true);
+  doubleClick({ button: 0, target: schemaRow });
+  doubleClick({ button: 0, target: disclosure });
+  doubleClick({ button: 0, target: action });
+  doubleClick({ button: 2, target: tableRow });
+  assert.deepEqual(opened, [], 'non-table rows, disclosures, actions, and other mouse buttons must not open data');
+  doubleClick({ button: 0, target: tableRow });
+  await flush();
+  assert.deepEqual(opened, ['table']);
+  workbench.focus('workbench.parts.sidebar', 'rocketbrain.project');
+  doubleClick({ button: 0, target: tableRow });
+  workbench.updateContext('rocketbrain.workspaceMode', 'intellij');
+  workbench.focus('workbench.parts.sidebar', 'rocketbrain.databases');
+  doubleClick({ button: 0, target: tableRow });
+  await flush();
+  assert.deepEqual(opened, ['table'], 'other views and Java mode must not route into the database');
+});
+
 test('Java definition hover keeps the link but avoids a second one-word preview when a hover provider exists', () => {
   const compiled = 'this.addDecoration(n,u?new ve().appendCodeblock(p||"",u):void 0)';
   const patched = patchJavaDefinitionPreview(compiled, true);

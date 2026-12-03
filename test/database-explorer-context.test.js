@@ -86,7 +86,7 @@ test('keyboard DDL and force refresh resolve the active Explorer node and retain
   f.tree.dispose();
 });
 
-test('Explorer shows saved source > schema > table > column and passes the exact table node on open', () => {
+test('Explorer selects table without opening an editor and retains the exact table identity', () => {
   const f = fixture();
   assert.deepEqual(f.tree.getChildren().map(item => item.kind), ['group']);
   assert.equal(f.tree.getChildren(f.saved)[0].kind, 'schema');
@@ -95,7 +95,7 @@ test('Explorer shows saved source > schema > table > column and passes the exact
   assert.equal(f.tree.getParent(f.column), f.tableNode);
   assert.equal(f.schema.contextValue, 'rocketbrain.schema');
   assert.equal(f.column.contextValue, 'rocketbrain.tableColumn');
-  assert.equal(f.tableNode.command.arguments[0], f.tableNode);
+  assert.equal(f.tableNode.command, undefined);
   assert.equal(f.tableNode.catalogEpoch, 7);
   assert.equal(f.tableNode.catalogDatabase, 'app');
   assert.equal(f.tableNode.catalogProfileRevision, 3);

@@ -266,7 +266,6 @@ class SchemaTree {
       if (stale.has(table.name)) item.tooltip = stale.get(table.name);
       Object.assign(item, this.catalogBinding());
       item.catalogProfileRevision = parent.catalogProfileRevision;
-      item.command = { command: 'rocketbrain.openTable', title: 'Preview Table', arguments: [item] };
       return item;
     });
   }

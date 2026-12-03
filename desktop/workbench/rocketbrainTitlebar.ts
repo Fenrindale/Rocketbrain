@@ -1008,6 +1008,21 @@ class RocketbrainWorkbench {
 		const recordToolFocus = () => this.recordToolFocus();
 		this.root.addEventListener('focusin', recordToolFocus);
 		this.disposables.add({ dispose: () => this.root.removeEventListener('focusin', recordToolFocus) });
+		const openDatabaseTableOnDoubleClick = (event: MouseEvent) => {
+			if (event.button !== 0 || this.currentMode() !== 'database' ||
+				this.views.getFocusedView()?.id !== 'rocketbrain.databases' ||
+				this.context.getContextKeyValue('isWorkspaceTrusted') !== true ||
+				this.context.getContextKeyValue('rocketbrain.databaseTableSelected') !== true) return;
+			const target = event.target as HTMLElement | null;
+			const row = target?.closest?.('.monaco-list-row');
+			if (!row || row.getAttribute('aria-selected') !== 'true' ||
+				!row.querySelector('.custom-view-tree-node-item-icon.codicon-table') ||
+				target.closest('.monaco-tl-twistie, .actions, [role="button"]')) return;
+			void this.commands.executeCommand('rocketbrain.openSelectedTable')
+				.catch(error => this.notifications.error(error));
+		};
+		this.root.addEventListener('dblclick', openDatabaseTableOnDoubleClick, true);
+		this.disposables.add({ dispose: () => this.root.removeEventListener('dblclick', openDatabaseTableOnDoubleClick, true) });
 		this.disposables.add(this.views.onDidChangeViewVisibility(() => this.updateToolButtons()));
 		this.disposables.add(this.views.onDidChangeViewContainerVisibility(event => {
 			this.updateToolButtons();
