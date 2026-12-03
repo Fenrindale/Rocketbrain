@@ -13,6 +13,53 @@ function browsingQuery(query) {
   return query;
 }
 
+const scalarCell = value => value === null || typeof value === 'string' || typeof value === 'boolean' ||
+  typeof value === 'number' && Number.isFinite(value);
+
+function implicitCellTarget(record, context, message, session) {
+  const result = record.result, model = result?.edit, cell = message.implicitCell;
+  if (record.surface !== 'table' || context.keysetId || context.relation || record.state !== 'done' ||
+      !record.readOnly || !model?.canEdit || record.hasDraft || record.review || record.draftRecoveryPending ||
+      record.localDraftUnavailable || record.editExpired || !session.connected || !session.readOnly ||
+      !session.autocommit || session.inTransaction || session.outcomeUnknown || session.needsReconnect ||
+      session.transactionState === 'unknown' || session.connectionId !== result.state?.connectionId ||
+      model.table !== context.table || model.modelId !== context.modelId ||
+      !cell || cell.modelId !== model.modelId || !Number.isInteger(cell.rowIndex) ||
+      !Number.isInteger(cell.columnIndex) || cell.rowIndex < 0 || cell.columnIndex < 0 ||
+      model.rowIds[cell.rowIndex] !== cell.rowId) {
+    throw Error('The selected table cell is no longer in a current read-only snapshot. Reload it and choose the cell again.');
+  }
+  const column = model.columns[cell.columnIndex], row = result.rows[cell.rowIndex];
+  const keys = model.columns.map((definition, index) => ({ definition, index }))
+    .filter(({ definition }) => definition.primaryKey);
+  if (!column?.editable || column.name !== cell.column || !row || !keys.length ||
+      !scalarCell(row[cell.columnIndex]) || !Object.is(row[cell.columnIndex], cell.expectedValue) ||
+      keys.some(({ index }) => !scalarCell(row[index]))) {
+    throw Error('The selected row, column or value changed. Reload the table before editing.');
+  }
+  return { table: model.table, connectionId: session.connectionId,
+    column: { name: column.name, type: column.type, kind: column.kind },
+    keys: keys.map(({ definition, index }) => ({ name: definition.name, type: definition.type, value: row[index] })),
+    value: row[cell.columnIndex] };
+}
+
+function rebindImplicitCell(result, target) {
+  const model = result?.edit;
+  if (!model?.canEdit || model.table !== target.table || result.state?.connectionId !== target.connectionId ||
+      result.state?.readOnly || result.state?.autocommit !== true || result.state?.outcomeUnknown ||
+      result.state?.needsReconnect || model.columns.filter(column => column.primaryKey).length !== target.keys.length) return;
+  const columnIndex = model.columns.findIndex(column => column.editable &&
+    column.name === target.column.name && column.type === target.column.type && column.kind === target.column.kind);
+  if (columnIndex < 0 || target.keys.some(key => !model.columns.some(column =>
+    column.primaryKey && column.name === key.name && column.type === key.type))) return;
+  const matches = result.rows.flatMap((row, index) => target.keys.every(key => {
+    const keyIndex = model.columns.findIndex(column => column.name === key.name);
+    return Object.is(row[keyIndex], key.value);
+  }) ? [index] : []);
+  if (matches.length !== 1 || !Object.is(result.rows[matches[0]][columnIndex], target.value)) return;
+  return { modelId: model.modelId, rowId: model.rowIds[matches[0]], columnIndex };
+}
+
 /** Owns the server-side association between a result tab and a table snapshot. */
 class TableEditor {
   constructor({ results, connection, withSession, trusted, catalogIdentity, onStatus = () => {} }) {
@@ -137,7 +184,7 @@ class TableEditor {
     if (logBrowse) this.results.recordTableBrowse?.(id, result);
     context.bulkSource=undefined;
     context.xlsxWorkbook=undefined;
-    this.results.editState(id, { readOnly: result.state.readOnly, sessionState: result.state, review: undefined,hasDraft:false,draftRevision:0,bulkSource:undefined,xlsxWorkbook:undefined,bulkDraft:undefined,editMessage: message, editError: undefined, ...(result.browse?.sql ? { sql: result.browse.sql } : {}) });
+    this.results.editState(id, { readOnly: result.state.readOnly, sessionState: result.state, review: undefined,hasDraft:false,draftRevision:0,bulkSource:undefined,xlsxWorkbook:undefined,bulkDraft:undefined,resumeCellEdit:undefined,editMessage: message, editError: undefined, ...(result.browse?.sql ? { sql: result.browse.sql } : {}) });
   }
   async _scroll(id, context, record, message) {
     const page = record.result, window = context.scroll;
@@ -328,9 +375,19 @@ class TableEditor {
           if (record.hasDraft || record.review || session.inTransaction || session.outcomeUnknown || session.needsReconnect || session.transactionState === 'unknown') throw new Error('Apply or discard local drafts, then commit or roll back the transaction before changing pages, sorting or filters.');
           await this._load(id, context, 'Server page, sorting and filters refreshed. Concurrent database changes may move rows between pages.', browsingQuery(message.query), true);
         } else if (message.type === 'enableEdit') {
+          const implicit = message.implicitCell && implicitCellTarget(record, context, message,
+            context.db.getSessionState(context.sessionId));
           await context.db.setReadOnly(false, { sessionId: context.sessionId });
-          await context.db.setAutocommit(false, { sessionId: context.sessionId });
-          await this._load(id, context, 'Editing enabled in manual transaction mode. Submit changes, then commit or roll back.');
+          if (!implicit) await context.db.setAutocommit(false, { sessionId: context.sessionId });
+          await this._load(id, context, implicit
+            ? 'Tx: Auto. Enter stages this cell locally; Ctrl+Enter reviews and submits the change.'
+            : 'Editing enabled in manual transaction mode. Submit changes, then commit or roll back.');
+          if (implicit) {
+            const target = rebindImplicitCell(record.result, implicit);
+            this.results.editState(id, target
+              ? { resumeCellEdit: { ...target, requestId: message.requestId } }
+              : { editMessage: 'The selected row or value changed while opening the writable snapshot. Choose a current cell again.' });
+          }
         } else if (message.type === 'setTransactionMode') {
           if (message.mode !== 'auto' && message.mode !== 'manual') throw new Error('Choose Auto or Manual transaction mode.');
           const session = context.db.getSessionState(context.sessionId);
@@ -395,7 +452,7 @@ class TableEditor {
           else await this._load(id, context);
           context.bulkSource=undefined;
           const updatedSession = context.db.getSessionState(context.sessionId);
-          this.results.editState(id, { readOnly: updatedSession.readOnly, sessionState: updatedSession, hasDraft: false,draftRevision:0,bulkSource:undefined,bulkDraft:undefined,lastAppliedReviewId: reviewId, editMessage: applied.committed ? 'Changes submitted and committed.' : 'Changes submitted in this session. Commit or roll back the transaction.' });
+          this.results.editState(id, { readOnly: updatedSession.readOnly, sessionState: updatedSession, hasDraft: false,draftRevision:0,bulkSource:undefined,bulkDraft:undefined,resumeCellEdit:undefined,lastAppliedReviewId: reviewId, editMessage: applied.committed ? 'Changes submitted and committed.' : 'Changes submitted in this session. Commit or roll back the transaction.' });
         } else {
           if (message.type === 'commitChanges') await context.db.commit({ sessionId: context.sessionId });
           else await context.db.rollback({ sessionId: context.sessionId });

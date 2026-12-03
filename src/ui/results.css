@@ -325,3 +325,10 @@ body[data-result-surface="table"] #pin-result,
 body[data-result-surface="table"] #rename-result,
 body[data-result-surface="table"] #close-result,
 body[data-result-surface="table"] #focus-query-editor { display: none !important; }
+
+#grid td.inline-editing { padding: 0; overflow: visible; }
+#grid .inline-cell-input { display: block; width: 100%; min-width: 120px; margin: 0; padding: 5px 13px;
+  border: 1px solid var(--vscode-focusBorder); outline: none; border-radius: 0;
+  color: var(--vscode-input-foreground); background: var(--vscode-input-background);
+  font: 12px/1.6 var(--vscode-editor-font-family); }
+#grid .inline-cell-input[aria-invalid="true"] { border-color: var(--vscode-inputValidation-errorBorder, var(--vscode-errorForeground)); }

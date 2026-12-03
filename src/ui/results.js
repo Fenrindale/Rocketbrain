@@ -3,7 +3,7 @@
   const vscode = acquireVsCodeApi();
   const canOpenObjectDefinition = document.body.dataset.resultObjectDefinition === 'true';
   const centralTable = document.body.dataset.resultSurface === 'table';
-  let history = [], currentId = null, editingCell = null, requestSequence = 0;
+  let history = [], currentId = null, editingCell = null, pendingImplicitCell = null, requestSequence = 0;
   let databaseOutputEntries = [], queryPlans = [], activeClientId, clientFilter = 'active', selectedOutputClient;
   const planViewState = new Map();
   let renderedWindow, scrollTop = 0;
@@ -415,6 +415,11 @@
       ' JSON syntax is checked without rewriting the supplied text. JSON null is a value separate from SQL NULL.' : '');
   }
   function focusCellEditor(selectValue = false) {
+    if (editingCell?.inline) {
+      editingCell.inline.focus();
+      if (selectValue) editingCell.inline.select();
+      return;
+    }
     const value = $('cell-value'), sqlNull = $('cell-null');
     const focus = !value.disabled ? value : !sqlNull.disabled ? sqlNull : $('cancel-cell');
     focus.focus();
@@ -431,9 +436,85 @@
     }
     return returnFocus;
   }
+  function validateCellText(value, column) {
+    if (/[\ud800-\udfff]/u.test(value)) throw Error('A cell requires valid Unicode text.');
+    if (new TextEncoder().encode(value).length > cellLimit) throw Error('A staged cell must be at most 128 KiB in its database representation.');
+    if (column.kind === 'json') {
+      try { JSON.parse(value); } catch { throw Error('Enter valid JSON, or select SQL NULL to clear a nullable cell.'); }
+    }
+    return { kind: 'value', text: value };
+  }
+  function attachInlineCell(focus = false) {
+    if (!editingCell?.inline || current()?.id !== editingCell.id) return;
+    const cell = findDataCell(editingCell.position);
+    if (!cell || !cell.classList.contains('editable')) return;
+    cell.classList.add('inline-editing');
+    if (cell.firstChild !== editingCell.inline) cell.replaceChildren(editingCell.inline);
+    if (focus) editingCell.inline.focus({ preventScroll: true });
+  }
+  function openInlineCell(record, rowId, column, source, inserted, position) {
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'inline-cell-input';
+    input.value = source;
+    input.setAttribute('aria-label', `Edit row ${rowId} column ${column.name}`);
+    editingCell = { id: record.id, rowId, column, inserted, modelId: record.result.edit.modelId,
+      mode: 'raw', position, inline: input };
+    input.oninput = () => { input.setCustomValidity(''); input.removeAttribute('aria-invalid'); };
+    input.onkeydown = event => {
+      if (event.isComposing || event.defaultPrevented || event.metaKey || event.altKey || event.shiftKey ||
+          !['Enter', 'Escape'].includes(event.key)) return;
+      event.preventDefault(); event.stopPropagation();
+      if (event.repeat) return;
+      if (event.key === 'Escape') { render(closeCellEditor()); return; }
+      const active = current();
+      if (!active || active.id !== record.id || active.readOnly || active.editBusy ||
+          active.result?.edit?.modelId !== editingCell?.modelId ||
+          active.sessionState?.outcomeUnknown || active.sessionState?.needsReconnect ||
+          draft(active).pendingRequestId) return;
+      try {
+        stageCell(active, editingCell, validateCellText(input.value, column));
+      } catch (error) {
+        input.setCustomValidity(error.message);
+        input.setAttribute('aria-invalid', 'true');
+        input.reportValidity();
+        return;
+      }
+      changed(active, closeCellEditor());
+    };
+    render();
+    attachInlineCell(true);
+    input.select();
+  }
+  function canBeginImplicitCell(record) {
+    const session = record.sessionState || record.result?.state;
+    return centralTable && record.surface === 'table' && record.state === 'done' && record.readOnly &&
+      record.result?.edit?.canEdit && !record.editBusy && !draft(record).pendingRequestId &&
+      !record.review && !record.hasDraft && !record.draftRecoveryPending && !record.localDraftUnavailable &&
+      !record.editExpired && session?.connected && session.readOnly && session.autocommit === true &&
+      !session.inTransaction && !session.outcomeUnknown && !session.needsReconnect &&
+      session.transactionState !== 'unknown' && session.connectionId === record.result.state?.connectionId;
+  }
   function openCell(record, rowId, column, value, inserted, position, separate = false) {
     if (editingCell) { focusCellEditor(); return; }
+    if (centralTable && record.readOnly && !inserted && position?.mode === 'grid') {
+      const model = record.result?.edit, rowIndex = model?.rowIds.indexOf(rowId);
+      const columnIndex = position.column;
+      if (!canBeginImplicitCell(record) || rowIndex < 0 || model.columns[columnIndex]?.name !== column.name) return;
+      const requestId = send('enableEdit', { implicitCell: {
+        modelId: model.modelId, rowId, rowIndex, columnIndex, column: column.name,
+        expectedValue: record.result.rows[rowIndex]?.[columnIndex]
+      } });
+      if (requestId) pendingImplicitCell = { id: record.id, requestId, separate };
+      return;
+    }
     const source = value === null || value === undefined ? '' : String(value);
+    if (centralTable && position?.mode === 'grid' && !separate && value !== null &&
+        value !== undefined && !['binary', 'json', 'unsupported'].includes(column.kind) &&
+        source.length <= 2048 && !/[\r\n\x00-\x1f]/.test(source)) {
+      openInlineCell(record, rowId, column, source, inserted, position);
+      return;
+    }
     const modes = column.kind === 'binary' ? ['hex', 'base64'] :
       !column.kind || ['text', 'json'].includes(column.kind) ? ['lf', 'crlf', 'cr', 'escaped'] : ['raw'];
     const mode = modes[0] === 'lf' ? preferredTextMode(source) : modes[0];
@@ -461,7 +542,7 @@
     const edit = (separate = false) => openCell(record, rowId, column, value, inserted, cellPositions.get(td), separate);
     td.ondblclick = () => edit();
     td.onkeydown = event => {
-      if (event.isComposing || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey ||
+      if (event.target !== td || event.isComposing || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey ||
           (event.key !== 'Enter' && (event.key !== 'F2' || event.shiftKey))) return;
       event.preventDefault();
       event.stopPropagation();
@@ -470,7 +551,7 @@
     if (!inserted) {
       td.onfocus = () => { const form = bulkForm(record); form.anchorRowId = rowId; form.anchorColumn = column.name; };
       td.onpaste = event => {
-        if (record.editBusy || draft(record).pendingRequestId || record.review) return;
+        if (event.target !== td || record.readOnly || record.editBusy || draft(record).pendingRequestId || record.review) return;
         const value = event.clipboardData?.getData('text/plain');
         if (typeof value !== 'string') return;
         event.preventDefault();
@@ -1274,7 +1355,8 @@
     const storageClass = record.result.sqliteStorageClasses?.[row.number - 1]?.[index];
     if (storageClass) cell.title = 'SQLite ' + storageClass;
     if (pending) cell.classList.add('modified');
-    if (enabled && column && !row.deleted && (row.inserted ? column.insertable ?? column.editable : column.editable)) {
+    if ((enabled || canBeginImplicitCell(record)) &&
+        column && !row.deleted && (row.inserted ? column.insertable ?? column.editable : column.editable)) {
       editableCell(cell, record, row.id, column, value, row.inserted);
       if (cellPositions.get(cell)?.mode === 'grid') {
         const edits = [column.nullable && 'Control+Alt+N', !column.required && !column.autoIncrement && 'Control+Alt+D'].filter(Boolean);
@@ -2615,6 +2697,7 @@
   function render(requestedFocus) {
     const active = current();
     const grid = $('grid'), windowId = active?.result?.browse?.window?.id;
+    const inlineFocused = editingCell?.inline && document.activeElement === editingCell.inline;
     const returnFocus = requestedFocus || cellPositions.get(menuCell || document.activeElement);
     if (resultFind && (!active?.result || active.id !== resultFind.id)) closeGridFind();
     if (columnPicker && (active?.id !== columnPicker.id || active?.state !== 'done')) closeColumnPicker();
@@ -2722,7 +2805,8 @@
     $('status').textContent = `${result.columns.length ? `${result.rowCount} rows` : `${result.affectedRows || 0} rows affected`}${result.truncated ? ' · limit reached, more rows available' : ''}   ·   ${Number(result.durationMs).toFixed(1)} ms   ·   ${mode}${transaction}${result.warningCount ? ` · ${result.warningCount} warnings` : ''}`;
     if (!rows.length) $('message').textContent = result.columns.length ? 'Query completed. No rows returned.' : `Statement completed. ${result.affectedRows || 0} rows affected.`;
     if (result.state?.needsReconnect) $('message').textContent += ' Session closed; reconnect explicitly before running another statement.';
-    if (!editingCell) restoreCellFocus(returnFocus);
+    if (editingCell?.inline) attachInlineCell(inlineFocused);
+    else if (!editingCell) restoreCellFocus(returnFocus);
   }
 
   function visibleScrollAnchor(grid) {
@@ -2908,7 +2992,30 @@
         if (centralTable && !retained && count(item)) record.editError = 'This draft exceeds the tab recovery limit. Submit smaller batches before closing the data tab.';
       }
     }
+    let resume;
+    if (pendingImplicitCell) {
+      const response = history.find(record => record.id === pendingImplicitCell.id);
+      if (response?.editResponseId === pendingImplicitCell.requestId) {
+        const target = response.resumeCellEdit;
+        if (!response.editError && !response.readOnly && target?.requestId === pendingImplicitCell.requestId &&
+            target.modelId === response.result?.edit?.modelId) {
+          resume = { record: response, target, separate: pendingImplicitCell.separate };
+        }
+        pendingImplicitCell = null;
+      }
+    }
     render(returnFocus); persist();
+    if (resume && current()?.id === resume.record.id && resultLayout(resume.record).mode === 'grid') {
+      const { record, target } = resume, model = record.result.edit;
+      const rowIndex = model.rowIds.indexOf(target.rowId);
+      const column = model.columns[target.columnIndex];
+      const position = { result: record.id, model: model.modelId, window: record.result.browse?.window?.id,
+        mode: 'grid', rowId: target.rowId, inserted: false, column: target.columnIndex };
+      if (rowIndex >= 0 && column?.editable && findDataCell(position)?.classList.contains('editable')) {
+        openCell(record, target.rowId, column, record.result.rows[rowIndex][target.columnIndex], false,
+          position, resume.separate);
+      }
+    }
   });
   $('cell-null').onchange = () => { if (editingCell) showCellMode(editingCell.mode); cellError(); };
   $('cell-value').oninput = () => cellError();
@@ -2937,12 +3044,7 @@
     if (!$('cell-null').checked) {
       try {
         const value = decodeCell($('cell-value').value, editingCell.mode);
-        if (/[\ud800-\udfff]/u.test(value)) throw Error('A cell requires valid Unicode text.');
-        if (new TextEncoder().encode(value).length > cellLimit) throw Error('A staged cell must be at most 128 KiB in its database representation.');
-        if (editingCell.column.kind === 'json') {
-          try { JSON.parse(value); } catch { throw Error('Enter valid JSON, or select SQL NULL to clear a nullable cell.'); }
-        }
-        cell = { kind: 'value', text: value };
+        cell = validateCellText(value, editingCell.column);
       } catch (error) {
         cellError(error.message);
         return;
