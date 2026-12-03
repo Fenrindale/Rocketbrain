@@ -292,12 +292,12 @@
     let item = drafts.get(record.id);
     const saved = centralTable && record.localDraft;
     if (!item || item.modelId !== key || item.lastApplied !== record.lastAppliedReviewId) {
-      item = saved?.modelId === key && saved.lastApplied === record.lastAppliedReviewId &&
+      item = saved && saved.modelId === key && saved.lastApplied === record.lastAppliedReviewId &&
         Array.isArray(saved.updates) && Array.isArray(saved.deletes) && Array.isArray(saved.inserts)
         ? { ...saved, updates: new Map(saved.updates), deletes: new Set(saved.deletes), inserts: saved.inserts.slice() }
         : { modelId: key, lastApplied: record.lastAppliedReviewId, updates: new Map(), deletes: new Set(), inserts: [], next: 0, revision: 0 };
       drafts.set(record.id, item);
-    } else if (saved?.modelId === key && saved.lastApplied === item.lastApplied &&
+    } else if (saved && saved.modelId === key && saved.lastApplied === item.lastApplied &&
         saved.revision > item.revision && !item.pendingRequestId &&
         (record.draftRecoveryPending || !item.updates.size && !item.deletes.size && !item.inserts.length)) {
       item = { ...saved, updates: new Map(saved.updates), deletes: new Set(saved.deletes), inserts: saved.inserts.slice() };
