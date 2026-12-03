@@ -4884,6 +4884,51 @@ test('SQLite central dialog chooses an existing file, tests without saving, and 
   button('Close').click(); await flush();
 });
 
+test('DuckDB central dialog saves a CLI file source and opens its query after closing the modal', async () => {
+  const client = 'C:\\tools\\duckdb.exe', file = 'C:\\owned\\fixture.duckdb';
+  const saved = new Map(), opened = [];
+  const manager = { list: () => [], async test() {}, async save() {}, async remove() {} };
+  const adapter = { list: () => [...saved.values()].map(row => structuredClone(row)), normalize: value => value,
+    async test({ profile }) { assert.equal(profile.client, client); assert.equal(profile.file, file);
+      return { database: 'fixture', serverVersion: '1.5.6' }; },
+    async save({ profile }) { const row = { id: profile.id, profile: structuredClone(profile),
+      revision: 'revision-1', engine: 'duckdb', hasSavedPassword: false };
+      saved.set(row.id, row); return row; }, async remove() {} };
+  let session;
+  const workbench = createWorkbench('datagrip', false, 0, [], { externalCommands: {
+    'rocketbrain.connections.dialogOpen'(options) {
+      session = createDataSourceDialogSession(manager, { engine: options?.engine, duckDbAdapter: adapter });
+      return { sessionId: 'duckdb-central-session', ...session.snapshot() };
+    },
+    'rocketbrain.connections.dialogAction'(request) { return session.dispatch(request); },
+    'rocketbrain.connections.duckDbPickClient'() { return client; },
+    'rocketbrain.connections.duckDbPickFile'() { return file; },
+    'rocketbrain.duckdb.openSavedQuery'(target) { opened.push(target); return 'duckdb-editor'; }
+  } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.children.find(child => child.className.includes('rb-datasources-backdrop'))?.children[0];
+  const button = label => descendants(dialog()).find(child => child.tag === 'button' && child.textContent === label);
+  const input = label => descendants(dialog()).find(child => child.attributes.get('aria-label') === label);
+  await workbench.commands.executeCommand('rocketbrain.desktop.newDataSourceDialog');
+  button('DuckDB').click(); await flush();
+  assert.equal(input('Driver').value, 'DuckDB');
+  assert.equal(button('Open Read-Only Query').disabled, true);
+  button('Choose CLI…').click(); await flush(); await flush();
+  button('Choose File…').click(); await flush(); await flush();
+  assert.equal(input('DuckDB CLI').value, client);
+  assert.equal(input('File').value, file);
+  button('Test Connection').click(); await flush(); await flush();
+  assert.equal(session.snapshot().selected.test.ok, true);
+  button('Apply').click(); await flush(); await flush();
+  assert.equal(saved.size, 1);
+  assert.equal(button('Open Read-Only Query').disabled, false);
+  button('Open Read-Only Query').click(); await flush(); await flush();
+  assert.equal(dialog(), undefined);
+  assert.equal(opened.length, 1);
+  assert.equal(opened[0].profileId, [...saved.keys()][0]);
+  assert.equal(opened[0].revision, 'revision-1');
+});
+
 test('PostgreSQL with a JDBC adapter stays in Data Sources and exposes driver selection in Advanced', async () => {
   const manager = { list: () => [], async test() {}, async save() {}, async remove() {} };
   const stored = new Map();
@@ -5492,6 +5537,120 @@ test('first-run JetBrains exported code style requires a selected preview and pr
   assert.deepEqual(Array.from(applied.keys), ['editor.tabSize']);
   assert.equal(profileStorage.get('rocketbrain.workbench.firstRunComplete.database.v1'), 'true');
   assert.equal(workbench.firstRun, undefined);
+});
+
+test('JetBrains first-run and manual import expose detected profiles, older versions, and ZIP review', async () => {
+  const profileStorage = new Map();
+  let profileCalls = 0, zipCalls = 0, applied = 0;
+  const cancelledTokens = [];
+  const workbench = createWorkbench('intellij', false, 0, [], { profileStorage, firstRun: true,
+    externalCommands: {
+      'rocketbrain.desktop.jetbrainsCodeStyle.sources': () => [
+        { id: 'idea', label: 'IntelliJ IDEA 2026.3', older: false },
+        { id: 'datagrip-old', label: 'DataGrip 2025.2', older: true },
+      ],
+      'rocketbrain.desktop.jetbrainsCodeStyle.previewProfile': id => {
+        assert.equal(id, 'idea');
+        profileCalls++;
+        return { token: 'profile-review', source: 'IntelliJ IDEA 2026.3 · Default.xml',
+          excluded: 'Only default indentation is supported.',
+          entries: [{ key: 'editor.tabSize', label: 'Default indent width', value: 4, changed: true }] };
+      },
+      'rocketbrain.desktop.jetbrainsCodeStyle.chooseArchiveAndPreview': () => {
+        zipCalls++;
+        return { token: 'zip-review', source: 'settings.zip · Default.xml',
+          excluded: 'Only default indentation is supported.',
+          entries: [{ key: 'editor.tabSize', label: 'Default indent width', value: 6, changed: true }] };
+      },
+      'rocketbrain.desktop.jetbrainsCodeStyle.cancel': token => { cancelledTokens.push(token); return true; },
+      'rocketbrain.desktop.jetbrainsCodeStyle.apply': (token, keys) => {
+        assert.equal(token, 'zip-review');
+        assert.deepEqual([...keys], ['editor.tabSize']);
+        applied++;
+        return { count: 1 };
+      },
+    } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const button = label => descendants(workbench.firstRun).find(item =>
+    item.tag === 'button' && item.textContent === label);
+  const click = async label => { assert.ok(button(label), label); button(label).click(); await flush(); };
+  await click('JetBrains IDEs');
+  assert.ok(button('IntelliJ IDEA 2026.3'));
+  assert.equal(button('DataGrip 2025.2'), undefined);
+  await click('Other Options');
+  assert.ok(button('DataGrip 2025.2'));
+  await click('IntelliJ IDEA 2026.3');
+  assert.equal(profileCalls, 1);
+  assert.ok(button('☑ Default indent width: 4'));
+  assert.equal(applied, 0);
+  await click('Back');
+  assert.deepEqual(cancelledTokens, ['profile-review']);
+  await click('Choose Exported Settings ZIP…');
+  assert.equal(zipCalls, 1);
+  assert.ok(button('☑ Default indent width: 6'));
+  await click('Import Selected Settings');
+  assert.equal(applied, 1);
+  assert.equal(profileStorage.get('rocketbrain.workbench.firstRunComplete.java.v1'), 'true');
+  assert.equal(workbench.firstRun, undefined);
+  await workbench.commands.executeCommand('rocketbrain.desktop.importSettingsDialog');
+  await click('JetBrains IDEs');
+  assert.ok(button('IntelliJ IDEA 2026.3'));
+  await click('Cancel');
+  assert.equal(workbench.firstRun, undefined);
+  assert.equal(applied, 1);
+});
+
+test('late JetBrains preview cannot reopen a left view or replace a newer review', async () => {
+  const pending = [];
+  const cancelled = [];
+  const workbench = createWorkbench('intellij', false, 0, [], { profileStorage: new Map(), firstRun: true,
+    externalCommands: {
+      'rocketbrain.desktop.jetbrainsCodeStyle.sources': () => [
+        { id: 'idea', label: 'IntelliJ IDEA 2026.3', older: false },
+      ],
+      'rocketbrain.desktop.jetbrainsCodeStyle.previewProfile': () =>
+        new Promise(resolve => pending.push(resolve)),
+      'rocketbrain.desktop.jetbrainsCodeStyle.chooseArchiveAndPreview': () =>
+        new Promise(resolve => pending.push(resolve)),
+      'rocketbrain.desktop.jetbrainsCodeStyle.cancel': token => { cancelled.push(token); return true; },
+    } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const button = label => descendants(workbench.firstRun).find(item =>
+    item.tag === 'button' && item.textContent === label);
+  const click = async label => { assert.ok(button(label), label); button(label).click(); await flush(); };
+  const preview = (token, value) => ({ token, source: token, excluded: '',
+    entries: [{ key: 'editor.tabSize', label: 'Default indent width', value, changed: true }] });
+  const key = name => workbench.firstRun.listeners.get('keydown')({ key: name,
+    preventDefault() {}, stopImmediatePropagation() {} });
+
+  await click('JetBrains IDEs');
+  await click('IntelliJ IDEA 2026.3');
+  assert.equal(pending.length, 1);
+  await click('Back');
+  pending[0](preview('back-token', 2));
+  await flush();
+  assert.ok(button('Visual Studio Code'));
+  assert.deepEqual(cancelled, ['back-token']);
+
+  await click('JetBrains IDEs');
+  await click('IntelliJ IDEA 2026.3');
+  key('Escape');
+  pending[1](preview('escape-token', 3));
+  await flush();
+  assert.ok(button('Visual Studio Code'));
+  assert.deepEqual(cancelled, ['back-token', 'escape-token']);
+
+  await click('JetBrains IDEs');
+  await click('IntelliJ IDEA 2026.3');
+  await click('Choose Exported Settings ZIP…');
+  pending[3](preview('newer-token', 6));
+  await flush();
+  assert.ok(button('☑ Default indent width: 6'));
+  pending[2](preview('older-token', 4));
+  await flush();
+  assert.ok(button('☑ Default indent width: 6'));
+  assert.equal(button('☑ Default indent width: 4'), undefined);
+  assert.deepEqual(cancelled, ['back-token', 'escape-token', 'older-token']);
 });
 
 test('first-run Visual Studio Code settings have a review step before application', async () => {

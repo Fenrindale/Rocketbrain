@@ -1,0 +1,86 @@
+'use strict';
+
+const path = require('node:path');
+const { randomUUID } = require('node:crypto');
+const { openDuckDb } = require('./duckdb-cli');
+
+const storageKey = 'rocketbrain.duckdb.profiles.v1';
+const fail = message => Object.assign(Error(message), { code: 'ROCKETBRAIN_DIALOG' });
+const validId = value => typeof value === 'string' && /^[a-f0-9-]{36}$/i.test(value);
+const validPath = value => typeof value === 'string' && path.isAbsolute(value) &&
+  (process.platform !== 'win32' || /^[a-z]:[\\/]/i.test(value)) && value.length <= 4096 &&
+  !/[\x00-\x1f\x7f]/u.test(value);
+
+function normalize(profile) {
+  if (!validId(profile?.id) || typeof profile.name !== 'string' || !profile.name.trim() ||
+      profile.name.length > 120 || /[\x00-\x1f\x7f]/u.test(profile.name) ||
+      profile.connectionType !== 'default' || !validPath(profile.client) || !validPath(profile.file)) {
+    throw fail('Choose a name, an absolute local DuckDB CLI executable, and an existing absolute local DuckDB file.');
+  }
+  return { id: profile.id, name: profile.name.trim(), client: path.normalize(profile.client),
+    file: path.normalize(profile.file), connectionType: 'default' };
+}
+
+function createDuckDbDialogAdapter({ state, isTrusted = () => true, changed = () => {},
+  openDatabase = openDuckDb }) {
+  let disposed = false;
+  let pending = Promise.resolve();
+  const mutate = action => {
+    const job = pending.then(action, action);
+    pending = job.then(() => {}, () => {});
+    return job;
+  };
+  const trusted = () => {
+    if (disposed || !isTrusted()) throw fail('Trust the workspace before using DuckDB data sources.');
+  };
+  const stored = () => {
+    const value = state.get(storageKey);
+    if (value?.version !== 1 || !Array.isArray(value.profiles) || value.profiles.length > 32) return [];
+    return value.profiles.flatMap(item => {
+      try {
+        const profile = normalize(item);
+        return validId(item.revision) ? [{ ...profile, revision: item.revision }] : [];
+      } catch { return []; }
+    });
+  };
+  const list = () => stored().map(({ revision, ...profile }) => ({ id: profile.id, profile,
+    revision, engine: 'duckdb', hasSavedPassword: false }));
+  async function test({ profile }) {
+    trusted();
+    const reviewed = normalize(profile);
+    // Test does not disturb an existing DuckDB editor selection.
+    const database = await openDatabase(reviewed.client, reviewed.file);
+    trusted();
+    return { database: database.source.name, serverVersion: database.source.version };
+  }
+  async function save({ profile, expectedRevision }) {
+    trusted();
+    const reviewed = normalize(profile);
+    await test({ profile: reviewed });
+    return mutate(async () => {
+      trusted();
+      const profiles = stored(), previous = profiles.find(item => item.id === reviewed.id);
+      if (previous?.revision !== (expectedRevision ?? undefined) ||
+          !previous && expectedRevision != null) throw fail('The DuckDB data source changed. Reopen the dialog.');
+      if (!previous && profiles.length >= 32) throw fail('At most 32 DuckDB data sources are supported.');
+      const entry = { ...reviewed, revision: randomUUID() };
+      await state.update(storageKey, { version: 1,
+        profiles: [...profiles.filter(item => item.id !== reviewed.id), entry] });
+      changed();
+      return list().find(item => item.id === reviewed.id);
+    });
+  }
+  async function remove({ id, expectedRevision }) {
+    return mutate(async () => {
+      trusted();
+      const profiles = stored(), previous = profiles.find(item => item.id === id);
+      if (!previous || previous.revision !== expectedRevision) throw fail('The DuckDB data source changed. Reopen the dialog.');
+      await state.update(storageKey, { version: 1, profiles: profiles.filter(item => item.id !== id) });
+      changed();
+      return { removed: true };
+    });
+  }
+  return { list, normalize, test, save, remove, dispose() { disposed = true; } };
+}
+
+module.exports = { createDuckDbDialogAdapter, normalize, storageKey };

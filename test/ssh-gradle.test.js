@@ -11,7 +11,7 @@ const { gradleProgram, gradleRequest } = require('../src/remote/ssh-gradle-runti
 const { pythonCommand } = require('../src/remote/ssh-files-worker');
 const { startSshProcessFixture } = require('./helpers/ssh-process-fixture');
 const { startLinuxOpenSshFixture } = require('./helpers/linux-openssh-fixture');
-const { stageGradle, settings, build, virtualBuild } = require('./helpers/ssh-gradle-fixture');
+const { stageGradle, loadFixtureArtifact, settings, build, virtualBuild } = require('./helpers/ssh-gradle-fixture');
 const { testSource } = require('./helpers/ssh-maven-fixture');
 
 const { ROCKETBRAIN_SSH_PROCESS_TEST_JDK: javaHome, ROCKETBRAIN_SSH_PROCESS_TEST_PYTHON: python,
@@ -36,6 +36,40 @@ test('SSH Gradle validates a conventional build descriptor, fixed tasks and boun
   assert.equal(validGradleResult(outcome, config), true);
   assert.equal(validGradleResult({ ...outcome, taskGraph: [':test', ':test'] }, config), false);
   assert.equal(validGradleResult({ ...outcome, taskGraph: [':buildSrc:run', ':test'] }, config), false);
+});
+
+test('reviewed Gradle artifact fetch retries HTTP 429 from the pinned Maven Central host', async () => {
+  const requested = [], waits = [];
+  let attempt = 0;
+  const bytes = await loadFixtureArtifact('junit/junit/4.13.2/junit-4.13.2.pom', undefined, {
+    async request(url, options) {
+      requested.push([url, options.redirect]);
+      return attempt++ === 0 ? new Response('rate limited', { status: 429 }) :
+        new Response('verified downstream', { status: 200 });
+    },
+    async sleep(ms) { waits.push(ms); }
+  });
+  assert.equal(bytes.toString(), 'verified downstream');
+  assert.deepEqual(waits, [4000]);
+  assert.deepEqual(requested, Array.from({ length: 2 }, () =>
+    ['https://repo.maven.apache.org/maven2/junit/junit/4.13.2/junit-4.13.2.pom', 'error']));
+});
+
+test('reviewed Gradle artifact fetch caps 429 retries and rejects persistent or nontransient HTTP failures', async () => {
+  const waits = [];
+  let attempts = 0;
+  await assert.rejects(loadFixtureArtifact('junit/junit/4.13.2/junit-4.13.2.jar', undefined, {
+    async request() { attempts++; return new Response('rate limited', { status: 429, headers: { 'Retry-After': '60' } }); },
+    async sleep(ms) { waits.push(ms); }
+  }), /429/u);
+  assert.equal(attempts, 5);
+  assert.deepEqual(waits, [20000, 20000, 20000, 20000]);
+  attempts = 0;
+  await assert.rejects(loadFixtureArtifact('junit/junit/4.13.2/junit-4.13.2.jar', undefined, {
+    async request() { attempts++; return new Response('not found', { status: 404 }); },
+    async sleep() { assert.fail('A permanent HTTP error must not be retried.'); }
+  }), /404/u);
+  assert.equal(attempts, 1);
 });
 
 async function until(check, timeout, description) {

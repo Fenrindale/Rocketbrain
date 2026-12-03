@@ -165,7 +165,7 @@ interface DataSourceDialogState {
 	pendingRemovals?: string[];
 	drivers: { id: string; name: string; referenceTier: string; dialogAdapter: string | null; legacyCommand: string | null;
 		rocketbrainDialogStatus: string }[];
-	selected: { profile: Record<string, unknown>; engine: string; passwordPolicy: string;
+	selected: { profile: Record<string, unknown>; revision: string | null; engine: string; passwordPolicy: string;
 		hasSavedPassword: boolean; test: { ok: boolean; database?: string; serverVersion?: string } | null;
 		problems: { kind: string; message: string }[] } | null;
 	passwordPolicies: { id: string; enabled: boolean }[];
@@ -890,6 +890,9 @@ class RocketbrainWorkbench {
 		excluded: string } | undefined;
 	private firstRunJetBrainsSelected = new Set<string>();
 	private firstRunJetBrainsMessage = '';
+	private firstRunJetBrainsSources: { id: string; label: string; older: boolean }[] = [];
+	private firstRunJetBrainsShowOlder = false;
+	private firstRunJetBrainsPreviewSequence = 0;
 	private firstRunJetBrainsApplied: { source: string; count: number } | undefined;
 	private firstRunVSCodeSources: { id: string; label: string }[] = [];
 	private firstRunVSCodePreview: { token: string; source: string;
@@ -1930,6 +1933,7 @@ class RocketbrainWorkbench {
 				const profile = state.selected.profile;
 				const postgreSql = state.selected.engine === 'postgresql';
 				const sqlite = state.selected.engine === 'sqlite';
+				const duckdb = state.selected.engine === 'duckdb';
 				const sqlServer = state.selected.engine === 'sqlserver';
 				const oracle = state.selected.engine === 'oracle';
 				const h2 = state.selected.engine === 'h2';
@@ -1945,7 +1949,7 @@ class RocketbrainWorkbench {
 				const color = makeField('Color', String(profile.color || 'none'), value => { pendingPatch.color = value; }, 'text',
 					['none', 'red', 'orange', 'yellow', 'green', 'blue', 'purple'].map(value => ({ value, label: value })));
 				color.classList.add('rb-datasources-top-color');
-				if (postgreSql || sqlite || sqlServer || oracle || h2) {
+				if (postgreSql || sqlite || duckdb || sqlServer || oracle || h2) {
 					const select = color.children[1] as HTMLSelectElement | undefined;
 					if (select) { select.disabled = true; select.setAttribute('title', 'Color is unavailable for this data source'); }
 				}
@@ -1967,14 +1971,15 @@ class RocketbrainWorkbench {
 				const field = (name: string, key: string, type: 'text' | 'password' | 'number' = 'text') =>
 					fields.append(profileField(name, key, type));
 				if (state.tab === 'General') {
-					if (sqlite) {
+					if (sqlite || duckdb) {
 						const general = this.element('div', 'rb-datasources-general');
 						const row = (first: HTMLElement, second?: HTMLElement) => {
 							const line = this.element('div', 'rb-datasources-general-row');
 							line.append(first); if (second) { line.append(second); line.classList.add('rb-datasources-general-pair'); }
 							general.append(line); return line;
 						};
-						const driver = makeField('Driver', 'SQLite', () => {}, 'text', [{ value: 'SQLite', label: 'SQLite' }]);
+						const driverName = duckdb ? 'DuckDB' : 'SQLite';
+						const driver = makeField('Driver', driverName, () => {}, 'text', [{ value: driverName, label: driverName }]);
 						const driverSelect = driver.children[1] as HTMLSelectElement | undefined;
 						if (driverSelect) driverSelect.disabled = true;
 						row(driver);
@@ -1985,22 +1990,49 @@ class RocketbrainWorkbench {
 						const defaultMode = makeButton('default', () => {});
 						defaultMode.setAttribute('aria-pressed', 'true'); defaultMode.classList.add('rb-datasources-selected');
 						const urlMode = makeButton('URL only', () => {}, false, true);
-						urlMode.title = 'URL only and in-memory SQLite databases are not available in this release.';
+						urlMode.title = duckdb ? 'DuckDB URL-only and in-memory connections are unavailable here.' :
+							'URL only and in-memory SQLite databases are not available in this release.';
 						choices.append(defaultMode, urlMode); connectionRow.append(connectionLabel, choices); general.append(connectionRow);
+						if (duckdb) {
+							const client = profileField('DuckDB CLI', 'client');
+							const pickClient = makeButton('Choose CLI…', () => { void (async () => {
+								if (!await flush()) return;
+								const picked = await this.commands.executeCommand<string>('rocketbrain.connections.duckDbPickClient');
+								if (picked) { pendingPatch.client = picked; await flush(); }
+							})(); });
+							row(client, pickClient);
+						}
 						const file = profileField('File', 'file');
 						const browse = makeButton('Choose File…', () => { void (async () => {
 							if (!await flush()) return;
-							const picked = await this.commands.executeCommand<string>('rocketbrain.connections.sqlitePickFile');
+							const picked = await this.commands.executeCommand<string>(duckdb ?
+								'rocketbrain.connections.duckDbPickFile' : 'rocketbrain.connections.sqlitePickFile');
 							if (picked) { pendingPatch.file = picked; await flush(); }
 						})(); });
 						row(file, browse);
-						const url = makeField('URL', 'jdbc:sqlite:' + String(profile.file || ''), () => {});
-						const urlInput = url.children[1] as HTMLInputElement | undefined;
-						if (urlInput) urlInput.readOnly = true;
-						row(url);
+						if (sqlite) {
+							const url = makeField('URL', 'jdbc:sqlite:' + String(profile.file || ''), () => {});
+							const urlInput = url.children[1] as HTMLInputElement | undefined;
+							if (urlInput) urlInput.readOnly = true;
+							row(url);
+						}
 						const note = this.element('p', 'rb-datasources-note');
-						note.textContent = 'Choose an existing local SQLite file. Test and Save verify a bounded read-only snapshot; new files, WAL mode and URL-only connections are unavailable.';
+						note.textContent = duckdb ?
+							'Choose an existing local DuckDB file and installed DuckDB CLI. Test and Apply verify a bounded read-only connection.' :
+							'Choose an existing local SQLite file. Test and Save verify a bounded read-only snapshot; new files, WAL mode and URL-only connections are unavailable.';
 						general.append(note); fields.append(general);
+						if (duckdb) {
+							const saved = state.dataSources.find(row => row.id === state.selectedId);
+							fields.append(makeButton('Open Read-Only Query', () => { void (async () => {
+								if (!await flush()) return;
+								if (state?.actions.apply) {
+									localError = 'Apply pending data source changes before opening a query.'; render(); return;
+								}
+								const target = { profileId: state?.selectedId, revision: state?.selected?.revision };
+								if (await command('cancel')) await this.commands.executeCommand('rocketbrain.duckdb.openSavedQuery', target);
+							})(); },
+								false, !saved || saved.created || saved.dirty || state.restricted || busy));
+						}
 					} else if (sqlServer || oracle) {
 						const connectionType = oracle && profile.connectionType === 'service' ? 'service' : 'sid';
 						const general = this.element('div', 'rb-datasources-general');
@@ -2264,9 +2296,10 @@ class RocketbrainWorkbench {
 						fields.append(general);
 					}
 				} else if (state.tab === 'Options') {
-					if (sqlite) {
+					if (sqlite || duckdb) {
 						const note = this.element('p', 'rb-datasources-note');
-						note.textContent = 'SQLite file options beyond the read-only local snapshot are unavailable.';
+						note.textContent = duckdb ? 'This DuckDB file uses a bounded read-only CLI session; additional options are unavailable.' :
+							'SQLite file options beyond the read-only local snapshot are unavailable.';
 						fields.append(note);
 					} else if (oracle) {
 						const note = this.element('p', 'rb-datasources-note');
@@ -2282,9 +2315,10 @@ class RocketbrainWorkbench {
 							['none', 'red', 'orange', 'yellow', 'green', 'blue', 'purple'].map(value => ({ value, label: value }))));
 					}
 				} else if (state.tab === 'SSH/SSL') {
-					if (sqlite) {
+					if (sqlite || duckdb) {
 						const note = this.element('p', 'rb-datasources-note');
-						note.textContent = 'This local SQLite file does not use a network tunnel or TLS.';
+						note.textContent = duckdb ? 'This local DuckDB file does not use a network tunnel or TLS.' :
+							'This local SQLite file does not use a network tunnel or TLS.';
 						fields.append(note);
 					} else if (sqlServer || oracle || h2) {
 						const note = this.element('p', 'rb-datasources-note');
@@ -2313,19 +2347,21 @@ class RocketbrainWorkbench {
 					note.textContent = 'Additional SSH and certificate settings require further integration.'; fields.append(note);
 					}
 				} else if (state.tab === 'Schemas') {
-					if (!sqlite && !sqlServer && !oracle && !h2) field('Database', 'database');
+					if (!sqlite && !duckdb && !sqlServer && !oracle && !h2) field('Database', 'database');
 					if (postgreSql) field('Schema', 'schema');
 					const note = this.element('p', 'rb-datasources-note');
 					note.textContent = h2 ? 'The H2 Explorer shows observed ordinary tables; schema selection is unavailable.' :
 						oracle ? 'Oracle schema selection is unavailable; the connected Explorer lists returned objects.' :
+							duckdb ? 'The bounded DuckDB query session reads observed local schemas.' :
 							sqlite ? 'Only the main schema of this local SQLite snapshot is available.' :
 							sqlServer ? 'The selected SQL Server database is set on General. Additional schema selection is unavailable.' :
 						postgreSql ? 'The approved PostgreSQL profile uses this one schema.' :
 						'Additional schema selection is not available in this dialog yet.'; fields.append(note);
 				} else {
-					if (sqlite) {
+					if (sqlite || duckdb) {
 						const note = this.element('p', 'rb-datasources-note');
-						note.textContent = 'Driver downloads and additional SQLite connection properties are unavailable.';
+						note.textContent = duckdb ? 'Choose an already installed DuckDB CLI on General. Driver downloads are unavailable.' :
+							'Driver downloads and additional SQLite connection properties are unavailable.';
 						fields.append(note);
 					} else if (oracle) {
 						field('Driver JAR', 'jar');
@@ -4813,6 +4849,7 @@ class RocketbrainWorkbench {
 			event.preventDefault();
 			event.stopImmediatePropagation();
 			if (event.key === 'Escape') {
+				if (this.firstRunView === 'jetbrains-preview') this.discardFirstRunJetBrainsPreview();
 				if (this.firstRunView !== 'choices' && this.firstRunView !== 'vscode-applied' && this.firstRunView !== 'jetbrains-applied') this.renderFirstRun('choices');
 				else if (this.firstRunManual) this.closeFirstRun();
 				else this.firstRunButtons[0]?.focus();
@@ -4905,12 +4942,39 @@ class RocketbrainWorkbench {
 		if (this.firstRunOverlay === overlay) this.renderFirstRun('vscode-applied');
 	}
 
-	private async previewFirstRunJetBrains(): Promise<void> {
+	private async loadFirstRunJetBrainsSources(): Promise<void> {
 		const overlay = this.firstRunOverlay;
+		this.firstRunJetBrainsPreviewSequence++;
+		this.firstRunJetBrainsSources = [];
+		this.firstRunJetBrainsMessage = 'Looking for IntelliJ IDEA and DataGrip settings…';
+		this.renderFirstRun('jetbrains');
+		try {
+			const sources = await this.commands.executeCommand<{ id: string; label: string; older: boolean }[]>(
+				'rocketbrain.desktop.jetbrainsCodeStyle.sources');
+			if (this.firstRunOverlay !== overlay) return;
+			this.firstRunJetBrainsSources = Array.isArray(sources) ? sources : [];
+			this.firstRunJetBrainsMessage = this.firstRunJetBrainsSources.length
+				? 'Choose an IDE profile to review its supported settings.'
+				: 'No IntelliJ IDEA or DataGrip settings profile was found on this computer.';
+		} catch (error) {
+			if (this.firstRunOverlay !== overlay) return;
+			this.firstRunJetBrainsMessage = `Settings could not be inspected: ${String(error)}`;
+		}
+		if (this.firstRunView === 'jetbrains') this.renderFirstRun('jetbrains');
+	}
+
+	private async previewFirstRunJetBrains(command = 'rocketbrain.desktop.jetbrainsCodeStyle.chooseAndPreview', sourceId?: string): Promise<void> {
+		const overlay = this.firstRunOverlay;
+		const sequence = ++this.firstRunJetBrainsPreviewSequence;
 		try {
 			const preview = await this.commands.executeCommand<typeof this.firstRunJetBrainsPreview>(
-				'rocketbrain.desktop.jetbrainsCodeStyle.chooseAndPreview');
-			if (this.firstRunOverlay !== overlay || !preview) return;
+				command, sourceId);
+			if (this.firstRunOverlay !== overlay || this.firstRunView !== 'jetbrains' ||
+				this.firstRunJetBrainsPreviewSequence !== sequence) {
+				if (typeof preview?.token === 'string') this.cancelFirstRunJetBrainsPreviewToken(preview.token);
+				return;
+			}
+			if (!preview) return;
 			if (!Array.isArray(preview.entries) || typeof preview.token !== 'string') {
 				throw new Error('The code style preview was unavailable.');
 			}
@@ -4919,7 +4983,8 @@ class RocketbrainWorkbench {
 			this.firstRunJetBrainsMessage = '';
 			this.renderFirstRun('jetbrains-preview');
 		} catch (error) {
-			if (this.firstRunOverlay !== overlay) return;
+			if (this.firstRunOverlay !== overlay || this.firstRunView !== 'jetbrains' ||
+				this.firstRunJetBrainsPreviewSequence !== sequence) return;
 			this.firstRunJetBrainsMessage = `Code style could not be inspected: ${String(error)}`;
 			this.renderFirstRun('jetbrains');
 		}
@@ -4944,9 +5009,23 @@ class RocketbrainWorkbench {
 		}
 	}
 
+	private discardFirstRunJetBrainsPreview(): void {
+		const token = this.firstRunJetBrainsPreview?.token;
+		this.firstRunJetBrainsPreview = undefined;
+		this.firstRunJetBrainsSelected.clear();
+		if (token) this.cancelFirstRunJetBrainsPreviewToken(token);
+	}
+
+	private cancelFirstRunJetBrainsPreviewToken(token: string): void {
+		void Promise.resolve().then(() =>
+			this.commands.executeCommand('rocketbrain.desktop.jetbrainsCodeStyle.cancel', token))
+			.catch(() => undefined);
+	}
+
 	private renderFirstRun(view: 'choices' | 'jetbrains' | 'jetbrains-preview' | 'jetbrains-applied' | 'vscode' | 'vscode-preview' | 'vscode-applied' | 'other'): void {
 		const panel = this.firstRunPanel;
 		if (!panel) return;
+		if (this.firstRunView === 'jetbrains' && view !== 'jetbrains') this.firstRunJetBrainsPreviewSequence++;
 		this.firstRunView = view;
 		panel.classList.toggle('rb-first-run-review', view === 'vscode-preview' || view === 'jetbrains-preview');
 		this.firstRunButtons = [];
@@ -4961,7 +5040,7 @@ class RocketbrainWorkbench {
 		const footer = this.element('div', 'rb-first-run-footer');
 		let first: HTMLButtonElement | undefined;
 		if (view === 'choices') {
-			const jetbrains = this.firstRunButton('JetBrains IDEs', 'rb-first-run-source', () => this.renderFirstRun('jetbrains'));
+			const jetbrains = this.firstRunButton('JetBrains IDEs', 'rb-first-run-source', () => this.loadFirstRunJetBrainsSources());
 			const vscode = this.firstRunButton('Visual Studio Code', 'rb-first-run-source', () => this.loadFirstRunVSCodeSources());
 			first = jetbrains;
 			actions.append(jetbrains, vscode,
@@ -4970,10 +5049,22 @@ class RocketbrainWorkbench {
 		} else if (view === 'jetbrains' || view === 'jetbrains-preview') {
 			const detail = this.element('p', 'rb-first-run-detail');
 			detail.textContent = view === 'jetbrains'
-				? 'Export an IDE-level code style as EditorConfig in IntelliJ IDEA or DataGrip, then choose that file. Existing profiles and settings stay in place until you review and import selected preferences.'
+				? 'Choose a detected IDE profile or an exported settings file. Review supported settings before importing.'
 				: `From ${this.firstRunJetBrainsPreview?.source ?? 'exported EditorConfig'}: choose which supported preferences to import.`;
 			main.append(detail);
 			if (view === 'jetbrains') {
+				for (const source of this.firstRunJetBrainsSources.filter(item => this.firstRunJetBrainsShowOlder || !item.older)) {
+					actions.append(this.firstRunButton(source.label, 'rb-first-run-source', () =>
+						this.previewFirstRunJetBrains('rocketbrain.desktop.jetbrainsCodeStyle.previewProfile', source.id)));
+				}
+				if (this.firstRunJetBrainsSources.some(item => item.older) && !this.firstRunJetBrainsShowOlder) {
+					actions.append(this.firstRunButton('Other Options', 'rb-first-run-link', () => {
+						this.firstRunJetBrainsShowOlder = true;
+						this.renderFirstRun('jetbrains');
+					}));
+				}
+				actions.append(this.firstRunButton('Choose Exported Settings ZIP…', 'rb-first-run-source', () =>
+					this.previewFirstRunJetBrains('rocketbrain.desktop.jetbrainsCodeStyle.chooseArchiveAndPreview')));
 				actions.append(this.firstRunButton('Choose Exported Code Style…', 'rb-first-run-source', () => this.previewFirstRunJetBrains()));
 			} else {
 				const preview = this.firstRunJetBrainsPreview;
@@ -5009,7 +5100,10 @@ class RocketbrainWorkbench {
 				error.textContent = this.firstRunJetBrainsMessage;
 				main.append(error);
 			}
-			const back = this.firstRunButton('Back', 'rb-first-run-link', () => this.renderFirstRun(view === 'jetbrains-preview' ? 'jetbrains' : 'choices'));
+			const back = this.firstRunButton('Back', 'rb-first-run-link', () => {
+				if (view === 'jetbrains-preview') this.discardFirstRunJetBrainsPreview();
+				this.renderFirstRun(view === 'jetbrains-preview' ? 'jetbrains' : 'choices');
+			});
 			first = back;
 			actions.prepend(back);
 			actions.append(this.firstRunButton(this.firstRunManual ? 'Cancel' : 'Continue without Import', 'rb-first-run-link', () => this.completeFirstRun()));
@@ -5125,6 +5219,8 @@ class RocketbrainWorkbench {
 
 	private closeFirstRun(): void {
 		const manualFocus = this.manualFirstRunFocus;
+		this.firstRunJetBrainsPreviewSequence++;
+		this.discardFirstRunJetBrainsPreview();
 		this.firstRunOverlay?.remove();
 		this.firstRunOverlay = undefined;
 		this.firstRunPanel = undefined;
@@ -5139,6 +5235,8 @@ class RocketbrainWorkbench {
 		this.firstRunJetBrainsPreview = undefined;
 		this.firstRunJetBrainsApplied = undefined;
 		this.firstRunJetBrainsMessage = '';
+		this.firstRunJetBrainsSources = [];
+		this.firstRunJetBrainsShowOlder = false;
 		this.firstRunJetBrainsSelected.clear();
 		this.restoreFirstRunFocus();
 		manualFocus?.focus?.();

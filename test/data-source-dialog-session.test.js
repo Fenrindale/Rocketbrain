@@ -44,7 +44,8 @@ test('51 official provider tiers remain separate from central dialog implementat
  assert.equal(providers.filter(row=>row.referenceTier==='complete').length,29);
  assert.equal(providers.filter(row=>row.referenceTier==='basic').length,22);
  assert.deepEqual(providers.filter(row=>row.dialogAdapter).map(row=>row.name),
-  ['H2','MariaDB','Microsoft SQL Server','MySQL','Oracle','PostgreSQL','SQLite']);
+  ['DuckDB','H2','MariaDB','Microsoft SQL Server','MySQL','Oracle','PostgreSQL','SQLite']);
+ assert.equal(providerFor('DuckDB').rocketbrainDialogStatus,'duckdb-file-central');
  assert.equal(providerFor('H2').rocketbrainDialogStatus,'h2-jdbc-central');
  assert.equal(providerFor('PostgreSQL').rocketbrainDialogStatus,'jdbc-central');
  assert.equal(providerFor('SQLite').rocketbrainDialogStatus,'sqlite-file-central');

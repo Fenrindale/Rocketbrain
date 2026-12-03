@@ -44,9 +44,15 @@ test('high-impact bounded dialogs stay separate from related host commands', () 
   assert.equal(byId.get('P0-SCREEN-037').sourceGateAudit.surface.status, 'host');
 });
 
-test('Data Source screen keeps seven bounded families distinct from 51 vendor parity gates', () => {
+test('Data Source screen keeps bounded routes distinct from 51 provider acceptance gates', () => {
   const source = byId.get('P0-SCREEN-030');
-  assert.match(source.largestGap, /seven|MySQL, MariaDB, PostgreSQL, SQLite, SQL Server, Oracle and H2/);
+  const matrix = JSON.parse(fs.readFileSync(path.resolve(__dirname,
+    '../docs/datagrip-provider-source-matrix-062.json'), 'utf8'));
+  assert.equal(matrix.counts.centralConnectionRoutes, 8);
+  assert.equal(matrix.counts.separateOnlyConnectionRoutes, 1);
+  assert.equal(matrix.counts.noProviderSpecificRoute, 42);
+  assert.match(source.largestGap, /Eight provider families/);
+  assert.match(source.largestGap, /MongoDB has a separate-only route, and 42 families/);
   assert.equal(source.sourceStatus, 'partial');
   const census = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../docs/feature-status.json'), 'utf8'));
   assert.equal(census.requirementsCensusCurrent.selectedP0ScreenGates, 315);
