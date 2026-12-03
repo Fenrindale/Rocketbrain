@@ -11,11 +11,11 @@ function event() {
     emit(value) { for (const handler of handlers) handler(value); } };
 }
 
-function fixture(t) {
+function fixture(t, options = {}) {
   const started = event(), terminated = event(), changed = event();
   const calls = [], stopped = [], providers = new Map();
   let type, factory, mode = 'intellij';
-  const config = { id: 'saved', name: 'Owned fixture', mainClass: 'fixture.App', env: { PASSWORD: 'hidden' } };
+  const config = { id: 'saved', name: 'Owned fixture', mainClass: 'fixture.App', env: { PASSWORD: 'RUN_TOOL_SECRET_SENTINEL' } };
   const sessions = { known: 'rocketbrain-java', debug: 'rocketbrain-java', foreign: 'other' };
   const vscode = {
     workspace: { isTrusted: true, onDidChangeWorkspaceFolders: changed.subscribe },
@@ -27,9 +27,10 @@ function fixture(t) {
       showErrorMessage(error) { assert.fail(error); } }
   };
   const tool = registerJavaRunTools(vscode, {
-    workbench: { listRunConfigurations: () => [config], runConfigurationForSession: session => session.id === 'known' ? config.id : undefined },
+    workbench: { listRunConfigurations: () => options.configurations || [config], runConfigurationForSession: session => session.id === 'known' ? config.id : undefined },
     getMode: () => mode,
-    backgroundTasks: { listActive: () => [{ label: 'Maven · compile', state: 'Running' }] }
+    backgroundTasks: { listActive: () => [{ label: 'Maven · compile', state: 'Running' }] },
+    springRuntime: options.springRuntime, resolveActuatorPid: options.resolveActuatorPid,
   });
   t.after(() => tool.dispose());
   assert.equal(type, 'rocketbrain-java');
@@ -71,11 +72,11 @@ test('Run shows output and status of its Java launch while Services groups owned
   assert.deepEqual(run.snapshot().sessions[0], { id: 'known', label: 'known', state: 'Running',
     output: 'hello from the run\nstderr from the run\n', canStop: true, canRerun: false });
   assert.deepEqual(host.calls, [[runViewId + '.focus', { preserveFocus: true }]]);
-  assert.deepEqual(services.snapshot().configurations, [{ id: 'saved', label: 'Owned fixture', mainClass: 'fixture.App' }]);
+  assert.deepEqual(services.snapshot().configurations, [{ id: 'saved', label: 'Owned fixture', mainClass: 'fixture.App', springBoot: false }]);
   assert.deepEqual(services.snapshot().tasks, [{ label: 'Maven · compile', state: 'Running' }]);
   assert.deepEqual(services.snapshot().sessions.map(item => item.label), ['debug', 'known']);
   assert.match(run.view.webview.html, /default-src 'none'/);
-  assert.doesNotMatch(run.view.webview.html, /hello from the run|hidden/);
+  assert.doesNotMatch(run.view.webview.html, /hello from the run|RUN_TOOL_SECRET_SENTINEL/);
 });
 
 test('Stop acts on one compatible active session and completed launches can rerun only their current saved configuration', async t => {
@@ -121,4 +122,58 @@ test('retention bounds app output and completed sessions without changing the ac
   assert.equal(sessions[0].state, 'Failed');
   assert.match(sessions.at(-1).output, /^\[Earlier output omitted\]\nx+tail$/);
   assert.equal(sessions.at(-1).canStop, true);
+});
+
+test('Services links Actuator observations only to the owned live Spring process and exposes backed actions', async t => {
+  const change = event();
+  let snapshot = { state: 'disconnected', baseUrl: null };
+  let socketPid = 4312;
+  const host = fixture(t, {
+    configurations: [{ id: 'saved', name: 'Boot app', mainClass: 'fixture.App', springBoot: {} }],
+    springRuntime: { onDidChange: change.subscribe, snapshot: () => snapshot },
+    resolveActuatorPid: async () => socketPid,
+  });
+  const services = host.view(servicesViewId);
+  const known = () => services.snapshot().sessions.find(row => row.id === 'known');
+  const app = host.launch('known', { noDebug: true,
+    __rocketbrainWorkbenchRunId: 'run-1', __rocketbrainSpringBootLaunch: true });
+  app.tracker.onDidSendMessage({ type: 'event', event: 'process', body: { systemProcessId: 4312 } });
+  snapshot = { state: 'connected', baseUrl: 'http://127.0.0.1:9090/actuator', fetchedAt: new Date(Date.now() + 1000).toISOString(),
+    counts: { beans: 1, mappings: 1, propertyKeys: 1 },
+    contexts: [{ id: 'app', beans: [{ name: 'service', type: 'demo.Service' }] }],
+    mappings: [{ methods: ['GET'], paths: ['/ready'], handlerMethod: 'ready' }],
+    environment: { sources: [{ name: 'system', keys: ['APP_MODE'] }] },
+    endpoints: { beans: { state: 'available' }, mappings: { state: 'available' }, env: { state: 'available' } } };
+  snapshot = { ...snapshot, fetchedAt: new Date(Date.now() - 1000).toISOString() };
+  change.emit(snapshot);
+  await tick();
+  assert.equal(known().spring.linked, false, 'an older Actuator snapshot must not follow a new process');
+  snapshot = { ...snapshot, fetchedAt: new Date(Date.now() + 1000).toISOString() };
+  change.emit(snapshot);
+  await tick();
+  assert.deepEqual(services.snapshot().configurations.map(row => row.springBoot), [true]);
+  const linked = known().spring;
+  assert.equal(linked.linked, true);
+  assert.equal(linked.pid, 4312);
+  assert.deepEqual(linked.beans, ['service · demo.Service']);
+  const unowned = host.launch('unowned', { __rocketbrainWorkbenchRunId: 'spoofed',
+    __rocketbrainSpringBootLaunch: true });
+  unowned.tracker.onDidSendMessage({ type: 'event', event: 'process', body: { systemProcessId: 4312 } });
+  assert.equal(services.snapshot().sessions[0].spring, undefined);
+  services.send({ action: 'spring-health', id: 'known' });
+  services.send({ action: 'spring-beans', id: 'known' });
+  services.send({ action: 'spring-refresh', id: 'known' });
+  await tick();
+  assert.deepEqual(host.calls.slice(-3).map(call => call[0]), [
+    'rocketbrain.spring.runtimeHealth', 'rocketbrain.spring.runtimeBeans', 'rocketbrain.spring.refreshRuntime']);
+  socketPid = 9000;
+  snapshot = { ...snapshot, fetchedAt: new Date(Date.now() + 2000).toISOString() };
+  change.emit(snapshot);
+  await tick();
+  assert.equal(known().spring.linked, false);
+  services.send({ action: 'spring-beans', id: 'known' });
+  await tick();
+  assert.equal(host.calls.filter(call => call[0] === 'rocketbrain.spring.runtimeBeans').length, 1);
+  host.terminated.emit(app.session);
+  assert.equal(known().spring.linked, false);
 });

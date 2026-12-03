@@ -2,6 +2,8 @@
 
 const { randomBytes } = require('node:crypto');
 const { runToolsHtml } = require('./run-tools-view');
+const { marker, springMarker } = require('./spring-launch');
+const { localActuatorPid, springServiceSummary, validPid } = require('./spring-services');
 
 const runViewId = 'rocketbrain.java.runTool';
 const servicesViewId = 'rocketbrain.java.servicesTool';
@@ -9,18 +11,20 @@ const javaType = 'rocketbrain-java';
 const outputLimit = 64 * 1024;
 const historyLimit = 12;
 
-function registerJavaRunTools(vscode, { workbench, getMode, backgroundTasks }) {
+function registerJavaRunTools(vscode, { workbench, getMode, backgroundTasks, springRuntime,
+  resolveActuatorPid = localActuatorPid }) {
   const records = new Map();
   const views = new Map();
   const viewSubscriptions = new Set();
   let disposed = false;
   let refreshTimer;
   let preferred;
+  let runtimeEpoch = 0, runtimeLink;
 
   const isJava = () => !disposed && getMode() === 'intellij' && vscode.workspace.isTrusted;
   function activeConfigurations() {
     try { return workbench.listRunConfigurations().map(config => ({
-      id: config.id, label: config.name, mainClass: config.mainClass
+      id: config.id, label: config.name, mainClass: config.mainClass, springBoot: Boolean(config.springBoot)
     })); }
     catch { return []; }
   }
@@ -32,7 +36,10 @@ function registerJavaRunTools(vscode, { workbench, getMode, backgroundTasks }) {
       id: record.session.id, label: record.label, state: record.state,
       output: (record.truncated ? '[Earlier output omitted]\n' : '') + record.output,
       canStop: !record.finished && record.state !== 'Stopping',
-      canRerun: record.finished && configurations.some(config => config.id === record.configurationId)
+      canRerun: record.finished && configurations.some(config => config.id === record.configurationId),
+      ...(services && record.springBoot ? { spring: runtimeLink?.sessionId === record.session.id
+        ? { linked: true, ...runtimeLink.summary }
+        : { linked: false, pid: record.pid || null } } : {})
     })) : [];
     return { type: 'java-run-tools-state', sessions, preferred,
       configurations: services ? configurations : [], tasks: services && isJava() ? backgroundTasks?.listActive?.('java') ?? [] : [] };
@@ -50,6 +57,28 @@ function registerJavaRunTools(vscode, { workbench, getMode, backgroundTasks }) {
     }, 40);
   }
 
+  async function linkRuntime(snapshot = springRuntime?.snapshot?.()) {
+    const epoch = ++runtimeEpoch;
+    runtimeLink = undefined;
+    refresh();
+    if (!isJava() || !snapshot || !['connected', 'partial'].includes(snapshot.state) || !snapshot.baseUrl) return;
+    const eligible = [...records.values()].filter(record => record.springBoot && !record.finished && validPid(record.pid));
+    if (!eligible.length) return;
+    let pid;
+    try { pid = await resolveActuatorPid(snapshot.baseUrl); } catch { return; }
+    if (disposed || epoch !== runtimeEpoch || !validPid(pid)) return;
+    const current = springRuntime?.snapshot?.();
+    if (current?.baseUrl !== snapshot.baseUrl || current?.fetchedAt !== snapshot.fetchedAt ||
+        !['connected', 'partial'].includes(current.state)) return;
+    const observedAt = Date.parse(current.fetchedAt);
+    const matches = eligible.filter(record => records.get(record.session.id) === record &&
+      !record.finished && record.pid === pid && Number.isFinite(observedAt) &&
+      observedAt >= record.pidObservedAt);
+    if (matches.length !== 1) return;
+    runtimeLink = { sessionId: matches[0].session.id, summary: springServiceSummary(current, pid) };
+    refresh();
+  }
+
   function recordFor(session) {
     if (disposed || !session?.id || session.type !== javaType || typeof session.configuration?.debugServer === 'number') return;
     const folder = session.workspaceFolder?.uri.toString();
@@ -57,7 +86,9 @@ function registerJavaRunTools(vscode, { workbench, getMode, backgroundTasks }) {
     let record = records.get(session.id);
     if (record) return record.session === session ? record : undefined;
     record = { session, label: String(session.name || 'Java application').slice(0, 200),
-      noDebug: session.configuration?.noDebug === true, state: 'Starting', output: '', finished: false };
+      noDebug: session.configuration?.noDebug === true, state: 'Starting', output: '', finished: false,
+      springCandidate: session.configuration?.[springMarker] === true &&
+        typeof session.configuration?.[marker] === 'string', springBoot: false };
     records.set(session.id, record);
     refresh();
     return record;
@@ -66,6 +97,7 @@ function registerJavaRunTools(vscode, { workbench, getMode, backgroundTasks }) {
   function finish(record, failure = false) {
     if (records.get(record.session.id) !== record) return;
     record.finished = true;
+    if (runtimeLink?.sessionId === record.session.id) { runtimeEpoch++; runtimeLink = undefined; }
     if (failure || record.state !== 'Failed') record.state = failure ? 'Failed' : 'Finished';
     const history = [...records.values()].filter(item => item.finished);
     for (const old of history.slice(0, Math.max(0, history.length - historyLimit))) records.delete(old.session.id);
@@ -92,7 +124,11 @@ function registerJavaRunTools(vscode, { workbench, getMode, backgroundTasks }) {
           else if (!record.finished && record.state === 'Starting') record.state = 'Running';
         }
         if (message.type === 'event') {
-          if (message.event === 'output' && ['stdout', 'stderr'].includes(message.body?.category) &&
+          if (message.event === 'process' && record.springCandidate && validPid(message.body?.systemProcessId)) {
+            record.pid = message.body.systemProcessId;
+            record.pidObservedAt = Date.now();
+            if (record.springBoot) void linkRuntime();
+          } else if (message.event === 'output' && ['stdout', 'stderr'].includes(message.body?.category) &&
               typeof message.body.output === 'string') {
             record.truncated ||= record.output.length + message.body.output.length > outputLimit;
             record.output = (record.output + message.body.output.slice(-outputLimit)).slice(-outputLimit);
@@ -121,6 +157,17 @@ function registerJavaRunTools(vscode, { workbench, getMode, backgroundTasks }) {
     }
     if (typeof message.id !== 'string') return;
     const record = records.get(message.id);
+    if (kind === 'services' && record?.springBoot && !record.finished && message.action === 'spring-connect') {
+      await vscode.commands.executeCommand('rocketbrain.spring.connectRuntime');
+      return;
+    }
+    if (kind === 'services' && runtimeLink?.sessionId === record?.session.id &&
+        ['spring-refresh', 'spring-health', 'spring-beans'].includes(message.action)) {
+      await vscode.commands.executeCommand({ 'spring-refresh': 'rocketbrain.spring.refreshRuntime',
+        'spring-health': 'rocketbrain.spring.runtimeHealth',
+        'spring-beans': 'rocketbrain.spring.runtimeBeans' }[message.action]);
+      return;
+    }
     if (message.action === 'stop' && record && !record.finished && record.state !== 'Stopping' && (kind === 'services' || record.noDebug)) {
       const previous = record.state;
       record.state = 'Stopping';
@@ -170,14 +217,24 @@ function registerJavaRunTools(vscode, { workbench, getMode, backgroundTasks }) {
     vscode.debug.registerDebugAdapterTrackerFactory(javaType, { createDebugAdapterTracker: track }),
     vscode.debug.onDidStartDebugSession(session => {
       const record = recordFor(session);
-      if (record) record.configurationId = workbench.runConfigurationForSession(session);
+      if (record) {
+        record.configurationId = workbench.runConfigurationForSession(session);
+        record.springBoot = record.springCandidate && activeConfigurations().some(config =>
+          config.id === record.configurationId && config.springBoot);
+        if (record.springBoot && validPid(record.pid)) void linkRuntime();
+      }
       refresh();
     }),
     vscode.debug.onDidTerminateDebugSession(session => {
       const record = records.get(session.id);
       if (record?.session === session) finish(record);
     }),
-    vscode.workspace.onDidChangeWorkspaceFolders(() => { records.clear(); preferred = undefined; refresh(); })];
+    vscode.workspace.onDidChangeWorkspaceFolders(() => {
+      records.clear(); preferred = undefined; runtimeEpoch++; runtimeLink = undefined; refresh();
+    })];
+  if (springRuntime?.onDidChange) subscriptions.push(springRuntime.onDidChange(snapshot => {
+    void linkRuntime(snapshot);
+  }));
   if (backgroundTasks?.onDidChange) subscriptions.push(backgroundTasks.onDidChange(refresh));
   if (workbench.onDidChange) subscriptions.push(workbench.onDidChange(refresh));
   return { refresh, dispose() {
