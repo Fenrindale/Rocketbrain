@@ -978,7 +978,237 @@
           "driver download failure and alternate-driver outcomes",
           "Test/Apply/OK/Cancel/Escape and error-state retention",
           "credential policy and selected-schema persistence after restart"
-        ]
+        ],
+        "referenceArticleHtmlSha256": "04c9812822871e05c98bc78980857898e58a084cb7081a0aeac6f3aeced8650b",
+        "documentedBranchAcceptanceCases": [
+          {
+            "id": "DG-PROV-CONNECT-018/mode/tcp",
+            "connectionTypeKey": "tcp",
+            "documentedConnectionTypeLabel": "Default",
+            "documentedFieldNames": [
+              "Host",
+              "Port",
+              "Database",
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [
+              "User & Password",
+              "No auth"
+            ],
+            "authenticationEvidence": "listed-in-provider-article",
+            "documentedUrlBehavior": "generated from separate fields and editable",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/mariadb.html",
+            "sourceArticleHtmlSha256": "04c9812822871e05c98bc78980857898e58a084cb7081a0aeac6f3aeced8650b",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "Default",
+                  "fieldNames": [
+                    "Host",
+                    "Port",
+                    "Database",
+                    "URL"
+                  ]
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [
+                    "User & Password",
+                    "No auth"
+                  ],
+                  "evidence": "listed"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "generated from separate fields and editable"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": null,
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": null,
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          },
+          {
+            "id": "DG-PROV-CONNECT-018/mode/unix-socket",
+            "connectionTypeKey": "unix-socket",
+            "documentedConnectionTypeLabel": "Unix Socket",
+            "documentedFieldNames": [
+              "Socket",
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [
+              "User & Password",
+              "No auth"
+            ],
+            "authenticationEvidence": "listed-in-provider-article",
+            "documentedUrlBehavior": "socket path entered directly or through file chooser",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/mariadb.html",
+            "sourceArticleHtmlSha256": "04c9812822871e05c98bc78980857898e58a084cb7081a0aeac6f3aeced8650b",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "Unix Socket",
+                  "fieldNames": [
+                    "Socket",
+                    "URL"
+                  ]
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [
+                    "User & Password",
+                    "No auth"
+                  ],
+                  "evidence": "listed"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "socket path entered directly or through file chooser"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": null,
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": null,
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          },
+          {
+            "id": "DG-PROV-CONNECT-018/mode/url-only",
+            "connectionTypeKey": "url-only",
+            "documentedConnectionTypeLabel": "URL only",
+            "documentedFieldNames": [
+              "User",
+              "Password",
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [
+              "User & Password",
+              "No auth"
+            ],
+            "authenticationEvidence": "listed-in-provider-article",
+            "documentedUrlBehavior": "URL used as entered",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/mariadb.html",
+            "sourceArticleHtmlSha256": "04c9812822871e05c98bc78980857898e58a084cb7081a0aeac6f3aeced8650b",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "URL only",
+                  "fieldNames": [
+                    "User",
+                    "Password",
+                    "URL"
+                  ]
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [
+                    "User & Password",
+                    "No auth"
+                  ],
+                  "evidence": "listed"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "URL used as entered"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": null,
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": null,
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          }
+        ],
+        "originalInitialGeneralObservation": {
+          "evidenceKind": "craft-cli-original-initial-general-only",
+          "sourceFile": "docs/datagrip-mysql-mariadb-default-dialog-cli-observation-20261203.md",
+          "name": "@localhost",
+          "driver": "MariaDB Not downloaded",
+          "driverDownloadVisible": true,
+          "problemsIndicator": "1",
+          "connectionTypeDisplayed": "default",
+          "host": "localhost",
+          "port": "3306",
+          "user": "",
+          "database": "",
+          "authentication": "User & Password",
+          "save": "Forever",
+          "url": "jdbc:mariadb://localhost:3306",
+          "actionsVisible": [
+            "Test Connection",
+            "OK",
+            "Cancel",
+            "Apply"
+          ],
+          "unobservedResults": [
+            "Connection type selection",
+            "Authentication selection",
+            "Driver Download",
+            "field edit",
+            "Test Connection",
+            "OK",
+            "Cancel",
+            "Apply"
+          ]
+        }
       },
       "gates": {
         "entryPoint": {
@@ -1174,6 +1404,151 @@
           "driver download and jTds/native driver differences",
           "Test/Apply/OK/Cancel/Escape and error-state retention",
           "credential policy and selected-database/schema persistence after restart"
+        ],
+        "referenceArticleHtmlSha256": "374c9e00c9a238cca0e4cf0a61df32d358e249eda3ba96b41bb15ad6c48c0d10",
+        "documentedBranchAcceptanceCases": [
+          {
+            "id": "DG-PROV-CONNECT-019/mode/default",
+            "connectionTypeKey": "default",
+            "documentedConnectionTypeLabel": "Default",
+            "documentedFieldNames": [
+              "Host",
+              "Port",
+              "Instance",
+              "Database",
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [
+              "User & Password",
+              "Kerberos",
+              "No auth",
+              "Domain credentials"
+            ],
+            "authenticationEvidence": "listed-in-provider-article",
+            "documentedUrlBehavior": "generated from separate fields and editable",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/microsoft-sql-server.html",
+            "sourceArticleHtmlSha256": "374c9e00c9a238cca0e4cf0a61df32d358e249eda3ba96b41bb15ad6c48c0d10",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "Default",
+                  "fieldNames": [
+                    "Host",
+                    "Port",
+                    "Instance",
+                    "Database",
+                    "URL"
+                  ]
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [
+                    "User & Password",
+                    "Kerberos",
+                    "No auth",
+                    "Domain credentials"
+                  ],
+                  "evidence": "listed"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "generated from separate fields and editable"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": null,
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": null,
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          },
+          {
+            "id": "DG-PROV-CONNECT-019/mode/url-only",
+            "connectionTypeKey": "url-only",
+            "documentedConnectionTypeLabel": "URL only",
+            "documentedFieldNames": [
+              "User",
+              "Password",
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [
+              "User & Password",
+              "Kerberos",
+              "No auth",
+              "Domain credentials"
+            ],
+            "authenticationEvidence": "listed-in-provider-article",
+            "documentedUrlBehavior": "URL used as entered",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/microsoft-sql-server.html",
+            "sourceArticleHtmlSha256": "374c9e00c9a238cca0e4cf0a61df32d358e249eda3ba96b41bb15ad6c48c0d10",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "URL only",
+                  "fieldNames": [
+                    "User",
+                    "Password",
+                    "URL"
+                  ]
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [
+                    "User & Password",
+                    "Kerberos",
+                    "No auth",
+                    "Domain credentials"
+                  ],
+                  "evidence": "listed"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "URL used as entered"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": null,
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": null,
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          }
         ]
       },
       "gates": {
@@ -1354,6 +1729,151 @@
           "driver download and custom-driver failures",
           "Test/Apply/OK/Cancel/Escape and error-state retention",
           "credential policy and selected-database/schema persistence after restart"
+        ],
+        "referenceArticleHtmlSha256": "6ab834e6d07bb58e9ad241197adc298d5935e2623d64f0813171d98a82ebb480",
+        "documentedBranchAcceptanceCases": [
+          {
+            "id": "DG-PROV-CONNECT-020/mode/default",
+            "connectionTypeKey": "default",
+            "documentedConnectionTypeLabel": "Default",
+            "documentedFieldNames": [
+              "Instance",
+              "Database",
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [
+              "User & Password",
+              "Windows credentials",
+              "Kerberos",
+              "No auth",
+              "Domain credentials"
+            ],
+            "authenticationEvidence": "listed-in-provider-article",
+            "documentedUrlBehavior": "generated from local instance and database fields and editable",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/connecting-to-sql-server-express-localdb.html",
+            "sourceArticleHtmlSha256": "6ab834e6d07bb58e9ad241197adc298d5935e2623d64f0813171d98a82ebb480",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "Default",
+                  "fieldNames": [
+                    "Instance",
+                    "Database",
+                    "URL"
+                  ]
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [
+                    "User & Password",
+                    "Windows credentials",
+                    "Kerberos",
+                    "No auth",
+                    "Domain credentials"
+                  ],
+                  "evidence": "listed"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "generated from local instance and database fields and editable"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": null,
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": null,
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          },
+          {
+            "id": "DG-PROV-CONNECT-020/mode/url-only",
+            "connectionTypeKey": "url-only",
+            "documentedConnectionTypeLabel": "URL only",
+            "documentedFieldNames": [
+              "User",
+              "Password",
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [
+              "User & Password",
+              "Windows credentials",
+              "Kerberos",
+              "No auth",
+              "Domain credentials"
+            ],
+            "authenticationEvidence": "listed-in-provider-article",
+            "documentedUrlBehavior": "URL used as entered",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/connecting-to-sql-server-express-localdb.html",
+            "sourceArticleHtmlSha256": "6ab834e6d07bb58e9ad241197adc298d5935e2623d64f0813171d98a82ebb480",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "URL only",
+                  "fieldNames": [
+                    "User",
+                    "Password",
+                    "URL"
+                  ]
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [
+                    "User & Password",
+                    "Windows credentials",
+                    "Kerberos",
+                    "No auth",
+                    "Domain credentials"
+                  ],
+                  "evidence": "listed"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "URL used as entered"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": null,
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": null,
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          }
         ]
       },
       "gates": {
@@ -1601,7 +2121,238 @@
           "driver download failure and alternate-driver outcomes",
           "Test/Apply/OK/Cancel/Escape and error-state retention",
           "credential policy and selected-schema persistence after restart"
-        ]
+        ],
+        "referenceArticleHtmlSha256": "68f3e6cbfb59d04accb7e2829c9cda099af9faaaee1ceefedc47dc03c5816ec3",
+        "documentedBranchAcceptanceCases": [
+          {
+            "id": "DG-PROV-CONNECT-022/mode/tcp",
+            "connectionTypeKey": "tcp",
+            "documentedConnectionTypeLabel": "Default",
+            "documentedFieldNames": [
+              "Host",
+              "Port",
+              "Database",
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [
+              "User & Password",
+              "No auth"
+            ],
+            "authenticationEvidence": "listed-in-provider-article",
+            "documentedUrlBehavior": "generated from separate fields and editable",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/mysql.html",
+            "sourceArticleHtmlSha256": "68f3e6cbfb59d04accb7e2829c9cda099af9faaaee1ceefedc47dc03c5816ec3",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "Default",
+                  "fieldNames": [
+                    "Host",
+                    "Port",
+                    "Database",
+                    "URL"
+                  ]
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [
+                    "User & Password",
+                    "No auth"
+                  ],
+                  "evidence": "listed"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "generated from separate fields and editable"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": null,
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": null,
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          },
+          {
+            "id": "DG-PROV-CONNECT-022/mode/unix-socket",
+            "connectionTypeKey": "unix-socket",
+            "documentedConnectionTypeLabel": "Unix Socket",
+            "documentedFieldNames": [
+              "Socket",
+              "Database",
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [
+              "User & Password",
+              "No auth"
+            ],
+            "authenticationEvidence": "listed-in-provider-article",
+            "documentedUrlBehavior": "socket path entered in connection settings",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/mysql.html",
+            "sourceArticleHtmlSha256": "68f3e6cbfb59d04accb7e2829c9cda099af9faaaee1ceefedc47dc03c5816ec3",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "Unix Socket",
+                  "fieldNames": [
+                    "Socket",
+                    "Database",
+                    "URL"
+                  ]
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [
+                    "User & Password",
+                    "No auth"
+                  ],
+                  "evidence": "listed"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "socket path entered in connection settings"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": null,
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": null,
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          },
+          {
+            "id": "DG-PROV-CONNECT-022/mode/url-only",
+            "connectionTypeKey": "url-only",
+            "documentedConnectionTypeLabel": "URL only",
+            "documentedFieldNames": [
+              "User",
+              "Password",
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [
+              "User & Password",
+              "No auth"
+            ],
+            "authenticationEvidence": "listed-in-provider-article",
+            "documentedUrlBehavior": "URL used as entered",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/mysql.html",
+            "sourceArticleHtmlSha256": "68f3e6cbfb59d04accb7e2829c9cda099af9faaaee1ceefedc47dc03c5816ec3",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "URL only",
+                  "fieldNames": [
+                    "User",
+                    "Password",
+                    "URL"
+                  ]
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [
+                    "User & Password",
+                    "No auth"
+                  ],
+                  "evidence": "listed"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "URL used as entered"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": null,
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": null,
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          }
+        ],
+        "originalInitialGeneralObservation": {
+          "evidenceKind": "craft-cli-original-initial-general-only",
+          "sourceFile": "docs/datagrip-mysql-mariadb-default-dialog-cli-observation-20261203.md",
+          "name": "@localhost",
+          "driver": "MySQL",
+          "driverDownloadVisible": false,
+          "problemsIndicator": null,
+          "connectionTypeDisplayed": "default",
+          "host": "localhost",
+          "port": "3306",
+          "user": "",
+          "database": "",
+          "authentication": "User & Password",
+          "save": "Forever",
+          "url": "jdbc:mysql://localhost:3306",
+          "actionsVisible": [
+            "Test Connection",
+            "OK",
+            "Cancel",
+            "Apply"
+          ],
+          "unobservedResults": [
+            "Connection type selection",
+            "Authentication selection",
+            "field edit",
+            "Test Connection",
+            "OK",
+            "Cancel",
+            "Apply"
+          ]
+        }
       },
       "gates": {
         "entryPoint": {
@@ -1847,6 +2598,370 @@
           "driver family and transport-mode visibility per Connection type",
           "Test/Apply/OK/Cancel/Escape and error-state retention",
           "credential policy and selected-schema persistence after restart"
+        ],
+        "referenceArticleHtmlSha256": "d824f668d2ff91d61e314285b024ece34ed9c811aedefdbec7039bfe2a760e30",
+        "documentedBranchAcceptanceCases": [
+          {
+            "id": "DG-PROV-CONNECT-023/mode/sid",
+            "connectionTypeKey": "sid",
+            "documentedConnectionTypeLabel": "SID",
+            "documentedFieldNames": [
+              "Host",
+              "Port",
+              "SID",
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [
+              "User & Password",
+              "Kerberos",
+              "SYSDBA",
+              "SYSOPER",
+              "No auth"
+            ],
+            "authenticationEvidence": "listed-in-provider-article",
+            "documentedUrlBehavior": "generated SID URL and editable",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/oracle.html",
+            "sourceArticleHtmlSha256": "d824f668d2ff91d61e314285b024ece34ed9c811aedefdbec7039bfe2a760e30",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "SID",
+                  "fieldNames": [
+                    "Host",
+                    "Port",
+                    "SID",
+                    "URL"
+                  ]
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [
+                    "User & Password",
+                    "Kerberos",
+                    "SYSDBA",
+                    "SYSOPER",
+                    "No auth"
+                  ],
+                  "evidence": "listed"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "generated SID URL and editable"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": null,
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": null,
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          },
+          {
+            "id": "DG-PROV-CONNECT-023/mode/service-name",
+            "connectionTypeKey": "service-name",
+            "documentedConnectionTypeLabel": "Service name",
+            "documentedFieldNames": [
+              "Host",
+              "Port",
+              "Service",
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [
+              "User & Password",
+              "Kerberos",
+              "SYSDBA",
+              "SYSOPER",
+              "No auth"
+            ],
+            "authenticationEvidence": "listed-in-provider-article",
+            "documentedUrlBehavior": "generated service-name URL and editable",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/oracle.html",
+            "sourceArticleHtmlSha256": "d824f668d2ff91d61e314285b024ece34ed9c811aedefdbec7039bfe2a760e30",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "Service name",
+                  "fieldNames": [
+                    "Host",
+                    "Port",
+                    "Service",
+                    "URL"
+                  ]
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [
+                    "User & Password",
+                    "Kerberos",
+                    "SYSDBA",
+                    "SYSOPER",
+                    "No auth"
+                  ],
+                  "evidence": "listed"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "generated service-name URL and editable"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": null,
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": null,
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          },
+          {
+            "id": "DG-PROV-CONNECT-023/mode/tns",
+            "connectionTypeKey": "tns",
+            "documentedConnectionTypeLabel": "TNS",
+            "documentedFieldNames": [
+              "TNSADMIN",
+              "TNS name",
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [
+              "User & Password",
+              "Kerberos",
+              "SYSDBA",
+              "SYSOPER",
+              "No auth"
+            ],
+            "authenticationEvidence": "listed-in-provider-article",
+            "documentedUrlBehavior": "tnsnames.ora directory and selected name generate URL",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/oracle.html",
+            "sourceArticleHtmlSha256": "d824f668d2ff91d61e314285b024ece34ed9c811aedefdbec7039bfe2a760e30",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "TNS",
+                  "fieldNames": [
+                    "TNSADMIN",
+                    "TNS name",
+                    "URL"
+                  ]
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [
+                    "User & Password",
+                    "Kerberos",
+                    "SYSDBA",
+                    "SYSOPER",
+                    "No auth"
+                  ],
+                  "evidence": "listed"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "tnsnames.ora directory and selected name generate URL"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": null,
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": null,
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          },
+          {
+            "id": "DG-PROV-CONNECT-023/mode/long",
+            "connectionTypeKey": "long",
+            "documentedConnectionTypeLabel": "Long",
+            "documentedFieldNames": [
+              "Host",
+              "Port",
+              "Service",
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [
+              "User & Password",
+              "Kerberos",
+              "SYSDBA",
+              "SYSOPER",
+              "No auth"
+            ],
+            "authenticationEvidence": "listed-in-provider-article",
+            "documentedUrlBehavior": "paste extended JDBC URL with advanced parameters",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/oracle.html",
+            "sourceArticleHtmlSha256": "d824f668d2ff91d61e314285b024ece34ed9c811aedefdbec7039bfe2a760e30",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "Long",
+                  "fieldNames": [
+                    "Host",
+                    "Port",
+                    "Service",
+                    "URL"
+                  ]
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [
+                    "User & Password",
+                    "Kerberos",
+                    "SYSDBA",
+                    "SYSOPER",
+                    "No auth"
+                  ],
+                  "evidence": "listed"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "paste extended JDBC URL with advanced parameters"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": null,
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": null,
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          },
+          {
+            "id": "DG-PROV-CONNECT-023/mode/url-only",
+            "connectionTypeKey": "url-only",
+            "documentedConnectionTypeLabel": "URL only",
+            "documentedFieldNames": [
+              "User",
+              "Password",
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [
+              "User & Password",
+              "Kerberos",
+              "SYSDBA",
+              "SYSOPER",
+              "No auth"
+            ],
+            "authenticationEvidence": "listed-in-provider-article",
+            "documentedUrlBehavior": "URL used as entered",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/oracle.html",
+            "sourceArticleHtmlSha256": "d824f668d2ff91d61e314285b024ece34ed9c811aedefdbec7039bfe2a760e30",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "URL only",
+                  "fieldNames": [
+                    "User",
+                    "Password",
+                    "URL"
+                  ]
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [
+                    "User & Password",
+                    "Kerberos",
+                    "SYSDBA",
+                    "SYSOPER",
+                    "No auth"
+                  ],
+                  "evidence": "listed"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "URL used as entered"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": null,
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": null,
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          }
         ]
       },
       "gates": {
@@ -2029,7 +3144,172 @@
           "driver download failure and alternate-driver outcomes",
           "Test/Apply/OK/Cancel/Escape and error-state retention",
           "credential policy and multi-database/schema persistence after restart"
-        ]
+        ],
+        "referenceArticleHtmlSha256": "a91d8b17bb5fc8a8a2f252517af28b99926fc148aff965e72dcde82efea9c7a0",
+        "documentedBranchAcceptanceCases": [
+          {
+            "id": "DG-PROV-CONNECT-024/mode/default",
+            "connectionTypeKey": "default",
+            "documentedConnectionTypeLabel": "Default",
+            "documentedFieldNames": [
+              "Host",
+              "Port",
+              "Database",
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [
+              "pgpass",
+              "User & Password",
+              "No auth"
+            ],
+            "authenticationEvidence": "listed-in-provider-article",
+            "documentedUrlBehavior": "generated from separate fields and editable",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/postgresql.html",
+            "sourceArticleHtmlSha256": "a91d8b17bb5fc8a8a2f252517af28b99926fc148aff965e72dcde82efea9c7a0",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "Default",
+                  "fieldNames": [
+                    "Host",
+                    "Port",
+                    "Database",
+                    "URL"
+                  ]
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [
+                    "pgpass",
+                    "User & Password",
+                    "No auth"
+                  ],
+                  "evidence": "listed"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "generated from separate fields and editable"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": null,
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": null,
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          },
+          {
+            "id": "DG-PROV-CONNECT-024/mode/url-only",
+            "connectionTypeKey": "url-only",
+            "documentedConnectionTypeLabel": "URL only",
+            "documentedFieldNames": [
+              "User",
+              "Password",
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [
+              "User & Password",
+              "No auth"
+            ],
+            "authenticationEvidence": "listed-in-provider-article",
+            "documentedUrlBehavior": "URL used as entered",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/postgresql.html",
+            "sourceArticleHtmlSha256": "a91d8b17bb5fc8a8a2f252517af28b99926fc148aff965e72dcde82efea9c7a0",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "URL only",
+                  "fieldNames": [
+                    "User",
+                    "Password",
+                    "URL"
+                  ]
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [
+                    "User & Password",
+                    "No auth"
+                  ],
+                  "evidence": "listed"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "URL used as entered"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": null,
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": null,
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          }
+        ],
+        "originalInitialGeneralObservation": {
+          "evidenceKind": "craft-cli-original-initial-general-only",
+          "sourceFile": "docs/datagrip-postgresql-data-source-dialog-observation-20261203.md",
+          "name": "postgres@localhost",
+          "driver": "PostgreSQL",
+          "host": "localhost",
+          "port": "5432",
+          "user": "",
+          "database": "postgres",
+          "authentication": "User & Password",
+          "save": null,
+          "url": "jdbc:postgresql://localhost:5432/postgres",
+          "actionsVisible": [
+            "Test Connection",
+            "OK",
+            "Cancel",
+            "Apply"
+          ],
+          "unobservedResults": [
+            "Connection type menu",
+            "Authentication selection",
+            "field edit",
+            "Test Connection",
+            "OK",
+            "Cancel",
+            "Apply"
+          ]
+        }
       },
       "gates": {
         "entryPoint": {
@@ -2301,6 +3581,121 @@
           "custom-driver and missing-driver outcomes",
           "Test/Apply/OK/Cancel/Escape and error-state retention",
           "file path and schema persistence after restart"
+        ],
+        "referenceArticleHtmlSha256": "3225240e0850df1cfd4a254f531a0b25aa06aa92f444a18d1acace4ddd295ac9",
+        "documentedBranchAcceptanceCases": [
+          {
+            "id": "DG-PROV-CONNECT-027/mode/default",
+            "connectionTypeKey": "default",
+            "documentedConnectionTypeLabel": "Default",
+            "documentedFieldNames": [
+              "File",
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [],
+            "authenticationEvidence": "not-enumerated-in-provider-article",
+            "documentedUrlBehavior": "file path generates an editable JDBC URL",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/sqlite.html",
+            "sourceArticleHtmlSha256": "3225240e0850df1cfd4a254f531a0b25aa06aa92f444a18d1acace4ddd295ac9",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "Default",
+                  "fieldNames": [
+                    "File",
+                    "URL"
+                  ]
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [],
+                  "evidence": "not-enumerated"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "file path generates an editable JDBC URL"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": null,
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": null,
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          },
+          {
+            "id": "DG-PROV-CONNECT-027/mode/url-only",
+            "connectionTypeKey": "url-only",
+            "documentedConnectionTypeLabel": "URL only",
+            "documentedFieldNames": [
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [],
+            "authenticationEvidence": "not-enumerated-in-provider-article",
+            "documentedUrlBehavior": "URL used as entered, including file and in-memory examples",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/sqlite.html",
+            "sourceArticleHtmlSha256": "3225240e0850df1cfd4a254f531a0b25aa06aa92f444a18d1acace4ddd295ac9",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "URL only",
+                  "fieldNames": [
+                    "URL"
+                  ]
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [],
+                  "evidence": "not-enumerated"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "URL used as entered, including file and in-memory examples"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": null,
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": null,
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          }
         ]
       },
       "gates": {

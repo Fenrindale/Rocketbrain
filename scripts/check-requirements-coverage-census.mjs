@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { assembleRequirementsLedger, buildRequirementsArtifacts,
   buildRequirementsLedger } from './build-requirements-coverage-ledger.mjs';
@@ -8,6 +9,14 @@ import { providerConnectionSource } from './generate-provider-connection-source.
 import { checkProviderMenuOverlay } from './check-datagrip-provider-menu-overlay.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const officialTopicByUrl = new Map(JSON.parse(fs.readFileSync(path.join(root,
+  'docs/datagrip-official-topic-census-20261202.json'), 'utf8')).topics
+  .map((topic) => [topic.url, topic]));
+const officialCacheFlag = process.argv.indexOf('--official-cache');
+const officialCache = officialCacheFlag < 0 ? null : process.argv[officialCacheFlag + 1];
+if (officialCacheFlag >= 0 && !fs.statSync(officialCache, { throwIfNoEntry: false })?.isDirectory()) {
+  throw new Error('Pass --official-cache <local official dg-pages directory>.');
+}
 checkProviderMenuOverlay(root);
 const filename = 'docs/requirements-coverage-ledger-20261202.json';
 const generated = buildRequirementsLedger();
@@ -276,6 +285,7 @@ const p0DocumentedPorts = new Map([
   ['Microsoft SQL Server LocalDB', null], ['MySQL', 3306],
   ['Oracle', 1521], ['PostgreSQL', 5432], ['SQLite', null],
 ]);
+let p0BranchAcceptanceCases = 0;
 for (const [index, contract] of connectionContracts.entries()) {
   const provider = providerMatrix.providers[index];
   assert.equal(contract.id, `DG-PROV-CONNECT-${String(index + 1).padStart(3, '0')}`);
@@ -326,6 +336,49 @@ for (const [index, contract] of connectionContracts.entries()) {
     }
     assert.ok(detail.connectionTypes.every((branch) => branch.uiLabel
       && branch.fields.length && branch.urlBehavior));
+    const officialTopic = officialTopicByUrl.get(contract.referenceArticle);
+    assert.equal(detail.referenceArticleHtmlSha256, officialTopic?.officialHtmlSha256,
+      `${contract.id} official article hash differs from the topic census`);
+    if (officialCache) {
+      const slug = new URL(contract.referenceArticle).pathname.split('/').at(-1);
+      const body = fs.readFileSync(path.join(officialCache, slug));
+      assert.equal(createHash('sha256').update(body).digest('hex'),
+        detail.referenceArticleHtmlSha256, `${contract.id} cached official article changed`);
+    }
+    const cases = detail.documentedBranchAcceptanceCases;
+    assert.equal(cases.length, detail.connectionTypes.length,
+      `${contract.id} lacks a mode-specific acceptance case`);
+    p0BranchAcceptanceCases += cases.length;
+    for (const [modeIndex, branch] of detail.connectionTypes.entries()) {
+      const modeCase = cases[modeIndex];
+      assert.equal(modeCase.id, `${contract.id}/mode/${branch.key}`);
+      assert.equal(modeCase.connectionTypeKey, branch.key);
+      assert.equal(modeCase.documentedConnectionTypeLabel, branch.uiLabel);
+      assert.deepEqual(modeCase.documentedFieldNames, branch.fields);
+      assert.deepEqual(modeCase.documentedAuthenticationChoices,
+        detail.authenticationByConnectionType[branch.key]);
+      assert.equal(modeCase.authenticationEvidence,
+        modeCase.documentedAuthenticationChoices.length ? 'listed-in-provider-article'
+          : 'not-enumerated-in-provider-article');
+      assert.equal(modeCase.documentedUrlBehavior, branch.urlBehavior);
+      assert.equal(modeCase.sourceArticle, contract.referenceArticle);
+      assert.equal(modeCase.sourceArticleHtmlSha256, detail.referenceArticleHtmlSha256);
+      assert.deepEqual(modeCase.acceptanceChecks.map((check) => check.check),
+        ['mode-menu-and-general-fields', 'authentication-menu-and-conditional-fields',
+          'url-after-field-edit', 'test-apply-ok-cancel-escape', 'error-success-restart']);
+      assert.ok(modeCase.acceptanceChecks.every((check) =>
+        check.installedOriginalResult === 'not-observed'
+          && check.installedRocketbrainResult === 'not-compared'),
+      `${modeCase.id} claims an unverified installed comparison`);
+    }
+    const original = detail.originalInitialGeneralObservation;
+    assert.equal(Boolean(original), ['MariaDB', 'MySQL', 'PostgreSQL'].includes(contract.provider));
+    if (original) {
+      assert.equal(original.evidenceKind, 'craft-cli-original-initial-general-only');
+      assert.ok(fs.existsSync(path.join(root, original.sourceFile)));
+      assert.ok(original.unobservedResults.includes('Test Connection'));
+      assert.ok(original.unobservedResults.includes('Cancel'));
+    }
   } else {
     assert.equal(detail, undefined, `${contract.id} unexpectedly claims a detailed P0 documentation pass`);
   }
@@ -398,6 +451,8 @@ for (const [index, contract] of connectionContracts.entries()) {
     }
   }
 }
+assert.equal(p0BranchAcceptanceCases, 19,
+  'P0 documented connection modes must not be conflated with 357 paired gates');
 assert.equal(ledger.counts.providerConnectionCurrentPairedObservedGateCells,
   connectionContracts.reduce((total, row) => total + gateKeys.filter((gate) =>
     row.currentVerification.pairedSameConditions[gate] === 'observed').length, 0));

@@ -5,9 +5,12 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const proposalFile = 'docs/datagrip-provider-specific-census-proposal-20261203.md';
 const inventoryFile = 'docs/datagrip-functional-inventory-20261202.json';
+const officialTopicFile = 'docs/datagrip-official-topic-census-20261202.json';
 const outputFile = 'docs/datagrip-provider-connection-contracts-20261203.json';
 const proposal = fs.readFileSync(path.join(root, proposalFile), 'utf8');
 const inventory = JSON.parse(fs.readFileSync(path.join(root, inventoryFile), 'utf8'));
+const officialTopics = JSON.parse(fs.readFileSync(path.join(root, officialTopicFile), 'utf8')).topics;
+const officialTopicByUrl = new Map(officialTopics.map(topic => [topic.url, topic]));
 const articleById = new Map([...proposal.matchAll(/^\| (\d{3}) \| ([^|]+) \| \[(?:전용|Basic)\]\((https:\/\/www\.jetbrains\.com\/help\/datagrip\/2026\.3\/[^)]+)\) \|$/gm)]
   .map((match) => [Number(match[1]), { provider: match[2].trim(), officialUrl: match[3] }]));
 if (articleById.size !== 51 || inventory.vendorCoverage.length !== 51) {
@@ -324,6 +327,80 @@ const p0ConnectionDetails = {
       'file path and schema persistence after restart'],
   },
 };
+// These are direct observations of the untouched General page only. Opening a
+// Connection type menu, editing a field, clicking Test/Apply/Cancel and saving
+// a data source were not observed in these original-product captures.
+const originalInitialGeneral = {
+  18: {
+    evidenceKind: 'craft-cli-original-initial-general-only',
+    sourceFile: 'docs/datagrip-mysql-mariadb-default-dialog-cli-observation-20261203.md',
+    name: '@localhost', driver: 'MariaDB Not downloaded', driverDownloadVisible: true,
+    problemsIndicator: '1', connectionTypeDisplayed: 'default',
+    host: 'localhost', port: '3306', user: '', database: '',
+    authentication: 'User & Password', save: 'Forever',
+    url: 'jdbc:mariadb://localhost:3306',
+    actionsVisible: ['Test Connection', 'OK', 'Cancel', 'Apply'],
+    unobservedResults: ['Connection type selection', 'Authentication selection',
+      'Driver Download', 'field edit', 'Test Connection', 'OK', 'Cancel', 'Apply'],
+  },
+  22: {
+    evidenceKind: 'craft-cli-original-initial-general-only',
+    sourceFile: 'docs/datagrip-mysql-mariadb-default-dialog-cli-observation-20261203.md',
+    name: '@localhost', driver: 'MySQL', driverDownloadVisible: false,
+    problemsIndicator: null, connectionTypeDisplayed: 'default',
+    host: 'localhost', port: '3306', user: '', database: '',
+    authentication: 'User & Password', save: 'Forever',
+    url: 'jdbc:mysql://localhost:3306',
+    actionsVisible: ['Test Connection', 'OK', 'Cancel', 'Apply'],
+    unobservedResults: ['Connection type selection', 'Authentication selection',
+      'field edit', 'Test Connection', 'OK', 'Cancel', 'Apply'],
+  },
+  24: {
+    evidenceKind: 'craft-cli-original-initial-general-only',
+    sourceFile: 'docs/datagrip-postgresql-data-source-dialog-observation-20261203.md',
+    name: 'postgres@localhost', driver: 'PostgreSQL',
+    host: 'localhost', port: '5432', user: '', database: 'postgres',
+    authentication: 'User & Password', save: null,
+    url: 'jdbc:postgresql://localhost:5432/postgres',
+    actionsVisible: ['Test Connection', 'OK', 'Cancel', 'Apply'],
+    unobservedResults: ['Connection type menu', 'Authentication selection',
+      'field edit', 'Test Connection', 'OK', 'Cancel', 'Apply'],
+  },
+};
+function branchAcceptanceCases(number, details, referenceArticle, articleHash) {
+  return details.connectionTypes.map(branch => {
+    const authentication = details.authenticationByConnectionType[branch.key];
+    if (!authentication || !branch.fields?.length || !branch.uiLabel || !branch.urlBehavior) {
+      throw new Error(`P0 ${number}/${branch.key} has no documented field and authentication inventory.`);
+    }
+    return {
+      id: `DG-PROV-CONNECT-${String(number).padStart(3, '0')}/mode/${branch.key}`,
+      connectionTypeKey: branch.key,
+      documentedConnectionTypeLabel: branch.uiLabel,
+      documentedFieldNames: branch.fields,
+      documentedAuthenticationChoices: authentication,
+      authenticationEvidence: authentication.length ? 'listed-in-provider-article'
+        : 'not-enumerated-in-provider-article',
+      documentedUrlBehavior: branch.urlBehavior,
+      sourceArticle: referenceArticle,
+      sourceArticleHtmlSha256: articleHash,
+      acceptanceChecks: [
+        { check: 'mode-menu-and-general-fields', documented: {
+          connectionTypeLabel: branch.uiLabel, fieldNames: branch.fields,
+        }, installedOriginalResult: 'not-observed', installedRocketbrainResult: 'not-compared' },
+        { check: 'authentication-menu-and-conditional-fields', documented: {
+          choices: authentication, evidence: authentication.length ? 'listed' : 'not-enumerated',
+        }, installedOriginalResult: 'not-observed', installedRocketbrainResult: 'not-compared' },
+        { check: 'url-after-field-edit', documented: { behavior: branch.urlBehavior },
+          installedOriginalResult: 'not-observed', installedRocketbrainResult: 'not-compared' },
+        { check: 'test-apply-ok-cancel-escape', documented: null,
+          installedOriginalResult: 'not-observed', installedRocketbrainResult: 'not-compared' },
+        { check: 'error-success-restart', documented: null,
+          installedOriginalResult: 'not-observed', installedRocketbrainResult: 'not-compared' },
+      ],
+    };
+  });
+}
 if (JSON.stringify(Object.keys(p0ConnectionDetails).map(Number).sort((a, b) => a - b))
   !== JSON.stringify([...p0].sort((a, b) => a - b))) {
   throw new Error('Every P0 provider must have an official connection-branch inventory.');
@@ -376,6 +453,11 @@ const contracts = inventory.vendorCoverage.map((vendor, index) => {
     throw new Error(`Provider ${number} has an inconsistent support tier or article.`);
   }
   const secondary = variantAdditionalUrls[number] ?? [];
+  const details = p0ConnectionDetails[number];
+  const topic = officialTopicByUrl.get(proposed.officialUrl);
+  if (details && (!topic?.officialHtmlCached || !/^[\da-f]{64}$/.test(topic.officialHtmlSha256))) {
+    throw new Error(`P0 provider ${number} lacks a cached official article hash.`);
+  }
   return {
     id: `DG-PROV-CONNECT-${String(number).padStart(3, '0')}`,
     provider: vendor.name,
@@ -387,15 +469,21 @@ const contracts = inventory.vendorCoverage.map((vendor, index) => {
     documentationScope: basic ? 'basic-generic-entry-only'
       : documentedVariants[number]?.length ? 'provider-article-with-selected-branch-seeds'
         : 'provider-article-entry-only',
-    unresolvedProviderDetails: p0ConnectionDetails[number]
-      ? p0ConnectionDetails[number].unresolvedForInstalledComparison
+    unresolvedProviderDetails: details
+      ? details.unresolvedForInstalledComparison
       : basic
       ? ['authentication-methods', 'jdbc-url-template', 'provider-default-fields',
         'driver-class-and-files', 'error-and-persistence-results']
       : ['complete-authentication-and-connection-branch-inventory',
         'all-default-field-values', 'driver-acquisition', 'error-and-persistence-results'],
-    ...(p0ConnectionDetails[number]
-      ? { officialDocumentedConnectionDetails: p0ConnectionDetails[number] } : {}),
+    ...(details ? { officialDocumentedConnectionDetails: {
+      ...details,
+      referenceArticleHtmlSha256: topic.officialHtmlSha256,
+      documentedBranchAcceptanceCases: branchAcceptanceCases(number, details,
+        proposed.officialUrl, topic.officialHtmlSha256),
+      ...(originalInitialGeneral[number]
+        ? { originalInitialGeneralObservation: originalInitialGeneral[number] } : {}),
+    } } : {}),
     gates: gatesFor(vendor.name, basic),
   };
 });

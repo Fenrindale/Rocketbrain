@@ -2,6 +2,8 @@
 
 이 문서는 [공급자별 연결 계약](datagrip-provider-connection-contracts-20261203.json)의 P0 ID `018/019/020/022/023/024/027`에 넣은 **공식 문서 근거의 요구사항**을 읽기 쉽게 정리한다. 일곱 종의 문서 분기 목록은 원본 설치본 관찰이나 Rocketbrain 동작 검증을 뜻하지 않는다. 현재 51개 공급자 × 7개 관문의 동일 조건 비교는 0개이고, P0 계약도 `fully-specified`로 처리하지 않는다.
 
+공식 문서의 연결 유형 19개를 각각 필드·인증·URL·입력 결과 확인 항목에 연결한 [분기별 검수표](datagrip-p0-connection-acceptance-cases-20261203.md)를 별도로 둔다. 직접 본 원본 기본 화면 3개와 아직 관찰하지 못한 유형 선택·결과를 구분한다.
+
 ## 진입과 공통 창
 
 일곱 공급자의 전용 연결 문서는 File > New > Data Source와 Database Explorer > New > Data Source에서 공급자를 고르는 흐름을 설명한다. [Data Sources and Drivers](https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html)의 Add에서도 공급자를 고를 수 있다. 일반 소스에는 General·Options·SSH/SSL·Schemas·Advanced 탭이 설명되어 있다. 이 공통 창 설명만으로 공급자마다 모든 세부 컨트롤이 항상 같은 조건으로 표시된다고 확정하지 않는다.
