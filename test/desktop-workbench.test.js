@@ -6,7 +6,7 @@ const path = require('node:path');
 const { setImmediate: flush } = require('node:timers/promises');
 const test = require('node:test');
 const vm = require('node:vm');
-const { compiledRegistration, patchListContextMenu, patchInitialPersistentHover, patchJavaDefinitionPreview,
+const { compiledRegistration, patchListContextMenu, patchInitialPersistentHover, patchSourceLists, patchJavaDefinitionPreview,
   patchJavaDefinitionFailureMessage } = require('../desktop/patch-workbench.cjs');
 const { patchBreakpointGutter, glyphClass: javaGutterRunClass } = require('../desktop/java-gutter-breakpoints.cjs');
 const { createDataSourceDialogSession } = require('../src/db/data-source-dialog-session');
@@ -37,6 +37,17 @@ test('only the Java intention action list opens its hover on initial focus', () 
     assert.match(patched, /persistentHover.*className.*rb-intention-actions/);
     assert.throws(() => patchInitialPersistentHover(patched, minified), /insertion point/);
   }
+});
+
+test('source patch keeps list context keys and ActionList initial hover in their own files', () => {
+  const listSource = '.filter(e => didJustPressContextMenuKey = e.keyCode === KeyCode.ContextMenu || (e.shiftKey && e.keyCode === KeyCode.F10))' +
+    '.filter(e => e.keyCode === KeyCode.ContextMenu || (e.shiftKey && e.keyCode === KeyCode.F10))';
+  const actionListSource = 'private _focusCheckedOrFirst(): void {\n\t\tconst suppressHover = this._suppressHover;\n\t\tthis._suppressHover = true;';
+  const { listPatched, actionListPatched } = patchSourceLists(listSource, actionListSource);
+  assert.match(listPatched, /!e\.ctrlKey && !e\.altKey && !e\.metaKey/);
+  assert.doesNotMatch(listPatched, /rb-intention-actions/);
+  assert.match(actionListPatched, /rb-intention-actions/);
+  assert.doesNotMatch(actionListPatched, /KeyCode\.F10/);
 });
 
 test('DataGrip table opens on a double click in Database Explorer only', async () => {

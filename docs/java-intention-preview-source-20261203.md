@@ -11,8 +11,9 @@
 ## 확인한 결과
 
 - `node --test --test-reporter=dot test/desktop-workbench.test.js`: 통과. 소스 패치 테스트는 최초 포커스가 Java 의도 목록에만 hover를 열도록 제한하는 변환을 확인했다. DOM 테스트는 목록의 패널 구성, 편집 전후 텍스트, 명령형 항목 표시, Ctrl+Q의 비실행 전환, 늦게 끝난 해석 요청의 취소를 확인한다.
-- 고정된 Code OSS 1.143.1 원본 소스와 VSCodium 번들에 최초 포커스 패치가 각각 한 번 적용되는 것을 읽기 전용으로 확인했다.
+- 고정된 Code OSS 1.143.1 커밋의 별도 소스 사본에 패치를 실제 적용했다. 최초 포커스 메서드가 `listWidget.ts`가 아닌 `actionList.ts`에 있는 것을 확인하고 패치 대상과 원본 SHA-256 검증을 바로잡았다. 수정된 TypeScript 파일 13개는 실험적 데코레이터 설정으로 변환됐고, 고정 VSCodium 번들 사본의 패치와 JS 구문 검사도 통과했다. Code OSS 전체 타입 검사는 수행하지 않았다.
 - `node scripts/build.js`: 통과.
+- `node scripts/package.js`: 별도 작업 폴더에서 VSIX 생성과 파일·CRC 검증 통과. 0.49 최종 후보는 아니다.
 - `git diff --check`: 통과.
 
 ## 남은 차이
