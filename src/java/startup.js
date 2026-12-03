@@ -82,13 +82,15 @@ function registerJavaDefinitionStartup(vscode, { start, provider, isAvailable, o
 
 function createDefinitionReadiness(timeout = 180000, now = Date.now) {
   const { promise, resolve } = Promise.withResolvers();
-  const deadline = now() + timeout;
   let ready = false, stopped = false;
   return {
     get isReady() { return ready; },
     complete() { if (!stopped) ready = true; resolve(); },
     stop() { stopped = true; resolve(); },
     async wait(token) {
+      // A large workspace can still be importing when a user clicks well after
+      // the server starts. Give each navigation request its own wait window.
+      const deadline = now() + timeout;
       const remaining = deadline - now();
       if (ready || stopped || remaining <= 0 || token?.isCancellationRequested) {
         return ready && !stopped && !token?.isCancellationRequested;
