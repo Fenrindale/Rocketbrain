@@ -552,23 +552,23 @@
       "currentSource": {
         "entry": {
           "path": "desktop/workbench/rocketbrainTitlebar.ts",
-          "symbol": "workbench.action.openSettings",
-          "behavior": "Routes Settings to inherited Code OSS UI"
+          "symbol": "openSettingsDialog",
+          "behavior": "Opens the desktop Settings tree from File, toolbar, or Ctrl+Alt+S"
         },
         "surface": {
-          "path": "src/keyboard-profile-vscode.js",
-          "symbol": "registerKeyboardProfile",
-          "behavior": "Opens a keyboard-profile command UI"
+          "path": "desktop/workbench/rocketbrainTitlebar.ts",
+          "symbol": "renderKeymapPage",
+          "behavior": "Shows Database Query Execution settings and the Windows Keymap editor with bounded JetBrains keymap import preview"
         },
         "result": {
-          "path": "src/keyboard-profile-vscode.js",
-          "symbol": "setWorkspaceEnabled",
-          "behavior": "Changes workspace keymap enablement"
+          "path": "desktop/workbench/rocketbrainTitlebar.ts",
+          "symbol": "keybindingEditing.addKeybinding",
+          "behavior": "Persists reviewed custom shortcuts through Code OSS and rejects conflicts or changed import sources"
         }
       },
       "sourceStatus": "partial",
-      "largestGap": "DataGrip Database settings hierarchy and editable Keymap scheme/conflict UI are absent.",
-      "nextTask": "Implement Database settings categories and a Keymap scheme editor with live conflict resolution."
+      "largestGap": "Database settings cover only selected categories, and the Keymap remains a fixed Windows scheme with five mapped import actions; full JetBrains scheme and installed interaction are unverified.",
+      "nextTask": "Observe the original Database settings tree and full Keymap scheme flow, then expand categories and shortcut coverage with installed conflict checks."
     },
     {
       "id": "P0-SCREEN-021",
@@ -1759,5 +1759,5 @@
     "host": "The pinned Code OSS host owns a generic behavior; JetBrains screen parity is unverified."
   },
   "productScopeCorrection": "P0-SCREEN-043 is an IntelliJ IDEA contract. Its Java-mode Git path is audited separately from the DataGrip-only mapping implementation.",
-  "latestSourceAmendment": "0.58: central DataGrip source metadata uses a project-scoped local record with one-time legacy migration; original and installed project behavior remain unpaired."
+  "latestSourceAmendment": "0.64: P0-SCREEN-020 reflects the desktop Settings tree, bounded Keymap edit/import, and remaining fixed-scheme gap; original and installed behavior remain unpaired."
 }
