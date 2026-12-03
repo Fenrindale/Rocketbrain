@@ -62,6 +62,8 @@ public static class IdeaViewCensusNative {
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd, out Rect rect);
   [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr hwnd, out Rect rect);
   [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr hwnd, ref Point point);
+  [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(Point point);
+  [DllImport("user32.dll")] public static extern bool IsChild(IntPtr parent, IntPtr child);
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra);
   [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
@@ -129,8 +131,12 @@ try {
 }
 Start-Sleep -Milliseconds 250
 [uint32]$foregroundPid = 0
-[void][IdeaViewCensusNative]::GetWindowThreadProcessId([IdeaViewCensusNative]::GetForegroundWindow(), [ref]$foregroundPid)
+$foregroundHandle = [IdeaViewCensusNative]::GetForegroundWindow()
+[void][IdeaViewCensusNative]::GetWindowThreadProcessId($foregroundHandle, [ref]$foregroundPid)
 if ($foregroundPid -ne $TargetPid) { throw "IntelliJ IDEA is not foreground; no input sent (PID $foregroundPid)." }
+if ($ExpectedClass -ne 'SunAwtWindow' -and $foregroundHandle -ne $handle) {
+  throw "The exact IntelliJ window is not foreground; no input sent (HWND $($foregroundHandle.ToInt64()))."
+}
 
 $holdControl = $false
 try {
@@ -156,6 +162,12 @@ if ($Action -in @('Click', 'ClickSequence', 'ClickTriple', 'CtrlHover', 'CtrlCli
     $point.X = $pointSpec.X
     $point.Y = $pointSpec.Y
     if (-not [IdeaViewCensusNative]::ClientToScreen($handle, [ref]$point)) { throw 'Client-to-screen conversion failed.' }
+    if ($ExpectedClass -eq 'SunAwtWindow') {
+      $hit = [IdeaViewCensusNative]::WindowFromPoint($point)
+      if ($hit -ne $handle -and -not [IdeaViewCensusNative]::IsChild($handle, $hit)) {
+        throw 'The exact IntelliJ popup is not under the proposed click; no input sent.'
+      }
+    }
     if (-not [IdeaViewCensusNative]::SetCursorPos($point.X, $point.Y)) { throw 'Cursor placement failed.' }
     if ($Action -eq 'CtrlHover') {
       Start-Sleep -Milliseconds 700
