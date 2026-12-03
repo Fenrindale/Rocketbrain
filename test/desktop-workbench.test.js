@@ -458,7 +458,7 @@ test('Editor Appearance and Editor Tabs keep the original hierarchy and persist 
   assert.equal(restoredFields.find(element => element.attributes.get('aria-label') === 'Enable preview tab').checked, false);
 });
 
-test('Keymap exposes the active bindings while Menus and Advanced still report their limits', async () => {
+test('Keymap exposes active bindings and Menus stages real toolbar edits while Advanced reports its limit', async () => {
   const workbench = createWorkbench('intellij');
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
   const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
@@ -469,10 +469,101 @@ test('Keymap exposes the active bindings while Menus and Advanced still report t
   assert.ok(find(element => element.attributes.get('aria-label') === 'Search actions and shortcuts'));
   assert.equal(button('Apply').disabled, true);
   button('Menus and Toolbars').click();
-  assert.ok(descendants(dialog()).some(element => String(element.textContent).includes('Editing menu and toolbar actions')));
+  assert.ok(button('Java Main Toolbar'));
+  assert.ok(button('Add…'));
+  assert.ok(descendants(dialog()).some(element => String(element.textContent).includes('Menu action editing')));
   button('Advanced Settings').click();
   assert.ok(descendants(dialog()).some(element => String(element.textContent).includes('Advanced Settings is not available')));
   assert.equal(button('Apply').disabled, true);
+});
+
+test('Menus and Toolbars edits change the real header only after Apply and survive a new window', async () => {
+  const profileStorage = new Map();
+  let workbench = createWorkbench('intellij', false, 1, [], { profileStorage });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
+  const button = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
+  const field = label => descendants(dialog()).find(element => element.attributes.get('aria-label') === label);
+  const javaToolbar = () => workbench.header.children.find(element => element.className === 'rb-workbench-actions');
+  const labels = () => javaToolbar().children.map(element => element.attributes.get('aria-label') || element.textContent);
+  const original = labels();
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'menus-toolbars' });
+  button('Run Java').click(); button('Remove').click();
+  assert.deepEqual(labels(), original, 'a draft must not modify the header');
+  button('Cancel').click();
+  assert.deepEqual(labels(), original);
+  assert.equal(profileStorage.has('rocketbrain.workbench.mainToolbar.v1'), false);
+
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'menus-toolbars' });
+  button('Run Java').click(); button('Add…').click();
+  assert.ok(field('Add Action'));
+  button('Build').click();
+  button('Move Up').click();
+  button('Build').click(); button('Edit Icon…').click();
+  field('Action icon').value = 'beaker'; button('Use Icon').click();
+  assert.deepEqual(labels(), original);
+  button('Apply').click(); await flush();
+  assert.equal(dialog() !== undefined, true, 'Apply keeps Settings open');
+  assert.deepEqual(labels().slice(0, 4), ['Build', 'Run Java', 'Debug Java', 'Stop']);
+  assert.match(javaToolbar().children[0].children[0].className, /codicon-beaker/);
+  javaToolbar().children[0].click(); await flush();
+  assert.ok(workbench.events.some(event => event[0] === 'command' && event[1] === 'rocketbrain.java.workbench.build'),
+    'the new header button must run its action');
+  button('OK').click(); await flush();
+  assert.equal(dialog(), undefined);
+  const saved = JSON.parse(profileStorage.get('rocketbrain.workbench.mainToolbar.v1'));
+  assert.deepEqual(saved.java.slice(0, 4), ['Build', 'Run Java', 'Debug Java', 'Stop']);
+  assert.equal(saved.icons['java:Build'], 'beaker');
+
+  workbench = createWorkbench('intellij', false, 1, [], { profileStorage });
+  assert.deepEqual(labels().slice(0, 4), ['Build', 'Run Java', 'Debug Java', 'Stop']);
+  assert.match(javaToolbar().children[0].children[0].className, /codicon-beaker/);
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'menus-toolbars' });
+  button('Restore Actions…').click(); button('Restore Selected Toolbar').click();
+  assert.deepEqual(labels().slice(0, 4), ['Build', 'Run Java', 'Debug Java', 'Stop']);
+  button('Apply').click(); await flush();
+  assert.deepEqual(labels(), original);
+});
+
+test('failed Main Toolbar persistence keeps the Settings draft and the current header', async () => {
+  let fail = false;
+  const profileStorage = new Map();
+  const set = profileStorage.set.bind(profileStorage);
+  profileStorage.set = (key, value) => {
+    if (fail && key === 'rocketbrain.workbench.mainToolbar.v1') throw Error('storage failed');
+    return set(key, value);
+  };
+  const workbench = createWorkbench('datagrip', false, 1, [], { profileStorage });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
+  const button = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
+  const toolbar = () => workbench.header.children.filter(element => element.className === 'rb-workbench-actions')[1];
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'menus-toolbars' });
+  button('Run SQL').click(); button('Remove').click();
+  fail = true; button('OK').click(); await flush();
+  assert.ok(dialog(), 'failed OK keeps the dialog open');
+  assert.equal(button('Apply').disabled, false);
+  assert.ok(toolbar().children.some(element => element.attributes.get('aria-label') === 'Run SQL'));
+  assert.equal(profileStorage.has('rocketbrain.workbench.mainToolbar.v1'), false);
+  fail = false; button('Apply').click(); await flush();
+  assert.equal(toolbar().children.some(element => element.attributes.get('aria-label') === 'Run SQL'), false);
+  button('Cancel').click();
+});
+
+test('right-clicking the header opens Customize Toolbar at its actual location', async () => {
+  const workbench = createWorkbench('intellij');
+  let prevented = 0;
+  workbench.header.listeners.get('contextmenu')({ clientX: 120, clientY: 30,
+    preventDefault() { prevented++; }, stopPropagation() {} });
+  const menu = workbench.root.querySelector('.rb-workbench-toolbar-menu');
+  assert.equal(prevented, 1);
+  assert.equal(menu?.attributes.get('role'), 'menu');
+  menu.children[0].click(); await flush();
+  assert.equal(workbench.root.querySelector('.rb-workbench-toolbar-menu'), undefined);
+  const dialog = workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
+  assert.ok(dialog);
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  assert.ok(descendants(dialog).some(element => element.className === 'rb-settings-toolbar-list'));
 });
 
 test('Keymap stages edits, checks conflicts, applies through persistent bindings, and survives reopening', async () => {

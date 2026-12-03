@@ -229,6 +229,20 @@ interface SettingsPage {
 }
 
 type SearchEverywhereTab = 'all' | 'classes' | 'files' | 'symbols' | 'actions' | 'text' | 'git' | 'database';
+type ToolbarSection = 'java' | 'database' | 'common';
+type ToolbarState = { java: string[]; database: string[]; common: string[]; icons: Record<string, string> };
+const toolbarStateStorageKey = 'rocketbrain.workbench.mainToolbar.v1';
+const toolbarSeparator = '--separator--';
+const toolbarDefaultLabels: Record<ToolbarSection, string[]> = {
+	java: ['Run Java', 'Debug Java', 'Stop'], database: ['Run SQL'],
+	common: ['Search Everywhere', 'Settings', 'Check for Updates'],
+};
+const toolbarIconChoices = ['tools', 'play', 'debug-alt', 'debug-stop', 'beaker', 'gear', 'plug',
+	'terminal', 'file-code', 'check', 'discard', 'search', 'settings-gear', 'cloud-download'];
+const defaultToolbarState = (): ToolbarState => ({
+	java: [...toolbarDefaultLabels.java], database: [...toolbarDefaultLabels.database],
+	common: [...toolbarDefaultLabels.common], icons: {},
+});
 interface SearchEverywhereRow {
 	id: string; type: string; label: string; description: string; preview: string; external: boolean;
 }
@@ -244,7 +258,7 @@ const settingsPages: SettingsPage[] = [
 			description: 'Show the tool window buttons in the current Java or Database mode.' },
 	], note: 'Theme, main menu arrangement, and individual tool window sizing are not available on this page yet.' },
 	{ id: 'menus-toolbars', path: ['Appearance & Behavior', 'Menus and Toolbars'], fields: [],
-		note: 'View > Appearance can show and hide existing bars. Editing menu and toolbar actions, order, and icons is not available yet.' },
+		note: 'Configure Main Toolbar actions for Java and Database modes. Main Menu action editing is not available yet.' },
 	{ id: 'editor-general', path: ['Editor', 'General'], fields: [
 		{ key: 'editor.fontSize', label: 'Font size', kind: 'number', min: 8, max: 72,
 			description: 'Editor text size in pixels.' },
@@ -646,6 +660,10 @@ class RocketbrainWorkbench {
 	private readonly javaOverflowActions: WorkbenchAction[];
 	private readonly databaseActions: WorkbenchAction[];
 	private readonly databaseOverflowActions: WorkbenchAction[];
+	private readonly utilityNavigation: HTMLElement;
+	private readonly toolbarButtons = new Map<ToolbarSection, Map<string, HTMLButtonElement>>();
+	private readonly toolbarMoreButtons = new Map<ToolbarSection, HTMLButtonElement>();
+	private toolbarState: ToolbarState = defaultToolbarState();
 	private readonly javaMode: HTMLButtonElement;
 	private readonly databaseMode: HTMLButtonElement;
 	private readonly projectWidget: HTMLButtonElement;
@@ -732,6 +750,7 @@ class RocketbrainWorkbench {
 	private disposed = false;
 	private closeDialog: (() => void) | undefined;
 	private closeToolWindowMenu: (() => void) | undefined;
+	private closeToolbarMenu: (() => void) | undefined;
 	private closeJavaGutterMenu: (() => void) | undefined;
 	private javaGutterEditorListener: { dispose(): void } | undefined;
 	private javaGutterModelListener: { dispose(): void } | undefined;
@@ -900,17 +919,17 @@ class RocketbrainWorkbench {
 		this.runConfigurationGroup.append(this.runConfigurationWidget);
 
 		this.javaNavigation = this.group('Java actions', 'rb-workbench-actions');
-		this.javaNavigation.append(...this.javaActions.filter(action => !this.javaOverflowActions.includes(action))
-			.map(action => this.button(action)),
-			this.button({ label: 'More Java Actions', icon: 'ellipsis', compact: true,
-				run: () => this.openMoreJavaActions() }));
+		this.toolbarButtons.set('java', new Map(this.javaActions.map(action => [action.label, this.button(action)])));
+		this.toolbarMoreButtons.set('java', this.button({ label: 'More Java Actions', icon: 'ellipsis', compact: true,
+			run: () => this.openMoreJavaActions() }));
 		this.databaseNavigation = this.group('Database actions', 'rb-workbench-actions');
-		this.databaseNavigation.append(...this.databaseActions.filter(action => !this.databaseOverflowActions.includes(action))
-			.map(action => this.button(action)),
-			this.button({ label: 'More Database Actions', icon: 'ellipsis', compact: true,
-				run: () => this.openMoreDatabaseActions() }));
-		const utilities = this.group('Workspace utilities', 'rb-workbench-utilities');
-		utilities.append(...this.commonActions.map(action => this.button(action)));
+		this.toolbarButtons.set('database', new Map(this.databaseActions.map(action => [action.label, this.button(action)])));
+		this.toolbarMoreButtons.set('database', this.button({ label: 'More Database Actions', icon: 'ellipsis', compact: true,
+			run: () => this.openMoreDatabaseActions() }));
+		this.utilityNavigation = this.group('Workspace utilities', 'rb-workbench-utilities');
+		this.toolbarButtons.set('common', new Map(this.commonActions.map(action => [action.label, this.button(action)])));
+		this.toolbarState = this.loadToolbarState();
+		this.renderToolbar();
 		const rail = this.element('nav', 'rb-workbench-tool-rail');
 		rail.setAttribute('aria-label', 'Tool windows');
 		this.javaToolActions = [
@@ -955,7 +974,12 @@ class RocketbrainWorkbench {
 				run: () => this.openDatabaseTopMore() }));
 		this.updateDatabasePinnedTools();
 		header.append(projectGroup, branchGroup, this.runConfigurationGroup, this.databaseTopTools,
-			this.javaNavigation, this.databaseNavigation, modes, utilities);
+			this.javaNavigation, this.databaseNavigation, modes, this.utilityNavigation);
+		header.addEventListener('contextmenu', event => {
+			if (event.defaultPrevented) return;
+			event.preventDefault(); event.stopPropagation();
+			this.showToolbarContextMenu(event.clientX, event.clientY);
+		});
 		const infrastructure = this.toolWindow('Infrastructure', 'server', infrastructureContainer, Parts.SIDEBAR_PART, 'container');
 		this.javaSupplementaryActions = [
 			this.toolWindow('Bookmarks', 'bookmark', 'rocketbrain.bookmarks.view', Parts.SIDEBAR_PART),
@@ -1019,6 +1043,7 @@ class RocketbrainWorkbench {
 		});
 		this.disposables.add({ dispose: () => {
 			this.disposed = true;
+			this.closeToolbarMenu?.();
 			this.root.classList.remove('rb-workbench');
 			this.root.classList.remove('rb-toolbar-hidden');
 			this.root.classList.remove('rb-compact-mode');
@@ -3680,6 +3705,94 @@ class RocketbrainWorkbench {
 		return group;
 	}
 
+	private toolbarActions(section: ToolbarSection): WorkbenchAction[] {
+		return section === 'java' ? this.javaActions : section === 'database' ? this.databaseActions : this.commonActions;
+	}
+
+	private normalizeToolbarState(raw: unknown): ToolbarState {
+		const state = defaultToolbarState();
+		if (!raw || typeof raw !== 'object') return state;
+		const saved = raw as Partial<ToolbarState>;
+		for (const section of ['java', 'database', 'common'] as const) {
+			const labels = saved[section];
+			if (!Array.isArray(labels)) continue;
+			const valid = new Set(this.toolbarActions(section).map(action => action.label));
+			const seen = new Set<string>();
+			state[section] = labels.slice(0, 32).filter(label => {
+				if (label === toolbarSeparator) return true;
+				if (typeof label !== 'string' || !valid.has(label) || seen.has(label)) return false;
+				seen.add(label); return true;
+			});
+		}
+		if (saved.icons && typeof saved.icons === 'object' && !Array.isArray(saved.icons)) {
+			for (const [id, icon] of Object.entries(saved.icons)) {
+				const [section, label] = id.split(':');
+				if ((section === 'java' || section === 'database' || section === 'common') &&
+					this.toolbarActions(section).some(action => action.label === label) &&
+					typeof icon === 'string' && toolbarIconChoices.includes(icon)) state.icons[id] = icon;
+			}
+		}
+		return state;
+	}
+
+	private loadToolbarState(): ToolbarState {
+		try { return this.normalizeToolbarState(JSON.parse(this.layoutStorage?.getItem(toolbarStateStorageKey) || 'null')); }
+		catch { return defaultToolbarState(); }
+	}
+
+	private renderToolbar(): void {
+		for (const section of ['java', 'database', 'common'] as const) {
+			const container = section === 'java' ? this.javaNavigation : section === 'database'
+				? this.databaseNavigation : this.utilityNavigation;
+			const buttons = this.toolbarButtons.get(section)!;
+			const items = this.toolbarState[section].map(label => {
+				if (label === toolbarSeparator) {
+					const separator = this.element('span', 'rb-workbench-toolbar-separator');
+					separator.setAttribute('role', 'separator'); return separator;
+				}
+				const button = buttons.get(label)!;
+				const action = this.toolbarActions(section).find(item => item.label === label)!;
+				button.firstElementChild!.className = `codicon codicon-${this.toolbarState.icons[`${section}:${label}`] || action.icon}`;
+				return button;
+			});
+			const more = this.toolbarMoreButtons.get(section);
+			if (more) more.hidden = this.toolbarActions(section).every(action => this.toolbarState[section].includes(action.label));
+			container.replaceChildren(...items, ...(more ? [more] : []));
+		}
+	}
+
+	private saveToolbarState(next: ToolbarState): void {
+		const normalized = this.normalizeToolbarState(next);
+		if (!this.layoutStorage) throw new Error('Toolbar settings storage is unavailable.');
+		this.layoutStorage.setItem(toolbarStateStorageKey, JSON.stringify(normalized));
+		this.toolbarState = normalized;
+		this.renderToolbar();
+		this.updateActions();
+		this.layout.layout();
+	}
+
+	private showToolbarContextMenu(x: number, y: number): void {
+		this.closeToolbarMenu?.();
+		const menu = this.element('div', 'rb-workbench-toolbar-menu');
+		menu.setAttribute('role', 'menu'); menu.setAttribute('aria-label', 'Main Toolbar');
+		menu.style.left = `${Math.max(0, x)}px`; menu.style.top = `${Math.max(0, y)}px`;
+		const customize = this.element('button', 'rb-workbench-toolbar-menu-item');
+		customize.type = 'button'; customize.textContent = 'Customize Toolbar…';
+		customize.setAttribute('role', 'menuitem');
+		const close = () => {
+			menu.remove(); this.root.removeEventListener('pointerdown', outside);
+			this.closeToolbarMenu = undefined;
+		};
+		const outside = (event: PointerEvent) => { if (!menu.contains(event.target as Node)) close(); };
+		customize.addEventListener('click', () => {
+			close(); void this.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'menus-toolbars' });
+		});
+		menu.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); close(); } });
+		menu.append(customize); this.root.append(menu);
+		this.root.addEventListener('pointerdown', outside);
+		this.closeToolbarMenu = close; customize.focus();
+	}
+
 	private button(action: WorkbenchAction): HTMLButtonElement {
 		const button = this.element('button', 'rb-workbench-button');
 		const icon = this.element('span', 'codicon codicon-' + action.icon);
@@ -4214,6 +4327,12 @@ class RocketbrainWorkbench {
 		}
 		for (const action of [...this.commonActions, ...this.javaActions, ...this.databaseActions]) {
 			if (action.button) action.button.disabled = action.enabled?.() === false;
+		}
+		for (const section of ['java', 'database', 'common'] as const) {
+			for (const action of this.toolbarActions(section)) {
+				const button = this.toolbarButtons.get(section)?.get(action.label);
+				if (button) button.disabled = action.enabled?.() === false;
+			}
 		}
 	}
 
@@ -5831,7 +5950,8 @@ class RocketbrainWorkbench {
 
 	private async openMoreJavaActions(): Promise<void> {
 		if (this.currentMode() !== 'java') return;
-		const selected = await this.quickInput.pick(this.javaOverflowActions.map(action => ({
+		const selected = await this.quickInput.pick(this.javaActions.filter(action =>
+			!this.toolbarState.java.includes(action.label)).map(action => ({
 			label: action.label, action,
 		})), { placeHolder: 'Java actions' });
 		if (!selected || this.disposed || this.currentMode() !== 'java' || selected.action.enabled?.() === false) return;
@@ -5841,7 +5961,8 @@ class RocketbrainWorkbench {
 
 	private async openMoreDatabaseActions(): Promise<void> {
 		if (this.currentMode() !== 'database') return;
-		const selected = await this.quickInput.pick(this.databaseOverflowActions.map(action => ({
+		const selected = await this.quickInput.pick(this.databaseActions.filter(action =>
+			!this.toolbarState.database.includes(action.label)).map(action => ({
 			label: action.label, action,
 		})), { placeHolder: 'Database actions' });
 		if (!selected || this.disposed || this.currentMode() !== 'database' || selected.action.enabled?.() === false) return;
@@ -6798,6 +6919,9 @@ class RocketbrainWorkbench {
 		const drafts = new Map<string, SettingDraft>();
 		const pluginDrafts = new Map<string, PluginDraft>();
 		const keybindingDrafts = new Map<string, KeybindingDraft>();
+		let toolbarDraft: ToolbarState | undefined;
+		let toolbarSection: ToolbarSection = this.currentMode() === 'database' ? 'database' : 'java';
+		let toolbarIndex = -1;
 		let keymapSearch = '';
 		let expandedKeymapRow: string | undefined;
 		const settingPage = pages.find(page => page.fields.some(field => field.key === options.settingKey));
@@ -6818,11 +6942,11 @@ class RocketbrainWorkbench {
 		let message = '';
 		if (options.settingKey && !settingPage) message = `${options.settingKey} is not available in this Settings screen.`;
 		const subscriptions = new DisposableStore();
-		const hasPending = () => drafts.size > 0 || pluginDrafts.size > 0 || keybindingDrafts.size > 0;
+		const hasPending = () => drafts.size > 0 || pluginDrafts.size > 0 || keybindingDrafts.size > 0 || Boolean(toolbarDraft);
 		const runtimeAction = () => installed.map(extension => extension.runtimeState?.action)
 			.find(action => action === 'reloadWindow' || action === 'restartExtensions');
 		const updateFooter = () => {
-			status.textContent = message || (hasPending() ? `${drafts.size + pluginDrafts.size + keybindingDrafts.size} pending changes` : '');
+			status.textContent = message || (hasPending() ? `${drafts.size + pluginDrafts.size + keybindingDrafts.size + (toolbarDraft ? 1 : 0)} pending changes` : '');
 			apply.disabled = busy || !hasPending(); cancel.disabled = busy; ok.disabled = busy;
 			const action = runtimeAction();
 			restart.hidden = !action; restart.disabled = busy || hasPending();
@@ -6833,7 +6957,8 @@ class RocketbrainWorkbench {
 			closed = true; this.closeDialog = undefined;
 			if (galleryTimer !== undefined) window.clearTimeout(galleryTimer);
 			galleryCancellation?.cancel(); galleryCancellation?.dispose(); subscriptions.dispose();
-			drafts.clear(); pluginDrafts.clear(); keybindingDrafts.clear(); backdrop.remove(); previous?.focus?.();
+			drafts.clear(); pluginDrafts.clear(); keybindingDrafts.clear(); toolbarDraft = undefined;
+			backdrop.remove(); previous?.focus?.();
 		};
 		this.closeDialog = finish;
 		const refreshInstalled = async () => {
@@ -7155,6 +7280,114 @@ class RocketbrainWorkbench {
 			filter.addEventListener('input', () => { keymapSearch = filter.value; renderRows(); });
 			renderRows();
 		};
+		const renderToolbarPage = () => {
+			const heading = this.element('h3', 'rb-settings-heading');
+			heading.textContent = 'Appearance & Behavior › Menus and Toolbars'; content.append(heading);
+			const note = this.element('p', 'rb-settings-note');
+			note.textContent = 'Main Toolbar actions in Java and Database modes. Menu action editing and imported icons are not available yet.';
+			content.append(note);
+			const sectionBar = this.element('div', 'rb-settings-toolbar-sections');
+			for (const [id, label] of [['java', 'Java Main Toolbar'], ['database', 'Database Main Toolbar'],
+				['common', 'Common Main Toolbar']] as const) {
+				const button = this.element('button', 'rb-clone-button'); button.type = 'button'; button.textContent = label;
+				button.setAttribute('aria-pressed', String(toolbarSection === id));
+				button.addEventListener('click', () => { toolbarSection = id; toolbarIndex = -1; renderPage(); });
+				sectionBar.append(button);
+			}
+			content.append(sectionBar);
+			const state = toolbarDraft ?? this.toolbarState;
+			const items = state[toolbarSection];
+			const list = this.element('div', 'rb-settings-toolbar-list');
+			list.setAttribute('role', 'listbox'); list.setAttribute('aria-label', `${toolbarSection} toolbar actions`);
+			for (const [index, label] of items.entries()) {
+				const row = this.element('button', 'rb-settings-toolbar-row'); row.type = 'button';
+				row.textContent = label === toolbarSeparator ? '──────── Separator' : label;
+				row.setAttribute('role', 'option'); row.setAttribute('aria-selected', String(toolbarIndex === index));
+				row.addEventListener('click', () => { toolbarIndex = index; renderPage(); });
+				list.append(row);
+			}
+			content.append(list);
+			const stage = (next: ToolbarState) => {
+				toolbarDraft = this.normalizeToolbarState(next); message = ''; renderPage(); updateFooter();
+			};
+			const clone = (): ToolbarState => ({ java: [...state.java], database: [...state.database],
+				common: [...state.common], icons: { ...state.icons } });
+			const controls = this.element('div', 'rb-settings-toolbar-controls');
+			const control = (label: string, enabled: boolean, onClick: () => void) => {
+				const button = this.element('button', 'rb-clone-button'); button.type = 'button'; button.textContent = label;
+				button.disabled = !enabled || busy; button.addEventListener('click', onClick); controls.append(button);
+			};
+			const popup = (title: string) => {
+				const panel = this.element('div', 'rb-settings-toolbar-popup'); panel.setAttribute('role', 'dialog');
+				panel.setAttribute('aria-label', title);
+				const caption = this.element('h4', ''); caption.textContent = title; panel.append(caption);
+				content.append(panel); return panel;
+			};
+			control('Add…', true, () => {
+				const panel = popup('Add Action');
+				const choices = this.toolbarActions(toolbarSection).filter(action => !items.includes(action.label));
+				for (const action of choices) {
+					const button = this.element('button', 'rb-settings-toolbar-choice'); button.type = 'button';
+					button.textContent = action.label;
+					button.addEventListener('click', () => {
+						const next = clone(); const at = toolbarIndex < 0 ? items.length : toolbarIndex + 1;
+						next[toolbarSection].splice(at, 0, action.label); toolbarIndex = at; stage(next);
+					}); panel.append(button);
+				}
+				const separator = this.element('button', 'rb-settings-toolbar-choice'); separator.type = 'button';
+				separator.textContent = 'Separator'; separator.addEventListener('click', () => {
+					const next = clone(); const at = toolbarIndex < 0 ? items.length : toolbarIndex + 1;
+					next[toolbarSection].splice(at, 0, toolbarSeparator); toolbarIndex = at; stage(next);
+				}); panel.append(separator);
+				const dismiss = this.element('button', 'rb-clone-button'); dismiss.type = 'button';
+				dismiss.textContent = 'Cancel'; dismiss.addEventListener('click', () => panel.remove()); panel.append(dismiss);
+			});
+			control('Remove', toolbarIndex >= 0 && toolbarIndex < items.length, () => {
+				const next = clone(); const [removed] = next[toolbarSection].splice(toolbarIndex, 1);
+				if (removed !== toolbarSeparator) delete next.icons[`${toolbarSection}:${removed}`];
+				toolbarIndex = Math.min(toolbarIndex, next[toolbarSection].length - 1); stage(next);
+			});
+			control('Edit Icon…', toolbarIndex >= 0 && toolbarIndex < items.length && items[toolbarIndex] !== toolbarSeparator, () => {
+				const panel = popup('Choose Action Icon');
+				const label = items[toolbarIndex]; const action = this.toolbarActions(toolbarSection).find(item => item.label === label)!;
+				const select = this.element('select', 'rb-clone-select'); select.setAttribute('aria-label', 'Action icon');
+				for (const icon of toolbarIconChoices) {
+					const option = this.element('option', ''); option.value = icon; option.textContent = icon; select.append(option);
+				}
+				select.value = state.icons[`${toolbarSection}:${label}`] || action.icon; panel.append(select);
+				const save = this.element('button', 'rb-clone-button'); save.type = 'button'; save.textContent = 'Use Icon';
+				save.addEventListener('click', () => { const next = clone(); next.icons[`${toolbarSection}:${label}`] = select.value; stage(next); });
+				const dismiss = this.element('button', 'rb-clone-button'); dismiss.type = 'button';
+				dismiss.textContent = 'Cancel'; dismiss.addEventListener('click', () => panel.remove()); panel.append(save, dismiss);
+			});
+			control('Move Up', toolbarIndex > 0, () => {
+				const next = clone(); const rows = next[toolbarSection];
+				[rows[toolbarIndex - 1], rows[toolbarIndex]] = [rows[toolbarIndex], rows[toolbarIndex - 1]];
+				toolbarIndex--; stage(next);
+			});
+			control('Move Down', toolbarIndex >= 0 && toolbarIndex < items.length - 1, () => {
+				const next = clone(); const rows = next[toolbarSection];
+				[rows[toolbarIndex + 1], rows[toolbarIndex]] = [rows[toolbarIndex], rows[toolbarIndex + 1]];
+				toolbarIndex++; stage(next);
+			});
+			control('Restore Actions…', true, () => {
+				const panel = popup('Restore Actions');
+				const section = this.element('button', 'rb-settings-toolbar-choice'); section.type = 'button';
+				section.textContent = 'Restore Selected Toolbar'; section.addEventListener('click', () => {
+					const next = clone(); next[toolbarSection] = [...toolbarDefaultLabels[toolbarSection]];
+					for (const key of Object.keys(next.icons)) if (key.startsWith(`${toolbarSection}:`)) delete next.icons[key];
+					toolbarIndex = -1; stage(next);
+				});
+				const all = this.element('button', 'rb-settings-toolbar-choice'); all.type = 'button';
+				all.textContent = 'Restore All Toolbars'; all.addEventListener('click', () => {
+					toolbarIndex = -1; stage(defaultToolbarState());
+				});
+				const dismiss = this.element('button', 'rb-clone-button'); dismiss.type = 'button';
+				dismiss.textContent = 'Cancel'; dismiss.addEventListener('click', () => panel.remove());
+				panel.append(section, all, dismiss);
+			});
+			content.append(controls);
+		};
 		const renderPage = () => {
 			if (closed) return;
 			content.replaceChildren();
@@ -7162,6 +7395,7 @@ class RocketbrainWorkbench {
 			if (!page) return;
 			if (page.id === 'plugins') { renderPluginPage(); return; }
 			if (page.id === 'keymap') { renderKeymapPage(); return; }
+			if (page.id === 'menus-toolbars') { renderToolbarPage(); return; }
 			const heading = this.element('h3', 'rb-settings-heading'); heading.textContent = page.path.join(' › ');
 			content.append(heading);
 			if (page.note) {
@@ -7256,6 +7490,10 @@ class RocketbrainWorkbench {
 					else await configuration.updateValue(draft.field.key, value, draft.target);
 					drafts.delete(id); applied++;
 				} catch (error) { failed++; message = `${draft.field.label}: ${String(error)}`; }
+			}
+			if (toolbarDraft) {
+				try { this.saveToolbarState(toolbarDraft); toolbarDraft = undefined; applied++; }
+				catch (error) { failed++; message = `Main Toolbar: ${String(error)}`; }
 			}
 			for (const [id, draft] of [...pluginDrafts]) {
 				try {
