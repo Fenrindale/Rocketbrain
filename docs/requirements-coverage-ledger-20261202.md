@@ -1,5 +1,7 @@
 # 요구사항 전수 원장
 
+`IDEA-WF-VCS-CLONE-001`의 [Enterprise 계정 전환 소스 후보](idea-enterprise-account-switch-source-048.md)는 서버·탭 전환 중 늦은 로그인·목록 응답을 버리고 이전 계정의 토큰·저장소 선택을 지운다. 합성 화면 시험은 통과했지만 원본·Rocketbrain 설치본에서 같은 서버·프로젝트를 직접 입력하지 않았으므로 관련 일곱 관문의 완료 수를 올리지 않는다.
+
 0.47 통합 소스의 [SQLite 중앙 셀 편집 후보](sqlite-central-cell-edit-source-047.md)는 지원되는 테이블의 한 셀 검토·커밋·같은 탭 재조회를 연결했다. 공식 런타임의 소유 임시 파일에서 실제 변경과 외부 변경 충돌 거부를 확인했지만 원본·설치본 GUI 입력은 없다. SQLite 공급자 일곱 관문과 화면 동등성의 완료 수는 올리지 않는다.
 
 0.47 분리 소스의 [Code·Refactor·Build·Tools 상단 메뉴 후보](jetbrains-top-menus-047-source.md)는 Java·DataGrip 모드에 현재 등록된 명령의 메뉴 진입점을 연결한다. 원본의 전체 항목·조건·팝업과 설치본 입력은 아직 대조하지 않았으므로 `P0-SCREEN-020` 및 관련 기능·흐름의 설치본 완료 관문은 0으로 유지한다.

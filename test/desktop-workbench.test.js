@@ -3471,6 +3471,85 @@ test('Enterprise repository search ignores a late result from the prior query', 
   assert.equal(descendants(dialog).some(element => element.tag === 'button' && element.textContent === 'team/older'), false);
 });
 
+test('Enterprise login ignores an old server response after the server changes', async () => {
+  let resolveOldLogin;
+  const oldLogin = new Promise(resolve => { resolveOldLogin = resolve; });
+  const logins = [], cancellations = [];
+  const workbench = createWorkbench('intellij', false, 0, [], { externalCommands: {
+    'rocketbrain.cloneKnownAccounts': () => ({ status: 'listed', accounts: [] }),
+    'rocketbrain.cloneAuthenticate': request => {
+      logins.push(request);
+      return logins.length === 1 ? oldLogin : { status: 'connected', accountLabel: 'New account' };
+    },
+    'rocketbrain.cancelCloneAuthentication': () => {
+      cancellations.push('cancel-requested'); return { status: 'cancel-requested' };
+    },
+    'rocketbrain.cloneListRepositories': request => ({ status: 'listed', repositories: [
+      { name: 'team/new', url: `${request.server}/team/new.git` }
+    ] })
+  } });
+  await workbench.commands.executeCommand('rocketbrain.desktop.cloneRepositoryDialog');
+  await flush();
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = descendants(workbench.root).find(element => element.className === 'rb-clone-dialog');
+  const field = label => descendants(dialog).find(element => element.attributes.get('aria-label') === label);
+  const action = label => descendants(dialog).find(element => element.tag === 'button' && element.textContent === label);
+  const enterprise = descendants(dialog).find(element => element.className === 'rb-clone-tab' &&
+    descendants(element).some(child => child.textContent === 'GitHub Enterprise'));
+  enterprise.click();
+  field('Server').value = 'https://old.example.invalid'; field('Server').listeners.get('input')();
+  field('Token').value = 'old-fixture-token'; field('Token').listeners.get('input')();
+  action('Log In').click(); await flush();
+  field('Server').value = 'https://new.example.invalid'; field('Server').listeners.get('input')();
+  assert.deepEqual(cancellations, ['cancel-requested']);
+  assert.equal(field('Token').value, '', 'a token entered for the previous server is cleared');
+  resolveOldLogin({ status: 'connected', accountLabel: 'Old account' });
+  await flush();
+  assert.equal(field('Search repositories'), undefined, 'the old server must not connect the new server UI');
+  assert.equal(action('Log In').disabled, false);
+  field('Token').value = 'new-fixture-token'; field('Token').listeners.get('input')();
+  action('Log In').click(); await flush(); await flush();
+  assert.deepEqual(logins.map(request => request.server), [
+    'https://old.example.invalid', 'https://new.example.invalid'
+  ]);
+  assert.ok(action('team/new'));
+  assert.equal(action('team/old'), undefined);
+});
+
+test('Enterprise repository refresh ignores a late list after leaving and returning to the account', async () => {
+  let resolveOldList;
+  const oldList = new Promise(resolve => { resolveOldList = resolve; });
+  let listings = 0;
+  const workbench = createWorkbench('intellij', false, 0, [], { externalCommands: {
+    'rocketbrain.cloneKnownAccounts': () => ({ status: 'listed', accounts: [
+      { provider: 'githubEnterprise', server: 'https://ghe.example.invalid', accountLabel: 'Team' }
+    ] }),
+    'rocketbrain.cloneListRepositories': () => ++listings === 1 ? oldList :
+      { status: 'listed', repositories: [
+        { name: 'team/current', url: 'https://ghe.example.invalid/team/current.git' }
+      ] }
+  } });
+  await workbench.commands.executeCommand('rocketbrain.desktop.cloneRepositoryDialog');
+  await flush();
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = descendants(workbench.root).find(element => element.className === 'rb-clone-dialog');
+  const action = label => descendants(dialog).find(element => element.tag === 'button' && element.textContent === label);
+  const tab = label => descendants(dialog).find(element => element.className === 'rb-clone-tab' &&
+    descendants(element).some(child => child.textContent === label));
+  tab('GitHub Enterprise').click(); await flush();
+  assert.equal(listings, 1);
+  tab('Repository URL').click();
+  tab('GitHub Enterprise').click(); await flush(); await flush();
+  assert.equal(listings, 2);
+  assert.ok(action('team/current'));
+  resolveOldList({ status: 'listed', repositories: [
+    { name: 'team/stale', url: 'https://ghe.example.invalid/team/stale.git' }
+  ] });
+  await flush();
+  assert.ok(action('team/current'));
+  assert.equal(action('team/stale'), undefined);
+});
+
 test('closing Clone during Enterprise account sign-in requests backend cancellation', async () => {
   let releaseAuthentication;
   const pendingAuthentication = new Promise(resolve => { releaseAuthentication = resolve; });

@@ -193,6 +193,7 @@
     "runConfigurationDialogUi": "docs/run-config-dialog-ui-round-20261202.md",
     "enterpriseDirectClone": "docs/enterprise-import-direct-url-round-20261202.md",
     "enterpriseCloneSourceGap": "docs/idea-enterprise-clone-gap-20261203.md",
+    "enterpriseAccountSwitchSource": "docs/idea-enterprise-account-switch-source-048.md",
     "databaseOutputUi": "docs/database-output-ui-round-20261202.md",
     "javaNavigationActivation": "docs/java-navigation-activation-audit-20261202.md",
     "importNavigationJourney": "docs/idea-import-navigation-journey-audit-20261203.md",
