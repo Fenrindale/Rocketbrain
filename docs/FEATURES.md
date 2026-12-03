@@ -1,5 +1,7 @@
 # 기능별 현재 상태
 
+0.55 기존 프로젝트의 외부 Maven·Gradle·Eclipse 모델 선택을 신뢰·창 선택·Java 동기화 경로로 연결했다. 복수 모델의 명시적 선택과 변경 감지를 소스 시험으로 확인했고, Clone 뒤 다른 창에서 계속되는 Java 가져오기 상태를 Java Projects에 표시한다. 원본·설치본의 같은 조건 완주는 미검증이다. [범위](idea-external-model-import-source-055.md)
+
 0.55 DataGrip 첫 실행 소스 후보에서 Java·DataGrip의 설정 선택 완료 값을 분리했다. 새 프로필에서 Java를 먼저 건너뛰어도 Database 모드의 Import Settings가 나타나고, DataGrip 완료 뒤 빈 창의 프로젝트 위젯은 `default`, 중앙 표면은 Welcome to DataGrip으로 식별한다. 기존 완료 프로필은 재설정하지 않는다. 이 기본 문맥은 파일 기반 프로젝트가 아니며 이전 DataGrip 설정 가져오기·설치본 동등성은 미검증이다. [범위](datagrip-first-run-055-source.md)
 
 0.55 소스 후보는 Alt+Backtick을 Git 저장소가 없는 프로젝트에서도 VCS Operations 팝업에 연결한다. IntelliJ와 DataGrip 모드에서 활성화 대화창·Directory Mappings로 이동하고, DataGrip에서는 확인 후 선택한 프로젝트 폴더에만 Git을 초기화한다. Git/Commit 명령은 저장소가 열려 있을 때만 선택된다. [소스 범위와 남은 대조](vcs-operations-source-055.md). 원본·설치본의 같은 조건 완료는 0/315 화면 관문 그대로다.

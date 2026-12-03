@@ -1743,5 +1743,5 @@
     "host": "The pinned Code OSS host owns a generic behavior; JetBrains screen parity is unverified."
   },
   "productScopeCorrection": "P0-SCREEN-043 is an IntelliJ IDEA contract. Its Java-mode Git path is audited separately from the DataGrip-only mapping implementation.",
-  "latestSourceAmendment": "DataGrip first-run candidate 0.55: separate completion choice and virtual default context."
+  "latestSourceAmendment": "0.55: DataGrip per-mode first-run choice and virtual default context; IntelliJ/DataGrip Alt+Backtick VCS operations popup."
 }

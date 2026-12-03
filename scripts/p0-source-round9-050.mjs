@@ -229,7 +229,7 @@ const audit = JSON.parse(fs.readFileSync(target, 'utf8'));
 audit.asOf = '2026-12-04';
 audit.productScopeCorrection = 'P0-SCREEN-043 is an IntelliJ IDEA contract. Its Java-mode Git path is audited separately from the DataGrip-only mapping implementation.';
 audit.round9SourceRevision = '0c535fd59d0334659327f6f2d4a7a1c27316734e';
-audit.latestSourceAmendment = 'DataGrip first-run candidate 0.55: separate completion choice and virtual default context.';
+audit.latestSourceAmendment = '0.55: DataGrip per-mode first-run choice and virtual default context; IntelliJ/DataGrip Alt+Backtick VCS operations popup.';
 audit.round9InstalledPairedGates = 0;
 audit.sourceGateStatusMeaning = {
   bounded: 'A limited Rocketbrain source route addresses this gate; no installed result is inferred.',
