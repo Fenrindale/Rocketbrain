@@ -529,7 +529,7 @@ test('nested Gradle selection imports only the chosen module and cancellation le
   assert.equal(selected.calls.some(call => call[0] === 'vscode.openFolder'), false);
 });
 
-test('a changed nested descriptor invalidates the queued repository continuation', async t => {
+test('a changed nested descriptor holds the queued repository for model review', async t => {
   const root = fixture(t, []);
   const nested = path.join(root, 'service');
   fs.mkdirSync(nested);
@@ -557,7 +557,8 @@ test('a changed nested descriptor invalidates the queued repository continuation
   t.after(() => resumed.dispose());
   assert.equal((await resumed.resumePendingImport()).status, 'error');
   assert.equal(synced, 0);
-  assert.equal(stored.values.size, 0);
+  assert.equal(stored.values.size, 1);
+  assert.equal([...stored.values.values()][0].reason, 'model');
 });
 
 test('offers the observed Maven and Eclipse models for one folder', t => {
@@ -1174,7 +1175,7 @@ test('cancelling pending import in Restricted Mode prevents a later trust event 
   newWindow.dispose();
 });
 
-test('a changed build descriptor invalidates pending import before the engine runs', async t => {
+test('a changed build descriptor holds pending import for model review before the engine runs', async t => {
   const root = fixture(t), outside = fixture(t), state = pendingState();
   const first = fakeVscode(root);
   const oldWindow = registerProjectImport(first.vscode, {
@@ -1196,7 +1197,8 @@ test('a changed build descriptor invalidates pending import before the engine ru
   assert.equal((await newWindow.resumePendingImport()).status, 'error');
   assert.equal(starts, 0);
   assert.equal(syncs, 0);
-  assert.equal(state.values.size, 0);
+  assert.equal(state.values.size, 1);
+  assert.equal([...state.values.values()][0].reason, 'model');
   newWindow.dispose();
 });
 
