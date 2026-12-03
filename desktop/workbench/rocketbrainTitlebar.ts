@@ -165,7 +165,7 @@ interface DataSourceDialogState {
 	pendingRemovals?: string[];
 	drivers: { id: string; name: string; referenceTier: string; dialogAdapter: string | null; legacyCommand: string | null;
 		rocketbrainDialogStatus: string }[];
-	selected: { profile: Record<string, unknown>; engine: string; passwordPolicy: string;
+	selected: { profile: Record<string, unknown>; revision: string | null; engine: string; passwordPolicy: string;
 		hasSavedPassword: boolean; test: { ok: boolean; database?: string; serverVersion?: string } | null;
 		problems: { kind: string; message: string }[] } | null;
 	passwordPolicies: { id: string; enabled: boolean }[];
@@ -1932,6 +1932,7 @@ class RocketbrainWorkbench {
 				const profile = state.selected.profile;
 				const postgreSql = state.selected.engine === 'postgresql';
 				const sqlite = state.selected.engine === 'sqlite';
+				const duckdb = state.selected.engine === 'duckdb';
 				const sqlServer = state.selected.engine === 'sqlserver';
 				const oracle = state.selected.engine === 'oracle';
 				const h2 = state.selected.engine === 'h2';
@@ -1947,7 +1948,7 @@ class RocketbrainWorkbench {
 				const color = makeField('Color', String(profile.color || 'none'), value => { pendingPatch.color = value; }, 'text',
 					['none', 'red', 'orange', 'yellow', 'green', 'blue', 'purple'].map(value => ({ value, label: value })));
 				color.classList.add('rb-datasources-top-color');
-				if (postgreSql || sqlite || sqlServer || oracle || h2) {
+				if (postgreSql || sqlite || duckdb || sqlServer || oracle || h2) {
 					const select = color.children[1] as HTMLSelectElement | undefined;
 					if (select) { select.disabled = true; select.setAttribute('title', 'Color is unavailable for this data source'); }
 				}
@@ -1969,14 +1970,15 @@ class RocketbrainWorkbench {
 				const field = (name: string, key: string, type: 'text' | 'password' | 'number' = 'text') =>
 					fields.append(profileField(name, key, type));
 				if (state.tab === 'General') {
-					if (sqlite) {
+					if (sqlite || duckdb) {
 						const general = this.element('div', 'rb-datasources-general');
 						const row = (first: HTMLElement, second?: HTMLElement) => {
 							const line = this.element('div', 'rb-datasources-general-row');
 							line.append(first); if (second) { line.append(second); line.classList.add('rb-datasources-general-pair'); }
 							general.append(line); return line;
 						};
-						const driver = makeField('Driver', 'SQLite', () => {}, 'text', [{ value: 'SQLite', label: 'SQLite' }]);
+						const driverName = duckdb ? 'DuckDB' : 'SQLite';
+						const driver = makeField('Driver', driverName, () => {}, 'text', [{ value: driverName, label: driverName }]);
 						const driverSelect = driver.children[1] as HTMLSelectElement | undefined;
 						if (driverSelect) driverSelect.disabled = true;
 						row(driver);
@@ -1987,22 +1989,49 @@ class RocketbrainWorkbench {
 						const defaultMode = makeButton('default', () => {});
 						defaultMode.setAttribute('aria-pressed', 'true'); defaultMode.classList.add('rb-datasources-selected');
 						const urlMode = makeButton('URL only', () => {}, false, true);
-						urlMode.title = 'URL only and in-memory SQLite databases are not available in this release.';
+						urlMode.title = duckdb ? 'DuckDB URL-only and in-memory connections are unavailable here.' :
+							'URL only and in-memory SQLite databases are not available in this release.';
 						choices.append(defaultMode, urlMode); connectionRow.append(connectionLabel, choices); general.append(connectionRow);
+						if (duckdb) {
+							const client = profileField('DuckDB CLI', 'client');
+							const pickClient = makeButton('Choose CLI…', () => { void (async () => {
+								if (!await flush()) return;
+								const picked = await this.commands.executeCommand<string>('rocketbrain.connections.duckDbPickClient');
+								if (picked) { pendingPatch.client = picked; await flush(); }
+							})(); });
+							row(client, pickClient);
+						}
 						const file = profileField('File', 'file');
 						const browse = makeButton('Choose File…', () => { void (async () => {
 							if (!await flush()) return;
-							const picked = await this.commands.executeCommand<string>('rocketbrain.connections.sqlitePickFile');
+							const picked = await this.commands.executeCommand<string>(duckdb ?
+								'rocketbrain.connections.duckDbPickFile' : 'rocketbrain.connections.sqlitePickFile');
 							if (picked) { pendingPatch.file = picked; await flush(); }
 						})(); });
 						row(file, browse);
-						const url = makeField('URL', 'jdbc:sqlite:' + String(profile.file || ''), () => {});
-						const urlInput = url.children[1] as HTMLInputElement | undefined;
-						if (urlInput) urlInput.readOnly = true;
-						row(url);
+						if (sqlite) {
+							const url = makeField('URL', 'jdbc:sqlite:' + String(profile.file || ''), () => {});
+							const urlInput = url.children[1] as HTMLInputElement | undefined;
+							if (urlInput) urlInput.readOnly = true;
+							row(url);
+						}
 						const note = this.element('p', 'rb-datasources-note');
-						note.textContent = 'Choose an existing local SQLite file. Test and Save verify a bounded read-only snapshot; new files, WAL mode and URL-only connections are unavailable.';
+						note.textContent = duckdb ?
+							'Choose an existing local DuckDB file and installed DuckDB CLI. Test and Apply verify a bounded read-only connection.' :
+							'Choose an existing local SQLite file. Test and Save verify a bounded read-only snapshot; new files, WAL mode and URL-only connections are unavailable.';
 						general.append(note); fields.append(general);
+						if (duckdb) {
+							const saved = state.dataSources.find(row => row.id === state.selectedId);
+							fields.append(makeButton('Open Read-Only Query', () => { void (async () => {
+								if (!await flush()) return;
+								if (state?.actions.apply) {
+									localError = 'Apply pending data source changes before opening a query.'; render(); return;
+								}
+								const target = { profileId: state?.selectedId, revision: state?.selected?.revision };
+								if (await command('cancel')) await this.commands.executeCommand('rocketbrain.duckdb.openSavedQuery', target);
+							})(); },
+								false, !saved || saved.created || saved.dirty || state.restricted || busy));
+						}
 					} else if (sqlServer || oracle) {
 						const connectionType = oracle && profile.connectionType === 'service' ? 'service' : 'sid';
 						const general = this.element('div', 'rb-datasources-general');
@@ -2266,9 +2295,10 @@ class RocketbrainWorkbench {
 						fields.append(general);
 					}
 				} else if (state.tab === 'Options') {
-					if (sqlite) {
+					if (sqlite || duckdb) {
 						const note = this.element('p', 'rb-datasources-note');
-						note.textContent = 'SQLite file options beyond the read-only local snapshot are unavailable.';
+						note.textContent = duckdb ? 'This DuckDB file uses a bounded read-only CLI session; additional options are unavailable.' :
+							'SQLite file options beyond the read-only local snapshot are unavailable.';
 						fields.append(note);
 					} else if (oracle) {
 						const note = this.element('p', 'rb-datasources-note');
@@ -2284,9 +2314,10 @@ class RocketbrainWorkbench {
 							['none', 'red', 'orange', 'yellow', 'green', 'blue', 'purple'].map(value => ({ value, label: value }))));
 					}
 				} else if (state.tab === 'SSH/SSL') {
-					if (sqlite) {
+					if (sqlite || duckdb) {
 						const note = this.element('p', 'rb-datasources-note');
-						note.textContent = 'This local SQLite file does not use a network tunnel or TLS.';
+						note.textContent = duckdb ? 'This local DuckDB file does not use a network tunnel or TLS.' :
+							'This local SQLite file does not use a network tunnel or TLS.';
 						fields.append(note);
 					} else if (sqlServer || oracle || h2) {
 						const note = this.element('p', 'rb-datasources-note');
@@ -2315,19 +2346,21 @@ class RocketbrainWorkbench {
 					note.textContent = 'Additional SSH and certificate settings require further integration.'; fields.append(note);
 					}
 				} else if (state.tab === 'Schemas') {
-					if (!sqlite && !sqlServer && !oracle && !h2) field('Database', 'database');
+					if (!sqlite && !duckdb && !sqlServer && !oracle && !h2) field('Database', 'database');
 					if (postgreSql) field('Schema', 'schema');
 					const note = this.element('p', 'rb-datasources-note');
 					note.textContent = h2 ? 'The H2 Explorer shows observed ordinary tables; schema selection is unavailable.' :
 						oracle ? 'Oracle schema selection is unavailable; the connected Explorer lists returned objects.' :
+							duckdb ? 'The bounded DuckDB query session reads observed local schemas.' :
 							sqlite ? 'Only the main schema of this local SQLite snapshot is available.' :
 							sqlServer ? 'The selected SQL Server database is set on General. Additional schema selection is unavailable.' :
 						postgreSql ? 'The approved PostgreSQL profile uses this one schema.' :
 						'Additional schema selection is not available in this dialog yet.'; fields.append(note);
 				} else {
-					if (sqlite) {
+					if (sqlite || duckdb) {
 						const note = this.element('p', 'rb-datasources-note');
-						note.textContent = 'Driver downloads and additional SQLite connection properties are unavailable.';
+						note.textContent = duckdb ? 'Choose an already installed DuckDB CLI on General. Driver downloads are unavailable.' :
+							'Driver downloads and additional SQLite connection properties are unavailable.';
 						fields.append(note);
 					} else if (oracle) {
 						field('Driver JAR', 'jar');

@@ -4884,6 +4884,51 @@ test('SQLite central dialog chooses an existing file, tests without saving, and 
   button('Close').click(); await flush();
 });
 
+test('DuckDB central dialog saves a CLI file source and opens its query after closing the modal', async () => {
+  const client = 'C:\\tools\\duckdb.exe', file = 'C:\\owned\\fixture.duckdb';
+  const saved = new Map(), opened = [];
+  const manager = { list: () => [], async test() {}, async save() {}, async remove() {} };
+  const adapter = { list: () => [...saved.values()].map(row => structuredClone(row)), normalize: value => value,
+    async test({ profile }) { assert.equal(profile.client, client); assert.equal(profile.file, file);
+      return { database: 'fixture', serverVersion: '1.5.6' }; },
+    async save({ profile }) { const row = { id: profile.id, profile: structuredClone(profile),
+      revision: 'revision-1', engine: 'duckdb', hasSavedPassword: false };
+      saved.set(row.id, row); return row; }, async remove() {} };
+  let session;
+  const workbench = createWorkbench('datagrip', false, 0, [], { externalCommands: {
+    'rocketbrain.connections.dialogOpen'(options) {
+      session = createDataSourceDialogSession(manager, { engine: options?.engine, duckDbAdapter: adapter });
+      return { sessionId: 'duckdb-central-session', ...session.snapshot() };
+    },
+    'rocketbrain.connections.dialogAction'(request) { return session.dispatch(request); },
+    'rocketbrain.connections.duckDbPickClient'() { return client; },
+    'rocketbrain.connections.duckDbPickFile'() { return file; },
+    'rocketbrain.duckdb.openSavedQuery'(target) { opened.push(target); return 'duckdb-editor'; }
+  } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.children.find(child => child.className.includes('rb-datasources-backdrop'))?.children[0];
+  const button = label => descendants(dialog()).find(child => child.tag === 'button' && child.textContent === label);
+  const input = label => descendants(dialog()).find(child => child.attributes.get('aria-label') === label);
+  await workbench.commands.executeCommand('rocketbrain.desktop.newDataSourceDialog');
+  button('DuckDB').click(); await flush();
+  assert.equal(input('Driver').value, 'DuckDB');
+  assert.equal(button('Open Read-Only Query').disabled, true);
+  button('Choose CLI…').click(); await flush(); await flush();
+  button('Choose File…').click(); await flush(); await flush();
+  assert.equal(input('DuckDB CLI').value, client);
+  assert.equal(input('File').value, file);
+  button('Test Connection').click(); await flush(); await flush();
+  assert.equal(session.snapshot().selected.test.ok, true);
+  button('Apply').click(); await flush(); await flush();
+  assert.equal(saved.size, 1);
+  assert.equal(button('Open Read-Only Query').disabled, false);
+  button('Open Read-Only Query').click(); await flush(); await flush();
+  assert.equal(dialog(), undefined);
+  assert.equal(opened.length, 1);
+  assert.equal(opened[0].profileId, [...saved.keys()][0]);
+  assert.equal(opened[0].revision, 'revision-1');
+});
+
 test('PostgreSQL with a JDBC adapter stays in Data Sources and exposes driver selection in Advanced', async () => {
   const manager = { list: () => [], async test() {}, async save() {}, async remove() {} };
   const stored = new Map();
