@@ -106,7 +106,20 @@ test('central table double-click and Ctrl+Enter persist a cell on an owned datab
     await page.waitForFunction(() => document.querySelector('#draft-count')?.textContent === '0 staged row changes');
     assert.equal((await observer.query('SELECT value_text FROM `' + name + '` WHERE id=1'))[0][0].value_text,
       'direct-inline-shortcut');
+    await page.locator('#table-toolbar-more-toggle').click();
+    await page.locator('#transaction-mode').selectOption('manual');
+    await page.waitForFunction(() => document.querySelector('#transaction-mode')?.value === 'manual' &&
+      !document.querySelector('#transaction-mode')?.disabled);
+    assert.equal(service.getSessionState('direct-cell').autocommit, false);
+    await page.locator('#table-toolbar-more-toggle').click();
+    await cell.dblclick();
+    await input.waitFor({ state: 'visible' });
+    await input.fill('direct-manual-shortcut');
+    await input.press('Control+Alt+Shift+Enter');
+    await page.waitForFunction(() => document.querySelector('#draft-count')?.textContent === '0 staged row changes');
+    assert.equal((await observer.query('SELECT value_text FROM `' + name + '` WHERE id=1'))[0][0].value_text,
+      'direct-manual-shortcut');
     assert.deepEqual(pageErrors, []);
     const version = (await observer.query('SELECT VERSION() AS version'))[0][0].version;
-    t.diagnostic('Owned server: ' + version + '; grid and inline Ctrl+Enter edits persisted.');
+    t.diagnostic('Owned server: ' + version + '; grid/inline Ctrl+Enter and inline Ctrl+Alt+Shift+Enter persisted.');
   });
