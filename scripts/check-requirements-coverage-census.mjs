@@ -280,12 +280,22 @@ const p0DocumentedConnectionTypes = new Map([
   ['SQLite', ['default', 'url-only']],
 ]);
 assert.equal(p0DocumentedConnectionTypes.size, 7);
+const p1DocumentedConnectionTypes = new Map([
+  ['Azure SQL Database', ['default', 'url-only']],
+  ['DuckDB', ['default', 'in-memory', 'url-only']],
+  ['Snowflake', ['default', 'url-only']],
+]);
+assert.equal(p1DocumentedConnectionTypes.size, 3);
 const p0DocumentedPorts = new Map([
   ['MariaDB', 3306], ['Microsoft SQL Server', 1433],
   ['Microsoft SQL Server LocalDB', null], ['MySQL', 3306],
   ['Oracle', 1521], ['PostgreSQL', 5432], ['SQLite', null],
 ]);
+const p1DocumentedPorts = new Map([
+  ['Azure SQL Database', 10000], ['DuckDB', null], ['Snowflake', 443],
+]);
 let p0BranchAcceptanceCases = 0;
+let p1BranchAcceptanceCases = 0;
 for (const [index, contract] of connectionContracts.entries()) {
   const provider = providerMatrix.providers[index];
   assert.equal(contract.id, `DG-PROV-CONNECT-${String(index + 1).padStart(3, '0')}`);
@@ -316,18 +326,26 @@ for (const [index, contract] of connectionContracts.entries()) {
   const detail = contract.officialDocumentedConnectionDetails;
   assert.equal(contract.priority === 'P0', p0DocumentedConnectionTypes.has(contract.provider),
     `${contract.id} P0 source inventory mismatch`);
-  if (p0DocumentedConnectionTypes.has(contract.provider)) {
+  const documentedModes = p0DocumentedConnectionTypes.get(contract.provider)
+    ?? p1DocumentedConnectionTypes.get(contract.provider);
+  if (documentedModes) {
     assert.equal(detail?.evidenceKind, 'official-2026.3-documentation');
     assert.deepEqual(detail.connectionTypes.map((branch) => branch.key),
-      p0DocumentedConnectionTypes.get(contract.provider));
+      documentedModes);
     assert.deepEqual(Object.keys(detail.authenticationByConnectionType),
-      p0DocumentedConnectionTypes.get(contract.provider));
+      documentedModes);
     assert.ok(detail.providerSpecificBranches.length >= 3);
-    assert.equal(detail.defaultPort, p0DocumentedPorts.get(contract.provider));
+    assert.equal(detail.defaultPort, p0DocumentedPorts.get(contract.provider)
+      ?? p1DocumentedPorts.get(contract.provider) ?? null);
     assert.deepEqual(detail.commonDialogBranchSeeds.credentialStorage,
       ['Never', 'Until restart', 'For session', 'Forever']);
-    assert.ok(detail.commonDialogBranchSeeds.ssh.length);
-    assert.ok(detail.commonDialogBranchSeeds.ssl.length);
+    if (contract.provider === 'DuckDB') {
+      assert.deepEqual(detail.commonDialogBranchSeeds.ssh, []);
+      assert.deepEqual(detail.commonDialogBranchSeeds.ssl, []);
+    } else {
+      assert.ok(detail.commonDialogBranchSeeds.ssh.length);
+      assert.ok(detail.commonDialogBranchSeeds.ssl.length);
+    }
     assert.deepEqual(detail.unresolvedForInstalledComparison,
       contract.unresolvedProviderDetails);
     assert.ok(contract.provenance.officialUrls.includes(detail.commonSources[0]));
@@ -348,7 +366,8 @@ for (const [index, contract] of connectionContracts.entries()) {
     const cases = detail.documentedBranchAcceptanceCases;
     assert.equal(cases.length, detail.connectionTypes.length,
       `${contract.id} lacks a mode-specific acceptance case`);
-    p0BranchAcceptanceCases += cases.length;
+    if (contract.priority === 'P0') p0BranchAcceptanceCases += cases.length;
+    else p1BranchAcceptanceCases += cases.length;
     for (const [modeIndex, branch] of detail.connectionTypes.entries()) {
       const modeCase = cases[modeIndex];
       assert.equal(modeCase.id, `${contract.id}/mode/${branch.key}`);
@@ -380,7 +399,7 @@ for (const [index, contract] of connectionContracts.entries()) {
       assert.ok(original.unobservedResults.includes('Cancel'));
     }
   } else {
-    assert.equal(detail, undefined, `${contract.id} unexpectedly claims a detailed P0 documentation pass`);
+    assert.equal(detail, undefined, `${contract.id} unexpectedly claims a detailed documentation pass`);
   }
   if (contract.provider === 'MySQL') {
     assert.ok(contract.documentedVariantKeys.includes('windows-named-pipe'));
@@ -428,6 +447,26 @@ for (const [index, contract] of connectionContracts.entries()) {
     assert.ok(detail.authenticationEvidence.includes('does not enumerate'));
     assert.ok(detail.urlExamples.includes('jdbc:sqlite::memory:'));
   }
+  if (contract.provider === 'Azure SQL Database') {
+    assert.equal(detail.defaultPort, 10000);
+    assert.ok(detail.providerSpecificBranches.some((branch) => branch.includes('1433')),
+      'The official Azure port text and URL example conflict and must remain unresolved');
+    assert.ok(detail.authenticationByConnectionType.default.includes('Azure Active Directory interactive'));
+    assert.ok(detail.unresolvedForInstalledComparison.some((item) => item.includes('10000 or 1433')));
+  }
+  if (contract.provider === 'DuckDB') {
+    assert.deepEqual(detail.connectionTypes.map((branch) => branch.key),
+      ['default', 'in-memory', 'url-only']);
+    assert.ok(Object.values(detail.authenticationByConnectionType).every((methods) => methods.length === 0));
+    assert.ok(detail.authenticationEvidence.includes('does not enumerate'));
+    assert.ok(detail.urlExamples.includes('jdbc:duckdb:'));
+  }
+  if (contract.provider === 'Snowflake') {
+    assert.ok(detail.authenticationByConnectionType.default.includes('Authenticator'));
+    assert.ok(detail.providerSpecificBranches.some((branch) => branch.includes('snowflake_jwt')));
+    assert.ok(contract.provenance.officialUrls.includes(detail.branchSources['key-pair']));
+    assert.ok(detail.unresolvedForInstalledComparison.some((item) => item.includes('browser SSO')));
+  }
   for (const gate of gateKeys) {
     assert.ok(contract.gates[gate].requirement.includes(contract.provider));
     if (gate !== 'entryPoint') {
@@ -453,6 +492,8 @@ for (const [index, contract] of connectionContracts.entries()) {
 }
 assert.equal(p0BranchAcceptanceCases, 19,
   'P0 documented connection modes must not be conflated with 357 paired gates');
+assert.equal(p1BranchAcceptanceCases, 7,
+  'P1 documented connection modes must not be conflated with 357 paired gates');
 assert.equal(ledger.counts.providerConnectionCurrentPairedObservedGateCells,
   connectionContracts.reduce((total, row) => total + gateKeys.filter((gate) =>
     row.currentVerification.pairedSameConditions[gate] === 'observed').length, 0));

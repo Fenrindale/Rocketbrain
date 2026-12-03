@@ -30,9 +30,9 @@ const documentedVariants = {
   3: ['aws-authentication'],
   4: ['no-auth', 'keyspace'],
   5: ['embedded', 'server'],
-  7: ['entra-interactive', 'entra-integrated'],
+  7: ['default', 'url-only', 'entra-password', 'entra-interactive', 'entra-integrated'],
   10: ['default-bucket'],
-  11: ['file', 'in-memory'],
+  11: ['file', 'in-memory', 'url-only'],
   13: ['service-account', 'browser-account', 'application-default-credentials', 'access-refresh-token'],
   15: ['remote', 'in-memory', 'embedded'],
   16: ['local', 'remote'],
@@ -44,7 +44,7 @@ const documentedVariants = {
   23: ['sid', 'service-name', 'tns', 'long', 'url-only'],
   24: ['default', 'url-only'],
   25: ['standalone', 'cluster-url'],
-  26: ['user-password', 'authenticator', 'external-browser-sso', 'key-pair'],
+  26: ['default', 'url-only', 'user-password', 'authenticator', 'external-browser-sso', 'key-pair'],
   27: ['file', 'url-only', 'wsl-file', 'memory-url'],
 };
 const variantAdditionalUrls = {
@@ -61,8 +61,11 @@ const variantAdditionalUrls = {
     article('configuring-ssh-and-ssl'), article('jdbc-drivers')],
   23: [article('configuring-ssh-and-ssl'), article('jdbc-drivers')],
   24: [article('configuring-ssh-and-ssl'), article('jdbc-drivers')],
-  26: [article('create-snowflake-data-source-with-key-pair-authentication')],
+  26: [article('create-snowflake-data-source-with-key-pair-authentication'),
+    article('configuring-ssh-and-ssl'), article('jdbc-drivers')],
   27: [article('configuring-ssh-and-ssl'), article('jdbc-drivers')],
+  7: [article('configuring-ssh-and-ssl'), article('jdbc-drivers')],
+  11: [article('jdbc-drivers')],
 };
 
 // These are documentation-backed branch requirements, not observations of every
@@ -327,6 +330,105 @@ const p0ConnectionDetails = {
       'file path and schema persistence after restart'],
   },
 };
+const p1ConnectionDetails = {
+  7: {
+    ...commonP0Details,
+    supportedServerVersions: '10-17',
+    defaultPort: 10000,
+    connectionTypes: [
+      { key: 'default', uiLabel: 'Default', fields: ['Host', 'Port', 'Database', 'URL'],
+        urlBehavior: 'separate fields generate an editable JDBC URL' },
+      { key: 'url-only', uiLabel: 'URL only', fields: ['User', 'Password', 'URL'],
+        urlBehavior: 'URL used as entered and retained in plain text' },
+    ],
+    authenticationByConnectionType: {
+      default: ['User & Password', 'Kerberos', 'Azure Active Directory password',
+        'Azure Active Directory interactive', 'Azure Active Directory integrated', 'No auth'],
+      'url-only': ['User & Password', 'Kerberos', 'Azure Active Directory password',
+        'Azure Active Directory interactive', 'Azure Active Directory integrated', 'No auth'],
+    },
+    providerSpecificBranches: [
+      'An Azure account with an existing SQL data source is a prerequisite; Azure PostgreSQL, MySQL and MariaDB use their own providers.',
+      'The article calls the default Port 10000 but its JDBC example uses 1433; the installed default must be observed rather than inferred.',
+      'Azure Active Directory interactive redirects to a browser for authorization and returns the result to the IDE.',
+      'Azure Active Directory integrated requires a Windows native auth library or cross-platform Kerberos ticket and federated identity setup.',
+      'Kerberos requires a ticket; Azure Active Directory password uses the User and Password fields.',
+      'URL only retains the entered JDBC URL in plain text in settings, data source information and logs.',
+    ],
+    urlExamples: ['jdbc:sqlserver://<host>:<port>;database=<database>'],
+    unresolvedForInstalledComparison: [
+      'whether the actual Port default is 10000 or 1433 and how generated URL changes',
+      'actual authentication menu, conditional fields, native library and browser return states',
+      'driver acquisition, Test/Apply/OK/Cancel/Escape and failure-state retention',
+      'credential policy and selected database/schema after restart',
+    ],
+  },
+  11: {
+    ...commonP0Details,
+    commonSources: [commonUrl, article('jdbc-drivers')],
+    commonDialogBranchSeeds: { ...commonP0Details.commonDialogBranchSeeds, ssh: [], ssl: [] },
+    supportedServerVersions: null,
+    defaultPort: null,
+    connectionTypes: [
+      { key: 'default', uiLabel: 'Default', fields: ['File', 'URL'],
+        urlBehavior: 'file path generates an editable JDBC URL' },
+      { key: 'in-memory', uiLabel: 'In-memory', fields: ['URL'],
+        urlBehavior: 'the article gives jdbc:duckdb: as the in-memory URL' },
+      { key: 'url-only', uiLabel: 'URL only', fields: ['URL'],
+        urlBehavior: 'URL used as entered and retained in plain text' },
+    ],
+    authenticationByConnectionType: { default: [], 'in-memory': [], 'url-only': [] },
+    authenticationEvidence: 'The DuckDB provider article does not enumerate an Authentication dropdown or provider Password field; installed visibility remains unknown.',
+    providerSpecificBranches: [
+      'Default can open an existing database file or create a new database file using the New action.',
+      'A database file can also be dragged into Database Explorer.',
+      'In-memory is a distinct Connection type and the article gives jdbc:duckdb: as its URL.',
+      'The provider article does not enumerate Authentication choices; absence in the installed UI is not established.',
+      'URL only retains the entered JDBC URL in plain text in settings, data source information and logs.',
+    ],
+    urlExamples: ['jdbc:duckdb:<database-file-path>', 'jdbc:duckdb:'],
+    unresolvedForInstalledComparison: [
+      'whether authentication and password controls appear in each mode',
+      'file chooser, new-file creation, overwrite and drag-to-Explorer results',
+      'in-memory database lifetime and URL-only field visibility',
+      'driver acquisition, Test/Apply/OK/Cancel/Escape and failure-state retention',
+      'file path and schema selection after restart',
+    ],
+  },
+  26: {
+    ...commonP0Details,
+    supportedServerVersions: null,
+    defaultPort: 443,
+    connectionTypes: [
+      { key: 'default', uiLabel: 'Default', fields: ['Host', 'Port', 'Database', 'Warehouse', 'URL'],
+        urlBehavior: 'separate fields generate an editable JDBC URL' },
+      { key: 'url-only', uiLabel: 'URL only', fields: ['User', 'Password', 'URL'],
+        urlBehavior: 'URL used as entered and retained in plain text' },
+    ],
+    authenticationByConnectionType: {
+      default: ['User & Password', 'Authenticator', 'No auth'],
+      'url-only': ['User & Password', 'Authenticator', 'No auth'],
+    },
+    providerSpecificBranches: [
+      'More Options conditionally adds Schema and Role fields to the default connection form.',
+      'Authenticator accepts externalbrowser for browser-based SSO.',
+      'The key-pair tutorial uses Authenticator snowflake_jwt, User, an empty Password and a .p8 Client key on SSH/SSL with Use SSL enabled.',
+      'Encrypted private keys require Client key password; the tutorial also documents a Windows WSL private-key path.',
+      'The key-pair tutorial supplies a separate JDBC URL including warehouse, database, schema, user and private_key_file.',
+      'URL only retains the entered JDBC URL in plain text in settings, data source information and logs.',
+    ],
+    branchSources: {
+      'key-pair': article('create-snowflake-data-source-with-key-pair-authentication'),
+    },
+    urlExamples: ['jdbc:snowflake://<account-host>:443?warehouse=<warehouse>&db=<database>'],
+    unresolvedForInstalledComparison: [
+      'actual More Options, Authenticator and role/schema conditional field visibility',
+      'browser SSO, key-pair file, passphrase and WSL path error outcomes',
+      'driver acquisition, Test/Apply/OK/Cancel/Escape and failure-state retention',
+      'credential policy, warehouse, schema and role after restart',
+    ],
+  },
+};
 // These are direct observations of the untouched General page only. Opening a
 // Connection type menu, editing a field, clicking Test/Apply/Cancel and saving
 // a data source were not observed in these original-product captures.
@@ -453,10 +555,10 @@ const contracts = inventory.vendorCoverage.map((vendor, index) => {
     throw new Error(`Provider ${number} has an inconsistent support tier or article.`);
   }
   const secondary = variantAdditionalUrls[number] ?? [];
-  const details = p0ConnectionDetails[number];
+  const details = p0ConnectionDetails[number] ?? p1ConnectionDetails[number];
   const topic = officialTopicByUrl.get(proposed.officialUrl);
   if (details && (!topic?.officialHtmlCached || !/^[\da-f]{64}$/.test(topic.officialHtmlSha256))) {
-    throw new Error(`P0 provider ${number} lacks a cached official article hash.`);
+    throw new Error(`Detailed provider ${number} lacks a cached official article hash.`);
   }
   return {
     id: `DG-PROV-CONNECT-${String(number).padStart(3, '0')}`,

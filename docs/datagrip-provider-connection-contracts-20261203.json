@@ -307,18 +307,303 @@
       "supportTier": "complete",
       "priority": "P1",
       "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/azure-sql-database.html",
-      "additionalOfficialUrls": [],
+      "additionalOfficialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/configuring-ssh-and-ssl.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html"
+      ],
       "documentedVariantKeys": [
+        "default",
+        "url-only",
+        "entra-password",
         "entra-interactive",
         "entra-integrated"
       ],
       "documentationScope": "provider-article-with-selected-branch-seeds",
       "unresolvedProviderDetails": [
-        "complete-authentication-and-connection-branch-inventory",
-        "all-default-field-values",
-        "driver-acquisition",
-        "error-and-persistence-results"
+        "whether the actual Port default is 10000 or 1433 and how generated URL changes",
+        "actual authentication menu, conditional fields, native library and browser return states",
+        "driver acquisition, Test/Apply/OK/Cancel/Escape and failure-state retention",
+        "credential policy and selected database/schema after restart"
       ],
+      "officialDocumentedConnectionDetails": {
+        "evidenceKind": "official-2026.3-documentation",
+        "entryRoutes": [
+          "File > New > Data Source > provider",
+          "Database Explorer > New > Data Source > provider",
+          "Data Sources and Drivers > Add > provider"
+        ],
+        "dialogTabs": [
+          "General",
+          "Options",
+          "SSH/SSL",
+          "Schemas",
+          "Advanced"
+        ],
+        "driverPreparation": [
+          "select default or another configured driver",
+          "download missing driver files or add custom driver JAR files"
+        ],
+        "commonDialogBranchSeeds": {
+          "credentialStorage": [
+            "Never",
+            "Until restart",
+            "For session",
+            "Forever"
+          ],
+          "credentialStorageSemantics": {
+            "Never": "prompt on every database connection",
+            "Until restart": "retain for this DataGrip process only",
+            "For session": "retain until the database connection is deactivated",
+            "Forever": "retain in DataGrip password storage across restarts"
+          },
+          "credentialStorageSettingsAction": "IDE Passwords Settings",
+          "passwordInput": [
+            "blank password",
+            "Set Empty context action"
+          ],
+          "ssh": [
+            "Use SSH tunnel",
+            "SSH configuration",
+            "local port"
+          ],
+          "ssl": [
+            "Use SSL",
+            "CA file or truststore",
+            "client certificate and key",
+            "Require",
+            "Verify CA",
+            "Full Verification"
+          ],
+          "advanced": [
+            "driver properties",
+            "VM options",
+            "environment variables"
+          ],
+          "finish": [
+            "Test Connection",
+            "Schemas selection",
+            "OK",
+            "Database Explorer data source"
+          ]
+        },
+        "commonSources": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/configuring-ssh-and-ssl.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html"
+        ],
+        "scopeCaution": "Common-dialog controls are documented globally; exact provider-conditional visibility, defaults and outcomes require installed observation.",
+        "supportedServerVersions": "10-17",
+        "defaultPort": 10000,
+        "connectionTypes": [
+          {
+            "key": "default",
+            "uiLabel": "Default",
+            "fields": [
+              "Host",
+              "Port",
+              "Database",
+              "URL"
+            ],
+            "urlBehavior": "separate fields generate an editable JDBC URL"
+          },
+          {
+            "key": "url-only",
+            "uiLabel": "URL only",
+            "fields": [
+              "User",
+              "Password",
+              "URL"
+            ],
+            "urlBehavior": "URL used as entered and retained in plain text"
+          }
+        ],
+        "authenticationByConnectionType": {
+          "default": [
+            "User & Password",
+            "Kerberos",
+            "Azure Active Directory password",
+            "Azure Active Directory interactive",
+            "Azure Active Directory integrated",
+            "No auth"
+          ],
+          "url-only": [
+            "User & Password",
+            "Kerberos",
+            "Azure Active Directory password",
+            "Azure Active Directory interactive",
+            "Azure Active Directory integrated",
+            "No auth"
+          ]
+        },
+        "providerSpecificBranches": [
+          "An Azure account with an existing SQL data source is a prerequisite; Azure PostgreSQL, MySQL and MariaDB use their own providers.",
+          "The article calls the default Port 10000 but its JDBC example uses 1433; the installed default must be observed rather than inferred.",
+          "Azure Active Directory interactive redirects to a browser for authorization and returns the result to the IDE.",
+          "Azure Active Directory integrated requires a Windows native auth library or cross-platform Kerberos ticket and federated identity setup.",
+          "Kerberos requires a ticket; Azure Active Directory password uses the User and Password fields.",
+          "URL only retains the entered JDBC URL in plain text in settings, data source information and logs."
+        ],
+        "urlExamples": [
+          "jdbc:sqlserver://<host>:<port>;database=<database>"
+        ],
+        "unresolvedForInstalledComparison": [
+          "whether the actual Port default is 10000 or 1433 and how generated URL changes",
+          "actual authentication menu, conditional fields, native library and browser return states",
+          "driver acquisition, Test/Apply/OK/Cancel/Escape and failure-state retention",
+          "credential policy and selected database/schema after restart"
+        ],
+        "referenceArticleHtmlSha256": "59b5aa8d4db4458c8d5e87cd333d599b51ca39a7a3dfd244d81d6de01d94f4c0",
+        "documentedBranchAcceptanceCases": [
+          {
+            "id": "DG-PROV-CONNECT-007/mode/default",
+            "connectionTypeKey": "default",
+            "documentedConnectionTypeLabel": "Default",
+            "documentedFieldNames": [
+              "Host",
+              "Port",
+              "Database",
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [
+              "User & Password",
+              "Kerberos",
+              "Azure Active Directory password",
+              "Azure Active Directory interactive",
+              "Azure Active Directory integrated",
+              "No auth"
+            ],
+            "authenticationEvidence": "listed-in-provider-article",
+            "documentedUrlBehavior": "separate fields generate an editable JDBC URL",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/azure-sql-database.html",
+            "sourceArticleHtmlSha256": "59b5aa8d4db4458c8d5e87cd333d599b51ca39a7a3dfd244d81d6de01d94f4c0",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "Default",
+                  "fieldNames": [
+                    "Host",
+                    "Port",
+                    "Database",
+                    "URL"
+                  ]
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [
+                    "User & Password",
+                    "Kerberos",
+                    "Azure Active Directory password",
+                    "Azure Active Directory interactive",
+                    "Azure Active Directory integrated",
+                    "No auth"
+                  ],
+                  "evidence": "listed"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "separate fields generate an editable JDBC URL"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": null,
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": null,
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          },
+          {
+            "id": "DG-PROV-CONNECT-007/mode/url-only",
+            "connectionTypeKey": "url-only",
+            "documentedConnectionTypeLabel": "URL only",
+            "documentedFieldNames": [
+              "User",
+              "Password",
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [
+              "User & Password",
+              "Kerberos",
+              "Azure Active Directory password",
+              "Azure Active Directory interactive",
+              "Azure Active Directory integrated",
+              "No auth"
+            ],
+            "authenticationEvidence": "listed-in-provider-article",
+            "documentedUrlBehavior": "URL used as entered and retained in plain text",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/azure-sql-database.html",
+            "sourceArticleHtmlSha256": "59b5aa8d4db4458c8d5e87cd333d599b51ca39a7a3dfd244d81d6de01d94f4c0",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "URL only",
+                  "fieldNames": [
+                    "User",
+                    "Password",
+                    "URL"
+                  ]
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [
+                    "User & Password",
+                    "Kerberos",
+                    "Azure Active Directory password",
+                    "Azure Active Directory interactive",
+                    "Azure Active Directory integrated",
+                    "No auth"
+                  ],
+                  "evidence": "listed"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "URL used as entered and retained in plain text"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": null,
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": null,
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          }
+        ]
+      },
       "gates": {
         "entryPoint": {
           "requirement": "Open Azure SQL Database from its provider entry and record the exact File, Database Explorer and central-dialog entry route.",
@@ -496,18 +781,301 @@
       "supportTier": "complete",
       "priority": "P1",
       "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/duckdb.html",
-      "additionalOfficialUrls": [],
+      "additionalOfficialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html"
+      ],
       "documentedVariantKeys": [
         "file",
-        "in-memory"
+        "in-memory",
+        "url-only"
       ],
       "documentationScope": "provider-article-with-selected-branch-seeds",
       "unresolvedProviderDetails": [
-        "complete-authentication-and-connection-branch-inventory",
-        "all-default-field-values",
-        "driver-acquisition",
-        "error-and-persistence-results"
+        "whether authentication and password controls appear in each mode",
+        "file chooser, new-file creation, overwrite and drag-to-Explorer results",
+        "in-memory database lifetime and URL-only field visibility",
+        "driver acquisition, Test/Apply/OK/Cancel/Escape and failure-state retention",
+        "file path and schema selection after restart"
       ],
+      "officialDocumentedConnectionDetails": {
+        "evidenceKind": "official-2026.3-documentation",
+        "entryRoutes": [
+          "File > New > Data Source > provider",
+          "Database Explorer > New > Data Source > provider",
+          "Data Sources and Drivers > Add > provider"
+        ],
+        "dialogTabs": [
+          "General",
+          "Options",
+          "SSH/SSL",
+          "Schemas",
+          "Advanced"
+        ],
+        "driverPreparation": [
+          "select default or another configured driver",
+          "download missing driver files or add custom driver JAR files"
+        ],
+        "commonDialogBranchSeeds": {
+          "credentialStorage": [
+            "Never",
+            "Until restart",
+            "For session",
+            "Forever"
+          ],
+          "credentialStorageSemantics": {
+            "Never": "prompt on every database connection",
+            "Until restart": "retain for this DataGrip process only",
+            "For session": "retain until the database connection is deactivated",
+            "Forever": "retain in DataGrip password storage across restarts"
+          },
+          "credentialStorageSettingsAction": "IDE Passwords Settings",
+          "passwordInput": [
+            "blank password",
+            "Set Empty context action"
+          ],
+          "ssh": [],
+          "ssl": [],
+          "advanced": [
+            "driver properties",
+            "VM options",
+            "environment variables"
+          ],
+          "finish": [
+            "Test Connection",
+            "Schemas selection",
+            "OK",
+            "Database Explorer data source"
+          ]
+        },
+        "commonSources": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html"
+        ],
+        "scopeCaution": "Common-dialog controls are documented globally; exact provider-conditional visibility, defaults and outcomes require installed observation.",
+        "supportedServerVersions": null,
+        "defaultPort": null,
+        "connectionTypes": [
+          {
+            "key": "default",
+            "uiLabel": "Default",
+            "fields": [
+              "File",
+              "URL"
+            ],
+            "urlBehavior": "file path generates an editable JDBC URL"
+          },
+          {
+            "key": "in-memory",
+            "uiLabel": "In-memory",
+            "fields": [
+              "URL"
+            ],
+            "urlBehavior": "the article gives jdbc:duckdb: as the in-memory URL"
+          },
+          {
+            "key": "url-only",
+            "uiLabel": "URL only",
+            "fields": [
+              "URL"
+            ],
+            "urlBehavior": "URL used as entered and retained in plain text"
+          }
+        ],
+        "authenticationByConnectionType": {
+          "default": [],
+          "in-memory": [],
+          "url-only": []
+        },
+        "authenticationEvidence": "The DuckDB provider article does not enumerate an Authentication dropdown or provider Password field; installed visibility remains unknown.",
+        "providerSpecificBranches": [
+          "Default can open an existing database file or create a new database file using the New action.",
+          "A database file can also be dragged into Database Explorer.",
+          "In-memory is a distinct Connection type and the article gives jdbc:duckdb: as its URL.",
+          "The provider article does not enumerate Authentication choices; absence in the installed UI is not established.",
+          "URL only retains the entered JDBC URL in plain text in settings, data source information and logs."
+        ],
+        "urlExamples": [
+          "jdbc:duckdb:<database-file-path>",
+          "jdbc:duckdb:"
+        ],
+        "unresolvedForInstalledComparison": [
+          "whether authentication and password controls appear in each mode",
+          "file chooser, new-file creation, overwrite and drag-to-Explorer results",
+          "in-memory database lifetime and URL-only field visibility",
+          "driver acquisition, Test/Apply/OK/Cancel/Escape and failure-state retention",
+          "file path and schema selection after restart"
+        ],
+        "referenceArticleHtmlSha256": "cda4c1d338b1863bb6e758efc3b1ebed6eee54f3e30551002940e75a179212c6",
+        "documentedBranchAcceptanceCases": [
+          {
+            "id": "DG-PROV-CONNECT-011/mode/default",
+            "connectionTypeKey": "default",
+            "documentedConnectionTypeLabel": "Default",
+            "documentedFieldNames": [
+              "File",
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [],
+            "authenticationEvidence": "not-enumerated-in-provider-article",
+            "documentedUrlBehavior": "file path generates an editable JDBC URL",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/duckdb.html",
+            "sourceArticleHtmlSha256": "cda4c1d338b1863bb6e758efc3b1ebed6eee54f3e30551002940e75a179212c6",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "Default",
+                  "fieldNames": [
+                    "File",
+                    "URL"
+                  ]
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [],
+                  "evidence": "not-enumerated"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "file path generates an editable JDBC URL"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": null,
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": null,
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          },
+          {
+            "id": "DG-PROV-CONNECT-011/mode/in-memory",
+            "connectionTypeKey": "in-memory",
+            "documentedConnectionTypeLabel": "In-memory",
+            "documentedFieldNames": [
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [],
+            "authenticationEvidence": "not-enumerated-in-provider-article",
+            "documentedUrlBehavior": "the article gives jdbc:duckdb: as the in-memory URL",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/duckdb.html",
+            "sourceArticleHtmlSha256": "cda4c1d338b1863bb6e758efc3b1ebed6eee54f3e30551002940e75a179212c6",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "In-memory",
+                  "fieldNames": [
+                    "URL"
+                  ]
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [],
+                  "evidence": "not-enumerated"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "the article gives jdbc:duckdb: as the in-memory URL"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": null,
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": null,
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          },
+          {
+            "id": "DG-PROV-CONNECT-011/mode/url-only",
+            "connectionTypeKey": "url-only",
+            "documentedConnectionTypeLabel": "URL only",
+            "documentedFieldNames": [
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [],
+            "authenticationEvidence": "not-enumerated-in-provider-article",
+            "documentedUrlBehavior": "URL used as entered and retained in plain text",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/duckdb.html",
+            "sourceArticleHtmlSha256": "cda4c1d338b1863bb6e758efc3b1ebed6eee54f3e30551002940e75a179212c6",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "URL only",
+                  "fieldNames": [
+                    "URL"
+                  ]
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [],
+                  "evidence": "not-enumerated"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "URL used as entered and retained in plain text"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": null,
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": null,
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          }
+        ]
+      },
       "gates": {
         "entryPoint": {
           "requirement": "Open DuckDB from its provider entry and record the exact File, Database Explorer and central-dialog entry route.",
@@ -3398,9 +3966,13 @@
       "priority": "P1",
       "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/snowflake.html",
       "additionalOfficialUrls": [
-        "https://www.jetbrains.com/help/datagrip/2026.3/create-snowflake-data-source-with-key-pair-authentication.html"
+        "https://www.jetbrains.com/help/datagrip/2026.3/create-snowflake-data-source-with-key-pair-authentication.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/configuring-ssh-and-ssl.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html"
       ],
       "documentedVariantKeys": [
+        "default",
+        "url-only",
         "user-password",
         "authenticator",
         "external-browser-sso",
@@ -3408,11 +3980,278 @@
       ],
       "documentationScope": "provider-article-with-selected-branch-seeds",
       "unresolvedProviderDetails": [
-        "complete-authentication-and-connection-branch-inventory",
-        "all-default-field-values",
-        "driver-acquisition",
-        "error-and-persistence-results"
+        "actual More Options, Authenticator and role/schema conditional field visibility",
+        "browser SSO, key-pair file, passphrase and WSL path error outcomes",
+        "driver acquisition, Test/Apply/OK/Cancel/Escape and failure-state retention",
+        "credential policy, warehouse, schema and role after restart"
       ],
+      "officialDocumentedConnectionDetails": {
+        "evidenceKind": "official-2026.3-documentation",
+        "entryRoutes": [
+          "File > New > Data Source > provider",
+          "Database Explorer > New > Data Source > provider",
+          "Data Sources and Drivers > Add > provider"
+        ],
+        "dialogTabs": [
+          "General",
+          "Options",
+          "SSH/SSL",
+          "Schemas",
+          "Advanced"
+        ],
+        "driverPreparation": [
+          "select default or another configured driver",
+          "download missing driver files or add custom driver JAR files"
+        ],
+        "commonDialogBranchSeeds": {
+          "credentialStorage": [
+            "Never",
+            "Until restart",
+            "For session",
+            "Forever"
+          ],
+          "credentialStorageSemantics": {
+            "Never": "prompt on every database connection",
+            "Until restart": "retain for this DataGrip process only",
+            "For session": "retain until the database connection is deactivated",
+            "Forever": "retain in DataGrip password storage across restarts"
+          },
+          "credentialStorageSettingsAction": "IDE Passwords Settings",
+          "passwordInput": [
+            "blank password",
+            "Set Empty context action"
+          ],
+          "ssh": [
+            "Use SSH tunnel",
+            "SSH configuration",
+            "local port"
+          ],
+          "ssl": [
+            "Use SSL",
+            "CA file or truststore",
+            "client certificate and key",
+            "Require",
+            "Verify CA",
+            "Full Verification"
+          ],
+          "advanced": [
+            "driver properties",
+            "VM options",
+            "environment variables"
+          ],
+          "finish": [
+            "Test Connection",
+            "Schemas selection",
+            "OK",
+            "Database Explorer data source"
+          ]
+        },
+        "commonSources": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/configuring-ssh-and-ssl.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html"
+        ],
+        "scopeCaution": "Common-dialog controls are documented globally; exact provider-conditional visibility, defaults and outcomes require installed observation.",
+        "supportedServerVersions": null,
+        "defaultPort": 443,
+        "connectionTypes": [
+          {
+            "key": "default",
+            "uiLabel": "Default",
+            "fields": [
+              "Host",
+              "Port",
+              "Database",
+              "Warehouse",
+              "URL"
+            ],
+            "urlBehavior": "separate fields generate an editable JDBC URL"
+          },
+          {
+            "key": "url-only",
+            "uiLabel": "URL only",
+            "fields": [
+              "User",
+              "Password",
+              "URL"
+            ],
+            "urlBehavior": "URL used as entered and retained in plain text"
+          }
+        ],
+        "authenticationByConnectionType": {
+          "default": [
+            "User & Password",
+            "Authenticator",
+            "No auth"
+          ],
+          "url-only": [
+            "User & Password",
+            "Authenticator",
+            "No auth"
+          ]
+        },
+        "providerSpecificBranches": [
+          "More Options conditionally adds Schema and Role fields to the default connection form.",
+          "Authenticator accepts externalbrowser for browser-based SSO.",
+          "The key-pair tutorial uses Authenticator snowflake_jwt, User, an empty Password and a .p8 Client key on SSH/SSL with Use SSL enabled.",
+          "Encrypted private keys require Client key password; the tutorial also documents a Windows WSL private-key path.",
+          "The key-pair tutorial supplies a separate JDBC URL including warehouse, database, schema, user and private_key_file.",
+          "URL only retains the entered JDBC URL in plain text in settings, data source information and logs."
+        ],
+        "branchSources": {
+          "key-pair": "https://www.jetbrains.com/help/datagrip/2026.3/create-snowflake-data-source-with-key-pair-authentication.html"
+        },
+        "urlExamples": [
+          "jdbc:snowflake://<account-host>:443?warehouse=<warehouse>&db=<database>"
+        ],
+        "unresolvedForInstalledComparison": [
+          "actual More Options, Authenticator and role/schema conditional field visibility",
+          "browser SSO, key-pair file, passphrase and WSL path error outcomes",
+          "driver acquisition, Test/Apply/OK/Cancel/Escape and failure-state retention",
+          "credential policy, warehouse, schema and role after restart"
+        ],
+        "referenceArticleHtmlSha256": "63b2c705a1b29856d4597c207b9bc53d3b6d478754692696156703f76f949a28",
+        "documentedBranchAcceptanceCases": [
+          {
+            "id": "DG-PROV-CONNECT-026/mode/default",
+            "connectionTypeKey": "default",
+            "documentedConnectionTypeLabel": "Default",
+            "documentedFieldNames": [
+              "Host",
+              "Port",
+              "Database",
+              "Warehouse",
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [
+              "User & Password",
+              "Authenticator",
+              "No auth"
+            ],
+            "authenticationEvidence": "listed-in-provider-article",
+            "documentedUrlBehavior": "separate fields generate an editable JDBC URL",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/snowflake.html",
+            "sourceArticleHtmlSha256": "63b2c705a1b29856d4597c207b9bc53d3b6d478754692696156703f76f949a28",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "Default",
+                  "fieldNames": [
+                    "Host",
+                    "Port",
+                    "Database",
+                    "Warehouse",
+                    "URL"
+                  ]
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [
+                    "User & Password",
+                    "Authenticator",
+                    "No auth"
+                  ],
+                  "evidence": "listed"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "separate fields generate an editable JDBC URL"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": null,
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": null,
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          },
+          {
+            "id": "DG-PROV-CONNECT-026/mode/url-only",
+            "connectionTypeKey": "url-only",
+            "documentedConnectionTypeLabel": "URL only",
+            "documentedFieldNames": [
+              "User",
+              "Password",
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [
+              "User & Password",
+              "Authenticator",
+              "No auth"
+            ],
+            "authenticationEvidence": "listed-in-provider-article",
+            "documentedUrlBehavior": "URL used as entered and retained in plain text",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/snowflake.html",
+            "sourceArticleHtmlSha256": "63b2c705a1b29856d4597c207b9bc53d3b6d478754692696156703f76f949a28",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "URL only",
+                  "fieldNames": [
+                    "User",
+                    "Password",
+                    "URL"
+                  ]
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [
+                    "User & Password",
+                    "Authenticator",
+                    "No auth"
+                  ],
+                  "evidence": "listed"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "URL used as entered and retained in plain text"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": null,
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": null,
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          }
+        ]
+      },
       "gates": {
         "entryPoint": {
           "requirement": "Open Snowflake from its provider entry and record the exact File, Database Explorer and central-dialog entry route.",

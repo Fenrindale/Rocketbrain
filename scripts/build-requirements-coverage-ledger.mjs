@@ -331,10 +331,10 @@ function providerConnectionContracts(vendors, articleRecords) {
         'provider-article-with-selected-branch-seeds'].includes(contract.documentationScope)) {
       throw new Error(`${providerConnectionSourceFile}: ${id} overstates its documentation`);
     }
-    const hasDetailedP0Source = [18, 19, 20, 22, 23, 24, 27].includes(index + 1);
+    const hasDetailedSource = [7, 11, 18, 19, 20, 22, 23, 24, 26, 27].includes(index + 1);
     const detail = contract.officialDocumentedConnectionDetails;
-    if (hasDetailedP0Source !== Boolean(detail)) {
-      throw new Error(`${providerConnectionSourceFile}: ${id} has unexpected detailed P0 source`);
+    if (hasDetailedSource !== Boolean(detail)) {
+      throw new Error(`${providerConnectionSourceFile}: ${id} has unexpected detailed source`);
     }
     if (detail) {
       const connectionKeys = detail.connectionTypes?.map((type) => type.key);
@@ -349,9 +349,9 @@ function providerConnectionContracts(vendors, articleRecords) {
         || new Set(connectionKeys).size !== connectionKeys.length
         || JSON.stringify(authenticationKeys) !== JSON.stringify(connectionKeys)
         || !authenticationKeys.every((key) => Array.isArray(detail.authenticationByConnectionType[key]))
-        || id !== 'DG-PROV-CONNECT-027'
+        || !['DG-PROV-CONNECT-011', 'DG-PROV-CONNECT-027'].includes(id)
           && !authenticationKeys.every((key) => detail.authenticationByConnectionType[key].length)
-        || id === 'DG-PROV-CONNECT-027'
+        || ['DG-PROV-CONNECT-011', 'DG-PROV-CONNECT-027'].includes(id)
           && (!authenticationKeys.every((key) => detail.authenticationByConnectionType[key].length === 0)
             || !detail.authenticationEvidence)
         || !Array.isArray(detail.unresolvedForInstalledComparison)

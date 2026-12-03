@@ -1,0 +1,13 @@
+# DataGrip 연결 계약: 다음 세 공급자 (2026-12-03)
+
+[공급자 연결 원장](datagrip-provider-connection-contracts-20261203.json)의 `007` Azure SQL Database, `011` DuckDB, `026` Snowflake에 공식 DataGrip 2026.3 문서의 연결 분기를 더했다. 기존 P0 7종의 19개 모드에 **7개 모드**가 추가돼 상세 문서 분기는 26개다. 각 새 모드의 메뉴·필드, 인증, URL 편집, 저장·취소, 오류·성공·재시작을 다섯 수용 항목으로 기록했다. 새 항목 35개는 검수 질문이며 통과 결과가 아니다. 51종 × 7관문 중 원본과 Rocketbrain 설치본이 같은 조건으로 통과한 칸은 **0/357**이고, 공급자별 전체 계약이 완전히 지정된 종수도 0개다.
+
+| 공급자와 근거 | 문서에 적힌 연결 유형·입력 | 조건과 별도 분기 | 직접 관찰이 남은 지점 |
+| --- | --- | --- | --- |
+| [Azure SQL Database](https://www.jetbrains.com/help/datagrip/2026.3/azure-sql-database.html) | Default: Host·Port·Database·URL. URL only: User·Password·URL. 두 유형의 인증 목록에 User & Password, Kerberos, Azure Active Directory password·interactive·integrated, No auth가 적혀 있다. | 기존 Azure SQL 데이터 소스가 필요하다. Interactive는 브라우저 인증에서 IDE로 돌아오는 흐름이고, Integrated는 Windows 네이티브 인증 라이브러리 또는 Kerberos/연합 ID 조건을 갖는다. 문서의 포트 기본값은 **10000**, 같은 페이지의 예시 URL은 **1433**이라 실제 기본값은 원본 창에서 확인해야 한다. | 실제 포트 표시, 인증별 조건부 필드·브라우저 반환, 드라이버 실패, Test·Apply·OK·Cancel·Escape, 재시작 보존. |
+| [DuckDB](https://www.jetbrains.com/help/datagrip/2026.3/duckdb.html) | Default: File·URL. In-memory: `jdbc:duckdb:` URL. URL only: 직접 입력한 URL. | 기존 파일 열기, 새 DB 파일 만들기, Explorer에 파일 끌어놓기가 문서화돼 있다. 전용 문서는 Authentication 메뉴와 Password 필드를 열거하지 않으므로 실제 UI에 없다고 판정하지 않았다. | 새 파일·덮어쓰기·끌어놓기 결과, 메모리 DB 수명, 인증 컨트롤 표시, Test·Apply·OK·Cancel·Escape 및 재시작. |
+| [Snowflake](https://www.jetbrains.com/help/datagrip/2026.3/snowflake.html) | Default: Host·Port(문서값 443)·Database·Warehouse·URL. URL only: User·Password·URL. 두 유형의 인증 목록에 User & Password·Authenticator·No auth가 있다. | More Options에서 Schema·Role 입력을 고를 수 있다. Authenticator의 `externalbrowser`는 브라우저 SSO다. 별도 [키 페어 절차](https://www.jetbrains.com/help/datagrip/2026.3/create-snowflake-data-source-with-key-pair-authentication.html)는 `snowflake_jwt`, 빈 Password, SSL의 `.p8` Client key, 암호화 키의 passphrase와 Windows WSL 경로를 설명한다. | More Options·Authenticator 조건부 필드, SSO·키 파일 오류, Test·Apply·OK·Cancel·Escape, Warehouse·Schema·Role의 재시작 보존. |
+
+세 공급자 모두 [공통 연결창](https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html)의 URL only 평문 보관, Driver 선택·부족한 파일 다운로드, Test Connection, Schemas 범위를 별도 판정한다. 공통 문서의 Password 보관 정책 Never·Until restart·For session·Forever는 해당 컨트롤이 실제 나타나는 조건과 나눠 검수한다. DuckDB 파일 모드에 [SSH/SSL 일반 절차](https://www.jetbrains.com/help/datagrip/2026.3/configuring-ssh-and-ssl.html)를 자동 적용하지 않는다. Snowflake 키 페어 절차에는 SSL 적용이 명시돼 있다.
+
+이번 근거는 공식 본문과 기존 공식 HTML 해시 원장이다. 세 공급자의 새 분기는 원본 설치본에서 클릭하지 않았고, Rocketbrain에 같은 위치·상태·결과를 비교하지 않았다. 각 모드의 `installedOriginalResult=not-observed`, `installedRocketbrainResult=not-compared`가 유지된다. 특히 Azure 포트 모순, DuckDB 인증 표시, Snowflake 브라우저·키 파일 오류는 원본 설치본에서 먼저 결정해야 한다.

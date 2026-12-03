@@ -2,6 +2,8 @@
 
 기준: [51종 공급자 적용성 원장](requirements-coverage-ledger-20261202.md), [DataGrip 공식 Data Sources and Drivers](https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html), [Basic Support 설명](https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html). 이 문서의 51개 ID는 [별도 공급자 연결 계약 섹션](datagrip-provider-connection-contracts-20261203.json)으로 채택됐다. 427개 이종 요구사항에는 더하지 않았고, 원본 설치본의 모든 공급자를 직접 조작한 결과도 아니다. 기존 51×4=204칸은 연결·탐색·질의·그리드 단계의 **적용 가능성**만 추적한다. 새 51×7 수용 칸은 아직 공급자별 모든 필드·인증 분기·드라이버 다운로드·오류·보존의 상세 근거가 채워진 상태가 아니다. P0 일곱 공급자의 공식 문서 분기는 [별도 상세 요구사항](datagrip-p0-connection-branches-20261203.md)에 정리했다. 이 공급자들도 설치본 동일 조건 비교를 통과한 것으로 세지 않는다.
 
+[다음 세 공급자 연결 분기](datagrip-p1-connection-branches-20261203.md)는 Azure SQL Database·DuckDB·Snowflake의 공식 연결 유형 7개와 검수 항목 35개를 덧붙인다. 원본 설치본과 Rocketbrain 설치본 비교는 아직 0건이다.
+
 ## 계약 단위와 근거 수준
 
 각 공급자는 안정적인 `DG-PROV-CONNECT-001`~`051` ID를 갖고, 정확히 다음 일곱 관문을 가져야 한다. `진입`은 File > New, Explorer의 New, 중앙 Data Sources and Drivers의 Add 및 Basic Support의 Other/Drivers 경로다. `활성 조건`은 설치된 드라이버, 서버·파일·계정, OS·플러그인과 필요한 권한이다. `창·팝업`은 공급자별 Driver·Connection type·Authentication·General/Options/SSH/SSL/Schemas/Advanced 필드와 기본값이다. `입력·취소`는 URL/개별 필드 전환, 비밀번호 정책, Test, Apply, OK, Cancel, 드라이버 다운로드와 로그인 중단이다. `실패`는 드라이버 없음, 잘못된 URL·인증·TLS·SSH·권한·접속 실패에서 남는 상태다. `성공`은 저장된 소스와 Explorer 노드, 기본 콘솔·스키마 선택의 진입 결과다. `재시작·보존`은 프로젝트/전역 범위, 드라이버와 비밀정보 정책, 재연결이다. 각 관문에 **공식 문서 설명**, **원본 설치본 관찰**, **Rocketbrain 설치본 관찰**, **동일 조건 비교**를 별도로 둔다. 한 공급자나 한 인증 방식의 통과를 다른 공급자·방식으로 복사하지 않는다.
