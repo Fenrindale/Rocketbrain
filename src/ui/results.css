@@ -315,3 +315,12 @@ th .result-local-filter-icon[aria-pressed="true"]::after { content: '▼'; color
 #result-local-filter-values label { padding: 2px 0; }
 #result-local-filter-values span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .result-local-filter-actions { display: flex; flex-wrap: wrap; gap: 4px; }
+body[data-result-surface="table"] #database-output-tabs,
+body[data-result-surface="table"] #database-output,
+body[data-result-surface="table"] #database-query-plan,
+body[data-result-surface="table"] #tabs,
+body[data-result-surface="table"] #result-query-tools,
+body[data-result-surface="table"] #pin-result,
+body[data-result-surface="table"] #rename-result,
+body[data-result-surface="table"] #close-result,
+body[data-result-surface="table"] #focus-query-editor { display: none !important; }

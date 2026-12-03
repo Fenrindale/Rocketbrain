@@ -35,10 +35,12 @@ function resultName(value) {
   return value.trim();
 }
 class ResultsView {
-  constructor(vscode, context, { editAction, relatedAction, relatedReturn, datasetAction, resultClosed, focusQueryEditor, canFocusQueryEditor, querySessionForEditor,
+  constructor(vscode, context, { editAction, relatedAction, relatedReturn, datasetAction, resultClosed, tablePanelClosed, focusQueryEditor, canFocusQueryEditor, querySessionForEditor,
     revealObject, openObjectDefinition, streamImportAction } = {}) {
     this.vscode = vscode; this.context = context; this.history = []; this.view = null; this.sequence = 0;
     this.editAction = editAction; this.relatedAction = relatedAction; this.relatedReturn = relatedReturn; this.resultClosed = resultClosed;
+    this.tablePanelClosed = tablePanelClosed;
+    this.tablePanels = new Map();
     this.datasetAction = datasetAction;
     this.comparisons = new WeakMap();
     this.queryEditors = new WeakMap();
@@ -68,20 +70,17 @@ class ResultsView {
     const activeEditorChanged = vscode.window?.onDidChangeActiveTextEditor?.(editor => this.followQueryEditor(editor));
     if (activeEditorChanged) context.subscriptions.push(activeEditorChanged);
   }
-  resolveWebviewView(view) {
-    this.view = view;
-    this.viewGeneration++;
-    this.viewReady = false;
+  buildWebview(view, surface = 'output') {
     const v = this.vscode, root = v.Uri.joinPath(this.context.extensionUri, 'dist');
     view.webview.options = { enableScripts: true, localResourceRoots: [root] };
     const nonce = crypto.randomBytes(18).toString('base64');
     const script = view.webview.asWebviewUri(v.Uri.joinPath(root, 'results.js'));
     const style = view.webview.asWebviewUri(v.Uri.joinPath(root, 'results.css'));
-    view.webview.html = `<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${view.webview.cspSource}; script-src 'nonce-${nonce}';"><link rel="stylesheet" href="${style}"><title>Query Results</title></head><body data-result-object-definition="${Boolean(this.openObjectDefinition)}" data-stream-import="${Boolean(this.streamImportAction)}">
+    view.webview.html = `<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${view.webview.cspSource}; script-src 'nonce-${nonce}';"><link rel="stylesheet" href="${style}"><title>${surface === 'table' ? 'Table Data' : 'Query Results'}</title></head><body data-result-surface="${surface}" data-result-object-definition="${Boolean(this.openObjectDefinition)}" data-stream-import="${Boolean(this.streamImportAction)}">
 <div id="database-output-tabs" role="group" aria-label="Database Output tabs"><button id="database-output-show-output" type="button" aria-controls="database-output" aria-pressed="false" aria-keyshortcuts="Alt+8">Output</button><button id="database-output-show-results" type="button" aria-controls="result-content" aria-pressed="true">Result</button><button id="database-output-show-plan" type="button" aria-controls="database-query-plan" aria-pressed="false" disabled>Query Plan</button><span class="spacer"></span><label for="database-output-client">Session client</label><select id="database-output-client" aria-label="Session client"><option value="active">Active editor</option><option value="all">All clients</option></select></div>
 <section id="database-output" aria-label="Database execution output" tabindex="-1" hidden><div id="database-output-controls"><button id="database-output-clear" type="button" disabled>Clear Output</button></div><p id="database-output-empty">Run SQL to see its execution output here.</p><ol id="database-output-log" tabindex="0" aria-label="SQL execution log"></ol></section>
 <section id="database-query-plan" aria-label="Database query plan" tabindex="-1" hidden><div id="database-plan-heading"><span id="database-plan-title"></span></div><div id="database-plan-workspace"><nav id="database-plan-controls" aria-label="Query Plan toolbar"><button id="database-plan-copy" type="button" disabled>Copy Original Query Plan</button><button id="database-plan-raw-toggle" type="button" aria-pressed="false" disabled>Raw</button><button id="database-plan-diagram" type="button" aria-keyshortcuts="Control+Alt+Shift+U" disabled>Show Diagram…</button><button id="database-plan-flame-toggle" type="button" aria-haspopup="menu" aria-expanded="false" disabled>Flame Graph</button><div id="database-plan-flame-menu" role="menu" aria-label="Flame Graph options" hidden><button type="button" role="menuitem" data-plan-flame="total">Total Cost</button><button type="button" role="menuitem" data-plan-flame="startup">Startup Cost</button></div></nav><div id="database-plan-main"><p id="database-plan-empty">Run Explain Plan or Explain Analyse to view a query plan.</p><div id="database-plan-operations" hidden><ol id="database-plan-tree" aria-label="Query plan operators"></ol><aside id="database-plan-details" aria-label="Operator details"></aside></div><pre id="database-plan-raw" aria-label="Raw query plan" hidden></pre><div id="database-plan-flame" role="img" aria-label="Query plan flame graph" hidden></div></div></div><nav id="database-plan-inner-tabs" role="tablist" aria-label="Query Plan views" hidden></nav></section>
-<header id="result-toolbar"><div class="brand">QUERY RESULTS</div><div id="source">Offline demo · SQLite</div><span class="spacer"></span><label for="result-view">View</label><select id="result-view" disabled><option value="grid">Grid</option><option value="record">Record</option><option value="tree">Tree</option><option value="text">Text</option><option value="transpose">Transpose</option><option value="chart">Chart</option><option value="compare">Compare</option><option value="map" disabled>Map</option></select><button id="copy" disabled>Copy TSV</button><label for="export-format">Format</label><select id="export-format" disabled><option value="csv">CSV</option><option value="json">JSON</option><option value="xlsx">Excel XLSX</option><option value="insert">SQL INSERT</option><option value="extractor">Custom Extractor</option></select><button id="export" disabled>Export CSV</button><button id="pin-result" aria-pressed="false" disabled>Pin Result</button><button id="rename-result" disabled>Rename Result</button><button id="close-result">Close Result</button><button id="focus-query-editor" hidden>Focus Query Editor</button></header>
+<header id="result-toolbar"><div class="brand">${surface === 'table' ? 'TABLE DATA' : 'QUERY RESULTS'}</div><div id="source">Offline demo · SQLite</div><span class="spacer"></span><label for="result-view">View</label><select id="result-view" disabled><option value="grid">Grid</option><option value="record">Record</option><option value="tree">Tree</option><option value="text">Text</option><option value="transpose">Transpose</option><option value="chart">Chart</option><option value="compare">Compare</option><option value="map" disabled>Map</option></select><button id="copy" disabled>Copy TSV</button><label for="export-format">Format</label><select id="export-format" disabled><option value="csv">CSV</option><option value="json">JSON</option><option value="xlsx">Excel XLSX</option><option value="insert">SQL INSERT</option><option value="extractor">Custom Extractor</option></select><button id="export" disabled>Export CSV</button><button id="pin-result" aria-pressed="false" disabled>Pin Result</button><button id="rename-result" disabled>Rename Result</button><button id="close-result">Close Result</button><button id="focus-query-editor" hidden>Focus Query Editor</button></header>
 <nav id="tabs" role="tablist" aria-label="Query result history" tabindex="-1"></nav><section id="result-content" role="tabpanel" tabindex="0">
 <div id="result-query-tools" hidden><button id="show-result-sql" type="button" aria-expanded="false" aria-controls="result-sql" disabled>Show Result SQL</button></div>
 <section id="result-sql" aria-label="Captured query SQL" hidden tabindex="0"><pre id="result-sql-text"></pre></section>
@@ -106,11 +105,40 @@ class ResultsView {
 <section id="chart-tools" aria-label="Captured result analysis" hidden><label>Plot <select id="chart-shape"><option value="bar">Columns</option><option value="line">Line</option></select></label><label>Category <select id="chart-category"></select></label><label>Aggregate <select id="chart-operation"><option value="count">Count rows</option><option value="nonnull">Count non-NULL values</option><option value="values">Numeric values (one point per row)</option><option value="sum">Sum</option><option value="average">Average</option><option value="min">Minimum</option><option value="max">Maximum</option></select></label><label>Measure <select id="chart-measure"></select></label><button id="chart-export" disabled>Export Chart Data</button><div id="chart-status" role="status"></div></section>
 <section id="compare-tools" aria-label="Compare captured results" hidden><div class="compare-top"><label>Source result <select id="compare-source"></select></label><button id="compare-add" type="button">Add Column Pair</button><button id="compare-run" type="button">Compare Captured Rows</button><button id="compare-stage" type="button" disabled>Stage Selected Updates</button></div><div id="compare-mappings"></div><div id="compare-status" role="status"></div></section>
 <section id="result-find" aria-label="Find on Current Page" hidden><label for="result-find-input">Find on Current Page</label><input id="result-find-input" type="search" autocomplete="off" spellcheck="false" maxlength="256"><button id="result-find-previous" type="button">Previous Match</button><button id="result-find-next" type="button">Next Match</button><button id="result-find-close" type="button">Close Search</button><span id="result-find-status" role="status"></span></section>
-<div id="grid" tabindex="0" aria-label="Database query results"></div></section><footer id="status">Ready</footer><script nonce="${nonce}" src="${script}"></script></body></html>`;
+<div id="grid" tabindex="0" aria-label="${surface === 'table' ? 'Table data editor' : 'Database query results'}"></div></section><footer id="status">Ready</footer><script nonce="${nonce}" src="${script}"></script></body></html>`;
+  }
+  resolveWebviewView(view) {
+    this.view = view;
+    this.viewGeneration++;
+    this.viewReady = false;
+    this.buildWebview(view);
+    this.bindWebviewMessages(view);
+    view.onDidDispose(() => {
+      if (this.view !== view) return;
+      this.view = null;
+      this.viewReady = false;
+      this.focusRequested = false;
+    });
+    this.send();
+  }
+  bindWebviewMessages(view, tableId) {
+    const v = this.vscode;
+    const isTable = Number.isSafeInteger(tableId);
+    const tableEntry = () => this.tablePanels.get(tableId);
+    const activeRecord = () => isTable ? this.history.find(item => item.id === tableId && !item.closing) : this.activeResult();
+    const liveSurface = () => isTable ? tableEntry()?.panel === view && tableEntry().ready && view.visible :
+      this.view === view && this.viewReady && view.visible;
     this.context.subscriptions.push(view.webview.onDidReceiveMessage(async msg => {
       try {
       if (!msg || typeof msg.type !== 'string' || Buffer.byteLength(JSON.stringify(msg), 'utf8') > 1100000) return;
       if (msg.type === 'ready') {
+        if (isTable) {
+          const entry = tableEntry();
+          if (entry?.panel !== view) return;
+          entry.ready = true;
+          this.sendTablePanel(entry);
+          return;
+        }
         if (this.view !== view) return;
         this.viewReady = true;
         this.sendDatabaseOutput();
@@ -120,42 +148,42 @@ class ResultsView {
         return;
       }
       if (msg.type === 'clearDatabaseOutput') {
-        if (this.view === view && this.viewReady && view.visible) {
+        if (!isTable && liveSurface()) {
           this.databaseOutput.clear();
           this.sendDatabaseOutput();
         }
         return;
       }
       if (msg.type === 'manageDatabaseSessions') {
-        if (this.view === view && this.viewReady && view.visible) await v.commands.executeCommand('rocketbrain.manageSessions');
+        if (liveSurface()) await v.commands.executeCommand('rocketbrain.manageSessions');
         return;
       }
       if (msg.type === 'copyDatabasePlan') {
-        if (this.view === view && this.viewReady && view.visible && typeof msg.id === 'string') {
+        if (!isTable && liveSurface() && typeof msg.id === 'string') {
           const plan = this.queryPlans.find(item => item.id === msg.id);
           if (plan) await v.env.clipboard.writeText(plan.raw);
         }
         return;
       }
       if (msg.type === 'openDatabasePlanDiagram') {
-        if (this.view === view && this.viewReady && view.visible && typeof msg.id === 'string') {
+        if (!isTable && liveSurface() && typeof msg.id === 'string') {
           await this.openQueryPlanDiagram(msg.id);
         }
         return;
       }
       if (msg.type === 'focusQueryEditor') {
-        if (this.view === view && Number.isSafeInteger(msg.id)) await this.returnToQuery(msg.id);
+        if (!isTable && this.view === view && Number.isSafeInteger(msg.id)) await this.returnToQuery(msg.id);
         return;
       }
       if (msg.type === 'selectResult') {
-        if (this.view === view && this.history.some(item => item.id === msg.id && !item.closing)) {
+        if (!isTable && this.view === view && this.history.some(item => item.id === msg.id && item.surface !== 'table' && !item.closing)) {
           this.selectedResultId = msg.id;
         }
         return;
       }
       if (msg.type === 'cancelResultQuery') {
-        const record = this.activeResult();
-        if (this.view !== view || !this.viewReady || !view.visible || !v.workspace?.isTrusted ||
+        const record = activeRecord();
+        if (!liveSurface() || !v.workspace?.isTrusted ||
           !Number.isSafeInteger(msg.id) || record?.id !== msg.id || record.state !== 'running') return;
         const cancel = this.queryCancellations.get(record);
         if (cancel) {
@@ -165,8 +193,11 @@ class ResultsView {
         return;
       }
       const record = this.history.find(h => h.id === msg.id);
-      if (!record || (!record.result && !tabActions.has(msg.type))) return;
+      if ((isTable ? !liveSurface() : this.view !== view) || !record ||
+          (isTable ? record.id !== tableId : record.surface === 'table') ||
+          (!record.result && !tabActions.has(msg.type))) return;
       if (msg.type === 'closeResult') {
+        if (isTable) { view.dispose?.(); return; }
         if (record.editBusy || record.state === 'running' || record.closing) return;
         record.closing = true;
         try {
@@ -210,8 +241,8 @@ class ResultsView {
       } else if (msg.type === 'removeSortPreset') {
         await this.removeSortPreset(record.id, msg.modelId, msg.name);
       } else if (msg.type === 'streamImport') {
-        if (this.view !== view || !this.viewReady || !view.visible || !v.workspace?.isTrusted ||
-          this.activeResult() !== record || record.state !== 'done' || record.closing || record.readOnly ||
+        if (!liveSurface() || !v.workspace?.isTrusted ||
+          activeRecord() !== record || record.state !== 'done' || record.closing || record.readOnly ||
           record.hasDraft || record.review || record.editBusy || record.sessionState?.outcomeUnknown ||
           !record.result?.edit?.canEdit || record.result.edit.modelId !== msg.modelId || !this.streamImportAction) {
           throw Error('Open the current editable table grid and finish its pending changes before importing.');
@@ -224,6 +255,16 @@ class ResultsView {
         if(selected?.length){if(record.result?.edit?.modelId!==sourceModel||record.hasDraft||record.review||record.closing)throw new Error('The table changed while choosing a file. Choose it again.');const uri=selected[0],fs=require('node:fs'),path=require('node:path');if(uri.scheme!=='file'||uri.authority)throw new Error('Choose a local import file.');const extension=path.extname(uri.fsPath).toLowerCase(),handle=fs.openSync(uri.fsPath,'r');let data;try{const stat=fs.fstatSync(handle),limit=xlsx?8*1024*1024:1024*1024;if(!stat.isFile()||stat.size>limit||!(xlsx?['.xlsx']:['.csv','.tsv']).includes(extension))throw new Error(xlsx?'Choose an ordinary XLSX file of at most 8 MiB. XLS and XLSM are not supported.':'Choose a CSV or TSV file of at most 1 MiB.');data=Buffer.alloc(limit+1);const size=fs.readSync(handle,data,0,data.length,0);if(size>limit)throw new Error('The import file exceeds its size limit.');data=data.subarray(0,size);}finally{fs.closeSync(handle);}await this.editAction?.(record.id,{type:xlsx?'inspectXlsx':'inspectBulk',modelId:sourceModel,...(xlsx?{buffer:data}:{text:new TextDecoder('utf-8',{fatal:true}).decode(data),delimiter:extension==='.tsv'?'\t':',',hasHeader:true}),label:path.basename(uri.fsPath),draftRevision:msg.draftRevision,requestId:msg.requestId});}
         else this.editState(record.id,{editResponseId:msg.requestId});
       } else if (['enableEdit', 'setTransactionMode', 'reviewChanges', 'submitChanges', 'applyChanges', 'submitCommitChanges', 'commitChanges', 'rollbackChanges', 'reloadTable', 'browseTable', 'setContinuousScroll', 'scrollTable', 'restoreBrowsing','inspectBulk','inspectXlsxSheet','prepareBulk', 'invalidateReview', 'draftChanged'].includes(msg.type)) {
+        if (isTable && msg.type === 'draftChanged') {
+          if (msg.count === 0) { record.localDraft = undefined; record.localDraftUnavailable = undefined; }
+          else if (msg.localDraft && msg.localDraft.modelId === record.result?.edit?.modelId &&
+              msg.localDraft.revision === msg.draftRevision && Array.isArray(msg.localDraft.updates) &&
+              Array.isArray(msg.localDraft.deletes) && Array.isArray(msg.localDraft.inserts) &&
+              Buffer.byteLength(JSON.stringify(msg.localDraft), 'utf8') <= 900000) {
+            record.localDraft = structuredClone(msg.localDraft);
+            record.localDraftUnavailable = undefined;
+          } else { record.localDraft = undefined; record.localDraftUnavailable = true; }
+        }
         if (this.editAction) await this.editAction(record.id, msg);
       } else if (msg.type === 'saveLayout') {
         await this.saveLayout(record.id, msg.modelId, msg.columns);
@@ -236,8 +277,8 @@ class ResultsView {
         if (!action) return;
         const result = record.result, catalog = this.objectCatalogs.get(record);
         const assertCurrent = () => {
-          if (this.view !== view || !this.viewReady || !view.visible || !v.workspace.isTrusted ||
-              this.activeResult() !== record || record.closing || record.result !== result || record.state !== 'done' ||
+          if (!liveSurface() || !v.workspace.isTrusted ||
+              activeRecord() !== record || record.closing || record.result !== result || record.state !== 'done' ||
               record.chart?.revision !== msg.revision || !catalog) {
             throw Error('Select a current result from the active database.');
           }
@@ -306,17 +347,47 @@ class ResultsView {
         await v.workspace.fs.writeFile(target, data);
       } else if (msg.type === 'copy') {
         await this.copyResult(record);
-      } else if (msg.type === 'copySelection' && this.view === view && this.activeResult() === record) {
+      } else if (msg.type === 'copySelection' && activeRecord() === record) {
         await this.copySelection(record, msg);
       }
       } catch (error) {if(['chooseImportFile','chooseXlsxFile','streamImport'].includes(msg?.type))this.editState(msg.id,{editError:error.message||String(error),editResponseId:msg.requestId});v.window.showErrorMessage(`Rocketbrain: ${error instanceof Error ? error.message : String(error)}`); }
     }));
-    view.onDidDispose(() => {
-      if (this.view !== view) return;
-      this.view = null;
-      this.viewReady = false;
-      this.focusRequested = false;
+  }
+  tableRecord(key) {
+    return this.history.find(record => record.surface === 'table' && record.tableKey === key && !record.closing);
+  }
+  hasTablePanel(id) { return this.tablePanels.has(id); }
+  openTablePanel(id) {
+    const record = this.history.find(item => item.id === id && item.surface === 'table' && !item.closing);
+    if (!record) throw Error('The table data editor is no longer available. Open the table again.');
+    const previous = this.tablePanels.get(id);
+    if (previous) { previous.panel.reveal?.(undefined, false); return previous.panel; }
+    const v = this.vscode;
+    if (typeof v.window?.createWebviewPanel !== 'function') throw Error('The central table data editor is unavailable.');
+    const panel = v.window.createWebviewPanel('rocketbrain.tableData', record.tableName || record.clientLabel,
+      { viewColumn: v.ViewColumn?.Active, preserveFocus: false },
+      { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [v.Uri.joinPath(this.context.extensionUri, 'dist')] });
+    const entry = { panel, id, ready: false };
+    this.tablePanels.set(id, entry);
+    this.buildWebview(panel, 'table');
+    this.bindWebviewMessages(panel, id);
+    panel.onDidDispose?.(() => {
+      if (this.tablePanels.get(id) !== entry) return;
+      this.tablePanels.delete(id);
+      const current = this.history.find(item => item.id === id && !item.closing);
+      if (current) Promise.resolve(this.tablePanelClosed?.(current)).catch(error => {
+        v.window?.showErrorMessage?.(`Rocketbrain: ${error instanceof Error ? error.message : String(error)}`);
+      });
     });
+    return panel;
+  }
+  dropTableResult(id) {
+    const entry = this.tablePanels.get(id);
+    if (entry) { this.tablePanels.delete(id); entry.panel.dispose?.(); }
+    const record = this.history.find(item => item.id === id && item.surface === 'table');
+    if (!record) return;
+    this.history.splice(this.history.indexOf(record), 1);
+    this.resultClosed?.(id);
     this.send();
   }
   async show() { await this.vscode.commands.executeCommand('rocketbrain.results.focus'); this.view?.show(true); }
@@ -437,8 +508,8 @@ class ResultsView {
     }
   }
   activeResult() {
-    return this.history.find(record => record.id === this.selectedResultId && !record.closing)
-      ?? this.history.findLast(record => !record.closing);
+    return this.history.find(record => record.id === this.selectedResultId && record.surface !== 'table' && !record.closing)
+      ?? this.history.findLast(record => record.surface !== 'table' && !record.closing);
   }
   actionContext() {
     if (!this.viewReady || !this.view?.visible) return null;
@@ -496,7 +567,7 @@ class ResultsView {
       return false;
     }
   }
-  begin(sql, source, { readOnly = true, sessionId, tableLayoutConnection, table, scriptCapture, relatedOrigin, queryEditor, cancelQuery, catalogIdentity } = {}) {
+  begin(sql, source, { readOnly = true, sessionId, tableLayoutConnection, table, tableKey, surface, scriptCapture, relatedOrigin, queryEditor, cancelQuery, catalogIdentity } = {}) {
     const active = this.activeResult();
     const clientKey = table ? `table-result:${this.sequence + 1}` : sessionId || source;
     const clientId = queryEditor?.uri && !table ? sqlClientId(queryEditor.uri, sessionId) :
@@ -515,15 +586,20 @@ class ResultsView {
         this.resultClosed?.(reusable.id);
       }
     }
-    while (this.history.length >= 8) {
-      const removable = this.history.findIndex(record => record.id !== relatedOrigin?.id && !record.closing && !record.tabPinned && !this.protectedResult(record));
+    if (surface === 'table') {
+      if (this.history.filter(record => record.surface === 'table').length >= 12) {
+        throw Error('Close a table data editor before opening another table. Up to twelve tables can remain open.');
+      }
+    } else while (this.history.filter(record => record.surface !== 'table').length >= 8) {
+      const removable = this.history.findIndex(record => record.surface !== 'table' && record.id !== relatedOrigin?.id &&
+        !record.closing && !record.tabPinned && !this.protectedResult(record));
       if (removable < 0) throw new Error('All eight result tabs are pinned or contain active work. Unpin or close a result before opening another.');
       const [removed] = this.history.splice(removable, 1); this.resultClosed?.(removed.id);
     }
     const sourceLabel = String(source || 'Data source').split(' · ')[0].slice(0, 100);
     const clientLabel = outputClientLabel(queryEditor, table, source);
     const record = { id: ++this.sequence, sql: sql.slice(0, 4000), source, state: 'running', readOnly, sessionId,
-      clientId, clientLabel, sourceLabel };
+      clientId, clientLabel, sourceLabel, ...(surface === 'table' && { surface, tableKey, tableName: table }) };
     if (scriptCapture) record.scriptCapture = scriptCapture;
     if (relatedOrigin) record.relatedOrigin = relatedOrigin;
     if (queryEditor) this.queryEditors.set(record, queryEditor);
@@ -532,11 +608,13 @@ class ResultsView {
     const key = resultTableKey(tableLayoutConnection, table);
     if (key) this.layoutKeys.set(record, { key, table });
     this.history.push(record);
-    this.activeClientId = clientId;
-    this.selectedResultId = active?.result?.edit && !active.readOnly && this.history.includes(active) ? active.id : record.id;
-    this.databaseOutput.begin({ ...record, clientUri: queryEditor?.uri });
-    this.sendDatabaseOutput();
-    this.send(true);
+    if (surface !== 'table') {
+      this.activeClientId = clientId;
+      this.selectedResultId = active?.result?.edit && !active.readOnly && this.history.includes(active) ? active.id : record.id;
+      this.databaseOutput.begin({ ...record, clientUri: queryEditor?.uri });
+      this.sendDatabaseOutput();
+    }
+    this.send(surface !== 'table');
     return record.id;
   }
   endQueryCancellation(id) {
@@ -562,7 +640,13 @@ class ResultsView {
       record.scriptCapture.index===index&&record.scriptCapture.resultSet===resultSet)?.id;
   }
   activateResult(id, selection) {
-    if (this.history.some(record => record.id === id && !record.closing)) {
+    const record = this.history.find(item => item.id === id && !item.closing);
+    if (record?.surface === 'table') {
+      const panel = this.openTablePanel(id);
+      return panel.webview.postMessage({ type: 'activateResult', id,
+        ...(selection ? { modelId: selection.modelId, rowId: selection.rowId } : {}) });
+    }
+    if (record) {
       this.selectedResultId = id;
       return this.view?.webview.postMessage({ type: 'activateResult', id,
         ...(selection ? { modelId: selection.modelId, rowId: selection.rowId } : {}) });
@@ -691,29 +775,41 @@ class ResultsView {
       record.sessionState = sessionState || result?.state;
       record.chart = result?.columns?.length ? { revision: ++this.resultSequence, numeric: numericColumns(result) } : undefined;
       record.mapColumns = mapColumns(result);
-      if (this.databaseOutput.finish(id, result, error)) this.sendDatabaseOutput();
+      if (record.surface !== 'table' && this.databaseOutput.finish(id, result, error)) this.sendDatabaseOutput();
       this.send();
     }
   }
   editState(id, patch) {
     const record = this.history.find(item => item.id === id);
-    if (record) { Object.assign(record, patch); this.send(); }
+    if (record) {
+      Object.assign(record, patch);
+      if (patch.hasDraft === false) { record.localDraft = undefined; record.localDraftUnavailable = undefined; }
+      this.send();
+    }
+  }
+  webviewRecord(record) {
+    const { spatial, ...result } = record.result || {};
+    const hasQueryEditor = this.queryEditors.has(record);
+    const canCancelQuery = record.state === 'running' && this.queryCancellations.has(record) && this.vscode.workspace?.isTrusted === true;
+    if (spatial || hasQueryEditor || canCancelQuery) record = { ...record, ...(spatial && { result }),
+      ...(hasQueryEditor && { hasQueryEditor }), ...(canCancelQuery && { canCancelQuery }) };
+    const key = this.layoutKey(record);
+    return key ? { ...record, tableLayout: { key, columns: this.layouts.read(key) || [] },
+      ...(record.result.browse && { filterPresets: this.filters.list(key, record.result.edit.columns) }),
+      ...(record.result.browse?.sortOptions && { sortPresets: this.sorts.list(key, record.result.edit.columns, record.result.browse.sortOptions) }) } : record;
+  }
+  sendTablePanel(entry) {
+    if (!entry.ready) return;
+    const record = this.history.find(item => item.id === entry.id && item.surface === 'table' && !item.closing);
+    if (record) entry.panel.webview.postMessage({ type: 'results', history: [this.webviewRecord(record)],
+      selectedResultId: record.id, activeClientId: record.clientId, showResults: true });
   }
   send(showResults = false) {
-    if (!this.view) return;
-    const history = this.history.map(record => {
-      const { spatial, ...result } = record.result || {};
-      const hasQueryEditor = this.queryEditors.has(record);
-      const canCancelQuery = record.state === 'running' && this.queryCancellations.has(record) && this.vscode.workspace?.isTrusted === true;
-      if (spatial || hasQueryEditor || canCancelQuery) record = { ...record, ...(spatial && { result }),
-        ...(hasQueryEditor && { hasQueryEditor }), ...(canCancelQuery && { canCancelQuery }) };
-      const key = this.layoutKey(record);
-      return key ? { ...record, tableLayout: { key, columns: this.layouts.read(key) || [] },
-        ...(record.result.browse && { filterPresets: this.filters.list(key, record.result.edit.columns) }),
-        ...(record.result.browse?.sortOptions && { sortPresets: this.sorts.list(key, record.result.edit.columns, record.result.browse.sortOptions) }) } : record;
-    });
-    this.view.webview.postMessage({ type: 'results', history, selectedResultId: this.activeResult()?.id,
-      activeClientId: this.activeClientId, ...(showResults && { showResults }) });
+    if (this.view) this.view.webview.postMessage({ type: 'results',
+      history: this.history.filter(record => record.surface !== 'table').map(record => this.webviewRecord(record)),
+      selectedResultId: this.activeResult()?.id, activeClientId: this.activeClientId,
+      ...(showResults && { showResults }) });
+    for (const entry of this.tablePanels.values()) this.sendTablePanel(entry);
   }
 }
 module.exports = { ResultsView };

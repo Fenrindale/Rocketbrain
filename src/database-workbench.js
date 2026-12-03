@@ -74,6 +74,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     }
   }
   const bindings = new Map();
+  const tableSessions = new Map(), tableOpenings = new Map();
   const schemaMigrations = new Map();
   const schemaRebuilds=new Map(),streamManagers=new Map(),streamReviews=new Map(),streamTransactions=new Map();
   const connectionEvents = new vscode.EventEmitter();
@@ -108,7 +109,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     },
     revealObject: desktop ? revealResultObject : undefined,
     openObjectDefinition: desktop ? openResultObjectDefinition : undefined,
-    resultClosed: id => { relatedSources.delete(id); tableEditor.forget(id); }
+    resultClosed: id => { relatedSources.delete(id); tableEditor.forget(id); },
+    tablePanelClosed: record => onTablePanelClosed(record)
   });
   tableEditor = new TableEditor({ results, connection: () => state, withSession, trusted: () => vscode.workspace.isTrusted,
     catalogIdentity: liveCatalogIdentity, onStatus: () => updateStatus() });
@@ -158,6 +160,14 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       }
       session.editorCount++;
       if (open.has(uri)) session.openEditors++;
+    }
+    if (state.mysql) for (const binding of tableSessions.values()) {
+      if (binding.db !== state.db || binding.epoch !== state.epoch) continue;
+      try {
+        sessions.set(binding.id, { ...binding.db.getSessionState(binding.id), editorCount: 1,
+          openEditors: binding.resultId && results.hasTablePanel(binding.resultId) ? 1 : 0,
+          tableSession: true, table: binding.table });
+      } catch { /* A stale table session is removed during connection cleanup. */ }
     }
     return [...sessions.values()].map(session => ({ ...session, editorClosed: session.openEditors === 0 }));
   }
@@ -211,7 +221,27 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     profileSessionEvents.fire();
   }
   function linkedEditors(id) {
-    return allBindings().filter(binding => binding.id === id);
+    const linked = allBindings().filter(binding => binding.id === id);
+    if (tableSessions.has(id)) linked.push({ id, uri: { toString: () => `table-data:${id}` } });
+    return linked;
+  }
+  async function onTablePanelClosed(record) {
+    const binding = tableSessions.get(record.sessionId);
+    if (!binding || binding.resultId !== record.id) return;
+    let session;
+    try { session = binding.db.getSessionState(binding.id); } catch { /* The connection already closed. */ }
+    if (record.localDraftUnavailable && record.hasDraft) {
+      void vscode.window.showErrorMessage('The table data tab closed after its draft exceeded the recovery limit. Unsubmitted cell values were not retained. The database session remains open; inspect it in Manage Console Sessions before continuing.');
+      return;
+    }
+    if (record.state === 'running' || record.editBusy || record.hasDraft || record.review || record.bulkDraft ||
+        session?.inTransaction || session?.outcomeUnknown) {
+      void vscode.window.showInformationMessage('The table data tab closed with pending work or a live transaction. Reopen the table or use Manage Console Sessions to resolve it.');
+      return;
+    }
+    tableSessions.delete(binding.id);
+    results.dropTableResult(record.id);
+    if (session) await binding.db.closeSession(binding.id);
   }
   function reconcileStreamTransactions(){let removed=false;for(const [id,saved]of streamTransactions){if(!streamManagers.get(saved.db)?.hasPendingTransaction(id)){streamTransactions.delete(id);removed=true;}}if(removed&&!streamTransactions.size)state.running.delete('stream-import');}
   const exclusiveDatabaseWork=()=>{
@@ -452,8 +482,15 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     if (expectedEpoch !== state.epoch) throw connectionError('The database changed while connecting. Connect again.');
     if(pendingTableDraft())throw connectionError('Apply or discard pending table drafts before changing the database connection.');
     // Switching a connection rolls back its open transactions through closeSession/dispose.
-    if (!selectedSource && state.mysql && [...bindings.values()].some(binding => { const session = state.db.getSessionState(binding.id); return session.inTransaction || session.outcomeUnknown; })) {
-      const choice = await vscode.window.showWarningMessage('Changing the connection closes all console sessions and rolls back uncommitted work. An interrupted write may already have committed; switching does not resolve its outcome.', { modal: true }, 'Roll Back and Switch');
+    const pendingTableTransaction = [...tableSessions.values()].some(binding => {
+      const session = binding.db.getSessionState(binding.id);
+      return session.inTransaction || session.outcomeUnknown;
+    });
+    if (state.mysql && (pendingTableTransaction || !selectedSource && [...bindings.values()].some(binding => {
+      const session = state.db.getSessionState(binding.id);
+      return session.inTransaction || session.outcomeUnknown;
+    }))) {
+      const choice = await vscode.window.showWarningMessage('Changing the connection closes SQL and table data sessions and rolls back uncommitted work. An interrupted write may already have committed; switching does not resolve its outcome.', { modal: true }, 'Roll Back and Switch');
       if (choice !== 'Roll Back and Switch') throw connectionError('The database switch was cancelled.');
     }
     // User interaction above yields; revalidate before changing the active connection.
@@ -472,6 +509,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       state.tableLayoutConnection = tableLayoutConnection;
       state.offlineMetadata = undefined;
       connectionEvents.fire({ epoch: state.epoch, label: state.label, mysql,metadata });
+      for (const binding of tableSessions.values()) if (binding.resultId) results.dropTableResult(binding.resultId);
+      tableSessions.clear();tableOpenings.clear();
       bindings.clear();schemaMigrations.clear();schemaRebuilds.clear();streamReviews.clear();streamTransactions.clear(); schemaTree.refresh(); updateStatus();
       if (selectedSource) {
         const closed = await Promise.allSettled([closeDatabaseResources(previous), selectedSource.closeSessions()]);
@@ -947,6 +986,13 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       }
       return target.db.dispose();
     }
+    const table = tableSessions.get(id);
+    if (table) {
+      tableSessions.delete(id);
+      if (table.resultId) results.dropTableResult(table.resultId);
+      await table.db.closeSession(id);
+      return;
+    }
     await state.db.closeSession(id);
     for (const [key, binding] of bindings) if (binding.id === id) bindings.delete(key);
   }
@@ -1249,15 +1295,48 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       }
     }
     const quoted = state.mysql ? '`' + name.replace(/`/g, '``') + '`' : '"' + name.replace(/"/g, '""') + '"';
-    const sql = `SELECT * FROM ${quoted} LIMIT ${state.mysql ? 200 : 100};`; const editor = await openSql(sql, assertTable);
-    assertTable();
-    if (state.mysql) {
-      const binding = await bind(editor.document); assertBinding(editor.document, binding);
-      await results.show(); await vscode.window.showTextDocument(editor.document, { viewColumn: editor.viewColumn, preserveFocus: false });
+    const sql = `SELECT * FROM ${quoted} LIMIT ${state.mysql ? 200 : 100};`;
+    if (!state.mysql) {
+      const editor = await openSql(sql, assertTable);
       assertTable();
-      assertBinding(editor.document, binding);
-      await tableEditor.open({ table: name, sessionId: binding.id, sql });
-    } else await runSql(sql, editor.document);
+      return runSql(sql, editor.document);
+    }
+    const key = JSON.stringify([epoch, state.metadata?.database || state.profile?.database || '', name]);
+    const existing = results.tableRecord(key);
+    if (existing) {
+      const binding = tableSessions.get(existing.sessionId);
+      if (!binding || binding.db !== db || binding.epoch !== epoch || binding.resultId !== existing.id ||
+          !tableEditor.contexts.has(existing.id)) throw Error('The table data session changed. Resolve it in Manage Console Sessions and reopen the table.');
+      results.openTablePanel(existing.id);
+      return existing.id;
+    }
+    if (tableOpenings.has(key)) return tableOpenings.get(key);
+    const opening = (async () => {
+      const id = `table-${++sequence}`;
+      let opened = false, binding;
+      try {
+        state.connecting.add(id); updateStatus();
+        try { await db.openSession(id, { readOnly: true }); opened = true; }
+        finally { state.connecting.delete(id); updateStatus(); }
+        assertTable();
+        binding = { id, key, table: name, db, epoch, resultId: undefined };
+        tableSessions.set(id, binding);
+        const resultId = await tableEditor.open({ table: name, sessionId: id, sql, surface: 'table', tableKey: key,
+          onBegin: result => { binding.resultId = result; results.openTablePanel(result); } });
+        assertTable();
+        const record = results.history.find(item => item.id === resultId);
+        if (record?.state === 'error') throw Error(record.error || 'The table data editor could not load.');
+        return resultId;
+      } catch (error) {
+        if (binding) tableSessions.delete(id);
+        if (binding?.resultId) results.dropTableResult(binding.resultId);
+        if (opened) await db.closeSession(id).catch(() => {});
+        throw error;
+      }
+    })();
+    tableOpenings.set(key, opening);
+    try { return await opening; }
+    finally { if (tableOpenings.get(key) === opening) tableOpenings.delete(key); }
   }
   command('rocketbrain.openTable', target => openTable(target));
   let rowSearchDialogOpen = false;
@@ -1628,8 +1707,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     const epoch = state.epoch;
     const sessions = consoleSessions().map(session => ({
       label: session.id,
-      detail: consoleLabel(session.id),
-      description: `${session.editorCount > 1 ? session.openEditors + ' open / ' + session.editorCount + ' linked editors · ' : session.editorClosed ? 'editor closed · ' : ''}${session.readOnly ? 'read only' : 'writes'}${session.inTransaction ? ' · transaction active' : ''}${session.outcomeUnknown ? ' · outcome unknown' : ''}${session.needsReconnect ? ' · reconnect required' : ''}`
+      detail: session.tableSession ? `${consoleLabel(session.id)} · ${session.table}` : consoleLabel(session.id),
+      description: `${session.tableSession ? session.openEditors ? 'data tab open · ' : 'data tab closed · ' : session.editorCount > 1 ? session.openEditors + ' open / ' + session.editorCount + ' linked editors · ' : session.editorClosed ? 'editor closed · ' : ''}${session.readOnly ? 'read only' : 'writes'}${session.inTransaction ? ' · transaction active' : ''}${session.outcomeUnknown ? ' · outcome unknown' : ''}${session.needsReconnect ? ' · reconnect required' : ''}`
     }));
     const selected = await vscode.window.showQuickPick(sessions, { title: 'Rocketbrain · Console Sessions', placeHolder: 'Closed editors retain their sessions until you explicitly close them.' });
     if (!selected) return;

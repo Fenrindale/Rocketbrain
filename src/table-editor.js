@@ -69,19 +69,20 @@ class TableEditor {
     } finally { this.onStatus(); }
     return id;
   }
-  async open({ table, sessionId, sql, filters = [], relation }) {
+  async open({ table, sessionId, sql, filters = [], relation, surface, tableKey, onBegin }) {
     const current = this.connection();
     if (!current.mysql || !this.trusted()) throw new Error('Connect to MySQL or MariaDB in a trusted workspace first.');
     const session = current.db.getSessionState(sessionId);
     const label = relation ? `${relation.schema}.${table}` : table;
     const id = this.results.begin(sql, `${current.label} · ${sessionId} · ${label}`, {
       sessionId, readOnly: session.readOnly, tableLayoutConnection: relation ? undefined : current.tableLayoutConnection,
-      table, relatedOrigin: relation?.origin, catalogIdentity: this.catalogIdentity?.()
+      table, surface, tableKey, relatedOrigin: relation?.origin, catalogIdentity: this.catalogIdentity?.()
     });
     const context = { db: current.db, epoch: current.epoch, sessionId, table, relation, query: { page: 0, pageSize: 200, sort: [], filters } };
     this.contexts.set(id, context);
     for (const key of this.contexts.keys()) if (!this.results.history.some(record => record.id === key)) this.forget(key);
     try {
+      onBegin?.(id);
       await this.withSession(sessionId, async () => {
         this._context(id);
         const result = await this._preview(context, context.query);

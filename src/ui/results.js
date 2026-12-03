@@ -2,6 +2,7 @@
 (() => {
   const vscode = acquireVsCodeApi();
   const canOpenObjectDefinition = document.body.dataset.resultObjectDefinition === 'true';
+  const centralTable = document.body.dataset.resultSurface === 'table';
   let history = [], currentId = null, editingCell = null, requestSequence = 0;
   let databaseOutputEntries = [], queryPlans = [], activeClientId, clientFilter = 'active', selectedOutputClient;
   const planViewState = new Map();
@@ -290,7 +291,11 @@
     const key = record.result?.edit?.modelId;
     let item = drafts.get(record.id);
     if (!item || item.modelId !== key || item.lastApplied !== record.lastAppliedReviewId) {
-      item = { modelId: key, lastApplied: record.lastAppliedReviewId, updates: new Map(), deletes: new Set(), inserts: [], next: 0, revision: 0 };
+      const saved = centralTable && record.localDraft;
+      item = saved?.modelId === key && saved.lastApplied === record.lastAppliedReviewId &&
+        Array.isArray(saved.updates) && Array.isArray(saved.deletes) && Array.isArray(saved.inserts)
+        ? { ...saved, updates: new Map(saved.updates), deletes: new Set(saved.deletes), inserts: saved.inserts.slice() }
+        : { modelId: key, lastApplied: record.lastAppliedReviewId, updates: new Map(), deletes: new Set(), inserts: [], next: 0, revision: 0 };
       drafts.set(record.id, item);
     }
     if (item.pendingRequestId && record.editResponseId === item.pendingRequestId) {
@@ -332,7 +337,11 @@
   }
   function changed(record, returnFocus) {
     const item = draft(record); item.revision++; record.review = undefined;
-    vscode.postMessage({ type: 'draftChanged', id: record.id,modelId:record.result.edit.modelId,count: count(item), draftRevision: item.revision });
+    const snapshot = centralTable ? { ...item, updates: [...item.updates], deletes: [...item.deletes] } : undefined;
+    const retained = snapshot && new TextEncoder().encode(JSON.stringify(snapshot)).length <= 900000;
+    vscode.postMessage({ type: 'draftChanged', id: record.id,modelId:record.result.edit.modelId,count: count(item),
+      draftRevision: item.revision, ...(centralTable && { localDraft: retained ? snapshot : null }) });
+    if (centralTable && !retained && count(item)) record.editError = 'This draft exceeds the tab recovery limit. Submit smaller batches before closing the data tab.';
     persist(); render(returnFocus);
   }
   const cellLimit = 128 * 1024;
@@ -2866,7 +2875,11 @@
         form.open = false;
         record.review = undefined;
         if (bulk.requiredColumns?.length) record.editMessage = 'Fill required new-row values before Review: ' + bulk.requiredColumns.join(', ');
-        vscode.postMessage({ type: 'draftChanged', id: record.id, modelId: model.modelId, count: count(item), draftRevision: item.revision });
+        const snapshot = centralTable ? { ...item, updates: [...item.updates], deletes: [...item.deletes] } : undefined;
+        const retained = snapshot && new TextEncoder().encode(JSON.stringify(snapshot)).length <= 900000;
+        vscode.postMessage({ type: 'draftChanged', id: record.id, modelId: model.modelId, count: count(item),
+          draftRevision: item.revision, ...(centralTable && { localDraft: retained ? snapshot : null }) });
+        if (centralTable && !retained && count(item)) record.editError = 'This draft exceeds the tab recovery limit. Submit smaller batches before closing the data tab.';
       }
     }
     render(returnFocus); persist();

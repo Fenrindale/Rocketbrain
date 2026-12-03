@@ -26,4 +26,10 @@
 4. SQL 콘솔의 `Ctrl+Enter` 결과는 계속 하단 Database Output의 Result 탭에 나타난다. 중앙 테이블 탭을 열어도 기존 쿼리 결과의 선택·초안·세션을 바꾸지 않는다.
 5. 실제 설치본에서 원본과 같은 입력을 눌러 탭 위치, 내용, 포커스, 툴바와 그리드 편집을 화면·상태 기록으로 확인한다. 원본에서 아직 확인하지 않은 재열기·닫기 동작을 동등성 완료로 세지 않는다.
 
-현재 문서는 설계와 검증 관문이다. 중앙 데이터 편집기 구현 및 원본 중앙 탭의 직접 관찰은 다음 작업으로 남아 있다.
+## 0.42 소스 구현과 검증
+
+MySQL·MariaDB 테이블의 `rocketbrain.openTable`은 SQL 문서를 만들지 않고 독립 `table-*` 서버 세션과 중앙 `rocketbrain.tableData` 탭을 연다. 같은 연결 epoch·스키마·테이블을 다시 열면 탭과 결과 ID를 재사용한다. 테이블 결과는 하단 Database Output의 SQL 결과 이력에 나타나지 않는다. SQL 콘솔의 결과 경로는 그대로 하단에 남는다. 중앙 탭은 기존 그리드·페이지·필터·편집 툴바를 사용하며, 탭을 닫을 때 미제출 초안이나 활성 거래가 있으면 세션을 유지해 다시 열거나 Manage Console Sessions에서 처리할 수 있다. 보통 크기의 초안은 확장 호스트가 받아 새 탭에서 복원한다.
+
+`node --test test/table-data-panel.test.js test/results.test.js test/database-explorer-context.test.js`는 57/57 통과했고 `node scripts/build.js`도 통과했다. `test/table-data-panel-integration.test.js`는 소유 MySQL 8.4.13과 MariaDB 11.4.8에서 각각 중앙 탭의 실제 행 수정 → 탭 재열기와 초안 복원 → Submit and Commit → 별도 서버 연결로 행 확인을 통과했다. 두 서버는 격리 테스트 과정에서 준비·종료했다.
+
+이 검증은 실제 Rocketbrain 설치본의 중앙 탭 위치·포커스·툴바를 확인한 것이 아니다. 원본 DataGrip의 중앙 탭 더블클릭·`F4`·닫기·재열기 결과도 직접 관찰되지 않았다. SQLite 데모와 연관 행 미리보기는 아직 기존 SQL/하단 결과 경로를 사용한다. 테이블 탭은 최대 12개이며, 900,000바이트를 넘는 로컬 초안은 탭 재열기용으로 보존하지 못한다. 그 경우 탭 안에서 경고하고 닫으면 손실을 명시적으로 알리지만, 복원 기능은 없다. 따라서 DG-095와 전체 화면 동등성은 부분 구현으로 유지한다.
