@@ -386,7 +386,7 @@ test('open handoff uses Java Open for trusted projects and plain folder for Safe
       assert.equal(imported.status, 'opening');
       assert.equal(imported.requiresContinuation, true);
       assert.deepEqual(app.calls[0], ['rocketbrain.java.openProject',
-        { uri: { fsPath: root }, openInNewWindow: true }]);
+        { uri: { fsPath: root }, openInNewWindow: true, origin: 'clone' }]);
       app.calls.length = 0;
       const safe = await app.execute('rocketbrain.openClonedProject', { path: root, safeMode: true });
       assert.equal(safe.status, 'opening');
