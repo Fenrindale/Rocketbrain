@@ -96,11 +96,15 @@ test('an older preview finishing last cannot invalidate the newer preview token'
   } });
   const importer = createJetBrainsKeymapImport({}, { env: { APPDATA: root }, platform: 'win32', fileSystem });
   const [source] = await importer.sources();
+  const waitForReads = async count => {
+    const deadline = Date.now() + 2000;
+    while (pending.length < count && Date.now() < deadline) await flush();
+    assert.equal(pending.length, count, `Expected ${count} controlled keymap read(s).`);
+  };
   const older = importer.previewProfile(source.id);
+  await waitForReads(1);
   const newer = importer.previewProfile(source.id);
-  const deadline = Date.now() + 2000;
-  while (pending.length < 2 && Date.now() < deadline) await flush();
-  assert.equal(pending.length, 2, 'Both keymap reads must reach the controlled file-system boundary.');
+  await waitForReads(2);
   const latest = xml('ctrl alt b');
   await fs.writeFile(file, latest);
   holdReads = false;
