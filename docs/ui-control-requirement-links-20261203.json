@@ -13,7 +13,7 @@
     },
     "requirements": {
       "path": "docs/requirements-coverage-ledger-20261202.json",
-      "sha256": "d322576dfd7b76cadf60aaa58107b0e2f41bfef05914a12290794144993af417"
+      "sha256": "ddc60923cfa91ff8f085fc0d855d31f2bedae151b020b90da9898aaa07e1a5e1"
     }
   },
   "rowIdentity": "IDEA source Markdown line or DataGrip table and row position within a version-pinned official page",

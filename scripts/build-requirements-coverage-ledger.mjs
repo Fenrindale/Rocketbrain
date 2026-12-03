@@ -53,6 +53,7 @@ const screenFiles = [
   'docs/p0-screen-contracts-round5-20261202.md',
   'docs/p0-screen-contracts-round6-20261203.md',
   'docs/p0-screen-contracts-round7-20261203.md',
+  'docs/p0-screen-contracts-round8-20261203.md',
 ];
 const gateLabels = {
   '진입': 'entryPoint',
@@ -106,6 +107,14 @@ const screenBaselineLinks = [
   ['IDEA-069', 'IDEA-070', 'IDEA-073'],
   ['IDEA-003'],
   ['DG-038', 'DG-061'],
+  ['IDEA-084', 'IDEA-085'],
+  ['IDEA-002', 'IDEA-090'],
+  ['IDEA-015', 'IDEA-071'],
+  ['IDEA-001', 'IDEA-073', 'IDEA-074', 'IDEA-105'],
+  ['IDEA-001', 'IDEA-112'],
+  ['IDEA-090'],
+  ['IDEA-001'],
+  ['IDEA-013'],
 ];
 // A link names a related entry or result, never proof that the whole workflow is covered.
 const screenWorkflowLinks = {
@@ -126,6 +135,14 @@ const screenWorkflowLinks = {
   35: ['IDEA-OFFICIAL-GAP-101'],
   36: ['BOTH-WF-FIND-REPLACE-001'],
   37: ['BOTH-WF-FIND-REPLACE-001'],
+  38: ['IDEA-OFFICIAL-GAP-001'],
+  39: ['IDEA-OFFICIAL-GAP-002'],
+  40: ['IDEA-OFFICIAL-GAP-003'],
+  41: ['IDEA-OFFICIAL-GAP-020'],
+  42: ['IDEA-OFFICIAL-GAP-059'],
+  43: ['IDEA-OFFICIAL-GAP-088'],
+  44: ['IDEA-OFFICIAL-GAP-119'],
+  45: ['IDEA-OFFICIAL-GAP-130'],
 };
 
 function readJson(relativePath) {
@@ -447,6 +464,8 @@ function screenContracts() {
         if (key) acceptance[key] = value.trim();
       }
       const number = result.length + 1;
+      const rocketbrainStaticPaths = unique([...section.matchAll(/\b(?:src|desktop)\/[A-Za-z0-9._/-]+/g)]
+        .map((match) => match[0]));
       result.push({
         id: `P0-SCREEN-${String(number).padStart(3, '0')}`,
         unit: 'acceptance-overlay',
@@ -459,9 +478,11 @@ function screenContracts() {
         provenance: {
           sourceFile,
           sourceHeading: heading[0],
-          officialUrls: unique([...section.matchAll(/\]\((https:\/\/www\.jetbrains\.com\/help\/[^)]+)\)/g)].map((match) => match[1])),
-          rocketbrainStaticPaths: unique([...section.matchAll(/\b(?:src|desktop)\/[A-Za-z0-9._/-]+/g)].map((match) => match[0])),
-          evidenceKinds: ['D: official documentation', 'S: Rocketbrain static source'],
+          officialUrls: unique([...section.matchAll(/\]\((https:\/\/(?:www\.jetbrains\.com\/help|support\.jetbrains\.com\/hc)\/[^)]+)\)/g)]
+            .map((match) => match[1])),
+          rocketbrainStaticPaths,
+          evidenceKinds: ['D: official documentation',
+            ...(rocketbrainStaticPaths.length ? ['S: Rocketbrain static source'] : [])],
         },
         currentVerification: currentVerification(),
       });
