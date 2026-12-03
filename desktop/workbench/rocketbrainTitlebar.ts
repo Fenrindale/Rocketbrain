@@ -4822,7 +4822,7 @@ class RocketbrainWorkbench {
 		return result;
 	}
 
-	private matchesDefaultLayout(mode: WorkspaceMode): boolean {
+	private matchesDefaultLayout(mode: WorkspaceMode, legacyDatabaseFilesHidden = false): boolean {
 		const database = mode === 'database';
 		const location = (id: string) => {
 			const descriptor = this.descriptors.getViewContainerById(id);
@@ -4840,7 +4840,9 @@ class RocketbrainWorkbench {
 			&& location(debugContainer) === ViewContainerLocation.Panel
 			&& location(resultsContainer) === ViewContainerLocation.Panel
 			&& this.layout.getPanelPosition() === Position.BOTTOM
-			&& !this.layout.isVisible(Parts.AUXILIARYBAR_PART)
+			&& (database && !legacyDatabaseFilesHidden
+				? this.layout.isVisible(Parts.AUXILIARYBAR_PART) && this.views.isViewContainerVisible(filesContainer)
+				: !this.layout.isVisible(Parts.AUXILIARYBAR_PART))
 			&& !this.layout.isVisible(Parts.PANEL_PART);
 	}
 
@@ -4871,7 +4873,9 @@ class RocketbrainWorkbench {
 			const legacyDatabaseLayout = mode === 'database' && sidebar === projectContainer
 				&& this.layout.isVisible(Parts.PANEL_PART)
 				&& this.views.getVisibleViewContainer(ViewContainerLocation.Panel)?.id === resultsContainer;
-			if (existingLayout && !legacyDatabaseLayout && !this.matchesDefaultLayout(mode)) {
+			const legacyHiddenFilesDefault = mode === 'database' && sidebar === databaseContainer
+				&& this.matchesDefaultLayout(mode, true);
+			if (existingLayout && !legacyDatabaseLayout && !legacyHiddenFilesDefault && !this.matchesDefaultLayout(mode)) {
 				this.rememberLayout('custom');
 			}
 		}
@@ -4926,11 +4930,12 @@ class RocketbrainWorkbench {
 			this.descriptors.moveViewToLocation(currentOutline, ViewContainerLocation.AuxiliaryBar, 'rocketbrain-workbench');
 		}
 
-		await this.views.openViewContainer(database ? databaseContainer : projectContainer);
 		if (database) {
 			this.layout.setPartHidden(true, Parts.PANEL_PART);
-			this.layout.setPartHidden(true, Parts.AUXILIARYBAR_PART);
+			await openDatabaseFiles(this.views);
+			await this.views.openViewContainer(databaseContainer);
 		} else {
+			await this.views.openViewContainer(projectContainer);
 			if (panelUnavailable || this.views.isViewContainerVisible(resultsContainer)) {
 				this.layout.setPartHidden(true, Parts.PANEL_PART);
 			}
