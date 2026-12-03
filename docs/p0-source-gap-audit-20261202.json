@@ -842,7 +842,7 @@
         }
       },
       "sourceStatus": "partial",
-      "largestGap": "The central dialog has bounded routes for MySQL, MariaDB, PostgreSQL, SQLite, SQL Server, Oracle and H2, with different feature limits. The remaining 44 DataGrip families have no provider-specific path; original versus installed Test/Apply and driver settings remain unpaired.",
+      "largestGap": "Eight provider families (MySQL, MariaDB, PostgreSQL, SQLite, SQL Server, Oracle, H2, DuckDB) have bounded central connection routes. MongoDB has a separate-only route, and 42 families have no provider-specific route. DuckDB's central schema hierarchy and shared grid remain absent; original versus installed Test/Apply and driver settings remain unpaired.",
       "nextTask": "Compare MySQL/MariaDB Test, Apply, Cancel and restart, then expand each remaining provider only against its own connection contract."
     },
     {
@@ -853,7 +853,7 @@
         "result": "Selected settings or defaults lead to a usable Home"
       },
       "sourceStatus": "partial",
-      "largestGap": "A user-selected exported EditorConfig can apply a few global code-style preferences; prior-IDE discovery, full item selection and keymap/settings import remain absent.",
+      "largestGap": "Detected IntelliJ IDEA and DataGrip profiles, exported settings ZIP and EditorConfig can preview a few global indentation preferences. Full item selection, keymap, theme, plugin, account and data source import remain absent.",
       "nextTask": "Observe fresh IDEA profiles and implement the selected JetBrains import and Home transitions before claiming this screen.",
       "priority": 1,
       "currentSource": {
@@ -880,11 +880,11 @@
         },
         "enablement": {
           "status": "partial",
-          "finding": "An IntelliJ-mode completion key gates the overlay; prior JetBrains versions and selected source conditions are not modeled."
+          "finding": "An IntelliJ-mode completion key gates the overlay. Windows IntelliJ IDEA and DataGrip profiles are detected and older profiles appear under Other Options; broader source conditions are not modeled."
         },
         "surface": {
           "status": "partial",
-          "finding": "The JetBrains choice previews only supported global values from a user-selected exported EditorConfig; prior IDE settings are not discovered."
+          "finding": "The JetBrains choice previews supported global indentation from detected IDE-level profiles or exported ZIP, and supported global values from a user-selected EditorConfig. Other settings are not previewed."
         },
         "inputCancel": {
           "status": "bounded",
@@ -892,11 +892,11 @@
         },
         "error": {
           "status": "partial",
-          "finding": "VS Code and exported EditorConfig import errors appear; full JetBrains settings import errors have no route."
+          "finding": "Supported VS Code, profile, ZIP and EditorConfig import errors appear; unsupported full JetBrains settings import has no route."
         },
         "success": {
           "status": "partial",
-          "finding": "Skip reveals Home, and selected VS Code or exported global code-style settings can apply; full JetBrains settings cannot."
+          "finding": "Skip reveals Home, and selected VS Code or limited profile, ZIP and EditorConfig code-style values can apply; full JetBrains settings cannot."
         },
         "restart": {
           "status": "bounded",
@@ -914,7 +914,7 @@
         "result": "Selected settings or defaults lead to a usable default project"
       },
       "sourceStatus": "partial",
-      "largestGap": "Per-mode first-run state, a default Files attachment record and project-scoped data source metadata now exist; prior DataGrip settings import and full default project lifecycle remain absent.",
+      "largestGap": "Per-mode first-run state, a default Files attachment record and project-scoped data source metadata exist. Detected DataGrip profiles and exported ZIP support only limited default indentation; full prior settings import and default project lifecycle remain absent.",
       "nextTask": "Observe fresh DataGrip profiles, then compare selected settings import, default Files/attachment behavior and the Welcome transition in both installed apps.",
       "priority": 1,
       "currentSource": {
@@ -941,7 +941,7 @@
         },
         "enablement": {
           "status": "partial",
-          "finding": "Prior DataGrip versions are not detected; default Files attachments and central data source metadata have separate project-scoped records."
+          "finding": "Windows DataGrip profiles are detected, with older profiles under Other Options; default Files attachments and central data source metadata have separate project-scoped records."
         },
         "surface": {
           "status": "partial",
@@ -953,11 +953,11 @@
         },
         "error": {
           "status": "partial",
-          "finding": "VS Code and exported EditorConfig errors are shown; full DataGrip settings import failures have no route."
+          "finding": "Supported VS Code, profile, ZIP and EditorConfig errors are shown; unsupported full DataGrip settings import has no route."
         },
         "success": {
           "status": "partial",
-          "finding": "Skip reveals Welcome to DataGrip with a default header; source metadata is scoped on activation, but selected prior DataGrip settings are not imported."
+          "finding": "Skip reveals Welcome to DataGrip with a default header; selected limited DataGrip profile or ZIP indentation can apply, while other prior settings are not imported."
         },
         "restart": {
           "status": "partial",
