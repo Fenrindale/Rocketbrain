@@ -24,43 +24,43 @@ const decisions = [
     entry: evidence('desktop/workbench/rocketbrainTitlebar.ts', 'installFirstRun', 'Shows an IntelliJ-mode Import Settings overlay on a fresh profile.'),
     surface: evidence('desktop/workbench/rocketbrainTitlebar.ts', 'renderFirstRun', 'Offers JetBrains, VS Code, Other Options and Skip branches.'),
     result: evidence('desktop/workbench/rocketbrainTitlebar.ts', 'completeFirstRun', 'Persists completion and reveals Home.')
-  }, 'The JetBrains branch says automatic import is unavailable; there is no prior-IDE item selection or applied JetBrains keymap/settings result.',
+  }, 'A user-selected exported EditorConfig can apply a few global code-style preferences; prior-IDE discovery, full item selection and keymap/settings import remain absent.',
   'Observe fresh IDEA profiles and implement the selected JetBrains import and Home transitions before claiming this screen.', gates(
     ['bounded', 'A fresh profile opens the shared Import Settings overlay.'],
     ['partial', 'An IntelliJ-mode completion key gates the overlay; prior JetBrains versions and selected source conditions are not modeled.'],
-    ['partial', 'The JetBrains choice displays an unavailable message; VS Code editor-setting preview is the only implemented import.'],
+    ['partial', 'The JetBrains choice previews only supported global values from a user-selected exported EditorConfig; prior IDE settings are not discovered.'],
     ['bounded', 'Back, Escape, Skip Import and Continue without Import have source handlers.'],
-    ['partial', 'VS Code inspection/apply errors appear; JetBrains import error and retry cannot occur.'],
-    ['partial', 'Skip reveals Home, and selected VS Code editor settings can apply; JetBrains settings cannot apply.'],
+    ['partial', 'VS Code and exported EditorConfig import errors appear; full JetBrains settings import errors have no route.'],
+    ['partial', 'Skip reveals Home, and selected VS Code or exported global code-style settings can apply; full JetBrains settings cannot.'],
     ['bounded', 'The IntelliJ-mode completion key suppresses the overlay after restart; a completed legacy profile remains ready.']
   )),
   screen('032', 'partial', 1, {
     entry: evidence('desktop/workbench/rocketbrainTitlebar.ts', 'installFirstRun', 'Uses a DataGrip-mode completion key and opens Import Settings even after a fresh Java-mode choice.'),
     surface: evidence('desktop/workbench/rocketbrainTitlebar.ts', 'renderFirstRun', 'Offers shared source choices instead of a DataGrip-specific import flow.'),
-    result: evidence('desktop/workbench/rocketbrainTitlebar.ts', 'completeFirstRun', 'Shows a virtual default context and Welcome to DataGrip surface after the DataGrip-mode choice.')
-  }, 'Per-mode first-run state and a virtual default context exist; prior DataGrip settings import and a file-backed default project with durable database assets remain absent.',
-  'Observe fresh DataGrip profiles and implement selected settings import, a durable default project and Welcome tab transition.', gates(
+    result: evidence('desktop/workbench/rocketbrainTitlebar.ts', 'completeFirstRun', 'Shows a default header and Welcome to DataGrip surface after the DataGrip-mode choice; Files has a separate durable attachment list.')
+  }, 'Per-mode first-run state and a default Files tree with a file-backed attachment list exist; prior DataGrip settings import, project-scoped data sources and full default project lifecycle remain absent.',
+  'Observe fresh DataGrip profiles, then compare selected settings import, default Files/attachment behavior and the Welcome transition in both installed apps.', gates(
     ['bounded', 'A fresh database mode opens Import Settings even after Java first-run completion.'],
-    ['partial', 'Prior DataGrip versions are not detected; the virtual default context has no file-backed project identity.'],
-    ['partial', 'JetBrains import is unavailable; the post-skip Welcome surface is a virtual default context, not a full DataGrip project.'],
+    ['partial', 'Prior DataGrip versions are not detected; the default Files context has a file-backed attachment record but no project-scoped database assets.'],
+    ['partial', 'The post-skip Welcome surface identifies default; its Files tree and attached folders have a durable local record, but this is not a full DataGrip project.'],
     ['bounded', 'Back, Escape and Skip Import close or navigate the shared overlay.'],
-    ['partial', 'VS Code import errors are shown; DataGrip settings import failures have no route.'],
-    ['partial', 'Skip reveals Welcome to DataGrip with a default header; selected prior settings and a durable project are not produced.'],
-    ['partial', 'The database-mode choice survives restart and old profiles remain completed; virtual default assets are not file-backed.']
+    ['partial', 'VS Code and exported EditorConfig errors are shown; full DataGrip settings import failures have no route.'],
+    ['partial', 'Skip reveals Welcome to DataGrip with a default header; opening Files creates the default attachment record, but selected prior settings and project-scoped data sources are not produced.'],
+    ['partial', 'The database-mode choice and default Files attachment list survive restart in source tests; full project data-source ownership is not modeled.']
   )),
   screen('033', 'partial', 2, {
     entry: evidence('desktop/workbench/rocketbrainTitlebar.ts', 'openProjectMenu', 'Project widget offers New, Open, Recent and Attach.'),
     surface: evidence('src/db/datagrip-projects-vscode.js', 'choosePlacement', 'Uses Quick Picks for Attach, New Window and This Window.'),
-    result: evidence('src/db/datagrip-projects-vscode.js', 'openProjectUri', 'Opens a folder or adds one workspace folder.')
-  }, 'Project placement and recent selection use Quick Pick/OS dialogs, without the reference project dialog, grouping or verified Files-tree attach ownership.',
-  'Compare the DataGrip project/widget and attach decisions in installed apps; build the missing dialog and Files result.', gates(
+    result: evidence('src/db/datagrip-projects-vscode.js', 'openProjectUri', 'Opens a folder, adds a workspace folder or records an attachment in the default Files tree.')
+  }, 'Project placement and recent selection use Quick Pick/OS dialogs. Blank default attachment now persists into Files, but the reference project dialog, project-scoped data sources and installed result remain unverified.',
+  'Compare DataGrip project/widget placement and default attachment in installed apps; build the missing dialog and full project ownership model.', gates(
     ['bounded', 'The database Project widget exposes New, Open, Recent and Attach commands.'],
-    ['bounded', 'New validates names and existing folders; Attach requires a current project.'],
+    ['bounded', 'New validates names and existing folders; Attach accepts an opened project or the file-backed default attachment list.'],
     ['partial', 'Placement is a Quick Pick, not the reference project/attach dialog.'],
     ['bounded', 'Closing the picker returns without creating or opening; new-folder creation occurs after choices.'],
     ['partial', 'Invalid names, duplicate folders and failed attach have errors; reference dialog recovery remains unverified.'],
-    ['partial', 'Open/Attach call vscode.openFolder or updateWorkspaceFolders, but the intended Files-tree/project result is unpaired.'],
-    ['partial', 'Recent paths and last database mode persist; attached folder grouping and reopen policy are not modeled.']
+    ['partial', 'Open uses vscode.openFolder; Attach uses updateWorkspaceFolders for opened projects or saves a default Files attachment. The installed result is unpaired.'],
+    ['partial', 'Recent paths, last database mode and default attached folders persist in source tests; opened-project grouping and reopen policy remain unmodeled.']
   )),
   screen('034', 'partial', 1, {
     entry: evidence('desktop/workbench/rocketbrainTitlebar.ts', 'openCloneRepository', 'Git/VCS and File > New open Clone in DataGrip mode; the observed Database Home has no Clone main button.'),
