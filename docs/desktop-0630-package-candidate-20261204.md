@@ -10,6 +10,6 @@
 
 통합 집중 시험은 270건 중 266건 통과·4건 외부 환경 미설정 건너뜀, 확장 빌드 통과다. 실제 JDK 25/JDT LS 1.63에서 worker의 `Api.answer()` 호출이 api의 `answer` 선언 위치로 이동했다. 공식 DuckDB 1.5.6 CLI를 사용한 저장 연결의 스키마·객체·열 탐색, 정확한 BIGINT·DECIMAL 결과와 파일 불변 등을 포함한 10건이 통과했고 서명 확장 설치 시험 1건은 실행하지 않았다. 요구사항 216개·181흐름·45 P0 화면, 공급자 중앙 8·별도 1·부재 42, 공개 파일 4,029개 검사를 통과했다.
 
-GitHub CI는 Windows 오프라인 작업 2개와 다른 7개 작업이 통과했다. 원격 Maven 작업은 Maven Central의 `maven-resources-plugin` 다운로드가 HTTP 429로 중단돼 실제 원격 빌드 성공으로 계산하지 않는다.
+GitHub PR #47의 `3e136529`에서 Windows 오프라인 작업 2개를 포함한 CI 10개가 모두 통과했다. 앞선 실행은 Maven Central의 `maven-resources-plugin` 다운로드 HTTP 429로 중단됐지만, 이 SHA의 원격 Maven·Gradle 작업은 각각 실제 빌드까지 통과했다.
 
 원본 IntelliJ IDEA·DataGrip과 Rocketbrain 설치본의 같은 화면·입력 비교는 Windows 잠금 해제 알림 전이라 수행하지 않았다. 선택한 화면 수락 **0/315**, 공급자 연결 수락 **0/357**이며 사용자 프로필의 Ctrl+클릭 전면 실패 원인도 미확인이다. [모듈 범위](existing-sources-module-dependencies-063-source.md) · [DuckDB 범위](datagrip-duckdb-central-explorer-063-source.md)

@@ -1,6 +1,6 @@
 # 기능별 현재 상태
 
-Desktop 0.63.0·내장 확장 0.214.0은 격리 설치의 Workbench·확장 해시를 확인했다. GitHub CI 10개 중 9개가 통과했고 Maven fixture는 Maven Central 429로 중단됐다. 원본·설치본의 동일 입력 수락은 0/315 화면·0/357 공급자 연결이다. [설치 후보 기록](desktop-0630-package-candidate-20261204.md)
+Desktop 0.63.0·내장 확장 0.214.0은 격리 설치의 Workbench·확장 해시를 확인했다. GitHub PR #47의 `3e136529`에서 CI 10개가 모두 통과했다. 원본·설치본의 동일 입력 수락은 0/315 화면·0/357 공급자 연결이다. [설치 후보 기록](desktop-0630-package-candidate-20261204.md)
 
 0.63 소스 후보는 기존 소스 마법사에서 모듈 간 의존성을 선택해 JDT 프로젝트 참조를 만들고, 실제 JDT LS에서 다른 모듈의 메서드 선언 이동을 확인했다. DuckDB 저장 연결은 스키마·테이블·열 계층과 공용 읽기 전용 결과 탭으로 이어진다. 원본·설치본의 동일 입력 대조는 아직 없다. [모듈 범위](existing-sources-module-dependencies-063-source.md) · [DuckDB 범위](datagrip-duckdb-central-explorer-063-source.md)
 
