@@ -13,7 +13,7 @@
     "latestReleasedVersion": "0.41.0",
     "latestInstalledVersion": "0.42.0",
     "newestIsolatedInstallation": "0.42.0",
-    "newestIsolatedInstallationScope": "공개 전 0.42.0 최종4 격리 설치본·내장 확장 0.196.0의 영수증, 설치 파일·workbench SHA-256 일치를 확인했다. 최종4 MySQL 8.4.13 설치본에서 미리보기 실패 오류 탭 유지·같은 탭 Retry Table Load·복원 행 재조회와 렌더러 오류 0건을 확인했다. 이전 최종3 설치본에서 Project 다섯 View Mode의 선택·숨김·복원, Float·Window 분리 창, Window Alt+F4·앱 재시작 뒤 별도 창·트리·활성 POM 탭 보존을 확인했고, 소유 MySQL 8.4.13·MariaDB 11.4.8 각각의 중앙 테이블 탭·초안 복원·셀 커밋과 SQL 하단 결과를 확인했다. 이전 0.42.0 후보에서는 비공개 대형 Java 프로젝트 메서드 세 호출의 Ctrl+클릭·뒤로 가기를 확인했다. 최종4에서 이전 후보의 모든 입력을 다시 누르지 않았고 원본 DataGrip 실제 행 편집도 미관찰이어서 전체 동등성은 판정하지 않았다. docs/desktop-0420-package-verification-20261203.md",
+    "newestIsolatedInstallationScope": "공개 전 0.42.0 최종4 격리 설치본·내장 확장 0.196.0의 영수증, 설치 파일·workbench SHA-256 일치를 확인했다. Project 다섯 View Mode·Window Alt+F4·앱 재시작 뒤 별도 창·트리·활성 POM 탭, 소유 MySQL 8.4.13·MariaDB 11.4.8 각각의 중앙 테이블 탭·초안 복원·셀 커밋과 SQL 하단 결과를 최종4에서 직접 확인했다. MySQL 미리보기 실패 오류 탭 유지·Retry Table Load·같은 탭 복원 행 재조회도 최종4에서 확인했다. 원본 DataGrip과 Rocketbrain의 동일 소유 MySQL 서버 행 변경은 모두 성공했으나 편집 입력·툴바·Files 도구창이 달라 전체 동등성은 판정하지 않았다. 비공개 대형 Java 프로젝트 Ctrl+클릭 표본 세 건은 앞선 0.42.0 후보에서 확인했다. docs/desktop-0420-package-verification-20261203.md",
     "latestInstalledScopeRows": ["IDEA-001", "DG-095", "DG-062"],
     "latestInstalledEvidence": "docs/desktop-0420-package-verification-20261203.md",
     "latestInstalledBackAndCtrlBSyntheticMaven": false,
@@ -33,13 +33,13 @@
     "extensionVersion": "0.196.0",
     "releaseState": "integration-candidate",
     "changedBaselineRows": ["IDEA-001", "DG-095"],
-    "referenceInstalledScope": "IntelliJ IDEA 2026.3에서 Project View Mode 다섯 행과 Undock·Float·Window의 위치·포커스·닫기·재시작 일부를 직접 관찰했다. 후속 재시작에서 별도 Project Window와 활성 Alpha.java 탭 복원을 확인했다. DataGrip 2026.3에서 캐시된 테이블의 단일 클릭·F4·닫기·더블클릭·Alt+8을 관찰했다. 서버가 연결되지 않아 실제 행 편집은 원본에서 미관찰이다.",
+    "referenceInstalledScope": "IntelliJ IDEA 2026.3에서 Project View Mode 다섯 행과 Undock·Float·Window의 위치·포커스·닫기·재시작 일부를 직접 관찰했고, 별도 Project Window와 활성 Alpha.java 탭 복원을 확인했다. DataGrip 2026.3에서 캐시된 테이블의 단일 클릭·F4·닫기·더블클릭·Alt+8을 관찰했다. 별도 격리 프로젝트와 소유 MySQL 8.4.13 실서버에서는 Test Connection 성공, transaction_probe 중앙 탭, 셀 직접 편집·Ctrl+Enter 제출과 서버 행 변경을 확인했다. 같은 서버의 Rocketbrain 결과와 입력·배치 차이를 문서화했다.",
     "rocketbrainSourceScope": "Project의 다섯 View Mode와 분리 창, 작업공간별 한 번의 자동 Java Setup, MySQL·MariaDB 중앙 테이블 데이터 탭·독립 세션·초안 복원·미리보기 오류 탭 재시도를 구현했다. 초기 세션 연결 거절의 오류 탭은 아직 없다.",
-    "rocketbrainInstalledScope": "0.42.0 최종4 격리 설치본에서 소유 MySQL 미리보기 실패의 중앙 오류 탭 유지·Retry Table Load·같은 탭 복원 행 재조회와 렌더러 pageerror 0건을 확인했다. Project 다섯 View Mode·Window 재시작 뒤 활성 POM 탭, MySQL·MariaDB 정상 중앙 편집·커밋·SQL 하단 결과는 이전 최종3 격리 설치본에서 확인했다. 비공개 대형 Java 프로젝트 Ctrl+클릭 표본 세 건은 그보다 앞선 0.42.0 후보에서 확인했다. 최종4에서 전체 입력을 다시 누르지는 않았다.",
-    "ownedServerScope": "소유 MySQL 8.4.13·MariaDB 11.4.8에서 중앙 편집기 행 수정·초안 복원·제출/커밋, 빠른 재열기와 늦은 초안 복원을 브라우저·실서버 검사로 확인했다. 최종 설치본 확인과 별개다.",
+    "rocketbrainInstalledScope": "0.42.0 최종4 격리 설치본에서 Project 다섯 View Mode, Window 재시작 뒤 별도 창·트리·활성 POM 탭을 확인했다. 소유 MySQL·MariaDB 각각에서 중앙 테이블 탭·초안 복원·셀 커밋과 SQL 하단 결과를 확인했다. MySQL 미리보기 실패 오류 탭 유지·Retry Table Load·같은 탭 복원 행 재조회도 확인했다. 원본 DataGrip과 같은 소유 MySQL 서버의 재설정된 행을 편집해 서버 변경을 확인했지만 편집 입력·툴바·Files 도구창이 다르다. 비공개 대형 Java 프로젝트 Ctrl+클릭 표본 세 건은 이전 0.42.0 후보에서 확인했다.",
+    "ownedServerScope": "소유 MySQL 8.4.13·MariaDB 11.4.8에서 중앙 편집기 행 수정·초안 복원·제출/커밋, 빠른 재열기와 늦은 초안 복원을 브라우저·실서버 검사로 확인했다. 최종4 설치본에서도 양쪽 서버의 정상 중앙 편집·커밋을 확인했다. 동일 소유 MySQL 서버의 행을 재설정해 원본 DataGrip과 Rocketbrain에서 각각 변경·독립 재조회했다.",
     "pairedSameConditionsVerified": false,
     "installedEvidence": "docs/desktop-0420-package-verification-20261203.md",
-    "evidence": ["docs/idea-project-view-mode-direct-observation-20261203.md", "docs/idea-project-window-active-tab-followup-20261203.md", "docs/datagrip-central-data-editor-original-ui-observation-20261203.md", "docs/datagrip-central-data-editor-design-20261203.md", "docs/requirements-0420-screen-candidates.md"]
+    "evidence": ["docs/idea-project-view-mode-direct-observation-20261203.md", "docs/idea-project-window-active-tab-followup-20261203.md", "docs/datagrip-central-data-editor-original-ui-observation-20261203.md", "docs/datagrip-central-data-editor-design-20261203.md", "docs/datagrip-central-table-live-pair-20261203.md", "docs/requirements-0420-screen-candidates.md"]
   },
   "currentReferenceCensus": {
     "date": "2026-12-02",
@@ -7127,7 +7127,7 @@
         "도구창별 독립 도킹·크기·보기 방식과 전체 데이터 소스 설정 대화창을 대조해야 한다.",
         "MySQL·MariaDB 외 엔진은 전용 탐색·방언·결과 편집의 동일한 흐름이 검증되지 않았다.",
         "0.28.1 빈 Database 화면에는 원본의 PostgreSQL·SQL Server 기본 버튼, 클라우드·데모 그룹, 중앙 Agent Session·Help·Tour와 같은 시작 배치가 없다. docs/desktop-ui-parity-baseline-20261202.md 참고.",
-        "원본 DataGrip에서 테이블 한 번 클릭은 선택만 하고 F4·더블클릭은 중앙 탭을 열었다. Rocketbrain 0.42.0 후보 설치본은 소유 MySQL·MariaDB에서 F4 중앙 탭·초안 복원·셀 커밋과 SQL 하단 결과를 확인했다. 원본 서버가 거절돼 실제 행 편집은 동일 조건으로 대조하지 못했고, 연결 실패 뒤 중앙 탭 유지 동작도 아직 다르다. docs/datagrip-central-data-editor-original-ui-observation-20261203.md 참고."
+        "원본 DataGrip에서 테이블 한 번 클릭은 선택만 하고 F4·더블클릭은 중앙 탭을 열었다. Rocketbrain 0.42.0 후보 설치본은 소유 MySQL·MariaDB에서 F4 중앙 탭·초안 복원·셀 커밋과 SQL 하단 결과를 확인했다. 이후 같은 소유 MySQL 서버의 재설정된 행을 양쪽 제품에서 바꿔 서버 반영을 확인했지만, 직접 셀 편집·제출과 별도 Enable Editing·Stage Cell·Submit and Commit, 툴바와 오른쪽 Files 배치가 다르다. 초기 연결 거절의 중앙 오류 탭은 Rocketbrain에서 아직 열리지 않는다. docs/datagrip-central-table-live-pair-20261203.md 참고."
       ],
       "verification": {
         "state": "desktop-0.26.0-partial",

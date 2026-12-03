@@ -29,6 +29,6 @@
 6. **성공 결과:** MySQL·MariaDB에서 서버 행을 다시 읽어 변경을 검증하고, SQL 콘솔 결과는 계속 하단 Result에 남는지 확인한다.
 7. **재시작·보존:** 탭·필터·초안·거래 상태의 닫기·재연결·재시작 정책을 원본과 같은 조건으로 대조한다.
 
-[중앙 편집기 설계·검증 기록](datagrip-central-data-editor-design-20261203.md)과 [0.42 설치 후보 검사](desktop-0420-package-verification-20261203.md)에 소유 MySQL·MariaDB의 중앙 탭, 빠른 재열기, 초안 복원·커밋과 하단 SQL 결과를 구분해 적었다. 원본 DataGrip의 캐시된 테이블 F4·더블클릭·Alt+8 위치는 관찰했지만 서버가 거절되어 실제 행 편집은 관찰하지 못했다. SQLite 데모, 연관 행 미리보기, 원본의 연결 실패 시 탭 유지와 현재 구현의 차이는 남은 범위다.
+[중앙 편집기 설계·검증 기록](datagrip-central-data-editor-design-20261203.md)과 [0.42 설치 후보 검사](desktop-0420-package-verification-20261203.md)에 소유 MySQL·MariaDB의 중앙 탭, 빠른 재열기, 초안 복원·커밋과 하단 SQL 결과를 구분해 적었다. 원본 DataGrip의 캐시된 테이블 F4·더블클릭·Alt+8 위치를 관찰했고, 이후 [같은 소유 MySQL 서버 비교](datagrip-central-table-live-pair-20261203.md)에서 원본과 Rocketbrain의 실제 행 편집·서버 반영을 확인했다. 편집 입력과 툴바·Files 배치는 아직 다르다. SQLite 데모, 연관 행 미리보기, 원본의 초기 연결 실패 시 탭 유지와 현재 구현의 차이는 남은 범위다.
 
 두 후보는 기존 P0 계약을 대체하지 않는다. 정식 원장 편입 시 기존 화면과 링크를 붙이고, 각 관문의 원본·Rocketbrain·동일 조건 세 채널을 따로 기록해야 한다.
