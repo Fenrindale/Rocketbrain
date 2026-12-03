@@ -6,9 +6,9 @@ const { observedPostgreSqlObject, openPostgreSqlObjectData } = require('../src/d
 
 function source(overrides = {}) {
   const object = { catalog: 'warehouse', schema: 'pilot', name: 'Order "line"', kind: 'TABLE' };
-  const state = { active: { id: 'source-1', name: 'Warehouse' },
+  const state = { active: { id: 'source-1', name: 'Warehouse' }, token: 'connection-1',
     profile: { id: 'source-1', postgresql: { database: 'warehouse', schema: 'pilot' } }, object, ...overrides };
-  const api = { active: () => state.active, list: () => [state.profile],
+  const api = { active: () => state.active, connectionId: () => state.token, list: () => [state.profile],
     catalog: () => ({ objects: [state.object] }) };
   const target = { kind: 'jdbc-object', profileId: 'source-1', objectIndex: 0, object: { ...object } };
   return { api, target, state };
@@ -57,4 +57,18 @@ test('PostgreSQL explorer sends rows to the normal result panel only while its s
   await assert.rejects(openPostgreSqlObjectData({ api, target, progress,
     publish: value => published.push(value) }), /connection changed/);
   assert.equal(published.length, 1);
+});
+
+test('PostgreSQL explorer opens the central read-only tab and rejects reconnecting the same profile', async () => {
+  const { api, target, state } = source();
+  const opened = [];
+  api.query = async sql => ({ columns: [{ name: 'id' }], rows: [[1]], truncated: false, sql });
+  const progress = async (_title, action) => action(new AbortController().signal);
+  const tab = await openPostgreSqlObjectData({ api, target, progress,
+    openTable: async input => { opened.push(input); return input.load(); } });
+  assert.deepEqual(tab.rows, [[1]]);
+  assert.equal(opened[0].table, 'Order "line"');
+  assert.match(opened[0].key, /connection-1/);
+  state.token = 'connection-2';
+  await assert.rejects(opened[0].load(), /connection changed/);
 });

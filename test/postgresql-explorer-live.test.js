@@ -89,7 +89,7 @@ test('owned PostgreSQL server: central Test and Apply lead to explorer, console 
       assert.deepEqual(one.rows, [['1']]);
       const table = children.find(item => item.object?.name === 'events');
       assert.equal(table.contextValue, 'rocketbrain.jdbcObjectTable');
-      const report = await vscode.commands.executeCommand(table.command.command, ...table.command.arguments);
+      const report = await vscode.commands.executeCommand('rocketbrain.jdbc.openObjectData', table);
       assert.equal(report.rows.length, 2);
       assert.equal(results.at(-1).report.rows[0][0], '9007199254740994');
       assert.equal(results.at(-1).sql, 'SELECT * FROM "pilot"."events" LIMIT 500');

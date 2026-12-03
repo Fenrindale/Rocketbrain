@@ -193,7 +193,6 @@ function registerJdbc(vscode, context, database) {
           if (api.supportsPostgreSqlPlans() && ['TABLE', 'BASE TABLE', 'VIEW', 'MATERIALIZED VIEW'].includes(object.kind)) {
             node.contextValue = ['TABLE', 'BASE TABLE'].includes(object.kind)
               ? 'rocketbrain.jdbcObjectTable' : 'rocketbrain.jdbcObjectView';
-            node.command = { command: 'rocketbrain.jdbc.openObjectData', title: 'Open Data', arguments: [node] };
           }
           return node;
         })];
@@ -409,6 +408,7 @@ function registerJdbc(vscode, context, database) {
   });
   command('openPostgreSqlGrid', table => openPostgreSqlGrid({ vscode, api, progress, table }));
   command('openObjectData', target => openPostgreSqlObjectData({ api, target, progress,
+    ...(database?.openJdbcTableData && { openTable: value => database.openJdbcTableData(value) }),
     publish: database?.publishJdbcResult ? value => database.publishJdbcResult(value) :
       value => show('query-results.json', value.report) }));
   command('openObjectGrid', target => {

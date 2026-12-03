@@ -1795,8 +1795,15 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         return item;
       }
     }
+    function selectedJdbcObject() {
+      const item = view.activeItem;
+      if (view.visible && item?.kind === 'jdbc-object' &&
+          ['rocketbrain.jdbcObjectTable', 'rocketbrain.jdbcObjectView'].includes(item.contextValue)) return item;
+    }
     function publishTableSelection() {
       void vscode.commands.executeCommand('setContext', 'rocketbrain.databaseTableSelected', Boolean(selectedTable()));
+      void vscode.commands.executeCommand('setContext', 'rocketbrain.databaseObjectDataSelected',
+        Boolean(selectedTable() || selectedJdbcObject()));
       databaseTreeSelectionEvents.fire();
     }
     context.subscriptions.push(view, view.onDidChangeActiveItem(publishTableSelection), view.onDidChangeVisibility(publishTableSelection),
@@ -1804,6 +1811,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     command('rocketbrain.openSelectedTable', () => {
       const item = selectedTable();
       if (item && vscode.workspace.isTrusted) return vscode.commands.executeCommand('rocketbrain.openTable', item);
+      const jdbc = selectedJdbcObject();
+      if (jdbc && vscode.workspace.isTrusted) return vscode.commands.executeCommand('rocketbrain.jdbc.openObjectData', jdbc);
     });
     command('rocketbrain.openSelectedTableSource', () => {
       const item = selectedTable();
@@ -1925,6 +1934,19 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     if (isCurrent() && state.metadata === metadata) return result;
   }
 
+  function jdbcResult(report) {
+    return { columns: report.columns.map(column => column.name), rows: report.rows,
+      rowCount: report.rows.length, truncated: report.truncated === true,
+      durationMs: report.durationMs ?? 0, affectedRows: 0 };
+  }
+
+  function openReadOnlyTableData(input) {
+    if (!desktop || !vscode.workspace.isTrusted || state.disposed) {
+      throw Error('Open a trusted workspace to show read-only table data.');
+    }
+    return results.openReadOnlyTable(input);
+  }
+
   const api = {
     ...require('./db/authoring-facade').authoringFacade({state,assertReady:assertExclusiveReady,pendingDraft:pendingTableDraft,isTrusted:()=>vscode.workspace.isTrusted,sessions:()=>[...bindings.values()].map(binding=>state.db.getSessionState(binding.id)),updateStatus,refresh:refreshAfterSchemaAttempt}),
     dispose:disposeDatabase,disconnectMysql:disconnect,activityLog,activeConnectionProfile:()=>state.profile?structuredClone(state.profile):null,
@@ -1956,20 +1978,20 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     },
     async publishJdbcResult({ sql, source, report, editor }) {
       if (!vscode.workspace.isTrusted || state.disposed) throw Error('Open a trusted workspace to show JDBC results.');
-      const result = {
-        columns: report.columns.map(column => column.name),
-        rows: report.rows,
-        rowCount: report.rows.length,
-        truncated: report.truncated === true,
-        durationMs: report.durationMs ?? 0,
-        affectedRows: 0
-      };
+      const result = jdbcResult(report);
       const queryEditor = editor && { uri: editor.document.uri.toString(), viewColumn: editor.viewColumn };
       const id = results.begin(sql, source + ' · read only', { readOnly: true, queryEditor });
       results.finish(id, result);
       await results.show();
       return id;
     },
+    ...(desktop && { openReadOnlyTableData, async openJdbcTableData({ key, table, sql, source, load }) {
+      return openReadOnlyTableData({ key, table, sql, source, async load() {
+        const report = await load();
+        if (!vscode.workspace.isTrusted || state.disposed) throw Error('The JDBC table data source is no longer available.');
+        return jdbcResult(report);
+      } });
+    } }),
     openProfileConsole,sqlDrafts,
     profileSessionList, revealProfileSession, inspectProfileSessionCatalog, closeProfileSession, disconnectProfileSource,
     managedConsoleSession, releaseManagedConsoleFile,

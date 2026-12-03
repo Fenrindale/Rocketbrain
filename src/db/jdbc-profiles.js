@@ -250,12 +250,13 @@ function createJdbcProfiles({ state, isTrusted, getJavaHome }) {
         const catalog = await runJdbc({ javaHome: getJavaHome(), profile, credential, operation: 'catalog', signal: cancellation });
         trusted();
         if (cancellation.aborted) throw fail('The JDBC operation was cancelled.');
-        active = { profile, credential, catalog };
+        active = { profile, credential, catalog, connectionId: randomUUID() };
         clearSessionWork();
         return structuredClone(catalog);
       }, signal);
     },
     active() { return active && isTrusted() ? { id: active.profile.id, name: active.profile.name } : null; },
+    connectionId() { return active && isTrusted() ? active.connectionId : null; },
     catalog() { trusted(); return structuredClone(current().catalog); },
     describe(index, { signal } = {}) {
       return run(async cancellation => {

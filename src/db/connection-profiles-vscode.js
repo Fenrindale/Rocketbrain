@@ -587,6 +587,12 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    }
   });
   command('rocketbrain.connections.openFocusedDatabaseObject', () => {
+   const focused = database.selectedDatabaseExplorerItem?.();
+   if (focused?.kind === 'jdbc-object' &&
+       ['rocketbrain.jdbcObjectTable', 'rocketbrain.jdbcObjectView'].includes(focused.contextValue) &&
+       vscode.workspace.isTrusted) {
+    return vscode.commands.executeCommand('rocketbrain.jdbc.openObjectData', focused);
+   }
    const profileId = selectedSource();
    return profileId ? vscode.commands.executeCommand('rocketbrain.connections.openSelectedConsole') :
     vscode.commands.executeCommand('rocketbrain.openSelectedTable');

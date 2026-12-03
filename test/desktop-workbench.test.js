@@ -36,7 +36,7 @@ test('DataGrip table opens on a double click in Database Explorer only', async (
   });
   const doubleClick = workbench.root.listeners.get('dblclick');
   const table = { getAttribute: key => key === 'aria-selected' ? 'true' : null,
-    querySelector: selector => selector === '.custom-view-tree-node-item-icon.codicon-table' ? {} : null };
+    querySelector: selector => selector.includes('.codicon-table') ? {} : null };
   const schema = { getAttribute: key => key === 'aria-selected' ? 'true' : null, querySelector: () => null };
   const tableRow = { closest: selector => selector === '.monaco-list-row' ? table : null };
   const schemaRow = { closest: selector => selector === '.monaco-list-row' ? schema : null };
@@ -47,7 +47,7 @@ test('DataGrip table opens on a double click in Database Explorer only', async (
   workbench.focus('workbench.parts.sidebar', 'rocketbrain.databases');
   doubleClick({ button: 0, target: tableRow });
   assert.deepEqual(opened, [], 'a non-table row must not open stale table data');
-  workbench.updateContext('rocketbrain.databaseTableSelected', true);
+  workbench.updateContext('rocketbrain.databaseObjectDataSelected', true);
   doubleClick({ button: 0, target: schemaRow });
   doubleClick({ button: 0, target: disclosure });
   doubleClick({ button: 0, target: action });
@@ -56,13 +56,18 @@ test('DataGrip table opens on a double click in Database Explorer only', async (
   doubleClick({ button: 0, target: tableRow });
   await flush();
   assert.deepEqual(opened, ['table']);
+  const view = { getAttribute: key => key === 'aria-selected' ? 'true' : null,
+    querySelector: selector => selector.includes('.codicon-eye') ? {} : null };
+  doubleClick({ button: 0, target: { closest: selector => selector === '.monaco-list-row' ? view : null } });
+  await flush();
+  assert.deepEqual(opened, ['table', 'table'], 'a selected PostgreSQL view uses the same data opening command');
   workbench.focus('workbench.parts.sidebar', 'rocketbrain.project');
   doubleClick({ button: 0, target: tableRow });
   workbench.updateContext('rocketbrain.workspaceMode', 'intellij');
   workbench.focus('workbench.parts.sidebar', 'rocketbrain.databases');
   doubleClick({ button: 0, target: tableRow });
   await flush();
-  assert.deepEqual(opened, ['table'], 'other views and Java mode must not route into the database');
+  assert.deepEqual(opened, ['table', 'table'], 'other views and Java mode must not route into the database');
 });
 
 test('Java definition hover keeps the link but avoids a second one-word preview when a hover provider exists', () => {

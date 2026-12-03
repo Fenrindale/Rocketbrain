@@ -67,9 +67,9 @@ test('central PostgreSQL adapter lists and edits an approved profile without sto
   const objects = explorerSource.getChildren(connected);
   assert.equal(objects[0].command.command, 'rocketbrain.jdbc.newQuery');
   assert.equal(objects[1].contextValue, 'rocketbrain.jdbcObjectTable');
-  assert.equal(objects[1].command.command, 'rocketbrain.jdbc.openObjectData');
+  assert.equal(objects[1].command, undefined, 'selecting a row must not open its data before double-click or F4');
   assert.equal(objects[2].contextValue, 'rocketbrain.jdbcObjectView');
-  assert.equal(objects[2].command.arguments[0], objects[2]);
+  assert.equal(objects[2].command, undefined);
   await assert.rejects(adapter.save({ profile: { ...changed.profile, name: 'Stale' },
     expectedRevision: original.revision }), /changed/);
   api.dispose();
