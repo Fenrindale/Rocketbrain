@@ -110,6 +110,9 @@ const variantAdditionalUrls = {
   41: [article('jdbc-drivers')],
   42: [article('jdbc-drivers')],
   43: [article('jdbc-drivers')],
+  44: [article('jdbc-drivers')],
+  45: [article('jdbc-drivers')],
+  46: [article('jdbc-drivers')],
   7: [article('configuring-ssh-and-ssl'), article('jdbc-drivers')],
   11: [article('jdbc-drivers')],
 };
@@ -1866,7 +1869,8 @@ const contracts = inventory.vendorCoverage.map((vendor, index) => {
   const details = p0ConnectionDetails[number] ?? p1ConnectionDetails[number]
     ?? p2ConnectionDetails[number];
   const topic = officialTopicByUrl.get(proposed.officialUrl);
-  const basicProcedure = [30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43]
+  const basicProcedure = [30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43,
+    44, 45, 46]
     .includes(number)
     ? basicGenericProcedure(vendor.name, topic?.officialHtmlSha256) : null;
   if (details && (!topic?.officialHtmlCached || !/^[\da-f]{64}$/.test(topic.officialHtmlSha256))) {
