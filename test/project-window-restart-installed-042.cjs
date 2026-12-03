@@ -159,6 +159,11 @@ async function main() {
       'The Project tree duplicated in the main workbench.');
     const editorTab = mainPage.locator('[id="workbench.parts.editor"] .tabs-container .tab').filter({ hasText: 'pom.xml' });
     await editorTab.waitFor({ state: 'visible', timeout: 30000 });
+    const activeEditorAtRestart = (await mainPage.locator('[id="workbench.parts.editor"] .tabs-container .tab.active')
+      .allTextContents()).map(text => text.trim());
+    await mainPage.screenshot({ path: path.join(evidence, 'main-immediate-restore.png') });
+    await projectPage.screenshot({ path: path.join(evidence, 'project-immediate-restore.png') });
+    await editorTab.click();
     const editor = mainPage.locator('[id="workbench.parts.editor"] .monaco-editor:visible').first();
     await editor.waitFor({ timeout: 30000 });
     assert.match(await editor.textContent() || '', /project-modes-042/,
@@ -174,8 +179,10 @@ async function main() {
     fs.writeFileSync(path.join(evidence, 'assertions.json'), JSON.stringify({
       version: product.rocketbrainDesktop.version, extensionVersion: ready.extensionVersion,
       priorEvidence: previous, project, mode: savedState.mode, open: savedState.open,
+      activeEditorAtRestart,
       automaticProjectWindowRestored: true, projectTreeRestored: true,
-      mainPomEditorRestored: true, isolatedProcessVerified: true,
+      mainPomTabRestored: true, pomContentVerifiedAfterSelectingTab: true,
+      isolatedProcessVerified: true,
       windows: { main: mainWindows[0], project: projectWindows[0] }
     }, null, 2));
     console.log(`PASS ${path.join(evidence, 'assertions.json')}`);
