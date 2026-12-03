@@ -22,6 +22,8 @@ const browserTitlebar = 'src/vs/workbench/browser/parts/titlebar/titlebarPart.ts
 const nativeTitlebar = 'src/vs/workbench/electron-browser/parts/titlebar/titlebarPart.ts';
 const gettingStarted = 'src/vs/workbench/contrib/welcomeGettingStarted/browser/gettingStarted.contribution.ts';
 const listWidget = 'src/vs/base/browser/ui/list/listWidget.ts';
+const actionList = 'src/vs/platform/actionWidget/browser/actionList.ts';
+const actionListSha256 = 'd81669a0c31ba2961019db56209388e6eadd97cde50752ad762512da06a0c4d0';
 const titlebarHeight = 42;
 const titlebarAboveHeight = 84;
 const windowControlsHeight = 42;
@@ -87,6 +89,13 @@ function patchInitialPersistentHover(source, compiled = false) {
     'private _focusCheckedOrFirst(): void {\n\t\tconst suppressHover = this._suppressHover;\n\t\tthis._suppressHover = !(this._options?.persistentHover && this._options.className?.split(/\\s+/).includes(\'rb-intention-actions\'));');
 }
 
+function patchSourceLists(listSource, actionListSource) {
+  return {
+    listPatched: patchListContextMenu(listSource),
+    actionListPatched: patchInitialPersistentHover(actionListSource),
+  };
+}
+
 function removeWelcomeRegistration(source, compiled = false) {
   // Keep ordinary editor restoration and omit the stock Welcome editor.
   const registrations = compiled ? [
@@ -139,6 +148,7 @@ function installSourcePatch(checkout) {
   const welcomeFile = path.join(checkout, gettingStarted);
   const keyboardFile = path.join(checkout, keyboardService);
   const listFile = path.join(checkout, listWidget);
+  const actionListFile = path.join(checkout, actionList);
   const viewControllerFile = path.join(checkout, viewControllerPath);
   const mouseHandlerFile = path.join(checkout, mouseHandlerPath);
   const debugEditorFile = path.join(checkout, debugEditorActionsPath);
@@ -149,6 +159,7 @@ function installSourcePatch(checkout) {
   const welcome = fs.readFileSync(welcomeFile, 'utf8').replaceAll('\r\n', '\n');
   const keyboard = fs.readFileSync(keyboardFile, 'utf8').replaceAll('\r\n', '\n');
   const list = fs.readFileSync(listFile, 'utf8').replaceAll('\r\n', '\n');
+  const actions = fs.readFileSync(actionListFile, 'utf8').replaceAll('\r\n', '\n');
   const viewController = fs.readFileSync(viewControllerFile, 'utf8').replaceAll('\r\n', '\n');
   const mouseHandler = fs.readFileSync(mouseHandlerFile, 'utf8').replaceAll('\r\n', '\n');
   const debugEditor = fs.readFileSync(debugEditorFile, 'utf8').replaceAll('\r\n', '\n');
@@ -159,6 +170,7 @@ function installSourcePatch(checkout) {
   verify(gettingStarted, digest(welcome), base.gettingStartedSha256);
   verify(keyboardService, digest(keyboard), keyboardServiceSha256);
   verify(listWidget, digest(list), base.listWidgetSha256);
+  verify(actionList, digest(actions), actionListSha256);
   verify(viewControllerPath, digest(viewController), viewControllerSha256);
   verify(mouseHandlerPath, digest(mouseHandler), mouseHandlerSha256);
   verify(debugEditorActionsPath, digest(debugEditor), debugEditorActionsSha256);
@@ -174,13 +186,14 @@ function installSourcePatch(checkout) {
   const debugEditorPatched = patchDebugEditorActions(debugEditor);
   const breakpointGutterPatched = patchBreakpointGutter(breakpointGutter);
   const welcomePatched = removeWelcomeRegistration(welcome);
-  const listPatched = patchInitialPersistentHover(patchListContextMenu(list));
+  const { listPatched, actionListPatched } = patchSourceLists(list, actions);
   fs.writeFileSync(path.join(path.dirname(entry), titlebarModule), withStyles(fs.readFileSync(moduleSource, 'utf8')), { flag: 'wx' });
   fs.writeFileSync(browserFile, browserPatched);
   fs.writeFileSync(nativeFile, nativePatched);
   fs.writeFileSync(keyboardFile, keyboardPatched);
   fs.writeFileSync(welcomeFile, welcomePatched);
   fs.writeFileSync(listFile, listPatched);
+  fs.writeFileSync(actionListFile, actionListPatched);
   fs.writeFileSync(viewControllerFile, viewControllerPatched);
   fs.writeFileSync(mouseHandlerFile, mouseHandlerPatched);
   fs.writeFileSync(debugEditorFile, debugEditorPatched);
@@ -232,7 +245,7 @@ function patchCompiledWorkbench(appRoot) {
   };
 }
 
-module.exports = { base, installSourcePatch, patchCompiledWorkbench, compiledRegistration, patchListContextMenu, patchInitialPersistentHover, patchJavaDefinitionPreview, patchJavaDefinitionFailureMessage };
+module.exports = { base, installSourcePatch, patchCompiledWorkbench, compiledRegistration, patchListContextMenu, patchInitialPersistentHover, patchSourceLists, patchJavaDefinitionPreview, patchJavaDefinitionFailureMessage };
 
 if (require.main === module) {
   const args = process.argv.slice(2);
