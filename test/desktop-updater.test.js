@@ -8,7 +8,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { Readable } = require('node:stream');
 const { makeUpdater, verifyFile } = require('../src/desktop-updater');
-const { registerDesktopUpdater } = require('../src/desktop-updater-vscode');
+const { registerDesktopUpdater, startInstaller } = require('../src/desktop-updater-vscode');
 
 const repo = 'https://github.com/Fenrindale/Rocketbrain';
 const assetCdn = 'https://release-assets.githubusercontent.com/github-production-release-asset-2e65be/fake';
@@ -88,6 +88,43 @@ async function stageDirectory(t) {
   const directory = await fsp.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-updater-test-'));
   t.after(async () => fsp.rmdir(directory));
   return directory;
+}
+
+function installedDiscoveryHost(t) {
+  const directory = String.raw`C:\Isolated Rocketbrain`;
+  const appRoot = path.join(directory, 'resources', 'app');
+  const commands = new Map(), deadlines = [], messages = [], errors = [], stored = new Map();
+  t.mock.method(fsp, 'realpath', filename => Promise.resolve(
+    filename === process.execPath ? path.join(directory, 'Rocketbrain.exe') : filename));
+  t.mock.method(fsp, 'readFile', async () => JSON.stringify({
+    applicationName: 'rocketbrain-desktop', target: 'user',
+    win32MutexName: 'rocketbrain-desktop',
+    rocketbrainDesktop: { platform: 'win32-x64', version: '0.38.0', updateChannel: 'development' },
+  }));
+  const context = {
+    extensionPath: path.join(appRoot, 'extensions', 'rocketbrain'),
+    globalStorageUri: { scheme: 'vscode-userdata' },
+    globalStoragePath: path.join(directory, 'User', 'globalStorage', 'rocketbrain-local.rocketbrain'),
+    globalState: { get: (key, fallback) => stored.get(key) ?? fallback,
+      async update(key, value) { stored.set(key, value); } },
+    subscriptions: [],
+  };
+  const vscode = {
+    env: { appRoot }, ProgressLocation: { Notification: 1 },
+    commands: { registerCommand(id, run) { commands.set(id, run); return { dispose() {} }; },
+      async executeCommand() {} },
+    window: {
+      async showInformationMessage(message) { messages.push(message); },
+      showErrorMessage(message) { errors.push(message); },
+      withProgress(_options, run) { return run({ report() {} }, {
+        isCancellationRequested: false, onCancellationRequested: () => ({ dispose() {} })
+      }); }
+    }
+  };
+  const options = { now: () => 1_000_000,
+    setTimer(run, delay) { deadlines.push({ run, delay }); return { unref() {} }; },
+    clearTimer() {} };
+  return { context, vscode, options, commands, deadlines, messages, errors, stored };
 }
 
 test('preview check uses only same-channel upgrades and retrieves receipt without downloading installer', async () => {
@@ -220,4 +257,155 @@ test('the installed desktop binds the updater when the profile uses the vscode-u
     await registerDesktopUpdater(context, vscode);
     assert.deepEqual(commands, ['rocketbrain.desktop.checkForUpdates']);
     assert.deepEqual(contexts, [['setContext', 'rocketbrain.desktopUpdaterAvailable', true]]);
+  });
+
+test('installed desktop discovers a newer release after startup without downloading it',
+  { skip: process.platform !== 'win32' || process.arch !== 'x64' }, async t => {
+    const host = installedDiscoveryHost(t);
+    const checks = [], candidate = { version: '0.42.0', releaseUrl: `${repo}/releases/tag/desktop-v0.42.0`,
+      installer: { bytes: 218516973, authenticode: 'unsigned-development' } };
+    host.options.updater = { async check(...args) { checks.push(args); return candidate; },
+      async stage() { assert.fail('Background discovery must not download the installer.'); } };
+    await registerDesktopUpdater(host.context, host.vscode, host.options);
+    assert.equal(host.deadlines[0].delay, 15_000);
+    await host.deadlines[0].run();
+    assert.equal(checks.length, 1);
+    assert.equal(checks[0][0], '0.38.0');
+    assert.equal(checks[0][2], 'development');
+    assert.match(host.messages[0], /0\.42\.0 is available/);
+    assert.equal(host.stored.get('rocketbrain.desktop.nextUpdateCheckAt.v1'), 1_000_000 + 24 * 60 * 60 * 1000);
+    assert.equal(host.deadlines[1].delay, 24 * 60 * 60 * 1000);
+    assert.deepEqual(host.errors, []);
+    host.context.subscriptions.forEach(item => item.dispose());
+  });
+
+test('background metadata failure stays quiet and retries later; manual check still reports a release',
+  { skip: process.platform !== 'win32' || process.arch !== 'x64' }, async t => {
+    const host = installedDiscoveryHost(t);
+    let failing = true, checks = 0;
+    host.options.updater = { async check() {
+      checks++;
+      if (failing) throw Error('Temporary network failure');
+      return { version: '0.42.0', releaseUrl: `${repo}/releases/tag/desktop-v0.42.0`,
+        installer: { bytes: 218516973, authenticode: 'unsigned-development' } };
+    }, async stage() { assert.fail('Dismissed updates must not download.'); } };
+    await registerDesktopUpdater(host.context, host.vscode, host.options);
+    await host.deadlines[0].run();
+    assert.equal(checks, 1);
+    assert.deepEqual(host.messages, []);
+    assert.deepEqual(host.errors, []);
+    assert.equal(host.stored.get('rocketbrain.desktop.nextUpdateCheckAt.v1'), 1_000_000 + 6 * 60 * 60 * 1000);
+    failing = false;
+    await host.commands.get('rocketbrain.desktop.checkForUpdates')();
+    assert.equal(checks, 2);
+    assert.match(host.messages[0], /0\.42\.0 is available/);
+    assert.equal(host.stored.get('rocketbrain.desktop.nextUpdateCheckAt.v1'), 1_000_000 + 24 * 60 * 60 * 1000);
+    host.context.subscriptions.forEach(item => item.dispose());
+  });
+
+test('closing the desktop cancels an in-flight automatic check without a stale update prompt',
+  { skip: process.platform !== 'win32' || process.arch !== 'x64' }, async t => {
+    const host = installedDiscoveryHost(t);
+    let finishCheck, signal;
+    host.options.updater = { check(_version, cancellation) {
+      signal = cancellation;
+      return new Promise(resolve => { finishCheck = resolve; });
+    }, async stage() { assert.fail('A closed desktop must not download an update.'); } };
+    await registerDesktopUpdater(host.context, host.vscode, host.options);
+    const pending = host.deadlines[0].run();
+    assert.equal(signal.aborted, false);
+    host.context.subscriptions.forEach(item => item.dispose());
+    assert.equal(signal.aborted, true);
+    finishCheck({ version: '0.42.0', releaseUrl: `${repo}/releases/tag/desktop-v0.42.0`,
+      installer: { bytes: 218516973, authenticode: 'unsigned-development' } });
+    await pending;
+    assert.deepEqual(host.messages, []);
+    assert.deepEqual(host.errors, []);
+    assert.equal(host.deadlines.length, 1);
+  });
+
+test('an unanswered update notification does not hold the scheduler or start installation after disposal',
+  { skip: process.platform !== 'win32' || process.arch !== 'x64' }, async t => {
+    const host = installedDiscoveryHost(t);
+    let answer, stages = 0;
+    host.vscode.window.showInformationMessage = message => {
+      host.messages.push(message);
+      if (message.includes('is available on GitHub')) return new Promise(resolve => { answer = resolve; });
+      return Promise.resolve();
+    };
+    host.options.updater = {
+      async check() { return { version: '0.42.0', releaseUrl: `${repo}/releases/tag/desktop-v0.42.0`,
+        installer: { bytes: 218516973, authenticode: 'unsigned-development' } }; },
+      async stage() { stages++; },
+    };
+    await registerDesktopUpdater(host.context, host.vscode, host.options);
+    await host.deadlines[0].run();
+    assert.equal(host.deadlines.length, 2);
+    assert.equal(host.deadlines[1].delay, 24 * 60 * 60 * 1000);
+    await host.commands.get('rocketbrain.desktop.checkForUpdates')();
+    assert.match(host.messages[1], /already available in the update notification/);
+    host.context.subscriptions.forEach(item => item.dispose());
+    answer('Download Update');
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(stages, 0);
+    assert.deepEqual(host.errors, []);
+  });
+
+test('a newer release supersedes an unanswered notification and invalidates its old choice',
+  { skip: process.platform !== 'win32' || process.arch !== 'x64' }, async t => {
+    const host = installedDiscoveryHost(t);
+    const answers = [];
+    let latest = '0.42.0', stages = 0;
+    host.vscode.window.showInformationMessage = message => {
+      host.messages.push(message);
+      return new Promise(resolve => { answers.push(resolve); });
+    };
+    host.options.updater = {
+      async check() { return { version: latest, releaseUrl: `${repo}/releases/tag/desktop-v${latest}`,
+        installer: { bytes: 218516973, authenticode: 'unsigned-development' } }; },
+      async stage() { stages++; },
+    };
+    await registerDesktopUpdater(host.context, host.vscode, host.options);
+    await host.deadlines[0].run();
+    latest = '0.43.0';
+    const manual = host.commands.get('rocketbrain.desktop.checkForUpdates')();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(answers.length, 2);
+    assert.match(host.messages[0], /0\.42\.0 is available/);
+    assert.match(host.messages[1], /0\.43\.0 is available/);
+    answers[0]('Download Update');
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(stages, 0);
+    assert.match(host.messages[2], /newer Rocketbrain Desktop release/);
+    answers[1](undefined);
+    await manual;
+    host.context.subscriptions.forEach(item => item.dispose());
+  });
+
+test('installer launch rechecks extension lifetime after asynchronous directory inspection', async t => {
+  let finishInspection, active = true;
+  t.mock.method(fsp, 'lstat', () => new Promise(resolve => { finishInspection = resolve; }));
+  const pending = startInstaller('C:\\test-setup.exe', 'C:\\Rocketbrain', () => {}, () => active);
+  active = false;
+  finishInspection({});
+  assert.equal(await pending, false);
+});
+
+test('manual update check shares a pending background result and reports it to the user',
+  { skip: process.platform !== 'win32' || process.arch !== 'x64' }, async t => {
+    const host = installedDiscoveryHost(t);
+    let finishCheck, checks = 0;
+    host.options.updater = { check() {
+      checks++;
+      return new Promise(resolve => { finishCheck = resolve; });
+    } };
+    await registerDesktopUpdater(host.context, host.vscode, host.options);
+    const background = host.deadlines[0].run();
+    const manual = host.commands.get('rocketbrain.desktop.checkForUpdates')();
+    finishCheck(undefined);
+    await Promise.all([background, manual]);
+    assert.equal(checks, 1);
+    assert.match(host.messages[0], /0\.38\.0 is up to date/);
+    assert.equal(host.deadlines.length, 2);
+    host.context.subscriptions.forEach(item => item.dispose());
   });
