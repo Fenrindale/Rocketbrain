@@ -8633,7 +8633,15 @@ class RocketbrainWorkbench {
 		};
 		const keymapImportProblem = (entry: ImportedKeymapEntry): string | undefined => {
 			if (!keymapImportTarget(entry)) return 'The matching Rocketbrain action is unavailable or ambiguous.';
-			if (keybindings.resolveUserBinding(entry.key).length !== 1) return 'Rocketbrain cannot resolve this shortcut.';
+			// Code OSS removes a user binding by command and context. Keep this import additive
+			// only when no older user binding for the same action could be removed on rollback.
+			if (keybindings.getKeybindings().some(item => item.command === entry.command && !item.isDefault)) {
+				return 'This action already has a custom shortcut. Change it manually in Keymap.';
+			}
+			const resolved = keybindings.resolveUserBinding(entry.key);
+			if (resolved.length !== 1 || resolved[0].getUserSettingsLabel()?.toLocaleLowerCase() !== entry.key) {
+				return 'Rocketbrain cannot resolve this shortcut exactly.';
+			}
 			const collision = keybindings.getKeybindings().find(item => item.command && !item.command.startsWith('-') &&
 				(item.resolvedKeybinding?.getUserSettingsLabel()?.toLocaleLowerCase() === entry.key ||
 				 item.resolvedKeybinding?.getUserSettingsLabel()?.toLocaleLowerCase().startsWith(entry.key + ' ')));
@@ -8675,8 +8683,10 @@ class RocketbrainWorkbench {
 				message = 'Apply or cancel pending Keymap edits before importing.'; updateFooter(); return;
 			}
 			const selected = preview.entries.filter(entry => keymapImportSelected.has(entry.id));
-			if (selected.length !== keymapImportSelected.size || new Set(selected.map(entry => entry.key)).size !== selected.length) {
-				message = 'The selected keymap shortcuts conflict with one another.'; updateFooter(); return;
+			if (selected.length !== keymapImportSelected.size ||
+				new Set(selected.map(entry => entry.key)).size !== selected.length ||
+				new Set(selected.map(entry => entry.command)).size !== selected.length) {
+				message = 'Select at most one new shortcut per action, without key conflicts.'; updateFooter(); return;
 			}
 			for (const entry of selected) {
 				const problem = keymapImportProblem(entry);
@@ -8699,7 +8709,9 @@ class RocketbrainWorkbench {
 				const rollbackFailures: string[] = [];
 				for (const { entry, target } of attempted.reverse()) {
 					const resolved = keybindings.resolveUserBinding(entry.key)[0];
-					if (!resolved) { rollbackFailures.push(entry.key); continue; }
+					if (resolved?.getUserSettingsLabel()?.toLocaleLowerCase() !== entry.key) {
+						rollbackFailures.push(entry.key); continue;
+					}
 					try {
 						await keybindingEditing.removeKeybinding({ command: entry.command, isDefault: false,
 							resolvedKeybinding: resolved, when: target.when, commandArgs: target.commandArgs,

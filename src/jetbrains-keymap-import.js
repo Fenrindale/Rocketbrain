@@ -9,6 +9,7 @@ const { discoverJetBrainsProfiles, readKeymapsFromZip } = require('./jetbrains-s
 const MAX_XML_BYTES = 1024 * 1024;
 const MAX_ARCHIVE_BYTES = 16 * 1024 * 1024;
 const PREVIEW_LIFETIME_MS = 15 * 60 * 1000;
+const MAX_ACTIVE_PREVIEWS = 32;
 const decoder = new TextDecoder('utf-8', { fatal: true });
 
 // Action IDs are from the exported keymap format. Every target has a Rocketbrain
@@ -127,8 +128,13 @@ function createJetBrainsKeymapImport(vscode, options = {}) {
   }
   async function preview(read) {
     const result = await read();
+    for (const [oldToken, item] of previews) {
+      if (now() - item.createdAt > PREVIEW_LIFETIME_MS) previews.delete(oldToken);
+    }
+    if (previews.size >= MAX_ACTIVE_PREVIEWS) {
+      throw Error('Too many keymap previews are open. Close a preview and try again.');
+    }
     const token = crypto.randomUUID();
-    previews.clear();
     previews.set(token, { read, fingerprint: result.fingerprint, createdAt: now() });
     return { token, source: result.source, name: result.name, entries: result.entries, skipped: result.skipped };
   }

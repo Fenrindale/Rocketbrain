@@ -1172,6 +1172,48 @@ test('JetBrains Keymap import previews selections, blocks collisions, and rolls 
   button('Cancel').click();
 });
 
+test('JetBrains Keymap import never removes an older custom key for the same command and context', async () => {
+  const when = { serialize: () => 'editorTextFocus' };
+  const entry = { id: 'declaration', actionId: 'GotoDeclaration', command: 'editor.action.revealDefinition',
+    defaultKey: 'ctrl+b', key: 'ctrl+shift+b', label: 'Go to Declaration' };
+  const defaultRow = { command: entry.command, isDefault: true, when,
+    resolvedKeybinding: { getUserSettingsLabel: () => 'ctrl+b' } };
+  const older = { command: entry.command, isDefault: false, when,
+    resolvedKeybinding: { getUserSettingsLabel: () => 'ctrl+alt+b' } };
+  const rows = [defaultRow, older], writes = [];
+  const workbench = createWorkbench('intellij', false, 1, [], {
+    keybindingService: { getKeybindings: () => rows, customKeybindingsCount: () => rows.length - 1,
+      resolveUserBinding: key => [{ getUserSettingsLabel: () => key }] },
+    keybindingEditingService: {
+      async addKeybinding() { writes.push('add'); },
+      async removeKeybinding() { writes.push('remove'); },
+    },
+    externalCommands: {
+      'rocketbrain.desktop.jetbrainsKeymap.sources': () => [{ id: 'idea', label: 'IntelliJ IDEA 2026.3', older: false }],
+      'rocketbrain.desktop.jetbrainsKeymap.previewProfile': () => ({ token: 'review-older', source: 'IntelliJ IDEA',
+        name: 'Custom', skipped: 0, entries: [entry] }),
+      'rocketbrain.desktop.jetbrainsKeymap.cancel': () => true,
+      'rocketbrain.desktop.jetbrainsKeymap.validate': () => true,
+    },
+  });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
+  const button = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'keymap' });
+  button('Import JetBrains Keymap…').click(); await flush();
+  button('IntelliJ IDEA 2026.3').click(); await flush();
+  assert.equal(button('☐ Go to Declaration: ctrl+shift+b · This action already has a custom shortcut. Change it manually in Keymap.').disabled, true);
+  assert.deepEqual(writes, []);
+  rows.pop();
+  button('IntelliJ IDEA 2026.3').click(); await flush();
+  button('☐ Go to Declaration: ctrl+shift+b').click();
+  rows.push(older);
+  button('Import Selected Shortcuts').click(); await flush();
+  assert.deepEqual(writes, []);
+  assert.equal(rows.at(-1), older);
+  assert.ok(descendants(dialog()).some(element => String(element.textContent).includes('already has a custom shortcut')));
+});
+
 test('Database Data Editor and Viewer page stages the real table page-size setting', async () => {
   let value = 200;
   const writes = [];

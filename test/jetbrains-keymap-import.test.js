@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
+const { setImmediate: flush } = require('node:timers/promises');
 const test = require('node:test');
 const { normalizedKeystroke, parseKeymapXml, createJetBrainsKeymapImport } =
   require('../src/jetbrains-keymap-import');
@@ -82,4 +83,31 @@ test('local profile rejects ambiguous or linked custom keymaps', async t => {
   } catch (error) {
     if (error.code !== 'EPERM') throw error;
   }
+});
+
+test('an older preview finishing last cannot invalidate the newer preview token', { timeout: 5000 }, async t => {
+  const { root, file } = await fixture(t);
+  const pending = [];
+  let holdReads = true;
+  const fileSystem = new Proxy(fs, { get(target, property) {
+    if (property === 'readFile') return selected => holdReads && selected === file
+      ? new Promise(resolve => pending.push(resolve)) : fs.readFile(selected);
+    return target[property];
+  } });
+  const importer = createJetBrainsKeymapImport({}, { env: { APPDATA: root }, platform: 'win32', fileSystem });
+  const [source] = await importer.sources();
+  const older = importer.previewProfile(source.id);
+  const newer = importer.previewProfile(source.id);
+  while (pending.length < 2) await flush();
+  const latest = xml('ctrl alt b');
+  await fs.writeFile(file, latest);
+  holdReads = false;
+  pending[1](latest);
+  const newerPreview = await newer;
+  pending[0](xml('shift ctrl b'));
+  const olderPreview = await older;
+  assert.notEqual(newerPreview.token, olderPreview.token);
+  assert.equal(await importer.validate(newerPreview.token), true);
+  assert.equal(importer.cancel(olderPreview.token), true);
+  assert.equal(await importer.validate(newerPreview.token), true);
 });
