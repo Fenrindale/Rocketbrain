@@ -1,7 +1,7 @@
 param(
   [Parameter(Mandatory = $true)][int]$TargetPid,
   [Parameter(Mandatory = $true)][datetime]$NotBeforeUtc,
-  [Parameter(Mandatory = $true)][ValidateSet('Snapshot', 'Click', 'ClickSequence', 'CtrlAltS', 'Escape', 'Enter')][string]$Action,
+  [Parameter(Mandatory = $true)][ValidateSet('Snapshot', 'Click', 'ClickSequence', 'ClickTriple', 'CtrlHover', 'CtrlClick', 'CtrlAltS', 'Escape', 'Enter')][string]$Action,
   [Parameter(Mandatory = $true)][string]$ExpectedClass,
   [AllowEmptyString()][string]$ExpectedTitle = '',
   [long]$WindowHandle = 0,
@@ -9,6 +9,8 @@ param(
   [int]$ClientY = -1,
   [int]$SecondClientX = -1,
   [int]$SecondClientY = -1,
+  [int]$ThirdClientX = -1,
+  [int]$ThirdClientY = -1,
   [Parameter(Mandatory = $true)][string]$EvidenceDirectory
 )
 
@@ -122,15 +124,24 @@ Start-Sleep -Milliseconds 250
 [void][IdeaViewCensusNative]::GetWindowThreadProcessId([IdeaViewCensusNative]::GetForegroundWindow(), [ref]$foregroundPid)
 if ($foregroundPid -ne $TargetPid) { throw "IntelliJ IDEA is not foreground; no input sent (PID $foregroundPid)." }
 
-if ($Action -eq 'Click' -or $Action -eq 'ClickSequence') {
+$holdControl = $false
+try {
+if ($Action -in @('Click', 'ClickSequence', 'ClickTriple', 'CtrlHover', 'CtrlClick')) {
   $bounds = New-Object IdeaViewCensusNative+Rect
   if (-not [IdeaViewCensusNative]::GetClientRect($handle, [ref]$bounds)) { throw 'Client bounds unavailable.' }
   $points = @([pscustomobject]@{ X = $ClientX; Y = $ClientY })
-  if ($Action -eq 'ClickSequence') { $points += [pscustomobject]@{ X = $SecondClientX; Y = $SecondClientY } }
+  if ($Action -in @('ClickSequence', 'ClickTriple')) {
+    $points += [pscustomobject]@{ X = $SecondClientX; Y = $SecondClientY }
+  }
+  if ($Action -eq 'ClickTriple') { $points += [pscustomobject]@{ X = $ThirdClientX; Y = $ThirdClientY } }
   foreach ($pointSpec in $points) {
     if ($pointSpec.X -lt 0 -or $pointSpec.Y -lt 0 -or $pointSpec.X -ge $bounds.Right -or $pointSpec.Y -ge $bounds.Bottom) {
       throw 'Click lies outside the exact target window client area.'
     }
+  }
+  if ($Action -in @('CtrlHover', 'CtrlClick')) {
+    [IdeaViewCensusNative]::keybd_event(0x11, 0, 0, [UIntPtr]::Zero)
+    $holdControl = $true
   }
   foreach ($pointSpec in $points) {
     $point = New-Object IdeaViewCensusNative+Point
@@ -138,11 +149,19 @@ if ($Action -eq 'Click' -or $Action -eq 'ClickSequence') {
     $point.Y = $pointSpec.Y
     if (-not [IdeaViewCensusNative]::ClientToScreen($handle, [ref]$point)) { throw 'Client-to-screen conversion failed.' }
     if (-not [IdeaViewCensusNative]::SetCursorPos($point.X, $point.Y)) { throw 'Cursor placement failed.' }
-    Start-Sleep -Milliseconds 120
-    [IdeaViewCensusNative]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
-    Start-Sleep -Milliseconds 90
-    [IdeaViewCensusNative]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
-    Start-Sleep -Milliseconds 320
+    if ($Action -eq 'CtrlHover') {
+      Start-Sleep -Milliseconds 700
+    } else {
+      Start-Sleep -Milliseconds 120
+      [IdeaViewCensusNative]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
+      Start-Sleep -Milliseconds 90
+      [IdeaViewCensusNative]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+      Start-Sleep -Milliseconds 320
+    }
+  }
+  if ($Action -eq 'CtrlClick') {
+    [IdeaViewCensusNative]::keybd_event(0x11, 0, 2, [UIntPtr]::Zero)
+    $holdControl = $false
   }
 } elseif ($Action -eq 'CtrlAltS') {
   [IdeaViewCensusNative]::keybd_event(0x11, 0, 0, [UIntPtr]::Zero)
@@ -194,13 +213,18 @@ $after = if (-not $processExited) { Get-Content -LiteralPath (Join-Path $Evidenc
   targetClass = $ExpectedClass
   targetTitle = $ExpectedTitle
   action = $Action
-  clientX = if ($Action -in @('Click', 'ClickSequence')) { $ClientX } else { $null }
-  clientY = if ($Action -in @('Click', 'ClickSequence')) { $ClientY } else { $null }
-  secondClientX = if ($Action -eq 'ClickSequence') { $SecondClientX } else { $null }
-  secondClientY = if ($Action -eq 'ClickSequence') { $SecondClientY } else { $null }
+  clientX = if ($Action -in @('Click', 'ClickSequence', 'ClickTriple', 'CtrlHover', 'CtrlClick')) { $ClientX } else { $null }
+  clientY = if ($Action -in @('Click', 'ClickSequence', 'ClickTriple', 'CtrlHover', 'CtrlClick')) { $ClientY } else { $null }
+  secondClientX = if ($Action -in @('ClickSequence', 'ClickTriple')) { $SecondClientX } else { $null }
+  secondClientY = if ($Action -in @('ClickSequence', 'ClickTriple')) { $SecondClientY } else { $null }
+  thirdClientX = if ($Action -eq 'ClickTriple') { $ThirdClientX } else { $null }
+  thirdClientY = if ($Action -eq 'ClickTriple') { $ThirdClientY } else { $null }
   processExited = $processExited
   beforeCraftEvidence = $before.id
   afterCraftEvidence = if ($after) { $after.id } else { $null }
   screenshotSha256 = if ($screenshot) { (Get-FileHash -LiteralPath $screenshot -Algorithm SHA256).Hash.ToLowerInvariant() } else { $null }
 } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $EvidenceDirectory 'result.json') -Encoding utf8
 Get-Content -LiteralPath (Join-Path $EvidenceDirectory 'result.json') -Raw
+} finally {
+  if ($holdControl) { [IdeaViewCensusNative]::keybd_event(0x11, 0, 2, [UIntPtr]::Zero) }
+}
