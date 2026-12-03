@@ -1507,7 +1507,7 @@ class RocketbrainWorkbench {
 			const credentialsById: Record<string, { password: string }> = {};
 			if (action === 'apply' || action === 'ok') {
 				for (const [id, password] of passwords) {
-					if (!['postgresql', 'sqlserver'].includes(state?.dataSources.find(row => row.id === id)?.engine || ''))
+					if (!['postgresql', 'sqlserver', 'oracle'].includes(state?.dataSources.find(row => row.id === id)?.engine || ''))
 						credentialsById[id] = { password };
 				}
 			}
@@ -1646,6 +1646,7 @@ class RocketbrainWorkbench {
 				const postgreSql = state.selected.engine === 'postgresql';
 				const sqlite = state.selected.engine === 'sqlite';
 				const sqlServer = state.selected.engine === 'sqlserver';
+				const oracle = state.selected.engine === 'oracle';
 				const profileField = (name: string, key: string, type: 'text' | 'password' | 'number' = 'text') =>
 					makeField(name, type === 'password' ? passwords.get(state!.selectedId || '') || '' :
 						String(profile[key] ?? ''), value => {
@@ -1658,7 +1659,7 @@ class RocketbrainWorkbench {
 				const color = makeField('Color', String(profile.color || 'none'), value => { pendingPatch.color = value; }, 'text',
 					['none', 'red', 'orange', 'yellow', 'green', 'blue', 'purple'].map(value => ({ value, label: value })));
 				color.classList.add('rb-datasources-top-color');
-				if (postgreSql || sqlite || sqlServer) {
+				if (postgreSql || sqlite || sqlServer || oracle) {
 					const select = color.children[1] as HTMLSelectElement | undefined;
 					if (select) { select.disabled = true; select.setAttribute('title', 'Color is unavailable for this data source'); }
 				}
@@ -1714,15 +1715,17 @@ class RocketbrainWorkbench {
 						const note = this.element('p', 'rb-datasources-note');
 						note.textContent = 'Choose an existing local SQLite file. Test and Save verify a bounded read-only snapshot; new files, WAL mode and URL-only connections are unavailable.';
 						general.append(note); fields.append(general);
-					} else if (sqlServer) {
+					} else if (sqlServer || oracle) {
+						const connectionType = oracle && profile.connectionType === 'service' ? 'service' : 'sid';
 						const general = this.element('div', 'rb-datasources-general');
 						const row = (first: HTMLElement, second?: HTMLElement) => {
 							const line = this.element('div', 'rb-datasources-general-row');
 							line.append(first); if (second) { line.append(second); line.classList.add('rb-datasources-general-pair'); }
 							general.append(line); return line;
 						};
-						const driver = makeField('Driver', 'Microsoft SQL Server', () => {}, 'text',
-							[{ value: 'Microsoft SQL Server', label: 'Microsoft SQL Server' }]);
+						const driverName = sqlServer ? 'Microsoft SQL Server' : 'Oracle';
+						const driver = makeField('Driver', driverName, () => {}, 'text',
+							[{ value: driverName, label: driverName }]);
 						const driverSelect = driver.children[1] as HTMLSelectElement | undefined;
 						if (driverSelect) driverSelect.disabled = true;
 						row(driver);
@@ -1730,12 +1733,28 @@ class RocketbrainWorkbench {
 						const connectionLabel = this.element('span', 'rb-datasources-field-label');
 						connectionLabel.textContent = 'Connection type';
 						const choices = this.element('div', 'rb-datasources-connection-choices');
-						const defaultMode = makeButton('default', () => {});
-						defaultMode.setAttribute('aria-pressed', 'true'); defaultMode.classList.add('rb-datasources-selected');
-						const urlMode = makeButton('URL only', () => {}, false, true);
-						urlMode.title = 'URL only and named instances are not available for this SQL Server connection.';
-						choices.append(defaultMode, urlMode); connectionRow.append(connectionLabel, choices); general.append(connectionRow);
+						if (sqlServer) {
+							const defaultMode = makeButton('default', () => {});
+							defaultMode.setAttribute('aria-pressed', 'true'); defaultMode.classList.add('rb-datasources-selected');
+							const urlMode = makeButton('URL only', () => {}, false, true);
+							urlMode.title = 'URL only and named instances are not available for this SQL Server connection.';
+							choices.append(defaultMode, urlMode);
+						} else {
+							for (const choice of [{ value: 'sid', label: 'SID' }, { value: 'service', label: 'Service name' },
+								{ value: 'tns', label: 'TNS' }, { value: 'long', label: 'Long' }, { value: 'url-only', label: 'URL only' }]) {
+								const button = makeButton(choice.label, () => { void (async () => {
+									if (await flush()) await command('edit', { values: { connectionType: choice.value } });
+								})(); });
+								button.disabled = !['sid', 'service'].includes(choice.value);
+								button.setAttribute('aria-pressed', String(connectionType === choice.value));
+								button.classList.toggle('rb-datasources-selected', connectionType === choice.value);
+								if (button.disabled) button.title = 'This Oracle connection type is unavailable';
+								choices.append(button);
+							}
+						}
+						connectionRow.append(connectionLabel, choices); general.append(connectionRow);
 						row(profileField('Host', 'host'), profileField('Port', 'port', 'number'));
+						if (oracle) row(profileField(connectionType === 'sid' ? 'SID' : 'Service', connectionType));
 						const authentication = makeField('Authentication', 'user-password', () => {}, 'text',
 							[{ value: 'user-password', label: 'User & Password' }]);
 						const authSelect = authentication.children[1] as HTMLSelectElement | undefined;
@@ -1746,13 +1765,15 @@ class RocketbrainWorkbench {
 						const saveSelect = save.children[1] as HTMLSelectElement | undefined;
 						if (saveSelect) saveSelect.disabled = true;
 						row(profileField('Password', 'password', 'password'), save);
-						row(profileField('Database', 'database'));
+						if (sqlServer) row(profileField('Database', 'database'));
 						const url = makeField('URL', String(profile.jdbcUrl || ''), () => {});
 						const urlInput = url.children[1] as HTMLInputElement | undefined;
 						if (urlInput) urlInput.readOnly = true;
 						row(url);
 						const note = this.element('p', 'rb-datasources-note');
-						note.textContent = 'Default TCP connection with Microsoft JDBC driver. TLS certificate verification is required. URL only, named instances and other authentication modes are unavailable.';
+						note.textContent = sqlServer ?
+							'Default TCP connection with Microsoft JDBC driver. TLS certificate verification is required. URL only, named instances and other authentication modes are unavailable.' :
+							'Oracle Thin with SID or Service name and User & Password is available. TNS, Long, URL only, OCI, SYSDBA, SYSOPER, Kerberos, No auth, and SSL are unavailable.';
 						general.append(note); fields.append(general);
 					} else if (postgreSql) {
 						const connectionType = profile.connectionType === 'url-only' ? 'url-only' : 'default';
@@ -1903,6 +1924,10 @@ class RocketbrainWorkbench {
 						const note = this.element('p', 'rb-datasources-note');
 						note.textContent = 'SQLite file options beyond the read-only local snapshot are unavailable.';
 						fields.append(note);
+					} else if (oracle) {
+						const note = this.element('p', 'rb-datasources-note');
+						note.textContent = 'Additional Oracle driver properties and session options are unavailable.';
+						fields.append(note);
 					} else if (postgreSql || sqlServer) {
 						const note = this.element('p', 'rb-datasources-note');
 						note.textContent = 'This data source uses an independently approved JDBC driver. Group, color, and additional driver properties are not stored yet.';
@@ -1917,9 +1942,11 @@ class RocketbrainWorkbench {
 						const note = this.element('p', 'rb-datasources-note');
 						note.textContent = 'This local SQLite file does not use a network tunnel or TLS.';
 						fields.append(note);
-					} else if (sqlServer) {
+					} else if (sqlServer || oracle) {
 						const note = this.element('p', 'rb-datasources-note');
-						note.textContent = 'Microsoft JDBC encryption and server certificate verification are required. Custom trust stores and SSH tunnels are unavailable here.';
+						note.textContent = sqlServer ?
+							'Microsoft JDBC encryption and server certificate verification are required. Custom trust stores and SSH tunnels are unavailable here.' :
+							'Oracle SSH and SSL connection settings are unavailable.';
 						fields.append(note);
 					} else if (postgreSql) {
 						fields.append(makeField('TLS', String(profile.postgresqlTls || 'loopback'), value => {
@@ -1942,17 +1969,30 @@ class RocketbrainWorkbench {
 					note.textContent = 'Additional SSH and certificate settings require further integration.'; fields.append(note);
 					}
 				} else if (state.tab === 'Schemas') {
-					if (!sqlite && !sqlServer) field('Database', 'database');
+					if (!sqlite && !sqlServer && !oracle) field('Database', 'database');
 					if (postgreSql) field('Schema', 'schema');
 					const note = this.element('p', 'rb-datasources-note');
-						note.textContent = sqlite ? 'Only the main schema of this local SQLite snapshot is available.' :
-						sqlServer ? 'The selected SQL Server database is set on General. Additional schema selection is unavailable.' :
+						note.textContent = oracle ? 'Oracle schema selection is unavailable; the connected Explorer lists returned objects.' :
+							sqlite ? 'Only the main schema of this local SQLite snapshot is available.' :
+							sqlServer ? 'The selected SQL Server database is set on General. Additional schema selection is unavailable.' :
 						postgreSql ? 'The approved PostgreSQL profile uses this one schema.' :
 						'Additional schema selection is not available in this dialog yet.'; fields.append(note);
 				} else {
 					if (sqlite) {
 						const note = this.element('p', 'rb-datasources-note');
 						note.textContent = 'Driver downloads and additional SQLite connection properties are unavailable.';
+						fields.append(note);
+					} else if (oracle) {
+						field('Driver JAR', 'jar');
+						const browse = makeButton('Choose local JAR...', () => { void (async () => {
+							if (!await flush()) return;
+							const picked = await this.commands.executeCommand<string>('rocketbrain.connections.oraclePickDriverJar');
+							if (picked) { pendingPatch.jar = picked; await flush(); }
+						})(); });
+						browse.disabled = state.restricted || busy;
+						fields.append(browse);
+						const note = this.element('p', 'rb-datasources-note');
+							note.textContent = 'Test and Apply inspect and request approval for the exact local Oracle JDBC JAR. No driver is downloaded automatically.';
 						fields.append(note);
 					} else if (postgreSql || sqlServer) {
 						const created = state.dataSources.find(row => row.id === state?.selectedId)?.created === true;

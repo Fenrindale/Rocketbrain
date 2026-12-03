@@ -3675,6 +3675,62 @@ test('SQL Server Default dialog places host, authentication, database and local 
   button('Close').click(); await flush();
 });
 
+test('Oracle central dialog switches SID and Service name fields, tests, applies, and cancels drafts', async () => {
+  const manager = { list: () => [], async test() {}, async save() {}, async remove() {} };
+  const stored = new Map(), passwords = [];
+  const oracle = { list: () => [...stored.values()].map(row => structuredClone(row)), normalize: value => value,
+    async test({ profile, password }) { passwords.push(password);
+      assert.equal(profile.connectionType, 'service'); return { database: profile.service, serverVersion: '23' }; },
+    async save({ profile }) { const row = { id: profile.id, profile: structuredClone(profile),
+      revision: 'reviewed', engine: 'oracle', hasSavedPassword: false };
+      stored.set(row.id, row); return row; }, async remove() {} };
+  let session;
+  const workbench = createWorkbench('datagrip', false, 0, [], { externalCommands: {
+    'rocketbrain.connections.dialogOpen'(options) {
+      session = createDataSourceDialogSession(manager, { engine: options?.engine, oracleAdapter: oracle });
+      return { sessionId: 'oracle-central-session', ...session.snapshot() };
+    },
+    'rocketbrain.connections.dialogAction'(request) { return session.dispatch(request); },
+    'rocketbrain.connections.oraclePickDriverJar'() { return 'C:\\drivers\\ojdbc.jar'; }
+  } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.children.find(child => child.className.includes('rb-datasources-backdrop'))?.children[0];
+  const button = label => descendants(dialog()).find(child => child.tag === 'button' && child.textContent === label);
+  const input = label => descendants(dialog()).find(child => child.attributes.get('aria-label') === label);
+  await workbench.commands.executeCommand('rocketbrain.desktop.newDataSourceDialog');
+  button('Oracle').click(); await flush();
+  assert.equal(session.snapshot().selected.engine, 'oracle');
+  assert.equal(input('SID').value, 'ORCL');
+  assert.equal(input('Service'), undefined);
+  assert.equal(input('Port').value, '1521');
+  assert.equal(button('TNS').disabled, true);
+  assert.equal(button('URL only').disabled, true);
+  assert.equal(input('Authentication').disabled, true);
+  assert.equal(input('URL').readOnly, true);
+  button('Service name').click(); await flush();
+  assert.equal(input('SID'), undefined);
+  input('Service').value = 'app.example.test'; input('Service').listeners.get('input')();
+  input('User').value = 'developer'; input('User').listeners.get('input')();
+  input('Password').value = 'temporary'; input('Password').listeners.get('input')();
+  button('Advanced').click(); await flush();
+  button('Choose local JAR...').click(); await flush(); await flush();
+  assert.equal(input('Driver JAR').value, 'C:\\drivers\\ojdbc.jar');
+  button('General').click(); await flush();
+  assert.equal(input('URL').value, 'jdbc:oracle:thin:@//127.0.0.1:1521/app.example.test');
+  button('Test Connection').click(); await flush(); await flush();
+  assert.deepEqual(passwords, ['temporary']);
+  assert.equal(stored.size, 0);
+  button('Apply').click(); await flush(); await flush();
+  assert.equal(stored.size, 1);
+  assert.equal(JSON.stringify([...stored.values()]).includes('temporary'), false);
+  button('Close').click(); await flush();
+
+  await workbench.commands.executeCommand('rocketbrain.desktop.newDataSourceDialog');
+  button('Oracle').click(); await flush();
+  button('Cancel').click(); await flush();
+  assert.equal(stored.size, 1);
+});
+
 test('All Data Sources preserves observed Complete 31 and Other 23 menu rows', async () => {
   const calls = [];
   const overlay = JSON.parse(fs.readFileSync(path.join(__dirname,

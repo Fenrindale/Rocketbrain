@@ -44,11 +44,11 @@ test('51 official provider tiers remain separate from central dialog implementat
  assert.equal(providers.filter(row=>row.referenceTier==='complete').length,29);
  assert.equal(providers.filter(row=>row.referenceTier==='basic').length,22);
  assert.deepEqual(providers.filter(row=>row.dialogAdapter).map(row=>row.name),
-  ['MariaDB','Microsoft SQL Server','MySQL','PostgreSQL','SQLite']);
+  ['MariaDB','Microsoft SQL Server','MySQL','Oracle','PostgreSQL','SQLite']);
  assert.equal(providerFor('PostgreSQL').rocketbrainDialogStatus,'jdbc-central');
  assert.equal(providerFor('SQLite').rocketbrainDialogStatus,'sqlite-file-central');
  assert.equal(providerFor('Microsoft SQL Server').rocketbrainDialogStatus,'sqlserver-default-central');
- assert.equal(providerFor('Oracle').rocketbrainDialogStatus,'unavailable');
+ assert.equal(providerFor('Oracle').rocketbrainDialogStatus,'oracle-jdbc-central');
 });
 
 test('MySQL and MariaDB start with their observed default General values without persisting a draft',()=>{
