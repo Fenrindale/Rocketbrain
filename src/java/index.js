@@ -82,7 +82,13 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
     eligible: server => !disposed && client === server && state.state === 'running' &&
       definitionReadiness?.isReady && javaModeActive() && vscode.workspace.isTrusted &&
       Boolean(vscode.workspace.workspaceFolders?.length),
-    refresh: () => api.workbench.refresh(),
+    refresh: cancellation => api.workbench.refresh({ cancellation }),
+    retryable: error => /^Java project metadata timed out\./.test(error?.message || '') ||
+      error?.code === -32001 && /^Path must include project and resource name: \/[^/\r\n]{1,255}$/.test(error.message || ''),
+    retryResult: async model => !model.projects.length && Boolean((await vscode.workspace.findFiles(
+      '**/{pom.xml,build.gradle,build.gradle.kts,*.java}',
+      '**/{.git,.gradle,node_modules,build,target,out,bin}/**', 1)).length),
+    onRetry: (attempt, delay) => output.appendLine(`Java Projects model pending; retry ${attempt}/3 in ${delay / 1000}s.`),
     reportError: error => output.appendLine(`Java Projects model refresh: ${error.message}`)
   });
   function readNullChecks(config) {
@@ -105,6 +111,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
     state={...state,nullChecks:profile};
   }
   async function stopNow(strict = false) {
+    refreshProjectModel.cancelAll();
     if (!strict) {
       await api.workbench?.stop();
       await debuggerController?.stopSessions();
@@ -285,6 +292,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
       if (readiness.isReady) refreshProjectModel(next);
       api.codeHints?.refresh();
     } catch (error) {
+      refreshProjectModel.cancelAll();
       const failed = client; client = undefined; lastSettings = undefined;
       definitionReadiness?.stop();
       definitionReadiness = undefined;
@@ -451,6 +459,10 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
   subscriptions.push(api.move,api.memberMove,api.changeSignature,api.safeDelete);
   api.workbench=require('./workbench').registerJavaWorkbench(context,vscode,api,output,{backgroundTasks,desktopRunTools:desktop});
   subscriptions.push(api.workbench);
+  subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(() => {
+    refreshProjectModel.cancelAll();
+    if (client && definitionReadiness?.isReady) refreshProjectModel(client);
+  }));
   api.buildToolWindows=require('./build-tool-windows-vscode').registerBuildToolWindows(vscode,api.workbench,output);
   subscriptions.push(api.buildToolWindows);
   if (desktop) {

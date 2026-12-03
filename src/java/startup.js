@@ -1,5 +1,7 @@
 'use strict';
 
+const { setTimeout: waitForRetry } = require('node:timers/promises');
+
 const jvmLanguages = new Set(['java','kotlin','groovy']);
 const projectFiles = '**/{pom.xml,build.gradle,build.gradle.kts,build.sbt,*.java}';
 const excluded = '**/{.git,.gradle,node_modules,build,target,out,bin}/**';
@@ -106,16 +108,45 @@ function createDefinitionReadiness(timeout = 180000, now = Date.now) {
   };
 }
 
-function createProjectModelRefresh({ eligible, refresh, reportError }) {
-  const inFlight = new WeakSet();
-  return server => {
-    if (!server || !eligible(server) || inFlight.has(server)) return;
-    inFlight.add(server);
+function createProjectModelRefresh({ eligible, refresh, retryable = () => false,
+  retryResult = () => false, reportError, onRetry = () => {},
+  delays = [10000, 20000, 40000], wait = (ms, signal) => waitForRetry(ms, undefined, { signal }) }) {
+  const active = new Map();
+  const schedule = server => {
+    if (!server || !eligible(server) || active.has(server)) return;
+    const controller = new AbortController();
+    active.set(server, controller);
     void Promise.resolve().then(async () => {
-      if (!eligible(server)) return;
-      await refresh();
-    }).catch(reportError).finally(() => inFlight.delete(server));
+      for (let attempt = 0; attempt <= delays.length; attempt++) {
+        if (controller.signal.aborted || !eligible(server)) return;
+        let failure;
+        try {
+          const model = await refresh(controller.signal);
+          if (controller.signal.aborted || !eligible(server)) return;
+          if (!await retryResult(model)) return;
+          failure = Error('Java Projects is still waiting for imported project metadata.');
+        } catch (error) {
+          if (controller.signal.aborted || !eligible(server)) return;
+          if (!retryable(error)) { reportError(error); return; }
+          failure = error;
+        }
+        if (attempt === delays.length) { reportError(failure); return; }
+        onRetry(attempt + 1, delays[attempt]);
+        try { await wait(delays[attempt], controller.signal); }
+        catch (error) {
+          if (!controller.signal.aborted) reportError(error);
+          return;
+        }
+      }
+    }).catch(error => {
+      if (!controller.signal.aborted && eligible(server)) reportError(error);
+    }).finally(() => { if (active.get(server) === controller) active.delete(server); });
   };
+  schedule.cancelAll = () => {
+    for (const controller of active.values()) controller.abort();
+    active.clear();
+  };
+  return schedule;
 }
 
 module.exports = {registerJavaAutostart, registerJavaDefinitionStartup, createDefinitionReadiness,

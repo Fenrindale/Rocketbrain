@@ -80,6 +80,86 @@ test('Java project model refresh abandons stale sessions and can retry a failed 
   assert.equal(reads, 3);
 });
 
+test('late Gradle metadata is retried after timeout or an empty observed model', async () => {
+  const server = {}, waits = [], retries = [], errors = [];
+  let reads = 0, model;
+  const refresh = createProjectModelRefresh({
+    eligible: candidate => candidate === server,
+    async refresh() {
+      reads++;
+      if (reads === 1) throw Error('Java project metadata timed out. Wait for import to finish and refresh again.');
+      model = reads === 2 ? { projects: [] } : { projects: Array.from({ length: 16 }, (_, id) => ({ id })) };
+      return model;
+    },
+    retryable: error => /^Java project metadata timed out\./.test(error.message),
+    retryResult: value => value.projects.length === 0,
+    delays: [10000, 20000, 40000],
+    wait: async ms => { waits.push(ms); },
+    onRetry: (attempt, delay) => retries.push([attempt, delay]),
+    reportError: error => errors.push(error.message)
+  });
+  refresh(server);
+  await tick();
+  assert.equal(reads, 3);
+  assert.equal(model.projects.length, 16);
+  assert.deepEqual(waits, [10000, 20000]);
+  assert.deepEqual(retries, [[1, 10000], [2, 20000]]);
+  assert.deepEqual(errors, []);
+});
+
+test('stopping or replacing a Java workspace cancels pending project metadata reads', async () => {
+  const server = {}, errors = [];
+  let reads = 0, firstSignal, releaseSecond;
+  const second = new Promise(resolve => { releaseSecond = resolve; });
+  const refresh = createProjectModelRefresh({
+    eligible: candidate => candidate === server,
+    async refresh(signal) {
+      reads++;
+      if (reads === 1) {
+        firstSignal = signal;
+        return new Promise((_, reject) => signal.addEventListener('abort',
+          () => reject(Error('cancelled')), { once: true }));
+      }
+      await second;
+      return { projects: [{ id: 'reopened-workspace' }] };
+    },
+    reportError: error => errors.push(error.message)
+  });
+  refresh(server);
+  await tick();
+  assert.equal(reads, 1);
+  refresh.cancelAll();
+  assert.equal(firstSignal.aborted, true);
+  refresh(server); // The same JDT process can be reused after workspace folders change.
+  await tick();
+  refresh(server);
+  assert.equal(reads, 2);
+  releaseSecond();
+  await tick();
+  assert.deepEqual(errors, []);
+});
+
+test('Java project metadata retry is bounded and never repeats a structural failure', async () => {
+  const server = {}, errors = [];
+  let reads = 0, failure = 'Java project metadata timed out. Wait for import to finish and refresh again.';
+  const refresh = createProjectModelRefresh({
+    eligible: candidate => candidate === server,
+    async refresh() { reads++; throw Error(failure); },
+    retryable: error => /^Java project metadata timed out\./.test(error.message),
+    delays: [0, 0], wait: async () => {},
+    reportError: error => errors.push(error.message)
+  });
+  refresh(server);
+  await tick();
+  assert.equal(reads, 3);
+  assert.deepEqual(errors, [failure]);
+  failure = 'Logical Java browsing exceeds its source bound.';
+  refresh(server);
+  await tick();
+  assert.equal(reads, 4);
+  assert.deepEqual(errors, ['Java project metadata timed out. Wait for import to finish and refresh again.', failure]);
+});
+
 test('Database layout keeps Java definition navigation available only when a local Java editor is open', () => {
   const java = { languageId: 'java', uri: { scheme: 'file' }, isClosed: false };
   const sql = { languageId: 'sql', uri: { scheme: 'file' }, isClosed: false };

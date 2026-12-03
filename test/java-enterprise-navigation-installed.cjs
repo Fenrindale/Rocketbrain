@@ -478,16 +478,25 @@ async function main() {
         await page.screenshot({ path: path.join(evidence, 'failed-case-' + caseIndex + '.png') }).catch(() => {});
       }
     }
-    fs.writeFileSync(path.join(evidence, 'assertions.json'), JSON.stringify({
+    const clickReport = {
       desktopVersion: product.rocketbrainDesktop?.version,
       extensionVersion: product.rocketbrainDesktop?.extensionVersion,
       trackedFiles: tracked.length, trackedJava: javaPaths.length,
       initialJavaProjects: ready.projects, initialSourceRoots: ready.sourceRoots,
       attemptedCandidates: ready.attemptedCandidates,
       resolvedDefinitions: ready.resolvedDefinitions,
-      categories: results, passed: results.every(item => item.passed)
-    }, null, 2));
+      categories: results, clicksPassed: results.every(item => item.passed)
+    };
+    fs.writeFileSync(path.join(evidence, 'assertions.json'), JSON.stringify(clickReport, null, 2));
     assert.ok(results.every(item => item.passed), 'At least one Java Ctrl+click or Back case failed.');
+    const model = await waitFor(() => {
+      const latest = readMonitor();
+      return latest?.projects >= 16 && latest.sourceRoots >= 44 && latest;
+    }, 180000, 'Java Projects did not automatically show the imported 16 projects and 44 source roots.');
+    fs.writeFileSync(path.join(evidence, 'assertions.json'), JSON.stringify({ ...clickReport,
+      observedJavaProjects: model.projects, observedSourceRoots: model.sourceRoots,
+      modelVerified: true, passed: true
+    }, null, 2));
     console.log('PASS installed Enterprise Java navigation: ' + JSON.stringify(results.map(item => item.category)));
   } catch (error) {
     fs.writeFileSync(path.join(evidence, 'failure.json'), JSON.stringify({
