@@ -9,6 +9,7 @@ const root = path.resolve(__dirname, '..');
 const read = name => JSON.parse(readFileSync(path.join(root, name), 'utf8'));
 const links = read('docs/ui-control-requirement-links-20261203.json');
 const review = read('docs/ui-control-review-decisions-20261203.json');
+const mixed = read('docs/ui-control-mixed-row-decisions-20261203.json');
 
 test('all 696 originally orphaned UI rows have an explicit, non-inflating disposition', () => {
   const reviewedPages = links.pages.filter(page => page.reviewedDecision);
@@ -45,4 +46,35 @@ test('partial contracts and conditional or reference rows stay visibly unresolve
     assert.equal(page.association, 'orphan-unmapped');
   }
   assert.equal(links.counts.applicabilityReviewRows, 470);
+});
+
+test('the two mixed settings pages retain 145 distinct option gaps and their conditions', () => {
+  const byId = new Map(links.pages.map(page => [page.id, page]));
+  const pages = ['DG-UI-advanced-settings', 'DG-UI-settings-tools-database-other'].map(id => byId.get(id));
+  assert.deepEqual(pages.map(page => page.rows.length), [138, 7]);
+  assert.equal(mixed.decisions.length, 145);
+  assert.equal(mixed.candidateGroups.length, 37);
+  assert.equal(links.counts.mixedRowDispositionRows, 145);
+  assert.deepEqual([
+    links.counts.mixedCoreSettingRows,
+    links.counts.mixedConditionalSettingRows,
+    links.counts.mixedPlatformDeferredRows
+  ], [89, 55, 1]);
+  for (const page of pages) {
+    assert.equal(page.association, 'orphan-unmapped');
+    for (const row of page.rows) {
+      assert.ok(row.reviewedDisposition, row.id);
+      assert.ok(row.reviewedDisposition.candidateIds.length, row.id);
+      assert.equal(row.association, 'orphan-unmapped', row.id);
+      if (row.reviewedDisposition.kind !== 'setting-gap') {
+        assert.ok(row.reviewedDisposition.condition, row.id);
+      }
+    }
+  }
+  const macOnly = pages[0].rows.find(row => row.id === 'DG-UI-advanced-settings:T35R3');
+  assert.equal(macOnly.reviewedDisposition.kind, 'platform-deferred-setting-gap');
+  assert.equal(macOnly.applicability, 'platform-deferred-review');
+  assert.ok(pages[1].rows.every(row => row.reviewedDisposition.expectedEffect));
+  assert.equal(links.counts.directRowAcceptanceContracts, 0);
+  assert.equal(links.counts.installedPairedRows, 0);
 });

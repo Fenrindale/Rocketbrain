@@ -1,0 +1,2240 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-03",
+  "source": "docs/datagrip-ui-reference-controls-20261203.json",
+  "sourceSha256": "4a081aaf8b898674d503cd3b436014cca17730fd24d6937a974605cc14437902",
+  "scope": "Row-specific disposition of two mixed DataGrip settings pages. Canonical IDs show feature context only. Candidates are not accepted or implemented contracts.",
+  "candidateGroups": [
+    {
+      "id": "DG-UI-CAND-ADVANCED-01",
+      "title": "Angular navigation popup",
+      "entry": "Settings > Advanced Settings > Angular",
+      "result": "Editor popup navigation follows the selected Angular component navigation setting.",
+      "sourceTable": 1
+    },
+    {
+      "id": "DG-UI-CAND-ADVANCED-02",
+      "title": "Custom theme appearance",
+      "entry": "Settings > Advanced Settings > Appearance",
+      "result": "A custom theme uses the chosen window treatment after settings are applied.",
+      "sourceTable": 2
+    },
+    {
+      "id": "DG-UI-CAND-ADVANCED-03",
+      "title": "Bookmark popup and branch context",
+      "entry": "Settings > Advanced Settings > Bookmarks",
+      "result": "The popup filter and branch switch restore policy change bookmark visibility and selection.",
+      "sourceTable": 3
+    },
+    {
+      "id": "DG-UI-CAND-ADVANCED-04",
+      "title": "Gradle build and source attachment",
+      "entry": "Settings > Advanced Settings > Build Tools. Gradle",
+      "result": "Build delegation and dependency source attachment follow the saved Gradle choices.",
+      "sourceTable": 4
+    },
+    {
+      "id": "DG-UI-CAND-ADVANCED-05",
+      "title": "Automatic completion on typing",
+      "entry": "Settings > Advanced Settings > Code Completion",
+      "result": "Typing shows or suppresses automatic completion while manual invocation still works.",
+      "sourceTable": 5
+    },
+    {
+      "id": "DG-UI-CAND-ADVANCED-06",
+      "title": "Code review diff presentation",
+      "entry": "Settings > Advanced Settings > Code Review Tools",
+      "result": "Review diff layout and thread spacing follow the saved options.",
+      "sourceTable": 6
+    },
+    {
+      "id": "DG-UI-CAND-ADVANCED-07",
+      "title": "Container shell environment import",
+      "entry": "Settings > Advanced Settings > Container Environments WSL, Docker",
+      "result": "Interactive or noninteractive shell choice changes imported environment variables.",
+      "sourceTable": 7
+    },
+    {
+      "id": "DG-UI-CAND-ADVANCED-08",
+      "title": "Database file, related rows and class search",
+      "entry": "Settings > Advanced Settings > Database",
+      "result": "The selected data file view, related-row navigation and class search options control their respective entry points.",
+      "sourceTable": 8
+    },
+    {
+      "id": "DG-UI-CAND-ADVANCED-09",
+      "title": "Debugger history and browser highlight",
+      "entry": "Settings > Advanced Settings > Debugger",
+      "result": "Expression history size and browser highlight trigger follow their separate saved choices.",
+      "sourceTable": 9
+    },
+    {
+      "id": "DG-UI-CAND-ADVANCED-10",
+      "title": "Dev Container clone and backend lifecycle",
+      "entry": "Settings > Advanced Settings > Dev Containers",
+      "result": "Clone depth, backend choice, delayed notification and recreate policy follow their selected values.",
+      "sourceTable": 10
+    },
+    {
+      "id": "DG-UI-CAND-ADVANCED-11",
+      "title": "Docker connection, registry and container UI",
+      "entry": "Settings > Advanced Settings > Docker",
+      "result": "Connection retry, registry limit, log tab and mount behavior follow the selected setting.",
+      "sourceTable": 11
+    },
+    {
+      "id": "DG-UI-CAND-ADVANCED-12",
+      "title": "Editor low-level actions and rendering",
+      "entry": "Settings > Advanced Settings > Editor",
+      "result": "Caret, clipboard, paste, wrapping, selection, comment and character display each reflect their option.",
+      "sourceTable": 12
+    },
+    {
+      "id": "DG-UI-CAND-ADVANCED-13",
+      "title": "Editor tab navigation and splits",
+      "entry": "Settings > Advanced Settings > Editor Tabs",
+      "result": "Navigation, double-click, nested split and pinned tab behavior follow saved tab options.",
+      "sourceTable": 13
+    },
+    {
+      "id": "DG-UI-CAND-ADVANCED-14",
+      "title": "Find preview and usage result limits",
+      "entry": "Settings > Advanced Settings > Find / Replace",
+      "result": "Usage clustering, preview size and large-result warnings follow configured thresholds.",
+      "sourceTable": 14
+    },
+    {
+      "id": "DG-UI-CAND-ADVANCED-15",
+      "title": "GitHub host aliases",
+      "entry": "Settings > Advanced Settings > GitHub",
+      "result": "Host aliases are honored when an account or clone target resolves a GitHub host.",
+      "sourceTable": 15
+    },
+    {
+      "id": "DG-UI-CAND-ADVANCED-16",
+      "title": "GitHub Actions authoring",
+      "entry": "Settings > Advanced Settings > GitHub actions",
+      "result": "Workflow authoring support appears according to its saved setting and restart requirement.",
+      "sourceTable": 16
+    },
+    {
+      "id": "DG-UI-CAND-ADVANCED-17",
+      "title": "Recent items and Local History retention",
+      "entry": "Settings > Advanced Settings > IDE",
+      "result": "Recent item limits and Local History retention affect their respective lists and recovery period.",
+      "sourceTable": 17
+    },
+    {
+      "id": "DG-UI-CAND-ADVANCED-18",
+      "title": "JavaScript and TypeScript analysis",
+      "entry": "Settings > Advanced Settings > JavaScript and TypeScript",
+      "result": "Highlighting, JSX annotation, library search and type-evaluator choices affect supported files.",
+      "sourceTable": 18
+    },
+    {
+      "id": "DG-UI-CAND-ADVANCED-19",
+      "title": "Kubernetes tree and timeouts",
+      "entry": "Settings > Advanced Settings > Kubernetes",
+      "result": "Tree placeholder, file size limits and operation timeouts follow saved values.",
+      "sourceTable": 19
+    },
+    {
+      "id": "DG-UI-CAND-ADVANCED-20",
+      "title": "Markdown toolbar and anchors",
+      "entry": "Settings > Advanced Settings > Markdown",
+      "result": "Toolbar visibility and generated header anchors follow saved Markdown choices.",
+      "sourceTable": 20
+    },
+    {
+      "id": "DG-UI-CAND-ADVANCED-21",
+      "title": "HTTP Client log limit",
+      "entry": "Settings > Advanced Settings > Other",
+      "result": "The request log retains no more entries than its selected maximum.",
+      "sourceTable": 21
+    },
+    {
+      "id": "DG-UI-CAND-ADVANCED-22",
+      "title": "Project tree keyboard and display",
+      "entry": "Settings > Advanced Settings > Project View",
+      "result": "Enter focus, descendant collapse, font and scratch visibility follow their separate options.",
+      "sourceTable": 22
+    },
+    {
+      "id": "DG-UI-CAND-ADVANCED-23",
+      "title": "Rails generator discovery",
+      "entry": "Settings > Advanced Settings > Rails",
+      "result": "Generator discovery follows the saved automatic load preference.",
+      "sourceTable": 23
+    },
+    {
+      "id": "DG-UI-CAND-ADVANCED-24",
+      "title": "Rake task discovery",
+      "entry": "Settings > Advanced Settings > Rake",
+      "result": "Task discovery follows the saved automatic load preference.",
+      "sourceTable": 24
+    },
+    {
+      "id": "DG-UI-CAND-ADVANCED-25",
+      "title": "Run configuration defaults and rerun confirmation",
+      "entry": "Settings > Advanced Settings > Run/debug",
+      "result": "Temporary limits, pinning, recent list and process termination confirmation follow saved defaults.",
+      "sourceTable": 25
+    },
+    {
+      "id": "DG-UI-CAND-ADVANCED-26",
+      "title": "SSH parser and session backend",
+      "entry": "Settings > Advanced Settings > SSH",
+      "result": "Selected config parser, OpenSSH path and backend affect subsequent SSH sessions.",
+      "sourceTable": 26
+    },
+    {
+      "id": "DG-UI-CAND-ADVANCED-27",
+      "title": "Search Everywhere result behavior",
+      "entry": "Settings > Advanced Settings > Search Everywhere",
+      "result": "Result groups, contributor waits, order, notifications and eligible semantic ranking follow saved options.",
+      "sourceTable": 27
+    },
+    {
+      "id": "DG-UI-CAND-ADVANCED-28",
+      "title": "Search scope recall",
+      "entry": "Settings > Advanced Settings > Search Scope in Find, Replace, Rename",
+      "result": "Find, replace and rename restore the previously selected scope when enabled.",
+      "sourceTable": 28
+    },
+    {
+      "id": "DG-UI-CAND-ADVANCED-29",
+      "title": "Security analysis tool window",
+      "entry": "Settings > Advanced Settings > Security Analysis",
+      "result": "The security Problems tab visibility follows its saved preference.",
+      "sourceTable": 29
+    },
+    {
+      "id": "DG-UI-CAND-ADVANCED-30",
+      "title": "First project README opening",
+      "entry": "Settings > Advanced Settings > Startup",
+      "result": "A first project opens README only when the setting and empty-editor condition hold.",
+      "sourceTable": 30
+    },
+    {
+      "id": "DG-UI-CAND-ADVANCED-31",
+      "title": "Suggested refactoring hint",
+      "entry": "Settings > Advanced Settings > Suggested refactoring",
+      "result": "An eligible edit shows or suppresses a refactoring hint according to the saved preference.",
+      "sourceTable": 31
+    },
+    {
+      "id": "DG-UI-CAND-ADVANCED-32",
+      "title": "Terminal presentation and input",
+      "entry": "Settings > Advanced Settings > Terminal",
+      "result": "Title, scrollback, typeahead, encoding, rendering and key input follow their separate terminal options.",
+      "sourceTable": 32
+    },
+    {
+      "id": "DG-UI-CAND-ADVANCED-33",
+      "title": "Test indexing background task",
+      "entry": "Settings > Advanced Settings > Tests Indexing Task",
+      "result": "Background indexing visibility and delay follow the configured test task values.",
+      "sourceTable": 33
+    },
+    {
+      "id": "DG-UI-CAND-ADVANCED-34",
+      "title": "Tool window header and drag behavior",
+      "entry": "Settings > Advanced Settings > Tool Windows",
+      "result": "Header icon visibility and window drag placement follow the saved settings.",
+      "sourceTable": 34
+    },
+    {
+      "id": "DG-UI-CAND-ADVANCED-35",
+      "title": "User interface platform and interaction options",
+      "entry": "Settings > Advanced Settings > User Interface",
+      "result": "Chooser, frame, menus, lists, dialog cursor, modifier and settings modality follow eligible options.",
+      "sourceTable": 35
+    },
+    {
+      "id": "DG-UI-CAND-ADVANCED-36",
+      "title": "Version control diff and commit presentation",
+      "entry": "Settings > Advanced Settings > Version Control",
+      "result": "Diff, annotations, commit window, push selection and modal confirmation follow saved VCS choices.",
+      "sourceTable": 36
+    },
+    {
+      "id": "DG-UI-CAND-ADVANCED-37",
+      "title": "Git clone, push and update defaults",
+      "entry": "Settings > Advanced Settings > Version Control. Git",
+      "result": "Submodule clone, force-push, update, hook, branch and search preferences affect the corresponding Git action.",
+      "sourceTable": 37
+    }
+  ],
+  "decisions": [
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T1R1",
+      "sourceLabel": "Show navigation popup in editor",
+      "kind": "conditional-setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-01"
+      ],
+      "canonicalContextIds": [
+        "IDEA-107"
+      ],
+      "condition": "Angular component language support enabled"
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T2R1",
+      "sourceLabel": "Enable Islands UI for custom themes",
+      "kind": "conditional-setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-02"
+      ],
+      "canonicalContextIds": [
+        "IDEA-113"
+      ],
+      "condition": "Custom theme installed"
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T3R1",
+      "sourceLabel": "Show only line bookmarks in popup",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-03"
+      ],
+      "canonicalContextIds": [
+        "BOTH-WF-BOOKMARKS-001"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T3R2",
+      "sourceLabel": "Restore bookmark context on branch switching",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-03"
+      ],
+      "canonicalContextIds": [
+        "BOTH-WF-BOOKMARKS-001"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T4R1",
+      "sourceLabel": "Run using Gradle",
+      "kind": "conditional-setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-04"
+      ],
+      "canonicalContextIds": [
+        "IDEA-070"
+      ],
+      "condition": "Gradle support and project available"
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T4R2",
+      "sourceLabel": "Download sources",
+      "kind": "conditional-setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-04"
+      ],
+      "canonicalContextIds": [
+        "IDEA-070"
+      ],
+      "condition": "Gradle support and project available"
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T4R3",
+      "sourceLabel": "Attach scripts dependencies sources",
+      "kind": "conditional-setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-04"
+      ],
+      "canonicalContextIds": [
+        "IDEA-070"
+      ],
+      "condition": "Gradle support and project available"
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T5R1",
+      "sourceLabel": "Enable automatic completion on typing",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-05"
+      ],
+      "canonicalContextIds": [
+        "IDEA-007",
+        "DG-027"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T6R1",
+      "sourceLabel": "All-in-One Diff for Code Reviews",
+      "kind": "conditional-setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-06"
+      ],
+      "canonicalContextIds": [
+        "IDEA-095"
+      ],
+      "condition": "Supported code review integration enabled"
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T6R2",
+      "sourceLabel": "Keep increased margins for Diff threads",
+      "kind": "conditional-setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-06"
+      ],
+      "canonicalContextIds": [
+        "IDEA-095"
+      ],
+      "condition": "Supported code review integration enabled"
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T7R1",
+      "sourceLabel": "Shell mode for fetching environment variables",
+      "kind": "conditional-setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-07"
+      ],
+      "canonicalContextIds": [
+        "IDEA-097",
+        "IDEA-098"
+      ],
+      "condition": "WSL or Docker development environment available"
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T8R1",
+      "sourceLabel": "Open file as table if detected by scripted loader",
+      "kind": "conditional-setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-08"
+      ],
+      "canonicalContextIds": [
+        "DG-072"
+      ],
+      "condition": "Scripted data loader supports the file format"
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T8R2",
+      "sourceLabel": "Related Rows action behavior",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-08"
+      ],
+      "canonicalContextIds": [
+        "DG-066"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T8R3",
+      "sourceLabel": "Show Classes tab in Search Everywhere",
+      "kind": "conditional-setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-08"
+      ],
+      "canonicalContextIds": [],
+      "condition": "Class symbol contributor available"
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T9R1",
+      "sourceLabel": "Maximum number of recent expressions",
+      "kind": "conditional-setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-09"
+      ],
+      "canonicalContextIds": [
+        "IDEA-080",
+        "IDEA-106"
+      ],
+      "condition": "Compatible debugger or browser debugging support enabled"
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T9R2",
+      "sourceLabel": "Highlight current element in browser on caret change",
+      "kind": "conditional-setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-09"
+      ],
+      "canonicalContextIds": [
+        "IDEA-106"
+      ],
+      "condition": "Browser debugger integration enabled"
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T10R1",
+      "sourceLabel": "Clone sources with --depth=1",
+      "kind": "conditional-setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-10"
+      ],
+      "canonicalContextIds": [
+        "IDEA-098"
+      ],
+      "condition": "Dev Container integration enabled"
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T10R2",
+      "sourceLabel": "Choose the backend version automatically",
+      "kind": "conditional-setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-10"
+      ],
+      "canonicalContextIds": [
+        "IDEA-098"
+      ],
+      "condition": "Dev Container integration enabled"
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T10R3",
+      "sourceLabel": "Display notification if deployment of dev container backend/frontend takes more than 10 seconds",
+      "kind": "conditional-setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-10"
+      ],
+      "canonicalContextIds": [
+        "IDEA-098"
+      ],
+      "condition": "Dev Container integration enabled"
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T10R4",
+      "sourceLabel": "Use '--no-recreate' when rebuild Docker Compose Dev Container. The Main service will always be recreated.",
+      "kind": "conditional-setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-10"
+      ],
+      "canonicalContextIds": [
+        "IDEA-098"
+      ],
+      "condition": "Dev Container integration enabled"
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T11R1",
+      "sourceLabel": "Connect to Docker automatically at restart",
+      "kind": "conditional-setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-11"
+      ],
+      "canonicalContextIds": [
+        "IDEA-099"
+      ],
+      "condition": "Docker integration enabled"
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T11R2",
+      "sourceLabel": "Image registry entities loading limit",
+      "kind": "conditional-setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-11"
+      ],
+      "canonicalContextIds": [
+        "IDEA-099"
+      ],
+      "condition": "Docker integration enabled"
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T11R3",
+      "sourceLabel": "The log tab should be the first tab for the docker container.",
+      "kind": "conditional-setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-11"
+      ],
+      "canonicalContextIds": [
+        "IDEA-099"
+      ],
+      "condition": "Docker integration enabled"
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T11R4",
+      "sourceLabel": "The delay between periodic Docker status checks for automatic reconnection",
+      "kind": "conditional-setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-11"
+      ],
+      "canonicalContextIds": [
+        "IDEA-099"
+      ],
+      "condition": "Docker integration enabled"
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T11R5",
+      "sourceLabel": "Apply :z mount option to almost any bind volume for SELinux systems",
+      "kind": "conditional-setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-11"
+      ],
+      "canonicalContextIds": [
+        "IDEA-099"
+      ],
+      "condition": "Docker on a SELinux host"
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T12R1",
+      "sourceLabel": "Use undo transparent caret movement",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-12"
+      ],
+      "canonicalContextIds": [
+        "IDEA-005",
+        "IDEA-006",
+        "DG-096"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T12R2",
+      "sourceLabel": "Don't copy/cut the current line when invoking the Copy or Cut action with no selection",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-12"
+      ],
+      "canonicalContextIds": [
+        "IDEA-005",
+        "IDEA-006",
+        "DG-096"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T12R3",
+      "sourceLabel": "Don't select the copied line after invoking the Copy action with no selection",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-12"
+      ],
+      "canonicalContextIds": [
+        "IDEA-005",
+        "IDEA-006",
+        "DG-096"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T12R4",
+      "sourceLabel": "When pasting a line copied with no selection",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-12"
+      ],
+      "canonicalContextIds": [
+        "IDEA-005",
+        "IDEA-006",
+        "DG-096"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T12R5",
+      "sourceLabel": "Render special characters, such as control codes, using their Unicode name abbreviations",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-12"
+      ],
+      "canonicalContextIds": [
+        "IDEA-005",
+        "IDEA-006",
+        "DG-096"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T12R6",
+      "sourceLabel": "Show zoom indicator",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-12"
+      ],
+      "canonicalContextIds": [
+        "IDEA-005",
+        "IDEA-006",
+        "DG-096"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T12R7",
+      "sourceLabel": "Tab character rendering",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-12"
+      ],
+      "canonicalContextIds": [
+        "IDEA-005",
+        "IDEA-006",
+        "DG-096"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T12R8",
+      "sourceLabel": "Left margin in distraction free mode",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-12"
+      ],
+      "canonicalContextIds": [
+        "IDEA-005",
+        "IDEA-006",
+        "DG-096"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T12R9",
+      "sourceLabel": "Line number's font delta",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-12"
+      ],
+      "canonicalContextIds": [
+        "IDEA-005",
+        "IDEA-006",
+        "DG-096"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T12R10",
+      "sourceLabel": "Force soft wrap in documents with lines longer than n characters",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-12"
+      ],
+      "canonicalContextIds": [
+        "IDEA-005",
+        "IDEA-006",
+        "DG-096"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T12R11",
+      "sourceLabel": "Select whitespace characters with 'Extend Selection'",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-12"
+      ],
+      "canonicalContextIds": [
+        "IDEA-005",
+        "IDEA-006",
+        "DG-096"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T12R12",
+      "sourceLabel": "Move caret down after Comment with Line Comment action",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-12"
+      ],
+      "canonicalContextIds": [
+        "IDEA-005",
+        "IDEA-006",
+        "DG-096"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T13R1",
+      "sourceLabel": "When navigating to a file, prefer selecting existing tab in inactive split pane",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-13"
+      ],
+      "canonicalContextIds": [
+        "DG-039",
+        "DG-095"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T13R2",
+      "sourceLabel": "Open declaration source in the same tab",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-13"
+      ],
+      "canonicalContextIds": [
+        "DG-039"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T13R3",
+      "sourceLabel": "Open declaration source called from a detached window in the main IDE window",
+      "kind": "conditional-setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-13"
+      ],
+      "canonicalContextIds": [
+        "DG-039"
+      ],
+      "condition": "Detached editor window open"
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T13R4",
+      "sourceLabel": "Perform 'Hide All Tool Windows' / 'Restore Windows' with double-click on editor tab",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-13"
+      ],
+      "canonicalContextIds": [
+        "DG-039",
+        "DG-095"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T13R5",
+      "sourceLabel": "Perform 'Maximize Editor' / 'Normalize Splits' with double-click on editor tab",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-13"
+      ],
+      "canonicalContextIds": [
+        "DG-039",
+        "DG-095"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T13R6",
+      "sourceLabel": "Equalize proportions in nested splits",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-13"
+      ],
+      "canonicalContextIds": [
+        "DG-039",
+        "DG-095"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T13R7",
+      "sourceLabel": "Keep pinned tabs on the left",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-13"
+      ],
+      "canonicalContextIds": [
+        "DG-039",
+        "DG-095"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T14R1",
+      "sourceLabel": "Enable similar usages clustering in Find Usages view",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-14"
+      ],
+      "canonicalContextIds": [
+        "DG-038",
+        "BOTH-WF-FIND-REPLACE-001"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T14R2",
+      "sourceLabel": "Maximum number of results to show in Find in Files/Show Usages preview",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-14"
+      ],
+      "canonicalContextIds": [
+        "DG-038",
+        "BOTH-WF-FIND-REPLACE-001"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T14R3",
+      "sourceLabel": "Limit at which the \"Too many results found\" warning is shown",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-14"
+      ],
+      "canonicalContextIds": [
+        "DG-038",
+        "BOTH-WF-FIND-REPLACE-001"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T15R1",
+      "sourceLabel": "GitHub host aliases",
+      "kind": "conditional-setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-15"
+      ],
+      "canonicalContextIds": [
+        "DG-WF-VCS-CLONE-001"
+      ],
+      "condition": "GitHub host or account integration enabled"
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T16R1",
+      "sourceLabel": "GitHub actions authoring support (requires IDE restart)",
+      "kind": "conditional-setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-16"
+      ],
+      "canonicalContextIds": [
+        "IDEA-OFFICIAL-GAP-014"
+      ],
+      "condition": "GitHub Actions file support enabled"
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T17R1",
+      "sourceLabel": "Maximum number of recent projects",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-17"
+      ],
+      "canonicalContextIds": [
+        "IDEA-004",
+        "IDEA-013",
+        "DG-094"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T17R2",
+      "sourceLabel": "Maximum number of recent files",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-17"
+      ],
+      "canonicalContextIds": [
+        "IDEA-004",
+        "IDEA-013",
+        "DG-094"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T17R3",
+      "sourceLabel": "Maximum number of recent locations",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-17"
+      ],
+      "canonicalContextIds": [
+        "IDEA-004",
+        "IDEA-013",
+        "DG-094"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T17R4",
+      "sourceLabel": "Duration of storing changes in Local History",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-17"
+      ],
+      "canonicalContextIds": [
+        "IDEA-004",
+        "IDEA-013",
+        "DG-094"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T18R1",
+      "sourceLabel": "Semantic highlighting accuracy",
+      "kind": "conditional-setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-18"
+      ],
+      "canonicalContextIds": [
+        "IDEA-106"
+      ],
+      "condition": "JavaScript and TypeScript language support enabled"
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T18R2",
+      "sourceLabel": "Advanced JavaScript annotator",
+      "kind": "conditional-setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-18"
+      ],
+      "canonicalContextIds": [
+        "IDEA-106"
+      ],
+      "condition": "JavaScript and TypeScript language support enabled"
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T18R3",
+      "sourceLabel": "Highlight JSX client components",
+      "kind": "conditional-setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-18"
+      ],
+      "canonicalContextIds": [
+        "IDEA-106"
+      ],
+      "condition": "JavaScript and TypeScript language support enabled"
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T18R4",
+      "sourceLabel": "Advanced JSX annotator",
+      "kind": "conditional-setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-18"
+      ],
+      "canonicalContextIds": [
+        "IDEA-106"
+      ],
+      "condition": "JavaScript and TypeScript language support enabled"
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T18R5",
+      "sourceLabel": "Search in library files when 'Directory' is selected in Find in Files",
+      "kind": "conditional-setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-18"
+      ],
+      "canonicalContextIds": [
+        "IDEA-106"
+      ],
+      "condition": "JavaScript and TypeScript language support enabled"
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T18R6",
+      "sourceLabel": "Fallback to IDE type evaluator for files outside the current import graph",
+      "kind": "conditional-setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-18"
+      ],
+      "canonicalContextIds": [
+        "IDEA-106"
+      ],
+      "condition": "JavaScript and TypeScript language support enabled"
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T19R1",
+      "sourceLabel": "Show an empty Kubernetes node if no cluster available",
+      "kind": "conditional-setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-19"
+      ],
+      "canonicalContextIds": [
+        "IDEA-100"
+      ],
+      "condition": "Kubernetes integration enabled"
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T19R2",
+      "sourceLabel": "Maximum size of kubeconfig file to load",
+      "kind": "conditional-setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-19"
+      ],
+      "canonicalContextIds": [
+        "IDEA-100"
+      ],
+      "condition": "Kubernetes integration enabled"
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T19R3",
+      "sourceLabel": "Maximum size of CRD YAML file to load",
+      "kind": "conditional-setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-19"
+      ],
+      "canonicalContextIds": [
+        "IDEA-100"
+      ],
+      "condition": "Kubernetes integration enabled"
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T19R4",
+      "sourceLabel": "Timeout for kubectl cluster operations",
+      "kind": "conditional-setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-19"
+      ],
+      "canonicalContextIds": [
+        "IDEA-100"
+      ],
+      "condition": "Kubernetes integration enabled"
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T19R5",
+      "sourceLabel": "Timeout for HTTP requests",
+      "kind": "conditional-setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-19"
+      ],
+      "canonicalContextIds": [
+        "IDEA-100"
+      ],
+      "condition": "Kubernetes integration enabled"
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T20R1",
+      "sourceLabel": "Hide floating toolbar",
+      "kind": "conditional-setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-20"
+      ],
+      "canonicalContextIds": [],
+      "condition": "Markdown language support enabled"
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T20R2",
+      "sourceLabel": "Squash multiple dashes in header anchors",
+      "kind": "conditional-setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-20"
+      ],
+      "canonicalContextIds": [],
+      "condition": "Markdown language support enabled"
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T21R1",
+      "sourceLabel": "Maximum amount of requests in HTTP Client requests log",
+      "kind": "conditional-setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-21"
+      ],
+      "canonicalContextIds": [
+        "IDEA-102"
+      ],
+      "condition": "HTTP Client support enabled"
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T22R1",
+      "sourceLabel": "Move focus to editor when Enter is pressed",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-22"
+      ],
+      "canonicalContextIds": [
+        "IDEA-002",
+        "DG-WF-PROJECT-001"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T22R2",
+      "sourceLabel": "When collapsing a node, also collapse all expanded nodes under it",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-22"
+      ],
+      "canonicalContextIds": [
+        "IDEA-002",
+        "DG-WF-PROJECT-001"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T22R3",
+      "sourceLabel": "Increase font size in Project view",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-22"
+      ],
+      "canonicalContextIds": [
+        "IDEA-002",
+        "DG-WF-PROJECT-001"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T22R4",
+      "sourceLabel": "Enable Scratches and Consoles in the Project View",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-22"
+      ],
+      "canonicalContextIds": [
+        "IDEA-002",
+        "DG-WF-PROJECT-001"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T23R1",
+      "sourceLabel": "Load generators automatically",
+      "kind": "conditional-setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-23"
+      ],
+      "canonicalContextIds": [],
+      "condition": "Rails support enabled"
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T24R1",
+      "sourceLabel": "Load tasks automatically",
+      "kind": "conditional-setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-24"
+      ],
+      "canonicalContextIds": [],
+      "condition": "Rake support enabled"
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T25R1",
+      "sourceLabel": "Temporary configurations limit",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-25"
+      ],
+      "canonicalContextIds": [
+        "IDEA-073",
+        "DG-NEW-COMPOUND-RUN"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T25R2",
+      "sourceLabel": "Confirm rerun with process termination",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-25"
+      ],
+      "canonicalContextIds": [
+        "IDEA-073",
+        "DG-NEW-COMPOUND-RUN"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T25R3",
+      "sourceLabel": "Make configurations pinned by default",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-25"
+      ],
+      "canonicalContextIds": [
+        "IDEA-073",
+        "DG-NEW-COMPOUND-RUN"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T25R4",
+      "sourceLabel": "Maximum number of recent run configurations in the new UI",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-25"
+      ],
+      "canonicalContextIds": [
+        "IDEA-073",
+        "DG-NEW-COMPOUND-RUN"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T26R1",
+      "sourceLabel": "Configuration files parser",
+      "kind": "conditional-setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-26"
+      ],
+      "canonicalContextIds": [
+        "DG-010"
+      ],
+      "condition": "SSH consumer configured"
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T26R2",
+      "sourceLabel": "Custom path to an OpenSSH tool",
+      "kind": "conditional-setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-26"
+      ],
+      "canonicalContextIds": [
+        "DG-010"
+      ],
+      "condition": "SSH consumer configured"
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T26R3",
+      "sourceLabel": "Preferred SSH session backend",
+      "kind": "conditional-setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-26"
+      ],
+      "canonicalContextIds": [
+        "DG-010"
+      ],
+      "condition": "SSH consumer configured"
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T27R1",
+      "sourceLabel": "Show text search results in Search Everywhere",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-27"
+      ],
+      "canonicalContextIds": [
+        "IDEA-003",
+        "DG-022"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T27R2",
+      "sourceLabel": "Wait for all contributors to finish before showing results",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-27"
+      ],
+      "canonicalContextIds": [
+        "IDEA-003",
+        "DG-022"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T27R3",
+      "sourceLabel": "Show notifications above search results",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-27"
+      ],
+      "canonicalContextIds": [
+        "IDEA-003",
+        "DG-022"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T27R4",
+      "sourceLabel": "Contributors waiting timeout (ms)",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-27"
+      ],
+      "canonicalContextIds": [
+        "IDEA-003",
+        "DG-022"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T27R5",
+      "sourceLabel": "Show recent files at the top of results list",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-27"
+      ],
+      "canonicalContextIds": [
+        "IDEA-003",
+        "DG-022"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T27R6",
+      "sourceLabel": "Enable typo-tolerant search in the Search Everywhere Action tab Support",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-27"
+      ],
+      "canonicalContextIds": [
+        "IDEA-003",
+        "DG-022"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T27R7",
+      "sourceLabel": "Sort results in the Actions tab based on machine learning",
+      "kind": "conditional-setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-27"
+      ],
+      "canonicalContextIds": [
+        "IDEA-003",
+        "DG-022"
+      ],
+      "condition": "Machine-learning ranking available"
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T27R8",
+      "sourceLabel": "Sort results in the Files tab based on machine learning",
+      "kind": "conditional-setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-27"
+      ],
+      "canonicalContextIds": [
+        "IDEA-003",
+        "DG-022"
+      ],
+      "condition": "Machine-learning ranking available"
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T27R9",
+      "sourceLabel": "Sort results in the All tab based on machine learning",
+      "kind": "conditional-setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-27"
+      ],
+      "canonicalContextIds": [
+        "IDEA-003",
+        "DG-022"
+      ],
+      "condition": "Machine-learning ranking available"
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T27R10",
+      "sourceLabel": "Enable semantic search in the Actions tab",
+      "kind": "conditional-setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-27"
+      ],
+      "canonicalContextIds": [
+        "IDEA-003",
+        "DG-022"
+      ],
+      "condition": "Semantic search model available"
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T27R11",
+      "sourceLabel": "Enable semantic search in the Files tab",
+      "kind": "conditional-setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-27"
+      ],
+      "canonicalContextIds": [
+        "IDEA-003",
+        "DG-022"
+      ],
+      "condition": "Semantic search model available"
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T27R12",
+      "sourceLabel": "Enable semantic search in the Symbols tab",
+      "kind": "conditional-setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-27"
+      ],
+      "canonicalContextIds": [
+        "IDEA-003",
+        "DG-022"
+      ],
+      "condition": "Semantic search model available"
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T27R13",
+      "sourceLabel": "Enable semantic search in the Classes tab",
+      "kind": "conditional-setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-27"
+      ],
+      "canonicalContextIds": [
+        "IDEA-003",
+        "DG-022"
+      ],
+      "condition": "Class symbols and semantic search model available"
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T28R1",
+      "sourceLabel": "Keep last selected search scope",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-28"
+      ],
+      "canonicalContextIds": [
+        "BOTH-WF-FIND-REPLACE-001"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T29R1",
+      "sourceLabel": "Show Problem Tab",
+      "kind": "conditional-setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-29"
+      ],
+      "canonicalContextIds": [
+        "IDEA-040"
+      ],
+      "condition": "Security analysis support enabled"
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T30R1",
+      "sourceLabel": "Open README.md file if there are no open files on the first project startup",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-30"
+      ],
+      "canonicalContextIds": [
+        "DG-WF-PROJECT-001"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T31R1",
+      "sourceLabel": "Show a hint for suggested refactoring in the editor",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-31"
+      ],
+      "canonicalContextIds": [
+        "IDEA-033"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T32R1",
+      "sourceLabel": "Show application title",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-32"
+      ],
+      "canonicalContextIds": [
+        "IDEA-101"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T32R2",
+      "sourceLabel": "Terminal scrollback buffer size",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-32"
+      ],
+      "canonicalContextIds": [
+        "IDEA-101"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T32R3",
+      "sourceLabel": "Typeahead",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-32"
+      ],
+      "canonicalContextIds": [
+        "IDEA-101"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T32R4",
+      "sourceLabel": "Typeahead latency threshold",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-32"
+      ],
+      "canonicalContextIds": [
+        "IDEA-101"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T32R5",
+      "sourceLabel": "Use 1.0 line spacing for alternative screen buffer",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-32"
+      ],
+      "canonicalContextIds": [
+        "IDEA-101"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T32R6",
+      "sourceLabel": "Fill character background including line spacing",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-32"
+      ],
+      "canonicalContextIds": [
+        "IDEA-101"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T32R7",
+      "sourceLabel": "Terminal character encoding",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-32"
+      ],
+      "canonicalContextIds": [
+        "IDEA-101"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T32R8",
+      "sourceLabel": "New terminal output capacity",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-32"
+      ],
+      "canonicalContextIds": [
+        "IDEA-101"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T32R9",
+      "sourceLabel": "Send Esc+CR on Shift+Enter",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-32"
+      ],
+      "canonicalContextIds": [
+        "IDEA-101"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T32R10",
+      "sourceLabel": "Start SSH terminal in the deployment directory",
+      "kind": "conditional-setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-32"
+      ],
+      "canonicalContextIds": [
+        "IDEA-101"
+      ],
+      "condition": "SSH deployment workspace configured"
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T33R1",
+      "sourceLabel": "Show indexing of tests as background task",
+      "kind": "conditional-setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-33"
+      ],
+      "canonicalContextIds": [
+        "IDEA-084"
+      ],
+      "condition": "Test indexing support enabled"
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T33R2",
+      "sourceLabel": "Show tests indexing as a background task after a specified timeout in milliseconds",
+      "kind": "conditional-setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-33"
+      ],
+      "canonicalContextIds": [
+        "IDEA-084"
+      ],
+      "condition": "Test indexing support enabled"
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T34R1",
+      "sourceLabel": "Always show tool window header icons",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-34"
+      ],
+      "canonicalContextIds": [
+        "DG-095"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T34R2",
+      "sourceLabel": "Allow dragging tool windows by header to move to another location",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-34"
+      ],
+      "canonicalContextIds": [
+        "DG-095"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T35R1",
+      "sourceLabel": "Use native file chooser dialog on Windows/macOS",
+      "kind": "conditional-setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-35"
+      ],
+      "canonicalContextIds": [
+        "IDEA-113",
+        "DG-095",
+        "DG-096"
+      ],
+      "condition": "Windows or macOS host"
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T35R2",
+      "sourceLabel": "Show file type icon in IDE frame header",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-35"
+      ],
+      "canonicalContextIds": [
+        "IDEA-113",
+        "DG-095",
+        "DG-096"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T35R3",
+      "sourceLabel": "Use words instead of symbols for macOS keyboard shortcuts",
+      "kind": "platform-deferred-setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-35"
+      ],
+      "canonicalContextIds": [
+        "IDEA-113",
+        "DG-095",
+        "DG-096"
+      ],
+      "condition": "macOS host only; outside current Windows installed comparison"
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T35R4",
+      "sourceLabel": "Activate menu items on right mouse button release",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-35"
+      ],
+      "canonicalContextIds": [
+        "IDEA-113",
+        "DG-095",
+        "DG-096"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T35R5",
+      "sourceLabel": "Cyclic scrolling in lists and trees",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-35"
+      ],
+      "canonicalContextIds": [
+        "IDEA-113",
+        "DG-095",
+        "DG-096"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T35R6",
+      "sourceLabel": "Position mouse cursor on default button in dialogs",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-35"
+      ],
+      "canonicalContextIds": [
+        "IDEA-113",
+        "DG-095",
+        "DG-096"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T35R7",
+      "sourceLabel": "Disable double modifier key shortcuts",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-35"
+      ],
+      "canonicalContextIds": [
+        "IDEA-113",
+        "DG-095",
+        "DG-096"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T35R8",
+      "sourceLabel": "Show settings in a non-modal dialog",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-35"
+      ],
+      "canonicalContextIds": [
+        "IDEA-113",
+        "DG-095",
+        "DG-096"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T36R1",
+      "sourceLabel": "Open Diff as Editor Tab",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-36"
+      ],
+      "canonicalContextIds": [
+        "DG-088"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T36R2",
+      "sourceLabel": "All-in-One Diff",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-36"
+      ],
+      "canonicalContextIds": [
+        "DG-088"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T36R3",
+      "sourceLabel": "Load file annotations from VCS when file is opened in editor",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-36"
+      ],
+      "canonicalContextIds": [
+        "DG-088"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T36R4",
+      "sourceLabel": "Highlight ignored files",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-36"
+      ],
+      "canonicalContextIds": [
+        "DG-088"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T36R5",
+      "sourceLabel": "Enable Commit tool window",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-36"
+      ],
+      "canonicalContextIds": [
+        "DG-088"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T36R6",
+      "sourceLabel": "Toggle commit controls",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-36"
+      ],
+      "canonicalContextIds": [
+        "DG-088"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T36R7",
+      "sourceLabel": "Automatically close the Commit tool window in Window/Float mode after committing",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-36"
+      ],
+      "canonicalContextIds": [
+        "DG-088"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T36R8",
+      "sourceLabel": "Select all repositories with new commits for push",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-36"
+      ],
+      "canonicalContextIds": [
+        "DG-088"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T36R9",
+      "sourceLabel": "Do not show a warning when force pushing",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-36"
+      ],
+      "canonicalContextIds": [
+        "DG-088"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T36R10",
+      "sourceLabel": "Use modal commit interface for Git and Mercurial",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-36"
+      ],
+      "canonicalContextIds": [
+        "DG-088"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T37R1",
+      "sourceLabel": "Recursively clone submodules in the project",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-37"
+      ],
+      "canonicalContextIds": [
+        "DG-WF-VCS-CLONE-001"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T37R2",
+      "sourceLabel": "Apply content transformation when reading from Git",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-37"
+      ],
+      "canonicalContextIds": [
+        "DG-088",
+        "DG-WF-VCS-CLONE-001"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T37R3",
+      "sourceLabel": "Use Safe Force Push",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-37"
+      ],
+      "canonicalContextIds": [
+        "DG-088",
+        "DG-WF-VCS-CLONE-001"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T37R4",
+      "sourceLabel": "Check for incoming and outgoing commits",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-37"
+      ],
+      "canonicalContextIds": [
+        "DG-088",
+        "DG-WF-VCS-CLONE-001"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T37R5",
+      "sourceLabel": "Automatically open the 'Update info' tab after updating the project",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-37"
+      ],
+      "canonicalContextIds": [
+        "DG-088",
+        "DG-WF-VCS-CLONE-001"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T37R6",
+      "sourceLabel": "Do not run Git commit hooks",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-37"
+      ],
+      "canonicalContextIds": [
+        "DG-088",
+        "DG-WF-VCS-CLONE-001"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T37R7",
+      "sourceLabel": "Branch name cleanup symbol",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-37"
+      ],
+      "canonicalContextIds": [
+        "DG-088",
+        "DG-WF-VCS-CLONE-001"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T37R8",
+      "sourceLabel": "Show branch names in the list of recent projects",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-37"
+      ],
+      "canonicalContextIds": [
+        "DG-088",
+        "DG-WF-VCS-CLONE-001"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "advanced-settings",
+      "rowKey": "T37R9",
+      "sourceLabel": "Show Git tab in Search Everywhere",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-ADVANCED-37"
+      ],
+      "canonicalContextIds": [
+        "DG-088",
+        "DG-WF-VCS-CLONE-001"
+      ],
+      "condition": null
+    },
+    {
+      "slug": "settings-tools-database-other",
+      "rowKey": "T1R1",
+      "sourceLabel": "Confirm cancellation for dialogs that modify schema",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-DATABASE-OTHER-001"
+      ],
+      "canonicalContextIds": [
+        "DG-078"
+      ],
+      "condition": null,
+      "expectedEffect": "Closing a modified schema dialog follows the selected confirmation policy."
+    },
+    {
+      "slug": "settings-tools-database-other",
+      "rowKey": "T2R1",
+      "sourceLabel": "Show preview of valid script when updating source text",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-DATABASE-OTHER-001"
+      ],
+      "canonicalContextIds": [
+        "DG-081"
+      ],
+      "condition": null,
+      "expectedEffect": "Submitting valid changed routine or view source follows the migration preview policy."
+    },
+    {
+      "slug": "settings-tools-database-other",
+      "rowKey": "T3R1",
+      "sourceLabel": "Suggest dumping DDL for new mappings",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-DATABASE-OTHER-001"
+      ],
+      "canonicalContextIds": [
+        "DG-WF-DDL-MAPPING-001"
+      ],
+      "condition": null,
+      "expectedEffect": "Adding a DDL mapping offers a dump only when the suggestion is enabled."
+    },
+    {
+      "slug": "settings-tools-database-other",
+      "rowKey": "T4R1",
+      "sourceLabel": "Generate context templates",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-DATABASE-OTHER-001"
+      ],
+      "canonicalContextIds": [
+        "DG-041"
+      ],
+      "condition": null,
+      "expectedEffect": "Generating a context template uses the selected existing or new query console."
+    },
+    {
+      "slug": "settings-tools-database-other",
+      "rowKey": "T5R1",
+      "sourceLabel": "Column patterns pane",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-DATABASE-OTHER-001"
+      ],
+      "canonicalContextIds": [
+        "DG-025"
+      ],
+      "condition": null,
+      "expectedEffect": "The virtual foreign-key column pattern editor follows the chosen pane option."
+    },
+    {
+      "slug": "settings-tools-database-other",
+      "rowKey": "T6R1",
+      "sourceLabel": "Default resolve mode for consoles",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-DATABASE-OTHER-001"
+      ],
+      "canonicalContextIds": [
+        "DG-032"
+      ],
+      "condition": null,
+      "expectedEffect": "A new console starts with the selected SQL object resolution mode."
+    },
+    {
+      "slug": "settings-tools-database-other",
+      "rowKey": "T7R1",
+      "sourceLabel": "Statement delimiter",
+      "kind": "setting-gap",
+      "candidateIds": [
+        "DG-UI-CAND-DATABASE-OTHER-001"
+      ],
+      "canonicalContextIds": [
+        "DG-045"
+      ],
+      "condition": null,
+      "expectedEffect": "SQL statement boundaries recognize the configured delimiter as well as semicolon."
+    }
+  ]
+}

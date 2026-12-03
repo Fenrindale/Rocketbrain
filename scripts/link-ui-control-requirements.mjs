@@ -8,7 +8,8 @@ const sources = {
   idea: 'docs/idea-ui-settings-controls-20261203.json',
   datagrip: 'docs/datagrip-ui-reference-controls-20261203.json',
   requirements: 'docs/requirements-coverage-ledger-20261202.json',
-  review: 'docs/ui-control-review-decisions-20261203.json'
+  review: 'docs/ui-control-review-decisions-20261203.json',
+  mixed: 'docs/ui-control-mixed-row-decisions-20261203.json'
 };
 const destination = path.join(root, 'docs/ui-control-requirement-links-20261203.json');
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -18,7 +19,8 @@ const read = relative => {
 };
 const loaded = Object.fromEntries(Object.entries(sources).map(([key, relative]) => [key, read(relative)]));
 const idea = loaded.idea.value, datagrip = loaded.datagrip.value,
-  requirements = loaded.requirements.value, review = loaded.review.value;
+  requirements = loaded.requirements.value, review = loaded.review.value,
+  mixed = loaded.mixed.value;
 if (idea.pageCount !== 4 || idea.controlRows !== 226 || datagrip.pageCount !== 141 ||
     datagrip.tableRows !== 1462 || requirements.sections.baselineFeatures.count !== 216 ||
     requirements.sections.workflowGroups.count !== 181 || requirements.sections.p0ScreenContracts.count !== 45) {
@@ -49,6 +51,19 @@ if (candidateIds.size !== review.gapCandidates.length ||
     [...candidateIds].some(id => canonicalIds.has(id))) {
   throw new Error('Gap candidate IDs are duplicated or collide with canonical IDs.');
 }
+if (mixed.schemaVersion !== 1 || mixed.source !== sources.datagrip ||
+    mixed.sourceSha256 !== loaded.datagrip.sha256 || mixed.candidateGroups.length !== 37 ||
+    mixed.decisions.length !== 145) {
+  throw new Error('The reviewed mixed-page row census changed.');
+}
+for (const candidate of mixed.candidateGroups) {
+  if (!candidate.id || candidateIds.has(candidate.id) || canonicalIds.has(candidate.id) ||
+      !candidate.title || !candidate.entry || !candidate.result ||
+      !Number.isInteger(candidate.sourceTable) || candidate.sourceTable < 1 || candidate.sourceTable > 37) {
+    throw new Error('Mixed-page candidate ID is missing or collides: ' + candidate.id);
+  }
+  candidateIds.add(candidate.id);
+}
 const reviewBySlug = new Map();
 const reviewKinds = new Set(['existing-exact-context', 'existing-partial-context',
   'distinct-gap', 'conditional-gap', 'conditional-scope-review', 'mixed-row-review',
@@ -77,6 +92,37 @@ for (const item of canonical.filter(item => item.id.startsWith('P0-SCREEN-'))) {
 const asOfficialUrl = url => url.replace(/\.md$/, '');
 const sourceRowKey = (pageId, rowId) => pageId + ':' + rowId;
 const legacyTokens = value => String(value || '').match(/\b(?:IDEA|DG|BOTH|P0)-[A-Z0-9-]+\b/g) || [];
+const mixedKinds = new Set(['setting-gap', 'conditional-setting-gap', 'platform-deferred-setting-gap']);
+const mixedSourceRows = new Map();
+for (const page of datagrip.pages.filter(page => ['advanced-settings', 'settings-tools-database-other'].includes(page.slug))) {
+  for (const row of page.rows) {
+    const id = sourceRowKey('DG-UI-' + page.slug, `T${row.table}R${row.row}`);
+    if (mixedSourceRows.has(id)) throw new Error('Duplicate mixed-page source row: ' + id);
+    mixedSourceRows.set(id, row);
+  }
+}
+const mixedById = new Map();
+for (const decision of mixed.decisions) {
+  const id = sourceRowKey('DG-UI-' + decision.slug, decision.rowKey);
+  const sourceRow = mixedSourceRows.get(id);
+  const candidateTable = mixed.candidateGroups.find(candidate => candidate.id === decision.candidateIds?.[0])?.sourceTable;
+  if (!sourceRow || mixedById.has(id) || sourceRow.label !== decision.sourceLabel ||
+      !mixedKinds.has(decision.kind) || !decision.candidateIds?.length ||
+      decision.candidateIds.some(candidateId => !candidateIds.has(candidateId)) ||
+      (decision.canonicalContextIds || []).some(contextId => !canonicalIds.has(contextId)) ||
+      (decision.kind !== 'setting-gap' && !decision.condition) ||
+      (decision.slug === 'advanced-settings' &&
+        (decision.candidateIds.length !== 1 || candidateTable !== sourceRow?.table)) ||
+      (decision.slug === 'settings-tools-database-other' &&
+        (decision.candidateIds.length !== 1 || decision.candidateIds[0] !== 'DG-UI-CAND-DATABASE-OTHER-001' ||
+          !decision.expectedEffect))) {
+    throw new Error('Unreviewed, duplicate or stale mixed-page row: ' + id);
+  }
+  mixedById.set(id, decision);
+}
+if (mixedSourceRows.size !== 145 || mixedById.size !== mixedSourceRows.size) {
+  throw new Error('All 145 mixed-page rows require an individual disposition.');
+}
 
 function linkedPage({ product, id, url, sourcePageSha256, priorDocumentVerdict, legacyTargets,
   rows, applicability, reviewDecision }) {
@@ -92,7 +138,19 @@ function linkedPage({ product, id, url, sourcePageSha256, priorDocumentVerdict, 
     const rowId = sourceRowKey(id, row.key);
     if (rowIds.has(rowId)) throw new Error('Duplicate UI row: ' + rowId);
     rowIds.add(rowId);
-    return { id: rowId, association, applicability };
+    const disposition = mixedById.get(rowId);
+    return {
+      id: rowId, association,
+      applicability: disposition ? disposition.kind === 'setting-gap' ? 'reviewed-core-setting'
+        : disposition.kind === 'platform-deferred-setting-gap' ? 'platform-deferred-review'
+          : 'conditional-review' : applicability,
+      ...(disposition ? { reviewedDisposition: {
+        kind: disposition.kind, candidateIds: disposition.candidateIds,
+        canonicalContextIds: disposition.canonicalContextIds || [],
+        condition: disposition.condition || null,
+        expectedEffect: disposition.expectedEffect || null
+      } } : {})
+    };
   });
   return { id, product, officialUrl: asOfficialUrl(url), sourcePageSha256,
     priorDocumentVerdict, canonicalContextIds, exactP0ScreenIds,
@@ -171,6 +229,11 @@ const output = {
     reviewedOriginalOrphanRows: 696,
     reviewedDisposition: reviewedCounts,
     applicabilityReviewRows: pages.flatMap(page => page.rows).filter(row => row.applicability !== 'not-assessed').length,
+    mixedRowDispositionRows: mixedById.size,
+    mixedCoreSettingRows: [...mixedById.values()].filter(decision => decision.kind === 'setting-gap').length,
+    mixedConditionalSettingRows: [...mixedById.values()].filter(decision => decision.kind === 'conditional-setting-gap').length,
+    mixedPlatformDeferredRows: [...mixedById.values()].filter(decision => decision.kind === 'platform-deferred-setting-gap').length,
+    mixedNewCandidateGroups: mixed.candidateGroups.length,
     directRowAcceptanceContracts: 0,
     installedPairedRows: 0
   },

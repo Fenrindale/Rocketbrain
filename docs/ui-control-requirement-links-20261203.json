@@ -18,6 +18,10 @@
     "review": {
       "path": "docs/ui-control-review-decisions-20261203.json",
       "sha256": "018df2cbcd087510c5db73f6cb242a2ce06201ec0ae4fd760a47eedd5d5f0b70"
+    },
+    "mixed": {
+      "path": "docs/ui-control-mixed-row-decisions-20261203.json",
+      "sha256": "fd6134a380a6937e8a1059d834548a9691e6a21a84379484b9abf71a584b88cf"
     }
   },
   "rowIdentity": "IDEA source Markdown line or DataGrip table and row position within a version-pinned official page",
@@ -71,6 +75,11 @@
       }
     },
     "applicabilityReviewRows": 470,
+    "mixedRowDispositionRows": 145,
+    "mixedCoreSettingRows": 89,
+    "mixedConditionalSettingRows": 55,
+    "mixedPlatformDeferredRows": 1,
+    "mixedNewCandidateGroups": 37,
     "directRowAcceptanceContracts": 0,
     "installedPairedRows": 0
   },
@@ -1381,692 +1390,2288 @@
         {
           "id": "DG-UI-advanced-settings:T1R1",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "conditional-review",
+          "reviewedDisposition": {
+            "kind": "conditional-setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-01"
+            ],
+            "canonicalContextIds": [
+              "IDEA-107"
+            ],
+            "condition": "Angular component language support enabled",
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T2R1",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "conditional-review",
+          "reviewedDisposition": {
+            "kind": "conditional-setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-02"
+            ],
+            "canonicalContextIds": [
+              "IDEA-113"
+            ],
+            "condition": "Custom theme installed",
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T3R1",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-03"
+            ],
+            "canonicalContextIds": [
+              "BOTH-WF-BOOKMARKS-001"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T3R2",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-03"
+            ],
+            "canonicalContextIds": [
+              "BOTH-WF-BOOKMARKS-001"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T4R1",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "conditional-review",
+          "reviewedDisposition": {
+            "kind": "conditional-setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-04"
+            ],
+            "canonicalContextIds": [
+              "IDEA-070"
+            ],
+            "condition": "Gradle support and project available",
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T4R2",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "conditional-review",
+          "reviewedDisposition": {
+            "kind": "conditional-setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-04"
+            ],
+            "canonicalContextIds": [
+              "IDEA-070"
+            ],
+            "condition": "Gradle support and project available",
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T4R3",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "conditional-review",
+          "reviewedDisposition": {
+            "kind": "conditional-setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-04"
+            ],
+            "canonicalContextIds": [
+              "IDEA-070"
+            ],
+            "condition": "Gradle support and project available",
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T5R1",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-05"
+            ],
+            "canonicalContextIds": [
+              "IDEA-007",
+              "DG-027"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T6R1",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "conditional-review",
+          "reviewedDisposition": {
+            "kind": "conditional-setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-06"
+            ],
+            "canonicalContextIds": [
+              "IDEA-095"
+            ],
+            "condition": "Supported code review integration enabled",
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T6R2",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "conditional-review",
+          "reviewedDisposition": {
+            "kind": "conditional-setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-06"
+            ],
+            "canonicalContextIds": [
+              "IDEA-095"
+            ],
+            "condition": "Supported code review integration enabled",
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T7R1",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "conditional-review",
+          "reviewedDisposition": {
+            "kind": "conditional-setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-07"
+            ],
+            "canonicalContextIds": [
+              "IDEA-097",
+              "IDEA-098"
+            ],
+            "condition": "WSL or Docker development environment available",
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T8R1",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "conditional-review",
+          "reviewedDisposition": {
+            "kind": "conditional-setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-08"
+            ],
+            "canonicalContextIds": [
+              "DG-072"
+            ],
+            "condition": "Scripted data loader supports the file format",
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T8R2",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-08"
+            ],
+            "canonicalContextIds": [
+              "DG-066"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T8R3",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "conditional-review",
+          "reviewedDisposition": {
+            "kind": "conditional-setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-08"
+            ],
+            "canonicalContextIds": [],
+            "condition": "Class symbol contributor available",
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T9R1",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "conditional-review",
+          "reviewedDisposition": {
+            "kind": "conditional-setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-09"
+            ],
+            "canonicalContextIds": [
+              "IDEA-080",
+              "IDEA-106"
+            ],
+            "condition": "Compatible debugger or browser debugging support enabled",
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T9R2",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "conditional-review",
+          "reviewedDisposition": {
+            "kind": "conditional-setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-09"
+            ],
+            "canonicalContextIds": [
+              "IDEA-106"
+            ],
+            "condition": "Browser debugger integration enabled",
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T10R1",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "conditional-review",
+          "reviewedDisposition": {
+            "kind": "conditional-setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-10"
+            ],
+            "canonicalContextIds": [
+              "IDEA-098"
+            ],
+            "condition": "Dev Container integration enabled",
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T10R2",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "conditional-review",
+          "reviewedDisposition": {
+            "kind": "conditional-setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-10"
+            ],
+            "canonicalContextIds": [
+              "IDEA-098"
+            ],
+            "condition": "Dev Container integration enabled",
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T10R3",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "conditional-review",
+          "reviewedDisposition": {
+            "kind": "conditional-setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-10"
+            ],
+            "canonicalContextIds": [
+              "IDEA-098"
+            ],
+            "condition": "Dev Container integration enabled",
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T10R4",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "conditional-review",
+          "reviewedDisposition": {
+            "kind": "conditional-setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-10"
+            ],
+            "canonicalContextIds": [
+              "IDEA-098"
+            ],
+            "condition": "Dev Container integration enabled",
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T11R1",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "conditional-review",
+          "reviewedDisposition": {
+            "kind": "conditional-setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-11"
+            ],
+            "canonicalContextIds": [
+              "IDEA-099"
+            ],
+            "condition": "Docker integration enabled",
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T11R2",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "conditional-review",
+          "reviewedDisposition": {
+            "kind": "conditional-setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-11"
+            ],
+            "canonicalContextIds": [
+              "IDEA-099"
+            ],
+            "condition": "Docker integration enabled",
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T11R3",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "conditional-review",
+          "reviewedDisposition": {
+            "kind": "conditional-setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-11"
+            ],
+            "canonicalContextIds": [
+              "IDEA-099"
+            ],
+            "condition": "Docker integration enabled",
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T11R4",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "conditional-review",
+          "reviewedDisposition": {
+            "kind": "conditional-setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-11"
+            ],
+            "canonicalContextIds": [
+              "IDEA-099"
+            ],
+            "condition": "Docker integration enabled",
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T11R5",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "conditional-review",
+          "reviewedDisposition": {
+            "kind": "conditional-setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-11"
+            ],
+            "canonicalContextIds": [
+              "IDEA-099"
+            ],
+            "condition": "Docker on a SELinux host",
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T12R1",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-12"
+            ],
+            "canonicalContextIds": [
+              "IDEA-005",
+              "IDEA-006",
+              "DG-096"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T12R2",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-12"
+            ],
+            "canonicalContextIds": [
+              "IDEA-005",
+              "IDEA-006",
+              "DG-096"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T12R3",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-12"
+            ],
+            "canonicalContextIds": [
+              "IDEA-005",
+              "IDEA-006",
+              "DG-096"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T12R4",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-12"
+            ],
+            "canonicalContextIds": [
+              "IDEA-005",
+              "IDEA-006",
+              "DG-096"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T12R5",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-12"
+            ],
+            "canonicalContextIds": [
+              "IDEA-005",
+              "IDEA-006",
+              "DG-096"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T12R6",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-12"
+            ],
+            "canonicalContextIds": [
+              "IDEA-005",
+              "IDEA-006",
+              "DG-096"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T12R7",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-12"
+            ],
+            "canonicalContextIds": [
+              "IDEA-005",
+              "IDEA-006",
+              "DG-096"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T12R8",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-12"
+            ],
+            "canonicalContextIds": [
+              "IDEA-005",
+              "IDEA-006",
+              "DG-096"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T12R9",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-12"
+            ],
+            "canonicalContextIds": [
+              "IDEA-005",
+              "IDEA-006",
+              "DG-096"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T12R10",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-12"
+            ],
+            "canonicalContextIds": [
+              "IDEA-005",
+              "IDEA-006",
+              "DG-096"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T12R11",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-12"
+            ],
+            "canonicalContextIds": [
+              "IDEA-005",
+              "IDEA-006",
+              "DG-096"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T12R12",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-12"
+            ],
+            "canonicalContextIds": [
+              "IDEA-005",
+              "IDEA-006",
+              "DG-096"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T13R1",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-13"
+            ],
+            "canonicalContextIds": [
+              "DG-039",
+              "DG-095"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T13R2",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-13"
+            ],
+            "canonicalContextIds": [
+              "DG-039"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T13R3",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "conditional-review",
+          "reviewedDisposition": {
+            "kind": "conditional-setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-13"
+            ],
+            "canonicalContextIds": [
+              "DG-039"
+            ],
+            "condition": "Detached editor window open",
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T13R4",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-13"
+            ],
+            "canonicalContextIds": [
+              "DG-039",
+              "DG-095"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T13R5",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-13"
+            ],
+            "canonicalContextIds": [
+              "DG-039",
+              "DG-095"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T13R6",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-13"
+            ],
+            "canonicalContextIds": [
+              "DG-039",
+              "DG-095"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T13R7",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-13"
+            ],
+            "canonicalContextIds": [
+              "DG-039",
+              "DG-095"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T14R1",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-14"
+            ],
+            "canonicalContextIds": [
+              "DG-038",
+              "BOTH-WF-FIND-REPLACE-001"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T14R2",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-14"
+            ],
+            "canonicalContextIds": [
+              "DG-038",
+              "BOTH-WF-FIND-REPLACE-001"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T14R3",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-14"
+            ],
+            "canonicalContextIds": [
+              "DG-038",
+              "BOTH-WF-FIND-REPLACE-001"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T15R1",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "conditional-review",
+          "reviewedDisposition": {
+            "kind": "conditional-setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-15"
+            ],
+            "canonicalContextIds": [
+              "DG-WF-VCS-CLONE-001"
+            ],
+            "condition": "GitHub host or account integration enabled",
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T16R1",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "conditional-review",
+          "reviewedDisposition": {
+            "kind": "conditional-setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-16"
+            ],
+            "canonicalContextIds": [
+              "IDEA-OFFICIAL-GAP-014"
+            ],
+            "condition": "GitHub Actions file support enabled",
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T17R1",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-17"
+            ],
+            "canonicalContextIds": [
+              "IDEA-004",
+              "IDEA-013",
+              "DG-094"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T17R2",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-17"
+            ],
+            "canonicalContextIds": [
+              "IDEA-004",
+              "IDEA-013",
+              "DG-094"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T17R3",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-17"
+            ],
+            "canonicalContextIds": [
+              "IDEA-004",
+              "IDEA-013",
+              "DG-094"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T17R4",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-17"
+            ],
+            "canonicalContextIds": [
+              "IDEA-004",
+              "IDEA-013",
+              "DG-094"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T18R1",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "conditional-review",
+          "reviewedDisposition": {
+            "kind": "conditional-setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-18"
+            ],
+            "canonicalContextIds": [
+              "IDEA-106"
+            ],
+            "condition": "JavaScript and TypeScript language support enabled",
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T18R2",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "conditional-review",
+          "reviewedDisposition": {
+            "kind": "conditional-setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-18"
+            ],
+            "canonicalContextIds": [
+              "IDEA-106"
+            ],
+            "condition": "JavaScript and TypeScript language support enabled",
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T18R3",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "conditional-review",
+          "reviewedDisposition": {
+            "kind": "conditional-setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-18"
+            ],
+            "canonicalContextIds": [
+              "IDEA-106"
+            ],
+            "condition": "JavaScript and TypeScript language support enabled",
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T18R4",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "conditional-review",
+          "reviewedDisposition": {
+            "kind": "conditional-setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-18"
+            ],
+            "canonicalContextIds": [
+              "IDEA-106"
+            ],
+            "condition": "JavaScript and TypeScript language support enabled",
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T18R5",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "conditional-review",
+          "reviewedDisposition": {
+            "kind": "conditional-setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-18"
+            ],
+            "canonicalContextIds": [
+              "IDEA-106"
+            ],
+            "condition": "JavaScript and TypeScript language support enabled",
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T18R6",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "conditional-review",
+          "reviewedDisposition": {
+            "kind": "conditional-setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-18"
+            ],
+            "canonicalContextIds": [
+              "IDEA-106"
+            ],
+            "condition": "JavaScript and TypeScript language support enabled",
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T19R1",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "conditional-review",
+          "reviewedDisposition": {
+            "kind": "conditional-setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-19"
+            ],
+            "canonicalContextIds": [
+              "IDEA-100"
+            ],
+            "condition": "Kubernetes integration enabled",
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T19R2",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "conditional-review",
+          "reviewedDisposition": {
+            "kind": "conditional-setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-19"
+            ],
+            "canonicalContextIds": [
+              "IDEA-100"
+            ],
+            "condition": "Kubernetes integration enabled",
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T19R3",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "conditional-review",
+          "reviewedDisposition": {
+            "kind": "conditional-setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-19"
+            ],
+            "canonicalContextIds": [
+              "IDEA-100"
+            ],
+            "condition": "Kubernetes integration enabled",
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T19R4",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "conditional-review",
+          "reviewedDisposition": {
+            "kind": "conditional-setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-19"
+            ],
+            "canonicalContextIds": [
+              "IDEA-100"
+            ],
+            "condition": "Kubernetes integration enabled",
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T19R5",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "conditional-review",
+          "reviewedDisposition": {
+            "kind": "conditional-setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-19"
+            ],
+            "canonicalContextIds": [
+              "IDEA-100"
+            ],
+            "condition": "Kubernetes integration enabled",
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T20R1",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "conditional-review",
+          "reviewedDisposition": {
+            "kind": "conditional-setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-20"
+            ],
+            "canonicalContextIds": [],
+            "condition": "Markdown language support enabled",
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T20R2",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "conditional-review",
+          "reviewedDisposition": {
+            "kind": "conditional-setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-20"
+            ],
+            "canonicalContextIds": [],
+            "condition": "Markdown language support enabled",
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T21R1",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "conditional-review",
+          "reviewedDisposition": {
+            "kind": "conditional-setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-21"
+            ],
+            "canonicalContextIds": [
+              "IDEA-102"
+            ],
+            "condition": "HTTP Client support enabled",
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T22R1",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-22"
+            ],
+            "canonicalContextIds": [
+              "IDEA-002",
+              "DG-WF-PROJECT-001"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T22R2",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-22"
+            ],
+            "canonicalContextIds": [
+              "IDEA-002",
+              "DG-WF-PROJECT-001"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T22R3",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-22"
+            ],
+            "canonicalContextIds": [
+              "IDEA-002",
+              "DG-WF-PROJECT-001"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T22R4",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-22"
+            ],
+            "canonicalContextIds": [
+              "IDEA-002",
+              "DG-WF-PROJECT-001"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T23R1",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "conditional-review",
+          "reviewedDisposition": {
+            "kind": "conditional-setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-23"
+            ],
+            "canonicalContextIds": [],
+            "condition": "Rails support enabled",
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T24R1",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "conditional-review",
+          "reviewedDisposition": {
+            "kind": "conditional-setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-24"
+            ],
+            "canonicalContextIds": [],
+            "condition": "Rake support enabled",
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T25R1",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-25"
+            ],
+            "canonicalContextIds": [
+              "IDEA-073",
+              "DG-NEW-COMPOUND-RUN"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T25R2",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-25"
+            ],
+            "canonicalContextIds": [
+              "IDEA-073",
+              "DG-NEW-COMPOUND-RUN"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T25R3",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-25"
+            ],
+            "canonicalContextIds": [
+              "IDEA-073",
+              "DG-NEW-COMPOUND-RUN"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T25R4",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-25"
+            ],
+            "canonicalContextIds": [
+              "IDEA-073",
+              "DG-NEW-COMPOUND-RUN"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T26R1",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "conditional-review",
+          "reviewedDisposition": {
+            "kind": "conditional-setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-26"
+            ],
+            "canonicalContextIds": [
+              "DG-010"
+            ],
+            "condition": "SSH consumer configured",
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T26R2",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "conditional-review",
+          "reviewedDisposition": {
+            "kind": "conditional-setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-26"
+            ],
+            "canonicalContextIds": [
+              "DG-010"
+            ],
+            "condition": "SSH consumer configured",
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T26R3",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "conditional-review",
+          "reviewedDisposition": {
+            "kind": "conditional-setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-26"
+            ],
+            "canonicalContextIds": [
+              "DG-010"
+            ],
+            "condition": "SSH consumer configured",
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T27R1",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-27"
+            ],
+            "canonicalContextIds": [
+              "IDEA-003",
+              "DG-022"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T27R2",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-27"
+            ],
+            "canonicalContextIds": [
+              "IDEA-003",
+              "DG-022"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T27R3",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-27"
+            ],
+            "canonicalContextIds": [
+              "IDEA-003",
+              "DG-022"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T27R4",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-27"
+            ],
+            "canonicalContextIds": [
+              "IDEA-003",
+              "DG-022"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T27R5",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-27"
+            ],
+            "canonicalContextIds": [
+              "IDEA-003",
+              "DG-022"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T27R6",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-27"
+            ],
+            "canonicalContextIds": [
+              "IDEA-003",
+              "DG-022"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T27R7",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "conditional-review",
+          "reviewedDisposition": {
+            "kind": "conditional-setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-27"
+            ],
+            "canonicalContextIds": [
+              "IDEA-003",
+              "DG-022"
+            ],
+            "condition": "Machine-learning ranking available",
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T27R8",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "conditional-review",
+          "reviewedDisposition": {
+            "kind": "conditional-setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-27"
+            ],
+            "canonicalContextIds": [
+              "IDEA-003",
+              "DG-022"
+            ],
+            "condition": "Machine-learning ranking available",
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T27R9",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "conditional-review",
+          "reviewedDisposition": {
+            "kind": "conditional-setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-27"
+            ],
+            "canonicalContextIds": [
+              "IDEA-003",
+              "DG-022"
+            ],
+            "condition": "Machine-learning ranking available",
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T27R10",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "conditional-review",
+          "reviewedDisposition": {
+            "kind": "conditional-setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-27"
+            ],
+            "canonicalContextIds": [
+              "IDEA-003",
+              "DG-022"
+            ],
+            "condition": "Semantic search model available",
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T27R11",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "conditional-review",
+          "reviewedDisposition": {
+            "kind": "conditional-setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-27"
+            ],
+            "canonicalContextIds": [
+              "IDEA-003",
+              "DG-022"
+            ],
+            "condition": "Semantic search model available",
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T27R12",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "conditional-review",
+          "reviewedDisposition": {
+            "kind": "conditional-setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-27"
+            ],
+            "canonicalContextIds": [
+              "IDEA-003",
+              "DG-022"
+            ],
+            "condition": "Semantic search model available",
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T27R13",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "conditional-review",
+          "reviewedDisposition": {
+            "kind": "conditional-setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-27"
+            ],
+            "canonicalContextIds": [
+              "IDEA-003",
+              "DG-022"
+            ],
+            "condition": "Class symbols and semantic search model available",
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T28R1",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-28"
+            ],
+            "canonicalContextIds": [
+              "BOTH-WF-FIND-REPLACE-001"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T29R1",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "conditional-review",
+          "reviewedDisposition": {
+            "kind": "conditional-setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-29"
+            ],
+            "canonicalContextIds": [
+              "IDEA-040"
+            ],
+            "condition": "Security analysis support enabled",
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T30R1",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-30"
+            ],
+            "canonicalContextIds": [
+              "DG-WF-PROJECT-001"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T31R1",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-31"
+            ],
+            "canonicalContextIds": [
+              "IDEA-033"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T32R1",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-32"
+            ],
+            "canonicalContextIds": [
+              "IDEA-101"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T32R2",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-32"
+            ],
+            "canonicalContextIds": [
+              "IDEA-101"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T32R3",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-32"
+            ],
+            "canonicalContextIds": [
+              "IDEA-101"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T32R4",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-32"
+            ],
+            "canonicalContextIds": [
+              "IDEA-101"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T32R5",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-32"
+            ],
+            "canonicalContextIds": [
+              "IDEA-101"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T32R6",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-32"
+            ],
+            "canonicalContextIds": [
+              "IDEA-101"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T32R7",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-32"
+            ],
+            "canonicalContextIds": [
+              "IDEA-101"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T32R8",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-32"
+            ],
+            "canonicalContextIds": [
+              "IDEA-101"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T32R9",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-32"
+            ],
+            "canonicalContextIds": [
+              "IDEA-101"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T32R10",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "conditional-review",
+          "reviewedDisposition": {
+            "kind": "conditional-setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-32"
+            ],
+            "canonicalContextIds": [
+              "IDEA-101"
+            ],
+            "condition": "SSH deployment workspace configured",
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T33R1",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "conditional-review",
+          "reviewedDisposition": {
+            "kind": "conditional-setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-33"
+            ],
+            "canonicalContextIds": [
+              "IDEA-084"
+            ],
+            "condition": "Test indexing support enabled",
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T33R2",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "conditional-review",
+          "reviewedDisposition": {
+            "kind": "conditional-setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-33"
+            ],
+            "canonicalContextIds": [
+              "IDEA-084"
+            ],
+            "condition": "Test indexing support enabled",
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T34R1",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-34"
+            ],
+            "canonicalContextIds": [
+              "DG-095"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T34R2",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-34"
+            ],
+            "canonicalContextIds": [
+              "DG-095"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T35R1",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "conditional-review",
+          "reviewedDisposition": {
+            "kind": "conditional-setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-35"
+            ],
+            "canonicalContextIds": [
+              "IDEA-113",
+              "DG-095",
+              "DG-096"
+            ],
+            "condition": "Windows or macOS host",
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T35R2",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-35"
+            ],
+            "canonicalContextIds": [
+              "IDEA-113",
+              "DG-095",
+              "DG-096"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T35R3",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "platform-deferred-review",
+          "reviewedDisposition": {
+            "kind": "platform-deferred-setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-35"
+            ],
+            "canonicalContextIds": [
+              "IDEA-113",
+              "DG-095",
+              "DG-096"
+            ],
+            "condition": "macOS host only; outside current Windows installed comparison",
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T35R4",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-35"
+            ],
+            "canonicalContextIds": [
+              "IDEA-113",
+              "DG-095",
+              "DG-096"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T35R5",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-35"
+            ],
+            "canonicalContextIds": [
+              "IDEA-113",
+              "DG-095",
+              "DG-096"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T35R6",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-35"
+            ],
+            "canonicalContextIds": [
+              "IDEA-113",
+              "DG-095",
+              "DG-096"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T35R7",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-35"
+            ],
+            "canonicalContextIds": [
+              "IDEA-113",
+              "DG-095",
+              "DG-096"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T35R8",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-35"
+            ],
+            "canonicalContextIds": [
+              "IDEA-113",
+              "DG-095",
+              "DG-096"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T36R1",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-36"
+            ],
+            "canonicalContextIds": [
+              "DG-088"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T36R2",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-36"
+            ],
+            "canonicalContextIds": [
+              "DG-088"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T36R3",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-36"
+            ],
+            "canonicalContextIds": [
+              "DG-088"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T36R4",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-36"
+            ],
+            "canonicalContextIds": [
+              "DG-088"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T36R5",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-36"
+            ],
+            "canonicalContextIds": [
+              "DG-088"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T36R6",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-36"
+            ],
+            "canonicalContextIds": [
+              "DG-088"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T36R7",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-36"
+            ],
+            "canonicalContextIds": [
+              "DG-088"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T36R8",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-36"
+            ],
+            "canonicalContextIds": [
+              "DG-088"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T36R9",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-36"
+            ],
+            "canonicalContextIds": [
+              "DG-088"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T36R10",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-36"
+            ],
+            "canonicalContextIds": [
+              "DG-088"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T37R1",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-37"
+            ],
+            "canonicalContextIds": [
+              "DG-WF-VCS-CLONE-001"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T37R2",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-37"
+            ],
+            "canonicalContextIds": [
+              "DG-088",
+              "DG-WF-VCS-CLONE-001"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T37R3",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-37"
+            ],
+            "canonicalContextIds": [
+              "DG-088",
+              "DG-WF-VCS-CLONE-001"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T37R4",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-37"
+            ],
+            "canonicalContextIds": [
+              "DG-088",
+              "DG-WF-VCS-CLONE-001"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T37R5",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-37"
+            ],
+            "canonicalContextIds": [
+              "DG-088",
+              "DG-WF-VCS-CLONE-001"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T37R6",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-37"
+            ],
+            "canonicalContextIds": [
+              "DG-088",
+              "DG-WF-VCS-CLONE-001"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T37R7",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-37"
+            ],
+            "canonicalContextIds": [
+              "DG-088",
+              "DG-WF-VCS-CLONE-001"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T37R8",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-37"
+            ],
+            "canonicalContextIds": [
+              "DG-088",
+              "DG-WF-VCS-CLONE-001"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         },
         {
           "id": "DG-UI-advanced-settings:T37R9",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-ADVANCED-37"
+            ],
+            "canonicalContextIds": [
+              "DG-088",
+              "DG-WF-VCS-CLONE-001"
+            ],
+            "condition": null,
+            "expectedEffect": null
+          }
         }
       ]
     },
@@ -9206,37 +10811,114 @@
         {
           "id": "DG-UI-settings-tools-database-other:T1R1",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-DATABASE-OTHER-001"
+            ],
+            "canonicalContextIds": [
+              "DG-078"
+            ],
+            "condition": null,
+            "expectedEffect": "Closing a modified schema dialog follows the selected confirmation policy."
+          }
         },
         {
           "id": "DG-UI-settings-tools-database-other:T2R1",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-DATABASE-OTHER-001"
+            ],
+            "canonicalContextIds": [
+              "DG-081"
+            ],
+            "condition": null,
+            "expectedEffect": "Submitting valid changed routine or view source follows the migration preview policy."
+          }
         },
         {
           "id": "DG-UI-settings-tools-database-other:T3R1",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-DATABASE-OTHER-001"
+            ],
+            "canonicalContextIds": [
+              "DG-WF-DDL-MAPPING-001"
+            ],
+            "condition": null,
+            "expectedEffect": "Adding a DDL mapping offers a dump only when the suggestion is enabled."
+          }
         },
         {
           "id": "DG-UI-settings-tools-database-other:T4R1",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-DATABASE-OTHER-001"
+            ],
+            "canonicalContextIds": [
+              "DG-041"
+            ],
+            "condition": null,
+            "expectedEffect": "Generating a context template uses the selected existing or new query console."
+          }
         },
         {
           "id": "DG-UI-settings-tools-database-other:T5R1",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-DATABASE-OTHER-001"
+            ],
+            "canonicalContextIds": [
+              "DG-025"
+            ],
+            "condition": null,
+            "expectedEffect": "The virtual foreign-key column pattern editor follows the chosen pane option."
+          }
         },
         {
           "id": "DG-UI-settings-tools-database-other:T6R1",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-DATABASE-OTHER-001"
+            ],
+            "canonicalContextIds": [
+              "DG-032"
+            ],
+            "condition": null,
+            "expectedEffect": "A new console starts with the selected SQL object resolution mode."
+          }
         },
         {
           "id": "DG-UI-settings-tools-database-other:T7R1",
           "association": "orphan-unmapped",
-          "applicability": "mixed-vendor-plugin-review"
+          "applicability": "reviewed-core-setting",
+          "reviewedDisposition": {
+            "kind": "setting-gap",
+            "candidateIds": [
+              "DG-UI-CAND-DATABASE-OTHER-001"
+            ],
+            "canonicalContextIds": [
+              "DG-045"
+            ],
+            "condition": null,
+            "expectedEffect": "SQL statement boundaries recognize the configured delimiter as well as semicolon."
+          }
         }
       ]
     },
