@@ -12,6 +12,7 @@ const { lexJava } = require('../src/spring/java');
 const { browserRuntime } = require('./helpers/browser-runtime');
 
 const [executable, evidenceParent] = process.argv.slice(2);
+const checkLongHoverClick = process.env.RB_NAV_LONG_HOVER_CLICK === '1';
 const pointer = process.env.ROCKETBRAIN_PRIVATE_JAVA_FIXTURE_POINTER;
 assert.ok(executable && evidenceParent && pointer,
   'Usage: set ROCKETBRAIN_PRIVATE_JAVA_FIXTURE_POINTER to a private pointer, then pass installed exe and ignored evidence directory.');
@@ -374,7 +375,7 @@ async function main() {
     const ordered = choices.map((choice, caseIndex) => ({ choice, caseIndex }))
       .sort((left, right) => priority.indexOf(left.choice.category) - priority.indexOf(right.choice.category));
     for (const [sequence, { caseIndex, choice }] of ordered.entries()) {
-      let stage = 'open', hover = 0;
+      let stage = 'open', hover = 0, longHoverClick = null;
       try {
         fs.writeFileSync(commandFile + '.' + String(sequence).padStart(8, '0') + '.json',
           JSON.stringify({ sequence, caseIndex }), { flag: 'wx' });
@@ -444,8 +445,7 @@ async function main() {
         const destination = await waitFor(() => {
           const state = readMonitor();
           if (!state?.activeUri || !equalUri(state.activeUri, choice.targetUri)) return null;
-          return choice.category !== 'same-file' ||
-            state.activeLine === choice.targetLine &&
+          return state.activeLine === choice.targetLine &&
             Math.abs(state.activeCharacter - choice.targetCharacter) <= 3 ? state : null;
         }, 15000, 'Ctrl+click did not open the resolved Java definition.');
         stage = 'back';
@@ -457,6 +457,7 @@ async function main() {
             Math.abs(state.activeCharacter - choice.character) <= 3 ? state : null;
         }, 10000, 'Ctrl+Alt+Left did not return to the Java call.');
         stage = 'hover';
+        await page.mouse.move(5, 5);
         const hoverPoint = await clickPoint(page, choice);
         await page.keyboard.down('Control');
         try {
@@ -464,14 +465,49 @@ async function main() {
           await delay(600);
           hover = await page.evaluate(() => document.querySelectorAll('.editor-instance .view-line .goto-definition-link').length);
           await page.screenshot({ path: path.join(evidence, 'hover-' + caseIndex + '.png') });
+          if (checkLongHoverClick) {
+            stage = 'long-hover-click';
+            const hit = await page.evaluate(({ x, y }) => {
+              const element = document.elementFromPoint(x, y);
+              const root = document.querySelector('.monaco-workbench.rb-workbench');
+              const card = document.querySelector('.monaco-editor .monaco-resizable-hover');
+              return { insideHover: Boolean(element?.closest('.monaco-hover, .content-hover')),
+                insideEditor: Boolean(element?.closest('.monaco-editor')),
+                rootHasDefinitionLink: Boolean(root?.matches(':has(.editor-instance .goto-definition-link)')),
+                cardInsideWorkbench: Boolean(card && root?.contains(card)),
+                cardPointerEvents: card ? getComputedStyle(card).pointerEvents : null };
+            }, hoverPoint);
+            await page.evaluate(() => { window.__rbNavigationEvents = []; });
+            await page.mouse.click(hoverPoint.x, hoverPoint.y);
+            const events = await page.evaluate(() => window.__rbNavigationEvents || []);
+            longHoverClick = { hit, tokenDown: events.some(event => event.type === 'mousedown' &&
+              event.ctrl && event.tokenHit && !event.insideHover) };
+          }
         } finally { await page.keyboard.up('Control'); }
+        if (checkLongHoverClick) {
+          assert.ok(longHoverClick?.tokenDown, 'Long-hover Ctrl+click did not land on the method token.');
+          await waitFor(() => {
+            const state = readMonitor();
+            return state?.activeUri && equalUri(state.activeUri, choice.targetUri) &&
+              state.activeLine === choice.targetLine &&
+              Math.abs(state.activeCharacter - choice.targetCharacter) <= 3;
+          }, 15000, 'Long-hover Ctrl+click did not open the resolved definition.');
+          await page.keyboard.press('Control+Alt+ArrowLeft');
+          await waitFor(() => {
+            const state = readMonitor();
+            return state?.activeUri && equalUri(state.activeUri, pathToFileURL(choice.file).href) &&
+              state.activeLine === choice.line;
+          }, 10000, 'Back did not return after long-hover Ctrl+click.');
+        }
         const passed = back.activeLine === choice.line;
         results.push({ category: choice.category, passed, hoverLink: hover > 0,
+          longHoverClick,
           reachedDefinition: true, navigationBack: true,
           sourceLineRestored: back.activeLine === choice.line,
           targetScheme: choice.targetUri.split(':')[0], targetLine: destination.activeLine });
       } catch (error) {
         results.push({ category: choice.category, passed: false, stage,
+          longHoverClick,
           hoverLink: hover > 0, targetScheme: choice.targetUri.split(':')[0],
           activeScheme: readMonitor()?.activeUri?.split(':')[0] || null,
           error: String(error.message || error).slice(0, 250) });
@@ -481,6 +517,7 @@ async function main() {
     const clickReport = {
       desktopVersion: product.rocketbrainDesktop?.version,
       extensionVersion: product.rocketbrainDesktop?.extensionVersion,
+      longHoverClickChecked: checkLongHoverClick,
       trackedFiles: tracked.length, trackedJava: javaPaths.length,
       initialJavaProjects: ready.projects, initialSourceRoots: ready.sourceRoots,
       attemptedCandidates: ready.attemptedCandidates,
