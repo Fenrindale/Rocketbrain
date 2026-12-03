@@ -5973,9 +5973,11 @@
       "currentSourceProgress": {
         "state": "partial-source-wired",
         "evidence": [
+          "src/db/datagrip-default-project.js",
           "src/db/datagrip-projects-vscode.js",
           "src/db/datagrip-files-vscode.js",
           "desktop/workbench/rocketbrainTitlebar.ts",
+          "test/datagrip-default-project.test.js",
           "test/datagrip-projects-vscode.test.js",
           "test/datagrip-files-vscode.test.js"
         ]

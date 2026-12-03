@@ -10,12 +10,26 @@ const project = path.join(root, 'existing');
 const attached = path.join(root, 'attached');
 
 function host({ folders = [], picks = [], dialogs = [], inputs = [], dataGrip = true,
-  trusted = true, openFolderResult, onOpenFolder, gitAvailable = true, gitInitFailure } = {}) {
+  trusted = true, openFolderResult, onOpenFolder, gitAvailable = true, gitInitFailure,
+  withDefaultProject = false, detachAnswer = 'Detach' } = {}) {
   let currentDataGripMode = dataGrip;
   const files = new Set([root, project, attached, path.join(attached, '.git')]);
   const state = new Map(), workspaceState = new Map(), commandsRegistered = new Map();
   const calls = { opened: [], attached: [], created: [], initialized: [], pickTitles: [], dialogOptions: [],
-    errors: [], information: [], gitOpened: [] };
+    errors: [], information: [], gitOpened: [], detachWarnings: [] };
+  const defaultDirectories = [];
+  const defaultProject = withDefaultProject ? {
+    async read() { return { attachedDirectories: [...defaultDirectories] }; },
+    async attach(directory) {
+      if (defaultDirectories.includes(directory)) return { state: 'already-attached', directory };
+      defaultDirectories.push(directory);
+      return { state: 'attached-default', directory };
+    },
+    async detach(directory) {
+      defaultDirectories.splice(defaultDirectories.indexOf(directory), 1);
+      return { state: 'detached-default', directory };
+    }
+  } : undefined;
   const mapped = new Set();
   const uri = value => ({ scheme: 'file', authority: '', query: '', fragment: '', fsPath: value,
     toString() { return 'file:///' + value.replaceAll('\\', '/'); } });
@@ -52,7 +66,8 @@ function host({ folders = [], picks = [], dialogs = [], inputs = [], dataGrip = 
         return item;
       },
       async showErrorMessage(message) { calls.errors.push(message); },
-      async showInformationMessage(message) { calls.information.push(message); }
+      async showInformationMessage(message) { calls.information.push(message); },
+      async showWarningMessage(message) { calls.detachWarnings.push(message); return detachAnswer; }
     },
     commands: {
       registerCommand(id, action) { commandsRegistered.set(id, action); return { dispose() { commandsRegistered.delete(id); } }; },
@@ -88,13 +103,14 @@ function host({ folders = [], picks = [], dialogs = [], inputs = [], dataGrip = 
       files.add(value);
     }
   };
-  const api = registerDataGripProjects(context, vscode, { fileSystem, isDataGripMode: () => currentDataGripMode,
+  const api = registerDataGripProjects(context, vscode, { fileSystem, defaultProject,
+    isDataGripMode: () => currentDataGripMode,
     async gitInit(directory) {
       calls.initialized.push(directory);
       if (gitInitFailure) throw gitInitFailure;
       files.add(path.join(directory, '.git'));
     } });
-  return { api, context, vscode, uri, files, calls, mapped, commandsRegistered,
+  return { api, context, vscode, uri, files, calls, mapped, commandsRegistered, defaultDirectories,
     setDataGripMode(value) { currentDataGripMode = value; } };
 }
 
@@ -131,6 +147,33 @@ test('Attach adds a workspace folder in the current window and does not list it 
   assert.deepEqual(ui.calls.opened, []);
   assert.deepEqual(ui.api.recentUris(), []);
   assert.equal((await ui.api.openProjectUri(ui.uri(attached), 'attach')).state, 'already-attached');
+});
+
+test('blank DataGrip default attaches a directory into its persisted project instead of opening another window', async () => {
+  const ui = host({ withDefaultProject: true, dialogs: [[{ scheme: 'file', fsPath: project,
+    toString: () => project }]], picks: ['attach'] });
+  const result = await ui.api.openProject();
+  assert.equal(result.state, 'attached-default');
+  assert.deepEqual(ui.defaultDirectories, [project]);
+  assert.deepEqual(ui.calls.opened, []);
+  assert.deepEqual(ui.calls.attached, []);
+  assert.deepEqual(ui.api.recentUris(), []);
+  const selected = { kind: 'defaultAttachedRoot', resourceUri: ui.uri(project) };
+  assert.deepEqual(await ui.api.detachDefaultDirectory(selected), { state: 'detached-default', directory: project });
+  assert.deepEqual(ui.defaultDirectories, []);
+  assert.equal(ui.files.has(project), true, 'detaching keeps the directory on disk');
+});
+
+test('default attachment cancellation and stale detach leave the project untouched', async () => {
+  const ui = host({ withDefaultProject: true, detachAnswer: null, dialogs: [[{ scheme: 'file',
+    fsPath: project, toString: () => project }]], picks: ['attach'] });
+  assert.equal((await ui.api.openProject()).state, 'attached-default');
+  const target = { kind: 'defaultAttachedRoot', resourceUri: ui.uri(project) };
+  assert.deepEqual(await ui.api.detachDefaultDirectory(target), { state: 'cancelled' });
+  assert.deepEqual(ui.defaultDirectories, [project]);
+  await assert.rejects(ui.api.detachDefaultDirectory({ kind: 'defaultAttachedRoot',
+    resourceUri: ui.uri(attached) }), /no longer attached/);
+  assert.deepEqual(ui.defaultDirectories, [project]);
 });
 
 test('New Project creates one empty directory only after a valid location, name and placement', async () => {

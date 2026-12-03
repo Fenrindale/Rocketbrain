@@ -1,5 +1,7 @@
 # 요구사항 전수 원장
 
+0.57 [DataGrip 기본 프로젝트 첨부 목록 소스](datagrip-default-project-057-source.md)은 `P0-SCREEN-032/033`에 기본 Files 트리·파일 기반 첨부·Detach·새 인스턴스 복원의 제한 경로를 추가한다. 데이터 소스 프로젝트 소유권, 원본 `default`의 실제 수명, 설치본 화면·입력은 미검증이다. 선택 화면 **45개·315관문, 동일 조건 완료 0/315**를 유지한다.
+
 0.56 [DataGrip 가상 default VCS 후보](datagrip-default-vcs-056-source.md)는 폴더 없는 첫 실행 완료 상태에서 Alt+Backtick의 안내·New/Open Project 경로를 추가했다. 폴더 없는 Enable/Git 초기화는 차단한다. 원본 `default`의 디스크 수명과 실제 팝업, Rocketbrain 설치본 키 입력은 아직 관찰하지 않았으므로 선택 화면 **45개·315관문, 설치본 완료 0/315**는 그대로다.
 
 0.56 [JetBrains 설정 가져오기 소스 후보](first-run-jetbrains-exported-style-056.md)는 `BOTH-WF-FIRST-RUN-001`과 `P0-SCREEN-031/032`의 JetBrains 선택이 안내 문구로 끝나던 경로를 내보낸 EditorConfig의 명시적 선택·항목별 미리보기·적용으로 넓혔다. 설치된 이전 IDE의 자동 탐색과 설정 ZIP 전체 가져오기는 아직 없다. 화면 동일 조건 수락 **0/315**는 그대로다.

@@ -853,7 +853,7 @@
         "result": "Selected settings or defaults lead to a usable Home"
       },
       "sourceStatus": "partial",
-      "largestGap": "The JetBrains branch says automatic import is unavailable; there is no prior-IDE item selection or applied JetBrains keymap/settings result.",
+      "largestGap": "A user-selected exported EditorConfig can apply a few global code-style preferences; prior-IDE discovery, full item selection and keymap/settings import remain absent.",
       "nextTask": "Observe fresh IDEA profiles and implement the selected JetBrains import and Home transitions before claiming this screen.",
       "priority": 1,
       "currentSource": {
@@ -884,7 +884,7 @@
         },
         "surface": {
           "status": "partial",
-          "finding": "The JetBrains choice displays an unavailable message; VS Code editor-setting preview is the only implemented import."
+          "finding": "The JetBrains choice previews only supported global values from a user-selected exported EditorConfig; prior IDE settings are not discovered."
         },
         "inputCancel": {
           "status": "bounded",
@@ -892,11 +892,11 @@
         },
         "error": {
           "status": "partial",
-          "finding": "VS Code inspection/apply errors appear; JetBrains import error and retry cannot occur."
+          "finding": "VS Code and exported EditorConfig import errors appear; full JetBrains settings import errors have no route."
         },
         "success": {
           "status": "partial",
-          "finding": "Skip reveals Home, and selected VS Code editor settings can apply; JetBrains settings cannot apply."
+          "finding": "Skip reveals Home, and selected VS Code or exported global code-style settings can apply; full JetBrains settings cannot."
         },
         "restart": {
           "status": "bounded",
@@ -914,8 +914,8 @@
         "result": "Selected settings or defaults lead to a usable default project"
       },
       "sourceStatus": "partial",
-      "largestGap": "Per-mode first-run state and a virtual default context exist; prior DataGrip settings import and a file-backed default project with durable database assets remain absent.",
-      "nextTask": "Observe fresh DataGrip profiles and implement selected settings import, a durable default project and Welcome tab transition.",
+      "largestGap": "Per-mode first-run state and a default Files tree with a file-backed attachment list exist; prior DataGrip settings import, project-scoped data sources and full default project lifecycle remain absent.",
+      "nextTask": "Observe fresh DataGrip profiles, then compare selected settings import, default Files/attachment behavior and the Welcome transition in both installed apps.",
       "priority": 1,
       "currentSource": {
         "entry": {
@@ -931,7 +931,7 @@
         "result": {
           "path": "desktop/workbench/rocketbrainTitlebar.ts",
           "symbol": "completeFirstRun",
-          "behavior": "Shows a virtual default context and Welcome to DataGrip surface after the DataGrip-mode choice."
+          "behavior": "Shows a default header and Welcome to DataGrip surface after the DataGrip-mode choice; Files has a separate durable attachment list."
         }
       },
       "sourceGateAudit": {
@@ -941,11 +941,11 @@
         },
         "enablement": {
           "status": "partial",
-          "finding": "Prior DataGrip versions are not detected; the virtual default context has no file-backed project identity."
+          "finding": "Prior DataGrip versions are not detected; the default Files context has a file-backed attachment record but no project-scoped database assets."
         },
         "surface": {
           "status": "partial",
-          "finding": "JetBrains import is unavailable; the post-skip Welcome surface is a virtual default context, not a full DataGrip project."
+          "finding": "The post-skip Welcome surface identifies default; its Files tree and attached folders have a durable local record, but this is not a full DataGrip project."
         },
         "inputCancel": {
           "status": "bounded",
@@ -953,15 +953,15 @@
         },
         "error": {
           "status": "partial",
-          "finding": "VS Code import errors are shown; DataGrip settings import failures have no route."
+          "finding": "VS Code and exported EditorConfig errors are shown; full DataGrip settings import failures have no route."
         },
         "success": {
           "status": "partial",
-          "finding": "Skip reveals Welcome to DataGrip with a default header; selected prior settings and a durable project are not produced."
+          "finding": "Skip reveals Welcome to DataGrip with a default header; opening Files creates the default attachment record, but selected prior settings and project-scoped data sources are not produced."
         },
         "restart": {
           "status": "partial",
-          "finding": "The database-mode choice survives restart and old profiles remain completed; virtual default assets are not file-backed."
+          "finding": "The database-mode choice and default Files attachment list survive restart in source tests; full project data-source ownership is not modeled."
         }
       },
       "hostEvidence": [],
@@ -975,8 +975,8 @@
         "result": "Selected project or attached directory opens in the intended window"
       },
       "sourceStatus": "partial",
-      "largestGap": "Project placement and recent selection use Quick Pick/OS dialogs, without the reference project dialog, grouping or verified Files-tree attach ownership.",
-      "nextTask": "Compare the DataGrip project/widget and attach decisions in installed apps; build the missing dialog and Files result.",
+      "largestGap": "Project placement and recent selection use Quick Pick/OS dialogs. Blank default attachment now persists into Files, but the reference project dialog, project-scoped data sources and installed result remain unverified.",
+      "nextTask": "Compare DataGrip project/widget placement and default attachment in installed apps; build the missing dialog and full project ownership model.",
       "priority": 2,
       "currentSource": {
         "entry": {
@@ -992,7 +992,7 @@
         "result": {
           "path": "src/db/datagrip-projects-vscode.js",
           "symbol": "openProjectUri",
-          "behavior": "Opens a folder or adds one workspace folder."
+          "behavior": "Opens a folder, adds a workspace folder or records an attachment in the default Files tree."
         }
       },
       "sourceGateAudit": {
@@ -1002,7 +1002,7 @@
         },
         "enablement": {
           "status": "bounded",
-          "finding": "New validates names and existing folders; Attach requires a current project."
+          "finding": "New validates names and existing folders; Attach accepts an opened project or the file-backed default attachment list."
         },
         "surface": {
           "status": "partial",
@@ -1018,11 +1018,11 @@
         },
         "success": {
           "status": "partial",
-          "finding": "Open/Attach call vscode.openFolder or updateWorkspaceFolders, but the intended Files-tree/project result is unpaired."
+          "finding": "Open uses vscode.openFolder; Attach uses updateWorkspaceFolders for opened projects or saves a default Files attachment. The installed result is unpaired."
         },
         "restart": {
           "status": "partial",
-          "finding": "Recent paths and last database mode persist; attached folder grouping and reopen policy are not modeled."
+          "finding": "Recent paths, last database mode and default attached folders persist in source tests; opened-project grouping and reopen policy remain unmodeled."
         }
       },
       "hostEvidence": [],
