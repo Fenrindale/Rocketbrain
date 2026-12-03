@@ -108,7 +108,7 @@ MariaDB·MySQL·PostgreSQL·Microsoft SQL Server·LocalDB·Oracle·SQLite의 연
 
 잠금 해제된 원본 IntelliJ에서 Craft CLI로 상단 톱니의 `Settings…`를 눌러 Appearance, Keymap, Editor > General > Appearance 세 페이지와 변경 없는 Cancel을 직접 확인했다. 후속 격리 프로필에서는 `Ctrl+Alt+S`로 Settings가 열렸고 Main menu 선택의 Cancel·Apply·재시작 보존, Project 옵션의 View Mode 다섯 항목을 확인했다. Editor Tabs와 다른 도구창 모드의 전환 결과는 아직 보지 않았다. 이 관찰을 0.41 설치본의 전체 동등성으로 계산하지 않는다. [첫 원본 설정 관찰](idea-settings-cli-observation-20261203.md) · [후속 View/Settings 관찰](idea-view-settings-cli-followup-20261203.md)
 
-Windows 기본 키맵의 과거 400개는 공식 요약 범위이며 전체 키 수가 아니다. 요약 밖 공식 후보 34개 중 대상 입력 경로 8개가 소스에서 확인됐고 26개는 조사한 경로에서 찾지 못했다. 현재 설치본에서 400개 전체를 같은 화면·결과로 다시 검증한 수는 0개다. [키맵 잔여 감사](keymap-context-gap-20261203.md)
+Windows 기본 키맵의 과거 400개는 공식 요약 범위이며 전체 키 수가 아니다. 요약 밖 공식 후보 34개 중 대상 입력 경로 15개를 제한된 소스 문맥에서 확인했고 19개는 조사한 경로에서 찾지 못했다. 이번 0.50 소스에는 Java 편집기의 타입 계층 `Ctrl+H`와 호출 계층 `Ctrl+Alt+H`를 기존 명령에 연결했다. 이전 감사에서 빠졌던 다섯 경로는 이미 소스에 있었으므로 새 구현으로 세지 않는다. 현재 설치본에서 400개 전체를 같은 화면·결과로 다시 검증한 수는 0개다. [키맵 잔여 감사](keymap-context-gap-20261203.md)
 
 P0 화면 45개의 현재 **소스 경로**는 진입점·화면·결과가 제한된 범위에서 있는 것 13개, 주 화면 또는 결과가 빠진 것 17개, 새 계약의 소스 미평가 15개로 판정했다. 이는 설치본 동등성 수치가 아니다. 기존 소스에는 Project 미리보기, Search Everywhere, Settings/Plugins, Java Debug·Test Results·Git Log·Commit·Maven·Gradle, DataGrip Services·탐색기·쿼리 콘솔 파일·Query Plan 화면을 연결했다. [화면별 소스 감사](p0-source-gap-audit-20261202.json) · [가져오기→탐색 연속 검수표](idea-import-navigation-journey-audit-20261203.md)
 

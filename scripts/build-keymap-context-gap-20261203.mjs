@@ -22,14 +22,30 @@ function sourceLine(file, needle) {
 }
 
 const ownedRoute = {
+  'KX-I-003': sourceLine('desktop/keyboard-defaults.cjs', "['ctrl+h', 'rocketbrain.java.typeHierarchy', javaHierarchy]"),
+  'KX-I-005': sourceLine('desktop/keyboard-defaults.cjs', "['ctrl+alt+h', 'rocketbrain.java.callHierarchy', javaHierarchy]"),
+  'KX-I-006': sourceLine('desktop/keyboard-defaults.cjs', "['ctrl+shift+f10', 'rocketbrain.java.runTestAtContext', javaContextLaunch]"),
+  'KX-D-001': sourceLine('desktop/keyboard-defaults.cjs', "['ctrl+alt+shift+g', 'rocketbrain.db.explorer.copyDdl'"),
+  'KX-D-002': sourceLine('desktop/keyboard-defaults.cjs', "['ctrl+alt+shift+b', 'rocketbrain.db.explorer.ddlToConsole', liveTable"),
   'KX-D-004': sourceLine('package.json', '"command": "rocketbrain.db.explorer.diagram", "key": "ctrl+alt+shift+u"'),
   'KX-D-005': sourceLine('package.json', '"command": "rocketbrain.db.explorer.diagramPopup", "key": "ctrl+alt+u"'),
+  'KX-D-006': sourceLine('desktop/keyboard-defaults.cjs', "['ctrl+shift+f5', 'rocketbrain.db.explorer.forceRefresh'"),
   'KX-D-007': sourceLine('src/ui/results.js', "if (key === 'delete') action = () => row?.querySelector('button[aria-label^=\"Delete \"]')?.click()"),
   'KX-D-008': sourceLine('src/ui/results.js', "else if (key === 'y') action = () => row?.querySelector('button[aria-label^=\"Delete \"]')?.click()"),
   'KX-D-009': sourceLine('src/ui/results.js', "else if (key === 'arrowup') action = () => { if (!$('browse-tools').hidden) $('page-previous').click(); }"),
   'KX-D-010': sourceLine('src/ui/results.js', "else if (key === 'arrowdown') action = () => { if (!$('browse-tools').hidden) $('page-next').click(); }"),
+  'KX-D-012': sourceLine('desktop/keyboard-defaults.cjs', "['ctrl+d', 'rocketbrain.connections.duplicateSelectedSource', savedSource]"),
   'KX-D-019': sourceLine('src/ui/results.js', "else if (key === 'f4' && !event.shiftKey) action = () => row?.querySelector('button[aria-label^=\"Open related rows \"]')?.click()"),
   'KX-D-023': sourceLine('desktop/keyboard-defaults.cjs', "['ctrl+\`', 'rocketbrain.desktop.quickSwitchScheme'")
+};
+const boundedContext = {
+  'KX-I-003': 'Focused trusted Java file in IntelliJ mode; Project tree selection and Hierarchy tool-window parity remain unverified.',
+  'KX-I-005': 'Focused trusted Java file in IntelliJ mode; field and Project tree selection and Hierarchy tool-window parity remain unverified.',
+  'KX-I-006': 'Focused Java file test context only; Structure and Project tree selection are not routed by this key.',
+  'KX-D-001': 'MySQL-family Database Explorer with a selected saved source or live table; other object kinds remain unverified.',
+  'KX-D-002': 'MySQL-family Database Explorer with a selected live table only; the observed source-node input had no visible effect.',
+  'KX-D-006': 'MySQL-family Database Explorer with a selected data source; installed behavior is not inferred from the source key.',
+  'KX-D-012': 'One saved data source selected in Database Explorer or Connections; clone review remains a separate action.'
 };
 
 const desktopBindings = desktopLines.flatMap((line, index) => {
@@ -54,13 +70,15 @@ const candidates = source.candidates.map(candidate => {
     targetContextOwnedRoute: ownedRoute[candidate.id]
       ? 'located-in-source-bounded-context' : 'not-located-in-inspected-owned-routes',
     ...(ownedRoute[candidate.id] && { route: ownedRoute[candidate.id] }),
+    ...(boundedContext[candidate.id] && { boundedContext: boundedContext[candidate.id] }),
     sameKeyOwnedBindings,
     originalInstalledResult: 'not-observed', currentInstalledResult: 'not-replayed',
     pairedSameConditions: 'not-observed'
   };
 });
 const existingIds = new Set(candidates.map(item => item.id));
-if (Object.keys(ownedRoute).length !== 8 || Object.keys(ownedRoute).some(id => !existingIds.has(id))) {
+if (Object.keys(ownedRoute).length !== 15 || Object.keys(ownedRoute).some(id => !existingIds.has(id)) ||
+    Object.keys(boundedContext).some(id => !ownedRoute[id])) {
   throw Error('A source route no longer matches the official candidate list.');
 }
 

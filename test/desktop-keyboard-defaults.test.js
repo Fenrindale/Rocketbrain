@@ -374,6 +374,26 @@ test('IDE keys route by active editor, focused database object, and Java debug s
   expectRule('shift+enter', 'rocketbrain.java.workbench.runAnythingDebug', /inQuickInput.*runAnythingVisible.*intellij.*isWorkspaceTrusted/);
 });
 
+test('Java hierarchy keys require a focused Java editor and leave DataGrip replace alone', () => {
+  const rules = evaluateProfile(false);
+  for (const [shortcut, command] of [
+    ['ctrl+h', 'rocketbrain.java.typeHierarchy'],
+    ['ctrl+alt+h', 'rocketbrain.java.callHierarchy']
+  ]) {
+    const rows = rules.filter(row => row[0] === shortcut && row[1] === command);
+    assert.equal(rows.length, 1, command);
+    const when = rows[0][2];
+    for (const condition of ['editorTextFocus', '!listFocus', 'rocketbrain.workspaceMode == intellij',
+      'editorLangId == java', 'resourceScheme == file', 'isWorkspaceTrusted', 'workspaceFolderCount > 0']) {
+      assert.ok(when.includes(condition), `${command}: ${condition}`);
+    }
+    assert.ok(!when.includes('rocketbrain.workspaceMode == datagrip'));
+  }
+  assert.ok(rules.some(row => row[0] === 'ctrl+r' &&
+    row[1] === 'editor.action.startFindReplaceAction' && row[2].includes('editorTextFocus')));
+  assert.ok(!rules.some(row => row[0] === 'ctrl+h' && row[1] === 'editor.action.startFindReplaceAction'));
+});
+
 test('DB tree and text editor shortcuts have disjoint scope and preserve results window access', () => {
   const rules = new Map(evaluateProfile(false).map(([chord, command, context]) => [command, { chord, context }]));
   const expect = (command, chord, ...conditions) => {

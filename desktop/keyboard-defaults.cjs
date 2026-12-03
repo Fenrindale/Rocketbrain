@@ -80,6 +80,7 @@ const editorJava = editor + javaModeFile + ' && (editorLangId == java || editorL
 const editableJava = editorJava + ' && editorLangId == java && !editorReadonly && isWorkspaceTrusted';
 const javaRefactoring = editableJava + ' && !editorHasMultipleSelections && workspaceFolderCount > 0';
 const javaExtraction = javaRefactoring + ' && editorHasSelection';
+const javaHierarchy = editor + ' && rocketbrain.workspaceMode == intellij && editorLangId == java && resourceScheme == file && isWorkspaceTrusted && workspaceFolderCount > 0';
 const stopped = workspace + ' && debugState == stopped';
 const databaseMode = 'rocketbrain.workspaceMode == datagrip';
 const databaseWorkspace = workspace + ' && !inQuickInput && ' + databaseMode + ' && isWorkspaceTrusted';
@@ -245,6 +246,8 @@ const newBindings = [
   ['f6', 'rocketbrain.sql.moveFile', editor + ' && ' + databaseMode + ' && isWorkspaceTrusted && resourceScheme == file'],
   ['f6', 'rocketbrain.desktop.moveSelectedFile', databaseWorkspace + ' && filesExplorerFocus && foldersViewVisible && listFocus && !inputFocus && !explorerResourceIsFolder && resourceScheme == file'],
   ['ctrl+u', 'rocketbrain.java.goToSuperMethod', editorJava + ' && editorLangId == java && isWorkspaceTrusted'],
+  ['ctrl+h', 'rocketbrain.java.typeHierarchy', javaHierarchy],
+  ['ctrl+alt+h', 'rocketbrain.java.callHierarchy', javaHierarchy],
   ['ctrl+shift+t', 'rocketbrain.java.goToTest', editorJava + ' && editorLangId == java && isWorkspaceTrusted'],
   ['alt+insert', 'rocketbrain.java.generateMembers', editableJava],
   ['alt+insert', 'rocketbrain.database.generate', databaseSqlEditor + ' && !editorReadonly', 'editor'],
