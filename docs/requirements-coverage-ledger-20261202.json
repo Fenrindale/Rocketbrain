@@ -74,7 +74,7 @@
       "historicalReferenceObservedGateCells": 11,
       "appliedObservationRecords": 4,
       "appliedProviderObservationRecords": 0,
-      "appliedProviderConnectionObservationRecords": 0,
+      "appliedProviderConnectionObservationRecords": 2,
       "currentReferenceObservedGateCells": 0,
       "currentRocketbrainObservedGateCells": 0,
       "currentPairedObservedGateCells": 0,
@@ -164,8 +164,8 @@
           "path": "docs/requirements-coverage-ledger-20261202-providerConnectionContracts-0002.json",
           "start": 24,
           "count": 27,
-          "bytes": 301158,
-          "sha256": "2717a32267fceac1e57dbfb316f42c7eac2c2567c1914122933826d802f623a5"
+          "bytes": 302768,
+          "sha256": "647f76f720104cc458145a47b7d7481c565540b211aa1d894a5f0978541cf551"
         }
       ]
     },

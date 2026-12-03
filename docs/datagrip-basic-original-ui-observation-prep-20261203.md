@@ -1,16 +1,16 @@
 # DataGrip Basic 연결창 원본 관찰 준비
 
-이 문서는 [공식 Basic Support 공통 절차](https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html)와 이미 촬영한 [원본 `Other` 메뉴](datagrip-other-submenu-cli-observation-20261203.md)를 다음 설치본 관찰에 연결한다. 대상은 Amazon Athena (`DG-PROV-CONNECT-030`), Apache Ignite (`031`), Trino (`050`)다. 현재 세 공급자의 연결창은 아직 열지 않았다. [계획 fixture](datagrip-basic-original-ui-observation-prep-20261203.json)는 세 공급자의 격리 프로필과 일곱 관문을 정의하지만, [관찰 오버레이](requirements-observations-20261202.json)에는 기록을 추가하지 않는다.
+이 문서는 [공식 Basic Support 공통 절차](https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html)와 이미 촬영한 [원본 `Other` 메뉴](datagrip-other-submenu-cli-observation-20261203.md)를 다음 설치본 관찰에 연결한다. 대상은 Amazon Athena (`DG-PROV-CONNECT-030`), Apache Ignite (`031`), Trino (`050`)다. [계획 fixture](datagrip-basic-original-ui-observation-prep-20261203.json)는 세 공급자의 격리 프로필과 일곱 관문을 정의한다. 후속 [Athena 부분 관찰](datagrip-basic-athena-original-ui-observation-20261203.md)에서는 메뉴까지 확인했지만 세 공급자의 연결창은 아직 촬영하지 못했다.
 
 ## 준비된 격리 fixture
 
-`node scripts/check-datagrip-basic-original-ui-prep.js`는 공급자 ID·Basic 분류·다섯 질문·일곱 관문·관찰 오버레이가 미관찰인지 읽기 전용으로 검사한다. `--prepare`는 저장소에서 제외되는 `research/captures/datagrip-basic-original-ui-20261203/{athena,ignite,trino}/`에만 `idea.properties`와 빈 config·system·plugins·log·captures 폴더를 만든다. 기존 파일을 덮어쓰지 않고, 해당 경로가 Git에서 제외되는지도 확인한다. 두 명령 모두 DataGrip이나 Craft를 실행하지 않는다.
+`node scripts/check-datagrip-basic-original-ui-prep.js`는 공급자 ID·Basic 분류·다섯 질문·일곱 관문을 읽기 전용으로 검사한다. `--prepare`는 저장소에서 제외되는 `research/captures/datagrip-basic-original-ui-20261203/{athena,ignite,trino}/`에만 `idea.properties`와 빈 config·system·plugins·log·captures 폴더를 만든다. 기존 파일을 덮어쓰지 않고, 해당 경로가 Git에서 제외되는지도 확인한다. 두 명령 모두 DataGrip이나 Craft를 실행하지 않는다. 실제 관문 상태는 별도 [관찰 오버레이](requirements-observations-20261202.json)에서 판정한다.
 
 나중에 원본을 실행할 때 공급자별 `idea.properties`를 `DATAGRIP_PROPERTIES`로 지정한다. 네 경로를 분리하는 방식은 [JetBrains 공식 설정 경로 안내](https://support.jetbrains.com/hc/en-us/articles/40501983422098-Changing-IDE-default-directories-used-for-config-plugins-and-caches-storage)에 따른다. 사용자 DataGrip 설정을 가져오지 않고 빈 `default` 프로젝트만 연다. 이 fixture에는 계정·호스트·암호·JAR·실제 데이터베이스가 없다.
 
 ## GUI QA가 끝난 뒤 실행할 관찰
 
-원본 GUI 실행은 현재 0.41 최종 GUI QA가 끝나고 같은 세션에서 다른 DataGrip 시험 프로세스가 없을 때 시작한다. 각 공급자를 새 격리 프로필로 별도 실행하고, Craft Anything CLI `--clean-room --allow-run native-window-capture`로 주 창과 UI 트리를 저장한다. `runtime-ui-read`로 새 PID의 창 구조를 확인하고, `runtime-ui-walkthrough-record`는 이름·식별자가 실제 노출된 제어에만 사용한다. 원본 Swing 내부 컨트롤은 이전에 UIA 8노드만 노출된 적이 있으므로, Craft만으로 선택할 수 없는 항목에는 과거 [정확한 PID·HWND 입력 보조 방법](datagrip-postgresql-data-source-dialog-observation-20261203.md)과 같은 PowerShell CLI를 붙인다. 보조 입력은 새 실행 파일의 절대 경로·시작 시각·정확한 창 제목·PID·대상 HWND 소유가 모두 일치하고, 직전 캡처에서 목표 항목이 보일 때에만 그 창에 보낸다. 별도 컴퓨터 사용 도구나 원본 내부 파일은 사용하지 않는다.
+원본 GUI 관찰은 다른 GUI QA가 끝나고 같은 세션에서 다른 DataGrip 시험 프로세스가 없을 때만 수행한다. 각 공급자를 격리 프로필로 별도 실행하고, Craft Anything CLI `--clean-room --allow-run native-window-capture`로 주 창과 UI 트리를 저장한다. `runtime-ui-read`로 새 PID의 창 구조를 확인하고, `runtime-ui-walkthrough-record`는 이름·식별자가 실제 노출된 제어에만 사용한다. 원본 Swing 내부 컨트롤은 이전에 UIA 8노드만 노출된 적이 있으므로, Craft만으로 선택할 수 없는 항목에는 과거 [정확한 PID·HWND 입력 보조 방법](datagrip-postgresql-data-source-dialog-observation-20261203.md)과 같은 PowerShell CLI를 붙인다. 보조 입력은 새 실행 파일의 절대 경로·시작 시각·정확한 창 제목·PID·대상 HWND 소유가 모두 일치하고, 직전 캡처에서 목표 항목이 보일 때에만 그 창에 보낸다. 별도 컴퓨터 사용 도구나 원본 내부 파일은 사용하지 않는다.
 
 대상 프로세스가 둘 이상이거나 기존 사용자 프로필의 창이 섞여 있거나, 창 제목·PID·HWND 소유·전경 상태가 불일치하면 입력 전에 중단한다. 메뉴 행 순서나 창 크기가 이전 캡처와 다르면 새 화면을 읽고 다시 표적을 정한다. 버튼·필드가 화면 또는 UIA에 확인되지 않으면 좌표를 추정하지 않는다. 입력 게시만 성공하고 화면 전환이 확인되지 않으면 그 관문은 미관찰이다. `Cancel`도 실제 버튼 선택과 다시 연 화면을 따로 확인하기 전에는 성공으로 세지 않는다.
 

@@ -9,10 +9,8 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '..');
 const planFile = path.join(root, 'docs/datagrip-basic-original-ui-observation-prep-20261203.json');
 const sourceFile = path.join(root, 'docs/datagrip-provider-connection-contracts-20261203.json');
-const overlayFile = path.join(root, 'docs/requirements-observations-20261202.json');
 const plan = JSON.parse(fs.readFileSync(planFile, 'utf8'));
 const source = JSON.parse(fs.readFileSync(sourceFile, 'utf8'));
-const overlay = JSON.parse(fs.readFileSync(overlayFile, 'utf8'));
 const prepare = process.argv[2] === '--prepare';
 assert.ok(process.argv.length === 2 || prepare && process.argv.length === 3,
   'Usage: node scripts/check-datagrip-basic-original-ui-prep.js [--prepare]');
@@ -46,7 +44,6 @@ assert.deepEqual(Object.keys(plan.gatePlan), expectedGates);
 assert.ok(Object.values(plan.gatePlan).every((instruction) =>
   typeof instruction === 'string' && instruction.length > 30));
 assert.equal(plan.providers.length, expectedProviders.length);
-assert.ok(Array.isArray(overlay.providerConnectionObservations));
 
 const byId = new Map(source.contracts.map((contract) => [contract.id, contract]));
 for (const [index, [id, name, slug, menuOrdinal]] of expectedProviders.entries()) {
@@ -70,8 +67,6 @@ for (const [index, [id, name, slug, menuOrdinal]] of expectedProviders.entries()
   assert.equal(questions?.length, 5);
   assert.ok(questions.every((question) => question.installedOriginalResult === 'not-observed'
     && question.installedRocketbrainResult === 'not-compared'));
-  assert.ok(!overlay.providerConnectionObservations.some((observation) =>
-    observation.requirementId === id), `${id} already has a direct observation`);
 }
 
 if (prepare) {
@@ -109,5 +104,5 @@ if (prepare) {
     console.log(`${row.provider}: isolated properties prepared at ${propertiesFile}`);
   }
 } else {
-  console.log('Basic original UI plan valid: 3 providers, 7 pending gates each; no GUI launched.');
+  console.log('Basic original UI plan valid: 3 providers, 7 gate definitions each; no GUI launched.');
 }

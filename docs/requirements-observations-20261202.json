@@ -49,5 +49,28 @@
     }
   ],
   "providerObservations": [],
-  "providerConnectionObservations": []
+  "providerConnectionObservations": [
+    {
+      "requirementId": "DG-PROV-CONNECT-030",
+      "channel": "referenceInstalled",
+      "gate": "entryPoint",
+      "status": "blocked",
+      "evidence": {
+        "version": "DataGrip 2026.3",
+        "fixtureId": "dg-basic-athena-existing-isolated-20261203",
+        "recordPath": "docs/datagrip-basic-athena-original-ui-observation-20261203.md"
+      }
+    },
+    {
+      "requirementId": "DG-PROV-CONNECT-030",
+      "channel": "referenceInstalled",
+      "gate": "dialogOrPopup",
+      "status": "blocked",
+      "evidence": {
+        "version": "DataGrip 2026.3",
+        "fixtureId": "dg-basic-athena-existing-isolated-20261203",
+        "recordPath": "docs/datagrip-basic-athena-original-ui-observation-20261203.md"
+      }
+    }
+  ]
 }
