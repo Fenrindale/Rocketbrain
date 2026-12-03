@@ -2,6 +2,8 @@
 
 0.43은 아직 설치본 검수를 끝내거나 공개 릴리스에 올리지 않았다. Windows 잠금 중에는 원본 IntelliJ IDEA/DataGrip 또는 Rocketbrain 설치본에 입력을 보내지 않았다. 아래 결과는 소스·브라우저 UI와 소유 일회용 DB 서버 검사로 한정된다.
 
+Home Open·Project from Existing Sources의 설치본 클릭과 Win32 폴더 선택, Back/Cancel을 같은 합성 폴더로 기록하는 [격리 검사 스크립트](idea-import-first-pages-installed-qa-043.md)는 준비했다. 스크립트와 보조 도구의 문법은 검사했지만 Windows 잠금 해제 전에는 실행하지 않았다.
+
 | 범위 | 현재 근거 | 남은 확인 |
 | --- | --- | --- |
 | IntelliJ 가져오기 | Home `Open`의 원본 버튼→Windows 폴더 선택기까지 Craft Anything CLI로 직접 관찰했다. Rocketbrain 소스에는 Home Open/모델 검토, 중첩 Maven·Gradle 검토, `File > New > Project from Existing Sources`와 Find Action 첫 분기, 일반 소스의 이름·위치·형식 및 소스 루트 선택 초안이 있다. 최종 통합의 가져오기·데스크톱·DB 화면 대상 테스트 198건이 통과했다. | 원본 `Select Folder` 후 신뢰·모델·SDK·동기화, 기존 소스 마법사의 라이브러리·모듈·SDK·프레임워크·실제 Create, Enterprise 복제와 대형 Java 탐색을 같은 조건에서 끝내야 한다. |
